@@ -1,0 +1,35 @@
+producer //core/quality/testdata:matrix_protobuf_lint_former_warning_tier
+capability LINT
+stages 1
+stage buf classes=protobuf sources=fixtures/billing/ledger.proto
+completed_rounds 1
+convergence STABLE
+initial 13
+initial ERROR buf PACKAGE_VERSION_SUFFIX fixtures/billing/ledger.proto 20 45 fixable=false "Package name \"fixtures.billing\" should be suffixed with a correctly formed version, such as \"fixtures.billing.v1\"."
+initial ERROR buf COMMENT_ENUM fixtures/billing/ledger.proto 47 72 fixable=false "Enum \"Kind\" should have a non-empty comment for documentation."
+initial ERROR buf ENUM_VALUE_PREFIX fixtures/billing/ledger.proto 61 65 fixable=false "Enum value name \"CASH\" should be prefixed with \"KIND_\"."
+initial ERROR buf ENUM_ZERO_VALUE_SUFFIX fixtures/billing/ledger.proto 61 65 fixable=false "Enum zero value name \"CASH\" should be suffixed with \"_UNSPECIFIED\"."
+initial ERROR buf COMMENT_ENUM_VALUE fixtures/billing/ledger.proto 61 70 fixable=false "Enum value \"CASH\" should have a non-empty comment for documentation."
+initial ERROR buf COMMENT_MESSAGE fixtures/billing/ledger.proto 74 108 fixable=false "Message \"Entry\" should have a non-empty comment for documentation."
+initial ERROR buf COMMENT_FIELD fixtures/billing/ledger.proto 92 106 fixable=false "Field \"kind\" should have a non-empty comment for documentation."
+initial ERROR buf COMMENT_SERVICE fixtures/billing/ledger.proto 110 162 fixable=false "Service \"Ledger\" should have a non-empty comment for documentation."
+initial ERROR buf SERVICE_SUFFIX fixtures/billing/ledger.proto 118 124 fixable=false "Service name \"Ledger\" should be suffixed with \"Service\"."
+initial ERROR buf COMMENT_RPC fixtures/billing/ledger.proto 129 160 fixable=false "RPC \"Get\" should have a non-empty comment for documentation."
+initial ERROR buf RPC_REQUEST_RESPONSE_UNIQUE fixtures/billing/ledger.proto 129 160 fixable=false "RPC \"Get\" has the same type \"fixtures.billing.Entry\" for the request and response."
+initial ERROR buf RPC_REQUEST_STANDARD_NAME fixtures/billing/ledger.proto 137 142 fixable=false "RPC request type \"Entry\" should be named \"GetRequest\" or \"LedgerGetRequest\"."
+initial ERROR buf RPC_RESPONSE_STANDARD_NAME fixtures/billing/ledger.proto 153 158 fixable=false "RPC response type \"Entry\" should be named \"GetResponse\" or \"LedgerGetResponse\"."
+terminal 13
+terminal ERROR buf PACKAGE_VERSION_SUFFIX fixtures/billing/ledger.proto 20 45 fixable=false "Package name \"fixtures.billing\" should be suffixed with a correctly formed version, such as \"fixtures.billing.v1\"."
+terminal ERROR buf COMMENT_ENUM fixtures/billing/ledger.proto 47 72 fixable=false "Enum \"Kind\" should have a non-empty comment for documentation."
+terminal ERROR buf ENUM_VALUE_PREFIX fixtures/billing/ledger.proto 61 65 fixable=false "Enum value name \"CASH\" should be prefixed with \"KIND_\"."
+terminal ERROR buf ENUM_ZERO_VALUE_SUFFIX fixtures/billing/ledger.proto 61 65 fixable=false "Enum zero value name \"CASH\" should be suffixed with \"_UNSPECIFIED\"."
+terminal ERROR buf COMMENT_ENUM_VALUE fixtures/billing/ledger.proto 61 70 fixable=false "Enum value \"CASH\" should have a non-empty comment for documentation."
+terminal ERROR buf COMMENT_MESSAGE fixtures/billing/ledger.proto 74 108 fixable=false "Message \"Entry\" should have a non-empty comment for documentation."
+terminal ERROR buf COMMENT_FIELD fixtures/billing/ledger.proto 92 106 fixable=false "Field \"kind\" should have a non-empty comment for documentation."
+terminal ERROR buf COMMENT_SERVICE fixtures/billing/ledger.proto 110 162 fixable=false "Service \"Ledger\" should have a non-empty comment for documentation."
+terminal ERROR buf SERVICE_SUFFIX fixtures/billing/ledger.proto 118 124 fixable=false "Service name \"Ledger\" should be suffixed with \"Service\"."
+terminal ERROR buf COMMENT_RPC fixtures/billing/ledger.proto 129 160 fixable=false "RPC \"Get\" should have a non-empty comment for documentation."
+terminal ERROR buf RPC_REQUEST_RESPONSE_UNIQUE fixtures/billing/ledger.proto 129 160 fixable=false "RPC \"Get\" has the same type \"fixtures.billing.Entry\" for the request and response."
+terminal ERROR buf RPC_REQUEST_STANDARD_NAME fixtures/billing/ledger.proto 137 142 fixable=false "RPC request type \"Entry\" should be named \"GetRequest\" or \"LedgerGetRequest\"."
+terminal ERROR buf RPC_RESPONSE_STANDARD_NAME fixtures/billing/ledger.proto 153 158 fixable=false "RPC response type \"Entry\" should be named \"GetResponse\" or \"LedgerGetResponse\"."
+replacements 0

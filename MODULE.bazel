@@ -3563,6 +3563,9 @@ _api_fixtures(
     dev_dependency = True,
 )
 
+stardoc_output_proto = use_extension("//tools/api/stardoc:extensions.bzl", "stardoc_output_proto", dev_dependency = True)
+use_repo(stardoc_output_proto, "stardoc_output_proto_src")
+
 nested_bazel = use_extension("//tools/testing:extensions.bzl", "nested_bazel", dev_dependency = True)
 use_repo(nested_bazel, "nested_bazel_darwin_arm64", "nested_bazel_darwin_x86_64", "nested_bazel_linux_arm64", "nested_bazel_linux_x86_64", "nested_bazel_windows_arm64", "nested_bazel_windows_x86_64")
 

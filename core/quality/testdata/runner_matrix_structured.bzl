@@ -54,6 +54,16 @@ STRUCTURED_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_protobuf_lint_former_warning_tier",
+        capability = "lint",
+        tool = "buf",
+        binary = "@dx_tools//:buf",
+        source_class = "protobuf",
+        generated = {
+            "fixtures/billing/ledger.proto": "syntax = \"proto3\";\n\npackage fixtures.billing;\n\nenum Kind {\n  CASH = 0;\n}\n\nmessage Entry {\n  Kind kind = 1;\n}\n\nservice Ledger {\n  rpc Get(Entry) returns (Entry);\n}\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_protobuf_lint_import_cycle",
         capability = "lint",
         tool = "buf",

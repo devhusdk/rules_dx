@@ -15,15 +15,27 @@ proto_library(
         "protofixture/v1/a.proto",
         "protofixture/v1/auth_2fa.proto",
         "protofixture/v1/b.proto",
-        "protofixture/v1/user_v1.proto",
     ],
     strip_import_prefix = "/csharp/tests/fixtures/proto",
     deps = ["@protobuf//:timestamp_proto"],
 )
 
+proto_library(
+    name = "hyphenated_proto",
+    srcs = ["protofixture/v1/user-v1.proto"],
+    strip_import_prefix = "/csharp/tests/fixtures/proto",
+    tags = ["dx:no-lint"],
+)
+
 csharp_proto_library(
     name = "order_cs_proto",
     proto = ":order_proto",
+    deps = ["@nuget//google.protobuf"],
+)
+
+csharp_proto_library(
+    name = "hyphenated_cs_proto",
+    proto = ":hyphenated_proto",
     deps = ["@nuget//google.protobuf"],
 )
 
@@ -35,6 +47,7 @@ csharp_test(
         "XunitEntryPoint.cs",
     ],
     deps = [
+        ":hyphenated_cs_proto",
         ":order_cs_proto",
         "@nuget//google.protobuf",
         "@nuget//microsoft.testing.extensions.telemetry",

@@ -120,29 +120,6 @@ mod tests {
     }
 
     #[test]
-    fn buf_has_no_warning_tier() {
-        for rule in [
-            "COMMENT_FIELD",
-            "ENUM_VALUE_PREFIX",
-            "PACKAGE_VERSION_SUFFIX",
-            "SERVICE_SUFFIX",
-            "COMPILE",
-        ] {
-            for parsed in [
-                ToolSeverity::Info,
-                ToolSeverity::Warning,
-                ToolSeverity::Error,
-            ] {
-                assert_eq!(
-                    resolve(TOOL_SEVERITIES, "buf", rule, parsed),
-                    ToolSeverity::Error,
-                    "{rule} parsed as {parsed:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
     fn buildifier_lint_warnings_are_errors() {
         assert_eq!(
             resolve(

@@ -83,11 +83,3 @@ real_source_target(
     ],
     tags = ["corpus"],
 )
-
-terraform_library(
-    name = "dirty",
-    testonly = True,
-    srcs = ["fixtures/dirty/main.tf"],
-    tags = ["manual"],
-    visibility = ["//core/quality/testdata:__pkg__"],
-)

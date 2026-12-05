@@ -75,6 +75,17 @@ dx_generated_policy(
         ":typos",
     ],
     families = {
+        "api_spec": {
+            "disabled": [
+                "audit",
+                "format",
+                "typecheck",
+            ],
+            "lint": [
+                "redocly",
+                "typos",
+            ],
+        },
         "astro": {
             "disabled": ["audit"],
             "format": ["prettier"],
@@ -83,6 +94,17 @@ dx_generated_policy(
                 "typos",
             ],
             "typecheck": ["tsc"],
+        },
+        "avro": {
+            "disabled": [
+                "audit",
+                "format",
+                "typecheck",
+            ],
+            "lint": [
+                "avro_tools",
+                "typos",
+            ],
         },
         "bicep": {
             "disabled": [
@@ -96,6 +118,17 @@ dx_generated_policy(
                 "typos",
             ],
         },
+        "capnp": {
+            "disabled": [
+                "audit",
+                "format",
+                "typecheck",
+            ],
+            "lint": [
+                "capnp",
+                "typos",
+            ],
+        },
         "cc": {
             "disabled": [
                 "audit",
@@ -104,6 +137,17 @@ dx_generated_policy(
             "format": ["clang_format"],
             "lint": [
                 "clang_tidy",
+                "typos",
+            ],
+        },
+        "cmake": {
+            "disabled": [
+                "audit",
+                "format",
+                "typecheck",
+            ],
+            "lint": [
+                "cmakelint",
                 "typos",
             ],
         },
@@ -146,6 +190,17 @@ dx_generated_policy(
             ],
             "lint": [
                 "hadolint",
+                "typos",
+            ],
+        },
+        "flatbuffers": {
+            "disabled": [
+                "audit",
+                "format",
+                "typecheck",
+            ],
+            "lint": [
+                "flatc",
                 "typos",
             ],
         },
@@ -275,6 +330,17 @@ dx_generated_policy(
             ],
             "typecheck": ["luals"],
         },
+        "make": {
+            "disabled": [
+                "audit",
+                "format",
+                "typecheck",
+            ],
+            "lint": [
+                "checkmake",
+                "typos",
+            ],
+        },
         "markdown": {
             "disabled": [
                 "audit",
@@ -355,6 +421,17 @@ dx_generated_policy(
             ],
             "typecheck": ["ty"],
         },
+        "rego": {
+            "disabled": [
+                "audit",
+                "format",
+                "typecheck",
+            ],
+            "lint": [
+                "regal",
+                "typos",
+            ],
+        },
         "rust": {
             "disabled": ["audit"],
             "format": ["rustfmt"],
@@ -415,6 +492,17 @@ dx_generated_policy(
                 "typos",
             ],
         },
+        "terraform": {
+            "disabled": [
+                "audit",
+                "format",
+                "typecheck",
+            ],
+            "lint": [
+                "tflint",
+                "typos",
+            ],
+        },
         "text": {
             "disabled": [
                 "audit",
@@ -423,6 +511,17 @@ dx_generated_policy(
             ],
             "lint": [
                 "keep_sorted",
+                "typos",
+            ],
+        },
+        "thrift": {
+            "disabled": [
+                "audit",
+                "format",
+                "typecheck",
+            ],
+            "lint": [
+                "thrift",
                 "typos",
             ],
         },

@@ -3348,15 +3348,6 @@ LANGS = json.decode("""{
       "classes": [
         "qml"
       ],
-      "defaults": {
-        "audit": [],
-        "format": [],
-        "lint": [
-          "qmllint",
-          "typos"
-        ],
-        "typecheck": []
-      },
       "family": "qml",
       "file_extensions": [
         ".qml"

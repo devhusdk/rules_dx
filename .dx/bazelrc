@@ -271,6 +271,7 @@ common --@rules_dx//config:tool_pkl=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_pkl_lsp=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_pydoclint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_qmlformat=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_qmllint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_rubocop=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_sorbet=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_sqlfluff=@rules_dx//config:off_tool

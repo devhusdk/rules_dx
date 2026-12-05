@@ -32,6 +32,7 @@ LINT_DEBT = {
     "ocaml": "zanuda is opt-in",
     "php": _OPT_IN,
     "pkl": _OPT_IN,
+    "qml": "qmllint ships with the Qt SDK; tool_qmllint has no default binary",
     "rst": _OPT_IN,
     "ruby": _OPT_IN,
     "sql": _OPT_IN,

@@ -1,5 +1,4 @@
 //! Scratch directories and sandboxed git for tests.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![cfg_attr(
     test,
     expect(

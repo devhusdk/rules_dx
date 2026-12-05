@@ -1,6 +1,5 @@
 //! Runs a sancov-instrumented test and writes its coverage as lcov.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs the test and the pinned llvm tools, which exit on their own"

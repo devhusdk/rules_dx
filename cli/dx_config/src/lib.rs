@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 /// The dx.toml model and loader.
 pub mod config;
 /// Naming and pattern conventions for dx.toml values.

@@ -1,12 +1,3 @@
-#![deny(
-    clippy::indexing_slicing,
-    clippy::let_underscore_must_use,
-    clippy::map_err_ignore,
-    clippy::string_slice,
-    clippy::unused_result_ok,
-    clippy::wildcard_enum_match_arm
-)]
-
 mod docs_index;
 
 use docs_index::{CODE_INDEX_FAILED, build_index, built_shards, execution_root};

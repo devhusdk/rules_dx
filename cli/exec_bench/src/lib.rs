@@ -1,13 +1,5 @@
 //! Runs dx-bench tests and compares their results with a baseline.
 
-#![deny(
-    clippy::indexing_slicing,
-    clippy::let_underscore_must_use,
-    clippy::map_err_ignore,
-    clippy::string_slice,
-    clippy::unused_result_ok,
-    clippy::wildcard_enum_match_arm
-)]
 
 use core::iter;
 use dx_bep::{TestResultRecord, collect_test_events};

@@ -1,5 +1,4 @@
 //! API JSON to documentation IR shard converter for C# and F#.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 

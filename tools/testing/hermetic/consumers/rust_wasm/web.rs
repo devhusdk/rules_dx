@@ -1,4 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 /// Returns the greeting exported to the browser.

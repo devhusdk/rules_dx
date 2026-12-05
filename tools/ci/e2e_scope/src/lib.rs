@@ -1,5 +1,4 @@
 //! Helpers of the consumer e2e job: whether it must run, and whether an expected failure or warning happened.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 mod expect;
 

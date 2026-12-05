@@ -1,5 +1,4 @@
 //! Runs Bazel in a consumer e2e workspace and checks that it fails or warns as expected.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs the local Bazel client, which exits on its own"

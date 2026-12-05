@@ -1,6 +1,5 @@
 //! Fingerprints prebuilt archive inputs and renders their index.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 

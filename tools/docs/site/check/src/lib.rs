@@ -1,6 +1,5 @@
 //! Checks that every link, anchor and API page a docs site names really exists.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 

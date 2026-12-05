@@ -1,5 +1,4 @@
 //! Hoogle text to documentation IR shard converter for Haskell.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 

@@ -1,5 +1,4 @@
 //! Crate root.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs the compiler steps of one replayed action, which exit on their own"

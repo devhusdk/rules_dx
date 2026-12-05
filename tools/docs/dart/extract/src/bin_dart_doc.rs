@@ -1,5 +1,4 @@
 //! Dart docs extractor.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 use dx_docs_dart_extract::doc;
 use std::env;
 use std::process;

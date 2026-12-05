@@ -1,12 +1,5 @@
 //! Adopt planning for `rules_dx`.
 
-#![deny(
-    clippy::indexing_slicing,
-    clippy::panic,
-    clippy::print_stderr,
-    clippy::print_stdout,
-    clippy::string_slice
-)]
 #![cfg_attr(
     test,
     expect(

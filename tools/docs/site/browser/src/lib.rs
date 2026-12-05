@@ -1,6 +1,5 @@
 //! Drives one Firefox over its Marionette control port to exercise a rendered site.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::error::Error;
 use core::fmt::{self, Write as _};

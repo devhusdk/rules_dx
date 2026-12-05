@@ -1,6 +1,5 @@
 //! Julia Documenter JSON extractor.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 

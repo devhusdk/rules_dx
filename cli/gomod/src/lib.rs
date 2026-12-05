@@ -1,6 +1,5 @@
 //! Go module file parsing and editing.
 
-#![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 
 extern crate alloc;
 

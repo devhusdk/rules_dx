@@ -1,10 +1,4 @@
 //! Checks hermetic evidence against the manifest and the commit under test.
-#![deny(
-    clippy::expect_used,
-    clippy::unwrap_used,
-    clippy::unreachable,
-    clippy::todo
-)]
 
 use std::io::{self, Write as _};
 use std::path::PathBuf;

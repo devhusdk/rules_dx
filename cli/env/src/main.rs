@@ -1,4 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 //! Installs the staged environment tree into `.dx/local/bin`.
 
 use core::iter;

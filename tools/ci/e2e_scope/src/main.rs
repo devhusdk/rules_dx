@@ -1,5 +1,4 @@
 //! Prints whether the consumer e2e job is needed for a dx events file.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;
 use std::fs;

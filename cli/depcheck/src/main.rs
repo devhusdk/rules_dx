@@ -1,5 +1,4 @@
 //! Depcheck.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use clap::{Parser, Subcommand};
 use dx_ecosystems::Language;

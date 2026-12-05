@@ -1,4 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 //! Resolves the single exact target label that scopes a command.
 
 use core::error::Error;

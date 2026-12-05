@@ -1,6 +1,5 @@
 //! Converts nightly rustdoc JSON into one validated `DocIr` shard.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 

@@ -1,5 +1,4 @@
 //! Bin swift extract.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;
 use std::process;

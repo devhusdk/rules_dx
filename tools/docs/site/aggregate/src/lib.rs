@@ -1,6 +1,5 @@
 //! Renders `DocIr` shards into API pages, an index, a SUMMARY fragment and search records.
 
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 

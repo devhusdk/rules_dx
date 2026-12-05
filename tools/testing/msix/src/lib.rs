@@ -1,5 +1,4 @@
 //! Reads the architecture and packed executable out of an MSIX package.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::path::Path;
 

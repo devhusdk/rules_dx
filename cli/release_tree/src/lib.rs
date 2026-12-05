@@ -1,10 +1,4 @@
 //! Builds release directory trees.
-#![deny(
-    clippy::indexing_slicing,
-    clippy::print_stderr,
-    clippy::print_stdout,
-    clippy::string_slice
-)]
 
 use dx_error::stdio::eprint_line;
 

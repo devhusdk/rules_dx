@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
-
 /// Block.
 pub mod block;
 /// Jsonc.

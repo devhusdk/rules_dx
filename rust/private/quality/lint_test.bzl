@@ -3,9 +3,10 @@
 load("@rules_rust//rust:defs.bzl", "rust_common")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_symlink_executable_name")
-load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
+load(":rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 
 _DIAGNOSTICS_ENV = "DX_CLIPPY_DIAGNOSTICS"
+_DEBT_ENV = "DX_CLIPPY_DEBT"
 
 def _lint_impl(ctx):
     diagnostics = []
@@ -20,7 +21,10 @@ def _lint_impl(ctx):
     runfiles = ctx.runfiles(files = [executable] + diagnostics).merge(ctx.attr._checker[DefaultInfo].default_runfiles)
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
-        RunEnvironmentInfo({_DIAGNOSTICS_ENV: " ".join([rlocation_path(ctx, f) for f in diagnostics])}),
+        RunEnvironmentInfo({
+            _DEBT_ENV: "1" if ctx.attr.debt else "0",
+            _DIAGNOSTICS_ENV: " ".join([rlocation_path(ctx, f) for f in diagnostics]),
+        }),
         OutputGroupInfo(clippy_diagnostics = depset(diagnostics)),
     ]
 
@@ -29,6 +33,9 @@ _ATTRS = {
         default = Label("//rust/private/tools/clippy_findings"),
         executable = True,
         cfg = "target",
+    ),
+    "debt": attr.bool(
+        doc = "Expects findings and fails once the targets are clean, so the clippy debt list only shrinks.",
     ),
     "targets": attr.label_list(
         doc = "Rust crates and tests to lint.",

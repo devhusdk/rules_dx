@@ -1,5 +1,4 @@
 //! Ruby YARD JSON to documentation IR extraction.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 

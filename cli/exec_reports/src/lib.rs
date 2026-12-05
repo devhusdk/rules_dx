@@ -1,10 +1,4 @@
 //! Exec reports crate.
-#![deny(
-    clippy::indexing_slicing,
-    clippy::let_underscore_must_use,
-    clippy::string_slice,
-    clippy::wildcard_enum_match_arm
-)]
 
 /// The build failures module.
 pub mod build_failures;

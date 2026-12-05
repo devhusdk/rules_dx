@@ -1,5 +1,4 @@
 //! The semver crate.
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::cmp::Ordering;
 use core::iter;

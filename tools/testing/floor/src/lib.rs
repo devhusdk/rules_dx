@@ -1,4 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 //! Checks that a consumer module graph resolves every dependency at its floor.
 
 extern crate alloc;

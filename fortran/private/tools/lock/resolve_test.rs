@@ -1,14 +1,10 @@
 //! Resolves fpm dependencies against fixture archives.
 
-use dx_lock::{Args, Download, Error, Outcome, run};
-use dx_lock_testing::{FixtureFetch, NoFetch};
-use fpm_lock::{Fpm, read_archive};
 use toml as _;
 
 #[cfg(test)]
 mod tests {
-    use Path;
-    use RawTar;
+
     use dx_archive::gzip;
     use dx_families::hub;
     use dx_testing::{env_file, snapshot_diff};

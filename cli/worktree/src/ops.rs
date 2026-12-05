@@ -18,6 +18,7 @@ use super::host::{
 use super::pool::{Pool, Record, Who};
 
 const STALE_AFTER_SECS: u64 = 30 * 24 * 60 * 60;
+const RELEASE_IDLE_SECS: u64 = 8 * 60 * 60;
 const EXTERNAL_GRACE_SECS: u64 = 24 * 60 * 60;
 const FREE_LOCK_REASON: &str = "dx: free";
 
@@ -323,6 +324,8 @@ pub struct PrunePlan {
     pub kept_bases: Vec<PruneKeptBase>,
     /// The `kept_externals` field.
     pub kept_externals: Vec<PruneKept>,
+    /// The `releases` field.
+    pub releases: Vec<PruneSlot>,
     /// The `slots` field.
     pub slots: Vec<PruneSlot>,
 }
@@ -333,6 +336,7 @@ impl PrunePlan {
     #[inline]
     pub fn bytes(&self) -> u64 {
         self.slots.iter().map(|slot| slot.bytes).sum::<u64>()
+            + self.releases.iter().map(|slot| slot.bytes).sum::<u64>()
             + self
                 .externals
                 .iter()
@@ -352,6 +356,7 @@ impl PrunePlan {
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.slots.is_empty()
+            && self.releases.is_empty()
             && self.externals.is_empty()
             && self.bases.is_empty()
             && self.caches.is_empty()
@@ -2019,6 +2024,8 @@ pub fn prune(
         .retain(|external| !kept.iter().any(|item| item.path == external.path));
     plan.slots
         .retain(|slot| !skipped_slots.iter().any(|item| item.slot == slot.slot));
+    plan.releases
+        .retain(|slot| !skipped_slots.iter().any(|item| item.slot == slot.slot));
     plan.bases
         .retain(|base| !skipped_bases.iter().any(|item| item.dir == base.dir));
     if !used_downloads.is_empty() {
@@ -2090,22 +2097,71 @@ fn plan_slots(
         if record.held || (!record.broken && idle < STALE_AFTER_SECS) {
             continue;
         }
-        let path = pool.slot_path(record.slot);
-        let mut bytes = measure(host, &path)?;
-        for base in bases
-            .iter()
-            .filter(|base| same_path(&base.workspace, &path))
-        {
-            bytes += measure(host, &base.dir)?;
-        }
-        slots.push(PruneSlot {
-            bytes,
-            idle_days: idle / 86_400,
-            path,
-            slot: record.slot,
-        });
+        slots.push(prune_slot(pool, host, bases, record.slot, idle)?);
     }
     Ok(slots)
+}
+
+fn prune_slot(
+    pool: &Pool,
+    host: &dyn Host,
+    bases: &[OutputBase],
+    slot: u32,
+    idle: u64,
+) -> Result<PruneSlot, WorktreeError> {
+    let path = pool.slot_path(slot);
+    let mut bytes = measure(host, &path)?;
+    for base in bases_of(bases, &path) {
+        bytes += measure(host, &base.dir)?;
+    }
+    Ok(PruneSlot {
+        bytes,
+        idle_days: idle / 86_400,
+        path,
+        slot,
+    })
+}
+
+fn last_activity(host: &dyn Host, servers: &[Server], record: &Record, path: &Path) -> u64 {
+    servers
+        .iter()
+        .filter(|server| {
+            server
+                .workspace
+                .as_deref()
+                .is_some_and(|workspace| same_path(workspace, path))
+        })
+        .filter_map(|server| host.server_last_used(server))
+        .chain([record.last_used, record.stopped_at.unwrap_or(0)])
+        .max()
+        .unwrap_or(0)
+}
+
+fn plan_releases(
+    pool: &Pool,
+    host: &dyn Host,
+    servers: &[Server],
+    bases: &[OutputBase],
+    now: u64,
+) -> Result<Vec<PruneSlot>, WorktreeError> {
+    let mut releases = Vec::new();
+    for record in pool.records() {
+        let path = pool.slot_path(record.slot);
+        if !record.held || pool.busy(record.slot) || host.process_in(&path) {
+            continue;
+        }
+        let idle = now.saturating_sub(last_activity(host, servers, &record, &path));
+        if holder_alive(host, &record) && idle < RELEASE_IDLE_SECS {
+            continue;
+        }
+        if !matches!(git::dirty(&path, &|| host.interrupted()), Ok(false))
+            || !matches!(git::unpushed(&path, &|| host.interrupted()), Ok(0))
+        {
+            continue;
+        }
+        releases.push(prune_slot(pool, host, bases, record.slot, idle)?);
+    }
+    Ok(releases)
 }
 
 fn plan_externals(
@@ -2254,6 +2310,7 @@ pub(crate) fn prune_plan(
     let roots = host.output_roots(&servers);
     let bases = scan_output_bases(&roots);
     let slots = plan_slots(pool, host, &bases, now)?;
+    let releases = plan_releases(pool, host, &servers, &bases, now)?;
     let default = git::default_base(&pool.main).ok();
     let (externals, kept_externals) =
         plan_externals(pool, host, &servers, &bases, default.as_deref())?;
@@ -2269,6 +2326,7 @@ pub(crate) fn prune_plan(
         externals,
         kept_bases,
         kept_externals,
+        releases,
         slots,
     })
 }
@@ -2297,6 +2355,30 @@ fn base_in_use(servers: &[Server], base: &OutputBase) -> bool {
             .as_deref()
             .is_some_and(|dir| same_path(dir, &base.dir))
     })
+}
+
+fn apply_releases(
+    pool: &Pool,
+    host: &dyn Host,
+    plan: &PrunePlan,
+) -> Result<Vec<PruneSkippedSlot>, WorktreeError> {
+    let nobody = Who {
+        agent: None,
+        pid: 0,
+        session: None,
+    };
+    let mut skipped = Vec::new();
+    for slot in &plan.releases {
+        stop_check(host)?;
+        if release_locked(pool, host, &nobody, slot.slot, None, true).is_err() {
+            skipped.push(PruneSkippedSlot {
+                path: slot.path.clone(),
+                reason: "release failed",
+                slot: slot.slot,
+            });
+        }
+    }
+    Ok(skipped)
 }
 
 fn apply_slots(
@@ -2459,9 +2541,10 @@ pub(crate) fn prune_apply(
     plan: &PrunePlan,
     _lock: &ExclusiveLease,
 ) -> Result<Applied, WorktreeError> {
+    let mut skipped_slots = apply_releases(pool, host, plan)?;
     let bases = scan_output_bases(&host.output_roots(&host.servers()));
     let mut skipped = Vec::new();
-    let skipped_slots = apply_slots(pool, host, plan, &bases, &mut skipped)?;
+    skipped_slots.extend(apply_slots(pool, host, plan, &bases, &mut skipped)?);
     let kept = apply_externals(pool, host, plan, &bases)?;
     apply_bases(pool, host, plan, &mut skipped)?;
     let skipped_caches = apply_caches(pool, host, plan)?;

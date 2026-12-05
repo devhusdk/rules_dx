@@ -3436,6 +3436,8 @@ fn prune_lists_old_free_slots_and_apply_deletes_them() {
             .is_empty()
     );
     host.advance(31 * DAY);
+    host.serve(50, &ch.path);
+    host.script_server(50, Some(false), Some(host.now()), 0);
     let base_c = output_base(&roots, "c", &ch.path);
     let _unused133 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
     let base_b = output_base(&roots, "b", &right_value.path);
@@ -6833,4 +6835,126 @@ fn prune_keeps_every_install_base_when_a_server_does_not_name_its_own() {
     host.serve(7, &fixture.cache.join("somewhere"));
     ops::prune(&pool, &host, true, false).expect("prune");
     assert!(stale.exists());
+}
+
+#[test]
+fn release_stops_the_server_and_removes_the_output_base_of_its_slot() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    host.live(10);
+    let me = who("s1", 10);
+    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let base = output_base(&roots, "aaa", &a.path);
+    host.servers.lock().expect("servers").push(Server {
+        pid: 42,
+        rss_bytes: 0,
+        workspace: Some(a.path.clone()),
+        output_base: Some(base.clone()),
+        output_user_root: None,
+        install_base: None,
+    });
+    ops::release(&pool, &host, &me, &a.path, false).expect("release");
+    assert_eq!(host.shutdown_paths(), vec![a.path.clone()]);
+    assert!(host.servers().is_empty(), "the slot's server is stopped");
+    assert!(!base.exists(), "the slot's output base is removed");
+}
+
+fn held_slot_with_base(
+    fixture: &Fixture,
+    host: &FakeHost,
+    pool: &Pool,
+    branch: &str,
+    session: &str,
+    pid: u32,
+) -> (PathBuf, PathBuf) {
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    host.live(pid);
+    let added = ops::add(pool, host, &who(session, pid), &create(branch)).expect("add");
+    let base = output_base(&roots, session, &added.path);
+    (added.path, base)
+}
+
+#[test]
+fn prune_releases_a_clean_slot_whose_holder_is_gone_and_keeps_a_live_one() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (gone, gone_base) = held_slot_with_base(&fixture, &host, &pool, "feature/gone", "s1", 10);
+    let (live, live_base) = held_slot_with_base(&fixture, &host, &pool, "feature/live", "s2", 20);
+    let (dirty, dirty_base) =
+        held_slot_with_base(&fixture, &host, &pool, "feature/dirty", "s3", 30);
+    fs::write(dirty.join("wip.txt"), "x").expect("wip");
+    host.serve(42, &gone);
+    host.kill(10);
+    host.kill(30);
+    host.advance(ops::STOP_GRACE_SECS + 1);
+    host.script_server(42, Some(true), Some(0), 0);
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    let released: Vec<&PathBuf> = pruned.plan.releases.iter().map(|slot| &slot.path).collect();
+    assert_eq!(released, vec![&gone]);
+    assert!(
+        pool.record(pool.slot_of(&gone).expect("slot"))
+            .is_some_and(|record| !record.held)
+    );
+    assert!(
+        host.servers().is_empty(),
+        "the released slot's server is stopped"
+    );
+    assert!(
+        !gone_base.exists(),
+        "the released slot's output base is removed"
+    );
+    for (path, base) in [(&live, &live_base), (&dirty, &dirty_base)] {
+        assert!(
+            pool.record(pool.slot_of(path).expect("slot"))
+                .is_some_and(|record| record.held)
+        );
+        assert!(base.exists());
+    }
+}
+
+#[test]
+fn prune_releases_a_clean_slot_idle_past_the_threshold_even_with_a_live_holder() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (idle, idle_base) = held_slot_with_base(&fixture, &host, &pool, "feature/idle", "s1", 10);
+    let (busy, busy_base) = held_slot_with_base(&fixture, &host, &pool, "feature/busy", "s2", 20);
+    host.serve(21, &busy);
+    host.advance(9 * 60 * 60);
+    host.script_server(21, Some(false), Some(host.now() - 60), 0);
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    let released: Vec<&PathBuf> = pruned.plan.releases.iter().map(|slot| &slot.path).collect();
+    assert_eq!(released, vec![&idle]);
+    assert!(!idle_base.exists());
+    assert!(
+        busy_base.exists(),
+        "a slot whose server ran a minute ago stays"
+    );
+    assert!(
+        pool.record(pool.slot_of(&busy).expect("slot"))
+            .is_some_and(|record| record.held)
+    );
+}
+
+#[test]
+fn prune_dry_run_lists_the_releases_without_applying_them() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (gone, base) = held_slot_with_base(&fixture, &host, &pool, "feature/gone", "s1", 10);
+    host.kill(10);
+    host.advance(ops::STOP_GRACE_SECS + 1);
+    let pruned = ops::prune(&pool, &host, false, false).expect("plan");
+    assert_eq!(pruned.plan.releases.len(), 1);
+    assert_eq!(pruned.plan.releases[0].path, gone);
+    assert!(base.exists());
+    assert!(
+        pool.record(pool.slot_of(&gone).expect("slot"))
+            .is_some_and(|record| record.held)
+    );
 }

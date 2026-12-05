@@ -21,7 +21,7 @@ pub fn greet(name: &str) -> String {
 #[wasm_bindgen]
 #[inline]
 #[must_use]
-pub const fn add(left: u32, right: u32) -> u32 {
+pub fn add(left: u32, right: u32) -> u32 {
     left.wrapping_add(right)
 }
 

@@ -18,6 +18,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Ok(Command::Bootstrap(options)) => options,
+        Ok(_) => return ExitCode::FAILURE,
         Err(detail) => {
             report(&format!("bootstrap-offline: {detail}"));
             report(&usage());

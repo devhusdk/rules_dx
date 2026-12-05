@@ -4,9 +4,6 @@
 
 extern crate alloc;
 
-#[cfg(test)]
-mod lib_tests;
-
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use std::fs;

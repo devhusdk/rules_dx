@@ -402,6 +402,10 @@ fn a_launcher_resolves_a_runfiles_tree_beside_the_binary() {
 
 #[cfg(unix)]
 mod probe {
+    use std::env;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
     use std::path::{Path, PathBuf};
 
     use super::{staged, write};

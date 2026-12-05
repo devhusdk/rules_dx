@@ -285,7 +285,7 @@ mod tests {
             prop_assert!(is_hex(&hex));
             prop_assert_eq!(parse_hex(&hex), Ok(bytes));
             let wrapped = Digest::new(bytes);
-            prop_assert_eq!(wrapped.to_hex(), hex);
+            prop_assert_eq!(wrapped.to_hex(), hex.as_str());
             prop_assert_eq!(Digest::parse_hex(&hex).unwrap().into_bytes(), bytes);
         }
 

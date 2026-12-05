@@ -1,6 +1,5 @@
 use super::*;
 use documentation_ir::proto::SymbolKind;
-use documentation_ir::tool::Source;
 use std::fs;
 
 fn settings() -> Settings {
@@ -8,18 +7,8 @@ fn settings() -> Settings {
         language: "csharp".to_owned(),
         package: "demo".to_owned(),
         config: String::new(),
-        sources: vec![
-            Source {
-                exec_path: "lib/A.cs".to_owned(),
-                rel: "lib/A.cs".to_owned(),
-                generated: false,
-            },
-            Source {
-                exec_path: "bazel-out/gen/G.cs".to_owned(),
-                rel: "gen/G.cs".to_owned(),
-                generated: true,
-            },
-        ],
+        sources: parse_sources("lib/A.cs\tlib/A.cs\t0\nbazel-out/gen/G.cs\tgen/G.cs\t1\n")
+            .expect("manifest"),
     }
 }
 

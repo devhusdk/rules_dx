@@ -354,7 +354,7 @@ fn wart_names(jar_env: &str) -> Set {
     let mut read = |entry: &str| -> Option<Vec<u8>> {
         let mut member = archive.by_name(entry).ok()?;
         let mut bytes = Vec::new();
-        Read::read_to_end(&mut member, &mut bytes).ok()?;
+        member.read_to_end(&mut bytes).ok()?;
         Some(bytes)
     };
     let mut is_wart = |class: &str| -> bool {

@@ -6,9 +6,14 @@ use toml as _;
 mod tests {
 
     use dx_archive::gzip;
+    use dx_archive_testing::RawTar;
     use dx_families::hub;
+    use dx_lock::{Args, Download, Error, Outcome, run};
+    use dx_lock_testing::{FixtureFetch, NoFetch};
+    use fpm_lock::{Fpm, read_archive};
     use dx_testing::{env_file, snapshot_diff};
     use std::fs;
+    use std::path::Path;
     use tempfile::{TempDir, tempdir};
 
     const STDLIB: &str = "https://github.com/fortran-lang/stdlib/archive/v0.7.0.tar.gz";

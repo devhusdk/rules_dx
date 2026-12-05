@@ -966,11 +966,12 @@ filegroup(name = "srcs", visibility = ["//visibility:public"])
 
     #[test]
     fn labels_list_each_hub_with_its_extension() {
-        let hub = |hub: &str, extension: &str, ecosystem: &str| dx_families::Hub {
-            ecosystem: ecosystem.to_owned(),
-            extension: extension.to_owned(),
-            hub: hub.to_owned(),
-            ..dx_families::Hub::default()
+        let hub = |hub: &str, extension: &str, ecosystem: &str| {
+            let mut made = dx_families::Hub::default();
+            made.ecosystem = ecosystem.to_owned();
+            made.extension = extension.to_owned();
+            made.hub = hub.to_owned();
+            made
         };
         let hubs = [
             hub("pypi", "@rules_dx//python:extensions.bzl", "uv"),

@@ -8,7 +8,7 @@
 mod tests {
     use std::env;
     use std::io::{self, Write as _};
-    use std::process::{self, Command};
+    use std::process::Command;
 
     fn check_one_env(
         bin_rel: &str,
@@ -64,11 +64,12 @@ mod tests {
     }
 
     #[test]
-    fn fake_tool() {
+    fn fake_tool() -> Result<(), String> {
         if env::var_os("DX_IDE_FAKE_TOOL").is_some() {
-            writeln!(io::stdout(), "v9").expect("write the fake version");
-            process::exit(1);
+            writeln!(io::stdout(), "v9").map_err(|err| err.to_string())?;
+            return Err("fake tool fails after printing its version".to_owned());
         }
+        Ok(())
     }
 
     #[test]
@@ -81,6 +82,6 @@ mod tests {
             &[("DX_IDE_FAKE_TOOL", "1")],
         )
         .unwrap_err();
-        assert!(err.contains("code 1"), "unexpected error: {err}");
+        assert!(err.contains("code 101"), "unexpected error: {err}");
     }
 }

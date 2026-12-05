@@ -1,8 +1,10 @@
 //! Resolves PowerShell Gallery modules for the lock file.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
 use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
-use std::collections::BTreeMap;
 use std::fs;
 
 const SOURCE: &str = "https://www.powershellgallery.com/api/v2";

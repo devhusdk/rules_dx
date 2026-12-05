@@ -741,9 +741,8 @@ fn emit_build_completion(
 #[cfg(test)]
 mod tests {
     use super::super::test_support::{
-        Harness, build_metrics_line, coverage_minimums, finished_actions, graph_rule,
-        graph_rule_of_kind, invocation, test_result_full_line, test_result_line,
-        write_bep_artifact,
+        Harness, build_metrics_line, finished_actions, graph_rule, graph_rule_of_kind, invocation,
+        test_result_full_line, test_result_line, write_bep_artifact,
     };
     use dx_config::CoverageConfig;
     use dx_plan::args;

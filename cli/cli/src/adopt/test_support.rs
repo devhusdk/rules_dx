@@ -206,6 +206,6 @@ mod tests {
 
         let mut none = Truncated::after_bytes(0);
         assert_eq!(kind(none.write(b"a")), Err(ErrorKind::BrokenPipe));
-        drop(none.flush().expect("expected success"));
+        none.flush().expect("expected success");
     }
 }

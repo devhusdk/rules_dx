@@ -103,7 +103,9 @@ pub enum Error {
 }
 
 fn has_blank_or_control(value: &str) -> bool {
-    value.chars().any(|ch| ch.is_whitespace() || ch.is_control())
+    value
+        .chars()
+        .any(|ch| ch.is_whitespace() || ch.is_control())
 }
 
 fn path_problem(path: &str) -> Option<&'static str> {
@@ -232,14 +234,12 @@ pub fn validate(shard: &DxCodegenShard) -> Result<(), Error> {
                 path: entry.logical_path.clone(),
             });
         }
-        proto_validate::check_unique_insert(
-            &mut seen,
-            entry.logical_path.to_lowercase(),
-            |_| Error::DuplicateLogicalPath {
+        proto_validate::check_unique_insert(&mut seen, entry.logical_path.to_lowercase(), |_| {
+            Error::DuplicateLogicalPath {
                 producer: shard.producer.clone(),
                 path: entry.logical_path.clone(),
-            },
-        )?;
+            }
+        })?;
     }
     Ok(())
 }
@@ -292,7 +292,11 @@ pub fn parse_entry(raw: &str) -> Option<DxCodegenEntry> {
 /// Builds a shard from its parts.
 #[inline]
 #[must_use]
-pub const fn shard(producer: String, language: String, entries: Vec<DxCodegenEntry>) -> DxCodegenShard {
+pub const fn shard(
+    producer: String,
+    language: String,
+    entries: Vec<DxCodegenEntry>,
+) -> DxCodegenShard {
     DxCodegenShard {
         producer,
         language,
@@ -420,13 +424,27 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].logical_path = path.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadPath { producer: _producer, path: _path, reason: _reason })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadPath {
+                        producer: _producer,
+                        path: _path,
+                        reason: _reason
+                    })
+                ),
                 "logical path {path:?} must fail",
             );
             let mut shard_2 = sample();
             shard_2.entries[0].import_root = path.into();
             assert!(
-                matches!(validate(&shard_2), Err(Error::BadPath { producer: _producer, path: _path, reason: _reason })),
+                matches!(
+                    validate(&shard_2),
+                    Err(Error::BadPath {
+                        producer: _producer,
+                        path: _path,
+                        reason: _reason
+                    })
+                ),
                 "import root {path:?} must fail",
             );
         }
@@ -435,7 +453,14 @@ mod tests {
             let mut shard_3 = sample();
             shard_3.entries[0].exec_path = path.into();
             assert!(
-                matches!(validate(&shard_3), Err(Error::BadExecPath { producer: _producer, path: _path, reason: _reason })),
+                matches!(
+                    validate(&shard_3),
+                    Err(Error::BadExecPath {
+                        producer: _producer,
+                        path: _path,
+                        reason: _reason
+                    })
+                ),
                 "exec path {path:?} must fail",
             );
         }
@@ -472,7 +497,11 @@ mod tests {
         let mut allowed = sample();
         allowed.entries[0].logical_path = "a//b".into();
         allowed.entries[0].import_root = "src".into();
-        assert_eq!(validate(&allowed), Ok(()), "empty-component stays allowed for Starlark parity");
+        assert_eq!(
+            validate(&allowed),
+            Ok(()),
+            "empty-component stays allowed for Starlark parity"
+        );
         let mut ordered = sample();
         ordered.entries[0].logical_path = "/src/./a.rs".into();
         assert_eq!(
@@ -546,7 +575,14 @@ mod tests {
         let mut shard = sample();
         shard.entries[0] = entry_with_replaces("src/beta.rs", "src", "beta", "", "src/beta.rs");
         assert!(
-            matches!(validate(&shard), Err(Error::BadReplaces { producer: _producer, path: _path, reason: _reason })),
+            matches!(
+                validate(&shard),
+                Err(Error::BadReplaces {
+                    producer: _producer,
+                    path: _path,
+                    reason: _reason
+                })
+            ),
             "replaces without exec must fail",
         );
         let mut shard_2 = sample();
@@ -558,7 +594,14 @@ mod tests {
             "src/other.rs",
         );
         assert!(
-            matches!(validate(&shard_2), Err(Error::BadReplaces { producer: _producer, path: _path, reason: _reason })),
+            matches!(
+                validate(&shard_2),
+                Err(Error::BadReplaces {
+                    producer: _producer,
+                    path: _path,
+                    reason: _reason
+                })
+            ),
             "cross-path replaces must fail",
         );
         for path in ["/src/a.rs", "src\\a.rs", "src/./a.rs"] {
@@ -566,7 +609,14 @@ mod tests {
             shard_3.entries[0] =
                 entry_with_replaces("src/beta.rs", "src", "beta", "result.lib.rs", path);
             assert!(
-                matches!(validate(&shard_3), Err(Error::BadReplaces { producer: _producer, path: _path, reason: _reason })),
+                matches!(
+                    validate(&shard_3),
+                    Err(Error::BadReplaces {
+                        producer: _producer,
+                        path: _path,
+                        reason: _reason
+                    })
+                ),
                 "replaces {path:?} must fail",
             );
         }

@@ -1,6 +1,6 @@
+use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
 
 const SWIFT_SET: &str = "swifturl";
 
@@ -57,9 +57,10 @@ fn swift_url_name(location: &str) -> String {
         .or_else(|| url_stripped.strip_prefix("http://"))
         .or_else(|| url_stripped.strip_prefix("ssh://"))
         .unwrap_or(url_stripped);
-    let url_path = url_schemeless
-        .strip_prefix("git@")
-        .map_or_else(|| url_schemeless.to_owned(), |scp| scp.replacen(':', "/", 1));
+    let url_path = url_schemeless.strip_prefix("git@").map_or_else(
+        || url_schemeless.to_owned(),
+        |scp| scp.replacen(':', "/", 1),
+    );
     url_path
         .split_once('@')
         .map_or(url_path.clone(), |(_, rest)| rest.to_owned())

@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, code_name, known};
+use super::common::{FileFinding, ParseError, code_name};
 use crate::{
     ColumnEncoding, Finding, FixApplicability, Related, RelatedLocation, Suggestion, TextPosition,
     ToolSeverity,
@@ -40,6 +40,14 @@ struct ClippySpan {
     label: Option<String>,
     suggested_replacement: Option<String>,
     suggestion_applicability: Option<String>,
+}
+
+fn placed<'input>(files: &[&'input str], name: &str) -> Option<&'input str> {
+    let wanted = dx_path::posix_str(name);
+    files
+        .iter()
+        .copied()
+        .find(|file| dx_path::posix_str(file) == wanted)
 }
 
 fn clippy_level(tool: &'static str, level: &str) -> Result<ToolSeverity, ParseError> {
@@ -114,16 +122,16 @@ fn parse_rust_diagnostics(
                 tool,
                 detail: format!("malformed diagnostic: {err}"),
             })?;
-        let Some(span) = diagnostic
+        let Some((span, checked)) = diagnostic
             .spans
             .iter()
-            .filter(|span| files.contains(&span.file_name.as_str()))
-            .find(|span| span.is_primary)
+            .filter_map(|span| placed(files, &span.file_name).map(|file| (span, file)))
+            .find(|(span, _)| span.is_primary)
             .or_else(|| {
                 diagnostic
                     .spans
                     .iter()
-                    .find(|span| files.contains(&span.file_name.as_str()))
+                    .find_map(|span| placed(files, &span.file_name).map(|file| (span, file)))
             })
         else {
             skipped.push(diagnostic.message);
@@ -141,9 +149,8 @@ fn parse_rust_diagnostics(
         }
         let children = lenient_children(&diagnostic.children);
         let mut suggestions = Vec::new();
-        collect_suggestions(tool, &children, &span.file_name, &mut suggestions)?;
+        collect_suggestions(tool, &children, checked, &mut suggestions)?;
         let related = collect_related(&diagnostic.spans, &children);
-        let checked = known(tool, files, &span.file_name)?;
         findings.push(FileFinding {
             file: checked.to_owned(),
             finding: Finding {
@@ -267,7 +274,7 @@ fn collect_suggestions(
             if let (Some(replacement), Some(applicability)) =
                 (&span.suggested_replacement, &span.suggestion_applicability)
                 && let Some(applicability) = fix_applicability(applicability)
-                && span.file_name == file
+                && dx_path::posix_str(&span.file_name) == dx_path::posix_str(file)
             {
                 if span.byte_start > span.byte_end {
                     return Err(ParseError::Shape {
@@ -328,6 +335,19 @@ mod tests {
         assert!(big.len() > 8 * 1024 * 1024);
         let findings = parse_clippy(big.as_bytes(), Some(0i32), &["/s/len.rs"]).expect("parsed");
         assert!(!findings.is_empty());
+    }
+
+    #[test]
+    fn clippy_places_backslash_paths_on_the_checked_file() {
+        let lint = CLIPPY_LINT.replace("/s/len.rs", r"src\\len.rs");
+        let findings =
+            parse_clippy(lint.as_bytes(), Some(0i32), &["src/len.rs"]).expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].file, "src/len.rs");
+        assert_eq!(findings[0].finding.suggestions.len(), 1);
+        let native = parse_clippy(lint.as_bytes(), Some(0i32), &[r"src\len.rs"]).expect("parsed");
+        assert_eq!(native[0].file, r"src\len.rs");
+        assert_eq!(native[0].finding.suggestions.len(), 1);
     }
 
     #[test]

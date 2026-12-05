@@ -245,6 +245,7 @@ field config.credo=core/quality/configs/credo/config.exs
 field config.dart=core/quality/configs/dart/config.yaml
 field config.detekt=core/quality/configs/detekt/config.yml
 field config.docstrfmt=core/quality/configs/docstrfmt/config.toml
+field config.dscanner=core/quality/configs/dscanner/config.ini
 field config.elvis=core/quality/configs/elvis/config.config
 field config.errcheck=core/quality/configs/errcheck/config.txt
 field config.eslint=core/quality/configs/eslint/config.mjs

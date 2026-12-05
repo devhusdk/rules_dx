@@ -2,8 +2,8 @@ use std::io;
 use std::path::Path;
 
 use dx_plan::args::Command;
-use io::ErrorKind;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::PathBuf;
 
 pub(crate) const FILE: &str = "AGENTS.md";
@@ -124,8 +124,8 @@ mod tests {
     use dx_plan::args;
     use dx_plan::args::grammar;
     use dx_test_scratch::scratch;
-    use io::ErrorKind;
     use std::fs;
+    use std::io::ErrorKind;
 
     #[test]
     fn the_block_is_short_and_names_the_agent_commands() {

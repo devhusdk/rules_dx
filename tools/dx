@@ -358,7 +358,7 @@ $1
   esac
 }
 # Scans one bazelrc file and the files it imports. Prints one word per line: cache when a disk cache option is set, gc
-# when a disk cache gc option is set, cgc when a repository contents cache gc option is set. Always run it in a command
+# when a disk cache gc option is set, cgc when a repository contents cache gc option is set, rgc when a repository cache gc option is set. Always run it in a command
 # substitution: it sets -f and its variables are not restored.
 rc_scan() {
   set -f
@@ -380,6 +380,7 @@ $rs_file
   rs_gc=
   rs_cache=
   rs_cgc=
+  rs_rgc=
   while IFS= read -r rs_line || [ -n "$rs_line" ]; do
     case $rs_line in
     *[!"$rs_ws"]*) ;;
@@ -415,6 +416,7 @@ $rs_file
       ! rc_has cache "$rs_sub" || rs_cache=1
       ! rc_has gc "$rs_sub" || rs_gc=1
       ! rc_has cgc "$rs_sub" || rs_cgc=1
+      ! rc_has rgc "$rs_sub" || rs_rgc=1
       continue
       ;;
     *) ;;
@@ -432,6 +434,7 @@ $rs_file
       --disk_cache* | --nodisk_cache*) rs_cache=1 ;;
       --experimental_disk_cache_gc_max_size | --experimental_disk_cache_gc_max_size=* | --experimental_disk_cache_gc_max_age | --experimental_disk_cache_gc_max_age=*) rs_gc=1 ;;
       --repo_contents_cache_gc_max_age | --repo_contents_cache_gc_max_age=*) rs_cgc=1 ;;
+      --experimental_repository_cache_gc_max_size | --experimental_repository_cache_gc_max_size=* | --experimental_repository_cache_gc_max_age | --experimental_repository_cache_gc_max_age=*) rs_rgc=1 ;;
       *) ;;
       esac
     done
@@ -439,6 +442,7 @@ $rs_file
   [ -z "$rs_cache" ] || echo cache
   [ -z "$rs_gc" ] || echo gc
   [ -z "$rs_cgc" ] || echo cgc
+  [ -z "$rs_rgc" ] || echo rgc
   return 0
 }
 rc_scan_all() {
@@ -453,6 +457,7 @@ $rsa_o"
   rc_has cache "$rsa_all" && echo cache
   rc_has gc "$rsa_all" && echo gc
   rc_has cgc "$rsa_all" && echo cgc
+  rc_has rgc "$rsa_all" && echo rgc
   return 0
 }
 tag_state() {
@@ -586,6 +591,7 @@ if stale; then
   fi
   # Keep in sync with CONTENTS_CACHE_GC_MAX_AGE in cli/process/src/rc.rs.
   if [ -z "$rc" ] && ! is_ci && ! rc_has cgc "$found"; then gc="$gc --repo_contents_cache_gc_max_age=3d"; fi
+  if [ -z "$rc" ] && ! is_ci && ! rc_has rgc "$found"; then gc="$gc --experimental_repository_cache_gc_max_size=40G --experimental_repository_cache_gc_max_age=30d"; fi
   echo "dx: building //cli/cli:dx" >&2
   built=
   hint=

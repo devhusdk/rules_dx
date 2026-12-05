@@ -52,14 +52,14 @@ pub const BUILD_SLOTS_DISABLED_CODE: &str = "build_slots_disabled";
 /// The disk low code.
 pub const DISK_LOW_CODE: &str = "disk_low";
 
-pub(in crate) const SLOT_MAX_IDLE_SECS: u64 = 3600;
+pub(crate) const SLOT_MAX_IDLE_SECS: u64 = 3600;
 
-pub(in crate) const SLOT_MEMORY_ENV: &str = "DX_BUILD_SLOT_MEMORY";
+pub(crate) const SLOT_MEMORY_ENV: &str = "DX_BUILD_SLOT_MEMORY";
 
 /// The slot env var.
 pub const SLOT_ENV_VAR: &str = "DX_BUILD_SLOT";
 
-pub(in crate) const SHARE_ENV_VAR: &str = "DX_BUILD_SHARE";
+pub(crate) const SHARE_ENV_VAR: &str = "DX_BUILD_SHARE";
 
 /// The bazel test env var.
 pub const BAZEL_TEST_ENV_VAR: &str = "BAZEL_TEST";
@@ -230,7 +230,7 @@ impl dx_process::Runner for SlotEnv<'_> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate) struct Sizing {
+pub(crate) struct Sizing {
     pub count: usize,
     pub pool: usize,
 }
@@ -1205,7 +1205,7 @@ pub fn slot_idle_secs(workspace: &Path) -> Option<u64> {
 }
 
 #[must_use]
-pub(in crate) fn parse_slot_memory(value: &str) -> Option<u64> {
+pub(crate) fn parse_slot_memory(value: &str) -> Option<u64> {
     let value = value.trim().to_ascii_lowercase();
     let (digits, unit) = if let Some(digits) = value.strip_suffix('g') {
         (digits, 30)
@@ -1221,7 +1221,7 @@ pub(in crate) fn parse_slot_memory(value: &str) -> Option<u64> {
     (bytes > 0).then_some(bytes)
 }
 
-pub(in crate) fn slot_bytes(env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
+pub(crate) fn slot_bytes(env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
     env_get(SLOT_MEMORY_ENV)
         .and_then(|value| parse_slot_memory(&value))
         .unwrap_or(BYTES_PER_SLOT)
@@ -1278,7 +1278,7 @@ pub fn needs_slot(command: Command) -> bool {
     )
 }
 
-pub(in crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
+pub(crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
     if !workspace.join("cli/cli/BUILD.bazel").is_file() {
         return 0;
     }
@@ -1298,7 +1298,7 @@ pub(in crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Opti
 }
 
 #[must_use]
-pub(in crate) fn sizing(setting: BuildSlots, memory: u64, reserved: u64) -> Option<Sizing> {
+pub(crate) fn sizing(setting: BuildSlots, memory: u64, reserved: u64) -> Option<Sizing> {
     match setting {
         BuildSlots::Off => None,
         BuildSlots::Auto => {
@@ -1333,7 +1333,7 @@ pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlot
 }
 
 #[must_use]
-pub(in crate) fn local_share(
+pub(crate) fn local_share(
     cpus: u64,
     memory: u64,
     reserved: u64,
@@ -1791,14 +1791,14 @@ fn stopped(signo: i32) -> io::Error {
 }
 
 #[must_use]
-pub(in crate) fn wait_message(holder: &str) -> String {
+pub(crate) fn wait_message(holder: &str) -> String {
     format!(
         "waiting for a build slot (held by {holder}); see dx status, or set --build-slots or DX_BUILD_SLOTS"
     )
 }
 
 #[must_use]
-pub(in crate) fn parse_mem_available(text: &str) -> Option<u64> {
+pub(crate) fn parse_mem_available(text: &str) -> Option<u64> {
     let line = text
         .lines()
         .find(|line| line.starts_with("MemAvailable:"))?;

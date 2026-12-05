@@ -321,7 +321,14 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].key = key.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadKey { key: _, producer: _, reason: _ })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadKey {
+                        key: _,
+                        producer: _,
+                        reason: _
+                    })
+                ),
                 "key {key:?} must fail",
             );
         }
@@ -329,7 +336,14 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].value = value.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadValue { key: _, producer: _, reason: _ })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadValue {
+                        key: _,
+                        producer: _,
+                        reason: _
+                    })
+                ),
                 "value {value:?} must fail",
             );
         }
@@ -338,7 +352,14 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].exec_path = path.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadExecPath { path: _, producer: _, reason: _ })),
+                matches!(
+                    validate(&shard),
+                    Err(Error::BadExecPath {
+                        path: _,
+                        producer: _,
+                        reason: _
+                    })
+                ),
                 "exec path {path:?} must fail",
             );
         }

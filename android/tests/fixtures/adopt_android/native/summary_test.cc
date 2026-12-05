@@ -5,11 +5,10 @@
 
 namespace {
 
-int expect(const char *what, const std::string &got,
-                  const std::string &want) {
+int expect(const char *what, const std::string &got, const std::string &want) {
   if (got != want) {
     (void)std::fprintf(stderr, "%s: got '%s', want '%s'\n", what, got.c_str(),
-                 want.c_str());
+                       want.c_str());
     return 1;
   }
   return 0;

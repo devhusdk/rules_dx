@@ -22,42 +22,42 @@ fn lock() -> Value {
 mod tests {
     use super::*;
 
-#[test]
-fn lock_is_v3() {
-    assert_eq!(lock()["version"], "3");
-}
-
-#[test]
-fn input_hash_covers_exactly_the_consumer_artifacts() {
-    let lock = lock();
-    let hash = lock["__INPUT_ARTIFACTS_HASH"]
-        .as_object()
-        .expect("hash map");
-    let mut keys: Vec<&str> = hash.keys().map(String::as_str).collect();
-    keys.sort_unstable();
-    let mut want: Vec<&str> = PROTOBUF_ARTIFACTS.to_vec();
-    want.push("repositories");
-    want.sort_unstable();
-    assert_eq!(keys, want);
-}
-
-#[test]
-fn guava_is_pinned_with_checksums() {
-    let lock = lock();
-    let artifacts = lock["artifacts"].as_object().expect("artifacts");
-    assert_eq!(artifacts["com.google.guava:guava"]["version"], "32.0.1-jre");
-    for (name, entry) in artifacts {
-        assert!(
-            entry["shasums"]["jar"].is_string(),
-            "{name} has no jar shasum"
-        );
+    #[test]
+    fn lock_is_v3() {
+        assert_eq!(lock()["version"], "3");
     }
-}
 
-#[test]
-fn block_pins_the_lock() {
-    let block = consumer_maven("pinned.json");
-    assert!(block.contains("lock_file = \"//:pinned.json\""));
-    assert!(block.contains("fail_if_repin_required = True"));
-}
+    #[test]
+    fn input_hash_covers_exactly_the_consumer_artifacts() {
+        let lock = lock();
+        let hash = lock["__INPUT_ARTIFACTS_HASH"]
+            .as_object()
+            .expect("hash map");
+        let mut keys: Vec<&str> = hash.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        let mut want: Vec<&str> = PROTOBUF_ARTIFACTS.to_vec();
+        want.push("repositories");
+        want.sort_unstable();
+        assert_eq!(keys, want);
+    }
+
+    #[test]
+    fn guava_is_pinned_with_checksums() {
+        let lock = lock();
+        let artifacts = lock["artifacts"].as_object().expect("artifacts");
+        assert_eq!(artifacts["com.google.guava:guava"]["version"], "32.0.1-jre");
+        for (name, entry) in artifacts {
+            assert!(
+                entry["shasums"]["jar"].is_string(),
+                "{name} has no jar shasum"
+            );
+        }
+    }
+
+    #[test]
+    fn block_pins_the_lock() {
+        let block = consumer_maven("pinned.json");
+        assert!(block.contains("lock_file = \"//:pinned.json\""));
+        assert!(block.contains("fail_if_repin_required = True"));
+    }
 }

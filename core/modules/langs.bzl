@@ -3622,6 +3622,7 @@ LANGS = json.decode("""{
           "scalafmt"
         ],
         "lint": [
+          "scalafix",
           "typos"
         ],
         "typecheck": [

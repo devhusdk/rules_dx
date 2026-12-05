@@ -291,7 +291,7 @@ fn check_edits(file: &FileEdits) -> Result<(), Error> {
             });
         }
         if let Some(previous) = previous
-            && (previous.start_byte >= edit.start_byte || previous.end_byte > edit.end_byte)
+            && (previous.start_byte >= edit.start_byte || previous.end_byte > edit.start_byte)
         {
             return Err(Error::EditOrder {
                 path: file.path.clone(),

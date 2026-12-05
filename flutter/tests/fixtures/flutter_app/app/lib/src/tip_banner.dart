@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'tips.g.dart';
 
 /// Shows a tip.

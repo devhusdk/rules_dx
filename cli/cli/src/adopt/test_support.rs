@@ -3,9 +3,9 @@ use super::init_files::Drift;
 use super::{AdoptEnv, Invocation, execute_adoption};
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, Runner};
-use io::ErrorKind;
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::io::ErrorKind;
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -156,7 +156,7 @@ pub(crate) fn drift_of(root: &Path) -> Drift {
 mod tests {
     use super::*;
     use dx_process::pre_exec_code;
-    use io::ErrorKind;
+    use std::io::ErrorKind;
 
     fn kind(result: io::Result<usize>) -> Result<usize, io::ErrorKind> {
         result.map_err(|error| error.kind())

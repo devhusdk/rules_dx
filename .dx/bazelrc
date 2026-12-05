@@ -205,6 +205,12 @@ common --experimental_disk_cache_gc_max_age=14d
 # Keep the disk cache under 20 GB.
 common --experimental_disk_cache_gc_max_size=20G
 
+# Keep the repository cache downloads under 40 GB.
+common --experimental_repository_cache_gc_max_size=40G
+
+# Drop repository cache downloads unused for 30 days.
+common --experimental_repository_cache_gc_max_age=30d
+
 # Drop repository contents cache entries unused for 3 days.
 common --repo_contents_cache_gc_max_age=3d
 

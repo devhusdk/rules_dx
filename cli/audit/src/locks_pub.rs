@@ -1,6 +1,6 @@
+use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
 
 /// Parse pubspec lock.
 #[inline]
@@ -21,8 +21,9 @@ pub fn parse_pubspec_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
         if field("source") != Some("hosted") {
             continue;
         }
-        let version = field("version")
-            .ok_or_else(|| DxError::failure(format!("invalid lock: {name_checked} has no version")))?;
+        let version = field("version").ok_or_else(|| {
+            DxError::failure(format!("invalid lock: {name_checked} has no version"))
+        })?;
         out.push(LockedPackage::new("pub", name_checked, version));
     }
     out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));

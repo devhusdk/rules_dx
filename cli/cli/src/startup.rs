@@ -25,7 +25,7 @@ pub fn working_dir_failure(error: &io::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use io::ErrorKind;
+    use std::io::ErrorKind;
 
     #[test]
     fn temp_dir_failure_names_directory_and_variable() {

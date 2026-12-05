@@ -11,7 +11,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             "--dir" => {
                 let rel_arg = rest.next().ok_or("--dir needs a path")?;
                 let dest = below(&out, rel_arg)?;
-                fs::create_dir_all(&dest).map_err(|error| format!("{}: {error}", dest.display()))?;
+                fs::create_dir_all(&dest)
+                    .map_err(|error| format!("{}: {error}", dest.display()))?;
             }
             "--copy" => {
                 let source = rest.next().ok_or("--copy needs a source")?;
@@ -36,7 +37,8 @@ fn copy(source: &Path, dest: &Path) -> Result<(), String> {
     let meta = fs::metadata(source).map_err(|error| format!("{}: {error}", source.display()))?;
     if meta.is_dir() {
         fs::create_dir_all(dest).map_err(|error| format!("{}: {error}", dest.display()))?;
-        let entries = fs::read_dir(source).map_err(|error| format!("{}: {error}", source.display()))?;
+        let entries =
+            fs::read_dir(source).map_err(|error| format!("{}: {error}", source.display()))?;
         for entry in entries {
             let child = entry.map_err(|error| format!("{}: {error}", source.display()))?;
             copy(&child.path(), &dest.join(child.file_name()))?;
@@ -49,6 +51,7 @@ fn copy(source: &Path, dest: &Path) -> Result<(), String> {
     if dest.exists() {
         fs::remove_file(dest).map_err(|error| format!("{}: {error}", dest.display()))?;
     }
-    let _bytes = fs::copy(source, dest).map_err(|error| format!("{}: {error}", source.display()))?;
+    let _bytes =
+        fs::copy(source, dest).map_err(|error| format!("{}: {error}", source.display()))?;
     Ok(())
 }

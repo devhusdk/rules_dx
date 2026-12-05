@@ -30,7 +30,8 @@ int Run() {
     return EXIT_FAILURE;
   }
   const dx::api::Shape *shape = dx::api::GetShape(builder.GetBufferPointer());
-  if (shape->name()->str() != "circle" || !Near(shape->origin()->x(), kOriginX) ||
+  if (shape->name()->str() != "circle" ||
+      !Near(shape->origin()->x(), kOriginX) ||
       !Near(shape->origin()->y(), kOriginY)) {
     std::cerr << "round trip mismatch\n";
     return EXIT_FAILURE;

@@ -4,7 +4,7 @@
 )]
 //! Safe wrapper over the C `abi` library used by the ABI consumer tests.
 
-use core::ffi::{CStr, c_char};
+use core::ffi::{c_char, CStr};
 
 /// The API version this wrapper was written against.
 pub const API_VERSION: i32 = 1;
@@ -106,7 +106,11 @@ impl Store {
         let mut out = 0i32;
         // SAFETY: self.raw is a live store and out is a valid i32 out-pointer.
         let rc = unsafe { abi_pop(self.raw, &raw mut out) };
-        if rc == ERROR_OK { Ok(out) } else { Err(rc) }
+        if rc == ERROR_OK {
+            Ok(out)
+        } else {
+            Err(rc)
+        }
     }
 
     /// Adds a value and returns the C status code.

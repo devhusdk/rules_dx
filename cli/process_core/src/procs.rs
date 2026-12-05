@@ -1,9 +1,9 @@
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 use std::process::{Command, Stdio};
 
-use dx_os_sys::process::{self, Presence};
 #[cfg(target_os = "macos")]
 use dx_os_sys::macos;
+use dx_os_sys::process::{self, Presence};
 #[cfg(target_os = "linux")]
 use std::fs;
 

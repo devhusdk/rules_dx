@@ -109,9 +109,9 @@ pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use std::ffi::OsStr;
     use std::fs;
-    use super::*;
 
     fn uri_of(text: &str) -> String {
         uri(Path::new(text)).expect("absolute")
@@ -171,7 +171,10 @@ mod tests {
             ("/tmp/a#b.py", "file:///tmp/a%23b.py"),
             ("/tmp/a?b.py", "file:///tmp/a%3Fb.py"),
             ("/tmp/t\u{e4}st.py", "file:///tmp/t%C3%A4st.py"),
-            ("/tmp/\u{65e5}\u{672c}.py", "file:///tmp/%E6%97%A5%E6%9C%AC.py"),
+            (
+                "/tmp/\u{65e5}\u{672c}.py",
+                "file:///tmp/%E6%97%A5%E6%9C%AC.py",
+            ),
         ] {
             assert_eq!(uri_of(path), want, "path: {path:?}");
         }

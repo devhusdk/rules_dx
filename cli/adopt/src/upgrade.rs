@@ -83,13 +83,7 @@ fn rule_report_for(config: &ToolConfig, old: &[u8], new: &[u8]) -> Option<Vec<St
     if config.rule_keys.is_empty() {
         return None;
     }
-    let read = |bytes: &[u8]| {
-        rule_settings(
-            config.ext,
-            config.rule_keys,
-            from_utf8(bytes).ok()?,
-        )
-    };
+    let read = |bytes: &[u8]| rule_settings(config.ext, config.rule_keys, from_utf8(bytes).ok()?);
     let report = rule_report(config.id, &read(old)?, &read(new)?);
     (!report.is_empty()).then_some(report)
 }

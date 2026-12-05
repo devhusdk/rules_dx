@@ -129,12 +129,14 @@ each again under the pool lock before it deletes it.
 `prune` lists free slots idle for 30 days, held slots to release, removable
 external worktrees, output bases of removed worktrees, rebuildable caches in free
 slots, and repository cache downloads unused for 30 days. It releases a held
-slot only when its holder process has exited and nothing used the slot for 8
-hours: no `dx` command ran in it, its output base and Bazel server were idle,
-no process works in it or holds a file open in it, the tree is clean and every
-commit is on a remote. A release frees the slot, keeps its checkout and deletes
-its output base. When `prune` cannot read the processes of the current user,
-including on Windows, it releases no held slots. A `dx` command that waited
+slot when nothing used it for 8 hours after its holder process exited, or for
+24 hours while its holder still runs. Unused means no `dx` command ran in it,
+its output base and Bazel server were idle, no process works in it or holds or
+maps a file in it, the tree is clean and every commit is on a remote. A release
+frees the slot, keeps its checkout and deletes its output base. On Linux it
+skips processes of the current user that the kernel hides, such as
+`ssh-agent` and `systemd --user`. When `prune` cannot read any other process
+of the current user, including on Windows, it releases no held slots. A `dx` command that waited
 for a slot that was released meanwhile refuses to run. With `--apply` it
 checks each slot again before it releases it. `--bases` also lists the output base of
 every free slot. Without `--apply` it deletes nothing and exits `1` when it

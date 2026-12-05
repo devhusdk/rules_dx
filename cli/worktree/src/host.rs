@@ -625,7 +625,7 @@ fn verdict(scans: impl IntoIterator<Item = Seen>, root: &Path) -> Option<bool> {
 #[cfg(target_os = "linux")]
 fn process_in(dir: &Path) -> Option<bool> {
     let root = resolved(dir);
-    let own = fs::metadata("/proc/self").ok()?.uid();
+    let own = ProcOwner::read(Path::new("/proc/self"))?;
     let entries = fs::read_dir("/proc").ok()?;
     verdict(
         entries
@@ -636,18 +636,58 @@ fn process_in(dir: &Path) -> Option<bool> {
                     .to_str()
                     .is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()))
             })
-            .map(|entry| linux_seen(&entry.path(), own)),
+            .map(|entry| linux_seen(&entry.path(), &own)),
         &root,
     )
 }
 
 #[cfg(target_os = "linux")]
-fn linux_seen(proc_dir: &Path, own: u32) -> Seen {
+fn linux_seen(proc_dir: &Path, own: &ProcOwner) -> Seen {
     match linux_paths(proc_dir) {
         Ok(Some(paths)) => Seen::Paths(paths),
         Ok(None) => Seen::Skip,
-        Err(error) => linux_fault(&error, proc_dir, own),
+        Err(error) => linux_fault(error.kind(), ProcOwner::read(proc_dir).as_ref(), own),
     }
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy)]
+struct ProcOwner {
+    uid: u32,
+    file_uid: Option<u32>,
+    permitted: Option<u64>,
+}
+
+#[cfg(target_os = "linux")]
+impl ProcOwner {
+    fn read(proc_dir: &Path) -> Option<Self> {
+        let uid = fs::metadata(proc_dir).ok()?.uid();
+        let status = proc_dir.join("status");
+        Some(Self {
+            uid,
+            file_uid: fs::metadata(&status).ok().map(|meta| meta.uid()),
+            permitted: fs::read_to_string(&status)
+                .ok()
+                .and_then(|text| parse_cap_prm(&text)),
+        })
+    }
+
+    fn shielded_from(&self, own: &Self) -> bool {
+        let non_dumpable = self.file_uid.is_some_and(|uid| uid != self.uid);
+        let more_capable = self
+            .permitted
+            .zip(own.permitted)
+            .is_some_and(|(theirs, mine)| theirs & !mine != 0);
+        non_dumpable || more_capable
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn parse_cap_prm(status: &str) -> Option<u64> {
+    let line = status
+        .lines()
+        .find_map(|line| line.strip_prefix("CapPrm:"))?;
+    u64::from_str_radix(line.trim(), 16).ok()
 }
 
 #[cfg(target_os = "linux")]
@@ -669,13 +709,14 @@ fn linux_paths(proc_dir: &Path) -> io::Result<Option<Vec<PathBuf>>> {
 }
 
 #[cfg(target_os = "linux")]
-fn linux_fault(error: &io::Error, proc_dir: &Path, own: u32) -> Seen {
-    let Ok(meta) = fs::metadata(proc_dir) else {
+fn linux_fault(kind: ErrorKind, target: Option<&ProcOwner>, own: &ProcOwner) -> Seen {
+    let Some(target) = target else {
         return Seen::Skip;
     };
-    let exited = error.kind() == ErrorKind::NotFound;
-    let foreign = error.kind() == ErrorKind::PermissionDenied && meta.uid() != own;
-    if exited || foreign {
+    let exited = kind == ErrorKind::NotFound;
+    let shielded = kind == ErrorKind::PermissionDenied
+        && (target.uid != own.uid || target.shielded_from(own));
+    if exited || shielded {
         Seen::Skip
     } else {
         Seen::Unknown
@@ -1058,24 +1099,106 @@ mod tests {
     }
 
     #[cfg(target_os = "linux")]
-    #[test]
-    fn a_denied_process_of_the_own_user_is_unknown_and_of_another_user_is_skipped() {
-        let proc_dir = tempfile::tempdir().expect("proc dir");
-        let own = fs::metadata(proc_dir.path()).expect("meta").uid();
-        let denied = io::Error::from(ErrorKind::PermissionDenied);
-        let exited = io::Error::from(ErrorKind::NotFound);
-        let other = io::Error::other("ESRCH");
-        let seen = |error: &io::Error, uid: u32| match linux_fault(error, proc_dir.path(), uid) {
+    const OWN: ProcOwner = ProcOwner {
+        uid: 1000,
+        file_uid: Some(1000),
+        permitted: Some(0),
+    };
+
+    #[cfg(target_os = "linux")]
+    fn seen_name(seen: &Seen) -> &'static str {
+        match seen {
             Seen::Paths(_) => "paths",
             Seen::Skip => "skip",
             Seen::Unknown => "unknown",
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_denied_process_of_the_own_user_is_unknown_and_of_another_user_is_skipped() {
+        let denied = ErrorKind::PermissionDenied;
+        let foreign = ProcOwner {
+            uid: 1001,
+            file_uid: Some(1001),
+            ..OWN
         };
-        assert_eq!(seen(&denied, own), "unknown");
-        assert_eq!(seen(&denied, own.wrapping_add(1)), "skip");
-        assert_eq!(seen(&exited, own), "skip");
-        assert_eq!(seen(&other, own), "unknown");
-        let gone = proc_dir.path().join("gone");
-        assert!(matches!(linux_fault(&other, &gone, own), Seen::Skip));
+        let seen = |kind, target: Option<&ProcOwner>| seen_name(&linux_fault(kind, target, &OWN));
+        assert_eq!(seen(denied, Some(&OWN)), "unknown");
+        assert_eq!(seen(denied, Some(&foreign)), "skip");
+        assert_eq!(seen(ErrorKind::NotFound, Some(&OWN)), "skip");
+        assert_eq!(seen(ErrorKind::Other, Some(&OWN)), "unknown");
+        assert_eq!(seen(ErrorKind::Other, None), "skip");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_non_dumpable_own_user_process_does_not_block_release() {
+        let root = Path::new("/pool/3");
+        let non_dumpable = ProcOwner {
+            file_uid: Some(0),
+            ..OWN
+        };
+        let scan = [
+            linux_fault(ErrorKind::PermissionDenied, Some(&non_dumpable), &OWN),
+            Seen::Paths(vec![PathBuf::from("/pool/30")]),
+        ];
+        assert_eq!(verdict(scan, root), Some(false));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_own_user_process_with_more_capabilities_does_not_block_release() {
+        let root = Path::new("/pool/3");
+        let wake_alarm = ProcOwner {
+            permitted: Some(1 << 35),
+            ..OWN
+        };
+        let scan = [linux_fault(
+            ErrorKind::PermissionDenied,
+            Some(&wake_alarm),
+            &OWN,
+        )];
+        assert_eq!(verdict(scan, root), Some(false));
+        let same = ProcOwner {
+            permitted: Some(1 << 35),
+            ..OWN
+        };
+        let scan = [linux_fault(ErrorKind::PermissionDenied, Some(&wake_alarm), &same)];
+        assert_eq!(verdict(scan, root), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_denied_dumpable_own_user_process_still_blocks_release() {
+        let root = Path::new("/pool/3");
+        let unreadable_status = ProcOwner {
+            file_uid: None,
+            permitted: None,
+            ..OWN
+        };
+        for target in [OWN, unreadable_status] {
+            let scan = [linux_fault(ErrorKind::PermissionDenied, Some(&target), &OWN)];
+            assert_eq!(verdict(scan, root), None);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_capability_mask_is_read_from_the_status_text() {
+        let status = "Name:\tsystemd\nCapInh:\t0000000800000000\nCapPrm:\t0000000800000000\n";
+        assert_eq!(parse_cap_prm(status), Some(1 << 35));
+        assert_eq!(parse_cap_prm("CapPrm:\tzz\n"), None);
+        assert_eq!(parse_cap_prm("Name:\tx\n"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_own_process_reads_as_its_own_user_and_not_shielded() {
+        let own = ProcOwner::read(Path::new("/proc/self")).expect("own");
+        assert_eq!(own.file_uid, Some(own.uid));
+        assert!(own.permitted.is_some());
+        assert!(!own.shielded_from(&own));
     }
 
     #[cfg(target_os = "linux")]

@@ -19,6 +19,7 @@ use super::pool::{Pool, Record, Who};
 
 const STALE_AFTER_SECS: u64 = 30 * 24 * 60 * 60;
 pub(crate) const RELEASE_IDLE_SECS: u64 = 8 * 60 * 60;
+pub(crate) const RELEASE_LIVE_IDLE_SECS: u64 = 24 * 60 * 60;
 const EXTERNAL_GRACE_SECS: u64 = 24 * 60 * 60;
 const FREE_LOCK_REASON: &str = "dx: free";
 
@@ -2184,9 +2185,13 @@ fn idle_releasable(
     let idle = host
         .now()
         .saturating_sub(last_activity(host, servers, bases, record, &path));
+    let limit = if holder_running(host, record) {
+        RELEASE_LIVE_IDLE_SECS
+    } else {
+        RELEASE_IDLE_SECS
+    };
     record.held
-        && idle >= RELEASE_IDLE_SECS
-        && !holder_running(host, record)
+        && idle >= limit
         && host.process_in(&path) == Some(false)
         && matches!(git::dirty(&path, &|| host.interrupted()), Ok(false))
         && matches!(git::unpushed(&path, &|| host.interrupted()), Ok(0))

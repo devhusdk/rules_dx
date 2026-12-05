@@ -6979,6 +6979,55 @@ fn prune_keeps_an_idle_slot_while_its_holder_runs() {
 }
 
 #[test]
+fn prune_releases_a_live_holders_slot_unused_for_25_hours_with_no_process_in_it() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    let held = run_dx_at(&pool, &host, &path);
+    finish_dx_at(&host, held);
+    host.advance(25 * 60 * 60);
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&pruned), vec![path.clone()]);
+    assert!(!slot_held(&pool, &path));
+    assert!(!base.exists());
+}
+
+#[test]
+fn prune_keeps_a_live_holders_slot_unused_for_23_hours() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    let held = run_dx_at(&pool, &host, &path);
+    finish_dx_at(&host, held);
+    host.advance(23 * 60 * 60);
+    let pruned = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&pruned), Vec::<PathBuf>::new());
+    assert!(slot_held(&pool, &path));
+    assert!(base.exists());
+}
+
+#[test]
+fn prune_keeps_a_live_holders_old_slot_while_a_process_is_in_it_or_the_scan_cannot_tell() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.advance(25 * 60 * 60);
+    host.blind.store(true, Ordering::SeqCst);
+    let blind = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&blind), Vec::<PathBuf>::new());
+    host.blind.store(false, Ordering::SeqCst);
+    host.occupy(&path.join("sub"));
+    let occupied = ops::prune(&pool, &host, true, false).expect("prune");
+    assert_eq!(released_paths(&occupied), Vec::<PathBuf>::new());
+    assert!(slot_held(&pool, &path));
+}
+
+#[test]
 fn prune_dry_run_lists_the_releases_without_applying_them() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

@@ -119,7 +119,7 @@ fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
     let Some(frame) = parent else {
         return (Role::Root, false, None);
     };
-    match &frame.shape {
+    match frame.shape {
         Shape::Seq => (
             if frame.role == Role::Steps {
                 Role::Step
@@ -130,7 +130,7 @@ fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
             None,
         ),
         Shape::Map { key: None } => (Role::Other, true, None),
-        Shape::Map { key: Some(key) } => {
+        Shape::Map { key: Some(ref key) } => {
             let name = Some(key.as_str());
             let role = match (frame.role, name) {
                 (Role::Root, Some("jobs")) => Role::Jobs,
@@ -149,7 +149,7 @@ fn advance(stack: &mut [Frame]) {
         ..
     }) = stack.last_mut()
     {
-        *key = match key {
+        *key = match *key {
             None => Some(String::new()),
             Some(_) => None,
         };

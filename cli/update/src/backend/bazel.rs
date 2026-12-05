@@ -9,7 +9,7 @@ pub(super) fn plan(
     _head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => Ok(BackendPlan::Noop),
         Selection::Packages(_) => Err(BackendError::Unsupported {
             set: set.name.clone(),
@@ -26,7 +26,7 @@ pub(super) fn check(
     _head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => Ok(CheckPlan::Pinned),
         Selection::Packages(_) => Err(BackendError::Unsupported {
             set: set.name.clone(),

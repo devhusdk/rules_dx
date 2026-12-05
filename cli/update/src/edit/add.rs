@@ -143,8 +143,8 @@ impl AddRequest {
             return plans::insert_gem(content, package, &self.version.display())
                 .map_err(|error| unsupported(error.to_string()));
         }
-        let version = match &self.version {
-            WidenVersion::Semver(version) => version.to_string(),
+        let version = match self.version {
+            WidenVersion::Semver(ref version) => version.to_string(),
             WidenVersion::GitTag(_)
             | WidenVersion::GitCommit(_)
             | WidenVersion::Gem(_)

@@ -102,9 +102,9 @@ pub fn outdated(
             github::latest_tag(&followed.repo, &followed.tag_prefix, github_base, fetch)
                 .map_err(|error| error.to_string())
         });
-        match newest {
-            Ok(newest) => push_newer(&mut found, &package, followed.version, newest.clone()),
-            Err(reason) => found.errors.push(problem(&package, reason.clone())),
+        match *newest {
+            Ok(ref newest) => push_newer(&mut found, &package, followed.version, newest.clone()),
+            Err(ref reason) => found.errors.push(problem(&package, reason.clone())),
         }
     }
     found
@@ -130,9 +130,9 @@ fn followed_archive(archive: &Value) -> Option<FollowedArchive<'_>> {
     let url = first_url(archive).ok()?;
     let path = url.strip_prefix("https://github.com/")?;
     let parts: Vec<&str> = path.split('/').collect();
-    let tag = match parts.as_slice() {
-        [_, _, "releases", "download", tag, _] => *tag,
-        [_, _, "archive", "refs", "tags", file] | [_, _, "archive", file] => {
+    let tag = match *parts.as_slice() {
+        [_, _, "releases", "download", ref tag, _] => *tag,
+        [_, _, "archive", "refs", "tags", ref file] | [_, _, "archive", ref file] => {
             [".tar.gz", ".tar.xz", ".tar.bz2", ".tgz", ".zip"]
                 .iter()
                 .find_map(|ext| file.strip_suffix(ext))?
@@ -299,8 +299,8 @@ pub fn render(pins: &Value) -> Result<String, DxError> {
 }
 
 fn sorted(value: &Value) -> Value {
-    match value {
-        Value::Object(map) => {
+    match *value {
+        Value::Object(ref map) => {
             let ordered: BTreeMap<&String, Value> = map
                 .iter()
                 .map(|(key, value)| (key, sorted(value)))
@@ -311,8 +311,8 @@ fn sorted(value: &Value) -> Value {
             }
             Value::Object(out)
         }
-        Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
-        other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
+        Value::Array(ref items) => Value::Array(items.iter().map(sorted).collect()),
+        ref other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
             other.clone()
         }
     }

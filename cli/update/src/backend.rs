@@ -318,7 +318,7 @@ impl BackendError {
     /// Code.
     #[inline]
     pub const fn code(&self) -> &'static str {
-        match self {
+        match *self {
             Self::Unsupported { .. } => "unsupported",
             Self::OfflineRequired { .. } => "offline_required",
             Self::FrozenLocked { .. } => "frozen_locked",
@@ -424,8 +424,8 @@ fn node_tool(
     var: &'static str,
     what: &'static str,
 ) -> Result<String, BackendError> {
-    match path {
-        Some(path) if Path::new(path).is_absolute() => Ok(path.clone()),
+    match *path {
+        Some(ref path) if Path::new(path).is_absolute() => Ok(path.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: set.name.clone(),
             tool,
@@ -833,10 +833,10 @@ fn with_env(env: &mut Vec<(String, String)>, extra: &[(String, String)]) {
 }
 
 fn plan_with_env(mut plan: BackendPlan, extra: &[(String, String)]) -> BackendPlan {
-    match &mut plan {
-        BackendPlan::Run { env, .. } => with_env(env, extra),
-        BackendPlan::Staged(run) => with_env(&mut run.env, extra),
-        BackendPlan::Sequence(runs) => runs
+    match plan {
+        BackendPlan::Run { ref mut env, .. } => with_env(env, extra),
+        BackendPlan::Staged(ref mut run) => with_env(&mut run.env, extra),
+        BackendPlan::Sequence(ref mut runs) => runs
             .iter_mut()
             .for_each(|run| with_env(&mut run.env, extra)),
         BackendPlan::Noop => {}
@@ -845,10 +845,10 @@ fn plan_with_env(mut plan: BackendPlan, extra: &[(String, String)]) -> BackendPl
 }
 
 fn check_with_env(mut plan: CheckPlan, extra: &[(String, String)]) -> CheckPlan {
-    match &mut plan {
-        CheckPlan::Run { env, .. } => with_env(env, extra),
-        CheckPlan::Staged(run) => with_env(&mut run.env, extra),
-        CheckPlan::Sequence(runs) => runs
+    match plan {
+        CheckPlan::Run { ref mut env, .. } => with_env(env, extra),
+        CheckPlan::Staged(ref mut run) => with_env(&mut run.env, extra),
+        CheckPlan::Sequence(ref mut runs) => runs
             .iter_mut()
             .for_each(|run| with_env(&mut run.env, extra)),
         CheckPlan::Pinned | CheckPlan::Unavailable => {}
@@ -1147,8 +1147,8 @@ fn closure_path(
     var: &'static str,
     what: &'static str,
 ) -> Result<String, BackendError> {
-    match path {
-        Some(path) if Path::new(path).is_absolute() => Ok(path.clone()),
+    match *path {
+        Some(ref path) if Path::new(path).is_absolute() => Ok(path.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: name.to_owned(),
             tool: "uv",

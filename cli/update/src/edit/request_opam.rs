@@ -68,7 +68,7 @@ pub(super) fn plan_opam(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Opam(new) = version else {
+    let WidenVersion::Opam(ref new) = *version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected an opam version".to_owned(),
@@ -121,10 +121,10 @@ pub(super) fn plan_opam(
             Kind::Str | Kind::Op | Kind::Other(_) => {}
         }
     }
-    let index = match hits.as_slice() {
+    let index = match *hits.as_slice() {
         [] => return Err(not_found()),
-        [index] => *index,
-        many => {
+        [ref index] => *index,
+        ref many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -164,7 +164,7 @@ pub(super) fn plan_opam(
         })
         .filter_map(|word| word.get(2).copied())
         .collect();
-    let [constraint] = constraints.as_slice() else {
+    let [ref constraint] = *constraints.as_slice() else {
         return Err(unsupported(
             "the dependency needs exactly one literal version constraint",
         ));

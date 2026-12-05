@@ -35,7 +35,7 @@ pub(super) fn plan(
         "--",
         dir.as_str(),
     ];
-    if let Selection::Packages(packages) = request {
+    if let Selection::Packages(ref packages) = *request {
         update.extend(packages.iter().map(String::as_str));
     }
     Ok(BackendPlan::Sequence(vec![
@@ -58,7 +58,7 @@ pub(super) fn check(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => {
             if offline {
                 return Err(BackendError::OfflineRequired {

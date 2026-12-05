@@ -157,7 +157,7 @@ fn without_entry(text: &str, lists: &[&str], key: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut block: Option<(&str, &str, Vec<&str>)> = None;
     for line in text.split_inclusive('\n') {
-        if let Some((header, close, kept)) = &mut block {
+        if let Some((ref mut header, ref mut close, ref mut kept)) = block {
             if line.trim_end() == *close {
                 if kept.is_empty() {
                     let (name, _) = header.split_once(" = ").unwrap_or((header, ""));

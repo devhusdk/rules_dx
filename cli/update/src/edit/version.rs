@@ -27,15 +27,15 @@ impl WidenVersion {
     /// Display.
     #[inline]
     pub fn display(&self) -> String {
-        match self {
-            Self::Semver(version) => version.to_string(),
-            Self::GitTag(tag) => tag.clone(),
-            Self::GitCommit(sha) => sha.clone(),
-            Self::Gem(version)
-            | Self::Cpan(version)
-            | Self::Opam(version)
-            | Self::Release(version) => version.clone(),
-            Self::Digest(digest) => digest.clone(),
+        match *self {
+            Self::Semver(ref version) => version.to_string(),
+            Self::GitTag(ref tag) => tag.clone(),
+            Self::GitCommit(ref sha) => sha.clone(),
+            Self::Gem(ref version)
+            | Self::Cpan(ref version)
+            | Self::Opam(ref version)
+            | Self::Release(ref version) => version.clone(),
+            Self::Digest(ref digest) => digest.clone(),
         }
     }
 }

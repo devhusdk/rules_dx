@@ -69,7 +69,7 @@ pub(super) fn check(
     head: &dx_process::BazelHead,
     closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => {
             let backend = dependency_sets::npm_backend(set)?;
             let mut command = match backend {

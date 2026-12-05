@@ -16,8 +16,8 @@ pub(super) fn plan_cargo_toml(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let new = match version {
-        WidenVersion::Semver(version) => version.to_string(),
+    let new = match *version {
+        WidenVersion::Semver(ref version) => version.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -102,10 +102,10 @@ pub(super) fn plan_cargo_toml(
 }
 
 pub(super) fn cargo_dep_shape(item: &Item) -> CargoDepShape {
-    match item {
+    match *item {
         Item::Value(Value::String(_)) => CargoDepShape::Registry,
-        Item::Value(Value::InlineTable(table)) => cargo_inline_shape(table),
-        Item::Table(table) => cargo_table_shape(table),
+        Item::Value(Value::InlineTable(ref table)) => cargo_inline_shape(table),
+        Item::Table(ref table) => cargo_table_shape(table),
         Item::None | Item::Value(_) | Item::ArrayOfTables(_) => CargoDepShape::NoVersion,
     }
 }
@@ -207,15 +207,15 @@ pub(super) fn cargo_set_version(table: &mut toml_edit::Table, package: &str, new
     let Some(item) = table.get_mut(package) else {
         return false;
     };
-    match item {
-        Item::Value(Value::String(formatted)) => {
+    match *item {
+        Item::Value(Value::String(ref mut formatted)) => {
             let decor = formatted.decor().clone();
             *formatted = Formatted::new(new.to_owned());
             *formatted.decor_mut() = decor;
             true
         }
-        Item::Value(Value::InlineTable(inline)) => {
-            let Some(Value::String(formatted)) = inline.get_mut("version") else {
+        Item::Value(Value::InlineTable(ref mut inline)) => {
+            let Some(&mut Value::String(ref mut formatted)) = inline.get_mut("version") else {
                 return false;
             };
             let decor = formatted.decor().clone();
@@ -223,8 +223,8 @@ pub(super) fn cargo_set_version(table: &mut toml_edit::Table, package: &str, new
             *formatted.decor_mut() = decor;
             true
         }
-        Item::Table(inner) => {
-            let Some(Item::Value(Value::String(formatted))) = inner.get_mut("version") else {
+        Item::Table(ref mut inner) => {
+            let Some(&mut Item::Value(Value::String(ref mut formatted))) = inner.get_mut("version") else {
                 return false;
             };
             let decor = formatted.decor().clone();

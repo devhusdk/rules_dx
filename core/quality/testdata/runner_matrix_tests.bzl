@@ -7,7 +7,7 @@ load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:pipeline.bzl", "real_request_stage")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
-load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel", "staged_config_rel", "base_dirs")
+load("//core/quality/private:native_config_impl.bzl", "base_dirs", "native_config_scratch_rel", "staged_config_rel")
 load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_runtime_files", "rust_toolchain_toolchains", "rust_toolchain_tools")
 
 visibility(["//core/..."])

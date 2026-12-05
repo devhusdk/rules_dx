@@ -1,55 +1,16 @@
+---
 build:
-  maxIssues: 0
   excludeCorrectable: false
-  weights:
+  maxIssues: 0
+  weights: {}
   # complexity: 2
   # LongParameterList: 1
   # style: 1
   # comments: 1
-config:
-  validation: true
-  warningsAsErrors: true
-  checkExhaustiveness: false
-  # when writing own rules with new properties, exclude the property path e.g.: 'my_rule_set,.*>.*>[my_property]'
-  excludes: ''
-processors:
-  active: true
-  exclude:
-    - 'DetektProgressListener'
-    # - 'KtFileCountProcessor'
-    # - 'PackageCountProcessor'
-    # - 'ClassCountProcessor'
-    # - 'FunctionCountProcessor'
-    # - 'PropertyCountProcessor'
-    # - 'ProjectComplexityProcessor'
-    # - 'ProjectCognitiveComplexityProcessor'
-    # - 'ProjectLLOCProcessor'
-    # - 'ProjectCLOCProcessor'
-    # - 'ProjectLOCProcessor'
-    # - 'ProjectSLOCProcessor'
-    # - 'LicenseHeaderLoaderExtension'
-console-reports:
-  active: true
-  exclude:
-    - 'ProjectStatisticsReport'
-    - 'ComplexityReport'
-    - 'NotificationReport'
-    - 'FindingsReport'
-    - 'FileBasedFindingsReport'
-    #  - 'LiteFindingsReport'
-output-reports:
-  active: true
-  exclude:
-  # - 'TxtOutputReport'
-  # - 'XmlOutputReport'
-  # - 'HtmlOutputReport'
-  # - 'MdOutputReport'
-  # - 'SarifOutputReport'
 comments:
-  active: true
   AbsentOrWrongFileLicense:
     active: false
-    licenseTemplateFile: 'license.template'
+    licenseTemplateFile: license.template
     licenseTemplateIsRegex: false
   CommentOverPrivateFunction:
     active: true
@@ -59,24 +20,24 @@ comments:
     active: true
   EndOfSentenceFormat:
     active: true
-    endOfSentenceFormat: '([.?!][ \t\n\r\f<])|([.?!:]$)'
+    endOfSentenceFormat: ([.?!][ \t\n\r\f<])|([.?!:]$)
   KDocReferencesNonPublicProperty:
     active: true
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
   OutdatedDocumentation:
     active: true
-    matchTypeParameters: true
-    matchDeclarationsOrder: true
     allowParamOnConstructorProperties: false
+    matchDeclarationsOrder: true
+    matchTypeParameters: true
   UndocumentedPublicClass:
     active: true
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
-    searchInNestedClass: true
-    searchInInnerClass: true
-    searchInInnerObject: true
-    searchInInnerInterface: true
-    searchInProtectedClass: false
     ignoreDefaultCompanionObject: false
+    searchInInnerClass: true
+    searchInInnerInterface: true
+    searchInInnerObject: true
+    searchInNestedClass: true
+    searchInProtectedClass: false
   UndocumentedPublicFunction:
     active: true
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
@@ -85,8 +46,8 @@ comments:
     active: true
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
     searchProtectedProperty: false
-complexity:
   active: true
+complexity:
   CognitiveComplexMethod:
     active: true
     threshold: 15
@@ -95,26 +56,26 @@ complexity:
     threshold: 4
   ComplexInterface:
     active: true
-    threshold: 10
-    includeStaticDeclarations: false
-    includePrivateDeclarations: false
     ignoreOverloaded: false
+    includePrivateDeclarations: false
+    includeStaticDeclarations: false
+    threshold: 10
   CyclomaticComplexMethod:
     active: true
-    threshold: 15
-    ignoreSingleWhenExpression: false
-    ignoreSimpleWhenEntries: false
     ignoreNestingFunctions: false
+    ignoreSimpleWhenEntries: false
+    ignoreSingleWhenExpression: false
     nestingFunctions:
-      - 'also'
-      - 'apply'
-      - 'forEach'
-      - 'isNotNull'
-      - 'ifNull'
-      - 'let'
-      - 'run'
-      - 'use'
-      - 'with'
+      - also
+      - apply
+      - forEach
+      - isNotNull
+      - ifNull
+      - let
+      - run
+      - use
+      - with
+    threshold: 15
   LabeledExpression:
     active: true
     ignoredLabels: []
@@ -126,61 +87,76 @@ complexity:
     threshold: 60
   LongParameterList:
     active: true
-    functionThreshold: 6
     constructorThreshold: 7
-    ignoreDefaultParameters: false
-    ignoreDataClasses: true
+    functionThreshold: 6
     ignoreAnnotatedParameter: []
+    ignoreDataClasses: true
+    ignoreDefaultParameters: false
   MethodOverloading:
     active: true
     threshold: 6
   NamedArguments:
     active: true
-    threshold: 3
     ignoreArgumentsMatchingNames: false
+    threshold: 3
   NestedBlockDepth:
     active: true
     threshold: 4
   NestedScopeFunctions:
     active: true
-    threshold: 1
     functions:
-      - 'kotlin.apply'
-      - 'kotlin.run'
-      - 'kotlin.with'
-      - 'kotlin.let'
-      - 'kotlin.also'
+      - kotlin.apply
+      - kotlin.run
+      - kotlin.with
+      - kotlin.let
+      - kotlin.also
+    threshold: 1
   ReplaceSafeCallChainWithRun:
     active: true
   StringLiteralDuplication:
     active: true
-    excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
-    threshold: 3
-    ignoreAnnotation: true
     excludeStringsWithLessThan5Characters: true
-    ignoreStringsRegex: '$^'
+    excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
+    ignoreAnnotation: true
+    ignoreStringsRegex: $^
+    threshold: 3
   TooManyFunctions:
     active: true
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
-    thresholdInFiles: 11
+    ignoreAnnotatedFunctions: []
+    ignoreDeprecated: false
+    ignoreOverridden: false
+    ignorePrivate: false
     thresholdInClasses: 11
+    thresholdInEnums: 11
+    thresholdInFiles: 11
     thresholdInInterfaces: 11
     thresholdInObjects: 11
-    thresholdInEnums: 11
-    ignoreDeprecated: false
-    ignorePrivate: false
-    ignoreOverridden: false
-    ignoreAnnotatedFunctions: []
-coroutines:
   active: true
+config:
+  checkExhaustiveness: false
+  # when writing own rules with new properties, exclude the property path e.g.: 'my_rule_set,.*>.*>[my_property]'
+  excludes: ''
+  validation: true
+  warningsAsErrors: true
+console-reports:
+  active: true
+  exclude:
+    - ProjectStatisticsReport
+    - ComplexityReport
+    - NotificationReport
+    - FindingsReport
+    - FileBasedFindingsReport
+    #  - 'LiteFindingsReport'
+coroutines:
   GlobalCoroutineUsage:
     active: true
   InjectDispatcher:
     active: true
     dispatcherNames:
-      - 'IO'
-      - 'Default'
-      - 'Unconfined'
+      - IO
+      - Default
+      - Unconfined
   RedundantSuspendModifier:
     active: true
   SleepInsteadOfDelay:
@@ -191,11 +167,11 @@ coroutines:
     active: true
   SuspendFunWithFlowReturnType:
     active: true
-empty-blocks:
   active: true
+empty-blocks:
   EmptyCatchBlock:
     active: true
-    allowedExceptionNameRegex: '_|(ignore|expected).*'
+    allowedExceptionNameRegex: _|(ignore|expected).*
   EmptyClassBlock:
     active: true
   EmptyDefaultConstructor:
@@ -225,15 +201,15 @@ empty-blocks:
     active: true
   EmptyWhileBlock:
     active: true
-exceptions:
   active: true
+exceptions:
   ExceptionRaisedInUnexpectedLocation:
     active: true
     methodNames:
-      - 'equals'
-      - 'finalize'
-      - 'hashCode'
-      - 'toString'
+      - equals
+      - finalize
+      - hashCode
+      - toString
   InstanceOfCheckForException:
     active: true
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
@@ -250,64 +226,64 @@ exceptions:
     ignoreLabeled: false
   SwallowedException:
     active: true
+    allowedExceptionNameRegex: _|(ignore|expected).*
     ignoredExceptionTypes:
-      - 'InterruptedException'
-      - 'MalformedURLException'
-      - 'NumberFormatException'
-      - 'ParseException'
-    allowedExceptionNameRegex: '_|(ignore|expected).*'
+      - InterruptedException
+      - MalformedURLException
+      - NumberFormatException
+      - ParseException
   ThrowingExceptionFromFinally:
     active: true
   ThrowingExceptionInMain:
     active: true
   ThrowingExceptionsWithoutMessageOrCause:
     active: true
-    excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
     exceptions:
-      - 'ArrayIndexOutOfBoundsException'
-      - 'Exception'
-      - 'IllegalArgumentException'
-      - 'IllegalMonitorStateException'
-      - 'IllegalStateException'
-      - 'IndexOutOfBoundsException'
-      - 'NullPointerException'
-      - 'RuntimeException'
-      - 'Throwable'
+      - ArrayIndexOutOfBoundsException
+      - Exception
+      - IllegalArgumentException
+      - IllegalMonitorStateException
+      - IllegalStateException
+      - IndexOutOfBoundsException
+      - NullPointerException
+      - RuntimeException
+      - Throwable
+    excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
   ThrowingNewInstanceOfSameException:
     active: true
   TooGenericExceptionCaught:
     active: true
-    excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
+    allowedExceptionNameRegex: _|(ignore|expected).*
     exceptionNames:
-      - 'ArrayIndexOutOfBoundsException'
-      - 'Error'
-      - 'Exception'
-      - 'IllegalMonitorStateException'
-      - 'IndexOutOfBoundsException'
-      - 'NullPointerException'
-      - 'RuntimeException'
-      - 'Throwable'
-    allowedExceptionNameRegex: '_|(ignore|expected).*'
+      - ArrayIndexOutOfBoundsException
+      - Error
+      - Exception
+      - IllegalMonitorStateException
+      - IndexOutOfBoundsException
+      - NullPointerException
+      - RuntimeException
+      - Throwable
+    excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
   TooGenericExceptionThrown:
     active: true
     exceptionNames:
-      - 'Error'
-      - 'Exception'
-      - 'RuntimeException'
-      - 'Throwable'
-naming:
+      - Error
+      - Exception
+      - RuntimeException
+      - Throwable
   active: true
+naming:
   BooleanPropertyNaming:
     active: true
-    allowedPattern: '^(is|has|are)'
+    allowedPattern: ^(is|has|are)
   ClassNaming:
     active: true
     classPattern: '[A-Z][a-zA-Z0-9]*'
   ConstructorParameterNaming:
     active: true
+    excludeClassPattern: $^
     parameterPattern: '[a-z][A-Za-z0-9]*'
     privateParameterPattern: '[a-z][A-Za-z0-9]*'
-    excludeClassPattern: '$^'
   EnumNaming:
     active: true
     enumEntryPattern: '[A-Z][_a-zA-Z0-9]*'
@@ -322,34 +298,34 @@ naming:
     minimumFunctionNameLength: 3
   FunctionNaming:
     active: true
+    excludeClassPattern: $^
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
     functionPattern: '[a-z][a-zA-Z0-9]*'
-    excludeClassPattern: '$^'
   FunctionParameterNaming:
     active: true
+    excludeClassPattern: $^
     parameterPattern: '[a-z][A-Za-z0-9]*'
-    excludeClassPattern: '$^'
   InvalidPackageDeclaration:
     active: true
-    rootPackage: ''
     requireRootInDeclaration: false
+    rootPackage: ''
   LambdaParameterNaming:
     active: true
     parameterPattern: '[a-z][A-Za-z0-9]*|_'
   MatchingDeclarationName:
     active: true
-    mustBeFirst: true
     multiplatformTargets:
-      - 'ios'
-      - 'android'
-      - 'js'
-      - 'jvm'
-      - 'native'
-      - 'iosArm64'
-      - 'iosX64'
-      - 'macosX64'
-      - 'mingwX64'
-      - 'linuxX64'
+      - ios
+      - android
+      - js
+      - jvm
+      - native
+      - iosArm64
+      - iosX64
+      - macosX64
+      - mingwX64
+      - linuxX64
+    mustBeFirst: true
   MemberNameEqualsClassName:
     active: true
     ignoreOverridden: true
@@ -360,16 +336,16 @@ naming:
   ObjectPropertyNaming:
     active: true
     constantPattern: '[A-Za-z][_A-Za-z0-9]*'
+    privatePropertyPattern: (_)?[A-Za-z][_A-Za-z0-9]*
     propertyPattern: '[A-Za-z][_A-Za-z0-9]*'
-    privatePropertyPattern: '(_)?[A-Za-z][_A-Za-z0-9]*'
   PackageNaming:
     active: true
     packagePattern: '[a-z]+(\.[a-z][A-Za-z0-9]*)*'
   TopLevelPropertyNaming:
     active: true
     constantPattern: '[A-Z][_A-Z0-9]*'
+    privatePropertyPattern: _?[A-Za-z][_A-Za-z0-9]*
     propertyPattern: '[A-Za-z][_A-Za-z0-9]*'
-    privatePropertyPattern: '_?[A-Za-z][_A-Za-z0-9]*'
   VariableMaxLength:
     active: true
     maximumVariableNameLength: 64
@@ -378,11 +354,19 @@ naming:
     minimumVariableNameLength: 1
   VariableNaming:
     active: true
+    excludeClassPattern: $^
+    privateVariablePattern: (_)?[a-z][A-Za-z0-9]*
     variablePattern: '[a-z][A-Za-z0-9]*'
-    privateVariablePattern: '(_)?[a-z][A-Za-z0-9]*'
-    excludeClassPattern: '$^'
-performance:
   active: true
+output-reports:
+  active: true
+  exclude: []
+  # - 'TxtOutputReport'
+  # - 'XmlOutputReport'
+  # - 'HtmlOutputReport'
+  # - 'MdOutputReport'
+  # - 'SarifOutputReport'
+performance:
   ArrayPrimitive:
     active: true
   CouldBeSequence:
@@ -398,12 +382,12 @@ performance:
     active: true
   UnnecessaryTemporaryInstantiation:
     active: true
-potential-bugs:
   active: true
+potential-bugs:
   AvoidReferentialEquality:
     active: true
     forbiddenTypePatterns:
-      - 'kotlin.String'
+      - kotlin.String
   CastNullableToNonNullableType:
     active: true
   CastToNullableType:
@@ -415,14 +399,14 @@ potential-bugs:
   DoubleMutabilityForCollection:
     active: true
     mutableTypes:
-      - 'kotlin.collections.MutableList'
-      - 'kotlin.collections.MutableMap'
-      - 'kotlin.collections.MutableSet'
-      - 'java.util.ArrayList'
-      - 'java.util.LinkedHashSet'
-      - 'java.util.HashSet'
-      - 'java.util.LinkedHashMap'
-      - 'java.util.HashMap'
+      - kotlin.collections.MutableList
+      - kotlin.collections.MutableMap
+      - kotlin.collections.MutableSet
+      - java.util.ArrayList
+      - java.util.LinkedHashSet
+      - java.util.HashSet
+      - java.util.LinkedHashMap
+      - java.util.HashMap
   ElseCaseInsteadOfExhaustiveWhen:
     active: true
     ignoredSubjectTypes: []
@@ -438,20 +422,20 @@ potential-bugs:
     active: true
   IgnoredReturnValue:
     active: true
+    ignoreFunctionCall: []
+    ignoreReturnValueAnnotations:
+      - CanIgnoreReturnValue
+      - '*.CanIgnoreReturnValue'
     restrictToConfig: true
     returnValueAnnotations:
-      - 'CheckResult'
+      - CheckResult
       - '*.CheckResult'
-      - 'CheckReturnValue'
+      - CheckReturnValue
       - '*.CheckReturnValue'
-    ignoreReturnValueAnnotations:
-      - 'CanIgnoreReturnValue'
-      - '*.CanIgnoreReturnValue'
     returnValueTypes:
-      - 'kotlin.sequences.Sequence'
-      - 'kotlinx.coroutines.flow.*Flow'
-      - 'java.util.stream.*Stream'
-    ignoreFunctionCall: []
+      - kotlin.sequences.Sequence
+      - kotlinx.coroutines.flow.*Flow
+      - java.util.stream.*Stream
   ImplicitDefaultLocale:
     active: true
   ImplicitUnitReturnType:
@@ -501,18 +485,34 @@ potential-bugs:
     active: true
   WrongEqualsTypeParameter:
     active: true
-style:
   active: true
+processors:
+  active: true
+  exclude:
+    - DetektProgressListener
+    # - 'KtFileCountProcessor'
+    # - 'PackageCountProcessor'
+    # - 'ClassCountProcessor'
+    # - 'FunctionCountProcessor'
+    # - 'PropertyCountProcessor'
+    # - 'ProjectComplexityProcessor'
+    # - 'ProjectCognitiveComplexityProcessor'
+    # - 'ProjectLLOCProcessor'
+    # - 'ProjectCLOCProcessor'
+    # - 'ProjectLOCProcessor'
+    # - 'ProjectSLOCProcessor'
+    # - 'LicenseHeaderLoaderExtension'
+style:
   AlsoCouldBeApply:
     active: true
   BracesOnIfStatements:
     active: true
-    singleLine: 'never'
-    multiLine: 'always'
+    multiLine: always
+    singleLine: never
   BracesOnWhenStatements:
     active: true
-    singleLine: 'necessary'
-    multiLine: 'consistent'
+    multiLine: consistent
+    singleLine: necessary
   CanBeNonNullable:
     active: true
   CascadingCallWrapping:
@@ -524,9 +524,9 @@ style:
     active: true
   DataClassContainsFunctions:
     active: true
-    conversionFunctionPrefix:
-      - 'to'
     allowOperators: false
+    conversionFunctionPrefix:
+      - to
   DataClassShouldBeImmutable:
     active: true
   DestructuringDeclarationWithTooManyEntries:
@@ -534,14 +534,14 @@ style:
     maxDestructuringEntries: 3
   DoubleNegativeLambda:
     active: true
-    negativeFunctions:
-      - reason: 'Use `takeIf` instead.'
-        value: 'takeUnless'
-      - reason: 'Use `all` instead.'
-        value: 'none'
     negativeFunctionNameParts:
-      - 'not'
-      - 'non'
+      - not
+      - non
+    negativeFunctions:
+      - reason: Use `takeIf` instead.
+        value: takeUnless
+      - reason: Use `all` instead.
+        value: none
   EqualsNullCall:
     active: true
   EqualsOnSignatureLine:
@@ -556,47 +556,47 @@ style:
   ForbiddenAnnotation:
     active: true
     annotations:
-      - reason: 'it is a java annotation. Use `Suppress` instead.'
-        value: 'java.lang.SuppressWarnings'
-      - reason: 'it is a java annotation. Use `kotlin.Deprecated` instead.'
-        value: 'java.lang.Deprecated'
-      - reason: 'it is a java annotation. Use `kotlin.annotation.MustBeDocumented` instead.'
-        value: 'java.lang.annotation.Documented'
-      - reason: 'it is a java annotation. Use `kotlin.annotation.Target` instead.'
-        value: 'java.lang.annotation.Target'
-      - reason: 'it is a java annotation. Use `kotlin.annotation.Retention` instead.'
-        value: 'java.lang.annotation.Retention'
-      - reason: 'it is a java annotation. Use `kotlin.annotation.Repeatable` instead.'
-        value: 'java.lang.annotation.Repeatable'
-      - reason: 'Kotlin does not support @Inherited annotation, see https://youtrack.jetbrains.com/issue/KT-22265'
-        value: 'java.lang.annotation.Inherited'
-      - reason: 'a disabled test hides a failure. Fix or delete the test instead.'
-        value: 'org.junit.Ignore'
-      - reason: 'a disabled test hides a failure. Fix or delete the test instead.'
-        value: 'org.junit.jupiter.api.Disabled'
-      - reason: 'a disabled test hides a failure. Fix or delete the test instead.'
-        value: 'kotlin.test.Ignore'
+      - reason: it is a java annotation. Use `Suppress` instead.
+        value: java.lang.SuppressWarnings
+      - reason: it is a java annotation. Use `kotlin.Deprecated` instead.
+        value: java.lang.Deprecated
+      - reason: it is a java annotation. Use `kotlin.annotation.MustBeDocumented` instead.
+        value: java.lang.annotation.Documented
+      - reason: it is a java annotation. Use `kotlin.annotation.Target` instead.
+        value: java.lang.annotation.Target
+      - reason: it is a java annotation. Use `kotlin.annotation.Retention` instead.
+        value: java.lang.annotation.Retention
+      - reason: it is a java annotation. Use `kotlin.annotation.Repeatable` instead.
+        value: java.lang.annotation.Repeatable
+      - reason: Kotlin does not support @Inherited annotation, see https://youtrack.jetbrains.com/issue/KT-22265
+        value: java.lang.annotation.Inherited
+      - reason: a disabled test hides a failure. Fix or delete the test instead.
+        value: org.junit.Ignore
+      - reason: a disabled test hides a failure. Fix or delete the test instead.
+        value: org.junit.jupiter.api.Disabled
+      - reason: a disabled test hides a failure. Fix or delete the test instead.
+        value: kotlin.test.Ignore
   ForbiddenComment:
     active: true
-    comments:
-      - reason: 'Forbidden FIXME todo marker in comment, please fix the problem.'
-        value: 'FIXME:'
-      - reason: 'Forbidden STOPSHIP todo marker in comment, please address the problem before shipping the code.'
-        value: 'STOPSHIP:'
-      - reason: 'Forbidden TODO todo marker in comment, please do the changes.'
-        value: 'TODO:'
     allowedPatterns: ''
+    comments:
+      - reason: Forbidden FIXME todo marker in comment, please fix the problem.
+        value: 'FIXME:'
+      - reason: Forbidden STOPSHIP todo marker in comment, please address the problem before shipping the code.
+        value: 'STOPSHIP:'
+      - reason: Forbidden TODO todo marker in comment, please do the changes.
+        value: 'TODO:'
   ForbiddenImport:
     active: true
-    imports: []
     forbiddenPatterns: ''
+    imports: []
   ForbiddenMethodCall:
     active: true
     methods:
-      - reason: 'print does not allow you to configure the output stream. Use a logger instead.'
-        value: 'kotlin.io.print'
-      - reason: 'println does not allow you to configure the output stream. Use a logger instead.'
-        value: 'kotlin.io.println'
+      - reason: print does not allow you to configure the output stream. Use a logger instead.
+        value: kotlin.io.print
+      - reason: println does not allow you to configure the output stream. Use a logger instead.
+        value: kotlin.io.println
   ForbiddenSuppress:
     active: true
     rules: []
@@ -606,30 +606,30 @@ style:
     ignoreUsageInGenerics: false
   FunctionOnlyReturningConstant:
     active: true
-    ignoreOverridableFunction: true
-    ignoreActualFunction: true
     excludedFunctions: []
+    ignoreActualFunction: true
+    ignoreOverridableFunction: true
   LoopWithTooManyJumpStatements:
     active: true
     maxJumpCount: 1
   MagicNumber:
     active: true
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**', '**/*.kts']
+    ignoreAnnotation: false
+    ignoreCompanionObjectPropertyDeclaration: true
+    ignoreConstantDeclaration: true
+    ignoreEnums: false
+    ignoreExtensionFunctions: true
+    ignoreHashCodeFunction: true
+    ignoreLocalVariableDeclaration: false
+    ignoreNamedArgument: true
     ignoreNumbers:
       - '-1'
       - '0'
       - '1'
       - '2'
-    ignoreHashCodeFunction: true
     ignorePropertyDeclaration: false
-    ignoreLocalVariableDeclaration: false
-    ignoreConstantDeclaration: true
-    ignoreCompanionObjectPropertyDeclaration: true
-    ignoreAnnotation: false
-    ignoreNamedArgument: true
-    ignoreEnums: false
     ignoreRanges: false
-    ignoreExtensionFunctions: true
   MandatoryBracesLoops:
     active: true
   MaxChainedCallsOnSameLine:
@@ -637,11 +637,11 @@ style:
     maxChainedCalls: 5
   MaxLineLength:
     active: true
-    maxLineLength: 120
-    excludePackageStatements: true
-    excludeImportStatements: true
     excludeCommentStatements: false
+    excludeImportStatements: true
+    excludePackageStatements: true
     excludeRawStrings: true
+    maxLineLength: 120
   MayBeConst:
     active: true
   ModifierOrder:
@@ -652,8 +652,8 @@ style:
     active: true
     indentSize: 4
     trimmingMethods:
-      - 'trimIndent'
-      - 'trimMargin'
+      - trimIndent
+      - trimMargin
   NestedClassesVisibility:
     active: true
   NewLineAtEndOfFile:
@@ -680,12 +680,12 @@ style:
     active: true
   ReturnCount:
     active: true
-    max: 2
-    excludedFunctions:
-      - 'equals'
+    excludeGuardClauses: false
     excludeLabeled: false
     excludeReturnFromLambda: true
-    excludeGuardClauses: false
+    excludedFunctions:
+      - equals
+    max: 2
   SafeCast:
     active: true
   SerialVersionUIDInSerializableClass:
@@ -694,22 +694,22 @@ style:
     active: true
   StringShouldBeRawString:
     active: true
-    maxEscapedCharacterCount: 2
     ignoredCharacters: []
+    maxEscapedCharacterCount: 2
   ThrowsCount:
     active: true
-    max: 2
     excludeGuardClauses: false
+    max: 2
   TrailingWhitespace:
     active: true
   TrimMultilineRawString:
     active: true
     trimmingMethods:
-      - 'trimIndent'
-      - 'trimMargin'
+      - trimIndent
+      - trimMargin
   UnderscoresInNumericLiterals:
-    active: true
     acceptableLength: 4
+    active: true
     allowNonStandardGrouping: false
   UnnecessaryAbstractClass:
     active: true
@@ -738,7 +738,7 @@ style:
     active: true
   UnusedParameter:
     active: true
-    allowedNames: 'ignored|expected'
+    allowedNames: ignored|expected
   UnusedPrivateClass:
     active: true
   UnusedPrivateMember:
@@ -746,7 +746,7 @@ style:
     allowedNames: ''
   UnusedPrivateProperty:
     active: true
-    allowedNames: '_|ignored|expected|serialVersionUID'
+    allowedNames: _|ignored|expected|serialVersionUID
   UseAnyOrNoneInsteadOfFind:
     active: true
   UseArrayLiteralsInAnnotations:
@@ -787,3 +787,4 @@ style:
   WildcardImport:
     active: true
     excludeImports: []
+  active: true

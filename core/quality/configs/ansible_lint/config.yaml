@@ -1,7 +1,4 @@
-profile: production
-strict: true
-warn_list: []
-skip_list: []
+---
 enable_list:
   - args
   - empty-string-compare
@@ -9,3 +6,7 @@ enable_list:
   - name[prefix]
   - no-log-password
   - no-same-owner
+profile: production
+skip_list: []
+strict: true
+warn_list: []

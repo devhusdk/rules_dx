@@ -1,23 +1,13 @@
 # gazelle:ignore
-load("@rules_proto//proto:defs.bzl", "proto_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-proto_library(
-    name = "stardoc_output_proto",
-    srcs = ["stardoc_output.proto"],
-    tags = [
-        "dx:no-format",
-        "dx:no-lint",
-    ],
-)
-
 rust_prost_library(
     name = "stardoc_output_proto_rs",
-    proto = ":stardoc_output_proto",
+    proto = "@stardoc_output_proto_src//:stardoc_output_proto",
 )
 
 filegroup(

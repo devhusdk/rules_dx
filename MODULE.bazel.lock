@@ -15299,6 +15299,9 @@
       "sha512/v1:nunit/3.14.0": "sha512-XXEZJblHyeSp9T9rXXabxKcC79crz/a0/k/lGnJFRKUmbQIxf9tf5eMS+STOvjFUnl7rLFeBycLzXD5OMa40hA==",
       "sha512/v1:nunitlite/3.14.0": "sha512-0TEZNUokBNFu03MYqaFdaWQrYNRwuLI5k1IR1ly/p3DUVLq48a+Ig5uVWjI6t1OKOkrS/cIKkl+FkQE+2nRboQ=="
     },
+    "//tools/api/stardoc:extensions.bzl%stardoc_output_proto": {
+      "devhusdk/9.4.0-dx6": "4bd566b8efae83ae84cc96467d682a7760d2a1b03e635642eaab9d5db76dd80c"
+    },
     "//tools/testing:extensions.bzl%nested_bazel": {
       "devhusdk/9.4.0-dx6": {
         "darwin-arm64": "2a7f9edd3ee03b9a08352992edd04420d444d503173a85c645f704d49cea3739",

@@ -67,7 +67,7 @@ mod tests {
         );
         assert_eq!(
             watch.signature_text,
-            "rpc Watch(tools.docs.protobuf.fixture.shop.v1.WatchRequest) returns (tools.docs.protobuf.fixture.shop.v1.WatchResponse);"
+            "rpc Watch(tools.docs.protobuf.fixture.shop.v1.WatchRequest) returns (stream tools.docs.protobuf.fixture.shop.v1.WatchResponse);"
         );
         let status = symbol(&shard, "tools.docs.protobuf.fixture.shop.v1.Order.status");
         assert_eq!(

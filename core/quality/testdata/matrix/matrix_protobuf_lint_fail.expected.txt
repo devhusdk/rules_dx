@@ -5,11 +5,11 @@ stage buf classes=protobuf sources=matrix/buf_lint_dirty.proto
 completed_rounds 1
 convergence STABLE
 initial 3
-initial WARNING buf PACKAGE_DIRECTORY_MATCH matrix/buf_lint_dirty.proto 20 40 fixable=false "Files with package \"fixtures.v1\" must be within a directory \"fixtures/v1\" relative to root but were in directory \"matrix\"."
-initial WARNING buf COMMENT_MESSAGE matrix/buf_lint_dirty.proto 42 80 fixable=false "Message \"Sample\" should have a non-empty comment for documentation."
-initial WARNING buf COMMENT_FIELD matrix/buf_lint_dirty.proto 61 78 fixable=false "Field \"greet\" should have a non-empty comment for documentation."
+initial ERROR buf PACKAGE_DIRECTORY_MATCH matrix/buf_lint_dirty.proto 20 40 fixable=false "Files with package \"fixtures.v1\" must be within a directory \"fixtures/v1\" relative to root but were in directory \"matrix\"."
+initial ERROR buf COMMENT_MESSAGE matrix/buf_lint_dirty.proto 42 80 fixable=false "Message \"Sample\" should have a non-empty comment for documentation."
+initial ERROR buf COMMENT_FIELD matrix/buf_lint_dirty.proto 61 78 fixable=false "Field \"greet\" should have a non-empty comment for documentation."
 terminal 3
-terminal WARNING buf PACKAGE_DIRECTORY_MATCH matrix/buf_lint_dirty.proto 20 40 fixable=false "Files with package \"fixtures.v1\" must be within a directory \"fixtures/v1\" relative to root but were in directory \"matrix\"."
-terminal WARNING buf COMMENT_MESSAGE matrix/buf_lint_dirty.proto 42 80 fixable=false "Message \"Sample\" should have a non-empty comment for documentation."
-terminal WARNING buf COMMENT_FIELD matrix/buf_lint_dirty.proto 61 78 fixable=false "Field \"greet\" should have a non-empty comment for documentation."
+terminal ERROR buf PACKAGE_DIRECTORY_MATCH matrix/buf_lint_dirty.proto 20 40 fixable=false "Files with package \"fixtures.v1\" must be within a directory \"fixtures/v1\" relative to root but were in directory \"matrix\"."
+terminal ERROR buf COMMENT_MESSAGE matrix/buf_lint_dirty.proto 42 80 fixable=false "Message \"Sample\" should have a non-empty comment for documentation."
+terminal ERROR buf COMMENT_FIELD matrix/buf_lint_dirty.proto 61 78 fixable=false "Field \"greet\" should have a non-empty comment for documentation."
 replacements 0

@@ -109,7 +109,9 @@ pub fn parse_jvm_diagnostics(
             && diagnostic.column > 0
             && files.contains(&diagnostic.file.as_str());
         if !owned {
-            if matches!(severity, ToolSeverity::Error) && dropped.is_none() {
+            let compiler_error = diagnostic.severity == "error"
+                && diagnostic.code != warnings_as_errors(tool);
+            if compiler_error && dropped.is_none() {
                 dropped = Some(format!(
                     "{}: {} ({})",
                     diagnostic.file, diagnostic.message, diagnostic.code
@@ -140,7 +142,7 @@ pub fn parse_jvm_diagnostics(
     let failed = findings
         .iter()
         .any(|found| matches!(found.finding.severity, ToolSeverity::Error));
-    if log.exit != 0i32 && !failed {
+    if log.exit != 0i32 && !failed && !(dropped.is_none() && promote) {
         let detail = dropped.map_or_else(
             || format!("{tool} exit {} with no error diagnostic", log.exit),
             |first| {
@@ -281,6 +283,23 @@ mod tests {
             parse_jvm_diagnostics("javac", &log(1, &body), Some(0i32), &["j/A.java"]).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
+    }
+
+    #[test]
+    fn werror_over_warnings_in_unchecked_files_is_clean() {
+        let body = [
+            entry("gen/B.java", 5, "warning", "compiler.warn.y"),
+            entry("", 0, "warning", "compiler.warn.options"),
+            entry("", 0, "error", "compiler.err.warnings.and.werror"),
+        ]
+        .join(",");
+        let found =
+            parse_jvm_diagnostics("javac", &log(1, &body), Some(0i32), &["j/A.java"]).unwrap();
+        assert!(found.is_empty(), "{found:?}");
+        let failed = [body, entry("gen/B.java", 2, "error", "compiler.err.q")].join(",");
+        assert!(
+            parse_jvm_diagnostics("javac", &log(1, &failed), Some(0i32), &["j/A.java"]).is_err()
+        );
     }
 
     #[test]

@@ -5,6 +5,7 @@ visibility(["//core/..."])
 CONFIG_JAVASCRIPT = [
     "eslint/frameworks.mjs",
     "eslint/frameworks/astro.mjs",
+    "eslint/frameworks/mdx.mjs",
     "eslint/frameworks/react.mjs",
     "eslint/frameworks/svelte.mjs",
     "eslint/frameworks/vue.mjs",

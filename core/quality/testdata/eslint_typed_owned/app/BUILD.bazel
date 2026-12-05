@@ -28,12 +28,30 @@ copy_file(
     out = ".dx/config/eslint/frameworks.mjs",
 )
 
+[
+    copy_file(
+        name = "eslint_frameworks_" + name,
+        src = "//core/quality/configs/eslint:frameworks/%s.mjs" % name,
+        out = ".dx/config/eslint/frameworks/%s.mjs" % name,
+    )
+    for name in [
+        "astro",
+        "mdx",
+        "svelte",
+        "vue",
+    ]
+]
+
 eslint_config(
     name = "eslint",
     src = "eslint.config.mjs",
     allow_generated = True,
     data = [
         ":eslint_frameworks",
+        ":eslint_frameworks_astro",
+        ":eslint_frameworks_mdx",
+        ":eslint_frameworks_svelte",
+        ":eslint_frameworks_vue",
         ":eslint_profile",
     ],
 )

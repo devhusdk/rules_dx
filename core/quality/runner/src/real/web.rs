@@ -1,4 +1,5 @@
 use quality_adapter::commands;
+use quality_adapter::json_schema::{Filetype, declared_schema};
 use quality_adapter::launch::ResolvedTool;
 use quality_adapter::parsers::biome::{parse_biome_format, parse_biome_lint};
 use quality_adapter::parsers::common::FileFinding;
@@ -19,6 +20,15 @@ use super::{
 };
 use core::slice;
 use std::fs;
+
+/// Taplo fetches a `#:schema` URL, and a hermetic action has no network. A file naming a
+/// remote schema is validated offline against its checked-in stand-in by `check_jsonschema`.
+fn declares_remote_schema(path: &Path) -> bool {
+    fs::read(path)
+        .ok()
+        .and_then(|bytes| declared_schema(&bytes, Filetype::Toml))
+        .is_some_and(|url| url.starts_with("https://") || url.starts_with("http://"))
+}
 
 const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
@@ -78,7 +88,18 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool_id = call.tool_id;
             let tool = call.tool;
             let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
+            let capability = call.capability;
+            let pairs: Vec<_> = call
+                .staged
+                .pairs
+                .iter()
+                .filter(|(_, absolute)| {
+                    capability != "typecheck" || !declares_remote_schema(absolute)
+                })
+                .collect();
+            if pairs.is_empty() {
+                return Ok(Vec::new());
+            }
             let refs: Vec<&Path> = pairs
                 .iter()
                 .map(|(_, absolute)| absolute.as_path())
@@ -89,7 +110,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
-            let capability = call.capability;
             let invocation = if capability == "format" {
                 commands::taplo_format(&tool.binary, &refs, config, true)
             } else if capability == "typecheck" {

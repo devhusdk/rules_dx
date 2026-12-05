@@ -665,6 +665,22 @@ func TestImportsForEdition2015(t *testing.T) {
 	}
 }
 
+func TestImportsForUseNameIsLocalRoot(t *testing.T) {
+	cases := []struct {
+		name, edition, source, want string
+	}{
+		{"module and fn scope", "2021", "use std::process;\nuse serde;\nfn f() {\n    use process::Command;\n    use serde::Serialize;\n}\n", "serde"},
+		{"inner module does not inherit", "2021", "use std::process;\nmod inner {\n    use process::Stdio;\n}\n", "process"},
+		{"2015 paths start at the crate root", "2015", "use std::process;\nuse process::Command;\n", "process"},
+	}
+	for _, c := range cases {
+		tree := map[string]*FileFacts{"src/lib.rs": mustParse(t, "src/lib.rs", c.source)}
+		if got := strings.Join(importsForEdition(tree, c.edition, "src/lib.rs").production, ","); got != c.want {
+			t.Errorf("%s: production = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestImportsForModuleScope(t *testing.T) {
 	cases := []struct {
 		name       string

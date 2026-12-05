@@ -640,7 +640,7 @@ fn missing_dep_is_added_while_the_only_entry_is_removed() {
 }
 
 #[test]
-fn unused_dep_edit_conflicts_with_another_editor() {
+fn unused_dep_edit_composes_with_another_editor() {
     let harness = QualityWorkspace::new("unused-deps-conflict");
     harness.write_source("p/BUILD.bazel", TWO_DEPS);
     let digest = dx_digest::blake3(TWO_DEPS.as_bytes()).to_vec();
@@ -656,9 +656,14 @@ fn unused_dep_edit_conflicts_with_another_editor() {
     );
     let unused = unused_deps_artifact(&[("one", "a")]);
     let collected = collect_artifacts(&harness, &[("//p:fmt", editor), ("//p:one", unused)]);
-    assert!(collected.changes.is_empty());
-    assert_eq!(collected.conflicts.len(), 1);
-    assert_eq!(collected.conflicts[0].path, "p/BUILD.bazel");
+    assert!(collected.conflicts.is_empty());
+    assert_eq!(collected.changes.len(), 1);
+    let after = apply_to_bytes(TWO_DEPS.as_bytes(), &collected.changes[0].edits).expect("applied");
+    let after_text = String::from_utf8(after).expect("utf8");
+    assert!(
+        after_text.starts_with('X') && !after_text.contains("//a:a"),
+        "{after_text}"
+    );
 }
 
 #[test]

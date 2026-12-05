@@ -57,6 +57,51 @@ fn candidates_agree(workspace: &Path, path: &str, changes: &[(usize, &FileChange
     })
 }
 
+struct Composed {
+    change: FileChange,
+    digest: [u8; 32],
+}
+
+fn compose(workspace: &Path, path: &str, changes: &[(usize, &FileChange)]) -> Option<Composed> {
+    let first = changes.first()?.1;
+    let SourceRead::Bytes(original) = read_verified(&workspace.join(path), &first.original_digest)
+    else {
+        return None;
+    };
+    let mut edits: Vec<(u64, u64, String)> = changes
+        .iter()
+        .flat_map(|(_, change)| change.edits.iter().cloned())
+        .collect();
+    edits.sort();
+    edits.dedup();
+    let candidate = apply_to_bytes(&original, &edits)?;
+    Some(Composed {
+        change: FileChange {
+            path: path.to_owned(),
+            original_digest: first.original_digest,
+            edits,
+        },
+        digest: dx_digest::blake3(&candidate),
+    })
+}
+
+fn compose_disagreeing(
+    workspace: &Path,
+    path: &str,
+    changes: &[(usize, &FileChange)],
+) -> Option<Composed> {
+    let (&(_, head), rest) = changes.split_first()?;
+    let same_original = changes
+        .iter()
+        .all(|(_, change)| change.original_digest == head.original_digest);
+    let disagree = rest.iter().any(|(_, change)| change.edits != head.edits);
+    if same_original && disagree {
+        compose(workspace, path, changes)
+    } else {
+        None
+    }
+}
+
 fn retag_terminals(
     producers: &mut [Producer],
     retag: &BTreeSet<(usize, String)>,
@@ -122,17 +167,24 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
             .filter(|(index, digest)| observer(*index, digest))
             .map(|(index, _)| *index)
             .collect();
+        let editors: BTreeSet<usize> = path_changes.iter().map(|(index, _)| *index).collect();
+        let composed = compose_disagreeing(workspace, &path, path_changes);
         let mut terminals: BTreeSet<[u8; 32]> = path_digests
             .iter()
             .filter(|(index, _)| !observers.contains(index))
+            .filter(|(index, _)| composed.is_none() || !editors.contains(index))
             .map(|(_, dir)| *dir)
+            .chain(composed.as_ref().map(|merged| merged.digest))
             .collect();
         if terminals.is_empty() {
             terminals = path_digests.iter().map(|(_, dir)| *dir).collect();
         }
         let reason = if originals.len() > 1 || terminals.len() > 1 {
             Some(REASON_CONFLICTING_DIGESTS)
-        } else if !path_changes.is_empty() && !candidates_agree(workspace, &path, path_changes) {
+        } else if composed.is_none()
+            && !path_changes.is_empty()
+            && !candidates_agree(workspace, &path, path_changes)
+        {
             Some(REASON_CONFLICTING_CANDIDATES)
         } else {
             None
@@ -155,7 +207,9 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
             });
             continue;
         }
-        if let Some(chosen) = path_changes
+        if let Some(merged) = composed {
+            out.changes.push(merged.change);
+        } else if let Some(chosen) = path_changes
             .iter()
             .map(|(_, change)| *change)
             .min_by(|left_value, second| left_value.edits.cmp(&second.edits))
@@ -178,6 +232,7 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tempfile::TempDir;
 
     const ORIGINAL: [u8; 32] = [1; 32];
     const FIXED: [u8; 32] = [2; 32];
@@ -273,5 +328,61 @@ mod tests {
         other.digests = vec![("a.py".to_owned(), [3; 32])];
         let out = reconcile(Path::new("."), vec![editor(), other]);
         assert_eq!(out.conflicts.len(), 1);
+    }
+
+    fn workspace_with(content: &str) -> TempDir {
+        let dir = dx_test_scratch::scratch("dx-reconcile-").expect("scratch");
+        std::fs::write(dir.path().join("a.py"), content).expect("write");
+        dir
+    }
+
+    fn editor_of(source: &str, edits: Vec<(u64, u64, String)>, tool: &str) -> Producer {
+        let original = dx_digest::blake3(source.as_bytes());
+        let fixed = apply_to_bytes(source.as_bytes(), &edits).expect("edits apply");
+        Producer {
+            label: format!("//{tool}"),
+            tools: vec![tool.to_owned()],
+            changes: vec![FileChange {
+                path: "a.py".to_owned(),
+                original_digest: original,
+                edits,
+            }],
+            digests: vec![("a.py".to_owned(), dx_digest::blake3(&fixed))],
+            originals: vec![("a.py".to_owned(), original)],
+            terminal: vec![finding(Snapshot::Terminal)],
+        }
+    }
+
+    #[test]
+    fn editors_with_disjoint_edits_on_one_file_compose_in_either_order() {
+        let source = "aa bb cc\n";
+        let expected = dx_digest::blake3(b"AA bb CC\n");
+        for first_is_scalafix in [true, false] {
+            let scalafix = editor_of(source, vec![(0, 2, "AA".to_owned())], "scalafix");
+            let typos = editor_of(source, vec![(6, 8, "CC".to_owned())], "typos");
+            let producers = if first_is_scalafix {
+                vec![scalafix, typos]
+            } else {
+                vec![typos, scalafix]
+            };
+            let dir = workspace_with(source);
+            let out = reconcile(dir.path(), producers);
+            assert!(out.conflicts.is_empty(), "{}", out.conflicts[0].reason);
+            assert_eq!(out.changes.len(), 1);
+            let composed = apply_to_bytes(source.as_bytes(), &out.changes[0].edits);
+            assert_eq!(composed.as_deref(), Some(&b"AA bb CC\n"[..]));
+            assert_eq!(out.digests["a.py"], expected);
+        }
+    }
+
+    #[test]
+    fn editors_with_overlapping_edits_on_one_file_conflict() {
+        let source = "aa bb cc\n";
+        let first = editor_of(source, vec![(0, 4, "X".to_owned())], "scalafix");
+        let second = editor_of(source, vec![(2, 6, "Y".to_owned())], "typos");
+        let dir = workspace_with(source);
+        let out = reconcile(dir.path(), vec![first, second]);
+        assert_eq!(out.conflicts.len(), 1);
+        assert!(out.changes.is_empty());
     }
 }

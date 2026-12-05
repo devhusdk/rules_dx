@@ -619,6 +619,7 @@ impl Resolver for Dub<'_> {
 
 /// The `run_process` function.
 #[inline]
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("dub") else {
         eprintln!("dub has no registry entry");

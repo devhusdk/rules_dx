@@ -1,4 +1,4 @@
-//! Runs rego_test targets and checks exit codes and output.
+//! Runs `rego_test` targets and checks exit codes and output.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -39,26 +39,26 @@ mod tests {
     #[test]
     fn passing_target_exits_zero() {
         let (code, text) = run("PASS", None);
-        assert_eq!(code, 0_i32, "{text}");
+        assert_eq!(code, 0i32, "{text}");
     }
 
     #[test]
     fn filter_selects_one_rule() {
         let (code, text) = run("PASS", Some("test_data"));
-        assert_eq!(code, 0_i32, "{text}");
+        assert_eq!(code, 0i32, "{text}");
         assert!(!text.contains("test_value"), "{text}");
     }
 
     #[test]
     fn failing_target_exits_two_and_names_the_rule() {
         let (code, text) = run("FAIL", None);
-        assert_eq!(code, 2_i32, "{text}");
+        assert_eq!(code, 2i32, "{text}");
         assert!(text.contains("test_always_fails"), "{text}");
     }
 
     #[test]
     fn target_without_tests_exits_one() {
         let (code, text) = run("EMPTY", None);
-        assert_eq!(code, 1_i32, "{text}");
+        assert_eq!(code, 1i32, "{text}");
     }
 }

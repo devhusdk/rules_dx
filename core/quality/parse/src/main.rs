@@ -2,6 +2,7 @@
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use quality_runner::split;
 use std::env;
 use std::process;
 
@@ -10,7 +11,7 @@ fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     process::exit(quality_worker::main_with(
         "quality_parse",
-        quality_runner::split::parse_args,
+        split::parse_args,
         &args,
     ));
 }

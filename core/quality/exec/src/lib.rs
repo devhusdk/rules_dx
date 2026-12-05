@@ -8,16 +8,16 @@ mod engine;
 pub mod schema;
 mod scratch;
 mod spawn;
+#[cfg(test)]
+mod tests;
 
+use engine::{TIMEOUT, execute};
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::Path;
 
-pub use engine::{ExecError, TIMEOUT, execute};
-
-#[cfg(test)]
-mod tests;
+const USAGE: &str = "usage: quality_exec --plan PLAN.json --capture CAPTURE.json";
 
 /// Returns `bytes` with every occurrence of `from` replaced by `to`.
 #[inline]
@@ -29,19 +29,17 @@ pub fn replaced(bytes: &[u8], from: &str, to: &str) -> Vec<u8> {
     }
     let mut out = Vec::with_capacity(bytes.len());
     let mut rest = bytes;
-    while !rest.is_empty() {
-        if rest.starts_with(needle) {
+    while let Some((first, tail)) = rest.split_first() {
+        if let Some(after) = rest.strip_prefix(needle) {
             out.extend_from_slice(to.as_bytes());
-            rest = rest.get(needle.len()..).unwrap_or_default();
-        } else if let Some((first, tail)) = rest.split_first() {
+            rest = after;
+        } else {
             out.push(*first);
             rest = tail;
         }
     }
     out
 }
-
-const USAGE: &str = "usage: quality_exec --plan PLAN.json --capture CAPTURE.json";
 
 fn parse(args: &[String]) -> Result<(String, String), String> {
     let mut plan = None;
@@ -71,7 +69,8 @@ fn run(args: &[String]) -> Result<(), String> {
     let bytes = fs::read(&plan_path).map_err(|err| format!("cannot read {plan_path}: {err}"))?;
     let plan = schema::Plan::from_json(&bytes).map_err(|err| err.to_string())?;
     let exec_root = env::current_dir().map_err(|err| format!("current dir: {err}"))?;
-    let capture = execute(&plan, &exec_root, &env::temp_dir(), TIMEOUT).map_err(|err| err.to_string())?;
+    let capture =
+        execute(&plan, &exec_root, &env::temp_dir(), TIMEOUT).map_err(|err| err.to_string())?;
     fs::write(Path::new(&capture_path), capture.to_json())
         .map_err(|err| format!("cannot write {capture_path}: {err}"))
 }

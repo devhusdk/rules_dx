@@ -11,6 +11,8 @@ use quality_result::proto::Diagnostic;
 use std::collections::HashMap;
 use std::ffi::OsStr;
 
+type Converged = (BTreeMap<String, String>, u32, Convergence);
+
 impl RealBackend {
     /// Diagnose.
     ///
@@ -168,8 +170,6 @@ pub(crate) fn run_real_pipeline_with_siblings(
 ) -> Result<QualityResult, RunnerError> {
     run_real_pipeline_with_resolve(producer, capability, stages, files, siblings, &[], backend)
 }
-
-type Converged = (BTreeMap<String, String>, u32, Convergence);
 
 /// Runs the parse half of a split shard: the checks answer from the capture and the fixes are the capture's changed files.
 ///

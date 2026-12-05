@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::cell::RefCell;
 use quality_adapter::parsers::common::ParseError;
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -7,6 +8,7 @@ use std::path::{Path, PathBuf};
 use quality_adapter::commands::{self, Invocation};
 use quality_adapter::exec::{self, ChildOutput, MirrorFile, Scratch};
 use quality_adapter::launch;
+use quality_exec::schema::Run;
 
 use crate::RunnerError;
 
@@ -89,10 +91,10 @@ struct StagedScratch {
 
 pub(crate) struct RealBackend {
     argv_limit: fn(&OsStr) -> Option<usize>,
-    last_stderr: core::cell::RefCell<Vec<u8>>,
+    last_stderr: RefCell<Vec<u8>>,
+    replay: Option<RefCell<split::Replay>>,
     scratch_parent: PathBuf,
     shard: String,
-    replay: Option<core::cell::RefCell<split::Replay>>,
     spawn: SpawnFn,
     tools: BTreeMap<String, RealTool>,
     unsafe_fixes: bool,
@@ -383,6 +385,12 @@ fn parent_rel(rel: &str) -> String {
 }
 
 impl RealBackend {
+    pub(crate) fn finish_replay(&self) -> Result<(), RunnerError> {
+        self.replay
+            .as_ref()
+            .map_or(Ok(()), |replay| replay.borrow().finish())
+    }
+
     pub(crate) fn located(&self, err: RunnerError) -> RunnerError {
         let (&RunnerError::ToolExecution {
             ref tool_id,
@@ -438,7 +446,7 @@ impl RealBackend {
     pub(crate) fn new(tools: BTreeMap<String, RealTool>, scratch_parent: PathBuf) -> Self {
         Self {
             argv_limit: commands::native_argv_limit,
-            last_stderr: core::cell::RefCell::new(Vec::new()),
+            last_stderr: RefCell::new(Vec::new()),
             replay: None,
             scratch_parent,
             shard: String::new(),
@@ -511,21 +519,15 @@ impl RealBackend {
     }
 
     #[must_use]
-    pub(crate) fn with_shard(mut self, shard: &str) -> Self {
-        shard.clone_into(&mut self.shard);
+    pub(crate) fn with_replay(mut self, runs: Vec<Run>) -> Self {
+        self.replay = Some(RefCell::new(split::Replay::new(runs)));
         self
     }
 
     #[must_use]
-    pub(crate) fn with_replay(mut self, runs: Vec<quality_exec::schema::Run>) -> Self {
-        self.replay = Some(core::cell::RefCell::new(split::Replay::new(runs)));
+    pub(crate) fn with_shard(mut self, shard: &str) -> Self {
+        shard.clone_into(&mut self.shard);
         self
-    }
-
-    pub(crate) fn finish_replay(&self) -> Result<(), RunnerError> {
-        self.replay
-            .as_ref()
-            .map_or(Ok(()), |replay| replay.borrow().finish())
     }
 
     #[must_use]
@@ -851,6 +853,7 @@ mod weeder;
 #[cfg(test)]
 pub(crate) use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
 pub(crate) use pipeline::{run_real_pipeline_with_resolve, run_replayed_pipeline};
+pub(crate) use split::split_stage;
 
 #[path = "real_fix.rs"]
 mod real_fix;

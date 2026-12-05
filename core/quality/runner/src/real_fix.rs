@@ -331,6 +331,8 @@ const FIX_SPECS: &[FixSpec] = &[
     },
 ];
 
+const SINGLE_FILE_FIXERS: &[&str] = &["opa", "latexindent", "bicep"];
+
 fn fix_spec(tool_id: &str, format: bool) -> Option<&'static FixSpec> {
     if tool_id == "ruff" {
         return Some(if format {
@@ -573,6 +575,13 @@ impl SessionScratch {
     }
 }
 
+/// The fixer a split plan runs: its invocation, the exit codes that mean it rewrote the files and its argv batch budget.
+pub(super) struct SplitFix {
+    pub accept: Vec<i32>,
+    pub batch_budget: usize,
+    pub invocation: Invocation,
+}
+
 struct FixCall<'a> {
     backend: &'a RealBackend,
     route: Route,
@@ -647,15 +656,6 @@ fn run_batches(
     Ok(fixed)
 }
 
-/// The fixer a split plan runs: its invocation, the exit codes that mean it rewrote the files and its argv batch budget.
-pub(super) struct SplitFix {
-    pub accept: Vec<i32>,
-    pub batch_budget: usize,
-    pub invocation: Invocation,
-}
-
-const SINGLE_FILE_FIXERS: &[&str] = &["opa", "latexindent", "bicep"];
-
 pub(super) fn split_fix(
     backend: &RealBackend,
     tool_id: &str,
@@ -670,12 +670,13 @@ pub(super) fn split_fix(
         placeholders: &[],
     } = route
     else {
-        return match route {
-            Route::Keep => Ok(None),
-            _ => Err(execution(
+        return if matches!(route, Route::Keep) {
+            Ok(None)
+        } else {
+            Err(execution(
                 tool_id,
                 format!("{tool_id} fixes have no split plan"),
-            )),
+            ))
         };
     };
     let Some(spec) = fix_spec(tool_id, format).filter(|spec| spec.crash_stderr.is_none()) else {

@@ -7,6 +7,8 @@ use std::process;
 
 // LCOV_EXCL_START - reason: thin shim, issue: 15841
 fn main() {
-    process::exit(quality_exec::run_cli(&env::args().skip(1).collect::<Vec<_>>()));
+    process::exit(quality_exec::run_cli(
+        &env::args().skip(1).collect::<Vec<_>>(),
+    ));
 }
 // LCOV_EXCL_STOP - reason: end thin shim, issue: 15841

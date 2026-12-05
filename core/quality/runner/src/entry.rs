@@ -79,15 +79,15 @@ pub(crate) struct SourcePaths<'src> {
 }
 
 impl<'src> SourcePaths<'src> {
+    pub(crate) fn has_rel(&self, rel: &str) -> bool {
+        self.rels.contains(rel)
+    }
+
     pub(crate) fn of(sources: &'src [(String, String)]) -> Self {
         Self {
             execs: sources.iter().map(|pair| pair.1.as_str()).collect(),
             rels: sources.iter().map(|pair| pair.0.as_str()).collect(),
         }
-    }
-
-    pub(crate) fn has_rel(&self, rel: &str) -> bool {
-        self.rels.contains(rel)
     }
 }
 

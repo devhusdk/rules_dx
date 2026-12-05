@@ -1,15 +1,23 @@
 use crate::schema::{Capture, Command, Convergence, FILES, Fix, Plan, Run, SCRATCH, Stage};
 use crate::scratch::Scratch;
-use crate::{execute, run_cli};
+use crate::{execute, run_cli, spawn};
 use alloc::collections::BTreeMap;
 use core::time::Duration;
 use std::env;
+use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::io::ErrorKind;
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
+use std::time::Instant;
 
 fn fake_tool() -> String {
     let rel = env::var("DX_FAKE_TOOL").expect("DX_FAKE_TOOL");
-    env::current_dir().expect("cwd").join(rel).to_str().expect("utf8").to_owned()
+    env::current_dir()
+        .expect("cwd")
+        .join(rel)
+        .to_str()
+        .expect("utf8")
+        .to_owned()
 }
 
 fn temp(name: &str) -> PathBuf {
@@ -80,19 +88,34 @@ fn run_plan(root: &Path, plan: &Plan) -> Capture {
 #[test]
 fn check_only_records_the_run_with_scratch_tokens() {
     let root = temp("check_only");
-    let plan = plan(&root, &[("a/x.toml", "low"), ("b.toml", "UP")], vec![stage(&["a/x.toml", "b.toml"], None)]);
+    let plan = plan(
+        &root,
+        &[("a/x.toml", "low"), ("b.toml", "UP")],
+        vec![stage(&["a/x.toml", "b.toml"], None)],
+    );
     let capture = run_plan(&root, &plan);
     assert_eq!(capture.convergence, Convergence::Stable);
     assert_eq!(capture.rounds, 1);
     assert!(capture.changed.is_empty());
-    let [run] = capture.runs.as_slice() else { panic!("one run: {:?}", capture.runs) };
-    assert_eq!(run.code, Some(1));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run: {:?}", capture.runs)
+    };
+    assert_eq!(run.code, Some(1i32));
     assert!(!run.optional);
-    let sep = std::path::MAIN_SEPARATOR;
+    let sep = MAIN_SEPARATOR;
     let expected = |rel: &str| format!("{SCRATCH}{sep}{}", rel.replace('/', &sep.to_string()));
-    assert_eq!(run.args, vec!["check".to_owned(), expected("a/x.toml"), expected("b.toml")]);
-    assert_eq!(String::from_utf8_lossy(&run.stdout), format!("{}: lower\n", expected("a/x.toml")));
-    assert_eq!(String::from_utf8_lossy(&run.stderr).trim_end(), format!("cwd={SCRATCH}"));
+    assert_eq!(
+        run.args,
+        vec!["check".to_owned(), expected("a/x.toml"), expected("b.toml")]
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        format!("{}: lower\n", expected("a/x.toml"))
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&run.stderr).trim_end(),
+        format!("cwd={SCRATCH}")
+    );
 }
 
 #[test]
@@ -101,26 +124,39 @@ fn env_templates_expand_the_scratch_root() {
     let mut only = stage(&["a.toml"], None);
     only.check.argv = vec![fake_tool(), "env".to_owned(), "TMPDIR".to_owned()];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    let [run] = capture.runs.as_slice() else { panic!("one run") };
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
     assert_eq!(String::from_utf8_lossy(&run.stdout).trim_end(), SCRATCH);
 }
 
 #[test]
 fn a_fix_is_captured_and_checked_again() {
     let root = temp("fix");
-    let plan = plan(&root, &[("a.toml", "low"), ("b.toml", "UP")], vec![stage(&["a.toml", "b.toml"], Some(fix("upper", 24_000)))]);
+    let plan = plan(
+        &root,
+        &[("a.toml", "low"), ("b.toml", "UP")],
+        vec![stage(&["a.toml", "b.toml"], Some(fix("upper", 24_000)))],
+    );
     let capture = run_plan(&root, &plan);
     assert_eq!(capture.convergence, Convergence::Stable);
     assert_eq!(capture.rounds, 2);
-    assert_eq!(capture.changed, BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())]));
+    assert_eq!(
+        capture.changed,
+        BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())])
+    );
     let codes: Vec<Option<i32>> = capture.runs.iter().map(|run| run.code).collect();
-    assert_eq!(codes, vec![Some(1), Some(0)]);
+    assert_eq!(codes, vec![Some(1i32), Some(0i32)]);
 }
 
 #[test]
 fn a_fix_that_flips_back_is_an_oscillation() {
     let root = temp("flip");
-    let plan = plan(&root, &[("a.toml", "A")], vec![stage(&["a.toml"], Some(fix("flip", 24_000)))]);
+    let plan = plan(
+        &root,
+        &[("a.toml", "A")],
+        vec![stage(&["a.toml"], Some(fix("flip", 24_000)))],
+    );
     let capture = run_plan(&root, &plan);
     assert_eq!(capture.convergence, Convergence::Oscillation);
     assert_eq!(capture.rounds, 2);
@@ -130,11 +166,18 @@ fn a_fix_that_flips_back_is_an_oscillation() {
 #[test]
 fn a_rejected_batch_retries_each_file_alone() {
     let root = temp("single");
-    let plan = plan(&root, &[("a.toml", "a"), ("b.toml", "b")], vec![stage(&["a.toml", "b.toml"], Some(fix("single", 24_000)))]);
+    let plan = plan(
+        &root,
+        &[("a.toml", "a"), ("b.toml", "b")],
+        vec![stage(&["a.toml", "b.toml"], Some(fix("single", 24_000)))],
+    );
     let capture = run_plan(&root, &plan);
     assert_eq!(
         capture.changed,
-        BTreeMap::from([("a.toml".to_owned(), "A".to_owned()), ("b.toml".to_owned(), "B".to_owned())])
+        BTreeMap::from([
+            ("a.toml".to_owned(), "A".to_owned()),
+            ("b.toml".to_owned(), "B".to_owned())
+        ])
     );
 }
 
@@ -142,8 +185,11 @@ fn a_rejected_batch_retries_each_file_alone() {
 fn a_zero_budget_spawns_one_file_at_a_time() {
     let root = temp("budget");
     let mut only = stage(&["a.toml", "b.toml"], Some(fix("single", 0)));
-    only.fix.as_mut().expect("fix").accept = vec![0];
-    let capture = run_plan(&root, &plan(&root, &[("a.toml", "a"), ("b.toml", "b")], vec![only]));
+    only.fix.as_mut().expect("fix").accept = vec![0i32];
+    let capture = run_plan(
+        &root,
+        &plan(&root, &[("a.toml", "a"), ("b.toml", "b")], vec![only]),
+    );
     assert_eq!(capture.changed.len(), 2);
 }
 
@@ -152,9 +198,19 @@ fn per_file_on_failure_adds_optional_runs() {
     let root = temp("per_file");
     let mut only = stage(&["a.toml", "b.toml"], None);
     only.per_file_on_failure = true;
-    let capture = run_plan(&root, &plan(&root, &[("a.toml", "a"), ("b.toml", "B")], vec![only]));
-    let optional: Vec<(bool, Option<i32>)> = capture.runs.iter().map(|run| (run.optional, run.code)).collect();
-    assert_eq!(optional, vec![(false, Some(1)), (true, Some(1)), (true, Some(0))]);
+    let capture = run_plan(
+        &root,
+        &plan(&root, &[("a.toml", "a"), ("b.toml", "B")], vec![only]),
+    );
+    let optional: Vec<(bool, Option<i32>)> = capture
+        .runs
+        .iter()
+        .map(|run| (run.optional, run.code))
+        .collect();
+    assert_eq!(
+        optional,
+        vec![(false, Some(1i32)), (true, Some(1i32)), (true, Some(0i32))]
+    );
 }
 
 #[test]
@@ -165,20 +221,40 @@ fn context_and_tool_files_are_staged() {
     let schema = root.join("schema.json");
     fs::write(&schema, "s").expect("schema");
     let mut only = stage(&["a.toml"], None);
-    only.check.argv = vec![fake_tool(), "check".to_owned(), "${scratch}/cfg/taplo.toml".to_owned(), "${scratch}/schema.json".to_owned()];
-    only.tool_files = vec![("cfg/taplo.toml".to_owned(), config.to_str().expect("utf8").to_owned())];
+    only.check.argv = vec![
+        fake_tool(),
+        "check".to_owned(),
+        "${scratch}/cfg/taplo.toml".to_owned(),
+        "${scratch}/schema.json".to_owned(),
+    ];
+    only.tool_files = vec![(
+        "cfg/taplo.toml".to_owned(),
+        config.to_str().expect("utf8").to_owned(),
+    )];
     let mut planned = plan(&root, &[("a.toml", "A")], vec![only]);
-    drop(planned.context.insert("schema.json".to_owned(), schema.to_str().expect("utf8").to_owned()));
+    drop(planned.context.insert(
+        "schema.json".to_owned(),
+        schema.to_str().expect("utf8").to_owned(),
+    ));
     let capture = run_plan(&root, &planned);
-    let [run] = capture.runs.as_slice() else { panic!("one run") };
-    assert_eq!(run.code, Some(1), "both staged files hold lowercase text");
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    assert_eq!(
+        run.code,
+        Some(1i32),
+        "both staged files hold lowercase text"
+    );
 }
 
 #[test]
 fn a_missing_source_is_an_error() {
     let root = temp("missing");
     let mut planned = plan(&root, &[("a.toml", "A")], vec![stage(&["a.toml"], None)]);
-    drop(planned.sources.insert("gone.toml".to_owned(), root.join("gone").to_str().expect("utf8").to_owned()));
+    drop(planned.sources.insert(
+        "gone.toml".to_owned(),
+        root.join("gone").to_str().expect("utf8").to_owned(),
+    ));
     let err = execute(&planned, &root, &root, Duration::from_secs(60)).expect_err("missing");
     assert!(err.0.contains("gone.toml"));
 }
@@ -194,21 +270,50 @@ fn a_hung_tool_times_out() {
 }
 
 #[test]
+fn a_timeout_kills_the_grandchild_that_holds_stdout_open() {
+    let root = temp("tree");
+    let started = Instant::now();
+    let argv = [OsString::from(fake_tool()), OsString::from("spawn")];
+    let env: Vec<(OsString, OsString)> = env::var_os("SystemRoot")
+        .map(|value| (OsString::from("SystemRoot"), value))
+        .into_iter()
+        .collect();
+    let err = spawn::run(&argv, &root, &env, Duration::from_millis(200)).expect_err("timeout");
+    assert_eq!(err.kind(), ErrorKind::TimedOut);
+    assert!(
+        started.elapsed() < Duration::from_secs(30),
+        "the grandchild outlived the kill"
+    );
+}
+
+#[test]
 fn scratch_resolve_rejects_escapes() {
     let root = temp("resolve");
     let scratch = Scratch::create(&root).expect("scratch");
     for bad in ["", "../x", "a\\b", "/abs", "a\0b"] {
         assert!(scratch.resolve(bad).is_err(), "{bad:?}");
     }
-    assert!(scratch.resolve("a/b.toml").expect("ok").starts_with(scratch.root()));
+    assert!(
+        scratch
+            .resolve("a/b.toml")
+            .expect("ok")
+            .starts_with(scratch.root())
+    );
     scratch.close().expect("close");
 }
 
 #[test]
 fn plan_and_capture_round_trip() {
     let root = temp("round_trip");
-    let planned = plan(&root, &[("a.toml", "A")], vec![stage(&["a.toml"], Some(fix("upper", 9)))]);
-    assert_eq!(Plan::from_json(planned.to_json().as_bytes()).expect("plan"), planned);
+    let planned = plan(
+        &root,
+        &[("a.toml", "A")],
+        vec![stage(&["a.toml"], Some(fix("upper", 9)))],
+    );
+    assert_eq!(
+        Plan::from_json(planned.to_json().as_bytes()).expect("plan"),
+        planned
+    );
     let capture = Capture {
         changed: BTreeMap::from([("a".to_owned(), "b".to_owned())]),
         convergence: Convergence::IterationLimit,
@@ -221,8 +326,12 @@ fn plan_and_capture_round_trip() {
             stdout: b"ok".to_vec(),
         }],
     };
-    assert_eq!(Capture::from_json(capture.to_json().as_bytes()).expect("capture"), capture);
-    assert!(Plan::from_json(br#"{"schema_version":2}"#).is_err());
+    assert_eq!(
+        Capture::from_json(capture.to_json().as_bytes()).expect("capture"),
+        capture
+    );
+    let newer = Plan::from_json(br#"{"schema_version":2}"#).expect_err("newer schema");
+    assert_eq!(newer.0, "schema_version 2 is not 1");
 }
 
 #[test]
@@ -232,14 +341,19 @@ fn cli_writes_the_capture() {
     let plan_path = root.join("plan.json");
     fs::write(&plan_path, planned.to_json()).expect("plan");
     let capture_path = root.join("capture.json");
-    let args = |items: &[&Path]| items.iter().map(|item| item.to_str().expect("utf8").to_owned()).collect::<Vec<_>>();
+    let utf8_args = |items: &[&Path]| {
+        items
+            .iter()
+            .map(|item| item.to_str().expect("utf8").to_owned())
+            .collect::<Vec<_>>()
+    };
     let mut argv = vec!["--plan".to_owned()];
-    argv.extend(args(&[&plan_path]));
+    argv.extend(utf8_args(&[&plan_path]));
     argv.push("--capture".to_owned());
-    argv.extend(args(&[&capture_path]));
-    assert_eq!(run_cli(&argv), 0);
+    argv.extend(utf8_args(&[&capture_path]));
+    assert_eq!(run_cli(&argv), 0i32);
     let capture = Capture::from_json(&fs::read(&capture_path).expect("capture")).expect("parse");
-    assert_eq!(capture.runs.len(), 1);
-    assert_eq!(run_cli(&["--plan".to_owned()]), 1);
-    assert_eq!(run_cli(&["--bogus".to_owned(), "x".to_owned()]), 1);
+    assert_eq!(capture.runs.len(), 1usize);
+    assert_eq!(run_cli(&["--plan".to_owned()]), 1i32);
+    assert_eq!(run_cli(&["--bogus".to_owned(), "x".to_owned()]), 1i32);
 }

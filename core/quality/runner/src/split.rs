@@ -58,9 +58,9 @@ fn tool_paths(
 ) -> Result<Vec<(String, String)>, RunnerError> {
     let mut staged: BTreeSet<String> = BTreeSet::new();
     let mut out = Vec::with_capacity(entry.files.len());
-    for &(ref rel, ref exec) in &entry.files {
-        let _unused = staged.insert(rel.clone());
-        out.push((rel.clone(), exec.clone()));
+    for pair in &entry.files {
+        let _unused = staged.insert(pair.0.clone());
+        out.push(pair.clone());
     }
     for list in &entry.file_lists {
         for (rel, exec) in entry::read_tool_list(tool_id, list)? {
@@ -106,24 +106,23 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
                 })?;
         let files = tool_paths(&stage.tool_id, tool, &sources)?;
         stages.push(
-            backend
-                .split_stage(
-                    &stage.tool_id,
-                    &request.capability,
-                    stage.source_paths.clone(),
-                    files,
-                )
-                .map_err(|error| RunnerError::PipelineFailed {
-                    detail: error.to_string(),
-                })?,
+            real::split_stage(
+                &backend,
+                &stage.tool_id,
+                &request.capability,
+                stage.source_paths.clone(),
+                files,
+            )
+            .map_err(|error| RunnerError::PipelineFailed {
+                detail: error.to_string(),
+            })?,
         );
     }
-    let planned = Plan {
-        context: unique(entry::listed_resolves(&request)?)?,
-        max_rounds: max_rounds_for_capability(&request.capability),
-        sources: unique(request.sources)?,
-        stages,
-    };
+    let mut planned = Plan::default();
+    planned.context = unique(entry::listed_resolves(&request)?)?;
+    planned.max_rounds = max_rounds_for_capability(&request.capability);
+    planned.sources = unique(request.sources)?;
+    planned.stages = stages;
     dx_atomic_fs::write_scratch(Path::new(output), planned.to_json().as_bytes()).map_err(|error| {
         RunnerError::UnwritableOutput {
             detail: error.to_string(),
@@ -132,11 +131,12 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
     })
 }
 
-const fn convergence(value: schema::Convergence) -> Convergence {
-    match value {
-        schema::Convergence::Stable => Convergence::Stable,
-        schema::Convergence::Oscillation => Convergence::Oscillation,
-        schema::Convergence::IterationLimit => Convergence::IterationLimit,
+fn convergence(value: schema::Convergence) -> Result<Convergence, RunnerError> {
+    match value.name() {
+        "iteration_limit" => Ok(Convergence::IterationLimit),
+        "oscillation" => Ok(Convergence::Oscillation),
+        "stable" => Ok(Convergence::Stable),
+        other => Err(bad(format!("unknown convergence {other}"))),
     }
 }
 
@@ -171,7 +171,7 @@ pub fn parse(
         (
             capture.changed,
             capture.rounds,
-            convergence(capture.convergence),
+            convergence(capture.convergence)?,
         ),
     )
     .map_err(|error| RunnerError::PipelineFailed {

@@ -5,6 +5,7 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
+load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_results", "config_subject_rule")
 load("//rust:defs.bzl", "rust_test")
 load(":pending.bzl", "PENDING")
@@ -51,7 +52,7 @@ _QUALITY_CONFIGS = {
     "perl": "tool_overrides",
     "php": "tool_overrides",
     "powershell": "tool_overrides",
-    "qt": "tool_overrides",
+    "qt": {"format": "tool_overrides"},
     "rego": {"format": "shared"},
     "rst": "shared",
     "ruby": "tool_overrides",
@@ -488,6 +489,33 @@ def _quality_tests(prefix, lang, quality, not_applicable, size, kwargs):
             )
             labels.append(test)
     return labels
+
+_jupyter_lint_subject = config_subject_rule([real_lint_aspect])
+
+_xml_lint_subject = config_subject_rule([real_xml_lint_aspect])
+
+_FAMILY_LINT_SUBJECTS = {
+    "jupyter": _jupyter_lint_subject,
+    "xml": _xml_lint_subject,
+}
+
+def dx_family_lint_tests(name, family, clean, lint_dirty, lint_source, lint_rule, lint_line, size = "small", **kwargs):
+    """Adds `<name>lint_test` and `<name>lint_error_test` for a file family that has no conformance language, run under the default config."""
+    quality = {"lint_line": lint_line, "lint_rule": lint_rule}
+    for test, fixture, mode in [("lint_test", clean, "lint"), ("lint_error_test", lint_dirty, "lint_error")]:
+        _quality_case(
+            name + test,
+            family,
+            "lint",
+            mode,
+            fixture,
+            lint_source,
+            _lint_text(quality, "lint"),
+            _FAMILY_LINT_SUBJECTS[family],
+            size,
+            [],
+            kwargs,
+        )
 
 def dx_quality_error_tests(name, lang, quality, size = "small", **kwargs):
     """Adds `<name>_lint_error_test` and `<name>_format_error_test` over more dirty fixtures of one conformance language."""

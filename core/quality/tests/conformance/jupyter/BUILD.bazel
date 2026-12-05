@@ -1,0 +1,36 @@
+load("//core:defs.bzl", "jupyter_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing/conformance:defs.bzl", "dx_family_lint_tests")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+jupyter_library(
+    name = "conformance",
+    srcs = ["clean.ipynb"],
+)
+
+jupyter_library(
+    name = "lint_dirty",
+    srcs = ["lint_dirty.ipynb"],
+    tags = ["manual"],
+)
+
+dx_family_lint_tests(
+    name = "",
+    clean = ":conformance",
+    family = "jupyter",
+    lint_dirty = ":lint_dirty",
+    lint_line = 15,
+    lint_rule = "execution-count",
+    lint_source = "lint_dirty.ipynb",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

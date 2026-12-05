@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 python_binary(
     name = "languages_bin",
@@ -34,4 +35,10 @@ real_source_target(
         "pages.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

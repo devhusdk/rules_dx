@@ -58,6 +58,7 @@ struct FakeHost {
     max_slots: AtomicUsize,
     occupied: Mutex<Vec<PathBuf>>,
     on_remove: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    on_scan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     probed: Mutex<Vec<bool>>,
     ps_missing: AtomicBool,
     root_scans: AtomicU64,
@@ -136,6 +137,7 @@ impl FakeHost {
             edit_on_scan: Mutex::new(None),
             occupied: Mutex::new(Vec::new()),
             on_remove: Mutex::new(None),
+            on_scan: Mutex::new(None),
             max_slots: AtomicUsize::new(24),
         }
     }
@@ -315,6 +317,10 @@ impl Host for FakeHost {
 
     fn processes(&self) -> Processes {
         let _unused = self.scans.fetch_add(1, Ordering::SeqCst);
+        let pending = self.on_scan.lock().expect("hook").take();
+        if let Some(hook) = pending {
+            hook();
+        }
         if self.blind.load(Ordering::SeqCst) {
             return Processes::unknown();
         }
@@ -7734,47 +7740,33 @@ fn prune_never_deletes_the_base_of_a_slot_an_add_leases_at_the_same_time() {
     let base = output_base(&roots, "a", &added.path);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     assert_eq!(plan.bases.len(), 1);
-    let (held_tx, held_at_removal) = mpsc::channel();
-    let watched = pool.clone();
-    let slot = added.slot;
-    *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
-        let held = watched.record(slot).is_some_and(|record| record.held);
-        held_tx.send(held).expect("send");
+    let start = Arc::new(Barrier::new(2));
+    let leasing = Arc::clone(&start);
+    *host.on_scan.lock().expect("hook") = Some(Box::new(move || {
+        let _leasing = leasing.wait();
     }));
-    let start = Barrier::new(2);
     let (applied, leased) = thread::scope(|scope| {
         let pruner = scope.spawn(|| {
             let _ready = start.wait();
             let lock = pool.lock().expect("lock");
             ops::prune_apply(&pool, &host, &plan, &lock).expect("apply")
         });
-        let adder = scope.spawn(|| {
-            let _ready = start.wait();
-            ops::add(&pool, &host, &me, &existing("feature/a")).expect("lease")
-        });
+        let adder =
+            scope.spawn(|| ops::add(&pool, &host, &me, &existing("feature/a")).expect("lease"));
         (
             pruner.join().expect("pruner"),
             adder.join().expect("adder"),
         )
     });
-    assert_eq!(leased.slot, slot);
+    assert_eq!(leased.slot, added.slot);
     assert!(slot_held(&pool, &added.path));
     let reasons: Vec<&str> = applied
         .skipped_bases
         .iter()
         .map(|kept| kept.reason)
         .collect();
-    match held_at_removal.try_recv() {
-        Ok(held) => {
-            assert!(!held, "the base was deleted while its slot was held");
-            assert!(reasons.is_empty(), "{reasons:?}");
-            assert!(!base.exists());
-        }
-        Err(_) => {
-            assert_eq!(reasons, vec!["held"]);
-            assert!(base.exists());
-        }
-    }
+    assert_eq!(reasons, vec!["held"]);
+    assert!(base.exists());
 }
 
 #[test]

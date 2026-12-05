@@ -1,0 +1,116 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust/tests:defs_tests.bzl", "rust_test_srcs_split_tests")
+load("//rust/tests:lint_test.bzl", "lint_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
+
+package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
+
+rust_library(
+    name = "dx_process_core",
+    srcs = [
+        "src/capture.rs",
+        "src/groups.rs",
+        "src/lib.rs",
+        "src/lifecycle.rs",
+        "src/shell.rs",
+    ] + select({
+        "@platforms//os:windows": [
+            "src/lifecycle_windows.rs",
+            "src/procs_windows.rs",
+        ],
+        "//conditions:default": [
+            "src/lifecycle_unix.rs",
+            "src/procs.rs",
+            "src/terminal.rs",
+        ],
+    }),  # keep: Gazelle cannot express the per-OS srcs
+    crate_name = "dx_process_core",
+    crate_root = "src/lib.rs",
+    visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + ["//dx:__subpackages__"],
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/error:dx_error",
+        "//cli/os_sys:dx_os_sys",
+    ],
+)
+
+rust_test(
+    name = "dx_process_core_test",
+    size = "small",
+    srcs = [
+        "src/capture.rs",
+        "src/capture_tests.rs",
+        "src/groups.rs",
+        "src/groups_tests.rs",
+        "src/lib.rs",
+        "src/lib_tests.rs",
+        "src/lifecycle.rs",
+        "src/lifecycle_tests.rs",
+        "src/procs_tests.rs",
+        "src/shell.rs",
+        "src/shell_tests.rs",
+    ] + select({
+        "@platforms//os:windows": [
+            "src/lifecycle_windows.rs",
+            "src/procs_windows.rs",
+        ],
+        "//conditions:default": [
+            "src/lifecycle_unix.rs",
+            "src/procs.rs",
+            "src/terminal.rs",
+        ],
+    }),  # keep: Gazelle cannot express the per-OS srcs
+    coverage_lib = ":dx_process_core",
+    crate_name = "dx_process_core",
+    crate_root = "src/lib.rs",
+    data = [
+        "//tools/testing/process_probe",
+    ],
+    env = {
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe:process_probe)",
+    },
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/error:dx_error",
+        "//cli/os_sys:dx_os_sys",
+        "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+lint_test(
+    name = "lint_test",
+    size = "small",
+    targets = [
+        ":dx_process_core",
+        ":dx_process_core_test",
+    ],
+)
+
+rust_test_srcs_split_tests(
+    name = "test_srcs_split_test",
+    lib = ":dx_process_core",
+    test = ":dx_process_core_test",
+    test_src = "cli/process_core/src/lib_tests.rs",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = ["corpus"],
+)
+
+exports_files([
+    "src/lib.rs",
+])
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

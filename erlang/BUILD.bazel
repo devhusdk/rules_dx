@@ -2,22 +2,44 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
 
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "exec_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
 filegroup(
-    name = "module_srcs",
+    name = "extension_srcs",
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
-        "//:module_srcs",
+        "pins.json",
         "//erlang/private:module_srcs",
         "//erlang/private/toolchain:module_srcs",
         "//erlang/private/tools:module_srcs",
     ],
 )
 
+filegroup(
+    name = "module_srcs",
+    srcs = [
+        ":extension_srcs",
+        "//:module_srcs",
+    ],
+)
+
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+    ],
     tags = ["corpus"],
 )
 
@@ -33,4 +55,10 @@ exports_files([
     "defs.bzl",
     "extensions.bzl",
     "lang.json",
+    "pins.json",
 ])
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tools/api:__pkg__"],
+)

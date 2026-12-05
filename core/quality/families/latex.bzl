@@ -1,16 +1,18 @@
 """Latex real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
+
+visibility("public")
 
 TOOLS = {
     "latexindent": {
-        "attr": attr.label(default = "@dx_tools//:latexindent", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_latexindent", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
         "shard": "latex",
     },
     "chktex": {
-        "attr": attr.label(default = "@dx_tools//:chktex", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_chktex", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
         "shard": "latex",
@@ -30,10 +32,16 @@ SHARD_SPECS = {
     },
 }
 
+HOOK_ORDER = []
+
+HOOKS = {}
+
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_latex_format_aspect = real_make_aspect(_CFG, "real_latex_format")
 

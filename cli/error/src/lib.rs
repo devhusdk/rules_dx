@@ -1,32 +1,42 @@
-//! The error type every dx command returns and the one table that maps it to
-//! a process exit code.
-
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
+//! The error type and exit codes shared by the dx crates.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "std::io::ErrorKind is non-exhaustive"
 )]
 
-use std::fmt;
+/// Writes to the standard streams without panicking on a closed pipe.
+pub mod stdio;
+
+use core::error::Error;
+use core::fmt;
+use std::io;
 use std::process::ExitCode;
 
+/// Exit code of a run that succeeded.
 pub const EXIT_SUCCESS: i32 = 0;
+/// Exit code of a run that failed.
 pub const EXIT_FAILURE: i32 = 1;
+/// Exit code of a run that was invoked wrongly.
 pub const EXIT_USAGE: i32 = 2;
+/// Exit code of a run that hit an environment problem.
 pub const EXIT_INFRA: i32 = 3;
 
+/// The class of a dx failure, which picks the exit code.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ErrorKind {
-    Usage,
+    /// The work failed.
     Failure,
+    /// The environment failed the work.
     Infra,
+    /// The command line was wrong.
+    Usage,
 }
 
 impl ErrorKind {
+    /// The process exit code of this kind.
+    #[inline]
     #[must_use]
     pub const fn exit_code(self) -> i32 {
         match self {
@@ -37,6 +47,7 @@ impl ErrorKind {
     }
 }
 
+/// A dx failure: a kind and a message.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DxError {
     kind: ErrorKind,
@@ -44,81 +55,137 @@ pub struct DxError {
 }
 
 impl DxError {
-    pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
+    /// The process exit code of this error's kind.
+    #[inline]
+    #[must_use]
+    pub const fn exit_code(&self) -> i32 {
+        self.kind.exit_code()
+    }
+
+    /// An error of the failure kind.
+    #[inline]
+    pub fn failure<M>(message: M) -> Self
+    where
+        M: Into<String>,
+    {
+        Self::new(ErrorKind::Failure, message)
+    }
+
+    /// An error whose kind follows the io error kind.
+    #[inline]
+    pub fn from_io<M>(message: M, error: &io::Error) -> Self
+    where
+        M: Into<String>,
+    {
+        match error.kind() {
+            io::ErrorKind::NotFound | io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData => {
+                Self::failure(message)
+            }
+            _ => Self::infra(message),
+        }
+    }
+
+    /// An error of the infra kind.
+    #[inline]
+    pub fn infra<M>(message: M) -> Self
+    where
+        M: Into<String>,
+    {
+        Self::new(ErrorKind::Infra, message)
+    }
+
+    /// The kind of this error.
+    #[inline]
+    #[must_use]
+    pub const fn kind(&self) -> ErrorKind {
+        self.kind
+    }
+
+    /// The message of this error.
+    #[inline]
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// An error of the given kind.
+    #[inline]
+    pub fn new<M>(kind: ErrorKind, message: M) -> Self
+    where
+        M: Into<String>,
+    {
         Self {
             kind,
             message: message.into(),
         }
     }
 
-    pub fn usage(message: impl Into<String>) -> Self {
+    /// An error of the usage kind.
+    #[inline]
+    pub fn usage<M>(message: M) -> Self
+    where
+        M: Into<String>,
+    {
         Self::new(ErrorKind::Usage, message)
     }
 
-    pub fn failure(message: impl Into<String>) -> Self {
-        Self::new(ErrorKind::Failure, message)
-    }
-
-    pub fn infra(message: impl Into<String>) -> Self {
-        Self::new(ErrorKind::Infra, message)
-    }
-
-    pub fn from_io(message: impl Into<String>, error: &std::io::Error) -> Self {
-        match error.kind() {
-            std::io::ErrorKind::NotFound
-            | std::io::ErrorKind::InvalidInput
-            | std::io::ErrorKind::InvalidData => Self::failure(message),
-            _ => Self::infra(message),
-        }
-    }
-
+    /// This error with `context` put before its message.
+    #[inline]
     #[must_use]
-    pub fn with_context(self, context: impl fmt::Display) -> Self {
+    pub fn with_context<C>(self, context: C) -> Self
+    where
+        C: fmt::Display,
+    {
         Self {
             kind: self.kind,
             message: format!("{context}: {}", self.message),
         }
     }
-
-    #[must_use]
-    pub const fn kind(&self) -> ErrorKind {
-        self.kind
-    }
-
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-
-    #[must_use]
-    pub const fn exit_code(&self) -> i32 {
-        self.kind.exit_code()
-    }
 }
 
 impl fmt::Display for DxError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.message)
     }
 }
 
-impl std::error::Error for DxError {}
+impl Error for DxError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        None
+    }
 
-#[must_use]
-pub fn exit_code(code: i32) -> ExitCode {
-    ExitCode::from(u8::try_from(code).unwrap_or(1))
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        None
+    }
 }
 
 impl From<ErrorKind> for ExitCode {
+    #[inline]
     fn from(kind: ErrorKind) -> Self {
         exit_code(kind.exit_code())
     }
 }
 
 impl From<DxError> for ExitCode {
+    #[inline]
     fn from(error: DxError) -> Self {
         exit_code(error.exit_code())
     }
+}
+
+/// The process exit code for `code`, or 1 outside the byte range.
+#[inline]
+#[must_use]
+pub fn exit_code(code: i32) -> ExitCode {
+    ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 
 #[cfg(test)]
@@ -127,9 +194,9 @@ mod tests {
 
     #[test]
     fn kinds_map_to_the_documented_codes() {
-        assert_eq!(ErrorKind::Failure.exit_code(), 1);
-        assert_eq!(ErrorKind::Usage.exit_code(), 2);
-        assert_eq!(ErrorKind::Infra.exit_code(), 3);
+        assert_eq!(ErrorKind::Failure.exit_code(), 1i32);
+        assert_eq!(ErrorKind::Usage.exit_code(), 2i32);
+        assert_eq!(ErrorKind::Infra.exit_code(), 3i32);
     }
 
     #[test]

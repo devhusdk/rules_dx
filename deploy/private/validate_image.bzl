@@ -1,22 +1,42 @@
 """Validators for the image deploy rule."""
 
+load("//core/modules:versions.bzl", "DOTNET_VERSION")
+
 IMAGE_BASES = {
-    "cc": "@distroless_cc",
-    "dotnet": "@dotnet_runtime",
-    "java": "@distroless_java",
-    "node": "@distroless_nodejs",
-    "python": "@distroless_python",
-    "static": "@distroless_static",
+    "cc": {
+        "linux/amd64": "@distroless_cc_linux_amd64",
+        "linux/arm64": "@distroless_cc_linux_arm64_v8",
+    },
+    "dotnet": {
+        "linux/amd64": "@dotnet_runtime_linux_amd64",
+        "linux/arm64": "@dotnet_runtime_linux_arm64",
+    },
+    "java": {
+        "linux/amd64": "@distroless_java_linux_amd64",
+        "linux/arm64": "@distroless_java_linux_arm64_v8",
+    },
+    "node": {
+        "linux/amd64": "@distroless_nodejs_linux_amd64",
+        "linux/arm64": "@distroless_nodejs_linux_arm64_v8",
+    },
+    "python": {
+        "linux/amd64": "@distroless_python_linux_amd64",
+        "linux/arm64": "@distroless_python_linux_arm64_v8",
+    },
+    "static": {
+        "linux/amd64": "@distroless_static_linux_amd64",
+        "linux/arm64": "@distroless_static_linux_arm64_v8",
+    },
 }
 
 IMAGE_RUNTIMES = {
     "dotnet": {
-        "linux/amd64": "@dotnet_x86_64-unknown-linux-gnu//:runtime",
-        "linux/arm64": "@dotnet_arm64-unknown-linux-gnu//:runtime",
+        "linux/amd64": "@dotnet_sdk." + DOTNET_VERSION + "_x86_64-unknown-linux-gnu//:runtime",
+        "linux/arm64": "@dotnet_sdk." + DOTNET_VERSION + "_arm64-unknown-linux-gnu//:runtime",
     },
     "java": {
-        "linux/amd64": "@remotejdk21_linux//:jdk",
-        "linux/arm64": "@remotejdk21_linux_aarch64//:jdk",
+        "linux/amd64": "@remotejdk25_linux//:jdk",
+        "linux/arm64": "@remotejdk25_linux_aarch64//:jdk",
     },
     "node": {
         "linux/amd64": "@nodejs_linux_amd64//:node_bin",

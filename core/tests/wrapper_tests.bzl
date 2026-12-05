@@ -1,9 +1,9 @@
 """Unit tests proving optional-provider forwarding warns instead of silently skipping."""
 
-load("//core:defs.bzl", "expect_equal", "starlark_test")
 load("//core:resources.bzl", "dx_bundler_resources", "dx_quality_resource_set", "dx_test_resource_tags")
-load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_language_kwargs", "dx_missing_optional_names", "dx_optional_forward_warning", "dx_quality_srcs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
-load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS")
+load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_optional_forward_warning", "dx_quality_srcs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size")
 
 _PARITY_KWARGS = {
     "aspect_hints": ["//core/quality:hint"],
@@ -21,34 +21,6 @@ def wrapper_optional_forward_tests(name):
         mode = "unit",
         checks = [
             expect_equal(
-                "empty request forwards nothing without warning",
-                dx_missing_optional_names([], ["CcInfo"]),
-                [],
-            ),
-            expect_equal(
-                "empty request warns nothing",
-                dx_optional_forward_warning("go_*", "//go:bin_upstream", [], []),
-                None,
-            ),
-            expect_equal(
-                "all present misses nothing",
-                dx_missing_optional_names(["GoArchive"], ["GoArchive"]),
-                [],
-            ),
-            expect_equal(
-                "all present warns nothing",
-                dx_optional_forward_warning("go_*", "//go:bin_upstream", ["GoArchive"], []),
-                None,
-            ),
-            expect_equal(
-                "partial skip reports only the missing provider",
-                dx_missing_optional_names(
-                    ["DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo"],
-                    ["DotnetAssemblyCompileInfo"],
-                ),
-                ["DotnetAssemblyRuntimeInfo"],
-            ),
-            expect_equal(
                 "partial warning names the missing provider and the forward count",
                 dx_optional_forward_warning(
                     "csharp_*",
@@ -59,14 +31,43 @@ def wrapper_optional_forward_tests(name):
                 "csharp_*: upstream //cs:bin_upstream omits optional provider(s) DotnetAssemblyRuntimeInfo (forwarded 1 of 2)",
             ),
             expect_equal(
-                "total skip reports every requested provider",
-                dx_missing_optional_names(["CcInfo"], []),
-                ["CcInfo"],
-            ),
-            expect_equal(
                 "empty forward warns and marks the empty case expected",
                 dx_optional_forward_warning("go_*", "//go:bin_upstream", ["GoArchive"], ["GoArchive"]),
                 "go_*: upstream //go:bin_upstream omits optional provider(s) GoArchive (forwarded 0 of 1); empty forward is expected when upstream omits the surface",
+            ),
+        ],
+    )
+
+def wrapper_forward_spec_tests(name, size):
+    starlark_test(
+        name = name,
+        size = size,
+        mode = "unit",
+        checks = [
+            expect_equal(
+                "default spec builds every kind",
+                [dx_forward_spec_error(dx_forward_spec(), kind) for kind in ["library", "executable", "test"]],
+                ["", "", ""],
+            ),
+            expect_equal(
+                "library rejects coverage providers",
+                dx_forward_spec_error(dx_forward_spec(coverage_providers = len), "library"),
+                "dx_forward_spec: coverage_providers does not apply to library rules",
+            ),
+            expect_equal(
+                "test rejects instrumented srcs",
+                dx_forward_spec_error(dx_forward_spec(instrument_srcs = True), "test"),
+                "dx_forward_spec: instrument_srcs does not apply to test rules",
+            ),
+            expect_equal(
+                "unknown runtime names the accepted values",
+                dx_forward_spec_error(dx_forward_spec(runtime = "lazy"), "library"),
+                "dx wrapper: unknown runtime 'lazy': want \"mandatory\" or \"besteffort\"",
+            ),
+            expect_equal(
+                "executable rejects extra providers",
+                dx_forward_spec_error(dx_forward_spec(extra_providers = len), "executable"),
+                "dx_forward_spec: extra_providers does not apply to executable rules",
             ),
         ],
     )
@@ -322,8 +323,8 @@ def wrapper_shape_kwargs_tests(name):
             ),
             expect_equal(
                 "library upstream appends manual after user tags",
-                dx_wrap_upstream_kwargs({"tags": ["no-remote-exec", "no-lint"]}, [])["tags"],
-                ["no-remote-exec", "dx:no-lint", DX_UPSTREAM_TAG],
+                dx_wrap_upstream_kwargs({"tags": ["no-lint"]}, [])["tags"],
+                ["dx:no-lint", DX_UPSTREAM_TAG],
             ),
             expect_equal(
                 "upstream tags for none are manual",
@@ -347,8 +348,8 @@ def wrapper_shape_kwargs_tests(name):
             ),
             expect_equal(
                 "library upstream keeps execution tags in order and rewrites skip tags",
-                dx_wrap_upstream_kwargs({"tags": [DX_UPSTREAM_TAG, "no-remote-exec", "block-network", "no-lint"]}, ["lib.cc"])["tags"],
-                [DX_UPSTREAM_TAG, "no-remote-exec", "block-network", "dx:no-lint"],
+                dx_wrap_upstream_kwargs({"tags": [DX_UPSTREAM_TAG, "block-network", "no-lint"]}, ["lib.cc"])["tags"],
+                [DX_UPSTREAM_TAG, "block-network", "dx:no-lint"],
             ),
             expect_equal(
                 "library upstream forces private visibility and passes srcs and copts",
@@ -451,6 +452,11 @@ def wrapper_shape_kwargs_tests(name):
                 {"tags": ["cpu:4", DX_UPSTREAM_TAG], "size": "small", "visibility": ["//visibility:private"]},
             ),
             expect_equal(
+                "test upstream drops shard_count, the forwarder shards",
+                dx_test_upstream_kwargs({"shard_count": 2}),
+                {"tags": [DX_UPSTREAM_TAG], "size": "small", "visibility": ["//visibility:private"]},
+            ),
+            expect_equal(
                 "test upstream forces private visibility",
                 dx_test_upstream_kwargs({"visibility": ["//visibility:public"]}),
                 {"tags": [DX_UPSTREAM_TAG], "size": "small", "visibility": ["//visibility:private"]},
@@ -472,8 +478,8 @@ def wrapper_shape_kwargs_tests(name):
             ),
             expect_equal(
                 "test upstream rewrites skip tags after manual",
-                dx_test_upstream_kwargs({"tags": [DX_UPSTREAM_TAG, "no-format", "no-remote-exec"]})["tags"],
-                [DX_UPSTREAM_TAG, "dx:no-format", "no-remote-exec"],
+                dx_test_upstream_kwargs({"tags": [DX_UPSTREAM_TAG, "no-format"]})["tags"],
+                [DX_UPSTREAM_TAG, "dx:no-format"],
             ),
             expect_equal(
                 "test upstream sets small size, srcs and rewrites skip tags",
@@ -787,11 +793,6 @@ def wrapper_resource_tags_tests(name):
                 ["a", "resources:cpu:2", "resources:memory:2048"],
             ),
             expect_equal(
-                "browser tests keep the no-remote tag and declare large cost",
-                dx_test_resource_tags("large", ["no-remote-exec"]),
-                ["no-remote-exec", "resources:cpu:2", "resources:memory:2048"],
-            ),
-            expect_equal(
                 "enormous tests declare four cpus and 4 GB",
                 dx_test_resource_tags("enormous", None),
                 ["resources:cpu:4", "resources:memory:4096"],
@@ -820,6 +821,16 @@ def wrapper_resource_tags_tests(name):
                 "nested Bazel tests keep 2 cpus and 2560 MB through the test wrapper",
                 [t for t in dx_test_forward_kwargs({"size": "large", "tags": NESTED_BAZEL_TAGS})["tags"] if t.startswith("resources:")],
                 ["resources:cpu:2", "resources:memory:2560", "resources:nested_bazel:1"],
+            ),
+            expect_equal(
+                "nested Bazel tests default to size large",
+                nested_bazel_size("t"),
+                "large",
+            ),
+            expect_equal(
+                "nested Bazel tests may ask for enormous",
+                [nested_bazel_size("t", "large"), nested_bazel_size("t", "enormous")],
+                ["large", "enormous"],
             ),
             expect_equal(
                 "bundler actions grow on macOS",

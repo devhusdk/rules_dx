@@ -7,11 +7,10 @@ fn problem(text: &str) -> SelectionProblem {
 }
 
 #[test]
-fn no_file_is_the_curated_standard_tier() {
+fn no_file_is_the_curated_selection() {
     let selection = effective(None).unwrap();
     assert_eq!(selection.families.len(), FAMILIES.len());
     assert_eq!(selection.families["rust"].format, ["rustfmt"]);
-    assert_eq!(selection.families["rust"].tier.as_str(), "standard");
 }
 
 #[test]
@@ -35,21 +34,20 @@ fn curated_tools_are_known_tools() {
 #[test]
 fn a_family_override_replaces_one_capability() {
     let config = parse(
-        "schema_version = 1\ntier = \"strict\"\n[families.rust]\nlint = [\"typos\"]\n[families.go]\ndisabled = true\n",
+        "schema_version = 1\n[families.rust]\nlint = [\"typos\"]\n[families.go]\ndisabled = true\n",
     )
     .unwrap();
     let selection = effective(Some(&config)).unwrap();
     assert_eq!(selection.families["rust"].lint, ["typos"]);
     assert_eq!(selection.families["rust"].format, ["rustfmt"]);
-    assert_eq!(selection.families["rust"].tier.as_str(), "strict");
     assert!(!selection.families.contains_key("go"));
     assert_eq!(selection.disabled, ["go".to_owned()].into());
 }
 
 #[test]
 fn an_unknown_family_gets_a_hint() {
-    let error = problem("schema_version = 1\n[families.pyhton]\ndisabled = true\n");
-    assert!(error.to_string().contains("unknown family `pyhton`"));
+    let error = problem("schema_version = 1\n[families.pythn]\ndisabled = true\n");
+    assert!(error.to_string().contains("unknown family `pythn`"));
     assert!(error.to_string().contains("did you mean `python`?"));
 }
 
@@ -61,8 +59,7 @@ fn an_opt_in_family_runs_only_the_tools_it_names() {
     .unwrap();
     let selection = effective(Some(&config)).unwrap();
     assert_eq!(selection.families["lua"].format, ["stylua"]);
-    assert!(selection.families["lua"].lint.is_empty());
-    assert_eq!(selection.families["lua"].tier.as_str(), "standard");
+    assert_eq!(selection.families["lua"].lint, [] as [String; 0]);
     assert_eq!(selection.families["flatbuffers"].lint, ["flatc"]);
     let unlisted = effective(None).unwrap();
     assert!(!unlisted.families.contains_key("lua"));
@@ -81,29 +78,6 @@ fn an_unknown_tool_gets_a_hint() {
     assert!(error.to_string().contains("did you mean `clippy`?"));
     let error = problem("schema_version = 1\n[families.rust]\nlint = [\"zzzzzzzzzz\"]\n");
     assert!(!error.to_string().contains("did you mean"));
-}
-
-#[test]
-fn two_tiers_on_one_shared_tool_conflict() {
-    let error = problem(
-        "schema_version = 1\n[families.go]\ntier = \"strict\"\nlint = [\"yamllint\"]\n[families.rust]\nlint = [\"yamllint\"]\n",
-    );
-    let text = error.to_string();
-    assert!(text.contains("`yamllint`"), "{text}");
-    assert!(
-        text.contains("`go` (strict)") && text.contains("`rust` (standard)"),
-        "{text}"
-    );
-    assert!(text.contains("the same `tier`"), "{text}");
-}
-
-#[test]
-fn cross_family_tools_follow_the_root_tier() {
-    let config = parse(
-        "schema_version = 1\n[families.go]\ntier = \"strict\"\n[families.rust]\ntier = \"standard\"\n",
-    )
-    .unwrap();
-    assert!(effective(Some(&config)).is_ok());
 }
 
 #[test]
@@ -159,4 +133,12 @@ fn mixed_edits_and_unknown_skips_are_rejected() {
         problem("schema_version = 1\nskip_tools = [\"nope\"]\n"),
         SelectionProblem::UnknownTool { .. }
     ));
+}
+
+#[test]
+fn a_full_list_names_each_tool_once() {
+    let config =
+        parse("schema_version = 1\n[families.rust]\nlint = [\"clippy\", \"clippy\"]\n").unwrap();
+    let selection = effective(Some(&config)).unwrap();
+    assert_eq!(selection.families["rust"].lint, ["clippy"]);
 }

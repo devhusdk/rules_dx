@@ -3,6 +3,7 @@ load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private:archive.bzl", "archive_deploy")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":cell_test.bzl", "aarch64_link_test")
 load(":defs.bzl", "cross_deployment")
 
@@ -36,6 +37,7 @@ cross_deployment(
 
 rust_test(
     name = "cross_archive_test",
+    size = "small",
     testonly = True,
     srcs = ["cross_archive_test.rs"],
     aliases = aliases(
@@ -51,7 +53,10 @@ rust_test(
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
     ],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 real_source_target(
@@ -70,4 +75,11 @@ real_source_target(
     testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    testonly = False,
+    srcs = module_srcs_glob() + ["Cargo.toml"],
+    visibility = ["//:__subpackages__"],
 )

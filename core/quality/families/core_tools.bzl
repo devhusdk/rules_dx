@@ -3,6 +3,8 @@
 load("//core/quality:taxonomy.bzl", "TAXONOMY")
 load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
+visibility(["//tools/..."])
+
 # Families and classes typos does not spell check; every other taxonomy class is checked.
 _TYPOS_EXCLUDED_FAMILIES = ["core", "cue", "json", "jupyter", "oci_image"]
 
@@ -18,7 +20,7 @@ TOOLS = [
     tool(
         id = "actionlint",
         adapters = {"lint": ["github_workflow"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "lint",
@@ -40,14 +42,12 @@ TOOLS = [
                 classes = ["avro"],
                 family = "avro",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "typecheck",
                 classes = ["avro"],
                 family = "avro",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
@@ -62,7 +62,7 @@ TOOLS = [
             suffixes = [".yaml"],
             files = ["buf.yaml"],
             ext = "yaml",
-            tier_active = True,
+            ships_config = True,
         ),
         severity = severity(default = "warning", categories = {"COMPILE": "error"}),
         support = [
@@ -71,7 +71,6 @@ TOOLS = [
                 classes = ["protobuf"],
                 family = "protobuf",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 transport = "single",
             ),
             row(
@@ -79,14 +78,12 @@ TOOLS = [
                 classes = ["protobuf"],
                 family = "protobuf",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "typecheck",
                 classes = ["protobuf"],
                 family = "protobuf",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
@@ -100,22 +97,21 @@ TOOLS = [
             suffixes = [".json"],
             files = [".buildifier.json"],
             ext = "json",
-            tier_active = True,
+            ships_config = True,
         ),
+        severity = severity(default = "error"),
         support = [
             row(
                 capability = "lint",
                 classes = ["starlark"],
                 family = "starlark",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "format",
                 classes = ["starlark"],
                 family = "starlark",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
@@ -131,14 +127,12 @@ TOOLS = [
                 classes = ["capnp"],
                 family = "capnp",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "typecheck",
                 classes = ["capnp"],
                 family = "capnp",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
@@ -154,21 +148,19 @@ TOOLS = [
                 classes = ["flatbuffers"],
                 family = "flatbuffers",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "typecheck",
                 classes = ["flatbuffers"],
                 family = "flatbuffers",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
     tool(
         id = "gplint",
         adapters = {"lint": ["gherkin"]},
-        config = config(suffixes = [".gplintrc", ".json"], tier_active = True),
+        config = config(suffixes = [".gplintrc", ".json"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -176,7 +168,6 @@ TOOLS = [
                 classes = ["gherkin"],
                 family = "gherkin",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
@@ -186,7 +177,7 @@ TOOLS = [
             "lint": ["graphql"],
             "typecheck": ["graphql"],
         },
-        config = config(suffixes = [".json"], tier_active = True),
+        config = config(suffixes = [".json"], ships_config = True),
         support = [
             row(
                 capability = "lint",
@@ -213,7 +204,7 @@ TOOLS = [
             files = ["lychee.toml"],
             ext = "toml",
             comment = "#",
-            tier_active = True,
+            ships_config = True,
         ),
         severity = severity(default = "warning"),
         support = [
@@ -252,7 +243,7 @@ TOOLS = [
     tool(
         id = "markdown_check",
         adapters = {"lint": ["markdown"]},
-        config = config(suffixes = [".txt"], tier_active = True),
+        config = config(suffixes = [".txt"], ships_config = True),
         severity = severity(default = "warning"),
     ),
     tool(
@@ -260,116 +251,105 @@ TOOLS = [
         adapters = {
             "format": ["api_spec", "api_spec_ref", "astro", "avro", "cloudformation", "css", "dockerfile", "gherkin", "graphql", "helm", "html", "json5", "less", "markdown", "php", "scss", "svelte", "vue", "xml"],
         },
-        config = config(suffixes = [".prettierrc", ".json", ".json5", ".yaml", ".yml", ".toml", ".mjs", ".cjs", ".js"], tier_active = True, tier_base = False),
+        config = config(suffixes = [".prettierrc", ".json", ".json5", ".yaml", ".yml", ".toml", ".mjs", ".cjs", ".js"], ships_config = True, binds_base = False),
         support = [
             row(
                 capability = "format",
                 classes = ["api_spec", "api_spec_ref"],
                 family = "api_spec",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "format",
                 classes = ["dockerfile"],
                 family = "dockerfile",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "format",
                 classes = ["php"],
                 family = "php",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "format",
                 classes = ["xml"],
                 family = "xml",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "format",
                 classes = ["gherkin"],
                 family = "gherkin",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "format",
                 classes = ["avro"],
                 family = "avro",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "format",
                 classes = ["cloudformation"],
                 family = "cloudformation",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "format",
                 classes = ["markdown"],
                 family = "markdown",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "format",
                 classes = ["helm"],
                 family = "helm",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
     tool(
         id = "qmlformat",
         adapters = {"format": ["qml"]},
-        config = config(suffixes = [".qmlformat.ini"], tier_active = True),
+        config = config(suffixes = [".qmlformat.ini"], ships_config = True),
         support = [
             row(
                 capability = "format",
                 classes = ["qml"],
                 family = "qml",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 transport = "single",
             ),
         ],
     ),
     tool(
         id = "qmllint",
+        severity = severity(floor = "warning"),
         adapters = {
             "lint": ["qml"],
             "typecheck": ["qml"],
         },
-        config = config(suffixes = [".qmllint.ini"], tier_active = True),
+        config = config(suffixes = [".qmllint.ini"], ships_config = True),
         support = [
             row(
                 capability = "lint",
                 classes = ["qml"],
                 family = "qml",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "typecheck",
                 classes = ["qml"],
                 family = "qml",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
     tool(
         id = "redocly",
         adapters = {"lint": ["api_spec"]},
-        config = config(suffixes = [".yaml", ".yml"], tier_active = True, tier_source = "redocly spec and all rulesets"),
+        config = config(suffixes = [".yaml", ".yml"], ships_config = True, config_source = "redocly spec and all rulesets"),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -377,7 +357,6 @@ TOOLS = [
                 classes = ["api_spec"],
                 family = "api_spec",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 transport = "single",
             ),
         ],
@@ -393,7 +372,7 @@ TOOLS = [
             suffixes = [".toml"],
             files = [".taplo.toml"],
             ext = "toml",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -401,21 +380,18 @@ TOOLS = [
                 classes = ["toml"],
                 family = "toml",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "typecheck",
                 classes = ["toml"],
                 family = "toml",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "format",
                 classes = ["toml"],
                 family = "toml",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
@@ -431,29 +407,55 @@ TOOLS = [
                 classes = ["thrift"],
                 family = "thrift",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "typecheck",
                 classes = ["thrift"],
                 family = "thrift",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
+            ),
+        ],
+    ),
+    tool(
+        id = "tombi",
+        adapters = {
+            "format": ["toml"],
+            "lint": ["toml"],
+        },
+        config = config(
+            suffixes = [".toml"],
+            files = ["tombi.toml"],
+            ext = "toml",
+            ships_config = True,
+            stage_native = True,
+        ),
+        support = [
+            row(
+                capability = "lint",
+                classes = ["toml"],
+                family = "toml",
+                fix = "check_only",
+            ),
+            row(
+                capability = "format",
+                classes = ["toml"],
+                family = "toml",
+                fix = "supported",
             ),
         ],
     ),
     tool(
         id = "trivy_config",
+        severity = severity(floor = "warning"),
         adapters = {"lint": ["bicep", "cloudformation", "helm", "kubernetes", "terraform"]},
         concerns = {"lint": "security"},
-        config = config(suffixes = [".txt"], tier_active = True),
+        config = config(suffixes = [".txt"], ships_config = True),
         support = [
             row(
                 capability = "lint",
                 classes = ["bicep"],
                 family = "bicep",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 transport = "single",
             ),
             row(
@@ -461,7 +463,6 @@ TOOLS = [
                 classes = ["cloudformation"],
                 family = "cloudformation",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 transport = "single",
             ),
             row(
@@ -469,7 +470,6 @@ TOOLS = [
                 classes = ["helm"],
                 family = "helm",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 transport = "single",
             ),
             row(
@@ -477,7 +477,6 @@ TOOLS = [
                 classes = ["kubernetes"],
                 family = "kubernetes",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 transport = "single",
             ),
             row(
@@ -485,7 +484,6 @@ TOOLS = [
                 classes = ["terraform"],
                 family = "terraform",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 transport = "single",
             ),
         ],
@@ -499,15 +497,15 @@ TOOLS = [
             files = ["typos.toml"],
             ext = "toml",
             comment = "#",
-            tier_active = True,
+            ships_config = True,
         ),
+        severity = severity(default = "warning"),
         support = [
             row(
                 capability = "lint",
                 classes = classes,
                 family = family,
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 state = "qualified" if family == "text" else "supported",
             )
             for family, classes in sorted(_TYPOS_FAMILY_CLASSES.items())
@@ -515,9 +513,10 @@ TOOLS = [
     ),
     tool(
         id = "zizmor",
+        severity = severity(floor = "warning"),
         adapters = {"lint": ["github_workflow"]},
         concerns = {"lint": "security"},
-        config = config(suffixes = [".txt"], tier_active = True),
+        config = config(suffixes = [".txt"], ships_config = True),
         support = [
             row(
                 capability = "lint",

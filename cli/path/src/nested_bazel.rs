@@ -1,4 +1,2 @@
-//! How many nested Bazel servers tests run at once.
-
-/// Nested Bazel servers tests run at once.
+/// Servers.
 pub const SERVERS: u16 = 3;

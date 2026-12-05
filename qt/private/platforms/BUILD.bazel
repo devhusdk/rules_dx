@@ -1,7 +1,8 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("//qt/private/sdk:pins.bzl", "CELLS")
-load("//qt/private/sdk:repos.bzl", "qualified_cells")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//qt/private:corpus.bzl", "qt_corpus")
+load("//qt/private/toolchain:pins.bzl", "CELLS")
+load("//qt/private/toolchain:repos.bzl", "qualified_cells")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":libc.bzl", "glibc_at_least")
 
 package(default_visibility = ["//visibility:public"])
@@ -38,7 +39,16 @@ package(default_visibility = ["//visibility:public"])
     if CELLS[cell].layout.os == "linux"
 ]
 
-real_source_target(
+[
+    config_setting(
+        name = "os_cpu_" + cell,
+        constraint_values = [c for c in CELLS[cell].constraints if c.startswith("@platforms//")],
+    )
+    for cell in qualified_cells()
+    if CELLS[cell].layout.os == "windows"
+]
+
+qt_corpus(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
@@ -49,6 +59,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

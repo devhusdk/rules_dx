@@ -1,79 +1,54 @@
-//! Validates the evidence workflow dispatch inputs.
-
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! Validates the inputs of the evidence workflow.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use serde_json::{Value, json};
 
-pub const PLATFORMS: [(&str, &str); 5] = [
-    ("linux_x86_64", "ubuntu-latest"),
-    ("linux_arm64", "ubuntu-24.04-arm"),
-    ("macos_arm64", "macos-15"),
-    ("windows_x86_64", "windows-latest"),
-    ("windows_arm64", "windows-11-arm"),
-];
-
-const TASKS: [&str; 3] = ["test", "build", "coverage"];
+const TASKS: [&str; 4] = ["test", "build", "coverage", "build_scripts"];
 
 const DISPLAYS: [&str; 4] = ["xcb", "wayland", "xcb,wayland", "wayland,xcb"];
 
+/// Accepted workflow inputs.
+#[derive(Debug)]
+#[non_exhaustive]
 pub struct Validated {
+    /// Step outputs as name and value pairs.
     pub outputs: Vec<(String, String)>,
+    /// One-line summary of the accepted inputs.
     pub summary: String,
 }
 
-fn name_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || "_.+@=,/-".contains(c)
+fn name_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || "_.+@=,/-".contains(ch)
 }
 
 fn is_pattern(text: &str) -> bool {
-    let rest = match text.strip_prefix('@') {
-        Some(external) => match external.split_once("//") {
-            Some((repo, rest)) if repo.starts_with("rules_dx_") && repo.chars().all(name_char) => {
-                rest
-            }
-            _ => return false,
-        },
-        None => match text.strip_prefix("//") {
-            Some(rest) => rest,
-            None => return false,
-        },
+    let Some(rest) = text.strip_prefix("//") else {
+        return false;
     };
-    let (path, target) = match rest.split_once(':') {
-        Some((path, target)) => (path, Some(target)),
-        None => (rest, None),
-    };
+    let (path, target) = rest
+        .split_once(':')
+        .map_or((rest, None), |(path, target)| (path, Some(target)));
     path.chars().all(name_char)
-        && target.is_none_or(|t| t == "*" || (!t.is_empty() && t.chars().all(name_char)))
+        && target
+            .is_none_or(|name| name == "*" || (!name.is_empty() && name.chars().all(name_char)))
 }
 
 fn is_flag(text: &str) -> bool {
     if let Some(name) = text.strip_prefix("--config=") {
         return !name.is_empty() && name.chars().all(name_char);
     }
-    match text
-        .strip_prefix("--//")
+    text.strip_prefix("--//")
         .and_then(|rest| rest.split_once('='))
-    {
-        Some((label, value)) => {
+        .is_some_and(|(label, value)| {
             !label.is_empty()
-                && label.chars().all(|c| name_char(c) || c == ':')
+                && label.chars().all(|ch| name_char(ch) || ch == ':')
                 && !value.is_empty()
                 && value.chars().all(name_char)
-        }
-        None => false,
-    }
+        })
 }
 
-fn json_type(value: &Value) -> &'static str {
-    match value {
+const fn json_type(value: &Value) -> &'static str {
+    match *value {
         Value::Null => "null",
         Value::Bool(_) => "boolean",
         Value::Number(_) => "number",
@@ -84,12 +59,68 @@ fn json_type(value: &Value) -> &'static str {
 }
 
 fn quoted(items: &[String]) -> String {
-    let items: Vec<String> = items.iter().map(|item| format!("'{item}'")).collect();
-    format!("[{}]", items.join(", "))
+    let quoted_items: Vec<String> = items.iter().map(|item| format!("'{item}'")).collect();
+    format!("[{}]", quoted_items.join(", "))
 }
 
-/// Returns the workflow outputs for valid inputs, or the reason one input is rejected.
-pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, String> {
+fn parse_platforms(text: &str) -> Result<Vec<String>, String> {
+    let Ok(parsed) = serde_json::from_str::<Value>(text) else {
+        return Err("platforms must be a JSON array".into());
+    };
+    let Some(list) = parsed.as_array() else {
+        return Err(format!(
+            "platforms must be a JSON array, got a JSON {}",
+            json_type(&parsed)
+        ));
+    };
+    if list.is_empty() {
+        return Err("platforms must be a non-empty JSON array".into());
+    }
+    let mut platforms = Vec::new();
+    for item in list {
+        let Some(name) = item.as_str() else {
+            return Err(format!(
+                "platforms must hold strings, got a JSON {}",
+                json_type(item)
+            ));
+        };
+        platforms.push(name.to_owned());
+    }
+    let known: Vec<String> = input_validation::hosts()
+        .into_iter()
+        .map(|(name, _)| name.to_owned())
+        .collect();
+    let unknown: Vec<String> = platforms
+        .iter()
+        .filter(|name| !known.contains(name))
+        .cloned()
+        .collect();
+    if !unknown.is_empty() {
+        return Err(format!(
+            "unknown platforms {}; accepted {}",
+            quoted(&unknown),
+            quoted(&known)
+        ));
+    }
+    for (index, name) in platforms.iter().enumerate() {
+        if platforms.iter().take(index).any(|earlier| earlier == name) {
+            return Err(format!(
+                "platforms lists '{name}' twice; list each platform once"
+            ));
+        }
+    }
+    Ok(platforms)
+}
+
+/// Checks the workflow inputs read through `get`.
+///
+/// # Errors
+/// Returns the first input that is missing or malformed.
+#[inline]
+pub fn validate<F>(get: F) -> Result<Validated, String>
+where
+    F: Fn(&str) -> String,
+{
     let scope_text = get("DX_SCOPE");
     let patterns: Vec<&str> = scope_text.split_whitespace().collect();
     if patterns.is_empty() {
@@ -106,66 +137,23 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, String> {
     let scope = patterns.join(" ");
     let task = get("DX_TASK");
     if !TASKS.contains(&task.as_str()) {
-        let tasks: Vec<String> = TASKS.iter().map(|t| t.to_string()).collect();
+        let tasks: Vec<String> = TASKS.iter().map(|name| (*name).to_owned()).collect();
         return Err(format!(
             "task must be one of {}, got '{task}'",
             quoted(&tasks)
         ));
     }
-    let Ok(parsed) = serde_json::from_str::<Value>(&get("DX_PLATFORMS")) else {
-        return Err("platforms must be a JSON array".into());
-    };
-    let Value::Array(list) = &parsed else {
-        return Err(format!(
-            "platforms must be a JSON array, got a JSON {}",
-            json_type(&parsed)
-        ));
-    };
-    if list.is_empty() {
-        return Err("platforms must be a non-empty JSON array".into());
-    }
-    let mut platforms = Vec::new();
-    for item in list {
-        match item.as_str() {
-            Some(name) => platforms.push(name.to_string()),
-            None => {
-                return Err(format!(
-                    "platforms must hold strings, got a JSON {}",
-                    json_type(item)
-                ));
-            }
-        }
-    }
-    let known: Vec<String> = PLATFORMS.iter().map(|(name, _)| name.to_string()).collect();
-    let unknown: Vec<String> = platforms
-        .iter()
-        .filter(|name| !known.contains(name))
-        .cloned()
-        .collect();
-    if !unknown.is_empty() {
-        return Err(format!(
-            "unknown platforms {}; accepted {}",
-            quoted(&unknown),
-            quoted(&known)
-        ));
-    }
-    for (index, name) in platforms.iter().enumerate() {
-        if platforms[..index].contains(name) {
-            return Err(format!(
-                "platforms lists '{name}' twice; list each platform once"
-            ));
-        }
-    }
+    let platforms = parse_platforms(&get("DX_PLATFORMS"))?;
     let displays = get("DX_DISPLAYS");
     if !displays.is_empty() && !DISPLAYS.contains(&displays.as_str()) {
-        let shown: Vec<String> = DISPLAYS.iter().map(|d| d.to_string()).collect();
+        let shown: Vec<String> = DISPLAYS.iter().map(|name| (*name).to_owned()).collect();
         return Err(format!(
             "displays must be one of {}, got '{displays}'",
             quoted(&shown)
         ));
     }
     let timeout = get("DX_TEST_TIMEOUT");
-    if timeout.is_empty() || !timeout.chars().all(|c| c.is_ascii_digit()) {
+    if timeout.is_empty() || !timeout.chars().all(|ch| ch.is_ascii_digit()) {
         return Err(format!(
             "test_timeout must be whole seconds, got '{timeout}'"
         ));
@@ -180,14 +168,20 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, String> {
         }
     }
     let flags = flag_list.join(" ");
-    let relocate = get("DX_RELOCATE");
-    if !["", "true", "false"].contains(&relocate.as_str()) {
-        return Err(format!("relocate must be true or false, got '{relocate}'"));
+    let relocate_text = get("DX_RELOCATE");
+    if !["", "true", "false"].contains(&relocate_text.as_str()) {
+        return Err(format!(
+            "relocate must be true or false, got '{relocate_text}'"
+        ));
     }
-    if relocate == "true" && task == "coverage" {
-        return Err("relocate supports test and build".to_string());
+    if relocate_text == "true" && !["test", "build"].contains(&task.as_str()) {
+        return Err("relocate supports test and build".to_owned());
     }
-    let relocate = if relocate == "true" { "true" } else { "false" };
+    let relocate = if relocate_text == "true" {
+        "true"
+    } else {
+        "false"
+    };
     let platforms_json = json!(platforms).to_string();
     Ok(Validated {
         outputs: vec![

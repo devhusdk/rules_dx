@@ -1,5 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
-load("@rules_dx//csharp:defs.bzl", "csharp_proto_library")
+load("@rules_dx//csharp:proto.bzl", "csharp_proto_library")
 
 proto_library(
     name = "common_proto",
@@ -12,5 +12,5 @@ csharp_proto_library(
     name = "common_proto_cs",
     proto = ":common_proto",
     visibility = ["//visibility:public"],
-    deps = ["@paket.main//google.protobuf"],
+    deps = ["@nuget//google.protobuf"],
 )

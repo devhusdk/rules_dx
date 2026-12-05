@@ -1,0 +1,21 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//d:defs.bzl", "d_library", "d_test")
+
+d_library(
+    name = "cli",
+    srcs = ["options.d"],
+    imports = [".."],
+    visibility = ["//visibility:public"],
+)
+
+d_test(
+    name = "cli_test",
+    srcs = ["options.d"],
+    imports = [".."],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

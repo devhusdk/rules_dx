@@ -1,15 +1,18 @@
+//! Parser for swift lint output.
+
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, located};
 
 const TOOL: &str = "swift_lint";
 
-/// Findings from one batched `swift-format lint --strict` run.
+/// Parses swift lint.
 ///
-/// Every stderr line must be `file:LINE:COL: error: message` for one of `files`. A message that
-/// starts with `[Rule]` is a style finding named by that rule; any other message is a syntax
-/// error. Exit 0 with lines, exit 1 without lines and any other exit are errors, never a clean run.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_swift_lint(
     stdout: &[u8],
     stderr: &[u8],
@@ -36,46 +39,35 @@ pub fn parse_swift_lint(
 }
 
 fn shape(detail: String) -> ParseError {
-    ParseError::Shape { tool: TOOL, detail }
+    ParseError::Shape { detail, tool: TOOL }
 }
 
 fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
     let bad = |detail: &str| shape(format!("{detail}: {line}"));
-    let file = files
-        .iter()
-        .copied()
-        .find(|file| {
-            line.strip_prefix(file)
-                .is_some_and(|rest| rest.starts_with(':'))
-        })
-        .ok_or_else(|| ParseError::UnknownFile {
-            tool: TOOL,
-            path: line.split(':').next().unwrap_or(line).to_owned(),
-        })?;
-    let rest = &line[file.len() + 1..];
+    let (file, rest) = located(TOOL, line, files)?;
     let mut parts = rest.splitn(3, ':');
     let (Some(row), Some(col), Some(tail)) = (parts.next(), parts.next(), parts.next()) else {
         return Err(bad("line outside swift-format's grammar"));
     };
-    let (Ok(row), Ok(col)) = (row.parse::<u64>(), col.parse::<u64>()) else {
+    let (Ok(row_no), Ok(col_no)) = (row.parse::<u64>(), col.parse::<u64>()) else {
         return Err(bad("position is not a number"));
     };
-    if row == 0 || col == 0 {
+    if row_no == 0 || col_no == 0 {
         return Err(bad("position is not 1-based"));
     }
-    let message = tail
+    let body = tail
         .trim()
         .strip_prefix("error:")
         .ok_or_else(|| bad("unknown severity"))?
         .trim();
-    let (rule, severity, message) = match message
+    let (rule, severity, message) = match body
         .strip_prefix('[')
         .and_then(|rest| rest.split_once("] "))
     {
         Some((rule, text)) if !rule.is_empty() => {
             (rule.to_owned(), ToolSeverity::Warning, text.to_owned())
         }
-        _ => ("syntax".to_owned(), ToolSeverity::Error, message.to_owned()),
+        _ => ("syntax".to_owned(), ToolSeverity::Error, body.to_owned()),
     };
     Ok(finding(
         TOOL,
@@ -84,8 +76,8 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         message,
         severity,
         TextPosition {
-            line: row,
-            column: col,
+            line: row_no,
+            column: col_no,
         },
         ColumnEncoding::Utf8,
     ))
@@ -99,17 +91,14 @@ mod tests {
 
     #[test]
     fn swift_lint_is_clean_on_exit_zero_without_lines() {
-        assert!(
-            parse_swift_lint(b"", b"", Some(0), &FILES)
-                .expect("parsed")
-                .is_empty()
-        );
+        let actual = parse_swift_lint(b"", b"", Some(0i32), &FILES).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn swift_lint_names_style_findings_by_rule() {
         let err = b"/s/a.swift:2:13: error: [DoNotUseSemicolons] remove ';'\n";
-        let found = parse_swift_lint(b"", err, Some(1), &FILES).expect("parsed");
+        let found = parse_swift_lint(b"", err, Some(1i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "/s/a.swift");
         assert_eq!(found[0].finding.rule_id, "DoNotUseSemicolons");
@@ -122,7 +111,7 @@ mod tests {
     #[test]
     fn swift_lint_reports_syntax_errors() {
         let err = b"/s/b.swift:1:6: error: expected identifier in function\n";
-        let found = parse_swift_lint(b"", err, Some(1), &FILES).expect("parsed");
+        let found = parse_swift_lint(b"", err, Some(1i32), &FILES).expect("parsed");
         assert_eq!(found[0].file, "/s/b.swift");
         assert_eq!(found[0].finding.rule_id, "syntax");
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
@@ -131,17 +120,69 @@ mod tests {
     #[test]
     fn swift_lint_fails_closed_on_anything_it_does_not_know() {
         let ok = b"/s/a.swift:1:1: error: [Spacing] add 1 space\n";
-        assert!(parse_swift_lint(b"", ok, Some(0), &FILES).is_err());
-        assert!(parse_swift_lint(b"", b"", Some(1), &FILES).is_err());
-        assert!(parse_swift_lint(b"", b"", Some(2), &FILES).is_err());
-        assert!(parse_swift_lint(b"", b"", None, &FILES).is_err());
-        assert!(parse_swift_lint(b"junk", b"", Some(0), &FILES).is_err());
+        assert!(
+            parse_swift_lint(b"", ok, Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_swift_lint(b"", b"", Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_swift_lint(b"", b"", Some(2i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_swift_lint(b"", b"", None, &FILES).err().is_some());
+        assert!(
+            parse_swift_lint(b"junk", b"", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
         let other = b"/s/c.swift:1:1: error: [Spacing] add 1 space\n";
-        assert!(parse_swift_lint(b"", other, Some(1), &FILES).is_err());
+        assert!(
+            parse_swift_lint(b"", other, Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
         let zero = b"/s/a.swift:0:1: error: [Spacing] add 1 space\n";
-        assert!(parse_swift_lint(b"", zero, Some(1), &FILES).is_err());
+        assert!(
+            parse_swift_lint(b"", zero, Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
         let warn = b"/s/a.swift:1:1: warning: [Spacing] add 1 space\n";
-        assert!(parse_swift_lint(b"", warn, Some(1), &FILES).is_err());
-        assert!(parse_swift_lint(b"", &[0xff], Some(1), &FILES).is_err());
+        assert!(
+            parse_swift_lint(b"", warn, Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_swift_lint(b"", &[0xff], Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn swift_lint_names_an_unchecked_drive_path_in_full() {
+        let line = b"C:/s/c.swift:1:1: error: [Spacing] add 1 space\n";
+        let err =
+            parse_swift_lint(b"", line, Some(1i32), &["C:/s/a.swift"]).expect_err("unchecked");
+        assert!(
+            matches!(err, ParseError::UnknownFile { ref path, .. } if path == "C:/s/c.swift"),
+            "{err:?}"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn swift_lint_accepts_forward_slashes_for_a_backslashed_file_on_windows() {
+        let line = b"C:/s/a.swift:2:27: error: [DoNotUseSemicolons] remove ';'\n";
+        let found = parse_swift_lint(b"", line, Some(1), &["C:\\s\\a.swift"]).expect("parsed");
+        assert_eq!(found[0].file, "C:\\s\\a.swift");
+        assert_eq!(found[0].finding.start.column, 27);
     }
 }

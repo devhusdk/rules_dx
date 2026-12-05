@@ -1,0 +1,53 @@
+{
+  "//core/platforms:android_unsupported": {
+    "platforms": {
+      "linux_arm64": "Google ships no Linux arm64 Android build-tools, platform-tools or NDK"
+    },
+    "title": "Android"
+  },
+  "//core/platforms:flutter_unsupported": {
+    "platforms": {
+      "windows_arm64": "rules_flutter 0.3.0 and Flutter 3.50.0 ship no Windows arm64 host SDK (flutter/private/toolchains_repo.bzl HOST_PLATFORMS)"
+    },
+    "title": "Flutter"
+  },
+  "//core/platforms:fortran_unsupported": {
+    "platforms": {
+      "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build"
+    },
+    "title": "Fortran"
+  },
+  "//core/platforms:haskell_unsupported": {
+    "platforms": {
+      "windows_arm64": "GHC 9.10.3 ships no Windows arm64 bindist"
+    },
+    "title": "Haskell"
+  },
+  "//core/platforms:julia_unsupported": {
+    "platforms": {
+      "windows_arm64": "julialang.org and rules_julia 0.8.0 ship no Windows arm64 Julia build"
+    },
+    "title": "Julia"
+  },
+  "//core/platforms:msix_unsupported": {
+    "platforms": {
+      "linux_arm64": "MakeAppx and SignTool from the Windows SDK run only on Windows",
+      "linux_x86_64": "MakeAppx and SignTool from the Windows SDK run only on Windows",
+      "macos_arm64": "MakeAppx and SignTool from the Windows SDK run only on Windows"
+    },
+    "title": "MSIX"
+  },
+  "//core/platforms:ocaml_unsupported": {
+    "platforms": {
+      "windows_arm64": "conda-forge ships no win-arm64 OCaml package",
+      "windows_x86_64": "conda-forge win-64 OCaml stops at 5.3.0, below the pinned 5.5.2"
+    },
+    "title": "OCaml"
+  },
+  "//core/platforms:php_unsupported": {
+    "platforms": {
+      "windows_arm64": "static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build"
+    },
+    "title": "PHP"
+  }
+}

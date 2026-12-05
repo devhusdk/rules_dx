@@ -171,7 +171,7 @@ func TestGenerateErrors(t *testing.T) {
 			if len(result.Gen) != 0 {
 				t.Errorf("generated %s, want none", summary(result))
 			}
-			if msg := errorsText(lang); !strings.Contains(msg, tc.want) || !strings.HasPrefix(msg, "julia: pkg: ") && !strings.Contains(msg, "julia: pkg: ") {
+			if msg := errorsText(lang); !strings.Contains(msg, tc.want) || !strings.Contains(msg, "julia: pkg: ") {
 				t.Errorf("errors = %q, want %q", msg, tc.want)
 			}
 		})
@@ -180,8 +180,8 @@ func TestGenerateErrors(t *testing.T) {
 
 func TestGenerateSkipsNestedPackage(t *testing.T) {
 	result := generate(t, NewLanguage(), "pkg", nil, map[string]string{
-		"Project.toml":          project("Demo"),
-		"src/Demo.jl":           "",
+		"Project.toml":           project("Demo"),
+		"src/Demo.jl":            "",
 		"src/inner/Project.toml": project("Inner"),
 		"src/inner/src/Inner.jl": "",
 		"src/inner/BUILD.bazel":  "",

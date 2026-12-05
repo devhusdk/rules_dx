@@ -1,23 +1,24 @@
+//! Parser for roslyn output.
+
 use crate::ColumnEncoding;
 use serde_json::Value;
 
+use super::common::{FileFinding, ParseError};
 use super::rust_unused_deps::UnusedDependency;
 use super::sarif::{file_url_path, parse_sarif, suppressed};
-use super::{FileFinding, ParseError, check_output_size};
 
 const TOOL: &str = "roslyn";
 
+/// The unused reference rule.
 pub const UNUSED_REFERENCE_RULE: &str = "RT0001";
 
-// ReferenceTrimmer reports unused references without a source location.
 const REFERENCE_TRIMMER_RULES: [&str; 3] = ["RT0001", "RT0002", "RT0003"];
 
 const EXEC_ROOT: &str = "/execroot/_main/";
 
 fn exec_relative(spelled: &str) -> Option<&str> {
-    spelled
-        .rfind(EXEC_ROOT)
-        .map(|at| &spelled[at + EXEC_ROOT.len()..])
+    let at = spelled.rfind(EXEC_ROOT)?;
+    spelled.get(at + EXEC_ROOT.len()..)
 }
 
 fn outside_the_main_repository(prefix: &str) -> bool {
@@ -26,31 +27,31 @@ fn outside_the_main_repository(prefix: &str) -> bool {
         .any(|segment| matches!(segment, "bazel-out" | "external" | "execroot"))
 }
 
-fn owned_file<'a>(uri: &str, files: &[&'a str]) -> Option<&'a str> {
+fn owned_file<'input>(uri: &str, files: &[&'input str]) -> Option<&'input str> {
     let spelled = file_url_path(&url::Url::parse(uri).ok()?).ok()?;
     let owned = files
         .iter()
         .map(|file| (*file, file.replace('\\', "/")))
         .collect::<Vec<_>>();
-    if let Some((file, _)) = owned.iter().find(|(_, normal)| *normal == spelled) {
-        return Some(file);
+    if let Some(entry) = owned.iter().find(|entry| entry.1 == spelled) {
+        return Some(entry.0);
     }
     if let Some(relative) = exec_relative(&spelled) {
         return owned
             .iter()
-            .find(|(_, normal)| normal.trim_start_matches('/') == relative)
-            .map(|(file, _)| *file);
+            .find(|entry| entry.1.trim_start_matches('/') == relative)
+            .map(|entry| entry.0);
     }
     owned
         .iter()
-        .filter(|(_, normal)| {
+        .filter(|entry| {
             spelled
-                .strip_suffix(normal.trim_start_matches('/'))
+                .strip_suffix(entry.1.trim_start_matches('/'))
                 .and_then(|prefix| prefix.strip_suffix('/'))
                 .is_some_and(|prefix| !outside_the_main_repository(prefix))
         })
-        .max_by_key(|(file, _)| file.len())
-        .map(|(file, _)| *file)
+        .max_by_key(|entry| entry.0.len())
+        .map(|entry| entry.0)
 }
 
 fn keep_locations(result: &mut Value, files: &[&str]) -> bool {
@@ -156,6 +157,12 @@ fn is_compiler_rule(run: &Value, result: &Value) -> bool {
         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Parses roslyn.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_roslyn(
     sarif: &[u8],
     code: Option<i32>,
@@ -164,13 +171,91 @@ pub fn parse_roslyn(
     parse_scoped(TOOL, Scope::All, sarif, code, files)
 }
 
-/// Compiler diagnostics (CS*) only, taken from the same SARIF log as roslyn.
+/// Parses csc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_csc(
     sarif: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     parse_scoped("csc", Scope::Compiler, sarif, code, files)
+}
+
+fn scope_result(
+    tool: &'static str,
+    scope: Scope,
+    run: &Value,
+    mut result: Value,
+    files: &[&str],
+    any_error: &mut bool,
+) -> Result<Option<Value>, ParseError> {
+    if result
+        .get("ruleId")
+        .and_then(Value::as_str)
+        .is_none_or(str::is_empty)
+    {
+        return Err(ParseError::Shape {
+            detail: "result without a rule id".to_owned(),
+            tool,
+        });
+    }
+    if result.get("level").and_then(Value::as_str) == Some("error") {
+        *any_error = true;
+    }
+    if scope == Scope::Compiler && !is_compiler_rule(run, &result) {
+        return Ok(None);
+    }
+    let rule = result
+        .get("ruleId")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if REFERENCE_TRIMMER_RULES.contains(&rule) {
+        return Ok(None);
+    }
+    if !rule.starts_with("AD")
+        && suppressed(
+            result
+                .get("suppressions")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|suppression| suppression.get("status")),
+        )
+    {
+        return Ok(None);
+    }
+    let has_locations = result
+        .get("locations")
+        .and_then(Value::as_array)
+        .is_some_and(|locations| !locations.is_empty());
+    if !has_locations {
+        if let Some(detail) = analyzer_failure(&result) {
+            return Err(ParseError::Incomplete { detail, tool });
+        }
+        return Ok(None);
+    }
+    if keep_locations(&mut result, files) {
+        map_related_locations(&mut result, files);
+        return Ok(Some(result));
+    } else if result.get("level").and_then(Value::as_str) == Some("error") {
+        let failing_rule = result
+            .get("ruleId")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let message = result
+            .pointer("/message/text")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        return Err(ParseError::Incomplete {
+            detail: format!("{failing_rule} outside the checked files: {message}"),
+            tool,
+        });
+    }
+    Ok(None)
 }
 
 fn parse_scoped(
@@ -180,10 +265,9 @@ fn parse_scoped(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(tool, sarif)?;
     let mut log: Value = serde_json::from_slice(sarif).map_err(|err| ParseError::Json {
-        tool,
         detail: err.to_string(),
+        tool,
     })?;
     let mut any_error = false;
     for run in log
@@ -195,96 +279,42 @@ fn parse_scoped(
         let Some(all) = run
             .get_mut("results")
             .and_then(Value::as_array_mut)
-            .map(std::mem::take)
+            .map(core::mem::take)
         else {
             continue;
         };
         let mut kept = Vec::with_capacity(all.len());
-        for mut result in all {
-            if result
-                .get("ruleId")
-                .and_then(Value::as_str)
-                .is_none_or(str::is_empty)
-            {
-                return Err(ParseError::Shape {
-                    tool,
-                    detail: "result without a rule id".to_owned(),
-                });
-            }
-            if result.get("level").and_then(Value::as_str) == Some("error") {
-                any_error = true;
-            }
-            if scope == Scope::Compiler && !is_compiler_rule(run, &result) {
-                continue;
-            }
-            let rule = result["ruleId"].as_str().unwrap_or_default();
-            if REFERENCE_TRIMMER_RULES.contains(&rule) {
-                continue;
-            }
-            if !rule.starts_with("AD")
-                && suppressed(
-                    result
-                        .get("suppressions")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                        .map(|suppression| suppression.get("status")),
-                )
-            {
-                continue;
-            }
-            let has_locations = result
-                .get("locations")
-                .and_then(Value::as_array)
-                .is_some_and(|locations| !locations.is_empty());
-            if !has_locations {
-                if let Some(detail) = analyzer_failure(&result) {
-                    return Err(ParseError::Incomplete { tool, detail });
-                }
-                continue;
-            }
-            if keep_locations(&mut result, files) {
-                map_related_locations(&mut result, files);
+        for entry in all {
+            if let Some(result) = scope_result(tool, scope, run, entry, files, &mut any_error)? {
                 kept.push(result);
-            } else if result.get("level").and_then(Value::as_str) == Some("error") {
-                let rule = result["ruleId"].as_str().unwrap_or_default();
-                let message = result
-                    .pointer("/message/text")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                return Err(ParseError::Incomplete {
-                    tool,
-                    detail: format!("{rule} outside the checked files: {message}"),
-                });
             }
         }
         run["results"] = Value::Array(kept);
     }
-    if code != Some(0) && !any_error {
+    if code != Some(0i32) && !any_error {
         let exit = code.map_or_else(|| "signal".to_owned(), |code| code.to_string());
         return Err(ParseError::Incomplete {
-            tool,
             detail: format!("csc exit {exit} without error results"),
+            tool,
         });
     }
     let bytes = serde_json::to_vec(&log).map_err(|err| ParseError::Json {
-        tool,
         detail: err.to_string(),
+        tool,
     })?;
-    // A compiler-only view already checked the exit status against every error above.
-    let code = if scope == Scope::Compiler {
-        Some(0)
+    let exit_code = if scope == Scope::Compiler {
+        Some(0i32)
     } else {
         code
     };
-    parse_sarif(tool, &bytes, code, files, ColumnEncoding::Utf16)
+    parse_sarif(tool, &bytes, exit_code, files, ColumnEncoding::Utf16)
 }
 
 #[derive(Debug, serde::Deserialize)]
 struct DepsMap {
+    deps: Vec<MappedDep>,
     package: String,
     target: String,
-    deps: Vec<MappedDep>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -293,22 +323,23 @@ struct MappedDep {
     refs: Vec<String>,
 }
 
-/// Names the direct dependencies whose every reference assembly ReferenceTrimmer reports as unused.
+/// Parses unused references.
 ///
-/// `map` is the aspect's list of direct dependencies. ReferenceTrimmer words each finding
-/// "Reference <label> can be removed", with the label the aspect wrote as the spec.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_unused_references(
     sarif: &[u8],
     map: &[u8],
 ) -> Result<Vec<UnusedDependency>, ParseError> {
-    check_output_size(TOOL, sarif)?;
     let log: Value = serde_json::from_slice(sarif).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
-    })?;
-    let map: DepsMap = serde_json::from_slice(map).map_err(|err| ParseError::Json {
         tool: TOOL,
+    })?;
+    let deps_map: DepsMap = serde_json::from_slice(map).map_err(|err| ParseError::Json {
         detail: format!("dependency map: {err}"),
+        tool: TOOL,
     })?;
     let mut reported: Vec<&str> = Vec::new();
     for run in log
@@ -338,22 +369,22 @@ pub fn parse_unused_references(
             }
         }
     }
-    Ok(map
+    Ok(deps_map
         .deps
         .iter()
         .filter(|dep| {
             reported.iter().filter(|label| **label == dep.label).count() >= dep.refs.len()
         })
         .map(|dep| UnusedDependency {
-            package: map.package.clone(),
-            target: map.target.clone(),
+            crate_name: dep.label.clone(),
             dependency: dep
                 .label
                 .rsplit(':')
                 .next()
                 .unwrap_or(&dep.label)
                 .to_owned(),
-            crate_name: dep.label.clone(),
+            package: deps_map.package.clone(),
+            target: deps_map.target.clone(),
         })
         .collect())
 }
@@ -389,16 +420,20 @@ mod tests {
         let end = findings[0].finding.end.expect("extent");
         assert_eq!((end.line, end.column), (7, 24));
         let clean = parse_exit_zero(
-            r#"{"version": "2.1.0", "runs": []}"#.as_bytes(),
+            br#"{"version": "2.1.0", "runs": []}"#,
             &["csharp/tests/fixtures/roslyn/Sample.cs"],
         )
         .expect("parsed");
-        assert!(clean.is_empty());
-        assert!(parse_exit_zero(SINGLE.as_bytes(), &["other.cs"]).is_err());
-        assert!(parse_exit_zero(b"not json", &["x"]).is_err());
-        assert!(parse_exit_zero(&[0xff], &["x"]).is_err());
+        assert!(clean.is_empty(), "{clean:?}");
+        assert!(
+            parse_exit_zero(SINGLE.as_bytes(), &["other.cs"])
+                .err()
+                .is_some()
+        );
+        assert!(parse_exit_zero(b"not json", &["x"]).err().is_some());
+        assert!(parse_exit_zero(&[0xff], &["x"]).err().is_some());
         let no_rule = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"","locations":[]}]}]}"#;
-        assert!(parse_exit_zero(no_rule.as_bytes(), &["x"]).is_err());
+        assert!(parse_exit_zero(no_rule.as_bytes(), &["x"]).err().is_some());
     }
 
     #[test]
@@ -454,12 +489,20 @@ mod tests {
         let error = parse_exit_zero(crashed.as_bytes(), &["a.cs"]).expect_err("incomplete");
         assert!(error.to_string().contains("AD0001"), "{error}");
         let broken = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS5001","level":"error","message":{"text":"no entry point"}}]}]}"#;
-        assert!(parse_exit_zero(broken.as_bytes(), &["a.cs"]).is_err());
+        assert!(
+            parse_exit_zero(broken.as_bytes(), &["a.cs"])
+                .err()
+                .is_some()
+        );
         let load = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS8034","level":"warning","message":{"text":"Unable to load analyzer"}}]}]}"#;
         let error = parse_exit_zero(load.as_bytes(), &["a.cs"]).expect_err("incomplete");
         assert!(error.to_string().contains("CS8034"), "{error}");
         let raised = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CA1016","level":"warning","message":{"text":"Mark assemblies"}}]}]}"#;
-        assert!(parse_exit_zero(raised.as_bytes(), &["a.cs"]).is_err());
+        assert!(
+            parse_exit_zero(raised.as_bytes(), &["a.cs"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -581,7 +624,10 @@ mod tests {
             r#"{"ruleId":"AD0001","level":"warning","message":{"text":"Analyzer 'X' threw an exception"},"suppressions":[{"kind":"inSource"}]}"#,
         );
         let error = parse_exit_zero(crashed.as_bytes(), &["a.cs"]).expect_err("incomplete");
-        assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
+        assert!(
+            matches!(error, ParseError::Incomplete { tool: _, detail: _ }),
+            "{error}"
+        );
         assert!(error.to_string().contains("AD0001"), "{error}");
 
         for open in [
@@ -594,7 +640,10 @@ mod tests {
             assert_eq!(findings.len(), 1, "{open}");
             assert_eq!(findings[0].finding.rule_id, "CA1822");
             let error = parse_exit_zero(assembly(open).as_bytes(), &["a.cs"]).expect_err(open);
-            assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
+            assert!(
+                matches!(error, ParseError::Incomplete { tool: _, detail: _ }),
+                "{error}"
+            );
             assert!(error.to_string().contains("CA1016"), "{error}");
         }
     }
@@ -602,16 +651,27 @@ mod tests {
     #[test]
     fn roslyn_fails_when_csc_exits_nonzero_without_error_results() {
         let empty = csc("");
-        let error = parse_roslyn(empty.as_bytes(), Some(1), &["a.cs"]).expect_err("incomplete");
-        assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
-        assert!(parse_roslyn(empty.as_bytes(), None, &["a.cs"]).is_err());
+        let error = parse_roslyn(empty.as_bytes(), Some(1i32), &["a.cs"]).expect_err("incomplete");
+        assert!(
+            matches!(error, ParseError::Incomplete { tool: _, detail: _ }),
+            "{error}"
+        );
+        assert!(
+            parse_roslyn(empty.as_bytes(), None, &["a.cs"])
+                .err()
+                .is_some()
+        );
         let warning = located("[]");
-        assert!(parse_roslyn(warning.as_bytes(), Some(1), &[SAMPLE]).is_err());
+        assert!(
+            parse_roslyn(warning.as_bytes(), Some(1i32), &[SAMPLE])
+                .err()
+                .is_some()
+        );
         let compile_error = csc(
             r#"{"ruleId":"CS0103","level":"error","message":{"text":"The name 'x' does not exist"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.cs"},"region":{"startLine":3,"startColumn":5}}}]}"#,
         );
         let findings =
-            parse_roslyn(compile_error.as_bytes(), Some(1), &["a.cs"]).expect("compile error");
+            parse_roslyn(compile_error.as_bytes(), Some(1i32), &["a.cs"]).expect("compile error");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "CS0103");
     }
@@ -630,31 +690,37 @@ mod tests {
     #[test]
     fn csc_keeps_only_compiler_diagnostics() {
         let log = mixed("error");
-        let found = parse_csc(log.as_bytes(), Some(1), &["a.cs"]).expect("parsed");
+        let found = parse_csc(log.as_bytes(), Some(1i32), &["a.cs"]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.rule_id, "CS0029");
-        let all = parse_roslyn(log.as_bytes(), Some(1), &["a.cs"]).expect("parsed");
+        let all = parse_roslyn(log.as_bytes(), Some(1i32), &["a.cs"]).expect("parsed");
         assert_eq!(all.len(), 2);
     }
 
     #[test]
     fn csc_ignores_analyzer_only_failures() {
         let log = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [{"ruleId": "CA2000", "level": "error", "message": {"text": "x"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "a.cs"}, "region": {"startLine": 1, "startColumn": 1}}}]}]}]}"#;
-        let found = parse_csc(log.as_bytes(), Some(1), &["a.cs"]).expect("clean");
-        assert!(found.is_empty());
+        let found = parse_csc(log.as_bytes(), Some(1i32), &["a.cs"]).expect("clean");
+        assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]
     fn csc_silent_failure_is_incomplete() {
         let log = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": []}]}"#;
-        let err = parse_csc(log.as_bytes(), Some(1), &["a.cs"]).expect_err("incomplete");
-        assert!(matches!(err, ParseError::Incomplete { tool: "csc", .. }));
+        let err = parse_csc(log.as_bytes(), Some(1i32), &["a.cs"]).expect_err("incomplete");
+        assert!(matches!(
+            err,
+            ParseError::Incomplete {
+                detail: _,
+                tool: "csc",
+            }
+        ));
     }
 
     #[test]
     fn csc_falls_back_to_the_rule_id_without_a_descriptor() {
         let log = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [{"ruleId": "CS0168", "level": "warning", "message": {"text": "x"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "a.cs"}, "region": {"startLine": 1, "startColumn": 1}}}]}, {"ruleId": "CA1822", "level": "warning", "message": {"text": "x"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "a.cs"}, "region": {"startLine": 2, "startColumn": 1}}}]}]}]}"#;
-        let found = parse_csc(log.as_bytes(), Some(0), &["a.cs"]).expect("parsed");
+        let found = parse_csc(log.as_bytes(), Some(0i32), &["a.cs"]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.rule_id, "CS0168");
     }
@@ -689,7 +755,7 @@ mod tests {
     fn reference_trimmer_keeps_a_dependency_with_one_used_assembly() {
         let log = trimmer(&["Reference @@//app:pair can be removed"]);
         let found = parse_unused_references(log.as_bytes(), DEPS.as_bytes()).expect("parsed");
-        assert!(found.is_empty());
+        assert!(found.is_empty(), "{found:?}");
         let both = trimmer(&[
             "Reference @@//app:pair can be removed",
             "Reference @@//app:pair can be removed",
@@ -702,13 +768,21 @@ mod tests {
     fn reference_trimmer_results_are_not_roslyn_failures() {
         let log = trimmer(&["Reference @@//app:unused can be removed"]);
         let findings = parse_exit_zero(log.as_bytes(), &["a.cs"]).expect("parsed");
-        assert!(findings.is_empty());
+        assert!(findings.is_empty(), "{findings:?}");
     }
 
     #[test]
     fn reference_trimmer_rejects_a_malformed_dependency_map() {
         let log = trimmer(&[]);
-        assert!(parse_unused_references(log.as_bytes(), b"{").is_err());
-        assert!(parse_unused_references(b"not json", DEPS.as_bytes()).is_err());
+        assert!(
+            parse_unused_references(log.as_bytes(), b"{")
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_unused_references(b"not json", DEPS.as_bytes())
+                .err()
+                .is_some()
+        );
     }
 }

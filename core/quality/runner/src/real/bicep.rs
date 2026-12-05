@@ -1,10 +1,11 @@
 use quality_adapter::commands;
-use quality_adapter::parsers::{self, FileFinding};
+use quality_adapter::parsers::bicep::{bicep_syntax_error, parse_bicep_format, parse_bicep_lint};
+use quality_adapter::parsers::common::FileFinding;
 
 use super::check::ToolDef;
-use super::*;
+use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
+use std::fs;
 
-/// What a `br:` module reference means for the user; Bicep itself only says "not restored".
 const UNRESTORED_HINT: &str =
     " (declare the module with bicep.registry_module in MODULE.bazel and add it to deps)";
 
@@ -14,7 +15,6 @@ pub(super) const TOOL: ToolDef = ToolDef {
 };
 
 impl RealBackend {
-    /// Formats (stdout compared to the file) or lints (SARIF) each owned Bicep file in turn.
     pub(super) fn check_bicep(
         &self,
         tool_id: &str,
@@ -27,33 +27,34 @@ impl RealBackend {
         }
         let scratch = &staged.scratch;
         let mut findings = Vec::new();
-        let mut known: Vec<String> = staged
+        let mut known_paths: Vec<String> = staged
             .pairs
             .iter()
             .chain(staged.resolve_pairs.iter())
-            .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+            .map(|pair| pair.1.to_string_lossy().into_owned())
             .collect();
-        known.dedup();
-        let known: Vec<&str> = known.iter().map(String::as_str).collect();
+        known_paths.dedup();
+        let known: Vec<&str> = known_paths.iter().map(String::as_str).collect();
         if capability == "format" {
-            for (workspace, absolute) in &staged.pairs {
+            for pair in &staged.pairs {
+                let workspace = &pair.0;
+                let absolute = &pair.1;
                 let invocation = commands::bicep_format_check(&tool.binary, absolute);
                 let out = self.run(tool_id, tool, &invocation, scratch)?;
-                let input = std::fs::read(absolute)
+                let input = fs::read(absolute)
                     .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
                 let file = absolute.to_string_lossy();
                 findings.extend(parsed(
                     tool_id,
-                    parsers::parse_bicep_format(&out.stdout, &out.stderr, out.code, &input, &file),
+                    parse_bicep_format(&out.stdout, &out.stderr, out.code, &input, &file),
                 )?);
-                // `bicep format` exits 0 on a syntax error, so lint finds it.
-                let invocation = commands::bicep_lint_check(&tool.binary, absolute);
-                let out = self.run(tool_id, tool, &invocation, scratch)?;
+                let lint_invocation = commands::bicep_lint_check(&tool.binary, absolute);
+                let lint_out = self.run(tool_id, tool, &lint_invocation, scratch)?;
                 let linted = parsed(
                     tool_id,
-                    parsers::parse_bicep_lint(&out.stdout, out.code, &known),
+                    parse_bicep_lint(&lint_out.stdout, lint_out.code, &known),
                 )?;
-                if let Some(error) = parsers::bicep_syntax_error(&linted, &file) {
+                if let Some(error) = bicep_syntax_error(&linted, &file) {
                     let start = error.finding.start;
                     return Err(execution(
                         tool_id,
@@ -66,13 +67,12 @@ impl RealBackend {
             }
             return Ok(findings);
         }
-        for (workspace, absolute) in &staged.pairs {
+        for pair in &staged.pairs {
+            let workspace = &pair.0;
+            let absolute = &pair.1;
             let invocation = commands::bicep_lint_check(&tool.binary, absolute);
             let out = self.run(tool_id, tool, &invocation, scratch)?;
-            let reported = parsed(
-                tool_id,
-                parsers::parse_bicep_lint(&out.stdout, out.code, &known),
-            )?;
+            let reported = parsed(tool_id, parse_bicep_lint(&out.stdout, out.code, &known))?;
             let own = absolute.to_string_lossy();
             let had_results = !reported.is_empty();
             let mut mine: Vec<FileFinding> = reported

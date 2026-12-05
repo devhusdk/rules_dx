@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -10,17 +11,37 @@ config_setting(
     ],
 )
 
+config_setting(
+    name = "windows_arm64",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
 alias(
     name = "nfpm",
     actual = select({
         "@platforms//os:macos": "@nfpm_macos_arm64//:nfpm",
+        "@platforms//os:windows": "@nfpm_windows_x86_64//:nfpm.exe",
         ":linux_arm64": "@nfpm_linux_arm64//:nfpm",
+        ":windows_arm64": "@nfpm_windows_arm64//:nfpm.exe",
         "//conditions:default": "@nfpm_linux_x86_64//:nfpm",
     }),
 )
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "nfpm.BUILD.bazel",
+        "nfpm_windows.BUILD.bazel",
+    ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

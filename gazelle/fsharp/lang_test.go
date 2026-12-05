@@ -14,7 +14,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
-	bzl "github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -118,9 +117,9 @@ func wantRefusal(t *testing.T, got, want string) {
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"Demo.fs", "Helper.fs", "notes.txt"}
 	result := generateFixture(t, map[string]string{
-		"pkg/demo/Demo.fs":     "namespace Demo\n\nopen Acme.Widget\n\ntype Demo = class end\n",
-		"pkg/demo/Helper.fs":   "namespace Demo\n\nopen System.Collections.Generic\n\ntype Helper = class end\n",
-		"pkg/demo/notes.txt":   "not a source\n",
+		"pkg/demo/Demo.fs":   "namespace Demo\n\nopen Acme.Widget\n\ntype Demo = class end\n",
+		"pkg/demo/Helper.fs": "namespace Demo\n\nopen System.Collections.Generic\n\ntype Helper = class end\n",
+		"pkg/demo/notes.txt": "not a source\n",
 	}, regular)
 	if len(result.Gen) != 1 || len(result.Imports) != 1 {
 		t.Fatalf("generated %d rules and %d import sets, want 1 each", len(result.Gen), len(result.Imports))
@@ -133,8 +132,8 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 		t.Errorf("library srcs = %q, want Demo.fs,Helper.fs", got)
 	}
 	got, _ := common.UnwrapImportSet(result.Imports[0])
-	if strings.Join(got, ",") != "Widget" {
-		t.Errorf("library imports = %+v, want [Widget]", got)
+	if strings.Join(got, ",") != "Acme.Widget" {
+		t.Errorf("library imports = %+v, want [Acme.Widget]", got)
 	}
 }
 
@@ -316,24 +315,23 @@ func TestOrderSourcesByDependencyUnit(t *testing.T) {
 	}
 }
 
-func TestDoNotSortPreservesCompileOrder(t *testing.T) {
+func TestFormattedLibraryKeepsCompileOrder(t *testing.T) {
+	result := generateFixture(t, map[string]string{
+		"pkg/demo/A.fs": "namespace Demo\n\ntype A =\n    static member Value() = B.Value() + \"a\"\n",
+		"pkg/demo/B.fs": "namespace Demo\n\ntype B =\n    static member Value() = C.Value() + \"b\"\n",
+		"pkg/demo/C.fs": "namespace Demo\n\ntype C =\n    static member Value() = \"c\"\n",
+	}, []string{"A.fs", "B.fs", "C.fs"})
+	if len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules, want 1", len(result.Gen))
+	}
 	f := rule.EmptyFile("BUILD.bazel", "pkg/demo")
-	r := rule.NewRule(LibraryKind, "demo")
-	r.SetSortedAttrs([]string{"deps"})
-	r.SetAttr("srcs", rule.UnsortedStrings([]string{"C.fs", "B.fs", "A.fs"}))
-	if comments := r.AttrComments("srcs"); comments != nil {
-		comments.Before = append(comments.Before, bzl.Comment{Token: "# do not sort: F# compile order, dependencies first"})
-	}
-	r.Insert(f)
+	result.Gen[0].Insert(f)
 	out := string(f.Format())
-	if !strings.Contains(out, "do not sort") {
-		t.Errorf("formatted output missing do-not-sort comment:\n%s", out)
-	}
 	cIdx := strings.Index(out, "\"C.fs\"")
 	bIdx := strings.Index(out, "\"B.fs\"")
 	aIdx := strings.Index(out, "\"A.fs\"")
 	if cIdx < 0 || bIdx < 0 || aIdx < 0 || !(cIdx < bIdx && bIdx < aIdx) {
-		t.Errorf("formatted order wrong, want C,B,A with do-not-sort in:\n%s", out)
+		t.Errorf("formatted order wrong, want C,B,A:\n%s", out)
 	}
 }
 
@@ -668,5 +666,92 @@ func TestGenerateOpenTypeOrder(t *testing.T) {
 	})
 	if got != "Math.fs,Demo.fs" {
 		t.Errorf("library srcs = %q, want Math.fs,Demo.fs", got)
+	}
+}
+
+func TestResolveNamespaceOpen(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Core.fs"), []byte("namespace Acme.Layouts\n\ntype Core = class end\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	l := newLang()
+	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
+		if _, ok := l.Kinds()[r.Kind()]; ok {
+			return l
+		}
+		return nil
+	})
+	lib := rule.NewRule(LibraryKind, "layouts")
+	lib.SetAttr("srcs", []string{"Core.fs"})
+	index.AddRule(config.New(), lib, rule.EmptyFile(filepath.Join(dir, "BUILD.bazel"), "lib"))
+	index.Finish()
+	cfg := resolverConfig(t, nil)
+	for _, open := range []string{"Acme.Layouts", "Acme.Layouts.Missing", "Acme.Layouts.Core"} {
+		r := rule.NewRule(TestKind, "app_test")
+		l.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{open}), label.New("", "app", "app_test"))
+		if got := strings.Join(r.AttrStrings("deps"), ","); got != "//lib:layouts" {
+			t.Errorf("open %s deps = %q, want //lib:layouts", open, got)
+		}
+	}
+	if l.Failed() {
+		t.Errorf("unexpected failure: %v", takeErrors(l))
+	}
+}
+
+func generateWithBuild(t *testing.T, files map[string]string, regular []string, build string) language.GenerateResult {
+	t.Helper()
+	root := t.TempDir()
+	for name, content := range files {
+		writeFixture(t, root, name, content)
+	}
+	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return NewLanguage().GenerateRules(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          filepath.Join(root, "pkg", "demo"),
+		Rel:          "pkg/demo",
+		File:         f,
+		RegularFiles: regular,
+	})
+}
+
+func TestGenerateSkipsExportedMain(t *testing.T) {
+	result := generateWithBuild(t, map[string]string{
+		"pkg/demo/BenchMain.fs": "module Demo.BenchMain\n\n[<EntryPoint>]\nlet main _ = 0\n",
+	}, []string{"BenchMain.fs"}, "exports_files([\"BenchMain.fs\"])\n")
+	if len(result.Gen) != 0 {
+		t.Errorf("generated %d rules, want none for an exported main source", len(result.Gen))
+	}
+}
+
+func TestGenerateSkipsSourceNamedByHandwrittenRule(t *testing.T) {
+	result := generateWithBuild(t, map[string]string{
+		"pkg/demo/Short.fs": "module Short\n\nlet Identity x = x\n",
+		"pkg/demo/Demo.fs":  "module Demo\n\nlet d = 1\n",
+	}, []string{"Demo.fs", "Short.fs"}, "[genrule(name = \"lint_\" + n, srcs = [\"Short.fs\"], outs = [n], cmd = \"\") for n in [\"a\"]]\n")
+	if len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules, want 1", len(result.Gen))
+	}
+	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "Demo.fs" {
+		t.Errorf("library srcs = %q, want Demo.fs", got)
+	}
+}
+
+func TestGenerateSkipsSourcesNamedByHandwrittenTest(t *testing.T) {
+	result := generateWithBuild(t, map[string]string{
+		"pkg/demo/Greeter.fs":         "module Greeter\n\nlet greet x = x\n",
+		"pkg/demo/GreeterTest.fs":     "module GreeterTest\n\nlet t = Greeter.greet 1\n",
+		"pkg/demo/XunitEntryPoint.fs": "module XunitEntryPoint\n\n[<EntryPoint>]\nlet main _ = 0\n",
+	}, []string{"Greeter.fs", "GreeterTest.fs", "XunitEntryPoint.fs"}, "fsharp_test(name = \"greeter_test\", srcs = [\"GreeterTest.fs\", \"XunitEntryPoint.fs\"])\n")
+	var libs []string
+	for _, r := range result.Gen {
+		if r.Kind() == LibraryKind {
+			libs = append(libs, strings.Join(r.AttrStrings("srcs"), ","))
+		}
+	}
+	if len(libs) != 1 || libs[0] != "Greeter.fs" {
+		t.Errorf("library srcs = %q, want [Greeter.fs]", libs)
 	}
 }

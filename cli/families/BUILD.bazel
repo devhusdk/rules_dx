@@ -1,9 +1,30 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
 
-package(default_visibility = VIS_CLI_TOOLS + ["//swift/private/lock:__pkg__"])
+package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
+    "//ansible/private/tools/lock:__pkg__",
+    "//bicep/private/tools/lock:__pkg__",
+    "//csharp/private/tools/lock:__pkg__",
+    "//d/private/tools/lock:__pkg__",
+    "//dart/private/tools/lock:__pkg__",
+    "//elixir/private/tools/lock:__pkg__",
+    "//fortran/private/tools/lock:__pkg__",
+    "//haskell/private/tools/lock:__pkg__",
+    "//java/private/tools/lock:__pkg__",
+    "//lua/private/tools/lock:__pkg__",
+    "//ocaml/private/tools/lock:__pkg__",
+    "//perl/private/tools/lock:__pkg__",
+    "//php/private/tools/lock:__pkg__",
+    "//powershell/private/tools/lock:__pkg__",
+    "//ruby/private/tools/lock:__pkg__",
+    "//swift/private/tools/lock:__pkg__",
+    "//terraform/private/tools/lock:__pkg__",
+    "//zig/private/tools/lock:__pkg__",
+])
 
 real_source_target(
     name = "corpus_starlark",
@@ -63,7 +84,6 @@ rust_test(
 exports_files(
     [
         "Cargo.toml",
-        "languages.json",
     ],
     visibility = ["//visibility:public"],
 )
@@ -73,4 +93,17 @@ exports_files(
         "src/lib.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+copy_file(
+    name = "languages_json",
+    src = "//core/modules:generated/families_languages.json",
+    out = "languages.json",
+    visibility = ["//visibility:public"],
 )

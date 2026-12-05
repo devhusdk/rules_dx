@@ -15,6 +15,10 @@
     "uv.lock"
   ],
   "setup": {
+    "flags": [
+      "common --modify_execution_info=PySdist.*=+block-network",
+      "build --test_env=PYTHONWARNINGS=error"
+    ],
     "hubs": [
       {
         "ecosystem": "uv",
@@ -29,6 +33,10 @@
       }
     ]
   },
+  "commands": {
+    "python_interpreter": "@rules_dx//cli/update:python_interpreter",
+    "python_tool": "@rules_dx//python/private/ide:python_tool"
+  },
   "tools": [
     "pydoclint",
     "ruff",
@@ -41,17 +49,37 @@
     "windows_arm64",
     "windows_x86_64"
   ],
-  "pins": [],
+  "pins": [
+    "pins.json"
+  ],
   "entry_points": [
     "python_library",
     "python_binary",
     "python_test",
     "python_fuzz_test",
     "python_bench",
-    "python_grpc_library"
+    "python_grpc_library",
+    "python_doc_shard"
   ],
   "quality": {
     "bzl": "python/private/quality:python.bzl",
+    "classes": [
+      "python",
+      "python_stub"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "ruff"
+      ],
+      "lint": [
+        "ruff",
+        "typos"
+      ],
+      "typecheck": [
+        "ty"
+      ]
+    },
     "file_extensions": [
       ".py",
       ".pyi"
@@ -65,17 +93,6 @@
       ],
       "typecheck": [
         "real_python_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_python_format_probe_aspect"
-      ],
-      "lint": [
-        "real_python_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_python_typecheck_probe_aspect"
       ]
     }
   },

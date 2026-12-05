@@ -1,9 +1,13 @@
 # gazelle:ignore
-load("@aspect_rules_js//js:defs.bzl", "js_binary")
-load("//javascript/private:frameworks.bzl", "dx_framework_jest_files")
+load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript/private:frameworks.bzl", "dx_framework_jest_files")
 
-package(default_visibility = ["//astro:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
+package(default_visibility = [
+    "//:__pkg__",
+    "//astro:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files([
     "astro_tool.mjs",
@@ -12,13 +16,15 @@ exports_files([
     "jest_transform.mjs",
 ])
 
-js_binary(
-    name = "astro_tool",
-    visibility = ["//visibility:public"],
-    entry_point = "astro_tool.mjs",
+copy_to_bin(
+    name = "astro_tool_entry",
+    srcs = ["astro_tool.mjs"],
 )
 
-dx_framework_jest_files("jest_transform.mjs")
+dx_framework_jest_files(
+    name = "jest_config",
+    transform = "jest_transform.mjs",
+)
 
 real_source_target(
     name = "corpus_starlark",
@@ -27,4 +33,10 @@ real_source_target(
         "defs.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "bzl_srcs",
+    srcs = glob(["*.bzl"]),
+    visibility = ["//tools/api:__pkg__"],
 )

@@ -3,10 +3,11 @@ module rules_dx/third_party/go
 go 1.26.0
 
 require (
-	github.com/bazelbuild/buildtools v0.0.0-20250930140053-2eb4fccefb52
+	github.com/bazelbuild/buildtools v0.0.0-20260904073137-eaa4d125b423
 	github.com/google/go-cmp v0.7.0
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
+	github.com/rogpeppe/go-internal v1.16.0
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/mod v0.43.0
 	golang.org/x/net v0.62.0
@@ -15,8 +16,18 @@ require (
 
 require (
 	github.com/kisielk/errcheck v1.30.0
-	golang.org/x/exp/typeparams v0.0.0-20261014143641-f0251eb4aa3e
+	golang.org/x/exp/typeparams v0.0.0-20261109185158-a52e3aef5920
 	honnef.co/go/tools v0.8.2
+)
+
+require (
+	github.com/gostaticanalysis/analysisutil v0.7.1 // indirect
+	github.com/gostaticanalysis/comment v1.5.0 // indirect
+	github.com/nishanths/exhaustive v0.17.1
+	github.com/polyfloyd/go-errorlint v1.8.0
+	github.com/ryanrolds/sqlclosecheck v0.6.0
+	github.com/sonatard/noctx v0.5.1
+	github.com/timakin/bodyclose v0.0.0-20261107224203-8bb60b19bea4
 )
 
 require (

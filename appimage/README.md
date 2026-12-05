@@ -1,27 +1,30 @@
 # AppImage
 
-Package a target binary as a Linux AppImage. The tools are pinned and fetched
-by Bazel. No FUSE or distro packages are needed to build or run. The build
-step is a pinned Rust binary run with an empty `PATH`. It uses no tool from
-`/bin` or `/usr/bin`.
+This directory helps you package a Linux binary as an AppImage with rules_dx.
 
-Cells: `linux_x86_64` and `linux_arm64`. Any other target fails analysis with
-`target platform is unsupported`.
+Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
+builds, from `@rules_dx//appimage:defs.bzl`.
+`extensions.bzl` holds the module extension: the part you call from
+`MODULE.bazel` to set up toolchains and dependencies.
+The tests live in `tests/`. The [AppImage page](https://devhusdk.github.io/rules_dx/docs/languages/appimage.html) shows
+setup, every rule and the tools dx runs.
 
-## Pins
+Run the AppImage tests from a rules_dx checkout:
 
-| Tool | License |
-| --- | --- |
-| appimagetool | MIT |
-| type 2 runtime (x86_64, aarch64) | MIT |
-| mksquashfs | GPL-2.0-or-later |
+```sh
+tools/dx test //appimage/...
+```
 
-Versions are in `private/pins.json`.
+## Packaging
 
-## Use
+The tools are pinned and fetched by Bazel. You need no FUSE or distro
+packages to build or run an AppImage.
 
-`MODULE.bazel` needs nothing extra. The tools come from `@dx_appimage_tools`,
-declared by rules_dx and fetched on first use.
+### Use
+
+Your `MODULE.bazel` needs nothing extra. The tools come from
+`@dx_appimage_tools`, which rules_dx declares and Bazel fetches on first
+use. Declare the package in a `BUILD.bazel` file:
 
 ```python
 load("@rules_dx//appimage:defs.bzl", "appimage_package")
@@ -41,7 +44,7 @@ appimage_package(
 
 Attributes:
 
-- `binary`: the executable. Its target-configuration bytes are packaged.
+- `binary`: the executable, packaged as built for the target platform.
 - `app_name`: defaults to the target name. `desktop` must be `<app_name>.desktop`
   with `Exec=<app_name>`. `icon` must be `<app_name>.png` or `.svg`.
 - `libs`: shared libraries copied to `usr/lib`. Link the binary with
@@ -51,7 +54,10 @@ Attributes:
   or repo keep only their file name.
 - `notice`: license and NOTICE files copied to `usr/share/licenses/<app_name>`.
 - `version`: recorded in the identity file.
-- Two different `libs`, `notice` or `data` files that map to the same path fail analysis. The same file listed twice is packaged once.
+
+Two different `libs`, `notice` or `data` files that map to the same path
+fail analysis, the step where Bazel reads BUILD files before it runs
+anything. The same file listed twice is packaged once.
 
 Outputs:
 
@@ -60,9 +66,18 @@ Outputs:
   versions, arch (`x86_64` or `aarch64`), runtime digest, interpreter, minimum
   glibc, image digest and a digest for every packaged file.
 
-`AppRun` is a link to `usr/bin/<app_name>`. The runtime sets `$APPDIR`.
+Inside the image, `AppRun` is a link to `usr/bin/<app_name>`. The
+runtime sets `$APPDIR`.
 
-## Build and run
+`dx init` and `tools/dx generate` write a `<name>_appimage` target with
+`version = "1.0"` for you when a directory holds:
+
+- `<name>.desktop`;
+- `<name>.png` or `<name>.svg`;
+- a `NOTICE`, `LICENSE` or `COPYING` file;
+- exactly one `*_binary` target.
+
+### Build and run
 
 ```sh
 bazel build //pkg:app
@@ -70,15 +85,20 @@ bazel build //pkg:app
 
 Building signs nothing, uploads nothing and needs no credentials.
 
-Run the image without FUSE:
+Run the image without FUSE. Either let it extract itself on each run:
 
-```text
+```sh
 APPIMAGE_EXTRACT_AND_RUN=1 bazel-bin/pkg/app.AppImage
+```
+
+Or extract it once and run `AppRun`:
+
+```sh
 bazel-bin/pkg/app.AppImage --appimage-extract
 APPDIR="$PWD/squashfs-root" squashfs-root/AppRun
 ```
 
-### Supported tuples
+#### Supported tuples
 
 | Build host | Target cell | Run host | Run route | Install | Sign |
 | --- | --- | --- | --- | --- | --- |
@@ -100,22 +120,39 @@ Failures:
 Build for arm64 from any Linux host:
 
 ```sh
-bazel build //pkg:app --platforms=//appimage:linux_arm64
+bazel build //pkg:app --platforms=@rules_dx//appimage:linux_arm64
 ```
 
-Or set `platform = "//appimage:linux_arm64"` on the target. Unset uses the
-current target platform.
+Or set `platform = "@rules_dx//appimage:linux_arm64"` on the target.
+Unset uses the current target platform.
 
-The image is packaged from the arm64 target bytes. Running it needs an arm64
-Linux host.
+The image then holds the arm64 build of the binary. Running it needs an
+arm64 Linux host.
 
-## Test
+### Test
+
+Run the AppImage tests from a rules_dx checkout:
 
 ```sh
-bazel test //appimage/... //appimage/tests/fixtures/appimage-app/...
-# Consumer qualification (manual; needs network and a native bazelisk):
-bazel test //tools/testing/hermetic:appimage
+bazel test //appimage/... //appimage/tests/fixtures/appimage_app/...
 ```
 
-The [appimage-app fixture](tests/fixtures/appimage-app/README.md) is a two-package
+The [appimage_app fixture](tests/fixtures/appimage_app/README.md) is a two-package
 app that is built, relocated and run without FUSE in its tests.
+
+## Toolchain
+
+### Pins
+
+| Tool | License |
+| --- | --- |
+| appimagetool | MIT |
+| type 2 runtime (x86_64, aarch64) | MIT |
+| mksquashfs | GPL-2.0-or-later |
+
+Versions are in `pins.json`. `dx update` regenerates the pin data. After editing it by hand, run `tools/dx run //core/modules:update_pins_data`.
+
+## Platforms
+
+AppImages build for `linux_x86_64` and `linux_arm64`. Any other target
+platform fails analysis with `target platform is unsupported`.

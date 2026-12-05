@@ -1,21 +1,23 @@
 """Opt-in platform acquisition observations for the wasm consumer."""
 
 load("@rules_dx//core:canonical.bzl", "strip_canonical")
-load("@rules_dx//core:defs.bzl", "DxSubjectInfo", "starlark_test")
-load("@rules_dx//rust/private/toolchains:bindings.bzl", "RUST_TOOLCHAIN_TYPE")
+load("@rules_dx//core/private/testing:defs.bzl", "starlark_test")
+load("@rules_dx//core/private/testing:providers.bzl", "DxSubjectInfo")
+load("@rules_dx//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE")
 
 _DISABLED_PLATFORM_REPOS = [
     "bundle",
     "dotnet_toolchains",
     "dx_npm",
     "dx_npm_tools",
-    "dx_pypi",
+    "dx_grpc_pypi",
+    "dx_quality_pypi",
+    "dx_ruby_toolchains",
     "maven",
     "paket.main",
     "pnpm",
     "python_interpreters",
     "ruby",
-    "ruby_toolchains",
 ]
 
 _WASM_PLATFORM = "@rules_rust//rust/platform:wasm32"
@@ -145,6 +147,7 @@ _HOSTS = {
     "linux_arm64": ("linux", "aarch64", "linux_aarch64", "aarch64-unknown-linux-gnu"),
     "linux_x86_64": ("linux", "x86_64", "linux_x86_64", "x86_64-unknown-linux-gnu"),
     "macos_arm64": ("macos", "aarch64", "macos_aarch64", "aarch64-apple-darwin"),
+    "macos_x86_64": ("macos", "x86_64", "macos_x86_64", "x86_64-apple-darwin"),
     "windows_arm64": ("windows", "aarch64", "windows_aarch64", "aarch64-pc-windows-msvc"),
     "windows_x86_64": ("windows", "x86_64", "windows_x86_64", "x86_64-pc-windows-msvc"),
 }

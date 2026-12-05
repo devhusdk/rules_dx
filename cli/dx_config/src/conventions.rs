@@ -1,39 +1,41 @@
-//! Rules every dx config file follows: a required `schema_version`, label patterns,
-//! and exceptions that carry a `reason` and a future `expires` date.
+use chrono::{Datelike as _, NaiveDate};
+use dx_path::label::Label;
 
-use chrono::{Datelike, NaiveDate};
-
-/// The schema version this dx writes and reads.
+/// The only schema_version dx accepts.
 pub const CURRENT_SCHEMA_VERSION: u32 = 1;
 
+/// The schema minor version this dx build reads.
+pub const SCHEMA_MINOR: u32 = 9;
+
+/// A dx.toml value that breaks a convention.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ConventionProblem {
-    #[error("schema_version is missing; add `schema_version = {CURRENT_SCHEMA_VERSION}`")]
-    MissingSchemaVersion,
+    #[error("invalid label pattern {value:?}")]
+    BadPattern { value: String },
     #[error("schema_version must be a whole number, found {found}")]
     BadSchemaVersion { found: String },
+    #[error("{field} must not be empty")]
+    EmptyField { field: &'static str },
+    #[error("expired {expires} (today is {today}); renewal needs review")]
+    Expired { expires: String, today: String },
+    #[error("invalid date {value:?}; want YYYY-MM-DD")]
+    InvalidDate { value: String },
+    #[error("schema_version is missing; add `schema_version = {CURRENT_SCHEMA_VERSION}`")]
+    MissingSchemaVersion,
     #[error(
         "schema_version {found} is not accepted; the only accepted value is {CURRENT_SCHEMA_VERSION}"
     )]
     UnsupportedSchemaVersion { found: i64 },
-    #[error("{field} must not be empty")]
-    EmptyField { field: &'static str },
-    #[error("invalid date {value:?}; want YYYY-MM-DD")]
-    InvalidDate { value: String },
-    #[error("expired {expires} (today is {today}); renewal needs review")]
-    Expired { expires: String, today: String },
-    #[error("invalid label pattern {value:?}")]
-    BadPattern { value: String },
 }
 
-/// Checks the `schema_version` value of a parsed file. Only the current version is accepted.
+/// Checks that a `schema_version` value is present and is the accepted version.
 pub fn check_schema_version(value: Option<&toml::Value>) -> Result<(), ConventionProblem> {
-    let Some(value) = value else {
+    let Some(raw) = value else {
         return Err(ConventionProblem::MissingSchemaVersion);
     };
-    let Some(found) = value.as_integer() else {
+    let Some(found) = raw.as_integer() else {
         return Err(ConventionProblem::BadSchemaVersion {
-            found: value.to_string(),
+            found: raw.to_string(),
         });
     };
     if found != i64::from(CURRENT_SCHEMA_VERSION) {
@@ -42,12 +44,12 @@ pub fn check_schema_version(value: Option<&toml::Value>) -> Result<(), Conventio
     Ok(())
 }
 
-/// Parses `YYYY-MM-DD`.
+/// Parses a `YYYY-MM-DD` date with a year of at least 1.
 pub fn parse_date(value: &str) -> Result<NaiveDate, ConventionProblem> {
     let bytes = value.as_bytes();
     let shaped = bytes.len() == 10
-        && bytes[4] == b'-'
-        && bytes[7] == b'-'
+        && bytes.get(4) == Some(&b'-')
+        && bytes.get(7) == Some(&b'-')
         && bytes
             .iter()
             .enumerate()
@@ -60,7 +62,7 @@ pub fn parse_date(value: &str) -> Result<NaiveDate, ConventionProblem> {
     }
 }
 
-/// `expires` must be a valid date after `today`.
+/// Fails when `expires` is not after `today`.
 pub fn check_expiry(expires: &str, today: &str) -> Result<(), ConventionProblem> {
     let expires_date = parse_date(expires)?;
     let today_date = parse_date(today)?;
@@ -73,7 +75,7 @@ pub fn check_expiry(expires: &str, today: &str) -> Result<(), ConventionProblem>
     Ok(())
 }
 
-/// An exception needs a non-empty `reason` and a future `expires`.
+/// Fails when an exception has no reason or has expired.
 pub fn check_exception(reason: &str, expires: &str, today: &str) -> Result<(), ConventionProblem> {
     if reason.trim().is_empty() {
         return Err(ConventionProblem::EmptyField { field: "reason" });
@@ -89,75 +91,71 @@ enum PatternKind {
 }
 
 struct ParsedPattern<'a> {
-    repo: &'a str,
-    package: &'a str,
-    name: &'a str,
     kind: PatternKind,
+    name: &'a str,
+    package: &'a str,
+    repo: &'a str,
+}
+
+fn is_clean_package(package: &str) -> bool {
+    package.is_empty()
+        || package
+            .split('/')
+            .all(|part| !matches!(part, "" | "." | ".."))
 }
 
 fn parse_pattern(text: &str) -> Option<ParsedPattern<'_>> {
-    let (repo, rest) = if let Some(stripped) = text.strip_prefix('@') {
-        let stripped = stripped.strip_prefix('@').unwrap_or(stripped);
-        let (repo, rest) = stripped.split_once("//")?;
-        (repo, rest)
-    } else {
-        ("", text.strip_prefix("//")?)
-    };
-    let (path, name) = match rest.split_once(':') {
-        Some((path, name)) => (path, Some(name)),
-        None => (rest, None),
-    };
-    let all = matches!(name, Some("all" | "*" | "all-targets"));
-    if path == "..." || path.ends_with("/...") {
-        if name.is_some() && !all {
-            return None;
-        }
-        let package = path
-            .strip_suffix("...")
-            .unwrap_or(path)
-            .trim_end_matches('/');
-        return Some(ParsedPattern {
-            repo,
-            package,
-            name: "",
-            kind: PatternKind::Recursive,
-        });
-    }
-    if path.contains("...") || path.starts_with('/') || path.ends_with('/') {
+    if text
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+    {
         return None;
     }
-    match name {
-        Some(name) if all => Some(ParsedPattern {
-            repo,
-            package: path,
-            name,
-            kind: PatternKind::Package,
-        }),
-        Some("") => None,
-        Some(name) => Some(ParsedPattern {
-            repo,
-            package: path,
-            name,
-            kind: PatternKind::Target,
-        }),
-        None => {
-            let name = path.rsplit('/').next().unwrap_or(path);
-            if name.is_empty() {
-                return None;
-            }
-            Some(ParsedPattern {
-                repo,
-                package: path,
-                name,
-                kind: PatternKind::Target,
-            })
-        }
+    let label = Label::parse(text)?;
+    if label.relative {
+        return None;
     }
+    let repo = label.repo_name().unwrap_or_default();
+    let (package, name) = (label.package, label.name);
+    let all = matches!(name, "all" | "*" | "all-targets");
+    if package == "..." || package.ends_with("/...") {
+        if name != "..." && !all {
+            return None;
+        }
+        let dir = package
+            .strip_suffix("...")
+            .unwrap_or(package)
+            .trim_end_matches('/');
+        if !is_clean_package(dir) {
+            return None;
+        }
+        return Some(ParsedPattern {
+            kind: PatternKind::Recursive,
+            name: "",
+            package: dir,
+            repo,
+        });
+    }
+    if package.contains("...") || !is_clean_package(package) {
+        return None;
+    }
+    let kind = if all {
+        PatternKind::Package
+    } else {
+        PatternKind::Target
+    };
+    Some(ParsedPattern {
+        kind,
+        name,
+        package,
+        repo,
+    })
 }
 
-/// Whether the label pattern `entry` covers the scope `root`.
-pub fn pattern_covers(entry: &str, root: &str) -> bool {
-    let (Some(entry), Some(root)) = (parse_pattern(entry), parse_pattern(root)) else {
+/// Whether the pattern `entry_text` covers every target that `root_text` names.
+#[must_use]
+pub fn pattern_covers(entry_text: &str, root_text: &str) -> bool {
+    let (Some(entry), Some(root)) = (parse_pattern(entry_text), parse_pattern(root_text)) else {
         return false;
     };
     if entry.repo != root.repo {
@@ -183,8 +181,8 @@ pub fn pattern_covers(entry: &str, root: &str) -> bool {
     }
 }
 
-/// The workspace-relative directory of a recursive pattern in the main repository, such as
-/// `vendor` for `//vendor/...:all`. `//...` and external patterns have none.
+/// The directory a recursive main-repo pattern such as `//pkg/...` names.
+#[must_use]
 pub fn recursive_dir(text: &str) -> Option<&str> {
     let pattern = parse_pattern(text)?;
     (pattern.kind == PatternKind::Recursive
@@ -193,7 +191,8 @@ pub fn recursive_dir(text: &str) -> Option<&str> {
     .then_some(pattern.package)
 }
 
-/// Whether `text` is a Bazel label pattern dx understands.
+/// Whether `text` is a label pattern dx accepts.
+#[must_use]
 pub fn is_valid_pattern(text: &str) -> bool {
     parse_pattern(text).is_some()
 }

@@ -1,3 +1,4 @@
+Upstream: none (rules_dx only: lints a cmt list from a non-dune build)
 diff --git a/zanuda/src/Config.ml b/zanuda/src/Config.ml
 index 141f13b..d35195f 100644
 --- a/zanuda/src/Config.ml

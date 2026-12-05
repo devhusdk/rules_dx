@@ -1,8 +1,10 @@
-load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":cgo_tests.bzl", "cgo_toolchain_tests")
 
-package(default_visibility = ["//go:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
+package(default_visibility = [
+    "//:__pkg__",
+    "//go:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files([
     "bench_run.sh",
@@ -10,25 +12,24 @@ exports_files([
     "defs.bzl",
 ])
 
-dx_wrapper_contract_tests(
-    name = "wrapper_contract_tests",
-    file_classes = [
-        "go",
-        "c",
-        "cpp",
-    ],
-)
-
-cgo_toolchain_tests(name = "cgo_toolchain_test")
-
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "cgo.bzl",
-        "cgo_tests.bzl",
         "defs.bzl",
         "go_analysis.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + [
+        "BUILD.bazel",
+        "bench_run.sh",
+    ],
+    visibility = ["//:__subpackages__"],
 )

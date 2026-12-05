@@ -1,0 +1,26 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load(":cuda_redistrib_tests.bzl", "cuda_redistrib_tests")
+
+package(default_visibility = ["//visibility:public"])
+
+cuda_redistrib_tests(
+    name = "cuda_redistrib",
+    size = "small",
+)
+
+test_suite(
+    name = "all",
+    tests = [
+        ":cuda_redistrib",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "cuda_redistrib_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

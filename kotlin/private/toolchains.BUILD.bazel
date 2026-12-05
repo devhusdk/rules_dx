@@ -1,0 +1,5 @@
+toolchain(
+    name = "default_toolchain",
+    toolchain = "@rules_kotlin//kotlin/internal:default_toolchain_impl",
+    toolchain_type = "@rules_dx//kotlin/toolchain:kt_toolchain_type",
+)

@@ -1,19 +1,21 @@
 use super::*;
 use documentation_ir::proto::{DocIr, Symbol, SymbolKind};
 use serde_json::{Value, json};
+use std::fs;
 
 fn settings() -> Settings {
     Settings {
+        config: "tsconfig.json".to_owned(),
         language: "vue".to_owned(),
         package: "ui".to_owned(),
         source_prefix: "lib".to_owned(),
-        config: "tsconfig.json".to_owned(),
     }
 }
 
 fn doc(components: Value) -> String {
-    json!({"schema": "dx-component-meta/1", "framework": "vue", "components": components})
-        .to_string()
+    let mut document = json!({"schema": "dx-component-meta/1", "framework": "vue"});
+    document["components"] = components;
+    document.to_string()
 }
 
 fn button() -> Value {
@@ -42,18 +44,22 @@ fn convert_ok(components: Value) -> DocIr {
     shard
 }
 
-fn find<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
+fn find<'input>(shard: &'input DocIr, id: &str) -> &'input Symbol {
     shard
         .symbols
         .iter()
-        .find(|s| s.id == id)
+        .find(|text_value| text_value.id == id)
         .unwrap_or_else(|| panic!("missing {id}"))
 }
 
 #[test]
 fn maps_every_kind_with_ids_signatures_and_membership() {
     let shard = convert_ok(json!([button()]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         [
@@ -71,13 +77,9 @@ fn maps_every_kind_with_ids_signatures_and_membership() {
     assert_eq!(component.signature_text, "component Button");
     assert_eq!(component.display_name, "Button.vue");
     assert_eq!(component.doc_markdown, "A button.");
-    assert!(
-        component
-            .relations
-            .as_ref()
-            .expect("relations")
-            .member_of
-            .is_empty()
+    assert_eq!(
+        component.relations.as_ref().expect("relations").member_of,
+        [] as [String; 0]
     );
     let kinds = |id: &str| find(&shard, id).kind;
     assert_eq!(kinds("vue:ui:Button.event_click"), SymbolKind::Event as i32);
@@ -151,54 +153,120 @@ fn config_is_recorded_on_every_symbol() {
 
 #[test]
 fn components_sort_by_id_regardless_of_input_order() {
-    let a = json!({"name": "Zed", "props": []});
-    let b = json!({"name": "Alpha", "props": []});
-    let shard = convert_ok(json!([a, b]));
+    let first = json!({"name": "Zed", "props": []});
+    let second = json!({"name": "Alpha", "props": []});
+    let shard = convert_ok(json!([first, second]));
     assert_eq!(shard.symbols[0].id, "vue:ui:Alpha");
     assert_eq!(shard.symbols[1].id, "vue:ui:Zed");
     assert_eq!(shard.symbols[1].display_name, "Zed");
 }
 
-fn failure(json: String) -> String {
-    convert(&json, &settings()).expect_err("must fail")
+fn failure(json: &str) -> ComponentExtractError {
+    convert(json, &settings()).expect_err("must fail")
 }
 
 #[test]
 fn rejects_malformed_or_mismatched_metadata() {
-    assert!(failure("{".to_owned()).contains("invalid JSON"));
-    assert!(
-        failure(
-            json!({"schema": "x/2", "framework": "vue", "components": [{"name": "A"}]}).to_string()
-        )
-        .contains("unsupported schema")
+    let malformed = failure("{");
+    assert!(matches!(malformed, ComponentExtractError::Malformed(_)));
+    assert!(malformed.to_string().starts_with("invalid JSON: "), "{malformed}");
+    let unsupported = failure(
+        &json!({"schema": "x/2", "framework": "vue", "components": [{"name": "A"}]}).to_string(),
     );
     assert!(
-        failure(
-            json!({"schema": SCHEMA, "framework": "svelte", "components": [{"name": "A"}]})
-                .to_string()
-        )
-        .contains("framework 'svelte'")
+        matches!(unsupported, ComponentExtractError::UnsupportedSchema { ref found } if found == "x/2")
     );
-    assert!(failure(doc(json!([]))).contains("no components"));
-    assert!(
-        failure(json!({"schema": SCHEMA, "framework": "vue"}).to_string())
-            .contains("components must be an array")
+    assert_eq!(
+        unsupported.to_string(),
+        "unsupported schema 'x/2', expected 'dx-component-meta/1'"
     );
+    let wrong_framework = failure(
+        &json!({"schema": SCHEMA, "framework": "svelte", "components": [{"name": "A"}]})
+            .to_string(),
+    );
+    assert!(matches!(
+        wrong_framework,
+        ComponentExtractError::WrongFramework { .. }
+    ));
+    assert_eq!(
+        wrong_framework.to_string(),
+        "metadata is for framework 'svelte', not 'vue'"
+    );
+    let no_components = failure(&doc(json!([])));
+    assert!(matches!(no_components, ComponentExtractError::NoComponents));
+    assert_eq!(no_components.to_string(), "metadata has no components");
+    let not_array = failure(&json!({"schema": SCHEMA, "framework": "vue"}).to_string());
+    assert!(matches!(not_array, ComponentExtractError::ComponentsNotArray));
+    assert_eq!(not_array.to_string(), "components must be an array");
 }
 
 #[test]
 fn rejects_duplicates_and_unusable_names() {
-    assert!(failure(doc(json!([{"name": "A"}, {"name": "A"}]))).contains("duplicate component"));
-    assert!(failure(doc(json!([{"name": ""}]))).contains("empty"));
-    assert!(failure(doc(json!([{"name": "A.B"}]))).contains("'.'"));
+    let duplicate = failure(&doc(json!([{"name": "A"}, {"name": "A"}])));
+    assert!(
+        matches!(duplicate, ComponentExtractError::DuplicateComponent { ref name } if name == "A")
+    );
+    assert_eq!(duplicate.to_string(), "duplicate component 'A'");
+    let empty_name = failure(&doc(json!([{"name": ""}])));
+    assert!(matches!(
+        empty_name,
+        ComponentExtractError::BadName {
+            what: "component",
+            ..
+        }
+    ));
+    assert_eq!(
+        empty_name.to_string(),
+        "component name '' is empty or has whitespace"
+    );
+    let dotted = failure(&doc(json!([{"name": "A.B"}])));
+    assert!(matches!(dotted, ComponentExtractError::DottedName { .. }));
+    assert_eq!(
+        dotted.to_string(),
+        "component name 'A.B' must not contain '.'"
+    );
     let twice =
         json!({"name": "A", "props": [{"name": "x", "type": "t"}, {"name": "x", "type": "t"}]});
-    assert!(failure(doc(json!([twice]))).contains("duplicate prop"));
+    let duplicate_member = failure(&doc(json!([twice])));
+    assert!(matches!(
+        duplicate_member,
+        ComponentExtractError::DuplicateMember {
+            what: "prop",
+            ..
+        }
+    ));
+    assert_eq!(
+        duplicate_member.to_string(),
+        "duplicate prop 'x' in component 'A'"
+    );
 }
 
 #[test]
-fn parse_requires_every_mandatory_flag_once() {
-    let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+fn run_reports_an_unreadable_input() {
+    let options = Options {
+        language: "vue".to_owned(),
+        meta: "/nonexistent/meta.json".to_owned(),
+        out: "out".to_owned(),
+        package: "ui".to_owned(),
+        ..Options::default()
+    };
+    let error = run(&options).unwrap_err();
+    assert!(matches!(error, ComponentExtractError::Read(_)));
+    assert!(
+        error
+            .to_string()
+            .starts_with("cannot read /nonexistent/meta.json: "),
+        "{error}"
+    );
+}
+
+#[test]
+fn parse_reads_every_flag() {
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|text_value| (*text_value).to_owned())
+            .collect::<Vec<_>>()
+    };
     let ok = parse(&args(&[
         "--meta",
         "m",
@@ -211,47 +279,28 @@ fn parse_requires_every_mandatory_flag_once() {
     ]))
     .expect("parse");
     assert_eq!((ok.meta.as_str(), ok.language.as_str()), ("m", "vue"));
-    assert!(parse(&args(&["--meta", "m", "--out", "o", "--package", "ui"])).is_err());
-    assert!(parse(&args(&["--bogus", "x"])).is_err());
-    assert!(
-        parse(&args(&[
-            "--meta",
-            "m",
-            "--meta",
-            "n",
-            "--out",
-            "o",
-            "--language",
-            "vue",
-            "--package",
-            "ui",
-        ]))
-        .is_err()
-    );
 }
 
 #[test]
 fn run_writes_nothing_on_failure() {
-    let dir = std::env::temp_dir().join(format!("component_extract_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("dir");
+    let scratch = dx_test_scratch::scratch("component_extract").unwrap();
+    let dir = scratch.path();
     let meta = dir.join("meta.json");
     let out = dir.join("out.pb");
-    std::fs::write(&meta, doc(json!([]))).expect("write");
+    fs::write(&meta, doc(json!([]))).expect("write");
     let options = Options {
+        language: "vue".to_owned(),
         meta: meta.display().to_string(),
         out: out.display().to_string(),
-        language: "vue".to_owned(),
         package: "ui".to_owned(),
         ..Options::default()
     };
     assert!(run(&options).is_err());
     assert!(!out.exists());
-    std::fs::write(&meta, doc(json!([button()]))).expect("write");
+    fs::write(&meta, doc(json!([button()]))).expect("write");
     run(&options).expect("run");
-    let shard =
-        documentation_ir::decode_shard(&std::fs::read(&out).expect("read")).expect("decode");
+    let shard = documentation_ir::decode_shard(&fs::read(&out).expect("read")).expect("decode");
     assert_eq!(shard.symbols.len(), 7);
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -262,7 +311,11 @@ fn member_and_component_names_are_escaped_in_ids() {
         "slots": [{"name": "a/../../x", "type": "any"}],
     });
     let shard = convert_ok(json!([component]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         [

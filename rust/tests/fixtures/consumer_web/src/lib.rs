@@ -1,17 +1,26 @@
+//! Web consumer fixture library.
+
 use wasm_bindgen::prelude::*;
 
+/// Builds the greeting text.
+#[inline]
+#[must_use]
 pub fn greeting(name: &str) -> String {
     format!("Hello from {name}!")
 }
 
+/// Greets from the browser.
 #[wasm_bindgen]
+#[must_use]
 pub fn greet(name: &str) -> String {
     greeting(name)
 }
 
+/// Adds two numbers.
 #[wasm_bindgen]
+#[must_use]
 pub fn add(left: u32, right: u32) -> u32 {
-    left + right
+    left.wrapping_add(right)
 }
 
 #[cfg(test)]

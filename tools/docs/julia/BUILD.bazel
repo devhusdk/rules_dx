@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_julia//julia:defs.bzl", "julia_binary")
-load("//julia:defs.bzl", "JULIA_COMPATIBLE_WITH")
+load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
+load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/tools:julia_tool.bzl", "dx_julia_tool")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
@@ -22,11 +23,23 @@ julia_binary(
     deps = ["@dx_julia_docs//:Documenter"],
 )
 
-# The driver runs under the Julia version the Documenter Manifest was resolved for.
 dx_julia_tool(
     name = "doc_dump",
     binary = ":doc_dump_bin",
     target_compatible_with = JULIA_COMPATIBLE_WITH,
+)
+
+dx_unavailable_tool(
+    name = "doc_dump_unavailable",
+    tool = "doc_dump",
+)
+
+alias(
+    name = "doc_dump_tool",
+    actual = select({
+        "//core/platforms:julia": ":doc_dump",
+        "//conditions:default": ":doc_dump_unavailable",
+    }),
 )
 
 real_source_target(
@@ -37,4 +50,10 @@ real_source_target(
         "defs.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
+    visibility = ["//:__subpackages__"],
 )

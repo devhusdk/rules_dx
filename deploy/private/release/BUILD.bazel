@@ -1,9 +1,12 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":bcr.bzl", "bcr_check")
 load(":bcr_tests.bzl", "bcr_unit_tests")
-load(":cosign_pins.bzl", "COSIGN_PLATFORMS")
 load(":inventory_tests.bzl", "inventory_file_tests", "inventory_runtime_file_tests", "inventory_unit_tests")
 load(":matrix.bzl", "release_cells", "release_matrix_cell", "release_matrix_file")
 load(":matrix_tests.bzl", "matrix_unit_tests")
@@ -11,7 +14,7 @@ load(":notice.bzl", "notice_bundle")
 load(":notice_tests.bzl", "notice_file_tests", "notice_unit_tests")
 load(":sbom.bzl", "sbom_release")
 load(":sbom_tests.bzl", "sbom_file_tests", "sbom_unit_tests")
-load(":signing.bzl", "cosign_binary", "signed_release")
+load(":signing.bzl", "SIGNING_COSIGN_PLATFORMS", "cosign_binary", "signed_release")
 load(":signing_tests.bzl", "signing_unit_tests")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -19,9 +22,11 @@ package(default_visibility = ["//:__subpackages__"])
 exports_files([
     "bcr.bzl",
     "bcr_tests.bzl",
-    "cosign_pins.bzl",
+    "consumer/consumer.BUILD.bazel",
+    "consumer/lib.rs",
     "inventory.bzl",
     "inventory_tests.bzl",
+    "inventory_texts.bzl",
     "matrix.bzl",
     "matrix_tests.bzl",
     "notice.bzl",
@@ -33,14 +38,13 @@ exports_files([
     "notice_shared_inventory.txt",
     "notice_tests.bzl",
     "pins.json",
-    "repos.bzl",
-    "extensions.bzl",
     "sbom.bzl",
     "sbom_tests.bzl",
     "signing.bzl",
     "signing_tests.bzl",
     "src/bin_bcr_ledger.rs",
     "src/bin_bump_version.rs",
+    "src/bin_docs_archive.rs",
     "src/bin_publish_dry_run_check.rs",
     "src/bin_release_cell.rs",
     "src/bin_release_deploy_tool.rs",
@@ -59,6 +63,7 @@ rust_library(
         "src/ledger.rs",
         "src/lib.rs",
         "src/modules.rs",
+        "src/presubmit.rs",
         "src/provenance.rs",
         "src/publish.rs",
         "src/runtimes.rs",
@@ -75,10 +80,15 @@ rust_library(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
     ) + [
+        "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/binfmt:dx_binfmt",
         "//cli/digest:dx_digest",
+        "//cli/ecosystems:dx_ecosystems",
+        "//cli/error:dx_error",
         "//cli/fingerprint:dx_fingerprint",
+        "//cli/generate:dx_generate",
         "//cli/process:dx_process",
         "//cli/sbom:dx_sbom",
         "//deploy/private:dx_deploy_tools",
@@ -95,14 +105,22 @@ rust_binary(
     ),
     crate_name = "release_tool",
     crate_root = "src/bin_release_tool.rs",
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_release_tools",
-        normal = True,
-    ) + [":dx_release_tools"],
+    deps = [":dx_release_tools"],
 )
 
+rust_binary(
+    name = "release_tool_subcommand",
+    srcs = ["src/bin_release_tool_subcommand.rs"],
+    crate_name = "release_tool_subcommand",
+    crate_root = "src/bin_release_tool_subcommand.rs",
+    visibility = ["//visibility:public"],
+    deps = [":dx_release_tools"],
+)
+
+# keep
 rust_test(
     name = "dx_release_tools_test",
+    size = "small",
     srcs = [
         "src/candidate.rs",
         "src/cell.rs",
@@ -112,6 +130,7 @@ rust_test(
         "src/ledger.rs",
         "src/lib.rs",
         "src/modules.rs",
+        "src/presubmit.rs",
         "src/provenance.rs",
         "src/publish.rs",
         "src/release_lib_tests.rs",
@@ -122,27 +141,40 @@ rust_test(
     aliases = aliases(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
-        normal_dev = True,
     ),
     coverage_lib = ":dx_release_tools",
     crate_name = "dx_release_tools",
     crate_root = "src/lib.rs",
+    data = [":host_exe_fixture"],
+    env = {"DX_RELEASE_HOST_EXE": "$(rlocationpath :host_exe_fixture)"},
     deps = all_crate_deps(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
-        normal_dev = True,
     ) + [
+        "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/binfmt:dx_binfmt",
         "//cli/digest:dx_digest",
+        "//cli/ecosystems:dx_ecosystems",
+        "//cli/error:dx_error",
+        "//cli/families:dx_families",
         "//cli/fingerprint:dx_fingerprint",
+        "//cli/generate:dx_generate",
         "//cli/process:dx_process",
         "//cli/sbom:dx_sbom",
         "//cli/sbom/schema:dx_sbom_schema",
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
         "@crates//:serde",
+        "@crates//:tempfile",
     ],
+)
+
+rust_binary(
+    name = "host_exe_fixture",
+    testonly = True,
+    srcs = ["host_exe_fixture.rs"],
 )
 
 rust_test(
@@ -166,14 +198,11 @@ rust_test(
         "DX_SBOM_PROVENANCE": "$(rootpath :sbom_demo_provenance)",
         "DX_SBOM_SPDX": "$(rootpath :sbom_demo_spdx)",
     },
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_release_tools",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",
         "//tools/testing:dx_testing",
+        "@crates//:tempfile",
     ],
 )
 
@@ -183,28 +212,25 @@ rust_test(
     data = [
         "//.bcr:templates",
     ],
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_release_tools",
-        normal = True,
-    ) + [
+    deps = [
         ":dx_release_tools",
         "//tools/testing:dx_testing",
+        "@crates//:serde_json",
+        "@crates//:yaml_serde",
     ],
 )
 
-# keep: Gazelle names this test after candidate_test.rs
+# keep
 rust_test(
     name = "candidate_identity_test",
     srcs = ["candidate_test.rs"],
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_release_tools",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
+        "@crates//:serde_json",
+        "@crates//:tempfile",
     ],
 )
 
@@ -216,19 +242,20 @@ rust_test(
         ":consumer_template",
         ":dx_host_cell",
         ":release_matrix",
-        "//gazelle/rust:testdata/source_only/crates/dx_release_consumer/BUILD.in",
-        "//gazelle/rust:testdata/source_only/crates/dx_release_consumer/BUILD.out",
-        "//gazelle/rust:testdata/source_only/crates/dx_release_consumer/src/lib.rs",
+        "//gazelle/rust:testdata/consumer_root/BUILD.in",
+        "//gazelle/rust:testdata/consumer_root/BUILD.out",
+        "//gazelle/rust:testdata/consumer_root/src/lib.rs",
     ] + select({
         "@platforms//os:windows": [":dx_host_cell_pdb"],
         "//conditions:default": [],
     }),
     env = {
         "DX_CONSUMER_TEMPLATE": "$(rootpath consumer/consumer.BUILD.bazel)",
-        "DX_CONSUMER_FIXTURE_BUILD_IN": "$(rootpath //gazelle/rust:testdata/source_only/crates/dx_release_consumer/BUILD.in)",
-        "DX_CONSUMER_FIXTURE_BUILD_OUT": "$(rootpath //gazelle/rust:testdata/source_only/crates/dx_release_consumer/BUILD.out)",
-        "DX_CONSUMER_FIXTURE_LIB": "$(rootpath //gazelle/rust:testdata/source_only/crates/dx_release_consumer/src/lib.rs)",
+        "DX_CONSUMER_FIXTURE_BUILD_IN": "$(rootpath //gazelle/rust:testdata/consumer_root/BUILD.in)",
+        "DX_CONSUMER_FIXTURE_BUILD_OUT": "$(rootpath //gazelle/rust:testdata/consumer_root/BUILD.out)",
+        "DX_CONSUMER_FIXTURE_LIB": "$(rootpath //gazelle/rust:testdata/consumer_root/src/lib.rs)",
         "DX_HOST_CELL": "$(rootpath :dx_host_cell)",
+        "DX_HOST_CELLS": " ".join(HOST_PLATFORMS),
         "DX_RELEASE_MATRIX": "$(rootpath :release_matrix)",
     } | select({
         "@platforms//os:windows": {"DX_HOST_SYMBOLS": "$(rootpath :dx_host_cell_pdb)"},
@@ -241,7 +268,6 @@ rust_test(
     ],
 )
 
-# Release binaries that have a bin_test.
 rust_binary(
     name = "publish_dry_run_check",
     srcs = ["src/bin_publish_dry_run_check.rs"],
@@ -251,10 +277,7 @@ rust_binary(
     ),
     crate_name = "publish_dry_run_check",
     crate_root = "src/bin_publish_dry_run_check.rs",
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_release_tools",
-        normal = True,
-    ) + [":dx_release_tools"],
+    deps = [":dx_release_tools"],
 )
 
 rust_binary(
@@ -266,10 +289,7 @@ rust_binary(
     ),
     crate_name = "release_cell",
     crate_root = "src/bin_release_cell.rs",
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_release_tools",
-        normal = True,
-    ) + [
+    deps = [
         ":dx_release_tools",
         "//cli/process:dx_process",
     ],
@@ -284,10 +304,7 @@ rust_binary(
     ),
     crate_name = "bcr_ledger",
     crate_root = "src/bin_bcr_ledger.rs",
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_release_tools",
-        normal = True,
-    ) + [":dx_release_tools"],
+    deps = [":dx_release_tools"],
 )
 
 rust_binary(
@@ -299,10 +316,7 @@ rust_binary(
     ),
     crate_name = "release_driver",
     crate_root = "src/bin_release_driver.rs",
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_release_tools",
-        normal = True,
-    ) + [
+    deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",
         "//cli/process:dx_process",
@@ -318,10 +332,47 @@ rust_binary(
     ),
     crate_name = "source_archive",
     crate_root = "src/bin_source_archive.rs",
+    deps = [
+        ":dx_release_tools",
+        "//cli/atomic_fs:dx_atomic_fs",
+    ],
+)
+
+rust_binary(
+    name = "docs_archive",
+    srcs = ["src/bin_docs_archive.rs"],
+    aliases = aliases(
+        package_name = "deploy/private/dx_release_tools",
+        normal = True,
+    ),
+    crate_name = "docs_archive",
+    crate_root = "src/bin_docs_archive.rs",
+    data = ["//tools/api:starlark_docs"],
+    env = {"DX_STARLARK_DOCS": "$(rootpaths //tools/api:starlark_docs)"},
+    deps = [
+        ":dx_release_tools",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//deploy/private:dx_deploy_tools",
+    ],
+)
+
+rust_test(
+    name = "docs_archive_bin_test",
+    size = "small",
+    aliases = aliases(
+        package_name = "deploy/private/dx_release_tools",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate = ":docs_archive",
     deps = all_crate_deps(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
-    ) + [":dx_release_tools"],
+        normal_dev = True,
+    ) + [
+        ":dx_release_tools",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
 )
 
 rust_binary(
@@ -333,11 +384,8 @@ rust_binary(
     ),
     crate_name = "bump_version",
     crate_root = "src/bin_bump_version.rs",
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_release_tools",
-        normal = True,
-    ) + [
-        ":dx_release_tools",
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/process:dx_process",
     ],
@@ -345,6 +393,7 @@ rust_binary(
 
 rust_test(
     name = "publish_dry_run_check_bin_test",
+    size = "small",
     aliases = aliases(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
@@ -360,6 +409,7 @@ rust_test(
 
 rust_test(
     name = "release_cell_bin_test",
+    size = "small",
     aliases = aliases(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
@@ -378,6 +428,7 @@ rust_test(
 
 rust_test(
     name = "bcr_ledger_bin_test",
+    size = "small",
     aliases = aliases(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
@@ -393,6 +444,7 @@ rust_test(
 
 rust_test(
     name = "release_driver_bin_test",
+    size = "small",
     aliases = aliases(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
@@ -413,6 +465,7 @@ rust_test(
 
 rust_test(
     name = "source_archive_bin_test",
+    size = "small",
     aliases = aliases(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
@@ -428,6 +481,7 @@ rust_test(
 
 rust_test(
     name = "bump_version_bin_test",
+    size = "small",
     aliases = aliases(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
@@ -451,6 +505,20 @@ matrix_unit_tests(name = "matrix_unit")
 inventory_unit_tests(name = "inventory_unit")
 
 inventory_file_tests(
+    name = "cxx_qt_inventory_test",
+    size = "small",
+    absent = [],
+    app = "@crates//:cxx-qt-gen",
+    present = ["cxx-qt-gen"],
+    texts_contain = [
+        "--- Copyright ---",
+        "KDAB Group company",
+        "--- Apache-2.0.txt (https://raw.githubusercontent.com/KDAB/cxx-qt/v0.10.0/LICENSES/Apache-2.0.txt) ---",
+        "Apache License",
+    ],
+)
+
+inventory_file_tests(
     name = "dx_archive_inventory_test",
     absent = [],
     app = "//cli/archive:dx_archive",
@@ -472,7 +540,9 @@ inventory_file_tests(
     present = [
         "serde",
         "serde_json",
+        "starlark_syntax",
     ],
+    texts_contain = ["--- LICENSE (https://raw.githubusercontent.com/facebook/starlark-rust/v0.14.2/LICENSE) ---"],
 )
 
 inventory_runtime_file_tests(
@@ -492,9 +562,32 @@ release_cells(
     )],
 )
 
+build_test(
+    name = "runtime_cell_demo_stage_test",
+    size = "small",
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    targets = [":runtime-demo-linux-x86_64_stage"],
+)
+
 filegroup(
     name = "consumer_template",
     srcs = glob(["consumer/**"]),
+)
+
+rust_library(
+    name = "dx_release_consumer",
+    srcs = ["consumer/lib.rs"],
+    crate_root = "consumer/lib.rs",
+    edition = "2021",
+)
+
+rust_test(
+    name = "dx_release_consumer_test",
+    size = "small",
+    crate = ":dx_release_consumer",
 )
 
 release_matrix_file(name = "release_matrix")
@@ -539,7 +632,7 @@ sbom_release(
 sbom_file_tests(
     name = "runtime_sbom_demo_lists_runtime",
     spdx = ":runtime_sbom_demo_spdx",
-    want = "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+    want = "39c6c01f30d6b5e3bc7f2e2bed8aebac8bfb8dba43d5359a9ca00f7a26c37419",
 )
 
 notice_bundle(
@@ -581,7 +674,7 @@ notice_bundle(
             "@platforms//cpu:" + pin["cpu"],
         ],
     )
-    for key, pin in COSIGN_PLATFORMS.items()
+    for key, pin in SIGNING_COSIGN_PLATFORMS.items()
 ]
 
 [
@@ -589,9 +682,13 @@ notice_bundle(
         name = "cosign_" + key + "_bin",
         binary = "@cosign_" + key + "//file",
         sha256 = pin["sha256"],
+        target_compatible_with = [
+            "@platforms//os:" + pin["os"],
+            "@platforms//cpu:" + pin["cpu"],
+        ],
         visibility = ["//visibility:public"],
     )
-    for key, pin in COSIGN_PLATFORMS.items()
+    for key, pin in SIGNING_COSIGN_PLATFORMS.items()
 ]
 
 filegroup(
@@ -629,7 +726,10 @@ filegroup(
         ":notice_demo",
         ":sbom_demo",
         "//:audit_curator",
+        "//cli/audit:schemas",
         "//cli/cli:man_pages",
+        "//cli/dx_config:schema",
+        "//cli/output:schema/events.schema.json",
     ],
 )
 
@@ -684,6 +784,7 @@ test_suite(
         ":release_artifacts_verify",
         ":release_host_cell_test",
         ":release_tool_inventory_test",
+        ":runtime_cell_demo_stage_test",
         ":runtime_cell_notice_lists_runtime",
         ":runtime_inventory_test",
         ":runtime_sbom_demo_lists_runtime",
@@ -701,6 +802,7 @@ real_source_target(
         "bcr_tests.bzl",
         "inventory.bzl",
         "inventory_tests.bzl",
+        "inventory_texts.bzl",
         "matrix.bzl",
         "matrix_tests.bzl",
         "notice.bzl",
@@ -709,10 +811,8 @@ real_source_target(
         "sbom_tests.bzl",
         "signing.bzl",
         "signing_tests.bzl",
-        "cosign_pins.bzl",
-        "repos.bzl",
-        "extensions.bzl",
         "tool.bzl",
+        "consumer/consumer.BUILD.bazel",
     ],
     tags = ["corpus"],
 )
@@ -733,8 +833,13 @@ rust_binary(
     crate_name = "release_deploy_tool",
     crate_root = "src/bin_release_deploy_tool.rs",
     visibility = ["//visibility:public"],
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_release_tools",
-        normal = True,
-    ) + [":dx_release_tools"],
+    deps = [":dx_release_tools"],
 )
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+foreign_repos_tests(name = "foreign_repos")

@@ -1,6 +1,8 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust/tests:lint_test.bzl", "lint_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
@@ -23,7 +25,12 @@ rust_library(
         package_name = "cli/dx_shim",
         normal = True,
     ) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
         "//cli/error:dx_error",
+        "//cli/http:dx_http",
+        "//cli/os_sys:dx_os_sys",
+        "//cli/process:dx_process",
     ],
 )
 
@@ -36,14 +43,15 @@ rust_binary(
     ),
     crate_name = "dx",
     crate_root = "src/main.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_shim",
-        normal = True,
-    ) + [":dx_shim"],
+    # keep
+    deps = [
+        ":dx_shim",
+    ],
 )
 
 rust_test(
     name = "dx_shim_test",
+    size = "small",
     srcs = [
         "src/fetch.rs",
         "src/lib.rs",
@@ -65,15 +73,22 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
         "//cli/error:dx_error",
+        "//cli/families:dx_families",
+        "//cli/http:dx_http",
+        "//cli/os_sys:dx_os_sys",
+        "//cli/process:dx_process",
     ],
 )
 
 rust_test(
     name = "fetch_test",
+    size = "small",
     srcs = [
         "tests/fetch.rs",
-        "tests/support/mod.rs",
+        "tests/support/server.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_shim",
@@ -82,18 +97,20 @@ rust_test(
     ),
     crate_name = "fetch_test",
     crate_root = "tests/fetch.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_shim",
-        normal = True,
-        normal_dev = True,
-    ) + [":dx_shim"],
+    # keep
+    deps = [
+        ":dx_shim",
+        "//cli/digest:dx_digest",
+        "@crates//:tempfile",
+    ],
 )
 
 rust_test(
     name = "e2e_test",
+    size = "small",
     srcs = [
         "tests/e2e.rs",
-        "tests/support/mod.rs",
+        "tests/support/server.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_shim",
@@ -110,21 +127,22 @@ rust_test(
         "DX_FAKE_BIN": "$(rootpath :fake_dx)",
         "DX_SHIM_BIN": "$(rootpath :dx_shim_bin)",
     },
-    deps = all_crate_deps(
-        package_name = "cli/dx_shim",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    # keep
+    deps = [
         ":dx_shim",
+        "//cli/digest:dx_digest",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
+        "@crates//:tempfile",
     ],
 )
 
 rust_test(
     name = "interop_test",
+    size = "small",
     srcs = [
         "tests/interop.rs",
-        "tests/support/mod.rs",
+        "tests/support/server.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_shim",
@@ -136,22 +154,43 @@ rust_test(
     data = [
         ":dx_shim_bin",
         ":fake_dx",
+        "//core/coreutils:applets",
     ],
     env = {
+        "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
         "DX_FAKE_BIN": "$(rootpath :fake_dx)",
         "DX_SHIM_BIN": "$(rootpath :dx_shim_bin)",
     },
-    deps = all_crate_deps(
-        package_name = "cli/dx_shim",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    # keep
+    deps = [
         ":dx_shim",
         "//cli/adopt:dx_adopt",
+        "//cli/digest:dx_digest",
+        "//tools/testing:dx_testing",
+        "@crates//:tempfile",
+    ],
+)
+
+lint_test(
+    name = "lint_test",
+    size = "small",
+    targets = [
+        ":dx_shim",
+        ":dx_shim_bin",
+        ":dx_shim_test",
+        ":e2e_test",
+        ":fake_dx",
+        ":fetch_test",
+        ":interop_test",
     ],
 )
 
 exports_files(["Cargo.toml"])
+
+exports_files(
+    ["src/fetch.rs"],
+    visibility = ["//tools/ci:__pkg__"],
+)
 
 test_suite(
     name = "all",
@@ -176,6 +215,7 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
+# keep
 rust_binary(
     name = "fake_dx",
     srcs = ["fake/fake_dx.rs"],
@@ -185,10 +225,6 @@ rust_binary(
     ),
     crate_name = "fake_dx",
     crate_root = "fake/fake_dx.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_shim",
-        normal = True,
-    ) + [":dx_shim"],
 )
 
 exports_files(
@@ -197,4 +233,10 @@ exports_files(
         "src/main.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

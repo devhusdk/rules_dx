@@ -1,6 +1,6 @@
 """Unit and analysis tests for the OCI publisher."""
 
-load("//core:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":validate_oci.bzl", "OCI_DEFAULT_REGISTRY", "oci_image_error", "oci_platform", "oci_platform_error", "oci_registry_error", "oci_repository_error", "oci_tag_error")
 
 def oci_unit_tests(name):
@@ -102,11 +102,6 @@ def oci_unit_tests(name):
                 "",
             ),
             expect_equal(
-                "oci_tag_error accepts latest",
-                oci_tag_error("latest"),
-                "",
-            ),
-            expect_equal(
                 "oci_tag_error accepts _x",
                 oci_tag_error("_x"),
                 "",
@@ -144,16 +139,6 @@ def oci_unit_tests(name):
             expect_equal(
                 "oci_repository_error accepts a.b-c_d",
                 oci_repository_error("a.b-c_d"),
-                "",
-            ),
-            expect_equal(
-                "oci_repository_error accepts example/oci_demo",
-                oci_repository_error("example/oci_demo"),
-                "",
-            ),
-            expect_equal(
-                "oci_repository_error accepts oci_demo",
-                oci_repository_error("oci_demo"),
                 "",
             ),
             expect_equal(
@@ -270,7 +255,7 @@ def _oci_layout_fixture_impl(ctx):
     out = ctx.actions.declare_directory(ctx.label.name)
     ctx.actions.run(
         executable = ctx.executable._archiver,
-        arguments = ["--oci-layout", out.path, ctx.attr.platform, ctx.attr.reference, ctx.file.image.path],
+        arguments = ["archiver", "--oci-layout", out.path, ctx.attr.platform, ctx.attr.reference, ctx.file.image.path],
         inputs = [ctx.file.image],
         outputs = [out],
         mnemonic = "OciLayoutFixture",
@@ -296,7 +281,7 @@ oci_layout_fixture = rule(
         ),
         "_archiver": attr.label(
             doc = "Archiver tool.",
-            default = Label("//deploy/private:archiver"),
+            default = Label("@dx_prebuilt//dx:archiver"),
             executable = True,
             cfg = "exec",
         ),

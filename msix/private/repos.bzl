@@ -1,11 +1,12 @@
-"""Windows SDK Build Tools acquisition behind an explicit license acceptance."""
+"""Windows SDK Build Tools acquisition behind an explicit license acceptance, and the msix module extension."""
 
-load("//core:license.bzl", "unaccepted")
-load(":pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_VERSION", "LICENSE", "LICENSE_URL", "TOOL_ARCHES")
+load("//core:license.bzl", "accepted", "unaccepted")
+load("//core:repo.bzl", "hub_repo", "pinned_archive")
+load(":pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_SHA256", "BUILDTOOLS_URL", "BUILDTOOLS_VERSION", "LICENSE", "LICENSE_URL", "TOOL_ARCHES")
 
 HUB_NAME = "dx_msix_tools"
 
-UNACCEPTED = unaccepted("dx_msix", "Windows SDK Build Tools license", LICENSE_URL, "msix_tools", LICENSE)
+UNACCEPTED = unaccepted("dx_msix", "Windows SDK Build Tools license", LICENSE_URL, LICENSE)
 
 _ACCEPTED_ARCH = """
 msix_toolchain(
@@ -24,12 +25,30 @@ msix_toolchain(
 )
 """
 
-def hub_build(accepted):
+def hub_build(licensed):
     """Returns the BUILD text of the tool repository."""
     text = 'load("{}", "msix_toolchain")\n\npackage(default_visibility = ["//visibility:public"])\n'.format(str(Label(":toolchain.bzl")))
     for arch in TOOL_ARCHES:
-        if accepted:
+        if licensed:
             text += _ACCEPTED_ARCH.format(arch = arch, bin = BUILDTOOLS_BIN, version = BUILDTOOLS_VERSION)
         else:
             text += _UNACCEPTED_ARCH.format(arch = arch, error = json.encode(UNACCEPTED))
     return text
+
+def _msix_impl(mctx):
+    if accepted(mctx, LICENSE):
+        pinned_archive(
+            name = HUB_NAME,
+            files = {"BUILD.bazel": hub_build(True)},
+            sha256 = BUILDTOOLS_SHA256,
+            type = "zip",
+            urls = [BUILDTOOLS_URL],
+        )
+    else:
+        hub_repo(name = HUB_NAME, files = {"BUILD.bazel": hub_build(False)})
+    return mctx.extension_metadata(reproducible = True)
+
+msix = module_extension(
+    implementation = _msix_impl,
+    doc = "Declares the pinned Windows SDK Build Tools repository.",
+)

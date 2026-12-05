@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -18,3 +19,26 @@ exports_files([
     "extensions.bzl",
     "lang.json",
 ])
+
+alias(
+    name = "profile",
+    actual = "@rules_flutter//flutter:profile",
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_markdown",
+    markdown_srcs = ["README.md"],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tools/api:__pkg__"],
+)

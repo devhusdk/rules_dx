@@ -1,25 +1,39 @@
-//! Lists GitHub Actions pins and the `.bazelversion` pin that lag the newest GitHub release.
-
-use dx_error::DxError;
-
 use super::{Candidate, Fetch, Findings, LookupError};
 use crate::edit::gha::{
     parse_workflow_pins, resolve_sha_from_commit_response, split_pin, version_numbers as numbers,
 };
+use alloc::collections::BTreeMap;
+use dx_error::DxError;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
-use std::collections::BTreeMap;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://api.github.com";
+
+/// Actions set.
 pub const ACTIONS_SET: &str = "github-actions";
+
+/// Bazelversion set.
 pub const BAZELVERSION_SET: &str = "bazel";
+
+/// Bazelversion package.
 pub const BAZELVERSION_PACKAGE: &str = ".bazelversion";
 
+const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
+const NO_RELEASE: &str = "no GitHub release";
+
 struct Release {
-    tag: String,
     published: Option<String>,
+    tag: String,
 }
 
-/// Checks each remote `uses:` pin of the workflows against the newest release of its repo.
+/// Actions.
+#[inline]
 pub fn actions(
     workflows: &[(String, String)],
     only: &[String],
@@ -28,7 +42,8 @@ pub fn actions(
 ) -> Findings {
     let mut found = Findings::default();
     let mut pins: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new();
-    for (path, text) in workflows {
+    for entry in workflows {
+        let (path, text) = (&entry.0, &entry.1);
         let parsed = match parse_workflow_pins(text) {
             Ok(parsed) => parsed,
             Err(error) => {
@@ -61,7 +76,7 @@ pub fn actions(
     for (package, currents) in pins {
         let mut release = None;
         for current in currents {
-            let Some(current) = current else {
+            let Some(known) = current else {
                 found.unknown.push(problem(
                     ACTIONS_SET,
                     &package,
@@ -70,9 +85,9 @@ pub fn actions(
                 continue;
             };
             if release.is_none() {
-                release = Some(latest_release(&package, base, fetch));
+                release = Some(latest_release(&package, "", base, fetch));
             }
-            judge(ACTIONS_SET, &package, current, release.as_ref(), &mut found);
+            judge(ACTIONS_SET, &package, known, release.as_ref(), &mut found);
         }
     }
     found.unknown.dedup();
@@ -81,7 +96,8 @@ pub fn actions(
     found
 }
 
-/// Checks the Bazel version in `.bazelversion` against the newest bazelbuild/bazel release.
+/// Bazelversion.
+#[inline]
 pub fn bazelversion(text: &str, base: &str, fetch: &dyn Fetch) -> Findings {
     let mut found = Findings::default();
     let current = text.trim();
@@ -93,7 +109,7 @@ pub fn bazelversion(text: &str, base: &str, fetch: &dyn Fetch) -> Findings {
         ));
         return found;
     }
-    let release = latest_release("bazelbuild/bazel", base, fetch);
+    let release = latest_release("bazelbuild/bazel", "", base, fetch);
     judge(
         BAZELVERSION_SET,
         BAZELVERSION_PACKAGE,
@@ -109,14 +125,14 @@ pub fn bazelversion(text: &str, base: &str, fetch: &dyn Fetch) -> Findings {
 
 fn problem(set: &str, package: &str, reason: String) -> LookupError {
     LookupError {
-        set: set.to_owned(),
         package: package.to_owned(),
         reason,
+        set: set.to_owned(),
     }
 }
 
 fn current_version(reference: &str, comment: Option<&str>) -> Option<String> {
-    let sha = reference.len() == 40 && reference.chars().all(|c| c.is_ascii_hexdigit());
+    let sha = reference.len() == 40 && reference.chars().all(|ch| ch.is_ascii_hexdigit());
     let candidate = if sha {
         comment?.split_whitespace().next()?
     } else {
@@ -132,71 +148,91 @@ fn judge(
     release: Option<&Result<Release, LookupError>>,
     found: &mut Findings,
 ) {
-    let release = match release {
-        Some(Ok(release)) => release,
+    let latest = match release.map(Result::as_ref) {
+        Some(Ok(fresh)) => fresh,
         Some(Err(error)) => {
-            let error = LookupError {
-                set: set.to_owned(),
+            let lookup_error = LookupError {
                 package: package.to_owned(),
                 reason: error.reason.clone(),
+                set: set.to_owned(),
             };
-            if error.reason == NO_RELEASE {
-                found.unknown.push(error);
+            if lookup_error.reason == NO_RELEASE {
+                found.unknown.push(lookup_error);
             } else {
-                found.errors.push(error);
+                found.errors.push(lookup_error);
             }
             return;
         }
         None => return,
     };
-    let (Some(have), Some(newest)) = (numbers(&current), numbers(&release.tag)) else {
+    let (Some(have), Some(newest)) = (numbers(&current), numbers(&latest.tag)) else {
         return;
     };
-    let mut newest = newest;
-    newest.resize(newest.len().max(have.len()), 0);
-    if newest[..have.len()] > have[..] {
+    let mut padded = newest;
+    padded.resize(padded.len().max(have.len()), 0);
+    if padded
+        .get(..have.len())
+        .is_some_and(|head| head > have.as_slice())
+    {
         found.candidates.push(Candidate {
-            set: set.to_owned(),
-            package: package.to_owned(),
             current,
-            latest: release.tag.clone(),
-            published: release.published.clone(),
+            latest: latest.tag.clone(),
+            package: package.to_owned(),
             prerelease: false,
+            published: latest.published.clone(),
             repo: super::github_repo(&format!("github.com/{package}")),
+            set: set.to_owned(),
             tags: None,
         });
     }
 }
 
-const NO_RELEASE: &str = "no GitHub release";
-
-/// Resolves a tag or branch of `package` to its commit SHA.
+/// Commit sha.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn commit_sha(
     package: &str,
     tag: &str,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Result<String, DxError> {
-    let mut encoded = String::new();
-    for byte in tag.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-') {
-            encoded.push(char::from(byte));
-        } else {
-            encoded.push_str(&format!("%{byte:02X}"));
-        }
-    }
+    let encoded = utf8_percent_encode(tag, UNRESERVED);
     let body = fetch.get(&format!("{base}/repos/{package}/commits/{encoded}"))?;
     resolve_sha_from_commit_response(&body).map_err(|error| DxError::failure(error.to_string()))
 }
 
-/// The tag of the newest non-prerelease GitHub release of `package` (`owner/repo`).
-pub fn latest_tag(package: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
-    latest_release(package, base, fetch)
-        .map(|release| release.tag)
+/// Latest tag.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn latest_tag(
+    package: &str,
+    prefix: &str,
+    base: &str,
+    fetch: &dyn Fetch,
+) -> Result<String, DxError> {
+    latest_release(package, prefix, base, fetch)
+        .map(|release| {
+            release
+                .tag
+                .strip_prefix(prefix)
+                .unwrap_or(&release.tag)
+                .to_owned()
+        })
         .map_err(|error| DxError::failure(error.reason))
 }
 
-fn latest_release(package: &str, base: &str, fetch: &dyn Fetch) -> Result<Release, LookupError> {
+fn latest_release(
+    package: &str,
+    prefix: &str,
+    base: &str,
+    fetch: &dyn Fetch,
+) -> Result<Release, LookupError> {
     let fail = |reason: String| problem("", package, reason);
     let body = fetch
         .get(&format!("{base}/repos/{package}/releases/latest"))
@@ -207,27 +243,33 @@ fn latest_release(package: &str, base: &str, fetch: &dyn Fetch) -> Result<Releas
                 reason.to_string()
             })
         })?;
-    let json: Value = serde_json::from_str(&body).map_err(|e| fail(e.to_string()))?;
+    let json: Value = serde_json::from_str(&body).map_err(|error| fail(error.to_string()))?;
     let tag = json
         .get("tag_name")
         .and_then(Value::as_str)
         .ok_or_else(|| fail("release has no tag_name".to_owned()))?;
-    if tag.contains('-') {
+    let Some(version) = tag.strip_prefix(prefix) else {
+        return Err(fail(format!(
+            "the latest tag {tag} does not start with {prefix:?}"
+        )));
+    };
+    if version.contains('-') {
         return Err(fail(NO_RELEASE.to_owned()));
     }
     Ok(Release {
-        tag: tag.to_owned(),
         published: json
             .get("published_at")
             .and_then(Value::as_str)
             .map(str::to_owned),
+        tag: tag.to_owned(),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
+    use core::cell::Cell;
+    use core::cell::RefCell;
 
     const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -249,8 +291,26 @@ mod tests {
     }
 
     #[test]
+    fn latest_tag_strips_the_prefix_and_checks_prereleases_after_it() {
+        let tag = |name: &str, prefix: &str| {
+            let body = release(name);
+            latest_tag("o/r", prefix, "b", &move |_: &str| body.clone())
+        };
+        assert_eq!(tag("capnp-v0.28.0", "capnp-v"), Ok("0.28.0".to_owned()));
+        assert_eq!(tag("v1.2.0", ""), Ok("v1.2.0".to_owned()));
+        drop(tag("capnp-v0.28.0-rc1", "capnp-v").expect_err("expected an error"));
+        drop(tag("capnp-v0.28.0", "").expect_err("expected an error"));
+        assert!(
+            tag("0.28.0", "v")
+                .expect_err("prefix")
+                .message()
+                .contains("does not start with \"v\"")
+        );
+    }
+
+    #[test]
     fn commit_sha_asks_for_the_encoded_tag() {
-        let seen = std::cell::RefCell::new(String::new());
+        let seen = RefCell::new(String::new());
         let got = commit_sha("o/r", "release/v5", "b", &|url: &str| {
             *seen.borrow_mut() = url.to_owned();
             Ok(format!("{{\"sha\":\"{SHA}\"}}"))
@@ -304,7 +364,7 @@ mod tests {
         for uses in [format!("o/r@{SHA}"), "o/r@main".to_owned()] {
             let found = run(&uses, release("v5.0.0"));
             assert_eq!(found.unknown.len(), 1, "{uses}");
-            assert!(found.candidates.is_empty());
+            assert_eq!(found.candidates, Vec::<Candidate>::new());
         }
     }
 
@@ -317,32 +377,32 @@ mod tests {
 
     #[test]
     fn missing_release_is_unknown_and_bad_json_is_an_error() {
-        let found = run("o/r@v1", Err(DxError::failure("HTTP 404")));
-        assert_eq!(found.unknown[0].reason, "no GitHub release");
-        assert!(found.errors.is_empty());
-        let found = run("o/r@v1", Ok("nope".into()));
-        assert_eq!(found.errors.len(), 1);
-        let found = run("o/r@v1", Err(DxError::failure("HTTP 403")));
-        assert_eq!(found.errors.len(), 1);
+        let missing = run("o/r@v1", Err(DxError::failure("HTTP 404")));
+        assert_eq!(missing.unknown[0].reason, "no GitHub release");
+        assert_eq!(missing.errors, Vec::<LookupError>::new());
+        let bad_json = run("o/r@v1", Ok("nope".into()));
+        assert_eq!(bad_json.errors.len(), 1);
+        let forbidden = run("o/r@v1", Err(DxError::failure("HTTP 403")));
+        assert_eq!(forbidden.errors.len(), 1);
     }
 
     #[test]
     fn prerelease_tags_are_not_offered() {
         let found = run("o/r@v1", release("v2.0.0-rc1"));
-        assert!(found.candidates.is_empty());
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
     }
 
     #[test]
     fn one_fetch_per_repo() {
-        let calls = Cell::new(0);
+        let calls = Cell::new(0i32);
         let fetch = |url: &str| {
-            calls.set(calls.get() + 1);
+            calls.set(calls.get() + 1i32);
             assert_eq!(url, "b/repos/o/r/releases/latest");
             release("v5.0.0")
         };
         let flows = [flow("o/r@v1"), flow("O/R/sub@v2")];
         let found = actions(&flows, &[], "b", &fetch);
-        assert_eq!(calls.get(), 1);
+        assert_eq!(calls.get(), 1i32);
         assert_eq!(found.candidates.len(), 2);
     }
 

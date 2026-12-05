@@ -10,18 +10,18 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
+var uvManifestFile = common.ManifestName("uv")
+
 const (
 	ruffKind   = "ruff_config"
 	ruffName   = "ruff_config"
 	ruffExt    = "python_ruff"
-	nativeDefs = "core/quality:native_config.bzl"
+	nativeDefs = "core:defs.bzl"
 )
 
-// ruffState is the nearest ruff config at or above a directory.
 type ruffState struct {
-	rel  string
-	file string
-	// initOwned is set when .dx/BUILD.bazel already defines the root config.
+	rel       string
+	file      string
 	initOwned bool
 }
 
@@ -33,7 +33,7 @@ func ruffFile(dir string) string {
 			return name
 		}
 	}
-	content, err := os.ReadFile(filepath.Join(dir, "pyproject.toml"))
+	content, err := os.ReadFile(filepath.Join(dir, uvManifestFile))
 	if err != nil {
 		return ""
 	}
@@ -44,7 +44,7 @@ func ruffFile(dir string) string {
 		return ""
 	}
 	if _, ok := raw.Tool["ruff"]; ok {
-		return "pyproject.toml"
+		return uvManifestFile
 	}
 	return ""
 }
@@ -73,7 +73,6 @@ func ruffRule(state *ruffState, rel string) *rule.Rule {
 	return r
 }
 
-// withRuffHint returns the user's aspect_hints plus the ruff config label.
 func withRuffHint(c *config.Config, existing *rule.Rule, state *ruffState, rel string) []string {
 	var hints []string
 	if existing != nil {
@@ -114,4 +113,3 @@ func existingRule(file *rule.File, kind, name string) *rule.Rule {
 	}
 	return nil
 }
-

@@ -1,0 +1,24 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:native_config.bzl", "ruff_config")
+
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+exports_files(
+    glob(["*.py"]),
+    visibility = ["//visibility:public"],
+)
+
+ruff_config(
+    name = "ruff",
+    src = "//core/quality/configs/ruff:config.toml",
+)
+
+[
+    real_source_target(
+        name = name,
+        aspect_hints = [":ruff"],
+        python_srcs = [name + ".py"],
+        tags = ["manual"] if name == "undocumented_param" else [],
+    )
+    for name in ["clean", "undocumented_param"]
+]

@@ -1,8 +1,8 @@
 """Go documentation shard aspect."""
 
+load("@rules_go//go:def.bzl", "GoInfo")
 load("//tools/docs/go:defs.bzl", "go_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
-load("@rules_go//go:def.bzl", "GoInfo")
 
 def _go_docs_shard(target, ctx):
     if GoInfo not in target or DocsShardInfo in target:
@@ -26,12 +26,12 @@ real_go_docs_aspect = aspect(
     attrs = {
         "_driver": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/go/godoc:godoc_json"),
+            default = Label("@dx_prebuilt//:dx_godoc_json"),
             executable = True,
         ),
         "_go_extract": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/go/extract:go_extract"),
+            default = Label("@dx_prebuilt//dx:go_extract"),
             executable = True,
         ),
     },

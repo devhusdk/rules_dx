@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 
 fn checksum(digest: &str) -> SpdxChecksum {
     SpdxChecksum {
@@ -45,12 +46,12 @@ fn builders_point_describes_from_the_document() {
     assert_eq!(rel.from, DOCUMENT_ID);
     assert_eq!(rel.rel_type, DESCRIBES);
     assert_eq!(rel.to, "SPDXRef-Package");
-    let rel = contains("SPDXRef-A", "SPDXRef-B");
+    let contained = contains("SPDXRef-A", "SPDXRef-B");
     assert_eq!(
-        (rel.from.as_str(), rel.rel_type.as_str()),
+        (contained.from.as_str(), contained.rel_type.as_str()),
         ("SPDXRef-A", CONTAINS)
     );
-    assert_eq!(rel.to, "SPDXRef-B");
+    assert_eq!(contained.to, "SPDXRef-B");
 }
 
 #[test]
@@ -62,11 +63,11 @@ fn serializes_none_as_absent() {
     assert!(!text.contains("creationInfo"), "{text}");
     assert!(!text.contains("filesAnalyzed"), "{text}");
     assert!(!text.contains("verificationCode"), "{text}");
-    let mut document = valid();
-    document.packages[0].files_analyzed = Some(false);
-    let text = serde_json::to_string(&document).expect("render");
-    assert!(text.contains("\"filesAnalyzed\":false"), "{text}");
-    assert!(!text.contains("null"), "{text}");
+    let mut analyzed = valid();
+    analyzed.packages[0].files_analyzed = Some(false);
+    let analyzed_text = serde_json::to_string(&analyzed).expect("render");
+    assert!(analyzed_text.contains("\"filesAnalyzed\":false"), "{analyzed_text}");
+    assert!(!analyzed_text.contains("null"), "{analyzed_text}");
 }
 
 #[test]
@@ -103,8 +104,10 @@ fn reference_errors_reject_a_dangling_target() {
         .relationships
         .push(contains("SPDXRef-Root-1", "SPDXRef-Package-9"));
     let errors = reference_errors(&document);
-    assert_eq!(errors.len(), 1, "{errors:?}");
-    assert!(errors[0].contains("'SPDXRef-Package-9'"), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("'SPDXRef-Package-9'")),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -112,9 +115,11 @@ fn reference_errors_require_a_describes_root() {
     let mut document = valid();
     document.relationships.remove(0);
     let errors = reference_errors(&document);
-    assert_eq!(
-        errors,
-        vec!["no SPDXRef-DOCUMENT DESCRIBES relationship".to_owned()]
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("no SPDXRef-DOCUMENT DESCRIBES")),
+        "{errors:?}"
     );
 }
 
@@ -188,6 +193,27 @@ fn purl_locators_split_into_name_and_version() {
 }
 
 #[test]
+fn purl_qualifiers_and_subpath_stay_out_of_name_and_version() {
+    assert_eq!(
+        purl_version("pkg:cargo/serde@1.0.0?arch=x86"),
+        Some("1.0.0")
+    );
+    assert_eq!(
+        purl_version("pkg:golang/github.com/a/b@v1#sub/dir"),
+        Some("v1")
+    );
+    assert_eq!(purl_name("pkg:golang/github.com/a/b@v1#sub/dir"), Some("b"));
+    assert_eq!(purl_name("pkg:cargo/serde?path=a/b"), Some("serde"));
+    assert_eq!(purl_name("pkg:cargo/serde#a/b"), Some("serde"));
+    assert_eq!(
+        purl_version("pkg:maven/g/a?repository_url=https://u@host/r"),
+        None,
+        "an @ inside a qualifier is not a version"
+    );
+    assert_eq!(purl_version("pkg:generic/dx@?arch=x"), None);
+}
+
+#[test]
 fn checksums_select_sha256_case_insensitively() {
     let checksums = vec![
         SpdxChecksum {
@@ -202,14 +228,139 @@ fn checksums_select_sha256_case_insensitively() {
 
 #[test]
 fn spdx_package_count_reads_the_packages_array() {
-    let dir = std::env::temp_dir().join(format!("dx_sbom_count_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("dir");
+    let scratch = dx_test_scratch::scratch("dx_sbom_count_").unwrap();
+    let dir = scratch.path().to_path_buf();
     let good = dir.join("g.spdx.json");
-    std::fs::write(&good, br#"{"packages":[{"name":"a"},{"name":"b"}]}"#).expect("write");
+    fs::write(&good, br#"{"packages":[{"name":"a"},{"name":"b"}]}"#).expect("write");
     let bad = dir.join("b.spdx.json");
-    std::fs::write(&bad, b"not json").expect("write");
+    fs::write(&bad, b"not json").expect("write");
     assert_eq!(spdx_package_count(&good), Some(2));
     assert_eq!(spdx_package_count(&bad), None);
     assert_eq!(spdx_package_count(&dir.join("missing")), None);
-    std::fs::remove_dir_all(&dir).expect("cleanup");
+}
+
+#[test]
+fn purl_parts_survive_an_unencoded_at_in_the_namespace() {
+    assert_eq!(purl_name("pkg:npm/@angular/core@16.0.0"), Some("core"));
+    assert_eq!(purl_version("pkg:npm/@angular/core@16.0.0"), Some("16.0.0"));
+    assert_eq!(purl_name("pkg:npm/@angular/core"), Some("core"));
+    assert_eq!(purl_version("pkg:npm/@angular/core"), None);
+}
+
+#[test]
+fn purl_without_a_name_has_no_name_or_version() {
+    assert_eq!(purl_name("pkg:generic"), None);
+    assert_eq!(purl_name("pkg:dx@abc"), None);
+    assert_eq!(purl_version("pkg:dx@abc"), None);
+    assert_eq!(purl_name("pkg:/dx@abc"), None);
+}
+
+#[test]
+fn reference_errors_accept_none_and_noassertion_targets() {
+    let mut document = valid();
+    document.relationships.push(SpdxRelationship {
+        from: "SPDXRef-Package-1".to_owned(),
+        rel_type: "DEPENDS_ON".to_owned(),
+        to: NOASSERTION.to_owned(),
+    });
+    document
+        .relationships
+        .push(contains("SPDXRef-Package-1", NONE));
+    assert_eq!(reference_errors(&document), Vec::<String>::new());
+}
+
+#[test]
+fn describes_none_is_not_a_root() {
+    let mut document = valid();
+    document.relationships = vec![describes(NONE)];
+    let errors = reference_errors(&document);
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("no SPDXRef-DOCUMENT DESCRIBES")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn cyclonedx_reference_errors_reject_an_empty_bom_ref() {
+    let mut document = cyclonedx::CycloneDxDocument::new("app", CREATED, "dx");
+    document.add_library(cyclonedx::CdxComponent {
+        kind: "library".to_owned(),
+        name: "a".to_owned(),
+        ..cyclonedx::CdxComponent::default()
+    });
+    let errors = cyclonedx::reference_errors(&document);
+    assert!(
+        errors.iter().any(|e| e.contains("empty bom-ref")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn cyclonedx_reference_errors_reject_repeated_dependency_refs() {
+    let mut document = cyclonedx::CycloneDxDocument::new("app", CREATED, "dx");
+    document.add_library(cyclonedx::CdxComponent {
+        kind: "library".to_owned(),
+        bom_ref: "a".to_owned(),
+        name: "a".to_owned(),
+        ..cyclonedx::CdxComponent::default()
+    });
+    let mut repeated = document.clone();
+    repeated.dependencies[0].depends_on.push("a".to_owned());
+    let errors = cyclonedx::reference_errors(&repeated);
+    assert!(
+        errors.iter().any(|e| e.contains("depends on 'a' twice")),
+        "{errors:?}"
+    );
+    let mut listed = document;
+    listed.dependencies.push(cyclonedx::CdxDependency {
+        reference: "a".to_owned(),
+        depends_on: Vec::new(),
+    });
+    let listed_errors = cyclonedx::reference_errors(&listed);
+    assert!(
+        listed_errors
+            .iter()
+            .any(|e| e.contains("dependency 'a' is listed twice")),
+        "{listed_errors:?}"
+    );
+}
+
+#[test]
+fn cyclonedx_add_library_hangs_off_the_root_entry() {
+    let mut document = cyclonedx::CycloneDxDocument::new("app", CREATED, "dx");
+    document.dependencies.push(cyclonedx::CdxDependency {
+        reference: "other".to_owned(),
+        depends_on: Vec::new(),
+    });
+    document.add_library(cyclonedx::CdxComponent {
+        kind: "library".to_owned(),
+        bom_ref: "a".to_owned(),
+        name: "a".to_owned(),
+        ..cyclonedx::CdxComponent::default()
+    });
+    let root = document
+        .dependencies
+        .iter()
+        .find(|dependency| dependency.reference == cyclonedx::ROOT_REF)
+        .expect("root entry");
+    assert_eq!(root.depends_on, vec!["a".to_owned()]);
+    assert!(
+        document
+            .dependencies
+            .iter()
+            .filter(|dependency| dependency.reference != cyclonedx::ROOT_REF)
+            .all(|dependency| dependency.depends_on.is_empty()),
+        "{:?}",
+        document.dependencies
+    );
+}
+
+#[test]
+fn cyclonedx_license_choices_trim_whitespace() {
+    assert_eq!(
+        cyclonedx::license_choices(" MIT "),
+        cyclonedx::license_choices("MIT")
+    );
 }

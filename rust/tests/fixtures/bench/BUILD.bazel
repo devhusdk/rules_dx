@@ -1,6 +1,6 @@
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("@rules_dx//rust:defs.bzl", "rust_bench")
+load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(
     default_testonly = True,
@@ -17,15 +17,23 @@ rust_bench(
 
 sh_test(
     name = "parse_bench_run_test",
-    srcs = ["run_test.sh"],
+    srcs = ["@rules_dx//tools/testing:bench_output_test.sh"],
     args = [
+        "$(rootpath @rules_dx//tools/testing:bench_json_check)",
+        "parse_small",
+        "--",
+        "$(rootpath @rules_dx//cli/runtime:dx_runtime)",
         "$(rootpath :parse_bench_bin)",
-        "$(rootpath @rules_dx//rust/private/bench_report)",
+        "--bench",
+        "--output-format",
+        "bencher",
     ],
     data = [
+        "@rules_dx//tools/testing:bench_json_check",
         ":parse_bench_bin",
-        "@rules_dx//rust/private/bench_report",
+        "@rules_dx//cli/runtime:dx_runtime",
     ],
+    env = {"DX_RUNTIME_TOOL": "bench_report"},
     timeout = "short",
 )
 
@@ -42,6 +50,7 @@ rust_bench(
 dx_runner_attr_test(
     name = "sized_bench_attrs",
     expected = {
+        "env": {"DX_RUNTIME_TOOL": "bench_report"},
         "size": "large",
         "timeout": "long",
     },

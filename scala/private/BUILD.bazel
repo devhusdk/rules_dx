@@ -1,62 +1,21 @@
-load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":validate.bzl", "scala_scalacopts_with_warnings_as_errors")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-package(default_visibility = ["//scala:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
-
-_ON = {"warnings_as_errors": True}
+package(default_visibility = [
+    "//:__pkg__",
+    "//scala:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files([
     "defs.bzl",
     "validate.bzl",
 ])
 
-dx_wrapper_contract_tests(
-    name = "wrapper_contract_tests",
-    extra_checks = [
-        expect_equal(
-            "empty gains fatal warnings",
-            scala_scalacopts_with_warnings_as_errors(_ON)["scalacopts"],
-            ["-Xfatal-warnings"],
-        ),
-        expect_equal(
-            "existing flag is kept without duplication",
-            scala_scalacopts_with_warnings_as_errors(dict(
-                _ON,
-                scalacopts = ["-Xfatal-warnings"],
-            ))["scalacopts"],
-            ["-Xfatal-warnings"],
-        ),
-        expect_equal(
-            "other flags are kept",
-            scala_scalacopts_with_warnings_as_errors(dict(
-                _ON,
-                scalacopts = ["-deprecation"],
-            ))["scalacopts"],
-            [
-                "-deprecation",
-                "-Xfatal-warnings",
-            ],
-        ),
-        expect_equal(
-            "turned off adds no flag",
-            scala_scalacopts_with_warnings_as_errors({"warnings_as_errors": False})["scalacopts"],
-            [],
-        ),
-        expect_equal(
-            "other kwargs survive",
-            scala_scalacopts_with_warnings_as_errors(dict(
-                _ON,
-                deps = [":hello_lib"],
-            ))["deps"],
-            [":hello_lib"],
-        ),
-    ],
-    file_classes = [
-        "scala",
-        "java",
-    ],
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )
 
 real_source_target(

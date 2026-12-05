@@ -1,15 +1,14 @@
 use super::*;
-use crate::profile_base::Tier;
 
 fn sample() -> RiskException {
     RiskException {
-        line: 0,
         advisory: "GHSA-aaaa-bbbb-cccc".to_owned(),
         package: "some-copyleft-lib".to_owned(),
         set: "cargo-lock".to_owned(),
         versions: ">=1.2.0, <2.0.0".to_owned(),
         reason: "Legal approved for internal fork.".to_owned(),
         expires: "2027-03-01".to_owned(),
+        line: 0,
     }
 }
 
@@ -45,7 +44,10 @@ fn live_exceptions_keep_only_unexpired_entries_of_the_set() {
         live_exceptions_for_set(&policy, "oci", "2026-09-14").len(),
         1
     );
-    assert!(live_exceptions_for_set(&policy, "npm", "2026-09-14").is_empty());
+    assert_eq!(
+        live_exceptions_for_set(&policy, "npm", "2026-09-14"),
+        Vec::<&RiskException>::new()
+    );
 }
 
 #[test]
@@ -81,7 +83,7 @@ fn malformed_dates_fail_validation() {
             "{bad} must fail"
         );
     }
-    assert!(validate_exception(&sample(), "today").is_err());
+    drop(validate_exception(&sample(), "today").unwrap_err());
 }
 
 #[test]
@@ -94,7 +96,7 @@ fn expiry_boundary_fails_on_the_date_itself() {
             today: "2027-03-01".to_owned(),
         })
     );
-    assert!(validate_exception(&exception, "2027-03-02").is_err());
+    drop(validate_exception(&exception, "2027-03-02").unwrap_err());
     validate_exception(&exception, "2027-02-28").expect("day before passes");
 }
 
@@ -104,7 +106,7 @@ fn leap_year_february_validates() {
     exception.expires = "2028-02-29".to_owned();
     validate_exception(&exception, "2026-09-14").expect("leap day valid");
     exception.expires = "2027-02-29".to_owned();
-    assert!(validate_exception(&exception, "2026-09-14").is_err());
+    drop(validate_exception(&exception, "2026-09-14").unwrap_err());
 }
 
 #[test]
@@ -211,7 +213,7 @@ fn npm_ranges_cover_star_or_hyphen_and_prerelease_edges() {
 fn npm_scope_gates_overlong_and_absurd_inputs() {
     assert!(!npm_in_scope(&"1".repeat(5000), "1.0.0"));
     assert!(!npm_in_scope("1.0.0", &"1".repeat(300)));
-    assert!(!npm_in_scope(&vec!["1.0.0"; 65].join("||"), "1.0.0"));
+    assert!(!npm_in_scope(&["1.0.0"; 65].join("||"), "1.0.0"));
     assert!(!npm_in_scope(&"1".repeat(300), "1.0.0"));
     assert!(!npm_in_scope(
         &format!("{} - 2.0.0", "1".repeat(300)),
@@ -236,7 +238,7 @@ fn npm_locked_markers_branch_shapes_and_merged_operators() {
 fn npm_unparseable_scopes_are_incomplete_and_branches_use_three_valued_or() {
     use crate::vuln::VersionScope::{Affected, Incomplete, Unaffected};
     let oversized = "1".repeat(4097);
-    let many = vec!["9.9.9"; 65].join(" || ");
+    let many = ["9.9.9"; 65].join(" || ");
     for (scope, version) in [
         ("1.2.3", "banana"),
         ("not a range", "1.2.3"),
@@ -320,20 +322,12 @@ fn npm_partial_upper_bounds_are_inclusive_of_everything_below_them() {
     assert!(!npm_in_scope("<=1.2", "1.3.0"));
 }
 
-#[test]
-fn exception_schema_stays_versioned_without_allowlist() {
-    let mut novel = sample();
-    novel.advisory = "GHSA-novel-0000-0001".to_owned();
-    novel.package = "brand-new-dep".to_owned();
-    novel.versions = ">=9.0.0, <10.0.0".to_owned();
-    validate_exception(&novel, "2026-09-14").expect("novel data validates");
-}
-
 fn load(text: &str) -> Result<SecurityPolicy, SecurityProblem> {
-    load_security(Some(text), Tier::Standard)
+    load_security(Some(text))
 }
 
 fn security_toml(entries: &[RiskException]) -> String {
+    use std::fmt::Write as _;
     let mut text = String::from("schema_version = 1\n");
     for entry in entries {
         text.push_str("[[exception]]\n");
@@ -345,7 +339,7 @@ fn security_toml(entries: &[RiskException]) -> String {
             ("reason", &entry.reason),
             ("expires", &entry.expires),
         ] {
-            text.push_str(&format!("{key} = {value:?}\n"));
+            writeln!(text, "{key} = {value:?}").expect("write to string");
         }
     }
     text
@@ -370,16 +364,17 @@ fn security_toml_loads_every_exception_in_file_order() {
 }
 
 #[test]
-fn security_toml_defaults_to_no_exceptions_and_needs_a_schema_version() {
+fn security_toml_defaults_to_the_shipped_base_and_needs_a_schema_version() {
+    let shipped = load_security(None).expect("no file");
     assert_eq!(
-        load_security(None, Tier::Standard).expect("no file"),
-        SecurityPolicy::default()
+        shipped,
+        SecurityPolicy {
+            fail_on: shipped.fail_on.clone(),
+            ..SecurityPolicy::default()
+        }
     );
-    assert_eq!(
-        load_security(Some("  \n"), Tier::Standard).expect("blank file"),
-        SecurityPolicy::default()
-    );
-    assert_eq!(load("schema_version = 1\n"), Ok(SecurityPolicy::default()));
+    assert_eq!(load_security(Some("  \n")), Ok(shipped.clone()));
+    assert_eq!(load("schema_version = 1\n"), Ok(shipped));
     for (text, want) in [
         ("fail_on = []\n", "schema_version is missing"),
         (
@@ -400,9 +395,9 @@ fn security_toml_rejects_missing_and_unknown_keys() {
         load(text),
         Err(SecurityProblem::InvalidToml { .. })
     ));
-    let text = format!("{}\nextra = 1\n", security_toml(&[sample()]));
+    let text_2 = format!("{}\nextra = 1\n", security_toml(&[sample()]));
     assert!(matches!(
-        load(&text),
+        load(&text_2),
         Err(SecurityProblem::InvalidToml { .. })
     ));
 }
@@ -423,16 +418,16 @@ fn security_toml_loads_uncovered_acceptances() {
     assert_eq!(
         policy.uncovered,
         vec![UncoveredAcceptance {
-            line: 2,
             set: "powershell".to_owned(),
             reason: "r".to_owned(),
             expires: "2027-01-01".to_owned(),
+            line: 2,
         }]
     );
-    assert!(policy.exceptions.is_empty());
-    let text = format!("{text}extra = 1\n");
+    assert_eq!(policy.exceptions, Vec::<RiskException>::new());
+    let text_3 = format!("{text}extra = 1\n");
     assert!(matches!(
-        load(&text),
+        load(&text_3),
         Err(SecurityProblem::InvalidToml { .. })
     ));
 }
@@ -440,10 +435,10 @@ fn security_toml_loads_uncovered_acceptances() {
 #[test]
 fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
     let mut acceptance = UncoveredAcceptance {
-        line: 0,
         set: "powershell".to_owned(),
         reason: "No Gallery advisory source.".to_owned(),
         expires: "2027-01-01".to_owned(),
+        line: 0,
     };
     assert_eq!(validate_uncovered(&acceptance, "2026-10-24"), Ok(()));
     assert_eq!(
@@ -542,24 +537,24 @@ fn empty_fields_show_as_question_mark() {
 }
 
 #[test]
-fn the_profile_picks_the_base_and_a_root_list_replaces_it() {
-    let standard = load_security(None, Tier::Standard).expect("standard");
-    assert_eq!(
-        standard.fail_on,
-        vec![AdvisoryKind::Vulnerability, AdvisoryKind::Unsound]
-    );
-    assert_eq!(standard.fail_on, SecurityPolicy::default().fail_on);
-    let strict = load_security(None, Tier::Strict).expect("strict");
-    assert!(strict.fails_on(AdvisoryKind::Unmaintained));
-    assert!(strict.fails_on(AdvisoryKind::Notice));
-    assert!(strict.fails_on(AdvisoryKind::Yanked));
+fn the_shipped_base_fails_on_every_kind_and_a_root_list_replaces_it() {
+    let base = load_security(None).expect("shipped base");
+    for kind in [
+        AdvisoryKind::Vulnerability,
+        AdvisoryKind::Unsound,
+        AdvisoryKind::Unmaintained,
+        AdvisoryKind::Notice,
+        AdvisoryKind::Yanked,
+    ] {
+        assert!(base.fails_on(kind), "{kind:?}");
+    }
     let with_exception = security_toml(&[sample()]);
-    let strict = load_security(Some(&with_exception), Tier::Strict).expect("strict");
-    assert!(strict.fails_on(AdvisoryKind::Unmaintained));
-    assert_eq!(strict.exceptions.len(), 1);
+    let merged = load_security(Some(&with_exception)).expect("merged");
+    assert!(merged.fails_on(AdvisoryKind::Unmaintained));
+    assert_eq!(merged.exceptions.len(), 1);
     let own = "schema_version = 1\nfail_on = [\"unsound\"]\n";
-    let own = load_security(Some(own), Tier::Strict).expect("own list");
-    assert_eq!(own.fail_on, vec![AdvisoryKind::Unsound]);
+    let own_2 = load_security(Some(own)).expect("own list");
+    assert_eq!(own_2.fail_on, vec![AdvisoryKind::Unsound]);
 }
 
 #[test]

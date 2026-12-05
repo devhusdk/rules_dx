@@ -1,16 +1,18 @@
 """Shared cell setting tests."""
 
-load("@dx_pins_data//:pins.bzl", "PINS")
+load("//core:cells.bzl", "cell_cases", "cell_setting", "compat_cases", "tool_cases", "unknown_cells", "unsupported_constraint")
+load("//core:platform_key.bzl", "platform_constraints", "platform_key")
+load("//core/modules:cuda.bzl", "CUDA_CELLS")
+load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "HOST_PLATFORMS", "OS_CONSTRAINTS", "PLATFORMS")
+load("//core/private:pins_data.bzl", "PINS")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
 load("//erlang/private/toolchain:pins.bzl", erlang_cells = "CELLS")
 load("//fortran/private/toolchain:pins.bzl", "FORTRAN_CELLS")
 load("//haskell/private/toolchain:pins.bzl", haskell_cells = "CELLS")
-load("//core:cells.bzl", "cell_cases", "cell_setting", "unknown_cells", "unsupported_constraint")
-load("//core:defs.bzl", "expect_equal", "starlark_test")
-load("//core/modules:cuda.bzl", "CUDA_CELLS")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
-load("//qt/private/sdk:pins.bzl", qt_cells = "CELLS")
+load("//qt/private/toolchain:pins.bzl", qt_cells = "CELLS")
 
 _DEFAULT = "//conditions:default"
 
@@ -32,16 +34,12 @@ _ALL_CELLS = {
     "ruby": PINS["dx_sorbet"]["cells"],
 }
 
-_OSES = ["linux", "macos", "windows"]
-
-_CPUS = ["x86_64", "arm64"]
-
 def _noncanonical(cells):
     return sorted([
         "{}:{}".format(language, key)
         for language, pinned in cells.items()
         for key in pinned
-        if key.partition("_")[0] not in _OSES or key.partition("_")[2] not in _CPUS
+        if key not in HOST_PLATFORMS
     ])
 
 def _checks():
@@ -50,13 +48,20 @@ def _checks():
         expect_equal("one case per cell", sorted([str(key) for key in cases if key != _DEFAULT]), sorted([str(cell_setting(_PACKAGE, cell)) for cell in _PINNED])),
         expect_equal("pinned cells allow the target", [cases[key] for key in cases if key != _DEFAULT], [[] for _ in _PINNED]),
         expect_equal("other cells are incompatible", [str(label) for label in cases[_DEFAULT]], [str(Label("@platforms//:incompatible"))]),
-        expect_equal("unsupported default names the language", [str(label) for label in cell_cases(_PACKAGE, _PINNED.keys(), True)[_DEFAULT]], [str(Label("@platforms//:incompatible")), str(unsupported_constraint(_PACKAGE))]),
+        expect_equal("unsupported default names the language", [str(label) for label in cell_cases(_PACKAGE, _PINNED.keys(), "dart")[_DEFAULT]], [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:dart_unsupported"))]),
+        expect_equal("the unsupported value lives in core/platforms", str(unsupported_constraint("php")), str(Label("//core/platforms:php_unsupported"))),
         expect_equal("settings live in the given package", str(cell_setting(_PACKAGE, "linux_arm64")), str(Label("//core/tests:cell_linux_arm64"))),
         expect_equal("unknown cells are reported", unknown_cells(_PINNED, ["linux_x86_64", "linux_riscv64"]), ["linux_riscv64"]),
-        expect_equal("a setting replaces the cell setting", sorted([str(key) for key in cell_cases(_PACKAGE, _PINNED.keys(), False, {"linux_arm64": Label("//core/tests:other")}) if key != _DEFAULT]), sorted([str(Label("//core/tests:cell_linux_x86_64")), str(Label("//core/tests:other"))])),
+        expect_equal("a setting replaces the cell setting", sorted([str(key) for key in cell_cases(_PACKAGE, _PINNED.keys(), None, {"linux_arm64": Label("//core/tests:other")}) if key != _DEFAULT]), sorted([str(Label("//core/tests:cell_linux_x86_64")), str(Label("//core/tests:other"))])),
         expect_equal("every toolchain cell key is os_cpu with the canonical words", _noncanonical(_ALL_CELLS), []),
         expect_equal("the key check rejects vendor spellings", _noncanonical({"x": {"linux_amd64": 1, "osx_arm64": 1, "linux_x64": 1, "macos_arm64": 1}}), ["x:linux_amd64", "x:linux_x64", "x:osx_arm64"]),
         expect_equal("no cells is always incompatible", list(cell_cases(_PACKAGE, []).keys()), [_DEFAULT]),
+        expect_equal("compat cases accept the given settings", {key: [str(label) for label in value] for key, value in compat_cases(["//a:s"], "ocaml").items()}, {"//a:s": [], _DEFAULT: [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:ocaml_unsupported"))]}),
+        expect_equal("tool cases name the tool on the given settings and the fallback elsewhere", tool_cases(["//a:s", "//a:t"], "//tool", "//none"), {"//a:s": "//tool", "//a:t": "//tool", _DEFAULT: "//none"}),
+        expect_equal("a platform key splits at the first underscore", platform_key("windows_x86_64"), ("windows", "x86_64")),
+        expect_equal("arm64 names the aarch64 constraint", platform_constraints("macos_arm64"), ["@platforms//os:macos", "@platforms//cpu:aarch64"]),
+        expect_equal("every host key is its table os and cpu", [k for k in HOST_PLATFORMS if platform_key(k) != (PLATFORMS[k]["os"], PLATFORMS[k]["cpu"]) or k != "_".join(platform_key(k))], []),
+        expect_equal("host constraints come from the os and cpu tables", {k: platform_constraints(k) for k in HOST_PLATFORMS}, {k: OS_CONSTRAINTS[PLATFORMS[k]["os"]] + [CPU_CONSTRAINTS[PLATFORMS[k]["cpu"]]] for k in HOST_PLATFORMS}),
     ]
 
 def cells_tests(name):

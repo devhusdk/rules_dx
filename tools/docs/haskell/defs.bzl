@@ -1,31 +1,26 @@
 """Haskell API reference shards from the pinned GHC bindist's haddock Hoogle text."""
 
 load("@rules_haskell//haskell:providers.bzl", "HaskellInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "repo_relative", "srcs_manifest_line")
+load("//core:rlocation.bzl", "repo_relative_path")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+
+visibility(["//..."])
 
 HASKELL_TOOLCHAIN = "@rules_haskell//haskell:toolchain"
 
+def _manifest_line(f):
+    return srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source).rstrip("\n")
+
 def haskell_shard_action(ctx, info, package, config, stem, extract_tool):
-    """Runs `haddock --hoogle` over a Haskell library's own sources and extracts its DocIr shard.
-
-    Args:
-      ctx: The rule or aspect context; it must carry the rules_haskell toolchain.
-      info: The library's HaskellInfo, for its compile flags, package databases and interfaces.
-      package: Package name haddock writes the Hoogle file for, and the shard's symbol id segment.
-      config: Extra configuration identity recorded on every symbol.
-      stem: Output name prefix, relative to the target's package.
-      extract_tool: The DocIr extractor executable.
-
-    Returns:
-      A struct with the DocIr `shard`, the haddock `hoogle` tree and the `srcs_manifest`.
-    """
+    """Runs `haddock --hoogle` over a Haskell library's own sources and extracts its DocIr shard."""
     toolchain = ctx.toolchains[HASKELL_TOOLCHAIN]
-    own = sorted(info.source_files.to_list(), key = lambda f: f.path)
+    own = info.source_files
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join([srcs_manifest_line(f.path, repo_relative(f.short_path), not f.is_source) for f in own]))
+    lines = ctx.actions.args()
+    lines.set_param_file_format("multiline")
+    lines.add_all(own, map_each = _manifest_line)
+    ctx.actions.write(manifest, lines)
 
-    # The bindist ships no `lib/html`, which haddock lists to find its themes even for
-    # `--hoogle`; naming a stylesheet explicitly skips that lookup.
     css = ctx.actions.declare_file(stem + ".haddock.css")
     ctx.actions.write(css, "")
     hoogle = ctx.actions.declare_directory(stem + ".hoogle")
@@ -47,7 +42,6 @@ def haskell_shard_action(ctx, info, package, config, stem, extract_tool):
         "RULES_HASKELL_GHC_PATH": toolchain.tools.ghc.path,
         "RULES_HASKELL_GHC_PKG_PATH": toolchain.tools.ghc_pkg.path,
         "RULES_HASKELL_LIBDIR_PATH": toolchain.libdir_path,
-        # haddock issue 894: concurrent haddock runs race on the shared temp dir.
         "TEMP": tmp.path,
         "TMP": tmp.path,
         "TMPDIR": tmp.path,
@@ -57,7 +51,8 @@ def haskell_shard_action(ctx, info, package, config, stem, extract_tool):
     ctx.actions.run(
         executable = toolchain.tools.haddock,
         arguments = [args],
-        inputs = depset(own + [css], transitive = [
+        inputs = depset([css], transitive = [
+            own,
             info.package_databases,
             info.interface_dirs,
             info.boot_files,
@@ -79,6 +74,7 @@ def haskell_shard_action(ctx, info, package, config, stem, extract_tool):
 
     shard = ctx.actions.declare_file(stem + ".ir.pb")
     extract = ctx.actions.args()
+    extract.add("haskell_extract")
     extract.add("--hoogle", hoogle.path)
     extract.add("--sources", manifest)
     extract.add("--package", package)
@@ -88,7 +84,7 @@ def haskell_shard_action(ctx, info, package, config, stem, extract_tool):
     ctx.actions.run(
         executable = extract_tool,
         arguments = [extract],
-        inputs = depset(own + [hoogle, manifest]),
+        inputs = depset([hoogle, manifest], transitive = [own]),
         outputs = [shard],
         mnemonic = "DxDocsHaskellExtract",
         toolchain = None,
@@ -98,7 +94,7 @@ def haskell_shard_action(ctx, info, package, config, stem, extract_tool):
 
 def _haskell_doc_shard_impl(ctx):
     lib = ctx.attr.lib
-    if not lib[HaskellInfo].source_files.to_list():
+    if not lib[HaskellInfo].source_files:
         fail("haskell_doc_shard " + str(ctx.label) + ": lib has no Haskell srcs")
     package = ctx.attr.package or lib.label.name
     action = haskell_shard_action(ctx, lib[HaskellInfo], package, ctx.attr.config, ctx.label.name, ctx.executable._extract)
@@ -124,7 +120,7 @@ haskell_doc_shard = rule(
         "package": attr.string(doc = "Package name for haddock and the symbol ids. Defaults to the lib name."),
         "_extract": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/haskell/extract:haskell_extract"),
+            default = Label("@dx_prebuilt//dx:haskell_extract"),
             executable = True,
         ),
     },

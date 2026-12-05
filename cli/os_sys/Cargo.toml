@@ -1,0 +1,38 @@
+[package]
+license = "Apache-2.0"
+name = "dx_os_sys"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "dx_os_sys"
+path = "src/lib.rs"
+
+[target.'cfg(unix)'.dependencies]
+errno = "0.3"
+libc = "0.2"
+rustix = { version = "1", features = [
+  "event",
+  "fs",
+  "pipe",
+  "process",
+  "pty",
+  "std",
+  "termios",
+] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Wdk_Foundation",
+  "Wdk_System_SystemInformation",
+  "Wdk_System_Threading",
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Console",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_JobObjects",
+  "Win32_System_ProcessStatus",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+] }

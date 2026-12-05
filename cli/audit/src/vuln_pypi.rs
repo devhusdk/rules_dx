@@ -1,28 +1,11 @@
 use crate::vuln::VersionScope;
+use core::str::FromStr as _;
 use pep440_rs::Version;
-use std::str::FromStr;
-
-pub fn normalize_pypi_name(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    let mut separator = false;
-    for ch in name.trim().chars() {
-        if matches!(ch, '-' | '_' | '.') {
-            separator = true;
-            continue;
-        }
-        if separator && !out.is_empty() {
-            out.push('-');
-        }
-        separator = false;
-        out.extend(ch.to_lowercase());
-    }
-    out
-}
 
 fn clause(part: &str) -> Option<(&str, Version)> {
-    let part = part.trim();
+    let part_trimmed = part.trim();
     for op in [">=", "<=", "!=", "==", ">", "<", "="] {
-        if let Some(rest) = part.strip_prefix(op) {
+        if let Some(rest) = part_trimmed.strip_prefix(op) {
             let version = Version::from_str(rest.trim()).ok()?;
             return Some((op, version));
         }
@@ -34,23 +17,22 @@ fn single_exact_clause(scope: &str) -> bool {
     !scope.contains(',') && (scope.starts_with("==") || scope.starts_with('='))
 }
 
-pub fn pypi_assess(scope: &str, version: &str) -> VersionScope {
-    let scope = scope.trim();
-    if scope.is_empty() {
+#[must_use]
+pub(crate) fn pypi_assess(scope: &str, version: &str) -> VersionScope {
+    let scope_trimmed = scope.trim();
+    if scope_trimmed.is_empty() {
         return VersionScope::Unaffected;
     }
     let Ok(locked) = Version::from_str(version.trim()) else {
         return VersionScope::Incomplete;
     };
-    if scope == "*" {
+    if scope_trimmed == "*" {
         return VersionScope::Affected;
     }
     let mut affected = true;
-    for part in scope.split(',') {
+    for part in scope_trimmed.split(',') {
         let Some((op, bound)) = clause(part) else {
-            // OSV lists legacy tags such as `v0.1.1d` that are not PEP 440 versions. A locked
-            // version always parses, so an exact match against one can never hold.
-            if single_exact_clause(scope) {
+            if single_exact_clause(scope_trimmed) {
                 return VersionScope::Unaffected;
             }
             return VersionScope::Incomplete;
@@ -72,6 +54,10 @@ pub fn pypi_assess(scope: &str, version: &str) -> VersionScope {
     }
 }
 
-pub fn pypi_in_scope(scope: &str, version: &str) -> bool {
+#[cfg(test)]
+#[must_use]
+/// Pypi in scope.
+#[inline]
+pub(crate) fn pypi_in_scope(scope: &str, version: &str) -> bool {
     pypi_assess(scope, version) == VersionScope::Affected
 }

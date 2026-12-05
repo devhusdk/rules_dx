@@ -1,8 +1,9 @@
 """Local-first Helm chart publisher for dx deploy."""
 
+load("//core:rlocation.bzl", "rlocation_path")
 load("//helm/private:providers.bzl", "HelmChartInfo")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget", "rlocation_path")
-load(":deployment.bzl", "dx_deployment")
+load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
+load(":deployment.bzl", "deployment")
 load(":validate_helm.bzl", "helm_version_error")
 load(":validate_oci.bzl", "oci_registry_error", "oci_repository_error")
 
@@ -39,7 +40,7 @@ _helm_config = rule(
     doc = "Writes the deploy config for one Helm chart deployment.",
     attrs = {
         "chart": attr.label(
-            doc = "The helm_chart to package and push.",
+            doc = "The helm_library to package and push.",
             mandatory = True,
             providers = [HelmChartInfo],
         ),
@@ -57,7 +58,7 @@ _helm_config = rule(
 )
 
 def helm_chart_deploy(name, chart, registry, version = "", repository = "", build_mode = "release", sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
-    """Packages a helm_chart and pushes it to an OCI registry as a local-first deployment."""
+    """Packages a helm_library and pushes it to an OCI registry as a local-first deployment."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     where = " (in " + native.package_name() + ":" + name + ")"
     if version != "":
@@ -84,7 +85,7 @@ def helm_chart_deploy(name, chart, registry, version = "", repository = "", buil
         **attrs
     )
 
-    dx_deployment(
+    deployment(
         name = name,
         sbom = sbom,
         config = ":" + config_target,

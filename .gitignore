@@ -11,6 +11,16 @@ AGENTS.local.md
 .claude/*
 !.claude/settings.json
 
+# e2e workspaces resolve against this checkout, so their locks are not kept.
+e2e/**/MODULE.bazel.lock
+# The dx built from this checkout writes their .dx and rules_dx patch wiring
+# (dx generate --apply in CI, the release candidate for the source archive),
+# so no copy can go stale against it.
+/e2e/.dx/
+/e2e/*/.dx/
+/e2e/third_party/rules_dx/
+/e2e/*/third_party/rules_dx/
+
 # dx managed state.
 **/.dx/local/
 
@@ -50,4 +60,4 @@ opencode.json
 /rules_dx
 
 target/
-/swift/tests/fixtures/swift-app/.build/
+/swift/tests/fixtures/swift_app/.build/

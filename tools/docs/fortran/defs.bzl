@@ -1,7 +1,10 @@
 """Fortran API reference shards parsed by the pinned FORD on the hermetic Python toolchain."""
 
 load("@rules_fortran//fortran:defs.bzl", "FortranInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "repo_relative", "srcs_manifest_line")
+load("//core:rlocation.bzl", "repo_relative_path")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+
+visibility(["//..."])
 
 FORTRAN_SOURCE_EXTENSIONS = ["f", "f90", "f95", "f03", "f08", "F", "F90", "F95", "F03", "F08"]
 
@@ -20,19 +23,7 @@ _direct_srcs_aspect = aspect(
 )
 
 def fortran_shard_action(ctx, own, package, stem, driver_tool, extract_tool):
-    """Runs FORD and the extractor for one Fortran library.
-
-    Args:
-      ctx: The rule or aspect context.
-      own: The Fortran files the library lists in its own srcs.
-      package: Package segment of the shard's symbol ids.
-      stem: Output name prefix, relative to the target's package.
-      driver_tool: The ford_dump executable.
-      extract_tool: The DocIr extractor executable.
-
-    Returns:
-      A struct with the DocIr `shard`, the `json` and the `manifest`.
-    """
+    """Runs FORD and the extractor for one Fortran library."""
     own = sorted(own, key = lambda f: f.path)
     if not own:
         fail("fortran_doc_shard " + str(ctx.label) + ": lib lists no Fortran srcs")
@@ -40,7 +31,7 @@ def fortran_shard_action(ctx, own, package, stem, driver_tool, extract_tool):
     lines = []
     staged = {}
     for src in own:
-        rel = repo_relative(src.short_path)
+        rel = repo_relative_path(src.short_path)
         if rel in staged:
             fail("fortran_doc_shard " + str(ctx.label) + ": " + staged[rel].path + " and " + src.path + " both stage as " + rel)
         staged[rel] = src
@@ -69,6 +60,7 @@ def fortran_shard_action(ctx, own, package, stem, driver_tool, extract_tool):
 
     shard = ctx.actions.declare_file(stem + ".ir.pb")
     extract = ctx.actions.args()
+    extract.add("fortran_extract")
     extract.add("--json", json)
     extract.add("--package", package)
     extract.add("--out", shard)
@@ -120,7 +112,7 @@ docs_fortran_shard = rule(
         ),
         "_extract": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/fortran/extract:fortran_extract"),
+            default = Label("@dx_prebuilt//dx:fortran_extract"),
             executable = True,
         ),
     },
@@ -128,14 +120,7 @@ docs_fortran_shard = rule(
 )
 
 def fortran_doc_shard(name, lib, package = "", **kwargs):
-    """Declares the DocIr shard of one Fortran library.
-
-    Args:
-      name: Name of the shard target.
-      lib: The documented fortran_library.
-      package: Package segment of every symbol id; defaults to the name of lib.
-      **kwargs: Common attributes such as tags and visibility.
-    """
+    """Declares the DocIr shard of one Fortran library."""
     docs_fortran_shard(
         name = name,
         lib = lib,

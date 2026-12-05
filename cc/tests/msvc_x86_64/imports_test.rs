@@ -1,10 +1,14 @@
-use dx_testing::{resolve_runfiles};
+#![expect(
+    clippy::disallowed_methods,
+    reason = "tests run local programs under the Bazel test timeout"
+)]
+use dx_testing::env_file;
 use std::process::Command;
 
 fn archiver(scratch: &std::path::Path, args: &[&str]) -> std::process::Output {
-    let tool = resolve_runfiles(&std::env::var("ARCHIVER").expect("ARCHIVER"));
+    let tool = env_file("ARCHIVER");
     Command::new(tool)
-        .arg("--imports")
+        .args(["archiver", "--imports"])
         .arg(scratch.join("ok"))
         .args(args)
         .output()
@@ -13,8 +17,8 @@ fn archiver(scratch: &std::path::Path, args: &[&str]) -> std::process::Output {
 
 #[test]
 fn missing_vcruntime_fails_the_import_check() {
-    let app = resolve_runfiles(&std::env::var("APP").expect("APP"));
-    let guard = dx_test_scratch::scratch("msvc-imports");
+    let app = env_file("APP");
+    let guard = dx_test_scratch::scratch("msvc-imports").unwrap();
     let scratch = guard.path();
     let member = format!("hello_msvc.exe={}", app.display());
     let out = archiver(&scratch, &["--check", "hello_msvc.exe", &member]);

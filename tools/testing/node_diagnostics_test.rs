@@ -1,3 +1,4 @@
+//! Node diagnostics test.
 use dx_testing::env_file as file;
 
 fn tsc(source: &str, extra: &[&str]) -> dx_testing::Run {
@@ -11,6 +12,8 @@ fn tsc(source: &str, extra: &[&str]) -> dx_testing::Run {
         "ESNext",
         "--moduleResolution",
         "Bundler",
+        "--typeRoots",
+        "node_modules/@types",
     ];
     args.extend_from_slice(extra);
     args.push(path.as_str());
@@ -27,6 +30,10 @@ fn biome(command: &str, source: &str, config: &str) -> dx_testing::Run {
     )
     .expect("biome runs")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
 #[test]
 fn clean_source_typechecks_lints_and_formats() {
@@ -111,4 +118,5 @@ fn the_consumer_config_changes_the_verdict() {
         "{}",
         other.combined()
     );
+}
 }

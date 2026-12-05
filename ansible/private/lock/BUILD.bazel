@@ -1,0 +1,23 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//tools/ci:__pkg__"])
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "hub.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+exports_files(
+    ["hub.bzl"],
+    visibility = ["//:__subpackages__"],
+)
+
+filegroup(
+    name = "bzl_srcs",
+    srcs = glob(["*.bzl"]),
+    visibility = ["//tools/api:__pkg__"],
+)

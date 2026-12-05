@@ -1,16 +1,20 @@
 """Hermetic GHC acquisition and toolchain registration."""
 
 load("//core:deb_closure.bzl", "deb_closure")
-load("//core:toolchain.bzl", "toolchain_target")
-load(":pins.bzl", "CELLS", "GHC_VERSION", "RUNTIME_MIRROR", "qualified_cells")
+load("//core:host.bzl", "host_cell_of")
+load("//core:repo.bzl", "fetch_pinned")
+load("//core:toolchain.bzl", "cell_repo")
+load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GHC_VERSION", "MUSL_CELLS", "qualified_cells", "runtime_urls")
 
 HUB_NAME = "dx_haskell_toolchains"
 
-TOOLCHAINS_PACKAGE = "toolchains"
-
-CC_PACKAGE = "cc"
+LIBRARIES_PACKAGE = "lib"
 
 CLOSURE_DIR = "dx_closure"
+
+HOST_CLOSURE_DIR = "dx_host_closure"
+
+TARGET_DIR = "_target"
 
 LIBDIR = "lib"
 
@@ -18,21 +22,20 @@ VERSION_FILE = "DX_GHC_VERSION"
 
 def ghc_library_dir(cell):
     """Returns the bindist library directory of one cell."""
-    return LIBDIR + "/" + CELLS[cell].ghc_libdir_triple + "-ghc-" + GHC_VERSION
+    return LIBDIR + "/" + ALL_CELLS[cell].ghc_libdir_triple + "-ghc-" + GHC_VERSION
+
+def ghc_library_dir_name(cell):
+    """Returns the base name of one cell's bindist library directory."""
+    return ALL_CELLS[cell].ghc_libdir_triple + "-ghc-" + GHC_VERSION
+
+def cross_libdir_moves(host_entries, target_entries, host):
+    """Returns the host lib entries a cross cell drops and the target lib entries it takes."""
+    keep = ghc_library_dir_name(host)
+    return [entry for entry in host_entries if entry != keep], [entry for entry in target_entries if entry != keep]
 
 def cell_matches_host(cell, os_name, arch):
-    """Returns whether the cell's binaries run on the host.
-
-    Args:
-        cell: Cell key.
-        os_name: Host rctx.os.name.
-        arch: Host rctx.os.arch.
-
-    Returns:
-        True if the host can run the cell's bindist.
-    """
-    host = CELLS[cell].host
-    return any([os_name.lower().startswith(os) for os in host.os]) and arch in host.arch
+    """Returns whether the cell's binaries run on the host."""
+    return ALL_CELLS[cell].host == host_cell_of(os_name, arch)
 
 _UNAVAILABLE_BUILD = """package(default_visibility = ["//visibility:public"])
 
@@ -73,8 +76,6 @@ filegroup(
 """
 
 GMP_PACKAGE = "ghc-bignum"
-
-_CELL_PREFIX = "dx_ghc_"
 
 COMMON_LIBRARIES = [
     "array",
@@ -132,72 +133,6 @@ def host_path(settings):
             return True
     return False
 
-DROPPED_PATHS = [
-    "BUILD.bazel",
-    "CLAUDE.md",
-    "MODULE.bazel",
-    "WORKSPACE",
-    "WORKSPACE.bzlmod",
-    "buildifier",
-    "constants.bzl",
-    "debug",
-    "docs",
-    "examples",
-    "extensions",
-    "haskell/ahc.BUILD.tpl",
-    "haskell/assets/ghc_9_2_1_mac.patch",
-    "haskell/assets/relpath.sh",
-    "haskell/asterius",
-    "haskell/c2hs",
-    "haskell/c2hs.bzl",
-    "haskell/cabal",
-    "haskell/doctest.bzl",
-    "haskell/gen_ghc_bindist.py",
-    "haskell/ghc.bzl",
-    "haskell/ghc_bindist.bzl",
-    "haskell/nixpkgs.bzl",
-    "haskell/private/ghc_bindist_generated.json",
-    "haskell/private/ghc_ci.bzl",
-    "haskell/private/pkgdb_to_bzl.bzl",
-    "haskell/private/stack_snapshot_pin.sh.tpl",
-    "haskell/protobuf.bzl",
-    "haskell/repositories.bzl",
-    "logo",
-    "netlify.toml",
-    "nixpkgs",
-    "non_module_dev_deps.bzl",
-    "protobuf",
-    "registry",
-    "rule_info",
-    "rules_haskell_nix",
-    "rules_haskell_tests",
-    "run-bazel",
-    "serve-docs.sh",
-    "shell.nix",
-    "stackage_snapshot.json",
-    "stackage_snapshot.yaml",
-    "stackage_snapshot_9.10.3.json",
-    "stackage_snapshot_9.10.3.yaml",
-    "stackage_snapshot_9.2.8.json",
-    "stackage_snapshot_9.2.8.yaml",
-    "stackage_snapshot_9.4.8.json",
-    "stackage_snapshot_9.4.8.yaml",
-    "stackage_snapshot_9.6.5.json",
-    "stackage_snapshot_9.6.5.yaml",
-    "stackage_snapshot_9.8.2.json",
-    "stackage_snapshot_9.8.2.yaml",
-    "start",
-    "tests",
-    "tools/BUILD.bazel",
-    "tools/README.md",
-    "tools/coverage-reports",
-    "tools/ghc-paths",
-    "tools/os_info.bzl",
-    "tools/repositories.bzl",
-    "tools/worker",
-    "tutorial",
-]
-
 GHC_DROPPED_PATHS = [
     "INSTALL",
     "Makefile",
@@ -225,7 +160,11 @@ NO_HOST_TOOL = "dx-no-host-tool"
 
 BUNDLED_TOOLS = ["Merge objects command", "windres command", "ar command"]
 
+BUNDLED_FLAGS = ["C compiler flags", "C++ compiler flags", "C compiler link flags"]
+
 MINGW_ROOT = "$topdir/../mingw/"
+
+PE_LINK_FLAG = "-optl-Wl,--no-insert-timestamp"
 
 SETTINGS = {
     "C compiler command": NO_HOST_TOOL,
@@ -248,13 +187,10 @@ SETTINGS = {
     "LLVM llvm-as command": NO_HOST_TOOL,
 }
 
-ROOT_BUILD = """exports_files(["LICENSE"])
-"""
-
 _GHC_BUILD = """load("@rules_cc//cc:cc_import.bzl", "cc_import")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 {cc_loads}load("@rules_haskell//haskell:defs.bzl", "haskell_import", "haskell_toolchain")
-
+{musl_loads}
 package(default_visibility = ["//visibility:public"])
 
 exports_files(["{version_file}"])
@@ -264,12 +200,12 @@ exports_files(["{version_file}"])
 haskell_toolchain(
     name = "toolchain-impl",
     docdir_path = "doc",
-    fully_static_link = False,
+    fully_static_link = {fully_static_link},
     libdir = [":lib"],
-    libraries = toolchain_libraries,
+    libraries = toolchain_libraries,{llvm}{pe_link}
     locale = "{locale}",
     static_runtime = {static_runtime},
-    tools = [":bin"],
+    tools = [":{tools}"],
     version = "{version}",
 )
 
@@ -277,10 +213,10 @@ filegroup(
     name = "bin",
     srcs = glob(["bin/*"]),
 )
-
+{musl}
 filegroup(
     name = "lib",
-    srcs = glob(["{libdir}/**", "{closure}/**"]),
+    srcs = glob(["{libdir}/**", "{closure}/**"{host_closure}]),
 )
 
 filegroup(
@@ -290,12 +226,12 @@ filegroup(
 
 filegroup(
     name = "ghc_exe",
-    srcs = ["bin/ghc{exe_suffix}"],
+    {ghc_exe}
 )
 
 filegroup(
     name = "ghc_files",
-    srcs = [":bin", ":lib"],
+    srcs = [":{tools}", ":lib"],
 )
 
 {gmp}
@@ -306,8 +242,24 @@ filegroup(
 )
 {cc}"""
 
-# The bundled mingw clang as a C toolchain. Only the hub's gated toolchain()
-# entries select it. Loads sit at the top of the generated file.
+_MUSL_LOADS = """load("{musl_bzl}", "musl_tools")
+"""
+
+_MUSL_BUILD = """
+musl_tools(
+    name = "musl_tools",
+    srcs = [
+        ":bin",
+        "{config}",
+    ] + glob([
+        "{closure}/lib/**",
+        "{libdir}/template-hsc.h",
+        "{ghclib}/*.so*",
+    ]),
+    tools = {tools},
+)
+"""
+
 _MINGW_CC_LOADS = """load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
 load("@rules_haskell//haskell:cc_toolchain_config.bzl", "cc_toolchain_config")
 """
@@ -338,7 +290,7 @@ cc_toolchain_config(name = "ghc_windows_mingw64_config", is_clang = True)
 
 _GMP_IMPORT = """cc_import(
     name = "gmp",
-    shared_library = "{closure}/lib/libgmp.so.10",
+    shared_library = "{closure}/lib/libgmp.so.10",{static}
 )
 """
 
@@ -347,15 +299,22 @@ _GMP_EMPTY = """cc_library(
 )
 """
 
+_HUB_UNAVAILABLE = """filegroup(
+    name = "unavailable",
+    target_compatible_with = ["{incompatible}"],
+)
+"""
+
 _HUB_ALIAS = """alias(
     name = "{name}",
     actual = select({{
 {arms}
+        "//conditions:default": ":unavailable",
     }}),
 )
 """
 
-_OS_LIBRARY = """haskell_toolchain_library(
+_LIBRARY = """haskell_toolchain_library(
     name = "{name}",
     target_compatible_with = select({{
 {arms}        "//conditions:default": ["{incompatible}"],
@@ -363,12 +322,27 @@ _OS_LIBRARY = """haskell_toolchain_library(
 )
 """
 
-def cell_repository_name(cell):
-    """Returns the repository name one qualified cell is acquired into."""
-    return _CELL_PREFIX + cell
+LLVM_TOOLS = {
+    "llc": Label("@llvm-project//llvm:llc"),
+    "opt": Label("@llvm-project//llvm:opt"),
+}
 
-def ghc_settings(source):
-    """Returns the bindist's lib/settings text with every host program replaced."""
+def llvm_toolchain_attrs(llvm_backend):
+    """Returns the haskell_toolchain attributes that make GHC compile through llc and opt."""
+    if not llvm_backend:
+        return ""
+    return "".join(["\n    {} = \"{}\",".format(name, tool) for name, tool in sorted(LLVM_TOOLS.items())])
+
+def pe_link_attrs(exe_suffix):
+    """Returns the haskell_toolchain attributes that keep the link time out of Windows PE headers."""
+    if exe_suffix != ".exe":
+        return ""
+    return "\n    ghcopts = [\"{flag}\"],\n    cabalopts = [\"--ghc-option={flag}\"],".format(flag = PE_LINK_FLAG)
+
+CC_TARGET_FLAGS = ["C compiler flags", "C++ compiler flags"]
+
+def ghc_settings(source, cc_target = ""):
+    """Returns the bindist's lib/settings text with every host program replaced; a cc_target sets the C and C++ compiler target."""
     lines = []
     seen = []
     for line in source.split("\n"):
@@ -379,10 +353,11 @@ def ghc_settings(source):
         key = stripped[2:stripped.index("\"", 2)]
         if key in SETTINGS:
             seen.append(key)
-            if key in BUNDLED_TOOLS and (MINGW_ROOT in source or "\"$tooldir/" in stripped):
+            if (key in BUNDLED_FLAGS and MINGW_ROOT in source) or (key in BUNDLED_TOOLS and (MINGW_ROOT in source or "\"$tooldir/" in stripped)):
                 lines.append(line)
                 continue
-            line = line[:line.index("(")] + "(" + repr(key) + ", " + repr(SETTINGS[key]) + ")"
+            value = "--target=" + cc_target if cc_target and key in CC_TARGET_FLAGS else SETTINGS[key]
+            line = line[:line.index("(")] + "(" + repr(key) + ", " + repr(value) + ")"
         lines.append(line)
     missing = [key for key in SETTINGS if key not in seen]
     if missing:
@@ -407,15 +382,20 @@ def closure_library_dirs(conf, closure):
     for line in conf.split("\n"):
         if line.startswith("library-dirs:") or line.startswith("dynamic-library-dirs:"):
             field, _, value = line.partition(":")
-            line = field + ": " + entry + " " + value.strip()
+            if entry not in value:
+                line = field + ": " + entry + " " + value.strip()
             found += 1
         out.append(line)
     if found != 2:
         fail("package registration has no library-dirs and dynamic-library-dirs pair")
     return "\n".join(out)
 
+def links_extra_libraries(conf):
+    """Returns whether the package .conf text names any extra libraries."""
+    return len([line for line in conf.split("\n") if line.startswith("extra-libraries:")]) > 0
+
 def _execute(rctx, arguments, **kwargs):
-    result = rctx.execute(arguments, environment = {"LANG": "C.UTF-8"}, **kwargs)
+    result = rctx.execute(arguments, environment = {"LANG": "C"}, **kwargs)
     if result.return_code != 0:
         fail("{} failed ({}):\n{}{}".format(arguments[0], result.return_code, result.stdout, result.stderr))
     return result
@@ -447,52 +427,168 @@ def _drop_import_libs(rctx):
     for path in dropped_import_libs(found):
         rctx.delete(path)
 
+MUSL_CONFIG = "dx_ghc_musl.json"
+
+MUSL_TOOL_ARGS = {
+    "ghc": ["-B{root}/" + LIBDIR, "-pgmL{bin}/unlit", "-pgmi{bin}/ghc-iserv"],
+    "ghc-iserv": [],
+    "ghc-iserv-dyn": [],
+    "ghc-iserv-prof": [],
+    "ghc-pkg": ["--global-package-db={root}/" + LIBDIR + "/package.conf.d"],
+    "haddock": ["-B{root}/" + LIBDIR, "--optghc=-pgmL{bin}/unlit", "--optghc=-pgmi{bin}/ghc-iserv"],
+    "hp2ps": [],
+    "hpc": [],
+    "hsc2hs": ["--template={root}/" + LIBDIR + "/template-hsc.h"],
+    "runghc": ["-f", "{bin}/ghc"],
+    "runhaskell": ["-f", "{bin}/ghc"],
+    "unlit": [],
+}
+
+HOST_CXX_LIBRARY_DIR = "/usr/lib/gcc/"
+
+def musl_config(cell):
+    """Returns the dx ghc_musl config of one musl cell."""
+    return {
+        "library_path": [CLOSURE_DIR + "/lib", ghc_library_dir(cell)],
+        "loader": CLOSURE_DIR + "/lib/" + ALL_CELLS[cell].loader,
+        "tools": MUSL_TOOL_ARGS,
+    }
+
+def musl_argv(config, root, bin, name):
+    """Returns the argv dx ghc_musl runs for one tool of the repository at root."""
+    return [
+        root + "/" + config["loader"],
+        "--library-path",
+        ":".join([root + "/" + directory for directory in config["library_path"]]),
+        root + "/bin/" + name,
+    ] + [arg.replace("{root}", root).replace("{bin}", bin) for arg in config["tools"][name]]
+
+def host_cxx_library_dirs(conf, closure):
+    """Returns the package .conf text with the host gcc library dirs replaced by the closure lib directory."""
+    out = []
+    for line in conf.split("\n"):
+        field, sep, value = line.partition(":")
+        if sep and HOST_CXX_LIBRARY_DIR in value:
+            line = field + ": " + " ".join(["${pkgroot}/../" + closure + "/lib" if word.startswith(HOST_CXX_LIBRARY_DIR) else word for word in value.split(" ") if word])
+        out.append(line)
+    return "\n".join(out)
+
+def _apk_closure(rctx, cell):
+    for package in cell.apks:
+        scratch = "_apks/" + package.package
+        fetch_pinned(
+            rctx,
+            urls = package.url,
+            sha256 = package.sha256,
+            canonical_id = package.url,
+            output = scratch,
+            type = "tar.gz",
+        )
+        for soname, path in package.libraries.items():
+            source = rctx.path(scratch + "/" + path)
+            if not source.exists:
+                fail("{} does not ship {}".format(package.url, path))
+            rctx.rename(source.realpath, CLOSURE_DIR + "/lib/" + soname)
+    rctx.delete("_apks")
+    for alias, target in cell.loader_aliases.items():
+        rctx.symlink(CLOSURE_DIR + "/lib/" + target, CLOSURE_DIR + "/lib/" + alias)
+
+def _musl_config(rctx, cell_name):
+    if not rctx.path(LIBDIR + "/template-hsc.h").exists:
+        fail("musl bindist ships no {}/template-hsc.h".format(LIBDIR))
+    for name in MUSL_TOOL_ARGS:
+        if not rctx.path("bin/" + name).exists:
+            fail("musl bindist ships no bin/" + name)
+    config = musl_config(cell_name)
+    rctx.file(MUSL_CONFIG, json.encode(config), executable = False)
+    return config
+
+def _cross_libdir(rctx, target):
+    fetch_pinned(
+        rctx,
+        urls = target.ghc.urls,
+        sha256 = target.ghc.sha256,
+        canonical_id = " ".join(target.ghc.urls),
+        strip_prefix = target.ghc.strip_prefix,
+        output = TARGET_DIR,
+    )
+    dropped, taken = cross_libdir_moves(
+        [entry.basename for entry in rctx.path(LIBDIR).readdir()],
+        [entry.basename for entry in rctx.path(TARGET_DIR + "/" + LIBDIR).readdir()],
+        rctx.attr.cell,
+    )
+    for name in dropped:
+        rctx.delete(LIBDIR + "/" + name)
+    for name in taken:
+        rctx.rename(TARGET_DIR + "/" + LIBDIR + "/" + name, LIBDIR + "/" + name)
+    rctx.delete(TARGET_DIR)
+
+def _runtime_closure(rctx, cell_name, closure):
+    packages = ALL_CELLS[cell_name].runtime
+    deb_closure(rctx, runtime_urls, packages, closure)
+    rctx.symlink(closure + "/lib/libgmp.so.10", closure + "/lib/libgmp.so")
+    for package in packages:
+        for soname in package.libraries:
+            rctx.symlink(closure + "/lib/" + soname, ghc_library_dir(cell_name) + "/" + soname)
+
 def _ghc_repo_impl(rctx):
-    cell = CELLS[rctx.attr.cell]
+    host = ALL_CELLS[rctx.attr.cell]
+    target_name = rctx.attr.target or rctx.attr.cell
+    cell = ALL_CELLS[target_name]
     if not cell_matches_host(rctx.attr.cell, rctx.os.name, rctx.os.arch):
-        # The bindist cannot run here, so fetch nothing and run nothing. Targets
-        # stay incompatible, and toolchain resolution picks the host's own cell.
         rctx.file("REPO.bazel", "")
         rctx.file("BUILD.bazel", _UNAVAILABLE_BUILD)
         return rctx.repo_metadata(reproducible = True)
-    rctx.download_and_extract(
-        url = cell.ghc.urls,
-        sha256 = cell.ghc.sha256,
-        stripPrefix = cell.ghc.strip_prefix,
+    fetch_pinned(
+        rctx,
+        urls = host.ghc.urls,
+        sha256 = host.ghc.sha256,
+        canonical_id = " ".join(host.ghc.urls),
+        strip_prefix = host.ghc.strip_prefix,
     )
-    rctx.download_and_extract(
-        url = cell.cabal.urls,
-        sha256 = cell.cabal.sha256,
+    fetch_pinned(
+        rctx,
+        urls = host.cabal.urls,
+        sha256 = host.cabal.sha256,
+        canonical_id = " ".join(host.cabal.urls),
         output = "cabal",
     )
     for path in GHC_DROPPED_PATHS:
         rctx.delete(path)
+    if rctx.attr.target:
+        _cross_libdir(rctx, cell)
+        if host.runtime:
+            _runtime_closure(rctx, rctx.attr.cell, HOST_CLOSURE_DIR)
+    apks = getattr(cell, "apks", [])
+    if apks:
+        _apk_closure(rctx, cell)
     if cell.runtime:
-        deb_closure(rctx, RUNTIME_MIRROR, cell.runtime, CLOSURE_DIR)
-        rctx.symlink(CLOSURE_DIR + "/lib/libgmp.so.10", CLOSURE_DIR + "/lib/libgmp.so")
-        for package in cell.runtime:
-            for soname in package.libraries:
-                rctx.symlink(CLOSURE_DIR + "/lib/" + soname, ghc_library_dir(rctx.attr.cell) + "/" + soname)
-    rctx.file(LIBDIR + "/settings", ghc_settings(rctx.read(LIBDIR + "/settings")), executable = False)
-    if cell.runtime:
+        _runtime_closure(rctx, target_name, CLOSURE_DIR)
+    rctx.file(LIBDIR + "/settings", ghc_settings(rctx.read(LIBDIR + "/settings"), rctx.attr.cc_target), executable = False)
+    if cell.runtime or apks:
         _gmp_registration(rctx)
-    gmp_license = getattr(cell, "gmp_license", None)
-    if gmp_license:
-        rctx.download(
-            url = gmp_license.url,
-            output = CLOSURE_DIR + "/licenses/" + gmp_license.name,
-            sha256 = gmp_license.sha256,
-        )
-    if cell.exe_suffix == ".exe":
+    if getattr(cell, "gmp_license", False):
+        rctx.file(CLOSURE_DIR + "/licenses/gmp", rctx.read(rctx.attr._gmp_license), executable = False)
+    if host.exe_suffix == ".exe":
         _drop_import_libs(rctx)
     for entry in rctx.path(LIBDIR + "/package.conf.d").readdir():
         if entry.basename.endswith(".conf"):
             conf = rctx.read(entry)
-            stripped = drop_host_sdk_dirs(conf)
+            stripped = host_cxx_library_dirs(drop_host_sdk_dirs(conf), CLOSURE_DIR)
+            if apks and links_extra_libraries(stripped):
+                stripped = closure_library_dirs(stripped, CLOSURE_DIR)
             if stripped != conf:
                 rctx.file(entry, stripped, executable = False)
-    _execute(rctx, ["bin/ghc-pkg" + cell.exe_suffix, "recache", "--global"])
-    version = _execute(rctx, ["bin/ghc" + cell.exe_suffix, "--numeric-version"]).stdout.strip()
+    if apks:
+        config = _musl_config(rctx, rctx.attr.cell)
+        bin_dir = rctx.path("bin")
+        ghc_pkg = musl_argv(config, str(bin_dir.dirname), str(bin_dir), "ghc-pkg")
+        ghc = musl_argv(config, str(bin_dir.dirname), str(bin_dir), "ghc")
+    else:
+        ghc_pkg = ["bin/ghc-pkg" + host.exe_suffix]
+        ghc = ["bin/ghc" + host.exe_suffix]
+    _execute(rctx, ghc_pkg + ["recache", "--global"])
+    version = _execute(rctx, ghc + ["--numeric-version"]).stdout.strip()
     if version != GHC_VERSION:
         fail("GHC bindist reports {}, not {}".format(version, GHC_VERSION))
     python = rctx.path(rctx.attr.python)
@@ -509,11 +605,28 @@ def _ghc_repo_impl(rctx):
         cc = _MINGW_CC_BUILD if mingw_cc else "",
         cc_loads = _MINGW_CC_LOADS if mingw_cc else "",
         closure = CLOSURE_DIR,
-        exe_suffix = cell.exe_suffix,
-        gmp = (_GMP_IMPORT if cell.runtime else _GMP_EMPTY).format(closure = CLOSURE_DIR),
+        exe_suffix = host.exe_suffix,
+        ghc_exe = "srcs = [\":musl_tools\"],\n    output_group = \"ghc\"," if apks else "srcs = [\"bin/ghc{}\"],".format(host.exe_suffix),
+        host_closure = ", \"{}/**\"".format(HOST_CLOSURE_DIR) if rctx.attr.target and host.runtime else "",
+        gmp = (_GMP_IMPORT if cell.runtime or apks else _GMP_EMPTY).format(
+            closure = CLOSURE_DIR,
+            static = "\n    static_library = \"{}/lib/libgmp.a\",".format(CLOSURE_DIR) if apks else "",
+        ),
         libdir = LIBDIR,
         libraries = result["file_content"],
-        locale = cell.locale,
+        llvm = llvm_toolchain_attrs(rctx.attr.llvm_backend),
+        pe_link = pe_link_attrs(cell.exe_suffix),
+        locale = host.locale,
+        musl = _MUSL_BUILD.format(
+            closure = CLOSURE_DIR,
+            config = MUSL_CONFIG,
+            ghclib = ghc_library_dir(rctx.attr.cell),
+            libdir = LIBDIR,
+            tools = repr(sorted(MUSL_TOOL_ARGS.keys())),
+        ) if apks else "",
+        musl_loads = _MUSL_LOADS.format(musl_bzl = str(Label("//haskell/private/toolchain:musl.bzl"))) if apks else "",
+        tools = "musl_tools" if apks else "bin",
+        fully_static_link = bool(apks),
         static_runtime = cell.exe_suffix == ".exe",
         version = GHC_VERSION,
         version_file = VERSION_FILE,
@@ -522,60 +635,59 @@ def _ghc_repo_impl(rctx):
 
 ghc_repo = repository_rule(
     implementation = _ghc_repo_impl,
-    doc = "Acquires one relocatable GHC bindist plus its native runtime closure.",
+    doc = "Acquires one relocatable GHC bindist plus its native runtime closure; with `target`, the host bindist's executables over the target bindist's libraries.",
     attrs = {
         "cell": attr.string(mandatory = True, doc = "Qualified host cell."),
+        "target": attr.string(doc = "Qualified target cell of a cross toolchain."),
+        "cc_target": attr.string(doc = "C compiler target triple of a cross toolchain."),
+        "llvm_backend": attr.bool(doc = "Whether GHC compiles through llc and opt instead of its native code generator."),
         "_pkgdb_to_bzl": attr.label(default = Label("@rules_haskell//haskell:private/pkgdb_to_bzl.py")),
+        "_gmp_license": attr.label(default = Label("//haskell/private/toolchain:lgpl-3.0.txt")),
         "python": attr.label(mandatory = True, doc = "Host interpreter for the package database conversion."),
     },
 )
 
-def hub_files(cells = CELLS):
-    """Returns the hub files: the toolchains, cc toolchains and the root runtime closure aliases.
+def alias_repository(cell, host_os = None, host_arch = None):
+    """Returns the repository the hub aliases of one target cell select: the cross cell when only that one runs on the host."""
+    if host_os == None or cell_matches_host(cell, host_os, host_arch):
+        return cell_repo(HUB_NAME, cell)
+    for name, cross in sorted(CROSS_CELLS.items()):
+        if cross.target == cell and cell_matches_host(cross.host, host_os, host_arch):
+            return cell_repo(HUB_NAME, name)
+    return cell_repo(HUB_NAME, cell)
 
-    Args:
-        cells: The cell table, so tests can unblock a cell.
-
-    Returns:
-        A dict from hub file path to its content.
-    """
-    toolchains = []
+def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch = None):
+    """Returns the hub files: an empty root package and the runtime closure aliases under lib."""
     content = []
     arms = []
-    for cell in qualified_cells(cells):
-        toolchains.append(toolchain_target(
-            name = cell,
-            exec_compatible_with = cells[cell].exec_compatible_with,
-            target_compatible_with = cells[cell].exec_compatible_with,
-            toolchain = "@{}//:toolchain-impl".format(cell_repository_name(cell)),
-            toolchain_type = str(Label("@rules_haskell//haskell:toolchain")),
-        ))
+    all_cells = qualified_cells(musl_cells) + qualified_cells(cells)
+    for cell in all_cells:
+        info = musl_cells[cell] if cell in musl_cells else cells[cell]
+        target = getattr(info, "target_compatible_with", info.exec_compatible_with)
         content.append("config_setting(\n    name = \"{}_platform\",\n    constraint_values = {},\n)\n".format(
             cell,
-            repr(cells[cell].exec_compatible_with),
+            repr(target),
         ))
-        arms.append("        \":{}_platform\": \"@{}//:{{name}}\",".format(cell, cell_repository_name(cell)))
+        arms.append("        \":{}_platform\": \"@{}//:{{name}}\",".format(cell, alias_repository(cell, host_os, host_arch)))
+    content.append(_HUB_UNAVAILABLE.format(incompatible = Label("@platforms//:incompatible")))
     for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]:
         content.append(_HUB_ALIAS.format(name = name, arms = "\n".join(arms).replace("{name}", name)))
-    for name in COMMON_LIBRARIES:
-        content.append("haskell_toolchain_library(name = \"{}\")\n".format(name))
+    libraries = {name: all_cells for name in COMMON_LIBRARIES}
     for name in os_libraries():
-        compatible = [cell for cell in qualified_cells(cells) if name in cells[cell].os_libraries]
-        content.append(_OS_LIBRARY.format(name = name, arms = "".join(["        \":{}_platform\": [],\n".format(cell) for cell in compatible]), incompatible = str(Label("@platforms//:incompatible"))))
-    cc_toolchains = [
-        toolchain_target(
-            name = cell,
-            exec_compatible_with = cells[cell].exec_compatible_with,
-            target_compatible_with = cells[cell].exec_compatible_with,
-            target_settings = [str(Label("//haskell/private/toolchain:ghc_mingw_enabled"))],
-            toolchain = "@{}//:cc-compiler-mingw64".format(cell_repository_name(cell)),
-            toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
-        )
-        for cell in qualified_cells(cells)
-        if getattr(cells[cell], "mingw_cc", False)
-    ]
+        libraries[name] = [cell for cell in qualified_cells(musl_cells) if name in musl_cells[cell].os_libraries] + [cell for cell in qualified_cells(cells) if name in cells[cell].os_libraries]
+    for name, compatible in libraries.items():
+        content.append(_LIBRARY.format(name = name, arms = "".join(["        \":{}_platform\": [],\n".format(cell) for cell in compatible]), incompatible = str(Label("@platforms//:incompatible"))))
     return {
-        CC_PACKAGE + "/BUILD.bazel": "package(default_visibility = [\"//visibility:public\"])\n\n" + "\n".join(cc_toolchains),
-        "BUILD.bazel": "load(\"@rules_haskell//haskell:defs.bzl\", \"haskell_toolchain_library\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n" + "\n".join(content),
-        TOOLCHAINS_PACKAGE + "/BUILD.bazel": "package(default_visibility = [\"//visibility:public\"])\n\n" + "\n".join(toolchains),
+        "BUILD.bazel": "",
+        LIBRARIES_PACKAGE + "/BUILD.bazel": "load(\"@rules_haskell//haskell:defs.bzl\", \"haskell_toolchain_library\")\n\npackage(default_visibility = [\"//visibility:public\"])\n\n" + "\n".join(content),
     }
+
+def _haskell_hub_impl(rctx):
+    rctx.file("REPO.bazel", "")
+    for path, content in hub_files(host_os = rctx.os.name, host_arch = rctx.os.arch).items():
+        rctx.file(path, content)
+
+haskell_hub = repository_rule(
+    implementation = _haskell_hub_impl,
+    doc = "Writes the hub of the GHC library aliases, which select the cross cell when only that one runs on the host.",
+)

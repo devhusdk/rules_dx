@@ -1,0 +1,9 @@
+load("@rules_dx//helm:defs.bzl", "helm_library")
+
+# dx: written once, yours to edit
+
+helm_library(
+    name = "helm",
+    srcs = ["Chart.yaml"],
+    visibility = ["//visibility:public"],
+)

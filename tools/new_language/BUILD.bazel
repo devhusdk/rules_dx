@@ -1,3 +1,4 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
@@ -8,11 +9,14 @@ rust_binary(
     srcs = ["src/main.rs"],
     crate_name = "new_language",
     crate_root = "src/main.rs",
+    deps = ["//core/modules:dx_platforms"],
 )
 
 rust_test(
     name = "new_language_test",
+    size = "small",
     crate = ":new_language",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
 )
 
 exports_files(
@@ -20,4 +24,10 @@ exports_files(
         "src/main.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
 )

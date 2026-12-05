@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, finding, lines, require_findings};
+//! Parser for msvc syntax output.
+
+use super::common::{FileFinding, ParseError, finding, lines, require_findings};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -11,81 +13,81 @@ const SEVERITIES: [(&str, Option<ToolSeverity>); 4] = [
     ("note", None),
 ];
 
-struct Diagnostic<'a> {
-    file: &'a str,
+struct Diagnostic<'input> {
+    code: &'input str,
+    file: &'input str,
+    message: &'input str,
     position: Option<(u64, u64)>,
     severity: Option<ToolSeverity>,
-    code: &'a str,
-    message: &'a str,
 }
 
-/// Splits `file(12)` or `file(12,5)` into the file and its position.
 fn location(head: &str) -> Option<(&str, Option<(u64, u64)>)> {
-    let head = head.trim_end();
-    let Some(inner) = head.strip_suffix(')') else {
-        return Some((head, None));
+    let trimmed = head.trim_end();
+    let Some(inner) = trimmed.strip_suffix(')') else {
+        return Some((trimmed, None));
     };
     let Some((file, numbers)) = inner.rsplit_once('(') else {
-        return Some((head, None));
+        return Some((trimmed, None));
     };
     let (line, column) = numbers.split_once(',').unwrap_or((numbers, "1"));
     Some((file, Some((line.parse().ok()?, column.parse().ok()?))))
 }
 
-/// Reads `error C2065: text`, `warning LNK4098: text` or clang-cl's `error: text`.
 fn severity_and_code(tail: &str) -> Option<(Option<ToolSeverity>, &str, &str)> {
-    let (word, severity) = SEVERITIES.iter().find(|(word, _)| {
+    let (rest, severity) = SEVERITIES.iter().find_map(|(word, severity)| {
         tail.strip_prefix(word)
-            .is_some_and(|rest| rest.starts_with(':') || rest.starts_with(' '))
+            .filter(|rest| rest.starts_with(':') || rest.starts_with(' '))
+            .map(|rest| (rest, severity))
     })?;
-    let rest = &tail[word.len()..];
     if let Some(message) = rest.strip_prefix(": ") {
         return Some((*severity, "", message));
     }
-    let rest = rest.strip_prefix(' ')?;
-    let (code, message) = rest.split_once(':')?;
-    let code = code.trim_end();
-    let letters = code.chars().take_while(char::is_ascii_uppercase).count();
-    let digits = &code[letters..];
+    let spaced = rest.strip_prefix(' ')?;
+    let (code, message) = spaced.split_once(':')?;
+    let name = code.trim_end();
+    let letters = name.chars().take_while(char::is_ascii_uppercase).count();
+    let digits = name.get(letters..)?;
     if letters == 0 || digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
-    Some((*severity, code, message.trim_start()))
+    Some((*severity, name, message.trim_start()))
 }
 
 fn diagnostic(line: &str) -> Option<Diagnostic<'_>> {
     let mut from = 0;
-    while let Some(offset) = line[from..].find(": ") {
+    while let Some(offset) = line.get(from..).and_then(|rest| rest.find(": ")) {
         let at = from + offset;
         from = at + 1;
-        let Some((severity, code, message)) = severity_and_code(&line[at + 2..]) else {
+        let Some((severity, code, message)) = line.get(at + 2..).and_then(severity_and_code) else {
             continue;
         };
-        let (file, position) = location(&line[..at])?;
+        let (file, position) = location(line.get(..at)?)?;
         return Some(Diagnostic {
+            code,
             file,
+            message,
             position,
             severity,
-            code,
-            message,
         });
     }
     None
 }
 
-fn checked<'a>(file: &str, files: &[&'a str]) -> Option<&'a str> {
-    let file = file.replace('\\', "/");
-    let file = file.strip_prefix("./").unwrap_or(&file);
+fn checked<'input>(file: &str, files: &[&'input str]) -> Option<&'input str> {
+    let normalized = file.replace('\\', "/");
+    let relative = normalized.strip_prefix("./").unwrap_or(&normalized);
     files
         .iter()
         .copied()
-        .find(|f| file == *f || file.ends_with(&format!("/{f}")))
+        .find(|f| relative == *f || relative.ends_with(&format!("/{f}")))
 }
 
-/// Parses `cl.exe` and `clang-cl` text diagnostics. Notes and continuation lines carry no
-/// finding. A located diagnostic in a file outside `files` is dropped. A linker or driver
-/// diagnostic with no source location is reported at the first checked file. A failing
-/// exit with no finding is an error.
+/// Parses msvc syntax.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_msvc_syntax(
     stdout: &[u8],
     code: Option<i32>,
@@ -99,19 +101,16 @@ pub fn parse_msvc_syntax(
         let Some(severity) = found.severity else {
             continue;
         };
-        let (file, (line_no, column)) = match found.position {
-            Some(position) => {
-                let Some(file) = checked(found.file, files) else {
-                    continue;
-                };
-                (file, position)
-            }
-            None => {
-                let Some(file) = files.first().copied() else {
-                    continue;
-                };
-                (file, (1, 1))
-            }
+        let (file, (line_no, column)) = if let Some(position) = found.position {
+            let Some(file) = checked(found.file, files) else {
+                continue;
+            };
+            (file, position)
+        } else {
+            let Some(file) = files.first().copied() else {
+                continue;
+            };
+            (file, (1, 1))
         };
         findings.push(finding(
             TOOL,
@@ -206,31 +205,34 @@ mod tests {
     #[test]
     fn a_foreign_file_is_dropped_and_fails_closed() {
         let text = "C:\\other\\c.h(2): error C2143: syntax error\n";
-        assert!(parse(text, 2).is_err());
-        assert!(
-            parse(&text.replace("error", "warning"), 0)
-                .expect("parsed")
-                .is_empty()
-        );
+        assert!(parse(text, 2).err().is_some());
+        let warnings = parse(&text.replace("error", "warning"), 0).expect("parsed");
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 
     #[test]
     fn a_malformed_line_is_not_a_diagnostic() {
         let text =
             "src/a.cpp(x,y): error C2065: nope\nsrc/a.cpp(1,2): error 2065: nope\nerror C1: x\n";
-        assert!(parse(text, 0).expect("clean").is_empty());
-        assert!(parse(text, 2).is_err());
+        let actual = parse(text, 0).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
+        assert!(parse(text, 2).err().is_some());
     }
 
     #[test]
     fn a_tool_failure_without_a_diagnostic_fails_closed() {
         let text = "cl : Command line error D8021 : invalid numeric argument '/Wx'\n";
-        assert!(parse(text, 2).is_err());
-        assert!(parse("", 0).expect("clean").is_empty());
+        assert!(parse(text, 2).err().is_some());
+        let actual = parse("", 0).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn non_utf8_input_is_an_error() {
-        assert!(parse_msvc_syntax(&[0xff], Some(1), &[FILE]).is_err());
+        assert!(
+            parse_msvc_syntax(&[0xff], Some(1i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 }

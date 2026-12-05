@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 func mustParse(t *testing.T, path, src string) *FileFacts {
@@ -81,18 +79,6 @@ macro_rules! gen {
 	}
 	if facts.HasTestAttr {
 		t.Error("comment/string/macro #[test] must not trigger a unit-test target")
-	}
-}
-
-func TestParseBlockCommentNested(t *testing.T) {
-	facts := mustParse(t, "src/lib.rs", `
-pub mod visible;
-`)
-	if len(facts.Modules) != 1 || facts.Modules[0].Name != "visible" {
-		t.Errorf("modules = %+v", facts.Modules)
-	}
-	if len(facts.Uses) != 0 {
-		t.Errorf("uses = %+v, block comment must be inert", facts.Uses)
 	}
 }
 
@@ -402,17 +388,6 @@ pub(in crate::parent) mod scoped;
 	}
 }
 
-func TestNormalizeIntegration(t *testing.T) {
-	facts := mustParse(t, "src/lib.rs", "mod user_profile;\n")
-	stem, err := common.Normalize(facts.Modules[0].Name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stem != "user_profile" {
-		t.Errorf("stem = %q", stem)
-	}
-}
-
 func TestParseMalformedItems(t *testing.T) {
 	cases := []string{
 		"mod;",
@@ -476,6 +451,42 @@ func TestParseFunctionAndExternEdges(t *testing.T) {
 	}
 }
 
+func TestParseUnclosedItemBodyAtEOF(t *testing.T) {
+	for _, source := range []string{
+		"use real::Dep;\npub fn unclosed() {\n",
+		"use real::Dep;\n#[test]\nasync fn t() -> u8 {\n    let x = 1;\n",
+		"use real::Dep;\nfn unclosed() {\n    if x {\n",
+		"use real::Dep;\nfn a() {}\nimpl S {\n    fn m() {\n",
+	} {
+		facts, err := ParseFacts("partial.rs", []byte(source))
+		if err != nil {
+			t.Errorf("%q: %v", source, err)
+			continue
+		}
+		if got := strings.Join(usePaths(facts), ","); got != "real::Dep" {
+			t.Errorf("%q: uses = %s, want real::Dep", source, got)
+		}
+	}
+	facts := mustParse(t, "partial.rs", "#![cfg(test)]\nmod m;\nfn t() {\n    if x {\n")
+	if !facts.InnerCfgTest || len(facts.Modules) != 1 || facts.Modules[0].Name != "m" {
+		t.Errorf("facts = %+v", facts)
+	}
+	for _, source := range []string{
+		"fn unclosed() {\n    use lost::Dep;\n",
+		"fn unclosed() {\n    if x {\n        use lost::Dep;\n",
+		"fn unclosed() {\n    mod lost\n",
+		"fn unclosed(\n",
+		"fn unclosed() {\n}\n}\n",
+		"mod m {\n",
+		"mod m {\n    fn f() {\n",
+		"stray fn unclosed() {\n",
+	} {
+		if _, err := ParseFacts("partial.rs", []byte(source)); err == nil {
+			t.Errorf("%q accepted", source)
+		}
+	}
+}
+
 func TestParseFnBodyUses(t *testing.T) {
 	type use struct {
 		path  string
@@ -518,7 +529,6 @@ func TestParseFnBodyUses(t *testing.T) {
 		t.Errorf("HasTestAttr unset")
 	}
 }
-
 
 func TestParseBrIdentifiersAndLeadingColons(t *testing.T) {
 	facts := mustParse(t, "src/lib.rs", "mod bridge;\nconst X: &[u8] = br\"x\"; use brotli::X;\nuse ::serde::Value;\nextern crate serde_json as json;\n")

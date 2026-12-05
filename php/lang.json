@@ -15,19 +15,23 @@
     "composer.lock"
   ],
   "setup": {
+    "cc_toolchains": true,
     "hubs": [
       {
         "ecosystem": "composer",
         "manifest": "composer.json",
-        "lock": "composer.lock",
-        "state": null,
+        "lock": "composer.lock.json",
+        "state": "composer.lock",
         "extension": "@rules_dx//php:extensions.bzl",
         "tag": "lock",
         "hub": "composer",
-        "resolver": null,
-        "imports": "name"
+        "resolver": "@rules_dx//php/private/tools/lock",
+        "imports": "provides"
       }
     ]
+  },
+  "commands": {
+    "composer": "@rules_dx//php/private/tools:composer"
   },
   "tools": [
     "phpcs",
@@ -38,11 +42,32 @@
     "linux_arm64",
     "linux_x86_64",
     "macos_arm64",
-    "windows_arm64",
     "windows_x86_64"
   ],
+  "unsupported": {
+    "windows_arm64": "static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build"
+  },
+  "toolchains": {
+    "type": "@rules_dx//php:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@dx_php_toolchains__{platform}//:toolchain",
+    "side": "target",
+    "extra": [
+      {
+        "name": "php",
+        "type": "@rules_dx//php:exec_toolchain_type",
+        "target": "@dx_php_toolchains__{platform}//:toolchain",
+        "side": "exec"
+      }
+    ]
+  },
   "pins": [
-    "private/toolchain/pins.json"
+    "pins.json"
   ],
   "entry_points": [
     "php_library",
@@ -51,7 +76,10 @@
     "php_bench"
   ],
   "quality": {
-    "bzl": "php/private/quality:php.bzl",
+    "bzl": "core/quality:families/php.bzl",
+    "classes": [
+      "php"
+    ],
     "file_extensions": [
       ".php"
     ],
@@ -61,14 +89,6 @@
       ],
       "typecheck": [
         "real_php_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "lint": [
-        "real_php_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_php_typecheck_probe_aspect"
       ]
     }
   },

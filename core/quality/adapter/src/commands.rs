@@ -18,19 +18,26 @@ const BUILDIFIER_CHECK_BARE_ARGS: &[&str] = &[
 ];
 const BUILDIFIER_FIX_ARGS: &[&str] = &["--mode=fix", "--lint=fix"];
 const BUILDIFIER_FIX_BARE_ARGS: &[&str] = &["--mode=fix", "--lint=fix", "--config=off"];
-const RUSTFMT_PREFIX: &[&str] = &["--edition"];
+const RUSTFMT_PREFIX: &str = "--edition";
 const RUSTFMT_MIDDLE: &[&str] = &[
     "--color=never",
     "--config",
     "skip_children=true",
     "--config-path",
 ];
-const RUSTFMT_CHECK_FLAG: &[&str] = &["--check"];
+const RUSTFMT_CHECK_FLAG: &str = "--check";
 const TAPLO_LINT_BASE: &[&str] = &["lint", "--colors=never", "--no-auto-config", "--no-schema"];
 const TAPLO_TYPECHECK_BASE: &[&str] = &["lint", "--colors=never", "--no-auto-config"];
 const TAPLO_FORMAT_BASE: &[&str] = &["format", "--colors=never", "--no-auto-config"];
 const TAPLO_FORMAT_CHECK_FLAG: &[&str] = &["--check"];
-const TAPLO_CONFIG_FLAG: &[&str] = &["-c"];
+const TAPLO_CONFIG_FLAG: &str = "-c";
+const TOMBI_REPORT_ARGS: &[&str] = &[
+    "--offline",
+    "--diagnostics-format",
+    "json",
+    "--diagnostics-file",
+];
+const TOMBI_FIX_ARGS: &[&str] = &["format", "--offline"];
 const VALE_FIXED: &[&str] = &["--output=JSON", "--no-color", "--no-global", "--no-wrap"];
 const LYCHEE_FIXED: &[&str] = &[
     "--offline",
@@ -40,8 +47,8 @@ const LYCHEE_FIXED: &[&str] = &[
     "--include-fragments",
     "--no-ignore",
 ];
-const RUFF_CHECK_SUBCOMMAND: &[&str] = &["check"];
-const RUFF_FORMAT_SUBCOMMAND: &[&str] = &["format"];
+const RUFF_CHECK_SUBCOMMAND: &str = "check";
+const RUFF_FORMAT_SUBCOMMAND: &str = "format";
 const RUFF_HERMETIC_TAIL: &[&str] = &["--no-cache", "--no-respect-gitignore"];
 const RUFF_CHECK_TAIL: &[&str] = &["--output-format", "json"];
 const RUFF_FIX_TAIL: &[&str] = &["--fix"];
@@ -60,18 +67,12 @@ const FORTITUDE_CHECK_TAIL: &[&str] = &[
     "--output-format",
     "json",
 ];
-// ffmt has no `--config` flag: it reads `ffmt.toml`, `.ffmt.toml` or `pyproject.toml` from the
-// working directory and its parents, so the runner pins the working directory to a staged config.
-// `--no-cache` keeps it from writing a cache, `--no-ignore` stops `.gitignore` files from hiding
-// an explicitly named file, and `--color never` keeps ANSI codes out of the path list.
-const FFMT_CHECK_ARGS: &[&str] = &["--check", "--no-cache", "--no-ignore", "--color", "never"];
-const FFMT_FIX_ARGS: &[&str] = &["--no-cache", "--no-ignore", "--color", "never"];
-/// A well-formedness check only: no output tree, no network and no catalogs, so a document type
-/// or an entity can never reach outside the staged files. `--noent`, `--loaddtd` and `--valid`
-/// stay off, which keeps external entities and DTDs unread.
-const XMLLINT_CHECK_ARGS: &[&str] = &["--noout", "--nonet", "--nocatalogs"];
-// dx_topiary takes only file arguments: it reads no configuration, environment or `.ocamlformat`.
-// Check mode prints the paths that would change and exits 1; `--write` rewrites in place.
+/// The sentinel, then tab-separated fields; the message is last because upstream substitutes it
+/// before `{type}` and `{name}`.
+pub const DSCANNER_FORMAT: &str =
+    "dx\t{filepath}\t{line}\t{column}\t{endLine}\t{endColumn}\t{type}\t{name}\t{message}";
+const DSCANNER_CHECK_ARGS: &[&str] = &["--styleCheck", "--errorFormat", DSCANNER_FORMAT];
+// dx_topiary takes only file arguments.
 const TOPIARY_FIX_ARGS: &[&str] = &["--write"];
 const TY_BASE: &[&str] = &[
     "check",
@@ -81,9 +82,10 @@ const TY_BASE: &[&str] = &[
     "--no-respect-ignore-files",
 ];
 const PYDOCLINT_ARGS: &[&str] = &["--quiet"];
-const BIOME_LINT_SUBCOMMAND: &[&str] = &["lint"];
-const BIOME_FORMAT_SUBCOMMAND: &[&str] = &["format"];
-const BIOME_BASE_TAIL: &[&str] = &["--reporter=json", "--colors=off", "--config-path"];
+const BIOME_LINT_SUBCOMMAND: &str = "lint";
+const BIOME_FORMAT_SUBCOMMAND: &str = "format";
+const BIOME_BASE_TAIL: &[&str] = &["--reporter=json", "--colors=off"];
+const BIOME_CONFIG_PATH_FLAG: &str = "--config-path";
 const BIOME_LINT_TAIL: &[&str] = &["--error-on-warnings", "--vcs-enabled=false"];
 const BIOME_FORMAT_FIX_TAIL: &[&str] = &["--write"];
 const BIOME_LINT_FIX_TAIL: &[&str] = &["--write", "--vcs-enabled=false"];
@@ -119,6 +121,11 @@ const DIALYZER_ARGS: &[&str] = &[
     "--error_location",
     "column",
     "--fullpath",
+    "-Wunmatched_returns",
+    "-Wmissing_return",
+    "-Wextra_return",
+    "-Werror_handling",
+    "-Wunderspecs",
 ];
 
 const PHPCS_ARGS: &[&str] = &["--report=json", "-q", "--no-colors", "--no-cache"];
@@ -173,10 +180,6 @@ const STYLUA_CHECK_ARGS: &[&str] = &["--no-editorconfig", "--check", "--output-f
 const STYLUA_FIX_ARGS: &[&str] = &["--no-editorconfig"];
 const STYLUA_CONFIG_FLAG: &str = "--config-path";
 const NIXFMT_CHECK_ARGS: &[&str] = &["--check"];
-const HELMFMT_CHECK_ARGS: &[&str] = &["--check", "--files"];
-const HELMFMT_FIX_ARGS: &[&str] = &["--files"];
-const HELM_CHART_FILE: &str = "Chart.yaml";
-const HELM_TEMPLATES_DIR: &str = "templates";
 const ORMOLU_CHECK_ARGS: &[&str] = &[
     "--mode",
     "check",
@@ -195,7 +198,7 @@ const ORMOLU_FIX_ARGS: &[&str] = &[
 ];
 const PKL_CHECK_ARGS: &[&str] = &["format", "--diff-name-only"];
 /// Offline, cache-free evaluation: only `pkl:` and `file:` modules load, so `package:` and
-/// `https:` imports fail instead of reaching the network, and `--no-project` ignores any PklProject.
+/// `https:` imports fail instead of reaching the network, and `--no-project` ignores any `PklProject`.
 const PKL_EVAL_ARGS: &[&str] = &[
     "eval",
     "--no-cache",
@@ -251,15 +254,8 @@ const PERLTIDY_FIX_ARGS: &[&str] = &[
 ];
 /// The sentinel, then tab-separated fields; the message is last. `%g` and `%L` are the physical
 /// file and line, so a `#line` directive cannot redirect a finding; `%c` is the visual column.
-pub const PERLCRITIC_FORMAT: &str = "dx\t%g\t%L\t%c\t%s\t%p\t%m\n";
-/// Without a bound profile, `--noprofile` is first: it stops perlcritic reading `~/.perlcriticrc`,
-/// `./.perlcriticrc` and `$PERLCRITIC`. Severity 5 is the only level dx asks for, plus the
-/// unused-variable policy, which `--include` loads whatever its severity.
-const PERLCRITIC_DEFAULT_ARGS: &[&str] = &[
-    "--noprofile",
-    "--severity=5",
-    "--include=Variables::ProhibitUnusedVariables",
-];
+/// `Perl::Critic` expands the `\t` and `\n` escapes itself.
+pub const PERLCRITIC_FORMAT: &str = r"dx\t%g\t%L\t%c\t%s\t%p\t%m\n";
 const PERLCRITIC_OUTPUT_ARGS: &[&str] = &["--nocolor", "--quiet", "--verbose", PERLCRITIC_FORMAT];
 /// Colon-separated fields: file, line, column, length, kind, number, message (last). `%c` is a
 /// 1-based byte offset.
@@ -288,8 +284,16 @@ const TERRAFORM_INIT_ARGS: &[&str] = &[
 const TERRAFORM_VALIDATE_ARGS: &[&str] = &["validate", "-json", "-no-color"];
 const YAMLFMT_CHECK_ARGS: &[&str] = &["-lint", "-q"];
 const YAMLFMT_FIX_ARGS: &[&str] = &[];
-const SHFMT_CHECK_ARGS: &[&str] = &["-d"];
-const SHFMT_FIX_ARGS: &[&str] = &["-w"];
+const YAMLFMT_DEFAULT_ARGS: &[&str] = &["-formatter", "line_ending=lf"];
+const YAMLFMT_DEFAULT_DOCUMENT_START_ARGS: &[&str] = &[
+    "-formatter",
+    "line_ending=lf",
+    "-formatter",
+    "include_document_start=true",
+];
+const YAMLFMT_DOCUMENT_START_ARGS: &[&str] = &["-formatter", "include_document_start=true"];
+const SHFMT_CHECK_ARGS: &[&str] = &["-s", "-d"];
+const SHFMT_FIX_ARGS: &[&str] = &["-s", "-w"];
 const DJLINT_FORMAT_CHECK_ARGS: &[&str] = &["--check"];
 const DJLINT_FORMAT_FIX_ARGS: &[&str] = &["--reformat", "--quiet"];
 const DJLINT_CHECK_PREFIX: &[&str] = &[
@@ -308,7 +312,8 @@ const RUBOCOP_FORMAT_CHECK_ARGS: &[&str] = &[
     "json",
     "--cache",
     "false",
-    "--fix-layout",
+    "--only",
+    "Layout",
     "--display-only-correctable",
 ];
 const RUBOCOP_FORMAT_FIX_ARGS: &[&str] = &["--fix-layout", "--cache", "false"];
@@ -324,12 +329,10 @@ const CMAKELINT_TAIL: &[&str] = &["--"];
 const GERSEMI_CHECK_PREFIX: &[&str] = &["--check", "--diff", "--no-cache", "--no-color", "-w", "1"];
 const GERSEMI_FIX_PREFIX: &[&str] = &["-i", "--no-cache", "--no-color", "-w", "1"];
 const GERSEMI_TAIL: &[&str] = &["--"];
-// No `--diff` (it exits 0 for files that would change), no `--validate` (it runs the host
-// `make`), and never `update`.
+// No `--diff`, no `--validate`, never `update`.
 const MBAKE_CHECK_PREFIX: &[&str] = &["format", "--check"];
 const MBAKE_FIX_PREFIX: &[&str] = &["format"];
-// `--ignore-cache` keeps docstrfmt from reading or writing a cache under the home directory, and
-// `--exclude` replaces its default exclude globs so no path is skipped silently.
+// `--ignore-cache` and `--exclude` keep docstrfmt off the home directory and default globs.
 const DOCSTRFMT_CHECK_PREFIX: &[&str] = &["--check", "--ignore-cache", "--exclude", "**/.dx-never"];
 const DOCSTRFMT_FIX_PREFIX: &[&str] = &["--ignore-cache", "--exclude", "**/.dx-never"];
 const REGAL_LINT_PREFIX: &[&str] = &[
@@ -359,6 +362,7 @@ const TRIVY_CONFIG_PREFIX: &[&str] = &[
     "--quiet",
     "--skip-check-update",
     "--disable-telemetry",
+    "--skip-version-check",
 ];
 const TRIVY_IMAGE_CONFIG_PREFIX: &[&str] = &[
     "image",
@@ -371,6 +375,7 @@ const TRIVY_IMAGE_CONFIG_PREFIX: &[&str] = &[
     "--skip-check-update",
     "--offline-scan",
     "--disable-telemetry",
+    "--skip-version-check",
     "--scanners",
     "secret",
     "--image-config-scanners",
@@ -379,7 +384,7 @@ const TRIVY_IMAGE_CONFIG_PREFIX: &[&str] = &[
 const CONTAINER_STRUCTURE_TEST_PREFIX: &[&str] =
     &["test", "--driver", "tar", "--output", "json", "--no-color"];
 const END_OF_FLAGS: &[&str] = &["--"];
-const DEADNIX_CHECK_ARGS: &[&str] = &["--fail", "-o", "json", "--"];
+const DEADNIX_CHECK_ARGS: &[&str] = &["--fail", "-o", "json"];
 const DEADNIX_FIX_ARGS: &[&str] = &["--edit", "--"];
 const KEEP_SORTED_CHECK_ARGS: &[&str] = &["--mode", "lint"];
 const KEEP_SORTED_FIX_ARGS: &[&str] = &["--mode", "fix"];
@@ -401,12 +406,12 @@ const FSHARPLINT_CONFIG_FLAG: &[&str] = &["--config"];
 const SCALAFIX_CHECK_FLAGS: &[&str] = &["--check", "--no-stale-semanticdb"];
 
 fn invocation(binary: &Path, args: &[&str], files: &[&Path], cwd_rel: &str) -> Invocation {
-    let mut argv = Vec::with_capacity(1 + args.len() + files.len());
-    argv.push(binary.as_os_str().to_owned());
-    argv.extend(args.iter().map(OsString::from));
-    argv.extend(files.iter().map(|path| path.as_os_str().to_owned()));
+    let mut command_line = Vec::with_capacity(1 + args.len() + files.len());
+    command_line.push(binary.as_os_str().to_owned());
+    command_line.extend(args.iter().map(OsString::from));
+    command_line.extend(files.iter().map(|path| path.as_os_str().to_owned()));
     Invocation {
-        argv,
+        argv: command_line,
         cwd_rel: cwd_rel.to_owned(),
     }
 }
@@ -498,6 +503,7 @@ fn cwd_invocation(
     }
 }
 
+#[must_use]
 pub fn buildifier_check(
     binary: &Path,
     files: &[&Path],
@@ -512,6 +518,7 @@ pub fn buildifier_check(
     )
 }
 
+#[must_use]
 pub fn buildifier_fix(binary: &Path, files: &[&Path], config_dir_rel: Option<&str>) -> Invocation {
     cwd_invocation(
         binary,
@@ -531,22 +538,23 @@ pub fn rustfmt(
 ) -> Invocation {
     let mut head = vec![
         binary.as_os_str().to_owned(),
-        OsString::from(RUSTFMT_PREFIX[0]),
+        OsString::from(RUSTFMT_PREFIX),
         OsString::from(edition),
     ];
     head.extend(RUSTFMT_MIDDLE.iter().map(OsString::from));
     head.push(config.as_os_str().to_owned());
     if check {
-        head.push(OsString::from(RUSTFMT_CHECK_FLAG[0]));
+        head.push(OsString::from(RUSTFMT_CHECK_FLAG));
     }
     assemble(binary, head, files, "")
 }
 
+#[must_use]
 pub fn taplo_lint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
         TAPLO_LINT_BASE,
-        TAPLO_CONFIG_FLAG[0],
+        TAPLO_CONFIG_FLAG,
         config,
         EMPTY_ARGS,
         files,
@@ -556,11 +564,12 @@ pub fn taplo_lint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invo
 
 /// Validates TOML against the schema each file names with `#:schema` or the
 /// config's `[[rule]]` tables; no catalog is consulted.
+#[must_use]
 pub fn taplo_typecheck(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
         TAPLO_TYPECHECK_BASE,
-        TAPLO_CONFIG_FLAG[0],
+        TAPLO_CONFIG_FLAG,
         config,
         EMPTY_ARGS,
         files,
@@ -580,10 +589,55 @@ pub fn taplo_format(
         head.extend(TAPLO_FORMAT_CHECK_FLAG.iter().map(OsString::from));
     }
     if let Some(path) = config {
-        head.extend(TAPLO_CONFIG_FLAG.iter().map(OsString::from));
+        head.push(OsString::from(TAPLO_CONFIG_FLAG));
         head.push(path.as_os_str().to_owned());
     }
     assemble(binary, head, files, "")
+}
+
+#[must_use]
+pub fn tombi_lint(
+    binary: &Path,
+    files: &[&Path],
+    report: &Path,
+    config_dir_rel: &str,
+) -> Invocation {
+    tombi_report(binary, &["lint"], files, report, config_dir_rel)
+}
+
+#[must_use]
+pub fn tombi_format_check(
+    binary: &Path,
+    files: &[&Path],
+    report: &Path,
+    config_dir_rel: &str,
+) -> Invocation {
+    tombi_report(
+        binary,
+        &["format", "--check"],
+        files,
+        report,
+        config_dir_rel,
+    )
+}
+
+fn tombi_report(
+    binary: &Path,
+    command: &[&str],
+    files: &[&Path],
+    report: &Path,
+    config_dir_rel: &str,
+) -> Invocation {
+    let mut head = vec![binary.as_os_str().to_owned()];
+    head.extend(command.iter().map(OsString::from));
+    head.extend(TOMBI_REPORT_ARGS.iter().map(OsString::from));
+    head.push(report.as_os_str().to_owned());
+    assemble(binary, head, files, config_dir_rel)
+}
+
+#[must_use]
+pub fn tombi_fix(binary: &Path, files: &[&Path], config_dir_rel: &str) -> Invocation {
+    fixed(binary, TOMBI_FIX_ARGS, files, config_dir_rel)
 }
 
 pub fn vale_check(binary: &Path, ini: &Path, files: &[&Path], ini_dir_rel: &str) -> Invocation {
@@ -675,7 +729,7 @@ pub fn ruff_check(
     config: Option<&Path>,
     cwd_rel: &str,
 ) -> Invocation {
-    let mut head = ruff_base(binary, RUFF_CHECK_SUBCOMMAND[0], config, files);
+    let mut head = ruff_base(binary, RUFF_CHECK_SUBCOMMAND, config, files);
     head.extend(RUFF_CHECK_TAIL.iter().map(OsString::from));
     assemble(binary, head, files, cwd_rel)
 }
@@ -687,7 +741,7 @@ pub fn ruff_fix(
     cwd_rel: &str,
     unsafe_fixes: bool,
 ) -> Invocation {
-    let mut head = ruff_base(binary, RUFF_CHECK_SUBCOMMAND[0], config, files);
+    let mut head = ruff_base(binary, RUFF_CHECK_SUBCOMMAND, config, files);
     head.extend(RUFF_FIX_TAIL.iter().map(OsString::from));
     if unsafe_fixes {
         head.extend(RUFF_UNSAFE_FIX_TAIL.iter().map(OsString::from));
@@ -701,18 +755,19 @@ pub fn ruff_format_check(
     config: Option<&Path>,
     cwd_rel: &str,
 ) -> Invocation {
-    let mut head = ruff_base(binary, RUFF_FORMAT_SUBCOMMAND[0], config, files);
+    let mut head = ruff_base(binary, RUFF_FORMAT_SUBCOMMAND, config, files);
     head.extend(RUFF_FORMAT_CHECK_TAIL.iter().map(OsString::from));
     assemble(binary, head, files, cwd_rel)
 }
 
+#[must_use]
 pub fn ruff_format_fix(
     binary: &Path,
     files: &[&Path],
     config: Option<&Path>,
     cwd_rel: &str,
 ) -> Invocation {
-    let head = ruff_base(binary, RUFF_FORMAT_SUBCOMMAND[0], config, files);
+    let head = ruff_base(binary, RUFF_FORMAT_SUBCOMMAND, config, files);
     assemble(binary, head, files, cwd_rel)
 }
 
@@ -736,6 +791,7 @@ pub fn ty_check(
     assemble(binary, head, files, "")
 }
 
+#[must_use]
 pub fn pydoclint_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -750,6 +806,7 @@ pub fn pydoclint_check(binary: &Path, files: &[&Path], config: Option<&Path>) ->
 
 /// Weeder reads every `.hie` file under the directory and reports unused declarations. Naming the
 /// config keeps it from searching the cwd for `weeder.toml`.
+#[must_use]
 pub fn weeder_check(binary: &Path, config: &Path, hie_dir: &Path) -> Invocation {
     Invocation {
         argv: vec![
@@ -765,25 +822,26 @@ pub fn weeder_check(binary: &Path, config: &Path, hie_dir: &Path) -> Invocation 
 
 fn biome_base(binary: &Path, subcommand: &str, config_dir: &Path) -> Vec<OsString> {
     let mut head = vec![binary.as_os_str().to_owned(), OsString::from(subcommand)];
-    head.extend(BIOME_BASE_TAIL[..2].iter().map(OsString::from));
-    head.push(OsString::from(BIOME_BASE_TAIL[2]));
+    head.extend(BIOME_BASE_TAIL.iter().map(OsString::from));
+    head.push(OsString::from(BIOME_CONFIG_PATH_FLAG));
     head.push(config_dir.as_os_str().to_owned());
     head
 }
 
 pub fn biome_lint_check(binary: &Path, files: &[&Path], config_dir: &Path) -> Invocation {
-    let mut head = biome_base(binary, BIOME_LINT_SUBCOMMAND[0], config_dir);
+    let mut head = biome_base(binary, BIOME_LINT_SUBCOMMAND, config_dir);
     head.extend(BIOME_LINT_TAIL.iter().map(OsString::from));
     assemble(binary, head, files, "")
 }
 
+#[must_use]
 pub fn biome_format_check(binary: &Path, files: &[&Path], config_dir: &Path) -> Invocation {
-    let head = biome_base(binary, BIOME_FORMAT_SUBCOMMAND[0], config_dir);
+    let head = biome_base(binary, BIOME_FORMAT_SUBCOMMAND, config_dir);
     assemble(binary, head, files, "")
 }
 
 pub fn biome_format_fix(binary: &Path, files: &[&Path], config_dir: &Path) -> Invocation {
-    let mut head = biome_base(binary, BIOME_FORMAT_SUBCOMMAND[0], config_dir);
+    let mut head = biome_base(binary, BIOME_FORMAT_SUBCOMMAND, config_dir);
     head.extend(BIOME_FORMAT_FIX_TAIL.iter().map(OsString::from));
     assemble(binary, head, files, "")
 }
@@ -794,7 +852,7 @@ pub fn biome_lint_fix(
     config_dir: &Path,
     unsafe_fixes: bool,
 ) -> Invocation {
-    let mut head = biome_base(binary, BIOME_LINT_SUBCOMMAND[0], config_dir);
+    let mut head = biome_base(binary, BIOME_LINT_SUBCOMMAND, config_dir);
     head.extend(BIOME_LINT_FIX_TAIL.iter().map(OsString::from));
     if unsafe_fixes {
         head.extend(BIOME_UNSAFE_FIX_TAIL.iter().map(OsString::from));
@@ -802,6 +860,9 @@ pub fn biome_lint_fix(
     assemble(binary, head, files, "")
 }
 
+/// # Errors
+///
+/// Returns [`LaunchError`] when the tool cannot be launched.
 pub fn eslint_check(
     launch: &ResolvedTool,
     files: &[&Path],
@@ -812,6 +873,9 @@ pub fn eslint_check(
     launch.resolve(&args, files)
 }
 
+/// # Errors
+///
+/// Returns [`LaunchError`] when the tool cannot be launched.
 pub fn eslint_fix(
     launch: &ResolvedTool,
     files: &[&Path],
@@ -838,6 +902,9 @@ fn prettier_args(config: Option<&Path>, tail: &[&str]) -> Vec<OsString> {
     args
 }
 
+/// # Errors
+///
+/// Returns [`LaunchError`] when the tool cannot be launched.
 pub fn prettier_check(
     launch: &ResolvedTool,
     files: &[&Path],
@@ -846,6 +913,9 @@ pub fn prettier_check(
     launch.resolve(&prettier_args(config, PRETTIER_CHECK_TAIL), files)
 }
 
+/// # Errors
+///
+/// Returns [`LaunchError`] when the tool cannot be launched.
 pub fn prettier_fix(
     launch: &ResolvedTool,
     files: &[&Path],
@@ -864,6 +934,9 @@ fn remark_args(tail: &[&str], settings: Option<&Path>) -> Vec<OsString> {
     args
 }
 
+/// # Errors
+///
+/// Returns [`LaunchError`] when the tool cannot be launched.
 pub fn remark_check(
     launch: &ResolvedTool,
     files: &[&Path],
@@ -872,6 +945,9 @@ pub fn remark_check(
     launch.resolve(&remark_args(REMARK_CHECK_TAIL, settings), files)
 }
 
+/// # Errors
+///
+/// Returns [`LaunchError`] when the tool cannot be launched.
 pub fn remark_fix(
     launch: &ResolvedTool,
     files: &[&Path],
@@ -880,6 +956,7 @@ pub fn remark_fix(
     launch.resolve(&remark_args(REMARK_FIX_TAIL, settings), files)
 }
 
+#[must_use]
 pub fn markdown_check(
     binary: &Path,
     sources: &[(&str, &Path)],
@@ -912,6 +989,7 @@ pub fn markdown_check(
     }
 }
 
+#[must_use]
 pub fn scalafmt_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -924,6 +1002,7 @@ pub fn scalafmt_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> 
     )
 }
 
+#[must_use]
 pub fn scalafmt_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -964,6 +1043,9 @@ fn scalafix_invocation(
     Ok(assemble(binary, head, files, ""))
 }
 
+/// # Errors
+///
+/// Returns an error when a path entry cannot be joined into the search path.
 pub fn scalafix_check(
     binary: &Path,
     files: &[&Path],
@@ -972,6 +1054,9 @@ pub fn scalafix_check(
     scalafix_invocation(binary, files, context, true)
 }
 
+/// # Errors
+///
+/// Returns an error when a path entry cannot be joined into the search path.
 pub fn scalafix_fix(
     binary: &Path,
     files: &[&Path],
@@ -980,6 +1065,7 @@ pub fn scalafix_fix(
     scalafix_invocation(binary, files, context, false)
 }
 
+#[must_use]
 pub fn csharpier_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -992,6 +1078,7 @@ pub fn csharpier_check(binary: &Path, files: &[&Path], config: Option<&Path>) ->
     )
 }
 
+#[must_use]
 pub fn csharpier_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -1004,10 +1091,12 @@ pub fn csharpier_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> I
     )
 }
 
+#[must_use]
 pub fn fantomas_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, FANTOMAS_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn fantomas_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, FANTOMAS_FIX_ARGS, files, "")
 }
@@ -1049,6 +1138,7 @@ pub fn fsharplint_check(
     assemble(binary, head, files, "")
 }
 
+#[must_use]
 pub fn clang_format_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_joined(
         binary,
@@ -1061,6 +1151,7 @@ pub fn clang_format_check(binary: &Path, files: &[&Path], config: Option<&Path>)
     )
 }
 
+#[must_use]
 pub fn clang_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_joined(
         binary,
@@ -1073,15 +1164,17 @@ pub fn clang_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -
     )
 }
 
+#[must_use]
 pub fn gofumpt_check(binary: &Path, files: &[&Path], lang: &str) -> Invocation {
     gofumpt(binary, GOFUMPT_CHECK_ARGS, files, lang)
 }
 
+#[must_use]
 pub fn gofumpt_fix(binary: &Path, files: &[&Path], lang: &str) -> Invocation {
     gofumpt(binary, GOFUMPT_FIX_ARGS, files, lang)
 }
 
-/// Pins `-lang` so the sandboxed check and the in-place fix never fall back to go.mod discovery.
+/// Pins `-lang` so the sandboxed check and the in-place fix never fall back to Go module file discovery.
 fn gofumpt(binary: &Path, args: &[&str], files: &[&Path], lang: &str) -> Invocation {
     let mut head = vec![
         binary.as_os_str().to_owned(),
@@ -1110,6 +1203,7 @@ pub fn clang_tidy_check(
     assemble(binary, head, files, "")
 }
 
+#[must_use]
 pub fn staticcheck_check(
     binary: &Path,
     files: &[&Path],
@@ -1124,18 +1218,22 @@ pub fn staticcheck_check(
     )
 }
 
+#[must_use]
 pub fn google_java_format_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, GOOGLE_JAVA_FORMAT_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn google_java_format_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, GOOGLE_JAVA_FORMAT_FIX_ARGS, files, "")
 }
 
+#[must_use]
 pub fn ktfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, KTFMT_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn ktfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, KTFMT_FIX_ARGS, files, "")
 }
@@ -1155,6 +1253,9 @@ pub fn pmd_check(binary: &Path, files: &[&Path], ruleset: &Path) -> Invocation {
     }
 }
 
+/// # Errors
+///
+/// Returns an error when a path entry cannot be joined into the search path.
 pub fn spotbugs_check(
     binary: &Path,
     files: &[&Path],
@@ -1184,12 +1285,13 @@ pub fn spotbugs_check(
 }
 
 /// `dialyzer` over compiled beams against pre-built PLTs. The PLT is trusted as is
-/// (`--no_check_plt`), and every beam, owned or auxiliary, is analysed.
+/// (`--no_check_plt`), and every beam listed in `input_list`, owned or auxiliary, is
+/// analysed.
 pub fn dialyzer_check(
     binary: &Path,
     code_dirs: &[&Path],
     plts: &[&Path],
-    beams: &[&Path],
+    input_list: &Path,
 ) -> Invocation {
     let mut argv = vec![binary.as_os_str().to_owned()];
     for dir in code_dirs {
@@ -1201,12 +1303,23 @@ pub fn dialyzer_check(
         argv.extend(plts.iter().map(|p| p.as_os_str().to_owned()));
     }
     argv.extend(DIALYZER_ARGS.iter().map(OsString::from));
-    argv.push(OsString::from("--"));
-    argv.extend(beams.iter().map(|b| b.as_os_str().to_owned()));
+    argv.push(OsString::from("--input_list_file"));
+    argv.push(input_list.as_os_str().to_owned());
     Invocation {
         argv,
         cwd_rel: String::new(),
     }
+}
+
+/// The `--input_list_file` contents for `dialyzer_check`: one beam path per line.
+#[must_use]
+pub fn dialyzer_input_list(beams: &[&Path]) -> String {
+    let mut out = String::new();
+    for beam in beams {
+        out.push_str(&beam.display().to_string());
+        out.push('\n');
+    }
+    out
 }
 
 /// `phpcs` over the owned sources, JSON on stdout. `standard` is a ruleset file or a bundled
@@ -1252,18 +1365,22 @@ pub fn luals_check(
     }
 }
 
-/// The generated LuaLS config. The consumer's settings (a flat `.luarc.json` object) come
+/// The generated `LuaLS` config. The bound settings (a flat `.luarc.json` object) come
 /// first; the keys below always win: the Lua version, the library directory, no diagnostics
-/// in libraries and the ignored staging directories. Without a consumer config the
-/// diagnostics are LuaLS's defaults.
+/// in libraries and the ignored staging directories.
+#[must_use]
 pub fn luals_luarc(
-    consumer: Option<&serde_json::Value>,
+    consumer: &serde_json::Value,
     library: Option<&Path>,
     ignore_dirs: &[&str],
 ) -> String {
     let mut object = match consumer {
-        Some(serde_json::Value::Object(map)) => map.clone(),
-        _ => serde_json::Map::new(),
+        serde_json::Value::Object(map) => map.clone(),
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_)
+        | serde_json::Value::Array(_) => serde_json::Map::new(),
     };
     object.remove("$schema");
     object.insert("runtime.version".to_owned(), "Lua 5.4".into());
@@ -1316,10 +1433,11 @@ pub fn phpstan_check(
     }
 }
 
-/// The generated PHPStan config: the consumer's, when there is one, is included first so the
+/// The generated `PHPStan` config: the consumer's, when there is one, is included first so the
 /// values below (the cache directory, the scan directories, one process) always win.
 /// Without a consumer config the analysis runs at `level`, with the unused-public extension from
 /// `extension` when it is staged.
+#[must_use]
 pub fn phpstan_neon(
     consumer: Option<&Path>,
     level: u8,
@@ -1354,7 +1472,9 @@ pub fn phpstan_neon(
         out.push_str("    unused_public:\n        methods: true\n        constants: true\n        properties: true\n");
     }
     if consumer.is_none() {
-        out.push_str(&format!("    level: {level}\n"));
+        out.push_str("    level: ");
+        out.push_str(&level.to_string());
+        out.push('\n');
     }
     out.push_str("    tmpDir: ");
     out.push_str(&quote(tmp_dir));
@@ -1372,6 +1492,7 @@ pub fn phpstan_neon(
 }
 
 /// `--config` replaces detekt's own defaults; the XML report is the only write.
+#[must_use]
 pub fn detekt_check(binary: &Path, files: &[&Path], config: &Path, report: &Path) -> Invocation {
     let mut report_arg = OsString::from("xml:");
     report_arg.push(report);
@@ -1403,29 +1524,30 @@ fn buf(
     root: &Path,
     files: &[&Path],
 ) -> Invocation {
-    let mut argv = Vec::with_capacity(4 + args.len() + 2 * files.len());
-    argv.push(binary.as_os_str().to_owned());
-    argv.extend(args.iter().map(OsString::from));
+    let mut command_line = Vec::with_capacity(4 + args.len() + 2 * files.len());
+    command_line.push(binary.as_os_str().to_owned());
+    command_line.extend(args.iter().map(OsString::from));
     if let Some(config) = config {
-        argv.push(OsString::from(BUF_CONFIG_FLAG));
-        argv.push(config.as_os_str().to_owned());
+        command_line.push(OsString::from(BUF_CONFIG_FLAG));
+        command_line.push(config.as_os_str().to_owned());
     }
     for file in files {
-        argv.push(OsString::from(BUF_PATH_FLAG));
-        argv.push(file.as_os_str().to_owned());
+        command_line.push(OsString::from(BUF_PATH_FLAG));
+        command_line.push(file.as_os_str().to_owned());
     }
-    argv.push(root.as_os_str().to_owned());
+    command_line.push(root.as_os_str().to_owned());
     Invocation {
-        argv,
+        argv: command_line,
         cwd_rel: String::new(),
     }
 }
 
 /// Validates one schema with `capnp compile -o-`, which parses it and its
-/// imports and writes a CodeGeneratorRequest to stdout only on success.
+/// imports and writes a `CodeGeneratorRequest` to stdout only on success.
 /// `rel_file` is relative to `root` and the run starts there, so the standard
 /// import path is off and `root` is the only import root (`..` and absolute
 /// imports cannot leave it).
+#[must_use]
 pub fn capnp_check(binary: &Path, rel_file: &Path, root: &Path) -> Invocation {
     Invocation {
         argv: vec![
@@ -1443,15 +1565,17 @@ pub fn capnp_check(binary: &Path, rel_file: &Path, root: &Path) -> Invocation {
     }
 }
 
-/// Validates one schema with `flatc -M --cpp`, which parses it, prints its
-/// dependency list and writes nothing. Includes resolve next to the schema
+/// Validates one schema with `flatc -M --cpp --warnings-as-errors`, which parses
+/// it, prints its dependency list and writes nothing. Includes resolve next to the schema
 /// first, then under `root`.
+#[must_use]
 pub fn flatc_check(binary: &Path, file: &Path, root: &Path, out: &Path) -> Invocation {
     Invocation {
         argv: vec![
             binary.as_os_str().to_owned(),
             OsString::from("-M"),
             OsString::from("--cpp"),
+            OsString::from("--warnings-as-errors"),
             OsString::from("-o"),
             out.as_os_str().to_owned(),
             OsString::from("-I"),
@@ -1467,6 +1591,7 @@ pub fn flatc_check(binary: &Path, file: &Path, root: &Path, out: &Path) -> Invoc
 /// missing include is only a warning and the run would pass. `-v` makes the
 /// compiler list every file it scans, which the runner checks against the
 /// declared inputs, and `root` is the only include search path.
+#[must_use]
 pub fn thrift_check(binary: &Path, file: &Path, root: &Path, out: &Path) -> Invocation {
     Invocation {
         argv: vec![
@@ -1488,6 +1613,7 @@ pub fn thrift_check(binary: &Path, file: &Path, root: &Path, out: &Path) -> Invo
 /// Checks one schema with avro-tools and writes only under `out`. An `.avdl`
 /// runs `idl2schemata`. An `.avsc` runs `compile schema` over `deps` and then
 /// the file; avro-tools needs absolute paths for both.
+#[must_use]
 pub fn avro_check(binary: &Path, file: &Path, deps: &[&Path], out: &Path) -> Invocation {
     let mut argv = vec![binary.as_os_str().to_owned()];
     if file.extension().is_some_and(|ext| ext == "avdl") {
@@ -1505,6 +1631,7 @@ pub fn avro_check(binary: &Path, file: &Path, deps: &[&Path], out: &Path) -> Inv
     }
 }
 
+#[must_use]
 pub fn buf_lint_check(
     binary: &Path,
     files: &[&Path],
@@ -1532,6 +1659,7 @@ pub fn buf_build_check(
 
 /// Runs `buf breaking` on `root` against a base image built with
 /// `buf build '.git#ref=<sha>' -o <image>`.
+#[must_use]
 pub fn buf_breaking_check(
     binary: &Path,
     against: &Path,
@@ -1547,6 +1675,7 @@ pub fn buf_breaking_check(
     invocation
 }
 
+#[must_use]
 pub fn buf_format_check(
     binary: &Path,
     files: &[&Path],
@@ -1556,14 +1685,17 @@ pub fn buf_format_check(
     buf(binary, BUF_FORMAT_CHECK_ARGS, config, root, files)
 }
 
+#[must_use]
 pub fn buf_format_fix(binary: &Path, files: &[&Path], root: &Path) -> Invocation {
     buf(binary, BUF_FORMAT_FIX_ARGS, None, root, files)
 }
 
+#[must_use]
 pub fn qmlformat_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(binary, QMLFORMAT_CHECK_ARGS, "-s", config, &[], files, "")
 }
 
+#[must_use]
 pub fn qmlformat_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(binary, QMLFORMAT_FIX_ARGS, "-s", config, &[], files, "")
 }
@@ -1587,21 +1719,25 @@ pub fn qmllint_check(
     assemble(binary, head, files, "")
 }
 
+#[must_use]
 pub fn cue_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, CUE_CHECK_ARGS, files, "")
 }
 
 /// One vet of the files of a single package. Imports resolve from the module at `cwd_rel`.
 /// `-c=false` keeps schema-only (non-concrete) packages from failing as incomplete.
+#[must_use]
 pub fn cue_vet(binary: &Path, files: &[&Path], cwd_rel: &str) -> Invocation {
     fixed(binary, CUE_VET_ARGS, files, cwd_rel)
 }
 
+#[must_use]
 pub fn cue_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, CUE_FIX_ARGS, files, "")
 }
 
 /// One batched lint. It prints nothing when every file is clean.
+#[must_use]
 pub fn jsonnet_lint_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, &[], files, "")
 }
@@ -1609,6 +1745,7 @@ pub fn jsonnet_lint_check(binary: &Path, files: &[&Path]) -> Invocation {
 /// One batched lint over explicit free-form files. It prints `[]` when every file is clean.
 /// Without a bound config `--isolated` keeps fortitude from reading any; fortitude rejects the
 /// two flags together.
+#[must_use]
 pub fn fortitude_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     let prefix: &[&str] = if config.is_some() {
         &["check"]
@@ -1626,41 +1763,51 @@ pub fn fortitude_check(binary: &Path, files: &[&Path], config: Option<&Path>) ->
     )
 }
 
-/// `ffmt --check` prints one unformatted path per line and exits 1; `config_dir_rel` is the
-/// directory that holds the staged `ffmt.toml`.
-pub fn ffmt_check(binary: &Path, files: &[&Path], config_dir_rel: &str) -> Invocation {
-    fixed(binary, FFMT_CHECK_ARGS, files, config_dir_rel)
-}
-
-pub fn ffmt_fix(binary: &Path, files: &[&Path], config_dir_rel: &str) -> Invocation {
-    fixed(binary, FFMT_FIX_ARGS, files, config_dir_rel)
+/// One batched style check over explicit files. Always `--config <config>`: without it D-Scanner
+/// searches upward from the cwd for `dscanner.ini` and then needs `$HOME`, which the hermetic env
+/// never sets.
+#[must_use]
+pub fn dscanner_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
+    let mut head = vec![binary.as_os_str().to_owned()];
+    head.extend(DSCANNER_CHECK_ARGS.iter().map(OsString::from));
+    head.push(OsString::from("--config"));
+    head.push(config.as_os_str().to_owned());
+    assemble(binary, head, files, "")
 }
 
 /// One batched well-formedness check. It prints nothing when every file is clean.
-pub fn xmllint_check(binary: &Path, files: &[&Path]) -> Invocation {
-    fixed(binary, XMLLINT_CHECK_ARGS, files, "")
+#[must_use]
+pub fn xml_check(binary: &Path, files: &[&Path]) -> Invocation {
+    fixed(binary, &[], files, "")
 }
 
 /// `dx_topiary` prints one unformatted path per line and exits 1.
+#[must_use]
 pub fn topiary_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, &[], files, "")
 }
 
+#[must_use]
 pub fn topiary_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TOPIARY_FIX_ARGS, files, "")
 }
 
 /// One batched run of the pkl-lsp server under `lsp_check`. `home` is a scratch directory the
 /// server may write its caches to.
+#[must_use]
 pub fn pkl_lsp_check(
     lsp_check: &Path,
     java: &Path,
     jar: &Path,
+    natives: &Path,
     home: &Path,
     files: &[&Path],
 ) -> Invocation {
     let mut user_home = OsString::from("-Duser.home=");
     user_home.push(home);
+    let mut classpath = jar.as_os_str().to_owned();
+    classpath.push(if cfg!(windows) { ";" } else { ":" });
+    classpath.push(natives);
     let mut argv = vec![
         lsp_check.as_os_str().to_owned(),
         OsString::from("--language-id"),
@@ -1668,8 +1815,10 @@ pub fn pkl_lsp_check(
         OsString::from("--"),
         java.as_os_str().to_owned(),
         user_home,
-        OsString::from("-jar"),
-        jar.as_os_str().to_owned(),
+        OsString::from("--enable-native-access=ALL-UNNAMED"),
+        OsString::from("-cp"),
+        classpath,
+        OsString::from("org.pkl.lsp.cli.Main"),
         OsString::from("--"),
     ];
     argv.extend(files.iter().map(|path| path.as_os_str().to_owned()));
@@ -1679,10 +1828,12 @@ pub fn pkl_lsp_check(
     }
 }
 
+#[must_use]
 pub fn jsonnetfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, JSONNETFMT_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn jsonnetfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, JSONNETFMT_FIX_ARGS, files, "")
 }
@@ -1698,15 +1849,18 @@ pub fn tinymist_lint(binary: &Path, root: &Path, file: &Path) -> Invocation {
 }
 
 /// `typstyle --check`; no `-q`, which would hide the `Would reformat` lines.
+#[must_use]
 pub fn typstyle_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TYPSTYLE_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn typstyle_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TYPSTYLE_FIX_ARGS, files, "")
 }
 
 /// `chktex` on one file in the fixed colon-separated format. It never writes.
+#[must_use]
 pub fn chktex_check(binary: &Path, file: &Path) -> Invocation {
     fixed(binary, CHKTEX_CHECK_ARGS, &[file], "")
 }
@@ -1714,6 +1868,7 @@ pub fn chktex_check(binary: &Path, file: &Path) -> Invocation {
 /// `latexindent -k` on one file. The log and the backups go to `cruft` (an absolute directory in
 /// the scratch tree) so nothing lands next to the source. The config is passed as `-l=<file>`
 /// only when bound: a bare `-l` would auto-load a `localSettings.yaml` from the source directory.
+#[must_use]
 pub fn latexindent_check(
     binary: &Path,
     file: &Path,
@@ -1724,6 +1879,7 @@ pub fn latexindent_check(
 }
 
 /// `latexindent -w` on one file; the backup `.bak` goes to `cruft`.
+#[must_use]
 pub fn latexindent_fix(
     binary: &Path,
     file: &Path,
@@ -1765,11 +1921,13 @@ fn flag_value(flag: &str, path: &Path) -> OsString {
 }
 
 /// `zig ast-check` takes exactly one file per process.
+#[must_use]
 pub fn zig_ast_check(binary: &Path, file: &Path) -> Invocation {
     fixed(binary, ZIG_AST_CHECK_ARGS, &[file], "")
 }
 
 /// `swift-format format` takes one file here and writes the formatted text to stdout.
+#[must_use]
 pub fn swift_format_check(binary: &Path, file: &Path, config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -1782,6 +1940,7 @@ pub fn swift_format_check(binary: &Path, file: &Path, config: Option<&Path>) -> 
     )
 }
 
+#[must_use]
 pub fn swift_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -1795,6 +1954,7 @@ pub fn swift_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -
 }
 
 /// One batched lint; `--strict` makes every finding exit 1.
+#[must_use]
 pub fn swift_lint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -1807,16 +1967,19 @@ pub fn swift_lint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invo
     )
 }
 
+#[must_use]
 pub fn zig_fmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ZIG_FMT_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn zig_fmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ZIG_FMT_FIX_ARGS, files, "")
 }
 
 /// `dart format` reads each file's language version from the `.dart_tool/package_config.json`
 /// staged at the scratch root, and `formatter:` options from the `analysis_options.yaml` beside it.
+#[must_use]
 pub fn dart_format_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, DART_FORMAT_CHECK_ARGS, files, "")
 }
@@ -1824,6 +1987,7 @@ pub fn dart_format_check(binary: &Path, files: &[&Path]) -> Invocation {
 /// One analyzer run over the options file and the sources, all absolute. The options file is
 /// listed so a broken `include:` or unknown lint surfaces, and `--cache` keeps the analyzer off
 /// the (unset) HOME.
+#[must_use]
 pub fn dart_analyze(
     binary: &Path,
     cache_dir: &Path,
@@ -1845,6 +2009,7 @@ pub fn dart_analyze(
     }
 }
 
+#[must_use]
 pub fn dart_format_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, DART_FORMAT_FIX_ARGS, files, "")
 }
@@ -1865,6 +2030,7 @@ pub fn jet_check(binary: &Path, config: &Path, scratch: &Path, report: &Path) ->
 }
 
 /// `lint.jl --scratch DIR --report OUT --config JuliaLint.toml FILE...`; the report is the only write.
+#[must_use]
 pub fn julialint_check(
     binary: &Path,
     scratch: &Path,
@@ -1886,20 +2052,24 @@ pub fn julialint_check(
     }
 }
 
+#[must_use]
 pub fn julia_format_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, JULIA_FORMAT_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn julia_format_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, JULIA_FORMAT_FIX_ARGS, files, "")
 }
 
 /// perltidy `--standard-output` takes one file and writes the formatted text to stdout.
+#[must_use]
 pub fn perltidy_check(binary: &Path, file: &Path, config: Option<&Path>) -> Invocation {
     perltidy(binary, PERLTIDY_CHECK_ARGS, &[file], config)
 }
 
 /// `-b -bext=/` rewrites in place without a backup; `-se` keeps `.ERR` files from appearing.
+#[must_use]
 pub fn perltidy_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     perltidy(binary, PERLTIDY_FIX_ARGS, files, config)
 }
@@ -1916,31 +2086,31 @@ fn perltidy(binary: &Path, args: &[&str], files: &[&Path], config: Option<&Path>
     assemble(binary, head, files, "")
 }
 
-/// One batched check; Perl::Critic has no autofix. A bound profile replaces the default
-/// severity and policy selection; the output flags stay.
-pub fn perlcritic_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
-    let mut head = vec![binary.as_os_str().to_owned()];
-    match config {
-        Some(path) => {
-            head.push(OsString::from("--profile"));
-            head.push(path.as_os_str().to_owned());
-        }
-        None => head.extend(PERLCRITIC_DEFAULT_ARGS.iter().map(OsString::from)),
-    }
+/// One batched check under the bound profile, which also stops user profiles loading.
+#[must_use]
+pub fn perlcritic_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
+    let mut head = vec![
+        binary.as_os_str().to_owned(),
+        OsString::from("--profile"),
+        config.as_os_str().to_owned(),
+    ];
     head.extend(PERLCRITIC_OUTPUT_ARGS.iter().map(OsString::from));
     assemble(binary, head, files, "")
 }
 
+#[must_use]
 pub fn erlfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ERLFMT_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn erlfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ERLFMT_FIX_ARGS, files, "")
 }
 
 /// Always `--config-file <config>`: Credo otherwise reads `.credo.exs` from every parent
 /// directory. The dx driver adds `--format json` and picks the exit code.
+#[must_use]
 pub fn credo_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     let mut argv = vec![
         binary.as_os_str().to_owned(),
@@ -1955,6 +2125,7 @@ pub fn credo_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation 
 }
 
 /// Always `--config <config>`: elvis checks only the files its config globs match, from the cwd.
+#[must_use]
 pub fn elvis_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     optional_flag(
         binary,
@@ -1968,10 +2139,12 @@ pub fn elvis_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation 
 }
 
 /// `--dot-formatter` names the bound file, so mix never reads a `.formatter.exs` of its own.
+#[must_use]
 pub fn mix_format_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     mix_format(binary, MIX_FORMAT_CHECK_ARGS, files, config)
 }
 
+#[must_use]
 pub fn mix_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     mix_format(binary, &[], files, config)
 }
@@ -1988,61 +2161,29 @@ fn mix_format(binary: &Path, args: &[&str], files: &[&Path], config: Option<&Pat
     )
 }
 
-/// Whether helmfmt formats a workspace path: a `.tpl` file, or a file under a `templates`
-/// directory whose parent holds a `Chart.yaml` (`has_file` answers for a workspace path). Chart.yaml
-/// and values files stay with prettier.
-pub fn is_helm_template(path: &str, has_file: impl Fn(&str) -> bool) -> bool {
-    let path = path.replace('\\', "/");
-    if path.ends_with(".tpl") {
-        return true;
-    }
-    let mut dir = path.as_str();
-    while let Some((parent, _)) = dir.rsplit_once('/') {
-        let (grand, name) = parent
-            .rsplit_once('/')
-            .map_or(("", parent), |(grand, name)| (grand, name));
-        if name == HELM_TEMPLATES_DIR {
-            let chart = if grand.is_empty() {
-                HELM_CHART_FILE.to_owned()
-            } else {
-                format!("{grand}/{HELM_CHART_FILE}")
-            };
-            if has_file(&chart) {
-                return true;
-            }
-        }
-        dir = parent;
-    }
-    false
-}
-
-/// Explicit chart template paths only.
-pub fn helmfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
-    fixed(binary, HELMFMT_CHECK_ARGS, files, "")
-}
-
-pub fn helmfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
-    fixed(binary, HELMFMT_FIX_ARGS, files, "")
-}
-
 /// Explicit owned `.nix` paths only: the default RFC style at width 100, no `--follow-symlinks`
 /// (which would write through a link into the source tree) and no style flags.
+#[must_use]
 pub fn nixfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, NIXFMT_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn nixfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, &[], files, "")
 }
 
+#[must_use]
 pub fn ormolu_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ORMOLU_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn ormolu_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ORMOLU_FIX_ARGS, files, "")
 }
 
+#[must_use]
 pub fn pkl_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, PKL_CHECK_ARGS, files, "")
 }
@@ -2066,24 +2207,29 @@ pub fn pkl_eval(binary: &Path, module: &Path, root: &Path, load_only: bool) -> I
     assemble(binary, head, &[module], "")
 }
 
+#[must_use]
 pub fn pkl_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, PKL_FIX_ARGS, files, "")
 }
 
+#[must_use]
 pub fn opa_fmt_check(binary: &Path, file: &Path) -> Invocation {
     fixed(binary, OPA_FMT_CHECK_ARGS, &[file], "")
 }
 
+#[must_use]
 pub fn opa_fmt_fix(binary: &Path, file: &Path) -> Invocation {
     fixed(binary, OPA_FMT_FIX_ARGS, &[file], "")
 }
 
+#[must_use]
 pub fn opa_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, OPA_CHECK_ARGS, files, "")
 }
 
 /// Check-only: selene has no autofix. `--no-exclude` because the runner stages only files it
 /// means to lint; `--config` is optional so selene otherwise looks in the scratch root.
+#[must_use]
 pub fn selene_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -2116,6 +2262,7 @@ pub fn zanuda_check(binary: &Path, list: &Path, out: &Path, disabled: &[&str]) -
     }
 }
 
+#[must_use]
 pub fn stylua_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -2129,6 +2276,7 @@ pub fn stylua_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> In
 }
 
 /// Always `--config <config>`: gersemi otherwise searches upward from each file for a `.gersemirc`.
+#[must_use]
 pub fn gersemi_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     optional_flag(
         binary,
@@ -2141,6 +2289,7 @@ pub fn gersemi_check(binary: &Path, files: &[&Path], config: &Path) -> Invocatio
     )
 }
 
+#[must_use]
 pub fn gersemi_fix(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     optional_flag(
         binary,
@@ -2155,6 +2304,7 @@ pub fn gersemi_fix(binary: &Path, files: &[&Path], config: &Path) -> Invocation 
 
 /// Always `--config <config>`: mbake otherwise reads `~/.bake.toml` or the working directory's
 /// `.bake.toml`.
+#[must_use]
 pub fn mbake_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     optional_flag(
         binary,
@@ -2167,6 +2317,7 @@ pub fn mbake_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation 
     )
 }
 
+#[must_use]
 pub fn mbake_fix(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     optional_flag(
         binary,
@@ -2179,7 +2330,8 @@ pub fn mbake_fix(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     )
 }
 
-/// Always `--pyproject-config <config>`: docstrfmt otherwise searches upward for a `pyproject.toml`.
+/// Always `--pyproject-config <config>`: docstrfmt otherwise searches upward for a Python project file.
+#[must_use]
 pub fn docstrfmt_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     optional_flag(
         binary,
@@ -2192,6 +2344,7 @@ pub fn docstrfmt_check(binary: &Path, files: &[&Path], config: &Path) -> Invocat
     )
 }
 
+#[must_use]
 pub fn docstrfmt_fix(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     optional_flag(
         binary,
@@ -2204,6 +2357,7 @@ pub fn docstrfmt_fix(binary: &Path, files: &[&Path], config: &Path) -> Invocatio
     )
 }
 
+#[must_use]
 pub fn stylua_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -2216,14 +2370,17 @@ pub fn stylua_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invo
     )
 }
 
+#[must_use]
 pub fn modfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, MODFMT_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn modfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, MODFMT_FIX_ARGS, files, "")
 }
 
+#[must_use]
 pub fn terraform_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TERRAFORM_CHECK_ARGS, files, "")
 }
@@ -2268,6 +2425,7 @@ fn chdir_flag(dir: &Path) -> OsString {
 /// `./.tflint.hcl` and `~/.tflint.hcl` never load. `--call-module-type=none` stops it
 /// reading local module sources outside the mirror. Exit codes (v0.66.0 `cmd/cli.go`):
 /// 0 clean, 1 failure (JSON `errors`), 2 issues found.
+#[must_use]
 pub fn tflint_check(binary: &Path, dir_rel: &str, files: &[&Path], config: &Path) -> Invocation {
     let mut argv = vec![
         binary.as_os_str().to_owned(),
@@ -2289,50 +2447,79 @@ pub fn tflint_check(binary: &Path, dir_rel: &str, files: &[&Path], config: &Path
     }
 }
 
+#[must_use]
 pub fn terraform_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TERRAFORM_FIX_ARGS, files, "")
 }
 
-pub fn yamlfmt_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
+/// The yamlfmt flags after the config: LF line endings without a config, and a kept
+/// `---` when `document_start` is set, since ansible-lint rejects a playbook without it.
+fn yamlfmt_defaults(config: Option<&Path>, document_start: bool) -> &'static [&'static str] {
+    match (config.is_some(), document_start) {
+        (true, false) => SCALAFMT_EMPTY,
+        (true, true) => YAMLFMT_DOCUMENT_START_ARGS,
+        (false, false) => YAMLFMT_DEFAULT_ARGS,
+        (false, true) => YAMLFMT_DEFAULT_DOCUMENT_START_ARGS,
+    }
+}
+
+#[must_use]
+pub fn yamlfmt_check(
+    binary: &Path,
+    files: &[&Path],
+    config: Option<&Path>,
+    document_start: bool,
+) -> Invocation {
     optional_flag(
         binary,
         YAMLFMT_CHECK_ARGS,
         "-conf",
         config,
-        SCALAFMT_EMPTY,
+        yamlfmt_defaults(config, document_start),
         files,
         "",
     )
 }
 
-pub fn yamlfmt_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
+#[must_use]
+pub fn yamlfmt_fix(
+    binary: &Path,
+    files: &[&Path],
+    config: Option<&Path>,
+    document_start: bool,
+) -> Invocation {
     optional_flag(
         binary,
         YAMLFMT_FIX_ARGS,
         "-conf",
         config,
-        SCALAFMT_EMPTY,
+        yamlfmt_defaults(config, document_start),
         files,
         "",
     )
 }
 
+#[must_use]
 pub fn shfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, SHFMT_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn shfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, SHFMT_FIX_ARGS, files, "")
 }
 
+#[must_use]
 pub fn djlint_format_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     djlint(binary, DJLINT_FORMAT_CHECK_ARGS, files, config)
 }
 
+#[must_use]
 pub fn djlint_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     djlint(binary, DJLINT_FORMAT_FIX_ARGS, files, config)
 }
 
+#[must_use]
 pub fn djlint_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     djlint(binary, DJLINT_CHECK_PREFIX, files, config)
 }
@@ -2346,6 +2533,9 @@ fn djlint(binary: &Path, prefix: &[&str], files: &[&Path], config: Option<&Path>
     optional_flag(binary, prefix, "--configuration", config, suffix, files, "")
 }
 
+/// # Errors
+///
+/// Returns [`LaunchError`] when the tool cannot be launched.
 pub fn gplint_check(
     launch: &ResolvedTool,
     files: &[&Path],
@@ -2357,6 +2547,9 @@ pub fn gplint_check(
     launch.resolve(&args, files)
 }
 
+/// # Errors
+///
+/// Returns [`LaunchError`] when the tool cannot be launched.
 pub fn stylelint_check(
     launch: &ResolvedTool,
     files: &[&Path],
@@ -2368,6 +2561,9 @@ pub fn stylelint_check(
     launch.resolve(&args, files)
 }
 
+/// # Errors
+///
+/// Returns [`LaunchError`] when the tool cannot be launched.
 pub fn graphql_eslint_check(
     launch: &ResolvedTool,
     files: &[&Path],
@@ -2385,6 +2581,10 @@ pub fn graphql_eslint_check(
 }
 
 /// One `graphql_eslint --typecheck` run: schema validity and operation validation through graphql-js.
+///
+/// # Errors
+///
+/// Returns [`LaunchError`] when the tool cannot be launched.
 pub fn graphql_typecheck(
     launch: &ResolvedTool,
     files: &[&Path],
@@ -2406,6 +2606,10 @@ pub fn graphql_typecheck(
 pub const REDOCLY_MAX_PROBLEMS: &str = "1000000";
 
 /// One `redocly lint` over a single API root, with a JSON report on stdout.
+///
+/// # Errors
+///
+/// Returns [`LaunchError`] when the tool cannot be launched.
 pub fn redocly_check(
     launch: &ResolvedTool,
     root: &Path,
@@ -2422,6 +2626,7 @@ pub fn redocly_check(
     launch.resolve(&args, &[root])
 }
 
+#[must_use]
 pub fn rubocop_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -2434,6 +2639,7 @@ pub fn rubocop_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> I
     )
 }
 
+#[must_use]
 pub fn rubocop_format_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -2446,6 +2652,7 @@ pub fn rubocop_format_check(binary: &Path, files: &[&Path], config: Option<&Path
     )
 }
 
+#[must_use]
 pub fn rubocop_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
         binary,
@@ -2459,6 +2666,7 @@ pub fn rubocop_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>)
 }
 
 /// `--autocorrect` applies only the cops rubocop marks safe; `--autocorrect-all` adds the unsafe ones.
+#[must_use]
 pub fn rubocop_lint_fix(
     binary: &Path,
     files: &[&Path],
@@ -2473,6 +2681,7 @@ pub fn rubocop_lint_fix(
     optional_flag(binary, args, "--config", config, SCALAFMT_EMPTY, files, "")
 }
 
+#[must_use]
 pub fn psscriptanalyzer_check(
     binary: &Path,
     files: &[&Path],
@@ -2490,6 +2699,7 @@ pub fn psscriptanalyzer_check(
 }
 
 /// `Invoke-Formatter` in report mode: one JSON entry per file, never a write.
+#[must_use]
 pub fn psscriptanalyzer_format_check(
     binary: &Path,
     files: &[&Path],
@@ -2507,6 +2717,7 @@ pub fn psscriptanalyzer_format_check(
 }
 
 /// `Invoke-Formatter` in write mode: rewrites changed files and exits non-zero on any unparsed file.
+#[must_use]
 pub fn psscriptanalyzer_format_fix(
     binary: &Path,
     files: &[&Path],
@@ -2561,6 +2772,7 @@ pub fn ansible_lint_check(
 }
 
 /// `--offline --nocolor --fix=<rules> --project-dir <dir>`, an optional `-c <config>`, and a leading `--dx-collections-path` when collection roots are staged.
+///
 /// The safe rules only reformat YAML, reorder keys and tidy Jinja spacing; `unsafe_fixes` runs every transform.
 pub fn ansible_lint_fix(
     binary: &Path,
@@ -2598,22 +2810,26 @@ pub fn ansible_lint_fix(
 }
 
 /// `format --newline-kind LF --stdout FILE`: prints the formatted file; Bicep has no check mode.
+#[must_use]
 pub fn bicep_format_check(binary: &Path, file: &Path) -> Invocation {
     fixed(binary, BICEP_FORMAT_CHECK_ARGS, &[file], "")
 }
 
 /// `format --newline-kind LF FILE` rewrites the file in place.
+#[must_use]
 pub fn bicep_format_fix(binary: &Path, file: &Path) -> Invocation {
     fixed(binary, BICEP_FORMAT_FIX_ARGS, &[file], "")
 }
 
 /// `build --no-restore --stdout FILE`: prints the ARM JSON template for one Bicep file.
+#[must_use]
 pub fn bicep_build_stdout(binary: &Path, file: &Path) -> Invocation {
     fixed(binary, BICEP_BUILD_ARGS, &[file], "")
 }
 
 /// `lint --no-restore --diagnostics-format sarif FILE`; `--no-restore` keeps a `br:` module
 /// from being fetched, so an unrestored reference is an error diagnostic.
+#[must_use]
 pub fn bicep_lint_check(binary: &Path, file: &Path) -> Invocation {
     fixed(binary, BICEP_LINT_ARGS, &[file], "")
 }
@@ -2684,6 +2900,7 @@ fn sqlfluff_invocation(
 }
 
 /// `sqlfluff lint --format json` with every rule.
+#[must_use]
 pub fn sqlfluff_check(binary: &Path, files: &[&Path], config: &Path, dialect: &str) -> Invocation {
     sqlfluff_invocation(
         binary,
@@ -2695,6 +2912,7 @@ pub fn sqlfluff_check(binary: &Path, files: &[&Path], config: &Path, dialect: &s
 }
 
 /// `sqlfluff lint --format json` limited to the rules `sqlfluff format` applies.
+#[must_use]
 pub fn sqlfluff_format_check(
     binary: &Path,
     files: &[&Path],
@@ -2711,6 +2929,7 @@ pub fn sqlfluff_format_check(
 }
 
 /// `sqlfluff format` in place.
+#[must_use]
 pub fn sqlfluff_format_fix(
     binary: &Path,
     files: &[&Path],
@@ -2724,6 +2943,7 @@ pub fn sqlfluff_format_fix(
 ///
 /// `--dx-ref-map` is read by dx's wrapper, which serves pinned `$ref` targets from disk and
 /// refuses every other download. `-vv` makes the JSON report list every checked file.
+#[must_use]
 pub fn check_jsonschema_check(
     binary: &Path,
     ref_map: &Path,
@@ -2749,6 +2969,7 @@ pub fn check_jsonschema_check(
     assemble(binary, head, files, "")
 }
 
+#[must_use]
 pub fn yamllint_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     match config {
         Some(_) => optional_flag(
@@ -2773,6 +2994,7 @@ pub fn yamllint_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> 
 }
 
 /// `--rcfile=<config>` when one is declared, else `--norc`; never both, as `--norc` drops an explicit rcfile.
+#[must_use]
 pub fn shellcheck_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     let suffix = if config.is_some() {
         &[][..]
@@ -2791,6 +3013,7 @@ pub fn shellcheck_check(binary: &Path, files: &[&Path], config: Option<&Path>) -
 }
 
 /// Always `--config-file <config>`: without it regal searches upward for `.regal/`, which is not hermetic.
+#[must_use]
 pub fn regal_lint(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     required_flag(
         binary,
@@ -2805,6 +3028,7 @@ pub fn regal_lint(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
 
 /// Always `--hint=<config>`: without it hlint searches the cwd and its parents for `.hlint.yaml`.
 /// A config holding `[]` keeps the built-in hints.
+#[must_use]
 pub fn hlint_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     let mut flag = OsString::from("--hint=");
     flag.push(config.as_os_str());
@@ -2817,6 +3041,7 @@ pub fn hlint_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation 
     assemble(binary, head, files, "")
 }
 
+#[must_use]
 pub fn actionlint_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ACTIONLINT_PREFIX, files, "")
 }
@@ -2832,6 +3057,7 @@ pub fn zizmor_check(binary: &Path, files: &[&Path], persona: &str) -> Invocation
 }
 
 /// Always `--config <config>`: without it hadolint reads the cwd, XDG and HOME configs.
+#[must_use]
 pub fn hadolint_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     optional_flag(
         binary,
@@ -2898,6 +3124,7 @@ pub fn container_structure_test_check(
 
 /// Always `--config <config>`: checkmake otherwise falls back to `$HOME/checkmake.ini`.
 /// `--debug` makes it log the config it loaded, which the parser requires.
+#[must_use]
 pub fn checkmake_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     optional_flag(
         binary,
@@ -2932,7 +3159,7 @@ pub fn deadnix_check(
     lambda_pattern_names: bool,
 ) -> Invocation {
     let mut head = vec![binary.as_os_str().to_owned()];
-    head.extend(DEADNIX_CHECK_ARGS[..3].iter().map(OsString::from));
+    head.extend(DEADNIX_CHECK_ARGS.iter().map(OsString::from));
     if !lambda_arg {
         head.push(OsString::from("--no-lambda-arg"));
     }
@@ -2943,6 +3170,7 @@ pub fn deadnix_check(
     assemble(binary, head, files, "")
 }
 
+#[must_use]
 pub fn deadnix_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, DEADNIX_FIX_ARGS, files, "")
 }
@@ -2975,20 +3203,25 @@ fn remote_location(location: &str) -> bool {
     location == "default" || location.contains("://")
 }
 
+/// A non-empty forward-slash relative path with no drive, empty, `.` or `..` segment.
+#[must_use]
+pub fn plain_relative(rel: &str) -> bool {
+    !rel.is_empty()
+        && !rel.starts_with('/')
+        && !rel.contains('\\')
+        && !rel.contains(':')
+        && rel
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
 fn schema_dir(base: &Path, key: &str, rel: &str) -> Result<PathBuf, String> {
     if remote_location(rel) {
         return Err(format!(
             "kubeconform {key} must be a local directory, got {rel:?}"
         ));
     }
-    let bad = rel.is_empty()
-        || rel.starts_with('/')
-        || rel.contains('\\')
-        || rel.contains(':')
-        || rel
-            .split('/')
-            .any(|part| part.is_empty() || part == "." || part == "..");
-    if bad {
+    if !plain_relative(rel) {
         return Err(format!(
             "kubeconform {key} must be a relative forward-slash path below the config, got {rel:?}"
         ));
@@ -2999,6 +3232,10 @@ fn schema_dir(base: &Path, key: &str, rel: &str) -> Result<PathBuf, String> {
 }
 
 /// Parses a kubeconform config; its schema directories resolve against the config's directory.
+///
+/// # Errors
+///
+/// Returns a message describing why the input was rejected.
 pub fn kubeconform_config(config: &Path, bytes: &[u8]) -> Result<KubeconformConfig, String> {
     let name = config
         .file_name()
@@ -3051,11 +3288,14 @@ fn schema_location(dir: &Path, template: &str) -> Result<String, String> {
     Ok(location)
 }
 
-/// Exactly two local schema locations; never `-ignore-missing-schemas`. `strict` is the strict tier.
+/// Exactly two local schema locations, always `-strict`; never `-ignore-missing-schemas`.
+///
+/// # Errors
+///
+/// Returns a message describing why the input was rejected.
 pub fn kubeconform_check(
     binary: &Path,
     config: &KubeconformConfig,
-    strict: bool,
     files: &[&Path],
 ) -> Result<Invocation, String> {
     let mut head = vec![
@@ -3065,10 +3305,8 @@ pub fn kubeconform_check(
         OsString::from("-summary=false"),
         OsString::from("-kubernetes-version"),
         OsString::from(&config.kubernetes_version),
+        OsString::from("-strict"),
     ];
-    if strict {
-        head.push(OsString::from("-strict"));
-    }
     if !config.skip_kinds.is_empty() {
         head.push(OsString::from("-skip"));
         head.push(OsString::from(config.skip_kinds.join(",")));
@@ -3084,6 +3322,7 @@ pub fn kubeconform_check(
 }
 
 /// `helm lint <chart> --quiet --kube-version V -f <values>...`; never fetches dependencies.
+#[must_use]
 pub fn helm_lint(
     binary: &Path,
     chart_dir: &Path,
@@ -3103,6 +3342,7 @@ pub fn helm_lint(
 }
 
 /// `helm template <release> <chart> --namespace NS --kube-version V -f <values>...`.
+#[must_use]
 pub fn helm_template(
     binary: &Path,
     release: &str,
@@ -3133,26 +3373,32 @@ fn helm_values(head: &mut Vec<OsString>, values: &[&Path]) {
     }
 }
 
+#[must_use]
 pub fn keep_sorted_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, KEEP_SORTED_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn typos_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(binary, &[], "--config", config, TYPOS_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn typos_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(binary, &[], "--config", config, TYPOS_FIX_ARGS, files, "")
 }
 
+#[must_use]
 pub fn notebook_outputs_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, NOTEBOOK_OUTPUTS_CHECK_ARGS, files, "")
 }
 
+#[must_use]
 pub fn notebook_outputs_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, NOTEBOOK_OUTPUTS_FIX_ARGS, files, "")
 }
 
+#[must_use]
 pub fn keep_sorted_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, KEEP_SORTED_FIX_ARGS, files, "")
 }
@@ -3169,7 +3415,7 @@ pub const LAUNCHER_BATCH_BUDGET: usize = 6_000;
 /// cmd.exe command-line limit of 8,191 characters, less room for quoting.
 pub const LAUNCHER_COMMAND_LINE_LIMIT: usize = 8_000;
 
-/// CreateProcess command-line limit of 32,767 characters, less room for quoting.
+/// `CreateProcess` command-line limit of 32,767 characters, less room for quoting.
 pub const WINDOWS_COMMAND_LINE_LIMIT: usize = 32_000;
 
 /// How a tool carries its input files across the process boundary.
@@ -3180,11 +3426,13 @@ pub enum ArgTransport {
 }
 
 /// The transport a tool proved: Batched tools report each file independently of the others.
+#[must_use]
 pub fn transport_for(tool_id: &str) -> ArgTransport {
     match tool_id {
-        "actionlint" | "helmfmt" | "keep_sorted" | "typos" | "lychee" | "notebook_outputs"
-        | "ruff" | "pydoclint" | "buildifier" | "deadnix" | "check_jsonschema" | "xmllint"
-        | "selene" => ArgTransport::Batched,
+        "actionlint" | "keep_sorted" | "typos" | "lychee" | "notebook_outputs" | "ruff"
+        | "pydoclint" | "buildifier" | "deadnix" | "check_jsonschema" | "xml_check" | "selene" => {
+            ArgTransport::Batched
+        }
         _ => ArgTransport::Single,
     }
 }
@@ -3198,6 +3446,7 @@ pub fn is_batch_launcher(program: &OsStr) -> bool {
 }
 
 /// The batch budget for spawns of one program.
+#[must_use]
 pub fn argv_budget(program: &OsStr) -> usize {
     if is_batch_launcher(program) {
         LAUNCHER_BATCH_BUDGET
@@ -3207,6 +3456,7 @@ pub fn argv_budget(program: &OsStr) -> usize {
 }
 
 /// The Windows command-line limit for spawns of one program.
+#[must_use]
 pub fn windows_argv_limit(program: &OsStr) -> Option<usize> {
     if is_batch_launcher(program) {
         Some(LAUNCHER_COMMAND_LINE_LIMIT)
@@ -3216,6 +3466,7 @@ pub fn windows_argv_limit(program: &OsStr) -> Option<usize> {
 }
 
 /// The host's command-line limit for one program: the Windows rule on Windows, none elsewhere.
+#[must_use]
 pub fn native_argv_limit(program: &OsStr) -> Option<usize> {
     if cfg!(windows) {
         windows_argv_limit(program)
@@ -3228,6 +3479,7 @@ pub fn native_argv_limit(program: &OsStr) -> Option<usize> {
 ///
 /// Byte length bounds Unix argv while UTF-16 units bound the Windows command line. Lossy
 /// text keeps the estimate on the safe side for names outside Unicode.
+#[must_use]
 pub fn argv_sizes(arg: &OsStr) -> (usize, usize) {
     let bytes = arg.as_encoded_bytes().len();
     let units = arg.to_string_lossy().encode_utf16().count();
@@ -3235,6 +3487,7 @@ pub fn argv_sizes(arg: &OsStr) -> (usize, usize) {
 }
 
 /// The argv cost of a whole command line in bytes and UTF-16 code units, one separator each.
+#[must_use]
 pub fn argv_cost(argv: &[OsString]) -> (usize, usize) {
     let mut bytes = 0usize;
     let mut units = 0usize;
@@ -3251,6 +3504,7 @@ pub fn argv_cost(argv: &[OsString]) -> (usize, usize) {
 /// Batches keep input order, pass files as separate argv entries with no shell, and put an
 /// oversized single file in a batch of its own. An empty selection keeps one empty batch so
 /// callers spawn exactly as before.
+#[must_use]
 pub fn plan_batches<'a>(head: &[OsString], files: &[&'a Path]) -> Vec<Vec<&'a Path>> {
     let budget = head
         .first()
@@ -3259,6 +3513,7 @@ pub fn plan_batches<'a>(head: &[OsString], files: &[&'a Path]) -> Vec<Vec<&'a Pa
 }
 
 /// Splits input files against an explicit budget for tests.
+#[must_use]
 pub fn plan_batches_with_budget<'a>(
     head: &[OsString],
     files: &[&'a Path],
@@ -3274,7 +3529,7 @@ pub fn plan_batches_with_budget<'a>(
         let fits = current.is_empty()
             || (current_bytes + file_bytes < budget && current_units + file_units < budget);
         if !fits {
-            batches.push(std::mem::take(&mut current));
+            batches.push(core::mem::take(&mut current));
             current_bytes = head_bytes;
             current_units = head_units;
         }
@@ -3293,6 +3548,10 @@ pub fn plan_batches_with_budget<'a>(
 /// Each file costs what it adds to the built argv, so per-file flags count against the
 /// budget. Batches keep input order, an oversized file runs alone, and an empty selection
 /// keeps one empty batch.
+///
+/// # Errors
+///
+/// Returns the error produced by the callback.
 pub fn plan_invocation_batches<'a, E>(
     files: &[&'a Path],
     build: impl Fn(&[&Path]) -> Result<Invocation, E>,
@@ -3306,6 +3565,10 @@ pub fn plan_invocation_batches<'a, E>(
 }
 
 /// Splits input files against an explicit budget for tests.
+///
+/// # Errors
+///
+/// Returns the error produced by the callback.
 pub fn plan_invocation_batches_with_budget<'a, E>(
     files: &[&'a Path],
     build: impl Fn(&[&Path]) -> Result<Invocation, E>,
@@ -3323,7 +3586,7 @@ pub fn plan_invocation_batches_with_budget<'a, E>(
         let fits = current.is_empty()
             || (current_bytes + file_bytes <= budget && current_units + file_units <= budget);
         if !fits {
-            batches.push(std::mem::take(&mut current));
+            batches.push(core::mem::take(&mut current));
             current_bytes = head_bytes;
             current_units = head_units;
         }

@@ -1,6 +1,8 @@
 """Reads the operating system and cpu of a Bazel platform label for rules that record them."""
 
-DxPlatformInfo = provider(
+visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//msix/...", "//qt/...", "//rust/...", "//swift/..."])
+
+DxProbePlatformInfo = provider(
     doc = "Operating system and cpu of the platform a probe was built for.",
     fields = {
         "cpu": "x86_64, aarch64, or empty when the cpu is not recognised.",
@@ -8,17 +10,42 @@ DxPlatformInfo = provider(
     },
 )
 
-def _platform_transition_impl(settings, attr):
-    """Builds the probe for attr.platform, or for the current platform when it is unset."""
-    if attr.platform == None:
-        return {"//command_line_option:platforms": settings["//command_line_option:platforms"]}
-    return {"//command_line_option:platforms": [str(attr.platform)]}
+_PLATFORMS = "//command_line_option:platforms"
 
-platform_transition = transition(
-    implementation = _platform_transition_impl,
-    inputs = ["//command_line_option:platforms"],
-    outputs = ["//command_line_option:platforms"],
-)
+def _attr_platforms(attr, _current):
+    """Returns attr.platforms as strings, or [] when the rule has none."""
+    return [str(p) for p in (getattr(attr, "platforms", None) or [])]
+
+def _no_settings(_settings, _attr, _platforms):
+    return {}
+
+def _with_platforms(settings, platforms):
+    out = dict(settings)
+    out[_PLATFORMS] = platforms
+    return out
+
+def platforms_transition(implementation = _no_settings, inputs = [], outputs = [], platforms = _attr_platforms, single = ""):
+    """Returns a transition that builds once per platform that platforms(attr, current) returns, or for current when it returns []."""
+
+    def _impl(settings, attr):
+        chosen = platforms(attr, settings[_PLATFORMS])
+        if not chosen:
+            return _with_platforms(implementation(settings, attr, []), settings[_PLATFORMS])
+        if single:
+            error = single_platform_error(single, chosen)
+            if error:
+                fail(error)
+        if len(chosen) == 1:
+            return _with_platforms(implementation(settings, attr, chosen), chosen)
+        return {p: _with_platforms(implementation(settings, attr, [p]), [p]) for p in chosen}
+
+    return transition(
+        implementation = _impl,
+        inputs = [_PLATFORMS] + [s for s in inputs if s != _PLATFORMS],
+        outputs = [_PLATFORMS] + [s for s in outputs if s != _PLATFORMS],
+    )
+
+platform_transition = platforms_transition(platforms = lambda attr, _current: [str(attr.platform)] if attr.platform else [])
 
 def _platform_probe_impl(ctx):
     """Reports the os and cpu of the target platform."""
@@ -30,11 +57,11 @@ def _platform_probe_impl(ctx):
     for name, constraint in [("x86_64", ctx.attr._cpu_x86_64), ("aarch64", ctx.attr._cpu_arm64)]:
         if ctx.target_platform_has_constraint(constraint[platform_common.ConstraintValueInfo]):
             cpu = name
-    return [DxPlatformInfo(os = os, cpu = cpu)]
+    return [DxProbePlatformInfo(os = os, cpu = cpu)]
 
 platform_probe = rule(
     implementation = _platform_probe_impl,
-    doc = "Reports the os and cpu of the target platform as DxPlatformInfo.",
+    doc = "Reports the os and cpu of the target platform as DxProbePlatformInfo.",
     attrs = {
         "_cpu_arm64": attr.label(default = Label("@platforms//cpu:arm64")),
         "_cpu_x86_64": attr.label(default = Label("@platforms//cpu:x86_64")),
@@ -56,11 +83,23 @@ PLATFORM_ATTRS = {
 }
 
 def platform_identity(ctx):
-    """Returns the DxPlatformInfo for ctx.attr.platform, or for the current platform when unset."""
-    return ctx.attr._platform_probe[0][DxPlatformInfo]
+    """Returns the DxProbePlatformInfo for ctx.attr.platform, or for the current platform when unset."""
+    return ctx.attr._platform_probe[0][DxProbePlatformInfo]
 
 def single_platform_error(rule, platforms):
     """Returns the error for a platforms list that does not hold exactly one item, or ""."""
     if len(platforms) == 1:
         return ""
     return rule + ": platforms takes exactly one platform label, got " + str(len(platforms))
+
+def prepend_toolchains(first, current):
+    """Returns first followed by each toolchain of current that first does not already hold."""
+    toolchains = [str(t) for t in first]
+    for t in current:
+        if str(t) not in toolchains:
+            toolchains.append(str(t))
+    return toolchains
+
+def msvc_crt_static_flag(arg):
+    """Whether a rustc argument turns on +crt-static."""
+    return arg.startswith(("-Ctarget-feature=", "--codegen=target-feature=")) and "+crt-static" in arg

@@ -1,8 +1,8 @@
-load("@aspect_rules_ts//ts:defs.bzl", "ts_config")
 load("@crates//:crates.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
-load("//typescript:defs.bzl", "typescript_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 
 package(
     default_testonly = True,
@@ -29,6 +29,7 @@ typescript_library(
 
 rust_test(
     name = "scoped_boundary_test",
+    size = "small",
     testonly = True,
     srcs = ["scoped_boundary_test.rs"],
     aliases = aliases(
@@ -56,7 +57,10 @@ rust_test(
         "DX_TSCONFIG_CLEAN": "$(rootpath :tsconfig_clean.json)",
         "DX_TSCONFIG_GOOD": "$(rootpath :tsconfig_good.json)",
     },
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 typescript_library(
@@ -76,7 +80,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-ts_config(
+typescript_config(
     name = "tsconfig",
     testonly = True,
     src = "tsconfig.json",
@@ -88,4 +92,11 @@ real_source_target(
     testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    testonly = False,
+    srcs = module_srcs_glob() + ["Cargo.toml"],
+    visibility = ["//:__subpackages__"],
 )

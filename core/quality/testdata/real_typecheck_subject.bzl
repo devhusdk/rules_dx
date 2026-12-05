@@ -1,7 +1,8 @@
 """Analysis subject observing the real typecheck dx_results."""
 
 load("//core:canonical.bzl", "strip_canonical")
-load("//core:defs.bzl", "DxSubjectInfo")
+load("//core/private/testing:providers.bzl", "DxSubjectInfo")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(
     "//core/quality/testdata:all_languages.bzl",
     "real_erlang_typecheck_aspect",
@@ -9,11 +10,13 @@ load(
     "real_julia_typecheck_aspect",
     "real_lua_typecheck_aspect",
     "real_php_typecheck_aspect",
+    "real_python_typecheck_aspect",
     "real_ruby_typecheck_aspect",
     "real_rust_typecheck_aspect",
     "real_typecheck_aspect",
 )
-load("//core/quality:sources.bzl", "QualitySourcesInfo")
+
+visibility("private")
 
 def _label_text(label):
     return strip_canonical(str(label))
@@ -44,7 +47,7 @@ real_typecheck_subject = rule(
     implementation = _real_typecheck_subject_impl,
     attrs = {
         "target": attr.label(
-            aspects = [real_typecheck_aspect, real_rust_typecheck_aspect, real_erlang_typecheck_aspect, real_go_typecheck_aspect, real_php_typecheck_aspect, real_julia_typecheck_aspect, real_lua_typecheck_aspect, real_ruby_typecheck_aspect],
+            aspects = [real_typecheck_aspect, real_rust_typecheck_aspect, real_erlang_typecheck_aspect, real_go_typecheck_aspect, real_php_typecheck_aspect, real_python_typecheck_aspect, real_julia_typecheck_aspect, real_lua_typecheck_aspect, real_ruby_typecheck_aspect],
             mandatory = True,
         ),
     },

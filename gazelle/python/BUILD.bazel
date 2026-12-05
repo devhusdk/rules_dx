@@ -1,6 +1,7 @@
 load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -46,7 +47,7 @@ filegroup(
 exports_files(
     [
         "testdata/dx_generate_existing_exports/WORKSPACE",
-        "testdata/dx_generate_standard/WORKSPACE",
+        "testdata/dx_generate_output/WORKSPACE",
     ],
     visibility = ["//cli/generate:__pkg__"],
 )
@@ -84,7 +85,7 @@ real_source_target(
     name = "corpus_markdown",
     markdown_srcs = [
         "testdata/dx_generate_existing_exports/README.md",
-        "testdata/dx_generate_standard/README.md",
+        "testdata/dx_generate_output/README.md",
         "testdata/entries/README.md",
         "testdata/proto_import/README.md",
         "testdata/pyproject_no_ruff/README.md",
@@ -101,4 +102,10 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

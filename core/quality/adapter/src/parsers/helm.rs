@@ -1,13 +1,17 @@
-use super::{FileFinding, ParseError, as_text, code_name};
+//! Parser for helm output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "helm";
 const SOURCE: &str = "# Source: ";
 
-/// One rendered template: the chart-relative path `helm template` named and its YAML text.
+/// Rendered file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenderedFile {
+    /// The path.
     pub path: String,
+    /// The text.
     pub text: String,
 }
 
@@ -19,17 +23,14 @@ fn join(chart_dir: &str, rel: &str) -> String {
     }
 }
 
-/// The `(path, line, column)` of the first `<chart>/<path>:<line>[:<column>]` token in a message.
-///
-/// The leading segment is the chart name from Chart.yaml, so it is dropped, not matched.
 fn location(message: &str) -> Option<(String, u64, u64)> {
     let delimiters = |c: char| c.is_whitespace() || matches!(c, '(' | ')' | '"' | ',');
     for token in message.split(delimiters) {
-        let token = token.trim_end_matches(':');
-        let Some((head, last)) = token.rsplit_once(':') else {
+        let trimmed = token.trim_end_matches(':');
+        let Some((head, last_text)) = trimmed.rsplit_once(':') else {
             continue;
         };
-        let Ok(last) = last.parse::<u64>() else {
+        let Ok(last) = last_text.parse::<u64>() else {
             continue;
         };
         let (path, line, column) = match head.rsplit_once(':') {
@@ -59,8 +60,8 @@ fn pick_file(chart_dir: &str, rel: Option<&str>, files: &[&str]) -> Result<Strin
         Ok(chart)
     } else {
         Err(ParseError::UnknownFile {
-            tool: TOOL,
             path: chart,
+            tool: TOOL,
         })
     }
 }
@@ -99,28 +100,31 @@ fn one(
     chart_dir: &str,
     files: &[&str],
 ) -> Result<FileFinding, ParseError> {
-    let message = message.trim();
-    if message.is_empty() {
+    let trimmed = message.trim();
+    if trimmed.is_empty() {
         return Err(ParseError::shape(TOOL, "a diagnostic without a message"));
     }
-    let (rel, at) = match location(message) {
+    let (rel, at) = match location(trimmed) {
         Some((rel, line, column)) => (Some(rel), (line, column)),
         None => (named.map(str::to_owned), (1, 1)),
     };
     let file = pick_file(chart_dir, rel.as_deref(), files)?;
-    Ok(finding(file, rule, message.to_owned(), severity, at))
+    Ok(finding(file, rule, trimmed.to_owned(), severity, at))
 }
 
-/// Parses `helm lint --quiet`: `[ERROR] <path>: <message>` blocks with indented continuations.
+/// Parses helm lint.
 ///
-/// `[INFO]` is dropped. Exit 1 needs an `[ERROR]` and exit 0 must not have one.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_helm_lint(
     stdout: &[u8],
     code: Option<i32>,
     chart_dir: &str,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(TOOL, format!("exit {}", code_name(code))));
     }
     let text = as_text(TOOL, stdout)?;
@@ -173,7 +177,7 @@ pub fn parse_helm_lint(
         .iter()
         .filter(|block| block.0 == ToolSeverity::Error)
         .count();
-    if (code == Some(1)) != (errors > 0) {
+    if (code == Some(1i32)) != (errors > 0usize) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -198,9 +202,12 @@ pub fn parse_helm_lint(
     Ok(findings)
 }
 
-/// Turns a `helm template` render failure on stderr into one finding on the owning template.
+/// Parses helm template error.
 ///
-/// Stderr without any `Error:` line is outside the grammar and fails closed.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_helm_template_error(
     stderr: &[u8],
     chart_dir: &str,
@@ -218,15 +225,15 @@ pub fn parse_helm_template_error(
         if line.trim().is_empty() || line.starts_with("Use --debug") {
             break;
         }
-        let line = if index == 0 {
-            &line["Error: ".len()..]
+        let body = if index == 0 {
+            line.strip_prefix("Error: ").unwrap_or(line)
         } else {
             line.trim()
         };
         if !message.is_empty() {
             message.push('\n');
         }
-        message.push_str(line);
+        message.push_str(body);
     }
     if location(&message).is_none() {
         return Err(ParseError::shape(
@@ -244,9 +251,12 @@ pub fn parse_helm_template_error(
     )?])
 }
 
-/// Splits `helm template` output at its `# Source: <chart>/<path>` markers.
+/// Split rendered.
 ///
-/// The first path segment is the chart name from Chart.yaml, not the directory, so it is cut.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn split_rendered(stdout: &[u8]) -> Result<Vec<RenderedFile>, ParseError> {
     let text = as_text(TOOL, stdout)?;
     let mut groups: Vec<RenderedFile> = Vec::new();
@@ -263,7 +273,6 @@ pub fn split_rendered(stdout: &[u8]) -> Result<Vec<RenderedFile>, ParseError> {
                 text: String::new(),
             });
         } else if line == "---" {
-            continue;
         } else if let Some(group) = groups.last_mut() {
             group.text.push_str(line);
             group.text.push('\n');
@@ -286,7 +295,7 @@ mod tests {
     #[test]
     fn helm_lint_reads_the_v4_template_error_position() {
         let out = b"==> Linting c\n[ERROR] templates/: demo/templates/a.yaml:4:18\n  executing \"demo/templates/a.yaml\" at <.Values.x>:\n    nil pointer\n\nError: 1 chart(s) linted, 1 chart(s) failed\n";
-        let found = parse_helm_lint(out, Some(1), "c", FILES).expect("parses");
+        let found = parse_helm_lint(out, Some(1i32), "c", FILES).expect("parses");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "c/templates/a.yaml");
         assert_eq!(
@@ -302,7 +311,7 @@ mod tests {
     #[test]
     fn helm_lint_maps_chart_yaml_and_levels() {
         let out = b"[ERROR] Chart.yaml: version 'bad' is not a valid SemVer\n[WARNING] Chart.yaml: odd\n[INFO] Chart.yaml: icon is recommended\n[ERROR] : unable to load chart\n\tvalidation: bad\n";
-        let found = parse_helm_lint(out, Some(1), "c", FILES).expect("parses");
+        let found = parse_helm_lint(out, Some(1i32), "c", FILES).expect("parses");
         assert_eq!(found.len(), 3);
         assert!(found.iter().all(|f| f.file == "c/Chart.yaml"));
         assert_eq!(found[1].finding.severity, ToolSeverity::Warning);
@@ -311,26 +320,28 @@ mod tests {
 
     #[test]
     fn helm_lint_fails_closed_on_disagreeing_exit() {
-        assert!(parse_helm_lint(b"[ERROR] Chart.yaml: x\n", Some(0), "c", FILES).is_err());
-        assert!(parse_helm_lint(b"", Some(1), "c", FILES).is_err());
-        assert!(parse_helm_lint(b"", Some(2), "c", FILES).is_err());
-        assert!(parse_helm_lint(b"", None, "c", FILES).is_err());
-        assert!(parse_helm_lint(b"weird\n", Some(0), "c", FILES).is_err());
         assert!(
-            parse_helm_lint(b"", Some(0), "c", FILES)
-                .expect("clean")
-                .is_empty()
+            parse_helm_lint(b"[ERROR] Chart.yaml: x\n", Some(0i32), "c", FILES)
+                .err()
+                .is_some()
         );
+        assert!(parse_helm_lint(b"", Some(1i32), "c", FILES).err().is_some());
+        assert!(parse_helm_lint(b"", Some(2i32), "c", FILES).err().is_some());
+        assert!(parse_helm_lint(b"", None, "c", FILES).err().is_some());
+        assert!(
+            parse_helm_lint(b"weird\n", Some(0i32), "c", FILES)
+                .err()
+                .is_some()
+        );
+        let actual = parse_helm_lint(b"", Some(0i32), "c", FILES).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn helm_lint_drops_info_only_output() {
         let out = b"[INFO] Chart.yaml: icon is recommended\n";
-        assert!(
-            parse_helm_lint(out, Some(0), "c", FILES)
-                .expect("clean")
-                .is_empty()
-        );
+        let actual = parse_helm_lint(out, Some(0i32), "c", FILES).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
@@ -340,25 +351,36 @@ mod tests {
         assert_eq!(found[0].file, "c/templates/a.yaml");
         assert_eq!(found[0].finding.start, TextPosition { line: 1, column: 6 });
         let multi = b"Error: demo/templates/a.yaml:1:13\n  executing \"x\"\n\nUse --debug flag\n";
-        let found = parse_helm_template_error(multi, "c", FILES).expect("parses");
+        let found_multi = parse_helm_template_error(multi, "c", FILES).expect("parses");
         assert_eq!(
-            found[0].finding.start,
+            found_multi[0].finding.start,
             TextPosition {
                 line: 1,
                 column: 13
             }
         );
         let bare = b"Error: parse error at (demo/templates/a.yaml:1): missing value for if\n";
-        let found = parse_helm_template_error(bare, "c", FILES).expect("parses");
-        assert_eq!(found[0].finding.start, TextPosition { line: 1, column: 1 });
+        let found_bare = parse_helm_template_error(bare, "c", FILES).expect("parses");
+        assert_eq!(
+            found_bare[0].finding.start,
+            TextPosition { line: 1, column: 1 }
+        );
     }
 
     #[test]
     fn helm_template_error_fails_closed() {
-        assert!(parse_helm_template_error(b"", "c", FILES).is_err());
-        assert!(parse_helm_template_error(b"Error: no such thing\n", "c", FILES).is_err());
+        assert!(parse_helm_template_error(b"", "c", FILES).err().is_some());
+        assert!(
+            parse_helm_template_error(b"Error: no such thing\n", "c", FILES)
+                .err()
+                .is_some()
+        );
         let other = b"Error: execution error at (demo/templates/gone.yaml:1:6): boom\n";
-        assert!(parse_helm_template_error(other, "c", &["c/templates/a.yaml"]).is_err());
+        assert!(
+            parse_helm_template_error(other, "c", &["c/templates/a.yaml"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -369,8 +391,9 @@ mod tests {
         assert_eq!(groups[0].path, "templates/a.yaml");
         assert_eq!(groups[0].text, "a: 1\n");
         assert_eq!(groups[1].path, "charts/sub/templates/b.yaml");
-        assert!(split_rendered(b"stray: 1\n").is_err());
-        assert!(split_rendered(b"# Source: demo\n").is_err());
-        assert!(split_rendered(b"").expect("empty").is_empty());
+        assert!(split_rendered(b"stray: 1\n").err().is_some());
+        assert!(split_rendered(b"# Source: demo\n").err().is_some());
+        let actual = split_rendered(b"").expect("empty");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 }

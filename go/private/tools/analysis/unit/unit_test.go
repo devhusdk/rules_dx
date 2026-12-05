@@ -43,6 +43,15 @@ var worseFunc = &analysis.Analyzer{
 	},
 }
 
+var silentExit = &analysis.Analyzer{
+	Name: "silentexit",
+	Doc:  "exits cleanly before the driver can write a report",
+	Run: func(*analysis.Pass) (any, error) {
+		os.Exit(0)
+		return nil, nil
+	},
+}
+
 func hasFlag(extra []string, flag string) bool {
 	for _, arg := range extra {
 		if arg == flag {
@@ -60,6 +69,9 @@ var options = unit.Options{
 		return nil
 	},
 	Select: func(extra []string) []*analysis.Analyzer {
+		if hasFlag(extra, "-silent-exit") {
+			return []*analysis.Analyzer{silentExit}
+		}
 		if hasFlag(extra, "-only-worse") {
 			return []*analysis.Analyzer{worseFunc}
 		}
@@ -200,5 +212,71 @@ func TestFilterRemovesDiagnostics(t *testing.T) {
 	}
 	if _, ok := got["example.com/p"]["badfunc"]; !ok {
 		t.Fatalf("Filter dropped badfunc: %v", got)
+	}
+}
+
+func TestExternalTestPackageIsSeparatePass(t *testing.T) {
+	dir := t.TempDir()
+	internal := write(t, dir, "a.go", "package p\n\nfunc Bad() {}\n")
+	external := write(t, dir, "a_test.go", "package p_test\n\nfunc BadTest() {}\n")
+	got, raw := runUnit(t, unit.Config{GoFiles: []string{internal, external}})
+	var list []map[string]string
+	if err := json.Unmarshal(got["example.com/p"]["badfunc"], &list); err != nil {
+		t.Fatalf("%s: %v", raw, err)
+	}
+	files := map[string]bool{}
+	for _, d := range list {
+		file := d["posn"]
+		for range 2 {
+			if i := strings.LastIndex(file, ":"); i >= 0 {
+				file = file[:i]
+			}
+		}
+		files[file] = true
+	}
+	if len(list) != 2 || !files[internal] || !files[external] {
+		t.Fatalf("want one finding in each package, got %s", raw)
+	}
+}
+
+func TestCgoFilesAreCheckedOnTheirProcessedSources(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll(filepath.Join("pkg", "b.a.cgo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	plain := write(t, "pkg", "a.go", "package p\n\nfunc Worse() int { return Bad() }\n")
+	cgo := write(t, "pkg", "b.go", "package p\n\nimport \"C\"\n\nfunc Bad() int { return int(C.one()) }\n")
+	processed := filepath.Join("pkg", "b.a.cgo")
+	write(t, processed, "b.cgo1.go", "//line "+cgo+":1:1\npackage p\n\nimport _ \"unsafe\"\n\nfunc Bad() int { return /*line :5:26*/_Cfunc_one() }\n")
+	write(t, processed, "_cgo_gotypes.go", "package p\n\nfunc _Cfunc_one() int { return 1 }\n\nfunc BadGenerated() {}\n")
+	got, raw := runUnit(t, unit.Config{GoFiles: []string{plain, cgo}, OwnedFiles: []string{plain, cgo}, Cgo: true, CgoGoSrcs: processed})
+	var list []map[string]string
+	if err := json.Unmarshal(got["example.com/p"]["badfunc"], &list); err != nil {
+		t.Fatalf("%s: %v", raw, err)
+	}
+	if len(list) != 1 || list[0]["posn"] != cgo+":5:1" {
+		t.Fatalf("want one finding at %s:5:1, got %s", cgo, raw)
+	}
+}
+
+func TestMissingReportFailsInsteadOfRecordingAnError(t *testing.T) {
+	dir := t.TempDir()
+	file := write(t, dir, "a.go", "package p\n")
+	raw, err := json.Marshal(unit.Config{ImportPath: "example.com/p", GOOS: "linux", GOARCH: "amd64", GoFiles: []string{file}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := write(t, dir, "cfg.json", string(raw))
+	reportPath := filepath.Join(dir, "report.json")
+	var out, errOut bytes.Buffer
+	code := unit.Run("badfunc", []*analysis.Analyzer{badFunc}, options, []string{"-out", reportPath, cfgPath, "-silent-exit"}, &out, &errOut)
+	if code == 0 {
+		t.Fatalf("a run without a report exited 0: %s", errOut.String())
+	}
+	if _, err := os.Stat(reportPath); err == nil {
+		t.Fatal("a run without a report still wrote a report")
+	}
+	if !strings.Contains(errOut.String(), "no report") {
+		t.Fatalf("stderr does not name the missing report: %q", errOut.String())
 	}
 }

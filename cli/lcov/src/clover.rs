@@ -1,36 +1,41 @@
+use core::num::NonZeroU32;
 use std::collections::BTreeMap;
 
 use crate::LcovError;
+use crate::xml::{attribute, tags};
+use core::str::FromStr;
 
-/// Converts a Clover XML report (PHPUnit, Xdebug, pcov) to LCOV text.
+/// Clover to lcov.
 ///
-/// Only `stmt` lines count. Files appear in path order, lines in line order.
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn clover_to_lcov(xml: &str) -> Result<String, LcovError> {
     let mut files: BTreeMap<String, BTreeMap<u32, u64>> = BTreeMap::new();
     let mut current: Option<String> = None;
-    let mut rest = xml;
-    while let Some(start) = rest.find('<') {
-        let after = &rest[start + 1..];
-        let end = after
-            .find('>')
-            .ok_or_else(|| clover_error("unterminated tag"))?;
-        let tag = after[..end].trim_end_matches('/');
-        rest = &after[end + 1..];
-        let (name, attrs) = tag.split_once(char::is_whitespace).unwrap_or((tag, ""));
-        match name {
+    for item in tags(xml) {
+        let tag = item.map_err(|end| clover_error(&format!("unterminated {}", end.0)))?;
+        let attrs = tag.attrs;
+        match tag.name {
             "file" => {
                 let path = attribute(attrs, "name")
                     .filter(|path| !path.is_empty())
                     .ok_or_else(|| clover_error("file element without a name"))?;
+                if path.contains(['\n', '\r']) {
+                    return Err(clover_error(&format!(
+                        "file name with a line break: {path:?}"
+                    )));
+                }
                 files.entry(path.clone()).or_default();
-                current = Some(path);
+                current = (!tag.empty).then_some(path);
             }
             "/file" => current = None,
             "line" if attribute(attrs, "type").as_deref() == Some("stmt") => {
                 let path = current
                     .as_ref()
                     .ok_or_else(|| clover_error("line element outside a file"))?;
-                let num = number(attrs, "num")?;
+                let num = number::<NonZeroU32>(attrs, "num")?.get();
                 let count = number(attrs, "count")?;
                 let hits = files
                     .entry(path.clone())
@@ -47,12 +52,22 @@ pub fn clover_to_lcov(xml: &str) -> Result<String, LcovError> {
     }
     let mut out = String::new();
     for (path, lines) in &files {
-        out.push_str(&format!("SF:{path}\n"));
+        out.push_str("SF:");
+        out.push_str(path);
+        out.push('\n');
         for (num, count) in lines {
-            out.push_str(&format!("DA:{num},{count}\n"));
+            out.push_str("DA:");
+            out.push_str(&num.to_string());
+            out.push(',');
+            out.push_str(&count.to_string());
+            out.push('\n');
         }
         let hit = lines.values().filter(|count| **count > 0).count();
-        out.push_str(&format!("LF:{}\nLH:{hit}\nend_of_record\n", lines.len()));
+        out.push_str("LF:");
+        out.push_str(&lines.len().to_string());
+        out.push_str("\nLH:");
+        out.push_str(&hit.to_string());
+        out.push_str("\nend_of_record\n");
     }
     Ok(out)
 }
@@ -63,34 +78,13 @@ fn clover_error(what: &str) -> LcovError {
     }
 }
 
-fn number<T: std::str::FromStr>(attrs: &str, key: &str) -> Result<T, LcovError> {
+fn number<T>(attrs: &str, key: &str) -> Result<T, LcovError>
+where
+    T: FromStr,
+{
     attribute(attrs, key)
         .and_then(|value| value.parse().ok())
-        .ok_or_else(|| clover_error(&format!("line element without a numeric {key}")))
-}
-
-pub(crate) fn attribute(attrs: &str, key: &str) -> Option<String> {
-    let mut rest = attrs;
-    while let Some(eq) = rest.find('=') {
-        let name = rest[..eq].trim();
-        let quoted = rest[eq + 1..].trim_start();
-        let quote = quoted.chars().next().filter(|c| *c == '"' || *c == '\'')?;
-        let body = &quoted[1..];
-        let close = body.find(quote)?;
-        if name == key {
-            return Some(unescape(&body[..close]));
-        }
-        rest = &body[close + 1..];
-    }
-    None
-}
-
-fn unescape(text: &str) -> String {
-    text.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+        .ok_or_else(|| clover_error(&format!("line element without a valid {key}")))
 }
 
 #[cfg(test)]

@@ -1,0 +1,21 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//:__subpackages__"])
+
+alias(
+    name = "csharpier",
+    actual = "@dx_csharpier//:csharpier",
+)
+
+alias(
+    name = "fantomas",
+    actual = "@dx_fantomas//:fantomas",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = ["corpus"],
+)

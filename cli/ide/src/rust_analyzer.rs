@@ -3,11 +3,12 @@ use std::path::{Path, PathBuf};
 
 use crate::link::make_executable;
 use crate::{Ctx, Plugin};
+use std::fs;
 
-pub const PLUGIN: Plugin = Plugin {
+pub(crate) const PLUGIN: Plugin = Plugin {
     name: "rust_analyzer",
     extensions: &["rs"],
-    labels: &["rust/private/ide:flycheck", "rust/private/ide:discover"],
+    commands: &[("rust", "flycheck"), ("rust", "discover")],
     outputs: &[
         "flycheck.exe",
         "discover_bazel_rust_project.exe",
@@ -19,7 +20,7 @@ pub const PLUGIN: Plugin = Plugin {
 const USER_CONFIG: &str = "{\"clippy\": true}\n";
 
 fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
-    std::fs::create_dir_all(ctx.dir)
+    fs::create_dir_all(ctx.dir)
         .map_err(|e| DxError::infra(format!("creating {}: {e}", ctx.dir.display())))?;
     copy(ctx, "flycheck")?;
     copy(ctx, "discover_bazel_rust_project")?;
@@ -27,8 +28,6 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
         .map_err(|e| DxError::infra(format!("writing user_config.json: {e}")))
 }
 
-/// Copies the built launcher to `<name>.exe`. A copy, because rules_rust finds its sidecar files
-/// next to the resolved executable.
 fn copy(ctx: &Ctx<'_>, name: &str) -> Result<(), DxError> {
     let exe = format!("{name}.exe");
     let source: &PathBuf = ctx
@@ -39,7 +38,7 @@ fn copy(ctx: &Ctx<'_>, name: &str) -> Result<(), DxError> {
                 .is_some_and(|file| file == name || file == exe.as_str())
         })
         .ok_or_else(|| DxError::failure(format!("{name} was not built")))?;
-    let bytes = std::fs::read(source)
+    let bytes = fs::read(source)
         .map_err(|e| DxError::infra(format!("reading {}: {e}", source.display())))?;
     let target: &Path = &ctx.dir.join(&exe);
     dx_atomic_fs::write_atomic(target, &bytes)

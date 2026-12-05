@@ -1,4 +1,8 @@
-use super::{FileFinding, ParseError, as_text, code_name, hunk_counts, known, path_row_col};
+//! Parser for scalafix output.
+
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, hunk_counts, known, path_row_col,
+};
 use crate::{ColumnEncoding, Finding, LINE_END, TextPosition, ToolSeverity};
 
 const TOOL: &str = "scalafix";
@@ -10,19 +14,19 @@ const SEVERITIES: [(&str, ToolSeverity); 3] = [
     (": info: [", ToolSeverity::Info),
 ];
 const EXIT_BITS: [(i32, &str); 6] = [
-    (1, "unexpected error"),
-    (2, "parse error"),
-    (4, "command line error"),
-    (8, "SemanticDB not found"),
-    (16, "stale SemanticDB"),
-    (128, "no files to check"),
+    (1i32, "unexpected error"),
+    (2i32, "parse error"),
+    (4i32, "command line error"),
+    (8i32, "SemanticDB not found"),
+    (16i32, "stale SemanticDB"),
+    (128i32, "no files to check"),
 ];
 
 fn failure(code: i32, stdout: &str, stderr: &[u8]) -> ParseError {
     let named: Vec<&str> = EXIT_BITS
         .iter()
-        .filter(|(bit, _)| code & bit != 0)
-        .map(|(_, name)| *name)
+        .filter(|&&(bit, _)| code & bit != 0i32)
+        .map(|&(_, name)| name)
         .collect();
     let stderr = String::from_utf8_lossy(stderr);
     let lines: Vec<&str> = stdout
@@ -40,34 +44,34 @@ fn failure(code: i32, stdout: &str, stderr: &[u8]) -> ParseError {
     ParseError::shape(TOOL, detail)
 }
 
-struct Lint<'a> {
-    path: &'a str,
-    line: u64,
+struct Lint<'input> {
     column: u64,
+    line: u64,
+    message: &'input str,
+    path: &'input str,
+    rule: &'input str,
     severity: ToolSeverity,
-    rule: &'a str,
-    message: &'a str,
 }
 
 fn lint_header(line: &str) -> Option<Lint<'_>> {
     let (start, marker, severity) = SEVERITIES
         .iter()
-        .filter_map(|(marker, severity)| line.find(marker).map(|at| (at, *marker, *severity)))
-        .min_by_key(|(at, _, _)| *at)?;
-    let (rule, message) = line[start + marker.len()..].split_once(']')?;
-    let (path, line, column) = path_row_col(&line[..start])?;
+        .filter_map(|&(marker, severity)| line.find(marker).map(|at| (at, marker, severity)))
+        .min_by_key(|&(at, _, _)| at)?;
+    let (rule, message) = line.get(start + marker.len()..)?.split_once(']')?;
+    let (path, row, col) = path_row_col(line.get(..start)?)?;
     Some(Lint {
-        path,
-        line,
-        column,
-        severity,
-        rule,
+        column: col,
+        line: row,
         message: message.trim(),
+        path,
+        rule,
+        severity,
     })
 }
 
 fn is_diff_start(lines: &[&str], at: usize) -> bool {
-    lines[at].starts_with("--- ")
+    lines.get(at).is_some_and(|line| line.starts_with("--- "))
         && lines
             .get(at + 1)
             .is_some_and(|next| next.starts_with("+++ "))
@@ -116,9 +120,12 @@ fn hunk_span(header: &str, body: &[&str]) -> Result<Hunk, ParseError> {
             _ => old += 1,
         }
     }
-    let first =
+    let first_line =
         first.ok_or_else(|| ParseError::shape(TOOL, format!("hunk changes nothing: {header}")))?;
-    Ok(Hunk { first, last })
+    Ok(Hunk {
+        first: first_line,
+        last,
+    })
 }
 
 fn patch_finding(file: &str, hunk: &Hunk) -> FileFinding {
@@ -144,20 +151,127 @@ fn patch_finding(file: &str, hunk: &Hunk) -> FileFinding {
     }
 }
 
+fn lint_finding(
+    lines: &[&str],
+    index: &mut usize,
+    lint: &Lint<'_>,
+    line: &str,
+    files: &[&str],
+) -> Result<FileFinding, ParseError> {
+    let file = known(TOOL, files, lint.path)?;
+    let mut end = None;
+    let mut message = lint.message.to_owned();
+    let mut scan = *index;
+    while let Some(&current) = lines.get(scan)
+        && lint_header(current).is_none()
+        && !is_diff_start(lines, scan)
+    {
+        if scan > *index
+            && let Some(width) = caret_width(current)
+        {
+            end = Some(TextPosition {
+                line: lint.line,
+                column: lint.column + width,
+            });
+            for extra in lines.get(*index..scan - 1).into_iter().flatten() {
+                message.push('\n');
+                message.push_str(extra.trim());
+            }
+            *index = scan + 1;
+            break;
+        }
+        scan += 1;
+    }
+    if lint.line == 0 || lint.column == 0 || lint.rule.is_empty() {
+        return Err(ParseError::shape(TOOL, format!("malformed lint: {line}")));
+    }
+    Ok(FileFinding {
+        file: file.to_owned(),
+        finding: Finding {
+            tool_id: TOOL.to_owned(),
+            rule_id: lint.rule.to_owned(),
+            message,
+            severity: lint.severity,
+            start: TextPosition {
+                line: lint.line,
+                column: lint.column,
+            },
+            end,
+            suggestions: Vec::new(),
+            encoding: ColumnEncoding::Scalars,
+            related: Vec::new(),
+        },
+    })
+}
+
+fn diff_findings(
+    lines: &[&str],
+    index: &mut usize,
+    path: &str,
+    files: &[&str],
+    findings: &mut Vec<FileFinding>,
+) -> Result<usize, ParseError> {
+    let mut patches = 0usize;
+    let file = known(TOOL, files, path.trim())?;
+    *index += 1;
+    while let Some(&header) = lines.get(*index)
+        && header.starts_with("@@ ")
+    {
+        let (old, new) = hunk_counts(header)
+            .ok_or_else(|| ParseError::shape(TOOL, format!("malformed hunk: {header}")))?;
+        *index += 1;
+        let begin = *index;
+        let (mut seen_old, mut seen_new) = (0, 0);
+        while let Some(&row) = lines.get(*index)
+            && (seen_old < old || seen_new < new)
+        {
+            match row.chars().next() {
+                Some('-') => seen_old += 1,
+                Some('+') => seen_new += 1,
+                Some('\\') => {}
+                _ => {
+                    seen_old += 1;
+                    seen_new += 1;
+                }
+            }
+            *index += 1;
+        }
+        if seen_old != old || seen_new != new {
+            return Err(ParseError::shape(TOOL, format!("truncated hunk: {header}")));
+        }
+        while lines.get(*index).is_some_and(|row| row.starts_with('\\')) {
+            *index += 1;
+        }
+        let body = lines
+            .get(begin..*index)
+            .ok_or_else(|| ParseError::shape(TOOL, format!("truncated hunk: {header}")))?;
+        let hunk = hunk_span(header, body)?;
+        findings.push(patch_finding(file, &hunk));
+        patches += 1;
+    }
+    Ok(patches)
+}
+
+/// Parses scalafix.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_scalafix(
     stdout: &[u8],
     stderr: &[u8],
-    code: Option<i32>,
+    status: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(TOOL, stdout)?;
-    let Some(code) = code else {
+    let Some(code) = status else {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} (killed)", code_name(None)),
         ));
     };
-    if code & !(TEST_ERROR | LINT_ERROR) != 0 {
+    if code & !(TEST_ERROR | LINT_ERROR) != 0i32 {
         return Err(failure(code, text, stderr));
     }
     if text.contains("No rules requested to run") {
@@ -168,99 +282,26 @@ pub fn parse_scalafix(
     }
     let lines: Vec<&str> = text.lines().collect();
     let mut findings = Vec::new();
-    let mut patches = 0;
-    let mut errors = 0;
+    let mut patches = 0usize;
+    let mut errors = 0usize;
     let mut index = 0;
-    while index < lines.len() {
-        let line = lines[index];
+    while let Some(&line) = lines.get(index) {
         index += 1;
         if line.trim().is_empty() {
             continue;
         }
         if let Some(lint) = lint_header(line) {
-            let file = known(TOOL, files, lint.path)?;
-            let mut end = None;
-            let mut message = lint.message.to_owned();
-            let mut scan = index;
-            while scan < lines.len()
-                && lint_header(lines[scan]).is_none()
-                && !is_diff_start(&lines, scan)
-            {
-                if scan > index
-                    && let Some(width) = caret_width(lines[scan])
-                {
-                    end = Some(TextPosition {
-                        line: lint.line,
-                        column: lint.column + width,
-                    });
-                    for extra in &lines[index..scan - 1] {
-                        message.push('\n');
-                        message.push_str(extra.trim());
-                    }
-                    index = scan + 1;
-                    break;
-                }
-                scan += 1;
-            }
-            if lint.line == 0 || lint.column == 0 || lint.rule.is_empty() {
-                return Err(ParseError::shape(TOOL, format!("malformed lint: {line}")));
-            }
+            let item = lint_finding(&lines, &mut index, &lint, line, files)?;
             if lint.severity == ToolSeverity::Error {
-                errors += 1;
+                errors += 1usize;
             }
-            findings.push(FileFinding {
-                file: file.to_owned(),
-                finding: Finding {
-                    tool_id: TOOL.to_owned(),
-                    rule_id: lint.rule.to_owned(),
-                    message,
-                    severity: lint.severity,
-                    start: TextPosition {
-                        line: lint.line,
-                        column: lint.column,
-                    },
-                    end,
-                    suggestions: Vec::new(),
-                    encoding: ColumnEncoding::Scalars,
-                    related: Vec::new(),
-                },
-            });
+            findings.push(item);
             continue;
         }
         if let (Some(path), Some(next)) = (line.strip_prefix("--- "), lines.get(index))
             && next.starts_with("+++ ")
         {
-            let file = known(TOOL, files, path.trim())?;
-            index += 1;
-            while index < lines.len() && lines[index].starts_with("@@ ") {
-                let header = lines[index];
-                let (old, new) = hunk_counts(header)
-                    .ok_or_else(|| ParseError::shape(TOOL, format!("malformed hunk: {header}")))?;
-                index += 1;
-                let begin = index;
-                let (mut seen_old, mut seen_new) = (0, 0);
-                while index < lines.len() && (seen_old < old || seen_new < new) {
-                    match lines[index].chars().next() {
-                        Some('-') => seen_old += 1,
-                        Some('+') => seen_new += 1,
-                        Some('\\') => {}
-                        _ => {
-                            seen_old += 1;
-                            seen_new += 1;
-                        }
-                    }
-                    index += 1;
-                }
-                if seen_old != old || seen_new != new {
-                    return Err(ParseError::shape(TOOL, format!("truncated hunk: {header}")));
-                }
-                while index < lines.len() && lines[index].starts_with('\\') {
-                    index += 1;
-                }
-                let hunk = hunk_span(header, &lines[begin..index])?;
-                findings.push(patch_finding(file, &hunk));
-                patches += 1;
-            }
+            patches += diff_findings(&lines, &mut index, path, files, &mut findings)?;
             continue;
         }
         return Err(ParseError::shape(
@@ -268,13 +309,13 @@ pub fn parse_scalafix(
             format!("unrecognized line: {}", line.trim()),
         ));
     }
-    if (code & TEST_ERROR != 0) != (patches > 0) {
+    if (code & TEST_ERROR != 0i32) != (patches > 0usize) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {code} disagrees with {patches} reported rewrites"),
         ));
     }
-    if (code & LINT_ERROR != 0) != (errors > 0) {
+    if (code & LINT_ERROR != 0i32) != (errors > 0usize) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {code} disagrees with {errors} reported lint errors"),
@@ -340,7 +381,8 @@ mod tests {
         let out = "/s/app/V.scala:4:19: info: [DisableSyntax.null] null\n  val y = null\n          ^^^^\n";
         let findings = parse(out, 0).expect("parsed");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Info);
-        assert!(parse("", 0).expect("clean").is_empty());
+        let actual = parse("", 0).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
@@ -362,12 +404,12 @@ mod tests {
     #[test]
     fn runtime_failures_are_never_clean() {
         for (code, name) in [
-            (1, "unexpected error"),
-            (2, "parse error"),
-            (4, "command line error"),
-            (8, "SemanticDB not found"),
-            (16, "stale SemanticDB"),
-            (128, "no files to check"),
+            (1i32, "unexpected error"),
+            (2i32, "parse error"),
+            (4i32, "command line error"),
+            (8i32, "SemanticDB not found"),
+            (16i32, "stale SemanticDB"),
+            (128i32, "no files to check"),
         ] {
             let err =
                 parse("error: SemanticDB not found: app/V.scala\n", code).expect_err("failure");
@@ -377,13 +419,13 @@ mod tests {
                     .contains("SemanticDB not found: app/V.scala")
             );
         }
-        assert!(parse("", 8 | 32).is_err());
-        assert!(parse_scalafix(b"", b"", None, &[FILE]).is_err());
+        assert!(parse("", 8 | 32).err().is_some());
+        assert!(parse_scalafix(b"", b"", None, &[FILE]).err().is_some());
     }
 
     #[test]
     fn stderr_text_names_the_failure() {
-        let err = parse_scalafix(b"", b"Exception in thread main\n", Some(1), &[FILE])
+        let err = parse_scalafix(b"", b"Exception in thread main\n", Some(1i32), &[FILE])
             .expect_err("failure");
         assert!(err.to_string().contains("Exception in thread main"));
     }
@@ -396,26 +438,31 @@ mod tests {
 
     #[test]
     fn inconsistent_output_is_rejected() {
-        assert!(parse(DIFF, 0).is_err());
-        assert!(parse("", 32).is_err());
-        assert!(parse(LINT, 0).is_err());
-        assert!(parse("", 64).is_err());
-        assert!(parse(DIFF, 64).is_err());
+        assert!(parse(DIFF, 0).err().is_some());
+        assert!(parse("", 32).err().is_some());
+        assert!(parse(LINT, 0).err().is_some());
+        assert!(parse("", 64).err().is_some());
+        assert!(parse(DIFF, 64).err().is_some());
     }
 
     #[test]
     fn unknown_files_and_noise_are_rejected() {
         let other = LINT.replace("/s/app/V.scala", "/s/app/Other.scala");
-        assert!(parse(&other, 64).is_err());
-        assert!(parse("surprise\n", 0).is_err());
+        assert!(parse(&other, 64).err().is_some());
+        assert!(parse("surprise\n", 0).err().is_some());
         assert!(
             parse(
                 "--- /s/app/V.scala\n+++ <expected fix>\n@@ -1 +1 @@\n-a\n",
                 32
             )
-            .is_err()
+            .err()
+            .is_some()
         );
-        assert!(parse_scalafix(&[0xff], b"", Some(0), &[FILE]).is_err());
+        assert!(
+            parse_scalafix(&[0xff], b"", Some(0i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

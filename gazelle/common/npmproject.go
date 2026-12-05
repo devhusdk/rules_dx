@@ -8,15 +8,15 @@ import (
 	"strings"
 )
 
-// OwningPackageJSON returns the repo-relative path of the package.json nearest
-// to pkg, at or above it, or "" when there is none.
+var npmManifestFile = ManifestName("npm")
+
 func OwningPackageJSON(repoRoot, pkg string) string {
 	for dir := pkg; ; dir = path.Dir(dir) {
 		if dir == "." {
 			dir = ""
 		}
-		if hasFile(repoRoot, path.Join(dir, "package.json")) {
-			return path.Join(dir, "package.json")
+		if hasFile(repoRoot, path.Join(dir, npmManifestFile)) {
+			return path.Join(dir, npmManifestFile)
 		}
 		if dir == "" {
 			return ""
@@ -24,12 +24,10 @@ func OwningPackageJSON(repoRoot, pkg string) string {
 	}
 }
 
-// NpmMissingHint tells the user which package.json should declare the
-// package a bare import names.
 func NpmMissingHint(repoRoot, pkg, name string) string {
 	owner := OwningPackageJSON(repoRoot, pkg)
 	if owner == "" {
-		owner = "package.json"
+		owner = npmManifestFile
 	}
 	return "add \"" + NpmPackageName(name) + "\" to " + owner + " dependencies"
 }
@@ -49,7 +47,6 @@ func readPackageJSON(repoRoot, rel string) (packageJSON, bool) {
 	return pkg, true
 }
 
-// IsESMPackage reports whether the package.json owning pkg sets "type": "module".
 func IsESMPackage(repoRoot, pkg string) bool {
 	owner := OwningPackageJSON(repoRoot, pkg)
 	if owner == "" {
@@ -59,10 +56,8 @@ func IsESMPackage(repoRoot, pkg string) bool {
 	return p.Type == "module"
 }
 
-// RootDeclares reports whether the root package.json declares every name in
-// dependencies or devDependencies.
 func RootDeclares(repoRoot string, names ...string) bool {
-	p, ok := readPackageJSON(repoRoot, "package.json")
+	p, ok := readPackageJSON(repoRoot, npmManifestFile)
 	if !ok {
 		return false
 	}
@@ -76,17 +71,24 @@ func RootDeclares(repoRoot string, names ...string) bool {
 	return true
 }
 
-// JestPreflight returns the message for a root package.json that cannot run
-// generated jest tests, or "".
+var JestConfigs = []string{"jest.config.js", "jest.config.mjs", "jest.config.cjs", "jest.config.json"}
+
+func JestConfig(repoRoot, pkg string) string {
+	for _, name := range JestConfigs {
+		if hasFile(repoRoot, path.Join(pkg, name)) {
+			return name
+		}
+	}
+	return ""
+}
+
 func JestPreflight(repoRoot string) string {
 	if RootDeclares(repoRoot, "jest-cli", "jest-junit") {
 		return ""
 	}
-	return `add "jest-cli" and "jest-junit" to devDependencies in package.json`
+	return `add "jest-cli" and "jest-junit" to devDependencies in ` + npmManifestFile
 }
 
-// NearestTSConfig returns the label of the ts_config target in the nearest
-// package at or above rel that holds tsconfig.json, relative to rel, or "".
 func NearestTSConfig(repoRoot, rel string) string {
 	for dir := rel; ; dir = path.Dir(dir) {
 		if dir == "." {
@@ -104,9 +106,6 @@ func NearestTSConfig(repoRoot, rel string) string {
 	}
 }
 
-// TSConfigParents returns the labels of the workspace files rel/tsconfig.json
-// extends by relative path. A parent named tsconfig.json is its package's
-// ts_config target; other files are named directly.
 func TSConfigParents(repoRoot, rel string) ([]string, error) {
 	data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel), "tsconfig.json"))
 	if err != nil {

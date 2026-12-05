@@ -1,6 +1,7 @@
 """Hermetic AppImage tool acquisition."""
 
 load("//core:host.bzl", "host_cell")
+load("//core:repo.bzl", "fetch_pinned")
 load(":pins.bzl", "ARCHES", "RUNTIMES", "TOOLS", "TOOL_BINARIES")
 
 HUB_NAME = "dx_appimage_tools"
@@ -56,17 +57,21 @@ def _tools_impl(rctx):
         rctx.file("BUILD.bazel", unsupported_build())
         return
     tool = TOOLS[host_arch(cell)]
-    rctx.download(
-        url = [tool["url"]],
-        output = "appimagetool.AppImage",
+    fetch_pinned(
+        rctx,
+        urls = [tool["url"]],
+        download_as = "appimagetool.AppImage",
         sha256 = tool["sha256"],
+        canonical_id = tool["url"],
         executable = True,
     )
     for arch in ARCHES:
-        rctx.download(
-            url = [RUNTIMES[arch]["url"]],
-            output = "runtime-" + arch,
+        fetch_pinned(
+            rctx,
+            urls = [RUNTIMES[arch]["url"]],
+            download_as = "runtime-" + arch,
             sha256 = RUNTIMES[arch]["sha256"],
+            canonical_id = RUNTIMES[arch]["url"],
             executable = True,
         )
     rctx.file("extract/.keep", "")

@@ -1,7 +1,7 @@
 {
   "$schema": "../core/modules/lang.schema.json",
   "name": "dotnet",
-  "title": "dotnet",
+  "title": ".NET",
   "family": "core",
   "ecosystems": [
     "nuget"
@@ -13,18 +13,39 @@
     "paket.lock"
   ],
   "tools": [],
-  "platforms": [],
-  "pins": [],
+  "platforms": [
+    "linux_arm64",
+    "linux_x86_64",
+    "macos_arm64",
+    "windows_arm64",
+    "windows_x86_64"
+  ],
+  "toolchains": {
+    "type": "@rules_dx//dotnet:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "macos_x86_64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@dotnet_toolchains//:{dotnet}",
+    "extra": [
+      {
+        "name": "bootstrap",
+        "type": "@rules_dx//dotnet:bootstrap_toolchain_type",
+        "target": "@dotnet_bootstrap_toolchains//:{dotnet}"
+      }
+    ]
+  },
+  "pins": [
+    "pins.json"
+  ],
   "entry_points": [],
   "quality": {
-    "bzl": "core/quality:families/dotnet.bzl",
-    "file_extensions": [
-      ".cs",
-      ".csproj",
-      ".fs",
-      ".fsproj",
-      ".fsx"
-    ],
+    "bzl": "dotnet/private/quality:dotnet.bzl",
+    "file_extensions": [],
     "aspects": {
       "format": [
         "real_dotnet_format_aspect"
@@ -34,17 +55,6 @@
       ],
       "typecheck": [
         "real_dotnet_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_dotnet_format_probe_aspect"
-      ],
-      "lint": [
-        "real_dotnet_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_dotnet_typecheck_probe_aspect"
       ]
     }
   },

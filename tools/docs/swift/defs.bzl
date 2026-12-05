@@ -1,35 +1,28 @@
 """Swift API reference shards from the symbol graphs of the toolchain's swift-symbolgraph-extract."""
 
+load("//core:rlocation.bzl", "repo_relative_path")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "repo_relative", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+
+visibility(["//..."])
 
 def swift_shard_action(ctx, info, package, config, stem, extract_tool):
-    """Extracts the DocIr shard of one Swift library from its symbol graph and its own sources.
-
-    Args:
-      ctx: The rule or aspect context.
-      info: The library's SwiftDocsInfo; it must hold exactly one symbol graph.
-      package: Package segment of the shard's symbol ids.
-      config: Extra configuration identity recorded on every symbol.
-      stem: Output name prefix, relative to the target's package.
-      extract_tool: The DocIr extractor executable.
-
-    Returns:
-      A struct with the DocIr `shard` and the `srcs_manifest`.
-    """
+    """Extracts the DocIr shard of one Swift library from its symbol graph and its own sources."""
     if len(info.graphs) != 1:
         fail("swift_doc_shard " + str(ctx.label) + ": want exactly one symbol graph, got " + str(len(info.graphs)))
     graph = info.graphs[0]
     own = sorted(info.srcs, key = lambda f: f.path)
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join([srcs_manifest_line(f.path, repo_relative(f.short_path), not f.is_source) for f in own]))
+    ctx.actions.write(manifest, "".join([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in own]))
     shard = ctx.actions.declare_file(stem + ".ir.pb")
     args = ctx.actions.args()
+    args.add("swift_extract")
     args.add("--graphs", graph.symbol_graph_dir.path)
     args.add("--sources", manifest)
     args.add("--module", graph.module_name)
     args.add("--package", package)
-    args.add("--config", config)
+    if config:
+        args.add("--config", config)
     args.add("--out", shard)
     ctx.actions.run(
         executable = extract_tool,
@@ -67,7 +60,7 @@ swift_doc_shard = rule(
         "package": attr.string(doc = "Package segment of the symbol ids. Defaults to the lib name."),
         "_extract": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/swift/extract:swift_extract"),
+            default = Label("@dx_prebuilt//dx:swift_extract"),
             executable = True,
         ),
     },

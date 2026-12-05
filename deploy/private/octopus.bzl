@@ -1,7 +1,8 @@
 """Octopus Deploy publisher for dx deploy."""
 
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget", "rlocation_path")
-load(":deployment.bzl", "dx_deployment")
+load("//core:rlocation.bzl", "rlocation_path")
+load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget")
+load(":deployment.bzl", "deployment")
 load(":validate_octopus.bzl", "OCTOPUS_DEFAULT_REGISTRY_URL", "octopus_channel_error", "octopus_environment_error", "octopus_package_error", "octopus_package_id_error", "octopus_project_error", "octopus_registry_url_error", "octopus_space_error", "octopus_version_error")
 
 def _octopus_config_impl(ctx):
@@ -73,7 +74,7 @@ _octopus_config = rule(
 )
 
 def octopus_deploy(name, srcs, project, package = "", channel = "Default", version = "", deploy_to = [], space = "", registry_url = OCTOPUS_DEFAULT_REGISTRY_URL, build_mode = "release", sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
-    """Publishes one `<package>.<version>.tar.gz` archive as a local-first Octopus deployment. The package id defaults to the target name. An empty version means the launcher reads it from the archive filename."""
+    """Publishes one `<package>.<version>.tar.gz` archive as a local-first Octopus deployment."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     project_error = octopus_project_error(project)
     if project_error != "":
@@ -108,7 +109,7 @@ def octopus_deploy(name, srcs, project, package = "", channel = "Default", versi
         **attrs
     )
 
-    dx_deployment(
+    deployment(
         name = name,
         sbom = sbom,
         config = ":" + config_target,

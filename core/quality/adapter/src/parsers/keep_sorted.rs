@@ -1,12 +1,19 @@
+//! Parser for keep sorted output.
+
 use crate::{ColumnEncoding, TextPosition};
 use serde::Deserialize;
 
-use super::{
-    FileFinding, ParseError, check_output_size, finding, known, lines, located, missing, numbered,
-    require_findings,
+use super::common::{
+    FileFinding, ParseError, finding, known, lines, located, missing, numbered, require_findings,
 };
 use crate::ToolSeverity;
 
+/// Parses keep sorted.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_keep_sorted(
     stdout: &[u8],
     code: Option<i32>,
@@ -44,45 +51,50 @@ pub fn parse_keep_sorted(
 
 #[derive(Debug, Deserialize)]
 struct KeepSortedLines {
-    start: u64,
     end: u64,
+    start: u64,
 }
 
 #[derive(Debug, Deserialize)]
 struct KeepSortedReport {
-    path: String,
     lines: KeepSortedLines,
     message: String,
+    path: String,
 }
 
+/// Parses keep sorted lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_keep_sorted_lint(
     stdout: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "keep_sorted";
-    check_output_size(TOOL, stdout)?;
-    if stdout.iter().all(|byte| byte.is_ascii_whitespace()) {
+    if stdout.iter().all(u8::is_ascii_whitespace) {
         require_findings(TOOL, &[], code)?;
         return Ok(Vec::new());
     }
     let reports: Vec<KeepSortedReport> =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let mut findings = Vec::new();
     for report in &reports {
         if report.message.trim().is_empty() {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: "finding with empty message".to_owned(),
+                tool: TOOL,
             });
         }
         if report.lines.start < 1 || report.lines.end < report.lines.start {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("bad lines {}:{}", report.lines.start, report.lines.end),
+                tool: TOOL,
             });
         }
         let checked = known(TOOL, files, &report.path)?;
@@ -111,18 +123,30 @@ mod tests {
     #[test]
     fn keep_sorted_reports_line_points() {
         let findings =
-            parse_keep_sorted(DIRTY.as_bytes(), Some(1), &["notes.txt"]).expect("parsed");
+            parse_keep_sorted(DIRTY.as_bytes(), Some(1i32), &["notes.txt"]).expect("parsed");
         assert_eq!(findings.len(), 1);
-        let clean = parse_keep_sorted(b"", Some(0), &["notes.txt"]).expect("parsed");
-        assert!(clean.is_empty());
-        assert!(parse_keep_sorted(b"", Some(1), &["notes.txt"]).is_err());
-        assert!(parse_keep_sorted(DIRTY.as_bytes(), Some(1), &["other.txt"]).is_err());
-        assert!(parse_keep_sorted(&[0xff], Some(1), &["x"]).is_err());
+        let clean = parse_keep_sorted(b"", Some(0i32), &["notes.txt"]).expect("parsed");
+        assert!(clean.is_empty(), "{clean:?}");
+        assert!(
+            parse_keep_sorted(b"", Some(1i32), &["notes.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted(DIRTY.as_bytes(), Some(1i32), &["other.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted(&[0xff], Some(1i32), &["x"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn keep_sorted_lint_reports_direct_json_blocks() {
-        let findings = parse_keep_sorted_lint(DIRECT_DIRTY.as_bytes(), Some(1), &["notes.txt"])
+        let findings = parse_keep_sorted_lint(DIRECT_DIRTY.as_bytes(), Some(1i32), &["notes.txt"])
             .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "notes.txt");
@@ -130,21 +154,45 @@ mod tests {
         assert_eq!(findings[0].finding.message, "These lines are out of order.");
         assert_eq!(findings[0].finding.start.line, 2);
         assert_eq!(findings[0].finding.start.column, 1);
-        let clean = parse_keep_sorted_lint(b"", Some(0), &["notes.txt"]).expect("parsed");
-        assert!(clean.is_empty());
-        assert!(parse_keep_sorted_lint(b"", Some(1), &["notes.txt"]).is_err());
-        assert!(parse_keep_sorted_lint(b"{<error", Some(1), &["notes.txt"]).is_err());
-        assert!(parse_keep_sorted_lint(DIRECT_DIRTY.as_bytes(), Some(1), &["other.txt"]).is_err());
-        assert!(parse_keep_sorted_lint(&[0xff], Some(1), &["x"]).is_err());
-        assert!(parse_keep_sorted_lint(DIRTY.as_bytes(), Some(1), &["notes.txt"]).is_err());
-        assert!(parse_keep_sorted(DIRECT_DIRTY.as_bytes(), Some(1), &["notes.txt"]).is_err());
+        let clean = parse_keep_sorted_lint(b"", Some(0i32), &["notes.txt"]).expect("parsed");
+        assert!(clean.is_empty(), "{clean:?}");
+        assert!(
+            parse_keep_sorted_lint(b"", Some(1i32), &["notes.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted_lint(b"{<error", Some(1i32), &["notes.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted_lint(DIRECT_DIRTY.as_bytes(), Some(1i32), &["other.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted_lint(&[0xff], Some(1i32), &["x"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted_lint(DIRTY.as_bytes(), Some(1i32), &["notes.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_keep_sorted(DIRECT_DIRTY.as_bytes(), Some(1i32), &["notes.txt"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn keep_sorted_reads_drive_rooted_paths() {
         let file = "C:\\tmp\\a.txt";
-        let findings = parse_keep_sorted("C:\\tmp\\a.txt:3: msg\n".as_bytes(), Some(1), &[file])
-            .expect("parsed");
+        let findings =
+            parse_keep_sorted(b"C:\\tmp\\a.txt:3: msg\n", Some(1i32), &[file]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, file);
         assert_eq!(findings[0].finding.start.line, 3);

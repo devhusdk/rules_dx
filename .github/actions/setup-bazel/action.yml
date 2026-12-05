@@ -1,21 +1,30 @@
 name: setup-bazel
-description: Install Bazelisk with bazel-contrib/setup-bazel and optionally locate the Bazel repository cache.
+description: Install Bazelisk and point Bazel at its caches.
 inputs:
-  cache-save:
-    description: Save the setup-bazel caches.
+  local-cache:
+    description: Restore and save the Bazelisk, disk and repository caches in the GitHub cache, for jobs that have no remote cache.
     required: false
     default: "false"
   locate-repository-cache:
-    description: Run bazel info to set the repository-cache-root output. It starts a Bazel server, so only jobs that read the output turn it on.
+    description: Set the repository-cache-root output.
+    required: false
+    default: "false"
+  free-disk:
+    description: Free runner disk in the background; fails the job if the deletes failed. On Linux, move Bazel caches to /mnt when it has more space.
+    required: false
+    default: "false"
+  remote-repo-contents-cache:
+    description: Pass --experimental_remote_repo_contents_cache to the Bazel server.
+    required: false
+    default: "true"
+  persist-rule-graph:
+    description: true restores the dx rule graph an earlier run on this ref or its base saved, and saves it when the job succeeds. It is about 1 MB.
     required: false
     default: "false"
 outputs:
   repository-cache-root:
     description: The Bazel repository cache directory, set when locate-repository-cache is "true".
     value: ${{ steps.repo-cache.outputs.path }}
-  registry-cache-hit:
-    description: "\"true\" when the registry file cache was restored under its exact key."
-    value: ${{ steps.registry.outputs.cache-hit }}
 runs:
   using: composite
   steps:
@@ -29,60 +38,139 @@ runs:
         fi
         [ ! -f tools/bazelisk/pin.env ] || test -n "$version"
         echo "version=$version" >> "$GITHUB_OUTPUT"
-        if [ "$RUNNER_OS" = Windows ] && [ -z "${BAZEL_SH:-}" ] && [ -x /usr/bin/bash.exe ]; then
-          echo "BAZEL_SH=$(cygpath -m /usr/bin/bash.exe)" >> "$GITHUB_ENV"
-        fi
-        if [ "$RUNNER_OS" = Windows ]; then
-          # Error 183 (already exists) means a non-directory sits where Bazel wants a
-          # directory. Replace a stray file or dangling link; fail naming a real conflict.
-          for dir in /c/bz /c/_bazel /d/bz /d/_bazel; do
-            [ -d "/${dir:1:1}" ] || continue
-            if [ -e "$dir" ] && [ ! -d "$dir" ]; then
-              rm -f "$dir" || { echo "::error::$dir exists and is not a directory"; exit 1; }
-            elif [ -L "$dir" ] && [ ! -e "$dir" ]; then
-              rm -f "$dir"
-            fi
-            # An existing directory (or junction to one) is reused as is.
-            [ -d "$dir" ] || mkdir -p "$dir" || { echo "::error::cannot create $dir"; exit 1; }
-          done
-        fi
-        if [ "$RUNNER_OS" = Windows ] && [ -d /d ]; then
-          echo "startup:windows --output_user_root=D:/bz" >> user.bazelrc
-        elif [ "$RUNNER_OS" = Windows ]; then
-          # windows_arm64 has no D: drive; keep the root off the preexisting c:\_bazel.
-          echo "startup:windows --output_user_root=C:/bz" >> user.bazelrc
+    - name: Prepare Windows paths and Bazel flags
+      if: ${{ runner.os == 'Windows' }}
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$(cygpath -u "$ACTION_PATH")/windows.sh"
+    - name: Allow unprivileged user namespaces
+      if: ${{ runner.os == 'Linux' }}
+      shell: bash
+      run: |
+        knob=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+        if [ -e "$knob" ] && sudo -n test -w "$knob"; then
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
         fi
     - name: Configure the remote cache credential helper
       uses: ./.github/actions/remote-cache-helper
-    - name: Point Bazel at a registry file cache
+    - name: Pick the Linux disk with the most free space for Bazel
+      id: disk-root
+      if: ${{ inputs.free-disk == 'true' && runner.os == 'Linux' }}
       shell: bash
       run: |
-        cache="$RUNNER_TEMP/dx-repository-cache"
-        contents="$RUNNER_TEMP/dx-repo-contents"
-        mkdir -p "$cache" "$contents"
-        if [ "$RUNNER_OS" = Windows ]; then
-          cache="$(cygpath -m "$cache")"
-          contents="$(cygpath -m "$contents")"
+        df -h / /mnt 2>/dev/null || df -h /
+        avail() { df --output=avail -k "$1" | tail -n 1; }
+        if mountpoint -q /mnt && [ "$(avail /mnt)" -gt "$(avail "$RUNNER_TEMP")" ]; then
+          sudo mkdir -p /mnt/dx
+          sudo chown "$(id -u):$(id -g)" /mnt/dx
+          echo "root=/mnt/dx" >> "$GITHUB_OUTPUT"
+          echo "output-base=/mnt/dx/output_base" >> "$GITHUB_OUTPUT"
         fi
+    - name: Point Bazel at a repository cache and the shared nested cache root
+      shell: bash
+      env:
+        DISK_ROOT: ${{ steps.disk-root.outputs.root }}
+        REMOTE_REPO_CONTENTS_CACHE: ${{ inputs.remote-repo-contents-cache }}
+        LOCAL_CACHE: ${{ inputs.local-cache }}
+      run: |
+        root="${DISK_ROOT:-$RUNNER_TEMP}"
+        contents="$root/dx-repo-contents"
+        mkdir -p "$contents"
+        if [ "$RUNNER_OS" = Windows ]; then
+          nested=D:/dx-nested
+          mkdir -p "$(cygpath -u "$nested")"
+          contents="$(cygpath -m "$contents")"
+        else
+          nested=/var/tmp/dx-nested
+          mkdir -p "$nested"
+        fi
+        case "$RUNNER_OS" in
+          macOS) heap=50 memory=.25 ;;
+          *) heap=50 memory=.33 ;;
+        esac
         {
-          echo "common --repository_cache=$cache"
+          if [ "$LOCAL_CACHE" != true ]; then
+            echo "common --repository_cache="
+          fi
           echo "common --repo_contents_cache=$contents"
+          if [ "$REMOTE_REPO_CONTENTS_CACHE" = true ]; then
+            echo "startup --experimental_remote_repo_contents_cache"
+          fi
+          echo "test --sandbox_writable_path=$nested"
+          echo "build --test_env=DX_NESTED_SHARED=$nested"
+          echo "startup --host_jvm_args=-XX:MaxRAMPercentage=$heap"
+          echo "common --local_resources=memory=HOST_RAM*$memory"
         } >> user.bazelrc
+    - name: Free preinstalled macOS content rules_dx does not use
+      if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}
+      shell: bash
+      run: |
+        state="$RUNNER_TEMP/dx-free-disk"
+        mkdir -p "$state"
+        (
+          set +e
+          (
+            set -e
+            df -h /
+            keep="$(cd "$(xcode-select -p)/../.." && pwd -P)"
+            for app in /Applications/Xcode*.app; do
+              if [ ! -L "$app" ] && [ "$(cd "$app" && pwd -P)" != "$keep" ]; then
+                sudo rm -rf "$app" &
+              fi
+            done
+            if [ -n "${ANDROID_HOME:-}" ]; then
+              sudo rm -rf "$ANDROID_HOME" &
+            fi
+            wait
+            find /Applications -maxdepth 1 -name 'Xcode*.app' -type l ! -exec test -e {} \; -exec sudo rm -f {} +
+            echo "kept $keep"
+            df -h /
+          )
+          echo "$?" > "$state/status"
+        ) > "$state/log" 2>&1 < /dev/null &
+        echo "$!" > "$state/pid"
+        for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
+          echo "$var=" >> "$GITHUB_ENV"
+        done
+    - name: Free preinstalled Linux content rules_dx does not use
+      if: ${{ inputs.free-disk == 'true' && runner.os == 'Linux' }}
+      shell: bash
+      run: |
+        state="$RUNNER_TEMP/dx-free-disk"
+        mkdir -p "$state"
+        (
+          set +e
+          (
+            set -e
+            df -h /
+            sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost /opt/microsoft /usr/local/share/powershell /usr/local/julia /usr/local/graalvm /usr/local/share/chromium /opt/az
+            df -h /
+          )
+          echo "$?" > "$state/status"
+        ) > "$state/log" 2>&1 < /dev/null &
+        echo "$!" > "$state/pid"
+        for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
+          echo "$var=" >> "$GITHUB_ENV"
+        done
+    - name: Restore the dx rule graph and save it when the job succeeds
+      if: ${{ inputs.persist-rule-graph == 'true' }}
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .dx/local/rule_graph
+        key: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+        restore-keys: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-
     - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
       with:
         bazelisk-version: ${{ steps.pin.outputs.version }}
-        bazelisk-cache: false
-        cache-save: ${{ inputs.cache-save }}
+        output-base: ${{ steps.disk-root.outputs.output-base }}
+        bazelisk-cache: ${{ inputs.local-cache }}
+        disk-cache: ${{ inputs.local-cache }}
+        repository-cache: ${{ inputs.local-cache }}
+        external-cache: false
     - name: Start the Bazel server
       shell: bash
       run: bazel info output_base >/dev/null 2>&1 &
-    - name: Restore the registry file cache
-      id: registry
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ runner.temp }}/dx-repository-cache/content_addressable
-        key: dx-registry-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('MODULE.bazel.lock') }}
-        restore-keys: dx-registry-${{ runner.os }}-${{ runner.arch }}-
     - name: Locate the Bazel repository cache
       id: repo-cache
       if: ${{ inputs.locate-repository-cache == 'true' }}

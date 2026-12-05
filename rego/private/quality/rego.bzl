@@ -1,6 +1,6 @@
 """Rego real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 load("//rego/private:providers.bzl", "RegoInfo")
 
 TOOLS = {
@@ -40,14 +40,7 @@ SHARD_SPECS = {
 def _opa_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if RegoInfo not in target:
         return real_context()
-    pairs = []
-    for f in target[RegoInfo].transitive_srcs.to_list():
-        ws_path = f.short_path
-        if ".." in ws_path.split("/") or f.extension != "rego":
-            continue
-        pairs.append((ws_path, f, False))
-    return real_context(resolve_pairs = pairs)
-
+    return real_context(resolve_lists = [real_resolve_list(target[RegoInfo].transitive_srcs, ["rego"])])
 
 HOOK_ORDER = ["opa"]
 
@@ -61,6 +54,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_rego_format_aspect = real_make_aspect(_CFG, "real_rego_format")
 

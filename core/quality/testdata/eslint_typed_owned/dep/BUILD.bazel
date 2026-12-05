@@ -1,17 +1,16 @@
-load("@aspect_rules_ts//ts:defs.bzl", "ts_config")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("//typescript:defs.bzl", "typescript_library")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 
 copy_file(
-    name = "standard_base",
-    src = "//core/quality/tiers/tsconfig:standard.json",
-    out = ".dx/config/tsconfig/standard.json",
+    name = "tsconfig_base",
+    src = "//core/quality/configs/tsconfig:config.json",
+    out = ".dx/config/tsconfig/config.json",
 )
 
-ts_config(
+typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
-    deps = [":standard_base"],
+    deps = [":tsconfig_base"],
 )
 
 typescript_library(

@@ -1,138 +1,260 @@
+//! The crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
+    test,
+    expect(
+        clippy::disallowed_methods,
+        reason = "tests run local programs under the Bazel test timeout"
     )
 )]
-
-//! Renders the `.dx` tree and the root export block from `dx.toml`, without IO.
 
 mod references;
 mod root_block;
 mod sync;
-pub mod tools_gen;
+extern crate alloc;
+use core::iter;
+pub use dx_tool_configs as tools_gen;
 
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
-use dx_config::{CROSS_FAMILY_TOOLS, DxConfig, SelectionProblem, Tier};
-use dx_preset::Layer;
+use dx_config::{DxConfig, SelectionProblem};
 
 pub use crate::references::dx_paths;
 pub use crate::sync::{Mode, SyncError, SyncReport, plan, sync};
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 
-/// The root BUILD file: its name (`BUILD` or `BUILD.bazel`) and text.
+/// The `RootBuild` struct.
 pub struct RootBuild {
+    /// The `name` field.
     pub name: String,
+    /// The `text` field.
     pub text: String,
 }
 
-/// Everything `render` reads.
+/// The `Inputs` struct.
 pub struct Inputs {
+    /// The `config` field.
     pub config: Option<DxConfig>,
-    /// Apparent name the workspace gives rules_dx.
-    pub repo: String,
-    /// Names of the files in the workspace root.
-    pub root_files: BTreeSet<String>,
-    pub root_build: Option<RootBuild>,
-    /// Text of the root config files that name other files.
-    pub root_texts: BTreeMap<String, String>,
-    /// Every workspace-relative file path, including BUILD files.
-    pub files: BTreeSet<String>,
-    /// Families whose files occur in the workspace.
+    /// The `families` field.
     pub families: BTreeSet<String>,
+    /// The `files` field.
+    pub files: BTreeSet<String>,
+    /// The `repo` field.
+    pub repo: String,
+    /// The `root_build` field.
+    pub root_build: Option<RootBuild>,
+    /// The `root_files` field.
+    pub root_files: BTreeSet<String>,
+    /// The `root_texts` field.
+    pub root_texts: BTreeMap<String, String>,
 }
 
+/// The `GenerateError` enum.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum GenerateError {
+    /// The `Selection` variant.
     #[error(transparent)]
     Selection(#[from] SelectionProblem),
+    /// The `NarrowExport` variant.
     #[error(
         "{build} exports `{file}` with visibility [{visibility}], which //.dx cannot see; \
          add \"//.dx:__pkg__\" to that visibility"
     )]
     NarrowExport {
+        /// The `build` field.
         build: String,
+        /// The `file` field.
         file: String,
+        /// The `visibility` field.
         visibility: String,
     },
+    /// The `NonLiteralExport` variant.
     #[error(
         "{build} has an exports_files call with a non-literal argument ({argument}); \
          list its files and visibility as plain strings so dx can read them"
     )]
     NonLiteralExport { build: String, argument: String },
+    /// The `Reference` variant.
     #[error("{file}: the {tool} reference `{path}` cannot be bound: {problem}")]
     Reference {
+        /// The `tool` field.
         tool: String,
+        /// The `file` field.
         file: String,
+        /// The `path` field.
         path: String,
+        /// The `problem` field.
         problem: String,
     },
+    /// The `Merge` variant.
     #[error("{build}: {source}")]
     Merge {
+        /// The `build` field.
         build: String,
+        /// The `source` field.
         source: dx_merge::Error,
     },
 }
 
-/// Where dx renders the gitleaks base that `.gitleaks.toml` extends.
+/// The `GITLEAKS_BASE_PATH` constant.
 pub const GITLEAKS_BASE_PATH: &str = ".dx/config/gitleaks/base.toml";
 
-const GITLEAKS_STANDARD: &str = include_str!("../../../core/quality/tiers/gitleaks/standard.toml");
-const GITLEAKS_STRICT: &str = include_str!("../../../core/quality/tiers/gitleaks/strict.toml");
+const GITLEAKS_CONFIG: &str = include_str!("../../../core/quality/configs/gitleaks/config.toml");
 
-/// The policy the correctness rc selects.
+/// The `POLICY_LABEL` constant.
 pub const POLICY_LABEL: &str = "//.dx:policy";
 
-/// `.dx/config/<dir>/base.<ext>`, the tier file dx renders for a file tool.
+const CLIPPY_FILES: [&str; 2] = [".clippy.toml", "clippy.toml"];
+
+const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
+    ("actionlint", &[]),
+    ("ansible_lint", &[]),
+    ("bicep", &[]),
+    ("biome", &[]),
+    ("buf", &[]),
+    ("buildifier", &[]),
+    ("capnp", &[]),
+    ("cfn_lint", &[]),
+    ("checkmake", &[]),
+    ("chktex", &[]),
+    ("clang_format", &[]),
+    ("cmakelint", &[]),
+    ("container_structure_test", &[]),
+    ("credo", &[]),
+    ("csharpier", &[]),
+    ("cue", &[]),
+    ("dart", &[]),
+    ("deadnix", &[]),
+    ("detekt", &[]),
+    ("dialyzer", &[]),
+    ("djlint", &[]),
+    ("docstrfmt", &[]),
+    ("dscanner", &[]),
+    ("elvis", &[]),
+    ("erlfmt", &[]),
+    ("errcheck", &[]),
+    ("eslint", &[]),
+    ("fantomas", &[]),
+    ("flatc", &[]),
+    ("fortitude", &[]),
+    ("fsharplint", &[]),
+    ("gersemi", &[]),
+    ("gofumpt", &[]),
+    ("google_java_format", &[]),
+    ("gotype", &[]),
+    ("govet", &[]),
+    ("gplint", &[]),
+    ("graphql_eslint", &[]),
+    ("hadolint", &[]),
+    ("hlint", &[]),
+    ("jet", &[]),
+    ("jsonnet_lint", &[]),
+    ("jsonnetfmt", &[]),
+    ("julia_format", &[]),
+    ("julialint", &[]),
+    ("keep_sorted", &[]),
+    ("ktfmt", &[]),
+    ("kubeconform", &["helm"]),
+    ("latexindent", &[]),
+    ("luals", &[]),
+    ("lychee", &[]),
+    ("markdown_check", &[]),
+    ("mbake", &[]),
+    ("mix_format", &[]),
+    ("modfmt", &[]),
+    ("nixfmt", &[]),
+    ("notebook_outputs", &[]),
+    ("ormolu", &[]),
+    ("perlcritic", &[]),
+    ("perltidy", &[]),
+    ("phpcs", &[]),
+    ("phpstan", &[]),
+    ("pkl", &[]),
+    ("pkl_lsp", &[]),
+    ("pmd", &[]),
+    ("prettier", &[]),
+    ("psscriptanalyzer", &[]),
+    ("pydoclint", &[]),
+    ("qmlformat", &[]),
+    ("qmllint", &[]),
+    ("redocly", &[]),
+    ("regal", &[]),
+    ("remark", &[]),
+    ("rubocop", &[]),
+    ("ruff", &[]),
+    ("scalafix", &[]),
+    ("scalafmt", &[]),
+    ("selene", &[]),
+    ("shellcheck", &["actionlint"]),
+    ("shfmt", &[]),
+    ("sorbet", &[]),
+    ("spotbugs", &[]),
+    ("sqlfluff", &[]),
+    ("staticcheck", &[]),
+    ("stylelint", &[]),
+    ("stylua", &[]),
+    ("swift_format", &[]),
+    ("swift_lint", &[]),
+    ("taplo", &[]),
+    ("terraform", &[]),
+    ("tflint", &[]),
+    ("thrift", &[]),
+    ("tinymist", &[]),
+    ("topiary", &[]),
+    ("trivy", &["trivy_config", "trivy_image_config"]),
+    ("ty", &[]),
+    ("typos", &[]),
+    ("typstyle", &[]),
+    ("vale", &[]),
+    ("weeder", &[]),
+    ("xml_check", &[]),
+    ("yamlfmt", &[]),
+    ("yamllint", &[]),
+    ("zanuda", &[]),
+    ("zig_ast_check", &[]),
+    ("zig_fmt", &[]),
+    ("zizmor", &[]),
+];
+
+/// The `base_path` function.
+#[must_use]
+#[inline]
 pub fn base_path(config: &ToolConfig) -> Option<String> {
-    (config.kind == "file" && config.tier_active && !config.ext.is_empty())
-        .then(|| format!(".dx/config/{}/base.{}", tier_dir(config), config.ext))
+    (config.kind == "file" && config.ships_config && !config.ext.is_empty())
+        .then(|| format!(".dx/config/{}/base.{}", config_dir(config), config.ext))
 }
 
-/// The directory a tool's tier files live in, under `.dx/config` and `core/quality/tiers`.
-pub fn tier_dir(config: &ToolConfig) -> &str {
-    if config.tier_dir.is_empty() {
+/// The `config_dir` function.
+#[must_use]
+#[inline]
+pub fn config_dir(config: &ToolConfig) -> &str {
+    if config.config_dir.is_empty() {
         config.id
     } else {
-        config.tier_dir
+        config.config_dir
     }
 }
 
-/// One selected tool and the tier it runs on.
 struct Tool {
     config: &'static ToolConfig,
-    tier: Tier,
 }
 
 impl Tool {
-    fn dir(&self) -> &'static str {
-        tier_dir(self.config)
-    }
-
-    fn tier(&self) -> &'static str {
-        match self.tier {
-            Tier::Standard => self.config.standard,
-            Tier::Strict => self.config.strict,
-        }
-    }
-
-    /// `config/<dir>/base.<ext>` inside `.dx`, for a file tool with a tier.
     fn base(&self) -> Option<String> {
         base_path(self.config).map(|path| path.replacen(".dx/", "", 1))
     }
 
-    /// The root file a `<tool>_config` target binds, when the workspace has one.
-    fn root_file<'a>(&self, root_files: &'a BTreeSet<String>) -> Option<&'a str> {
+    fn root_file<'input>(&self, root_files: &'input BTreeSet<String>) -> Option<&'input str> {
         root_file(self.config, root_files)
     }
 }
 
-/// The root file of `config` that the workspace has, when it binds one.
-pub fn root_file<'a>(config: &ToolConfig, root_files: &'a BTreeSet<String>) -> Option<&'a str> {
+/// The `root_file` function.
+#[inline]
+pub fn root_file<'input>(
+    config: &ToolConfig,
+    root_files: &'input BTreeSet<String>,
+) -> Option<&'input str> {
     config
         .files
         .iter()
@@ -141,21 +263,24 @@ pub fn root_file<'a>(config: &ToolConfig, root_files: &'a BTreeSet<String>) -> O
         .map(String::as_str)
 }
 
-/// The tools selected for the detected families, in `TOOL_CONFIGS` order.
+/// The `selected_configs` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn selected_configs(
     config: Option<&DxConfig>,
     families: &BTreeSet<String>,
 ) -> Result<Vec<&'static ToolConfig>, GenerateError> {
     let selection = dx_config::effective(config)?;
     let families = &with_named(config, families);
-    let tiers = selected_tiers(&selection, families);
+    let selected = selected_tools(&selection, families);
     Ok(TOOL_CONFIGS
         .iter()
-        .filter(|config| tiers.contains_key(config.id))
+        .filter(|config| selected.contains(config.id))
         .collect())
 }
 
-/// The detected families plus every family `dx.toml` names.
 fn with_named(config: Option<&DxConfig>, families: &BTreeSet<String>) -> BTreeSet<String> {
     let mut all = families.clone();
     all.extend(
@@ -166,12 +291,11 @@ fn with_named(config: Option<&DxConfig>, families: &BTreeSet<String>) -> BTreeSe
     all
 }
 
-/// The tier of every tool selected for a detected family.
-fn selected_tiers<'a>(
-    selection: &'a dx_config::Selection,
+fn selected_tools<'input>(
+    selection: &'input dx_config::Selection,
     families: &BTreeSet<String>,
-) -> BTreeMap<&'a str, Tier> {
-    let mut tiers = BTreeMap::new();
+) -> BTreeSet<&'input str> {
+    let mut selected = BTreeSet::new();
     for (id, family) in &selection.families {
         if !families.contains(id) {
             continue;
@@ -183,18 +307,17 @@ fn selected_tiers<'a>(
             .chain(&family.typecheck)
             .chain(&family.audit)
         {
-            let tier = if CROSS_FAMILY_TOOLS.contains(&tool.as_str()) {
-                selection.tier
-            } else {
-                family.tier
-            };
-            tiers.insert(tool.as_str(), tier);
+            let _unused1 = selected.insert(tool.as_str());
         }
     }
-    tiers
+    selected
 }
 
-/// The root tool config each selected tool of a detected family binds, as (tool, file).
+/// The `bound_configs` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn bound_configs(
     config: Option<&DxConfig>,
     families: &BTreeSet<String>,
@@ -202,28 +325,25 @@ pub fn bound_configs(
 ) -> Result<Vec<(&'static str, String)>, GenerateError> {
     let selection = dx_config::effective(config)?;
     let families = &with_named(config, families);
-    let tiers = selected_tiers(&selection, families);
+    let selected = selected_tools(&selection, families);
     let mut bound: Vec<(&'static str, String)> = TOOL_CONFIGS
         .iter()
-        .filter(|config| !config.suffixes.is_empty())
-        .filter_map(|config| {
-            let tool = Tool {
-                config,
-                tier: *tiers.get(config.id)?,
-            };
-            Some((config.id, tool.root_file(root_files)?.to_owned()))
-        })
+        .filter(|config| !config.suffixes.is_empty() && selected.contains(config.id))
+        .filter_map(|config| Some((config.id, root_file(config, root_files)?.to_owned())))
         .collect();
     bound.sort();
     Ok(bound)
 }
 
-/// Every file dx owns, keyed by workspace-relative path.
+/// The `render` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateError> {
     let selection = dx_config::effective(inputs.config.as_ref())?;
-    let root = selection.tier;
     let detected = with_named(inputs.config.as_ref(), &inputs.families);
-    let tiers = selected_tiers(&selection, &detected);
+    let selected = selected_tools(&selection, &detected);
     let families: BTreeMap<&str, &dx_config::FamilySelection> = selection
         .families
         .iter()
@@ -232,29 +352,23 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
         .collect();
     let mut tools: Vec<Tool> = TOOL_CONFIGS
         .iter()
-        .filter_map(|config| {
-            tiers.get(config.id).map(|tier| Tool {
-                config,
-                tier: *tier,
-            })
-        })
+        .filter(|config| selected.contains(config.id))
+        .map(|config| Tool { config })
         .collect();
     tools.sort_by_key(|tool| tool.config.id);
 
     let mut out = BTreeMap::new();
     for tool in &tools {
         if let Some(base) = tool.base() {
-            out.insert(format!(".dx/{base}"), tool.tier().as_bytes().to_vec());
+            let _unused2 = out.insert(
+                format!(".dx/{base}"),
+                tool.config.shipped.as_bytes().to_vec(),
+            );
         }
     }
-    out.insert(
+    let _unused3 = out.insert(
         GITLEAKS_BASE_PATH.to_owned(),
-        match root {
-            Tier::Standard => GITLEAKS_STANDARD,
-            Tier::Strict => GITLEAKS_STRICT,
-        }
-        .as_bytes()
-        .to_vec(),
+        GITLEAKS_CONFIG.as_bytes().to_vec(),
     );
     let bound: Vec<(&Tool, &str)> = tools
         .iter()
@@ -273,35 +387,34 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
             labels.push(reference.label);
             referenced.extend(reference.export);
         }
-        data.insert(tool.config.id, labels);
+        let _unused4 = data.insert(tool.config.id, labels);
     }
     exports.extend(referenced.iter().map(String::as_str));
-    out.insert(
+    let clippy_toml = tools
+        .iter()
+        .any(|tool| tool.config.kind == "flags")
+        .then(|| {
+            CLIPPY_FILES
+                .iter()
+                .find_map(|name| inputs.root_files.get(*name))
+        })
+        .flatten()
+        .map(String::as_str);
+    exports.extend(clippy_toml);
+    let _unused5 = out.insert(
         ".dx/BUILD.bazel".to_owned(),
-        dx_build(
-            &inputs.repo,
-            root,
-            &families,
-            &selection.disabled,
-            &tools,
-            &bound,
-            &data,
-        )
-        .into_bytes(),
+        dx_build(&inputs.repo, &families, &selection.disabled, &bound, &data).into_bytes(),
     );
-    for layer in Layer::ALL {
-        out.insert(
-            format!(".dx/bazelrc/{}", layer.file_name()),
-            bazelrc(layer, &inputs.repo, root, &tools).into_bytes(),
-        );
-    }
+    let _unused6 = out.insert(
+        dx_preset::PRESET_FILE.to_owned(),
+        bazelrc(&inputs.repo, &tools, &selected, &detected, clippy_toml).into_bytes(),
+    );
     if let Some((path, text)) = root_block::render(inputs.root_build.as_ref(), &exports)? {
-        out.insert(path, text.into_bytes());
+        let _unused7 = out.insert(path, text.into_bytes());
     }
     Ok(out)
 }
 
-/// A Starlark list the way buildifier prints it at `indent` spaces.
 fn list(items: &[String], indent: usize) -> String {
     match items {
         [] => "[]".to_owned(),
@@ -319,29 +432,24 @@ fn list(items: &[String], indent: usize) -> String {
 
 fn dx_build(
     repo: &str,
-    root: Tier,
     families: &BTreeMap<&str, &dx_config::FamilySelection>,
     disabled: &BTreeSet<String>,
-    tools: &[Tool],
     bound: &[(&Tool, &str)],
     referenced: &BTreeMap<&str, Vec<String>>,
 ) -> String {
     let mut text = String::from(
         "# gazelle:ignore\n# Generated by dx from dx.toml; dx generate rewrites this file.\n\n",
     );
-    if !bound.is_empty() {
-        let symbols: Vec<String> = bound
-            .iter()
-            .map(|(tool, _)| format!("\"{}_config\"", tool.config.id))
-            .collect();
-        text.push_str(&format!(
-            "load(\"@{repo}//core/quality:native_config.bzl\", {})\n",
-            symbols.join(", ")
-        ));
-    }
+    let mut symbols: Vec<String> = bound
+        .iter()
+        .map(|(tool, _)| format!("\"{}_config\"", tool.config.id))
+        .chain(iter::once("\"dx_generated_policy\"".to_owned()))
+        .collect();
+    symbols.sort();
     text.push_str(&format!(
-        "load(\"@{repo}//core/quality/private:generated_policy.bzl\", \"dx_generated_policy\")\n\n\
-         package(default_visibility = [\"//visibility:public\"])\n"
+        "load(\"@{repo}//core:defs.bzl\", {})\n\n\
+         package(default_visibility = [\"//visibility:public\"])\n",
+        symbols.join(", ")
     ));
     for (tool, file) in bound {
         let mut data: Vec<String> = tool.base().into_iter().collect();
@@ -362,21 +470,6 @@ fn dx_build(
         text.push_str(")\n");
     }
     text.push_str("\ndx_generated_policy(\n    name = \"policy\",\n");
-    let bases: Vec<String> = tools
-        .iter()
-        .filter(|tool| tool.config.tier_base && tool.tier != root)
-        .map(|tool| {
-            format!(
-                "        \"{}\": \"@{repo}//core/quality/tiers/{}:{}\",\n",
-                tool.config.id,
-                tool.dir(),
-                tool.tier.as_str()
-            )
-        })
-        .collect();
-    if !bases.is_empty() {
-        text.push_str(&format!("    bases = {{\n{}    }},\n", bases.concat()));
-    }
     let configs: Vec<String> = bound
         .iter()
         .map(|(tool, _)| format!(":{}", tool.config.id))
@@ -417,12 +510,6 @@ fn dx_build(
                     list(&disabled, 12)
                 ));
             }
-            if family.tier != root {
-                fields.push(format!(
-                    "            \"tier\": \"{}\",\n",
-                    family.tier.as_str()
-                ));
-            }
             fields.sort();
             if fields.is_empty() {
                 text.push_str("},\n");
@@ -432,19 +519,21 @@ fn dx_build(
         }
         text.push_str("    },\n");
     }
-    text.push_str(&format!("    tier = \"{}\",\n)\n", root.as_str()));
+    text.push_str(")\n");
     text
 }
 
-/// The tools each family selects per capability, read from the `families` of a `.dx/BUILD.bazel`.
-/// Empty when the block is missing or does not parse.
+/// The `policy_families` function.
+#[must_use]
+#[inline]
 pub fn policy_families(text: &str) -> BTreeMap<String, BTreeMap<String, Vec<String>>> {
-    let Some(start) = text.find("families = {") else {
+    let Some(rest) = text
+        .find("families = {")
+        .and_then(|start| text.get(start + "families = ".len()..))
+    else {
         return BTreeMap::new();
     };
-    let mut literal = Literal {
-        rest: &text[start + "families = ".len()..],
-    };
+    let mut literal = Literal { rest };
     let Some(Value::Dict(families)) = literal.value() else {
         return BTreeMap::new();
     };
@@ -463,11 +552,11 @@ pub fn policy_families(text: &str) -> BTreeMap<String, BTreeMap<String, Vec<Stri
                             .into_iter()
                             .filter_map(|tool| match tool {
                                 Value::Str(tool) => Some(tool),
-                                _ => None,
+                                Value::List(_) | Value::Dict(_) => None,
                             })
                             .collect(),
                     )),
-                    _ => None,
+                    Value::Str(_) | Value::List(_) | Value::Dict(_) => None,
                 })
                 .collect();
             Some((family, capabilities))
@@ -477,13 +566,12 @@ pub fn policy_families(text: &str) -> BTreeMap<String, BTreeMap<String, Vec<Stri
 
 enum Value {
     Str(String),
-    List(Vec<Value>),
-    Dict(Vec<(String, Value)>),
+    List(Vec<Self>),
+    Dict(Vec<(String, Self)>),
 }
 
-/// A reader for the string, list and dict literals dx writes into `.dx/BUILD.bazel`.
-struct Literal<'a> {
-    rest: &'a str,
+struct Literal<'input> {
+    rest: &'input str,
 }
 
 impl Literal<'_> {
@@ -540,25 +628,56 @@ impl Literal<'_> {
     }
 }
 
-fn bazelrc(layer: Layer, repo: &str, root: Tier, tools: &[Tool]) -> String {
-    let mut text = dx_preset::render_layer_with(layer, repo, Some(root == Tier::Strict));
-    if layer != Layer::Correctness {
-        return text;
+fn bazelrc(
+    repo: &str,
+    tools: &[Tool],
+    selected: &BTreeSet<&str>,
+    detected: &BTreeSet<String>,
+    clippy_toml: Option<&str>,
+) -> String {
+    let mut text = dx_preset::render_with(repo, Some(true));
+    text.push_str(&format!("\n# The workspace policy dx generates from dx.toml.\ncommon --@{repo}//config:workspace={POLICY_LABEL}\n"));
+    let off: Vec<&str> = FLAGGED_TOOLS
+        .iter()
+        .filter(|(tool, runners)| {
+            !selected.contains(tool) && !runners.iter().any(|runner| selected.contains(runner))
+        })
+        .map(|(tool, _)| *tool)
+        .collect();
+    if !off.is_empty() {
+        text.push_str("\n# The tools no family runs.\n");
+        for tool in off {
+            text.push_str(&format!(
+                "common --@{repo}//config:tool_{tool}=@{repo}//config:off_tool\n"
+            ));
+        }
     }
-    text.push_str(&format!(
-        "\n# The workspace policy dx generates from dx.toml.\ncommon --@{repo}//config:workspace={POLICY_LABEL}\n"
-    ));
     for tool in tools.iter().filter(|tool| tool.config.kind == "flags") {
-        text.push_str(&format!("\n# The {} tier.\n", tool.config.id));
+        text.push_str(&format!("\n# The {} config.\n", tool.config.id));
         let lines = tool
-            .tier()
+            .config
+            .shipped
             .lines()
             .map(str::trim)
             .filter(|line| !line.is_empty() && *line != "-Dwarnings");
-        // Setting any clippy_flag drops rules_rust's default `-Dwarnings`, so it comes back last.
         for line in lines.chain(["-Dwarnings"]) {
             text.push_str(&format!("common --@{repo}//config:clippy_flag={line}\n"));
         }
+    }
+    if let Some(file) = clippy_toml {
+        text.push_str(&format!(
+            "\n# The workspace clippy config.\ncommon --@{repo}//config:clippy_toml=//:{file}\n"
+        ));
+    }
+    for (language, flags) in dx_families::setup_flags(detected.iter().map(String::as_str)) {
+        text.push_str(&format!("\n# The {language} setup flags.\n"));
+        for flag in flags {
+            text.push_str(&flag.replace("@rules_dx//", &format!("@{repo}//")));
+            text.push('\n');
+        }
+    }
+    if dx_families::cc_toolchains_off(detected.iter().map(String::as_str)) {
+        text.push_str(&dx_preset::render_cc_off(repo));
     }
     text
 }

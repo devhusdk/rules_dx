@@ -1,6 +1,7 @@
 load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -56,8 +57,8 @@ go_test(
         "wrapper_exts_test.go",
     ],
     data = [
-        "//cuda/private:defs.bzl",
         "//core/quality:sources.bzl",
+        "//cuda/private:defs.bzl",
     ],
     embed = [":cc"],
     env = {
@@ -80,6 +81,7 @@ real_source_target(
         "testdata/entries/README.md",
         "testdata/merge/README.md",
         "testdata/proto_import/README.md",
+        "testdata/qt_kinds/README.md",
         "testdata/same_name_headers/README.md",
         "testdata/source_only/README.md",
         "testdata/split_binary/README.md",
@@ -91,4 +93,10 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

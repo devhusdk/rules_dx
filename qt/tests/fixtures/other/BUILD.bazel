@@ -1,0 +1,44 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//qt:defs.bzl", "qt_cc_library")
+load("//qt/private:rust_bridge.bzl", "qt_rust_bridge")
+
+exports_files(
+    [
+        "bridge.rs",
+        "shared.h",
+    ],
+    visibility = ["//qt/tests:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+qt_cc_library(
+    name = "other",
+    testonly = True,
+    hdrs = ["shared.h"],
+    visibility = ["//visibility:public"],
+)
+
+# Only the analysis test reads this path; nothing runs it.
+write_file(
+    name = "stub_generator",
+    testonly = True,
+    out = "stub_generator.sh",
+    content = [],
+    is_executable = True,
+)
+
+qt_rust_bridge(
+    name = "custom_generator_bridge",
+    testonly = True,
+    bridges = ["bridge.rs"],
+    generator = ":stub_generator",
+    tags = ["manual"],
+    visibility = ["//qt/tests:__pkg__"],
+)

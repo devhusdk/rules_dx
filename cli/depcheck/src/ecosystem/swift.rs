@@ -1,12 +1,17 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the swift ecosystem.
+
+use alloc::collections::BTreeMap;
+use regex::Regex;
+use serde_json::Value;
+use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
+use dx_ecosystems::Ecosystem;
+
 use super::put;
 
-/// Package identity SwiftPM derives from a URL or name: the last path component without
-/// `.git`, lowercased.
 fn identity(location: &str) -> String {
     let last = location
         .trim_end_matches('/')
@@ -16,31 +21,30 @@ fn identity(location: &str) -> String {
     last.strip_suffix(".git").unwrap_or(last).to_lowercase()
 }
 
-/// Text between the parentheses of every call that starts with `head`, parentheses in
-/// strings and comments aside.
-fn calls<'a>(text: &'a str, head: &str) -> Vec<&'a str> {
+fn calls<'text>(text: &'text str, head: &str) -> Vec<&'text str> {
     let mut out = Vec::new();
-    let mut from = 0;
-    while let Some(found) = text[from..].find(head) {
-        let start = from + found + head.len();
-        let mut depth = 1;
+    let mut from = 0usize;
+    while let Some(found) = text.get(from..).and_then(|tail| tail.find(head)) {
+        let start = from.saturating_add(found).saturating_add(head.len());
+        let args = text.get(start..).unwrap_or_default();
+        let mut depth = 1usize;
         let mut in_string = false;
-        let mut end = text.len();
-        for (offset, ch) in text[start..].char_indices() {
+        let mut end = args.len();
+        for (offset, ch) in args.char_indices() {
             match ch {
                 '"' => in_string = !in_string,
-                '(' if !in_string => depth += 1,
+                '(' if !in_string => depth = depth.saturating_add(1),
                 ')' if !in_string => {
-                    depth -= 1;
+                    depth = depth.saturating_sub(1);
                     if depth == 0 {
-                        end = start + offset;
+                        end = offset;
                         break;
                     }
                 }
                 _ => {}
             }
         }
-        out.push(&text[start..end]);
+        out.push(args.get(..end).unwrap_or(args));
         from = start;
     }
     out
@@ -55,7 +59,7 @@ fn strip_comments(text: &str) -> String {
                 if ch == '"' {
                     in_string = !in_string;
                 } else if !in_string && ch == '/' && previous == '/' {
-                    return &line[..at - 1];
+                    return line.get(..at.saturating_sub(1)).unwrap_or(line);
                 }
                 previous = ch;
             }
@@ -65,39 +69,36 @@ fn strip_comments(text: &str) -> String {
         .join("\n")
 }
 
-fn bump(version: &str, minor: bool) -> String {
-    let mut parts = version.split('.').map(|p| p.parse::<u64>().unwrap_or(0));
-    let major = parts.next().unwrap_or(0);
-    let next_minor = parts.next().unwrap_or(0);
-    if minor {
-        format!("{major}.{}.0", next_minor + 1)
+fn bump(version: &str, minor: bool) -> Result<String, DepcheckError> {
+    let parsed = dx_semver::Version::parse(version).map_err(DepcheckError::ManifestVersion)?;
+    Ok(if minor {
+        format!("{}.{}.0", parsed.major(), parsed.minor().saturating_add(1))
     } else {
-        format!("{}.0.0", major + 1)
-    }
+        format!("{}.0.0", parsed.major().saturating_add(1))
+    })
 }
 
-/// Requirement of one `.package(url:, ...)` call, in the `>= a, < b` grammar.
 fn package_spec(args: &str) -> Result<String, DepcheckError> {
     let quoted = r#""([^"]*)""#;
     let pick = |pattern: String| -> Result<Option<String>, DepcheckError> {
-        let re = regex::Regex::new(&pattern).map_err(DepcheckError::ManifestRegex)?;
+        let re = Regex::new(&pattern).map_err(DepcheckError::ManifestRegex)?;
         Ok(re.captures(args).map(|caps| caps[1].to_owned()))
     };
     if let Some(version) = pick(format!(r"\.upToNextMinor\(\s*from:\s*{quoted}"))? {
-        return Ok(format!(">= {version}, < {}", bump(&version, true)));
+        return Ok(format!(">= {version}, < {}", bump(&version, true)?));
     }
     if let Some(version) = pick(format!(r"\.upToNextMajor\(\s*from:\s*{quoted}"))? {
-        return Ok(format!(">= {version}, < {}", bump(&version, false)));
+        return Ok(format!(">= {version}, < {}", bump(&version, false)?));
     }
     if let Some(version) = pick(format!(r"\bfrom:\s*{quoted}"))? {
-        return Ok(format!(">= {version}, < {}", bump(&version, false)));
+        return Ok(format!(">= {version}, < {}", bump(&version, false)?));
     }
-    if let Some(version) =
-        pick(format!(r"\bexact:\s*{quoted}"))?.or(pick(format!(r"\.exact\(\s*{quoted}"))?)
-    {
+    let exact = pick(format!(r"\bexact:\s*{quoted}"))?;
+    let exact_call = pick(format!(r"\.exact\(\s*{quoted}"))?;
+    if let Some(version) = exact.or(exact_call) {
         return Ok(format!("= {version}"));
     }
-    let range = regex::Regex::new(&format!(r"{quoted}\s*(\.\.\.|\.\.<)\s*{quoted}"))
+    let range = Regex::new(&format!(r"{quoted}\s*(\.\.\.|\.\.<)\s*{quoted}"))
         .map_err(DepcheckError::ManifestRegex)?;
     if let Some(caps) = range.captures(args) {
         let op = if &caps[2] == "..." { "<=" } else { "<" };
@@ -106,22 +107,23 @@ fn package_spec(args: &str) -> Result<String, DepcheckError> {
     Ok("*".to_owned())
 }
 
-/// Reads a `Package.swift`: remote `.package(url:)` entries and the `.product(name:package:)`
-/// entries of the targets. A dependency is keyed by the module name its product is imported
-/// as; a package no target takes a product from is keyed by its identity. Path packages are
-/// local and skipped.
+/// Parses the swift manifest at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_swift_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = strip_comments(&std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?);
-    let url_re =
-        regex::Regex::new(r#"\burl:\s*"([^"]+)""#).map_err(DepcheckError::ManifestRegex)?;
-    let product_re = regex::Regex::new(r#"name:\s*"([^"]+)"\s*,\s*package:\s*"([^"]+)""#)
+    let text = strip_comments(&fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?);
+    let url_re = Regex::new(r#"\burl:\s*"([^"]+)""#).map_err(DepcheckError::ManifestRegex)?;
+    let product_re = Regex::new(r#"name:\s*"([^"]+)"\s*,\s*package:\s*"([^"]+)""#)
         .map_err(DepcheckError::ManifestRegex)?;
     let mut specs: BTreeMap<String, String> = BTreeMap::new();
     for args in calls(&text, ".package(") {
         let Some(caps) = url_re.captures(args) else {
             continue;
         };
-        specs.insert(identity(&caps[1]), package_spec(args)?);
+        let _previous = specs.insert(identity(&caps[1]), package_spec(args)?);
     }
     let mut deps = BTreeMap::new();
     let mut referenced = Vec::new();
@@ -142,14 +144,14 @@ pub fn parse_swift_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
                     &mut deps,
                     caps[1].to_owned(),
                     DepInfo {
-                        spec: spec.clone(),
                         category: category.to_owned(),
                         optional: false,
+                        package,
+                        peer: false,
                         platform: false,
                         raw: caps[1].to_owned(),
-                        peer: false,
                         sha256: String::new(),
-                        package,
+                        spec: spec.clone(),
                     },
                 );
             }
@@ -159,69 +161,75 @@ pub fn parse_swift_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
         if referenced.contains(package) {
             continue;
         }
-        deps.insert(
+        let _previous = deps.insert(
             package.clone(),
             DepInfo {
-                spec: spec.clone(),
                 category: "prod".to_owned(),
                 optional: false,
+                package: package.clone(),
+                peer: false,
                 platform: false,
                 raw: package.clone(),
-                peer: false,
                 sha256: String::new(),
-                package: package.clone(),
+                spec: spec.clone(),
             },
         );
     }
     Ok(deps)
 }
 
-/// Maps every pinned package identity of a `Package.resolved` (format 1 to 3) to its version,
-/// or to its branch or revision when it has none.
+/// Parses the swift lock file at `path` into package versions.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
+#[inline]
 pub fn parse_swift_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: serde_json::Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
     let pins = data
         .get("pins")
-        .or_else(|| data.get("object").and_then(|object| object.get("pins")))
-        .and_then(|pins| pins.as_array())
+        .or_else(|| data.get("object")?.get("pins"))
+        .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
     let mut out = BTreeMap::new();
     for pin in pins {
-        let location = ["identity", "package", "location", "repositoryURL"]
+        let Some(location) = ["identity", "package", "location", "repositoryURL"]
             .iter()
-            .find_map(|key| pin.get(*key).and_then(|v| v.as_str()));
-        let Some(location) = location else {
+            .find_map(|key| pin.get(*key)?.as_str())
+        else {
             continue;
         };
         let state = pin.get("state");
         let version = ["version", "branch", "revision"]
             .iter()
-            .find_map(|key| state.and_then(|s| s.get(*key)).and_then(|v| v.as_str()));
-        out.insert(identity(location), version.unwrap_or("").to_owned());
+            .find_map(|key| state?.get(*key)?.as_str());
+        let _previous = out.insert(identity(location), version.unwrap_or("").to_owned());
     }
     Ok(out)
 }
 
-/// Module names an unreferenced pinned package may be imported as: the library products of its
-/// checkout under `.build/checkouts` when present, else its identity in camel case.
+/// Lists the Swift library names of the package `package` checked out beside `lock`.
+#[inline]
+#[must_use]
 pub fn module_candidates(lock: &Path, package: &str) -> Vec<String> {
     let manifest = lock.parent().map(|dir| {
         dir.join(".build/checkouts")
             .join(package)
-            .join("Package.swift")
+            .join(Ecosystem::SwiftPm.manifest_name())
     });
     let text = manifest
-        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|path| fs::read_to_string(path).ok())
         .unwrap_or_default();
-    let from_checkout: Vec<String> = match regex::Regex::new(r#"\.library\(\s*name:\s*"([^"]+)""#) {
-        Ok(re) => re
-            .captures_iter(&text)
-            .map(|caps| caps[1].to_owned())
-            .collect(),
-        Err(_) => Vec::new(),
-    };
+    let from_checkout: Vec<String> = Regex::new(r#"\.library\(\s*name:\s*"([^"]+)""#).map_or_else(
+        |_| Vec::new(),
+        |re| {
+            re.captures_iter(&text)
+                .map(|caps| caps[1].to_owned())
+                .collect()
+        },
+    );
     if !from_checkout.is_empty() {
         return from_checkout;
     }

@@ -1,28 +1,21 @@
 """Default workspace policy generated from CURATED_DEFAULTS."""
 
-load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "tier_base_dirs")
+load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs")
 load(":curated_defaults.bzl", "CURATED_DEFAULTS")
 load(":policy.bzl", "CAPABILITIES", "quality_family", "workspace_policy")
 
 visibility(["//config/...", "//core/quality/..."])
 
-def _tier_bases(profile):
-    dirs = tier_base_dirs()
+def _bases():
+    dirs = base_dirs()
     return [
-        Label("//core/quality/tiers/%s:%s" % (dirs[tool], profile))
+        Label("//core/quality/configs/%s:config" % dirs[tool])
         for tool in sorted(dirs.keys())
         if tool not in CONFIG_REQUIRED_TOOLS
     ]
 
 def default_workspace_policy(name):
-    """Declares one default family per curated entry and the policy that lists them.
-
-    Every tool with a tier base runs on the base of //config:config_profile unless it
-    needs a config only the project can give.
-
-    Args:
-        name: name of the workspace policy target.
-    """
+    """Declares one default family per curated entry and the policy that lists them."""
     labels = []
     for family_id in sorted(CURATED_DEFAULTS.keys()):
         entry = CURATED_DEFAULTS[family_id]
@@ -37,9 +30,6 @@ def default_workspace_policy(name):
         labels.append(":" + family_name)
     workspace_policy(
         name = name,
-        bases = select({
-            Label("//config:config_profile_strict"): _tier_bases("strict"),
-            "//conditions:default": _tier_bases("standard"),
-        }),
+        bases = _bases(),
         families = labels,
     )

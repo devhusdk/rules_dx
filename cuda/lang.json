@@ -6,15 +6,61 @@
   "ecosystems": [],
   "manifests": [],
   "lockfiles": [],
-  "tools": [],
-  "platforms": [],
-  "pins": [],
+  "setup": {
+    "cc_toolchains": true,
+    "licenses": [
+      {
+        "id": "cuda-eula",
+        "platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "windows_arm64",
+          "windows_x86_64"
+        ]
+      }
+    ]
+  },
+  "tools": [
+    "clang_format",
+    "clang_tidy",
+    "nvcc_syntax"
+  ],
+  "platforms": [
+    "linux_arm64",
+    "linux_x86_64",
+    "windows_arm64",
+    "windows_x86_64"
+  ],
+  "unsupported": {
+    "macos_arm64": "NVIDIA ships no CUDA toolkit for macOS"
+  },
+  "pins": [
+    "pins.json"
+  ],
   "entry_points": [
     "cuda_library",
     "cuda_binary",
     "cuda_test",
     "cuda_objects",
     "cuda_component_library",
-    "cuda_gpu_env"
-  ]
+    "cuda_doc_shard"
+  ],
+  "quality": {
+    "bzl": "cc/private/quality:cc.bzl",
+    "classes": [
+      "cuda"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "clang_format"
+      ],
+      "lint": [
+        "clang_tidy",
+        "typos"
+      ],
+      "typecheck": []
+    },
+    "file_extensions": []
+  }
 }

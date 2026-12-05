@@ -1,3 +1,4 @@
+Upstream: ocaml-ppx/bisect_ppx#448
 diff --git a/bisect_ppx/src/ppx/instrument.ml b/bisect_ppx/src/ppx/instrument.ml
 index bd727115..884b2d29 100644
 --- a/bisect_ppx/src/ppx/instrument.ml

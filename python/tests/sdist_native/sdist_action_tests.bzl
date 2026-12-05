@@ -39,6 +39,17 @@ def _llvm_impl(ctx):
         _common(env, action)
     return analysistest.end(env)
 
+def _xcode_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = _action(env)
+    if action:
+        cc = action.env.get("CC", "")
+        asserts.true(env, "apple_support" in cc, "CC outside the Xcode toolchain: " + cc)
+        asserts.true(env, "XCODE_VERSION_OVERRIDE" in action.env, "no XCODE_VERSION_OVERRIDE, so no DEVELOPER_DIR")
+        asserts.true(env, "requires-darwin" in action.execution_info, "the action may run off macOS")
+        _common(env, action)
+    return analysistest.end(env)
+
 def _gcc_impl(ctx):
     env = analysistest.begin(ctx)
     action = _action(env)
@@ -54,18 +65,14 @@ def _gcc_impl(ctx):
 
 _llvm_test = analysistest.make(_llvm_impl, config_settings = {_COMPILER: "llvm", _DEP_GROUP: "sdist-native"})
 _gcc_test = analysistest.make(_gcc_impl, config_settings = {_COMPILER: "gcc", _DEP_GROUP: "sdist-native"})
+_xcode_test = analysistest.make(_xcode_impl, config_settings = {_DEP_GROUP: "sdist-native"})
 
 def sdist_action_tests(name, target):
-    """Asserts the toolchain env of the native sdist build under each compiler.
-
-    Args:
-        name: Name of the test suite.
-        target: The pep517_native_whl target of an sdist-only package.
-    """
+    """Asserts the toolchain env of the native sdist build under each compiler."""
     tests = []
     linux = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
     macos = ["@platforms//os:macos", "@platforms//cpu:aarch64"]
-    for compiler, rule, constraints in [("llvm", _llvm_test, linux), ("gcc", _gcc_test, linux), ("llvm_macos", _llvm_test, macos)]:
+    for compiler, rule, constraints in [("llvm", _llvm_test, linux), ("gcc", _gcc_test, linux), ("xcode_macos", _xcode_test, macos)]:
         test = "%s_%s" % (name, compiler)
         rule(
             name = test,

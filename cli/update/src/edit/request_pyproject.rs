@@ -1,37 +1,15 @@
-//! Widening one PEP 508 requirement in a `pyproject.toml`.
-
 use super::EditError;
 use crate::edit::version::WidenVersion;
+use dx_adopt::lock_hubs::manifest_of;
+use dx_ecosystems::pep503_name;
 use toml_edit::{Array, DocumentMut, Item, Value};
 
-const MANIFEST: &str = "pyproject.toml";
+type ArrayEdit = (Vec<String>, Vec<(usize, String)>);
 
 fn unsupported(reason: impl Into<String>) -> EditError {
-    EditError::UnsupportedManifest {
-        manifest: MANIFEST.to_owned(),
-        reason: reason.into(),
-    }
+    EditError::unsupported_manifest("uv", reason)
 }
 
-/// PEP 503 normalization: lowercase with runs of `-`, `_` and `.` as one `-`.
-pub(crate) fn normalize(name: &str) -> String {
-    let mut out = String::new();
-    let mut separator = false;
-    for c in name.chars() {
-        if matches!(c, '-' | '_' | '.') {
-            separator = true;
-        } else {
-            if separator && !out.is_empty() {
-                out.push('-');
-            }
-            separator = false;
-            out.push(c.to_ascii_lowercase());
-        }
-    }
-    out
-}
-
-/// The requirement widened to `>=version`, or `None` when it names another package.
 fn widen_requirement(
     requirement: &str,
     package: &str,
@@ -39,20 +17,25 @@ fn widen_requirement(
 ) -> Result<Option<String>, EditError> {
     let trimmed = requirement.trim_start();
     let name_end = trimmed
-        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
+        .find(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.')))
         .unwrap_or(trimmed.len());
     let (name, rest) = trimmed.split_at(name_end);
-    if normalize(name) != normalize(package) {
+    if pep503_name(name) != pep503_name(package) {
         return Ok(None);
     }
-    let lead = &requirement[..requirement.len() - trimmed.len()];
+    let lead = requirement
+        .strip_suffix(trimmed)
+        .ok_or_else(|| unsupported(format!("cannot split {requirement:?}")))?;
     let after_name = rest.trim_start();
     let (extras, after_extras) = match after_name.strip_prefix('[') {
         Some(inner) => {
             let close = inner
                 .find(']')
                 .ok_or_else(|| unsupported(format!("unterminated extras in {requirement:?}")))?;
-            (&after_name[..close + 2], inner[close + 1..].trim_start())
+            let (extras, after_extras) = after_name
+                .split_at_checked(close.saturating_add(2))
+                .ok_or_else(|| unsupported(format!("unterminated extras in {requirement:?}")))?;
+            (extras, after_extras.trim_start())
         }
         None => ("", after_name),
     };
@@ -61,19 +44,17 @@ fn widen_requirement(
             "{package:?} requirement is a direct reference or parenthesized"
         )));
     }
-    let (_, marker) = match after_extras.find(';') {
-        Some(at) => after_extras.split_at(at),
-        None => (after_extras, ""),
-    };
-    let marker = if marker.is_empty() {
+    let (_, marker) = after_extras
+        .find(';')
+        .map_or((after_extras, ""), |at| after_extras.split_at(at));
+    let suffix = if marker.is_empty() {
         String::new()
     } else {
         format!(" {}", marker.trim_end())
     };
-    Ok(Some(format!("{lead}{name}{extras}>={version}{marker}")))
+    Ok(Some(format!("{lead}{name}{extras}>={version}{suffix}")))
 }
 
-/// Widens every requirement array in `array`, collecting `(index, widened)` hits.
 fn scan_array(
     array: &Array,
     package: &str,
@@ -92,22 +73,18 @@ fn scan_array(
     Ok(found)
 }
 
-/// A requirement array path and the widened entries to write into it.
-type ArrayEdit = (Vec<String>, Vec<(usize, String)>);
-
 pub(crate) fn plan_pyproject_toml(
     content: &str,
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(version) = version else {
+    let WidenVersion::Semver(ref parsed) = *version else {
         return Err(unsupported("expected exact semver"));
     };
-    let version = version.to_string();
+    let exact = parsed.to_string();
     let mut doc: DocumentMut = content
         .parse()
-        .map_err(|_| unsupported("manifest is not valid TOML"))?;
-    // Each entry is the path of a requirement array.
+        .map_err(|error| unsupported(format!("manifest is not valid TOML: {error}")))?;
     let mut paths: Vec<Vec<String>> = vec![
         vec!["project".into(), "dependencies".into()],
         vec!["tool".into(), "uv".into(), "dev-dependencies".into()],
@@ -133,19 +110,19 @@ pub(crate) fn plan_pyproject_toml(
     for path in paths {
         let mut item = Some(doc.as_item());
         for key in &path {
-            item = item.and_then(|item| item.get(key.as_str()));
+            item = item.and_then(|node| node.get(key.as_str()));
         }
         let Some(array) = item.and_then(Item::as_array) else {
             continue;
         };
-        let found = scan_array(array, package, &version, &mut hits)?;
+        let found = scan_array(array, package, &exact, &mut hits)?;
         if !found.is_empty() {
             edits.push((path, found));
         }
     }
     match hits.len() {
         0 => Err(EditError::NotFound {
-            manifest: MANIFEST.to_owned(),
+            manifest: manifest_of("uv")?.to_owned(),
             package: package.to_owned(),
         }),
         1 => {
@@ -171,7 +148,7 @@ pub(crate) fn plan_pyproject_toml(
             Ok(doc.to_string())
         }
         count => Err(EditError::Ambiguous {
-            manifest: MANIFEST.to_owned(),
+            manifest: manifest_of("uv")?.to_owned(),
             package: package.to_owned(),
             count,
         }),
@@ -181,11 +158,6 @@ pub(crate) fn plan_pyproject_toml(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn widen(content: &str, package: &str, version: &str) -> Result<String, EditError> {
-        let version = WidenVersion::Semver(version.parse().expect("semver"));
-        plan_pyproject_toml(content, package, &version)
-    }
 
     const PYPROJECT: &str = r#"[project]
 name = "frontend"
@@ -200,6 +172,13 @@ dev = ["pytest==8.0.0"]
 [dependency-groups]
 lint = ["ruff>=0.1"]
 "#;
+
+    fn widen(content: &str, package: &str, version: &str) -> Result<String, EditError> {
+        let parsed = version
+            .parse()
+            .map_err(|_| unsupported("version is not semver"))?;
+        plan_pyproject_toml(content, package, &WidenVersion::Semver(parsed))
+    }
 
     #[test]
     fn widens_one_requirement_and_keeps_the_rest_of_the_file() {
@@ -220,8 +199,8 @@ lint = ["ruff>=0.1"]
     fn widens_optional_and_group_requirements() {
         let out = widen(PYPROJECT, "pytest", "8.1.0").expect("widen");
         assert!(out.contains(r#"dev = ["pytest>=8.1.0"]"#), "{out}");
-        let out = widen(PYPROJECT, "ruff", "0.2.0").expect("widen");
-        assert!(out.contains(r#"lint = ["ruff>=0.2.0"]"#), "{out}");
+        let lint_out = widen(PYPROJECT, "ruff", "0.2.0").expect("widen");
+        assert!(lint_out.contains(r#"lint = ["ruff>=0.2.0"]"#), "{lint_out}");
     }
 
     #[test]

@@ -1,11 +1,8 @@
 use super::*;
 use prost_types::source_code_info::Location;
-use prost_types::{
-    EnumValueDescriptorProto, FieldDescriptorProto, MessageOptions, MethodDescriptorProto,
-    SourceCodeInfo,
-};
+use prost_types::{EnumValueDescriptorProto, MethodDescriptorProto, SourceCodeInfo};
 
-const P: &str = "protobuf:shop:";
+const PREFIX: &str = "protobuf:shop:";
 
 fn location(path: &[i32], line: i32, comment: &str) -> Location {
     Location {
@@ -24,75 +21,34 @@ fn field(name: &str, number: i32, ty: Type, type_name: &str) -> FieldDescriptorP
     FieldDescriptorProto {
         name: Some(name.to_owned()),
         number: Some(number),
-        label: Some(Label::Optional as i32),
-        r#type: Some(ty as i32),
+        label: Some(i32::from(Label::Optional)),
+        r#type: Some(i32::from(ty)),
         type_name: (!type_name.is_empty()).then(|| type_name.to_owned()),
         ..FieldDescriptorProto::default()
     }
 }
 
-fn file() -> FileDescriptorProto {
-    let mut tags = field("tags", 2, Type::String, "");
-    tags.label = Some(Label::Repeated as i32);
-    let attrs = FieldDescriptorProto {
-        label: Some(Label::Repeated as i32),
-        ..field("attrs", 3, Type::Message, ".shop.v1.Order.AttrsEntry")
-    };
-    let entry = DescriptorProto {
-        name: Some("AttrsEntry".to_owned()),
-        field: vec![
-            field("key", 1, Type::String, ""),
-            field("value", 2, Type::Int32, ""),
-        ],
-        options: Some(MessageOptions {
-            map_entry: Some(true),
-            ..MessageOptions::default()
-        }),
-        ..DescriptorProto::default()
-    };
-    let order = DescriptorProto {
-        name: Some("Order".to_owned()),
-        field: vec![
-            field("id", 1, Type::String, ""),
-            tags,
-            attrs,
-            field("status", 4, Type::Enum, ".shop.v1.Status"),
-        ],
-        nested_type: vec![
-            entry,
-            DescriptorProto {
-                name: Some("Line".to_owned()),
-                ..DescriptorProto::default()
-            },
-        ],
-        enum_type: vec![EnumDescriptorProto {
-            name: Some("Kind".to_owned()),
-            value: vec![EnumValueDescriptorProto {
-                name: Some("KIND_A".to_owned()),
-                number: Some(0),
-                ..EnumValueDescriptorProto::default()
-            }],
-            ..EnumDescriptorProto::default()
-        }],
-        ..DescriptorProto::default()
-    };
-    let status = EnumDescriptorProto {
+fn status_enum() -> EnumDescriptorProto {
+    EnumDescriptorProto {
         name: Some("Status".to_owned()),
         value: vec![
             EnumValueDescriptorProto {
                 name: Some("STATUS_UNKNOWN".to_owned()),
-                number: Some(0),
+                number: Some(0i32),
                 ..EnumValueDescriptorProto::default()
             },
             EnumValueDescriptorProto {
                 name: Some("STATUS_OPEN".to_owned()),
-                number: Some(1),
+                number: Some(1i32),
                 ..EnumValueDescriptorProto::default()
             },
         ],
         ..EnumDescriptorProto::default()
-    };
-    let service = ServiceDescriptorProto {
+    }
+}
+
+fn service() -> ServiceDescriptorProto {
+    ServiceDescriptorProto {
         name: Some("Shop".to_owned()),
         method: vec![
             MethodDescriptorProto {
@@ -111,13 +67,60 @@ fn file() -> FileDescriptorProto {
             },
         ],
         ..ServiceDescriptorProto::default()
+    }
+}
+
+fn file() -> FileDescriptorProto {
+    let mut tags = field("tags", 2i32, Type::String, "");
+    tags.label = Some(i32::from(Label::Repeated));
+    let attrs = FieldDescriptorProto {
+        label: Some(i32::from(Label::Repeated)),
+        ..field("attrs", 3i32, Type::Message, ".shop.v1.Order.AttrsEntry")
+    };
+    let entry = DescriptorProto {
+        name: Some("AttrsEntry".to_owned()),
+        field: vec![
+            field("key", 1i32, Type::String, ""),
+            field("value", 2i32, Type::Int32, ""),
+        ],
+        options: Some(MessageOptions {
+            map_entry: Some(true),
+            ..MessageOptions::default()
+        }),
+        ..DescriptorProto::default()
+    };
+    let order = DescriptorProto {
+        name: Some("Order".to_owned()),
+        field: vec![
+            field("id", 1i32, Type::String, ""),
+            tags,
+            attrs,
+            field("status", 4i32, Type::Enum, ".shop.v1.Status"),
+        ],
+        nested_type: vec![
+            entry,
+            DescriptorProto {
+                name: Some("Line".to_owned()),
+                ..DescriptorProto::default()
+            },
+        ],
+        enum_type: vec![EnumDescriptorProto {
+            name: Some("Kind".to_owned()),
+            value: vec![EnumValueDescriptorProto {
+                name: Some("KIND_A".to_owned()),
+                number: Some(0i32),
+                ..EnumValueDescriptorProto::default()
+            }],
+            ..EnumDescriptorProto::default()
+        }],
+        ..DescriptorProto::default()
     };
     FileDescriptorProto {
         name: Some("shop/v1/shop.proto".to_owned()),
         package: Some("shop.v1".to_owned()),
         message_type: vec![order],
-        enum_type: vec![status],
-        service: vec![service],
+        enum_type: vec![status_enum()],
+        service: vec![service()],
         source_code_info: Some(SourceCodeInfo {
             location: vec![
                 location(&[4, 0], 5, " An order.\n\n Second paragraph.\n"),
@@ -139,15 +142,15 @@ fn file() -> FileDescriptorProto {
 
 fn options() -> Options {
     let mut options = Options {
-        package: "shop".to_owned(),
-        out: "out".to_owned(),
         descriptor: "in".to_owned(),
+        out: "out".to_owned(),
+        package: "shop".to_owned(),
         ..Options::default()
     };
-    options.srcs.insert(
+    drop(options.srcs.insert(
         "shop/v1/shop.proto".to_owned(),
         "api/shop/v1/shop.proto".to_owned(),
-    );
+    ));
     options
 }
 
@@ -159,24 +162,24 @@ fn convert_one() -> DocIr {
     convert(&encode(vec![file()]), &options()).unwrap()
 }
 
-fn symbol<'a>(shard: &'a DocIr, qualified: &str) -> &'a Symbol {
-    let id = format!("{P}{qualified}");
+fn symbol<'shard>(shard: &'shard DocIr, qualified: &str) -> &'shard Symbol {
+    let id = format!("{PREFIX}{qualified}");
     shard
         .symbols
         .iter()
-        .find(|s| s.id == id)
+        .find(|candidate| candidate.id == id)
         .unwrap_or_else(|| panic!("{id} is missing: {:?}", ids(shard)))
 }
 
 fn ids(shard: &DocIr) -> Vec<&str> {
-    shard.symbols.iter().map(|s| s.id.as_str()).collect()
+    shard.symbols.iter().map(|item| item.id.as_str()).collect()
 }
 
 fn members(symbol: &Symbol) -> Vec<&str> {
     symbol
         .relations
         .as_ref()
-        .map(|r| r.member_of.iter().map(String::as_str).collect())
+        .map(|relations| relations.member_of.iter().map(String::as_str).collect())
         .unwrap_or_default()
 }
 
@@ -184,36 +187,36 @@ fn members(symbol: &Symbol) -> Vec<&str> {
 fn every_kind_maps_with_its_comment_and_line() {
     let shard = convert_one();
     let order = symbol(&shard, "shop.v1.Order");
-    assert_eq!(order.kind, SymbolKind::Class as i32);
+    assert_eq!(order.kind, i32::from(SymbolKind::Class));
     assert_eq!(order.doc_markdown, "An order.\n\nSecond paragraph.");
     assert_eq!(order.signature_text, "message Order");
     let source = order.source.as_ref().unwrap();
     assert_eq!(source.file, "api/shop/v1/shop.proto");
     assert_eq!(source.line, 6);
     assert!(!source.generated);
-    assert!(members(order).is_empty());
+    assert_eq!(members(order), [] as [&str; 0]);
 
     let id = symbol(&shard, "shop.v1.Order.id");
-    assert_eq!(id.kind, SymbolKind::Field as i32);
+    assert_eq!(id.kind, i32::from(SymbolKind::Field));
     assert_eq!(id.signature_text, "string id = 1;");
     assert_eq!(id.doc_markdown, "The order id.");
-    assert_eq!(members(id), vec![format!("{P}shop.v1.Order")]);
+    assert_eq!(members(id), vec![format!("{PREFIX}shop.v1.Order")]);
 
     let tags = symbol(&shard, "shop.v1.Order.tags");
     assert_eq!(tags.signature_text, "repeated string tags = 2;");
 
     let status = symbol(&shard, "shop.v1.Status");
-    assert_eq!(status.kind, SymbolKind::Enum as i32);
+    assert_eq!(status.kind, i32::from(SymbolKind::Enum));
     let open = symbol(&shard, "shop.v1.Status.STATUS_OPEN");
-    assert_eq!(open.kind, SymbolKind::EnumVariant as i32);
+    assert_eq!(open.kind, i32::from(SymbolKind::EnumVariant));
     assert_eq!(open.signature_text, "STATUS_OPEN = 1;");
     assert_eq!(open.doc_markdown, "The order is open.");
-    assert_eq!(members(open), vec![format!("{P}shop.v1.Status")]);
+    assert_eq!(members(open), vec![format!("{PREFIX}shop.v1.Status")]);
 
     let service = symbol(&shard, "shop.v1.Shop");
-    assert_eq!(service.kind, SymbolKind::Interface as i32);
+    assert_eq!(service.kind, i32::from(SymbolKind::Interface));
     let get = symbol(&shard, "shop.v1.Shop.Get");
-    assert_eq!(get.kind, SymbolKind::Method as i32);
+    assert_eq!(get.kind, i32::from(SymbolKind::Method));
     assert_eq!(
         get.signature_text,
         "rpc Get(shop.v1.Order) returns (shop.v1.Order);"
@@ -226,15 +229,15 @@ fn every_kind_maps_with_its_comment_and_line() {
 fn nested_types_and_enums_are_members_of_their_message() {
     let shard = convert_one();
     let line = symbol(&shard, "shop.v1.Order.Line");
-    assert_eq!(line.kind, SymbolKind::Class as i32);
+    assert_eq!(line.kind, i32::from(SymbolKind::Class));
     assert_eq!(line.doc_markdown, "One line of an order.");
-    assert_eq!(members(line), vec![format!("{P}shop.v1.Order")]);
+    assert_eq!(members(line), vec![format!("{PREFIX}shop.v1.Order")]);
     let kind = symbol(&shard, "shop.v1.Order.Kind");
-    assert_eq!(kind.kind, SymbolKind::Enum as i32);
-    assert_eq!(members(kind), vec![format!("{P}shop.v1.Order")]);
+    assert_eq!(kind.kind, i32::from(SymbolKind::Enum));
+    assert_eq!(members(kind), vec![format!("{PREFIX}shop.v1.Order")]);
     let value = symbol(&shard, "shop.v1.Order.Kind.KIND_A");
     assert_eq!(value.doc_markdown, "First kind.");
-    assert_eq!(members(value), vec![format!("{P}shop.v1.Order.Kind")]);
+    assert_eq!(members(value), vec![format!("{PREFIX}shop.v1.Order.Kind")]);
 }
 
 #[test]
@@ -264,13 +267,13 @@ fn streaming_rpcs_are_marked() {
 fn missing_comments_are_flagged_incomplete_not_invented() {
     let shard = convert_one();
     let status_field = symbol(&shard, "shop.v1.Order.status");
-    assert!(status_field.doc_markdown.is_empty());
+    assert_eq!(status_field.doc_markdown, "");
     assert_eq!(status_field.extensions[0].key, KEY_INCOMPLETE);
     assert!(
         !symbol(&shard, "shop.v1.Order")
             .extensions
             .iter()
-            .any(|e| e.key == KEY_INCOMPLETE)
+            .any(|extension| extension.key == KEY_INCOMPLETE)
     );
 }
 
@@ -279,18 +282,32 @@ fn a_descriptor_without_source_info_is_rejected() {
     let mut bare = file();
     bare.source_code_info = None;
     let error = convert(&encode(vec![bare]), &options()).unwrap_err();
-    assert!(error.contains("--include_source_info"), "{error}");
+    assert!(
+        matches!(&error, ProtobufExtractError::NoSourceInfo { file } if file == "shop/v1/shop.proto")
+    );
+    assert_eq!(
+        error.to_string(),
+        "shop/v1/shop.proto has no source info; run protoc with --include_source_info"
+    );
 }
 
 #[test]
 fn a_file_outside_the_sources_is_rejected() {
     let mut other = options();
     other.srcs.clear();
-    other
-        .srcs
-        .insert("x.proto".to_owned(), "x.proto".to_owned());
+    drop(
+        other
+            .srcs
+            .insert("x.proto".to_owned(), "x.proto".to_owned()),
+    );
     let error = convert(&encode(vec![file()]), &other).unwrap_err();
-    assert!(error.contains("shop/v1/shop.proto"), "{error}");
+    assert!(
+        matches!(&error, ProtobufExtractError::NotASource { file } if file == "shop/v1/shop.proto")
+    );
+    assert_eq!(
+        error.to_string(),
+        "descriptor set holds 'shop/v1/shop.proto', which is not one of the library's sources"
+    );
 }
 
 #[test]
@@ -298,8 +315,8 @@ fn trailing_comments_document_an_item_without_a_leading_one() {
     let mut trailing = file();
     let info = trailing.source_code_info.as_mut().unwrap();
     info.location.push(Location {
-        path: vec![4, 0, 2, 3],
-        span: vec![9, 0, 1],
+        path: vec![4i32, 0, 2, 3],
+        span: vec![9i32, 0, 1],
         trailing_comments: Some(" The status.\n".to_owned()),
         ..Location::default()
     });
@@ -314,15 +331,15 @@ fn trailing_comments_document_an_item_without_a_leading_one() {
 fn symbols_are_sorted_and_the_shard_validates() {
     let shard = convert_one();
     let mut sorted = ids(&shard);
-    sorted.sort();
+    sorted.sort_unstable();
     assert_eq!(ids(&shard), sorted);
-    documentation_ir::validate_shard(&shard).unwrap();
+    validate_shard(&shard).unwrap();
 }
 
 #[test]
 fn generated_sources_are_marked() {
     let mut generated = options();
-    generated.generated.insert("shop/v1/shop.proto".to_owned());
+    assert!(generated.generated.insert("shop/v1/shop.proto".to_owned()));
     let shard = convert(&encode(vec![file()]), &generated).unwrap();
     assert!(
         symbol(&shard, "shop.v1.Order")
@@ -334,8 +351,12 @@ fn generated_sources_are_marked() {
 }
 
 #[test]
-fn parse_collects_sources_and_rejects_bad_flags() {
-    let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+fn parse_collects_sources_and_rejects_a_src_without_a_path() {
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|item| (*item).to_owned())
+            .collect::<Vec<_>>()
+    };
     let parsed = parse(&args(&[
         "--descriptor",
         "d",
@@ -351,11 +372,30 @@ fn parse_collects_sources_and_rejects_bad_flags() {
     .unwrap();
     assert_eq!(parsed.srcs["a.proto"], "x/a.proto");
     assert!(parsed.generated.contains("a.proto"));
-    assert!(parse(&args(&["--bogus", "1"])).is_err());
-    assert!(parse(&args(&["--src", "nopath"])).is_err());
+    let required = ["--descriptor", "d", "--package", "p", "--out", "o"];
+    let with = |extra: &[&str]| args(&[&required[..], extra].concat());
+    let no_path = parse(&with(&["--src", "nopath"])).unwrap_err();
+    assert!(matches!(&no_path, ArgsError::NotPair { value } if value == "nopath"));
+    assert_eq!(no_path.to_string(), "--src 'nopath' is not PROTO=PATH");
+    let twice = parse(&with(&["--src", "a.proto=x", "--src", "a.proto=y"])).unwrap_err();
+    assert!(matches!(&twice, ArgsError::RepeatedSrc { name } if name == "a.proto"));
+    assert_eq!(twice.to_string(), "--src given twice for 'a.proto'");
+}
+
+#[test]
+fn run_reports_an_unreadable_input() {
+    let options = Options {
+        descriptor: "/nonexistent/descriptor.pb".to_owned(),
+        out: "out".to_owned(),
+        package: "shop".to_owned(),
+        ..Options::default()
+    };
+    let error = run(&options).unwrap_err();
+    assert!(matches!(error, ProtobufExtractError::Read(_)));
     assert!(
-        parse(&args(&["--package", "p"]))
-            .unwrap_err()
-            .contains("--descriptor")
+        error
+            .to_string()
+            .starts_with("cannot read /nonexistent/descriptor.pb: "),
+        "{error}"
     );
 }

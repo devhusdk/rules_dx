@@ -1,0 +1,17 @@
+load("@rules_dx//swift:defs.bzl", "swift_library", "swift_test")
+
+# dx: written once, yours to edit
+
+swift_library(
+    name = "my_project",
+    srcs = ["Greet.swift"],
+    module_name = "my_project",
+    visibility = ["//visibility:public"],
+)
+
+swift_test(
+    name = "greet_tests",
+    size = "small",
+    srcs = ["GreetTests.swift"],
+    deps = [":my_project"],
+)

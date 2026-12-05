@@ -3,17 +3,162 @@ use dx_process::{ProtectedFlag, Scope, describe_scope, operation_summary, redact
 
 use super::{
     BuildPlan, DOCS_SHARD_OUTPUT_GROUP, DOCS_SITE_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP,
-    KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, SHARD_OUTPUT_GROUP,
-    SKIP_INCOMPATIBLE_FLAG, SKIP_OUTPUT_GROUP, bazel_argv, bep_guards, bep_options, download_flag,
-    download_guards,
-    registry::{Consumer, aspects_for, probes_for, spec},
+    KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, SKIP_INCOMPATIBLE_FLAG,
+    SKIP_OUTPUT_GROUP, bazel_argv, bep_guards, bep_options, download_flag, download_guards,
+    registry::{Consumer, aspects_for, runs_on, spec},
     rules_dx_label,
 };
 use crate::args::Command;
+use crate::platform;
 use crate::resolve::ResolvedScope;
-use std::collections::BTreeSet;
+use crate::resolve::exclude;
+use core::mem;
+use dx_shim::protocol;
 
-fn joined_labels<'a>(aspects: impl IntoIterator<Item = &'a str>) -> String {
+/// Quality set env.
+pub const QUALITY_SET_ENV: &str = "DX_QUALITY_SET";
+
+const BUNDLES_FILE: &str = "core/quality:bundles.bzl";
+
+/// Bundles.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Bundles {
+    /// Str.
+    pub aspects: Vec<&'static str>,
+    /// Families.
+    pub families: Vec<String>,
+    /// Str.
+    pub providers: Vec<&'static str>,
+}
+
+impl Bundles {
+    /// Repo env.
+    #[must_use]
+    #[inline]
+    pub fn repo_env(&self) -> Option<String> {
+        (!self.families.is_empty())
+            .then(|| format!("--repo_env={QUALITY_SET_ENV}={}", self.families.join(",")))
+    }
+}
+
+/// Selection.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Selection<'sel> {
+    /// Consumer.
+    pub consumer: Option<Consumer<'sel>>,
+    /// Online.
+    pub online: bool,
+    /// Unsafe fixes.
+    pub unsafe_fixes: bool,
+}
+
+enum Pending {
+    Env(String),
+    Keyed(String),
+    None,
+    Secret,
+}
+
+/// Bundle event key.
+#[must_use]
+#[inline]
+pub fn bundle_event_key(label: &str) -> Option<String> {
+    let rest = label.split_once("//").map_or(label, |(_, rest)| rest);
+    let name = rest.strip_prefix(BUNDLES_FILE)?.strip_prefix('%')?;
+    Some(format!(":bundles.bzl%{name}"))
+}
+
+const fn capability(command: Command) -> Option<&'static str> {
+    match command {
+        Command::Format => Some("format"),
+        Command::Lint => Some("lint"),
+        Command::Typecheck => Some("typecheck"),
+        Command::Security
+        | Command::License
+        | Command::Generate
+        | Command::Build
+        | Command::Test
+        | Command::Coverage
+        | Command::Bench
+        | Command::Run
+        | Command::Deploy
+        | Command::Check
+        | Command::Clean
+        | Command::Lock
+        | Command::Update
+        | Command::Sync
+        | Command::Init
+        | Command::Upgrade
+        | Command::Status
+        | Command::Watch
+        | Command::Completion
+        | Command::Docs
+        | Command::Worktree
+        | Command::Fuzz
+        | Command::Config
+        | Command::Fetch => None,
+    }
+}
+
+fn bundle_label(capability: &str) -> &'static str {
+    match capability {
+        "format" => "core/quality:bundles.bzl%format",
+        "lint" => "core/quality:bundles.bzl%lint",
+        _ => "core/quality:bundles.bzl%typecheck",
+    }
+}
+
+/// Bundles.
+#[must_use]
+#[inline]
+pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles {
+    let mut found = Bundles::default();
+    for command in commands {
+        let Some(capability) = capability(*command) else {
+            continue;
+        };
+        let shards: Vec<&str> = command_aspects(*command, consumer)
+            .into_iter()
+            .filter(|label| {
+                label
+                    .split_once('%')
+                    .is_some_and(|(_, name)| name.starts_with("real_"))
+            })
+            .collect();
+        let mut families = dx_families::installed(shards);
+        if let Some(selected) = consumer {
+            families.retain(|id| {
+                !selected
+                    .extensions
+                    .contains(&dx_families::disabled_mark(id))
+            });
+        }
+        if families.is_empty() {
+            continue;
+        }
+        for label in command_aspects(*command, consumer) {
+            let is_provider = label
+                .split_once('%')
+                .is_some_and(|(_, name)| !name.starts_with("real_"));
+            if is_provider && !found.providers.contains(&label) {
+                found.providers.push(label);
+            }
+        }
+        let label = bundle_label(capability);
+        if !found.aspects.contains(&label) {
+            found.aspects.push(label);
+        }
+        for family in families {
+            if !found.families.contains(&family) {
+                found.families.push(family);
+            }
+        }
+    }
+    found.families.sort_unstable();
+    found
+}
+
+fn joined_labels<'label>(aspects: impl IntoIterator<Item = &'label str>) -> String {
     aspects
         .into_iter()
         .map(rules_dx_label)
@@ -21,21 +166,20 @@ fn joined_labels<'a>(aspects: impl IntoIterator<Item = &'a str>) -> String {
         .join(",")
 }
 
+fn bundle_labels(bundles: &Bundles) -> String {
+    joined_labels(bundles.providers.iter().chain(&bundles.aspects).copied())
+}
+
 #[cfg(test)]
-fn required_options(
-    entry: &super::registry::CommandSpec,
-    bazel_options: &[String],
-    bep_path: &str,
-) -> Vec<String> {
+fn required_options(command: Command, bazel_options: &[String], bep_path: &str) -> Vec<String> {
     shaped_options(
-        &joined_labels(entry.aspects.iter().copied()),
+        &bundle_labels(&bundles(&[command], None)),
         OUTPUT_GROUP,
         bazel_options,
         bep_path,
     )
 }
 
-/// The required options of one quality build; probe and build differ only in the aspects, output group and event file.
 fn shaped_options(
     aspects: &str,
     group: &str,
@@ -52,46 +196,29 @@ fn shaped_options(
     required
 }
 
-/// The shard name of one real aspect label: `...rust/private/quality/rust.bzl%real_rust_lint_aspect` is `real_rust_lint`.
-fn shard_name(aspect: &str) -> &str {
-    let name = aspect.rsplit_once('%').map_or(aspect, |(_, name)| name);
-    name.strip_suffix("_aspect").unwrap_or(name)
-}
-
-/// The core shard of each capability runs on every target, so the probe never drops it.
-const CORE_SHARDS: [&str; 3] = ["real_lint", "real_format", "real_typecheck"];
-
-/// The registry aspects to pass: all of them, or the core ones plus the shards the probe named.
-pub fn select_aspects(
-    aspects: Vec<&'static str>,
-    shards: Option<&BTreeSet<String>>,
-) -> Vec<&'static str> {
-    aspects
-        .into_iter()
-        .filter(|aspect| {
-            let name = shard_name(aspect);
-            shards.is_none_or(|shards| CORE_SHARDS.contains(&name) || shards.contains(name))
-        })
-        .collect()
-}
-
 pub(crate) fn setting_name(option: &str) -> Result<String, DxError> {
     let bare = option
         .strip_prefix("--")
-        .ok_or_else(|| dx_process::invalid_setting(option.to_owned()))?;
+        .ok_or_else(|| dx_process::invalid_setting(option))?;
     let name = bare.split('=').next().unwrap_or("");
     if name.is_empty() {
-        return Err(dx_process::invalid_setting(option.to_owned()));
+        return Err(dx_process::invalid_setting(option));
     }
     Ok(name.to_owned())
 }
 
+/// Protected flags.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn protected_flags(required: &[String]) -> Result<Vec<ProtectedFlag>, DxError> {
     let keep_going = required
         .iter()
         .find(|option| option.as_str() == KEEP_GOING_FLAG)
         .cloned()
-        .ok_or_else(|| dx_process::invalid_required_option("keep_going".to_owned()))?;
+        .ok_or_else(|| dx_process::invalid_required_option("keep_going"))?;
     let mut protected = vec![
         ProtectedFlag {
             name: "aspects".to_owned(),
@@ -127,16 +254,21 @@ pub(crate) fn workflow_scope_labels(resolved: &ResolvedScope) -> (Scope, Vec<Str
     }
 }
 
-/// Like [`workflow_scope_labels`], with `-pattern` terms for the `dx.toml` excludes.
 pub(crate) fn workflow_bazel_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
     let (scope, labels) = workflow_scope_labels(resolved);
     if resolved.targets.is_empty() {
         (scope, labels)
     } else {
-        (scope, crate::resolve::exclude::bazel_labels(resolved))
+        (scope, exclude::bazel_labels(resolved))
     }
 }
 
+/// Plan build.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_build(
     command: Command,
     resolved: &ResolvedScope,
@@ -154,33 +286,86 @@ pub fn plan_build(
     )
 }
 
-/// Which aspects a quality build passes; the default passes all of them.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Selection<'a> {
-    /// The shards the probe named; `None` passes every shard.
-    pub shards: Option<&'a BTreeSet<String>>,
-    /// The consumer's `bazel_dep` names and file extensions; `None` keeps every aspect.
-    pub consumer: Option<Consumer<'a>>,
-    /// `--unsafe`: the aspects also compute the fixes tools mark unsafe.
-    pub unsafe_fixes: bool,
-    /// `--online`: the build also publishes the lint requests the host link check replays.
-    pub online: bool,
-}
-
-/// Plans the quality build over the aspects `selection` keeps.
+/// Plan build with.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_build_with(
     command: Command,
     resolved: &ResolvedScope,
     bazel_options: &[String],
     bep_path: &str,
     startup_options: &[String],
-    selection: Selection,
+    selection: Selection<'_>,
 ) -> Result<BuildPlan, DxError> {
-    let aspects = match selection.consumer {
-        Some(consumer) => aspects_for(command, consumer),
-        None => spec(command).aspects.to_vec(),
-    };
-    let aspects = joined_labels(select_aspects(aspects, selection.shards));
+    let bundles = bundles(&[command], selection.consumer);
+    selected_plan(
+        command,
+        &bundles,
+        resolved,
+        bazel_options,
+        bep_path,
+        startup_options,
+        selection,
+    )
+}
+
+/// Command aspects.
+#[must_use]
+#[inline]
+pub fn command_aspects(command: Command, consumer: Option<Consumer<'_>>) -> Vec<&'static str> {
+    let aspects = consumer.map_or_else(
+        || spec(command).aspects.to_vec(),
+        |selected| aspects_for(command, selected),
+    );
+    let (os, arch) = protocol::host_platform();
+    match platform::platform_key(os, arch) {
+        Some(host) => aspects
+            .into_iter()
+            .filter(|aspect| runs_on(aspect, &host))
+            .collect(),
+        None => aspects,
+    }
+}
+
+/// Plan shared build.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn plan_shared_build(
+    commands: &[Command],
+    resolved: &ResolvedScope,
+    bazel_options: &[String],
+    bep_path: &str,
+    startup_options: &[String],
+    selection: Selection<'_>,
+) -> Result<BuildPlan, DxError> {
+    let bundles = bundles(commands, selection.consumer);
+    selected_plan(
+        Command::Check,
+        &bundles,
+        resolved,
+        bazel_options,
+        bep_path,
+        startup_options,
+        selection,
+    )
+}
+
+fn selected_plan(
+    command: Command,
+    bundles: &Bundles,
+    resolved: &ResolvedScope,
+    bazel_options: &[String],
+    bep_path: &str,
+    startup_options: &[String],
+    selection: Selection<'_>,
+) -> Result<BuildPlan, DxError> {
+    let aspects = bundle_labels(bundles);
     let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP}");
     if selection.online {
         groups.push(',');
@@ -190,67 +375,49 @@ pub fn plan_build_with(
     if selection.unsafe_fixes {
         required.push("--aspects_parameters=unsafe_fixes=true".to_owned());
     }
-    shaped_plan(command, resolved, bazel_options, startup_options, &required)
-}
-
-/// Plans the docs build: the docs aspect over the scope, with the site manifests beside the results.
-pub fn plan_docs(
-    resolved: &ResolvedScope,
-    bazel_options: &[String],
-    bep_path: &str,
-    startup_options: &[String],
-    consumer: Option<Consumer>,
-) -> Result<BuildPlan, DxError> {
-    let aspects = match consumer {
-        Some(consumer) => aspects_for(Command::Docs, consumer),
-        None => spec(Command::Docs).aspects.to_vec(),
-    };
-    let aspects = joined_labels(aspects);
-    let groups = format!(
-        "{OUTPUT_GROUP},{DOCS_SITE_OUTPUT_GROUP},{DOCS_SHARD_OUTPUT_GROUP},{DOCS_TOOLS_OUTPUT_GROUP},dx_docs_tool_files"
-    );
-    let required = shaped_options(&aspects, &groups, bazel_options, bep_path);
-    let mut plan = shaped_plan(
-        Command::Docs,
-        resolved,
-        bazel_options,
-        startup_options,
-        &required,
-    )?;
-    plan.argv
-        .push(rules_dx_label("tools/docs/site:scope_tools"));
-    Ok(plan)
-}
-
-/// Plans the shard probe; its argv matches `plan_build`'s apart from the aspects, output group and event file.
-pub fn plan_probe(
-    command: Command,
-    resolved: &ResolvedScope,
-    bazel_options: &[String],
-    bep_path: &str,
-    startup_options: &[String],
-    consumer: Option<Consumer>,
-) -> Result<Option<BuildPlan>, DxError> {
-    let probes = match consumer {
-        Some(consumer) => probes_for(command, consumer),
-        None => spec(command).probes.to_vec(),
-    };
-    if probes.is_empty() {
-        return Ok(None);
-    }
+    required.extend(bundles.repo_env());
     shaped_plan(
         command,
         resolved,
         bazel_options,
         startup_options,
-        &shaped_options(
-            &joined_labels(probes),
-            SHARD_OUTPUT_GROUP,
-            bazel_options,
-            bep_path,
-        ),
+        &required,
+        &[],
     )
-    .map(Some)
+}
+
+/// Plan docs.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn plan_docs(
+    resolved: &ResolvedScope,
+    bazel_options: &[String],
+    bep_path: &str,
+    startup_options: &[String],
+    consumer: Option<Consumer<'_>>,
+) -> Result<BuildPlan, DxError> {
+    let aspects = consumer.map_or_else(
+        || spec(Command::Docs).aspects.to_vec(),
+        |selected| aspects_for(Command::Docs, selected),
+    );
+    let joined = joined_labels(aspects);
+    let groups = format!(
+        "{OUTPUT_GROUP},{DOCS_SITE_OUTPUT_GROUP},{DOCS_SHARD_OUTPUT_GROUP},{DOCS_TOOLS_OUTPUT_GROUP},dx_docs_tool_files"
+    );
+    let required = shaped_options(&joined, &groups, bazel_options, bep_path);
+    shaped_plan(
+        Command::Docs,
+        resolved,
+        bazel_options,
+        startup_options,
+        &required,
+        &[rules_dx_label(dx_families::repo_relative(
+            dx_families::DOCS_SCOPE_TOOLS,
+        ))],
+    )
 }
 
 fn shaped_plan(
@@ -259,9 +426,11 @@ fn shaped_plan(
     bazel_options: &[String],
     startup_options: &[String],
     required: &[String],
+    extra_labels: &[String],
 ) -> Result<BuildPlan, DxError> {
     let protected = protected_flags(required)?;
-    let (scope, labels) = workflow_bazel_labels(resolved);
+    let (scope, mut labels) = workflow_bazel_labels(resolved);
+    labels.extend(extra_labels.iter().cloned());
     let mut options = vec![SKIP_INCOMPATIBLE_FLAG.to_owned()];
     options.extend(bazel_options.iter().cloned());
     let argv = bazel_argv(
@@ -276,7 +445,7 @@ fn shaped_plan(
     Ok(BuildPlan { argv, summary })
 }
 
-fn provenance_secret_names() -> &'static [&'static str] {
+const fn provenance_secret_names() -> &'static [&'static str] {
     &[
         "password",
         "passwd",
@@ -292,7 +461,7 @@ fn provenance_secret_names() -> &'static [&'static str] {
     ]
 }
 
-fn provenance_env_names() -> &'static [&'static str] {
+const fn provenance_env_names() -> &'static [&'static str] {
     &[
         "action_env",
         "host_action_env",
@@ -302,11 +471,10 @@ fn provenance_env_names() -> &'static [&'static str] {
     ]
 }
 
-fn provenance_keyed_names() -> &'static [&'static str] {
+const fn provenance_keyed_names() -> &'static [&'static str] {
     &["define", "build_metadata"]
 }
 
-/// Matches user-chosen names (define keys, Starlark flag targets) by `_`-separated segment.
 fn secret_key(name: &str) -> bool {
     let normalized = name.to_lowercase().replace(['-', '.'], "_");
     normalized.split('_').any(|segment| {
@@ -317,24 +485,24 @@ fn secret_key(name: &str) -> bool {
     })
 }
 
-/// True when `text` holds a `KEY=` assignment whose key names a secret, such as `-DAPI_KEY=x`.
 fn embedded_secret(text: &str) -> bool {
     text.match_indices('=').any(|(at, _)| {
-        let head = &text[..at];
+        let head = text.get(..at).unwrap_or_default();
         let start = head
-            .rfind(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')))
-            .map_or(0, |index| index + 1);
-        let key = &head[start..];
-        let key = key
+            .rfind(|letter: char| {
+                !(letter.is_ascii_alphanumeric() || matches!(letter, '_' | '.' | '-'))
+            })
+            .map_or(0, |index| index.saturating_add(1));
+        let key = head.get(start..).unwrap_or_default();
+        let key_second = key
             .strip_prefix("--")
             .or_else(|| key.strip_prefix("-D"))
             .or_else(|| key.strip_prefix('-'))
             .unwrap_or(key);
-        !key.is_empty() && secret_key(key)
+        !key_second.is_empty() && secret_key(key_second)
     })
 }
 
-/// Returns the target name of a Starlark flag such as `//pkg:flag` or `no@repo//:flag`.
 fn starlark_target(name: &str) -> Option<&str> {
     let rest = match name.strip_prefix("no") {
         Some(rest) if rest.starts_with("//") || rest.starts_with('@') => rest,
@@ -364,20 +532,15 @@ fn keyed_secret(assignment: &str) -> bool {
         .is_some_and(|(key, _)| secret_key(key))
 }
 
-enum Pending {
-    None,
-    Secret,
-    Env(String),
-    Keyed(String),
-}
-
-/// Splits Bazel options into ones safe to echo and redacted stand-ins for secrets.
+/// Partition provenance options.
+#[must_use]
+#[inline]
 pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<String>) {
     let mut safe = Vec::new();
     let mut withheld = Vec::new();
     let mut pending = Pending::None;
     for option in options {
-        match std::mem::replace(&mut pending, Pending::None) {
+        match mem::replace(&mut pending, Pending::None) {
             Pending::Secret if !option.starts_with('-') => {
                 withheld.push("(value)".to_owned());
                 continue;
@@ -396,7 +559,7 @@ pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<Str
                 continue;
             }
             Pending::Env(name) | Pending::Keyed(name) => safe.push(format!("--{name}")),
-            _ => {}
+            Pending::None | Pending::Secret => {}
         }
         let name = provenance_option_name(option).to_lowercase();
         if provenance_env_names().contains(&name.as_str()) {
@@ -422,7 +585,7 @@ pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<Str
         if let Some(target) = starlark_target(&name) {
             let value_secret = option
                 .split_once('=')
-                .is_some_and(|(_, v)| embedded_secret(v));
+                .is_some_and(|(_, value)| embedded_secret(value));
             if secret_key(target) || value_secret {
                 withheld.push(format!("--{}", provenance_option_name(option)));
             } else {
@@ -442,7 +605,7 @@ pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<Str
                 }
             } else if option
                 .split_once('=')
-                .is_some_and(|(_, v)| embedded_secret(v))
+                .is_some_and(|(_, value)| embedded_secret(value))
             {
                 withheld.push(format!("--{}", provenance_option_name(option)));
             } else {
@@ -466,9 +629,21 @@ mod tests {
     use super::*;
     use crate::args::{ArgsError, parse};
     use crate::plan::BAZEL_SETTINGS;
+    use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
+    use crate::resolve::{FakeQuery, resolve};
+    use alloc::collections::BTreeSet;
     use dx_error::ErrorKind;
+    use dx_process::Scope;
+    use dx_testing::cli::{graph_rule, graph_stdout, strings};
+    use std::fs;
+
+    const ANDROID_SDK_ASPECT: &str = "android/private/quality:android_sdk.bzl%android_sdk_aspect";
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one linear sequence of steps read top to bottom"
+    )]
     fn partition_provenance_options_cases() {
         let cases: &[(&[&str], &[&str], &[&str])] = &[
             (
@@ -585,8 +760,8 @@ mod tests {
             (&["--token=abc"], &[], &["--token"]),
             (&["--define"], &["--define"], &[]),
         ];
-        for (input, want_safe, want_withheld) in cases {
-            let options: Vec<String> = input.iter().map(|s| (*s).to_owned()).collect();
+        for &(input, want_safe, want_withheld) in cases {
+            let options: Vec<String> = input.iter().map(|word| (*word).to_owned()).collect();
             let (safe, withheld) = partition_provenance_options(&options);
             assert_eq!(&safe, want_safe, "safe for {input:?}");
             assert_eq!(&withheld, want_withheld, "withheld for {input:?}");
@@ -594,10 +769,6 @@ mod tests {
             assert!(!all.contains("hunter2"), "{input:?}: {all}");
         }
     }
-    use crate::resolve::{FakeQuery, resolve};
-    use dx_process::Scope;
-    use dx_testing::cli::{graph_rule, graph_stdout, strings};
-    use std::path::PathBuf;
 
     fn resolved(targets: &[&str]) -> ResolvedScope {
         ResolvedScope {
@@ -613,182 +784,101 @@ mod tests {
     }
 
     #[test]
-    fn probe_argv_differs_from_build_argv_only_in_aspects_group_and_event_file() {
-        let user = strings(&["--config=ci", "--jobs=4"]);
-        let startup = strings(&["--output_base=/tmp/ob"]);
-        for command in [Command::Lint, Command::Format, Command::Typecheck] {
-            let scope = resolved(&["//pkg:lib"]);
-            let build =
-                plan_build(command, &scope, &user, "/tmp/bep.json", &startup).expect("build");
-            let probe = plan_probe(command, &scope, &user, "/tmp/probe.json", &startup, None)
-                .expect("probe")
-                .expect("quality commands carry a probe");
-            assert_eq!(build.argv.len(), probe.argv.len());
-            let differing: Vec<(&String, &String)> = build
-                .argv
-                .iter()
-                .zip(&probe.argv)
-                .filter(|(left, right)| left != right)
-                .collect();
-            let probe_labels = joined_labels(spec(command).probes.iter().copied());
-            assert_eq!(
-                differing,
-                vec![
-                    (
-                        &format!(
-                            "--aspects={}",
-                            joined_labels(spec(command).aspects.iter().copied())
-                        ),
-                        &format!("--aspects={probe_labels}")
-                    ),
-                    (
-                        &"--output_groups=dx_results,dx_skips".to_owned(),
-                        &"--output_groups=dx_shards".to_owned()
-                    ),
-                    (
-                        &"--build_event_json_file=/tmp/bep.json".to_owned(),
-                        &"--build_event_json_file=/tmp/probe.json".to_owned()
-                    ),
-                ],
-                "{command:?}"
+    fn accepted_android_license_runs_the_sdk_aspect_before_the_jvm_aspects() {
+        let accepted: BTreeSet<String> = [
+            ".java".to_owned(),
+            dx_families::license_mark("android-sdk-license"),
+        ]
+        .into();
+        for command in [Command::Lint, Command::Typecheck] {
+            let aspects = command_aspects(
+                command,
+                Some(Consumer {
+                    extensions: &accepted,
+                }),
             );
+            let sdk = aspects
+                .iter()
+                .position(|label| *label == ANDROID_SDK_ASPECT);
+            let jvm = aspects
+                .iter()
+                .position(|label| label.starts_with("java/private/quality:jvm.bzl%"));
+            assert!(sdk.is_some() && jvm.is_some(), "{aspects:?}");
+            assert!(sdk < jvm, "{aspects:?}");
         }
-        assert!(
-            plan_probe(
-                Command::Build,
-                &resolved(&[]),
-                &[],
-                "/tmp/p.json",
-                &[],
-                None
-            )
-            .expect("plan")
-            .is_none()
-        );
-    }
-
-    #[test]
-    fn probe_with_present_extensions_passes_core_and_matching_family_probes() {
-        let scope = resolved(&["//pkg:lib"]);
-        let extensions = strings(&[".py", ".go"]).into_iter().collect();
-        let plan = plan_probe(
-            Command::Lint,
-            &scope,
-            &[],
-            "/tmp/p.json",
-            &[],
-            Some(Consumer {
-                extensions: &extensions,
-            }),
-        )
-        .expect("plan")
-        .expect("probe");
-        let aspects = plan
-            .argv
-            .iter()
-            .find_map(|arg| arg.strip_prefix("--aspects="))
-            .expect("aspects");
-        assert!(aspects.contains("core_probe.bzl%real_core_lint_probe_aspect"));
-        assert!(aspects.contains("python.bzl%real_python_lint_probe_aspect"));
-        assert!(aspects.contains("go.bzl%real_go_lint_probe_aspect"));
-        assert!(!aspects.contains("beam.bzl"));
-    }
-
-    #[test]
-    fn probe_with_rust_files_passes_the_rust_probe() {
-        let scope = resolved(&["//pkg:lib"]);
-        let extensions = strings(&[".rs"]).into_iter().collect();
-        let plan = plan_probe(
-            Command::Lint,
-            &scope,
-            &[],
-            "/tmp/p.json",
-            &[],
-            Some(Consumer {
-                extensions: &extensions,
-            }),
-        )
-        .expect("plan")
-        .expect("probe");
-        let aspects = plan
-            .argv
-            .iter()
-            .find_map(|arg| arg.strip_prefix("--aspects="))
-            .expect("aspects");
-        assert!(aspects.contains("rust.bzl%real_rust_lint_probe_aspect"));
-        assert!(!aspects.contains("python.bzl"));
-        assert!(!aspects.contains("go.bzl"));
-    }
-
-    #[test]
-    fn select_aspects_keeps_core_shards_and_the_probed_ones() {
-        let lint = spec(Command::Lint);
-        assert_eq!(
-            select_aspects(lint.aspects.to_vec(), None),
-            lint.aspects.to_vec()
-        );
-        let rust: BTreeSet<String> = ["real_rust_lint".to_owned()].into();
-        assert_eq!(
-            select_aspects(lint.aspects.to_vec(), Some(&rust)),
-            vec![
-                "core/quality:families/core.bzl%real_lint_aspect",
-                "rust/private/quality:rust.bzl%real_rust_lint_aspect",
-            ]
-        );
-        let unknown: BTreeSet<String> = ["real_nonexistent_lint".to_owned()].into();
-        assert_eq!(
-            select_aspects(lint.aspects.to_vec(), Some(&unknown)),
-            vec!["core/quality:families/core.bzl%real_lint_aspect"]
-        );
-        let format = spec(Command::Format);
-        assert_eq!(
-            select_aspects(format.aspects.to_vec(), Some(&BTreeSet::new())),
-            vec!["core/quality:families/core.bzl%real_format_aspect"]
-        );
+        let java: BTreeSet<String> = [".java".to_owned()].into();
+        for command in [Command::Lint, Command::Typecheck] {
+            let aspects = command_aspects(command, Some(Consumer { extensions: &java }));
+            assert!(!aspects.contains(&ANDROID_SDK_ASPECT), "{aspects:?}");
+        }
     }
 
     #[test]
     fn quality_builds_keep_the_build_configuration() {
         let user = strings(&["--config=ci"]);
         for command in [Command::Lint, Command::Format, Command::Typecheck] {
-            let build = plan_build(command, &resolved(&[]), &user, "/tmp/bep.json", &[])
+            let argv = plan_build(command, &resolved(&[]), &user, "out/bep.json", &[])
                 .expect("build")
                 .argv;
-            let probe = plan_probe(command, &resolved(&[]), &user, "/tmp/probe.json", &[], None)
-                .expect("probe")
-                .expect("quality commands carry a probe")
-                .argv;
-            for argv in [build, probe] {
-                let settings: Vec<&str> = argv
-                    .iter()
-                    .map(String::as_str)
-                    .filter(|arg| arg.starts_with("--@"))
-                    .collect();
-                assert_eq!(settings, BAZEL_SETTINGS, "{command:?}");
-            }
+            let settings: Vec<&str> = argv
+                .iter()
+                .map(String::as_str)
+                .filter(|arg| arg.starts_with("--@"))
+                .collect();
+            assert_eq!(settings, BAZEL_SETTINGS, "{command:?}");
         }
     }
 
     #[test]
-    fn selected_shards_reach_the_build_argv() {
-        let rust: BTreeSet<String> = ["real_rust_lint".to_owned()].into();
-        let plan = plan_build_with(
-            Command::Lint,
-            &resolved(&[]),
+    fn shared_build_runs_every_command_aspect_with_the_same_flags() {
+        let user = strings(&["--config=ci"]);
+        let commands = [Command::Format, Command::Lint, Command::Typecheck];
+        let selection = Selection {
+            unsafe_fixes: true,
+            ..Selection::default()
+        };
+        let shared = plan_shared_build(
+            &commands,
+            &resolved(&["//pkg:lib"]),
+            &user,
+            "out/bep.json",
             &[],
-            "/tmp/bep.json",
-            &[],
-            Selection {
-                shards: Some(&rust),
-                consumer: None,
-                unsafe_fixes: false,
-                online: false,
-            },
+            selection,
         )
-        .expect("plan");
-        assert!(plan.argv.contains(
-            &"--aspects=@rules_dx//core/quality:families/core.bzl%real_lint_aspect,@rules_dx//rust/private/quality:rust.bzl%real_rust_lint_aspect".to_owned()
-        ));
+        .expect("shared plan")
+        .argv;
+        let union = bundles(&commands, None);
+        let lint = plan_build_with(
+            Command::Lint,
+            &resolved(&["//pkg:lib"]),
+            &user,
+            "out/bep.json",
+            &[],
+            selection,
+        )
+        .expect("lint plan")
+        .argv;
+        let aspects_of = |argv: &[String]| {
+            argv.iter()
+                .position(|arg| arg.starts_with("--aspects="))
+                .expect("aspects")
+        };
+        let at = aspects_of(&shared);
+        assert_eq!(shared[at], format!("--aspects={}", bundle_labels(&union)));
+        let without = |argv: &[String], removed: usize| {
+            let mut rest = argv.to_vec();
+            drop(rest.remove(removed));
+            rest.retain(|arg| !arg.starts_with("--repo_env=DX_QUALITY_SET="));
+            rest
+        };
+        assert_eq!(without(&shared, at), without(&lint, aspects_of(&lint)));
+        let shared_set = flag(&shared, "--repo_env=DX_QUALITY_SET=").expect("shared set");
+        let lint_set = flag(&lint, "--repo_env=DX_QUALITY_SET=").expect("lint set");
+        assert!(
+            lint_set
+                .split(',')
+                .all(|id| shared_set.split(',').any(|found| found == id))
+        );
     }
 
     #[test]
@@ -798,7 +888,7 @@ mod tests {
                 Command::Lint,
                 &resolved(&["//pkg:lib"]),
                 &[],
-                "/tmp/bep.json",
+                "bep.json",
                 &[],
                 Selection {
                     online,
@@ -824,7 +914,7 @@ mod tests {
                     command,
                     &resolved(&["//pkg:lib"]),
                     &user,
-                    "/tmp/bep.json",
+                    "out/bep.json",
                     &[],
                     Selection {
                         unsafe_fixes,
@@ -841,7 +931,7 @@ mod tests {
                     command,
                     &resolved(&["//pkg:lib"]),
                     &user,
-                    "/tmp/bep.json",
+                    "out/bep.json",
                     &[]
                 )
                 .expect("plan")
@@ -853,15 +943,214 @@ mod tests {
                 .iter()
                 .position(|arg| arg == "--aspects_parameters=unsafe_fixes=true")
                 .expect("unsafe parameter");
-            with_unsafe.remove(at);
+            drop(with_unsafe.remove(at));
             assert_eq!(with_unsafe, safe, "{command:?}");
+        }
+    }
+
+    fn extensions(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    fn argv_for(commands: &[Command], extensions: &BTreeSet<String>) -> Vec<String> {
+        plan_shared_build(
+            commands,
+            &resolved(&["//pkg:lib"]),
+            &[],
+            "out/bep.json",
+            &[],
+            Selection {
+                consumer: Some(Consumer { extensions }),
+                ..Selection::default()
+            },
+        )
+        .expect("plan")
+        .argv
+    }
+
+    fn flag<'argv>(argv: &'argv [String], prefix: &str) -> Option<&'argv str> {
+        argv.iter().find_map(|arg| arg.strip_prefix(prefix))
+    }
+
+    #[test]
+    fn bundles_name_the_families_of_the_installed_aspect_files() {
+        let rust = extensions(&[".rs"]);
+        let found = bundles(
+            &[Command::Format, Command::Lint, Command::Typecheck],
+            Some(Consumer { extensions: &rust }),
+        );
+        assert_eq!(
+            found.aspects,
+            [
+                "core/quality:bundles.bzl%format",
+                "core/quality:bundles.bzl%lint",
+                "core/quality:bundles.bzl%typecheck",
+            ]
+        );
+        assert!(found.families.contains(&"rust".to_owned()), "{found:?}");
+        assert!(!found.families.contains(&"go".to_owned()), "{found:?}");
+        let mut sorted = found.families.clone();
+        sorted.sort_unstable();
+        assert_eq!(found.families, sorted);
+        let env = found.repo_env().expect("env");
+        assert_eq!(
+            env,
+            format!("--repo_env=DX_QUALITY_SET={}", found.families.join(","))
+        );
+    }
+
+    #[test]
+    fn core_tools_join_the_bundles_only_with_their_files() {
+        let commands = [Command::Format, Command::Lint];
+        let rust = extensions(&[".rs"]);
+        let found = bundles(&commands, Some(Consumer { extensions: &rust }));
+        assert!(found.families.contains(&"core".to_owned()), "{found:?}");
+        for tool in ["biome", "docstrfmt", "vale"] {
+            assert!(
+                !found.families.contains(&tool.to_owned()),
+                "{tool}: {found:?}"
+            );
+        }
+        let docs = extensions(&[
+            ".json",
+            ".md",
+            ".rst",
+            "tool:biome",
+            "tool:docstrfmt",
+            "tool:vale",
+        ]);
+        let found_second = bundles(&commands, Some(Consumer { extensions: &docs }));
+        for tool in ["biome", "docstrfmt", "vale"] {
+            assert!(
+                found_second.families.contains(&tool.to_owned()),
+                "{tool}: {found_second:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_disabled_family_leaves_the_bundles() {
+        let marks = extensions(&[".rs", ".go", "disabled:go"]);
+        let found = bundles(
+            &[Command::Format, Command::Lint],
+            Some(Consumer { extensions: &marks }),
+        );
+        assert!(found.families.contains(&"rust".to_owned()), "{found:?}");
+        assert!(!found.families.contains(&"go".to_owned()), "{found:?}");
+    }
+
+    #[test]
+    fn bundle_event_keys_match_the_aspect_bazel_reports() {
+        for capability in ["format", "lint", "typecheck"] {
+            let label = format!("core/quality:bundles.bzl%{capability}");
+            let key = format!(":bundles.bzl%{capability}");
+            assert_eq!(bundle_event_key(&label), Some(key.clone()));
+            assert_eq!(
+                bundle_event_key(&rules_dx_label(&label)),
+                Some(key),
+                "{capability}"
+            );
+        }
+        assert_eq!(
+            bundle_event_key("core/quality:families/core.bzl%real_lint_aspect"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_command_without_a_quality_capability_has_no_bundle() {
+        let rust = extensions(&[".rs"]);
+        let found = bundles(
+            &[Command::Docs, Command::Test],
+            Some(Consumer { extensions: &rust }),
+        );
+        assert_eq!(found, Bundles::default());
+        assert_eq!(found.repo_env(), None);
+    }
+
+    #[test]
+    fn a_capability_with_no_installed_member_is_not_requested() {
+        let none = extensions(&[]);
+        for command in [Command::Format, Command::Lint, Command::Typecheck] {
+            let argv = argv_for(&[command], &none);
+            let aspects = flag(&argv, "--aspects=").expect("aspects");
+            let wanted = bundles(&[command], Some(Consumer { extensions: &none }));
+            assert_eq!(
+                aspects,
+                joined_labels(wanted.aspects.iter().copied()),
+                "{command:?}"
+            );
+            assert_eq!(
+                flag(&argv, "--repo_env=DX_QUALITY_SET=").is_some(),
+                !wanted.families.is_empty(),
+                "{command:?}"
+            );
+        }
+        assert!(
+            bundles(
+                &[Command::Format],
+                Some(Consumer {
+                    extensions: &extensions(&[".gradle"])
+                })
+            )
+            .aspects
+            .iter()
+            .all(|label| label.starts_with("core/quality:bundles.bzl%"))
+        );
+    }
+
+    #[test]
+    fn plans_emit_the_bundle_labels_and_one_nonempty_family_env() {
+        let rust = extensions(&[".rs"]);
+        let argv = argv_for(&[Command::Format, Command::Lint], &rust);
+        let aspects = flag(&argv, "--aspects=").expect("aspects");
+        assert_eq!(
+            aspects,
+            format!(
+                "{},{}",
+                rules_dx_label("core/quality:bundles.bzl%format"),
+                rules_dx_label("core/quality:bundles.bzl%lint")
+            )
+        );
+        assert!(!aspects.contains("families/"), "{aspects}");
+        let sets: Vec<&String> = argv
+            .iter()
+            .filter(|arg| arg.starts_with("--repo_env=DX_QUALITY_SET="))
+            .collect();
+        assert_eq!(sets.len(), 1, "{argv:?}");
+        let ids = sets[0].trim_start_matches("--repo_env=DX_QUALITY_SET=");
+        assert!(ids.split(',').all(|id| !id.is_empty()), "{ids}");
+        assert!(ids.split(',').any(|id| id == "rust"), "{ids}");
+    }
+
+    #[test]
+    fn provider_aspects_stay_on_aspects_before_the_bundles() {
+        let android = rules_dx_label("android/private/quality:android_sdk.bzl%android_sdk_aspect");
+        for command in [Command::Lint, Command::Typecheck] {
+            let aspects = bundle_labels(&bundles(&[command], None));
+            let bundle = rules_dx_label(bundle_label(capability(command).unwrap()));
+            let provider = aspects.find(&android).expect(&aspects);
+            assert!(
+                provider < aspects.find(&bundle).expect(&aspects),
+                "{aspects}"
+            );
+        }
+        let format = bundle_labels(&bundles(&[Command::Format], None));
+        assert!(!format.contains("android_sdk_aspect"), "{format}");
+    }
+
+    #[test]
+    fn the_rules_dx_workspace_bundles_every_family_with_a_member() {
+        let found = bundles(&[Command::Lint], None);
+        assert_eq!(found.aspects, ["core/quality:bundles.bzl%lint"]);
+        for id in ["rust", "go", "core", "python"] {
+            assert!(found.families.contains(&id.to_owned()), "{id}");
         }
     }
 
     #[test]
     fn protected_flags_find_keep_going_by_value() {
-        let entry = spec(Command::Lint);
-        let required = required_options(&entry, &[], "/tmp/bep.json");
+        let required = required_options(Command::Lint, &[], "out/bep.json");
         let flags = protected_flags(&required).expect("flags");
         let keep_going = flags
             .iter()
@@ -872,18 +1161,18 @@ mod tests {
 
     #[test]
     fn protected_flags_reject_miswired_required_and_settings() {
-        let entry = spec(Command::Lint);
-        let mut required = required_options(&entry, &[], "/tmp/bep.json");
+        let mut required = required_options(Command::Lint, &[], "out/bep.json");
         required.retain(|option| option.as_str() != KEEP_GOING_FLAG);
         let err = protected_flags(&required).expect_err("missing keep_going");
         assert!(
             err.kind() == ErrorKind::Failure,
             "missing keep_going produced {err:?}"
         );
-        let err = setting_name("clippy_output_diagnostics=true").expect_err("malformed setting");
+        let err_second =
+            setting_name("clippy_output_diagnostics=true").expect_err("malformed setting");
         assert!(
-            err.kind() == ErrorKind::Failure,
-            "malformed setting produced {err:?}"
+            err_second.kind() == ErrorKind::Failure,
+            "malformed setting produced {err_second:?}"
         );
     }
 
@@ -893,42 +1182,32 @@ mod tests {
             Command::Lint,
             &resolved(&[]),
             &strings(&["--jobs=4"]),
-            "/tmp/bep.json",
+            "out/bep.json",
             &[],
         )
         .expect("plan");
-        let argv: Vec<&str> = plan.argv.iter().map(String::as_str).collect();
-        let labels: Vec<String> = crate::plan::registry::spec(Command::Lint)
-            .aspects
-            .iter()
-            .map(|label| crate::plan::rules_dx_label(label))
-            .collect();
-        let aspects = format!("--aspects={}", labels.join(","));
-        assert_eq!(
-            argv[..11],
-            [
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                "build",
-                "--skip_incompatible_explicit_targets",
-                "--jobs=4",
-                "--@rules_dx//config:clippy_output_diagnostics=true",
-                "--@rules_dx//config:rustc_output_diagnostics=true",
-                aspects.as_str(),
-                "--output_groups=dx_results,dx_skips",
-                "--remote_download_outputs=toplevel",
-            ]
-        );
-        assert_eq!(
-            argv[11..],
-            [
-                "--keep_going",
-                "--build_event_json_file=/tmp/bep.json",
-                "--build_event_json_file_path_conversion=false",
-                "//...",
-            ]
-        );
+        let position = |flag: &str| {
+            plan.argv
+                .iter()
+                .position(|arg| arg == flag)
+                .unwrap_or_else(|| panic!("{flag} missing: {plan:?}"))
+        };
+        let set = bundles(&[Command::Lint], None)
+            .repo_env()
+            .expect("lint families");
+        let user = position("--jobs=4");
+        for required in [
+            "--@rules_dx//config:clippy_output_diagnostics=true",
+            "--@rules_dx//config:rustc_output_diagnostics=true",
+            "--output_groups=dx_results,dx_skips",
+            "--keep_going",
+            "--build_event_json_file=out/bep.json",
+            set.as_str(),
+        ] {
+            assert!(user < position(required), "{required}: {plan:?}");
+        }
+        assert!(position("build") < user, "{plan:?}");
+        assert_eq!(plan.argv.last().map(String::as_str), Some("//..."));
         assert_eq!(plan.summary, "Running lint analysis for //...");
     }
 
@@ -938,7 +1217,7 @@ mod tests {
             Command::Format,
             &resolved(&["//a:x"]),
             &strings(&["--noskip_incompatible_explicit_targets"]),
-            "/tmp/bep.json",
+            "out/bep.json",
             &[],
         )
         .expect("plan");
@@ -958,8 +1237,7 @@ mod tests {
     #[test]
     fn quality_plans_share_the_bazel_settings() {
         for command in [Command::Lint, Command::Typecheck, Command::Format] {
-            let plan =
-                plan_build(command, &resolved(&[]), &[], "/tmp/bep.json", &[]).expect("plan");
+            let plan = plan_build(command, &resolved(&[]), &[], "out/bep.json", &[]).expect("plan");
             for setting in BAZEL_SETTINGS {
                 assert_eq!(
                     plan.argv.iter().filter(|arg| *arg == setting).count(),
@@ -976,7 +1254,7 @@ mod tests {
             Command::Lint,
             &resolved(&["//a:one", "//b/..."]),
             &[],
-            "/tmp/bep.json",
+            "out/bep.json",
             &[],
         )
         .expect("plan");
@@ -993,7 +1271,7 @@ mod tests {
             excluded: Vec::new(),
             kept: Vec::new(),
         };
-        let plan = plan_build(Command::Lint, &scope, &[], "/tmp/bep.json", &[]).expect("plan");
+        let plan = plan_build(Command::Lint, &scope, &[], "out/bep.json", &[]).expect("plan");
         let argv: Vec<&str> = plan.argv.iter().map(String::as_str).collect();
         assert_eq!(argv[argv.len() - 2..], ["//a:a", "//b:b"]);
         assert_eq!(plan.summary, "Running lint analysis for //a:a //b:b");
@@ -1001,11 +1279,11 @@ mod tests {
 
     #[test]
     fn shuffled_query_orders_yield_identical_build_argv() {
-        let scratch = dx_test_scratch::scratch("dx-quality-query-order-");
-        let root: PathBuf = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join("pkg")).expect("pkg dir");
-        std::fs::write(root.join("pkg/BUILD.bazel"), "").expect("BUILD file");
-        std::fs::write(root.join("pkg/a.py"), "x = 1\n").expect("source file");
+        let scratch = dx_test_scratch::scratch("dx-quality-query-order-").unwrap();
+        let root = scratch.path().to_path_buf();
+        fs::create_dir_all(root.join("pkg")).expect("pkg dir");
+        fs::write(root.join("pkg/BUILD.bazel"), "").expect("BUILD file");
+        fs::write(root.join("pkg/a.py"), "x = 1\n").expect("source file");
         let lib = graph_rule("//pkg:lib", &["//pkg:a.py"], &[]);
         let extra = graph_rule("//pkg:extra", &["//pkg:a.py"], &[]);
         let forward = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
@@ -1018,58 +1296,45 @@ mod tests {
         assert_eq!(first.targets, second.targets);
         assert_eq!(first.targets, strings(&["//pkg:extra", "//pkg:lib"]));
         let first_plan =
-            plan_build(Command::Lint, &first, &[], "/tmp/bep.json", &[]).expect("forward plan");
+            plan_build(Command::Lint, &first, &[], "out/bep.json", &[]).expect("forward plan");
         let second_plan =
-            plan_build(Command::Lint, &second, &[], "/tmp/bep.json", &[]).expect("reversed plan");
+            plan_build(Command::Lint, &second, &[], "out/bep.json", &[]).expect("reversed plan");
         assert_eq!(first_plan.argv, second_plan.argv);
     }
 
     #[test]
     fn typecheck_plan_carries_typecheck_aspect_and_format_summary() {
-        let plan = plan_build(
-            Command::Typecheck,
-            &resolved(&[]),
-            &[],
-            "/tmp/bep.json",
-            &[],
-        )
-        .expect("plan");
-        assert!(
-            plan.argv.iter().any(|arg| arg
-                .contains("@rules_dx//core/quality:families/core.bzl%real_typecheck_aspect")
-                && arg.contains(
-                    "@rules_dx//rust/private/quality:rust.bzl%real_rust_typecheck_aspect"
-                )
-                && arg.contains(
-                    "@rules_dx//core/quality:families/dotnet.bzl%real_dotnet_typecheck_aspect"
-                )
-                && arg.contains(
-                    "@rules_dx//javascript/private/quality:js.bzl%real_js_typecheck_aspect"
-                )
-                && arg.contains(
-                    "@rules_dx//core/quality:families/jvm.bzl%real_jvm_typecheck_aspect"
-                )
-                && arg.contains("@rules_dx//d/private/quality:d.bzl%real_d_typecheck_aspect")
-                && arg.contains(
-                    "@rules_dx//fortran/private/quality:fortran.bzl%real_fortran_typecheck_aspect"
-                )
-                && arg.contains(
-                    "@rules_dx//swift/private/quality:swift.bzl%real_swift_typecheck_aspect"
-                )
-                && arg
-                    .contains("@rules_dx//zig/private/quality:zig.bzl%real_zig_typecheck_aspect")
-                && arg.contains(
-                    "@rules_dx//ocaml/private/quality:ocaml.bzl%real_ocaml_typecheck_aspect"
-                )
-                && arg.contains(
-                    "@rules_dx//haskell/private/quality:haskell.bzl%real_haskell_typecheck_aspect"
-                )),
-            "typecheck selects the real typecheck aspects: {plan:?}"
-        );
-        assert_eq!(plan.summary, "Running typecheck analysis for //...");
         let plan =
-            plan_build(Command::Format, &resolved(&[]), &[], "/tmp/bep.json", &[]).expect("plan");
-        assert_eq!(plan.summary, "Running format analysis for //...");
+            plan_build(Command::Typecheck, &resolved(&[]), &[], "out/bep.json", &[]).expect("plan");
+        assert!(
+            plan.argv.iter().any(|arg| arg.starts_with("--aspects=")
+                && arg.ends_with(",@rules_dx//core/quality:bundles.bzl%typecheck")),
+            "typecheck selects the typecheck bundle: {plan:?}"
+        );
+        let set = plan
+            .argv
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--repo_env=DX_QUALITY_SET="))
+            .expect("family set");
+        for id in [
+            "core",
+            "rust",
+            "dotnet",
+            "javascript",
+            "java",
+            "d",
+            "fortran",
+            "swift",
+            "zig",
+            "ocaml",
+            "haskell",
+        ] {
+            assert!(set.split(',').any(|found| found == id), "{id}: {set}");
+        }
+        assert_eq!(plan.summary, "Running typecheck analysis for //...");
+        let plan_second =
+            plan_build(Command::Format, &resolved(&[]), &[], "out/bep.json", &[]).expect("plan");
+        assert_eq!(plan_second.summary, "Running format analysis for //...");
     }
 
     #[test]
@@ -1078,7 +1343,7 @@ mod tests {
             Command::Lint,
             &resolved(&[]),
             &strings(&["--keep_going"]),
-            "/tmp/bep.json",
+            "out/bep.json",
             &[],
         )
         .expect("plan");
@@ -1092,7 +1357,7 @@ mod tests {
             Command::Lint,
             &resolved(&[]),
             &strings(&[selection]),
-            "/tmp/bep.json",
+            "out/bep.json",
             &[],
         )
         .expect("plan");
@@ -1105,7 +1370,7 @@ mod tests {
 
     #[test]
     fn docs_plan_adds_the_site_group_and_protects_output_groups() {
-        let plan = plan_docs(&resolved(&[]), &[], "/tmp/bep.json", &[], None).expect("plan");
+        let plan = plan_docs(&resolved(&[]), &[], "out/bep.json", &[], None).expect("plan");
         let argv: Vec<&str> = plan.argv.iter().map(String::as_str).collect();
         assert!(
             argv.iter().any(|arg| arg.starts_with(
@@ -1122,7 +1387,7 @@ mod tests {
             "{argv:?}"
         );
         assert!(
-            argv.contains(&"--build_event_json_file=/tmp/bep.json"),
+            argv.contains(&"--build_event_json_file=out/bep.json"),
             "{argv:?}"
         );
         assert_eq!(argv[argv.len() - 2], "//...");
@@ -1130,7 +1395,7 @@ mod tests {
         let err = plan_docs(
             &resolved(&[]),
             &strings(&["--output_groups=other"]),
-            "/tmp/bep.json",
+            "out/bep.json",
             &[],
             None,
         )
@@ -1144,7 +1409,7 @@ mod tests {
             "--aspects=//other.bzl%aspect",
             "--output_groups=other",
             "--nokeep_going",
-            "--build_event_json_file=/tmp/other.json",
+            "--build_event_json_file=out/other.json",
             "--build_event_json_file_path_conversion",
             "--build_event_json_file_path_conversion=true",
             "--remote_download_minimal",
@@ -1158,7 +1423,7 @@ mod tests {
                 Command::Lint,
                 &resolved(&[]),
                 &strings(&[conflicting]),
-                "/tmp/bep.json",
+                "out/bep.json",
                 &[],
             )
             .expect_err("conflict must fail");
@@ -1177,7 +1442,7 @@ mod tests {
                 Command::Typecheck,
                 &resolved(&[]),
                 &strings(&[conflicting]),
-                "/tmp/bep.json",
+                "out/bep.json",
                 &[],
             )
             .expect_err("conflict must fail");
@@ -1194,7 +1459,7 @@ mod tests {
             Command::Lint,
             &resolved(&[]),
             &strings(&["--config=x"]),
-            "/tmp/bep.json",
+            "out/bep.json",
             &[],
         )
         .expect("plan");
@@ -1206,9 +1471,9 @@ mod tests {
         };
         let config = position("--config=x");
         for flag in [
-            crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+            DOWNLOAD_TOPLEVEL_FLAG,
             KEEP_GOING_FLAG,
-            "--build_event_json_file=/tmp/bep.json",
+            "--build_event_json_file=out/bep.json",
             "--build_event_json_file_path_conversion=false",
         ] {
             assert!(position(flag) > config, "{flag}: {plan:?}");
@@ -1235,7 +1500,7 @@ mod tests {
                 let mut user = strings(&["--config=x"]);
                 user.extend(strings(&options));
                 let plan =
-                    plan_build(command, &resolved(&[]), &user, "/tmp/bep.json", &[]).expect("plan");
+                    plan_build(command, &resolved(&[]), &user, "out/bep.json", &[]).expect("plan");
                 let last = plan
                     .argv
                     .iter()
@@ -1262,7 +1527,7 @@ mod tests {
                 Command::Lint,
                 &resolved(&[]),
                 &strings(&[option]),
-                "/tmp/bep.json",
+                "out/bep.json",
                 &[],
             )
             .expect("local paths keep the build event file readable");
@@ -1282,11 +1547,11 @@ mod tests {
             Command::Lint,
             &resolved(&[]),
             &strings(&["--home_rc"]),
-            "/tmp/bep.json",
+            "out/bep.json",
             &[],
         )
         .expect_err("startup option must fail");
-        assert!(err.kind() == ErrorKind::Usage);
+        assert_eq!(err.kind(), ErrorKind::Usage);
     }
 
     #[test]
@@ -1299,14 +1564,14 @@ mod tests {
         );
         assert_eq!(
             parse(&strings(&["format", "--report=sarif=out.sarif"])),
-            Err(crate::args::ArgsError::UnsupportedOption {
+            Err(ArgsError::UnsupportedOption {
                 command: "format",
                 option: "--report=sarif=out.sarif".to_owned(),
             })
         );
         let words = ["lint", "--report=sarif"];
         let error = parse(&strings(&words)).unwrap_err();
-        let ArgsError::Usage { text } = &error else {
+        let ArgsError::Usage { ref text } = error else {
             panic!("--report=sarif: want Usage, got {error:?}");
         };
         assert!(text.contains("report"), "{text}");

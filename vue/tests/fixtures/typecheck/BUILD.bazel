@@ -1,0 +1,65 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//typescript/private/quality:tsc_report.bzl", "tsc_framework_cases", "tsc_report")
+load("//vue:defs.bzl", "vue_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//vue/tests:__pkg__"],
+)
+
+tsc_framework_cases(
+    srcs = {
+        "bad": "bad.vue",
+        "broken": "broken.vue",
+        "clean": "clean.vue",
+    },
+    diagnostics = {
+        "bad": """bad.vue(2,18): error TS2305: Module '"./lib.js"' has no exported member 'missing'.
+bad.vue(4,28): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
+""",
+        "broken": """broken.vue(6,3): error vue/x_missing_end_tag: Element is missing end tag.
+broken.vue(5,1): error vue/x_missing_end_tag: Element is missing end tag.
+""",
+    },
+    exit_expected = {
+        "bad": "bad.exit.expected",
+        "broken": "broken.exit.expected",
+        "clean": "clean.exit.expected",
+    },
+    lib = "lib.js",
+    library_rule = vue_library,
+    stdout_expected = {"clean": "clean.stdout.expected"},
+    deps = ["//:node_modules/vue"],
+)
+
+vue_library(
+    name = "ambient",
+    testonly = True,
+    srcs = [
+        "ambient.vue",
+        "env.d.ts",
+    ],
+)
+
+tsc_report(
+    name = "ambient_exit_report",
+    testonly = True,
+    kind = "exit",
+    target = ":ambient",
+)
+
+diff_test(
+    name = "ambient_exit_test",
+    size = "small",
+    testonly = True,
+    file1 = "clean.exit.expected",
+    file2 = ":ambient_exit_report",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = ["//:__pkg__"],
+)

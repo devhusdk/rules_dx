@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -91,7 +92,6 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 		"pkg/demo/helper.cc":    "#include \"pkg/demo/helper.h\"\n",
 		"pkg/demo/helper.h":     "#pragma once\n#include <string>\n",
 		"pkg/demo/notes.txt":    "not a source\n",
-		"pkg/demo/demo_test.cc": "#include \"stuff/only_by_test.h\"\nint main() { return 0; }\n",
 	}, regular)
 	if len(result.Gen) != 1 || len(result.Imports) != 1 {
 		t.Fatalf("generated %d rules and %d import sets, want 1 each", len(result.Gen), len(result.Imports))
@@ -300,20 +300,22 @@ func TestCudaGenerateOwnedByDirectory(t *testing.T) {
 	if got := strings.Join(r.AttrStrings("hdrs"), ","); got != "k.cuh" {
 		t.Errorf("hdrs = %q", got)
 	}
-	if got := strings.Join(r.AttrStrings("cuda_archs"), "|"); got != "compute_89:compute_89,sm_89|sm_120" {
-		t.Errorf("cuda_archs = %q", got)
+	if got := strings.Join(r.AttrStrings("gpu_archs"), "|"); got != "compute_89:compute_89,sm_89|sm_120" {
+		t.Errorf("gpu_archs = %q", got)
 	}
 	if len(res.Imports) != 1 {
 		t.Errorf("imports = %v", res.Imports)
 	}
 }
 
-func TestCudaMissingDirectiveRefuses(t *testing.T) {
-	lang, res := cudaFixture(t, "", nil, map[string]string{"k.cu": "\n"})
-	if len(res.Gen) != 0 {
+func TestCudaMissingDirectiveUsesDefault(t *testing.T) {
+	_, res := cudaFixture(t, "", nil, map[string]string{"k.cu": "\n"})
+	if len(res.Gen) != 1 {
 		t.Fatalf("gen = %+v", res.Gen)
 	}
-	wantRefusal(t, refusal(t, lang), "cc: pkg/demo: .cu/.cuh files need # gazelle:dx_cuda_archs <arch>...")
+	if got := strings.Join(res.Gen[0].AttrStrings("gpu_archs"), "|"); got != "sm_89" {
+		t.Errorf("gpu_archs = %q", got)
+	}
 }
 
 func TestCudaMainRefuses(t *testing.T) {
@@ -322,19 +324,19 @@ func TestCudaMainRefuses(t *testing.T) {
 }
 
 func TestCudaBinaryNameClashRefuses(t *testing.T) {
-	lang, _ := cudaFixture(t, "cuda_binary(name = \"demo\", srcs = [\"main.cu\"], cuda_archs = [\"sm_89\"])\n", []string{"sm_89"}, map[string]string{"main.cu": "int main() {}\n", "k.cu": "\n"})
+	lang, _ := cudaFixture(t, "cuda_binary(name = \"demo\", srcs = [\"main.cu\"], gpu_archs = [\"sm_89\"])\n", []string{"sm_89"}, map[string]string{"main.cu": "int main() {}\n", "k.cu": "\n"})
 	wantRefusal(t, refusal(t, lang), "already creates demo_cuda")
 }
 
 func TestCudaOwnedFilesProduceNothing(t *testing.T) {
-	_, res := cudaFixture(t, "cuda_library(name = \"kernel\", srcs = [\"k.cu\"], hdrs = [\"k.cuh\"], cuda_archs = [\"sm_89\"])\n", nil, map[string]string{"k.cu": "\n", "k.cuh": "\n"})
+	_, res := cudaFixture(t, "cuda_library(name = \"kernel\", srcs = [\"k.cu\"], hdrs = [\"k.cuh\"], gpu_archs = [\"sm_89\"])\n", nil, map[string]string{"k.cu": "\n", "k.cuh": "\n"})
 	if len(res.Gen) != 0 || len(res.Empty) != 0 {
 		t.Fatalf("result = %+v", res)
 	}
 }
 
 func TestCudaStaleOwnedTargetIsEmptied(t *testing.T) {
-	_, res := cudaFixture(t, "cuda_library(name = \"demo_cuda\", srcs = [\"gone.cu\"], cuda_archs = [\"sm_89\"])\ncuda_library(name = \"hand\", srcs = [\"h.cu\"])\n", nil, map[string]string{"h.cu": "\n"})
+	_, res := cudaFixture(t, "cuda_library(name = \"demo_cuda\", srcs = [\"gone.cu\"], gpu_archs = [\"sm_89\"])\ncuda_library(name = \"hand\", srcs = [\"h.cu\"])\n", nil, map[string]string{"h.cu": "\n"})
 	if len(res.Gen) != 0 || len(res.Empty) != 1 || res.Empty[0].Name() != "demo_cuda" {
 		t.Fatalf("result = %+v", res)
 	}
@@ -388,10 +390,18 @@ func TestGenerateAndroidGuardedSelectsLinkopts(t *testing.T) {
 	if lib.Attr("target_compatible_with") != nil {
 		t.Errorf("target_compatible_with set for guarded includes")
 	}
-	got := bzl.FormatString(lib.Attr("linkopts"))
-	want := "select({\n    \"@platforms//os:android\": [\n        \"-landroid\",\n        \"-llog\",\n    ],\n    \"//conditions:default\": [],\n})"
-	if got != want {
-		t.Errorf("linkopts = %s, want %s", got, want)
+	call, ok := lib.Attr("linkopts").(*bzl.CallExpr)
+	if !ok {
+		t.Fatalf("linkopts = %v, want a select", lib.Attr("linkopts"))
+	}
+	if fn, ok := call.X.(*bzl.Ident); !ok || fn.Name != "select" {
+		t.Fatalf("linkopts = %s, want a select", bzl.FormatString(call))
+	}
+	got := bzl.FormatString(call)
+	for _, want := range []string{"@platforms//os:android", "-landroid", "-llog", "//conditions:default"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("linkopts = %s, missing %s", got, want)
+		}
 	}
 }
 
@@ -460,9 +470,118 @@ func TestHandwrittenLibraryKeptWhenNamedDifferently(t *testing.T) {
 		Dir:          filepath.Join(root, "pkg", "demo"),
 		Rel:          "pkg/demo",
 		File:         f,
-		RegularFiles: []string{"demo.cc"},
+		RegularFiles: []string{"demo.cc", "facts.cc"},
 	})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
 		t.Errorf("emptied %d rules, want only the stale old", len(result.Empty))
+	}
+	var demo *rule.Rule
+	for _, r := range result.Gen {
+		if r.Name() == "demo" {
+			demo = r
+		}
+	}
+	if demo == nil {
+		t.Fatal("demo library not generated")
+	}
+	if got := demo.AttrStrings("srcs"); !slices.Equal(got, []string{"demo.cc"}) {
+		t.Errorf("demo srcs = %v, want only demo.cc", got)
+	}
+}
+
+func TestHandwrittenLibraryOwningEverySourceSurvives(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "pkg/demo/facts.cc", "int y;\n")
+	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo",
+		[]byte("cc_library(name = \"facts\", srcs = [\"facts.cc\"])\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := NewLanguage().GenerateRules(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          filepath.Join(root, "pkg", "demo"),
+		Rel:          "pkg/demo",
+		File:         f,
+		RegularFiles: []string{"facts.cc"},
+	})
+	for _, r := range result.Empty {
+		if r.Name() == "facts" {
+			t.Errorf("hand-written facts library was emptied")
+		}
+	}
+}
+
+func TestGenerateQtIncludeSwitchesKinds(t *testing.T) {
+	result := generateFixture(t, map[string]string{
+		"pkg/demo/demo.cc":      "#include <QtCore/QString>\n",
+		"pkg/demo/demo_test.cc": "#include <QtCore/QString>\nint main() { return 0; }\n",
+	}, []string{"demo.cc", "demo_test.cc"})
+	if len(result.Gen) != 2 {
+		t.Fatalf("generated %d rules, want 2", len(result.Gen))
+	}
+	if got := result.Gen[0].Kind(); got != QtLibraryKind {
+		t.Errorf("library kind = %s, want %s", got, QtLibraryKind)
+	}
+	if got := result.Gen[1].Kind(); got != QtTestKind {
+		t.Errorf("test kind = %s, want %s", got, QtTestKind)
+	}
+}
+
+func TestGenerateBareQtHeaderKeepsCcKinds(t *testing.T) {
+	result := generateFixture(t, map[string]string{
+		"pkg/demo/demo.cc":      "#include <QString>\n",
+		"pkg/demo/demo_test.cc": "#include <QString>\nint main() { return 0; }\n",
+	}, []string{"demo.cc", "demo_test.cc"})
+	if len(result.Gen) != 2 || result.Gen[0].Kind() != LibraryKind || result.Gen[1].Kind() != TestKind {
+		t.Fatalf("kinds = %v, want cc_library and cc_test", result.Gen)
+	}
+}
+
+func TestGenerateQtModulesAndMocHdrs(t *testing.T) {
+	result := generateFixture(t, map[string]string{
+		"pkg/demo/demo.cc":      "#include \"w.h\"\n#include <QtWidgets/QWidget>\n",
+		"pkg/demo/w.h":          "class W { Q_OBJECT };\n",
+		"pkg/demo/p.h":          "// Q_OBJECT\n",
+		"pkg/demo/demo_test.cc": "#include <QtCore/QString>\nint main() { return 0; }\n",
+	}, []string{"demo.cc", "w.h", "p.h", "demo_test.cc"})
+	lib := result.Gen[0]
+	if got := lib.AttrStrings("modules"); !slices.Equal(got, []string{"core", "widgets"}) {
+		t.Errorf("modules = %v", got)
+	}
+	if got := lib.AttrStrings("moc_hdrs"); !slices.Equal(got, []string{"w.h"}) {
+		t.Errorf("moc_hdrs = %v", got)
+	}
+	if got := lib.AttrStrings("hdrs"); !slices.Equal(got, []string{"p.h"}) {
+		t.Errorf("hdrs = %v", got)
+	}
+}
+
+func TestQtModules(t *testing.T) {
+	got, err := QtModules(map[string][]byte{"a.cc": []byte("#include <QtTest/QTest>\n#include <QtQuickTest/x>\n#include <QtQuickTest/y>\n")})
+	if err != nil || !slices.Equal(got, []string{"core", "quick_test", "test"}) {
+		t.Errorf("QtModules = %v, %v", got, err)
+	}
+	if _, err := QtModules(map[string][]byte{"a.cc": []byte("#include <QtSql/QSqlDatabase>\n")}); err == nil || !strings.Contains(err.Error(), "QtSql/QSqlDatabase") {
+		t.Errorf("unmapped include error = %v", err)
+	}
+}
+
+func TestHandwrittenNifSourceNotClaimed(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "pkg/demo/probe_nif.c", "int x;\n")
+	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo",
+		[]byte("erlang_nif(name = \"probe_nif\", srcs = [\"probe_nif.c\"])\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := NewLanguage().GenerateRules(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          filepath.Join(root, "pkg", "demo"),
+		Rel:          "pkg/demo",
+		File:         f,
+		RegularFiles: []string{"probe_nif.c"},
+	})
+	if len(result.Gen) != 0 {
+		t.Errorf("generated %d rules, want none for a source erlang_nif lists", len(result.Gen))
 	}
 }

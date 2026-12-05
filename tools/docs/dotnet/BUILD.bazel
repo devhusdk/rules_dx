@@ -18,6 +18,7 @@ exports_files(
 
 rust_test(
     name = "extract_test",
+    size = "small",
     srcs = ["extract_test.rs"],
     aliases = aliases(
         package_name = "tools/docs/dotnet_docs_tests",
@@ -44,6 +45,7 @@ rust_test(
 
 rust_test(
     name = "fsharp_extract_test",
+    size = "small",
     srcs = ["fsharp_extract_test.rs"],
     aliases = aliases(
         package_name = "tools/docs/dotnet_docs_tests",
@@ -83,4 +85,13 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "Cargo.toml",
+    ] + glob(["*.bzl"]),
+    visibility = ["//:__subpackages__"],
 )

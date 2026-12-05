@@ -1,11 +1,41 @@
-# gazelle:ignore
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+
+dx_wrapper_contract_tests(
+    name = "wrapper_contract_tests",
+    size = "small",
+    file_classes = ["vue"],
+    known_gaps = {"test": {
+        "upstream_instrumented": "False",
+        "wrapper_instrumented": "False",
+    }},
+    wrappers = {
+        "library": "//vue/tests/fixtures/hello:hello_lib",
+        "test": "//vue/tests/fixtures/hello:hello_test",
+    },
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
 
 test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
-        "//vue/tests/fixtures/hello:coverage_test",
-        "//vue/tests/fixtures/hello:hello_aggregate_test",
-        "//vue/tests/fixtures/hello:hello_test",
+        "//vue/tests/fixtures/app:app_build_test",
+        "//vue/tests/fixtures/app:site_client_test",
+        "//vue/tests/fixtures/app:site_ssr_test",
+        "//vue/tests/fixtures/app:site_static_test",
+        "//vue/tests/fixtures/typecheck:ambient_exit_test",
+        "//vue/tests/fixtures/typecheck:bad_exit_test",
+        "//vue/tests/fixtures/typecheck:bad_stdout_test",
+        "//vue/tests/fixtures/typecheck:broken_exit_test",
+        "//vue/tests/fixtures/typecheck:broken_stdout_test",
+        "//vue/tests/fixtures/typecheck:clean_exit_test",
+        "//vue/tests/fixtures/typecheck:clean_stdout_test",
     ],
 )

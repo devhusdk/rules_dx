@@ -9,26 +9,13 @@
   "depcheck": "ts",
   "semver": true,
   "manifests": [
-    "package.json",
-    "tsconfig.json"
+    "package.json"
   ],
   "lockfiles": [
     "pnpm-lock.yaml"
   ],
-  "setup": {
-    "hubs": [
-      {
-        "ecosystem": "typescript",
-        "manifest": "tsconfig.json",
-        "lock": null,
-        "state": null,
-        "extension": "@rules_dx//typescript:extensions.bzl",
-        "tag": null,
-        "hub": "npm_typescript",
-        "resolver": null,
-        "imports": "name"
-      }
-    ]
+  "commands": {
+    "tsdk": "@rules_dx//typescript/private/ide:tsdk"
   },
   "tools": [
     "biome",
@@ -41,7 +28,9 @@
     "windows_arm64",
     "windows_x86_64"
   ],
-  "pins": [],
+  "pins": [
+    "pins.json"
+  ],
   "entry_points": [
     "typescript_library",
     "typescript_proto_library",
@@ -49,10 +38,29 @@
     "typescript_test",
     "typescript_bench",
     "typescript_fuzz_test",
-    "typescript_playwright_test"
+    "typescript_playwright_test",
+    "typescript_config",
+    "typescript_doc_shard"
   ],
   "quality": {
     "bzl": "javascript/private/quality:js.bzl",
+    "classes": [
+      "tsx",
+      "typescript"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "biome"
+      ],
+      "lint": [
+        "biome",
+        "typos"
+      ],
+      "typecheck": [
+        "tsc"
+      ]
+    },
     "file_extensions": [
       ".cts",
       ".mts",

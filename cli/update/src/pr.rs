@@ -1,68 +1,88 @@
-//! Groups outdated packages into pull requests and writes their branch names and bodies.
-
 use crate::discover::{Candidate, Registry};
-use std::collections::BTreeMap;
-use std::fmt::Write;
+use alloc::collections::BTreeMap;
+use alloc::collections::BTreeSet;
+use core::fmt::Write as _;
 
-/// Which `dx-update/` branches one run owns.
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The scope type.
 pub struct Scope {
     sets: Vec<String>,
 }
 
 impl Scope {
-    /// Builds a scope from the sets this run updates whole.
-    pub fn new(sets: Vec<String>) -> Scope {
-        Scope { sets }
-    }
-
-    /// Drops `sets` from the scope, so their pull requests stay open.
     #[must_use]
-    pub fn without<'a>(mut self, sets: impl IntoIterator<Item = &'a str>) -> Scope {
-        for set in sets {
-            self.sets.retain(|kept| kept != set);
-        }
-        self
-    }
-
-    /// Tells whether this run may close the pull request on `branch`.
+    /// Covers.
+    #[inline]
     pub fn covers(&self, branch: &str) -> bool {
         self.sets
             .iter()
             .any(|set| branch == format!("dx-update/{}", slug(set)))
     }
+    #[must_use]
+    /// New.
+    #[inline]
+    pub const fn new(sets: Vec<String>) -> Self {
+        Self { sets }
+    }
+
+    #[must_use]
+    /// Without.
+    #[inline]
+    pub fn without<'input>(mut self, sets: impl IntoIterator<Item = &'input str>) -> Self {
+        for set in sets {
+            self.sets.retain(|kept| kept != set);
+        }
+        self
+    }
 }
 
-/// One outdated package and where it is published.
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The item type.
 pub struct Item {
+    /// The candidate field.
     pub candidate: Candidate,
+    /// The registry field.
     pub registry: Registry,
-    /// The repository's tags were listed and none matched the versions.
+    /// The untagged field.
     pub untagged: bool,
 }
 
-/// One pull request: its branch, title and packages.
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The group plan type.
 pub struct GroupPlan {
+    /// The branch field.
     pub branch: String,
-    pub title: String,
+    /// The items field.
     pub items: Vec<Item>,
+    /// The title field.
+    pub title: String,
 }
 
-/// Splits items into one plan per set, in branch order.
-pub fn plan(items: &[Item]) -> Vec<GroupPlan> {
+#[must_use]
+/// Plan.
+#[inline]
+pub fn plan(items: &[Item], by_package: &[String]) -> Vec<GroupPlan> {
     let mut plans: BTreeMap<String, GroupPlan> = BTreeMap::new();
     for item in items {
         let set = &item.candidate.set;
-        let branch = format!("dx-update/{}", slug(set));
-        let title = format!("Update {set} dependencies");
+        let (branch, title) = if by_package.contains(set) {
+            let package = &item.candidate.package;
+            (
+                package_branch(set, package),
+                format!("Update {set}:{package}"),
+            )
+        } else {
+            (
+                format!("dx-update/{}", slug(set)),
+                format!("Update {set} dependencies"),
+            )
+        };
         plans
             .entry(branch.clone())
             .or_insert_with(|| GroupPlan {
                 branch,
-                title,
                 items: Vec::new(),
+                title,
             })
             .items
             .push(item.clone());
@@ -70,11 +90,42 @@ pub fn plan(items: &[Item]) -> Vec<GroupPlan> {
     plans.into_values().collect()
 }
 
+#[must_use]
+/// Package branch.
+#[inline]
+pub fn package_branch(set: &str, package: &str) -> String {
+    format!("dx-update/{}--{}", slug(set), slug(package))
+}
+
+#[must_use]
+/// Leave out.
+#[inline]
+pub fn leave_out(plans: &[GroupPlan], open: &[String]) -> Vec<GroupPlan> {
+    plans
+        .iter()
+        .filter_map(|group| {
+            let items: Vec<Item> = group
+                .items
+                .iter()
+                .filter(|item| {
+                    let own = package_branch(&item.candidate.set, &item.candidate.package);
+                    own == group.branch || !open.contains(&own)
+                })
+                .cloned()
+                .collect();
+            (!items.is_empty()).then(|| GroupPlan {
+                items,
+                ..group.clone()
+            })
+        })
+        .collect()
+}
+
 fn slug(text: &str) -> String {
     text.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
+                ch
             } else {
                 '-'
             }
@@ -82,70 +133,78 @@ fn slug(text: &str) -> String {
         .collect()
 }
 
-/// Writes the pull request body: one line per package, then the lock file changes.
+#[must_use]
+/// Body.
+#[inline]
 pub fn body(plan: &GroupPlan, numstat: &[(String, u64, u64)]) -> String {
     let mut text = String::new();
     for item in &plan.items {
-        let c = &item.candidate;
-        let age = if c.published.is_none() {
+        let cand = &item.candidate;
+        let age = if cand.published.is_none() {
             ", age unknown"
         } else {
             ""
         };
-        let pre = if c.prerelease { ", prerelease" } else { "" };
-        let _ = write!(
+        let pre = if cand.prerelease { ", prerelease" } else { "" };
+        write!(
             text,
             "- {}:{} {} -> {} ({}{age}{pre})",
-            c.set,
-            c.package,
-            c.current,
-            c.latest,
-            item.registry.url(&c.package)
-        );
-        if let (Some(repo), true) = (&c.repo, item.untagged) {
-            let _ = write!(text, ": [releases](https://github.com/{repo}/releases)");
-        } else if let Some(repo) = &c.repo {
-            let (old, new) = c
+            cand.set,
+            cand.package,
+            cand.current,
+            cand.latest,
+            item.registry.url(&cand.package)
+        )
+        .unwrap_or_default();
+        if let (Some(repo), true) = (cand.repo.as_deref(), item.untagged) {
+            write!(text, ": [releases](https://github.com/{repo}/releases)").unwrap_or_default();
+        } else if let Some(repo) = cand.repo.as_deref() {
+            let (old, new) = cand
                 .tags
                 .clone()
-                .unwrap_or_else(|| (c.current.clone(), c.latest.clone()));
-            let _ = write!(
+                .unwrap_or_else(|| (cand.current.clone(), cand.latest.clone()));
+            write!(
                 text,
                 ": [compare](https://github.com/{repo}/compare/{old}...{new}), [release](https://github.com/{repo}/releases/tag/{new})"
-            );
+            ).unwrap_or_default();
         }
         text.push('\n');
     }
     if !numstat.is_empty() {
         text.push_str("\n| Lock file | Added | Removed |\n| --- | --- | --- |\n");
-        for (file, added, removed) in numstat {
-            let _ = writeln!(text, "| {file} | {added} | {removed} |");
+        for entry in numstat {
+            writeln!(text, "| {} | {} | {} |", entry.0, entry.1, entry.2).unwrap_or_default();
         }
     }
     text
 }
 
-/// Picks the old and new tag names from `git ls-remote --tags --refs` output.
+#[must_use]
+/// Pick tags.
+#[inline]
 pub fn pick_tags(listing: &str, package: &str, old: &str, new: &str) -> Option<(String, String)> {
-    let tags: std::collections::BTreeSet<&str> = listing
+    let tags: BTreeSet<&str> = listing
         .lines()
         .filter_map(|line| line.split_once("refs/tags/").map(|(_, tag)| tag.trim()))
         .collect();
     let name = package.rsplit('/').next().unwrap_or(package);
     let forms: [fn(&str, &str) -> String; 5] = [
-        |_, v| v.to_owned(),
-        |_, v| format!("v{v}"),
-        |n, v| format!("{n}@{v}"),
-        |n, v| format!("{n}-v{v}"),
-        |n, v| format!("{n}-{v}"),
+        |_, version| version.to_owned(),
+        |_, version| format!("v{version}"),
+        |tag, version| format!("{tag}@{version}"),
+        |tag, version| format!("{tag}-v{version}"),
+        |tag, version| format!("{tag}-{version}"),
     ];
     forms.iter().find_map(|form| {
-        let (old, new) = (form(name, old), form(name, new));
-        (tags.contains(old.as_str()) && tags.contains(new.as_str())).then_some((old, new))
+        let (old_tag, new_tag) = (form(name, old), form(name, new));
+        (tags.contains(old_tag.as_str()) && tags.contains(new_tag.as_str()))
+            .then_some((old_tag, new_tag))
     })
 }
 
-/// Reads `git diff --numstat` lines, keeping the lock files the sets own.
+#[must_use]
+/// Lock numstat.
+#[inline]
 pub fn lock_numstat(text: &str, locks: &[String]) -> Vec<(String, u64, u64)> {
     text.lines()
         .filter_map(|line| {
@@ -164,6 +223,17 @@ pub fn lock_numstat(text: &str, locks: &[String]) -> Vec<(String, u64, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_adopt::dependency_sets::Ecosystem;
+
+    const LISTING: &str = "a\trefs/tags/v1.0.0\nb\trefs/tags/v1.1.0\nc\trefs/tags/pkg@1.0.0\nd\trefs/tags/pkg@1.1.0\n";
+
+    fn cargo_lock() -> &'static str {
+        Ecosystem::Cargo.lockfiles()[0].as_str()
+    }
+
+    fn resolved() -> &'static str {
+        Ecosystem::SwiftPm.lockfiles()[0].as_str()
+    }
 
     fn sets(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
@@ -181,13 +251,13 @@ mod tests {
     fn item(set: &str, package: &str, latest: &str, registry: Registry) -> Item {
         Item {
             candidate: Candidate {
-                set: set.into(),
-                package: package.into(),
                 current: "1.0.0".into(),
                 latest: latest.into(),
-                published: None,
+                package: package.into(),
                 prerelease: false,
+                published: None,
                 repo: None,
+                set: set.into(),
                 tags: None,
             },
             registry,
@@ -205,8 +275,8 @@ mod tests {
 
     #[test]
     fn set_groups_share_a_branch() {
-        let got = plan(&items());
-        let names: Vec<_> = got.iter().map(|p| p.branch.as_str()).collect();
+        let got = plan(&items(), &[]);
+        let names: Vec<_> = got.iter().map(|group| group.branch.as_str()).collect();
         assert_eq!(names, ["dx-update/bazel", "dx-update/cargo"]);
         assert_eq!(got[1].items.len(), 2);
         assert_eq!(got[1].title, "Update cargo dependencies");
@@ -214,36 +284,65 @@ mod tests {
 
     #[test]
     fn odd_characters_become_dashes() {
-        let got = plan(&[item("c++/x", "pkg", "2.0.0", Registry::Npm)]);
+        let got = plan(&[item("c++/x", "pkg", "2.0.0", Registry::Npm)], &[]);
         assert_eq!(got[0].branch, "dx-update/c---x");
-        assert!(plan(&[]).is_empty());
+        assert_eq!(plan(&[], &[]), Vec::<GroupPlan>::new());
+    }
+
+    #[test]
+    fn a_package_selector_gets_its_own_branch() {
+        let got = plan(&items(), &sets(&["bazel"]));
+        let names: Vec<_> = got.iter().map(|group| group.branch.as_str()).collect();
+        assert_eq!(names, ["dx-update/bazel--rules_go", "dx-update/cargo"]);
+        assert_eq!(got[0].title, "Update bazel:rules_go");
+        assert_eq!(package_branch("npm", "@s/pkg"), "dx-update/npm---s-pkg");
+        assert!(!Scope::new(sets(&["bazel"])).covers("dx-update/bazel--rules_go"));
+    }
+
+    #[test]
+    fn the_full_set_leaves_out_packages_with_their_own_pull_request() {
+        let full = plan(&items(), &[]);
+        let open = sets(&["dx-update/bazel--rules_go", "dx-update/cargo--serde"]);
+        let got = leave_out(&full, &open);
+        let names: Vec<_> = got.iter().map(|group| group.branch.as_str()).collect();
+        assert_eq!(names, ["dx-update/cargo"]);
+        assert_eq!(got[0].items.len(), 1);
+        assert_eq!(got[0].items[0].candidate.package, "anyhow");
+        let own = plan(&items(), &sets(&["bazel"]));
+        assert_eq!(
+            leave_out(&own, &open)[0].branch,
+            "dx-update/bazel--rules_go"
+        );
     }
 
     #[test]
     fn body_lists_packages_and_lock_changes() {
-        let got = plan(&items()[..1]);
-        let text = body(&got[0], &[("Cargo.lock".into(), 4, 2)]);
+        let got = plan(&items()[..1], &[]);
+        let text = body(&got[0], &[(cargo_lock().into(), 4, 2)]);
         assert!(text.contains(
             "- cargo:serde 1.0.0 -> 2.0.0 (https://crates.io/crates/serde, age unknown)"
         ));
-        assert!(text.contains("| Cargo.lock | 4 | 2 |"));
+        assert!(text.contains(&format!("| {} | 4 | 2 |", cargo_lock())));
         assert!(!body(&got[0], &[]).contains("Lock file"));
     }
 
     #[test]
     fn body_links_compare_and_release_when_the_repo_is_known() {
-        let mut one = plan(&[item("npm", "left-pad", "2.0.0", Registry::Npm)]);
+        let mut one = plan(&[item("npm", "left-pad", "2.0.0", Registry::Npm)], &[]);
         one[0].items[0].candidate.repo = Some("o/left-pad".into());
         assert!(body(&one[0], &[]).contains(
             ": [compare](https://github.com/o/left-pad/compare/1.0.0...2.0.0), [release](https://github.com/o/left-pad/releases/tag/2.0.0)\n"
         ));
-        let plain = plan(&[item("npm", "left-pad", "2.0.0", Registry::Npm)]);
+        let plain = plan(&[item("npm", "left-pad", "2.0.0", Registry::Npm)], &[]);
         assert!(!body(&plain[0], &[]).contains("compare"));
     }
 
     #[test]
     fn body_uses_the_tags_when_set() {
-        let mut one = plan(&[item("go", "github.com/o/r/sub", "2.0.0", Registry::Npm)]);
+        let mut one = plan(
+            &[item("go", "github.com/o/r/sub", "2.0.0", Registry::Npm)],
+            &[],
+        );
         one[0].items[0].candidate.repo = Some("o/r".into());
         one[0].items[0].candidate.tags = Some(("sub/v1.0.0".into(), "sub/v2.0.0".into()));
         assert!(body(&one[0], &[]).contains(
@@ -255,26 +354,25 @@ mod tests {
     fn body_marks_prereleases() {
         let mut one = items()[..1].to_vec();
         one[0].candidate.prerelease = true;
-        let got = plan(&one);
+        let got = plan(&one, &[]);
         assert!(body(&got[0], &[]).contains(", age unknown, prerelease)"));
     }
 
     #[test]
     fn numstat_keeps_the_locks_sets_own() {
-        let text = "4\t2\tCargo.lock\n10\t1\tsrc/main.rs\n-\t-\timg.lock\n\
-            3\t0\tweb/package-lock.json\n2\t1\tios/Package.resolved\n";
-        let owned = sets(&["Cargo.lock", "ios/Package.resolved"]);
+        let (cargo, swift) = (cargo_lock(), format!("ios/{}", resolved()));
+        let listing = format!(
+            "4\t2\t{cargo}\n10\t1\tsrc/main.rs\n-\t-\timg.lock\n\
+            3\t0\tweb/package-lock.json\n2\t1\t{swift}\n"
+        );
+        let text = listing.as_str();
+        let owned = sets(&[cargo, swift.as_str()]);
         assert_eq!(
             lock_numstat(text, &owned),
-            vec![
-                ("Cargo.lock".to_owned(), 4, 2),
-                ("ios/Package.resolved".to_owned(), 2, 1)
-            ]
+            vec![(cargo.to_owned(), 4, 2), (swift, 2, 1)]
         );
-        assert!(lock_numstat(text, &[]).is_empty());
+        assert_eq!(lock_numstat(text, &[]), Vec::<(String, u64, u64)>::new());
     }
-
-    const LISTING: &str = "a\trefs/tags/v1.0.0\nb\trefs/tags/v1.1.0\nc\trefs/tags/pkg@1.0.0\nd\trefs/tags/pkg@1.1.0\n";
 
     #[test]
     fn picks_the_first_matching_tag_form() {
@@ -284,7 +382,7 @@ mod tests {
             Some(("v1.0.0".into(), "v1.1.0".into()))
         );
         assert_eq!(
-            pick("pkg", "1.0.0", "1.1.0").map(|t| t.0),
+            pick("pkg", "1.0.0", "1.1.0").map(|tags| tags.0),
             Some("v1.0.0".into())
         );
         let scoped = "a\trefs/tags/pkg@1.0.0\nb\trefs/tags/pkg@2.0.0\n";
@@ -302,8 +400,8 @@ mod tests {
         item.untagged = true;
         let plan = GroupPlan {
             branch: "b".into(),
-            title: "t".into(),
             items: vec![item],
+            title: "t".into(),
         };
         let text = body(&plan, &[]);
         assert!(text.contains("[releases](https://github.com/o/r/releases)"));

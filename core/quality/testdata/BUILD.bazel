@@ -1,30 +1,32 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@bazel_skylib//rules:native_binary.bzl", "native_test")
 load("@rules_cc//cc:defs.bzl", upstream_cc_library = "cc_library")
 load("@rules_rust//rust:defs.bzl", upstream_rust_binary = "rust_binary", upstream_rust_library = "rust_library")
-load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
-load("//dart:defs.bzl", "dart_config")
-load("//java:defs.bzl", "java_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "biome_config", "buildifier_config", "eslint_config", "pmd_config", "ruff_config", "rustfmt_config", "scalafix_config", "scalafmt_config", "vale_config")
-load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
+load("//core/quality:policy.bzl", "quality_family")
+load("//core/quality:suite_membership.bzl", "suite_membership_test")
+load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
+load("//java:defs.bzl", "java_library")
 load("//javascript/private/quality:defs.bzl", "js_tool_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+load(":aspect_tools.bzl", "aspect_tools_json")
+load(":cache_key_tests.bzl", "quality_cache_key_test")
+load(":config_subject.bzl", "config_subject")
 load(":foreign_hint.bzl", "foreign_hint")
 load(":js_node_fixture.bzl", "ambiguous_nodes", "windows_failure_test")
-load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_shard_files", "real_docs_subject", "real_family_probe_subject", "real_shard_probe_subject")
-load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests", "real_family_probe_tests", "real_shard_probe_tests")
+load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_shard_files", "real_docs_subject")
+load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests")
 load(":real_result_cases.bzl", "real_result_cases")
 load(":real_results.bzl", "check_args")
 load(":real_typecheck_subject.bzl", "real_typecheck_subject")
 load(":real_typecheck_tests.bzl", "real_typecheck_fixture_tests")
 load(":rmeta_typecheck_tests.bzl", "clippy_rmeta_inputs_test", "crate_no_pipelining_test", "pipelined_rmeta_paths_test", "rmeta_typecheck_test")
-load(":config_subject.bzl", "config_subject")
-load(":rst_converter_tests.bzl", "asciidoc_no_converter_test", "rst_no_converter_test")
 load(":runner_matrix_cases.bzl", "runner_matrix_cases")
-load("//core/quality:suite_membership.bzl", "suite_membership_test")
 load(":test_configs_test.bzl", "test_configs_test")
 load(
     ":tool_override_tests.bzl",
@@ -50,7 +52,7 @@ load(
     "zig_lint_subject",
     "zig_subject",
 )
-load(":upstream_ownership.bzl", "no_context_cc", "upstream_ownership_subject", "upstream_ownership_tests")
+load(":upstream_ownership.bzl", "no_context_cc", "upstream_android_ownership_tests", "upstream_ownership_subject", "upstream_ownership_tests")
 
 package(default_visibility = VIS_QUALITY)
 
@@ -68,51 +70,37 @@ exports_files(
     [
         "all_languages.bzl",
         "biome_cfg/biome.json",
-        "biome_profiles/standard/biome.json",
-        "biome_profiles/strict/biome.json",
+        "biome_profiles/biome.json",
         "buildifier_cfg/.buildifier.json",
-        "dart_cfg/analysis_options.yaml",
-        "dart_cfg/bad_analysis_options.yaml",
-        "dart_cfg/lints/lib/recommended.yaml",
-        "dart_cfg/lints_options.yaml",
-        "dart_cfg/lints_package_config.json",
-        "dart_cfg/package_config.json",
         "runner_matrix_tests.bzl",
         "ruff.toml",
-        "stylelint_cfg/standard.stylelintrc.json",
-        "stylelint_cfg/strict.stylelintrc.json",
+        "stylelint_cfg/profile.stylelintrc.json",
         "styles/Dx/Markers.yml",
         "taplo_cfg/schema.json",
         "vale_test.ini",
-        "yamllint_profile/standard/yamllint.yaml",
-        "yamllint_profile/strict/yamllint.yaml",
+        "yamllint_profile/yamllint.yaml",
     ],
     visibility = [
+        "//core/modules:__pkg__",
+        "//core/modules/tests:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality:__subpackages__",
         "//tools/ci:__pkg__",
-        "//core/modules:__pkg__",
     ],
 )
 
-[
-    copy_file(
-        name = "vale_profile_%s" % profile,
-        src = "//core/quality/tiers/vale:%s.ini" % profile,
-        out = "vale_profile/%s/.vale.ini" % profile,
-    )
-    for profile in ["standard", "strict"]
-]
+copy_file(
+    name = "vale_profile",
+    src = "//core/quality/configs/vale:config.ini",
+    out = "vale_profile/.vale.ini",
+)
 
-[
-    genrule(
-        name = "sqlfluff_profile_%s" % profile,
-        srcs = ["//core/quality/tiers/sqlfluff:%s.cfg" % profile],
-        outs = ["sqlfluff_profile/%s/.sqlfluff" % profile],
-        cmd = "cp $< $@",
-    )
-    for profile in ["standard", "strict"]
-]
+genrule(
+    name = "sqlfluff_profile",
+    srcs = ["//core/quality/configs/sqlfluff:config.cfg"],
+    outs = ["sqlfluff_profile/.sqlfluff"],
+    cmd = "cp $< $@",
+)
 
 vale_config(
     name = "vale_cfg",
@@ -157,13 +145,13 @@ ruff_config(
 )
 
 ruff_config(
-    name = "ruff_cfg_generated_no_optin",
+    name = "ruff_cfg_generated_no_option",
     src = ":generated_ruff_toml",
     tags = ["manual"],
 )
 
 ruff_config(
-    name = "ruff_cfg_generated_data_no_optin",
+    name = "ruff_cfg_generated_data_no_option",
     src = "ruff.toml",
     data = [":generated_ruff_extra"],
     tags = ["manual"],
@@ -193,6 +181,24 @@ eslint_config(
     name = "eslint_cfg_import",
     src = "eslint_cfg/eslint.import.mjs",
     data = ["eslint_cfg/eslint_helper.js"],
+)
+
+eslint_config(
+    name = "eslint_cfg_astro",
+    src = "eslint_cfg/eslint.astro.mjs",
+    visibility = ["//astro/tests/conformance:__pkg__"],
+)
+
+eslint_config(
+    name = "eslint_cfg_svelte",
+    src = "eslint_cfg/eslint.svelte.mjs",
+    visibility = ["//svelte/tests/conformance:__pkg__"],
+)
+
+eslint_config(
+    name = "eslint_cfg_vue",
+    src = "eslint_cfg/eslint.vue.mjs",
+    visibility = ["//vue/tests/conformance:__pkg__"],
 )
 
 eslint_config(
@@ -261,7 +267,18 @@ upstream_cc_library(
 
 no_context_cc(
     name = "fixture_upstream_cc_no_context",
+    sources = ["upstream_hello.cc"],
     tags = ["manual"],
+)
+
+no_context_cc(
+    name = "fixture_upstream_cc_sourceless",
+)
+
+real_source_target(
+    name = "fixture_real_external",
+    json_srcs = ["@dx_test_tags_sources//:sources.json"],
+    toml_srcs = ["real_clean.toml"],
 )
 
 dx_cc_library(
@@ -298,9 +315,29 @@ real_aspect_subject(
     target = ":fixture_upstream_cc_no_context",
 )
 
+real_aspect_subject(
+    target = ":fixture_upstream_cc_sourceless",
+)
+
+real_aspect_subject(
+    target = ":fixture_real_external",
+)
+
 upstream_ownership_subject(
     name = "upstream_rust_subject",
     target = ":fixture_upstream_rust",
+)
+
+upstream_ownership_subject(
+    name = "upstream_java_android_subject",
+    testonly = True,
+    target = "//android/tests/fixtures/android_library:java_screen",
+)
+
+upstream_ownership_subject(
+    name = "upstream_kotlin_android_subject",
+    testonly = True,
+    target = "//android/tests/fixtures/android_library:kotlin_screen",
 )
 
 upstream_ownership_subject(
@@ -324,6 +361,11 @@ upstream_ownership_subject(
 )
 
 upstream_ownership_subject(
+    name = "upstream_cc_sourceless_subject",
+    target = ":fixture_upstream_cc_sourceless",
+)
+
+upstream_ownership_subject(
     name = "upstream_cc_no_context_subject",
     tags = ["manual"],
     target = ":fixture_upstream_cc_no_context",
@@ -341,8 +383,18 @@ upstream_ownership_tests(
         ":upstream_cc_configured_subject",
         ":upstream_cc_empty_subject",
         ":upstream_cc_generated_subject",
+        ":upstream_cc_sourceless_subject",
         ":upstream_cc_subject",
         ":upstream_rust_subject",
+    ],
+)
+
+upstream_android_ownership_tests(
+    name = "upstream_android_ownership_presence",
+    size = "small",
+    subjects = [
+        ":upstream_java_android_subject",
+        ":upstream_kotlin_android_subject",
     ],
 )
 
@@ -413,14 +465,20 @@ real_source_target(
     name = "fixture_real_cc",
     c_srcs = ["real_clean.c"],
     cpp_srcs = ["real_clean_cpp.cc"],
-    tags = ["no-lint", "no-typecheck"],
+    tags = [
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 real_source_target(
     name = "fixture_real_cc_hinted",
     c_srcs = ["real_clean.c"],
     cpp_srcs = ["real_clean_cpp.cc"],
-    tags = ["no-lint", "no-typecheck"],
+    tags = [
+        "no-lint",
+        "no-typecheck",
+    ],
 )
 
 real_source_target(
@@ -464,15 +522,15 @@ real_source_target(
 )
 
 real_source_target(
-    name = "fixture_real_python_generated_no_optin",
-    aspect_hints = [":ruff_cfg_generated_no_optin"],
+    name = "fixture_real_python_generated_no_option",
+    aspect_hints = [":ruff_cfg_generated_no_option"],
     python_srcs = ["real_clean.py"],
     tags = ["manual"],
 )
 
 real_source_target(
-    name = "fixture_real_python_generated_data_no_optin",
-    aspect_hints = [":ruff_cfg_generated_data_no_optin"],
+    name = "fixture_real_python_generated_data_no_option",
+    aspect_hints = [":ruff_cfg_generated_data_no_option"],
     python_srcs = ["real_clean.py"],
     tags = ["manual"],
 )
@@ -643,10 +701,10 @@ config_subject(
     target = ":fixture_real_asciidoc_no_converter_subject",
 )
 
-asciidoc_no_converter_test(
+failure_test(
     name = "fixture_real_asciidoc_no_converter_test",
-    size = "small",
-    target_under_test = ":fixture_real_asciidoc_no_converter_config_subject",
+    expected_failure_substring = "vale: asciidoc files need asciidoctor; own them with asciidoc_library from @rules_dx//asciidoc:defs.bzl",
+    target = ":fixture_real_asciidoc_no_converter_config_subject",
 )
 
 real_aspect_subject(
@@ -661,10 +719,10 @@ config_subject(
     target = ":fixture_real_rst_no_converter_subject",
 )
 
-rst_no_converter_test(
+failure_test(
     name = "fixture_real_rst_no_converter_test",
-    size = "small",
-    target_under_test = ":fixture_real_rst_no_converter_config_subject",
+    expected_failure_substring = "vale: rst files need rst2html; own them with rst_library from @rules_dx//rst:defs.bzl",
+    target = ":fixture_real_rst_no_converter_config_subject",
 )
 
 real_aspect_subject(
@@ -725,24 +783,24 @@ real_aspect_subject(
 
 real_aspect_subject(
     tags = ["manual"],
-    target = ":fixture_real_python_generated_no_optin",
+    target = ":fixture_real_python_generated_no_option",
 )
 
 failure_test(
-    name = "fixture_real_python_generated_no_optin_test",
+    name = "fixture_real_python_generated_no_option_test",
     expected_failure_substring = "must be a checked-in source file",
-    target = ":fixture_real_python_generated_no_optin_subject",
+    target = ":fixture_real_python_generated_no_option_subject",
 )
 
 real_aspect_subject(
     tags = ["manual"],
-    target = ":fixture_real_python_generated_data_no_optin",
+    target = ":fixture_real_python_generated_data_no_option",
 )
 
 failure_test(
-    name = "fixture_real_python_generated_data_no_optin_test",
+    name = "fixture_real_python_generated_data_no_option_test",
     expected_failure_substring = "data must be checked-in source files",
-    target = ":fixture_real_python_generated_data_no_optin_subject",
+    target = ":fixture_real_python_generated_data_no_option_subject",
 )
 
 real_aspect_subject(
@@ -894,18 +952,23 @@ real_source_target(
     name = "fixture_real_scala",
     aspect_hints = [":scalafmt_cfg"],
     scala_srcs = ["real_clean.scala"],
+    tags = ["dx:no-lint"],
 )
 
 real_source_target(
     name = "fixture_real_scala_dirty",
     aspect_hints = [":scalafmt_cfg"],
     scala_srcs = ["real_dirty.scala"],
-    tags = ["manual"],
+    tags = [
+        "dx:no-lint",
+        "manual",
+    ],
 )
 
 real_source_target(
     name = "fixture_real_scala_no_config",
     scala_srcs = ["real_clean.scala"],
+    tags = ["dx:no-lint"],
 )
 
 scalafmt_config(
@@ -960,6 +1023,7 @@ real_aspect_fixture_tests(
         ":fixture_real_cc_hinted_subject",
         ":fixture_real_cc_subject",
         ":fixture_real_delim_python_subject",
+        ":fixture_real_external_subject",
         ":fixture_real_java_hinted_subject",
         ":fixture_real_javascript_subject",
         ":fixture_real_json_subject",
@@ -989,161 +1053,11 @@ real_aspect_fixture_tests(
         ":fixture_real_starlark_subject",
         ":fixture_real_text_subject",
         ":fixture_real_toml_subject",
+        ":fixture_upstream_cc_sourceless_subject",
         ":fixture_upstream_cc_subject",
         ":fixture_upstream_rust_subject",
         ":fixture_wrapped_cc_no_format_upstream_subject",
         ":real_plain_subject",
-    ],
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_cc_probe_subject",
-    format_probe = ":fixture_real_cc",
-    lint_probe = ":fixture_real_cc",
-    target = ":fixture_real_cc",
-    typecheck_probe = ":fixture_real_cc",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_graphql_probe_subject",
-    format_probe = ":fixture_real_graphql",
-    lint_probe = ":fixture_real_graphql",
-    target = ":fixture_real_graphql",
-    typecheck_probe = ":fixture_real_graphql",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_java_hinted_probe_subject",
-    format_probe = ":fixture_real_java_hinted",
-    lint_probe = ":fixture_real_java_hinted",
-    target = ":fixture_real_java_hinted",
-    typecheck_probe = ":fixture_real_java_hinted",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_mixed_probe_subject",
-    format_probe = ":fixture_real_mixed",
-    lint_probe = ":fixture_real_mixed",
-    target = ":fixture_real_mixed",
-    typecheck_probe = ":fixture_real_mixed",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_no_format_probe_subject",
-    format_probe = ":fixture_real_no_format",
-    lint_probe = ":fixture_real_no_format",
-    target = ":fixture_real_no_format",
-    typecheck_probe = ":fixture_real_no_format",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_python_probe_subject",
-    format_probe = ":fixture_real_python",
-    lint_probe = ":fixture_real_python",
-    target = ":fixture_real_python",
-    typecheck_probe = ":fixture_real_python",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_rust_probe_subject",
-    format_probe = ":fixture_real_rust",
-    lint_probe = ":fixture_real_rust",
-    target = ":fixture_real_rust",
-    typecheck_probe = ":fixture_real_rust",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_scala_probe_subject",
-    format_probe = ":fixture_real_scala",
-    lint_probe = ":fixture_real_scala",
-    target = ":fixture_real_scala",
-    typecheck_probe = ":fixture_real_scala",
-)
-
-real_shard_probe_subject(
-    name = "fixture_real_shell_probe_subject",
-    format_probe = ":fixture_real_shell",
-    lint_probe = ":fixture_real_shell",
-    target = ":fixture_real_shell",
-    typecheck_probe = ":fixture_real_shell",
-)
-
-real_shard_probe_subject(
-    name = "fixture_upstream_cc_probe_subject",
-    format_probe = ":fixture_upstream_cc",
-    lint_probe = ":fixture_upstream_cc",
-    target = ":fixture_upstream_cc",
-    typecheck_probe = ":fixture_upstream_cc",
-)
-
-real_shard_probe_subject(
-    name = "fixture_upstream_rust_probe_subject",
-    format_probe = ":fixture_upstream_rust",
-    lint_probe = ":fixture_upstream_rust",
-    target = ":fixture_upstream_rust",
-    typecheck_probe = ":fixture_upstream_rust",
-)
-
-real_shard_probe_subject(
-    name = "fixture_wrapped_cc_no_format_upstream_probe_subject",
-    format_probe = ":fixture_wrapped_cc_no_format_upstream",
-    lint_probe = ":fixture_wrapped_cc_no_format_upstream",
-    target = ":fixture_wrapped_cc_no_format_upstream",
-    typecheck_probe = ":fixture_wrapped_cc_no_format_upstream",
-)
-
-real_shard_probe_subject(
-    name = "plain_probe_subject",
-    format_probe = ":plain",
-    lint_probe = ":plain",
-    target = ":plain",
-    typecheck_probe = ":plain",
-)
-
-real_source_target(
-    name = "fixture_real_family_probe",
-    c_srcs = ["real_clean.c"],
-    graphql_srcs = ["real_clean.graphql"],
-    python_srcs = ["real_clean.py"],
-    rust_srcs = ["clean.rs"],
-    starlark_srcs = ["real_clean.bzl"],
-)
-
-real_family_probe_subject(
-    name = "fixture_real_family_probe_subject",
-    target = ":fixture_real_family_probe",
-)
-
-real_family_probe_subject(
-    name = "rust_test_crate_family_probe_subject",
-    testonly = True,
-    target = ":fake_format_test",
-)
-
-real_family_probe_tests(
-    name = "real_family_probe",
-    subjects = [
-        ":fixture_real_family_probe_subject",
-        ":rust_test_crate_family_probe_subject",
-    ],
-)
-
-real_shard_probe_tests(
-    name = "real_shard_probe",
-    subjects = [
-        ":fixture_real_cc_probe_subject",
-        ":fixture_real_graphql_probe_subject",
-        ":fixture_real_java_hinted_probe_subject",
-        ":fixture_real_mixed_probe_subject",
-        ":fixture_real_no_format_probe_subject",
-        ":fixture_real_python_probe_subject",
-        ":fixture_real_rust_probe_subject",
-        ":fixture_real_scala_probe_subject",
-        ":fixture_real_shell_probe_subject",
-        ":fixture_upstream_cc_probe_subject",
-        ":fixture_upstream_rust_probe_subject",
-        ":fixture_wrapped_cc_no_format_upstream_probe_subject",
-        ":plain_probe_subject",
     ],
 )
 
@@ -1221,68 +1135,80 @@ quality_family(
 )
 
 quality_family(
-    name = "tool_override_zig_family",
+    name = "tool_override_swift_family",
     disabled = [
         "audit",
         "typecheck",
     ],
+    family_id = "swift",
+    format = ["swift_format"],
+    lint = ["swift_lint"],
+)
+
+quality_family(
+    name = "tool_override_zig_family",
+    disabled = ["audit"],
     family_id = "zig",
     format = ["zig_fmt"],
     lint = ["zig_ast_check"],
+    typecheck = ["zig"],
 )
 
 quality_family(
     name = "tool_override_julia_family",
-    disabled = [
-        "audit",
-        "lint",
-    ],
+    disabled = ["audit"],
     family_id = "julia",
     format = ["julia_format"],
+    lint = ["julialint"],
     typecheck = ["jet"],
 )
 
 quality_family(
     name = "tool_override_php_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["audit"],
     family_id = "php",
+    format = ["prettier"],
     lint = ["phpcs"],
     typecheck = ["phpstan"],
+)
+
+quality_family(
+    name = "tool_override_powershell_family",
+    disabled = [
+        "audit",
+        "typecheck",
+    ],
+    family_id = "powershell",
+    format = ["psscriptanalyzer"],
+    lint = ["psscriptanalyzer"],
 )
 
 quality_family(
     name = "tool_override_dart_family",
     disabled = [
         "audit",
-        "lint",
         "typecheck",
     ],
     family_id = "dart",
     format = ["dart"],
+    lint = ["dart"],
 )
 
 quality_family(
     name = "tool_override_lua_family",
-    disabled = [
-        "audit",
-        "format",
-        "lint",
-    ],
+    disabled = ["audit"],
     family_id = "lua",
+    format = ["stylua"],
+    lint = ["selene"],
     typecheck = ["luals"],
 )
 
 quality_family(
     name = "tool_override_ruby_family",
-    disabled = [
-        "audit",
-        "format",
-        "lint",
-    ],
+    disabled = ["audit"],
     family_id = "ruby",
+    format = ["rubocop"],
+    lint = ["rubocop"],
     typecheck = ["sorbet"],
 )
 
@@ -1299,126 +1225,120 @@ qml_subject(
 
 erlang_subject(
     name = "erlang_subject",
-    tags = ["manual"],
     testonly = True,
-    target = "//erlang/tests/runtime:erlang_app",
+    tags = ["manual"],
+    target = "//erlang/tests/fixtures/runtime:erlang_app",
 )
 
 erlang_lint_subject(
     name = "erlang_lint_subject",
-    tags = ["manual"],
     testonly = True,
-    target = "//erlang/tests/runtime:erlang_app",
+    tags = ["manual"],
+    target = "//erlang/tests/fixtures/runtime:erlang_app",
 )
 
 erlang_typecheck_subject(
     name = "erlang_typecheck_subject",
-    tags = ["manual"],
     testonly = True,
-    target = "//erlang/tests/runtime:erlang_app",
+    tags = ["manual"],
+    target = "//erlang/tests/fixtures/runtime:erlang_app",
 )
 
 erlang_typecheck_subject(
     name = "elixir_typecheck_subject",
-    tags = ["manual"],
     testonly = True,
-    target = "//elixir/tests/runtime:erlang_app",
+    tags = ["manual"],
+    target = "//elixir/tests/fixtures/runtime:erlang_app",
 )
 
 php_lint_subject(
     name = "php_lint_subject",
-    tags = ["manual"],
     testonly = True,
+    tags = ["manual"],
     target = "//php/tests/fixtures/hello:greeter",
 )
 
 lua_typecheck_subject(
     name = "lua_typecheck_subject",
-    tags = ["manual"],
     testonly = True,
+    tags = ["manual"],
     target = "//lua/tests/runtime:lib",
 )
 
 ruby_typecheck_subject(
     name = "ruby_typecheck_subject",
-    tags = ["manual"],
     testonly = True,
+    tags = ["manual"],
     target = "//ruby/tests/fixtures/hello:hello_lib",
 )
 
 php_typecheck_subject(
     name = "php_typecheck_subject",
-    tags = ["manual"],
     testonly = True,
+    tags = ["manual"],
     target = "//php/tests/fixtures/hello:greeter",
 )
 
 elixir_subject(
     name = "elixir_subject",
-    tags = ["manual"],
     testonly = True,
-    target = "//elixir/tests/runtime:erlang_app",
+    tags = ["manual"],
+    target = "//elixir/tests/fixtures/runtime:erlang_app",
 )
 
 elixir_lint_subject(
     name = "elixir_lint_subject",
-    tags = ["manual"],
     testonly = True,
-    target = "//elixir/tests/runtime:erlang_app",
+    tags = ["manual"],
+    target = "//elixir/tests/fixtures/runtime:erlang_app",
 )
 
 perl_subject(
     name = "perl_subject",
-    tags = ["manual"],
     testonly = True,
-    target = "//perl/tests/runtime:dx_probe",
+    tags = ["manual"],
+    target = "//perl/tests/fixtures/runtime:dx_probe",
 )
 
 perl_lint_subject(
     name = "perl_lint_subject",
-    tags = ["manual"],
     testonly = True,
-    target = "//perl/tests/runtime:dx_probe",
+    tags = ["manual"],
+    target = "//perl/tests/fixtures/runtime:dx_probe",
 )
 
 zig_subject(
     name = "zig_subject",
-    tags = ["manual"],
     testonly = True,
+    tags = ["manual"],
     target = "//zig/tests/fixtures/hello:greet",
 )
 
 zig_lint_subject(
     name = "zig_lint_subject",
-    tags = ["manual"],
     testonly = True,
+    tags = ["manual"],
     target = "//zig/tests/fixtures/hello:greet",
 )
 
 dart_subject(
     name = "dart_subject",
-    tags = ["manual"],
     testonly = True,
-    target = "//dart/tests/runtime:greet",
-)
-
-dart_config(
-    name = "dart_lints_config",
-    src = "dart_cfg/lints_options.yaml",
-    deps = ["@dx_dart_deps//:lints"],
+    tags = ["manual"],
+    target = "//dart/tests/fixtures/runtime:greet",
 )
 
 julia_subject(
     name = "julia_subject",
-    tags = ["manual"],
     testonly = True,
+    tags = ["manual"],
     target = "//julia/tests/fixtures/hello:Greet",
 )
 
 julia_typecheck_subject(
     name = "julia_typecheck_subject",
-    tags = ["manual"],
     testonly = True,
+    tags = ["manual"],
     target = "//julia/tests/fixtures/hello:Greet",
 )
 
@@ -1501,11 +1421,14 @@ real_result_cases(name = "real_results")
 
 test_configs_test(name = "test_configs_test")
 
-sh_test(
+native_test(
     name = "real_result_check_spaces_test",
     size = "small",
-    srcs = ["real_result_check.sh"],
-    args = ["$(rootpath real_result_check_spaces.txt)"] + check_args(["undeclared identifier 'x'"], ["file not found"]),
+    src = "//core/quality:real_result_check",
+    args = ["$(rootpath real_result_check_spaces.txt)"] + check_args(
+        ["undeclared identifier 'x'"],
+        ["file not found"],
+    ),
     data = ["real_result_check_spaces.txt"],
 )
 
@@ -1513,7 +1436,6 @@ runner_matrix_cases(name = "runner_matrix")
 
 _FAKE_FORMAT_TOOLS = [
     "csharpier",
-    "fantomas",
     "modfmt",
     "prettier_file_family",
     "rubocop",
@@ -1523,6 +1445,7 @@ rust_library(
     name = "fake_format",
     srcs = ["fake_format.rs"],
     crate_name = "fake_format",
+    deps = ["//cli/atomic_fs:dx_atomic_fs"],
 )
 
 [
@@ -1537,6 +1460,7 @@ rust_library(
 
 rust_test(
     name = "fake_format_test",
+    size = "small",
     crate = ":fake_format",
 )
 
@@ -1550,25 +1474,34 @@ real_source_target(
     visibility = ["//tools/ci:__pkg__"],
 )
 
-sh_test(
+rust_test(
     name = "scalafmt_errors_test",
-    srcs = ["scalafmt_errors.sh"],
-    args = [
-        "$(rootpath @dx_tools//:scalafmt)",
-        "$(rootpath scalafmt_cfg/.scalafmt.conf)",
-        "$(rootpath scalafmt_bad_cfg/.scalafmt.conf)",
-    ],
+    size = "small",
+    srcs = ["scalafmt_errors_test.rs"],
     data = [
         "scalafmt_bad_cfg/.scalafmt.conf",
         "scalafmt_cfg/.scalafmt.conf",
         "@dx_tools//:scalafmt",
     ],
+    env = {
+        "BAD_CONFIG": "$(rootpath scalafmt_bad_cfg/.scalafmt.conf)",
+        "GOOD_CONFIG": "$(rootpath scalafmt_cfg/.scalafmt.conf)",
+        "SCALAFMT": "$(rootpath @dx_tools//:scalafmt)",
+    },
+    tags = ["no-coverage"],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rmeta_typecheck_test(
     name = "fixture_upstream_rust_rmeta_typecheck_test",
     size = "small",
     target_under_test = ":fixture_upstream_rust",
+)
+
+quality_cache_key_test(
+    name = "quality_cache_key_test",
+    size = "small",
+    target_under_test = ":fixture_real_javascript",
 )
 
 pipelined_rmeta_paths_test(
@@ -1585,7 +1518,7 @@ crate_no_pipelining_test(
 
 upstream_rust_binary(
     name = "fixture_upstream_rust_bin",
-    srcs = ["fake_format_main.rs"],
+    srcs = ["upstream_bin_main.rs"],
     crate_name = "fixture_upstream_rust_bin",
     edition = "2021",
     deps = [":fixture_upstream_rust"],
@@ -1778,21 +1711,22 @@ test_suite(
         ":fixture_real_javascript_bad_config_test",
         ":fixture_real_markdown_sibling_only_test",
         ":fixture_real_python_dup_config_test",
-        ":fixture_real_python_generated_data_no_optin_test",
-        ":fixture_real_python_generated_no_optin_test",
+        ":fixture_real_python_generated_data_no_option_test",
+        ":fixture_real_python_generated_no_option_test",
         ":fixture_real_python_malformed_config_test",
         ":fixture_real_rst_no_converter_test",
         ":fixture_upstream_rust_clippy_rmeta_inputs_test",
         ":fixture_upstream_rust_rmeta_paths_test",
         ":fixture_upstream_rust_rmeta_typecheck_test",
         ":pulldown_cmark_no_pipelining_test",
+        ":quality_cache_key_test",
         ":real_aspect_presence",
         ":real_docs_shards",
-        ":real_family_probe",
         ":real_result_check_spaces_test",
-        ":real_shard_probe",
         ":real_typecheck_presence",
         ":scalafmt_errors_test",
+        ":scalafmt_errors_test_upstream",
+        ":upstream_android_ownership_presence",
         ":upstream_cc_no_context_test",
         ":upstream_ownership_presence",
     ],
@@ -1808,7 +1742,6 @@ test_suite(
 
 suite_membership_test(
     name = "suite_membership_test",
-    sh_test = sh_test,
     views = [
         "runner_matrix",
         "runner_matrix_linux_arm64",
@@ -1816,4 +1749,48 @@ suite_membership_test(
         "runner_matrix_windows_arm64",
         "runner_matrix_windows_x86_64",
     ],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)
+
+aspect_tools_json(
+    name = "aspect_tools",
+    visibility = ["//tools/testing/consumer:__pkg__"],
+)
+
+write_source_files(
+    name = "update_all_languages",
+    files = {"all_languages.bzl": "//core/modules:generated/all_languages.bzl"},
+    visibility = ["//core/modules:__pkg__"],
+)
+
+no_coverage_build_scripts_test(
+    name = "runner_matrix_build_scripts_no_coverage_test",
+    size = "small",
+    target_under_test = ":matrix_gherkin_format_fail",
+)
+
+genrule(
+    name = "clippy_flags_generated",
+    srcs = ["//core/quality/configs/clippy:config.txt"],
+    outs = ["clippy_flags.gen.bzl"],
+    cmd_bash = """{
+echo '\"\"\"Clippy flags of the shipped config, generated from core/quality/configs/clippy.\"\"\"'
+echo
+echo 'CLIPPY_FLAGS = ['
+tr -d '\\r' < $(location //core/quality/configs/clippy:config.txt) | sed 's/.*/    "&",/'
+echo ']'
+} > $@""",
+)
+
+write_source_files(
+    name = "update_clippy_flags",
+    files = {"clippy_flags.bzl": ":clippy_flags_generated"},
+    visibility = ["//visibility:private"],
 )

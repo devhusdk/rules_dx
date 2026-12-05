@@ -26,10 +26,27 @@
   "entry_points": [
     "vue_library",
     "vue_build",
-    "vue_test"
+    "vue_test",
+    "vue_doc_shard"
   ],
   "quality": {
     "bzl": "javascript/private/quality:js.bzl",
+    "classes": [
+      "vue"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "prettier"
+      ],
+      "lint": [
+        "eslint",
+        "typos"
+      ],
+      "typecheck": [
+        "tsc"
+      ]
+    },
     "file_extensions": [
       ".vue"
     ]

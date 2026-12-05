@@ -1,25 +1,14 @@
-//! The user backend: a new local account per run, its network blocked by WFP filters. The
-//! account is also denied the DNS Client service's RPC port, so it cannot resolve names through
-//! a service that queries on its behalf.
-//!
-//! With `--group`, the account joins a local group that `setup_group` gave the grants and
-//! denies once, so a run does not rewrite the inherited ACLs of whole trees twice. Before that,
-//! `setup_group` removes the `dxh-<pid>` groups of runs that were killed before their teardown,
-//! with their entries on this run's paths.
-//!
-//! The denies go on the shared `dxh-host` group instead, which every run account joins. Its
-//! entries stay between runs: `ensure_host_denies` walks a tree only when the host deny list
-//! does not name it yet, so the big Visual Studio and SDK trees are rewritten once per machine.
-//!
-//! Inside an AppContainer the Mount Manager refuses `GetFinalPathNameByHandleW` with a DOS
-//! volume name, which Bazel's client needs. A normal user token passes.
-use std::ffi::c_void;
-use std::ptr::{null, null_mut};
-use std::time::{Duration, Instant};
+use core::ffi::c_void;
+use core::ptr::{null, null_mut};
+use core::time::Duration;
+use dx_os_sys::job_object::{JobObject, Limit};
+use dx_os_sys::{nt, win32};
+use std::os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle};
+use std::time::Instant;
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, ERROR_INVALID_PARAMETER, ERROR_MORE_DATA,
-    ERROR_NOT_ALL_ASSIGNED, GetLastError, HANDLE, LUID, LocalFree, WAIT_TIMEOUT,
+    DUPLICATE_SAME_ACCESS, DuplicateHandle, ERROR_INVALID_PARAMETER, ERROR_MORE_DATA,
+    ERROR_NOT_ALL_ASSIGNED, GetLastError, HANDLE, LUID,
 };
 use windows_sys::Win32::NetworkManagement::NetManagement::{
     LOCALGROUP_INFO_0, LOCALGROUP_MEMBERS_INFO_3, MAX_PREFERRED_LENGTH, NetApiBufferFree,
@@ -41,25 +30,16 @@ use windows_sys::Win32::Security::Authentication::Identity::RtlGenRandom;
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
     GetNamedSecurityInfoW, GetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT, SE_KERNEL_OBJECT,
-    SetEntriesInAclW, SetNamedSecurityInfoW, SetSecurityInfo,
+    SetEntriesInAclW, SetSecurityInfo,
 };
 use windows_sys::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACL, AdjustTokenPrivileges, DACL_SECURITY_INFORMATION, DeleteAce, EqualSid,
     GetAce, GetSecurityDescriptorLength, INHERITED_ACE, LUID_AND_ATTRIBUTES, LookupAccountNameW,
     LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES,
 };
-use windows_sys::Win32::System::Console::{
-    GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
-};
-use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
-    JobObjectBasicAccountingInformation, QueryInformationJobObject, TerminateJobObject,
-};
 use windows_sys::Win32::System::Threading::{
-    CreateMutexW, CreateProcessWithLogonW, GetCurrentProcess, GetExitCodeProcess,
-    LOGON_WITH_PROFILE, OpenProcess, OpenProcessToken, PROCESS_DUP_HANDLE, PROCESS_INFORMATION,
-    PROCESS_QUERY_LIMITED_INFORMATION, ReleaseMutex, ResumeThread, STARTUPINFOW,
-    WaitForSingleObject,
+    CreateProcessWithLogonW, GetCurrentProcess, LOGON_WITH_PROFILE, PROCESS_INFORMATION,
+    STARTUPINFOW,
 };
 use windows_sys::Win32::UI::Shell::DeleteProfileW;
 use windows_sys::core::GUID;
@@ -69,9 +49,10 @@ use crate::args::{
     stale_groups, user_name,
 };
 use crate::sys::{
-    CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, DENY_ACCESS, GRANT_ACCESS, INFINITE,
-    REVOKE_ACCESS, STARTF_USESTDHANDLES, check, kill_on_close_job, path_lock_name, set_access,
-    trustee_entry, user_defaults, wide, with_acl_lock,
+    CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, DENY_ACCESS, GRANT_ACCESS, LocalMem, NamedLock,
+    REVOKE_ACCESS, STARTF_USESTDHANDLES, check, path_lock_name, process_token, set_access,
+    start_in_job, std_handles, trustee_entry, user_defaults, wait_exit, wide, wide_text,
+    with_acl_lock, write_acl, write_acl_here,
 };
 
 const RPC_C_AUTHN_DEFAULT: u32 = 0xFFFF_FFFF;
@@ -84,10 +65,6 @@ const PERMIT_WEIGHT: u8 = 10;
 const DNS_BLOCK_WEIGHT: u8 = 15;
 const DNS_PORT: u16 = 53;
 const PORT_ALL_ACCESS: u32 = 0x001F_0001;
-const SYSTEM_EXTENDED_HANDLE_INFORMATION: u32 = 64;
-const OBJECT_NAME_INFORMATION: u32 = 1;
-const OBJECT_TYPE_INFORMATION: u32 = 2;
-const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32 as i32;
 const SC_MANAGER_CONNECT: u32 = 1;
 const SERVICE_QUERY_STATUS: u32 = 4;
 const SC_STATUS_PROCESS_INFO: i32 = 0;
@@ -96,33 +73,8 @@ const HOST_DENIES_LOCK: &str = "Global\\dx-hermetic-host-denies";
 const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
 const ACCESS_DENIED_ACE_TYPE: u8 = 1;
 
-#[repr(C)]
-struct HandleEntry {
-    object: *mut c_void,
-    pid: usize,
-    handle: usize,
-    access: u32,
-    backtrace: u16,
-    type_index: u16,
-    attributes: u32,
-    reserved: u32,
-}
-
-#[repr(C)]
-struct UnicodeString {
-    length: u16,
-    capacity: u16,
-    buffer: *const u16,
-}
-
-#[link(name = "ntdll", kind = "raw-dylib")]
-unsafe extern "system" {
-    fn NtQuerySystemInformation(class: u32, info: *mut c_void, len: u32, out: *mut u32) -> i32;
-    fn NtQueryObject(handle: HANDLE, class: u32, info: *mut c_void, len: u32, out: *mut u32)
-    -> i32;
-}
-
 #[link(name = "advapi32", kind = "raw-dylib")]
+// SAFETY: the declarations match the advapi32 signatures of these functions.
 unsafe extern "system" {
     fn OpenSCManagerW(machine: *const u16, database: *const u16, access: u32) -> HANDLE;
     fn OpenServiceW(manager: HANDLE, name: *const u16, access: u32) -> HANDLE;
@@ -136,17 +88,57 @@ unsafe extern "system" {
     fn CloseServiceHandle(handle: HANDLE) -> i32;
 }
 
-/// Everything a run creates. Dropping it undoes whatever exists, in a fixed order.
+struct ServiceHandle(HANDLE);
+
+impl ServiceHandle {
+    fn new(raw: HANDLE, what: &str) -> Result<Self, String> {
+        if raw.is_null() {
+            return Err(format!(
+                "cannot open {what}: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        Ok(Self(raw))
+    }
+}
+
+impl Drop for ServiceHandle {
+    fn drop(&mut self) {
+        // SAFETY: the handle is open and closed only here.
+        unsafe { CloseServiceHandle(self.0) };
+    }
+}
+
+struct Engine(HANDLE);
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        // SAFETY: the engine handle is open and closed only here.
+        unsafe { FwpmEngineClose0(self.0) };
+    }
+}
+
+struct NetBuffer(*mut u8);
+
+impl Drop for NetBuffer {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: the buffer came from a NetApi call and is freed only here.
+            unsafe { NetApiBufferFree(self.0 as *const c_void) };
+        }
+    }
+}
+
 struct Session {
-    user: Vec<u16>,
+    acl_paths: Vec<String>,
     created: bool,
+    dns_pid: u32,
+    dns_port: Option<OwnedHandle>,
+    engine: Option<Engine>,
+    job: Option<JobObject>,
     sid: Vec<u8>,
     sid_text: String,
-    job: HANDLE,
-    acl_paths: Vec<String>,
-    engine: HANDLE,
-    dns_port: HANDLE,
-    dns_pid: u32,
+    user: Vec<u16>,
 }
 
 impl Session {
@@ -157,58 +149,45 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        if !self.job.is_null() {
-            end_job(self.job);
+        if let Some(job) = self.job.take() {
+            end_job(&job);
         }
         for path in &self.acl_paths {
-            let _ = remove_access(path, self.sid());
+            let _: Result<(), String> = remove_access(path, self.sid());
         }
-        if !self.dns_port.is_null() {
-            let _ = set_port_access(self.dns_port, self.sid(), REVOKE_ACCESS);
-            unsafe { CloseHandle(self.dns_port) };
+        if let Some(port) = self.dns_port.take()
+            && let Err(err) = set_port_access(port.as_handle(), self.sid(), REVOKE_ACCESS)
+        {
+            eprintln!("appcontainer_run: {err}");
         }
         if self.created {
             if !self.sid_text.is_empty() {
                 delete_profile(&self.sid_text);
             }
+            // SAFETY: user is a NUL-terminated wide name and null selects the local server.
             unsafe { NetUserDel(null(), self.user.as_ptr()) };
         }
-        if !self.engine.is_null() {
-            unsafe { FwpmEngineClose0(self.engine) };
-        }
+        self.engine = None;
     }
 }
 
-/// Kills what is left in the job and waits until it is empty, so the profile is no longer in use.
-fn end_job(job: HANDLE) {
-    let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = unsafe { std::mem::zeroed() };
-    unsafe { TerminateJobObject(job, 1) };
-    for _ in 0..100 {
-        let ok = unsafe {
-            QueryInformationJobObject(
-                job,
-                JobObjectBasicAccountingInformation,
-                &mut info as *mut _ as *mut c_void,
-                std::mem::size_of_val(&info) as u32,
-                null_mut(),
-            )
-        };
-        if ok == 0 || info.ActiveProcesses == 0 {
+fn end_job(job: &JobObject) {
+    let _: std::io::Result<()> = job.terminate(1);
+    for _ in 0..100_u32 {
+        if job.active_processes().is_ok_and(|active| active > 0) {
+            std::thread::sleep(Duration::from_millis(100));
+        } else {
             break;
         }
-        std::thread::sleep(Duration::from_millis(100));
     }
-    unsafe { CloseHandle(job) };
 }
 
-/// Deletes the account's profile. The profile service unloads it a little after the last
-/// process exits and refuses to delete it until then, so a profile left behind on every
-/// run would fill the system disk.
 fn delete_profile(sid: &str) {
-    let sid = wide(sid);
+    let sid_wide = wide(sid);
     let mut err = None;
-    for _ in 0..60 {
-        if unsafe { DeleteProfileW(sid.as_ptr(), null(), null()) } != 0 {
+    for _ in 0..60_u32 {
+        // SAFETY: sid is a NUL-terminated wide string and null selects the local machine.
+        if unsafe { DeleteProfileW(sid_wide.as_ptr(), null(), null()) } != 0 {
             return;
         }
         let last = std::io::Error::last_os_error();
@@ -225,18 +204,19 @@ fn delete_profile(sid: &str) {
 
 fn random_password() -> Result<String, String> {
     let mut bytes = [0u8; 24];
-    if !unsafe { RtlGenRandom(bytes.as_mut_ptr() as *mut c_void, bytes.len() as u32) } {
+    // SAFETY: bytes is a valid buffer of the length passed.
+    if !unsafe { RtlGenRandom(bytes.as_mut_ptr().cast(), bytes.len() as u32) } {
         return Err("cannot get random bytes for the account password".to_owned());
     }
     Ok(password(&bytes))
 }
 
 fn create_user(session: &mut Session, password: &str) -> Result<(), String> {
-    let mut password = wide(password);
+    let mut password_wide = wide(password);
     let mut comment = wide("dx hermetic run");
     let info = USER_INFO_1 {
         usri1_name: session.user.as_mut_ptr(),
-        usri1_password: password.as_mut_ptr(),
+        usri1_password: password_wide.as_mut_ptr(),
         usri1_password_age: 0,
         usri1_priv: USER_PRIV_USER,
         usri1_home_dir: null_mut(),
@@ -245,7 +225,8 @@ fn create_user(session: &mut Session, password: &str) -> Result<(), String> {
         usri1_script_path: null_mut(),
     };
     let mut bad = 0u32;
-    let code = unsafe { NetUserAdd(null(), 1, &info as *const _ as *const u8, &mut bad) };
+    // SAFETY: info is a valid USER_INFO_1 whose strings outlive the call; bad is an out-pointer.
+    let code = unsafe { NetUserAdd(null(), 1, core::ptr::from_ref(&info).cast(), &mut bad) };
     if code == ERROR_ACCESS_DENIED {
         return Err(
             "NetUserAdd failed with error 5: the user backend must run elevated (as administrator)"
@@ -266,12 +247,13 @@ fn add_member(user: &[u16], group: &str, what: &str) -> Result<(), String> {
     let info = LOCALGROUP_MEMBERS_INFO_3 {
         lgrmi3_domainandname: member.as_mut_ptr(),
     };
+    // SAFETY: info outlives the call and holds a member name, as level 3 requires.
     let code = unsafe {
         NetLocalGroupAddMembers(
             null(),
             wide(group).as_ptr(),
             3,
-            &info as *const _ as *const u8,
+            core::ptr::from_ref(&info).cast(),
             1,
         )
     };
@@ -283,6 +265,7 @@ fn add_member(user: &[u16], group: &str, what: &str) -> Result<(), String> {
 
 fn account_sid(name: &[u16]) -> Result<Vec<u8>, String> {
     let (mut sid_len, mut domain_len, mut kind) = (0u32, 0u32, 0i32);
+    // SAFETY: name is NUL-terminated and the null buffers only request the required sizes.
     unsafe {
         LookupAccountNameW(
             null(),
@@ -296,11 +279,12 @@ fn account_sid(name: &[u16]) -> Result<Vec<u8>, String> {
     };
     let mut sid = vec![0u8; sid_len as usize];
     let mut domain = vec![0u16; domain_len as usize];
+    // SAFETY: sid and domain are buffers of the lengths passed and name is NUL-terminated.
     let found = unsafe {
         LookupAccountNameW(
             null(),
             name.as_ptr(),
-            sid.as_mut_ptr() as *mut c_void,
+            sid.as_mut_ptr().cast(),
             &mut sid_len,
             domain.as_mut_ptr(),
             &mut domain_len,
@@ -310,7 +294,7 @@ fn account_sid(name: &[u16]) -> Result<Vec<u8>, String> {
     if found == 0 {
         return Err(format!(
             "cannot look up the SID of {}: {}",
-            String::from_utf16_lossy(&name[..name.len() - 1]),
+            String::from_utf16_lossy(name.strip_suffix(&[0]).unwrap_or(name)),
             std::io::Error::last_os_error()
         ));
     }
@@ -319,30 +303,29 @@ fn account_sid(name: &[u16]) -> Result<Vec<u8>, String> {
 
 fn look_up_sid(session: &mut Session) -> Result<(), String> {
     session.sid = account_sid(&session.user)?;
-    let mut text: *mut u16 = null_mut();
-    if unsafe { ConvertSidToStringSidW(session.sid(), &mut text) } == 0 {
-        return Err("cannot print the account SID".to_owned());
+    let mut text = LocalMem::<u16>::null();
+    // SAFETY: session.sid() is a valid SID and text.out() is a valid out-pointer.
+    if unsafe { ConvertSidToStringSidW(session.sid(), text.out()) } == 0 {
+        return Err(format!(
+            "cannot print the account SID: {}",
+            std::io::Error::last_os_error()
+        ));
     }
-    unsafe {
-        let mut len = 0;
-        while *text.add(len) != 0 {
-            len += 1;
-        }
-        session.sid_text = String::from_utf16_lossy(std::slice::from_raw_parts(text, len));
-        LocalFree(text as _);
-    }
+    // SAFETY: text is the NUL-terminated string ConvertSidToStringSidW returned.
+    session.sid_text = unsafe { wide_text(text.get()) };
     Ok(())
 }
 
 fn add_filter(
-    engine: HANDLE,
+    engine: &Engine,
     layer: GUID,
     action: u32,
     weight: u8,
     conditions: &mut [FWPM_FILTER_CONDITION0],
 ) -> Result<(), String> {
     let mut name = wide("dx hermetic");
-    let mut filter: FWPM_FILTER0 = unsafe { std::mem::zeroed() };
+    // SAFETY: FWPM_FILTER0 is plain C data for which all-zero is valid.
+    let mut filter: FWPM_FILTER0 = unsafe { core::mem::zeroed() };
     filter.displayData.name = name.as_mut_ptr();
     filter.layerKey = layer;
     filter.weight = FWP_VALUE0 {
@@ -354,37 +337,34 @@ fn add_filter(
     filter.action.r#type = action;
     let mut id = 0u64;
     check(
-        unsafe { FwpmFilterAdd0(engine, &filter, null_mut(), &mut id) },
+        // SAFETY: engine is open and filter, whose pointers outlive the call, is initialised.
+        unsafe { FwpmFilterAdd0(engine.0, &filter, null_mut(), &mut id) },
         "adding a network filter",
     )
 }
 
-/// Blocks every connect and accept of the account except loopback, until the engine closes.
 fn block_network(session: &mut Session) -> Result<(), String> {
-    let mut wfp: FWPM_SESSION0 = unsafe { std::mem::zeroed() };
+    // SAFETY: FWPM_SESSION0 is plain C data for which all-zero is valid.
+    let mut wfp: FWPM_SESSION0 = unsafe { core::mem::zeroed() };
     let mut label = wide("dx hermetic");
     wfp.displayData.name = label.as_mut_ptr();
     wfp.flags = FWPM_SESSION_FLAG_DYNAMIC;
+    let mut raw: HANDLE = null_mut();
     check(
-        unsafe {
-            FwpmEngineOpen0(
-                null(),
-                RPC_C_AUTHN_DEFAULT,
-                null(),
-                &wfp,
-                &mut session.engine,
-            )
-        },
+        // SAFETY: wfp is valid, label outlives the call and raw is a valid out-pointer.
+        unsafe { FwpmEngineOpen0(null(), RPC_C_AUTHN_DEFAULT, null(), &wfp, &mut raw) },
         "opening the filtering engine",
     )?;
+    let engine = session.engine.insert(Engine(raw));
 
     let sddl = wide(&format!("O:LSD:(A;;CC;;;{})", session.sid_text));
-    let mut descriptor: *mut c_void = null_mut();
+    let mut descriptor = LocalMem::<c_void>::null();
+    // SAFETY: sddl is NUL-terminated and descriptor.out() is a valid out-pointer.
     if unsafe {
         ConvertStringSecurityDescriptorToSecurityDescriptorW(
             sddl.as_ptr(),
             SDDL_REVISION_1,
-            &mut descriptor,
+            descriptor.out(),
             null_mut(),
         )
     } == 0
@@ -392,55 +372,27 @@ fn block_network(session: &mut Session) -> Result<(), String> {
         return Err("cannot build the account match for the network filters".to_owned());
     }
     let mut blob = FWP_BYTE_BLOB {
-        size: unsafe { GetSecurityDescriptorLength(descriptor) },
-        data: descriptor as *mut u8,
+        // SAFETY: descriptor was just returned by the conversion above.
+        size: unsafe { GetSecurityDescriptorLength(descriptor.get()) },
+        data: descriptor.get().cast(),
     };
     let blob_ptr: *mut FWP_BYTE_BLOB = &mut blob;
-    let for_user = || {
-        let mut condition: FWPM_FILTER_CONDITION0 = unsafe { std::mem::zeroed() };
-        condition.fieldKey = FWPM_CONDITION_ALE_USER_ID;
-        condition.matchType = FWP_MATCH_EQUAL;
-        condition.conditionValue = FWP_CONDITION_VALUE0 {
-            r#type: FWP_SECURITY_DESCRIPTOR_TYPE,
-            Anonymous: FWP_CONDITION_VALUE0_0 { sd: blob_ptr },
-        };
-        condition
-    };
-    let loopback = || {
-        let mut condition: FWPM_FILTER_CONDITION0 = unsafe { std::mem::zeroed() };
-        condition.fieldKey = FWPM_CONDITION_FLAGS;
-        condition.matchType = FWP_MATCH_FLAGS_ALL_SET;
-        condition.conditionValue = FWP_CONDITION_VALUE0 {
-            r#type: FWP_UINT32,
-            Anonymous: FWP_CONDITION_VALUE0_0 {
-                uint32: FWP_CONDITION_FLAG_IS_LOOPBACK,
-            },
-        };
-        condition
-    };
-    let dns = || {
-        let mut condition: FWPM_FILTER_CONDITION0 = unsafe { std::mem::zeroed() };
-        condition.fieldKey = FWPM_CONDITION_IP_REMOTE_PORT;
-        condition.matchType = FWP_MATCH_EQUAL;
-        condition.conditionValue = FWP_CONDITION_VALUE0 {
-            r#type: FWP_UINT16,
-            Anonymous: FWP_CONDITION_VALUE0_0 { uint16: DNS_PORT },
-        };
-        condition
-    };
+    add_account_filters(engine, blob_ptr)
+}
+
+fn add_account_filters(engine: &Engine, blob: *mut FWP_BYTE_BLOB) -> Result<(), String> {
     let mut result = Ok(());
-    // A local resolver must stay out of reach, so port 53 is blocked above the loopback permit.
     for layer in [
         FWPM_LAYER_ALE_AUTH_CONNECT_V4,
         FWPM_LAYER_ALE_AUTH_CONNECT_V6,
     ] {
         result = result.and_then(|()| {
             add_filter(
-                session.engine,
+                engine,
                 layer,
                 FWP_ACTION_BLOCK,
                 DNS_BLOCK_WEIGHT,
-                &mut [for_user(), dns()],
+                &mut [account_condition(blob), dns_condition()],
             )
         });
     }
@@ -453,25 +405,62 @@ fn block_network(session: &mut Session) -> Result<(), String> {
         result = result
             .and_then(|()| {
                 add_filter(
-                    session.engine,
+                    engine,
                     layer,
                     FWP_ACTION_BLOCK,
                     BLOCK_WEIGHT,
-                    &mut [for_user()],
+                    &mut [account_condition(blob)],
                 )
             })
             .and_then(|()| {
                 add_filter(
-                    session.engine,
+                    engine,
                     layer,
                     FWP_ACTION_PERMIT,
                     PERMIT_WEIGHT,
-                    &mut [for_user(), loopback()],
+                    &mut [account_condition(blob), loopback_condition()],
                 )
             });
     }
-    unsafe { LocalFree(descriptor as _) };
     result
+}
+
+fn account_condition(blob: *mut FWP_BYTE_BLOB) -> FWPM_FILTER_CONDITION0 {
+    // SAFETY: FWPM_FILTER_CONDITION0 is plain C data for which all-zero is valid.
+    let mut condition: FWPM_FILTER_CONDITION0 = unsafe { core::mem::zeroed() };
+    condition.fieldKey = FWPM_CONDITION_ALE_USER_ID;
+    condition.matchType = FWP_MATCH_EQUAL;
+    condition.conditionValue = FWP_CONDITION_VALUE0 {
+        r#type: FWP_SECURITY_DESCRIPTOR_TYPE,
+        Anonymous: FWP_CONDITION_VALUE0_0 { sd: blob },
+    };
+    condition
+}
+
+fn loopback_condition() -> FWPM_FILTER_CONDITION0 {
+    // SAFETY: FWPM_FILTER_CONDITION0 is plain C data for which all-zero is valid.
+    let mut condition: FWPM_FILTER_CONDITION0 = unsafe { core::mem::zeroed() };
+    condition.fieldKey = FWPM_CONDITION_FLAGS;
+    condition.matchType = FWP_MATCH_FLAGS_ALL_SET;
+    condition.conditionValue = FWP_CONDITION_VALUE0 {
+        r#type: FWP_UINT32,
+        Anonymous: FWP_CONDITION_VALUE0_0 {
+            uint32: FWP_CONDITION_FLAG_IS_LOOPBACK,
+        },
+    };
+    condition
+}
+
+fn dns_condition() -> FWPM_FILTER_CONDITION0 {
+    // SAFETY: FWPM_FILTER_CONDITION0 is plain C data for which all-zero is valid.
+    let mut condition: FWPM_FILTER_CONDITION0 = unsafe { core::mem::zeroed() };
+    condition.fieldKey = FWPM_CONDITION_IP_REMOTE_PORT;
+    condition.matchType = FWP_MATCH_EQUAL;
+    condition.conditionValue = FWP_CONDITION_VALUE0 {
+        r#type: FWP_UINT16,
+        Anonymous: FWP_CONDITION_VALUE0_0 { uint16: DNS_PORT },
+    };
+    condition
 }
 
 fn enable_debug_privilege() -> Result<(), String> {
@@ -479,6 +468,7 @@ fn enable_debug_privilege() -> Result<(), String> {
         LowPart: 0,
         HighPart: 0,
     };
+    // SAFETY: the wide name outlives the call and luid is a valid out-pointer.
     if unsafe { LookupPrivilegeValueW(null(), wide("SeDebugPrivilege").as_ptr(), &mut luid) } == 0 {
         return Err("cannot look up SeDebugPrivilege".to_owned());
     }
@@ -489,15 +479,20 @@ fn enable_debug_privilege() -> Result<(), String> {
             Attributes: SE_PRIVILEGE_ENABLED,
         }],
     };
-    let mut token: HANDLE = null_mut();
-    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token) } == 0 {
-        return Err("cannot open the process token".to_owned());
-    }
-    let enabled = unsafe {
-        AdjustTokenPrivileges(token, 0, &privileges, 0, null_mut(), null_mut()) != 0
-            && GetLastError() != ERROR_NOT_ALL_ASSIGNED
+    let token = process_token(TOKEN_ADJUST_PRIVILEGES)?;
+    // SAFETY: token is open and privileges outlives the call; the previous-state pointers are null.
+    let adjusted = unsafe {
+        AdjustTokenPrivileges(
+            token.as_raw_handle(),
+            0,
+            &privileges,
+            0,
+            null_mut(),
+            null_mut(),
+        )
     };
-    unsafe { CloseHandle(token) };
+    // SAFETY: GetLastError has no preconditions.
+    let enabled = adjusted != 0 && unsafe { GetLastError() } != ERROR_NOT_ALL_ASSIGNED;
     if enabled {
         Ok(())
     } else {
@@ -506,108 +501,50 @@ fn enable_debug_privilege() -> Result<(), String> {
 }
 
 fn dns_client_pid() -> Result<u32, String> {
-    let manager = unsafe { OpenSCManagerW(null(), null(), SC_MANAGER_CONNECT) };
-    if manager.is_null() {
-        return Err("cannot open the service manager".to_owned());
-    }
-    let service = unsafe { OpenServiceW(manager, wide("Dnscache").as_ptr(), SERVICE_QUERY_STATUS) };
+    // SAFETY: null machine and database name are allowed; a null result is checked.
+    let raw = unsafe { OpenSCManagerW(null(), null(), SC_MANAGER_CONNECT) };
+    let manager = ServiceHandle::new(raw, "the service manager")?;
+    let name = wide("Dnscache");
+    // SAFETY: manager is open and name outlives the call; a null result is checked.
+    let service_raw = unsafe { OpenServiceW(manager.0, name.as_ptr(), SERVICE_QUERY_STATUS) };
+    let service = ServiceHandle::new(service_raw, "the Dnscache service")?;
     let mut status = [0u32; 9];
     let mut needed = 0u32;
-    let ok = !service.is_null()
-        && unsafe {
-            QueryServiceStatusEx(
-                service,
-                SC_STATUS_PROCESS_INFO,
-                status.as_mut_ptr() as *mut u8,
-                std::mem::size_of_val(&status) as u32,
-                &mut needed,
-            )
-        } != 0;
-    unsafe {
-        if !service.is_null() {
-            CloseServiceHandle(service);
-        }
-        CloseServiceHandle(manager);
-    }
-    match status[7] {
-        pid if ok && pid != 0 => Ok(pid),
+    // SAFETY: service is open and status is a buffer of the size passed.
+    let ok = unsafe {
+        QueryServiceStatusEx(
+            service.0,
+            SC_STATUS_PROCESS_INFO,
+            status.as_mut_ptr().cast(),
+            core::mem::size_of_val(&status) as u32,
+            &mut needed,
+        )
+    } != 0;
+    match status.get(7) {
+        Some(&pid) if ok && pid != 0 => Ok(pid),
         _ => Err("cannot find the process of the Dnscache service".to_owned()),
     }
 }
 
-fn handle_entries() -> Result<Vec<HandleEntry>, String> {
-    let mut buffer = vec![0u64; 1 << 17];
-    loop {
-        let len = (buffer.len() * 8) as u32;
-        let status = unsafe {
-            NtQuerySystemInformation(
-                SYSTEM_EXTENDED_HANDLE_INFORMATION,
-                buffer.as_mut_ptr() as *mut c_void,
-                len,
-                null_mut(),
-            )
-        };
-        if status == STATUS_INFO_LENGTH_MISMATCH {
-            buffer.resize(buffer.len() * 2, 0);
-            continue;
-        }
-        if status < 0 {
-            return Err(format!(
-                "cannot list the system handles (NTSTATUS {status:#x})"
-            ));
-        }
-        let count = buffer[0] as usize;
-        let first = unsafe { buffer.as_ptr().add(2) } as *const HandleEntry;
-        return Ok((0..count)
-            .map(|at| unsafe { std::ptr::read(first.add(at)) })
-            .collect());
-    }
-}
-
-/// The UNICODE_STRING that NtQueryObject puts at the start of both the name and the type.
-fn object_text(handle: HANDLE, class: u32) -> Option<String> {
-    let mut buffer = vec![0u64; 512];
-    let status = unsafe {
-        NtQueryObject(
-            handle,
-            class,
-            buffer.as_mut_ptr() as *mut c_void,
-            (buffer.len() * 8) as u32,
-            null_mut(),
-        )
-    };
-    if status < 0 {
-        return None;
-    }
-    let text = unsafe { &*(buffer.as_ptr() as *const UnicodeString) };
-    if text.buffer.is_null() {
-        return Some(String::new());
-    }
-    let chars = unsafe { std::slice::from_raw_parts(text.buffer, text.length as usize / 2) };
-    Some(String::from_utf16_lossy(chars))
-}
-
-/// Duplicates the Dnscache process's handle to its `\RPC Control\DNSResolver` ALPC port.
-fn find_dns_port() -> Result<HANDLE, String> {
+fn find_dns_port() -> Result<OwnedHandle, String> {
     let pid = dns_client_pid()?;
-    let entries = handle_entries()?;
-    let process = unsafe { OpenProcess(PROCESS_DUP_HANDLE, 0, pid) };
-    if process.is_null() {
-        return Err(format!(
-            "cannot open the Dnscache process {pid}: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
+    let entries =
+        nt::system_handles().map_err(|err| format!("cannot list the system handles: {err}"))?;
+    let process = win32::open(pid, win32::Access::Duplicate)
+        .map_err(|err| format!("cannot open the Dnscache process {pid}: {err}"))?;
+    // SAFETY: GetCurrentProcess takes no arguments and returns a pseudo handle.
+    let current = unsafe { GetCurrentProcess() };
     let mut seen = Vec::new();
-    let mut found: HANDLE = null_mut();
     for entry in entries.iter().filter(|entry| entry.pid == pid as usize) {
-        let mut copy: HANDLE = null_mut();
+        let mut raw: HANDLE = null_mut();
+        // SAFETY: process has PROCESS_DUP_HANDLE access, the source handle is a value in it
+        // and raw is a valid out-pointer.
         let duplicated = unsafe {
             DuplicateHandle(
-                process,
+                process.as_raw_handle(),
                 entry.handle as HANDLE,
-                GetCurrentProcess(),
-                &mut copy,
+                current,
+                &mut raw,
                 0,
                 0,
                 DUPLICATE_SAME_ACCESS,
@@ -616,58 +553,47 @@ fn find_dns_port() -> Result<HANDLE, String> {
         if duplicated == 0 {
             continue;
         }
+        // SAFETY: DuplicateHandle succeeded, so raw is a new handle owned by the caller.
+        let copy = unsafe { OwnedHandle::from_raw_handle(raw) };
         // Only ALPC ports are named here: a name query on some pipes never returns.
-        if object_text(copy, OBJECT_TYPE_INFORMATION).as_deref() == Some("ALPC Port") {
-            let name = object_text(copy, OBJECT_NAME_INFORMATION).unwrap_or_default();
+        if nt::object_type_name(copy.as_handle()).ok().as_deref() == Some("ALPC Port") {
+            let name = nt::object_name(copy.as_handle()).unwrap_or_default();
             if name.to_ascii_lowercase().ends_with("\\dnsresolver") {
-                found = copy;
-                break;
+                return Ok(copy);
             }
             seen.push(name);
         }
-        unsafe { CloseHandle(copy) };
     }
-    unsafe { CloseHandle(process) };
-    if found.is_null() {
-        return Err(format!(
-            "no DNSResolver ALPC port in the Dnscache process {pid}; its ports: {seen:?}"
-        ));
-    }
-    Ok(found)
+    Err(format!(
+        "no DNSResolver ALPC port in the Dnscache process {pid}; its ports: {seen:?}"
+    ))
 }
 
-/// Adds (or removes) the account's entries on an ALPC port, under a machine-wide lock so
-/// concurrent runs do not lose each other's entries.
-fn set_port_access(port: HANDLE, sid: *mut c_void, mode: i32) -> Result<(), String> {
-    let lock = unsafe { CreateMutexW(null(), 0, wide(DNS_PORT_LOCK).as_ptr()) };
-    if lock.is_null() {
-        return Err(format!(
-            "cannot create the DNSResolver ACL lock: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-    unsafe { WaitForSingleObject(lock, INFINITE) };
+fn set_port_access(port: BorrowedHandle<'_>, sid: *mut c_void, mode: i32) -> Result<(), String> {
+    let _lock = NamedLock::acquire(DNS_PORT_LOCK)?;
+    let raw_port = port.as_raw_handle();
     let mut old: *mut ACL = null_mut();
-    let mut descriptor: *mut c_void = null_mut();
-    let mut merged: *mut ACL = null_mut();
+    let mut descriptor = LocalMem::<c_void>::null();
+    let mut merged = LocalMem::<ACL>::null();
     let entry = trustee_entry(sid, PORT_ALL_ACCESS, mode);
-    let result = check(
+
+    check(
+        // SAFETY: port is an open handle; old and descriptor are valid out-pointers.
         unsafe {
             GetSecurityInfo(
-                port,
+                raw_port,
                 SE_KERNEL_OBJECT,
                 DACL_SECURITY_INFORMATION,
                 null_mut(),
                 null_mut(),
                 &mut old,
                 null_mut(),
-                &mut descriptor,
+                descriptor.out(),
             )
         },
         "reading the ACL of the DNSResolver port",
     )
     .and_then(|()| {
-        // A deny entry on its own would turn every caller away, not just this account.
         if old.is_null() {
             Err("the DNSResolver port has no ACL to add the account's deny entry to".to_owned())
         } else {
@@ -676,51 +602,40 @@ fn set_port_access(port: HANDLE, sid: *mut c_void, mode: i32) -> Result<(), Stri
     })
     .and_then(|()| {
         check(
-            unsafe { SetEntriesInAclW(1, &entry, old, &mut merged) },
+            // SAFETY: entry is valid, old is non-null and merged is a valid out-pointer.
+            unsafe { SetEntriesInAclW(1, &entry, old, merged.out()) },
             "building the ACL of the DNSResolver port",
         )
     })
     .and_then(|()| {
         check(
+            // SAFETY: port is an open handle and merged is the ACL built above.
             unsafe {
                 SetSecurityInfo(
-                    port,
+                    raw_port,
                     SE_KERNEL_OBJECT,
                     DACL_SECURITY_INFORMATION,
                     null_mut(),
                     null_mut(),
-                    merged,
+                    merged.get(),
                     null(),
                 )
             },
             "setting the ACL of the DNSResolver port (the duplicated handle needs WRITE_DAC)",
         )
-    });
-    unsafe {
-        LocalFree(merged as _);
-        LocalFree(descriptor as _);
-        ReleaseMutex(lock);
-        CloseHandle(lock);
-    }
-    result
+    })
 }
 
-/// Dnscache resolves under its own account, which the network filters do not cover, so the
-/// account is turned away at the service's RPC port. dnsapi then queries in process, where
-/// the filters apply.
 fn deny_dns_client(session: &mut Session) -> Result<(), String> {
     enable_debug_privilege()?;
     let pid = dns_client_pid()?;
     let port = find_dns_port()?;
-    set_port_access(port, session.sid(), DENY_ACCESS).inspect_err(|_| unsafe {
-        CloseHandle(port);
-    })?;
-    session.dns_port = port;
+    set_port_access(port.as_handle(), session.sid(), DENY_ACCESS)?;
+    session.dns_port = Some(port);
     session.dns_pid = pid;
     Ok(())
 }
 
-/// A restarted Dnscache recreates its port with the default ACL, which drops the deny entry.
 fn check_dns_client(session: &Session) -> Result<(), String> {
     if session.dns_pid != 0 && dns_client_pid()? != session.dns_pid {
         return Err(
@@ -731,14 +646,11 @@ fn check_dns_client(session: &Session) -> Result<(), String> {
 }
 
 fn spawn(config: &Config, session: &Session, password: &str) -> Result<i32, String> {
-    let mut startup: STARTUPINFOW = unsafe { std::mem::zeroed() };
-    startup.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
+    // SAFETY: STARTUPINFOW is plain C data for which all-zero is valid.
+    let mut startup: STARTUPINFOW = unsafe { core::mem::zeroed() };
+    startup.cb = core::mem::size_of::<STARTUPINFOW>() as u32;
     startup.dwFlags = STARTF_USESTDHANDLES;
-    unsafe {
-        startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-        startup.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
-        startup.hStdError = GetStdHandle(STD_ERROR_HANDLE);
-    }
+    [startup.hStdInput, startup.hStdOutput, startup.hStdError] = std_handles();
     let parent: Vec<(String, String)> = std::env::vars_os()
         .map(|(name, value)| {
             (
@@ -748,29 +660,33 @@ fn spawn(config: &Config, session: &Session, password: &str) -> Result<i32, Stri
         })
         .collect();
     let (environment, _) = environment(&parent, &user_defaults()?);
-    let cwd = std::env::current_dir().map_err(|err| format!("cannot read the directory: {err}"))?;
-    let cwd = wide(&cwd.to_string_lossy());
+    let dir = std::env::current_dir().map_err(|err| format!("cannot read the directory: {err}"))?;
+    let cwd = wide(&dir.to_string_lossy());
     check_dns_client(session)?;
     let mut line = wide(&logon_command_line(&config.command)?);
-    let mut info: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
-    let mut attempts = 0;
+    let domain = wide(".");
+    let password_wide = wide(password);
+    // SAFETY: PROCESS_INFORMATION is plain C data for which all-zero is valid.
+    let mut info: PROCESS_INFORMATION = unsafe { core::mem::zeroed() };
+    let mut attempts = 0_u32;
     let created = loop {
+        // SAFETY: the strings are NUL-terminated and outlive the call; line is writable.
         let created = unsafe {
             CreateProcessWithLogonW(
                 session.user.as_ptr(),
-                wide(".").as_ptr(),
-                wide(password).as_ptr(),
+                domain.as_ptr(),
+                password_wide.as_ptr(),
                 LOGON_WITH_PROFILE,
                 null(),
                 line.as_mut_ptr(),
                 CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
-                environment.as_ptr() as *const c_void,
+                environment.as_ptr().cast(),
                 cwd.as_ptr(),
                 &startup,
                 &mut info,
             )
         };
-        // The secondary logon service answers ERROR_SERVICE_ALREADY_RUNNING while another logon is in flight.
+        // SAFETY: GetLastError has no preconditions.
         let busy = unsafe { GetLastError() } == 1056;
         attempts += 1;
         if created != 0 || !busy || attempts >= 20 {
@@ -781,48 +697,42 @@ fn spawn(config: &Config, session: &Session, password: &str) -> Result<i32, Stri
     if created == 0 {
         return Err(format!(
             "cannot start {} as the run account: {}",
-            config.command[0],
+            config.command.first().map_or("", String::as_str),
             std::io::Error::last_os_error()
         ));
     }
-    if unsafe { AssignProcessToJobObject(session.job, info.hProcess) } == 0 {
-        unsafe { CloseHandle(info.hThread) };
-        unsafe { CloseHandle(info.hProcess) };
-        return Err("cannot put the command in the job object".to_owned());
-    }
-    let mut code = 1u32;
-    unsafe {
-        ResumeThread(info.hThread);
-        CloseHandle(info.hThread);
-    }
-    let mut outcome = Ok(());
-    while unsafe { WaitForSingleObject(info.hProcess, 1000) } == WAIT_TIMEOUT {
-        if let Err(err) = check_dns_client(session) {
-            unsafe { TerminateJobObject(session.job, 1) };
-            outcome = Err(err);
+    let job = session
+        .job
+        .as_ref()
+        .ok_or_else(|| "the run has no job object".to_owned())?;
+    let process = start_in_job(&info, job)?;
+    loop {
+        let exited = win32::wait(process.as_handle(), Some(Duration::from_secs(1)))
+            .map_err(|err| format!("cannot wait for the command: {err}"))?;
+        if exited {
             break;
         }
+        if let Err(err) = check_dns_client(session) {
+            let _: std::io::Result<()> = job.terminate(1);
+            wait_exit(process.as_handle())?;
+            return Err(err);
+        }
     }
-    unsafe {
-        WaitForSingleObject(info.hProcess, INFINITE);
-        GetExitCodeProcess(info.hProcess, &mut code);
-        CloseHandle(info.hProcess);
-    }
-    outcome?;
-    Ok(code as i32)
+    wait_exit(process.as_handle())
 }
 
+/// Runs the command as the run account.
 pub fn run(config: &Config) -> Result<i32, String> {
     let mut session = Session {
-        user: wide(&user_name(&config.name)),
+        acl_paths: Vec::new(),
         created: false,
+        dns_pid: 0,
+        dns_port: None,
+        engine: None,
+        job: None,
         sid: Vec::new(),
         sid_text: String::new(),
-        job: null_mut(),
-        acl_paths: Vec::new(),
-        engine: null_mut(),
-        dns_port: null_mut(),
-        dns_pid: 0,
+        user: wide(&user_name(&config.name)),
     };
     let password = random_password()?;
     create_user(&mut session, &password)?;
@@ -832,12 +742,11 @@ pub fn run(config: &Config) -> Result<i32, String> {
         deny_dns_client(&mut session)?;
     }
     if let Some(group) = &config.group {
-        // Before the logon, so the groups are in the account's token.
-        for group in [group.as_str(), HOST_GROUP] {
+        for target in [group.as_str(), HOST_GROUP] {
             add_member(
                 &session.user,
-                group,
-                &format!("adding the account to {group}"),
+                target,
+                &format!("adding the account to {target}"),
             )?;
         }
     } else {
@@ -846,7 +755,10 @@ pub fn run(config: &Config) -> Result<i32, String> {
             session.acl_paths.push(path.clone());
         }
     }
-    session.job = kill_on_close_job()?;
+    session.job = Some(
+        JobObject::new(Limit::KillOnClose)
+            .map_err(|err| format!("cannot create the job object: {err}"))?,
+    );
     spawn(config, &session, &password)
 }
 
@@ -858,8 +770,7 @@ fn acl_entries(config: &Config) -> impl Iterator<Item = (&String, i32)> {
         .chain(config.denies.iter().map(|path| (path, DENY_ACCESS)))
 }
 
-/// Creates the local group and gives it the grants and denies, inherited by everything below.
-/// Undoes all of it if any step fails.
+/// Creates the local group and grants its ACL entries.
 pub fn setup_group(config: &Config) -> Result<i32, String> {
     let group = config.group.as_deref().ok_or("no group to set up")?;
     remove_stale_groups(config, group);
@@ -879,20 +790,20 @@ pub fn setup_group(config: &Config) -> Result<i32, String> {
         first
     });
     if let Err(err) = applied {
-        let _ = teardown_group(config);
+        let _: Result<i32, String> = teardown_group(config);
         return Err(err);
     }
     Ok(0)
 }
 
-/// Creates the local group unless it exists, and returns its name as UTF-16.
 fn create_group(group: &str) -> Result<Vec<u16>, String> {
     let name = wide(group);
     let mut info_name = name.clone();
     let info = LOCALGROUP_INFO_0 {
         lgrpi0_name: info_name.as_mut_ptr(),
     };
-    let code = unsafe { NetLocalGroupAdd(null(), 0, &info as *const _ as *const u8, null_mut()) };
+    // SAFETY: info is a valid LOCALGROUP_INFO_0 whose name outlives the call.
+    let code = unsafe { NetLocalGroupAdd(null(), 0, core::ptr::from_ref(&info).cast(), null_mut()) };
     if code == ERROR_ACCESS_DENIED {
         return Err(
             "NetLocalGroupAdd failed with error 5: the user backend must run elevated (as administrator)"
@@ -905,9 +816,7 @@ fn create_group(group: &str) -> Result<Vec<u16>, String> {
     Ok(name)
 }
 
-/// Gives `dxh-host` an inherited deny on every path that does not have it yet. A path counts as
-/// done only when the host deny list names it and its ACL still holds the group's own entry, and
-/// it joins the list only after its whole tree is written, so an interrupted walk is redone.
+/// Adds the host-wide deny entries for the configured paths.
 pub fn ensure_host_denies(config: &Config) -> Result<i32, String> {
     with_acl_lock(HOST_DENIES_LOCK, || {
         let sid = account_sid(&create_group(HOST_GROUP)?)?;
@@ -922,9 +831,9 @@ pub fn ensure_host_denies(config: &Config) -> Result<i32, String> {
                 pending.push(path.clone());
             }
         }
-        let pending = host_config(pending);
+        let pending_config = host_config(pending);
         let mut first = Ok(0);
-        for (path, _, millis, result) in in_waves(&pending, &sid, set_access) {
+        for (path, _, millis, result) in in_waves(&pending_config, &sid, set_access) {
             match result {
                 Ok(()) => {
                     println!("acl deny {path}: {millis}ms");
@@ -942,8 +851,7 @@ pub fn ensure_host_denies(config: &Config) -> Result<i32, String> {
     })
 }
 
-/// Takes the `dxh-host` entries off the paths and the paths off the host deny list. The group
-/// stays, since runs on other trees may still use it.
+/// Removes the host-wide deny entries for the configured paths.
 pub fn remove_host_denies(config: &Config) -> Result<i32, String> {
     with_acl_lock(HOST_DENIES_LOCK, || {
         let sid = account_sid(&wide(HOST_GROUP))?;
@@ -1000,15 +908,13 @@ fn read_host_denies(list: &std::path::Path) -> Vec<String> {
 
 fn write_host_denies(list: &std::path::Path, keys: &[String]) -> Result<(), String> {
     let text: String = keys.iter().map(|key| format!("{key}\n")).collect();
-    let partial = list.with_extension("tmp");
     list.parent()
         .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::write(&partial, text))
-        .and_then(|()| std::fs::rename(&partial, list))
+        .and_then(|()| dx_atomic_fs::write_atomic(list, text.as_bytes()))
         .map_err(|err| format!("cannot write {}: {err}", list.display()))
 }
 
-/// Removes the group's entries from every path, then the group itself.
+/// Revokes the group's ACL entries and deletes the local group.
 pub fn teardown_group(config: &Config) -> Result<i32, String> {
     let group = config.group.as_deref().ok_or("no group to tear down")?;
     let name = wide(group);
@@ -1020,6 +926,7 @@ pub fn teardown_group(config: &Config) -> Result<i32, String> {
             Err(err) => failed.push(err),
         }
     }
+    // SAFETY: name is a NUL-terminated wide string and null selects the local server.
     let code = unsafe { NetLocalGroupDel(null(), name.as_ptr()) };
     if let Err(err) = check(code, &format!("deleting the local group {group}")) {
         failed.push(err);
@@ -1031,7 +938,6 @@ pub fn teardown_group(config: &Config) -> Result<i32, String> {
     }
 }
 
-/// Removes the entries for `sid` from every grant and deny path, returning the errors.
 fn remove_group_entries(config: &Config, sid: &[u8]) -> Vec<String> {
     in_waves(config, sid, revoke)
         .into_iter()
@@ -1045,8 +951,6 @@ fn revoke(path: &str, sid: *mut c_void, _mode: i32) -> Result<(), String> {
 
 type AclStep = fn(&str, *mut c_void, i32) -> Result<(), String>;
 
-/// Runs `step` on every grant and deny path for `sid`, all paths of one wave at the same time,
-/// and returns each path's mode, milliseconds and result in entry order.
 fn in_waves<'a>(
     config: &'a Config,
     sid: &[u8],
@@ -1059,26 +963,24 @@ fn in_waves<'a>(
         std::thread::scope(|scope| {
             let threads: Vec<_> = wave
                 .iter()
-                .map(|&at| {
-                    let (path, mode) = entries[at];
-                    // Each thread has its own copy, as raw pointers cannot cross threads.
-                    let mut sid = sid.to_vec();
+                .filter_map(|&at| {
+                    let &(path, mode) = entries.get(at)?;
+                    let mut own_sid = sid.to_vec();
                     let thread = scope.spawn(move || {
                         let start = Instant::now();
-                        let result = step(path, sid.as_mut_ptr() as *mut c_void, mode);
+                        let result = step(path, own_sid.as_mut_ptr().cast(), mode);
                         (start.elapsed().as_millis(), result)
                     });
-                    (at, thread)
+                    Some((at, path, thread))
                 })
                 .collect();
-            for (at, thread) in threads {
-                let outcome = thread.join().unwrap_or_else(|_| {
-                    (
-                        0,
-                        Err(format!("changing the ACL of {} panicked", paths[at])),
-                    )
-                });
-                done[at] = Some(outcome);
+            for (at, path, thread) in threads {
+                let outcome = thread
+                    .join()
+                    .unwrap_or_else(|_| (0, Err(format!("changing the ACL of {path} panicked"))));
+                if let Some(slot) = done.get_mut(at) {
+                    *slot = Some(outcome);
+                }
             }
         });
     }
@@ -1086,14 +988,13 @@ fn in_waves<'a>(
         .into_iter()
         .zip(done)
         .map(|((path, mode), outcome)| {
-            let (millis, result) = outcome.expect("every path is in a wave");
+            let (millis, result) =
+                outcome.unwrap_or_else(|| (0, Err(format!("{path} was in no ACL wave"))));
             (path, mode, millis, result)
         })
         .collect()
 }
 
-/// Deletes the groups of runs that were killed before their teardown. Only warns on failure, and
-/// keeps a group whose entries could not all be removed so a later run can retry.
 fn remove_stale_groups(config: &Config, own: &str) {
     let names = match local_groups() {
         Ok(names) => names,
@@ -1119,6 +1020,7 @@ fn remove_stale_groups(config: &Config, own: &str) {
             );
             continue;
         }
+        // SAFETY: name is a NUL-terminated wide string and null selects the local server.
         let code = unsafe { NetLocalGroupDel(null(), name.as_ptr()) };
         if let Err(err) = check(code, &format!("deleting the stale local group {group}")) {
             eprintln!("appcontainer_run: warning: {err}");
@@ -1130,30 +1032,30 @@ fn local_groups() -> Result<Vec<String>, String> {
     let mut names = Vec::new();
     let mut resume: usize = 0;
     loop {
-        let mut buffer: *mut u8 = null_mut();
+        let mut buffer = NetBuffer(null_mut());
         let (mut read, mut total) = (0u32, 0u32);
+        // SAFETY: buffer, read, total and resume are valid out-pointers.
         let code = unsafe {
             NetLocalGroupEnum(
                 null(),
                 0,
-                &mut buffer,
+                &mut buffer.0,
                 MAX_PREFERRED_LENGTH,
                 &mut read,
                 &mut total,
                 &mut resume,
             )
         };
-        if !buffer.is_null() {
-            if code == 0 || code == ERROR_MORE_DATA {
-                let entries = unsafe {
-                    std::slice::from_raw_parts(buffer as *const LOCALGROUP_INFO_0, read as usize)
-                };
-                for entry in entries {
-                    let name = unsafe { wide_text(entry.lgrpi0_name) };
-                    names.push(name);
-                }
+        if !buffer.0.is_null() && (code == 0 || code == ERROR_MORE_DATA) {
+            // SAFETY: buffer holds read LOCALGROUP_INFO_0 entries written by NetLocalGroupEnum.
+            let entries = unsafe {
+                core::slice::from_raw_parts(buffer.0 as *const LOCALGROUP_INFO_0, read as usize)
+            };
+            for entry in entries {
+                // SAFETY: each lgrpi0_name is a NUL-terminated string inside the enum buffer.
+                let name = unsafe { wide_text(entry.lgrpi0_name) };
+                names.push(name);
             }
-            unsafe { NetApiBufferFree(buffer as *const c_void) };
         }
         if code != ERROR_MORE_DATA {
             check(code, "listing the local groups")?;
@@ -1162,32 +1064,18 @@ fn local_groups() -> Result<Vec<String>, String> {
     }
 }
 
-/// Reads a NUL-terminated UTF-16 string.
-unsafe fn wide_text(text: *const u16) -> String {
-    let mut len = 0;
-    while unsafe { *text.add(len) } != 0 {
-        len += 1;
-    }
-    String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(text, len) })
-}
-
-/// Whether `pid` may still run. Only a pid Windows does not know counts as gone, so a process
-/// we may not open is treated as alive.
 fn process_alive(pid: u32) -> bool {
-    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
-    if process.is_null() {
-        return unsafe { GetLastError() } != ERROR_INVALID_PARAMETER;
+    match win32::open(pid, win32::Access::Wait) {
+        Ok(process) => win32::is_running(process.as_handle()).unwrap_or(true),
+        Err(err) => err.raw_os_error() != Some(ERROR_INVALID_PARAMETER as i32),
     }
-    let running = unsafe { WaitForSingleObject(process, 0) } == WAIT_TIMEOUT;
-    unsafe { CloseHandle(process) };
-    running
 }
 
-/// Reads the DACL of one path. The ACL points into the descriptor, which the caller frees.
-fn read_acl(path: &str) -> Result<(*mut ACL, *mut c_void), String> {
+fn read_acl(path: &str) -> Result<(*mut ACL, LocalMem<c_void>), String> {
     let mut acl: *mut ACL = null_mut();
-    let mut descriptor: *mut c_void = null_mut();
+    let mut descriptor = LocalMem::null();
     check(
+        // SAFETY: wide(path) outlives the call and acl and descriptor are valid out-pointers.
         unsafe {
             GetNamedSecurityInfoW(
                 wide(path).as_ptr(),
@@ -1197,7 +1085,7 @@ fn read_acl(path: &str) -> Result<(*mut ACL, *mut c_void), String> {
                 null_mut(),
                 &mut acl,
                 null_mut(),
-                &mut descriptor,
+                descriptor.out(),
             )
         },
         &format!("reading the ACL of {path}"),
@@ -1205,24 +1093,27 @@ fn read_acl(path: &str) -> Result<(*mut ACL, *mut c_void), String> {
     Ok((acl, descriptor))
 }
 
-/// The index and type of every explicit allow and deny entry for `sid`, last first.
 fn own_entries(acl: *mut ACL, sid: *const c_void) -> Vec<(u32, u8)> {
     let mut found = Vec::new();
     if acl.is_null() {
         return found;
     }
+    // SAFETY: acl was checked non-null and points to a valid ACL header.
     for index in (0..unsafe { (*acl).AceCount } as u32).rev() {
         let mut ace: *mut c_void = null_mut();
+        // SAFETY: acl is valid, index is below AceCount and ace is a valid out-pointer.
         if unsafe { GetAce(acl, index, &mut ace) } == 0 {
             continue;
         }
-        let ace = ace as *mut ACCESS_ALLOWED_ACE;
-        let header = unsafe { (*ace).Header };
+        let allowed = ace.cast::<ACCESS_ALLOWED_ACE>();
+        // SAFETY: GetAce returned a valid ACE pointer, which starts with an ACE header.
+        let header = unsafe { (*allowed).Header };
         if matches!(
             header.AceType,
             ACCESS_ALLOWED_ACE_TYPE | ACCESS_DENIED_ACE_TYPE
         ) && u32::from(header.AceFlags) & INHERITED_ACE == 0
-            && unsafe { EqualSid(&raw mut (*ace).SidStart as *mut c_void, sid as *mut c_void) } != 0
+            // SAFETY: ace has a SID at SidStart and sid points to a valid SID.
+            && unsafe { EqualSid((&raw mut (*allowed).SidStart).cast(), sid.cast_mut()) } != 0
         {
             found.push((index, header.AceType));
         }
@@ -1231,47 +1122,38 @@ fn own_entries(acl: *mut ACL, sid: *const c_void) -> Vec<(u32, u8)> {
 }
 
 fn has_explicit_deny(path: &str, sid: &[u8]) -> Result<bool, String> {
-    let (acl, descriptor) = read_acl(path)?;
-    let denied = own_entries(acl, sid.as_ptr() as *const c_void)
+    let (acl, _descriptor) = read_acl(path)?;
+    Ok(own_entries(acl, sid.as_ptr().cast())
         .iter()
-        .any(|(_, kind)| *kind == ACCESS_DENIED_ACE_TYPE);
-    unsafe { LocalFree(descriptor as _) };
-    Ok(denied)
+        .any(|(_, kind)| *kind == ACCESS_DENIED_ACE_TYPE))
 }
 
-/// Deletes every explicit allow and deny entry for `sid` on one path, under the path's lock.
 /// `REVOKE_ACCESS` keeps the deny entries, so it cannot undo a `DENY_ACCESS`.
 fn remove_access(path: &str, sid: *mut c_void) -> Result<(), String> {
     with_acl_lock(&path_lock_name(path), || remove_access_locked(path, sid))
 }
 
 fn remove_access_locked(path: &str, sid: *mut c_void) -> Result<(), String> {
-    let wpath = wide(path);
+    remove_entries(path, sid, true)
+}
+
+fn remove_entries(path: &str, sid: *mut c_void, tree: bool) -> Result<(), String> {
     let (acl, descriptor) = read_acl(path)?;
     let mut removed = false;
     for (index, _) in own_entries(acl, sid) {
+        // SAFETY: acl is valid and index came from own_entries on it.
         if unsafe { DeleteAce(acl, index) } != 0 {
             removed = true;
         }
     }
-    let result = if removed {
-        check(
-            unsafe {
-                SetNamedSecurityInfoW(
-                    wpath.as_ptr(),
-                    SE_FILE_OBJECT,
-                    DACL_SECURITY_INFORMATION,
-                    null_mut(),
-                    null_mut(),
-                    acl,
-                    null_mut(),
-                )
-            },
-            &format!("setting the ACL of {path}"),
-        )
-    } else {
+
+    if !removed {
         Ok(())
-    };
-    unsafe { LocalFree(descriptor as _) };
-    result
+    } else if tree {
+        write_acl(path, descriptor.get(), acl, &|below| {
+            remove_entries(below, sid, false)
+        })
+    } else {
+        write_acl_here(path, descriptor.get(), acl)
+    }
 }

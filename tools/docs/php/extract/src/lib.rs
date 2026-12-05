@@ -1,155 +1,261 @@
-//! Converts the php_dump driver's JSON into one validated DocIr shard.
+//! Crate root.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+#[cfg(test)]
+mod lib_tests;
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+extern crate alloc;
+use alloc::collections::BTreeSet;
+use core::error::Error;
+use core::fmt::{self, Write as _};
+use std::path::Path;
 
-use std::collections::BTreeSet;
-use std::fs;
-
-use documentation_ir::json::{boolean, field, number, string, strings};
+use documentation_ir::json::{JsonError, boolean, field, number, string, strings};
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
+use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
 use serde_json::{Map, Value};
+
+use documentation_ir::tool;
 
 const LANGUAGE: &str = "php";
 const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "php.config";
 const KEY_INCOMPLETE: &str = "php.incomplete";
 
-/// The inputs of one conversion.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub json: String,
-    pub package: String,
-    pub out: String,
+/// Php extract error.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum PhpExtractError {
+    /// Empty fqsen or name.
+    EmptyFqsenOrName(String),
+    /// Invalid ir.
+    InvalidIr(documentation_ir::Error),
+    /// Invalid package.
+    InvalidPackage(String),
+    /// Json.
+    Json(JsonError),
+    /// Malformed.
+    Malformed(serde_json::Error),
+    /// No public api.
+    NoPublicApi(String),
+    /// Str.
+    NotList(String, &'static str),
+    /// Not object.
+    NotObject(String),
+    /// Read.
+    Read(PathIoError),
+    /// Unknown type.
+    UnknownType(String, String),
+    /// Unsupported format.
+    UnsupportedFormat(u64),
+    /// Write.
+    Write(WriteShardError),
 }
 
-/// The usage line shown for a rejected invocation.
-pub fn usage() -> &'static str {
+impl fmt::Display for PhpExtractError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Read(ref error) => error.fmt(f),
+            Self::InvalidPackage(ref package) => write!(f, "invalid package '{package}'"),
+            Self::Malformed(ref error) => write!(f, "php_dump JSON is malformed: {error}"),
+            Self::NotObject(ref at) => write!(f, "{at} is not an object"),
+            Self::NotList(ref at, key) => write!(f, "{at} '{key}' is not a list"),
+            Self::Json(ref error) => error.fmt(f),
+            Self::UnsupportedFormat(found) => write!(
+                f,
+                "php_dump JSON format {found} is not supported, expected {FORMAT}"
+            ),
+            Self::UnknownType(ref at, ref kind) => write!(f, "{at} has unknown type '{kind}'"),
+            Self::EmptyFqsenOrName(ref at) => write!(f, "{at} has an empty fqsen or name"),
+            Self::NoPublicApi(ref package) => write!(
+                f,
+                "php_dump JSON lists no public PHP API of package '{package}'"
+            ),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for PhpExtractError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Read(ref error) => Some(error),
+            Self::Malformed(ref error) => Some(error),
+            Self::Json(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::InvalidPackage(_)
+            | Self::NotObject(_)
+            | Self::NotList(..)
+            | Self::UnsupportedFormat(_)
+            | Self::UnknownType(..)
+            | Self::EmptyFqsenOrName(_)
+            | Self::NoPublicApi(_)
+            | Self::InvalidIr(_) => None,
+        }
+    }
+}
+
+impl From<JsonError> for PhpExtractError {
+    #[inline]
+    fn from(error: JsonError) -> Self {
+        Self::Json(error)
+    }
+}
+
+/// Options.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Options {
+    /// Json.
+    pub json: String,
+    /// Out.
+    pub out: String,
+    /// Package.
+    pub package: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Tag {
+    kind: String,
+    name: String,
+    text: String,
+    types: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Argument {
+    by_ref: bool,
+    default: String,
+    name: String,
+    r#type: String,
+    variadic: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Element {
+    description: String,
+    file: String,
+    fqsen: String,
+    generated: bool,
+    interfaces: Vec<String>,
+    is_abstract: bool,
+    is_final: bool,
+    is_readonly: bool,
+    is_static: bool,
+    kind: String,
+    line: u64,
+    name: String,
+    params: Vec<Argument>,
+    parent: String,
+    return_type: String,
+    summary: String,
+    superclass: String,
+    tags: Vec<Tag>,
+    traits: Vec<String>,
+    value: String,
+    value_type: String,
+    visibility: String,
+}
+
+fn not_object(at: &str) -> PhpExtractError {
+    PhpExtractError::NotObject(at.to_owned())
+}
+
+/// Run process.
+#[must_use]
+#[inline]
+pub fn run_process(args: &[String]) -> i32 {
+    tool::run_process("php_extract", usage(), parse, run, args)
+}
+
+/// Usage.
+#[must_use]
+#[inline]
+pub const fn usage() -> &'static str {
     "usage: php_extract --json FILE --package NAME --out FILE"
 }
 
-/// Parses argv into inputs, or returns the rejection text.
-pub fn parse(args: &[String]) -> Result<Options, String> {
-    let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
-    Ok(Options {
-        json: flags.one("--json")?,
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
-    })
+/// Parse.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn parse(args: &[String]) -> Result<Options, FlagError> {
+    let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
+    let json = flags.one("--json")?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
+    Ok(Options { json, out, package })
 }
 
-/// Reads, converts, validates and writes one shard, returning the failure text on error.
-pub fn run(options: &Options) -> Result<(), String> {
-    let json = fs::read_to_string(&options.json)
-        .map_err(|error| format!("cannot read {}: {error}", options.json))?;
+/// Run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn run(options: &Options) -> Result<(), PhpExtractError> {
+    let json = path_io::read_to_string(Path::new(&options.json)).map_err(PhpExtractError::Read)?;
     let shard = convert(&json, &options.package)?;
-    documentation_ir::tool::write_shard(&options.out, &shard)
+    tool::write_shard(&options.out, &shard).map_err(PhpExtractError::Write)
 }
 
-pub use documentation_ir::escape_segment;
-
-/// One docblock tag.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Tag {
-    tag: String,
-    name: String,
-    types: String,
-    text: String,
-}
-
-/// One declared parameter.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Argument {
-    name: String,
-    r#type: String,
-    default: String,
-    variadic: bool,
-    by_ref: bool,
-}
-
-/// One element of the driver JSON.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Element {
-    kind: String,
-    fqsen: String,
-    name: String,
-    parent: String,
-    file: String,
-    generated: bool,
-    line: u64,
-    summary: String,
-    description: String,
-    tags: Vec<Tag>,
-    visibility: String,
-    is_abstract: bool,
-    is_final: bool,
-    is_static: bool,
-    is_readonly: bool,
-    superclass: String,
-    interfaces: Vec<String>,
-    traits: Vec<String>,
-    params: Vec<Argument>,
-    return_type: String,
-    value_type: String,
-    value: String,
-}
-
-fn tags(object: &Map<String, Value>, at: &str) -> Result<Vec<Tag>, String> {
+fn tags(object: &Map<String, Value>, at: &str) -> Result<Vec<Tag>, PhpExtractError> {
     let list = field(object, "tags", at)?
         .as_array()
-        .ok_or_else(|| format!("{at} 'tags' is not a list"))?;
+        .ok_or_else(|| PhpExtractError::NotList(at.to_owned(), "tags"))?;
     list.iter()
         .enumerate()
-        .map(|(index, tag)| {
-            let at = format!("{at} tag {index}");
-            let tag = tag
-                .as_object()
-                .ok_or_else(|| format!("{at} is not an object"))?;
+        .map(|(index, entry)| {
+            let place = format!("{at} tag {index}");
+            let tag = entry.as_object().ok_or_else(|| not_object(&place))?;
             Ok(Tag {
-                tag: string(tag, "tag", &at)?,
-                name: string(tag, "name", &at)?,
-                types: string(tag, "type", &at)?,
-                text: string(tag, "text", &at)?,
+                kind: string(tag, "tag", &place)?,
+                name: string(tag, "name", &place)?,
+                text: string(tag, "text", &place)?,
+                types: string(tag, "type", &place)?,
             })
         })
         .collect()
 }
 
-fn arguments(object: &Map<String, Value>, at: &str) -> Result<Vec<Argument>, String> {
+fn arguments(object: &Map<String, Value>, at: &str) -> Result<Vec<Argument>, PhpExtractError> {
     let list = field(object, "params", at)?
         .as_array()
-        .ok_or_else(|| format!("{at} 'params' is not a list"))?;
+        .ok_or_else(|| PhpExtractError::NotList(at.to_owned(), "params"))?;
     list.iter()
         .enumerate()
-        .map(|(index, argument)| {
-            let at = format!("{at} param {index}");
-            let argument = argument
-                .as_object()
-                .ok_or_else(|| format!("{at} is not an object"))?;
+        .map(|(index, entry)| {
+            let place = format!("{at} param {index}");
+            let argument = entry.as_object().ok_or_else(|| not_object(&place))?;
             Ok(Argument {
-                name: string(argument, "name", &at)?,
-                r#type: string(argument, "type", &at)?,
-                default: string(argument, "default", &at)?,
-                variadic: boolean(argument, "variadic", &at)?,
-                by_ref: boolean(argument, "by_ref", &at)?,
+                by_ref: boolean(argument, "by_ref", &place)?,
+                default: string(argument, "default", &place)?,
+                name: string(argument, "name", &place)?,
+                r#type: string(argument, "type", &place)?,
+                variadic: boolean(argument, "variadic", &place)?,
             })
         })
         .collect()
 }
 
-fn element(value: &Value, at: &str) -> Result<Element, String> {
-    let object = value
-        .as_object()
-        .ok_or_else(|| format!("{at} is not an object"))?;
+fn element(value: &Value, at: &str) -> Result<Element, PhpExtractError> {
+    let object = value.as_object().ok_or_else(|| not_object(at))?;
     let kind = string(object, "type", at)?;
     if !matches!(
         kind.as_str(),
@@ -163,36 +269,36 @@ fn element(value: &Value, at: &str) -> Result<Element, String> {
             | "property"
             | "constant"
     ) {
-        return Err(format!("{at} has unknown type '{kind}'"));
+        return Err(PhpExtractError::UnknownType(at.to_owned(), kind));
     }
     let fqsen = string(object, "fqsen", at)?;
     let name = string(object, "name", at)?;
     if fqsen.is_empty() || name.is_empty() {
-        return Err(format!("{at} has an empty fqsen or name"));
+        return Err(PhpExtractError::EmptyFqsenOrName(at.to_owned()));
     }
     Ok(Element {
-        kind,
-        fqsen,
-        name,
-        parent: string(object, "parent", at)?,
-        file: string(object, "file", at)?,
-        generated: boolean(object, "generated", at)?,
-        line: number(object, "line", at)?,
-        summary: string(object, "summary", at)?,
         description: string(object, "description", at)?,
-        tags: tags(object, at)?,
-        visibility: string(object, "visibility", at)?,
+        file: string(object, "file", at)?,
+        fqsen,
+        generated: boolean(object, "generated", at)?,
+        interfaces: strings(object, "interfaces", at)?,
         is_abstract: boolean(object, "abstract", at)?,
         is_final: boolean(object, "final", at)?,
-        is_static: boolean(object, "static", at)?,
         is_readonly: boolean(object, "readonly", at)?,
-        superclass: string(object, "superclass", at)?,
-        interfaces: strings(object, "interfaces", at)?,
-        traits: strings(object, "traits", at)?,
+        is_static: boolean(object, "static", at)?,
+        kind,
+        line: number(object, "line", at)?,
+        name,
         params: arguments(object, at)?,
+        parent: string(object, "parent", at)?,
         return_type: string(object, "return_type", at)?,
-        value_type: string(object, "value_type", at)?,
+        summary: string(object, "summary", at)?,
+        superclass: string(object, "superclass", at)?,
+        tags: tags(object, at)?,
+        traits: strings(object, "traits", at)?,
         value: string(object, "value", at)?,
+        value_type: string(object, "value_type", at)?,
+        visibility: string(object, "visibility", at)?,
     })
 }
 
@@ -203,7 +309,6 @@ fn is_container(element: &Element) -> bool {
     )
 }
 
-/// Returns the id segments of one PHP name such as `Geo\Circle`, escaped.
 fn qualified_name(name: &str) -> String {
     name.trim_matches('\\')
         .trim_end_matches("()")
@@ -218,10 +323,9 @@ fn is_hidden_itself(element: &Element) -> bool {
         || element
             .tags
             .iter()
-            .any(|tag| tag.tag == "internal" || tag.tag == "ignore")
+            .any(|tag| tag.kind == "internal" || tag.kind == "ignore")
 }
 
-/// Normalizes CRLF line endings and trims trailing whitespace.
 fn normalize(text: &str) -> String {
     text.replace("\r\n", "\n").trim_end().to_owned()
 }
@@ -281,8 +385,8 @@ fn list(prefix: &str, names: &[String]) -> String {
     if names.is_empty() {
         String::new()
     } else {
-        let names: Vec<String> = names.iter().map(|n| format!("\\{n}")).collect();
-        format!(" {prefix} {}", names.join(", "))
+        let escaped: Vec<String> = names.iter().map(|name| format!("\\{name}")).collect();
+        format!(" {prefix} {}", escaped.join(", "))
     }
 }
 
@@ -292,7 +396,7 @@ fn signature(element: &Element) -> String {
         "class" => {
             let mut text = format!("{}class {name}", modifiers(element, false));
             if !element.superclass.is_empty() {
-                text.push_str(&format!(" extends \\{}", element.superclass));
+                write!(text, " extends \\{}", element.superclass).unwrap_or_default();
             }
             text.push_str(&list("implements", &element.interfaces));
             text
@@ -348,7 +452,7 @@ fn signature(element: &Element) -> String {
             let params: Vec<String> = element.params.iter().map(parameter_text).collect();
             let mut text = format!("{prefix}function {}({})", element.name, params.join(", "));
             if !is_constructor(element) && !element.return_type.is_empty() {
-                text.push_str(&format!(": {}", element.return_type));
+                write!(text, ": {}", element.return_type).unwrap_or_default();
             }
             text
         }
@@ -380,12 +484,12 @@ fn params_and_incomplete(element: &Element, incomplete: &mut Vec<String>) -> Vec
         let tag = element
             .tags
             .iter()
-            .find(|tag| tag.tag == "param" && tag.name == argument.name);
+            .find(|tag| tag.kind == "param" && tag.name == argument.name);
         if tag.is_none() {
             undocumented.push(argument.name.clone());
         }
         let declared = &argument.r#type;
-        let documented = tag.map(|t| t.types.as_str()).unwrap_or_default();
+        let documented = tag.map(|found| found.types.as_str()).unwrap_or_default();
         if declared.is_empty() && documented.is_empty() {
             untyped.push(argument.name.clone());
         }
@@ -396,7 +500,7 @@ fn params_and_incomplete(element: &Element, incomplete: &mut Vec<String>) -> Vec
             } else {
                 declared.clone()
             },
-            doc: tag.map(|t| normalize(&t.text)).unwrap_or_default(),
+            doc: tag.map(|found| normalize(&found.text)).unwrap_or_default(),
         });
     }
     if !undocumented.is_empty() {
@@ -412,8 +516,8 @@ fn returns_and_incomplete(element: &Element, incomplete: &mut Vec<String>) -> Op
     if !matches!(element.kind.as_str(), "function" | "method") || is_constructor(element) {
         return None;
     }
-    let tag = element.tags.iter().find(|tag| tag.tag == "return");
-    let documented = tag.map(|t| t.types.as_str()).unwrap_or_default();
+    let tag = element.tags.iter().find(|tag| tag.kind == "return");
+    let documented = tag.map(|found| found.types.as_str()).unwrap_or_default();
     if element.return_type.is_empty() && documented.is_empty() {
         incomplete.push("return_type".to_owned());
     }
@@ -424,7 +528,7 @@ fn returns_and_incomplete(element: &Element, incomplete: &mut Vec<String>) -> Op
     };
     Some(Returns {
         r#type: kind,
-        doc: tag.map(|t| normalize(&t.text)).unwrap_or_default(),
+        doc: tag.map(|found| normalize(&found.text)).unwrap_or_default(),
     })
 }
 
@@ -435,22 +539,101 @@ fn extension(key: &str, value: &str) -> Extension {
     }
 }
 
-/// Converts one driver JSON document into a validated IR shard of one package.
-pub fn convert(json: &str, package: &str) -> Result<DocIr, String> {
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
-        return Err(format!("invalid package '{package}'"));
+fn symbol(
+    element: &Element,
+    id: String,
+    known: &BTreeSet<String>,
+    prefix: &str,
+    config: &str,
+) -> Symbol {
+    let mut incomplete = Vec::new();
+    let doc = doc_markdown(element);
+    if doc.is_empty() {
+        incomplete.push("doc".to_owned());
     }
-    let root: Value = serde_json::from_str(json)
-        .map_err(|error| format!("php_dump JSON is malformed: {error}"))?;
-    let root = root.as_object().ok_or("php_dump JSON is not an object")?;
+    let callable = matches!(element.kind.as_str(), "function" | "method");
+    let params = if callable {
+        params_and_incomplete(element, &mut incomplete)
+    } else {
+        Vec::new()
+    };
+    let returns = returns_and_incomplete(element, &mut incomplete);
+    let member_of: Vec<String> = if element.parent.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!("{prefix}{}", qualified_name(&element.parent))]
+    };
+    let mut implements: Vec<String> = element
+        .interfaces
+        .iter()
+        .chain(element.traits.iter())
+        .map(|name| format!("{prefix}{}", qualified_name(name)))
+        .filter(|candidate| known.contains(candidate))
+        .collect();
+    implements.sort();
+    implements.dedup();
+    let relations = if member_of.is_empty() && implements.is_empty() {
+        None
+    } else {
+        Some(Relations {
+            member_of,
+            implements,
+            reexported_as: Vec::new(),
+        })
+    };
+    let mut extensions = vec![extension(KEY_CONFIG, config)];
+    if !incomplete.is_empty() {
+        extensions.push(extension(KEY_INCOMPLETE, &incomplete.join(";")));
+    }
+    Symbol {
+        id,
+        kind: i32::from(kind_of(element)),
+        signature_text: signature(element),
+        doc_markdown: doc,
+        params,
+        returns,
+        source: Some(SourceRef {
+            file: element.file.clone(),
+            line: element.line,
+            generated: element.generated,
+        }),
+        visibility: i32::from(Visibility::Public),
+        relations,
+        extensions,
+        display_name: if element.parent.is_empty() {
+            element
+                .fqsen
+                .trim_matches('\\')
+                .trim_end_matches("()")
+                .to_owned()
+        } else {
+            let sep = if element.kind == "property" {
+                "::$"
+            } else {
+                "::"
+            };
+            format!("{}{sep}{}", element.parent.trim_matches('\\'), element.name)
+        },
+        ..Symbol::default()
+    }
+}
+
+/// Convert.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn convert(json: &str, package: &str) -> Result<DocIr, PhpExtractError> {
+    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+        return Err(PhpExtractError::InvalidPackage(package.to_owned()));
+    }
+    let parsed: Value = serde_json::from_str(json).map_err(PhpExtractError::Malformed)?;
     let at = "php_dump JSON";
+    let root = parsed.as_object().ok_or_else(|| not_object(at))?;
     match number(root, "format", at)? {
         FORMAT => {}
-        other => {
-            return Err(format!(
-                "php_dump JSON format {other} is not supported, expected {FORMAT}"
-            ));
-        }
+        found => return Err(PhpExtractError::UnsupportedFormat(found)),
     }
     let config = format!(
         "php={};phpdocumentor={};format={FORMAT}",
@@ -459,7 +642,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, String> {
     );
     let elements: Vec<Element> = field(root, "objects", at)?
         .as_array()
-        .ok_or("php_dump JSON 'objects' is not a list")?
+        .ok_or_else(|| PhpExtractError::NotList(at.to_owned(), "objects"))?
         .iter()
         .enumerate()
         .map(|(index, value)| element(value, &format!("php_dump JSON object {index}")))
@@ -498,91 +681,17 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, String> {
 
     let mut symbols = Vec::new();
     for element in elements.iter().filter(|element| !hidden(element)) {
-        let mut incomplete = Vec::new();
-        let doc = doc_markdown(element);
-        if doc.is_empty() {
-            incomplete.push("doc".to_owned());
-        }
-        let callable = matches!(element.kind.as_str(), "function" | "method");
-        let params = if callable {
-            params_and_incomplete(element, &mut incomplete)
-        } else {
-            Vec::new()
-        };
-        let returns = returns_and_incomplete(element, &mut incomplete);
-        let member_of: Vec<String> = if element.parent.is_empty() {
-            Vec::new()
-        } else {
-            vec![format!("{prefix}{}", qualified_name(&element.parent))]
-        };
-        let mut implements: Vec<String> = element
-            .interfaces
-            .iter()
-            .chain(element.traits.iter())
-            .map(|name| format!("{prefix}{}", qualified_name(name)))
-            .filter(|id| known.contains(id))
-            .collect();
-        implements.sort();
-        implements.dedup();
-        let relations = if member_of.is_empty() && implements.is_empty() {
-            None
-        } else {
-            Some(Relations {
-                member_of,
-                implements,
-                reexported_as: Vec::new(),
-            })
-        };
-        let mut extensions = vec![extension(KEY_CONFIG, &config)];
-        if !incomplete.is_empty() {
-            extensions.push(extension(KEY_INCOMPLETE, &incomplete.join(";")));
-        }
-        symbols.push(Symbol {
-            id: id_of(element),
-            kind: kind_of(element) as i32,
-            signature_text: signature(element),
-            doc_markdown: doc,
-            params,
-            returns,
-            source: Some(SourceRef {
-                file: element.file.clone(),
-                line: element.line,
-                generated: element.generated,
-            }),
-            visibility: Visibility::Public as i32,
-            relations,
-            extensions,
-            display_name: if element.parent.is_empty() {
-                element
-                    .fqsen
-                    .trim_matches('\\')
-                    .trim_end_matches("()")
-                    .to_owned()
-            } else {
-                let sep = if element.kind == "property" {
-                    "::$"
-                } else {
-                    "::"
-                };
-                format!("{}{sep}{}", element.parent.trim_matches('\\'), element.name)
-            },
-            ..Symbol::default()
-        });
+        symbols.push(symbol(element, id_of(element), &known, &prefix, &config));
     }
     if symbols.is_empty() {
-        return Err(format!(
-            "php_dump JSON lists no public PHP API of package '{package}'"
-        ));
+        return Err(PhpExtractError::NoPublicApi(package.to_owned()));
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),
         symbols,
     };
-    documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
+    documentation_ir::validate_shard(&shard).map_err(PhpExtractError::InvalidIr)?;
     Ok(shard)
 }
-
-#[cfg(test)]
-mod lib_tests;

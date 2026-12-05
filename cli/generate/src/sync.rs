@@ -1,55 +1,64 @@
-//! Keeps the `.dx` tree in step with `dx.toml`, skipping all work when nothing it reads changed.
-
-use std::collections::{BTreeMap, BTreeSet};
+use dx_atomic_fs::lease;
+use dx_config::config;
+use dx_path::state;
+use alloc::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, UNIX_EPOCH};
+use core::time::Duration;
+use std::time::UNIX_EPOCH;
 
 use dx_config::LoadProblem;
 
 use crate::tools_gen::TOOL_CONFIGS;
 use crate::{GenerateError, Inputs, RootBuild, references, render};
 
-/// Bump when the fingerprint layout changes.
 const VERSION: &str = "v1";
 
-/// Root files whose stats the fingerprint covers besides the outputs.
-const SHARED_INPUTS: [&str; 4] = ["MODULE.bazel", "pyproject.toml", "BUILD.bazel", "BUILD"];
+fn shared_inputs() -> [&'static str; 4] {
+    let manifest = dx_families::hub("uv").map_or("", |hub| hub.manifest.as_str());
+    ["MODULE.bazel", manifest, "BUILD.bazel", "BUILD"]
+}
 
-/// Top-level entries under `.dx` that dx does not own.
 const KEPT: [&str; 2] = ["local", "pins"];
 
-/// How long a sync waits for another one to finish.
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// The `Mode` enum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// Skip detection and rendering when the fingerprint matches.
+    /// The `Fast` variant.
     Fast,
-    /// Always detect and render.
+    /// The `Full` variant.
     Full,
 }
 
-/// Workspace-relative paths that a sync changed.
+/// The `SyncReport` struct.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct SyncReport {
-    pub written: Vec<String>,
+    /// The `deleted` field.
     pub deleted: Vec<String>,
-    /// Whether families were detected, i.e. the fast path missed.
+    /// The `detected` field.
     pub detected: bool,
-    /// One `dx: warning: ...` line per root reference to a `.dx` file dx does not render.
+    /// The `warnings` field.
     pub warnings: Vec<String>,
+    /// The `written` field.
+    pub written: Vec<String>,
 }
 
+/// The `SyncError` enum.
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
+    /// The `Load` variant.
     #[error("dx.toml: {0}")]
     Load(#[from] LoadProblem),
+    /// The `Generate` variant.
     #[error(transparent)]
     Generate(#[from] GenerateError),
+    /// The `Io` variant.
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
-    /// The last sync failed with this message and nothing it read has changed since.
+    /// The `Unchanged` variant.
     #[error("{0}")]
     Unchanged(String),
 }
@@ -59,8 +68,11 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
     move |source| SyncError::Io { path, source }
 }
 
-/// Renders `.dx` and the root export block, writes what differs and deletes stale `.dx` files.
-/// `detect` returns the families present in the workspace; `Fast` calls it only on a miss.
+/// The `sync` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn sync(
     root: &Path,
     mode: Mode,
@@ -71,9 +83,9 @@ pub fn sync(
     {
         return result;
     }
-    let lock_path = dx_path::state::sync_lock_path(root);
-    let _lock = dx_atomic_fs::lease::acquire_exclusive_at(&lock_path, LOCK_TIMEOUT)
-        .map_err(io_error(&lock_path))?;
+    let lock_path = state::sync_lock_path(root);
+    let _lock =
+        lease::acquire_exclusive_at(&lock_path, LOCK_TIMEOUT).map_err(io_error(&lock_path))?;
     let snapshot = Snapshot::take(root)?;
     if mode == Mode::Fast
         && let Some(result) = cached(root, &snapshot)
@@ -103,9 +115,8 @@ pub fn sync(
     }
 }
 
-/// The result of the last sync when nothing it read has changed since.
 fn cached(root: &Path, snapshot: &Snapshot) -> Option<Result<SyncReport, SyncError>> {
-    let text = std::fs::read_to_string(dx_path::state::fingerprint_path(root)).ok()?;
+    let text = fs::read_to_string(state::fingerprint_path(root)).ok()?;
     let (stored, rest) = text.split_once('\n').unwrap_or((&text, ""));
     let (outputs, error) = match rest.strip_prefix("error\n") {
         Some(message) => (Vec::new(), Some(message)),
@@ -121,15 +132,18 @@ fn cached(root: &Path, snapshot: &Snapshot) -> Option<Result<SyncReport, SyncErr
 }
 
 fn record(root: &Path, text: &str) -> Result<(), SyncError> {
-    let path = dx_path::state::fingerprint_path(root);
+    let path = state::fingerprint_path(root);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(io_error(parent))?;
+        fs::create_dir_all(parent).map_err(io_error(parent))?;
     }
     dx_atomic_fs::write_atomic(&path, text.as_bytes()).map_err(io_error(&path))
 }
 
-/// Every file a sync of `root` would leave in place, keyed by workspace-relative path, without
-/// writing anything.
+/// The `plan` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn plan(
     root: &Path,
     detect: &mut dyn FnMut(&Path) -> BTreeSet<String>,
@@ -145,11 +159,11 @@ fn plan_from(
     let config = match &snapshot.config {
         None => None,
         Some(bytes) => {
-            let text = std::str::from_utf8(bytes).map_err(|error| LoadProblem::Read {
+            let text = core::str::from_utf8(bytes).map_err(|error| LoadProblem::Read {
                 path: root.join("dx.toml").display().to_string(),
                 message: error.to_string(),
             })?;
-            Some(dx_config::config::parse(text)?)
+            Some(config::parse(text)?)
         }
     };
     let inputs = Inputs {
@@ -167,7 +181,6 @@ fn plan_from(
     Ok(render(&inputs)?)
 }
 
-/// Renders from `snapshot`, writes what differs and removes stale files. Returns the outputs.
 fn render_and_write(
     root: &Path,
     snapshot: &Snapshot,
@@ -179,17 +192,6 @@ fn render_and_write(
         detected: true,
         ..SyncReport::default()
     };
-    for (rel, bytes) in &files {
-        let path = root.join(rel);
-        if std::fs::read(&path).is_ok_and(|old| old == *bytes) {
-            continue;
-        }
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(io_error(parent))?;
-        }
-        dx_atomic_fs::write_atomic(&path, bytes).map_err(io_error(&path))?;
-        report.written.push(rel.clone());
-    }
     let mut keep: BTreeSet<&str> = files.keys().map(String::as_str).collect();
     let mut kept_dirs = Vec::new();
     for (file, paths) in &snapshot.dx_refs {
@@ -205,9 +207,9 @@ fn render_and_write(
             if on_disk.is_dir() {
                 kept_dirs.push(under);
             } else if on_disk.is_file() {
-                keep.insert(path);
+                let _unused1 = keep.insert(path);
                 if let Some((dir, _)) = path.rsplit_once('/')
-                    && dir != dx_path::state::DX_DIR
+                    && dir != state::DX_DIR
                 {
                     kept_dirs.push(format!("{dir}/"));
                 }
@@ -222,29 +224,37 @@ fn render_and_write(
             ));
         }
     }
-    let dx = dx_path::state::dx_dir(root);
+    let dx = state::dx_dir(root);
     if dx.is_dir() {
         let stale = Stale {
             keep: &keep,
             kept_dirs: &kept_dirs,
         };
-        remove_stale(&dx, dx_path::state::DX_DIR, &stale, &mut report.deleted)?;
+        let _unused2 = remove_stale(&dx, state::DX_DIR, &stale, &mut report.deleted)?;
+    }
+    for (rel, bytes) in &files {
+        let path = root.join(rel);
+        if fs::read(&path).is_ok_and(|old| old == *bytes) {
+            continue;
+        }
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(io_error(parent))?;
+        }
+        dx_atomic_fs::write_atomic(&path, bytes).map_err(io_error(&path))?;
+        report.written.push(rel.clone());
     }
     Ok((report, files.into_keys().collect()))
 }
 
-/// Whether `path` is under one of the [`KEPT`] entries.
 fn user_owned(path: &str) -> bool {
     let rest = path.strip_prefix(".dx/").unwrap_or(path);
     let top = rest.split('/').next().unwrap_or(rest);
     KEPT.contains(&top)
 }
 
-/// What `remove_stale` leaves: rendered files, plus files a root config still names and the
-/// rest of their directory.
-struct Stale<'a> {
-    keep: &'a BTreeSet<&'a str>,
-    kept_dirs: &'a [String],
+struct Stale<'input> {
+    keep: &'input BTreeSet<&'input str>,
+    kept_dirs: &'input [String],
 }
 
 impl Stale<'_> {
@@ -261,16 +271,14 @@ fn is_not_found(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::NotFound
 }
 
-/// Deletes files under `dir` that `keep` does not keep, then `dir` itself if that left it empty.
-/// Returns whether `dir` is now gone.
 fn remove_stale(
     dir: &Path,
     rel: &str,
     keep: &Stale,
     deleted: &mut Vec<String>,
 ) -> Result<bool, SyncError> {
-    let top = rel == dx_path::state::DX_DIR;
-    let listing = match std::fs::read_dir(dir) {
+    let top = rel == state::DX_DIR;
+    let listing = match fs::read_dir(dir) {
         Ok(listing) => listing,
         Err(error) if is_not_found(&error) => return Ok(true),
         Err(error) => return Err(io_error(dir)(error)),
@@ -295,7 +303,7 @@ fn remove_stale(
             continue;
         }
         let child = format!("{rel}/{name}");
-        let is_dir = match std::fs::symlink_metadata(&path) {
+        let is_dir = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata.is_dir(),
             Err(error) if is_not_found(&error) => continue,
             Err(error) => return Err(io_error(&path)(error)),
@@ -305,7 +313,7 @@ fn remove_stale(
         } else if keep.keeps(&child) {
             empty = false;
         } else {
-            match std::fs::remove_file(&path) {
+            match fs::remove_file(&path) {
                 Ok(()) => deleted.push(child),
                 Err(error) if is_not_found(&error) => {}
                 Err(error) => return Err(io_error(&path)(error)),
@@ -313,7 +321,7 @@ fn remove_stale(
         }
     }
     if empty && !top {
-        return match std::fs::remove_dir(dir) {
+        return match fs::remove_dir(dir) {
             Ok(()) => Ok(true),
             Err(error) if is_not_found(&error) => Ok(true),
             Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(false),
@@ -323,35 +331,32 @@ fn remove_stale(
     Ok(false)
 }
 
-/// Everything a render reads from the workspace, taken once so the render and the fingerprint agree.
 struct Snapshot {
     config: Option<Vec<u8>>,
-    pins: Option<Vec<u8>>,
-    root_files: BTreeSet<String>,
-    root_build: Option<RootBuild>,
-    root_texts: BTreeMap<String, String>,
-    /// The `.dx/` paths each root tool config names.
     dx_refs: BTreeMap<String, Vec<String>>,
     files: BTreeSet<String>,
-    /// (size, mtime) of each of [`SHARED_INPUTS`], taken before anything is read.
+    pins: Option<Vec<u8>>,
+    root_build: Option<RootBuild>,
+    root_files: BTreeSet<String>,
+    root_texts: BTreeMap<String, String>,
     stats: Vec<Option<(u64, u128)>>,
 }
 
 impl Snapshot {
     fn take(root: &Path) -> Result<Self, SyncError> {
-        let stats = SHARED_INPUTS
+        let stats = shared_inputs()
             .iter()
             .map(|rel| stat(&root.join(rel)))
             .collect();
         let config = read_optional(&root.join("dx.toml"))?;
-        let pins = read_optional(&dx_path::state::dx_dir(root).join("pins"))?;
+        let pins = read_optional(&state::dx_dir(root).join("pins"))?;
         let root_files = root_names(root)?;
         let root_build = ["BUILD.bazel", "BUILD"]
             .into_iter()
             .find(|name| root_files.contains(*name))
             .map(|name| {
                 let path = root.join(name);
-                std::fs::read_to_string(&path)
+                fs::read_to_string(&path)
                     .map(|text| RootBuild {
                         name: name.to_owned(),
                         text,
@@ -361,7 +366,7 @@ impl Snapshot {
             .transpose()?;
         let mut root_texts = BTreeMap::new();
         let mut targets = BTreeSet::new();
-        for config in TOOL_CONFIGS.iter().filter(|c| !c.references.is_empty()) {
+        for config in TOOL_CONFIGS.iter().filter(|ch| !ch.references.is_empty()) {
             let Some(name) = config
                 .files
                 .iter()
@@ -371,10 +376,10 @@ impl Snapshot {
                 continue;
             };
             let path = root.join(name);
-            match std::fs::read_to_string(&path) {
+            match fs::read_to_string(&path) {
                 Ok(text) => {
                     targets.extend(references::targets(config, &text));
-                    root_texts.insert((*name).to_owned(), text);
+                    let _unused3 = root_texts.insert((*name).to_owned(), text);
                 }
                 Err(error) if error.kind() == io::ErrorKind::InvalidData => {}
                 Err(error) => return Err(io_error(&path)(error)),
@@ -392,17 +397,17 @@ impl Snapshot {
             }
             let paths = match root_texts.get(*name) {
                 Some(text) => references::dx_paths(text),
-                None => match std::fs::read_to_string(&path) {
+                None => match fs::read_to_string(&path) {
                     Ok(text) => references::dx_paths(&text),
                     Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
                     Err(error) => return Err(io_error(&path)(error)),
                 },
             };
             if !paths.is_empty() {
-                dx_refs.insert((*name).to_owned(), paths);
+                let _unused4 = dx_refs.insert((*name).to_owned(), paths);
             }
         }
-        Ok(Snapshot {
+        Ok(Self {
             config,
             pins,
             dx_refs,
@@ -416,7 +421,7 @@ impl Snapshot {
 }
 
 fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, SyncError> {
-    match std::fs::read(path) {
+    match fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if is_not_found(&error) => Ok(None),
         Err(error) => Err(io_error(path)(error)),
@@ -424,7 +429,7 @@ fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, SyncError> {
 }
 
 fn stat(path: &Path) -> Option<(u64, u128)> {
-    let metadata = std::fs::metadata(path).ok()?;
+    let metadata = fs::metadata(path).ok()?;
     let mtime = metadata
         .modified()
         .ok()
@@ -434,7 +439,7 @@ fn stat(path: &Path) -> Option<(u64, u128)> {
 }
 
 fn root_names(root: &Path) -> Result<BTreeSet<String>, SyncError> {
-    std::fs::read_dir(root)
+    fs::read_dir(root)
         .map_err(io_error(root))?
         .map(|entry| {
             entry
@@ -444,8 +449,6 @@ fn root_names(root: &Path) -> Result<BTreeSet<String>, SyncError> {
         .collect()
 }
 
-/// The files under each target plus the BUILD files of the directories above it: all that
-/// `references::resolve` looks at. Honors `.gitignore` and skips VCS, Bazel output and `.dx`.
 fn reference_files(root: &Path, targets: &BTreeSet<String>) -> BTreeSet<String> {
     let mut files = BTreeSet::new();
     for target in targets {
@@ -474,14 +477,14 @@ fn reference_files(root: &Path, targets: &BTreeSet<String>) -> BTreeSet<String> 
                 .components()
                 .map(|part| part.as_os_str().to_string_lossy().into_owned())
                 .collect();
-            files.insert(rel.join("/"));
+            let _unused5 = files.insert(rel.join("/"));
         }
         let mut dir = target.as_str();
         while let Some((parent, _)) = dir.rsplit_once('/') {
             for build in ["BUILD.bazel", "BUILD"] {
                 let rel = format!("{parent}/{build}");
                 if root.join(&rel).is_file() {
-                    files.insert(rel);
+                    let _unused6 = files.insert(rel);
                 }
             }
             dir = parent;
@@ -490,7 +493,6 @@ fn reference_files(root: &Path, targets: &BTreeSet<String>) -> BTreeSet<String> 
     files
 }
 
-/// Hash of everything in `snapshot` plus the current stats of `outputs`.
 fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32] {
     let mut buf = Vec::new();
     let mut field = |bytes: &[u8]| {
@@ -498,6 +500,7 @@ fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32]
         buf.extend_from_slice(bytes);
     };
     field(VERSION.as_bytes());
+    field(dx_preset::render(dx_preset::DEFAULT_REPO).as_bytes());
     for bytes in [&snapshot.config, &snapshot.pins] {
         match bytes {
             Some(bytes) => {
@@ -511,7 +514,7 @@ fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32]
     let names: Vec<&String> = snapshot
         .root_files
         .iter()
-        .filter(|name| *name != dx_path::state::DX_DIR && !is_output(name))
+        .filter(|name| *name != state::DX_DIR && !is_output(name))
         .collect();
     field(&(names.len() as u64).to_le_bytes());
     for name in names {
@@ -531,11 +534,11 @@ fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32]
     for file in &snapshot.files {
         field(file.as_bytes());
     }
-    let shared = SHARED_INPUTS
-        .iter()
+    let shared = shared_inputs()
+        .into_iter()
         .zip(&snapshot.stats)
         .filter(|(rel, _)| !is_output(rel))
-        .map(|(rel, stats)| (*rel, *stats));
+        .map(|(rel, stats)| (rel, *stats));
     let written = outputs
         .iter()
         .map(|rel| (rel.as_str(), stat(&root.join(rel))));
@@ -551,8 +554,7 @@ fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32]
     }
     for config in TOOL_CONFIGS {
         field(config.id.as_bytes());
-        field(config.standard.as_bytes());
-        field(config.strict.as_bytes());
+        field(config.shipped.as_bytes());
     }
     dx_digest::blake3(&buf)
 }

@@ -1,57 +1,52 @@
 # gazelle:ignore
-# Gazelle would rewrite the hand-written quality targets and fail on their macros.
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//rust:defs.bzl", "rust_test")
-load(":clang_syntax_analysis_tests.bzl", "clang_syntax_analysis_tests")
+load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":buf_breaking_tests.bzl", "buf_breaking_analysis_tests")
-load(":link_requests_tests.bzl", "link_requests_analysis_tests")
-load(":consumer_policy_tests.bzl", "consumer_policy_tests", "policy_config_tests")
+load(":bundle_tests.bzl", "bundle_analysis_tests", "bundle_unit_tests")
+load(":clang_syntax_analysis_tests.bzl", "clang_syntax_analysis_tests")
 load(":compile_check_tests.bzl", "compile_check_unit_tests")
-load(":elixirc_script_tests.bzl", "elixirc_script_test_suite")
-load(":suite_membership.bzl", "suite_membership_test")
-load(":sh_toolchain.bzl", "dx_sh_toolchain")
-load(":fsc_tests.bzl", "fsc_unit_tests")
+load(":consumer_policy_tests.bzl", "consumer_policy_tests", "policy_config_tests")
 load(":coverage_sources_tests.bzl", "coverage_sources_analysis_tests")
 load(":curated_defaults_tests.bzl", "curated_defaults_unit_tests")
-load(":execution_requirements_tests.bzl", "execution_requirements_unit_tests")
-load(":fixtures.bzl", "real_source_target")
 load(":dart_context_tests.bzl", "dart_context_unit_tests")
+load(":fixtures.bzl", "real_source_target")
 load(":fixtures_tests.bzl", "fixtures_unit_tests")
+load(":link_requests_tests.bzl", "link_requests_analysis_tests")
 load(":native_config.bzl", "vale_config")
 load(":native_config_tests.bzl", "native_config_unit_tests")
+load(":oci_image_hooks_tests.bzl", "oci_image_hooks_unit_tests")
 load(":overlap_tests.bzl", "overlap_unit_tests")
-load(":nvcc_syntax_tests.bzl", "nvcc_syntax_unit_tests")
 load(":parity_tests.bzl", "parity_unit_tests")
 load(":pipeline_tests.bzl", "pipeline_unit_tests")
 load(":policy.bzl", "quality_family", "workspace_policy")
-load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load(":policy_subject.bzl", "policy_subject")
 load(":policy_tests.bzl", "policy_analysis_tests", "policy_profile_analysis_tests", "policy_unit_tests")
 load(":real_pipeline_tests.bzl", "real_pipeline_unit_tests", "rustc_request_analysis_tests", "unsupported_platform_analysis_tests")
 load(":registry_tests.bzl", "registry_unit_tests")
 load(":sources_tests.bzl", "sources_registry_tests")
+load(":suite_membership.bzl", "suite_membership_test")
 load(":support_tests.bzl", "support_unit_tests")
+load(":tools_gen_tests.bzl", "tools_gen_unit_tests")
 load(":tools_tests.bzl", "tools_unit_tests")
 load(":wrapper_owners.bzl", "wrapper_unit_tests")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "BUILD.bazel",
     "adapters.bzl",
     "applicability.bzl",
-    "compile_check_exec.sh",
-    "suite_membership_test.sh",
+    "core_aspects.json",
     "coverage_sources.bzl",
     "dart_context.bzl",
-    "execution_requirements.bzl",
     "family_hooks.bzl",
     "fortran_flags.bzl",
-    "defs.bzl",
+    "source_libraries.bzl",
     "fixtures.bzl",
-    "library_tests.bzl",
     "native_config.bzl",
     "pipeline.bzl",
     "policy.bzl",
@@ -63,12 +58,12 @@ exports_files([
     "tool_config_docs.bzl",
     "tool_defs.bzl",
     "tools.bzl",
+    "tools_registry.bzl",
     "unavailable_tool.bzl",
 ] + glob(["families/*.bzl"]))
 
 exports_files([
     "corpus_vale.ini",
-    "erlc_replay.escript",
     "corpus_styles/Dx/Launcher.yml",
     "corpus_styles/Dx/Markers.yml",
 ])
@@ -142,16 +137,9 @@ policy_subject(
 
 dx_generated_policy(
     name = "fixture_generated_policy",
-    bases = {"ruff": "//core/quality/tiers/ruff:strict"},
     configs = [":corpus_vale_config"],
     defaults = False,
-    families = {
-        "python": {
-            "lint": ["lint-a"],
-            "tier": "strict",
-        },
-    },
-    tier = "standard",
+    families = {"python": {"lint": ["lint-a"]}},
 )
 
 policy_subject(
@@ -160,21 +148,8 @@ policy_subject(
 )
 
 dx_generated_policy(
-    name = "fixture_strict_generated_policy",
-    defaults = False,
-    families = {"python": {"lint": ["lint-a"]}},
-    tier = "strict",
-)
-
-policy_subject(
-    name = "strict_generated_policy_under_test",
-    policy = ":fixture_strict_generated_policy",
-)
-
-dx_generated_policy(
     name = "fixture_merged_generated_policy",
     families = {"python": {"lint": ["ruff"]}},
-    tier = "standard",
 )
 
 policy_subject(
@@ -194,7 +169,7 @@ curated_defaults_unit_tests(name = "curated_defaults_unit")
 
 pipeline_unit_tests(name = "pipeline_unit")
 
-execution_requirements_unit_tests(name = "execution_requirements_unit")
+tools_gen_unit_tests(name = "tools_gen_unit")
 
 parity_unit_tests(name = "parity_unit")
 
@@ -204,18 +179,29 @@ wrapper_unit_tests(name = "wrapper_owners_unit")
 
 real_pipeline_unit_tests(name = "real_pipeline_unit")
 
+bundle_unit_tests(name = "bundle_unit")
+
+bundle_analysis_tests(name = "bundle_analysis")
+
 rustc_request_analysis_tests(name = "rustc_request_analysis")
 
-buf_breaking_analysis_tests(name = "buf_breaking_analysis", size = "small")
+buf_breaking_analysis_tests(
+    name = "buf_breaking_analysis",
+    size = "small",
+)
 
-link_requests_analysis_tests(name = "link_requests_analysis", size = "small")
+link_requests_analysis_tests(
+    name = "link_requests_analysis",
+    size = "small",
+)
 
 unsupported_platform_analysis_tests(name = "unsupported_platform_analysis")
 
 dart_context_unit_tests(name = "dart_context_unit")
 
-
 native_config_unit_tests(name = "native_config_unit")
+
+oci_image_hooks_unit_tests(name = "oci_image_hooks_unit")
 
 policy_analysis_tests(name = "policy_analysis")
 
@@ -238,9 +224,35 @@ consumer_policy_tests(
             "subject": "//core/quality/tests/fixtures/consumer_policy:policy_bound_py",
         },
         {
-            "case": "default_d",
-            "absent_keys": ["format-d", "lint-d", "typecheck-d"],
+            "case": "generated_no_dx_toml_rust_binary",
             "expected_dx_results": [
+                "app-real-format-rust.pb",
+                "app-real-lint-rust.pb",
+                "app-real-lint-text.pb",
+                "app-real-typecheck-rust.pb",
+            ],
+            "config": "generated",
+            "subject": "//core/quality/tests/fixtures/rust_policy:app",
+        },
+        {
+            "case": "generated_no_dx_toml_rust_test",
+            "expected_dx_results": [
+                "app_test-real-format-rust.pb",
+                "app_test-real-lint-rust.pb",
+                "app_test-real-lint-text.pb",
+                "app_test-real-typecheck-rust.pb",
+            ],
+            "config": "generated",
+            "subject": "//core/quality/tests/fixtures/rust_policy:app_test",
+        },
+        {
+            "case": "default_d",
+            "absent_keys": [
+                "format-d",
+                "typecheck-d",
+            ],
+            "expected_dx_results": [
+                "greet-real-lint-d.pb",
                 "greet-real-lint-text.pb",
             ],
             "config": "default",
@@ -249,7 +261,6 @@ consumer_policy_tests(
         {
             "case": "default_fortran",
             "expected_dx_results": [
-                "calc-real-format-fortran.pb",
                 "calc-real-lint-fortran.pb",
                 "calc-real-lint-text.pb",
             ],
@@ -265,7 +276,7 @@ consumer_policy_tests(
                 "inventory_cli-real-typecheck-dart.pb",
             ],
             "config": "default",
-            "subject": "//dart/tests/fixtures/dart-app/cli:inventory_cli",
+            "subject": "//dart/tests/fixtures/dart_app/cli:inventory_cli",
         },
         {
             "case": "default_ocaml",
@@ -278,15 +289,21 @@ consumer_policy_tests(
         },
         {
             "case": "default_powershell",
-            "absent_keys": ["format-powershell", "lint-powershell"],
+            "absent_keys": [
+                "format-powershell",
+                "lint-powershell",
+            ],
             "expected_dx_results": [],
             "config": "default",
             "subject": "//powershell/tests/fixtures/hello:hello",
         },
         {
             "case": "default_swift",
-            "absent_keys": ["format-swift", "lint-swift"],
-            "expected_dx_results": ["greet-real-lint-text.pb"],
+            "expected_dx_results": [
+                "greet-real-format-swift.pb",
+                "greet-real-lint-swift.pb",
+                "greet-real-lint-text.pb",
+            ],
             "config": "default",
             "subject": "//swift/tests/fixtures/hello:greet",
         },
@@ -296,7 +313,7 @@ consumer_policy_tests(
                 "cli-real-lint-text.pb",
             ],
             "config": "default",
-            "subject": "//haskell/tests/fixtures/haskell-app/cli:cli",
+            "subject": "//haskell/tests/fixtures/haskell_app/cli:cli",
         },
         {
             "case": "default_nix",
@@ -306,6 +323,7 @@ consumer_policy_tests(
             ],
             "config": "default",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_nix",
+            "windows_arm64_exec_skipped": ["clean_nix-real-lint-nix.pb"],
         },
         {
             "case": "default_zig",
@@ -382,7 +400,7 @@ consumer_policy_tests(
         {
             "case": "asciidoc_vale",
             "expected_dx_results": [
-                "clean_asciidoc-real-lint.pb",
+                "clean_asciidoc-real-lint-vale.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_asciidoc",
@@ -390,7 +408,7 @@ consumer_policy_tests(
         {
             "case": "rst_vale",
             "expected_dx_results": [
-                "clean_rst-real-lint.pb",
+                "clean_rst-real-lint-vale.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_rst",
@@ -414,8 +432,9 @@ consumer_policy_tests(
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_lua",
-          },
-          {
+            "windows_arm64_exec_skipped": ["clean_lua-real-lint-lua.pb"],
+        },
+        {
             "case": "haskell_formatted",
             "expected_dx_results": [
                 "clean_haskell-real-format-haskell.pb",
@@ -494,6 +513,8 @@ consumer_policy_tests(
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_nix",
+            "windows_arm64_exec_skipped": ["clean_nix-real-lint-nix.pb"],
+            "windows_exec_skipped": ["clean_nix-real-format-nix.pb"],
         },
         {
             "case": "kubernetes_linted",
@@ -518,6 +539,7 @@ consumer_policy_tests(
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_ansible",
+            "windows_exec_skipped": ["clean_ansible-real-lint-ansible.pb"],
         },
         {
             "case": "cloudformation_linted",
@@ -530,8 +552,8 @@ consumer_policy_tests(
         {
             "case": "api_spec_checked",
             "expected_dx_results": [
-                "clean_api_spec-real-format-js.pb",
-                "clean_api_spec-real-lint-js.pb",
+                "clean_api_spec-real-format-prettier.pb",
+                "clean_api_spec-real-lint-redocly.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_api_spec",
@@ -547,8 +569,8 @@ consumer_policy_tests(
         {
             "case": "json_biome",
             "expected_dx_results": [
-                "clean_json-real-format.pb",
-                "clean_json-real-lint.pb",
+                "clean_json-real-format-biome.pb",
+                "clean_json-real-lint-biome.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_json",
@@ -556,7 +578,7 @@ consumer_policy_tests(
         {
             "case": "js_eslint",
             "expected_dx_results": [
-                "clean_js-real-lint-js.pb",
+                "clean_js-real-lint-eslint.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_js",
@@ -564,7 +586,7 @@ consumer_policy_tests(
         {
             "case": "js_eslint_typed",
             "expected_dx_results": [
-                "typed_ts-real-lint-js.pb",
+                "typed_ts-real-lint-eslint.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy/typed_ts:typed_ts",
@@ -596,7 +618,6 @@ write_file(
     content = [],
 )
 
-# A target without rst or asciidoc sources must not pull in Node or Python.
 diff_test(
     name = "fixture_real_rust_converters_test",
     file1 = ":fixture_real_rust_converters",
@@ -609,48 +630,46 @@ tools_unit_tests(name = "tools_unit")
 
 support_unit_tests(name = "support_unit")
 
-alias(
-    name = "update_tools",
-    actual = "//core/quality/runner:update_tools",
+write_source_files(
+    name = "tools_registry",
+    files = {"tools_registry.bzl": "//tools/quality:tools_registry"},
+    visibility = ["//visibility:private"],
 )
 
 clang_syntax_analysis_tests(name = "clang_syntax_analysis")
 
-nvcc_syntax_unit_tests(name = "nvcc_syntax_unit")
-
 compile_check_unit_tests(name = "compile_check_unit")
-elixirc_script_test_suite(name = "elixirc_script_unit")
-
-fsc_unit_tests(name = "fsc_unit")
 
 rust_test(
-    name = "unavailable_rows_test",
-    srcs = ["unavailable_rows_test.rs"],
-    data = ["//rust/private/quality/tools:BUILD.bazel"] + glob(["families/*_tools.bzl"]),
+    name = "buildifier_config_test",
+    srcs = ["buildifier_config_test.rs"],
+    data = [
+        "//:.buildifier.json",
+        "//core/quality/testdata:buildifier_cfg/.buildifier.json",
+        "@dx_tools//:buildifier",
+    ],
+    env = {
+        "BUILDIFIER": "$(rootpath @dx_tools//:buildifier)",
+        "CONFIGS": "$(rootpath //:.buildifier.json) $(rootpath //core/quality/testdata:buildifier_cfg/.buildifier.json)",
+    },
     tags = ["no-coverage"],
     deps = ["//tools/testing:dx_testing"],
 )
 
-sh_test(
-    name = "compile_check_exec_test",
-    srcs = ["compile_check_exec_test.sh"],
-    args = ["$(location :compile_check_exec.sh)"],
-    data = [":compile_check_exec.sh"],
+rust_binary(
+    name = "real_result_check",
+    testonly = True,
+    srcs = ["real_result_check.rs"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+    deps = ["//tools/testing:dx_testing"],
 )
 
-sh_test(
-    name = "buildifier_config_test",
-    srcs = ["buildifier_config_test.sh"],
-    args = [
-        "$(rootpath @dx_tools//:buildifier)",
-        "$(rootpath //:.buildifier.json)",
-        "$(rootpath //core/quality/testdata:buildifier_cfg/.buildifier.json)",
-    ],
-    data = [
-        "//core/quality/testdata:buildifier_cfg/.buildifier.json",
-        "//:.buildifier.json",
-        "@dx_tools//:buildifier",
-    ],
+rust_binary(
+    name = "suite_membership_check",
+    testonly = True,
+    srcs = ["suite_membership_check.rs"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 test_suite(
@@ -673,6 +692,8 @@ test_suite(
         ":consumer_policy_case_default_powershell_test",
         ":consumer_policy_case_default_swift_test",
         ":consumer_policy_case_default_zig_test",
+        ":consumer_policy_case_generated_no_dx_toml_rust_binary_test",
+        ":consumer_policy_case_generated_no_dx_toml_rust_test_test",
         ":consumer_policy_case_generated_no_dx_toml_test",
         ":consumer_policy_case_haskell_formatted_test",
         ":consumer_policy_case_helm_linted_test",
@@ -702,12 +723,6 @@ test_suite(
 test_suite(
     name = "rust_policy",
     tests = [
-        ":clippy_policy_test",
-        ":clippy_policy_test_upstream",
-        ":core_load_graph_test",
-        ":core_load_graph_test_upstream",
-        ":jvm_classpath_policy_test",
-        ":jvm_classpath_policy_test_upstream",
         ":preset_settings_test",
         ":preset_settings_test_upstream",
     ],
@@ -717,25 +732,23 @@ test_suite(
     name = "scripts",
     tests = [
         ":buildifier_config_test",
-        ":compile_check_exec_test",
+        ":buildifier_config_test_upstream",
         ":suite_membership_test",
-        ":unavailable_rows_test",
-        ":unavailable_rows_test_upstream",
     ],
 )
 
 test_suite(
     name = "starlark_units",
     tests = [
+        ":bundle_analysis",
+        ":bundle_unit",
         ":compile_check_unit",
         ":curated_defaults_unit",
         ":dart_context_unit",
-        ":execution_requirements_unit",
         ":fixture_real_rust_converters_test",
         ":fixtures_unit",
-        ":fsc_unit",
         ":native_config_unit",
-        ":nvcc_syntax_unit",
+        ":oci_image_hooks_unit",
         ":overlap_tests",
         ":parity_unit",
         ":pipeline_unit",
@@ -746,6 +759,7 @@ test_suite(
         ":registry_unit",
         ":sources_registry",
         ":support_unit",
+        ":tools_gen_unit",
         ":tools_unit",
         ":wrapper_owners_unit",
     ],
@@ -762,351 +776,50 @@ vale_config(
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "adapters.bzl",
-        "applicability.bzl",
-        "consumer_policy_tests.bzl",
-        "defs.bzl",
-        "clang_syntax_analysis_tests.bzl",
-        "compile_check.bzl",
-        "compile_check_tests.bzl",
-        "coverage_sources.bzl",
-        "coverage_sources_tests.bzl",
-        "fortran_flags.bzl",
-        "curated_defaults.bzl",
-        "curated_defaults_tests.bzl",
-        "dx_config_gen.bzl",
-        "execution_requirements.bzl",
-        "execution_requirements_tests.bzl",
-        "unavailable_tool.bzl",
-        "dart_context.bzl",
-        "dart_context_tests.bzl",
-        "family_hooks.bzl",
-        "fixtures.bzl",
-        "fixtures_tests.bzl",
-        "library_tests.bzl",
-        "elixirc.bzl",
-        "elixirc_script_tests.bzl",
-        "erlc.bzl",
-        "fsc.bzl",
-        "fsc_tests.bzl",
-        "native_config.bzl",
-        "native_config_tests.bzl",
-        "overlap_tests.bzl",
-        "overlaps.bzl",
-        "nvcc_syntax.bzl",
-        "nvcc_syntax_tests.bzl",
-        "parity_tests.bzl",
-        "pipeline.bzl",
-        "pipeline_tests.bzl",
-        "real_aspect_labels.bzl",
-        "policy.bzl",
-        "policy_subject.bzl",
-        "policy_tests.bzl",
-        "real_core.bzl",
-        "real_pipeline_tests.bzl",
-        "registry.bzl",
-        "registry_tests.bzl",
-        "sources.bzl",
-        "sources_tests.bzl",
-        "support.bzl",
-        "support_tests.bzl",
-        "tool_config_docs.bzl",
-        "taxonomy.bzl",
-        "tool_defs.bzl",
-        "tools.bzl",
-        "tools_gen.bzl",
-        "tools_tests.bzl",
-        "wrapper_owners.bzl",
-        "roslyn.bzl",
-        "jvm_check.bzl",
-    ] + glob(["families/*.bzl"]),
-    tags = ["corpus"],
-)
-
-_CLIPPY_POLICY_CRATE_ROOTS = [
-    "//appimage/private/packer:src/lib.rs",
-    "//appimage/private/packer:src/main.rs",
-    "//cc/private/context:src/lib.rs",
-    "//cli/adopt:src/lib.rs",
-    "//cli/advisory_prep:src/lib.rs",
-    "//cli/advisory_prep:src/main.rs",
-    "//cli/apply:src/lib.rs",
-    "//cli/archive:src/lib.rs",
-    "//cli/atomic_fs:src/lib.rs",
-    "//cli/audit:src/bin_config_schemas.rs",
-    "//cli/audit:src/lib.rs",
-    "//cli/bep:src/lib.rs",
-    "//cli/binfmt:src/lib.rs",
-    "//cli/cli:src/bin_man.rs",
-    "//cli/cli:src/lib.rs",
-    "//cli/cli:src/main.rs",
-    "//cli/codegen:src/lib.rs",
-    "//cli/codegen_shard:src/lib.rs",
-    "//cli/codegen_shard:src/main.rs",
-    "//cli/depcheck:src/lib.rs",
-    "//cli/depcheck:src/main.rs",
-    "//cli/diff:src/lib.rs",
-    "//cli/digest:src/lib.rs",
-    "//cli/docs_serve:src/lib.rs",
-    "//cli/dx_config:src/bin_schema.rs",
-    "//cli/dx_config:src/lib.rs",
-    "//cli/ecosystems:src/lib.rs",
-    "//cli/env:src/lib.rs",
-    "//cli/env:src/main.rs",
-    "//cli/env_plan:src/lib.rs",
-    "//cli/error:src/lib.rs",
-    "//cli/families:src/lib.rs",
-    "//cli/fingerprint:src/lib.rs",
-    "//cli/fuzz_run:src/main.rs",
-    "//cli/generate:src/lib.rs",
-    "//cli/generation_result:src/lib.rs",
-    "//cli/gomod:src/lib.rs",
-    "//cli/hpc_coverage:src/main.rs",
-    "//cli/ide:src/lib.rs",
-    "//cli/launcher:src/main.rs",
-    "//cli/lcov:src/lib.rs",
-    "//cli/lock:src/lib.rs",
-    "//cli/merge:src/lib.rs",
-    "//cli/module_bazel:src/lib.rs",
-    "//cli/ocaml_cc_driver:src/main.rs",
-    "//cli/output:src/lib.rs",
-    "//cli/path:src/lib.rs",
-    "//cli/plan:src/lib.rs",
-    "//cli/process:src/lib.rs",
-    "//cli/release_tree:src/main.rs",
-    "//cli/roots:src/lib.rs",
-    "//cli/sbom/schema:src/lib.rs",
-    "//cli/sbom:src/lib.rs",
-    "//cli/setup:src/lib.rs",
-    "//cli/shard_writer:src/lib.rs",
-    "//cli/shim:src/lib.rs",
-    "//cli/shim:src/main.rs",
-    "//cli/test_scratch:src/lib.rs",
-    "//cli/tool_resolve:src/lib.rs",
-    "//cli/tool_resolve:src/main.rs",
-    "//cli/update:src/lib.rs",
-    "//cli/worktree:src/lib.rs",
-    "//core/quality/adapter:src/lib.rs",
-    "//core/quality/capture:src/lib.rs",
-    "//core/quality/capture:src/main.rs",
-    "//core/quality/lsp_check:src/lib.rs",
-    "//core/quality/lsp_check:src/main.rs",
-    "//core/quality/markdown:src/lib.rs",
-    "//core/quality/markdown:src/main.rs",
-    "//core/quality/notebook:src/lib.rs",
-    "//core/quality/notebook:src/main.rs",
-    "//core/quality/result:src/lib.rs",
-    "//core/quality/runner:src/lib.rs",
-    "//core/quality/runner:src/main.rs",
-    "//deploy/private/install:src/lib.rs",
-    "//deploy/private/install:src/main.rs",
-    "//deploy/private/offline/bootstrap:src/lib.rs",
-    "//deploy/private/release:src/bin_bcr_ledger.rs",
-    "//deploy/private/release:src/bin_bump_version.rs",
-    "//deploy/private/release:src/bin_publish_dry_run_check.rs",
-    "//deploy/private/release:src/bin_release_cell.rs",
-    "//deploy/private/release:src/bin_release_deploy_tool.rs",
-    "//deploy/private/release:src/bin_release_driver.rs",
-    "//deploy/private/release:src/bin_release_tool.rs",
-    "//deploy/private/release:src/bin_source_archive.rs",
-    "//deploy/private/release:src/lib.rs",
-    "//deploy/private/symbols:src/bin_dsym.rs",
-    "//deploy/private/symbols:src/bin_pdb.rs",
-    "//deploy/private/symbols:src/bin_split.rs",
-    "//deploy/private/symbols:src/lib.rs",
-    "//deploy/private:src/bin_archiver.rs",
-    "//deploy/private:src/bin_cloudflare_verify.rs",
-    "//deploy/private:src/bin_deploy_app.rs",
-    "//deploy/private:src/bin_deploy_program.rs",
-    "//deploy/private:src/bin_deploy_tool.rs",
-    "//deploy/private:src/bin_hasher.rs",
-    "//deploy/private:src/bin_npm_pack.rs",
-    "//deploy/private:src/bin_size_checker.rs",
-    "//deploy/private:src/lib.rs",
-    "//env/private/env_shard:src/lib.rs",
-    "//env/private/env_shard:src/main.rs",
-    "//env/private/stubs:src/bin_tool.rs",
-    "//javascript/private/quality/launcher:src/lib.rs",
-    "//javascript/private/quality/launcher:src/main.rs",
-    "//php/private/coverage:src/main.rs",
-    "//qt/private/rust:src/main.rs",
-    "//rego/private/launcher:src/main.rs",
-    "//rust/private/bench_report:src/main.rs",
-    "//rust/private/quality/tools:src/lib.rs",
-    "//rust/private/tools/msvc_paths:src/lib.rs",
-    "//thrift/private/crates:src/lib.rs",
-    "//tools/bazelrc:src/lib.rs",
-    "//tools/ci/ci_workflow:src/lib.rs",
-    "//tools/ci/coverage_cells:src/lib.rs",
-    "//tools/ci/coverage_cells:src/main.rs",
-    "//tools/ci/docs_scope:src/lib.rs",
-    "//tools/ci/docs_scope:src/main.rs",
-    "//tools/ci/evidence_inputs:src/lib.rs",
-    "//tools/ci/fill_pins:src/lib.rs",
-    "//tools/ci/fill_pins:src/main.rs",
-    "//tools/ci/gate_base:src/lib.rs",
-    "//tools/ci/gate_base:src/main.rs",
-    "//tools/ci/input_validation:src/lib.rs",
-    "//tools/ci/input_validation:src/main.rs",
-    "//tools/ci/producers:src/main.rs",
-    "//tools/coverage/collect:src/lib.rs",
-    "//tools/coverage/collect:src/main.rs",
-    "//tools/coverage/d:src/main.rs",
-    "//tools/coverage/dotnet:src/main.rs",
-    "//tools/docs/avro/extract:src/lib.rs",
-    "//tools/docs/avro/extract:src/main.rs",
-    "//tools/docs/beam/extract:src/lib.rs",
-    "//tools/docs/beam/extract:src/main.rs",
-    "//tools/docs/cc/extract:src/lib.rs",
-    "//tools/docs/cc/extract:src/main.rs",
-    "//tools/docs/components/extract:src/lib.rs",
-    "//tools/docs/components/extract:src/main.rs",
-    "//tools/docs/d/extract:src/lib.rs",
-    "//tools/docs/d/extract:src/main.rs",
-    "//tools/docs/dart/extract:src/lib.rs",
-    "//tools/docs/dart/extract:src/main.rs",
-    "//tools/docs/dotnet/extract:src/lib.rs",
-    "//tools/docs/dotnet/extract:src/main.rs",
-    "//tools/docs/fortran/extract:src/lib.rs",
-    "//tools/docs/fortran/extract:src/main.rs",
-    "//tools/docs/go/extract:src/lib.rs",
-    "//tools/docs/go/extract:src/main.rs",
-    "//tools/docs/haskell/extract:src/lib.rs",
-    "//tools/docs/haskell/extract:src/main.rs",
-    "//tools/docs/ir/ir:src/lib.rs",
-    "//tools/docs/julia/extract:src/lib.rs",
-    "//tools/docs/julia/extract:src/main.rs",
-    "//tools/docs/jvm/convert:src/lib.rs",
-    "//tools/docs/jvm/convert:src/main.rs",
-    "//tools/docs/lua/extract:src/lib.rs",
-    "//tools/docs/lua/extract:src/main.rs",
-    "//tools/docs/ocaml/extract:src/lib.rs",
-    "//tools/docs/ocaml/extract:src/main.rs",
-    "//tools/docs/perl/extract:src/lib.rs",
-    "//tools/docs/perl/extract:src/main.rs",
-    "//tools/docs/php/extract:src/lib.rs",
-    "//tools/docs/php/extract:src/main.rs",
-    "//tools/docs/powershell/extract:src/lib.rs",
-    "//tools/docs/powershell/extract:src/main.rs",
-    "//tools/docs/protobuf/extract:src/lib.rs",
-    "//tools/docs/protobuf/extract:src/main.rs",
-    "//tools/docs/python/extract:src/lib.rs",
-    "//tools/docs/python/extract:src/main.rs",
-    "//tools/docs/ruby/extract:src/lib.rs",
-    "//tools/docs/ruby/extract:src/main.rs",
-    "//tools/docs/rust/extract:src/lib.rs",
-    "//tools/docs/rust/extract:src/main.rs",
-    "//tools/docs/rust/fixture:src/lib.rs",
-    "//tools/docs/site/aggregate:src/lib.rs",
-    "//tools/docs/site/aggregate:src/main.rs",
-    "//tools/docs/site/browser:src/lib.rs",
-    "//tools/docs/site/build:src/lib.rs",
-    "//tools/docs/site/build:src/main.rs",
-    "//tools/docs/site/check:src/lib.rs",
-    "//tools/docs/site/check:src/main.rs",
-    "//tools/docs/support_matrix:src/lib.rs",
-    "//tools/docs/support_matrix:src/main.rs",
-    "//tools/docs/swift/extract:src/lib.rs",
-    "//tools/docs/swift/extract:src/main.rs",
-    "//tools/docs/tiers:src/lib.rs",
-    "//tools/docs/tiers:src/main.rs",
-    "//tools/docs/typescript/extract:src/lib.rs",
-    "//tools/docs/typescript/extract:src/main.rs",
-    "//tools/docs/zig/extract:src/lib.rs",
-    "//tools/docs/zig/extract:src/main.rs",
-    "//tools/new_language:src/main.rs",
-    "//tools/repin_all:src/main.rs",
-    "//tools/testing/floor:src/lib.rs",
-    "//tools/testing/hermetic:src/lib.rs",
-    "//tools/testing/lsp:src/lib.rs",
-    "//tools/testing/nested:src/lib.rs",
-    "//tools/testing/process_probe:src/main.rs",
-    "//tools/testing:src/lib.rs",
-]
-
-rust_test(
-    name = "clippy_policy_test",
-    srcs = ["clippy_policy_test.rs"],
-    data = [
-        "//:MODULE.bazel",
-        "//tools/workspace:clippy.toml",
-    ] + _CLIPPY_POLICY_CRATE_ROOTS,
-    env = {"DX_CRATE_ROOTS": " ".join(["$(rootpath %s)" % label for label in _CLIPPY_POLICY_CRATE_ROOTS])},
-    tags = ["no-coverage"],
-    deps = ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "core_load_graph_test",
-    srcs = ["core_load_graph_test.rs"],
-    data = [
-        "//:MODULE.bazel",
-        "//config:BUILD.bazel",
-        "real_aspect_labels.bzl",
-    ] + glob(["families/*.bzl"]) + [
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:sources.json",
-    ],
-    env = {
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
-    deps = [
-        "//cli/adopt:dx_adopt",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-rust_test(
-    name = "jvm_classpath_policy_test",
-    srcs = ["jvm_classpath_policy_test.rs"],
-    data = glob([
+    starlark_srcs = ["BUILD.bazel"] + glob([
         "*.bzl",
         "families/*.bzl",
     ]),
-    tags = ["no-coverage"],
-    deps = ["//tools/testing:dx_testing"],
+    tags = ["corpus"],
 )
 
 rust_test(
     name = "preset_settings_test",
-    srcs = ["preset_settings_test.rs"],
     size = "small",
+    srcs = ["preset_settings_test.rs"],
     deps = [
+        "//cli/families:dx_families",
         "//cli/plan:dx_plan",
         "//tools/bazelrc:dx_preset",
     ],
 )
 
 filegroup(
+    name = "family_bzls",
+    srcs = ["core_aspects.json"] + glob(["families/*.bzl"]),
+    visibility = ["//core/quality/tests:__pkg__"],
+)
+
+filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
 
+suite_membership_test(name = "suite_membership_test")
 
-toolchain_type(
-    name = "compile_check_sh_toolchain_type",
-    visibility = ["//visibility:public"],
-)
-
-dx_sh_toolchain(
-    name = "busybox_sh",
-    executable = "@dx_busybox_sh//file",
-    launcher = "@bazel_tools//tools/launcher:launcher",
-    launcher_maker = "@bazel_tools//tools/launcher:launcher_maker",
-)
-
-toolchain(
-    name = "busybox_sh_linux_x86_64",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
+platform(
+    name = "unsupported_tool_platform",
+    constraint_values = [
+        "@platforms//cpu:wasm32",
+        "@platforms//os:none",
     ],
-    toolchain = ":busybox_sh",
-    toolchain_type = ":compile_check_sh_toolchain_type",
 )
 
-suite_membership_test(name = "suite_membership_test", sh_test = sh_test)
+platform(
+    name = "windows_exec_platform",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+)

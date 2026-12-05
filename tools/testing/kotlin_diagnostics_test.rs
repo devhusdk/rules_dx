@@ -1,10 +1,11 @@
+//! Kotlin diagnostics test.
 use dx_testing::env_file as file;
 use std::path::PathBuf;
 
 fn compile(label: &str, sources: &[PathBuf], vars: &[&str]) -> dx_testing::Run {
     let out = dx_testing::path_text(&dx_testing::scratch_dir(&format!("classes-{label}")));
     let classpath = dx_testing::classpath(vars);
-    let sources: Vec<String> = sources
+    let names: Vec<String> = sources
         .iter()
         .map(|source| source.to_string_lossy().into_owned())
         .collect();
@@ -17,7 +18,7 @@ fn compile(label: &str, sources: &[PathBuf], vars: &[&str]) -> dx_testing::Run {
         "-d",
         out.as_str(),
     ];
-    args.extend(sources.iter().map(String::as_str));
+    args.extend(names.iter().map(String::as_str));
     dx_testing::run(&file("DX_KOTLINC"), &args, &[]).expect("kotlinc runs")
 }
 
@@ -39,6 +40,10 @@ fn ktfmt(source: &str) -> dx_testing::Run {
     )
     .expect("ktfmt runs")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
 #[test]
 fn clean_source_formats_and_compiles() {
@@ -140,4 +145,5 @@ fn app_with_declared_dependencies_compiles() {
         &["DX_STDLIB", "DX_GSON", "DX_GUAVA"],
     );
     assert!(run.status.success(), "{}", run.combined());
+}
 }

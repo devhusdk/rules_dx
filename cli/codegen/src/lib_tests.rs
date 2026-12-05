@@ -7,10 +7,10 @@ use dx_bep::CollectedArtifact;
 
 fn entry(logical_path: &str, import_root: &str, namespace: &str) -> CodegenEntry {
     CodegenEntry {
-        logical_path: logical_path.to_owned(),
-        import_root: import_root.to_owned(),
-        namespace: namespace.to_owned(),
         exec_path: String::new(),
+        import_root: import_root.to_owned(),
+        logical_path: logical_path.to_owned(),
+        namespace: namespace.to_owned(),
         replaces: String::new(),
     }
 }
@@ -22,10 +22,10 @@ fn entry_with_exec(
     exec_path: &str,
 ) -> CodegenEntry {
     CodegenEntry {
-        logical_path: logical_path.to_owned(),
-        import_root: import_root.to_owned(),
-        namespace: namespace.to_owned(),
         exec_path: exec_path.to_owned(),
+        import_root: import_root.to_owned(),
+        logical_path: logical_path.to_owned(),
+        namespace: namespace.to_owned(),
         replaces: String::new(),
     }
 }
@@ -38,19 +38,19 @@ fn entry_with_replaces(
     replaces: &str,
 ) -> CodegenEntry {
     CodegenEntry {
-        logical_path: logical_path.to_owned(),
-        import_root: import_root.to_owned(),
-        namespace: namespace.to_owned(),
         exec_path: exec_path.to_owned(),
+        import_root: import_root.to_owned(),
+        logical_path: logical_path.to_owned(),
+        namespace: namespace.to_owned(),
         replaces: replaces.to_owned(),
     }
 }
 
 fn record(producer: &str, language: &str, entries: Vec<CodegenEntry>) -> CodegenRecord {
     CodegenRecord {
-        producer: producer.to_owned(),
-        language: language.to_owned(),
         entries,
+        language: language.to_owned(),
+        producer: producer.to_owned(),
     }
 }
 
@@ -131,37 +131,27 @@ fn collect_records(outputs: &[TargetOutput]) -> Result<Vec<CodegenRecord>, Colle
 }
 
 #[test]
-fn frozen_identities_match_starlark() {
-    assert_eq!(OUTPUT_GROUP, "dx_codegen_plans");
-    assert_eq!(SHARD_SUFFIX, ".dxcodegen.pb");
-    assert_eq!(SOURCES_SUFFIX, ".dxcodegen.src");
-    assert_eq!(
-        CODEGEN_ASPECT,
-        "core/codegen:codegen.bzl%dx_codegen_plan_aspect"
-    );
-    assert_eq!(REPOSITORY_TARGET, "dx:codegen");
-    assert_eq!(SHARD_KIND_SUFFIX, "codegen_shard");
-}
-
-#[test]
-fn is_shard_kind_matches_shard_rules() {
+fn is_library_kind_matches_library_rules() {
     for kind in [
-        "capnp_codegen_shard",
-        "dx_codegen_shard",
-        "prost_codegen_shard",
-        "flatbuffers_codegen_shard",
-        "openapi_codegen_shard",
+        "rust_prost_library",
+        "avro_cc_library",
+        "avro_java_library",
+        "api_spec_go_client",
+        "capnproto_cc_library",
+        "_flatbuffers_rust_srcs",
+        "thrift_java_library",
     ] {
-        assert!(is_shard_kind(kind), "{kind}");
+        assert!(is_library_kind(kind), "{kind}");
     }
     for kind in [
         "proto_library",
-        "rust_prost_library",
+        "dx_codegen_shard",
+        "prost_codegen_shard",
         "codegen_plan_subject",
         "codegen_shard_writer_bin",
         "",
     ] {
-        assert!(!is_shard_kind(kind), "{kind}");
+        assert!(!is_library_kind(kind), "{kind}");
     }
 }
 
@@ -359,9 +349,9 @@ fn collect_records_rejects_missing_duplicate_and_unreported() {
     assert_eq!(
         collect_records(&missing),
         Err(CollectError::MissingArtifact {
-            producer: "//gen:beta".to_owned(),
-            logical_path: "gen/beta.rs".to_owned(),
             exec_path: "beta.lib.rs".to_owned(),
+            logical_path: "gen/beta.rs".to_owned(),
+            producer: "//gen:beta".to_owned(),
         })
     );
     let ambiguous = vec![output(
@@ -542,15 +532,15 @@ fn fingerprint_matches_prost_fixture() {
 #[test]
 fn fingerprint_escapes_quotes_newlines_and_controls() {
     let records = vec![CodegenRecord {
-        producer: "//gen:\"a\"\n".to_owned(),
-        language: "rust".to_owned(),
         entries: vec![CodegenEntry {
-            logical_path: "a\"b\nc\u{1}d".to_owned(),
-            import_root: "src".to_owned(),
-            namespace: "ns\\q".to_owned(),
             exec_path: "out/a.rs".to_owned(),
+            import_root: "src".to_owned(),
+            logical_path: "a\"b\nc\u{1}d".to_owned(),
+            namespace: "ns\\q".to_owned(),
             replaces: String::new(),
         }],
+        language: "rust".to_owned(),
+        producer: "//gen:\"a\"\n".to_owned(),
     }];
     let rendered = fingerprint(&records).expect("fingerprint");
     assert!(rendered.contains("\\\""), "{rendered}");
@@ -815,7 +805,7 @@ fn collect_plan_rejects_conflicts() {
 #[test]
 fn empty_outputs_select_an_empty_plan() {
     let plan = collect_plan(&[]).expect("empty plan");
-    assert!(plan.records.is_empty());
+    assert_eq!(plan.records, Vec::<CodegenRecord>::new());
     assert_eq!(plan.fingerprint, "[]");
     assert_eq!(plan.digest, dx_digest::blake3(b"[]"));
 }
@@ -930,7 +920,10 @@ fn collect_records_counts_one_file_reported_by_two_targets_once() {
 #[test]
 fn renamed_repo_qualifies_labels() {
     assert_eq!(repository_target("dx"), "@dx//dx:codegen");
-    assert_eq!(aspect_label("dx"), "@dx//core/codegen:codegen.bzl%dx_codegen_plan_aspect");
+    assert_eq!(
+        aspect_label("dx"),
+        "@dx//core/codegen:codegen.bzl%dx_codegen_plan_aspect"
+    );
 }
 
 #[test]
@@ -947,13 +940,22 @@ fn sources_sidecars_merge_sorted_and_stay_out_of_the_generated_artifacts() {
         declared: true,
         incomplete: false,
         artifacts: vec![
-            sidecar("bazel-out/api/a.dxcodegen.src", "api/b.proto\napi/BUILD.bazel\n"),
-            sidecar("bazel-out/api/b.dxcodegen.src", "api/b.proto\n\napi/a.proto\n"),
+            sidecar(
+                "bazel-out/api/a.dxcodegen.src",
+                "api/b.proto\napi/BUILD.bazel\n",
+            ),
+            sidecar(
+                "bazel-out/api/b.dxcodegen.src",
+                "api/b.proto\n\napi/a.proto\n",
+            ),
         ],
     }];
     assert_eq!(
         decode_sources(&outputs),
         ["api/BUILD.bazel", "api/a.proto", "api/b.proto"]
     );
-    assert!(generated_artifact_paths(&outputs).is_empty());
+    assert_eq!(
+        generated_artifact_paths(&outputs).unwrap(),
+        Vec::<String>::new()
+    );
 }

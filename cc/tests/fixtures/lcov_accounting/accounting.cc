@@ -1,15 +1,12 @@
 // LCOV accounting fixture library; consumer of cc_library.
 #include "cc/tests/fixtures/lcov_accounting/accounting.h"
 
-int Add(int a, int b) {
-  return a + b;
+int Add(int lhs, int rhs) {
+  return lhs + rhs;
 }
 
 bool IsPositive(int value) {
-  if (value > 0) {
-    return true;
-  }
-  return false;
+  return value > 0;
 }
 
 int ClampNegative(int value) {

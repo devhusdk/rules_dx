@@ -1,10 +1,11 @@
-package main
+package godoc
 
 import (
 	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -12,7 +13,13 @@ import (
 func write(t *testing.T, dir string, files map[string]string) []Src {
 	t.Helper()
 	var srcs []Src
-	for name, text := range files {
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		text := files[name]
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			t.Fatal(err)

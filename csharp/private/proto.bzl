@@ -1,7 +1,10 @@
 """Runs protoc with its C# generator over one proto_library."""
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
-load("@rules_dx//cli/exec_os:defs.bzl", "ExecOsInfo")
+load("//cli/exec_os:defs.bzl", "ExecOsInfo")
+load(":defs.bzl", "csharp_library")
+
+_PROTO_TOOLCHAIN = "@protobuf//bazel/private:proto_toolchain_type"
 
 def pascal_case(name):
     """Returns the .cs base name protoc's C# generator writes for a proto basename."""
@@ -49,7 +52,8 @@ def _csharp_proto_srcs_impl(ctx):
     args.add_joined("--descriptor_set_in", descriptors, join_with = ";" if ctx.attr._exec_os[ExecOsInfo].windows else ":", format_each = "%s", omit_if_empty = True, map_each = _path)
     args.add_all(protos)
     ctx.actions.run(
-        executable = ctx.executable._protoc,
+        executable = ctx.toolchains[_PROTO_TOOLCHAIN].proto.proto_compiler,
+        toolchain = None,
         arguments = [args],
         inputs = descriptors,
         outputs = outs,
@@ -63,15 +67,28 @@ csharp_proto_srcs = rule(
     attrs = {
         "proto": attr.label(mandatory = True, providers = [ProtoInfo]),
         "_exec_os": attr.label(
-            default = "@rules_dx//cli/exec_os",
+            default = Label("//cli/exec_os"),
             cfg = "exec",
             providers = [ExecOsInfo],
         ),
-        "_protoc": attr.label(
-            default = "@protobuf//:protoc",
-            executable = True,
-            cfg = "exec",
-        ),
     },
+    toolchains = [config_common.toolchain_type(_PROTO_TOOLCHAIN, mandatory = True)],
     doc = "Generates the <Name>.cs files of one proto_library.",
 )
+
+def csharp_proto_library(name, proto, deps = None, visibility = None, **kwargs):
+    """Compiles a proto_library to C# with protoc; deps should hold Google.Protobuf."""
+    csharp_proto_srcs(
+        name = name + "_srcs",
+        proto = proto,
+        visibility = ["//visibility:private"],
+        tags = kwargs.get("tags", None),
+        testonly = kwargs.get("testonly", None),
+    )
+    csharp_library(
+        name = name,
+        srcs = [":" + name + "_srcs"],
+        deps = deps,
+        visibility = visibility,
+        **kwargs
+    )

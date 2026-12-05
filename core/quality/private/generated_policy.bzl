@@ -1,10 +1,9 @@
 """The policy macro generated .dx/config/BUILD.bazel files call."""
 
-load("//core/quality/private:native_config_impl.bzl", "tier_base_dirs")
 load("//core/quality:policy.bzl", "CAPABILITIES", "quality_family", "workspace_policy")
+load("//core/quality/private:native_config_impl.bzl", "base_dirs")
 
-_TIERS = ["standard", "strict"]
-_SPEC_KEYS = CAPABILITIES + ["disabled", "tier"]
+_SPEC_KEYS = CAPABILITIES + ["disabled"]
 
 def generated_families_error(name, families):
     """Returns an error for a family spec with an unknown key, or ""."""
@@ -19,34 +18,8 @@ def generated_families_error(name, families):
                 )
     return ""
 
-def dx_generated_policy(name, tier, families = None, defaults = True, disabled = [], configs = [], bases = {}, visibility = None):
-    """Declares a workspace policy whose unbound tier-active tools run on their tier base.
-
-    Args:
-        name: name of the policy target.
-        tier: tier of the workspace, `standard` or `strict`. Tools shared by several
-            families, such as typos and prettier, always use it.
-        families: dict from family ID to its spec: capability tool lists (`lint`, `typecheck`,
-            `format`, `audit`), `disabled` capabilities and a `tier`. Each key replaces only
-            that family of the curated defaults.
-        defaults: whether the curated default families apply. False uses only `families`.
-        disabled: curated family IDs to drop; needs `defaults`.
-        configs: native config targets the repo binds; they win over a base.
-        bases: tool ID to a base config target, replacing the tier base of `tier` for that
-            tool. The generator sets it for a tool whose families use another tier.
-        visibility: visibility of the policy target.
-    """
-    if tier not in _TIERS:
-        fail("dx_generated_policy (%s): tier must be one of %s, got %r" % (name, ", ".join(_TIERS), tier))
-    tier_bases = {
-        tool: str(Label("//core/quality/tiers/%s:%s" % (tier_dir, tier)))
-        for tool, tier_dir in tier_base_dirs().items()
-    }
-    for tool, label in bases.items():
-        if tool not in tier_bases:
-            fail("dx_generated_policy (%s): bases names tool '%s', which has no tier base" % (name, tool))
-        tier_bases[tool] = label
-
+def dx_generated_policy(name, families = None, defaults = True, disabled = [], configs = [], visibility = None):
+    """Declares a workspace policy whose unbound tools run on the config rules_dx ships."""
     if not defaults and families == None:
         fail("dx_generated_policy (%s): defaults = False needs families" % name)
     if not defaults and disabled:
@@ -68,7 +41,7 @@ def dx_generated_policy(name, tier, families = None, defaults = True, disabled =
 
     workspace_policy(
         name = name,
-        bases = [tier_bases[tool] for tool in sorted(tier_bases.keys())],
+        bases = [Label("//core/quality/configs/%s:config" % directory) for _, directory in sorted(base_dirs().items())],
         configs = configs,
         disabled = disabled,
         extends = extends,

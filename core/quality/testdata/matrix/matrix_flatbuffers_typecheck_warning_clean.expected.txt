@@ -4,6 +4,8 @@ stages 1
 stage flatc classes=flatbuffers sources=matrix/flatbuffers_warning.fbs
 completed_rounds 1
 convergence STABLE
-initial 0
-terminal 0
+initial 1
+initial ERROR flatc error matrix/flatbuffers_warning.fbs 34 34 fixable=false "treating warnings as errors, failed due to above warnings"
+terminal 1
+terminal ERROR flatc error matrix/flatbuffers_warning.fbs 34 34 fixable=false "treating warnings as errors, failed due to above warnings"
 replacements 0

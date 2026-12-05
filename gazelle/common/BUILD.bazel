@@ -1,5 +1,7 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -11,9 +13,15 @@ exports_files(
     visibility = ["//cli/plan:__pkg__"],
 )
 
+write_source_files(
+    name = "update_lock_registry",
+    files = {"lock_registry.json": "//core/modules:generated/lock_registry.json"},
+    visibility = ["//core/modules:__pkg__"],
+)
+
 exports_files(
     ["lock_registry.json"],
-    visibility = ["//core/modules:__pkg__"],
+    visibility = ["//go/private/tools/gofumpt:__pkg__"],
 )
 
 exports_files(
@@ -27,6 +35,7 @@ exports_files(
 go_library(
     name = "common",
     srcs = [
+        "ancestor.go",
         "android.go",
         "buildsnapshot.go",
         "classlang.go",
@@ -36,10 +45,10 @@ go_library(
         "erlangnif.go",
         "errors.go",
         "external.go",
-        "external_dub.go",
         "external_go.go",
         "external_lock.go",
         "external_maven.go",
+        "external_names.go",
         "external_npm.go",
         "external_pub.go",
         "external_python.go",
@@ -53,14 +62,14 @@ go_library(
         "jvmplatform.go",
         "langcore.go",
         "manifest.go",
-        "modulefile.go",
         "moduledeps.go",
+        "modulefile.go",
         "naming.go",
-        "policyconfig.go",
         "nodestdlib.go",
         "npmhub.go",
         "npmproject.go",
         "pnpmworkspace.go",
+        "policyconfig.go",
         "registry.go",
         "remedy.go",
         "singlelang.go",
@@ -105,16 +114,16 @@ go_test(
         "common_test.go",
         "erlangnif_test.go",
         "errors_test.go",
-        "external_dub_test.go",
         "external_lock_test.go",
+        "external_names_test.go",
         "external_test.go",
         "ignore_test.go",
         "jstestconfig_test.go",
         "manifest_test.go",
         "moduledeps_test.go",
         "naming_test.go",
-        "policyconfig_test.go",
         "npmhub_test.go",
+        "policyconfig_test.go",
         "registry_test.go",
         "remedy_test.go",
         "singlelang_test.go",
@@ -134,4 +143,10 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

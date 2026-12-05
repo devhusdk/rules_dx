@@ -1,8 +1,17 @@
-# gazelle:ignore
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
+load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core/modules:python.bzl", "PYTHON_VERSION")
+load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//cc/private/toolchains:select.bzl", "cc_toolchain_test")
 load("//python:defs.bzl", "python_test")
-load(":soabi_tests.bzl", "soabi_test")
+load("//python/private:defs.bzl", "python_main", "python_main_rejection", "python_test_rejection")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load(":runtime_tests.bzl", "python_runtime_unit_tests")
+load(":sdist_cargo_vendor.bzl", "parse_cargo_lock", "parse_uv_lock_sdist")
+load(":soabi_tests.bzl", "resolved_py_cc_toolchain", "soabi_resolution_tests", "soabi_test")
+
+# gazelle:dx_ignore_import python rpds
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -23,8 +32,26 @@ python_test(
     deps = ["@rust_sdist_pypi//rpds_py"],
 )
 
+python_test(
+    name = "warnings_test",
+    size = "small",
+    srcs = ["warnings_test.py"],
+    main = "warnings_test.py",
+    runner = "plain",
+)
+
+python_test(
+    name = "warnings_allowed_test",
+    size = "small",
+    srcs = ["warnings_allowed_test.py"],
+    main = "warnings_allowed_test.py",
+    runner = "plain",
+    warnings_as_errors = False,
+)
+
 cc_toolchain_test(
     name = "rust_sdist_msvc_test",
+    size = "small",
     compiler = "msvc",
     target_compatible_with = [
         "@platforms//os:windows",
@@ -37,23 +64,296 @@ cc_toolchain_test(
     soabi_test(
         name = "soabi_{}_test".format(name),
         soabi = soabi,
-        target_under_test = "@python_3_12_{}//:py_cc_toolchain".format(repo),
+        target_under_test = "@dx_python_toolchains//:python_3_12_{}_py_cc_toolchain".format(repo),
     )
     for name, repo, soabi in [
         ("linux_x86_64", "x86_64_unknown_linux_gnu", "cpython-312-x86_64-linux-gnu"),
         ("linux_aarch64", "aarch64_unknown_linux_gnu", "cpython-312-aarch64-linux-gnu"),
         ("darwin_arm64", "aarch64_apple_darwin", "cpython-312-darwin"),
         ("windows_x86_64", "x86_64_pc_windows_msvc", "cp312-win_amd64"),
+        ("windows_aarch64", "aarch64_pc_windows_msvc", "cp312-win_arm64"),
     ]
 ]
+
+soabi_resolution_tests(
+    name = "soabi_resolution",
+    soabi = "cpython-312-darwin",
+    target_under_test = ":resolved_py_cc_toolchain",
+)
+
+resolved_py_cc_toolchain(
+    name = "resolved_py_cc_toolchain",
+)
+
+python_runtime_unit_tests(name = "runtime_unit")
+
+rust_test(
+    name = "interpreter_dylibs_test",
+    size = "small",
+    srcs = ["interpreter_dylibs_test.rs"],
+    data = [
+        "@llvm//tools:llvm-otool",
+        "@python_3_12_aarch64_apple_darwin//:files",
+    ],
+    env = {"LLVM_OTOOL": "$(rlocationpath @llvm//tools:llvm-otool)"},
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+rust_test(
+    name = "python_init_adopt_test",
+    size = "small",
+    srcs = ["python_init_adopt_test.rs"],
+    data = ["//cli/cli:dx"],
+    env = {"DX_BIN": "$(rootpath //cli/cli:dx)"},
+    tags = ["consumer-row:python"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+ide_acquisition_test(
+    name = "ide_acquisition_test",
+    size = "small",
+    binary = "//python/private/ide:python_tool",
+    expected = PYTHON_VERSION,
+    version_args = ["--version"],
+)
 
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "runtime_tests.bzl",
+        "sdist_cargo_vendor.bzl",
         "soabi_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
+)
+
+test_suite(
+    name = "fixture_tests",
+    testonly = True,
+    tests = [
+        "//python/tests/fixtures/entries:helper_test",
+        "//python/tests/fixtures/entries:tool_output_test",
+        "//python/tests/fixtures/entries:tool_test",
+    ],
+)
+
+_UV_LOCK = """[[package]]
+name = "other"
+version = "2"
+
+[[package]]
+name = "demo"
+version = "1.0"
+sdist = { url = "https://files.example/demo-1.0.tar.gz", hash = "sha256:abc123", size = 10 }
+"""
+
+_CARGO_LOCK_OK = """[[package]]
+name = "demo"
+version = "1.0.0"
+
+[[package]]
+name = "libc"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff00"
+"""
+
+_CARGO_LOCK_GIT = """[[package]]
+name = "dep"
+version = "1.0.0"
+source = "git+https://example.com/dep"
+"""
+
+dx_wrapper_contract_tests(
+    name = "wrapper_contract_tests",
+    size = "small",
+    extra_checks = [
+        expect_equal(
+            "main rejection names pytest",
+            python_test_rejection(
+                "pytest",
+                {"main": "main.py"},
+            ),
+            "python_test with runner = \"pytest\" runs pytest; set runner = \"plain\" to use main.",
+        ),
+        expect_equal(
+            "plain runner accepts main",
+            python_test_rejection(
+                "plain",
+                {"main": "main.py"},
+            ),
+            None,
+        ),
+        expect_equal(
+            "unknown runner is rejected",
+            python_test_rejection("nose", {}),
+            "python_test runner must be \"pytest\" or \"plain\", got \"nose\".",
+        ),
+        expect_equal(
+            "empty kwargs are clean",
+            python_test_rejection("pytest", {}),
+            None,
+        ),
+        expect_equal(
+            "ordinary test kwargs are clean",
+            python_test_rejection(
+                "pytest",
+                {
+                    "deps": ["@pypi//pytest"],
+                    "tags": ["small"],
+                },
+            ),
+            None,
+        ),
+        expect_equal(
+            "pytest-native entrypoint kwargs stay pytest",
+            python_test_rejection(
+                "pytest",
+                {
+                    "pytest_args": ["-k foo"],
+                    "chdir": "pkg",
+                },
+            ),
+            None,
+        ),
+        expect_equal(
+            "main matches the wrapper name",
+            python_main(
+                "tool",
+                [
+                    "tool.py",
+                    "tool_util.py",
+                ],
+            ),
+            "tool.py",
+        ),
+        expect_equal(
+            "main keeps the label form",
+            python_main(
+                "tool",
+                [
+                    ":tool.py",
+                    "tool_util.py",
+                ],
+            ),
+            ":tool.py",
+        ),
+        expect_equal(
+            "main matches a nested src",
+            python_main(
+                "tool",
+                [
+                    "sub/tool.py",
+                    "tool_util.py",
+                ],
+            ),
+            "sub/tool.py",
+        ),
+        expect_equal(
+            "single src leaves main unset",
+            python_main(
+                "tool",
+                ["other.py"],
+            ),
+            None,
+        ),
+        expect_equal(
+            "empty srcs leave main unset",
+            python_main("tool", []),
+            None,
+        ),
+        expect_equal(
+            "none srcs leave main unset",
+            python_main("tool", None),
+            None,
+        ),
+        expect_equal(
+            "no main match is rejected",
+            python_main_rejection(
+                "tool",
+                [
+                    "a.py",
+                    "b.py",
+                ],
+            ),
+            "has multiple srcs (a.py, b.py) and none is tool.py; set main.",
+        ),
+        expect_equal(
+            "several main matches are rejected",
+            python_main_rejection(
+                "tool",
+                [
+                    "tool.py",
+                    "sub/tool.py",
+                ],
+            ),
+            "has multiple srcs matching tool.py: tool.py, sub/tool.py; set main.",
+        ),
+        expect_equal(
+            "one main match is clean",
+            python_main_rejection(
+                "tool",
+                [
+                    "tool.py",
+                    "tool_util.py",
+                ],
+            ),
+            None,
+        ),
+        expect_equal(
+            "single src is clean",
+            python_main_rejection(
+                "tool",
+                ["other.py"],
+            ),
+            None,
+        ),
+        expect_equal(
+            "none srcs are clean",
+            python_main_rejection("tool", None),
+            None,
+        ),
+        expect_equal(
+            "uv.lock sdist url and hash are read",
+            parse_uv_lock_sdist(_UV_LOCK, "demo"),
+            {
+                "sha256": "abc123",
+                "url": "https://files.example/demo-1.0.tar.gz",
+            },
+        ),
+        expect_equal(
+            "missing uv.lock package is None",
+            parse_uv_lock_sdist(_UV_LOCK, "absent"),
+            None,
+        ),
+        expect_equal(
+            "registry crates are listed and workspace members skipped",
+            parse_cargo_lock(_CARGO_LOCK_OK),
+            [[
+                "libc",
+                "0.2.1",
+                "ff00",
+            ]],
+        ),
+        expect_equal(
+            "git crates are rejected by name",
+            parse_cargo_lock(_CARGO_LOCK_GIT),
+            "crate dep has unsupported source git+https://example.com/dep; only crates.io is vendored.",
+        ),
+    ],
+    include_forwarder_checks = False,
+    wrappers = {
+        "binary": "//python/tests/fixtures/hello:hello",
+        "library": "//python/tests/fixtures/hello:hello_lib",
+        "test": "//python/tests/fixtures/hello:hello_test",
+    },
 )

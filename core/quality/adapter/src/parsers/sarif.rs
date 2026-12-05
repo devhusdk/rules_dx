@@ -1,3 +1,5 @@
+//! Parser for sarif output.
+
 use std::collections::HashMap;
 use std::path::{MAIN_SEPARATOR, MAIN_SEPARATOR_STR, Path};
 
@@ -5,7 +7,7 @@ use url::Url;
 
 use serde_sarif::sarif::{ArtifactLocation, Invocation, Notification, Region, ResultLevel, Sarif};
 
-use super::{FileFinding, ParseError, check_output_size, code_name};
+use super::common::{FileFinding, ParseError, code_name};
 use crate::{
     ColumnEncoding, Finding, LINE_END, Related, RelatedLocation, TextPosition, ToolSeverity,
 };
@@ -14,7 +16,7 @@ fn sarif_severity(level: Option<ResultLevel>) -> ToolSeverity {
     match level {
         None | Some(ResultLevel::Warning) => ToolSeverity::Warning,
         Some(ResultLevel::Error) => ToolSeverity::Error,
-        Some(ResultLevel::Note) | Some(ResultLevel::None) => ToolSeverity::Info,
+        Some(ResultLevel::Note | ResultLevel::None) => ToolSeverity::Info,
     }
 }
 
@@ -60,40 +62,40 @@ fn host_spelling(file: &str) -> String {
     dx_path::native(Path::new(file)).replace('/', MAIN_SEPARATOR_STR)
 }
 
-struct FileIndex<'a> {
-    spelled: Vec<(String, &'a str)>,
-    exact: HashMap<String, &'a str>,
+struct FileIndex<'input> {
+    exact: HashMap<String, &'input str>,
+    spelled: Vec<(String, &'input str)>,
 }
 
-impl<'a> FileIndex<'a> {
-    fn new(files: &[&'a str]) -> Self {
-        let spelled: Vec<(String, &'a str)> = files
-            .iter()
-            .map(|file| (host_spelling(file), *file))
-            .collect();
-        let mut exact = HashMap::with_capacity(spelled.len());
-        for (spelling, file) in &spelled {
-            exact.entry(spelling.clone()).or_insert(*file);
-        }
-        Self { spelled, exact }
-    }
-
-    fn exact(&self, spelling: &str) -> Option<&'a str> {
+impl<'input> FileIndex<'input> {
+    fn exact(&self, spelling: &str) -> Option<&'input str> {
         self.exact.get(spelling).copied()
     }
 
-    fn matching(&self, path: &str) -> Option<&'a str> {
+    fn matching(&self, path: &str) -> Option<&'input str> {
         self.exact(path)
             .or_else(|| self.unique_suffix(&suffix_for(path)))
     }
 
-    fn unique_suffix(&self, suffix: &str) -> Option<&'a str> {
+    fn new(files: &[&'input str]) -> Self {
+        let spelled: Vec<(String, &'input str)> = files
+            .iter()
+            .map(|file| (host_spelling(file), *file))
+            .collect();
+        let mut exact = HashMap::with_capacity(spelled.len());
+        for entry in &spelled {
+            exact.entry(entry.0.clone()).or_insert(entry.1);
+        }
+        Self { exact, spelled }
+    }
+
+    fn unique_suffix(&self, suffix: &str) -> Option<&'input str> {
         let mut hits = self
             .spelled
             .iter()
-            .filter(|(spelling, _)| spelling.ends_with(suffix));
-        let (_, hit) = hits.next()?;
-        hits.next().is_none().then_some(*hit)
+            .filter(|entry| entry.0.ends_with(suffix));
+        let &(_, hit) = hits.next()?;
+        hits.next().is_none().then_some(hit)
     }
 }
 
@@ -101,22 +103,22 @@ fn parse_reference(tool: &'static str, base: &Url, text: &str) -> Result<Url, Pa
     let mut chars = text.chars();
     let drive_like =
         matches!((chars.next(), chars.next()), (Some(c), Some(':')) if c.is_ascii_alphabetic());
-    let text = if drive_like {
+    let reference = if drive_like {
         format!("./{text}")
     } else {
         text.to_owned()
     };
     let url = Url::options()
         .base_url(Some(base))
-        .parse(&text)
+        .parse(&reference)
         .map_err(|err| ParseError::Shape {
+            detail: format!("malformed URI {reference:?}: {err}"),
             tool,
-            detail: format!("malformed URI {text:?}: {err}"),
         })?;
     if url.scheme() != "file" {
         return Err(ParseError::Shape {
+            detail: format!("unsupported URI scheme in {reference:?}"),
             tool,
-            detail: format!("unsupported URI scheme in {text:?}"),
         });
     }
     Ok(url)
@@ -126,26 +128,22 @@ fn percent_decoded(path: &str) -> String {
     let bytes = path.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
-    while at < bytes.len() {
-        let escaped = (bytes[at] == b'%')
+    while let Some(&current) = bytes.get(at) {
+        let escaped = (current == b'%')
             .then(|| path.get(at + 1..at + 3))
             .flatten()
             .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        match escaped {
-            Some(byte) => {
-                out.push(byte);
-                at += 3;
-            }
-            None => {
-                out.push(bytes[at]);
-                at += 1;
-            }
+        if let Some(byte) = escaped {
+            out.push(byte);
+            at += 3;
+        } else {
+            out.push(current);
+            at += 1;
         }
     }
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Returns the forward-slash path one file URL names, with or without a drive.
 pub(super) fn file_url_path(url: &Url) -> Result<String, dx_path::UriError> {
     match url.host_str() {
         None | Some("") if url.query().is_none() && url.fragment().is_none() => {
@@ -160,37 +158,37 @@ pub(super) fn file_url_path(url: &Url) -> Result<String, dx_path::UriError> {
     }
 }
 
-fn resolve_file<'a>(
+fn resolve_file<'input>(
     tool: &'static str,
-    files: &FileIndex<'a>,
+    files: &FileIndex<'input>,
     uri: &str,
     base_id: Option<&str>,
-    bases: &std::collections::BTreeMap<String, ArtifactLocation>,
-) -> Result<&'a str, ParseError> {
+    bases: &alloc::collections::BTreeMap<String, ArtifactLocation>,
+) -> Result<&'input str, ParseError> {
     let root = Url::parse("file:///").map_err(|err| ParseError::Shape {
-        tool,
         detail: format!("no root URL: {err}"),
+        tool,
     })?;
     let base = match base_id {
         Some(id) => {
             let location = bases.get(id).ok_or_else(|| ParseError::Shape {
-                tool,
                 detail: format!("unknown uriBaseId: {id}"),
+                tool,
             })?;
             let text = location.uri.as_deref().unwrap_or_default();
-            let text = if text.ends_with('/') {
+            let base_text = if text.ends_with('/') {
                 text.to_owned()
             } else {
                 format!("{text}/")
             };
-            parse_reference(tool, &root, &text)?
+            parse_reference(tool, &root, &base_text)?
         }
         None => root,
     };
     let target = parse_reference(tool, &base, uri)?;
     let spelled = file_url_path(&target).map_err(|err| ParseError::Shape {
-        tool,
         detail: format!("unsupported file URI {uri:?}: {err}"),
+        tool,
     })?;
     let normalized = normalize_path(&spelled);
     if base_id.is_none() && !uri.starts_with('/') && !uri.starts_with("file:") {
@@ -203,30 +201,30 @@ fn resolve_file<'a>(
         return Ok(hit);
     }
     Err(ParseError::UnknownFile {
-        tool,
         path: uri.to_owned(),
+        tool,
     })
 }
 
-fn start(tool: &'static str, region: &Region) -> Result<TextPosition, ParseError> {
+fn start_position(tool: &'static str, region: &Region) -> Result<TextPosition, ParseError> {
     let line = region.start_line.ok_or_else(|| ParseError::Shape {
-        tool,
         detail: "location without start line".to_owned(),
+        tool,
     })?;
     let column = region.start_column.unwrap_or(1);
     if line < 1 || column < 1 {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("bad start position {line}:{column}"),
+            tool,
         });
     }
     Ok(TextPosition {
-        line: line as u64,
-        column: column as u64,
+        line: line.unsigned_abs(),
+        column: column.unsigned_abs(),
     })
 }
 
-fn end(
+fn end_position(
     tool: &'static str,
     region: &Region,
     start: TextPosition,
@@ -234,28 +232,29 @@ fn end(
     if region.end_line.is_none() && region.end_column.is_none() {
         return Ok(None);
     }
-    let line = region.end_line.unwrap_or(start.line as i64);
+    let line = region
+        .end_line
+        .unwrap_or(i64::try_from(start.line).unwrap_or(i64::MAX));
     if let Some(column) = region.end_column
         && (line < 1 || column < 1)
     {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("bad end position {line}:{column}"),
+            tool,
         });
     }
-    if line < 1 || (line as u64) < start.line {
+    if line < 1 || line.unsigned_abs() < start.line {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("end line {line} precedes start line {}", start.line),
+            tool,
         });
     }
     Ok(Some(TextPosition {
-        line: line as u64,
-        column: region.end_column.map_or(LINE_END, |column| column as u64),
+        line: line.unsigned_abs(),
+        column: region.end_column.map_or(LINE_END, i64::unsigned_abs),
     }))
 }
 
-/// SARIF gives `columnKind` no default, so `absent` names the producer's units.
 fn column_encoding(
     tool: &'static str,
     kind: Option<&impl serde::Serialize>,
@@ -265,16 +264,16 @@ fn column_encoding(
         .map(serde_json::to_value)
         .transpose()
         .map_err(|err| ParseError::Shape {
-            tool,
             detail: err.to_string(),
+            tool,
         })?;
     match value.as_ref().and_then(|value| value.as_str()) {
         None => Ok(absent),
         Some("utf16CodeUnits") => Ok(ColumnEncoding::Utf16),
         Some("unicodeCodePoints") => Ok(ColumnEncoding::Scalars),
         Some(other) => Err(ParseError::Shape {
-            tool,
             detail: format!("unknown columnKind: {other}"),
+            tool,
         }),
     }
 }
@@ -307,16 +306,19 @@ fn check_invocations(tool: &'static str, invocations: &[Invocation]) -> Result<(
             "invocation was not successful".to_owned()
         };
         if let Some(message) = &invocation.process_start_failure_message {
-            detail.push_str(&format!(": {message}"));
+            detail.push_str(": ");
+            detail.push_str(message);
         }
         if !errors.is_empty() {
-            detail.push_str(&format!(": {}", errors.join("; ")));
+            detail.push_str(": ");
+            detail.push_str(&errors.join("; "));
         }
-        return Err(ParseError::Incomplete { tool, detail });
+        return Err(ParseError::Incomplete { detail, tool });
     }
     Ok(())
 }
 
+/// Parses a SARIF log from a tool's stdout into findings.
 pub fn parse_sarif(
     tool: &'static str,
     stdout: &[u8],
@@ -329,16 +331,14 @@ pub fn parse_sarif(
 }
 
 pub(super) fn read_sarif(tool: &'static str, stdout: &[u8]) -> Result<Sarif, ParseError> {
-    check_output_size(tool, stdout)?;
     serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-        tool,
         detail: err.to_string(),
+        tool,
     })
 }
 
-/// Reports whether a result's suppressions all count as accepted.
-pub(super) fn suppressed<'a>(
-    statuses: impl IntoIterator<Item = Option<&'a serde_json::Value>>,
+pub(super) fn suppressed<'input>(
+    statuses: impl IntoIterator<Item = Option<&'input serde_json::Value>>,
 ) -> bool {
     let mut any = false;
     for status in statuses {
@@ -356,7 +356,7 @@ fn related_locations(
     tool: &'static str,
     result: &serde_sarif::sarif::Result,
     files: &FileIndex<'_>,
-    bases: &std::collections::BTreeMap<String, ArtifactLocation>,
+    bases: &alloc::collections::BTreeMap<String, ArtifactLocation>,
 ) -> Vec<Related> {
     let mut out = Vec::new();
     for location in result.related_locations.iter().flatten() {
@@ -370,8 +370,8 @@ fn related_locations(
             let artifact = physical.artifact_location.as_ref()?;
             let uri = artifact.uri.as_deref().filter(|uri| !uri.is_empty())?;
             let region = physical.region.as_ref()?;
-            let start = start(tool, region).ok()?;
-            let end = end(tool, region, start).ok()?;
+            let start = start_position(tool, region).ok()?;
+            let end = end_position(tool, region, start).ok()?;
             let file =
                 resolve_file(tool, files, uri, artifact.uri_base_id.as_deref(), bases).ok()?;
             Some(RelatedLocation {
@@ -397,20 +397,19 @@ pub(super) fn sarif_findings(
     absent: ColumnEncoding,
 ) -> Result<Vec<FileFinding>, ParseError> {
     let index = FileIndex::new(files);
-    let files = &index;
     let mut findings = Vec::new();
     for run in &log.runs {
         check_invocations(tool, run.invocations.as_deref().unwrap_or_default())?;
         let encoding = column_encoding(tool, run.column_kind.as_ref(), absent)?;
-        let bases = run.original_uri_base_ids.as_ref();
-        let empty = std::collections::BTreeMap::new();
-        let bases = bases.unwrap_or(&empty);
+        let base_ids = run.original_uri_base_ids.as_ref();
+        let empty = alloc::collections::BTreeMap::new();
+        let bases = base_ids.unwrap_or(&empty);
         for result in run.results.iter().flatten() {
             let text = result.message.text.as_deref().unwrap_or_default();
             if text.is_empty() {
                 return Err(ParseError::Shape {
-                    tool,
                     detail: "result with empty message".to_owned(),
+                    tool,
                 });
             }
             if suppressed(
@@ -427,18 +426,18 @@ pub(super) fn sarif_findings(
             let locations = result.locations.as_deref().unwrap_or_default();
             if locations.is_empty() {
                 return Err(ParseError::Shape {
-                    tool,
                     detail: "result with no locations".to_owned(),
+                    tool,
                 });
             }
-            let related = related_locations(tool, result, files, bases);
+            let related = related_locations(tool, result, &index, bases);
             for location in locations {
                 let physical = location
                     .physical_location
                     .as_ref()
                     .ok_or(ParseError::Shape {
-                        tool,
                         detail: "location without physicalLocation".to_owned(),
+                        tool,
                     })?;
                 let artifact = physical.artifact_location.as_ref();
                 let uri = artifact
@@ -446,19 +445,19 @@ pub(super) fn sarif_findings(
                     .unwrap_or_default();
                 if uri.is_empty() {
                     return Err(ParseError::Shape {
-                        tool,
                         detail: "location without artifact uri".to_owned(),
+                        tool,
                     });
                 }
                 let region = physical.region.as_ref().ok_or(ParseError::Shape {
-                    tool,
                     detail: "location without region".to_owned(),
+                    tool,
                 })?;
-                let start = start(tool, region)?;
-                let end = end(tool, region, start)?;
+                let start = start_position(tool, region)?;
+                let end = end_position(tool, region, start)?;
                 let checked = resolve_file(
                     tool,
-                    files,
+                    &index,
                     uri,
                     artifact.and_then(|artifact| artifact.uri_base_id.as_deref()),
                     bases,
@@ -480,10 +479,10 @@ pub(super) fn sarif_findings(
             }
         }
     }
-    if findings.is_empty() && code != Some(0) {
+    if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {
-            tool,
             detail: format!("exit {} with no results", code_name(code)),
+            tool,
         });
     }
     Ok(findings)
@@ -507,7 +506,7 @@ mod tests {
         let findings = parse_sarif(
             TOOL,
             &stdout,
-            Some(1),
+            Some(1i32),
             &["/s/a.java"],
             ColumnEncoding::Utf16,
         )
@@ -522,31 +521,33 @@ mod tests {
         let clean = parse_sarif(
             TOOL,
             &clean_json,
-            Some(0),
+            Some(0i32),
             &["/s/a.java"],
             ColumnEncoding::Utf16,
         )
         .expect("clean");
-        assert!(clean.is_empty());
+        assert!(clean.is_empty(), "{clean:?}");
         assert!(
             parse_sarif(
                 TOOL,
                 &clean_json,
-                Some(1),
+                Some(1i32),
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .is_err()
+            .err()
+            .is_some()
         );
         assert!(
             parse_sarif(
                 TOOL,
                 b"not json",
-                Some(1),
+                Some(1i32),
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 
@@ -560,15 +561,15 @@ mod tests {
     fn sarif_skips_suppressed_results() {
         let files = ["/s/a.java"];
         let accepted = log(&suppressed_result("R", r#"[{"kind":"inSource"}]"#));
-        let findings =
-            parse_sarif(TOOL, &accepted, Some(0), &files, ColumnEncoding::Utf16).expect("parsed");
+        let findings = parse_sarif(TOOL, &accepted, Some(0i32), &files, ColumnEncoding::Utf16)
+            .expect("parsed");
         assert!(findings.is_empty(), "{findings:?}");
 
         let nowhere = log(
             r#"{"ruleId":"R","message":{"text":"m"},"suppressions":[{"kind":"external","status":"accepted"}]}"#,
         );
         let findings =
-            parse_sarif(TOOL, &nowhere, Some(0), &files, ColumnEncoding::Utf16).expect("parsed");
+            parse_sarif(TOOL, &nowhere, Some(0i32), &files, ColumnEncoding::Utf16).expect("parsed");
         assert!(findings.is_empty(), "{findings:?}");
 
         for open in [
@@ -578,7 +579,7 @@ mod tests {
         ] {
             let kept = log(&suppressed_result("R", open));
             let findings =
-                parse_sarif(TOOL, &kept, Some(1), &files, ColumnEncoding::Utf16).expect(open);
+                parse_sarif(TOOL, &kept, Some(1i32), &files, ColumnEncoding::Utf16).expect(open);
             assert_eq!(findings.len(), 1, "{open}");
         }
 
@@ -587,7 +588,7 @@ mod tests {
             suppressed_result("S", r#"[{"kind":"inSource"}]"#)
         ));
         let findings =
-            parse_sarif(TOOL, &mixed, Some(1), &files, ColumnEncoding::Utf16).expect("parsed");
+            parse_sarif(TOOL, &mixed, Some(1i32), &files, ColumnEncoding::Utf16).expect("parsed");
         let rules: Vec<&str> = findings
             .iter()
             .map(|found| found.finding.rule_id.as_str())
@@ -608,11 +609,13 @@ mod tests {
 
     #[test]
     fn sarif_resolves_many_files_and_results() {
-        let names: Vec<String> = (0..2000).map(|n| format!("/s/d{n}/F{n}.java")).collect();
+        let names: Vec<String> = (0u32..2000u32)
+            .map(|n| format!("/s/d{n}/F{n}.java"))
+            .collect();
         let files: Vec<&str> = names.iter().map(String::as_str).collect();
-        let results: Vec<String> = (0..2000)
+        let results: Vec<String> = (0u32..2000u32)
             .map(|n| {
-                let uri = if n % 2 == 0 {
+                let uri = if n % 2u32 == 0u32 {
                     format!("/s/d{n}/F{n}.java")
                 } else {
                     format!("d{n}/F{n}.java")
@@ -624,7 +627,7 @@ mod tests {
             .collect();
         let out = log(&results.join(","));
         let findings =
-            parse_sarif(TOOL, &out, Some(1), &files, ColumnEncoding::Utf16).expect("parsed");
+            parse_sarif(TOOL, &out, Some(1i32), &files, ColumnEncoding::Utf16).expect("parsed");
         assert_eq!(findings.len(), 2000);
         for (n, found) in findings.iter().enumerate() {
             assert_eq!(found.file, names[n]);
@@ -641,30 +644,38 @@ mod tests {
     fn a_failed_invocation_is_incomplete_analysis() {
         let files = ["/s/a.java"];
         let missing = br#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[],"invocations":[{"executionSuccessful":false,"toolConfigurationNotifications":[{"level":"error","message":{"text":"Classes needed for analysis were missing: [example.Dependency]"}}]}]}]}"#;
-        let err = parse_sarif(TOOL, missing, Some(0), &files, ColumnEncoding::Utf16)
+        let err = parse_sarif(TOOL, missing, Some(0i32), &files, ColumnEncoding::Utf16)
             .expect_err("incomplete");
-        assert!(matches!(err, ParseError::Incomplete { .. }));
+        assert!(matches!(err, ParseError::Incomplete { tool: _, detail: _ }));
         assert!(err.to_string().contains("example.Dependency"), "{err}");
 
         let bare = with_invocation(r#"{"executionSuccessful":false}"#, "");
-        assert!(parse_sarif(TOOL, &bare, Some(0), &files, ColumnEncoding::Utf16).is_err());
+        assert!(
+            parse_sarif(TOOL, &bare, Some(0i32), &files, ColumnEncoding::Utf16)
+                .err()
+                .is_some()
+        );
 
         let mixed = with_invocation(r#"{"executionSuccessful":false}"#, FINDING);
         assert!(matches!(
-            parse_sarif(TOOL, &mixed, Some(1), &files, ColumnEncoding::Utf16),
-            Err(ParseError::Incomplete { .. })
+            parse_sarif(TOOL, &mixed, Some(1i32), &files, ColumnEncoding::Utf16),
+            Err(ParseError::Incomplete { tool: _, detail: _ })
         ));
 
         let execution = with_invocation(
             r#"{"executionSuccessful":true,"toolExecutionNotifications":[{"level":"error","message":{"text":"boom"}}]}"#,
             "",
         );
-        let err = parse_sarif(TOOL, &execution, Some(0), &files, ColumnEncoding::Utf16)
+        let err = parse_sarif(TOOL, &execution, Some(0i32), &files, ColumnEncoding::Utf16)
             .expect_err("error note");
         assert!(err.to_string().contains("boom"), "{err}");
 
         let second = br#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"t"}},"results":[]},{"tool":{"driver":{"name":"t"}},"results":[],"invocations":[{"executionSuccessful":true},{"executionSuccessful":false}]}]}"#;
-        assert!(parse_sarif(TOOL, second, Some(0), &files, ColumnEncoding::Utf16).is_err());
+        assert!(
+            parse_sarif(TOOL, second, Some(0i32), &files, ColumnEncoding::Utf16)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -674,14 +685,12 @@ mod tests {
             r#"{"executionSuccessful":true,"toolExecutionNotifications":[{"level":"warning","message":{"text":"w"}},{"level":"note","message":{"text":"n"}}]}"#,
             "",
         );
-        assert!(
-            parse_sarif(TOOL, &ok, Some(0), &files, ColumnEncoding::Utf16)
-                .expect("clean")
-                .is_empty()
-        );
+        let actual =
+            parse_sarif(TOOL, &ok, Some(0i32), &files, ColumnEncoding::Utf16).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
         let found = with_invocation(r#"{"executionSuccessful":true}"#, FINDING);
         assert_eq!(
-            parse_sarif(TOOL, &found, Some(1), &files, ColumnEncoding::Utf16)
+            parse_sarif(TOOL, &found, Some(1i32), &files, ColumnEncoding::Utf16)
                 .expect("found")
                 .len(),
             1
@@ -690,7 +699,7 @@ mod tests {
 
     #[test]
     fn a_windows_uri_resolves_to_the_native_file_name() {
-        let sep = std::path::MAIN_SEPARATOR;
+        let sep = MAIN_SEPARATOR;
         let drive = format!("C:{sep}src{sep}a.cs");
         let rooted = format!("{sep}src{sep}a.cs");
         let relative = format!("src{sep}a.cs");
@@ -708,7 +717,7 @@ mod tests {
         let stdout = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file:///C:/src/a.cs"},"region":{"startLine":3}}}]}"#,
         );
-        let findings = parse_sarif(TOOL, &stdout, Some(1), &[&drive], ColumnEncoding::Utf16)
+        let findings = parse_sarif(TOOL, &stdout, Some(1i32), &[&drive], ColumnEncoding::Utf16)
             .expect("drive uri");
         assert_eq!(findings[0].file, drive);
         let relative_uri = log(
@@ -717,7 +726,7 @@ mod tests {
         let findings = parse_sarif(
             TOOL,
             &relative_uri,
-            Some(1),
+            Some(1i32),
             &[&drive],
             ColumnEncoding::Utf16,
         )
@@ -725,19 +734,19 @@ mod tests {
         assert_eq!(findings[0].file, drive);
         let based = br#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"k"}},"originalUriBaseIds":{"%SRCROOT%":{"uri":"file:///C:/src/"}},"results":[{"ruleId":"R","level":"error","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"../other/a.cs","uriBaseId":"%SRCROOT%"},"region":{"startLine":1}}}]}]}]}"#;
         let other = format!("C:{sep}other{sep}a.cs");
-        let findings = parse_sarif(TOOL, based, Some(1), &[&other], ColumnEncoding::Utf16)
+        let findings = parse_sarif(TOOL, based, Some(1i32), &[&other], ColumnEncoding::Utf16)
             .expect("drive base join");
         assert_eq!(findings[0].file, other);
     }
 
     #[test]
     fn a_percent_encoded_uri_resolves_to_the_native_file_name() {
-        let sep = std::path::MAIN_SEPARATOR;
+        let sep = MAIN_SEPARATOR;
         let drive = format!("C:{sep}src{sep}my file.cs");
         let stdout = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file:///C:/src/my%20file.cs"},"region":{"startLine":3}}}]}"#,
         );
-        let findings = parse_sarif(TOOL, &stdout, Some(1), &[&drive], ColumnEncoding::Utf16)
+        let findings = parse_sarif(TOOL, &stdout, Some(1i32), &[&drive], ColumnEncoding::Utf16)
             .expect("encoded drive uri");
         assert_eq!(findings[0].file, drive);
         let relative = format!("/scratch{sep}src{sep}my file.cs");
@@ -747,7 +756,7 @@ mod tests {
         let findings = parse_sarif(
             TOOL,
             &relative_uri,
-            Some(1),
+            Some(1i32),
             &[&relative],
             ColumnEncoding::Utf16,
         )
@@ -755,8 +764,14 @@ mod tests {
         assert_eq!(findings[0].file, relative);
         let literal = format!("/scratch{sep}src{sep}my%20file.cs");
         let both = [literal.as_str(), relative.as_str()];
-        let findings = parse_sarif(TOOL, &relative_uri, Some(1), &both, ColumnEncoding::Utf16)
-            .expect("both spellings");
+        let findings = parse_sarif(
+            TOOL,
+            &relative_uri,
+            Some(1i32),
+            &both,
+            ColumnEncoding::Utf16,
+        )
+        .expect("both spellings");
         assert_eq!(
             findings[0].file, relative,
             "the encoded URI names the decoded file, not the literal-percent one"
@@ -764,44 +779,64 @@ mod tests {
         let double = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file:///scratch/src/my%2520file.cs"},"region":{"startLine":3}}}]}"#,
         );
-        let findings = parse_sarif(TOOL, &double, Some(1), &both, ColumnEncoding::Utf16)
+        let findings = parse_sarif(TOOL, &double, Some(1i32), &both, ColumnEncoding::Utf16)
             .expect("double encoded");
         assert_eq!(findings[0].file, literal);
         let single = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file:///scratch/src/my%20file.cs"},"region":{"startLine":3}}}]}"#,
         );
-        let findings = parse_sarif(TOOL, &single, Some(1), &both, ColumnEncoding::Utf16)
+        let findings = parse_sarif(TOOL, &single, Some(1i32), &both, ColumnEncoding::Utf16)
             .expect("single encoded");
         assert_eq!(findings[0].file, relative);
         let only_literal = [literal.as_str()];
         assert!(
-            parse_sarif(TOOL, &single, Some(1), &only_literal, ColumnEncoding::Utf16).is_err(),
+            parse_sarif(
+                TOOL,
+                &single,
+                Some(1i32),
+                &only_literal,
+                ColumnEncoding::Utf16
+            )
+            .err()
+            .is_some(),
             "a literal-percent file is not the decoded name"
         );
         let local = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file://localhost/scratch/src/my%20file.cs"},"region":{"startLine":3}}}]}"#,
         );
         let findings =
-            parse_sarif(TOOL, &local, Some(1), &both, ColumnEncoding::Utf16).expect("localhost");
+            parse_sarif(TOOL, &local, Some(1i32), &both, ColumnEncoding::Utf16).expect("localhost");
         assert_eq!(findings[0].file, relative);
         let foreign = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"https://x/a.cs"},"region":{"startLine":3}}}]}"#,
         );
-        assert!(parse_sarif(TOOL, &foreign, Some(1), &both, ColumnEncoding::Utf16).is_err());
+        assert!(
+            parse_sarif(TOOL, &foreign, Some(1i32), &both, ColumnEncoding::Utf16)
+                .err()
+                .is_some()
+        );
         let ambiguous = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"my%20file.cs"},"region":{"startLine":3}}}]}"#,
         );
         let other = format!("/other{sep}src{sep}my file.cs");
         let checked = [relative.as_str(), other.as_str()];
         assert!(
-            parse_sarif(TOOL, &ambiguous, Some(1), &checked, ColumnEncoding::Utf16).is_err(),
+            parse_sarif(
+                TOOL,
+                &ambiguous,
+                Some(1i32),
+                &checked,
+                ColumnEncoding::Utf16
+            )
+            .err()
+            .is_some(),
             "an ambiguous suffix names no one file"
         );
     }
 
     #[test]
     fn a_drive_relative_uri_names_no_other_file() {
-        let sep = std::path::MAIN_SEPARATOR;
+        let sep = MAIN_SEPARATOR;
         assert!(!drive_rooted("a:b/c.cs"));
         assert!(!drive_rooted("C:notes/notes.md"));
         assert_eq!(
@@ -817,19 +852,39 @@ mod tests {
         );
         let sibling = format!("/proj{sep}za:b{sep}c.cs");
         assert!(
-            parse_sarif(TOOL, &stdout, Some(1), &[&sibling], ColumnEncoding::Utf16).is_err(),
+            parse_sarif(
+                TOOL,
+                &stdout,
+                Some(1i32),
+                &[&sibling],
+                ColumnEncoding::Utf16
+            )
+            .err()
+            .is_some(),
             "the colon belongs to the name, so za:b/c.cs is a different file"
         );
         let checked = format!("/proj{sep}a:b{sep}c.cs");
-        let findings = parse_sarif(TOOL, &stdout, Some(1), &[&checked], ColumnEncoding::Utf16)
-            .expect("drive relative uri");
+        let findings = parse_sarif(
+            TOOL,
+            &stdout,
+            Some(1i32),
+            &[&checked],
+            ColumnEncoding::Utf16,
+        )
+        .expect("drive relative uri");
         assert_eq!(findings[0].file, checked);
         let notes = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"C:notes/notes.md"},"region":{"startLine":1}}}]}"#,
         );
         let notes_file = format!("/proj{sep}C:notes{sep}notes.md");
-        let findings = parse_sarif(TOOL, &notes, Some(1), &[&notes_file], ColumnEncoding::Utf16)
-            .expect("drive relative");
+        let findings = parse_sarif(
+            TOOL,
+            &notes,
+            Some(1i32),
+            &[&notes_file],
+            ColumnEncoding::Utf16,
+        )
+        .expect("drive relative");
         assert_eq!(findings[0].file, notes_file);
     }
 
@@ -839,7 +894,7 @@ mod tests {
         let findings = parse_sarif(
             TOOL,
             stdout,
-            Some(1),
+            Some(1i32),
             &["/tmp/x/Dirty.kt"],
             ColumnEncoding::Utf16,
         )
@@ -850,11 +905,12 @@ mod tests {
             parse_sarif(
                 TOOL,
                 unknown_base,
-                Some(1),
+                Some(1i32),
                 &["/tmp/x/Dirty.kt"],
                 ColumnEncoding::Utf16
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 
@@ -866,7 +922,7 @@ mod tests {
         let findings = parse_sarif(
             TOOL,
             &stdout,
-            Some(1),
+            Some(1i32),
             &["/scratch/src/a.java"],
             ColumnEncoding::Utf16,
         )
@@ -883,8 +939,14 @@ mod tests {
         let note = log(
             r#"{"ruleId":"R","level":"note","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/a.java"},"region":{"startLine":1,"startColumn":1}}}]}"#,
         );
-        let findings =
-            parse_sarif(TOOL, &note, Some(1), &["/s/a.java"], ColumnEncoding::Utf16).expect("note");
+        let findings = parse_sarif(
+            TOOL,
+            &note,
+            Some(1i32),
+            &["/s/a.java"],
+            ColumnEncoding::Utf16,
+        )
+        .expect("note");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Info);
         let bad_level = log(
             r#"{"ruleId":"R","level":"fatal","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/a.java"},"region":{"startLine":1,"startColumn":1}}}]}"#,
@@ -893,11 +955,12 @@ mod tests {
             parse_sarif(
                 TOOL,
                 &bad_level,
-                Some(1),
+                Some(1i32),
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .is_err()
+            .err()
+            .is_some()
         );
         let unknown = log(
             r#"{"ruleId":"R","level":"warning","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/other.java"},"region":{"startLine":1,"startColumn":1}}}]}"#,
@@ -906,12 +969,17 @@ mod tests {
             parse_sarif(
                 TOOL,
                 &unknown,
-                Some(1),
+                Some(1i32),
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .is_err()
+            .err()
+            .is_some()
         );
+    }
+
+    #[test]
+    fn sarif_resolves_relative_and_level_defaults_part2() {
         let empty_msg = log(
             r#"{"ruleId":"R","level":"warning","message":{"text":""},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/a.java"},"region":{"startLine":1,"startColumn":1}}}]}"#,
         );
@@ -919,22 +987,24 @@ mod tests {
             parse_sarif(
                 TOOL,
                 &empty_msg,
-                Some(1),
+                Some(1i32),
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .is_err()
+            .err()
+            .is_some()
         );
         let no_loc = log(r#"{"ruleId":"R","message":{"text":"m"},"locations":[]}"#);
         assert!(
             parse_sarif(
                 TOOL,
                 &no_loc,
-                Some(1),
+                Some(1i32),
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .is_err()
+            .err()
+            .is_some()
         );
         let bad_line = log(
             r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/a.java"},"region":{"startLine":0,"startColumn":1}}}]}"#,
@@ -943,11 +1013,12 @@ mod tests {
             parse_sarif(
                 TOOL,
                 &bad_line,
-                Some(1),
+                Some(1i32),
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .is_err()
+            .err()
+            .is_some()
         );
         for region in [
             r#"{"startLine":3,"endLine":2}"#,
@@ -959,7 +1030,15 @@ mod tests {
                 r#"{{"ruleId":"R","message":{{"text":"m"}},"locations":[{{"physicalLocation":{{"artifactLocation":{{"uri":"/s/a.java"}},"region":{region}}}}}]}}"#
             ));
             assert!(
-                parse_sarif(TOOL, &bad, Some(1), &["/s/a.java"], ColumnEncoding::Utf16).is_err(),
+                parse_sarif(
+                    TOOL,
+                    &bad,
+                    Some(1i32),
+                    &["/s/a.java"],
+                    ColumnEncoding::Utf16
+                )
+                .err()
+                .is_some(),
                 "{region}"
             );
         }
@@ -972,7 +1051,7 @@ mod tests {
         let mut found = parse_sarif(
             TOOL,
             &stdout,
-            Some(1),
+            Some(1i32),
             &["/s/a.java"],
             ColumnEncoding::Utf16,
         )
@@ -999,9 +1078,17 @@ mod tests {
         let last = one_region(r#"{"startLine":2,"endLine":3}"#);
         let placed = crate::place_finding(&last, "a.java", "a\nb\nc").expect("no final newline");
         assert_eq!((placed.start_byte, placed.end_byte), (Some(2), Some(5)));
-        assert!(crate::place_finding(&multiline, "a.java", "a\nb\nc\n").is_err());
+        assert!(
+            crate::place_finding(&multiline, "a.java", "a\nb\nc\n")
+                .err()
+                .is_some()
+        );
         let inverted = one_region(r#"{"startLine":3,"startColumn":5,"endColumn":2}"#);
-        assert!(crate::place_finding(&inverted, "a.java", "ab\ncd\nefghij\n").is_err());
+        assert!(
+            crate::place_finding(&inverted, "a.java", "ab\ncd\nefghij\n")
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -1011,7 +1098,7 @@ mod tests {
             format!("{{\"version\":\"2.1.0\",\"runs\":[{{\"tool\":{{\"driver\":{{\"name\":\"t\"}}}},{kind}\"results\":[{result}]}}]}}").into_bytes()
         };
         let encoding = |kind: &str, absent: ColumnEncoding| {
-            let found = parse_sarif(TOOL, &with(kind), Some(1), &["/s/a.java"], absent);
+            let found = parse_sarif(TOOL, &with(kind), Some(1i32), &["/s/a.java"], absent);
             found.map(|found| found[0].finding.encoding)
         };
         for absent in [ColumnEncoding::Utf16, ColumnEncoding::Scalars] {
@@ -1024,7 +1111,11 @@ mod tests {
                 encoding("\"columnKind\":\"unicodeCodePoints\",", absent),
                 Ok(ColumnEncoding::Scalars)
             );
-            assert!(encoding("\"columnKind\":\"bytes\",", absent).is_err());
+            assert!(
+                encoding("\"columnKind\":\"bytes\",", absent)
+                    .err()
+                    .is_some()
+            );
         }
     }
 
@@ -1035,8 +1126,14 @@ mod tests {
             format!("{{\"version\":\"2.1.0\",\"runs\":[{{\"tool\":{{\"driver\":{{\"name\":\"t\"}}}},{kind}\"results\":[{{\"ruleId\":\"R\",\"message\":{{\"text\":\"m\"}},\"locations\":[{{\"physicalLocation\":{{\"artifactLocation\":{{\"uri\":\"/s/a.java\"}},\"region\":{{\"startLine\":1,\"startColumn\":{column}}}}}}}]}}]}}]}}").into_bytes()
         };
         let place = |kind: &str, column: u64, absent: ColumnEncoding| {
-            let found =
-                parse_sarif(TOOL, &result(kind, column), Some(1), &["/s/a.java"], absent).ok()?;
+            let found = parse_sarif(
+                TOOL,
+                &result(kind, column),
+                Some(1i32),
+                &["/s/a.java"],
+                absent,
+            )
+            .ok()?;
             let placed = crate::place_finding(&found[0].finding, "a.java", source).ok()?;
             placed.start_byte
         };
@@ -1061,7 +1158,7 @@ mod tests {
         let found = parse_sarif(
             TOOL,
             log.as_bytes(),
-            Some(1),
+            Some(1i32),
             &["/s/a.java", "/s/b.java"],
             ColumnEncoding::Utf16,
         )

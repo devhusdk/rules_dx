@@ -1,16 +1,8 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use dx_release_tools::ReleaseError;
 use dx_release_tools::cell::{self, CellRecord, Verdict};
 
-/// Returns the exit code and message for one finished `qualify`.
 fn qualify_outcome(record: &CellRecord) -> (i32, String) {
     let failed: Vec<String> = record
         .checks
@@ -31,8 +23,8 @@ fn qualify_outcome(record: &CellRecord) -> (i32, String) {
     )
 }
 
-// LCOV_EXCL_START - reason: process shim with the real command runner, issue: 1386, policy: docs/cli/commands/build-test-coverage.md
-const CELL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1800);
+// LCOV_EXCL_START - reason: process shim with the real command runner, issue: 1386
+const CELL_TIMEOUT: core::time::Duration = core::time::Duration::from_mins(30);
 
 struct CommandRunner;
 
@@ -46,16 +38,12 @@ impl cell::Runner for CommandRunner {
         let mut command = std::process::Command::new(program);
         command.args(args).current_dir(cwd);
         match dx_process::capture::run_captured(&mut command, CELL_TIMEOUT) {
-            Ok(out) => cell::RunOutput {
-                success: out.success(),
-                stdout: out.stdout_text(),
-                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-            },
-            Err(error) => cell::RunOutput {
-                success: false,
-                stdout: String::new(),
-                stderr: error.to_string(),
-            },
+            Ok(out) => cell::RunOutput::new(
+                out.success(),
+                out.stdout_text(),
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+            ),
+            Err(error) => cell::RunOutput::new(false, String::new(), error.to_string()),
         }
     }
 }
@@ -68,28 +56,29 @@ fn usage() -> i32 {
 }
 
 fn run(argv: &[String]) -> i32 {
+    let rest = argv.get(2..).unwrap_or(&[]);
     match argv.get(1).map(String::as_str) {
-        Some("qualify") => match cell::qualify_main(&argv[2..], &CommandRunner) {
+        Some("qualify") => match cell::qualify_main(rest, &CommandRunner) {
             Ok(record) => {
                 let (code, text) = qualify_outcome(&record);
                 eprint!("{text}");
                 code
             }
-            Err(error) => dx_release_tools::bin_error(format!("release_cell: {error}")),
+            Err(error) => dx_release_tools::bin_error(ReleaseError::Cell(error)),
         },
-        Some("verify") => match cell::verify_main(&argv[2..]) {
+        Some("verify") => match cell::verify_main(rest) {
             Ok((ok, text)) => {
                 print!("{text}");
                 i32::from(!ok)
             }
-            Err(error) => dx_release_tools::bin_error(format!("release_cell: {error}")),
+            Err(error) => dx_release_tools::bin_error(ReleaseError::Cell(error)),
         },
-        Some("version") => match cell::version_main(&argv[2..], &CommandRunner) {
+        Some("version") => match cell::version_main(rest, &CommandRunner) {
             Ok(version) => {
                 println!("{version}");
                 0
             }
-            Err(error) => dx_release_tools::bin_error(format!("release_cell: {error}")),
+            Err(error) => dx_release_tools::bin_error(ReleaseError::Cell(error)),
         },
         _ => usage(),
     }
@@ -98,7 +87,7 @@ fn run(argv: &[String]) -> i32 {
 fn main() {
     std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1386, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1386
 
 #[cfg(test)]
 mod tests {

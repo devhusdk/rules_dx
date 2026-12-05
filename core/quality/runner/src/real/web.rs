@@ -1,15 +1,28 @@
+use quality_adapter::commands;
 use quality_adapter::launch::ResolvedTool;
-use quality_adapter::parsers::FileFinding;
-use quality_adapter::{commands, parsers};
+use quality_adapter::parsers::biome::{parse_biome_format, parse_biome_lint};
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
+use quality_adapter::parsers::eslint::{parse_eslint, parse_graphql_eslint};
+use quality_adapter::parsers::gplint::parse_gplint;
+use quality_adapter::parsers::markdown::parse_markdown_findings;
+use quality_adapter::parsers::prettier::parse_prettier_check_with_sources;
+use quality_adapter::parsers::remark::parse_remark;
+use quality_adapter::parsers::stylelint::parse_stylelint;
+use quality_adapter::parsers::taplo::{parse_taplo_format_check, parse_taplo_lint};
+use quality_adapter::parsers::tombi::parse_tombi;
+use quality_adapter::parsers::vale::parse_vale;
 
 use super::check::ToolDef;
-use super::*;
+use super::{
+    Path, PathBuf, RealBackend, TOMBI_REPORT_REL, execution, missing_base, parsed, reanchor,
+};
+use core::slice;
+use std::fs;
 
-/// The standard tier's kinds, used when the consumer binds no markdown_check config.
 const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
-    include_str!("../../../tiers/markdown_check/standard.txt");
+    include_str!("../../../configs/markdown_check/config.txt");
 
-/// Web, docs and config linters that build their own invocation and parse.
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "markdown_check",
@@ -28,12 +41,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .iter()
                 .map(|(workspace, absolute)| (workspace.as_str(), absolute.as_path()))
                 .collect();
-            let kinds = match call.config {
-                Some(path) => std::fs::read_to_string(path)
+            let kind_text = match call.config {
+                Some(path) => fs::read_to_string(path)
                     .map_err(|err| execution(tool_id, format!("read {}: {err}", path.display())))?,
                 None => MARKDOWN_CHECK_DEFAULT_KINDS.to_owned(),
             };
-            let kinds: Vec<&str> = kinds
+            let kinds: Vec<&str> = kind_text
                 .lines()
                 .filter(|line| !line.trim().is_empty())
                 .collect();
@@ -45,7 +58,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let reported = parsed(
                 tool_id,
-                parsers::parse_markdown_findings(&out.stdout, out.code, &workspaces),
+                parse_markdown_findings(&out.stdout, out.code, &workspaces),
             )?;
             let mut rerooted = Vec::with_capacity(reported.len());
             for found in reported {
@@ -88,33 +101,68 @@ pub(super) const TOOLS: &[ToolDef] = &[
             if capability == "format" {
                 let batch = parsed(
                     tool_id,
-                    parsers::parse_taplo_format_check(&out.stderr, out.code, &strs),
+                    parse_taplo_format_check(&out.stderr, out.code, &strs),
                 );
                 if batch.is_ok() || refs.len() < 2 {
                     return batch;
                 }
-                // Re-check each file alone to name the file taplo rejected.
                 let mut merged = Vec::new();
                 for (name, path) in strs.iter().zip(refs.iter()) {
-                    let single = commands::taplo_format(
-                        &tool.binary,
-                        std::slice::from_ref(path),
-                        config,
-                        true,
-                    );
-                    let out = backend.run(tool_id, tool, &single, scratch)?;
+                    let single =
+                        commands::taplo_format(&tool.binary, slice::from_ref(path), config, true);
+                    let single_out = backend.run(tool_id, tool, &single, scratch)?;
                     merged.extend(parsed(
                         tool_id,
-                        parsers::parse_taplo_format_check(&out.stderr, out.code, &[*name]),
+                        parse_taplo_format_check(&single_out.stderr, single_out.code, &[*name]),
                     )?);
                 }
                 Ok(merged)
             } else {
-                parsed(
-                    tool_id,
-                    parsers::parse_taplo_lint(&out.stderr, out.code, &strs),
-                )
+                parsed(tool_id, parse_taplo_lint(&out.stderr, out.code, &strs))
             }
+        },
+    },
+    ToolDef {
+        id: "tombi",
+        run: |backend, call| {
+            let tool_id = call.tool_id;
+            let tool = call.tool;
+            let scratch = &call.staged.scratch;
+            let refs: Vec<&Path> = call
+                .staged
+                .pairs
+                .iter()
+                .map(|(_, absolute)| absolute.as_path())
+                .collect();
+            let names: Vec<String> = refs
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect();
+            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+            let report = scratch.root().join(TOMBI_REPORT_REL);
+            if let Some(dir) = report.parent() {
+                fs::create_dir_all(dir).map_err(|err| {
+                    execution(tool_id, format!("create {}: {err}", dir.display()))
+                })?;
+            }
+            let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
+            let invocation = if call.capability == "format" {
+                commands::tombi_format_check(&tool.binary, &refs, &report, &cwd_rel)
+            } else {
+                commands::tombi_lint(&tool.binary, &refs, &report, &cwd_rel)
+            };
+            let out = backend.run(tool_id, tool, &invocation, scratch)?;
+            let body = fs::read(&report).map_err(|err| {
+                execution(
+                    tool_id,
+                    format!(
+                        "no diagnostics file (exit {:?}): {err}: {}",
+                        out.code,
+                        String::from_utf8_lossy(&out.stderr).trim()
+                    ),
+                )
+            })?;
+            parsed(tool_id, parse_tombi(&body, &out.stderr, out.code, &strs))
         },
     },
     ToolDef {
@@ -137,10 +185,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
             let invocation = match config {
                 Some(ini) => commands::vale_check(&tool.binary, ini, &refs, &cwd_rel),
-                None => return Err(missing_tier_base(tool_id)),
+                None => return Err(missing_base(tool_id)),
             };
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            // Vale prints a runtime error envelope on stderr when stdout is empty or `{}`.
             let stdout_empty = out.stdout.iter().all(u8::is_ascii_whitespace)
                 || (out.stdout.trim_ascii() == b"{}"
                     && !out.stderr.iter().all(u8::is_ascii_whitespace));
@@ -149,7 +196,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             } else {
                 &out.stdout
             };
-            parsed(tool_id, parsers::parse_vale(report, out.code, &strs))
+            parsed(tool_id, parse_vale(report, out.code, &strs))
         },
     },
     ToolDef {
@@ -165,24 +212,38 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let capability = call.capability;
             let config_dir = RealBackend::biome_config_dir(tool, scratch)?;
-            let invocation = if capability == "format" {
+            let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
+            let mut invocation = if capability == "format" {
                 commands::biome_format_check(&tool.binary, &refs, &config_dir)
             } else {
                 commands::biome_lint_check(&tool.binary, &refs, &config_dir)
             };
+            invocation.cwd_rel.clone_from(&cwd_rel);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            let workspaces: Vec<&str> = pairs
+            let cwd = scratch.root().join(&cwd_rel);
+            let spelled: Vec<(String, &Path)> = pairs
                 .iter()
-                .map(|(workspace, _)| workspace.as_str())
+                .map(|(_, absolute)| {
+                    let shown = absolute.strip_prefix(&cwd).unwrap_or(absolute);
+                    (shown.to_string_lossy().into_owned(), absolute.as_path())
+                })
                 .collect();
+            let names: Vec<&str> = spelled.iter().map(|(shown, _)| shown.as_str()).collect();
             let report = if capability == "format" {
-                parsers::parse_biome_format(&out.stdout, out.code, &workspaces)
+                parse_biome_format(&out.stdout, out.code, &names)
             } else {
-                parsers::parse_biome_lint(&out.stdout, out.code, &workspaces)
+                parse_biome_lint(&out.stdout, out.code, &names)
             };
             let mut findings = parsed(tool_id, report)?;
             for found in &mut findings {
-                let absolute = reanchor(tool_id, pairs, &found.file)?;
+                let absolute = spelled
+                    .iter()
+                    .find(|(shown, _)| *shown == found.file)
+                    .map(|(_, absolute)| *absolute)
+                    .ok_or_else(|| super::RunnerError::UnplaceableFinding {
+                        tool_id: tool_id.to_owned(),
+                        detail: format!("finding names unstaged file: {}", found.file),
+                    })?;
                 found.file = absolute.to_string_lossy().into_owned();
             }
             Ok(findings)
@@ -210,11 +271,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 Some(cfg) => commands::eslint_check(&launch, &refs, cfg)
                     .map_err(|err| execution(tool_id, err.to_string()))?,
                 None => {
-                    return Err(missing_tier_base(tool_id));
+                    return Err(missing_base(tool_id));
                 }
             };
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parsed(tool_id, parsers::parse_eslint(&out.stdout, out.code, &strs))
+            parsed(tool_id, parse_eslint(&out.stdout, out.code, &strs))
         },
     },
     ToolDef {
@@ -225,23 +286,21 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
             let config = call.config;
-            // gplint reports realpaths, so lint and match the canonical ones.
             let launch = ResolvedTool::javascript(tool_id, &tool.binary);
             let Some(cfg) = config else {
-                return Err(missing_tier_base(tool_id));
+                return Err(missing_base(tool_id));
             };
             let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
             for (workspace, absolute) in pairs {
-                let real = std::fs::canonicalize(absolute)
+                let real = fs::canonicalize(absolute)
                     .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
-                owned.push((real, absolute));
+                owned.push((dx_path::without_verbatim(&real), absolute));
             }
             let path_refs: Vec<&Path> = owned.iter().map(|(real, _)| real.as_path()).collect();
             let invocation = commands::gplint_check(&launch, &path_refs, cfg)
                 .map_err(|err| execution(tool_id, err.to_string()))?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             if out.stdout.is_empty() {
-                // A crash or a configuration error: gplint prints no report, and a crash exits 0.
                 return Err(execution(
                     tool_id,
                     format!(
@@ -256,12 +315,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .map(|(real, _)| real.to_string_lossy().into_owned())
                 .collect();
             let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-            let mut findings = parsed(
-                tool_id,
-                parsers::parse_gplint(&out.stdout, out.code, &real_strs),
-            )?;
+            let mut findings = parsed(tool_id, parse_gplint(&out.stdout, out.code, &real_strs))?;
             for found in &mut findings {
-                // Messages such as the duplicate-name rules quote realpaths; name the workspace path.
                 for ((real, _), (workspace, _)) in owned.iter().zip(pairs.iter()) {
                     found.finding.message = found
                         .finding
@@ -297,7 +352,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let config = call.config;
             let launch = ResolvedTool::javascript(tool_id, &tool.binary);
             let Some(cfg) = config else {
-                return Err(missing_tier_base(tool_id));
+                return Err(missing_base(tool_id));
             };
             let invocation = commands::stylelint_check(&launch, &refs, cfg)
                 .map_err(|err| execution(tool_id, err.to_string()))?;
@@ -307,7 +362,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             } else {
                 &out.stdout
             };
-            parsed(tool_id, parsers::parse_stylelint(report, out.code, &strs))
+            parsed(tool_id, parse_stylelint(report, out.code, &strs))
         },
     },
     ToolDef {
@@ -329,7 +384,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let config = call.config;
             let launch = ResolvedTool::javascript(tool_id, &tool.binary);
             let Some(cfg) = config else {
-                return Err(missing_tier_base(tool_id));
+                return Err(missing_base(tool_id));
             };
             let invocation = if call.capability == "typecheck" {
                 commands::graphql_typecheck(&launch, &refs, cfg, scratch.root())
@@ -348,10 +403,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     format!("exit {code}: {}", stderr.trim()),
                 ));
             }
-            parsed(
-                tool_id,
-                parsers::parse_graphql_eslint(&out.stdout, out.code, &strs),
-            )
+            parsed(tool_id, parse_graphql_eslint(&out.stdout, out.code, &strs))
         },
     },
     ToolDef {
@@ -374,13 +426,13 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .iter()
                 .map(|(workspace, _)| workspace.as_str())
                 .collect();
-            let report = parsers::parse_prettier_check_with_sources(
+            let report = parse_prettier_check_with_sources(
                 &out.stderr,
                 out.code,
                 &workspaces,
                 |workspace| {
                     let (_, absolute) = pairs.iter().find(|(known, _)| known == workspace)?;
-                    std::fs::read_to_string(absolute).ok()
+                    fs::read_to_string(absolute).ok()
                 },
             );
             let mut findings = parsed(tool_id, report)?;
@@ -414,7 +466,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             parsed(
                 tool_id,
-                parsers::parse_remark(&out.stdout, &out.stderr, out.code, &strs),
+                parse_remark(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -442,14 +494,14 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 if capability == "format" {
                     let invocation = commands::djlint_format_check(&tool.binary, &file, config);
                     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                    let report = parsers::djlint_ran(&out.stderr)
-                        .and_then(|()| parsers::parse_djlint_format(&out.stdout, out.code, &one));
+                    let report = djlint_ran(&out.stderr)
+                        .and_then(|()| parse_djlint_format(&out.stdout, out.code, &one));
                     findings.extend(parsed(tool_id, report)?);
                 } else {
                     let invocation = commands::djlint_check(&tool.binary, &file, config);
                     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                    let report = parsers::djlint_ran(&out.stderr)
-                        .and_then(|()| parsers::parse_djlint(&out.stdout, out.code, &one));
+                    let report = djlint_ran(&out.stderr)
+                        .and_then(|()| parse_djlint(&out.stdout, out.code, &one));
                     findings.extend(parsed(tool_id, report)?);
                 }
             }

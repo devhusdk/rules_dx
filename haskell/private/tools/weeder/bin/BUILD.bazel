@@ -1,9 +1,26 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell/private:kwargs.bzl", "HASKELL_COMPATIBLE_WITH")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//:__subpackages__"])
 
 alias(
     name = "bin",
+    actual = "@dx_prebuilt//:weeder",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
+alias(
+    name = "source",
     actual = "@haskell_weeder_hackage//:weeder-exe-weeder",
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    visibility = [
+        "//:__subpackages__",
+        "@dx_prebuilt//:__pkg__",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
 )

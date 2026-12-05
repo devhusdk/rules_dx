@@ -1,6 +1,37 @@
+load("//php:defs.bzl", "php_library")
+
 exports_files([
+    "BUILD.bazel",
     "README.md",
     "defs.bzl",
     "extensions.bzl",
     "lang.json",
+    "pins.json",
 ])
+
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "exec_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+php_library(
+    name = "runfiles",
+    srcs = ["//php/private:Runfiles.php"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + [
+        "BUILD.bazel",
+        "pins.json",
+    ],
+    visibility = ["//:__subpackages__"],
+)

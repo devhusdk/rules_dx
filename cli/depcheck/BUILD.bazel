@@ -1,6 +1,7 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS + VIS_CLI)
@@ -10,8 +11,10 @@ rust_library(
     srcs = [
         "src/consistency.rs",
         "src/dep_key.rs",
+        "src/ecosystem/ansible.rs",
         "src/ecosystem/beam.rs",
         "src/ecosystem/cc.rs",
+        "src/ecosystem/common.rs",
         "src/ecosystem/dart.rs",
         "src/ecosystem/dlang.rs",
         "src/ecosystem/dotnet.rs",
@@ -46,14 +49,21 @@ rust_library(
     ),
     crate_name = "dx_depcheck",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_depcheck",
-        normal = True,
-    ) + [
+    # keep
+    deps = [
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
+        "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
         "//cli/path:dx_path",
+        "//cli/semver:dx_semver",
+        "@crates//:pep440_rs",
+        "@crates//:regex",
+        "@crates//:semver",
+        "@crates//:serde_json",
+        "@crates//:thiserror",
+        "@crates//:toml",
+        "@crates//:yaml_serde",
     ],
 )
 
@@ -66,24 +76,25 @@ rust_binary(
     ),
     crate_name = "depcheck",
     crate_root = "src/main.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_depcheck",
-        normal = True,
-    ) + [
+    # keep
+    deps = [
         ":depcheck_lib",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
-        "//cli/gomod:dx_gomod",
+        "@crates//:clap",
     ],
 )
 
 rust_test(
     name = "depcheck_test",
+    size = "small",
     srcs = [
         "src/consistency.rs",
         "src/dep_key.rs",
+        "src/ecosystem/ansible.rs",
         "src/ecosystem/beam.rs",
         "src/ecosystem/cc.rs",
+        "src/ecosystem/common.rs",
         "src/ecosystem/dart.rs",
         "src/ecosystem/dlang.rs",
         "src/ecosystem/dotnet.rs",
@@ -122,6 +133,7 @@ rust_test(
     crate_name = "dx_depcheck",
     crate_root = "src/lib.rs",
     data = [
+        ":ansible_testdata",
         ":cc_testdata",
         ":csharp_testdata",
         ":d_testdata",
@@ -149,20 +161,28 @@ rust_test(
         ":ts_testdata",
         ":zig_testdata",
     ],
-    deps = all_crate_deps(
-        package_name = "cli/dx_depcheck",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    # keep
+    deps = [
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
+        "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
         "//cli/path:dx_path",
+        "//cli/semver:dx_semver",
+        "@crates//:pep440_rs",
+        "@crates//:regex",
+        "@crates//:semver",
+        "@crates//:serde_json",
+        "@crates//:tempfile",
+        "@crates//:thiserror",
+        "@crates//:toml",
+        "@crates//:yaml_serde",
     ],
 )
 
 rust_test(
     name = "depcheck_bin_test",
+    size = "small",
     aliases = aliases(
         package_name = "cli/dx_depcheck",
         normal = True,
@@ -188,6 +208,7 @@ exports_files(
 
 rust_test(
     name = "repo_locks_test",
+    size = "small",
     srcs = ["repo_locks_test.rs"],
     aliases = aliases(
         package_name = "cli/dx_depcheck",
@@ -198,7 +219,6 @@ rust_test(
     crate_root = "repo_locks_test.rs",
     data = [
         ":depcheck",
-        "//:MODULE.bazel",
         "//:package.json",
         "//:pnpm-lock.yaml",
         "//python/tests/fixtures/hello:pyproject.toml",
@@ -209,6 +229,7 @@ rust_test(
         "//third_party/dotnet:paket.lock",
         "//third_party/go:go.mod",
         "//third_party/go:go.sum",
+        "//third_party/jvm:libs.versions.toml",
         "//third_party/jvm:maven_install.json",
         "//third_party/ruby:Gemfile",
         "//third_party/ruby:Gemfile.lock",
@@ -220,7 +241,7 @@ rust_test(
         "DX_GO_LOCK": "$(rootpath //third_party/go:go.sum)",
         "DX_GO_MANIFEST": "$(rootpath //third_party/go:go.mod)",
         "DX_MAVEN_LOCK": "$(rootpath //third_party/jvm:maven_install.json)",
-        "DX_MAVEN_MANIFEST": "$(rootpath //:MODULE.bazel)",
+        "DX_MAVEN_MANIFEST": "$(rootpath //third_party/jvm:libs.versions.toml)",
         "DX_PAKET_LOCK": "$(rootpath //third_party/dotnet:paket.lock)",
         "DX_PAKET_MANIFEST": "$(rootpath //third_party/dotnet:paket.dependencies)",
         "DX_PNPM_LOCK": "$(rootpath //:pnpm-lock.yaml)",
@@ -231,19 +252,15 @@ rust_test(
         "DX_UV_MANIFEST": "$(rootpath //python/tests/fixtures/hello:pyproject.toml)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = all_crate_deps(
-        package_name = "cli/dx_depcheck",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        ":depcheck_lib",
+    # keep
+    deps = [
         "//tools/testing:dx_testing",
     ],
 )
 
 rust_test(
     name = "adopt_locks_test",
+    size = "small",
     srcs = ["adopt_locks_test.rs"],
     aliases = aliases(
         package_name = "cli/dx_depcheck",
@@ -256,22 +273,16 @@ rust_test(
         "testdata/prettier_lock/package.json",
         "testdata/prettier_lock/pnpm-lock.yaml",
         ":depcheck",
-        "//examples/adopt-polyglot:Cargo.lock",
-        "//examples/adopt-polyglot:Cargo.toml",
-        "//examples/adopt-polyglot:package.json",
-        "//examples/adopt-polyglot:pnpm-lock.yaml",
-        "//examples/adopt-polyglot:pyproject.toml",
-        "//examples/adopt-polyglot:uv.lock",
-        "//go/tests/fixtures/adopt-go:go.mod",
-        "//go/tests/fixtures/adopt-go:go.sum",
-        "//javascript/tests/fixtures/adopt-js-ts:package.json",
-        "//javascript/tests/fixtures/adopt-js-ts:pnpm-lock.yaml",
-        "//python/tests/fixtures/adopt-python:pyproject.toml",
-        "//python/tests/fixtures/adopt-python:uv.lock",
-        "//ruby/tests/fixtures/adopt-ruby:Gemfile",
-        "//ruby/tests/fixtures/adopt-ruby:Gemfile.lock",
-        "//rust/tests/fixtures/adopt-rust:Cargo.lock",
-        "//rust/tests/fixtures/adopt-rust:Cargo.toml",
+        "//go/tests/fixtures/adopt_go:go.mod",
+        "//go/tests/fixtures/adopt_go:go.sum",
+        "//javascript/tests/fixtures/adopt_js_ts:package.json",
+        "//javascript/tests/fixtures/adopt_js_ts:pnpm-lock.yaml",
+        "//python/tests/fixtures/adopt_python:pyproject.toml",
+        "//python/tests/fixtures/adopt_python:uv.lock",
+        "//ruby/tests/fixtures/adopt_ruby:Gemfile",
+        "//ruby/tests/fixtures/adopt_ruby:Gemfile.lock",
+        "//rust/tests/fixtures/adopt_rust:Cargo.lock",
+        "//rust/tests/fixtures/adopt_rust:Cargo.toml",
         "//tools/docs/components/tests/fixture/consumer:package.json",
         "//tools/docs/components/tests/fixture/consumer:pnpm-lock.yaml",
     ],
@@ -279,33 +290,22 @@ rust_test(
         "DX_COMPONENT_FIXTURE_LOCK": "$(rootpath //tools/docs/components/tests/fixture/consumer:pnpm-lock.yaml)",
         "DX_COMPONENT_FIXTURE_MANIFEST": "$(rootpath //tools/docs/components/tests/fixture/consumer:package.json)",
         "DX_DEPCHECK_BIN": "$(rootpath :depcheck)",
-        "DX_GO_LOCK": "$(rootpath //go/tests/fixtures/adopt-go:go.sum)",
-        "DX_GO_MANIFEST": "$(rootpath //go/tests/fixtures/adopt-go:go.mod)",
-        "DX_JS_LOCK": "$(rootpath //javascript/tests/fixtures/adopt-js-ts:pnpm-lock.yaml)",
-        "DX_JS_MANIFEST": "$(rootpath //javascript/tests/fixtures/adopt-js-ts:package.json)",
+        "DX_GO_LOCK": "$(rootpath //go/tests/fixtures/adopt_go:go.sum)",
+        "DX_GO_MANIFEST": "$(rootpath //go/tests/fixtures/adopt_go:go.mod)",
+        "DX_JS_LOCK": "$(rootpath //javascript/tests/fixtures/adopt_js_ts:pnpm-lock.yaml)",
+        "DX_JS_MANIFEST": "$(rootpath //javascript/tests/fixtures/adopt_js_ts:package.json)",
         "DX_PRETTIER_FIXTURE_LOCK": "$(rootpath testdata/prettier_lock/pnpm-lock.yaml)",
         "DX_PRETTIER_FIXTURE_MANIFEST": "$(rootpath testdata/prettier_lock/package.json)",
-        "DX_PG_JS_LOCK": "$(rootpath //examples/adopt-polyglot:pnpm-lock.yaml)",
-        "DX_PG_JS_MANIFEST": "$(rootpath //examples/adopt-polyglot:package.json)",
-        "DX_PG_PY_LOCK": "$(rootpath //examples/adopt-polyglot:uv.lock)",
-        "DX_PG_PY_MANIFEST": "$(rootpath //examples/adopt-polyglot:pyproject.toml)",
-        "DX_PG_RUST_LOCK": "$(rootpath //examples/adopt-polyglot:Cargo.lock)",
-        "DX_PG_RUST_MANIFEST": "$(rootpath //examples/adopt-polyglot:Cargo.toml)",
-        "DX_PY_LOCK": "$(rootpath //python/tests/fixtures/adopt-python:uv.lock)",
-        "DX_PY_MANIFEST": "$(rootpath //python/tests/fixtures/adopt-python:pyproject.toml)",
-        "DX_RUBY_LOCK": "$(rootpath //ruby/tests/fixtures/adopt-ruby:Gemfile.lock)",
-        "DX_RUBY_MANIFEST": "$(rootpath //ruby/tests/fixtures/adopt-ruby:Gemfile)",
-        "DX_RUST_LOCK": "$(rootpath //rust/tests/fixtures/adopt-rust:Cargo.lock)",
-        "DX_RUST_MANIFEST": "$(rootpath //rust/tests/fixtures/adopt-rust:Cargo.toml)",
+        "DX_PY_LOCK": "$(rootpath //python/tests/fixtures/adopt_python:uv.lock)",
+        "DX_PY_MANIFEST": "$(rootpath //python/tests/fixtures/adopt_python:pyproject.toml)",
+        "DX_RUBY_LOCK": "$(rootpath //ruby/tests/fixtures/adopt_ruby:Gemfile.lock)",
+        "DX_RUBY_MANIFEST": "$(rootpath //ruby/tests/fixtures/adopt_ruby:Gemfile)",
+        "DX_RUST_LOCK": "$(rootpath //rust/tests/fixtures/adopt_rust:Cargo.lock)",
+        "DX_RUST_MANIFEST": "$(rootpath //rust/tests/fixtures/adopt_rust:Cargo.toml)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = all_crate_deps(
-        package_name = "cli/dx_depcheck",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        ":depcheck_lib",
+    # keep
+    deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
@@ -317,6 +317,7 @@ rust_test(
         srcs = glob(["testdata/" + eco + "/**"]),
     )
     for eco in [
+        "ansible",
         "rust",
         "python",
         "js",
@@ -417,4 +418,10 @@ real_source_target(
         "testdata/julia/mixed/Manifest.toml",
         "testdata/julia/mixed/Project.toml",
     ],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

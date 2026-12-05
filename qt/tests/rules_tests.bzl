@@ -2,12 +2,17 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//core:defs.bzl", "expect_equal", "starlark_test")
+load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
+load("//core:failure_test.bzl", "failure_test")
+load("//core:msvc_crt.bzl", "DxMsvcCrtInfo", "dx_msvc_crt_aspect")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/quality:native_config.bzl", "DxClangTidyProfileInfo")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//qt/private:defs.bzl", "QT_BUNDLE_COMPATIBLE_WITH", "QT_BUNDLE_MACOS_RUNPATH", "QT_COMPATIBLE_WITH", "QT_CONF", "qt_bundle_members", "qt_consumer_identity", "qt_framework_path", "qt_identifier", "qt_library_stem", "qt_module_path", "qt_package_path", "qt_qmldir", "qt_qrc", "qt_runtime_members")
+load("//qt/private:platform.bzl", "QT_PLATFORMS", "qt_host_cell", "qt_platform_settings", "qt_platforms")
 load("//qt/private:providers.bzl", "QtInfo")
 load("//qt/private:validate.bzl", "qt_uri_error")
-load("//qt/private/sdk:pins.bzl", "CELLS")
-load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//qt/private/toolchain:pins.bzl", "CELLS")
 
 _LINUX = select({
     "@platforms//cpu:arm64": ["@platforms//os:linux"],
@@ -19,11 +24,26 @@ _MACOS_ARM64 = ["@platforms//os:macos", "@platforms//cpu:arm64"]
 
 _LINUX_X86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
 
+_WINDOWS = ["@platforms//os:windows"]
+
+_COMPILER = str(Label("//cc:compiler"))
+
+_FEATURES = "//command_line_option:features"
+
 def _unit_checks():
     return [
+        expect_equal("host cell linux x86_64", qt_host_cell(["@platforms//os:linux", "@platforms//cpu:x86_64"]), "linux_x86_64"),
+        expect_equal("host cell macos aarch64", qt_host_cell(["@platforms//cpu:aarch64", "@platforms//os:macos"]), "macos_arm64"),
+        expect_equal("host cell unqualified os", qt_host_cell(["@platforms//os:freebsd", "@platforms//cpu:x86_64"]), ""),
+        expect_equal("platforms attribute wins", qt_platforms(struct(platforms = [Label("//qt:macos_arm64")]), [Label("@bazel_tools//tools:host_platform")]), [str(Label("//qt:macos_arm64"))]),
+        expect_equal("chosen platform keeps", qt_platforms(struct(platforms = []), [Label("//qt:linux_arm64")]), []),
+        expect_equal("windows qt platform builds with msvc", qt_platform_settings({_COMPILER: "", _FEATURES: []}, [QT_PLATFORMS["windows_x86_64"]]), {_COMPILER: "msvc", _FEATURES: []}),
+        expect_equal("linux qt platform keeps compiler", qt_platform_settings({_COMPILER: "gcc", _FEATURES: []}, [QT_PLATFORMS["linux_x86_64"]]), {_COMPILER: "gcc", _FEATURES: []}),
+        expect_equal("current platform keeps compiler", qt_platform_settings({_COMPILER: "clang", _FEATURES: []}, []), {_COMPILER: "clang", _FEATURES: []}),
+        expect_equal("qt platform restores static cpp runtimes", qt_platform_settings({_COMPILER: "", _FEATURES: ["a", "-static_link_cpp_runtimes", "b"]}, []), {_COMPILER: "", _FEATURES: ["a", "b"]}),
         expect_equal("consumer identity linux_arm64", qt_consumer_identity("linux_arm64"), struct(arch = "aarch64", os = "linux", min_runtime = "glibc-2.39")),
         expect_equal("consumer identity linux_x86_64", qt_consumer_identity("linux_x86_64"), struct(arch = "x86_64", os = "linux", min_runtime = "glibc-2.34")),
-        expect_equal("consumer identity macos_arm64", qt_consumer_identity("macos_arm64"), struct(arch = "aarch64", os = "macos", min_runtime = "macos-13.0")),
+        expect_equal("consumer identity macos_arm64", qt_consumer_identity("macos_arm64"), struct(arch = "aarch64", os = "macos", min_runtime = "macos-14.4")),
         expect_equal("library stem linux", qt_library_stem("libQt6Gui.so.6"), "Qt6Gui"),
         expect_equal("library stem linux plugin", qt_library_stem("libqoffscreen.so"), "qoffscreen"),
         expect_equal("library stem macos plugin", qt_library_stem("libqoffscreen.dylib"), "qoffscreen"),
@@ -127,8 +147,8 @@ def _unit_checks():
         ),
         expect_equal(
             "bundle root package licenses",
-            qt_bundle_members(["app/tool"], ["licenses/fmt/LICENSE", "third_party/licenses/zlib/LICENSE"], [], CELLS["linux_x86_64"].needs),
-            [("licenses/fmt/LICENSE", "licenses/fmt/LICENSE"), ("licenses/zlib/LICENSE", "third_party/licenses/zlib/LICENSE")],
+            qt_bundle_members(["app/tool"], ["licenses/fmt/LICENSE", "fake_pkg/licenses/zlib/LICENSE"], [], CELLS["linux_x86_64"].needs),
+            [("licenses/fmt/LICENSE", "licenses/fmt/LICENSE"), ("licenses/zlib/LICENSE", "fake_pkg/licenses/zlib/LICENSE")],
         ),
         expect_equal(
             "bundle stages macos frameworks",
@@ -383,7 +403,7 @@ def _module_test_impl(ctx):
     asserts.equals(env, {"c": ["counter.h"], "cpp": ["counter.cc"], "qml": ["Badge.qml", "Main.qml"]}, owned)
     paths = [f.short_path for f in target[DefaultInfo].files.to_list()]
     for want in ["tally_qml/Tally/qmldir", "tally_qml/Tally/tally.qmltypes", "tally_qml/Tally/Main.qml", "tally_qml/Tally/Badge.qml"]:
-        asserts.true(env, "qt/tests/fixtures/qt-app/tally/" + want in paths, "missing " + want + " in " + str(paths))
+        asserts.true(env, "qt/tests/fixtures/qt_app/tally/" + want in paths, "missing " + want + " in " + str(paths))
     asserts.equals(env, ["tally_metatypes.json"], _basenames(target[QtInfo].metatypes.to_list()))
     asserts.true(env, CcInfo in target, "CcInfo is not forwarded")
     return analysistest.end(env)
@@ -396,7 +416,7 @@ def _rust_module_test_impl(ctx):
     asserts.equals(env, {}, {key: value for key, value in target[QualitySourcesInfo].direct_sources.items() if value.to_list()})
     paths = [f.short_path for f in target[DefaultInfo].files.to_list()]
     for want in ["model_qml/Ledger/Model/qmldir", "model_qml/Ledger/Model/model.qmltypes"]:
-        asserts.true(env, "qt/tests/fixtures/qt-rust/model/" + want in paths, "missing " + want + " in " + str(paths))
+        asserts.true(env, "qt/tests/fixtures/qt_rust/model/" + want in paths, "missing " + want + " in " + str(paths))
     asserts.equals(env, ["model_metatypes.json"], _basenames(target[QtInfo].metatypes.to_list()))
     asserts.true(env, CcInfo in target, "CcInfo is not forwarded")
     for linker_input in target[CcInfo].linking_context.linker_inputs.to_list():
@@ -433,18 +453,43 @@ def _library_link_test_impl(ctx):
 
 _library_link_test = analysistest.make(_library_link_test_impl, attrs = {"static": attr.bool()})
 
+def _crt_static_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    asserts.equals(env, ctx.attr.crt_static, target[DxMsvcCrtInfo].crt_static, "Rustc +crt-static under " + str(target.label))
+    return analysistest.end(env)
+
+_crt_static_test = analysistest.make(
+    _crt_static_test_impl,
+    attrs = {"crt_static": attr.bool(doc = "Whether a Rustc action below the target keeps +crt-static.")},
+    config_settings = {str(Label("@rules_rust//rust/settings:extra_rustc_flag")): ["-Ctarget-feature=+crt-static"]},
+    extra_target_under_test_aspects = [dx_msvc_crt_aspect],
+)
+
 def _bridge_test_impl(ctx):
     env = analysistest.begin(ctx)
     actions = [action for action in analysistest.target_actions(env) if action.mnemonic == "QtRustBridge"]
     asserts.equals(env, 1, len(actions))
     argv = actions[0].argv
-    asserts.equals(env, ["qt", "qt/tests/fixtures/qt-rust/model/ledger_model.rs", "qt/tests/fixtures/qt-rust/model/ledger_model"], argv[1:4], str(argv))
+    asserts.true(env, argv[0].removesuffix(".exe").endswith("/qt_rust_bridge_subcommand"), "action runs " + argv[0])
+    for want in ["qt_rust_bridge", "qt", "qt/tests/fixtures/qt_rust/model/ledger_model.rs", "qt/tests/fixtures/qt_rust/model/ledger_model"]:
+        asserts.true(env, want in argv, "{} missing from {}".format(want, argv))
     outputs = [f.basename for f in actions[0].outputs.to_list()]
     asserts.equals(env, ["ledger_model.cxx.cpp", "ledger_model.cxx.h", "ledger_model.cxxqt.cpp", "ledger_model.cxxqt.h"], sorted(outputs))
-    asserts.equals(env, [f.basename for f in actions[0].outputs.to_list()], [arg.rpartition("/")[2] for arg in argv[4:]])
+    asserts.equals(env, sorted(outputs), sorted([arg.rpartition("/")[2] for arg in argv if arg.rpartition("/")[2] in outputs]))
+    asserts.equals(env, "", actions[0].env.get("CLANG_FORMAT_BINARY"), "the bridge must not run a host clang-format")
     return analysistest.end(env)
 
 _bridge_test = analysistest.make(_bridge_test_impl)
+
+def _bridge_generator_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    argv = _argv(env, "QtRustBridge")
+    asserts.true(env, argv[0].endswith("/stub_generator.sh"), "action runs " + str(argv))
+    asserts.true(env, "qt" in argv, str(argv))
+    return analysistest.end(env)
+
+_bridge_generator_test = analysistest.make(_bridge_generator_test_impl)
 
 def _argv(env, mnemonic):
     actions = [action for action in analysistest.target_actions(env) if action.mnemonic == mnemonic]
@@ -457,6 +502,9 @@ def _compile_test_impl(ctx):
     argv = _argv(env, "CppCompile")
     asserts.true(env, "-DDX_QT_SELECTED=1" in argv, "selected copt missing: " + str(argv))
     asserts.true(env, "-Iqt/tests" in argv, "package include missing: " + str(argv))
+    system = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] in ["-isystem", "/external:I"]]
+    asserts.true(env, len([d for d in system if d.endswith("/include/QtCore")]) > 0, "Qt headers are not system includes: " + str(argv))
+    asserts.equals(env, [], [arg for arg in argv if arg.startswith(("-I", "/I")) and arg.endswith("/include/QtCore")])
     return analysistest.end(env)
 
 _compile_test = analysistest.make(_compile_test_impl)
@@ -465,11 +513,11 @@ def _moc_test_impl(ctx):
     env = analysistest.begin(ctx)
     argv = _argv(env, "QtMoc")
     asserts.true(env, "--output-json" in argv, str(argv))
-    asserts.true(env, "-fqt/tests/fixtures/ticker.h" in argv, str(argv))
+    asserts.true(env, "-fqt/tests/fixtures/widgets/ticker.h" in argv, str(argv))
     asserts.true(env, len([arg for arg in argv if arg.startswith("-I") and arg.endswith("/include/QtCore")]) > 0, str(argv))
-    asserts.true(env, argv[-1].endswith("qt/tests/fixtures/ticker.h"), str(argv))
+    asserts.true(env, len([arg for arg in argv if arg.endswith("qt/tests/fixtures/widgets/ticker.h")]) > 0, str(argv))
     outputs = [f.basename for action in analysistest.target_actions(env) if action.mnemonic == "QtMoc" for f in action.outputs.to_list()]
-    asserts.equals(env, ["moc_fixtures_ticker.cpp", "moc_fixtures_ticker.cpp.json"], sorted(outputs))
+    asserts.equals(env, ["moc_fixtures_widgets_ticker.cpp", "moc_fixtures_widgets_ticker.cpp.json"], sorted(outputs))
     return analysistest.end(env)
 
 _moc_test = analysistest.make(_moc_test_impl)
@@ -477,8 +525,8 @@ _moc_test = analysistest.make(_moc_test_impl)
 def _uic_test_impl(ctx):
     env = analysistest.begin(ctx)
     argv = _argv(env, "QtUic")
-    asserts.true(env, argv[-1].endswith("qt/tests/fixtures/dialog.ui"), str(argv))
-    asserts.true(env, argv[-2].endswith("qt/tests/_qt/form/ui_dialog.h"), str(argv))
+    asserts.true(env, len([arg for arg in argv if arg.endswith("qt/tests/fixtures/widgets/dialog.ui")]) > 0, str(argv))
+    asserts.true(env, len([arg for arg in argv if arg.endswith("qt/tests/_qt/form/ui_dialog.h")]) > 0, str(argv))
     return analysistest.end(env)
 
 _uic_test = analysistest.make(_uic_test_impl)
@@ -495,8 +543,8 @@ _widgets_test = analysistest.make(_widgets_test_impl)
 def _lrelease_test_impl(ctx):
     env = analysistest.begin(ctx)
     argv = _argv(env, "QtLrelease")
-    asserts.equals(env, ["-silent", "qt/tests/fixtures/de.ts", "-qm"], argv[1:4], str(argv))
-    asserts.true(env, argv[-1].endswith("qt/tests/_qt/translated/i18n/de.qm"), str(argv))
+    asserts.true(env, "qt/tests/fixtures/widgets/de.ts" in argv, str(argv))
+    asserts.true(env, len([arg for arg in argv if arg.endswith("qt/tests/_qt/translated/i18n/de.qm")]) > 0, str(argv))
     embedded = [f.basename for action in analysistest.target_actions(env) if action.mnemonic == "QtRcc" for f in action.inputs.to_list()]
     asserts.true(env, "de.qm" in embedded, str(embedded))
     return analysistest.end(env)
@@ -531,7 +579,7 @@ _frameworks_test = analysistest.make(_frameworks_test_impl, attrs = {
 def _bundle_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    prefix = "qt/tests/fixtures/qt-tasks/app/" + target.label.name + "/"
+    prefix = "qt/tests/fixtures/qt_tasks/app/" + target.label.name + "/"
     members = [f.short_path[len(prefix):] for f in target[DefaultInfo].files.to_list()]
     for want in ["lib/libQt6Core.so.6", "lib/libQt6Qml.so.6", "lib/libicuuc.so.73", "lib/libstdc++.so.6", "qml/QML/qmldir", "qml/QtQml/qmldir", "qml/QtQml/libqmlplugin.so", "licenses/qt/LGPL-3.0-only.txt"]:
         asserts.true(env, want in members, "missing " + want)
@@ -548,7 +596,7 @@ _bundle_test = analysistest.make(_bundle_test_impl)
 def _macos_bundle_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    prefix = "qt/tests/fixtures/qt-tasks/app/" + target.label.name + "/"
+    prefix = "qt/tests/fixtures/qt_tasks/app/" + target.label.name + "/"
     members = [f.short_path[len(prefix):] for f in target[DefaultInfo].files.to_list()]
     for want in ["lib/QtCore.framework/Versions/A/QtCore", "lib/QtQml.framework/Versions/A/QtQml", "qml/QtQml/libqmlplugin.dylib"]:
         asserts.true(env, want in members, "missing " + want)
@@ -559,15 +607,23 @@ def _macos_bundle_test_impl(ctx):
 
 _macos_bundle_test = analysistest.make(_macos_bundle_test_impl)
 
-def _failure_test_impl(ctx):
+def _tidy_profile_test_impl(ctx):
     env = analysistest.begin(ctx)
-    asserts.expect_failure(env, ctx.attr.message)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    want = ctx.attr.profile[DxClangTidyProfileInfo] if ctx.attr.profile else None
+    if want:
+        asserts.equals(env, want.config.path, info.tidy_config)
+        asserts.equals(env, want.disabled_checks, info.tidy_disabled_checks)
+    else:
+        asserts.true(env, info.tidy_config != "", "want the shipped config")
+        asserts.false(env, info.tidy_config.endswith("tidy_config.clang-tidy"), info.tidy_config)
+        asserts.equals(env, [], info.tidy_disabled_checks)
     return analysistest.end(env)
 
-_failure_test = analysistest.make(
-    _failure_test_impl,
-    expect_failure = True,
-    attrs = {"message": attr.string(mandatory = True)},
+_tidy_profile_test = analysistest.make(
+    _tidy_profile_test_impl,
+    attrs = {"profile": attr.label(providers = [DxClangTidyProfileInfo])},
+    extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
 def qt_rules_tests(name):
@@ -577,9 +633,25 @@ def qt_rules_tests(name):
         mode = "unit",
         checks = _unit_checks(),
     )
+    _tidy_profile_test(
+        name = name + "_tidy_profile_qt",
+        profile = "//qt/private:clang_tidy_profile",
+        target_under_test = ":selected",
+        target_compatible_with = QT_COMPATIBLE_WITH,
+    )
+    _tidy_profile_test(
+        name = name + "_tidy_profile_qt_test",
+        profile = "//qt/private:clang_tidy_profile_test",
+        target_under_test = ":gui",
+        target_compatible_with = QT_COMPATIBLE_WITH,
+    )
+    _tidy_profile_test(
+        name = name + "_tidy_profile_plain",
+        target_under_test = ":plain",
+    )
     _module_test(
         name = name + "_module",
-        target_under_test = "//qt/tests/fixtures/qt-app/tally",
+        target_under_test = "//qt/tests/fixtures/qt_app/tally",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
     _compile_test(
@@ -660,23 +732,42 @@ def qt_rules_tests(name):
     )
     _bundle_test(
         name = name + "_bundle",
-        target_under_test = "//qt/tests/fixtures/qt-tasks/app:runtime",
+        target_under_test = "//qt/tests/fixtures/qt_tasks/app:runtime",
         target_compatible_with = _LINUX,
     )
     _macos_bundle_test(
         name = name + "_macos_bundle",
-        target_under_test = "//qt/tests/fixtures/qt-tasks/app:runtime",
+        target_under_test = "//qt/tests/fixtures/qt_tasks/app:runtime",
         target_compatible_with = _MACOS_ARM64,
     )
     _rust_module_test(
         name = name + "_rust_module",
-        target_under_test = "//qt/tests/fixtures/qt-rust/model",
+        target_under_test = "//qt/tests/fixtures/qt_rust/model",
         target_compatible_with = QT_COMPATIBLE_WITH,
+    )
+    _crt_static_test(
+        name = name + "_rust_dynamic_crt",
+        size = "small",
+        crt_static = False,
+        target_under_test = "//qt/tests/fixtures/qt_rust/model:model_crate",
+        target_compatible_with = QT_COMPATIBLE_WITH + _WINDOWS,
+    )
+    _crt_static_test(
+        name = name + "_rust_static_crt",
+        size = "small",
+        crt_static = True,
+        target_under_test = "//qt/tests/fixtures/qt_rust/model:model_rust",
+        target_compatible_with = QT_COMPATIBLE_WITH + _WINDOWS,
     )
     _bridge_test(
         name = name + "_bridge",
-        target_under_test = "//qt/tests/fixtures/qt-rust/model:model_bridge",
+        target_under_test = "//qt/tests/fixtures/qt_rust/model:model_bridge",
         target_compatible_with = QT_COMPATIBLE_WITH,
+    )
+    _bridge_generator_test(
+        name = name + "_bridge_generator",
+        size = "small",
+        target_under_test = "//qt/tests/fixtures/other:custom_generator_bridge",
     )
     failures = {
         "bad_depends": "qml_depends uri 'QtQml.2Models' segment '2Models' must start with a letter",
@@ -686,16 +777,16 @@ def qt_rules_tests(name):
         "clashing_translations": "translated_other both embed :/i18n/de.qm",
         "twin_translations": "both produce de.qm",
         "foreign": "shared.h' must be in package qt/tests; give it its own target",
-        "rust_foreign": "bridge '" + str(Label("//qt/tests/other:bridge.rs")) + "' must be in package qt/tests; give it its own target",
+        "rust_foreign": "bridge '" + str(Label("//qt/tests/fixtures/other:bridge.rs")) + "' must be in package qt/tests; give it its own target",
     }
     for fixture in sorted(failures.keys()):
-        _failure_test(
+        failure_test(
             name = name + "_" + fixture,
-            target_under_test = ":" + fixture,
-            message = failures[fixture],
+            target = ":" + fixture,
+            expected_failure_substring = failures[fixture],
             target_compatible_with = QT_BUNDLE_COMPATIBLE_WITH if fixture.startswith("bundle_") else QT_COMPATIBLE_WITH,
         )
     native.test_suite(
         name = name,
-        tests = [":" + name + "_" + suffix for suffix in ["unit", "module", "rust_module", "bridge", "compile", "moc", "uic", "widgets", "lrelease", "runpath", "test_runpath", "frameworks", "linux_frameworks", "bundle", "macos_runpath", "macos_test_runpath", "macos_bundle", "macos_library_link", "linux_library_link"] + sorted(failures.keys())],
+        tests = [":" + name + "_" + suffix for suffix in ["unit", "tidy_profile_qt", "tidy_profile_qt_test", "tidy_profile_plain", "module", "rust_module", "rust_dynamic_crt", "rust_static_crt", "bridge", "bridge_generator", "compile", "moc", "uic", "widgets", "lrelease", "runpath", "test_runpath", "frameworks", "linux_frameworks", "bundle", "macos_runpath", "macos_test_runpath", "macos_bundle", "macos_library_link", "linux_library_link"] + sorted(failures.keys())],
     )

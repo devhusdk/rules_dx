@@ -1,0 +1,92 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//erlang/private:dialyzer.bzl", "dialyzer_plt")
+load(":defs_tests.bzl", "dialyzer_plt_needs_input_test", "erlang_wrapper_contract_tests")
+load(":elixirc_script_tests.bzl", "elixirc_script_test_suite")
+load(":escript_tool_tests.bzl", "escript_stub_tests")
+load(":toolchain_tests.bzl", "erlang_cell_tests", "erlang_metadata_tests")
+
+package(default_visibility = ["//visibility:private"])
+
+exports_files(["defs_tests.bzl"])
+
+erlang_wrapper_contract_tests(
+    name = "wrapper_contract_tests",
+    size = "small",
+)
+
+dialyzer_plt(
+    name = "empty_plt",
+    dialyzer = "//erlang/private/tools:dialyzer_bin",
+    escript = "//erlang/private/tools:escript_bin",
+    tags = ["manual"],
+)
+
+dialyzer_plt_needs_input_test(
+    name = "plt_needs_input_test",
+    size = "small",
+    target = ":empty_plt",
+)
+
+erlang_cell_tests(
+    name = "cells",
+    size = "small",
+)
+
+escript_stub_tests(
+    name = "escript_stub",
+    size = "small",
+)
+
+erlang_metadata_tests(
+    name = "metadata",
+    size = "small",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "toolchain_tests.bzl",
+        "defs_tests.bzl",
+        "elixirc_script_tests.bzl",
+        "escript_tool_tests.bzl",
+    ],
+    tags = ["corpus"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+elixirc_script_test_suite(
+    name = "elixirc_script_unit",
+    size = "small",
+)
+
+test_suite(
+    name = "fixture_tests",
+    tests = [
+        "//erlang/tests/fixtures/negative/declared_dep:attr_false_wins_over_flag_test",
+        "//erlang/tests/fixtures/negative/declared_dep:attr_true_wins_over_flag_test",
+        "//erlang/tests/fixtures/negative/declared_dep:bytecode_fails_on_warnings_test",
+        "//erlang/tests/fixtures/negative/declared_dep:bytecode_follows_flag_off_test",
+        "//erlang/tests/fixtures/negative/declared_dep:declared_dep_shows_header_test",
+        "//erlang/tests/fixtures/negative/declared_dep:erlc_fails_on_warnings_test",
+        "//erlang/tests/fixtures/negative/declared_dep:erlc_follows_flag_off_test",
+        "//erlang/tests/fixtures/negative/declared_header:nif_define_passthrough_test",
+        "//erlang/tests/fixtures/negative/declared_header:nif_header_visible_test",
+        "//erlang/tests/fixtures/negative/declared_header:nif_lint_test",
+        "//erlang/tests/fixtures/negative/missing_dep:undeclared_dep_hides_header_test",
+        "//erlang/tests/fixtures/negative/undeclared_header:nif_header_hidden_test",
+        "//erlang/tests/fixtures/nif_cpp:eunit",
+        "//erlang/tests/fixtures/nif_cpp:nif_cpp_release_layout_test",
+        "//erlang/tests/fixtures/nif_escript:refusal_test",
+        "//erlang/tests/fixtures/runtime:beam_info_test",
+        "//erlang/tests/fixtures/runtime:diagnostics_SUITE",
+        "//erlang/tests/fixtures/runtime:diagnostics_SUITE_coverage_test",
+        "//erlang/tests/fixtures/runtime:eunit",
+        "//erlang/tests/fixtures/runtime:eunit_coverage_test",
+        "//erlang/tests/fixtures/runtime:export_all_SUITE",
+        "//erlang/tests/fixtures/runtime:nif_coverage_test",
+        "//erlang/tests/fixtures/runtime:nif_cpp_coverage_test",
+        "//erlang/tests/fixtures/tags:tags_test",
+    ],
+)

@@ -4,6 +4,12 @@ stages 1
 stage biome classes=tsx sources=core/quality/testdata/real_clean.tsx
 completed_rounds 1
 convergence STABLE
-initial 0
-terminal 0
+initial 3
+initial ERROR biome lint/nursery/useExplicitType core/quality/testdata/real_clean.tsx 7 20 fixable=false "Missing return type on function."
+initial WARNING biome lint/style/noJsxLiterals core/quality/testdata/real_clean.tsx 61 67 fixable=false "Incorrect use of string literal detected."
+initial ERROR biome lint/correctness/noReactNativeRawText core/quality/testdata/real_clean.tsx 61 67 fixable=false "Raw text (Hello ) cannot be used outside of a <Text> tag."
+terminal 3
+terminal ERROR biome lint/nursery/useExplicitType core/quality/testdata/real_clean.tsx 7 20 fixable=false "Missing return type on function."
+terminal WARNING biome lint/style/noJsxLiterals core/quality/testdata/real_clean.tsx 61 67 fixable=false "Incorrect use of string literal detected."
+terminal ERROR biome lint/correctness/noReactNativeRawText core/quality/testdata/real_clean.tsx 61 67 fixable=false "Raw text (Hello ) cannot be used outside of a <Text> tag."
 replacements 0

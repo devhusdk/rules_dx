@@ -1,33 +1,36 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
-
+use clap::error::ContextKind;
+use clap::error::ContextValue;
+use clap::error::ErrorKind;
+use core::error::Error;
+#[must_use]
+/// Implements invalid token.
+#[inline]
 pub fn invalid_token(error: &clap::Error) -> String {
-    match error.get(clap::error::ContextKind::InvalidArg) {
-        Some(clap::error::ContextValue::String(token)) => token.clone(),
-        Some(clap::error::ContextValue::Strings(tokens)) => {
-            tokens.first().cloned().unwrap_or_default()
-        }
+    match error.get(ContextKind::InvalidArg).cloned() {
+        Some(ContextValue::String(token)) => token,
+        Some(ContextValue::Strings(tokens)) => tokens.first().cloned().unwrap_or_default(),
         _ => String::new(),
     }
 }
 
+#[must_use]
+/// Implements rejected value.
+#[inline]
 pub fn rejected_value(error: &clap::Error) -> Option<String> {
-    let invalid = error.get(clap::error::ContextKind::InvalidValue)?;
-    let raw = match invalid {
-        clap::error::ContextValue::String(value) => value.clone(),
-        clap::error::ContextValue::Strings(values) => values.first().cloned().unwrap_or_default(),
-        _ => String::new(),
+    let invalid = error.get(ContextKind::InvalidValue)?.clone();
+    let raw = if let ContextValue::String(value) = invalid {
+        value
+    } else if let ContextValue::Strings(values) = invalid {
+        values.first().cloned().unwrap_or_default()
+    } else {
+        String::new()
     };
-    if raw.is_empty() { None } else { Some(raw) }
+    (!raw.is_empty()).then_some(raw)
 }
 
+#[must_use]
+/// Implements recover unknown token.
+#[inline]
 pub fn recover_unknown_token(args: &[String], token: &str) -> String {
     args.iter()
         .find(|arg| *arg == token)
@@ -35,39 +38,73 @@ pub fn recover_unknown_token(args: &[String], token: &str) -> String {
             args.iter()
                 .find(|arg| arg.starts_with(&format!("{token}=")))
         })
-        .map_or(token.to_owned(), Clone::clone)
+        .map_or_else(|| token.to_owned(), Clone::clone)
 }
 
+#[must_use]
+/// Implements leading flag.
+#[inline]
 pub fn leading_flag(token: &str) -> &str {
     token.split_whitespace().next().unwrap_or(token)
 }
 
+#[must_use]
+/// Implements unknown token.
+#[inline]
 pub fn unknown_token(error: &clap::Error, args: &[String]) -> String {
     recover_unknown_token(args, &invalid_token(error))
 }
 
+#[must_use]
+/// Implements missing value flag.
+#[inline]
 pub fn missing_value_flag(error: &clap::Error) -> String {
     leading_flag(&invalid_token(error)).to_owned()
 }
 
+#[must_use]
+/// Implements parse error.
+#[inline]
 pub fn parse_error(error: &clap::Error, args: &[String]) -> String {
-    match error.kind() {
-        clap::error::ErrorKind::UnknownArgument => {
-            let mut message = format!("unknown flag {:?}", unknown_token(error, args));
-            if let Some(clap::error::ContextValue::String(arg)) =
-                error.get(clap::error::ContextKind::SuggestedArg)
-            {
-                message.push_str(&format!("; did you mean {arg}?"));
-            }
-            message
+    let kind = error.kind();
+    if kind == ErrorKind::UnknownArgument {
+        let mut message = format!("unknown flag {:?}", unknown_token(error, args));
+        if let Some(ContextValue::String(arg)) = error.get(ContextKind::SuggestedArg).cloned() {
+            message = format!("{message}; did you mean {arg}?");
         }
-        clap::error::ErrorKind::InvalidValue => {
-            format!("missing value for {}", missing_value_flag(error))
+        message
+    } else if kind == ErrorKind::InvalidValue {
+        let flag = missing_value_flag(error);
+        match rejected_value(error) {
+            Some(value) => format!("invalid value {value:?} for {flag}"),
+            None => format!("missing value for {flag}"),
         }
-        _ => first_line(error),
+    } else if kind == ErrorKind::ValueValidation
+        && let Some(value) = rejected_value(error)
+    {
+        let flag = missing_value_flag(error);
+        match Error::source(error) {
+            Some(reason) => format!("invalid value {value:?} for {flag}: {reason}"),
+            None => format!("invalid value {value:?} for {flag}"),
+        }
+    } else if kind == ErrorKind::MissingRequiredArgument
+        && let Some(ContextValue::Strings(missing)) = error.get(ContextKind::InvalidArg).cloned()
+        && !missing.is_empty()
+    {
+        let noun = if missing.len() == 1 {
+            "argument"
+        } else {
+            "arguments"
+        };
+        format!("missing required {noun} {}", missing.join(" "))
+    } else {
+        first_line(error)
     }
 }
 
+#[must_use]
+/// Implements first line.
+#[inline]
 pub fn first_line(error: &clap::Error) -> String {
     error
         .to_string()
@@ -80,6 +117,10 @@ pub fn first_line(error: &clap::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clap::error::ContextKind;
+    use clap::error::ContextValue;
+    use clap::error::ErrorKind;
+    use core::iter;
 
     #[test]
     fn leading_flag_names_the_bare_flag() {
@@ -96,9 +137,13 @@ mod tests {
         assert_eq!(recover_unknown_token(&args, "--missing"), "--missing");
     }
 
-    fn error(args: &[&str]) -> clap::Error {
-        let argv = std::iter::once("tool").chain(args.iter().copied());
+    fn tool() -> clap::Command {
         clap::Command::new("tool")
+    }
+
+    fn error(args: &[&str]) -> clap::Error {
+        let argv = iter::once("tool").chain(args.iter().copied());
+        tool()
             .arg(
                 clap::Arg::new("workspace")
                     .long("workspace")
@@ -109,12 +154,9 @@ mod tests {
             .expect_err("args must be rejected")
     }
 
-    fn with_context(
-        kind: clap::error::ContextKind,
-        value: clap::error::ContextValue,
-    ) -> clap::Error {
-        let mut error = clap::Error::new(clap::error::ErrorKind::InvalidValue);
-        error.insert(kind, value);
+    fn with_context(kind: ContextKind, value: ContextValue) -> clap::Error {
+        let mut error = clap::Error::new(ErrorKind::InvalidValue);
+        let _unused1 = error.insert(kind, value);
         error
     }
 
@@ -130,7 +172,7 @@ mod tests {
         assert_eq!(invalid_token(&empty), "");
         let other = with_context(InvalidArg, ContextValue::Number(3));
         assert_eq!(invalid_token(&other), "");
-        let absent = clap::Error::new(clap::error::ErrorKind::InvalidValue);
+        let absent = clap::Error::new(ErrorKind::InvalidValue);
         assert_eq!(invalid_token(&absent), "");
     }
 
@@ -148,16 +190,16 @@ mod tests {
         assert_eq!(rejected_value(&empty), None);
         let other = with_context(InvalidValue, ContextValue::Bool(true));
         assert_eq!(rejected_value(&other), None);
-        let absent = clap::Error::new(clap::error::ErrorKind::InvalidValue);
+        let absent = clap::Error::new(ErrorKind::InvalidValue);
         assert_eq!(rejected_value(&absent), None);
     }
 
     #[test]
     fn other_error_kinds_report_their_first_line() {
-        let help = clap::Error::new(clap::error::ErrorKind::MissingRequiredArgument);
+        let help = clap::Error::new(ErrorKind::MissingRequiredArgument);
         let line = parse_error(&help, &[]);
         assert_eq!(line, first_line(&help));
-        assert!(!line.is_empty());
+        assert_ne!(line, "");
     }
 
     #[test]
@@ -195,6 +237,65 @@ mod tests {
         assert_eq!(
             unknown_token(&error(&["--nope=x"]), &["--nope=x".to_owned()]),
             "--nope=x"
+        );
+    }
+
+    #[test]
+    fn a_missing_required_argument_is_named() {
+        let command = tool()
+            .arg(clap::Arg::new("target").long("target").required(true))
+            .arg(clap::Arg::new("path").required(true));
+        let one = command
+            .clone()
+            .try_get_matches_from(["tool", "--target", "x"])
+            .expect_err("path required");
+        assert_eq!(parse_error(&one, &[]), "missing required argument <path>");
+        let missing = command
+            .try_get_matches_from(["tool"])
+            .expect_err("both required");
+        assert_eq!(
+            parse_error(&missing, &[]),
+            "missing required arguments --target <target> <path>"
+        );
+    }
+
+    #[test]
+    fn a_value_the_parser_rejects_is_named_with_the_reason() {
+        let command = tool().arg(
+            clap::Arg::new("jobs")
+                .long("jobs")
+                .value_parser(clap::value_parser!(u32)),
+        );
+        let rejected = command
+            .try_get_matches_from(["tool", "--jobs", "many"])
+            .expect_err("not a number");
+        assert_eq!(
+            parse_error(&rejected, &["--jobs".to_owned(), "many".to_owned()]),
+            "invalid value \"many\" for --jobs: invalid digit found in string"
+        );
+    }
+
+    #[test]
+    fn a_rejected_value_is_named_not_called_missing() {
+        let command = tool().arg(
+            clap::Arg::new("output")
+                .long("output")
+                .value_parser(["text", "json"]),
+        );
+        let rejected = command
+            .clone()
+            .try_get_matches_from(["tool", "--output", "xml"])
+            .expect_err("xml is not a mode");
+        assert_eq!(
+            parse_error(&rejected, &["--output".to_owned(), "xml".to_owned()]),
+            "invalid value \"xml\" for --output"
+        );
+        let missing = command
+            .try_get_matches_from(["tool", "--output"])
+            .expect_err("value required");
+        assert_eq!(
+            parse_error(&missing, &["--output".to_owned()]),
+            "missing value for --output"
         );
     }
 }

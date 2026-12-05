@@ -1,7 +1,6 @@
 """The Rust crates whose API reference the user documentation site publishes."""
 
 PUBLIC_RUST_CRATES = [
-    "//cli/advisory_prep:dx_advisory_prep",
     "//cli/tool_resolve:dx_tool_resolve",
     "//deploy/private/offline/bootstrap:dx_bootstrap",
     "//deploy/private:dx_deploy_tools",

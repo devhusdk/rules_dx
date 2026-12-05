@@ -1,11 +1,16 @@
-use super::{FileFinding, ParseError, as_text, code_name, point};
+//! Parser for container structure test output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "container_structure_test";
 
-/// Parses `container-structure-test test --output json`: each failed entry of `Results` is one
-/// finding per error, on `file` line 1, naming the image `name`. The rule is the test kind before
-/// the colon of the entry name, such as `File Existence Test`.
+/// Parses container structure test.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_container_structure_test(
     stdout: &[u8],
     stderr: &[u8],
@@ -13,7 +18,7 @@ pub fn parse_container_structure_test(
     name: &str,
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -25,8 +30,8 @@ pub fn parse_container_structure_test(
     }
     let report: serde_json::Value =
         serde_json::from_str(as_text(TOOL, stdout)?.trim()).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let results = report
         .get("Results")
@@ -48,7 +53,7 @@ pub fn parse_container_structure_test(
             continue;
         }
         let errors: Vec<&str> = match result.get("Errors") {
-            None | Some(serde_json::Value::Null) => Vec::new(),
+            None | Some(&serde_json::Value::Null) => Vec::new(),
             Some(list) => list
                 .as_array()
                 .ok_or_else(|| ParseError::shape(TOOL, "Errors is not an array"))?
@@ -79,7 +84,7 @@ pub fn parse_container_structure_test(
             });
         }
     }
-    if code == Some(1) && findings.is_empty() {
+    if code == Some(1i32) && findings.is_empty() {
         return Err(ParseError::shape(
             TOOL,
             "exit 1 without a failed test".to_owned(),
@@ -95,19 +100,15 @@ mod tests {
     const FAILED: &str = r#"{"Pass":1,"Fail":2,"Total":3,"Duration":0,"Results":[{"Name":"File Existence Test: bin","Pass":false,"Errors":["no such file"],"Duration":0},{"Name":"Metadata Test","Pass":false,"Errors":["entrypoint differs","user differs"],"Duration":0},{"Name":"License Test","Pass":true,"Duration":0}]}"#;
 
     fn parse(stdout: &str, code: i32) -> Result<Vec<FileFinding>, ParseError> {
-        parse_container_structure_test(
-            stdout.as_bytes(),
-            b"",
-            Some(code),
-            "image",
-            "BUILD.bazel",
-        )
+        parse_container_structure_test(stdout.as_bytes(), b"", Some(code), "image", "BUILD.bazel")
     }
 
     #[test]
     fn a_passing_run_has_no_findings() {
-        let passing = r#"{"Pass":1,"Fail":0,"Total":1,"Results":[{"Name":"Metadata Test","Pass":true}]}"#;
-        assert!(parse(passing, 0).expect("parsed").is_empty());
+        let passing =
+            r#"{"Pass":1,"Fail":0,"Total":1,"Results":[{"Name":"Metadata Test","Pass":true}]}"#;
+        let actual = parse(passing, 0).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
@@ -132,10 +133,10 @@ mod tests {
 
     #[test]
     fn exits_and_shapes_outside_the_grammar_are_errors() {
-        assert!(parse(FAILED, 2).is_err());
-        assert!(parse("not json", 1).is_err());
-        assert!(parse("{}", 0).is_err());
+        assert!(parse(FAILED, 2).err().is_some());
+        assert!(parse("not json", 1).err().is_some());
+        assert!(parse("{}", 0).err().is_some());
         let empty = r#"{"Results":[]}"#;
-        assert!(parse(empty, 1).is_err());
+        assert!(parse(empty, 1).err().is_some());
     }
 }

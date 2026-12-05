@@ -1,7 +1,10 @@
-"""Explicit simulator boot, install, and launch launchers that never run at build time."""
+"""Simulator launchers that never run at build time, and the simulator runtime a test machine declares."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors")
+load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
+load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
 
 def simulator_errors(simulator):
@@ -18,13 +21,14 @@ def _simctl_impl(ctx):
         fail("; ".join(failures))
     xcode = ctx.attr._xcode_config[apple_common.XcodeVersionConfig].xcode_version()
     lines = [
-        "program=" + rlocation_path(ctx, ctx.executable._ops),
+        "program=" + rlocation_path(ctx, ctx.executable._runtime),
+        "env=DX_RUNTIME_TOOL\tapple_ops",
         "arg=simctl",
         "arg=" + ctx.attr.op,
         "env=DX_XCODE_VERSION\t" + (str(xcode) if xcode else ""),
-        "env=DX_SIMCTL_DEVICE\t" + ctx.attr.simulator,
+        "env_default=DX_SIMCTL_DEVICE\t" + ctx.attr.simulator,
     ]
-    runfiles = [ctx.attr._ops[DefaultInfo].default_runfiles]
+    runfiles = [ctx.attr._runtime[0][DefaultInfo].default_runfiles]
     if ctx.attr.bundle_id:
         lines.append("env=DX_SIMCTL_BUNDLE_ID\t" + ctx.attr.bundle_id)
     if ctx.attr.app:
@@ -59,10 +63,11 @@ _simctl = rule(
             doc = "Name or UDID of the simulator to target.",
             mandatory = True,
         ),
-        "_ops": attr.label(
-            default = Label("//apple/private/ops:apple_ops"),
+        "_runtime": attr.label(
+            default = Label("@dx_prebuilt//:runtime"),
             executable = True,
-            cfg = "target",
+            cfg = no_coverage_transition,
+            doc = "dx-runtime, whose apple_ops helper runs the operation.",
         ),
         "_xcode_config": attr.label(
             default = configuration_field(
@@ -70,6 +75,7 @@ _simctl = rule(
                 fragment = "apple",
             ),
         ),
+        "_xcode_license": XCODE_LICENSE_ATTR,
     } | NATIVE_LAUNCHER_ATTRS,
     executable = True,
     fragments = ["apple"],
@@ -132,3 +138,29 @@ def apple_simulator_launch(name, bundle_id, simulator = "", visibility = None):
         tags = ["manual"],
         visibility = visibility,
     )
+
+def _declared_simulator_impl(ctx):
+    runtime = ctx.attr._runtime[BuildSettingInfo].value
+    xcode = ctx.attr._xcode_config[apple_common.XcodeVersionConfig].xcode_version()
+    out = ctx.actions.declare_file(ctx.label.name + ".txt")
+    ctx.actions.write(out, "runtime={}\nxcode={}\n".format(runtime, str(xcode) if xcode else ""))
+    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
+
+declared_simulator = rule(
+    implementation = _declared_simulator_impl,
+    doc = "Writes the declared iOS simulator runtime and the resolved Xcode version to a file.",
+    attrs = {
+        "_runtime": attr.label(
+            default = Label("//apple:simulator_runtime"),
+            doc = "The iOS simulator runtime flag.",
+        ),
+        "_xcode_config": attr.label(
+            default = configuration_field(
+                name = "xcode_config_label",
+                fragment = "apple",
+            ),
+        ),
+        "_xcode_license": XCODE_LICENSE_ATTR,
+    },
+    fragments = ["apple"],
+)

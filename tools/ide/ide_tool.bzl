@@ -1,10 +1,4 @@
-"""Rules that expose the toolchain-resolved tool of one SDK as a single file.
-
-Each rule returns the original tool file (not a symlink), because Java, Go and
-.NET find their home directory from the real path of their own binary. The rest
-of the SDK travels as runfiles. One rule per toolchain type means a test only
-fetches its own SDK.
-"""
+"""Rules that expose the toolchain-resolved tool of one SDK as a single file."""
 
 def _tool_info(ctx, tool, runfiles_files = None, runfiles_transitive = None):
     if tool == None:
@@ -67,7 +61,7 @@ ide_python_tool = rule(
 )
 
 def _dotnet_impl(ctx):
-    runtime = ctx.toolchains["@rules_dotnet//dotnet:toolchain_type"].runtime
+    runtime = ctx.toolchains["@rules_dotnet//dotnet/toolchain:toolchain_type"].runtime
     return _tool_info(
         ctx,
         runtime.files_to_run.executable,
@@ -77,13 +71,13 @@ def _dotnet_impl(ctx):
 
 ide_dotnet_tool = rule(
     implementation = _dotnet_impl,
-    toolchains = ["@rules_dotnet//dotnet:toolchain_type"],
+    toolchains = ["@rules_dotnet//dotnet/toolchain:toolchain_type"],
     doc = "The dotnet host from the resolved rules_dotnet toolchain.",
 )
 
 def _rust_analyzer_impl(ctx):
-    tool = ctx.toolchains["@rules_rust//rust/rust_analyzer:toolchain_type"].rust_analyzer
-    return _tool_info(ctx, tool)
+    toolchain = ctx.toolchains["@rules_rust//rust/rust_analyzer:toolchain_type"]
+    return _tool_info(ctx, toolchain.rust_analyzer, None, toolchain.rustc_lib)
 
 ide_rust_analyzer_tool = rule(
     implementation = _rust_analyzer_impl,

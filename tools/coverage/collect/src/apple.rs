@@ -1,9 +1,14 @@
+//! The Apple post-action pieces that only depend on strings and paths.
+
+use crate::collect;
 use std::path::{Path, PathBuf};
 
-pub use crate::collect::rewrite_paths;
-
+/// File name of the merged profile data.
 pub const PROFDATA_NAME: &str = "Coverage.profdata";
 
+/// The objects named in a semicolon separated list.
+#[inline]
+#[must_use]
 pub fn covered_objects(list: &str) -> Vec<PathBuf> {
     list.split(';')
         .map(str::trim)
@@ -12,6 +17,9 @@ pub fn covered_objects(list: &str) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The `LLVM` architecture name of `machine`.
+#[inline]
+#[must_use]
 pub fn llvm_arch(machine: &str) -> &'static str {
     if machine == "aarch64" {
         "arm64"
@@ -20,28 +28,32 @@ pub fn llvm_arch(machine: &str) -> &'static str {
     }
 }
 
-pub fn apple_export_args(
+/// The `llvm-cov` arguments that export `objects` for `arch`, with an optional `@` manifest.
+#[inline]
+#[must_use]
+pub fn export_args(
     profdata: &Path,
     root: &Path,
     objects: &[PathBuf],
     arch: &str,
     manifest: Option<&str>,
 ) -> Vec<String> {
-    let mut args = crate::collect::export_args(profdata, root, objects);
+    let mut args = collect::export_args(profdata, root, objects);
     args.extend(objects.iter().map(|_| format!("-arch={arch}")));
-    if let Some(manifest) = manifest {
-        args.push(format!("@{manifest}"));
+    if let Some(list) = manifest {
+        args.push(format!("@{list}"));
     }
     args
 }
 
+/// The process exit code: a failed test wins, else a failed export.
+#[inline]
+#[must_use]
 pub fn exit_code(test_exit: i32, export_ok: bool) -> i32 {
     if test_exit != 0 {
         test_exit
-    } else if export_ok {
-        0
     } else {
-        1
+        i32::from(!export_ok)
     }
 }
 
@@ -55,7 +67,7 @@ mod tests {
             covered_objects("a/app;b/lib;"),
             vec![PathBuf::from("a/app"), PathBuf::from("b/lib")]
         );
-        assert!(covered_objects("").is_empty());
+        assert_eq!(covered_objects("").len(), 0usize);
     }
 
     #[test]
@@ -67,7 +79,7 @@ mod tests {
     #[test]
     fn adds_arch_per_object_and_the_manifest() {
         let objects = [PathBuf::from("a"), PathBuf::from("b")];
-        let args = apple_export_args(
+        let args = export_args(
             Path::new("p"),
             Path::new("/r"),
             &objects,
@@ -78,12 +90,12 @@ mod tests {
             args[args.len() - 3..],
             ["-arch=arm64", "-arch=arm64", "@m.txt"].map(String::from)
         );
-        assert!(args.contains(&"-instr-profile".to_string()));
+        assert!(args.contains(&"-instr-profile".to_owned()));
     }
 
     #[test]
     fn omits_the_manifest_when_absent() {
-        let args = apple_export_args(
+        let args = export_args(
             Path::new("p"),
             Path::new("/r"),
             &[PathBuf::from("a")],
@@ -95,13 +107,13 @@ mod tests {
 
     #[test]
     fn a_failed_test_always_fails_the_run() {
-        assert_eq!(exit_code(3, true), 3);
-        assert_eq!(exit_code(3, false), 3);
+        assert_eq!(exit_code(3i32, true), 3i32);
+        assert_eq!(exit_code(3i32, false), 3i32);
     }
 
     #[test]
     fn a_passing_test_follows_the_export() {
-        assert_eq!(exit_code(0, true), 0);
-        assert_eq!(exit_code(0, false), 1);
+        assert_eq!(exit_code(0i32, true), 0i32);
+        assert_eq!(exit_code(0i32, false), 1i32);
     }
 }

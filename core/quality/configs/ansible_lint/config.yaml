@@ -1,0 +1,12 @@
+---
+enable_list:
+  - args
+  - empty-string-compare
+  - galaxy-version-incorrect
+  - name[prefix]
+  - no-log-password
+  - no-same-owner
+profile: production
+skip_list: []
+strict: true
+warn_list: []

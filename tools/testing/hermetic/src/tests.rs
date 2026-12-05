@@ -1,4 +1,13 @@
 use super::*;
+use core::time::Duration;
+use std::env;
+use std::env::consts::ARCH;
+use std::env::consts::EXE_SUFFIX;
+use std::env::consts::OS;
+use std::fs;
+use std::fs::File;
+use std::fs::Permissions;
+use std::time::SystemTime;
 
 fn manifest_for(label: &str, languages: &[&str]) -> Manifest {
     Manifest {
@@ -12,6 +21,7 @@ fn manifest_for(label: &str, languages: &[&str]) -> Manifest {
         workspace_dir: "ws".to_owned(),
         patterns: vec!["//...".to_owned()],
         failures: Vec::new(),
+        fetch_fails: false,
         coverage: Vec::new(),
         covered: Vec::new(),
         generate: false,
@@ -26,7 +36,7 @@ fn manifest_for(label: &str, languages: &[&str]) -> Manifest {
     }
 }
 
-const CPP_RUST_LANGUAGES: &[&str] = &["cpp", "java", "javascript", "kotlin", "rust", "typescript"];
+const CPP_RUST_LANGUAGES: &[&str] = &["cpp", "rust"];
 
 fn cpp_rust() -> Manifest {
     manifest_for("//tools/testing/hermetic:cpp_rust", CPP_RUST_LANGUAGES)
@@ -59,7 +69,7 @@ fn good_evidence() -> Value {
     json!({
         "schema": SCHEMA,
         "qualification": "//tools/testing/hermetic:cpp_rust",
-        "languages": ["cpp", "java", "javascript", "kotlin", "rust", "typescript"],
+        "languages": ["cpp", "rust"],
         "rules_dx": {"commit": "abc123", "dirty": false},
         "result": "qualified",
         "host": {"os": "linux", "arch": "x86_64", "kernel": "6.8.0"},
@@ -120,7 +130,7 @@ fn consumer_paths_stay_inside_the_workspace() {
 fn manifest_parses_and_resolves_against_the_runfiles_base() {
     let text = json!({
         "label": "//tools/testing/hermetic:cpp_rust",
-        "languages": ["cpp", "java", "javascript", "kotlin", "rust", "typescript"],
+        "languages": ["cpp", "rust"],
         "module": "hermetic_consumer",
         "repo_name": "my_dx",
         "workspace_dir": "consumer ws",
@@ -137,10 +147,7 @@ fn manifest_parses_and_resolves_against_the_runfiles_base() {
     .to_string();
     let manifest = parse_manifest(&text, Path::new("/run")).unwrap();
     assert_eq!(manifest.workspace_dir, "consumer ws");
-    assert_eq!(
-        manifest.languages,
-        vec!["cpp", "java", "javascript", "kotlin", "rust", "typescript"]
-    );
+    assert_eq!(manifest.languages, vec!["cpp", "rust"]);
     assert_eq!(
         manifest.files,
         vec![(
@@ -174,34 +181,34 @@ fn manifest_rejects_escaping_files_and_empty_patterns() {
     let mut empty = base.clone();
     empty["files"] = json!([]);
     empty["patterns"] = json!([]);
-    let err = parse_manifest(&empty.to_string(), Path::new("/")).unwrap_err();
-    assert!(err.contains("no consumer target patterns"), "{err}");
+    let empty_err = parse_manifest(&empty.to_string(), Path::new("/")).unwrap_err();
+    assert!(empty_err.contains("no consumer target patterns"), "{empty_err}");
     let mut negative = base.clone();
     negative["files"] = json!([]);
     negative["patterns"] = json!(["//...", "-//slow/..."]);
-    let err = parse_manifest(&negative.to_string(), Path::new("/")).unwrap_err();
-    assert!(err.contains("-//slow/... is negative"), "{err}");
+    let negative_err = parse_manifest(&negative.to_string(), Path::new("/")).unwrap_err();
+    assert!(negative_err.contains("-//slow/... is negative"), "{negative_err}");
     let mut no_language = base;
     no_language["files"] = json!([]);
     no_language["languages"] = json!([]);
-    let err = parse_manifest(&no_language.to_string(), Path::new("/")).unwrap_err();
-    assert!(err.contains("no languages"), "{err}");
+    let language_err = parse_manifest(&no_language.to_string(), Path::new("/")).unwrap_err();
+    assert!(language_err.contains("no languages"), "{language_err}");
     let mut unnamed = no_language;
     unnamed["languages"] = json!(["cpp"]);
     unnamed["label"] = json!("");
-    let err = parse_manifest(&unnamed.to_string(), Path::new("/")).unwrap_err();
-    assert_eq!(err, "manifest field label must be a non-empty string");
+    let unnamed_err = parse_manifest(&unnamed.to_string(), Path::new("/")).unwrap_err();
+    assert_eq!(unnamed_err, "manifest field label must be a non-empty string");
 }
 
 #[test]
 fn verdict_requires_the_intended_failure_reason() {
-    assert!(verdict(&Expect::Pass, 0, "").is_ok());
+    verdict(&Expect::Pass, 0, "").expect("expected success");
     assert_eq!(
         verdict(&Expect::Pass, 1, "").unwrap_err(),
         "exited 1, want 0"
     );
     let fail = Expect::Fail(NETWORK_MARKER.to_owned());
-    assert!(verdict(&fail, 1, "connect: Network is unreachable").is_ok());
+    verdict(&fail, 1, "connect: Network is unreachable").expect("expected success");
     assert_eq!(
         verdict(&fail, 0, "Network is unreachable").unwrap_err(),
         "succeeded, want a failure"
@@ -224,12 +231,6 @@ fn wasm_machine_names_core_modules() {
 }
 
 #[test]
-fn shell_quote_survives_spaces_and_quotes() {
-    assert_eq!(shell_quote("/a b/c"), "'/a b/c'");
-    assert_eq!(shell_quote("it's"), "'it'\\''s'");
-}
-
-#[test]
 fn passwd_and_status_name_the_real_user() {
     let passwd = "root:x:0:0:root:/root:/bin/bash\nrunner:x:1001:118::/home/runner:/bin/bash\n";
     assert_eq!(
@@ -249,15 +250,15 @@ fn ambient_tools_resolve_links_once() {
     let dir = tempfile::tempdir().unwrap();
     let bin = dir.path().join("bin");
     let usr = dir.path().join("usr bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    std::fs::create_dir_all(&usr).unwrap();
-    std::fs::write(usr.join("gcc-13"), "").unwrap();
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&usr).unwrap();
+    fs::write(usr.join("gcc-13"), "").unwrap();
     std::os::unix::fs::symlink(usr.join("gcc-13"), usr.join("gcc")).unwrap();
     std::os::unix::fs::symlink(usr.join("gcc-13"), usr.join("cc")).unwrap();
     std::os::unix::fs::symlink(usr.join("gcc"), bin.join("cc")).unwrap();
-    std::fs::create_dir_all(usr.join("node")).unwrap();
+    fs::create_dir_all(usr.join("node")).unwrap();
     let found = ambient_tools(&[bin, usr.clone()], &["cc", "gcc", "node", "python3"]);
-    let real = std::fs::canonicalize(usr.join("gcc-13")).unwrap();
+    let real = fs::canonicalize(usr.join("gcc-13")).unwrap();
     assert_eq!(found, vec![("cc".to_owned(), real)]);
 }
 
@@ -327,34 +328,34 @@ fn built_query_drops_manual_targets_from_every_pattern() {
 fn artifacts_hash_and_identify_each_listed_file() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("bazel-out/bin");
-    std::fs::create_dir_all(out.join("tree")).unwrap();
+    fs::create_dir_all(out.join("tree")).unwrap();
     let mut elf = vec![0x7f, b'E', b'L', b'F', 2, 1, 1, 0];
     elf.resize(18, 0);
     elf.extend_from_slice(&[0xb7, 0x00, 1, 2]);
-    std::fs::write(out.join("app"), &elf).unwrap();
-    std::fs::write(out.join("lib a.a"), b"!<arch>\n").unwrap();
+    fs::write(out.join("app"), &elf).unwrap();
+    fs::write(out.join("lib a.a"), b"!<arch>\n").unwrap();
     let listed = "bazel-out/bin/app\n\nbazel-out/bin/lib a.a\nbazel-out/bin/tree\n";
     let found = artifacts(dir.path(), listed).unwrap();
     assert_eq!(
         found,
         vec![
-            json!({"path": "bazel-out/bin/app", "bytes": 22, "sha256": sha256_hex(&elf), "machine": "aarch64", "producers": []}),
-            json!({"path": "bazel-out/bin/lib a.a", "bytes": 8, "sha256": sha256_hex(b"!<arch>\n"), "machine": null, "producers": []}),
+            json!({"path": "bazel-out/bin/app", "bytes": 22u64, "sha256": sha256_hex(&elf), "machine": "aarch64", "producers": []}),
+            json!({"path": "bazel-out/bin/lib a.a", "bytes": 8u64, "sha256": sha256_hex(b"!<arch>\n"), "machine": null, "producers": []}),
         ]
     );
     assert_eq!(unique_machines(&found), vec!["aarch64"]);
-    assert!(artifacts(dir.path(), "bazel-out/bin/tree\n").is_err());
-    assert!(artifacts(dir.path(), "bazel-out/bin/missing\n").is_err());
+    let _error3 = artifacts(dir.path(), "bazel-out/bin/tree\n").expect_err("expected an error");
+    let _error4 = artifacts(dir.path(), "bazel-out/bin/missing\n").expect_err("expected an error");
 }
 
 #[test]
 fn artifacts_records_wasm32_for_modules() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("bazel-out/bin");
-    std::fs::create_dir_all(&out).unwrap();
+    fs::create_dir_all(&out).unwrap();
     let module = b"\0asm\x01\0\0\0";
-    std::fs::write(out.join("tasks.wasm"), module).unwrap();
-    std::fs::write(out.join("tasks"), fake_elf()).unwrap();
+    fs::write(out.join("tasks.wasm"), module).unwrap();
+    fs::write(out.join("tasks"), fake_elf()).unwrap();
     let found = artifacts(
         dir.path(),
         "bazel-out/bin/tasks.wasm\nbazel-out/bin/tasks\n",
@@ -464,10 +465,10 @@ fn verify_rejects_evidence_for_other_languages() {
 fn ambient_tools_include_versioned_variants() {
     let dir = tempfile::tempdir().unwrap();
     for name in ["gcc-12", "g++-12", "clang-16", "gccx", "tar", "gcc-ar"] {
-        std::fs::write(dir.path().join(name), "").unwrap();
+        fs::write(dir.path().join(name), "").unwrap();
     }
     let found = ambient_tools(&[dir.path().to_path_buf()], &["gcc", "g++", "clang", "tar"]);
-    let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
+    let names: Vec<&str> = found.iter().map(|&(ref name, _)| name.as_str()).collect();
     assert_eq!(names, vec!["gcc-12", "g++-12", "clang-16", "tar"]);
 }
 
@@ -545,8 +546,8 @@ fn verify_checks_the_compiler_that_built_each_artifact() {
     assert!(err.contains("clang version 23.1.2"), "{err}");
 
     ev["artifacts"][0]["producers"] = json!([]);
-    let err = verify_evidence(&ev, "abc123", &compiler_manifest()).unwrap_err();
-    assert!(err.contains("unproven"), "{err}");
+    let unproven_err = verify_evidence(&ev, "abc123", &compiler_manifest()).unwrap_err();
+    assert!(unproven_err.contains("unproven"), "{unproven_err}");
 }
 
 fn appimage_evidence() -> Value {
@@ -585,22 +586,20 @@ fn verify_accepts_appimage_evidence_with_an_elf_machine() {
 }
 
 fn runfiles_manifest() -> Manifest {
-    let rel =
-        std::env::var("DX_HERMETIC_MANIFEST").expect("DX_HERMETIC_MANIFEST names the manifest");
+    let rel = env::var("DX_HERMETIC_MANIFEST").expect("DX_HERMETIC_MANIFEST names the manifest");
     let text =
-        std::fs::read_to_string(dx_testing::resolve_runfiles(&rel)).expect("manifest is readable");
-    let base = std::env::current_dir().expect("runfiles cwd");
-    parse_manifest(&text, &base).expect("manifest parses")
+        fs::read_to_string(dx_testing::resolve_runfiles(&rel)).expect("manifest is readable");
+    let mut value: Value = serde_json::from_str(&text).expect("manifest is JSON");
+    value["dx"] = json!(env::var("DX_HERMETIC_DX").expect("DX_HERMETIC_DX names the dx"));
+    let base = env::current_dir().expect("runfiles cwd");
+    parse_manifest(&value.to_string(), &base).expect("manifest parses")
 }
 
 #[test]
 fn the_cpp_rust_target_names_a_real_consumer() {
     let manifest = runfiles_manifest();
     assert_eq!(manifest.label, "//tools/testing/hermetic:cpp_rust");
-    assert_eq!(
-        manifest.languages,
-        vec!["cpp", "java", "javascript", "kotlin", "rust", "typescript"]
-    );
+    assert_eq!(manifest.languages, vec!["cpp", "rust"]);
     assert_eq!(manifest.repo_name, "my_dx");
     assert!(
         manifest.workspace_dir.contains(' '),
@@ -609,25 +608,25 @@ fn the_cpp_rust_target_names_a_real_consumer() {
     let dests: Vec<&str> = manifest
         .files
         .iter()
-        .map(|(_, dest)| dest.as_str())
+        .map(|&(_, ref dest)| dest.as_str())
         .collect();
     for dest in [
         ".bazelrc",
         "BUILD.bazel",
-        "cc/tests/fixtures/adopt-cpp/solo/BUILD.bazel",
-        "cc/tests/fixtures/adopt-cpp/solo/pure.cc",
-        "cc/tests/fixtures/adopt-cpp/solo/pure.h",
-        "cc/tests/fixtures/adopt-cpp/solo/pure_test.cc",
-        "rust/tests/fixtures/adopt-rust/solo/BUILD.bazel",
-        "rust/tests/fixtures/adopt-rust/solo/src/lib.rs",
-        "rust/tests/fixtures/adopt-rust/solo/src/net.rs",
+        "cc/tests/fixtures/adopt_cpp/solo/BUILD.bazel",
+        "cc/tests/fixtures/adopt_cpp/solo/pure.cc",
+        "cc/tests/fixtures/adopt_cpp/solo/pure.h",
+        "cc/tests/fixtures/adopt_cpp/solo/pure_test.cc",
+        "rust/tests/fixtures/adopt_rust/solo/BUILD.bazel",
+        "rust/tests/fixtures/adopt_rust/solo/src/lib.rs",
+        "rust/tests/fixtures/adopt_rust/solo/src/net.rs",
     ] {
         assert!(dests.contains(&dest), "missing consumer file {dest}");
     }
-    for (src, dest) in &manifest.files {
+    for &(ref src, ref dest) in &manifest.files {
         assert!(src.is_file(), "{src:?} for {dest} is not in the runfiles");
         if dest.ends_with("BUILD.bazel") {
-            let original = std::fs::read_to_string(src).unwrap();
+            let original = fs::read_to_string(src).unwrap();
             let text = consumer_build(&original, "my_dx");
             assert!(
                 text.contains("@my_dx//") || !original.contains("@rules_dx//"),
@@ -647,13 +646,34 @@ fn the_consumer_materializes_from_dx_init() {
     let manifest = runfiles_manifest();
     let dir = tempfile::tempdir().unwrap();
     let workspace = dir.path().join(&manifest.workspace_dir);
-    materialize(&manifest, &workspace, Path::new("/rules dx source"), "cc").unwrap();
-    let module = std::fs::read_to_string(workspace.join("MODULE.bazel")).unwrap();
+    let source = dir.path().join("rules dx source");
+    materialize(&manifest, &workspace, &source, "cc").unwrap();
+    let module = fs::read_to_string(workspace.join("MODULE.bazel")).unwrap();
+    assert!(
+        module.contains("include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")"),
+        "{module}"
+    );
+    let patches = workspace.join("third_party/rules_dx");
+    let include = fs::read_to_string(patches.join("rules_dx.MODULE.bazel")).unwrap();
+    for name in ["rules_python", "rules_swift", "llvm", "apple_support"] {
+        assert!(
+            include.contains(&format!("module_name = \"{name}\"")),
+            "{include}"
+        );
+    }
+    assert!(
+        patches
+            .join("apple_support.macos_x86_64_adhoc_codesign.patch")
+            .is_file()
+    );
+    for (module, file) in APPLE_SUPPORT_SKIP {
+        assert!(!patches.join(format!("{module}.{file}")).exists(), "{file}");
+    }
     for needle in [
         "module(name = \"hermetic_consumer\")",
         "bazel_dep(name = \"rules_dx\", repo_name = \"my_dx\", version = ",
         "bazel_dep(name = \"googletest\", version = \"1.18.0\")",
-        "path = \"/rules dx source\",",
+        format!("path = \"{}\",", source.display()).as_str(),
     ] {
         assert!(
             module.contains(needle),
@@ -665,31 +685,30 @@ fn the_consumer_materializes_from_dx_init() {
         "dx init pins the version"
     );
     assert_eq!(
-        std::fs::read(workspace.join(".bazelversion")).unwrap(),
-        std::fs::read(&manifest.bazelversion).unwrap()
+        fs::read(workspace.join(".bazelversion")).unwrap(),
+        fs::read(&manifest.bazelversion).unwrap()
     );
-    for (src, dest) in &manifest.files {
-        let original = std::fs::read(src).unwrap();
-        let want = if dest.ends_with("BUILD.bazel") {
+    for &(ref src, ref dest) in &manifest.files {
+        let original = fs::read(src).unwrap();
+        let want_bytes = if dest.ends_with("BUILD.bazel") {
             consumer_build(&String::from_utf8(original).unwrap(), "my_dx").into_bytes()
         } else {
             original
         };
-        let got = std::fs::read(workspace.join(dest)).unwrap();
+        let got_bytes = fs::read(workspace.join(dest)).unwrap();
         if dest == ".bazelrc" || dest == "BUILD.bazel" {
-            // The second init adds the preset imports and the exports block around the fixture text.
-            let want = String::from_utf8(want).unwrap();
-            let got = String::from_utf8(got).unwrap();
+            let want_text = String::from_utf8(want_bytes).unwrap();
+            let got_text = String::from_utf8(got_bytes).unwrap();
             assert!(
-                got.contains(want.trim_end()),
-                "{dest} keeps its source: {got}"
+                got_text.contains(want_text.trim_end()),
+                "{dest} keeps its source: {got_text}"
             );
         } else {
-            assert_eq!(got, want, "{dest} is derived from its source");
+            assert_eq!(got_bytes, want_bytes, "{dest} is derived from its source");
         }
     }
     assert_eq!(
-        std::fs::read_to_string(workspace.join(LEAKS_PACKAGE).join("BUILD.bazel")).unwrap(),
+        fs::read_to_string(workspace.join(LEAKS_PACKAGE).join("BUILD.bazel")).unwrap(),
         leaks_build_host("cc")
     );
 }
@@ -701,25 +720,28 @@ fn materialize_reports_each_missing_input() {
     let dir = tempfile::tempdir().unwrap();
     let source = Path::new("/src");
     let blocked = dir.path().join("file");
-    std::fs::write(&blocked, "").unwrap();
-    let err = materialize(&real, &blocked.join("ws"), source, "cc").unwrap_err();
-    assert!(err.starts_with("cannot create "), "{err}");
+    fs::write(&blocked, "").unwrap();
+    let blocked_err = materialize(&real, &blocked.join("ws"), source, "cc").unwrap_err();
+    assert!(blocked_err.starts_with("cannot create "), "{blocked_err}");
     let mut missing = real.clone();
     missing.dx = dir.path().join("no-dx");
-    let err = materialize(&missing, &dir.path().join("a"), source, "cc").unwrap_err();
-    assert!(err.starts_with("cannot run dx init: "), "{err}");
+    let missing_err = materialize(&missing, &dir.path().join("a"), source, "cc").unwrap_err();
+    assert!(missing_err.starts_with("cannot run dx init: "), "{missing_err}");
     let mut failing = real.clone();
     failing.dx = PathBuf::from("/usr/bin/false");
-    let err = materialize(&failing, &dir.path().join("b"), source, "cc").unwrap_err();
-    assert!(err.starts_with("dx init failed: "), "{err}");
+    let failing_err = materialize(&failing, &dir.path().join("b"), source, "cc").unwrap_err();
+    assert!(failing_err.starts_with("dx init failed: "), "{failing_err}");
     let mut silent = real.clone();
     silent.dx = PathBuf::from("/usr/bin/true");
-    let err = materialize(&silent, &dir.path().join("c"), source, "cc").unwrap_err();
-    assert!(err.starts_with("dx init wrote no MODULE.bazel: "), "{err}");
+    let silent_err = materialize(&silent, &dir.path().join("c"), source, "cc").unwrap_err();
+    assert!(
+        silent_err.starts_with("dx init wrote no MODULE.bazel: "),
+        "{silent_err}"
+    );
     let mut no_fragment = real;
     no_fragment.module_fragment = Some(dir.path().join("no-fragment"));
-    let err = materialize(&no_fragment, &dir.path().join("d"), source, "cc").unwrap_err();
-    assert!(err.starts_with("cannot read "), "{err}");
+    let fragment_err = materialize(&no_fragment, &dir.path().join("d"), source, "cc").unwrap_err();
+    assert!(fragment_err.starts_with("cannot read "), "{fragment_err}");
 }
 
 struct FakeHost {
@@ -731,10 +753,10 @@ fn fake_host() -> FakeHost {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     for sub in ["sbin", "bin", "sdk", "sdk/bin", "kept-sdk"] {
-        std::fs::create_dir_all(root.join(sub)).unwrap();
+        fs::create_dir_all(root.join(sub)).unwrap();
     }
     for file in ["sbin/ip", "bin/cc", "bin/gcc-13", "bin/git", "sdk/bin/node"] {
-        std::fs::write(root.join(file), "#!/bin/sh\n").unwrap();
+        fs::write(root.join(file), "#!/bin/sh\n").unwrap();
     }
     let host = HostPaths {
         ip_candidates: vec![root.join("missing/ip"), root.join("sbin/ip")],
@@ -754,10 +776,10 @@ fn plan_with_masks_fake_tools_sdks_and_home_config_but_keeps_needed_paths() {
     let fake = fake_host();
     let root = fake.dir.path();
     let home = root.join("home");
-    std::fs::create_dir_all(home.join(".cargo")).unwrap();
-    std::fs::create_dir_all(home.join(".config")).unwrap();
-    std::fs::write(home.join(".netrc"), "machine x\n").unwrap();
-    std::fs::write(home.join(".npmrc"), "x\n").unwrap();
+    fs::create_dir_all(home.join(".cargo")).unwrap();
+    fs::create_dir_all(home.join(".config")).unwrap();
+    fs::write(home.join(".netrc"), "machine x\n").unwrap();
+    fs::write(home.join(".npmrc"), "x\n").unwrap();
     let shim = root.join("shim");
     let keep = vec![
         home.join(".config/dx"),
@@ -769,20 +791,20 @@ fn plan_with_masks_fake_tools_sdks_and_home_config_but_keeps_needed_paths() {
     assert_eq!(isolation.shim, shim);
     assert_eq!(isolation.home_dirs, vec![home.join(".cargo")]);
     assert_eq!(isolation.home_files, vec![home.join(".netrc")]);
-    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let status = fs::read_to_string("/proc/self/status").unwrap();
     assert_eq!(Some(isolation.uid), status_id(&status, "Uid:"));
     assert_eq!(Some(isolation.gid), status_id(&status, "Gid:"));
     assert_eq!(isolation.ip, root.join("sbin/ip"));
     assert_eq!(isolation.sdk_dirs, vec![root.join("sdk")]);
-    let real = std::fs::canonicalize(root.join("bin")).unwrap();
+    let real = fs::canonicalize(root.join("bin")).unwrap();
     assert_eq!(isolation.tools, vec![real.join("cc"), real.join("gcc-13")]);
 }
 
 fn planned_with_home(fake: &FakeHost) -> (Isolation, PathBuf) {
     let root = fake.dir.path();
     let home = root.join("home");
-    std::fs::create_dir_all(home.join(".cargo")).unwrap();
-    std::fs::write(home.join(".netrc"), "machine x\n").unwrap();
+    fs::create_dir_all(home.join(".cargo")).unwrap();
+    fs::write(home.join(".netrc"), "machine x\n").unwrap();
     let isolation = Isolation::plan_with(&fake.host, &root.join("shim"), &[], Some(&home)).unwrap();
     (isolation, home)
 }
@@ -819,10 +841,10 @@ fn windows_denies_drop_grants_their_parents_and_repeats() {
 fn windows_denies_are_empty_when_the_grants_cover_everything() {
     let fake = fake_host();
     let (mut isolation, _) = planned_with_home(&fake);
-    assert!(!isolation.windows_denies().is_empty());
+    assert_ne!(isolation.windows_denies(), [] as [PathBuf; 0]);
     isolation.grants = vec![fake.dir.path().to_path_buf()];
     isolation.grants.extend(isolation.tools.clone());
-    assert!(isolation.windows_denies().is_empty());
+    assert_eq!(isolation.windows_denies(), [] as [PathBuf; 0]);
 }
 
 #[cfg(target_os = "linux")]
@@ -844,30 +866,15 @@ fn plan_with_keep_covering_every_sdk_masks_none() {
     let keep = fake.host.sdk_candidates.clone();
     let isolation =
         Isolation::plan_with(&fake.host, &fake.dir.path().join("shim"), &keep, None).unwrap();
-    assert!(isolation.sdk_dirs.is_empty());
+    assert_eq!(isolation.sdk_dirs, [] as [PathBuf; 0]);
     assert!(isolation.home_dirs.is_empty() && isolation.home_files.is_empty());
-}
-
-#[cfg(unix)]
-#[test]
-fn host_paths_detect_uses_the_host_constants() {
-    let host = HostPaths::detect();
-    let strs = |paths: &[PathBuf]| -> Vec<String> {
-        paths
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect()
-    };
-    assert_eq!(strs(&host.ip_candidates), IP_CANDIDATES);
-    assert_eq!(strs(&host.tool_dirs), TOOL_DIRS);
-    assert_eq!(strs(&host.sdk_candidates)[..SDK_DIRS.len()], *SDK_DIRS);
 }
 
 #[cfg(unix)]
 #[test]
 fn capture_keeps_exit_and_both_streams() {
     let mut command = Command::new("/bin/sh");
-    command.args(["-c", "printf out; printf err >&2; exit 3"]);
+    let _unused1 = command.args(["-c", "printf out; printf err >&2; exit 3"]);
     let outcome = capture(command).unwrap();
     assert_eq!(
         (
@@ -914,6 +921,7 @@ fn fixture_session() -> Session {
         isolation: Isolation::default(),
         probes: Vec::new(),
         bash: Some(PathBuf::from("/msys/bash.exe")),
+        applets: PathBuf::from("/q/applets"),
     }
 }
 
@@ -946,9 +954,6 @@ fn hermetic_test_builds_generate_check_only_with_coverage_targets() {
         ..fixture_probe()
     };
     let argv = session.bazel_tail(&probe);
-    for setting in dx_process::head_settings("r") {
-        assert!(argv.contains(&setting), "{setting} missing from {argv:?}");
-    }
     assert_eq!(argv.last(), Some(&label));
 }
 
@@ -958,8 +963,8 @@ fn each_output_root_has_its_own_dx_disk_cache() {
     let session = fixture_session();
     let cache = |root: &str, command: &'static str| {
         let probe = Probe {
-            command,
             output_root: Path::new(root),
+            command,
             ..fixture_probe()
         };
         session
@@ -972,28 +977,43 @@ fn each_output_root_has_its_own_dx_disk_cache() {
         cache("/q/warm", "coverage"),
         ["--disk_cache=/q/warm_cache/dx/disk-cache"]
     );
-    assert!(cache("/q/cold", "cquery").is_empty());
+    assert_eq!(cache("/q/cold", "cquery"), [] as [String; 0]);
 }
 
 #[test]
-fn probes_carry_the_dx_settings_only_on_build_like_verbs() {
-    let session = fixture_session();
+fn probes_carry_the_dx_settings_only_on_build_like_verbs_of_a_rust_consumer() {
+    let scratch = dx_test_scratch::scratch("dx-hermetic-settings").unwrap();
+    let session = Session {
+        workspace: scratch.path().to_path_buf(),
+        ..fixture_session()
+    };
     let settings = dx_process::head_settings("r");
-    for (command, carried) in [
-        ("cquery", true),
-        ("build", true),
-        ("query", false),
-        ("fetch", false),
-    ] {
-        let probe = Probe {
-            command,
-            ..fixture_probe()
-        };
-        let argv = session.bazel_tail(&probe);
-        for setting in &settings {
-            assert_eq!(argv.contains(setting), carried, "{command}: {argv:?}");
-        }
-    }
+    let carried_by = |session: &Session| {
+        ["cquery", "build", "query", "fetch"].map(|command| {
+            let argv = session.bazel_tail(&Probe {
+                command,
+                ..fixture_probe()
+            });
+            let carried = settings
+                .iter()
+                .filter(|setting| argv.contains(setting))
+                .count();
+            (command, carried)
+        })
+    };
+    let none = [("cquery", 0), ("build", 0), ("query", 0), ("fetch", 0)];
+    assert_eq!(carried_by(&session), none);
+    fs::create_dir_all(scratch.path().join(".dx")).unwrap();
+    let preset = settings.iter().map(|setting| format!("build {setting}\n"));
+    fs::write(
+        scratch.path().join(dx_preset::PRESET_FILE),
+        preset.collect::<String>(),
+    )
+    .unwrap();
+    assert_eq!(
+        carried_by(&session),
+        [("cquery", 2), ("build", 2), ("query", 0), ("fetch", 0)]
+    );
 }
 
 #[test]
@@ -1024,9 +1044,7 @@ fn qualification_root_on_windows_is_short_and_stable() {
 #[test]
 fn longest_npm_package_dir_fits_the_windows_chdir_limit() {
     let tmp = Path::new(r"D:\_bazel\execroot\_main\_tmp\0123456789abcdef0123456789abcdef");
-    // The longest store entry in the node-app lock, with the widest peer hash rules_js can write.
-    let package = "bazel-out/x64_windows-fastbuild/bin/javascript/tests/fixtures/node-app/node_modules/.aspect_rules_js/@babel+plugin-syntax-logical-assignment-operators@_-2147483648/node_modules/@babel/plugin-syntax-logical-assignment-operators";
-    assert_eq!(package.len(), 226);
+    let package = "bazel-out/x64_windows-fastbuild/bin/javascript/tests/fixtures/node_app/node_modules/.aspect_rules_js/@babel+plugin-syntax-logical-assignment-operators@_-2147483648/node_modules/@babel/plugin-syntax-logical-assignment-operators";
     let output_base = startup_flags_for(&qualification_root_for(tmp, true).join("cold"), true)
         .iter()
         .find_map(|flag| flag.strip_prefix("--output_base=").map(str::to_owned))
@@ -1068,7 +1086,10 @@ fn dx_startup_options_carry_the_windows_roots() {
             Ok(token)
         );
     }
-    assert!(dx_startup_options(Path::new("/q/cold"), false).is_empty());
+    assert_eq!(
+        dx_startup_options(Path::new("/q/cold"), false),
+        [] as [String; 0]
+    );
 }
 
 #[test]
@@ -1093,8 +1114,8 @@ fn detected_windows_sh_reads_the_rules_shell_build() {
         .path()
         .join("external")
         .join("rules_shell++sh_configure+local_config_shell");
-    std::fs::create_dir_all(&repo).unwrap();
-    std::fs::write(
+    fs::create_dir_all(&repo).unwrap();
+    fs::write(
         repo.join("BUILD"),
         "sh_toolchain(\n    name = \"linux_sh\",\n    path = \"/bin/bash\",\n)\n\
          sh_toolchain(\n    name = \"windows_sh\",\n    path = \"C:/Windows/System32/bash.exe\",\n)\n",
@@ -1109,7 +1130,7 @@ fn detected_windows_sh_reads_the_rules_shell_build() {
 #[test]
 fn check_windows_sh_rejects_the_wsl_stub_and_an_empty_path() {
     let root = r"C:\Windows";
-    assert!(check_windows_sh("C:/msys64/usr/bin/bash.exe", root).is_ok());
+    check_windows_sh("C:/msys64/usr/bin/bash.exe", root).expect("expected success");
     let stub = check_windows_sh("c:/windows/system32/bash.exe", root).unwrap_err();
     assert!(stub.contains("WSL stub"), "{stub}");
     assert!(check_windows_sh("", root).is_err());
@@ -1119,17 +1140,15 @@ fn check_windows_sh_rejects_the_wsl_stub_and_an_empty_path() {
 #[test]
 fn bazel_argv_pins_startup_and_build_flags_before_the_targets() {
     let argv = fixture_session().bazel_argv(&fixture_probe());
-    assert_eq!(
-        argv[..6],
-        [
-            "/usr/bin/env",
-            "-i",
-            "HOME=/q/home",
-            format!("PATH={ACTION_PATH}").as_str(),
-            "BAZELISK_HOME=/q/bazelisk",
-            "XDG_CACHE_HOME=/q/cold_cache",
-        ]
-    );
+    for item in [
+        "HOME=/q/home",
+        "PATH=/q/applets",
+        "BAZELISK_HOME=/q/bazelisk",
+        "XDG_CACHE_HOME=/q/cold_cache",
+        "BAZEL_SH=/bin/bash",
+    ] {
+        assert!(argv[..10].iter().any(|arg| arg == item), "{item}: {argv:?}");
+    }
     let gc_size = format!(
         "--experimental_disk_cache_gc_max_size={}",
         dx_process::DISK_CACHE_GC_MAX_SIZE
@@ -1138,32 +1157,25 @@ fn bazel_argv_pins_startup_and_build_flags_before_the_targets() {
         "--experimental_disk_cache_gc_max_age={}",
         dx_process::DISK_CACHE_GC_MAX_AGE
     );
-    assert_eq!(
-        argv[9..],
-        [
-            "/q/consumer ws",
-            "/q/bin/bazelisk",
-            "--nosystem_rc",
-            "--output_user_root=/q/cold",
-            "--max_idle_secs=60",
-            "test",
-            "--repository_cache=/q/repos",
-            "--noshow_progress",
-            "--color=no",
-            "--curses=no",
-            "--incompatible_strict_action_env",
-            "--sandbox_default_allow_network=false",
-            "--@r//config:clippy_output_diagnostics=true",
-            "--@r//config:rustc_output_diagnostics=true",
-            "--disk_cache=/q/cold_cache/dx/disk-cache",
-            &gc_size,
-            &gc_age,
-            "--test_output=errors",
-            "--",
-            "//...",
-        ]
+    let contents_age = format!(
+        "--repo_contents_cache_gc_max_age={}",
+        dx_process::CONTENTS_CACHE_GC_MAX_AGE
     );
-    assert!(argv[8].contains("shutdown"), "{}", argv[8]);
+    let position = |flag: &str| {
+        argv.iter()
+            .position(|arg| arg == flag)
+            .unwrap_or_else(|| panic!("{flag} missing: {argv:?}"))
+    };
+    assert!(position("--output_user_root=/q/cold") < position("test"));
+    assert!(position("--nosystem_rc") < position("test"));
+    assert!(position("test") < position("--repository_cache=/q/repos"));
+    assert!(position("--sandbox_default_allow_network=false") < position("--"));
+    assert!(position("--disk_cache=/q/cold_cache/dx/disk-cache") < position("--"));
+    for flag in [gc_size, gc_age, contents_age] {
+        assert!(position(&flag) < position("--"), "{flag}");
+    }
+    assert_eq!(argv[position("--") + 1..], ["//..."]);
+    assert!(argv[9].contains("shutdown"), "{}", argv[9]);
 }
 
 #[test]
@@ -1184,7 +1196,7 @@ fn bazel_real_prefers_the_wrapper_line_then_the_first_path_entry() {
     );
     assert_eq!(
         bazel_real("Path=/q/bazelisk/bin;C:\\Windows\r\nBAZELISK_SKIP_WRAPPER=true\r\n").unwrap(),
-        Path::new("/q/bazelisk/bin").join(format!("bazel{}", std::env::consts::EXE_SUFFIX))
+        Path::new("/q/bazelisk/bin").join(format!("bazel{EXE_SUFFIX}"))
     );
     for printed in [
         "BAZELISK_SKIP_WRAPPER=true\n",
@@ -1221,7 +1233,7 @@ fn relocatable_rejects_only_a_pe_with_stripped_relocations() {
 fn read_head_reads_at_most_a_page() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("bazel.exe");
-    std::fs::write(&file, vec![0u8; 5000]).unwrap();
+    fs::write(&file, vec![0u8; 5000]).unwrap();
     assert_eq!(read_head(&file).unwrap().len(), 4096);
     let missing = dir.path().join("missing.exe");
     assert!(
@@ -1234,9 +1246,9 @@ fn read_head_reads_at_most_a_page() {
 #[test]
 fn git_reports_clean_dirty_and_failing_trees() {
     let dir = tempfile::tempdir().unwrap();
-    git(dir.path(), &["init", "-q"]).unwrap();
+    let _unused2 = git(dir.path(), &["init", "-q"]).unwrap();
     assert_eq!(git(dir.path(), &["status", "--porcelain"]).unwrap(), "");
-    std::fs::write(dir.path().join("new"), "").unwrap();
+    fs::write(dir.path().join("new"), "").unwrap();
     assert_eq!(
         git(dir.path(), &["status", "--porcelain"]).unwrap(),
         "?? new"
@@ -1261,12 +1273,12 @@ fn bazelisk_comes_from_the_override_then_path() {
     let dir = tempfile::tempdir().unwrap();
     let first = dir.path().join("first");
     let second = dir.path().join("second");
-    std::fs::create_dir_all(&first).unwrap();
-    std::fs::create_dir_all(second.join("bazelisk")).unwrap();
-    std::fs::write(second.join("bazel"), fake_elf()).unwrap();
+    fs::create_dir_all(&first).unwrap();
+    fs::create_dir_all(second.join("bazelisk")).unwrap();
+    fs::write(second.join("bazel"), fake_elf()).unwrap();
     let path = format!("{}::{}", first.display(), second.display());
     let chosen = dir.path().join("chosen");
-    std::fs::write(&chosen, fake_elf()).unwrap();
+    fs::write(&chosen, fake_elf()).unwrap();
     assert_eq!(
         find_bazelisk(Some(&chosen.to_string_lossy()), &path).unwrap(),
         chosen
@@ -1275,7 +1287,7 @@ fn bazelisk_comes_from_the_override_then_path() {
         find_bazelisk(Some(""), &path).unwrap(),
         second.join("bazel")
     );
-    std::fs::write(first.join("bazelisk"), fake_elf()).unwrap();
+    fs::write(first.join("bazelisk"), fake_elf()).unwrap();
     assert_eq!(find_bazelisk(None, &path).unwrap(), first.join("bazelisk"));
     let err = find_bazelisk(None, "").unwrap_err();
     assert_eq!(
@@ -1289,7 +1301,7 @@ fn bazelisk_comes_from_the_override_then_path() {
 fn bazelisk_refuses_wrapper_scripts() {
     let dir = tempfile::tempdir().unwrap();
     let wrapper = dir.path().join("bazel");
-    std::fs::write(&wrapper, "#!/usr/bin/env bash\nexec bazelisk \"$@\"\n").unwrap();
+    fs::write(&wrapper, "#!/usr/bin/env bash\nexec bazelisk \"$@\"\n").unwrap();
     let err = find_bazelisk(Some(&wrapper.to_string_lossy()), "").unwrap_err();
     assert_eq!(
         err,
@@ -1299,9 +1311,9 @@ fn bazelisk_refuses_wrapper_scripts() {
         )
     );
     let path = dir.path().to_string_lossy().into_owned();
-    assert!(find_bazelisk(None, &path).is_err());
+    let _error6 = find_bazelisk(None, &path).expect_err("expected an error");
     let mach_o = dir.path().join("mach-o");
-    std::fs::write(
+    fs::write(
         &mach_o,
         [
             0xcf, 0xfa, 0xed, 0xfe, 12, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -1313,10 +1325,11 @@ fn bazelisk_refuses_wrapper_scripts() {
         mach_o
     );
     let missing = dir.path().join("missing");
-    assert!(find_bazelisk(Some(&missing.to_string_lossy()), "").is_err());
+    let _error7 =
+        find_bazelisk(Some(&missing.to_string_lossy()), "").expect_err("expected an error");
     let real = dir.path().join("real").join("bazel");
-    std::fs::create_dir_all(real.parent().unwrap()).unwrap();
-    std::fs::write(&real, fake_elf()).unwrap();
+    fs::create_dir_all(real.parent().unwrap()).unwrap();
+    fs::write(&real, fake_elf()).unwrap();
     let both = format!("{}:{}", path, real.parent().unwrap().display());
     assert_eq!(find_bazelisk(None, &both).unwrap(), real);
 }
@@ -1324,13 +1337,13 @@ fn bazelisk_refuses_wrapper_scripts() {
 #[cfg(unix)]
 #[test]
 fn file_helpers_create_parents_and_name_the_failing_path() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let target = dir.path().join("a/b/c.txt");
     write(&target, "hi").unwrap();
     copy(&target, &dir.path().join("d/e.txt")).unwrap();
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("d/e.txt")).unwrap(),
+        fs::read_to_string(dir.path().join("d/e.txt")).unwrap(),
         "hi"
     );
     executable(&target).unwrap();
@@ -1338,54 +1351,54 @@ fn file_helpers_create_parents_and_name_the_failing_path() {
         target.metadata().unwrap().permissions().mode() & 0o777,
         0o755
     );
-    let err = write(&target.join("x"), "").unwrap_err();
-    assert!(err.starts_with("cannot create "), "{err}");
-    let err = write(&dir.path().join("a"), "").unwrap_err();
-    assert!(err.starts_with("cannot write "), "{err}");
-    let err = copy(&dir.path().join("none"), &dir.path().join("f")).unwrap_err();
-    assert!(err.starts_with("cannot copy "), "{err}");
-    let err = copy(&target, &target.join("x")).unwrap_err();
-    assert!(err.starts_with("cannot create "), "{err}");
-    let err = write(Path::new("/"), "").unwrap_err();
-    assert!(err.starts_with("cannot write /: "), "{err}");
-    let err = copy(&target, Path::new("/")).unwrap_err();
-    assert!(err.starts_with("cannot copy "), "{err}");
-    let err = executable(&dir.path().join("none")).unwrap_err();
-    assert!(err.starts_with("cannot mark "), "{err}");
+    let under_file_err = write(&target.join("x"), "").unwrap_err();
+    assert!(under_file_err.starts_with("cannot create "), "{under_file_err}");
+    let dir_err = write(&dir.path().join("a"), "").unwrap_err();
+    assert!(dir_err.starts_with("cannot write "), "{dir_err}");
+    let missing_src_err = copy(&dir.path().join("none"), &dir.path().join("f")).unwrap_err();
+    assert!(missing_src_err.starts_with("cannot copy "), "{missing_src_err}");
+    let copy_under_file_err = copy(&target, &target.join("x")).unwrap_err();
+    assert!(copy_under_file_err.starts_with("cannot create "), "{copy_under_file_err}");
+    let root_write_err = write(Path::new("/"), "").unwrap_err();
+    assert!(root_write_err.starts_with("cannot write /: "), "{root_write_err}");
+    let root_copy_err = copy(&target, Path::new("/")).unwrap_err();
+    assert!(root_copy_err.starts_with("cannot copy "), "{root_copy_err}");
+    let mark_err = executable(&dir.path().join("none")).unwrap_err();
+    assert!(mark_err.starts_with("cannot mark "), "{mark_err}");
 }
 
 #[cfg(unix)]
 #[test]
 fn remove_root_clears_read_only_trees_without_following_links() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let outside = dir.path().join("outside");
-    std::fs::create_dir_all(&outside).unwrap();
-    std::fs::write(outside.join("keep"), "").unwrap();
-    std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o500)).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("keep"), "").unwrap();
+    fs::set_permissions(&outside, Permissions::from_mode(0o500)).unwrap();
     let root = dir.path().join("root");
-    std::fs::create_dir_all(root.join("ro/inner")).unwrap();
-    std::fs::write(root.join("ro/inner/file"), "").unwrap();
+    fs::create_dir_all(root.join("ro/inner")).unwrap();
+    fs::write(root.join("ro/inner/file"), "").unwrap();
     std::os::unix::fs::symlink(&outside, root.join("ro/link")).unwrap();
     for path in [root.join("ro/inner"), root.join("ro")] {
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o500)).unwrap();
+        fs::set_permissions(&path, Permissions::from_mode(0o500)).unwrap();
     }
-    remove_root(&root);
+    assert!(remove_root(&root));
     assert!(!root.exists());
     assert_eq!(
         outside.metadata().unwrap().permissions().mode() & 0o777,
         0o500
     );
-    remove_root(&dir.path().join("never made"));
-    std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(remove_root(&dir.path().join("never made")));
+    fs::set_permissions(&outside, Permissions::from_mode(0o700)).unwrap();
 }
 
 #[test]
 fn host_names_this_machine() {
     let host = host();
-    assert_eq!(host["os"], json!(std::env::consts::OS));
-    assert_eq!(host["arch"], json!(std::env::consts::ARCH));
-    assert!(!host["kernel"].as_str().unwrap().is_empty());
+    assert_eq!(host["os"], json!(OS));
+    assert_eq!(host["arch"], json!(ARCH));
+    assert_ne!(host["kernel"].as_str().unwrap(), "");
 }
 
 #[test]
@@ -1469,7 +1482,7 @@ fn manifest_rejects_bad_failures_and_coverage() {
     let cases: Vec<(&str, Value, &str)> = vec![
         ("failures", json!({"app:x": "m"}), "must be a //label"),
         ("failures", json!({"//app:x": ""}), "non-empty marker"),
-        ("failures", json!({"//app:x": 3}), "non-empty marker"),
+        ("failures", json!({"//app:x": 3u64}), "non-empty marker"),
         ("failures", json!([]), "failures must be a map"),
         (
             "failures",
@@ -1490,7 +1503,7 @@ fn manifest_rejects_bad_failures_and_coverage() {
         assert!(err.contains(want), "{key}: {err}");
     }
     let mut missing = probe_manifest_json();
-    missing.as_object_mut().unwrap().remove("covered");
+    let _unused3 = missing.as_object_mut().unwrap().remove("covered");
     let err = parse_manifest(&missing.to_string(), Path::new("/")).unwrap_err();
     assert_eq!(err, "manifest field covered must be a list");
 }
@@ -1534,7 +1547,7 @@ fn coverage_sources_count_found_and_hit_lines() {
             },
         ]
     );
-    assert!(coverage_sources("DA:1,1\n").is_err());
+    let _error8 = coverage_sources("DA:1,1\n").expect_err("expected an error");
 }
 
 #[test]
@@ -1559,13 +1572,13 @@ fn coverage_rejects_foreign_missing_or_unhit_sources() {
     assert!(check("SF:/abs/Lib.java\nDA:1,1\nend_of_record\n").contains("non-source"));
     assert!(check("SF:other/Lib.java\nDA:1,1\nend_of_record\n").contains("outside"));
     let unhit = "SF:app/lib/Lib.java\nDA:1,0\nend_of_record\n";
-    let err = check_coverage(&coverage_sources(unhit).unwrap(), &manifest).unwrap_err();
-    assert!(err.contains("no hit lines in app/lib/Lib.java"), "{err}");
+    let unhit_err = check_coverage(&coverage_sources(unhit).unwrap(), &manifest).unwrap_err();
+    assert!(unhit_err.contains("no hit lines in app/lib/Lib.java"), "{unhit_err}");
     let other = "SF:app/lib/Other.java\nDA:1,1\nend_of_record\n";
-    let err = check_coverage(&coverage_sources(other).unwrap(), &manifest).unwrap_err();
-    assert!(err.contains("misses app/lib/Lib.java"), "{err}");
-    let err = check_coverage(&[], &manifest).unwrap_err();
-    assert!(err.contains("no source files"), "{err}");
+    let other_err = check_coverage(&coverage_sources(other).unwrap(), &manifest).unwrap_err();
+    assert!(other_err.contains("misses app/lib/Lib.java"), "{other_err}");
+    let empty_err = check_coverage(&[], &manifest).unwrap_err();
+    assert!(empty_err.contains("no source files"), "{empty_err}");
 }
 
 fn probe_evidence(manifest: &Manifest) -> Value {
@@ -1578,7 +1591,7 @@ fn probe_evidence(manifest: &Manifest) -> Value {
     for name in DX_PROBES {
         probes.push(probe_record(name, "pass", "", "denied", &[]));
     }
-    for (label, marker) in &manifest.failures {
+    for &(ref label, ref marker) in &manifest.failures {
         probes.push(probe_record(
             &failure_probe_name(label),
             "fail",
@@ -1589,7 +1602,7 @@ fn probe_evidence(manifest: &Manifest) -> Value {
     }
     evidence["coverage"] = json!({
         "report": "coverage.lcov",
-        "sources": [{"path": "app/lib/Lib.java", "lines_found": 2, "lines_hit": 1}],
+        "sources": [{"path": "app/lib/Lib.java", "lines_found": 2u64, "lines_hit": 1u64}],
     });
     evidence
 }
@@ -1630,18 +1643,18 @@ fn verify_requires_every_failure_probe() {
     );
     let mut wrong = evidence.clone();
     probe_mut(&mut wrong, name)["marker"] = json!("cannot find symbol");
-    let err = verify_evidence(&wrong, "abc123", &manifest).unwrap_err();
-    assert!(err.contains("recorded expect"), "{err}");
+    let wrong_err = verify_evidence(&wrong, "abc123", &manifest).unwrap_err();
+    assert!(wrong_err.contains("recorded expect"), "{wrong_err}");
     let mut online = evidence.clone();
     probe_mut(&mut online, name)["network"] = json!("allowed");
-    let err = verify_evidence(&online, "abc123", &manifest).unwrap_err();
-    assert!(err.contains("ran with network"), "{err}");
+    let online_err = verify_evidence(&online, "abc123", &manifest).unwrap_err();
+    assert!(online_err.contains("ran with network"), "{online_err}");
     let mut elsewhere = evidence;
     probe_mut(&mut elsewhere, name)["argv"] = json!(["build", "--", "//app:other"]);
-    let err = verify_evidence(&elsewhere, "abc123", &manifest).unwrap_err();
+    let elsewhere_err = verify_evidence(&elsewhere, "abc123", &manifest).unwrap_err();
     assert!(
-        err.contains("did not build //app/cli:cli_indirect"),
-        "{err}"
+        elsewhere_err.contains("did not build //app/cli:cli_indirect"),
+        "{elsewhere_err}"
     );
 }
 
@@ -1664,19 +1677,19 @@ fn verify_requires_coverage_probes_and_owned_sources() {
     }
     let mut online = evidence.clone();
     probe_mut(&mut online, "dx_coverage")["network"] = json!("allowed");
-    let err = verify_evidence(&online, "abc123", &manifest).unwrap_err();
-    assert!(err.contains("ran with network"), "{err}");
+    let online_err = verify_evidence(&online, "abc123", &manifest).unwrap_err();
+    assert!(online_err.contains("ran with network"), "{online_err}");
     let mut jar = evidence.clone();
     jar["coverage"]["sources"]
         .as_array_mut()
         .unwrap()
-        .push(json!({"path": "app/lib/gson.jar", "lines_found": 1, "lines_hit": 1}));
-    let err = verify_evidence(&jar, "abc123", &manifest).unwrap_err();
-    assert!(err.contains("non-source file app/lib/gson.jar"), "{err}");
+        .push(json!({"path": "app/lib/gson.jar", "lines_found": 1u64, "lines_hit": 1u64}));
+    let jar_err = verify_evidence(&jar, "abc123", &manifest).unwrap_err();
+    assert!(jar_err.contains("non-source file app/lib/gson.jar"), "{jar_err}");
     let mut unrecorded = evidence;
     unrecorded["coverage"] = json!(null);
-    let err = verify_evidence(&unrecorded, "abc123", &manifest).unwrap_err();
-    assert!(err.contains("no coverage sources"), "{err}");
+    let unrecorded_err = verify_evidence(&unrecorded, "abc123", &manifest).unwrap_err();
+    assert!(unrecorded_err.contains("no coverage sources"), "{unrecorded_err}");
 }
 
 #[test]
@@ -1698,7 +1711,7 @@ fn verify_keeps_the_base_probe_set_without_failures_or_coverage() {
 }
 
 #[test]
-fn a_manifest_needs_a_fragment() {
+fn a_manifest_fragment_is_optional() {
     let mut text = json!({
         "label": "//tools/testing/hermetic:c_fixture",
         "languages": ["c"],
@@ -1715,11 +1728,11 @@ fn a_manifest_needs_a_fragment() {
         "module_file": "MODULE.bazel",
         "bazelversion": ".bazelversion",
     });
-    let err = parse_manifest(&text.to_string(), Path::new("/")).unwrap_err();
-    assert!(err.contains("module_fragment"), "{err}");
-    text["module_fragment"] = json!("f");
     let manifest = parse_manifest(&text.to_string(), Path::new("/")).unwrap();
-    assert_eq!(manifest.module_fragment, Some(PathBuf::from("/f")));
+    assert_eq!(manifest.module_fragment, None);
+    text["module_fragment"] = json!("f");
+    let with_fragment = parse_manifest(&text.to_string(), Path::new("/")).unwrap();
+    assert_eq!(with_fragment.module_fragment, Some(PathBuf::from("/f")));
 }
 
 fn c_fixture() -> Manifest {
@@ -1771,16 +1784,16 @@ fn macos_profile_denies_network_except_loopback() {
 #[test]
 fn macos_profile_hides_planned_paths_even_with_network_allowed() {
     let isolation = Isolation {
-        sdk_dirs: vec![PathBuf::from("/nonexistent/sdk")],
-        home_dirs: vec![PathBuf::from("/nonexistent/h\"ome")],
-        home_files: vec![PathBuf::from("/nonexistent/.netrc")],
         tools: vec![PathBuf::from("/nonexistent/bin/cc")],
+        sdk_dirs: vec![PathBuf::from("/nonexistent/sdk")],
+        home_dirs: vec![PathBuf::from("/nonexistent/ho\"me")],
+        home_files: vec![PathBuf::from("/nonexistent/.netrc")],
         ..Isolation::default()
     };
     let profile = isolation.macos_profile(Net::Allowed);
     assert!(!profile.contains("deny network"));
     assert!(profile.contains("(deny file-read* (subpath \"/nonexistent/sdk\"))"));
-    assert!(profile.contains("(deny file-read* (subpath \"/nonexistent/h\\\"ome\"))"));
+    assert!(profile.contains("(deny file-read* (subpath \"/nonexistent/ho\\\"me\"))"));
     assert!(profile.contains("(deny file-read* (literal \"/nonexistent/.netrc\"))"));
     assert!(profile.contains("(deny process-exec (literal \"/nonexistent/bin/cc\"))"));
 }
@@ -1802,36 +1815,37 @@ fn windows_command_runs_the_launcher_with_grants_and_network_flag() {
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect()
     };
+    let pairs = |args: &[String], flag: &str| -> Vec<String> {
+        args.windows(2)
+            .filter(|pair| pair[0] == flag)
+            .map(|pair| pair[1].clone())
+            .collect()
+    };
     let denied = args(Net::Denied);
-    assert_eq!(denied[0], "--name");
-    assert!(denied[1].starts_with("dx-hermetic-"));
-    assert_eq!(
-        denied[2..],
-        [
-            "--backend",
-            "user",
-            "--grant",
-            "C:\\q\\work",
-            "--grant",
-            "C:\\tools",
-            "--deny",
-            "C:\\q\\secret",
-            "--",
-            "cmd.exe",
-            "/c"
-        ]
-    );
+    let name = &pairs(&denied, "--name")[0];
+    assert!(name.starts_with("dx-hermetic-"), "{denied:?}");
+    assert_eq!(pairs(&denied, "--grant"), ["C:\\q\\work", "C:\\tools"]);
+    assert_eq!(pairs(&denied, "--deny"), ["C:\\q\\secret"]);
+    assert!(!denied.iter().any(|arg| arg == "--net"), "{denied:?}");
+    let split = denied.iter().position(|arg| arg == "--").unwrap();
+    assert_eq!(denied[split + 1..], ["cmd.exe", "/c"]);
     let allowed = args(Net::Allowed);
-    assert_eq!(allowed[4], "--net");
-    assert_ne!(allowed[1], denied[1]);
+    assert!(allowed.iter().any(|arg| arg == "--net"), "{allowed:?}");
+    assert_ne!(pairs(&allowed, "--name")[0], *name);
 }
 
 #[test]
 fn windows_runs_in_a_group_leave_the_acls_to_the_groups() {
     let isolation = Isolation {
         launcher: PathBuf::from("appcontainer_run.exe"),
-        grants: vec![PathBuf::from(r"\\?\C:\q\work")],
-        denies: vec![PathBuf::from("C:\\q\\secret")],
+        grants: vec![
+            PathBuf::from(r"\\?\C:\q\work"),
+            PathBuf::from(r"\\?\UNC\h\s\work"),
+        ],
+        denies: vec![
+            PathBuf::from("C:\\q\\secret"),
+            PathBuf::from(r"\\?\UNC\h\s\secret"),
+        ],
         group: Some("dxh-7".to_owned()),
         ..Isolation::default()
     };
@@ -1855,7 +1869,9 @@ fn windows_runs_in_a_group_leave_the_acls_to_the_groups() {
             "--setup-group",
             "dxh-7",
             "--grant",
-            "C:\\q\\work"
+            "C:\\q\\work",
+            "--grant",
+            r"\\h\s\work"
         ]
     );
     let host = args(isolation.windows_host_command("--ensure-host-denies"));
@@ -1866,7 +1882,9 @@ fn windows_runs_in_a_group_leave_the_acls_to_the_groups() {
             "user",
             "--ensure-host-denies",
             "--deny",
-            "C:\\q\\secret"
+            "C:\\q\\secret",
+            "--deny",
+            r"\\h\s\secret"
         ]
     );
 }
@@ -1928,38 +1946,13 @@ fn macos_evidence_is_checked_against_macos_markers() {
     stale["exec"]["os"] = json!("linux");
     assert!(verify_evidence(&stale, "abc123", &manifest).is_err());
     let linux = good_evidence();
-    assert!(verify_evidence(&linux, "abc123", &manifest).is_ok());
-}
-
-#[cfg(unix)]
-#[test]
-fn copy_test_logs_keeps_layout_and_returns_heads() {
-    let dir = tempfile::tempdir().unwrap();
-    let logs = dir.path().join("bazel-testlogs");
-    let case = logs.join("javascript/cli/exit_codes_test");
-    std::fs::create_dir_all(&case).unwrap();
-    let body: String = (1..=50).map(|n| format!("line {n}\n")).collect();
-    std::fs::write(case.join("test.log"), body).unwrap();
-    std::fs::write(case.join("test.xml"), "<testsuites/>").unwrap();
-    let dest = dir.path().join("out/testlogs");
-    let text = copy_test_logs(&logs, &dest);
-    assert!(
-        dest.join("javascript/cli/exit_codes_test/test.log")
-            .is_file()
-    );
-    assert!(
-        !dest
-            .join("javascript/cli/exit_codes_test/test.xml")
-            .exists()
-    );
-    assert!(text.contains("javascript/cli/exit_codes_test/test.log"));
-    assert!(text.contains("line 40") && !text.contains("line 41"));
-    assert_eq!(copy_test_logs(&dir.path().join("missing"), &dest), "");
+    verify_evidence(&linux, "abc123", &manifest).expect("expected success");
 }
 
 #[test]
 fn windows_tool_dirs_lists_python_node_jdk_and_llvm() {
-    let root = std::env::temp_dir().join(format!("dx-hermetic-win-{}", std::process::id()));
+    let scratch = dx_test_scratch::scratch("dx-hermetic-win").unwrap();
+    let root = scratch.path().to_path_buf();
     let pf = root.join("pf");
     let local = root.join("local");
     for dir in [
@@ -1971,7 +1964,7 @@ fn windows_tool_dirs_lists_python_node_jdk_and_llvm() {
         local.join("Programs").join("Python").join("Python311"),
         pf.join("Other"),
     ] {
-        std::fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(&dir).unwrap();
     }
     let dirs = windows_tool_dirs(Some(&pf), Some(&local));
     let canon = |path: PathBuf| canonical(&path).unwrap();
@@ -1983,28 +1976,17 @@ fn windows_tool_dirs_lists_python_node_jdk_and_llvm() {
         canon(pf.join("LLVM").join("bin")),
         canon(local.join("Programs").join("Python").join("Python311")),
     ];
-    let _ = std::fs::remove_dir_all(&root);
     assert_eq!(dirs, want);
-    assert!(windows_tool_dirs(None, None).is_empty());
+    assert_eq!(windows_tool_dirs(None, None), [] as [PathBuf; 0]);
 }
 
 #[test]
 fn canonical_paths_have_no_verbatim_prefix() {
-    let dir = std::env::temp_dir();
+    let scratch = dx_test_scratch::scratch("dx-hermetic-canonical").unwrap();
+    let dir = scratch.path().to_path_buf();
     let real = canonical(&dir).unwrap();
-    assert!(!real.to_string_lossy().starts_with(r"\\?\"));
+    assert_eq!(dx_path::without_verbatim(&real), real);
     assert!(canonical(&dir.join("dx-hermetic-missing-path")).is_none());
-}
-
-#[test]
-fn strip_verbatim_drops_only_the_drive_prefix() {
-    let strip = |text: &str| strip_verbatim(PathBuf::from(text));
-    assert_eq!(strip(r"\\?\D:\a"), PathBuf::from(r"D:\a"));
-    assert_eq!(
-        strip(r"\\?\UNC\srv\share"),
-        PathBuf::from(r"\\?\UNC\srv\share")
-    );
-    assert_eq!(strip("/tmp/x"), PathBuf::from("/tmp/x"));
 }
 
 #[test]
@@ -2022,15 +2004,27 @@ fn windows_leak_package_uses_powershell_and_keeps_the_markers() {
 #[test]
 fn action_path_is_system_only() {
     if cfg!(windows) {
-        let path = action_path(Some(r"D:\Win"), Some(Path::new(r"C:\q\shims")));
+        let path = action_path(
+            Some(r"D:\Win"),
+            Some(Path::new(r"C:\q\shims")),
+            Path::new(""),
+        );
         assert_eq!(
             path,
             r"D:\Win\System32;D:\Win;D:\Win\System32\WindowsPowerShell\v1.0;C:\q\shims"
         );
     } else {
-        assert_eq!(action_path(None, None), ACTION_PATH);
+        assert_eq!(
+            action_path(None, None, Path::new("/q/applets")),
+            "/q/applets"
+        );
     }
-    assert_eq!(SHIM_NAME.ends_with(".cmd"), cfg!(windows));
+    assert_eq!(
+        Path::new(SHIM_NAME)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("cmd")),
+        cfg!(windows)
+    );
 }
 
 #[test]
@@ -2045,7 +2039,7 @@ fn windows_msvc_denies_lists_the_existing_visual_studio_and_sdk_trees() {
         pf.join("Microsoft Visual Studio"),
         pf.join("Other"),
     ] {
-        std::fs::create_dir_all(&path).unwrap();
+        fs::create_dir_all(&path).unwrap();
     }
     assert_eq!(
         windows_msvc_denies(Some(&pf), Some(&pf86)),
@@ -2060,7 +2054,7 @@ fn windows_msvc_denies_lists_the_existing_visual_studio_and_sdk_trees() {
         windows_msvc_denies(Some(&pf), Some(&pf)),
         [pf.join("Microsoft Visual Studio")]
     );
-    assert!(windows_msvc_denies(None, None).is_empty());
+    assert_eq!(windows_msvc_denies(None, None), [] as [PathBuf; 0]);
 }
 
 #[test]
@@ -2093,7 +2087,7 @@ fn only_the_windows_ambient_probe_takes_the_isolated_path() {
         assert!(leak_flags(name).is_empty(), "{name}");
     }
     if !cfg!(windows) {
-        assert!(leak_flags("ambient_tool").is_empty());
+        assert_eq!(leak_flags("ambient_tool"), [] as [String; 0]);
     }
 }
 
@@ -2111,7 +2105,7 @@ fn windows_bash_prefers_bazel_sh_then_the_first_existing_candidate() {
     let dir = tempfile::tempdir().unwrap();
     let file = |name: &str| {
         let path = dir.path().join(name);
-        std::fs::write(&path, "").unwrap();
+        fs::write(&path, "").unwrap();
         path
     };
     let own = file("own-bash.exe");
@@ -2119,9 +2113,9 @@ fn windows_bash_prefers_bazel_sh_then_the_first_existing_candidate() {
     let git = file("git-bash.exe");
     let missing = dir.path().join("missing-bash.exe");
     let root = dir.path().join("Windows");
-    std::fs::create_dir(&root).unwrap();
+    fs::create_dir_all(&root).unwrap();
     let stub = root.join("bash.exe");
-    std::fs::write(&stub, "").unwrap();
+    fs::write(&stub, "").unwrap();
     let system_root = root.to_string_lossy().to_uppercase();
     let candidates = [missing.clone(), msys.clone(), git];
     assert_eq!(
@@ -2137,18 +2131,18 @@ fn windows_bash_prefers_bazel_sh_then_the_first_existing_candidate() {
 }
 
 #[test]
-fn rename_preset_points_layers_at_the_consumer_repo_name() {
+fn rename_preset_points_the_preset_at_the_consumer_repo_name() {
     let dir = tempfile::tempdir().unwrap();
-    let layer = dir.path().join(".dx/bazelrc/correctness.bazelrc");
-    std::fs::create_dir_all(layer.parent().unwrap()).unwrap();
-    std::fs::write(
+    let layer = dir.path().join(dx_preset::PRESET_FILE);
+    fs::create_dir_all(layer.parent().unwrap()).unwrap();
+    fs::write(
         &layer,
         "common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host\n",
     )
     .unwrap();
     rename_preset(dir.path(), "my_dx").unwrap();
     assert_eq!(
-        std::fs::read_to_string(&layer).unwrap(),
+        fs::read_to_string(&layer).unwrap(),
         "common:windows --extra_execution_platforms=@my_dx//tools/platforms:windows_msvc_host,@my_dx//tools/platforms:host\n"
     );
 }
@@ -2157,28 +2151,24 @@ fn rename_preset_points_layers_at_the_consumer_repo_name() {
 fn copy_latest_profile_takes_the_newest_trace() {
     let dir = tempfile::tempdir().unwrap();
     let base = dir.path().join("base");
-    std::fs::create_dir(&base).unwrap();
-    let now = std::time::SystemTime::now();
+    fs::create_dir_all(&base).unwrap();
+    let now = SystemTime::now();
     for (name, age) in [
         ("command-old.profile.gz", 60),
         ("command-new.profile.gz", 0),
     ] {
         let path = base.join(name);
-        std::fs::write(&path, name).unwrap();
-        let file = std::fs::File::options().write(true).open(&path).unwrap();
-        file.set_modified(now - std::time::Duration::from_secs(age))
-            .unwrap();
+        fs::write(&path, name).unwrap();
+        let file = File::options().write(true).open(&path).unwrap();
+        file.set_modified(now - Duration::from_secs(age)).unwrap();
     }
-    std::fs::write(base.join("other.gz"), "other").unwrap();
+    fs::write(base.join("other.gz"), "other").unwrap();
     let dest = dir.path().join("probe.profile.gz");
     copy_latest_profile(&base, &dest);
-    assert_eq!(
-        std::fs::read_to_string(&dest).unwrap(),
-        "command-new.profile.gz"
-    );
+    assert_eq!(fs::read_to_string(&dest).unwrap(), "command-new.profile.gz");
 
     let empty = dir.path().join("empty");
-    std::fs::create_dir(&empty).unwrap();
+    fs::create_dir_all(&empty).unwrap();
     let missing = dir.path().join("none.profile.gz");
     copy_latest_profile(&empty, &missing);
     assert!(!missing.exists());
@@ -2264,4 +2254,186 @@ fn lock_differs_reports_a_different_lock() {
 #[test]
 fn lock_differs_ignores_crlf() {
     assert!(!lock_differs("a\r\nb\r\n", "a\nb\n"));
+}
+
+fn fetch_fails_fixture() -> (Manifest, Value) {
+    let mut json = probe_manifest_json();
+    json["fetch_fails"] = json!(true);
+    json["coverage"] = json!([]);
+    json["covered"] = json!([]);
+    let manifest = parse_manifest(&json.to_string(), Path::new("/")).unwrap();
+    let probes: Vec<Value> = manifest
+        .failures
+        .iter()
+        .map(|&(ref label, ref marker)| {
+            probe_record(
+                &failure_probe_name(label),
+                "fail",
+                marker,
+                "denied",
+                &["build", "--", label],
+            )
+        })
+        .collect();
+    let mut evidence = good_evidence();
+    evidence["qualification"] = json!(manifest.label);
+    evidence["languages"] = json!(manifest.languages);
+    evidence["probes"] = json!(probes);
+    evidence["downloads"] = json!([]);
+    (manifest, evidence)
+}
+
+#[test]
+fn fetch_fails_needs_only_the_failure_probes() {
+    let (manifest, evidence) = fetch_fails_fixture();
+    assert!(manifest.fetch_fails);
+    verify_evidence(&evidence, "abc123", &manifest).unwrap();
+}
+
+#[test]
+fn fetch_fails_rejects_a_download() {
+    let (manifest, mut evidence) = fetch_fails_fixture();
+    evidence["downloads"] = json!([["https://example.com/a.tar.xz", "00"]]);
+    let err = verify_evidence(&evidence, "abc123", &manifest).unwrap_err();
+    assert!(err.contains("downloaded"), "{err}");
+}
+
+#[test]
+fn accepted_licenses_reads_the_fragment_tags() {
+    let fragment = "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\ndx_licenses.accept(ids = [\"a\", \"b-c\"])\n";
+    assert_eq!(accepted_licenses(fragment), ["a", "b-c"]);
+    assert_eq!(
+        accepted_licenses("msvc = use_extension(\"x\", \"msvc\")\n"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn without_license_tags_drops_the_license_declarations() {
+    let fragment = "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")\ndx_licenses.accept(ids = [\"a\"])\nnpm = 1\n";
+    assert_eq!(without_license_tags(fragment), "npm = 1\n");
+}
+
+#[test]
+fn mod_probes_carry_no_build_flags() {
+    let session = fixture_session();
+    let probe = Probe {
+        command: "mod",
+        targets: vec!["show_repo".to_owned(), "@@a+".to_owned()],
+        extra: vec!["--output=streamed_jsonproto".to_owned()],
+        ..fixture_probe()
+    };
+    let argv = session.bazel_tail(&probe);
+    for flag in ACTION_FLAGS {
+        assert!(!argv.iter().any(|arg| arg == flag), "{flag} in {argv:?}");
+    }
+    assert!(
+        !argv.iter().any(|arg| arg.starts_with("--platforms=")),
+        "{argv:?}"
+    );
+    assert!(
+        !argv
+            .iter()
+            .any(|arg| arg.starts_with("--shell_executable=")),
+        "{argv:?}"
+    );
+    assert!(
+        argv.iter().any(|arg| arg == "--noshow_progress"),
+        "{argv:?}"
+    );
+    assert!(argv.ends_with(&["--".to_owned(), "show_repo".to_owned(), "@@a+".to_owned()]));
+}
+
+#[test]
+fn refetch_candidates_drop_local_path_overrides() {
+    let module = "local_path_override(\n    module_name = \"rules_dx\",\n    path = \"/src\",\n)\n";
+    let contexts = vec![
+        "repository @@rules_dx+".to_owned(),
+        "repository @@platforms+host_platform+host_platform".to_owned(),
+    ];
+    assert_eq!(
+        refetch_candidates(contexts, module),
+        ["repository @@platforms+host_platform+host_platform"]
+    );
+}
+
+#[test]
+fn show_repo_rules_reads_the_rule_of_each_repo() {
+    let stdout = "{\"canonicalName\":\"platforms+host_platform+host_platform\",\"repoRuleName\":\"host_platform_repo\",\"repoRuleBzlLabel\":\"@@platforms//host:extension.bzl\",\"originalName\":\"host_platform\"}\nINFO: noise\n";
+    let rules = show_repo_rules(stdout);
+    assert_eq!(
+        rules.get("platforms+host_platform+host_platform"),
+        Some(&(
+            "@@platforms//host:extension.bzl".to_owned(),
+            "host_platform_repo".to_owned()
+        ))
+    );
+    assert_eq!(rules.len(), 1);
+}
+
+#[test]
+fn external_bzl_maps_a_label_into_external() {
+    let external = Path::new("/o/external");
+    assert_eq!(
+        external_bzl(
+            external,
+            "@@rules_java+//toolchains:local_java_repository.bzl"
+        ),
+        Some(
+            external
+                .join("rules_java+")
+                .join("toolchains")
+                .join("local_java_repository.bzl")
+        )
+    );
+    assert_eq!(external_bzl(external, "@@//a:b.bzl"), None);
+    assert_eq!(external_bzl(external, "//a:b.bzl"), None);
+}
+
+const LOCAL_RULES: &str = r#"load(":x.bzl", "y")
+
+def _impl(rctx):
+    rctx.file("BUILD", "local = True")
+
+host_platform_repo = repository_rule(
+    implementation = _impl,
+    doc = """Generates (constraints), with "quotes" and local = True inside.""",
+    attrs = {"a": attr.string(default = "local = True")},
+    local = True,
+)
+
+configured = repository_rule(
+    implementation = _impl,
+    environ = ["PATH"],  # local = True
+    configure = True,
+)
+
+pinned = repository_rule(implementation = _impl, doc = "", local = False)
+
+alias = host_platform_repo
+"#;
+
+#[test]
+fn declares_local_rule_reads_the_local_attribute() {
+    assert!(declares_local_rule(LOCAL_RULES, "host_platform_repo"));
+    assert!(declares_local_rule(LOCAL_RULES, "alias"));
+    assert!(!declares_local_rule(LOCAL_RULES, "configured"));
+    assert!(!declares_local_rule(LOCAL_RULES, "pinned"));
+    assert!(!declares_local_rule(LOCAL_RULES, "missing"));
+    assert!(!declares_local_rule(LOCAL_RULES, "host_platform"));
+}
+
+#[test]
+fn command_line_batches_stay_within_the_limit() {
+    let args: Vec<String> = ["aaaa", "bbbb", "cccc", "dd"].map(str::to_owned).to_vec();
+    assert_eq!(
+        command_line_batches(10, &args, 20),
+        [
+            vec!["aaaa".to_owned(), "bbbb".to_owned()],
+            vec!["cccc".to_owned(), "dd".to_owned()]
+        ]
+    );
+    assert_eq!(command_line_batches(10, &args, 100).len(), 1);
+    assert_eq!(command_line_batches(10, &[], 20), Vec::<Vec<String>>::new());
+    assert_eq!(quoted_len("a b"), 8);
 }

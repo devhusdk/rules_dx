@@ -1,0 +1,424 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
+load(":crt1_runtime_configuration_test.bzl", "crt1_runtime_configuration_test")
+load(":fuzzer_build.bzl", "fuzzer_build")
+load(
+    ":msvc_analysis.bzl",
+    "asan_rejected_test",
+    "coverage_features_test",
+    "coverage_flags_test",
+    "features_probe",
+    "fuzzer_accepted_test",
+    "libfuzzer_headers_test",
+    "no_copy_test",
+    "staged_coverage_test",
+    "staged_fuzzer_test",
+    "staged_plain_test",
+)
+load(":prebuilt_runtimes_parity.bzl", "prebuilt_runtimes_parity")
+load(":runtime_roots_test.bzl", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test")
+
+fuzzer_build(
+    name = "msvc_fuzzer_runtimes",
+    target_compatible_with = ["@platforms//os:windows"],
+    deps = [
+        "@llvm//runtimes:resource_directory_default",
+        "@llvm//runtimes/compiler-rt:clang_rt.fuzzer.static",
+        "@llvm//runtimes/compiler-rt:clang_rt.fuzzer_interceptors.static",
+        "@llvm//runtimes/compiler-rt:clang_rt.fuzzer_no_main.static",
+    ],
+)
+
+platform_transition_filegroup(
+    name = "aarch64_builtins",
+    srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
+    target_compatible_with = ["@platforms//os:linux"],
+    target_platform = "//appimage:linux_arm64",
+)
+
+platform(
+    name = "linux_arm64",
+    constraint_values = [
+        "@llvm//constraints/libc:gnu.2.39",
+        "@platforms//cpu:arm64",
+        "@platforms//os:linux",
+    ],
+)
+
+platform_transition_filegroup(
+    name = "aarch64_builtins_gnu_2_39",
+    srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
+    target_compatible_with = ["@platforms//os:linux"],
+    target_platform = ":linux_arm64",
+)
+
+runtime_roots(
+    name = "same_name_runtimes",
+    runtimes = [
+        ":aarch64_builtins",
+        ":aarch64_builtins_gnu_2_39",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+runtime_roots_test(
+    name = "runtime_roots_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":same_name_runtimes",
+)
+
+runtime_roots_macos_test(
+    name = "runtime_roots_macos_minimum_os_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":same_name_runtimes",
+)
+
+crt1_runtime_configuration_test(
+    name = "crt1_runtime_configuration_test",
+    size = "small",
+    runtime = "@llvm//runtimes/glibc:glibc_Scrt1.object",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = "@llvm//runtimes/glibc:glibc_crt1.object",
+)
+
+rust_test(
+    name = "lse_atomic_sources_test",
+    size = "small",
+    srcs = ["lse_atomic_sources_test.rs"],
+    data = [":aarch64_builtins"],
+    env = {"DX_AARCH64_BUILTINS": "$(rootpath :aarch64_builtins)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "macos_sdk_symlinks_test",
+    size = "small",
+    srcs = ["macos_sdk_symlinks_test.rs"],
+    data = ["@macos_sdk//sysroot"],
+    env = {"DX_MACOS_SYSROOT": "$(rootpath @macos_sdk//sysroot)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+cc_library(
+    name = "mingw_coff",
+    testonly = True,
+    srcs = ["mingw_coff.c"],
+    hdrs = ["mingw_coff.h"],
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "mingw_coff_objects",
+    testonly = True,
+    srcs = [":mingw_coff"],
+    output_group = "compilation_outputs",
+)
+
+platform_transition_filegroup(
+    name = "mingw_coff_windows_x86_64",
+    testonly = True,
+    srcs = [":mingw_coff_objects"],
+    target_compatible_with = ["@platforms//os:linux"],
+    target_platform = "@llvm//platforms:windows_x86_64",
+)
+
+rust_test(
+    name = "mingw_coff_no_timestamp_test",
+    size = "small",
+    srcs = ["mingw_coff_no_timestamp_test.rs"],
+    data = [":mingw_coff_windows_x86_64"],
+    env = {"DX_MINGW_COFF_OBJECTS": "$(rootpaths :mingw_coff_windows_x86_64)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+test_suite(
+    name = "internal_symbolizer_linkmode_test",
+    tests = ["@llvm//tests/internal_symbolizer_linkmode:internal_symbolizer_linkmode_test"],
+)
+
+prebuilt_runtimes_parity(
+    name = "linux_x86_64_gnu_2_28",
+    testonly = True,
+    platform = "linux_x86_64_gnu.2.28",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+rust_test(
+    name = "prebuilt_runtimes_parity_test",
+    size = "large",
+    srcs = ["prebuilt_runtimes_parity_test.rs"],
+    data = [
+        ":linux_x86_64_gnu_2_28_archive",
+        ":linux_x86_64_gnu_2_28_source",
+    ],
+    env = {
+        "DX_RUNTIMES_ARCHIVE": "$(rootpath :linux_x86_64_gnu_2_28_archive)",
+        "DX_RUNTIMES_SOURCE": "$(rootpath :linux_x86_64_gnu_2_28_source)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+test_suite(
+    name = "prebuilt_runtimes_test",
+    tests = ["@llvm//tests/prebuilt_runtimes:prebuilt_runtimes_test"],
+)
+
+test_suite(
+    name = "runtime_consumers_test",
+    tests = ["@llvm//tests/runtime_consumers:runtime_consumers_test"],
+)
+
+test_suite(
+    name = "runtime_msvc_crt_test",
+    tests = ["@llvm//tests/runtime_consumers:runtime_msvc_crt_test"],
+)
+
+test_suite(
+    name = "runtime_reset_test",
+    tests = ["@llvm//tests/runtime_reset:runtime_reset_test"],
+)
+
+test_suite(
+    name = "stage0_features_test",
+    tests = ["@llvm//tests/stage0_features:stage0_features_test"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "crt1_runtime_configuration_test.bzl",
+        "fuzzer_build.bzl",
+        "prebuilt_runtimes_parity.bzl",
+        "runtime_roots_test.bzl",
+        "msvc_analysis.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+write_file(
+    name = "layout_platforms",
+    out = "layout_platforms.txt",
+    content = PREBUILT_RUNTIMES_PLATFORMS + [""],
+    visibility = ["//cli/prebuilt:__pkg__"],
+)
+
+[
+    cc_binary(
+        name = "macos_signed_%s_bin" % arch,
+        testonly = True,
+        srcs = ["macos_signed.c"],
+        target_compatible_with = ["@platforms//os:macos"],
+    )
+    for arch in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
+cc_binary(
+    name = "macos_unsigned_x86_64_bin",
+    testonly = True,
+    srcs = ["macos_signed.c"],
+    linkopts = ["-Wl,-no_adhoc_codesign"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+platform_transition_filegroup(
+    name = "macos_unsigned_x86_64",
+    testonly = True,
+    srcs = [":macos_unsigned_x86_64_bin"],
+    target_compatible_with = ["@platforms//os:linux"],
+    target_platform = "@llvm//platforms:macos_x86_64",
+)
+
+[
+    platform_transition_filegroup(
+        name = "macos_signed_" + arch,
+        testonly = True,
+        srcs = [":macos_signed_%s_bin" % arch],
+        target_compatible_with = ["@platforms//os:linux"],
+        target_platform = "@llvm//platforms:macos_" + arch,
+    )
+    for arch in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
+platform_transition_filegroup(
+    name = "xcode_signed_x86_64",
+    testonly = True,
+    srcs = [":macos_signed_x86_64_bin"],
+    target_compatible_with = ["@platforms//os:macos"],
+    target_platform = "@apple_support//platforms:macos_x86_64",
+)
+
+rust_test(
+    name = "xcode_adhoc_codesign_test",
+    size = "small",
+    srcs = ["macos_adhoc_codesign_test.rs"],
+    args = [
+        "--exact",
+        "xcode_x86_64_executables_are_ad_hoc_signed",
+    ],
+    crate_name = "xcode_adhoc_codesign_test",
+    data = [":xcode_signed_x86_64"],
+    env = {"DX_XCODE_SIGNED_BINARIES": "$(rootpaths :xcode_signed_x86_64)"},
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "macos_adhoc_codesign_test",
+    size = "small",
+    srcs = ["macos_adhoc_codesign_test.rs"],
+    args = [
+        "--skip",
+        "xcode_x86_64",
+    ],
+    data = [
+        ":macos_signed_aarch64",
+        ":macos_signed_x86_64",
+        ":macos_unsigned_x86_64",
+    ],
+    env = {
+        "DX_MACOS_SIGNED_BINARIES": "$(rootpaths :macos_signed_aarch64) $(rootpaths :macos_signed_x86_64)",
+        "DX_MACOS_UNSIGNED_BINARIES": "$(rootpaths :macos_unsigned_x86_64)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+platform(
+    name = "windows_msvc_x86_64",
+    constraint_values = [
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+)
+
+cc_library(
+    name = "msvc_fixture",
+    srcs = ["msvc_fixture.cc"],
+    hdrs = ["msvc_fixture.h"],
+)
+
+features_probe(
+    name = "msvc_features",
+    requested = [
+        "coverage",
+        "gcc_coverage_map_format",
+        "llvm_coverage_map_format",
+    ],
+)
+
+asan_rejected_test(
+    name = "msvc_asan_rejected_test",
+    size = "small",
+    message = "asan",
+    target_under_test = ":msvc_fixture",
+)
+
+fuzzer_accepted_test(
+    name = "msvc_fuzzer_accepted_test",
+    size = "small",
+    target_under_test = ":msvc_fixture",
+)
+
+coverage_flags_test(
+    name = "msvc_coverage_flags_test",
+    size = "small",
+    target_under_test = ":msvc_fixture",
+)
+
+coverage_features_test(
+    name = "msvc_coverage_features_test",
+    size = "small",
+    target_under_test = ":msvc_features",
+)
+
+staged_coverage_test(
+    name = "msvc_profile_runtime_staged_test",
+    size = "small",
+    present = ["clang_rt.profile"],
+    target_under_test = "@llvm//runtimes:resource_directory_default",
+)
+
+staged_plain_test(
+    name = "msvc_profile_runtime_unstaged_test",
+    size = "small",
+    absent = [
+        "clang_rt.fuzzer",
+        "clang_rt.profile",
+    ],
+    target_under_test = "@llvm//runtimes:resource_directory_default",
+)
+
+staged_fuzzer_test(
+    name = "msvc_fuzzer_runtimes_staged_test",
+    size = "small",
+    absent = ["libclang_rt.fuzzer"],
+    present = [
+        "clang_rt.fuzzer",
+        "clang_rt.fuzzer_interceptors",
+        "clang_rt.fuzzer_no_main",
+    ],
+    target_under_test = "@llvm//runtimes:resource_directory_default",
+)
+
+libfuzzer_headers_test(
+    name = "msvc_libfuzzer_headers_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/compiler-rt:clang_rt.fuzzer.static",
+)
+
+no_copy_test(
+    name = "msvc_runtime_subsets_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_vcruntime_headers",
+)
+
+no_copy_test(
+    name = "msvc_runtime_com_subsets_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_com_support_headers",
+)
+
+no_copy_test(
+    name = "msvc_runtime_libraries_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_com_support_libraries",
+)
+
+no_copy_test(
+    name = "msvc_common_support_libraries_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_common_support_libraries",
+)
+
+no_copy_test(
+    name = "msvc_dynamic_runtime_libraries_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_dynamic_runtime_libraries",
+)
+
+no_copy_test(
+    name = "msvc_static_runtime_libraries_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_static_runtime_libraries",
+)

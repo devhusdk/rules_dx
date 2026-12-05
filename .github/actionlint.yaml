@@ -3,9 +3,9 @@ self-hosted-runner:
     - ubuntu-latest
     - ubuntu-24.04-arm
     - macos-15
+    - macos-15-intel
     - windows-latest
     - windows-11-arm
-# The pinned actionlint predates job.workflow_ref and job.workflow_sha (documented GitHub job context).
 paths:
   .github/workflows/release-cells.yml:
     ignore:

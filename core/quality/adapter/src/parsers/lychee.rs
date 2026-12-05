@@ -1,19 +1,25 @@
-use super::{FileFinding, ParseError, as_text, code_name, known_spelled, point, require_findings};
+//! Parser for lychee output.
+
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, known_spelled, point, require_findings,
+};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "lychee";
 
-/// Parses `lychee --format json`: stdout is one report, exit 2 means some link failed.
+/// Parses lychee.
 ///
-/// Failed links sit under `error_map` (`fail_map` before 0.20) and `timeout_map`, keyed by
-/// the file lychee was given.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_lychee(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0 | 2)) {
+    if !matches!(code, Some(0i32 | 2i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -25,23 +31,23 @@ pub fn parse_lychee(
     }
     let report: serde_json::Value =
         serde_json::from_str(as_text(TOOL, stdout)?).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let mut findings = Vec::new();
     for key in ["error_map", "fail_map", "timeout_map"] {
-        let Some(map) = report.get(key) else {
+        let Some(section) = report.get(key) else {
             continue;
         };
-        let map = map
+        let map = section
             .as_object()
             .ok_or_else(|| ParseError::shape(TOOL, format!("{key} is not an object")))?;
         for (file, links) in map {
             let checked = known_spelled(TOOL, files, file)?;
-            let links = links
+            let list = links
                 .as_array()
                 .ok_or_else(|| ParseError::shape(TOOL, format!("{key} entry is not a list")))?;
-            for link in links {
+            for link in list {
                 findings.push(link_finding(checked, link)?);
             }
         }
@@ -109,14 +115,14 @@ mod tests {
     #[test]
     fn lychee_clean_run_is_clean() {
         let found =
-            parse_lychee(CLEAN.as_bytes(), b"", Some(0), &["/s/README.md"]).expect("parsed");
-        assert!(found.is_empty());
+            parse_lychee(CLEAN.as_bytes(), b"", Some(0i32), &["/s/README.md"]).expect("parsed");
+        assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]
     fn lychee_reports_failed_links_in_line_order() {
         let found =
-            parse_lychee(DIRTY.as_bytes(), b"", Some(2), &["/s/README.md"]).expect("parsed");
+            parse_lychee(DIRTY.as_bytes(), b"", Some(2i32), &["/s/README.md"]).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].file, "/s/README.md");
         assert_eq!(found[0].finding.tool_id, "lychee");
@@ -134,22 +140,44 @@ mod tests {
     #[test]
     fn lychee_reads_the_older_fail_map() {
         let old = DIRTY.replace("error_map", "fail_map");
-        let found = parse_lychee(old.as_bytes(), b"", Some(2), &["/s/README.md"]).expect("parsed");
+        let found =
+            parse_lychee(old.as_bytes(), b"", Some(2i32), &["/s/README.md"]).expect("parsed");
         assert_eq!(found.len(), 2);
     }
 
     #[test]
     fn lychee_runtime_errors_are_not_findings() {
-        let err = parse_lychee(b"", b"Error: Cannot parse inputs\n", Some(1), &["/s/a.md"])
-            .expect_err("exit 1");
+        let err = parse_lychee(
+            b"",
+            b"Error: Cannot parse inputs\n",
+            Some(1i32),
+            &["/s/a.md"],
+        )
+        .expect_err("exit 1");
         assert!(err.to_string().contains("Cannot parse inputs"));
-        assert!(parse_lychee(b"not json", b"", Some(0), &["/s/a.md"]).is_err());
-        assert!(parse_lychee(b"{}", b"", Some(0), &["/s/a.md"]).is_err());
+        assert!(
+            parse_lychee(b"not json", b"", Some(0i32), &["/s/a.md"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_lychee(b"{}", b"", Some(0i32), &["/s/a.md"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn lychee_exit_two_without_findings_and_unknown_files_are_errors() {
-        assert!(parse_lychee(CLEAN.as_bytes(), b"", Some(2), &["/s/README.md"]).is_err());
-        assert!(parse_lychee(DIRTY.as_bytes(), b"", Some(2), &["/s/other.md"]).is_err());
+        assert!(
+            parse_lychee(CLEAN.as_bytes(), b"", Some(2i32), &["/s/README.md"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_lychee(DIRTY.as_bytes(), b"", Some(2i32), &["/s/other.md"])
+                .err()
+                .is_some()
+        );
     }
 }

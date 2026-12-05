@@ -1,7 +1,9 @@
 """Shared Jest and plain Node test core for the JavaScript and TypeScript wrappers."""
 
-load("//core:wrapper.bzl", "dx_args_label_error", "dx_forward_attrs", "dx_forward_data_attr", "dx_forwarded_quiet", "dx_lcov_merger_attr", "dx_quality_sources", "dx_run_env_attrs", "dx_symlink_default_info", "dx_run_environment")
+load("//core:wrapper.bzl", "dx_args_label_error", "dx_forward_attrs", "dx_forward_data_attr", "dx_forwarded_quiet", "dx_lcov_merger_attr", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+
+visibility(["//javascript/...", "//typescript/..."])
 
 _JEST_ONLY_KEYS = [
     "config",
@@ -16,16 +18,36 @@ _JEST_ONLY_KEYS = [
 
 NODE_JEST_WINDOWS_ARGS = ["--coverageProvider=v8"]
 
-def node_jest_upstream_attrs(node_modules, kwargs):
+NODE_JEST_COVERAGE_OFF_ARGS = ["--coverage=false"]
+
+# buildifier: disable=unnamed-macro
+def node_jest_chdir(package_json, kwargs):
+    """Returns the jest working directory: the package of a main-repository package_json below the root, or None."""
+    if package_json == None or "chdir" in kwargs:
+        return None
+    label = native.package_relative_label(package_json)
+    if label.repo_name != "" or label.package == "":
+        return None
+    return label.package
+
+# buildifier: disable=unnamed-macro
+def node_jest_upstream_attrs(node_modules, kwargs, package_json = None):
     """Returns the jest_test attributes dx sets; pops fixed_args from kwargs."""
     user_args = list(kwargs.pop("fixed_args", None) or [])
-    return {
+    attrs = {
         "node_modules": node_modules,
         "fixed_args": user_args + select({
             Label("@platforms//os:windows"): NODE_JEST_WINDOWS_ARGS,
             "//conditions:default": [],
+        }) + select({
+            Label("//core:coverage_on"): [],
+            "//conditions:default": NODE_JEST_COVERAGE_OFF_ARGS,
         }),
     }
+    chdir = node_jest_chdir(package_json, kwargs)
+    if chdir != None:
+        attrs["chdir"] = chdir
+    return attrs
 
 def node_test_runner_rejection(rule, runner, node_modules, main, kwargs):
     """Returns the rejection for a bad runner or runner arguments, or None."""

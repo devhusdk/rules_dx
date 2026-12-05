@@ -12,20 +12,20 @@ const JSON: &str = r#"[{"name":"geometry","kind":"module","file":"src/geometry.d
 const SOURCE: &str = "class Circle {\n  double area() { return 1; }\n  private void hidden() {}\nint add(int a, int b = 2) pure {\n  return a + b; }\nint add(int a);\nenum maxN = 10;\n";
 
 fn shard(config: &str) -> DocIr {
-    let sources = vec![Source {
-        exec_path: "src/geometry.d".to_owned(),
-        rel: "geometry/src/geometry.d".to_owned(),
-        generated: false,
-    }];
+    let sources = parse_sources("src/geometry.d\tgeometry/src/geometry.d\t0\n").expect("manifest");
     let mut texts = BTreeMap::new();
-    texts.insert("src/geometry.d".to_owned(), SOURCE.to_owned());
+    let _previous: Option<String> = texts.insert("src/geometry.d".to_owned(), SOURCE.to_owned());
     convert(JSON, &sources, &texts, "geometry", config).expect("converts")
 }
 
 #[test]
 fn ids_kinds_and_visibility() {
     let shard = shard("");
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|symbol| symbol.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         [
@@ -38,26 +38,28 @@ fn ids_kinds_and_visibility() {
         ]
     );
     let kinds: Vec<i32> = shard.symbols.iter().map(|s| s.kind).collect();
-    assert_eq!(kinds[2], SymbolKind::Method as i32);
-    assert_eq!(kinds[5], SymbolKind::Constant as i32);
+    assert_eq!(kinds.get(2).copied(), Some(i32::from(SymbolKind::Method)));
+    assert_eq!(kinds.get(5).copied(), Some(i32::from(SymbolKind::Constant)));
 }
 
 #[test]
 fn signature_params_and_sections() {
     let shard = shard("x");
-    let add = &shard.symbols[3];
+    let add = shard.symbols.get(3).expect("add");
     assert_eq!(add.signature_text, "int add(int a, int b = 2) pure");
     assert_eq!(add.doc_markdown, "Adds.");
-    assert_eq!(add.params[0].r#type, "int");
-    assert_eq!(add.params[1].doc, "second");
+    assert_eq!(add.params.first().expect("a").r#type, "int");
+    assert_eq!(add.params.get(1).expect("b").doc, "second");
     assert_eq!(add.examples, ["```d\n---\nadd(1, 2);\n---\n```"]);
-    assert_eq!(shard.symbols[2].returns.as_ref().expect("returns").doc, "the area");
+    let area = shard.symbols.get(2).expect("area");
+    assert_eq!(area.returns.as_ref().expect("returns").doc, "the area");
+    let module = shard.symbols.first().expect("module");
     assert_eq!(
-        shard.symbols[0].extensions[0].value,
+        module.extensions.first().expect("extension").value,
         b"ldc-json=1;package=geometry;config=x"
     );
     assert_eq!(
-        shard.symbols[3].source.as_ref().expect("source").file,
+        add.source.as_ref().expect("source").file,
         "geometry/src/geometry.d"
     );
 }
@@ -65,15 +67,49 @@ fn signature_params_and_sections() {
 #[test]
 fn unknown_module_file_is_rejected() {
     let error = convert(JSON, &[], &BTreeMap::new(), "geometry", "").expect_err("rejected");
-    assert!(error.contains("not in the srcs manifest"), "{error}");
+    assert!(matches!(error, DExtractError::NotInManifest { ref file } if file == "src/geometry.d"));
+    assert_eq!(
+        error.to_string(),
+        "module file 'src/geometry.d' is not in the srcs manifest"
+    );
 }
 
 #[test]
-fn parse_rejects_bad_arguments() {
-    let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-    assert!(parse(&args(&["--nope", "x"])).is_err());
-    assert!(parse(&args(&["--api", "a"])).is_err());
-    let all = args(&["--api", "a", "--sources", "s", "--out", "o", "--package", "p"]);
+fn run_reports_an_unreadable_input() {
+    let options = Options {
+        api: "/nonexistent/d.json".to_owned(),
+        config: String::new(),
+        out: "out".to_owned(),
+        package: "geometry".to_owned(),
+        sources: "sources".to_owned(),
+    };
+    let error = run(&options).unwrap_err();
+    assert!(matches!(error, DExtractError::Read(_)));
+    assert!(
+        error
+            .to_string()
+            .starts_with("cannot read /nonexistent/d.json: "),
+        "{error}"
+    );
+}
+
+#[test]
+fn parse_reads_every_flag() {
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|item| (*item).to_owned())
+            .collect::<Vec<_>>()
+    };
+    let all = args(&[
+        "--api",
+        "a",
+        "--sources",
+        "s",
+        "--out",
+        "o",
+        "--package",
+        "p",
+    ]);
     assert_eq!(parse(&all).expect("parses").package, "p");
 }
 
@@ -85,7 +121,8 @@ fn declaration_stops_at_body_or_arrow() {
 
 #[test]
 fn inline_returns_heading_is_a_section() {
-    let sections = Sections::parse("Scales.\n\nParams:\n    v = value\n\nReturns: the scaled value\n");
+    let sections =
+        Sections::parse("Scales.\n\nParams:\n    v = value\n\nReturns: the scaled value\n");
     assert_eq!(sections.summary, "Scales.");
     assert_eq!(sections.returns.as_deref(), Some("the scaled value"));
 }

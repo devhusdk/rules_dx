@@ -1,0 +1,1138 @@
+//! The crate.
+#![deny(
+    clippy::indexing_slicing,
+    clippy::let_underscore_must_use,
+    clippy::string_slice,
+    clippy::wildcard_enum_match_arm
+)]
+
+extern crate alloc;
+
+mod breaking_base;
+/// The `check_build` module.
+pub mod check_build;
+mod generated_drift;
+mod link_check;
+mod quality_apply;
+mod quality_emit;
+mod quality_patch;
+mod quality_reconcile;
+mod quality_reports;
+mod quality_security;
+mod results;
+
+use crate::check_build::{SharedChecks, SharedRead};
+use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
+use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings};
+use crate::quality_patch::render_diff_patch;
+use crate::quality_reports::{
+    Snapshots, StandardReports, verified_snapshots, write_standard_reports,
+};
+use crate::results::{Collected, collect_results, invert_repo_mapping};
+use dx_adopt::build_output;
+use dx_apply::{FileSystem, RealFileSystem};
+use dx_exec_core::bazel_hint::{recorded, refine};
+use dx_exec_core::common::{
+    CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED, CODE_INVALID_ARGUMENTS,
+    CODE_NOT_CONVERGED, CODE_UNREADABLE_BEP, Env, Failure, FileChange, LatchedOut, PhaseEffects,
+    PhaseKind, PhaseRun, REASON_INCOMPLETE_COLLECTION, SourceRead, bazel_exit_event,
+    bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event,
+    findings_summary, operational_output, own_account, pre_exec, preset_rewritten, read_actions,
+    read_output_events, remove_scratch, report_dx_error, report_failure, resolve_failed,
+    run_bazel_output, server_died, temp_path_not_utf8, warn_scope_excluded,
+};
+use dx_exec_core::guidance::{apply_hint, rerun_hint};
+use dx_exec_core::notice_codes::{CODE_CHANGES_PROPOSED, CODE_TOOL_SKIPPED};
+use dx_exec_reports::build_failures::report_own_build_failures;
+use dx_exec_reports::pinned_tool::QueryBazel;
+use dx_output::{
+    ActionCounts, DiagnosticEvent, FindingCounts, FinishedCounts, NoticeEvent, OutputMode,
+    Severity, command_finished, meets_threshold, notice_event, quality_started,
+};
+use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
+use dx_plan::plan::{BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with};
+use dx_plan::reports::{Destination, PlannedReport, plan_reports};
+use dx_plan::resolve::{
+    MemoizedGraphQuery, ResolveError, ResolvedScope, path_filter, resolve, widen_config_scopes,
+    with_source_labels,
+};
+use quality_runner::entry;
+use alloc::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+/// The `execute_quality` function.
+#[inline]
+#[must_use]
+pub fn execute_quality(invocation: &Invocation, env: Env<'_>) -> i32 {
+    let request = match invocation.quality_request() {
+        Ok(request) => request,
+        Err(message) => {
+            let Env {
+                out,
+                err,
+                workspace: _,
+                runner: _,
+                query_runner: _,
+                temp_dir: _,
+                pid: _,
+                nonce: _,
+                ci: _,
+                audit_today: _,
+                actions: _,
+                proc_root: _,
+                edit_commit_json: _,
+            } = env;
+            return pre_exec(invocation.output, out, err, message.message());
+        }
+    };
+    execute_quality_request(&request, env)
+}
+
+/// The `execute_quality_request` function.
+#[inline]
+pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
+    run_quality(
+        request,
+        env,
+        &RealFileSystem,
+        &mut PhaseKind::Selection,
+        &mut PhaseEffects::default(),
+        None,
+    )
+}
+
+/// The `execute_quality_phase` function.
+#[inline]
+#[must_use]
+pub fn execute_quality_phase(
+    request: &QualityRequest,
+    env: Env<'_>,
+    shared: Option<&mut SharedChecks>,
+) -> PhaseRun {
+    execute_quality_phase_with_fs(request, env, &RealFileSystem, shared)
+}
+
+/// The `execute_quality_phase_with_fs` function.
+#[inline]
+pub fn execute_quality_phase_with_fs(
+    request: &QualityRequest,
+    env: Env<'_>,
+    fs: &dyn FileSystem,
+    shared: Option<&mut SharedChecks>,
+) -> PhaseRun {
+    let mut kind = PhaseKind::Selection;
+    let mut effects = PhaseEffects::default();
+    let code = run_quality(request, env, fs, &mut kind, &mut effects, shared);
+    PhaseRun {
+        code,
+        kind,
+        effects,
+    }
+}
+
+fn run_quality(
+    request: &QualityRequest,
+    env: Env<'_>,
+    fs: &dyn FileSystem,
+    kind: &mut PhaseKind,
+    effects: &mut PhaseEffects,
+    shared: Option<&mut SharedChecks>,
+) -> i32 {
+    let Env {
+        workspace,
+        runner,
+        query_runner,
+        temp_dir,
+        pid,
+        nonce,
+        out,
+        err,
+        ci,
+        audit_today,
+        actions,
+        proc_root,
+        edit_commit_json,
+    } = env;
+    let mut latched = LatchedOut::new(out);
+    let graph_memo = MemoizedGraphQuery::new(query_runner);
+    let code = run_quality_request(
+        request,
+        Env {
+            workspace,
+            runner,
+            query_runner: &graph_memo,
+            temp_dir,
+            pid,
+            nonce,
+            out: &mut latched,
+            err,
+            ci,
+            audit_today,
+            actions,
+            proc_root,
+            edit_commit_json,
+        },
+        fs,
+        kind,
+        effects,
+        shared,
+    );
+    latched.exit_code(code)
+}
+
+pub(crate) fn operational_build_output(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    lines: &[String],
+) -> i32 {
+    let message = format!("build output in change: {}", lines.join("; "));
+    report_failure(
+        output,
+        out,
+        err,
+        &Failure::new("build_output_in_change", &message, 1),
+    )
+}
+
+/// The `guard_build_output` function.
+#[inline]
+pub fn guard_build_output(
+    workspace: &Path,
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Option<i32> {
+    match build_output::scan(workspace) {
+        Err(error) => {
+            let message = format!("build-output check failed: {error}");
+            Some(report_failure(
+                output,
+                out,
+                err,
+                &Failure::new(
+                    "build_output_git_failed",
+                    &message,
+                    dx_process::pre_exec_code(),
+                )
+                .without_usage(),
+            ))
+        }
+        Ok(report) => {
+            if !report.findings.is_empty() {
+                let lines: Vec<String> = report
+                    .findings
+                    .iter()
+                    .map(|finding| format!("{}: {}", finding.path, finding.reason))
+                    .collect();
+                return Some(operational_build_output(output, out, err, &lines));
+            }
+            if output != OutputMode::Json
+                && let Some(note) = report.committed_skipped
+            {
+                dx_output::write_stderr(err, format_args!("dx: build-output check: {note}\n"));
+            }
+            None
+        }
+    }
+}
+
+pub(crate) fn read_skip_notes(
+    events: &dx_bep::OutputEvents,
+    foreign: &dx_bep::Foreign,
+    workspace: &Path,
+) -> Vec<String> {
+    let Ok(account) = own_account(events, SKIP_OUTPUT_GROUP, workspace, foreign) else {
+        return Vec::new();
+    };
+    let mut seen = BTreeSet::new();
+    let mut notes = Vec::new();
+    for target in account.targets.iter().chain(&account.no_work) {
+        for artifact in &target.artifacts {
+            for line in String::from_utf8_lossy(&artifact.bytes).lines() {
+                let tool = line.split(':').next().unwrap_or(line);
+                if !line.is_empty() && seen.insert(tool.to_owned()) {
+                    notes.push(line.to_owned());
+                }
+            }
+        }
+    }
+    notes.sort();
+    notes
+}
+
+pub(crate) fn skip_notice(command: &str, note: &str) -> NoticeEvent {
+    NoticeEvent {
+        related_command: Some(command.to_owned()),
+        ..NoticeEvent::warning(CODE_TOOL_SKIPPED, note)
+    }
+}
+
+struct Settled {
+    applied: BTreeMap<String, bool>,
+    failed: bool,
+    not_applied: Vec<(String, &'static str)>,
+    sources: BTreeMap<String, SourceRead>,
+    status: Vec<DiagnosticEvent>,
+}
+
+struct BepRead {
+    events: Option<Rc<dx_bep::OutputEvents>>,
+    foreign: dx_bep::Foreign,
+    owned: bool,
+    path: PathBuf,
+}
+
+impl BepRead {
+    fn discard(&self) {
+        if self.owned {
+            remove_scratch(&self.path);
+        }
+    }
+}
+
+fn run_quality_request(
+    request: &QualityRequest,
+    mut env: Env<'_>,
+    fs: &dyn FileSystem,
+    kind: &mut PhaseKind,
+    effects: &mut PhaseEffects,
+    mut shared: Option<&mut SharedChecks>,
+) -> i32 {
+    let planned_reports = match plan_quality_reports(request, &mut env) {
+        Ok(planned) => planned,
+        Err(exit) => return exit,
+    };
+    let stdout_report = planned_reports
+        .iter()
+        .any(|report| report.destination == Destination::Stdout);
+    let bep = bep_path(env.temp_dir, env.pid, env.nonce);
+    let Some(bep_text) = bep.to_str() else {
+        return operational_output(
+            request.common.output,
+            env.out,
+            env.err,
+            CODE_UNREADABLE_BEP,
+            &temp_path_not_utf8(),
+        );
+    };
+    let rewritten = match rewrite_breaking_base(request, &mut env) {
+        Ok(rewritten) => rewritten,
+        Err(exit) => return exit,
+    };
+    let raw = request;
+    let request = rewritten.as_ref().unwrap_or(request);
+    let widened = widen_config_scopes(
+        &request.targets,
+        env.workspace,
+        env.query_runner,
+        &request.bazel_startup_options,
+    )
+    .map(|targets| QualityRequest {
+        targets,
+        ..request.clone()
+    });
+    let request = widened.as_ref().unwrap_or(request);
+    let resolved = match resolve(
+        &request.targets,
+        env.workspace,
+        env.query_runner,
+        &request.bazel_startup_options,
+    ) {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            return resolve_failed(request.common.output, env.out, env.err, &error);
+        }
+    };
+    let extensions = match quality_marks(&resolved.targets, request, &env) {
+        Ok(extensions) => extensions,
+        Err(error) => {
+            return resolve_failed(request.common.output, env.out, env.err, &error);
+        }
+    };
+    let consumer = Some(Consumer {
+        extensions: &extensions,
+    });
+    let planned = plan_quality_build(
+        request,
+        &mut env,
+        kind,
+        (&resolved, consumer),
+        bep_text,
+        stdout_report,
+    );
+    let build = match planned {
+        Ok(planned) => planned,
+        Err(exit) => return exit,
+    };
+    let shared_read = match shared.as_deref_mut() {
+        Some(shared) => match shared.read(raw, request, &resolved, &mut env, kind) {
+            Ok(read) => read,
+            Err(exit) => return exit,
+        },
+        None => None,
+    };
+    let (build_run, events) = match shared_read {
+        Some(read) => match shared_build_run(request, &mut env, &read) {
+            Ok(run) => (
+                run,
+                BepRead {
+                    path: read.bep,
+                    foreign: read.foreign,
+                    owned: false,
+                    events: read.events,
+                },
+            ),
+            Err(exit) => return exit,
+        },
+        None => match run_quality_build(request, &mut env, kind, &build, &bep) {
+            Ok((run, foreign, events)) => (
+                run,
+                BepRead {
+                    path: bep.clone(),
+                    foreign,
+                    owned: true,
+                    events,
+                },
+            ),
+            Err(exit) => return exit,
+        },
+    };
+    let bazel_code = build_run.code;
+    let compile_only = build_run.compile_only;
+    let action_counts = build_run.actions;
+    let collected = collect_run(request, &mut env, kind, &events);
+    if let Some(shared) = shared {
+        shared.finish_read();
+    }
+    let mut collected = match collected {
+        Ok(collected) => collected,
+        Err(exit) => return exit,
+    };
+    if let Err(exit) = report_bazel_failure(request, &mut env, &build_run) {
+        return exit;
+    }
+    collected.complete = collected.complete && bazel_code == 0;
+    let apply = request.applies();
+    let settled = settle_changes(request, &mut env, fs, &mut collected, effects);
+    let (emit_counts, reports_ok) = match emit_results(
+        request,
+        &mut env,
+        &collected,
+        &settled,
+        (&planned_reports, stdout_report),
+    ) {
+        Ok(emitted) => emitted,
+        Err(exit) => return exit,
+    };
+    let Settled {
+        status,
+        failed,
+        applied: _,
+        not_applied: _,
+        sources: _,
+    } = &settled;
+    let (diagnostics, finding_counts) = tally_findings(status, emit_counts.findings_omitted);
+    if matches!(request.common.output, OutputMode::Text { quiet: _ })
+        && collected.complete
+        && !failed
+    {
+        dx_output::write_stderr(
+            env.err,
+            format_args!("{}\n", findings_summary(status, collected.targets)),
+        );
+    }
+    if let Err(exit) = report_incomplete(request, &mut env, &collected, bazel_code) {
+        return exit;
+    }
+    let exit_code = if collected.complete && !failed && reports_ok {
+        0
+    } else if bazel_code != 0 {
+        bazel_code
+    } else {
+        1
+    };
+    if request.common.output == OutputMode::Json {
+        let counts = FinishedCounts {
+            results_complete: Some(collected.complete),
+            run_id: None,
+            diagnostics: Some(diagnostics),
+            findings: Some(finding_counts),
+            changes: Some([0, collected.changes.len() as u64]),
+            effects: apply.then_some([emit_counts.applied_count, emit_counts.not_applied_count]),
+            tests: None,
+            actions: action_counts,
+        };
+        if let Err(exit) = emit_event(env.out, &command_finished(exit_code, &counts)) {
+            return exit;
+        }
+    }
+    *kind = quality_phase(&collected, bazel_code, compile_only, reports_ok, *failed);
+    exit_code
+}
+
+struct BuildRun {
+    actions: Option<ActionCounts>,
+    build_stage: bool,
+    code: i32,
+    compile_only: bool,
+}
+
+fn run_quality_build(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    build: &BuildPlan,
+    bep: &Path,
+) -> Result<(BuildRun, dx_bep::Foreign, Option<Rc<dx_bep::OutputEvents>>), i32> {
+    let mut action_counts = None;
+    let bazel_code = run_build(request, env, kind, &build.argv, bep, &mut action_counts)?;
+    let foreign = dx_bep::Foreign::default();
+    let (compile_only, build_stage) = if bazel_code == 0 {
+        (false, false)
+    } else {
+        match report_own_build_failures(bep, &foreign, request.common.output, env.out, env.err) {
+            Ok(reported) => (reported.compile_only, reported.build_stage),
+            Err(exit) => {
+                remove_scratch(bep);
+                return Err(exit);
+            }
+        }
+    };
+    let run = BuildRun {
+        code: bazel_code,
+        compile_only,
+        build_stage,
+        actions: action_counts,
+    };
+    Ok((run, foreign, None))
+}
+
+pub(crate) fn quality_marks(
+    targets: &[String],
+    request: &QualityRequest,
+    env: &Env<'_>,
+) -> Result<BTreeSet<String>, ResolveError> {
+    let scope = with_source_labels(
+        targets,
+        env.workspace,
+        env.query_runner,
+        &request.bazel_startup_options,
+    )?;
+    dx_adopt::consumer_quality_marks(env.workspace, &scope).map_err(|error| ResolveError::Config {
+        message: error.to_string(),
+    })
+}
+
+pub(crate) fn run_build(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    argv: &[String],
+    bep: &Path,
+    actions: &mut Option<ActionCounts>,
+) -> Result<i32, i32> {
+    let code = run_bazel_output(
+        request.common.output,
+        env.out,
+        env.err,
+        env.workspace,
+        env.runner,
+        argv,
+        &[],
+    );
+    let checked = code.inspect_err(|_| {
+        remove_scratch(bep);
+        *kind = PhaseKind::Host;
+    })?;
+    *actions = match (actions.take(), read_actions(bep, env.actions)) {
+        (Some(before), Some(now)) => Some(before + now),
+        (before, now) => before.or(now),
+    };
+    Ok(checked)
+}
+
+fn shared_build_run(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    read: &SharedRead,
+) -> Result<BuildRun, i32> {
+    let (compile_only, build_stage) = if read.code == 0 {
+        (false, false)
+    } else {
+        let reported = report_own_build_failures(
+            &read.bep,
+            &read.foreign,
+            request.common.output,
+            env.out,
+            env.err,
+        )?;
+        (reported.compile_only, reported.build_stage)
+    };
+    Ok(BuildRun {
+        code: read.code,
+        compile_only,
+        build_stage,
+        actions: read.actions,
+    })
+}
+
+fn plan_quality_reports(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+) -> Result<Vec<PlannedReport>, i32> {
+    let planned_reports = plan_reports(
+        env.workspace,
+        request.command,
+        &request.common.reports,
+        &request.common.output,
+    )
+    .map_err(|error| pre_exec(request.common.output, env.out, env.err, &error.to_string()))?;
+    if request.command == Command::Lint
+        && !request.applies()
+        && let Some(exit) =
+            guard_build_output(env.workspace, request.common.output, env.out, env.err)
+    {
+        return Err(exit);
+    }
+    Ok(planned_reports)
+}
+
+fn rewrite_breaking_base(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+) -> Result<Option<QualityRequest>, i32> {
+    if !request
+        .bazel_options
+        .iter()
+        .any(|option| option.starts_with(BREAKING_AGAINST_OPTION))
+    {
+        return Ok(None);
+    }
+    let context = breaking_base::Context {
+        workspace: env.workspace,
+        runner: env.runner,
+        query_runner: env.query_runner,
+        startup: &request.bazel_startup_options,
+        temp_dir: env.temp_dir,
+    };
+    match breaking_base::resolve_options(&request.bazel_options, &context) {
+        Ok(bazel_options) => Ok(Some(QualityRequest {
+            bazel_options,
+            ..request.clone()
+        })),
+        Err(error) => Err(report_dx_error(
+            request.common.output,
+            env.out,
+            env.err,
+            CODE_INVALID_ARGUMENTS,
+            &error,
+        )),
+    }
+}
+
+fn announce_quality_start(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    resolved: &ResolvedScope,
+    summary: &str,
+    stdout_report: bool,
+) -> Result<(), i32> {
+    let out = &mut *env.out;
+    let err = &mut *env.err;
+    let apply = request.applies();
+    let mode = if apply { "default" } else { "check" };
+    if request.common.output == OutputMode::Json {
+        emit_built(
+            out,
+            quality_started(request.command.name(), mode, request.unsafe_fixes),
+        )?;
+    } else if request.chatty()
+        && !stdout_report
+        && let Err(exit) = check_stdout_write(writeln!(out, "{summary}"))
+    {
+        return Err(exit);
+    }
+    warn_scope_excluded(request.common.output, out, err, &resolved.kept)?;
+    Ok(())
+}
+
+fn plan_quality_build(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    (resolved, consumer): (&ResolvedScope, Option<Consumer<'_>>),
+    bep_text: &str,
+    stdout_report: bool,
+) -> Result<BuildPlan, i32> {
+    let build = match plan_build_with(
+        request.command,
+        resolved,
+        &request.bazel_options,
+        bep_text,
+        &request.bazel_startup_options,
+        Selection {
+            consumer,
+            unsafe_fixes: request.unsafe_fixes,
+            online: request.online,
+        },
+    )
+    .map_err(|error| format!("{error}"))
+    {
+        Ok(build) => build,
+        Err(message) => return Err(pre_exec(request.common.output, env.out, env.err, &message)),
+    };
+    *kind = PhaseKind::Tool;
+    announce_quality_start(request, env, resolved, &build.summary, stdout_report)?;
+    Ok(build)
+}
+
+fn collect_run(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    events: &BepRead,
+) -> Result<Collected, i32> {
+    let (bep, foreign) = (events.path.as_path(), &events.foreign);
+    let (workspace, query_runner, temp_dir, pid, nonce) = (
+        env.workspace,
+        env.query_runner,
+        env.temp_dir,
+        env.pid,
+        env.nonce,
+    );
+    let out = &mut *env.out;
+    let err = &mut *env.err;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "dump_repo_mapping takes no build settings"
+    )]
+    let repo_mapping = || {
+        let mut argv = dx_process::startup_argv(&request.bazel_startup_options);
+        argv.extend(["mod", "dump_repo_mapping", ""].map(str::to_owned));
+        let result = query_runner.run_query(&argv, workspace).ok()?;
+        (result.code == Some(0))
+            .then(|| invert_repo_mapping(&result.stdout))
+            .flatten()
+    };
+    let stream = match &events.events {
+        Some(stream) => Ok(Rc::clone(stream)),
+        None => read_output_events(bep).map(Rc::new),
+    };
+    let collected = stream.and_then(|stream| {
+        collect_results(&stream, foreign, workspace, &repo_mapping).map(|done| (stream, done))
+    });
+    let (stream, mut collected) = match collected {
+        Ok(collected) => collected,
+        Err(error) => {
+            events.discard();
+            *kind = PhaseKind::Incomplete;
+            return Err(report_dx_error(
+                request.common.output,
+                out,
+                err,
+                bep_error_code(&error),
+                &error,
+            ));
+        }
+    };
+    for note in read_skip_notes(&stream, foreign, workspace) {
+        if request.common.output == OutputMode::Json {
+            let notice = skip_notice(request.command.name(), &note);
+            if let Err(exit) = emit_built(out, notice_event(&notice)) {
+                events.discard();
+                return Err(exit);
+            }
+        } else {
+            dx_output::write_stderr(err, format_args!("dx: note: {note}\n"));
+        }
+    }
+    let link_requests = if request.online {
+        link_check::read_requests(&stream, foreign, workspace)
+    } else {
+        Vec::new()
+    };
+    events.discard();
+    if !link_requests.is_empty() {
+        let bazel = QueryBazel {
+            query_runner,
+            workspace,
+            startup: &request.bazel_startup_options,
+        };
+        match link_check::Roots::query(&bazel) {
+            Ok(roots) => {
+                let tag = format!("dx-link-{pid}-{nonce}");
+                let outcome = link_check::run(
+                    &link_requests,
+                    &roots,
+                    temp_dir,
+                    &tag,
+                    &|request, output| {
+                        entry::run_request(request, output, Some("link-check"))
+                            .map_err(|error| error.to_string())
+                    },
+                );
+                for result in &outcome.results {
+                    collected.absorb_host_result(result, "dx lint --online", workspace);
+                }
+                collected.problems.extend(outcome.problems);
+            }
+            Err(error) => collected.problems.push(format!(
+                "link check could not locate Bazel's roots: {error}"
+            )),
+        }
+    }
+    Ok(collected)
+}
+
+fn report_bazel_failure(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    run: &BuildRun,
+) -> Result<(), i32> {
+    let BuildRun {
+        code: bazel_code,
+        compile_only,
+        build_stage,
+        actions: _,
+    } = *run;
+    if bazel_code == 0 {
+        return Ok(());
+    }
+    let out = &mut *env.out;
+    let err = &mut *env.err;
+    let crashed = server_died(bazel_code);
+    let (code, failed, fix) = if crashed {
+        (
+            bazel_failure_code(bazel_code),
+            "run",
+            "run the command again, or raise the Bazel server heap if it ran out of memory",
+        )
+    } else if compile_only {
+        (
+            refine(CODE_BAZEL_FAILED),
+            "build",
+            "fix the compile errors above",
+        )
+    } else if build_stage {
+        (
+            refine(CODE_BAZEL_FAILED),
+            "build",
+            "fix the build errors above",
+        )
+    } else {
+        (
+            refine(CODE_ANALYSIS_FAILED),
+            "analysis",
+            "fix the Bazel error above",
+        )
+    };
+    let detail = format!(
+        "{} {failed} failed with Bazel exit {bazel_code}; results are incomplete",
+        request.command.name()
+    );
+    if request.common.output == OutputMode::Json {
+        emit_built(out, bazel_exit_event(code, &detail, bazel_code, "execute"))?;
+    } else {
+        dx_output::write_stderr(err, format_args!("dx: {code}: {detail}\n"));
+        match recorded().filter(|hint| hint.code == code) {
+            Some(hint) => {
+                dx_output::write_stderr(err, format_args!("{}\n", hint.next));
+            }
+            None => {
+                dx_output::write_stderr(err, format_args!("{}\n", rerun_hint(request, fix)));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn settle_changes(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    fs: &dyn FileSystem,
+    collected: &mut Collected,
+    effects: &mut PhaseEffects,
+) -> Settled {
+    let (workspace, query_runner, audit_today) = (env.workspace, env.query_runner, env.audit_today);
+    let apply = request.applies();
+    if let Some(filter) = path_filter(&request.targets, workspace) {
+        collected.keep_paths(&filter);
+    }
+    dx_output::sort_diagnostics(&mut collected.initial);
+    dx_output::sort_diagnostics(&mut collected.terminal);
+    collected
+        .changes
+        .sort_by(|first, second| first.path.as_bytes().cmp(second.path.as_bytes()));
+
+    let applied_outcome = apply_collected_changes(
+        fs,
+        workspace,
+        apply,
+        collected.complete,
+        request.writable.as_deref(),
+        &collected.changes,
+    );
+    let sources = applied_outcome.sources;
+    let mut applied = applied_outcome.applied;
+    let mut not_applied = applied_outcome.not_applied;
+    if apply {
+        for conflict in &collected.conflicts {
+            let _unused1 = applied.insert(conflict.path.clone(), false);
+            not_applied.push((conflict.path.clone(), conflict.reason));
+        }
+    }
+    *effects = PhaseEffects {
+        changes: collected.changes.len() as u64,
+        applied: applied.values().filter(|written| **written).count() as u64,
+        not_applied: not_applied.len() as u64,
+    };
+    let on_disk = terminal_on_disk(
+        &applied,
+        &collected.original_digests,
+        &collected.terminal_digests,
+    );
+    let (mut status, _) = project_status(
+        apply,
+        &collected.initial,
+        &collected.terminal,
+        &on_disk,
+        request.fail_on,
+        !collected.changes.is_empty(),
+    );
+    quality_security::drop_excepted_findings(workspace, audit_today, &mut status);
+    if request.command == Command::Lint {
+        status.extend(generated_drift::findings(
+            workspace,
+            query_runner,
+            &preset_rewritten(),
+        ));
+    }
+    let mut failed = status
+        .iter()
+        .any(|diagnostic| meets_threshold(diagnostic.severity, request.fail_on));
+    if (!apply && !collected.changes.is_empty())
+        || !not_applied.is_empty()
+        || !collected.conflicts.is_empty()
+        || !collected.unstable.is_empty()
+    {
+        failed = true;
+    }
+    Settled {
+        applied,
+        failed,
+        not_applied,
+        sources,
+        status,
+    }
+}
+
+fn emit_results(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    collected: &Collected,
+    settled: &Settled,
+    reports: (&[PlannedReport], bool),
+) -> Result<(EmitCounts, bool), i32> {
+    let (planned_reports, stdout_report) = reports;
+    let Settled {
+        sources,
+        applied,
+        not_applied,
+        status,
+        failed: _,
+    } = settled;
+    let workspace = env.workspace;
+    let apply = request.applies();
+    let out = &mut *env.out;
+    let err = &mut *env.err;
+    let mut patch = String::new();
+    if request.common.output == OutputMode::Diff {
+        let verified: Vec<FileChange> = collected
+            .changes
+            .iter()
+            .filter(|change| {
+                !apply || matches!(sources.get(&change.path), Some(SourceRead::Bytes(_)))
+            })
+            .cloned()
+            .collect();
+        match render_diff_patch(sources, &verified) {
+            Ok(rendered) => patch = rendered,
+            Err(error) => {
+                return Err(operational_output(
+                    request.common.output,
+                    out,
+                    err,
+                    CODE_DIFF_FAILED,
+                    &error.to_string(),
+                ));
+            }
+        }
+    }
+
+    let snapshots: Snapshots = if matches!(
+        request.common.output,
+        OutputMode::Json | OutputMode::Text { quiet: _ }
+    ) {
+        verified_snapshots(workspace, collected, sources, status)
+    } else {
+        Snapshots::new()
+    };
+    let emit_counts = emit_findings(
+        EmitInputs {
+            request,
+            status,
+            changes: &collected.changes,
+            applied,
+            not_applied,
+            conflicts: &collected.conflicts,
+            patch: &patch,
+            stdout_report,
+            snapshots: &snapshots,
+            original_digests: &collected.original_digests,
+            terminal_digests: &collected.terminal_digests,
+        },
+        out,
+        err,
+    )?;
+
+    if !apply && !collected.changes.is_empty() {
+        if matches!(request.common.output, OutputMode::Text { quiet: _ }) {
+            dx_output::write_stderr(
+                err,
+                format_args!("{}\n", apply_hint(request, collected.changes.len())),
+            );
+        } else if request.common.output == OutputMode::Json {
+            let notice = NoticeEvent {
+                related_command: Some(request.command.name().to_owned()),
+                ..NoticeEvent::info(
+                    CODE_CHANGES_PROPOSED,
+                    apply_hint(request, collected.changes.len()),
+                )
+            };
+            emit_built(out, notice_event(&notice))?;
+        }
+    }
+    if request.common.output != OutputMode::Json
+        && not_applied
+            .iter()
+            .any(|(_, reason)| *reason != REASON_INCOMPLETE_COLLECTION)
+    {
+        let action = "resolve the Not applied files listed above";
+        dx_output::write_stderr(err, format_args!("{}\n", rerun_hint(request, action)));
+    }
+    let reports_ok = write_standard_reports(
+        StandardReports {
+            workspace,
+            collected,
+            sources,
+            status,
+            planned: planned_reports,
+            output: &request.common.output,
+            stdout_report,
+        },
+        out,
+        err,
+    )?;
+    Ok((emit_counts, reports_ok))
+}
+
+fn tally_findings(status: &[DiagnosticEvent], omitted: u64) -> ([u64; 3], FindingCounts) {
+    let mut counts = (0u64, 0u64, 0u64);
+    let mut finding_counts = FindingCounts {
+        omitted,
+        ..FindingCounts::default()
+    };
+    for diagnostic in status {
+        *finding_counts
+            .by_tool
+            .entry(diagnostic.tool.clone())
+            .or_insert(0) += 1;
+        if let Some(rule) = &diagnostic.rule {
+            *finding_counts.by_rule.entry(rule.clone()).or_insert(0) += 1;
+        }
+        match diagnostic.severity {
+            Severity::Info => counts.0 += 1,
+            Severity::Warning => counts.1 += 1,
+            Severity::Error => counts.2 += 1,
+        }
+    }
+    ([counts.0, counts.1, counts.2], finding_counts)
+}
+
+fn report_incomplete(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    collected: &Collected,
+    bazel_code: i32,
+) -> Result<(), i32> {
+    let out = &mut *env.out;
+    let err = &mut *env.err;
+    for item in &collected.unstable {
+        let detail = item.describe();
+        if request.common.output == OutputMode::Json {
+            emit_built(
+                out,
+                dx_output::error_event(CODE_NOT_CONVERGED, &detail, None, None, None),
+            )?;
+        } else {
+            dx_output::write_stderr(err, format_args!("dx: {CODE_NOT_CONVERGED}: {detail}\n"));
+            dx_output::write_stderr(
+                err,
+                format_args!(
+                    "{}\n",
+                    rerun_hint(request, "fix the conflicting tool configuration")
+                ),
+            );
+        }
+    }
+    if let Some(detail) = collected.problem_detail() {
+        if request.common.output == OutputMode::Json {
+            emit_built(
+                out,
+                dx_output::error_event("incomplete_results", &detail, None, None, None),
+            )?;
+        } else {
+            dx_output::write_stderr(err, format_args!("dx: incomplete_results: {detail}\n"));
+            if bazel_code == 0 {
+                let action = "make sure every target reports results";
+                dx_output::write_stderr(err, format_args!("{}\n", rerun_hint(request, action)));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn quality_phase(
+    collected: &Collected,
+    bazel_code: i32,
+    compile_only: bool,
+    reports_ok: bool,
+    failed: bool,
+) -> PhaseKind {
+    if !collected.complete {
+        if server_died(bazel_code) {
+            PhaseKind::Host
+        } else if compile_only {
+            PhaseKind::Compile
+        } else if bazel_code != 0 {
+            PhaseKind::Tool
+        } else {
+            PhaseKind::Incomplete
+        }
+    } else if !collected.unstable.is_empty() {
+        PhaseKind::NonConvergence
+    } else if !reports_ok {
+        PhaseKind::Report
+    } else if failed {
+        PhaseKind::Findings
+    } else {
+        PhaseKind::Clean
+    }
+}
+
+#[cfg(test)]
+#[path = "quality_skip_notes_tests.rs"]
+mod quality_skip_notes_tests;

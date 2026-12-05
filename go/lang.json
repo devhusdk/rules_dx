@@ -14,7 +14,26 @@
   "lockfiles": [
     "go.sum"
   ],
-  "tools": [
+  "setup": {
+  "hubs": [
+   {
+    "ecosystem": "go",
+    "manifest": "go.mod",
+    "lock": "go.sum",
+    "state": null,
+    "extension": "@rules_dx//go:extensions.bzl",
+    "tag": "from_file",
+    "hub": "*",
+    "resolver": null,
+    "imports": "name"
+   }
+  ]
+ },
+ "commands": {
+  "go": "@rules_dx//go/private/tools:go",
+  "gopackagesdriver": "@rules_dx//go/private/ide:gopackagesdriver"
+ },
+ "tools": [
     "errcheck",
     "gofumpt",
     "gotype",
@@ -34,10 +53,29 @@
     "go_binary",
     "go_test",
     "go_fuzz_test",
-    "go_bench"
+    "go_bench",
+    "go_doc_shard"
   ],
   "quality": {
     "bzl": "go/private/quality:go.bzl",
+    "classes": [
+      "go"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "gofumpt"
+      ],
+      "lint": [
+        "errcheck",
+        "govet",
+        "staticcheck",
+        "typos"
+      ],
+      "typecheck": [
+        "gotype"
+      ]
+    },
     "file_extensions": [
       ".go"
     ],
@@ -50,17 +88,6 @@
       ],
       "typecheck": [
         "real_go_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_go_format_probe_aspect"
-      ],
-      "lint": [
-        "real_go_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_go_typecheck_probe_aspect"
       ]
     }
   },

@@ -1,0 +1,26 @@
+load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
+
+# gazelle:ignore
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//capnproto:__subpackages__"])
+
+capnproto_library(
+    name = "lost",
+    srcs = ["lost.capnp"],
+    tags = ["manual"],
+)
+
+capnproto_rust_library(
+    name = "lost_rs",
+    library = ":lost",
+    tags = ["manual"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = ["//:__pkg__"],
+)

@@ -1,6 +1,10 @@
 use crate::link::make_executable;
 use crate::{Ctx, Plugin};
 use dx_error::DxError;
+#[cfg(not(windows))]
+use dx_process::shell::quote;
+use std::fs;
+use std::path::Path;
 
 const WRAPPER: &str = if cfg!(windows) {
     "gopackagesdriver.cmd"
@@ -8,10 +12,10 @@ const WRAPPER: &str = if cfg!(windows) {
     "gopackagesdriver"
 };
 
-pub const PLUGIN: Plugin = Plugin {
+pub(crate) const PLUGIN: Plugin = Plugin {
     name: "go",
     extensions: &["go"],
-    labels: &["go/private/ide:gopackagesdriver"],
+    commands: &[("go", "gopackagesdriver")],
     outputs: &[WRAPPER],
     write,
 };
@@ -25,13 +29,18 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
                 .is_some_and(|name| name == "gopackagesdriver" || name == "gopackagesdriver.exe")
         })
         .ok_or_else(|| DxError::failure("the Go packages driver was not built"))?;
-    let script = script(&ctx.workspace.to_string_lossy(), &driver.to_string_lossy());
-    std::fs::create_dir_all(ctx.dir)
+    let contents = script(utf8(ctx.workspace)?, utf8(driver)?);
+    fs::create_dir_all(ctx.dir)
         .map_err(|e| DxError::infra(format!("creating {}: {e}", ctx.dir.display())))?;
     let path = ctx.dir.join(WRAPPER);
-    dx_atomic_fs::write_atomic(&path, script.as_bytes())
+    dx_atomic_fs::write_atomic(&path, contents.as_bytes())
         .map_err(|e| DxError::infra(format!("writing {WRAPPER}: {e}")))?;
     make_executable(&path).map_err(|e| DxError::infra(format!("making {WRAPPER} executable: {e}")))
+}
+
+fn utf8(path: &Path) -> Result<&str, DxError> {
+    path.to_str()
+        .ok_or_else(|| DxError::failure(format!("{} is not valid UTF-8", path.display())))
 }
 
 #[cfg(not(windows))]
@@ -50,11 +59,6 @@ fn script(workspace: &str, driver: &str) -> String {
         cmd_quote(workspace),
         cmd_quote(driver),
     )
-}
-
-#[cfg(not(windows))]
-fn quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 #[cfg(windows)]

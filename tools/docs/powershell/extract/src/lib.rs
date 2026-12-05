@@ -1,92 +1,171 @@
-//! Converts the PowerShell API facts of extract.ps1 into one validated DocIr shard.
+//! PowerShell API JSON to documentation IR shard converter.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+extern crate alloc;
 
 mod convert;
 mod exports;
 mod types;
 
-pub use convert::{Settings, clean, convert, signature};
-pub use exports::wildcard_match;
-pub use types::SCHEMA;
+use convert::{Settings, convert};
+use types::SCHEMA;
 
-use std::fs;
+use core::error::Error;
+use core::fmt;
+use documentation_ir::tool::{self, FlagError, PathIoError, WriteShardError, path_io};
+use std::path::Path;
 
-/// The inputs of one conversion.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub api: String,
-    pub out: String,
-    pub package: String,
-    pub config: String,
+#[derive(Debug)]
+struct Duplicate {
+    first: String,
+    first_line: u64,
+    first_rel: String,
+    line: u64,
+    name: String,
+    reason: &'static str,
+    rel: String,
 }
 
-/// The usage line shown for a rejected invocation.
-pub fn usage() -> &'static str {
+#[derive(Debug)]
+enum PowershellExtractError {
+    ApiShape(serde_json::Error),
+    BadFunctionsToExport { rel: String, value: String },
+    BinaryRootModule { rel: String, root: String },
+    DuplicateFunction(Box<Duplicate>),
+    DynamicExport { rel: String },
+    InvalidIr(documentation_ir::Error),
+    Io(PathIoError),
+    MalformedApi(serde_json::Error),
+    NoExports,
+    NoSchema,
+    UndefinedExport { pattern: String, rel: String },
+    UnsupportedSchema { schema: String },
+    Write(WriteShardError),
+}
+
+impl fmt::Display for PowershellExtractError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Io(ref error) => error.fmt(f),
+            Self::MalformedApi(ref error) => write!(f, "API JSON is malformed: {error}"),
+            Self::UnsupportedSchema { ref schema } => write!(
+                f,
+                "API JSON schema '{schema}' is not supported, expected '{SCHEMA}'"
+            ),
+            Self::NoSchema => f.write_str("API JSON has no schema"),
+            Self::ApiShape(ref error) => write!(f, "API JSON does not match {SCHEMA}: {error}"),
+            Self::BinaryRootModule { ref rel, ref root } => write!(
+                f,
+                "{rel}: RootModule '{root}' is a binary module, which is not supported"
+            ),
+            Self::BadFunctionsToExport { ref rel, ref value } => write!(
+                f,
+                "{rel}: FunctionsToExport '{value}' must be '*' or a list"
+            ),
+            Self::DynamicExport { ref rel } => write!(
+                f,
+                "{rel}: Export-ModuleMember -Function is not a literal list"
+            ),
+            Self::UndefinedExport {
+                ref pattern,
+                ref rel,
+            } => write!(
+                f,
+                "{rel}: exports '{pattern}' but no source file defines it"
+            ),
+            Self::NoExports => f.write_str("the module exports no functions"),
+            Self::DuplicateFunction(ref duplicate) => {
+                let &Duplicate {
+                    ref first,
+                    ref first_line,
+                    ref first_rel,
+                    ref line,
+                    ref name,
+                    ref reason,
+                    ref rel,
+                } = duplicate.as_ref();
+                write!(
+                    f,
+                    "{rel}:{line}: function '{name}' {reason} '{first}' at {first_rel}:{first_line}"
+                )
+            }
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for PowershellExtractError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Io(ref error) => Some(error),
+            Self::MalformedApi(ref error) | Self::ApiShape(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::UnsupportedSchema { .. }
+            | Self::NoSchema
+            | Self::BinaryRootModule { .. }
+            | Self::BadFunctionsToExport { .. }
+            | Self::DynamicExport { .. }
+            | Self::UndefinedExport { .. }
+            | Self::NoExports
+            | Self::DuplicateFunction(_)
+            | Self::InvalidIr(_) => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Options {
+    api: String,
+    config: String,
+    out: String,
+    package: String,
+}
+
+/// Run the `powershell_extract` tool with command line arguments and return its exit code.
+#[must_use]
+#[inline]
+pub fn run_process(args: &[String]) -> i32 {
+    tool::run_process("powershell_extract", usage(), parse, run, args)
+}
+
+const fn usage() -> &'static str {
     "usage: powershell_extract --api FILE --out FILE --package NAME [--config TEXT]"
 }
 
-/// Parses argv into inputs, or returns the rejection text.
-pub fn parse(args: &[String]) -> Result<Options, String> {
-    let mut values: Vec<(&str, &str)> = Vec::new();
-    let mut index = 0;
-    while index < args.len() {
-        let flag = args[index].as_str();
-        if !["--api", "--out", "--package", "--config"].contains(&flag) {
-            return Err(format!("unknown argument '{flag}'"));
-        }
-        let Some(value) = args.get(index + 1) else {
-            return Err(format!("{flag} needs a value"));
-        };
-        values.push((flag, value.as_str()));
-        index += 2;
-    }
-    let count = |name: &str| values.iter().filter(|(flag, _)| *flag == name).count();
-    let one = |name: &str| -> Result<String, String> {
-        match values.iter().find(|(flag, _)| *flag == name) {
-            _ if count(name) > 1 => Err(format!("{name} given more than once")),
-            Some((_, value)) if !value.is_empty() => Ok((*value).to_owned()),
-            Some(_) => Err(format!("{name} must not be empty")),
-            None => Err(format!("{name} is required")),
-        }
-    };
-    if count("--config") > 1 {
-        return Err("--config given more than once".to_owned());
-    }
+fn parse(args: &[String]) -> Result<Options, FlagError> {
+    let mut flags = tool::flags(args, &["--api", "--out", "--package", "--config"])?;
+    let api = flags.one("--api")?;
+    let out = flags.one("--out")?;
+    let package = flags.one("--package")?;
+    let config = flags.optional("--config")?.unwrap_or_default();
     Ok(Options {
-        api: one("--api")?,
-        out: one("--out")?,
-        package: one("--package")?,
-        config: values
-            .iter()
-            .find(|(flag, _)| *flag == "--config")
-            .map(|(_, value)| (*value).to_owned())
-            .unwrap_or_default(),
+        api,
+        config,
+        out,
+        package,
     })
 }
 
-/// Reads, converts, validates and writes one shard. Nothing is written on error.
-pub fn run(options: &Options) -> Result<(), String> {
-    let json = fs::read_to_string(&options.api)
-        .map_err(|error| format!("cannot read {}: {error}", options.api))?;
+fn run(options: &Options) -> Result<(), PowershellExtractError> {
+    let json =
+        path_io::read_to_string(Path::new(&options.api)).map_err(PowershellExtractError::Io)?;
     let shard = convert(
         &json,
         &Settings {
-            package: options.package.clone(),
             config: options.config.clone(),
+            package: options.package.clone(),
         },
     )?;
-    let bytes = documentation_ir::encode_shard(&shard)
-        .map_err(|error| format!("cannot encode IR: {error:?}"))?;
-    fs::write(&options.out, bytes).map_err(|error| format!("cannot write {}: {error}", options.out))
+    tool::write_shard(&options.out, &shard).map_err(PowershellExtractError::Write)
 }
 
 #[cfg(test)]

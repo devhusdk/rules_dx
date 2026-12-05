@@ -1,86 +1,119 @@
+use crate::adopt;
+use crate::adopt::AdoptEnv;
+use crate::adopt::watch;
+use core::time::Duration;
+use dx_atomic_fs::lease::SharedLease;
+use dx_exec_core::common;
+use dx_exec_core::common::LatchedOut;
+use dx_generate::Mode;
+use dx_output::OutputMode;
+use dx_process::Holding;
+use dx_worktree::Who;
+use dx_worktree::pool::POOL_LOCK_WAIT;
+use std::env;
+use std::path::Path;
+
 mod affected;
-mod audit;
-mod auto_sync;
-mod bazel_hint;
-mod bench;
-mod breaking_base;
-mod link_check;
-mod build_failures;
-mod changed_coverage;
-mod clean;
-pub mod common;
-mod compiler_stderr;
-mod coverage_candidate;
 #[cfg(test)]
-mod current_dir_guard_tests;
+mod audit_consumer_tests;
+#[cfg(test)]
+mod audit_live_tests;
+#[cfg(test)]
+mod audit_reports_tests;
+mod auto_sync;
+#[cfg(test)]
+mod bench_tests;
+#[cfg(test)]
+mod build_failures_tests;
+#[cfg(test)]
+mod changed_coverage_tests;
+#[cfg(test)]
+mod check_build_tests;
+mod clean;
 #[cfg(test)]
 mod delivery_sink;
-mod dep_edit;
-mod deploy;
-mod docs;
-mod docs_index;
-mod failure;
-mod failure_reports;
+#[cfg(test)]
+mod deploy_tests;
+#[cfg(test)]
+mod docs_tests;
+mod dx_asset;
+#[cfg(test)]
+mod failure_reports_tests;
+/// The first run module.
 pub mod first_run;
 mod fuzz;
 mod generate;
-mod generated_drift;
-mod guidance;
 #[cfg(test)]
 mod help_launcher_tests;
 pub(crate) mod ide_refresh;
+#[cfg(test)]
+mod link_check_tests;
+mod lock;
+mod lock_tools;
 mod managed;
 mod managed_codegen;
 mod managed_env;
 mod managed_prepare;
 mod managed_staging;
-pub(crate) mod notice_codes;
-mod pinned_tool;
+/// The preset sync module.
 pub mod preset_sync;
 mod profile_report;
-mod quality;
-mod quality_apply;
-mod quality_emit;
-mod quality_patch;
-mod quality_reconcile;
-mod quality_reports;
-mod quality_security;
-mod results;
+#[cfg(test)]
+mod quality_build_tests;
+#[cfg(test)]
+mod quality_convergence_tests;
+#[cfg(test)]
+mod quality_delivery_tests;
+#[cfg(test)]
+mod quality_edits_tests;
+#[cfg(test)]
+mod quality_json_tests;
+#[cfg(test)]
+mod quality_modes_tests;
+#[cfg(test)]
+mod quality_reporting_tests;
+#[cfg(test)]
+mod quality_shared_tests;
 mod run;
-mod rustc_stderr;
-mod skipped_targets;
-mod staged;
+mod security_verify;
 #[cfg(test)]
 mod startup_defaults_launcher_tests;
 mod sync_fingerprint;
 mod sync_prune;
 mod test_filter;
-mod test_reports;
+#[cfg(test)]
+mod test_reports_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
+#[cfg(test)]
+mod text_output_tests;
 mod umbrella;
-mod update;
-mod update_add_missing;
-mod update_advisory;
-pub(crate) mod update_outdated;
-mod update_pr;
-mod update_prune;
-mod update_unused;
-mod update_version;
-mod update_version_add;
+#[cfg(test)]
+mod update_check_tests;
+#[cfg(test)]
+mod update_consumer_tests;
+#[cfg(test)]
+mod update_live;
+#[cfg(test)]
+mod update_version_add_tests;
+#[cfg(test)]
+mod update_version_tests;
 mod workflow;
-mod worktree;
+#[cfg(test)]
+mod worktree_tests;
 
+use dx_exec_core::common::remove_scratch;
 use dx_plan::args::{Command, Invocation};
 
-pub use audit::AUDIT_TODAY_ENV;
-pub use common::{ActionTally, Env, print_actions, print_cache_retries};
-pub use failure::{cancel, install_panic_events, install_panic_hint, set_usage_command, slot_stop};
+pub use dx_exec_core::audit_policy::AUDIT_TODAY_ENV;
+pub use dx_exec_core::common::{ActionTally, Env, print_actions};
+pub use dx_exec_core::failure::{
+    cancel, install_panic_events, install_panic_hint, set_usage_command, slot_stop,
+};
+pub use dx_exec_update::COMMIT_JSON_ENV as EDIT_COMMIT_JSON_ENV;
+pub use dx_exec_worktree::{hook_kind, run_worktree_hook};
 pub(crate) use managed_env::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
-pub use update_version::COMMIT_JSON_ENV as EDIT_COMMIT_JSON_ENV;
-pub use worktree::{hook_kind, run_worktree_hook};
 
-/// Runs one invocation; a `dx run` app is stopped once `withdraw` holds.
 pub(crate) fn execute_until(
     invocation: &Invocation,
     env: Env<'_>,
@@ -92,11 +125,8 @@ pub(crate) fn execute_until(
     execute(invocation, env)
 }
 
-/// The refusal for a workspace that is a slot leased to another session.
-fn lease_refusal(invocation: &Invocation, workspace: &std::path::Path) -> Option<String> {
-    let who = dx_worktree::Who::from_env(&|name| {
-        std::env::var(name).ok().filter(|value| !value.is_empty())
-    });
+fn lease_refusal(invocation: &Invocation, workspace: &Path) -> Option<String> {
+    let who = Who::from_env(&|name| env::var(name).ok().filter(|value| !value.is_empty()));
     lease_refusal_for(invocation.command, workspace, &who)
 }
 
@@ -104,23 +134,18 @@ fn slot_exempt(command: Command) -> bool {
     matches!(command, Command::Worktree | Command::Completion)
 }
 
-/// Holds the busy lock of the slot `workspace` is in while a slot command runs.
 fn hold_slot(
     command: Command,
-    workspace: &std::path::Path,
-    wait: std::time::Duration,
-) -> Option<Result<dx_atomic_fs::lease::SharedLease, dx_error::DxError>> {
+    workspace: &Path,
+    wait: Duration,
+) -> Option<Result<SharedLease, dx_error::DxError>> {
     if slot_exempt(command) {
         return None;
     }
     dx_worktree::hold_busy(workspace, wait)
 }
 
-fn lease_refusal_for(
-    command: Command,
-    workspace: &std::path::Path,
-    who: &dx_worktree::Who,
-) -> Option<String> {
+fn lease_refusal_for(command: Command, workspace: &Path, who: &Who) -> Option<String> {
     if slot_exempt(command) {
         return None;
     }
@@ -135,7 +160,9 @@ fn lease_refusal_for(
     ))
 }
 
-/// Runs one command with stdout latched on its first write failure.
+#[must_use]
+/// Execute.
+#[inline]
 pub fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
@@ -152,7 +179,7 @@ pub fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
-    let mut latched = common::LatchedOut::new(out);
+    let mut latched = LatchedOut::new(out);
     let code = dispatch(
         invocation,
         Env {
@@ -180,7 +207,7 @@ pub fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
 
 fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     debug_assert!(
-        invocation.output != dx_output::OutputMode::Diff || invocation.command.supports_diff(),
+        invocation.output != OutputMode::Diff || invocation.command.supports_diff(),
         "{} rejects --diff",
         invocation.command.name()
     );
@@ -193,33 +220,26 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
             "option \"--here\" needs cwd resolution",
         );
     }
-    let busy = match hold_slot(
-        invocation.command,
-        env.workspace,
-        dx_worktree::pool::POOL_LOCK_WAIT,
-    ) {
+    let busy = match hold_slot(invocation.command, env.workspace, POOL_LOCK_WAIT) {
         Some(Err(refusal)) => {
             let Env { out, err, .. } = env;
             return common::refusal_dx_error(invocation.output, out, err, &refusal);
         }
-        held => held
-            .and_then(Result::ok)
-            .map(dx_atomic_fs::lease::SharedLease::into_file),
+        held => held.and_then(Result::ok).map(SharedLease::into_file),
     };
     if let Some(refusal) = lease_refusal(invocation, env.workspace) {
         let Env { out, err, .. } = env;
         return common::refusal(invocation.output, out, err, &refusal);
     }
-    // The busy handle rides only on app children (`run_app`); builds get none.
     let holding = busy
         .as_ref()
-        .map(|file| dx_process::Holding::new(env.runner, vec![file]));
-    match &holding {
-        Some(holding) => dispatch_command(
+        .map(|file| Holding::new(env.runner, vec![file]));
+    match holding.as_ref() {
+        Some(guard) => dispatch_command(
             invocation,
             Env {
                 workspace: env.workspace,
-                runner: holding,
+                runner: guard,
                 query_runner: env.query_runner,
                 temp_dir: env.temp_dir,
                 pid: env.pid,
@@ -237,7 +257,6 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
 }
 
-/// Runs one command, then brings `.dx/local` up to date when a build changed what it links to.
 fn dispatch_command(invocation: &Invocation, env: Env<'_>) -> i32 {
     let code = dispatch_inner(
         invocation,
@@ -253,7 +272,6 @@ fn dispatch_command(invocation: &Invocation, env: Env<'_>) -> i32 {
     code
 }
 
-/// `dx init --apply`: the scaffold, then `dx generate` over the initialized directory.
 fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
@@ -270,25 +288,25 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
-    let code = crate::adopt::execute_adoption(
+    let adopt_code = adopt::execute_adoption(
         invocation,
-        crate::adopt::AdoptEnv {
-            workspace,
-            runner,
-            query_runner: Some(query_runner),
-            out: &mut *out,
+        AdoptEnv {
             err: &mut *err,
+            out: &mut *out,
+            query_runner: Some(query_runner),
+            runner,
+            workspace,
         },
     );
-    if code != 0 {
-        return code;
+    if adopt_code != 0 {
+        return adopt_code;
     }
     let dir = invocation.targets.first().map_or("", String::as_str);
     let root = workspace.join(dir);
     let mut generate = invocation.clone();
     generate.command = Command::Generate;
     generate.targets = Vec::new();
-    generate::execute_generate(
+    let generate_code = generate::execute_generate(
         &generate,
         Env {
             workspace: &root,
@@ -298,14 +316,27 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
             pid,
             nonce,
             out,
-            err,
+            err: &mut *err,
             ci,
             audit_today,
             actions,
             proc_root,
             edit_commit_json,
         },
-    )
+    );
+    if generate_code != 0 {
+        return generate_code;
+    }
+    match dx_generate::sync(&root, Mode::Full, &mut dx_adopt::detected_families) {
+        Ok(_) => 0,
+        Err(error) => {
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: .dx not synced after generate: {error}\n"),
+            );
+            1
+        }
+    }
 }
 
 fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
@@ -313,7 +344,9 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         return affected::execute_affected(invocation, env);
     }
     match invocation.command {
-        Command::Init if invocation.applies() => init_then_generate(invocation, env),
+        Command::Init if invocation.applies() && !invocation.no_generate => {
+            init_then_generate(invocation, env)
+        }
         Command::Init
         | Command::Upgrade
         | Command::Status
@@ -327,43 +360,40 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
                 err,
                 ..
             } = env;
-            crate::adopt::execute_adoption(
+            adopt::execute_adoption(
                 invocation,
-                crate::adopt::AdoptEnv {
-                    workspace,
-                    runner,
-                    query_runner: Some(query_runner),
-                    out,
+                AdoptEnv {
                     err,
+                    out,
+                    query_runner: Some(query_runner),
+                    runner,
+                    workspace,
                 },
             )
         }
-        Command::Watch => crate::adopt::watch::execute_watch(invocation, env),
+        Command::Watch => watch::execute_watch(invocation, env),
         Command::Check => umbrella::execute_umbrella(invocation, env),
-        Command::Bench => bench::execute_bench(invocation, env),
-        Command::Build | Command::Test | Command::Coverage | Command::Run | Command::Deploy => {
-            workflow::execute_workflow(invocation, env)
-        }
+        Command::Bench => dx_exec_bench::execute_bench(invocation, env),
+        Command::Build
+        | Command::Test
+        | Command::Coverage
+        | Command::Run
+        | Command::Deploy
+        | Command::Fetch => workflow::execute_workflow(invocation, env),
         Command::Generate => generate::execute_generate(invocation, env),
         Command::Clean => clean::execute_clean(invocation, env),
+        Command::Lock => lock::execute_lock(invocation, env),
         Command::Sync => managed::execute_managed(invocation, env),
-        Command::Security | Command::License => audit::execute_audit(invocation, env),
-        Command::Update if update_advisory::selected(invocation) => {
-            update_advisory::execute_update_advisory(invocation, env)
+        Command::Security if invocation.verify.is_some() => {
+            security_verify::execute_verify(invocation, env)
         }
-        Command::Update if invocation.pr => update_pr::execute_update_pr(invocation, env),
-        Command::Update if invocation.outdated => {
-            update_outdated::execute_update_outdated(invocation, env)
-        }
-        Command::Update if invocation.edits_version() => {
-            update_version::execute_update_version(invocation, env)
-        }
-        Command::Update => update::execute_update(invocation, env),
-        Command::Docs => docs::execute_docs(invocation, env),
+        Command::Security | Command::License => dx_exec_audit::execute_audit(invocation, env),
+        Command::Update => dx_exec_update::execute_update(invocation, env, &dispatch_inner),
+        Command::Docs => dx_exec_docs::execute_docs(invocation, env),
         Command::Lint | Command::Typecheck | Command::Format => {
-            quality::execute_quality(invocation, env)
+            dx_exec_quality::execute_quality(invocation, env)
         }
-        Command::Worktree => worktree::execute_worktree(invocation, env),
+        Command::Worktree => dx_exec_worktree::execute_worktree(invocation, env),
         Command::Fuzz => fuzz::execute_fuzz(invocation, env),
     }
 }
@@ -373,9 +403,15 @@ mod tests {
     use super::delivery_sink::{Fault, Sink};
     use super::test_support::{Harness, invocation};
     use super::{hold_slot, lease_refusal_for};
+    use core::time::Duration;
+    use dx_atomic_fs::lease;
+    use dx_ecosystems::Ecosystem;
     use dx_plan::args::Command;
+    use dx_plan::resolve::QueryResult;
+    use dx_worktree::Who;
+    use dx_worktree::pool::Record;
+    use std::fs;
     use std::io::ErrorKind;
-    use std::time::Duration;
 
     #[test]
     fn execute_latches_stdout_for_every_command() {
@@ -386,9 +422,9 @@ mod tests {
             let mut sink = Sink::new(Fault::FlushFails(ErrorKind::BrokenPipe), 0);
             let code = harness.run_streams(&inv, &runner, &mut sink, &mut Vec::new());
             assert_eq!(code, 141, "{words:?}");
-            let mut sink = Sink::new(Fault::None, 0);
-            let code = harness.run_streams(&inv, &runner, &mut sink, &mut Vec::new());
-            assert_eq!(code, 0, "{words:?}");
+            let mut ok_sink = Sink::new(Fault::None, 0);
+            let ok_code = harness.run_streams(&inv, &runner, &mut ok_sink, &mut Vec::new());
+            assert_eq!(ok_code, 0, "{words:?}");
         }
     }
 
@@ -404,7 +440,7 @@ mod tests {
         assert_ne!(code, 141);
     }
 
-    const QUIET_ROWS: [(Command, &[&str]); 12] = [
+    const QUIET_ROWS: [(Command, &[&str]); 13] = [
         (Command::Generate, &["generate"]),
         (Command::Docs, &["docs"]),
         (Command::Sync, &["sync"]),
@@ -426,13 +462,15 @@ mod tests {
         (Command::Typecheck, &["typecheck"]),
         (Command::Format, &["format"]),
         (Command::Check, &["check"]),
+        (Command::Fetch, &["fetch"]),
     ];
 
-    const NO_BAZEL_BUILD: [Command; 11] = [
+    const NO_BAZEL_BUILD: [Command; 12] = [
         Command::Init,
         Command::Security,
         Command::License,
         Command::Clean,
+        Command::Lock,
         Command::Update,
         Command::Upgrade,
         Command::Status,
@@ -442,14 +480,14 @@ mod tests {
         Command::Fuzz,
     ];
 
-    fn bazel_build_argvs(words: &[&str], agent: bool, output: &str) -> Vec<Vec<String>> {
-        let mut words = words.to_vec();
+    fn bazel_build_argvs(base: &[&str], agent: bool, output: &str) -> Vec<Vec<String>> {
+        let mut words = base.to_vec();
         let at = words
             .iter()
             .position(|word| *word == "--")
             .unwrap_or(words.len());
         words.insert(at, output);
-        let mut inv = super::test_support::invocation(&words);
+        let mut inv = invocation(&words);
         inv.agent = agent;
         let harness = Harness::new(&format!("agent-quiet-{}", words[0]));
         if words[0] == "bench" {
@@ -459,9 +497,12 @@ mod tests {
         run.argv
             .into_iter()
             .filter(|argv| {
-                argv.iter()
-                    .take_while(|arg| *arg != "--")
-                    .any(|arg| matches!(arg.as_str(), "build" | "run" | "test" | "coverage"))
+                argv.iter().take_while(|arg| *arg != "--").any(|arg| {
+                    matches!(
+                        arg.as_str(),
+                        "build" | "run" | "test" | "coverage" | "fetch"
+                    )
+                })
             })
             .collect()
     }
@@ -496,12 +537,12 @@ mod tests {
                 }
             }
             if command == Command::Run {
-                let argv = argvs
+                let app = argvs
                     .iter()
                     .find(|argv| argv.iter().any(|arg| arg == "--"))
                     .expect("app args");
-                let end = argv.iter().position(|arg| arg == "--").expect("app args");
-                assert_eq!(argv[end + 1..], ["--app-flag".to_owned()], "{argv:?}");
+                let end = app.iter().position(|arg| arg == "--").expect("app args");
+                assert_eq!(app[end + 1..], ["--app-flag".to_owned()], "{app:?}");
                 for argv in &argvs {
                     let position = |word: &str| argv.iter().position(|arg| arg == word);
                     let jobs = position("--jobs=4").expect("user option");
@@ -527,7 +568,7 @@ mod tests {
         for meta in COMMANDS.iter().filter(|meta| meta.command.supports_json()) {
             let listed = QUIET_ROWS
                 .iter()
-                .any(|(command, _)| *command == meta.command)
+                .any(|&(command, _)| command == meta.command)
                 || NO_BAZEL_BUILD.contains(&meta.command);
             assert!(listed, "{} supports JSON but is not classified", meta.name);
         }
@@ -565,20 +606,17 @@ mod tests {
             let argv = vec!["security"];
             let name = format!("exec-deferred-{}", argv[0]);
             let harness = Harness::new(&name);
+            let lock = Ecosystem::Maven.lockfiles()[0].as_str();
             harness.write_source(
                 "MODULE.bazel",
-                "bazel_dep(name = \"rules_jvm_external\", version = \"7.1\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"maven\", lock_file = \"//third_party/jvm:maven_install.json\")\n",
+                &format!("bazel_dep(name = \"rules_jvm_external\", version = \"7.1\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"maven\", lock_file = \"//third_party/jvm:{lock}\")\n"),
             );
-            harness.write_source("third_party/jvm/maven_install.json", r#"{"artifacts": {}}"#);
-            harness
-                .query
-                .outputs
-                .borrow_mut()
-                .push(dx_plan::resolve::QueryResult {
-                    code: Some(1),
-                    stdout: Vec::new(),
-                    stderr: b"ERROR: no such repository\n".to_vec(),
-                });
+            harness.write_source(&format!("third_party/jvm/{lock}"), r#"{"artifacts": {}}"#);
+            harness.query.outputs.borrow_mut().push(QueryResult {
+                code: Some(1),
+                stdout: Vec::new(),
+                stderr: b"ERROR: no such repository\n".to_vec(),
+            });
             let (code, _out, err) = harness.run(&argv);
             assert_eq!(code, 1, "{argv:?}");
             assert!(err.contains("audit_failed"), "{argv:?} fails closed: {err}");
@@ -596,11 +634,11 @@ mod tests {
         unclaimed: bool,
         gone: bool,
     ) -> tempfile::TempDir {
-        let scratch = dx_test_scratch::scratch("dx-exec-lease-");
+        let scratch = dx_test_scratch::scratch("dx-exec-lease-").unwrap();
         let slot = scratch.path().join("pool").join("1");
-        std::fs::create_dir_all(&slot).expect("slot");
-        std::fs::create_dir_all(scratch.path().join("pool").join(".dx")).expect("meta");
-        let record = dx_worktree::pool::Record {
+        fs::create_dir_all(&slot).expect("slot");
+        fs::create_dir_all(scratch.path().join("pool").join(".dx")).expect("meta");
+        let record = Record {
             slot: 1,
             held,
             branch: Some("feature/a".to_owned()),
@@ -618,7 +656,7 @@ mod tests {
             last_used: 0,
             lock_digest: None,
         };
-        std::fs::write(
+        fs::write(
             scratch.path().join("pool").join(".dx").join("1.json"),
             serde_json::to_vec(&record).expect("json"),
         )
@@ -626,11 +664,11 @@ mod tests {
         scratch
     }
 
-    fn who(session: Option<&str>) -> dx_worktree::Who {
-        dx_worktree::Who {
-            session: session.map(str::to_owned),
+    fn who(session: Option<&str>) -> Who {
+        Who {
             agent: None,
             pid: 99,
+            session: session.map(str::to_owned),
         }
     }
 
@@ -638,7 +676,7 @@ mod tests {
     fn commands_in_a_slot_leased_to_another_session_are_refused() {
         let scratch = leased_slot(Some("s1"), true);
         let inside = scratch.path().join("pool").join("1").join("sub");
-        std::fs::create_dir_all(&inside).expect("sub");
+        fs::create_dir_all(&inside).expect("sub");
         let refusal =
             lease_refusal_for(Command::Build, &inside, &who(Some("s2"))).expect("refused");
         assert!(refusal.contains("session s1"), "{refusal}");
@@ -646,11 +684,11 @@ mod tests {
         assert!(lease_refusal_for(Command::Status, &inside, &who(Some("s2"))).is_some());
     }
 
-    fn agent_who(session: &str, agent: &str) -> dx_worktree::Who {
-        dx_worktree::Who {
-            session: Some(session.to_owned()),
+    fn agent_who(session: &str, agent: &str) -> Who {
+        Who {
             agent: Some(agent.to_owned()),
             pid: 99,
+            session: Some(session.to_owned()),
         }
     }
 
@@ -732,16 +770,12 @@ mod tests {
     #[test]
     fn affected_state_errors_print_one_line_and_no_usage() {
         let harness = Harness::new("exec-affected-state");
-        for _ in 0..5 {
-            harness
-                .query
-                .outputs
-                .borrow_mut()
-                .push(dx_plan::resolve::QueryResult {
-                    code: Some(1),
-                    stdout: Vec::new(),
-                    stderr: Vec::new(),
-                });
+        for _ in 0_i32..5_i32 {
+            harness.query.outputs.borrow_mut().push(QueryResult {
+                code: Some(1),
+                stdout: Vec::new(),
+                stderr: Vec::new(),
+            });
         }
         let (code, _out, err) = harness.run(&["build", "--affected"]);
         assert_eq!(code, dx_process::pre_exec_code());
@@ -758,17 +792,13 @@ mod tests {
         let held = hold_slot(Command::Test, &slot.join("sub"), Duration::from_secs(10))
             .expect("in a slot")
             .expect("free");
-        assert!(
-            dx_atomic_fs::lease::try_lock_file(&busy, false)
-                .expect("probe")
-                .is_none()
-        );
+        assert!(lease::try_lock_file(&busy, false).expect("probe").is_none());
         let nested = hold_slot(Command::Check, &slot, Duration::from_secs(10))
             .expect("in a slot")
             .expect("shared");
         drop(held);
         drop(nested);
-        dx_atomic_fs::lease::acquire_exclusive_at(&busy, Duration::from_secs(10)).expect("free");
+        lease::acquire_exclusive_at(&busy, Duration::from_secs(10)).expect("free");
         for command in [Command::Worktree, Command::Completion] {
             assert!(hold_slot(command, &slot, Duration::ZERO).is_none());
         }
@@ -780,8 +810,7 @@ mod tests {
         let scratch = leased_slot(Some("s1"), true);
         let slot = scratch.path().join("pool").join("1");
         let busy = scratch.path().join("pool").join(".dx").join("1.busy");
-        let switching = dx_atomic_fs::lease::acquire_exclusive_at(&busy, Duration::from_secs(10))
-            .expect("free");
+        let switching = lease::acquire_exclusive_at(&busy, Duration::from_secs(10)).expect("free");
         let refusal = hold_slot(Command::Build, &slot, Duration::from_millis(100))
             .expect("in a slot")
             .expect_err("refused");
@@ -808,7 +837,7 @@ mod tests {
         let scratch = leased_slot(Some("s1"), true);
         let slot = scratch.path().join("pool").join("1");
         let guarded = |session: &'static str| {
-            dx_worktree::Who::from_env(&move |name: &str| {
+            Who::from_env(&move |name: &str| {
                 (name == "DX_WORKTREE_SESSION").then(|| session.to_owned())
             })
         };

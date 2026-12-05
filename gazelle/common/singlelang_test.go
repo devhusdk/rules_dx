@@ -32,7 +32,7 @@ func dotSpec() SingleLangSpec {
 		LanguageName:   dotLanguage,
 		LibraryKind:    dotKind,
 		Kinds:          map[string]rule.KindInfo{dotKind: LibraryKindInfo()},
-		DefsPackage:    "dot/rules:defs.bzl",
+		DefsPackage:    "dot:defs.bzl",
 		ImportAttr:     "srcs",
 		Identity:       func(name string) string { return strings.TrimSuffix(path.Base(name), ".dot") },
 		IsImportSource: func(name string) bool { return HasExt(name, []string{".dot"}) },
@@ -226,7 +226,7 @@ func TestBeforeClearsErrorsAndIgnores(t *testing.T) {
 
 func TestLanguageMetadata(t *testing.T) {
 	l := newDotLang()
-	if l.Name() != dotLanguage || len(l.Kinds()) != 1 || l.CheckFlags(flag.NewFlagSet("test", flag.ContinueOnError), config.New()) != nil {
+	if _, ok := l.Kinds()[dotKind]; l.Name() != dotLanguage || !ok || l.CheckFlags(flag.NewFlagSet("test", flag.ContinueOnError), config.New()) != nil {
 		t.Fatal("invalid language metadata")
 	}
 	l.RegisterFlags(flag.NewFlagSet("test", flag.ContinueOnError), "update", config.New())
@@ -244,14 +244,14 @@ func TestLanguageMetadata(t *testing.T) {
 		}
 		return ""
 	})
-	if len(loads) != 1 || loads[0].Name != "@renamed_dx//dot/rules:defs.bzl" || strings.Join(loads[0].Symbols, ",") != dotKind {
+	if len(loads) != 1 || loads[0].Name != "@renamed_dx//dot:defs.bzl" || strings.Join(loads[0].Symbols, ",") != dotKind {
 		t.Errorf("apparent loads = %+v", loads)
 	}
-	if defaults := l.Loads(); len(defaults) != 1 || defaults[0].Name != "@rules_dx//dot/rules:defs.bzl" {
+	if defaults := l.Loads(); len(defaults) != 1 || defaults[0].Name != "@rules_dx//dot:defs.bzl" {
 		t.Errorf("default loads = %+v", defaults)
 	}
 	defaultApparent := l.ApparentLoads(func(string) string { return "" })
-	if defaultApparent[0].Name != "@rules_dx//dot/rules:defs.bzl" {
+	if defaultApparent[0].Name != "@rules_dx//dot:defs.bzl" {
 		t.Errorf("default apparent loads = %+v", defaultApparent)
 	}
 }
@@ -680,7 +680,6 @@ func TestResolveJVMCandidates(t *testing.T) {
 	if len(l.errors) != 0 {
 		t.Fatalf("errors = %v", l.errors)
 	}
-	// A candidate walk never climbs into a parent package.
 	for _, imp := range []string{"com.acme.lib.Client", "org.y.sub.Thing"} {
 		l.Resolve(cfg, index, nil, rule.NewRule(dotKind, "app"), WrapImportSet([]string{imp}), label.New("", "app", "app"))
 	}
@@ -860,7 +859,7 @@ func TestResolveLookupsOrder(t *testing.T) {
 func TestOptInFieldsSplitLoadsAndIndexExtraKinds(t *testing.T) {
 	spec := dotSpec()
 	spec.ExtraKinds = []string{"dot_extra", "dot_gpu"}
-	spec.KindDefs = map[string]string{"dot_gpu": "gpu/rules:defs.bzl"}
+	spec.KindDefs = map[string]string{"dot_gpu": "gpu:defs.bzl"}
 	spec.IndexKinds = []string{"dot_gpu"}
 	spec.IsIndexSource = func(name string) bool { return strings.HasSuffix(name, ".gdot") }
 	spec.Directives = []string{"dot_custom"}
@@ -876,8 +875,8 @@ func TestOptInFieldsSplitLoadsAndIndexExtraKinds(t *testing.T) {
 	l := NewSingleLang(spec)
 
 	loads := l.Loads()
-	if len(loads) != 2 || loads[0].Name != "@rules_dx//dot/rules:defs.bzl" || strings.Join(loads[0].Symbols, ",") != "dot_library,dot_extra" ||
-		loads[1].Name != "@rules_dx//gpu/rules:defs.bzl" || strings.Join(loads[1].Symbols, ",") != "dot_gpu" {
+	if len(loads) != 2 || loads[0].Name != "@rules_dx//dot:defs.bzl" || strings.Join(loads[0].Symbols, ",") != "dot_library,dot_extra" ||
+		loads[1].Name != "@rules_dx//gpu:defs.bzl" || strings.Join(loads[1].Symbols, ",") != "dot_gpu" {
 		t.Errorf("loads = %+v", loads)
 	}
 	if got := strings.Join(l.KnownDirectives(), ","); got != "dx_ignore_import,dot_custom" {
@@ -1192,8 +1191,6 @@ func bareRefs(names []string) []ImportRef {
 	return refs
 }
 
-// fakeIndexLang indexes rules of its kind under the "imp" attribute, standing
-// in for the typescript and javascript languages in fallback tests.
 type fakeIndexLang struct {
 	name, kind string
 }
@@ -1228,8 +1225,6 @@ func newWebDotLang() *SingleLang {
 
 type indexEntry struct{ kind, pkg, name, imp string }
 
-// fallbackIndex indexes dot rules (srcs <name>.dot) and fake typescript and
-// javascript rules (indexed under imp).
 func fallbackIndex(lang *SingleLang, entries ...indexEntry) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		switch r.Kind() {
@@ -1517,8 +1512,6 @@ func TestResolveSpecForWantKind(t *testing.T) {
 	}
 }
 
-// findLang is a dot language whose lookups go through a counting Find hook, so
-// Lookups and Candidates must never run.
 func findLang(t *testing.T, find func(ref ImportRef) JSLookup) (*SingleLang, *int) {
 	t.Helper()
 	calls := 0
@@ -1678,15 +1671,15 @@ func TestSingleLangErrorPackages(t *testing.T) {
 	}
 }
 
-func TestApparentLoadsCoreAndFamilyKinds(t *testing.T) {
+func TestApparentLoadsCoreAndExternalKinds(t *testing.T) {
 	spec := dotSpec()
-	spec.ExtraKinds = []string{"dot_binary", "dot_family"}
-	spec.KindDefs = map[string]string{"dot_family": "@rules_dx_dot//rules:defs.bzl"}
-	names := map[string]string{"rules_dx": "dx", "rules_dx_dot": "dxdot"}
+	spec.ExtraKinds = []string{"dot_binary", "dot_extra"}
+	spec.KindDefs = map[string]string{"dot_extra": "@dot_rules//rules:defs.bzl"}
+	names := map[string]string{"rules_dx": "dx", "dot_rules": "dotr"}
 	got := NewSingleLang(spec).ApparentLoads(func(m string) string { return names[m] })
 	want := []rule.LoadInfo{
-		{Name: "@dx//dot/rules:defs.bzl", Symbols: []string{"dot_library", "dot_binary"}},
-		{Name: "@dxdot//rules:defs.bzl", Symbols: []string{"dot_family"}},
+		{Name: "@dx//dot:defs.bzl", Symbols: []string{"dot_library", "dot_binary"}},
+		{Name: "@dotr//rules:defs.bzl", Symbols: []string{"dot_extra"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
@@ -1695,9 +1688,67 @@ func TestApparentLoadsCoreAndFamilyKinds(t *testing.T) {
 
 func TestApparentLoadsFallBackToModuleName(t *testing.T) {
 	spec := dotSpec()
-	spec.KindDefs = map[string]string{dotKind: "@rules_dx_dot//rules:defs.bzl"}
+	spec.KindDefs = map[string]string{dotKind: "@dot_rules//rules:defs.bzl"}
 	got := NewSingleLang(spec).ApparentLoads(func(string) string { return "" })
-	if len(got) != 1 || got[0].Name != "@rules_dx_dot//rules:defs.bzl" {
+	if len(got) != 1 || got[0].Name != "@dot_rules//rules:defs.bzl" {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestDropKeptRemovesGeneratedRuleOverKeptSrcs(t *testing.T) {
+	file, err := rule.LoadData("BUILD.bazel", "", []byte("# keep\ndot_library(\n    name = \"lib\",\n    srcs = [\"a.dot\"],\n)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	covered := rule.NewRule(dotKind, "pkg")
+	covered.SetAttr("srcs", []string{"a.dot"})
+	other := rule.NewRule(dotKind, "other")
+	other.SetAttr("srcs", []string{"a.dot", "b.dot"})
+	got := dropKept(file, language.GenerateResult{
+		Gen:     []*rule.Rule{covered, other},
+		Imports: []interface{}{"x", "y"},
+	})
+	if len(got.Gen) != 1 || got.Gen[0].Name() != "other" {
+		t.Fatalf("Gen = %v, want only other", got.Gen)
+	}
+	if len(got.Imports) != 1 || got.Imports[0] != "y" {
+		t.Fatalf("Imports = %v, want [y]", got.Imports)
+	}
+}
+
+func TestGenerateSingleFileSweepsOnlyOwnedRules(t *testing.T) {
+	root := t.TempDir()
+	dotFile(t, root, "kept.dot", "")
+	dotFile(t, root, "other.dot", "")
+	build := "dot_library(name = \"hand\", srcs = [\"kept.dot\"])\ndot_library(name = \"gone\", srcs = [\"deleted.dot\"])\n"
+	file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, File: file, RegularFiles: []string{"other.dot"}}
+	result := GenerateSingleFile(args, map[string]rule.KindInfo{dotKind: LibraryKindInfo()}, SingleFileSpec{
+		LanguageName: dotLanguage, LibraryKind: dotKind, IsSource: isDot2, OwnsByName: true,
+		TargetName:   func(name string) (string, error) { return strings.TrimSuffix(name, ".dot"), nil },
+		ParseImports: func([]byte, string) []ImportRef { return nil },
+		Wrap:         WrapRefImportSet,
+	}, newDotLang())
+	var empty []string
+	for _, r := range result.Empty {
+		empty = append(empty, r.Name())
+	}
+	if !slices.Equal(empty, []string{"gone"}) {
+		t.Errorf("Empty = %v, want [gone]", empty)
+	}
+}
+
+func TestAncestorOwnerReadsEveryAttribute(t *testing.T) {
+	cfg, root := externalConfig(t)
+	cfg.ValidBuildFileNames = []string{"BUILD.bazel"}
+	dotFile(t, root, "suite/BUILD.bazel", "suite(\n    name = \"conformance\",\n    quality = {\"lint_source\": \"lib/dirty.rb\"},\n)\n")
+	if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
+		t.Errorf("AncestorOwner(suite/lib) = %q, %v; want //suite:conformance", owner, ok)
+	}
+	if owner, ok := AncestorOwner(cfg, "suite/other"); ok {
+		t.Errorf("AncestorOwner(suite/other) = %q, want none", owner)
 	}
 }

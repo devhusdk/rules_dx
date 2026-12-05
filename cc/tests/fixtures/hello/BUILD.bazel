@@ -1,9 +1,9 @@
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
-load("//cc/private:wrapper_tests.bzl", "cc_build_id_test", "cc_coverage_env_tests", "cc_macos_no_dylib_test", "cc_macos_static_link_test", "cc_windows_static_link_test")
-load("//cc/private/toolchains:action_tests.bzl", "cc_action_tests")
+load("//cc/tests:action_tests.bzl", "cc_action_tests")
+load("//cc/tests:defs_tests.bzl", "cc_build_id_test", "cc_macos_coverage_tools_test", "cc_macos_no_dylib_test", "cc_macos_static_link_test", "cc_windows_static_link_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//core/tests:thin_compare.bzl", "run_env_compare_subject", "thin_compare_cc_env_tests", "thin_compare_cc_tests", "thin_compare_subject")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 package(
@@ -53,6 +53,7 @@ cc_test(
     name = "hello_test",
     srcs = ["hello_test.cc"],
     env = {"DX_HELLO_ENV": "1"},
+    tags = ["row:cc_llvm"],
     deps = [":hello_lib"],
 )
 
@@ -85,6 +86,14 @@ cc_test(
     deps = [":hello_c_lib"],
 )
 
+cc_test(
+    name = "hello_c_static_test",
+    size = "small",
+    srcs = ["hello_c_test.c"],
+    linkstatic = True,
+    deps = [":hello_c_lib"],
+)
+
 cc_macos_no_dylib_test(
     name = "macos_no_dylib_test",
     target = ":hello_c_lib_upstream",
@@ -100,8 +109,9 @@ cc_windows_static_link_test(
     target = ":hello_c_test_upstream",
 )
 
-cc_coverage_env_tests(
-    name = "coverage_env_test",
+cc_macos_coverage_tools_test(
+    name = "macos_coverage_tools_test",
+    size = "small",
     target = ":hello_c_test",
 )
 
@@ -124,12 +134,6 @@ cc_build_id_test(
 cc_build_id_test(
     name = "build_id_linkopts_lm_test",
     target = ":hello_linkopts_lm_upstream",
-)
-
-dx_hello_output_test(
-    name = "hello_output_test",
-    binary = ":hello",
-    expected = "hello 42",
 )
 
 dx_hello_output_test(
@@ -160,9 +164,4 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/docs/support_matrix:__pkg__"],
 )

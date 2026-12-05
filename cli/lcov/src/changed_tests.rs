@@ -1,5 +1,6 @@
 use super::*;
 use crate::{account, parse_source_manifest};
+use core::fmt::Write;
 
 fn lines(values: &[u32]) -> BTreeSet<u32> {
     values.iter().copied().collect()
@@ -8,26 +9,26 @@ fn lines(values: &[u32]) -> BTreeSet<u32> {
 fn added(entries: &[(&str, &[u32])]) -> AddedLines {
     entries
         .iter()
-        .map(|(path, values)| (path.to_string(), lines(values)))
+        .map(|&(path, values)| (path.to_owned(), lines(values)))
         .collect()
 }
 
 fn lcov(path: &str, hits: &[(u32, u64)]) -> String {
     let mut out = format!("SF:{path}\n");
-    for (line, count) in hits {
-        out.push_str(&format!("DA:{line},{count}\n"));
+    for &(line, count) in hits {
+        writeln!(out, "DA:{line},{count}").unwrap();
     }
     out.push_str("end_of_record\n");
     out
 }
 
 fn sources(files: &[(&str, &str)]) -> impl Fn(&str) -> Result<String, LcovError> {
-    let files: BTreeMap<String, String> = files
+    let owned: BTreeMap<String, String> = files
         .iter()
-        .map(|(path, text)| (path.to_string(), text.to_string()))
+        .map(|&(path, text)| (path.to_owned(), text.to_owned()))
         .collect();
     move |path| {
-        files.get(path).cloned().ok_or_else(|| LcovError::Io {
+        owned.get(path).cloned().ok_or_else(|| LcovError::Io {
             message: format!("no such fixture: {path}"),
         })
     }
@@ -45,7 +46,7 @@ fn gate(
     changed_account(&cell, report, changes, &load)
 }
 
-const OWNS_A: &str = "v1 cell linux_x86_64\nprod source src/a.py\n";
+const OWNS_A: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
 
 #[test]
 fn hunk_with_count_adds_each_line() {
@@ -143,11 +144,11 @@ fn uncovered_changed_lines_fail_with_locations() {
         got.uncovered,
         vec![
             ChangedLine {
-                path: "src/a.py".to_string(),
+                path: "src/a.py".to_owned(),
                 line: 2
             },
             ChangedLine {
-                path: "src/a.py".to_string(),
+                path: "src/a.py".to_owned(),
                 line: 3
             },
         ]
@@ -177,7 +178,7 @@ fn no_changed_executable_lines_is_not_applicable() {
 
 #[test]
 fn changed_file_missing_from_report_is_incomplete() {
-    let manifest = "v1 cell linux_x86_64\nprod source src/a.py\nprod source src/b.py\n";
+    let manifest = "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/b.py\n";
     let report = [lcov("src/a.py", &[(1, 1)])];
     let got = gate(
         manifest,
@@ -185,14 +186,14 @@ fn changed_file_missing_from_report_is_incomplete() {
         &added(&[("src/a.py", &[1]), ("src/b.py", &[1])]),
         &[("src/b.py", "x = 1\n")],
     );
-    assert_eq!(got.uninstrumented, vec!["src/b.py".to_string()]);
+    assert_eq!(got.uninstrumented, vec!["src/b.py".to_owned()]);
     assert_eq!(got.result(0), ChangedResult::Incomplete);
     assert!(!got.result(0).ok());
 }
 
 #[test]
 fn case_differing_git_path_matches_report() {
-    let manifest = "v1 cell linux_x86_64\nprod source pkg/Foo.c\n";
+    let manifest = "v2 cell linux_x86_64\nprod source pkg/Foo.c\n";
     let report = [lcov("pkg/Foo.c", &[(1, 0), (2, 1)])];
     let got = gate(manifest, &report, &added(&[("pkg/foo.c", &[1, 2])]), &[]);
     assert_eq!((got.covered_lines, got.eligible_lines), (1, 2));
@@ -200,19 +201,19 @@ fn case_differing_git_path_matches_report() {
 
 #[test]
 fn case_differing_absent_file_is_uninstrumented() {
-    let manifest = "v1 cell linux_x86_64\nprod source pkg/Foo.c\n";
+    let manifest = "v2 cell linux_x86_64\nprod source pkg/Foo.c\n";
     let got = gate(
         manifest,
         &[],
         &added(&[("pkg/foo.c", &[1])]),
         &[("pkg/Foo.c", "x\n")],
     );
-    assert_eq!(got.uninstrumented, vec!["pkg/Foo.c".to_string()]);
+    assert_eq!(got.uninstrumented, vec!["pkg/Foo.c".to_owned()]);
 }
 
 #[test]
 fn ambiguous_case_keeps_exact_matching() {
-    let manifest = "v1 cell linux_x86_64\nprod source pkg/Foo.c\n";
+    let manifest = "v2 cell linux_x86_64\nprod source pkg/Foo.c\n";
     let report = [lcov("pkg/Foo.c", &[(1, 0)]), lcov("pkg/FOO.c", &[(1, 1)])];
     let got = gate(manifest, &report, &added(&[("pkg/foo.c", &[1])]), &[]);
     assert_eq!((got.covered_lines, got.eligible_lines), (0, 1));
@@ -220,7 +221,7 @@ fn ambiguous_case_keeps_exact_matching() {
 
 #[test]
 fn test_support_and_unowned_files_are_skipped() {
-    let manifest = "v1 cell linux_x86_64\nprod source src/a.py\ntest source src/a_test.py\n";
+    let manifest = "v2 cell linux_x86_64\nprod source src/a.py\ntest source src/a_test.py\n";
     let report = [
         lcov("src/a.py", &[(1, 1)]),
         lcov("src/a_test.py", &[(1, 0)]),
@@ -314,8 +315,30 @@ fn malformed_ignore_marker_is_an_error() {
 
 #[test]
 fn unparsable_report_is_an_error() {
-    let report = ["SF:src/a.py\nDA:not-a-number,1\nend_of_record\n".to_string()];
+    let report = ["SF:src/a.py\nDA:not-a-number,1\nend_of_record\n".to_owned()];
     let got = gate(OWNS_A, &report, &added(&[("src/a.py", &[1])]), &[]);
     assert_eq!(got.errors.len(), 1);
     assert!(got.errors[0].starts_with("invalid coverage report: "));
+}
+
+#[test]
+fn huge_hunk_start_saturates_instead_of_overflowing() {
+    let diff = "+++ b/a.rs\n@@ -1,0 +4294967295,2 @@\n+x\n+y\n";
+    assert!(parse_added_lines(diff)["a.rs"].contains(&u32::MAX));
+}
+
+#[test]
+fn merges_hits_of_report_paths_that_share_one_key() {
+    let report = [format!(
+        "{}{}",
+        lcov("./src/a.py", &[(1, 1)]),
+        lcov("src/a.py", &[(2, 0)])
+    )];
+    let result = gate(
+        OWNS_A,
+        &report,
+        &added(&[("src/a.py", &[1, 2])]),
+        &[("src/a.py", "")],
+    );
+    assert_eq!((result.covered_lines, result.eligible_lines), (1, 2));
 }

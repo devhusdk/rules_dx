@@ -1,4 +1,8 @@
-use super::{FileFinding, ParseError, as_text, code_name, finding, known, row_col, unformatted_at};
+//! Parser for csharpier output.
+
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, known, row_col, unformatted_at,
+};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -6,6 +10,12 @@ const TOOL: &str = "csharpier";
 const UNFORMATTED: &str = " - Was not formatted.";
 const SYNTAX: &str = " - Was not formatted due to syntax errors.";
 
+/// Parses csharpier.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_csharpier(
     stderr: &[u8],
     code: Option<i32>,
@@ -18,17 +28,17 @@ pub fn parse_csharpier(
         if let Some(rest) = line.strip_prefix("Error ") {
             close_syntax(&mut syntax, &mut findings);
             if let Some(path) = rest.strip_suffix(UNFORMATTED) {
-                let path = path.strip_prefix("./").unwrap_or(path);
+                let relative = path.strip_prefix("./").unwrap_or(path);
                 findings.push(unformatted_at(
                     TOOL,
-                    known(TOOL, files, path)?,
+                    known(TOOL, files, relative)?,
                     1,
                     1,
                     ColumnEncoding::Scalars,
                 ));
             } else if let Some(path) = rest.strip_suffix(SYNTAX) {
-                let path = path.strip_prefix("./").unwrap_or(path);
-                syntax = Some((known(TOOL, files, path)?, findings.len()));
+                let relative = path.strip_prefix("./").unwrap_or(path);
+                syntax = Some((known(TOOL, files, relative)?, findings.len()));
             } else {
                 return Err(ParseError::shape(
                     TOOL,
@@ -49,7 +59,7 @@ pub fn parse_csharpier(
         }
     }
     close_syntax(&mut syntax, &mut findings);
-    if findings.is_empty() && code != Some(0) {
+    if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} with no files", code_name(code)),
@@ -101,21 +111,29 @@ mod tests {
     #[test]
     fn csharpier_reports_unformatted_files() {
         let findings =
-            parse_csharpier(DIRTY.as_bytes(), Some(1), &[FILE, "/s/Other.cs"]).expect("parsed");
+            parse_csharpier(DIRTY.as_bytes(), Some(1i32), &[FILE, "/s/Other.cs"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, FILE);
         assert_eq!(findings[0].finding.message, "file is not formatted");
-        let clean = parse_csharpier(b"", Some(0), &[FILE]).expect("parsed");
-        assert!(clean.is_empty());
-        assert!(parse_csharpier(b"", Some(1), &[FILE]).is_err());
-        assert!(parse_csharpier(DIRTY.as_bytes(), Some(1), &["/s/Other.cs"]).is_err());
-        assert!(parse_csharpier(&[0xff], Some(1), &[FILE]).is_err());
+        let clean = parse_csharpier(b"", Some(0i32), &[FILE]).expect("parsed");
+        assert!(clean.is_empty(), "{clean:?}");
+        assert!(parse_csharpier(b"", Some(1i32), &[FILE]).err().is_some());
+        assert!(
+            parse_csharpier(DIRTY.as_bytes(), Some(1i32), &["/s/Other.cs"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_csharpier(&[0xff], Some(1i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn csharpier_reports_syntax_errors_with_positions() {
         let stderr = "Error /s/Sample.cs - Was not formatted due to syntax errors.\n  (1,10): error CS1519: Invalid token '{' in a member declaration\n  (1,12): error CS1513: } expected\n";
-        let findings = parse_csharpier(stderr.as_bytes(), Some(1), &[FILE]).expect("parsed");
+        let findings = parse_csharpier(stderr.as_bytes(), Some(1i32), &[FILE]).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].finding.rule_id, "CS1519");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
@@ -127,27 +145,31 @@ mod tests {
     fn csharpier_keeps_a_syntax_error_file_without_detail_lines() {
         let stderr = "Error /s/Sample.cs - Was not formatted due to syntax errors.\nError /s/Other.cs - Was not formatted.\n";
         let findings =
-            parse_csharpier(stderr.as_bytes(), Some(1), &[FILE, "/s/Other.cs"]).expect("parsed");
+            parse_csharpier(stderr.as_bytes(), Some(1i32), &[FILE, "/s/Other.cs"]).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, FILE);
         assert_eq!(findings[0].finding.rule_id, "syntax");
         assert_eq!(findings[1].file, "/s/Other.cs");
         let tail = "Error /s/Sample.cs - Was not formatted due to syntax errors.\n  odd\n";
-        let kept = parse_csharpier(tail.as_bytes(), Some(0), &[FILE]).expect("parsed");
+        let kept = parse_csharpier(tail.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
         assert_eq!(kept.len(), 1);
     }
 
     #[test]
     fn csharpier_rejects_stray_output_beside_findings() {
         let stderr = "Error /s/Sample.cs - Was not formatted.\nBoom\n";
-        assert!(parse_csharpier(stderr.as_bytes(), Some(1), &[FILE]).is_err());
+        assert!(
+            parse_csharpier(stderr.as_bytes(), Some(1i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn csharpier_accepts_a_path_spelled_below_the_dot() {
         let findings = parse_csharpier(
             b"Error ./csharpier/Sample.cs - Was not formatted.\n",
-            Some(1),
+            Some(1i32),
             &["csharpier/Sample.cs"],
         )
         .expect("parsed");
@@ -156,14 +178,19 @@ mod tests {
 
     #[test]
     fn csharpier_rejects_an_unknown_error_line() {
-        assert!(parse_csharpier(b"Error /s/Sample.cs - Boom.\n", Some(1), &[FILE]).is_err());
+        assert!(
+            parse_csharpier(b"Error /s/Sample.cs - Boom.\n", Some(1i32), &[FILE])
+                .err()
+                .is_some()
+        );
         assert!(
             parse_csharpier(
                 b"There was no file or directory found at x\n",
-                Some(1),
+                Some(1i32),
                 &[FILE]
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 }

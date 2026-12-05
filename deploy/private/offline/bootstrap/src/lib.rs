@@ -1,81 +1,267 @@
-//! Installs Bazel and vendored advisory snapshots from an offline bundle.
+//! Crate root.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod lib_tests;
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
-
+use core::error::Error;
+use core::fmt;
+use core::ops::Range;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The advisory sets an offline bundle may carry.
-pub const ADVISORY_SETS: [&str; 6] = ["cargo", "npm", "maven", "nuget", "go", "rubygems"];
+use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_path::state;
+use dx_path::state::ADVISORY;
+use std::env;
+use std::fs;
+use std::fs::Permissions;
 
-/// The usage line shown for a rejected invocation.
-pub fn usage() -> String {
-    "usage: bootstrap-offline --bundle DIR [--install-dir DIR] [--workspace DIR]".to_string()
+/// Bootstrap error.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum BootstrapError {
+    /// Advisory entry.
+    AdvisoryEntry(PathBuf),
+    /// Advisory not aday.
+    AdvisoryNotADay(String),
+    /// Advisory not found.
+    AdvisoryNotFound(String),
+    /// Bundle missing dir.
+    BundleMissingDir(&'static str, String),
+    /// Bundle not found.
+    BundleNotFound(String),
+    /// Checksum mismatch.
+    ChecksumMismatch(String, String, String),
+    /// Copy.
+    Copy(PathBuf, PathBuf, io::Error),
+    /// Create.
+    Create(PathBuf, io::Error),
+    /// Flag needs dir.
+    FlagNeedsDir(String),
+    /// Installed mismatch.
+    InstalledMismatch(PathBuf, String, String),
+    /// Io.
+    Io(PathIoError),
+    /// Manifest empty.
+    ManifestEmpty(PathBuf),
+    /// Manifest missing file.
+    ManifestMissingFile(String, PathBuf),
+    /// Missing bundle.
+    MissingBundle,
+    /// Missing manifest.
+    MissingManifest(PathBuf),
+    /// Str.
+    NoHostLauncher(&'static str),
+    /// No install dir.
+    NoInstallDir,
+    /// Permissions.
+    Permissions(PathBuf, io::Error),
+    /// Unknown argument.
+    UnknownArgument(String),
+    /// Str.
+    UnpinnedLauncher(&'static str),
+    /// Unsupported host.
+    UnsupportedHost(String, String),
 }
 
-/// The parsed invocation, with defaults already applied.
+impl fmt::Display for BootstrapError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::FlagNeedsDir(ref flag) => write!(f, "{flag} needs a DIR"),
+            Self::UnknownArgument(ref flag) => write!(f, "unknown argument '{flag}'"),
+            Self::NoInstallDir => {
+                f.write_str("neither HOME nor USERPROFILE is set; pass --install-dir DIR")
+            }
+            Self::MissingBundle => f.write_str("missing --bundle DIR (vendored offline bundle)"),
+            Self::BundleNotFound(ref raw) => write!(f, "bundle dir does not exist: {raw}"),
+            Self::BundleMissingDir(dir, ref bundle) => {
+                write!(f, "bundle has no {dir}/ dir: {bundle}")
+            }
+            Self::UnsupportedHost(ref os, ref arch) => write!(f, "unsupported host {os}-{arch}"),
+            Self::NoHostLauncher(asset) => {
+                write!(f, "bundle has no launcher for this host: {asset}")
+            }
+            Self::UnpinnedLauncher(asset) => {
+                write!(f, "manifest does not pin this host launcher: {asset}")
+            }
+            Self::MissingManifest(ref path) => write!(f, "missing manifest: {}", path.display()),
+            Self::ManifestMissingFile(ref name, ref manifest) => write!(
+                f,
+                "manifest names missing file: {name} (in {})",
+                manifest.display()
+            ),
+            Self::ManifestEmpty(ref path) => {
+                write!(f, "manifest names no files: {}", path.display())
+            }
+            Self::ChecksumMismatch(ref name, ref got, ref want) => {
+                write!(f, "checksum mismatch for {name}: got {got} want {want}")
+            }
+            Self::InstalledMismatch(ref target, ref got, ref want) => write!(
+                f,
+                "installed {} does not match the verified launcher: got {got} want {want}",
+                target.display()
+            ),
+            Self::AdvisoryNotFound(ref raw) => write!(f, "advisory dir does not exist: {raw}"),
+            Self::AdvisoryNotADay(ref raw) => write!(
+                f,
+                "advisory dir must be a .dx/local/advisory/YYYY-MM-DD day: {raw}"
+            ),
+            Self::AdvisoryEntry(ref path) => write!(
+                f,
+                "advisory data holds something that is not a file or dir: {}",
+                path.display()
+            ),
+            Self::Create(ref path, ref source) => {
+                write!(f, "cannot create {}: {source}", path.display())
+            }
+            Self::Permissions(ref path, ref source) => {
+                write!(f, "cannot make {} executable: {source}", path.display())
+            }
+            Self::Copy(ref from, ref to, ref source) => write!(
+                f,
+                "cannot copy {} to {}: {source}",
+                from.display(),
+                to.display()
+            ),
+            Self::Io(ref error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for BootstrapError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Create(_, ref source)
+            | Self::Permissions(_, ref source)
+            | Self::Copy(_, _, ref source) => Some(source),
+            Self::Io(ref error) => error.source(),
+            Self::FlagNeedsDir(_)
+            | Self::UnknownArgument(_)
+            | Self::NoInstallDir
+            | Self::MissingBundle
+            | Self::BundleNotFound(_)
+            | Self::BundleMissingDir(..)
+            | Self::UnsupportedHost(..)
+            | Self::NoHostLauncher(_)
+            | Self::UnpinnedLauncher(_)
+            | Self::MissingManifest(_)
+            | Self::ManifestMissingFile(..)
+            | Self::ManifestEmpty(_)
+            | Self::ChecksumMismatch(..)
+            | Self::InstalledMismatch(..)
+            | Self::AdvisoryNotFound(_)
+            | Self::AdvisoryNotADay(_)
+            | Self::AdvisoryEntry(_) => None,
+        }
+    }
+}
+
+impl From<PathIoError> for BootstrapError {
+    #[inline]
+    fn from(error: PathIoError) -> Self {
+        Self::Io(error)
+    }
+}
+
+/// Options.
 #[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Options {
+    /// Advisory.
+    pub advisory: Option<String>,
+    /// Bundle.
     pub bundle: Option<String>,
+    /// Install dir.
     pub install_dir: String,
+    /// Workspace.
     pub workspace: String,
 }
 
-/// What one invocation asks for.
+/// Command.
 #[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Command {
-    /// Print the usage line and succeed.
-    Help,
-    /// Run the bootstrap with these options.
+    /// Bootstrap.
     Bootstrap(Options),
+    /// Help.
+    Help,
 }
 
-/// Parses argv, or returns the plain refusal text of a bad argument.
-pub fn parse_args(args: &[String]) -> Result<Command, String> {
+/// Usage.
+#[must_use]
+#[inline]
+pub fn usage() -> String {
+    "usage: bootstrap-offline --bundle DIR [--advisory DIR] [--install-dir DIR] [--workspace DIR]"
+        .to_owned()
+}
+
+/// Parse args.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn parse_args(args: &[String]) -> Result<Command, BootstrapError> {
     let mut options = Options {
         bundle: None,
+        advisory: None,
         install_dir: String::new(),
-        workspace: std::env::current_dir()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_else(|_| ".".to_string()),
+        workspace: env::current_dir()
+            .map_or_else(|_| ".".to_owned(), |dir| dir.to_string_lossy().into_owned()),
     };
     let mut install_dir = None;
     let mut index = 0;
-    while index < args.len() {
-        let flag = args[index].as_str();
-        if matches!(flag, "--bundle" | "--install-dir" | "--workspace") && args.len() < index + 2 {
-            return Err(format!("{flag} needs a DIR"));
+    while let Some(flag) = args.get(index).map(String::as_str) {
+        if matches!(
+            flag,
+            "--bundle" | "--advisory" | "--install-dir" | "--workspace"
+        ) && args.len() < index.saturating_add(2)
+        {
+            return Err(BootstrapError::FlagNeedsDir(flag.to_owned()));
         }
+        let value = args.get(index.saturating_add(1)).cloned();
         match flag {
-            "--bundle" => options.bundle = args.get(index + 1).cloned(),
-            "--install-dir" => install_dir = Some(args[index + 1].clone()),
-            "--workspace" => options.workspace = args[index + 1].clone(),
+            "--bundle" => options.bundle = value,
+            "--advisory" => options.advisory = value,
+            "--install-dir" => install_dir = value,
+            "--workspace" => {
+                if let Some(path) = value {
+                    options.workspace = path;
+                }
+            }
             "-h" | "--help" => return Ok(Command::Help),
-            _ => return Err(format!("unknown argument '{flag}'")),
+            _ => return Err(BootstrapError::UnknownArgument(flag.to_owned())),
         }
-        index += 2;
+        index = index.saturating_add(2);
     }
-    let home = std::env::var("HOME").ok();
-    let profile = std::env::var("USERPROFILE").ok();
+    let home = env::var("HOME").ok();
+    let profile = env::var("USERPROFILE").ok();
     options.install_dir = install_dir
         .or_else(|| default_install_dir(home.as_deref(), profile.as_deref()))
-        .ok_or_else(|| "neither HOME nor USERPROFILE is set; pass --install-dir DIR".to_string())?;
+        .ok_or(BootstrapError::NoInstallDir)?;
     Ok(Command::Bootstrap(options))
 }
 
-/// Returns `bin` under `HOME`, else under `USERPROFILE` on native Windows.
+/// Default install dir.
+#[must_use]
+#[inline]
 pub fn default_install_dir(home: Option<&str>, profile: Option<&str>) -> Option<String> {
     let base = home
-        .filter(|h| !h.is_empty())
-        .or(profile.filter(|p| !p.is_empty()))?;
+        .filter(|dir| !dir.is_empty())
+        .or_else(|| profile.filter(|dir| !dir.is_empty()))?;
     Some(
         PathBuf::from(base)
             .join(".local")
@@ -85,7 +271,9 @@ pub fn default_install_dir(home: Option<&str>, profile: Option<&str>) -> Option<
     )
 }
 
-/// Returns the launcher file name this host needs from the bundle.
+/// Host launcher.
+#[must_use]
+#[inline]
 pub fn host_launcher(os: &str, arch: &str) -> Option<&'static str> {
     match (os, arch) {
         ("linux", "x86_64") => Some("bazelisk-linux-amd64"),
@@ -93,59 +281,34 @@ pub fn host_launcher(os: &str, arch: &str) -> Option<&'static str> {
         ("macos", "x86_64") => Some("bazelisk-darwin-amd64"),
         ("macos", "aarch64") => Some("bazelisk-darwin-arm64"),
         ("windows", "x86_64") => Some("bazelisk-windows-amd64.exe"),
+        ("windows", "aarch64") => Some("bazelisk-windows-arm64.exe"),
         _ => None,
     }
 }
 
-/// Returns today's date as `YYYY-MM-DD` in UTC.
-pub fn today_utc() -> String {
-    let days = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() / 86_400)
-        .unwrap_or(0) as i64;
-    let (year, month, day) = civil_from_days(days);
-    format!("{year:04}-{month:02}-{day:02}")
-}
-
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let shifted = days + 719_468;
-    let era = if shifted >= 0 {
-        shifted
-    } else {
-        shifted - 146_096
-    } / 146_097;
-    let day_of_era = shifted - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let year = year_of_era + era * 400;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let day = (day_of_year - (153 * shifted_month + 2) / 5 + 1) as u32;
-    let month = if shifted_month < 10 {
-        shifted_month + 3
-    } else {
-        shifted_month - 9
-    } as u32;
-    (if month <= 2 { year + 1 } else { year }, month, day)
-}
-
-/// Returns whether one value is a real calendar day written `YYYY-MM-DD`.
+/// Is plain date.
+#[must_use]
+#[inline]
 pub fn is_plain_date(value: &str) -> bool {
     let bytes = value.as_bytes();
-    if !value.is_ascii() || bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+    if !value.is_ascii()
+        || bytes.len() != 10
+        || bytes.get(4) != Some(&b'-')
+        || bytes.get(7) != Some(&b'-')
+    {
         return false;
     }
-    let digits = |range: std::ops::Range<usize>| -> Option<u32> {
-        let part = &value[range];
+    let digits = |range: Range<usize>| -> Option<u32> {
+        let part = value.get(range)?;
         part.bytes()
-            .all(|b| b.is_ascii_digit())
+            .all(|byte| byte.is_ascii_digit())
             .then(|| part.parse().ok())
             .flatten()
     };
     let (Some(year), Some(month), Some(day)) = (digits(0..4), digits(5..7), digits(8..10)) else {
         return false;
     };
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
     let last = match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
@@ -156,45 +319,22 @@ pub fn is_plain_date(value: &str) -> bool {
     (1..=last).contains(&day)
 }
 
-/// Reads the first quoted string value of `key` from one identity file.
-///
-/// This is not a JSON reader: it takes `"key"`, optional whitespace, a colon,
-/// optional whitespace and a quoted value with no backslash. It matches the
-/// pretty and compact forms `advisory_prep` writes. The first match wins.
-pub fn recorded_field(text: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{key}\"");
-    let mut from = 0usize;
-    while let Some(found) = text[from..].find(&needle) {
-        let start = from + found;
-        let after = &text[start + needle.len()..];
-        let before = text[..start].trim_end();
-        // A key opens an object or follows a comma; a value never does.
-        if (before.ends_with('{') || before.ends_with(','))
-            && let Some(rest) = after.trim_start().strip_prefix(':')
-        {
-            let rest = rest.trim_start();
-            let body = rest.strip_prefix('"')?;
-            let value = &body[..body.find('"')?];
-            return (!value.contains('\\')).then(|| value.to_string());
-        }
-        from = start + needle.len();
-    }
-    None
-}
-
-/// One `SHA256SUMS` line: the wanted digest and the file it names.
+/// Manifest entry.
+#[inline]
 pub fn manifest_entry(line: &str) -> Option<(String, String)> {
-    let line = line.trim();
-    if line.is_empty() || line.starts_with('#') {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
         return None;
     }
-    let mut parts = line.splitn(2, char::is_whitespace);
-    let want = parts.next()?.trim().to_string();
-    let name = parts.next().unwrap_or("").trim().to_string();
+    let mut parts = trimmed.splitn(2, char::is_whitespace);
+    let want = parts.next()?.trim().to_owned();
+    let name = parts.next().unwrap_or("").trim().to_owned();
     Some((want, name))
 }
 
-/// Returns the digest the manifest pins for one file name.
+/// Pinned.
+#[must_use]
+#[inline]
 pub fn pinned(manifest: &str, name: &str) -> Option<String> {
     manifest.lines().find_map(|line| {
         let (want, named) = manifest_entry(line)?;
@@ -202,187 +342,118 @@ pub fn pinned(manifest: &str, name: &str) -> Option<String> {
     })
 }
 
-/// Returns the refusal text, or an empty string when the bootstrap succeeded.
-pub fn run(options: &Options, os: &str, arch: &str, today: &str) -> String {
-    let Some(raw) = options.bundle.as_deref().filter(|b| !b.is_empty()) else {
-        return "missing --bundle DIR (vendored offline bundle)".to_string();
+/// Run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError> {
+    let Some(raw) = options.bundle.as_deref().filter(|dir| !dir.is_empty()) else {
+        return Err(BootstrapError::MissingBundle);
     };
-    let bundle = match std::fs::canonicalize(raw) {
+    let bundle = match fs::canonicalize(raw) {
         Ok(path) if path.is_dir() => path,
-        _ => return format!("bundle dir does not exist: {raw}"),
+        _ => return Err(BootstrapError::BundleNotFound(raw.to_owned())),
     };
-    let url = match dx_path::uri(&bundle) {
-        Ok(url) => url,
-        Err(error) => return format!("bundle path has no file URI: {error}"), // LCOV_EXCL_LINE - reason: a canonical absolute path always has a file URI, issue: 2550, policy: docs/cli/commands/build-test-coverage.md
-    };
-    let root = bundle.clone();
-    let bazelisk = root.join("bazelisk");
+    let bazelisk = bundle.join("bazelisk");
     if !bazelisk.is_dir() {
-        return format!("bundle has no bazelisk/ dir: {raw}");
+        return Err(BootstrapError::BundleMissingDir("bazelisk", raw.to_owned()));
     }
-    let advisory = root.join("advisory");
-    if !advisory.is_dir() {
-        return format!("bundle has no advisory/ dir: {raw}");
-    }
+    let advisory = options.advisory.as_deref().map(advisory_day).transpose()?;
     let Some(asset) = host_launcher(os, arch) else {
-        return format!("unsupported host {os}-{arch}");
+        return Err(BootstrapError::UnsupportedHost(
+            os.to_owned(),
+            arch.to_owned(),
+        ));
     };
-    let source = bazelisk.join(asset);
-    if !source.is_file() {
-        return format!("bundle has no launcher for this host: {asset}");
+    let launcher = bazelisk.join(asset);
+    if !launcher.is_file() {
+        return Err(BootstrapError::NoHostLauncher(asset));
     }
 
-    let bazelisk_manifest = read(&bazelisk.join("SHA256SUMS"));
-    if let Some(refusal) = verify(&bazelisk, &bazelisk_manifest) {
-        return refusal;
-    }
-    let advisory_manifest = read(&advisory.join("SHA256SUMS"));
-    if let Some(refusal) = verify(&advisory, &advisory_manifest) {
-        return refusal;
-    }
+    let bazelisk_manifest = verify(&bazelisk)?;
     let Some(want) = pinned(&bazelisk_manifest, asset) else {
-        return format!("manifest does not pin this host launcher: {asset}");
+        return Err(BootstrapError::UnpinnedLauncher(asset));
     };
-    let got = digest(&source);
+    let got = digest(&launcher);
     if got != want {
-        return format!("checksum mismatch for {asset}: got {got} want {want}");
+        return Err(BootstrapError::ChecksumMismatch(
+            asset.to_owned(),
+            got,
+            want,
+        ));
     }
 
-    let installed = match install(&source, &options.install_dir, asset, &want) {
-        Ok(path) => path,
-        Err(detail) => return detail,
-    };
-
-    let mut snapshots: Vec<PathBuf> = std::fs::read_dir(&advisory)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|e| e == "json"))
-        .filter(|path| !is_identity(path))
-        .collect();
-    snapshots.sort();
-    let mut identities: Vec<String> = std::fs::read_dir(&advisory)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".meta.json"))
-        .collect();
-    identities.sort();
-    let populated =
-        dx_path::state::local_dir(Path::new(&options.workspace)).join(dx_path::state::ADVISORY);
-    if let Err(error) = std::fs::create_dir_all(&populated) {
-        return format!("cannot create {}: {error}", populated.display());
-    }
-    let mut count = 0usize;
-    for snapshot in &snapshots {
-        let Some(set) = snapshot
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-        else {
-            continue;
-        };
-        if !ADVISORY_SETS.contains(&set.as_str()) {
-            return format!("bundle carries unknown advisory set: {set}");
-        }
-        let named = format!("{set}.json");
-        if pinned(&advisory_manifest, &named).is_none() {
-            return format!(
-                "manifest does not pin advisory snapshot: {named} (in {})",
-                advisory.join("SHA256SUMS").display()
-            );
-        }
-        let sha = digest(snapshot);
-        let identity = format!("{set}.meta.json");
-        let identity_path = advisory.join(&identity);
-        if !identity_path.is_file() {
-            return format!(
-                "bundle has no recorded date for advisory snapshot: {named} \
-                 (want advisory/{identity})"
-            );
-        }
-        if pinned(&advisory_manifest, &identity).is_none() {
-            return format!(
-                "manifest does not pin advisory identity: {identity} (in {})",
-                advisory.join("SHA256SUMS").display()
-            );
-        }
-        let recorded = read(&identity_path);
-        let retrieved = match recorded_field(&recorded, "retrieved_at") {
-            Some(date) if is_plain_date(&date) => date,
-            _ => {
-                return format!(
-                    "advisory identity {identity} has no valid retrieved_at; want YYYY-MM-DD"
-                );
-            }
-        };
-        if retrieved.as_str() > today {
-            return format!(
-                "advisory identity {identity} retrieved_at {retrieved} is after today {today}; \
-                 check this host's clock or rebuild the bundle"
-            );
-        }
-        match recorded_field(&recorded, "sha256") {
-            Some(bound) if bound == sha => {}
-            Some(bound) => {
-                return format!(
-                    "advisory identity {identity} is for other bytes: \
-                     sha256 {bound} but {named} is {sha}"
-                );
-            }
-            None => return format!("advisory identity {identity} has no sha256"),
-        }
-        let meta = format!(
-            "{{\"set\": \"{set}\", \"url\": \"{url}/advisory/{named}\", \
-             \"sha256\": \"{sha}\", \"retrieved_at\": \"{retrieved}\", \
-             \"path\": \".dx/local/advisory/{named}\"}}"
-        );
-        if let Err(detail) = publish_set(snapshot, &populated, &set, &meta, write) {
-            return detail;
-        }
-        count += 1;
-    }
-    for identity in &identities {
-        let stem = identity.trim_end_matches(".meta.json");
-        if !snapshots
-            .iter()
-            .any(|path| path.file_stem().is_some_and(|s| s == stem))
-        {
-            return format!(
-                "advisory identity {identity} has no snapshot; want advisory/{stem}.json"
-            );
-        }
-    }
-    if count == 0 {
-        return "bundle carries no advisory snapshots".to_string();
-    }
-
-    println!(
+    let installed = install(&launcher, &options.install_dir, asset, &want)?;
+    let copied = advisory
+        .map(|(from, day)| {
+            let to = state::local_dir(Path::new(&options.workspace))
+                .join(ADVISORY)
+                .join(&day);
+            copy_tree(&from, &to).map(|()| (day, to))
+        })
+        .transpose()?;
+    let mut out = io::stdout().lock();
+    writeln!(
+        out,
         "bootstrap-offline: installed {} (sha256 {got}, no network)",
         installed.display()
-    );
-    println!(
-        "bootstrap-offline: populated {count} advisory snapshots under {}",
-        populated.display()
-    );
-    println!(
+    )
+    .unwrap_or_default();
+    if let Some((day, to)) = copied {
+        writeln!(
+            out,
+            "bootstrap-offline: copied the {day} advisory data to {}",
+            to.display()
+        )
+        .unwrap_or_default();
+    }
+    writeln!(
+        out,
         "bootstrap-offline: first Bazel module/toolchain fetch still needs network once; \
          steady-state offline after"
-    );
-    String::new()
+    )
+    .unwrap_or_default();
+    Ok(())
 }
 
-fn is_identity(path: &Path) -> bool {
-    path.file_name()
-        .is_some_and(|name| name.to_string_lossy().ends_with(".meta.json"))
+fn advisory_day(raw: &str) -> Result<(PathBuf, String), BootstrapError> {
+    let dir = match fs::canonicalize(raw) {
+        Ok(path) if path.is_dir() => path,
+        _ => return Err(BootstrapError::AdvisoryNotFound(raw.to_owned())),
+    };
+    let day = dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| is_plain_date(name))
+        .ok_or_else(|| BootstrapError::AdvisoryNotADay(raw.to_owned()))?
+        .to_owned();
+    Ok((dir, day))
 }
 
-fn verify(dir: &Path, manifest: &str) -> Option<String> {
+fn copy_tree(from: &Path, to: &Path) -> Result<(), BootstrapError> {
+    path_io::create_dir_all(to)?;
+    for path in path_io::read_dir(from)? {
+        let target = to.join(path.file_name().unwrap_or_default());
+        let plain = !path.is_symlink();
+        if plain && path.is_dir() {
+            copy_tree(&path, &target)?;
+        } else if plain && path.is_file() {
+            copy(&path, &target)?;
+        } else {
+            return Err(BootstrapError::AdvisoryEntry(path));
+        }
+    }
+    Ok(())
+}
+
+fn verify(dir: &Path) -> Result<String, BootstrapError> {
     let path = dir.join("SHA256SUMS");
     if !path.is_file() {
-        return Some(format!("missing manifest: {}", path.display()));
+        return Err(BootstrapError::MissingManifest(path));
     }
+    let manifest = path_io::read_to_string(&path)?;
     let mut verified = 0usize;
     for line in manifest.lines() {
         let Some((want, name)) = manifest_entry(line) else {
@@ -391,30 +462,32 @@ fn verify(dir: &Path, manifest: &str) -> Option<String> {
         let file = dir.join(&name);
         if name.is_empty() || !file.is_file() {
             let named = if name.is_empty() { "<empty>" } else { &name };
-            return Some(format!(
-                "manifest names missing file: {named} (in {})",
-                path.display()
-            ));
+            return Err(BootstrapError::ManifestMissingFile(named.to_owned(), path));
         }
         let got = digest(&file);
         if got != want {
-            return Some(format!(
-                "checksum mismatch for {name}: got {got} want {want}"
-            ));
+            return Err(BootstrapError::ChecksumMismatch(name, got, want));
         }
-        verified += 1;
+        verified = verified.saturating_add(1);
     }
     if verified == 0 {
-        return Some(format!("manifest names no files: {}", path.display()));
+        return Err(BootstrapError::ManifestEmpty(path));
     }
-    None
+    Ok(manifest)
 }
 
-fn install(source: &Path, install_dir: &str, asset: &str, want: &str) -> Result<PathBuf, String> {
+fn install(
+    source: &Path,
+    install_dir: &str,
+    asset: &str,
+    want: &str,
+) -> Result<PathBuf, BootstrapError> {
     let dir = Path::new(install_dir);
-    std::fs::create_dir_all(dir)
-        .map_err(|error| format!("cannot create {install_dir}: {error}"))?;
-    let name = if asset.ends_with(".exe") {
+    fs::create_dir_all(dir).map_err(|cause| BootstrapError::Create(dir.to_path_buf(), cause))?;
+    let name = if Path::new(asset)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+    {
         "bazel.exe"
     } else {
         "bazel"
@@ -423,63 +496,27 @@ fn install(source: &Path, install_dir: &str, asset: &str, want: &str) -> Result<
     copy(source, &target)?;
     let got = digest(&target);
     if got != want {
-        return Err(format!(
-            "installed {} does not match the verified launcher: got {got} want {want}",
-            target.display()
+        return Err(BootstrapError::InstalledMismatch(
+            target,
+            got,
+            want.to_owned(),
         ));
     }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))
-            .map_err(|error| format!("cannot make {} executable: {error}", target.display()))?;
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&target, Permissions::from_mode(0o755))
+            .map_err(|cause| BootstrapError::Permissions(target.clone(), cause))?;
     }
     Ok(target)
 }
 
-fn copy(source: &Path, target: &Path) -> Result<(), String> {
-    dx_atomic_fs::remove_stale_staging(target);
-    dx_atomic_fs::copy_atomic(source, target).map_err(|error| {
-        format!(
-            "cannot copy {} to {}: {error}",
-            source.display(),
-            target.display()
-        )
-    })
-}
-
-/// Replaces one populated set. The old identity goes first and the new one is
-/// written last, so an interrupt leaves a missing identity, never a wrong one.
-fn publish_set(
-    snapshot: &Path,
-    populated: &Path,
-    set: &str,
-    meta: &str,
-    write_identity: fn(&Path, &str) -> Result<(), String>,
-) -> Result<(), String> {
-    let identity = populated.join(format!("{set}.meta.json"));
-    match std::fs::remove_file(&identity) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(format!("cannot remove {}: {error}", identity.display())),
-    }
-    copy(snapshot, &populated.join(format!("{set}.json")))?;
-    write_identity(&identity, meta)
-}
-
-fn write(target: &Path, body: &str) -> Result<(), String> {
-    dx_atomic_fs::write_atomic(target, body.as_bytes())
-        .map_err(|error| format!("cannot write {}: {error}", target.display()))
-}
-
-fn read(path: &Path) -> String {
-    std::fs::read_to_string(path).unwrap_or_default()
+fn copy(from: &Path, to: &Path) -> Result<(), BootstrapError> {
+    dx_atomic_fs::remove_stale_staging(to);
+    dx_atomic_fs::copy_atomic(from, to)
+        .map_err(|cause| BootstrapError::Copy(from.to_path_buf(), to.to_path_buf(), cause))
 }
 
 fn digest(path: &Path) -> String {
     dx_digest::sha256_file_hex(path).unwrap_or_default()
 }
-
-#[cfg(test)]
-#[path = "lib_tests.rs"]
-mod lib_tests;

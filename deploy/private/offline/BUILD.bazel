@@ -18,22 +18,20 @@ exports_files(
         "demo/bazelisk-linux-amd64",
         "demo/bazelisk-linux-arm64",
         "demo/bazelisk-windows-amd64.exe",
-        "demo/cargo.json",
-        "demo/cargo.meta.json",
+        "demo/bazelisk-windows-arm64.exe",
     ],
     visibility = ["//visibility:private"],
 )
 
 offline_bundle(
     name = "offline_demo",
-    advisory = {"cargo": ":demo/cargo.json"},
-    advisory_meta = {"cargo": ":demo/cargo.meta.json"},
     launchers = [
         ":demo/bazelisk-darwin-amd64",
         ":demo/bazelisk-darwin-arm64",
         ":demo/bazelisk-linux-amd64",
         ":demo/bazelisk-linux-arm64",
         ":demo/bazelisk-windows-amd64.exe",
+        ":demo/bazelisk-windows-arm64.exe",
     ],
 )
 
@@ -41,12 +39,12 @@ offline_unit_tests(name = "offline_unit")
 
 offline_file_tests(
     name = "offline_files",
-    advisory = ":offline_demo/advisory/SHA256SUMS",
     bazelisk = ":offline_demo/bazelisk/SHA256SUMS",
 )
 
 rust_test(
     name = "bootstrap_test",
+    size = "small",
     srcs = ["bootstrap_test.rs"],
     aliases = aliases(
         package_name = "deploy/private/deploy_offline_tests",
@@ -56,23 +54,18 @@ rust_test(
     crate_name = "bootstrap_test",
     crate_root = "bootstrap_test.rs",
     data = [
-        ":offline.bzl",
         ":offline_demo",
-        ":offline_demo/advisory/SHA256SUMS",
         ":offline_demo/bazelisk/SHA256SUMS",
         "//deploy:bootstrap_offline",
-        "//deploy/private/offline/bootstrap:src/lib.rs",
     ],
     env = {
         "DX_BOOTSTRAP": "$(rootpath //deploy:bootstrap_offline)",
-        "DX_OFFLINE_BZL": "$(rootpath :offline.bzl)",
         "DX_OFFLINE_DEMO": "$(rootpath :offline_demo/bazelisk/SHA256SUMS)",
-        "DX_BOOTSTRAP_SRC": "$(rootpath //deploy/private/offline/bootstrap:src/lib.rs)",
     },
     tags = ["no-coverage"],
     deps = [
         "//cli/digest:dx_digest",
-        "//cli/path:dx_path",
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
 )
@@ -91,4 +84,20 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob(["*.bzl"]) + [
+        "BUILD.bazel",
+        "Cargo.toml",
+        "bootstrap_test.rs",
+        "demo/bazelisk-darwin-amd64",
+        "demo/bazelisk-darwin-arm64",
+        "demo/bazelisk-linux-amd64",
+        "demo/bazelisk-linux-arm64",
+        "demo/bazelisk-windows-amd64.exe",
+        "demo/bazelisk-windows-arm64.exe",
+    ],
+    visibility = ["//:__subpackages__"],
 )

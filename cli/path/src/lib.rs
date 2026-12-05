@@ -1,75 +1,99 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! Path crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-//! Path facts and spellings shared across the tool.
+extern crate alloc;
 
+/// Bazel package helpers.
 pub mod bazel_package;
+/// Host helpers.
 pub mod host;
+/// Label helpers.
+pub mod label;
+/// Lookup helpers.
+pub mod lookup;
+/// Nested bazel helpers.
 pub mod nested_bazel;
+/// Proto validate helpers.
 pub mod proto_validate;
+/// Runfiles helpers.
 pub mod runfiles;
+/// Spelling helpers.
 pub mod spelling;
+/// State helpers.
 pub mod state;
+/// Uri helpers.
 pub mod uri;
+/// Verbatim helpers.
+pub mod verbatim;
+/// Workspace helpers.
 pub mod workspace;
 
-pub use runfiles::{Resolver, manifest_beside, manifest_for};
+pub use runfiles::{Resolver, manifest_beside, manifest_for, runfiles_dir_beside};
 pub use spelling::spell;
 pub use spelling::{Spelling, manifest, msys, native, posix, posix_str};
-pub use uri::{UriError, uri, uri_to_path, without_verbatim};
+pub use uri::{UriError, uri, uri_to_path};
+pub use verbatim::{verbatim, without_verbatim, without_verbatim_in, without_verbatim_str};
 pub use workspace::{WorkspaceRelativePath, resolve_in_workspace, resolve_target_in_workspace};
 
-/// Why one serialized path is not a workspace-relative path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Path problem.
 pub enum PathProblem {
-    Empty,
+    /// The absolute case.
     Absolute,
+    /// The backslash case.
     Backslash,
-    Dot,
-    DotDot,
+    /// The control character case.
     ControlCharacter,
+    /// The dot case.
+    Dot,
+    /// The dot dot case.
+    DotDot,
+    /// The empty case.
+    Empty,
+    /// The empty component case.
     EmptyComponent,
 }
 
 impl PathProblem {
-    /// The user-facing sentence for one rung.
-    pub fn reason(self) -> &'static str {
+    #[must_use]
+    /// Reason.
+    #[inline]
+    pub const fn reason(self) -> &'static str {
         match self {
-            PathProblem::Empty => "path must be non-empty",
-            PathProblem::Absolute => "path must be workspace-relative, not absolute",
-            PathProblem::Backslash => "path must use forward slashes",
-            PathProblem::Dot => "path must have no '.' component",
-            PathProblem::DotDot => "path must have no '..' component",
-            PathProblem::ControlCharacter => "path must have no control character",
-            PathProblem::EmptyComponent => "path must have no empty component",
+            Self::Empty => "path must be non-empty",
+            Self::Absolute => "path must be workspace-relative, not absolute",
+            Self::Backslash => "path must use forward slashes",
+            Self::Dot => "path must have no '.' component",
+            Self::DotDot => "path must have no '..' component",
+            Self::ControlCharacter => "path must have no control character",
+            Self::EmptyComponent => "path must have no empty component",
         }
     }
 }
 
-pub fn drive_prefix(path: &str) -> bool {
-    let bytes = path.as_bytes();
-    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+#[must_use]
+/// Drive prefix.
+#[inline]
+pub const fn drive_prefix(path: &str) -> bool {
+    matches!(path.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
 }
 
+#[must_use]
+/// Is absolute.
+#[inline]
 pub fn is_absolute(path: &str) -> bool {
     path.starts_with('/') || drive_prefix(path)
 }
 
-/// Whether a path is rooted at a drive root, in either slash spelling.
-///
-/// A drive prefix alone names the drive, not a root, so `C:notes` is not rooted.
+#[must_use]
+/// Drive rooted.
+#[inline]
 pub fn drive_rooted(path: &str) -> bool {
     drive_prefix(path) && matches!(path.as_bytes().get(2), Some(b'/' | b'\\'))
 }
 
-/// Names the first rung a serialized path fails, most structural first.
+/// Classify.
+#[inline]
 pub fn classify(path: &str) -> Option<PathProblem> {
     if path.is_empty() {
         return Some(PathProblem::Empty);
@@ -95,6 +119,8 @@ pub fn classify(path: &str) -> Option<PathProblem> {
     None
 }
 
+/// Reject reason.
+#[inline]
 pub fn reject_reason(path: &str) -> Option<&'static str> {
     classify(path).map(PathProblem::reason)
 }

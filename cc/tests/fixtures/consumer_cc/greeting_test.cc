@@ -1,10 +1,18 @@
-#include <cassert>
+#include <cstdlib>
 #include <cstring>
 
 #include "greeting.h"
 
+namespace {
+void Check(bool holds) {
+  if (!holds) {
+    std::abort();
+  }
+}
+} // namespace
+
 int main() {
-  assert(std::strcmp(consumer_cc::greeting(), "Hello from the consumer cc") ==
-         0);
+  Check(std::strcmp(consumer_cc::greeting(), "Hello from the consumer cc") ==
+        0);
   return 0;
 }

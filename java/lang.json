@@ -9,11 +9,33 @@
   "depcheck": "java",
   "semver": false,
   "manifests": [
-    "MODULE.bazel"
+    "libs.versions.toml"
   ],
   "lockfiles": [
     "maven_install.json"
   ],
+  "setup": {
+    "flags": [
+      "build --experimental_strict_java_deps=error",
+      "build --javacopt=-Xlint:all"
+    ],
+    "hubs": [
+      {
+        "ecosystem": "maven",
+        "manifest": "libs.versions.toml",
+        "lock": "maven_install.json",
+        "state": null,
+        "extension": "@rules_dx//java:extensions.bzl",
+        "tag": "from_toml",
+        "hub": "maven",
+        "resolver": "@rules_dx//java/private/tools/lock",
+        "imports": "provides"
+      }
+    ]
+  },
+  "commands": {
+    "java_tool": "@rules_dx//java/private/ide:java_tool"
+  },
   "tools": [
     "google_java_format",
     "javac",
@@ -27,17 +49,36 @@
     "windows_arm64",
     "windows_x86_64"
   ],
-  "pins": [],
+  "pins": [
+    "pins.json"
+  ],
   "entry_points": [
     "java_library",
     "java_binary",
     "java_test",
-    "java_jmh_test",
     "java_fuzz_test",
-    "java_bench"
+    "java_bench",
+    "java_doc_shard"
   ],
   "quality": {
-    "bzl": "core/quality:families/jvm.bzl",
+    "bzl": "java/private/quality:jvm.bzl",
+    "classes": [
+      "java"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "google_java_format"
+      ],
+      "lint": [
+        "pmd",
+        "spotbugs",
+        "typos"
+      ],
+      "typecheck": [
+        "javac"
+      ]
+    },
     "file_extensions": [
       ".java"
     ],
@@ -46,21 +87,11 @@
         "real_jvm_format_aspect"
       ],
       "lint": [
-        "real_jvm_lint_aspect"
+        "real_jvm_lint_aspect",
+        "real_pkl_lint_aspect"
       ],
       "typecheck": [
         "real_jvm_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_jvm_format_probe_aspect"
-      ],
-      "lint": [
-        "real_jvm_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_jvm_typecheck_probe_aspect"
       ]
     }
   },

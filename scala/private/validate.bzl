@@ -1,3 +1,5 @@
+"""Validation of the scala attributes."""
+
 load("//core:wrapper.bzl", "dx_append_flags", "dx_warnings_as_errors")
 
 def scala_scalacopts_with_warnings_as_errors(kwargs):

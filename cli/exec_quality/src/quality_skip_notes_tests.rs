@@ -1,0 +1,74 @@
+use super::{read_skip_notes, skip_notice};
+use dx_exec_core::common::read_output_events;
+use alloc::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+
+fn target(label: &str, set: &str) -> [String; 1] {
+    [serde_json::json!({
+        "id": {"targetCompleted": {"label": label, "aspect": "//q:a.bzl%real_lint_aspect"}},
+        "completed": {"success": true, "outputGroup": [{"name": "dx_skips", "fileSets": [{"id": set}]}]},
+    })
+    .to_string()]
+}
+
+fn named_set(dir: &Path, set: &str, text: &str) -> String {
+    let file = dir.join(format!("{set}.txt"));
+    fs::write(&file, text).expect("note file");
+    serde_json::json!({
+        "id": {"namedSet": {"id": set}},
+        "namedSetOfFiles": {"files": [{"uri": format!("file://{}", file.display())}]},
+    })
+    .to_string()
+}
+
+#[test]
+fn a_tool_dropped_by_two_targets_is_noted_once() {
+    let dir = tempfile::tempdir().expect("temp");
+    let note = "hlint: skipped, no pinned artifact for this execution platform (unsupported on macos_arm64)\n";
+    let mut lines = vec![
+        named_set(dir.path(), "1", note),
+        named_set(dir.path(), "2", note),
+    ];
+    lines.extend(target("//a:a", "1"));
+    lines.extend(target("//b:b", "2"));
+    let bep = dir.path().join("events.json");
+    fs::write(&bep, lines.join("\n")).expect("bep");
+    assert_eq!(
+        read_skip_notes(
+            &read_output_events(&bep).expect("events"),
+            &dx_bep::Foreign::default(),
+            dir.path()
+        ),
+        vec![note.trim_end().to_owned()]
+    );
+}
+
+#[test]
+fn a_foreign_aspect_s_skip_notes_are_left_out() {
+    let dir = tempfile::tempdir().expect("temp");
+    let note = "hlint: skipped, no pinned artifact for this execution platform\n";
+    let mut lines = vec![named_set(dir.path(), "1", note)];
+    lines.extend(target("//a:a", "1"));
+    let bep = dir.path().join("events.json");
+    fs::write(&bep, lines.join("\n")).expect("bep");
+    let foreign = dx_bep::Foreign {
+        aspects: ["q:a.bzl%real_lint_aspect".to_owned()].into(),
+        labels: BTreeSet::new(),
+    };
+    let events = read_output_events(&bep).expect("events");
+    assert_eq!(
+        read_skip_notes(&events, &foreign, dir.path()),
+        [] as [alloc::string::String; 0]
+    );
+}
+
+#[test]
+fn a_skip_note_becomes_a_tool_skipped_notice() {
+    let note = "hlint: skipped, no pinned artifact for this execution platform";
+    let event = dx_output::notice_event(&skip_notice("lint", note)).expect("valid notice");
+    assert_eq!(event["code"], "tool_skipped");
+    assert_eq!(event["severity"], "warning");
+    assert_eq!(event["related_command"], "lint");
+    assert_eq!(event["message"], note);
+}

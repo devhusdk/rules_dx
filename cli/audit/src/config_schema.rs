@@ -4,19 +4,24 @@ use schemars::generate::SchemaSettings;
 use crate::exception::SecurityFile;
 use crate::license_policy::LicensesFile;
 
-fn render<T: JsonSchema>(title: &str) -> String {
+fn render<T>(title: &str) -> String
+where
+    T: JsonSchema,
+{
     let generator = SchemaSettings::draft07().into_generator();
     let mut schema = generator.into_root_schema_for::<T>();
-    schema.insert("title".to_owned(), title.into());
+    drop(schema.insert("title".to_owned(), title.into()));
     format!("{:#}\n", schema.as_value())
 }
 
-/// Returns the JSON Schema for `security.toml`.
+#[must_use]
+/// Security config schema.
 pub fn security_schema() -> String {
     render::<SecurityFile>("security.toml")
 }
 
-/// Returns the JSON Schema for `license.toml`.
+#[must_use]
+/// Licenses config schema.
 pub fn licenses_schema() -> String {
     render::<LicensesFile>("license.toml")
 }

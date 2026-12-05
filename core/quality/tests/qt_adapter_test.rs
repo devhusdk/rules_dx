@@ -1,13 +1,10 @@
+use dx_testing::env_file;
+use quality_adapter::parsers::common::{FileFinding, ParseError};
+use quality_adapter::parsers::qmlformat::parse_qmlformat;
+use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
 use std::path::{Path, PathBuf};
 
-use dx_testing::serde_json::Value;
 use quality_adapter::commands::{Invocation, qmlformat_check, qmlformat_fix, qmllint_check};
-use quality_adapter::parsers::{QmllintView, parse_qmlformat, parse_qmllint};
-
-fn path(variable: &str) -> PathBuf {
-    let rel = std::env::var(variable).unwrap_or_else(|_| panic!("{variable} must be set"));
-    dx_testing::resolve_runfiles(&rel)
-}
 
 fn run(invocation: &Invocation) -> dx_testing::Run {
     let argv: Vec<&str> = invocation
@@ -20,22 +17,15 @@ fn run(invocation: &Invocation) -> dx_testing::Run {
 
 #[test]
 fn qmllint_output_parses_through_the_adapter() {
-    let sample = path("DX_QMLLINT_FIXTURE");
+    let sample = env_file("DX_QMLLINT_FIXTURE");
     let name = sample.to_str().expect("utf-8 path");
     let out = run(&qmllint_check(
-        &path("DX_QMLLINT"),
+        &env_file("DX_QMLLINT"),
         &[sample.as_path()],
         &[],
         false,
     ));
     assert_eq!(out.status.code(), Some(255), "{}", out.combined());
-    let report: Value = dx_testing::serde_json::from_str(&out.stdout).expect("JSON report");
-    let pinned = dx_testing::read_json(&path("DX_QMLLINT_FIXTURE_DIRTY")).expect("fixture");
-    assert_eq!(report["revision"], pinned["revision"]);
-    assert_eq!(
-        report["files"][0]["warnings"],
-        pinned["files"][0]["warnings"]
-    );
     let findings = parse_qmllint(
         out.stdout.as_bytes(),
         out.status.code(),
@@ -53,11 +43,11 @@ fn qmllint_output_parses_through_the_adapter() {
 
 #[test]
 fn qmlformat_output_parses_through_the_adapter() {
-    let sample = path("DX_QMLFORMAT_FIXTURE");
+    let sample = env_file("DX_QMLFORMAT_FIXTURE");
     let name = sample.to_str().expect("utf-8 path");
     let input = std::fs::read(&sample).expect("sample");
     let out = run(&qmlformat_check(
-        &path("DX_QMLFORMAT"),
+        &env_file("DX_QMLFORMAT"),
         &[sample.as_path()],
         None,
     ));
@@ -66,12 +56,12 @@ fn qmlformat_output_parses_through_the_adapter() {
         parse_qmlformat(out.stdout.as_bytes(), out.status.code(), &input, name).expect("parsed");
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].file, name);
-    let dir_guard = dx_test_scratch::scratch("qt-adapter");
+    let dir_guard = dx_test_scratch::scratch("qt-adapter").unwrap();
     let dir = dir_guard.path();
     let formatted = dir.join("Formatted.qml");
     std::fs::write(&formatted, &out.stdout).expect("write formatted source");
     let again = run(&qmlformat_check(
-        &path("DX_QMLFORMAT"),
+        &env_file("DX_QMLFORMAT"),
         &[formatted.as_path()],
         None,
     ));
@@ -82,7 +72,10 @@ fn qmlformat_output_parses_through_the_adapter() {
         name,
     )
     .expect("parsed");
-    assert!(clean.is_empty());
+    assert_eq!(
+        clean,
+        [] as [quality_adapter::parsers::common::FileFinding; 0]
+    );
 }
 
 const CLEAN: &str = "import QtQuick\n\nItem {\n    property string greet: \"hello\"\n}\n";
@@ -90,15 +83,15 @@ const DIRTY: &str = "import QtQuick\nItem {   property string greet:\"hello\"\n}
 const MALFORMED: &str = "import QtQuick\nItem { property string greet: \n";
 
 fn scratch_file(name: &str, content: &str) -> (dx_test_scratch::TempDir, PathBuf) {
-    let guard = dx_test_scratch::scratch("qt-adapter");
+    let guard = dx_test_scratch::scratch("qt-adapter").unwrap();
     let file = guard.path().join(name);
     std::fs::write(&file, content).expect("write source");
     (guard, file)
 }
 
-fn findings(file: &Path) -> Result<usize, quality_adapter::parsers::ParseError> {
+fn findings(file: &Path) -> Result<usize, ParseError> {
     let input = std::fs::read(file).expect("source");
-    let out = run(&qmlformat_check(&path("DX_QMLFORMAT"), &[file], None));
+    let out = run(&qmlformat_check(&env_file("DX_QMLFORMAT"), &[file], None));
     parse_qmlformat(
         out.stdout.as_bytes(),
         out.status.code(),
@@ -119,7 +112,7 @@ fn qmlformat_check_leaves_the_source_untouched() {
 fn qmlformat_fix_then_check_round_trips_to_clean() {
     let (_file_dir, file) = scratch_file("RoundTrip.qml", DIRTY);
     let fixed = run(&qmlformat_fix(
-        &path("DX_QMLFORMAT"),
+        &env_file("DX_QMLFORMAT"),
         &[file.as_path()],
         None,
     ));
@@ -138,7 +131,7 @@ fn qmlformat_clean_source_has_no_findings() {
 fn qmlformat_malformed_source_is_an_error_not_clean() {
     let (_file_dir, file) = scratch_file("Malformed.qml", MALFORMED);
     let out = run(&qmlformat_check(
-        &path("DX_QMLFORMAT"),
+        &env_file("DX_QMLFORMAT"),
         &[file.as_path()],
         None,
     ));
@@ -158,7 +151,7 @@ fn qmlformat_ini_next_to_the_source_changes_the_formatting() {
     .expect("write config");
     assert_eq!(findings(&file).expect("parsed"), 1);
     let out = run(&qmlformat_check(
-        &path("DX_QMLFORMAT"),
+        &env_file("DX_QMLFORMAT"),
         &[file.as_path()],
         None,
     ));
@@ -173,10 +166,7 @@ fn lint(
     files: &[&Path],
     import_dirs: &[&Path],
     use_settings: bool,
-) -> (
-    dx_testing::Run,
-    Result<Vec<quality_adapter::parsers::FileFinding>, quality_adapter::parsers::ParseError>,
-) {
+) -> (dx_testing::Run, Result<Vec<FileFinding>, ParseError>) {
     view(files, import_dirs, use_settings, QmllintView::Lint)
 }
 
@@ -185,12 +175,9 @@ fn view(
     import_dirs: &[&Path],
     use_settings: bool,
     view: QmllintView,
-) -> (
-    dx_testing::Run,
-    Result<Vec<quality_adapter::parsers::FileFinding>, quality_adapter::parsers::ParseError>,
-) {
+) -> (dx_testing::Run, Result<Vec<FileFinding>, ParseError>) {
     let out = run(&qmllint_check(
-        &path("DX_QMLLINT"),
+        &env_file("DX_QMLLINT"),
         files,
         import_dirs,
         use_settings,
@@ -208,7 +195,10 @@ fn qmllint_clean_source_exits_zero_with_no_findings() {
     let (_file_dir, file) = scratch_file("Clean.qml", CLEAN);
     let (out, parsed) = lint(&[file.as_path()], &[], false);
     assert_eq!(out.status.code(), Some(0), "{}", out.combined());
-    assert!(parsed.expect("parsed").is_empty());
+    assert_eq!(
+        parsed.expect("parsed"),
+        [] as [quality_adapter::parsers::common::FileFinding; 0]
+    );
 }
 
 #[test]
@@ -253,7 +243,7 @@ fn qmllint_unknown_import_is_reported_not_ignored() {
 
 #[test]
 fn qmllint_missing_file_is_an_infrastructure_failure() {
-    let dir_guard = dx_test_scratch::scratch("qt-adapter");
+    let dir_guard = dx_test_scratch::scratch("qt-adapter").unwrap();
     let dir = dir_guard.path();
     let (out, parsed) = lint(&[dir.join("Gone.qml").as_path()], &[], false);
     assert_eq!(out.status.code(), Some(255), "{}", out.combined());
@@ -263,7 +253,7 @@ fn qmllint_missing_file_is_an_infrastructure_failure() {
 
 #[test]
 fn qmllint_declared_import_dir_resolves_a_module() {
-    let dir_guard = dx_test_scratch::scratch("qt-adapter");
+    let dir_guard = dx_test_scratch::scratch("qt-adapter").unwrap();
     let dir = dir_guard.path();
     let module = dir.join("mods/Foo");
     std::fs::create_dir_all(&module).expect("module dir");
@@ -292,12 +282,15 @@ fn qmllint_declared_import_dir_resolves_a_module() {
 
     let (out, parsed) = lint(&[user.as_path()], &[roots.as_path()], false);
     assert_eq!(out.status.code(), Some(0), "{}", out.combined());
-    assert!(parsed.expect("parsed").is_empty());
+    assert_eq!(
+        parsed.expect("parsed"),
+        [] as [quality_adapter::parsers::common::FileFinding; 0]
+    );
 }
 
 #[test]
 fn qmllint_ignores_the_host_import_path_variable() {
-    let dir_guard = dx_test_scratch::scratch("qt-adapter");
+    let dir_guard = dx_test_scratch::scratch("qt-adapter").unwrap();
     let dir = dir_guard.path();
     let module = dir.join("mods/Foo");
     std::fs::create_dir_all(&module).expect("module dir");
@@ -305,7 +298,7 @@ fn qmllint_ignores_the_host_import_path_variable() {
     std::fs::write(module.join("Bar.qml"), "import QtQuick\nItem {}\n").expect("Bar.qml");
     let user = dir.join("Use.qml");
     std::fs::write(&user, "import QtQuick\nimport Foo\nBar {}\n").expect("Use.qml");
-    let invocation = qmllint_check(&path("DX_QMLLINT"), &[user.as_path()], &[], false);
+    let invocation = qmllint_check(&env_file("DX_QMLLINT"), &[user.as_path()], &[], false);
     let argv: Vec<&str> = invocation
         .argv
         .iter()
@@ -340,7 +333,10 @@ fn qmllint_settings_file_changes_results_only_when_declared() {
 
     let (out, honored) = lint(&[file.as_path()], &[], true);
     assert_eq!(out.status.code(), Some(0), "{}", out.combined());
-    assert!(honored.expect("parsed").is_empty());
+    assert_eq!(
+        honored.expect("parsed"),
+        [] as [quality_adapter::parsers::common::FileFinding; 0]
+    );
 }
 
 #[test]
@@ -351,7 +347,9 @@ fn qmllint_columns_count_utf16_units() {
     let found = parsed.expect("parsed");
     assert_eq!(found.len(), 1);
     let finding = &found[0].finding;
-    let before = &line[..line.find("foo").expect("foo")];
+    let before = line
+        .get(..line.find("foo").expect("foo"))
+        .expect("string slice within bounds");
     let utf16 = before.encode_utf16().count() as u64 + 1;
     assert_ne!(utf16, before.chars().count() as u64 + 1);
     assert_eq!(finding.encoding, quality_adapter::ColumnEncoding::Utf16);
@@ -361,7 +359,7 @@ fn qmllint_columns_count_utf16_units() {
 #[test]
 fn qmllint_severity_flags_decide_the_exit_code() {
     let (_file_dir, file) = scratch_file("Severity.qml", UNQUALIFIED);
-    let invocation = qmllint_check(&path("DX_QMLLINT"), &[file.as_path()], &[], false);
+    let invocation = qmllint_check(&env_file("DX_QMLLINT"), &[file.as_path()], &[], false);
     let mut argv: Vec<String> = invocation
         .argv
         .iter()

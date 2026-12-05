@@ -1,7 +1,7 @@
-//! Maps the exported functions onto the versioned documentation IR.
-
+use crate::PowershellExtractError;
 use crate::exports::{Public, public_functions, wildcard_match};
 use crate::types::{Api, Function, Names, Parameter, ParameterSet, SCHEMA, parse_api};
+use core::fmt::Write as _;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
@@ -13,29 +13,27 @@ const KEY_INCOMPLETE: &str = "powershell.incomplete";
 const ALL_SETS: &str = "__AllParameterSets";
 const DEFAULT_TYPE: &str = "Object";
 
-/// The identity inputs of one extraction.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Settings {
-    pub package: String,
-    pub config: String,
+pub(super) struct Settings {
+    pub(super) config: String,
+    pub(super) package: String,
 }
 
-/// Converts one dx.powershell.api/1 document into a validated IR shard.
-pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
+pub(super) fn convert(json: &str, settings: &Settings) -> Result<DocIr, PowershellExtractError> {
     let api = parse_api(json)?;
     let public = public_functions(&api)?;
     let config = config_text(&api, settings);
     let mut symbols: Vec<Symbol> = public
         .iter()
-        .map(|public| symbol(&api, public, settings, &config))
+        .map(|entry| symbol(&api, entry, settings, &config))
         .collect();
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: settings.package.clone(),
         symbols,
     };
-    documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
+    documentation_ir::validate_shard(&shard).map_err(PowershellExtractError::InvalidIr)?;
     Ok(shard)
 }
 
@@ -43,14 +41,14 @@ fn config_text(api: &Api, settings: &Settings) -> String {
     let manifest = api.manifest.as_ref();
     let mut text = format!(
         "manifest={};module_version={};pwsh={};api={SCHEMA}",
-        manifest.map(|m| m.rel.as_str()).unwrap_or_default(),
+        manifest.map(|found| found.rel.as_str()).unwrap_or_default(),
         manifest
-            .and_then(|m| m.module_version.as_deref())
+            .and_then(|found| found.module_version.as_deref())
             .unwrap_or_default(),
         api.pwsh
     );
     if !settings.config.is_empty() {
-        text.push_str(&format!(";config={}", settings.config));
+        write!(text, ";config={}", settings.config).unwrap_or_default();
     }
     text
 }
@@ -59,8 +57,8 @@ fn symbol(api: &Api, public: &Public<'_>, settings: &Settings, config: &str) -> 
     let function = public.function;
     let help = function.help.as_ref();
     let doc = help
-        .map(|help| {
-            [clean(&help.synopsis), clean(&help.description)]
+        .map(|text| {
+            [clean(&text.synopsis), clean(&text.description)]
                 .into_iter()
                 .filter(|part| !part.is_empty())
                 .collect::<Vec<_>>()
@@ -77,11 +75,11 @@ fn symbol(api: &Api, public: &Public<'_>, settings: &Settings, config: &str) -> 
         })
         .collect();
     let outputs: Vec<String> = help
-        .map(|help| {
-            help.outputs
+        .map(|text| {
+            text.outputs
                 .iter()
-                .map(|o| clean(o))
-                .filter(|o| !o.is_empty())
+                .map(|output| clean(output))
+                .filter(|output| !output.is_empty())
                 .collect()
         })
         .unwrap_or_default();
@@ -94,11 +92,11 @@ fn symbol(api: &Api, public: &Public<'_>, settings: &Settings, config: &str) -> 
         })
     };
     let examples = help
-        .map(|help| {
-            help.examples
+        .map(|text| {
+            text.examples
                 .iter()
-                .map(|e| clean(e))
-                .filter(|e| !e.is_empty())
+                .map(|example| clean(example))
+                .filter(|example| !example.is_empty())
                 .collect()
         })
         .unwrap_or_default();
@@ -120,10 +118,10 @@ fn symbol(api: &Api, public: &Public<'_>, settings: &Settings, config: &str) -> 
             value: missing.into_bytes(),
         });
     }
-    extensions.sort_by(|a, b| a.key.cmp(&b.key));
+    extensions.sort_by(|left, right| left.key.cmp(&right.key));
     Symbol {
         id: format!("{LANGUAGE}:{}:{}", settings.package, function.name),
-        kind: SymbolKind::Function as i32,
+        kind: i32::from(SymbolKind::Function),
         signature_text: signature(function),
         doc_markdown: doc,
         params,
@@ -134,15 +132,15 @@ fn symbol(api: &Api, public: &Public<'_>, settings: &Settings, config: &str) -> 
             line: function.line,
             generated: false,
         }),
-        visibility: Visibility::Public as i32,
+        visibility: i32::from(Visibility::Public),
         relations: None,
         extensions,
         ..Symbol::default()
     }
 }
 
-/// Normalizes help text: LF line ends and no surrounding blank space.
-pub fn clean(text: &str) -> String {
+#[must_use]
+pub(super) fn clean(text: &str) -> String {
     text.replace("\r\n", "\n")
         .replace('\r', "\n")
         .trim()
@@ -171,7 +169,7 @@ fn param_doc(function: &Function, name: &str) -> String {
         .and_then(|help| {
             help.parameters
                 .iter()
-                .find(|(key, _)| key.eq_ignore_ascii_case(name))
+                .find(|&(key, _)| key.eq_ignore_ascii_case(name))
         })
         .map(|(_, doc)| clean(doc))
         .unwrap_or_default()
@@ -181,13 +179,15 @@ fn exported_aliases(api: &Api, function: &Function) -> Vec<String> {
     let filter = api
         .manifest
         .as_ref()
-        .and_then(|m| m.aliases_to_export.as_ref());
+        .and_then(|manifest| manifest.aliases_to_export.as_ref());
     let mut aliases: Vec<String> = function
         .aliases
         .iter()
-        .filter(|alias| match filter {
+        .filter(|alias| match filter.cloned() {
             None | Some(Names::All(_)) => true,
-            Some(Names::List(patterns)) => patterns.iter().any(|p| wildcard_match(p, alias)),
+            Some(Names::List(patterns)) => patterns
+                .iter()
+                .any(|pattern| wildcard_match(pattern, alias)),
         })
         .cloned()
         .collect();
@@ -197,7 +197,7 @@ fn exported_aliases(api: &Api, function: &Function) -> Vec<String> {
 }
 
 fn incomplete(function: &Function) -> Option<String> {
-    let Some(help) = &function.help else {
+    let Some(help) = function.help.as_ref() else {
         return Some("help".to_owned());
     };
     let mut missing = Vec::new();
@@ -221,7 +221,7 @@ fn incomplete(function: &Function) -> Option<String> {
 }
 
 fn is_advanced(function: &Function) -> bool {
-    function.cmdlet_binding.is_some() || function.params.iter().any(|p| !p.sets.is_empty())
+    function.cmdlet_binding.is_some() || function.params.iter().any(|param| !param.sets.is_empty())
 }
 
 fn set_names(function: &Function) -> Vec<String> {
@@ -229,7 +229,7 @@ fn set_names(function: &Function) -> Vec<String> {
     if let Some(default) = function
         .cmdlet_binding
         .as_ref()
-        .and_then(|b| b.default_set.as_ref())
+        .and_then(|binding| binding.default_set.as_ref())
         && default != ALL_SETS
     {
         names.push(default.clone());
@@ -259,8 +259,8 @@ fn binding(param: &Parameter, set: &str) -> Option<ParameterSet> {
     param
         .sets
         .iter()
-        .find(|s| s.name == set)
-        .or_else(|| param.sets.iter().find(|s| s.name == ALL_SETS))
+        .find(|bound| bound.name == set)
+        .or_else(|| param.sets.iter().find(|bound| bound.name == ALL_SETS))
         .cloned()
 }
 
@@ -268,12 +268,12 @@ fn implicit_positions(function: &Function) -> Vec<Option<u32>> {
     let positional_binding = function
         .cmdlet_binding
         .as_ref()
-        .is_none_or(|b| b.positional_binding);
+        .is_none_or(|binding| binding.positional_binding);
     let explicit = function
         .params
         .iter()
-        .any(|p| p.sets.iter().any(|s| s.position.is_some()));
-    let mut next = 0;
+        .any(|param| param.sets.iter().any(|bound| bound.position.is_some()));
+    let mut next = 0u32;
     function
         .params
         .iter()
@@ -282,14 +282,14 @@ fn implicit_positions(function: &Function) -> Vec<Option<u32>> {
                 return None;
             }
             let position = next;
-            next += 1;
+            next = next.saturating_add(1);
             Some(position)
         })
         .collect()
 }
 
-/// Renders one Get-Help style syntax line per parameter set, default set first.
-pub fn signature(function: &Function) -> String {
+#[must_use]
+fn signature(function: &Function) -> String {
     let implicit = implicit_positions(function);
     let common = if is_advanced(function) {
         " [<CommonParameters>]"
@@ -305,14 +305,16 @@ pub fn signature(function: &Function) -> String {
                 let Some(bound) = binding(param, set) else {
                     continue;
                 };
-                let position = bound.position.or(implicit[index]);
-                let text = param_text(param, bound.mandatory, position.is_some());
-                match position {
+                let found = bound
+                    .position
+                    .or_else(|| implicit.get(index).copied().flatten());
+                let text = param_text(param, bound.mandatory, found.is_some());
+                match found {
                     Some(position) => positional.push((position, text)),
                     None => named.push(text),
                 }
             }
-            positional.sort_by_key(|(position, _)| *position);
+            positional.sort_by_key(|&(position, _)| position);
             let mut line = function.name.clone();
             for part in positional.into_iter().map(|(_, text)| text).chain(named) {
                 line.push(' ');

@@ -1,174 +1,3 @@
-//! Native runtimes in the shipped inventory: records with packaged-byte hashes
-//! and the NOTICE section they add.
-
-use std::path::{Path, PathBuf};
-
-use serde::{Deserialize, Serialize};
-
-pub const SCHEMA: &str = "runtime-inventory/v1";
-
-/// The line that starts the runtime section of a NOTICE.
-pub const SECTION_MARKER: &str = "=== native runtimes ===";
-
-/// One runtime as the rule wrote it into the shipped JSON.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ShippedRuntime {
-    pub name: String,
-    pub version: String,
-    pub redistribution: String,
-    pub source: String,
-    #[serde(default)]
-    pub files: Vec<PathBuf>,
-    #[serde(default)]
-    pub notice: Option<PathBuf>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RuntimeFile {
-    pub name: String,
-    pub sha256: String,
-}
-
-/// One runtime record: the hashes come from the bytes the archive ships.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RuntimeRecord {
-    pub name: String,
-    pub version: String,
-    pub redistribution: String,
-    pub source: String,
-    pub files: Vec<RuntimeFile>,
-    pub notice: Option<String>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Doc {
-    schema: String,
-    runtimes: Vec<RuntimeRecord>,
-}
-
-/// Hashes each runtime's files and reads its notice. Runtimes that cannot ship are errors.
-pub fn build(runtimes: &[ShippedRuntime]) -> Result<Vec<RuntimeRecord>, String> {
-    let mut records = Vec::with_capacity(runtimes.len());
-    for runtime in runtimes {
-        let name = &runtime.name;
-        match runtime.redistribution.as_str() {
-            "build_only" => {
-                return Err(format!(
-                    "inventory: runtime {name} is build_only and cannot ship"
-                ));
-            }
-            "app_local" if runtime.notice.is_none() => {
-                return Err(format!("inventory: app_local runtime {name} has no notice"));
-            }
-            "app_local" | "os_supplied" => {}
-            other => {
-                return Err(format!(
-                    "inventory: runtime {name} has unsupported redistribution {other:?}"
-                ));
-            }
-        }
-        let mut files = Vec::with_capacity(runtime.files.len());
-        for path in &runtime.files {
-            let member = path
-                .file_name()
-                .and_then(|member| member.to_str())
-                .ok_or_else(|| format!("inventory: runtime file {} has no name", path.display()))?;
-            let sha256 = dx_digest::sha256_file_hex(path)
-                .map_err(|error| format!("inventory: hash {}: {error}", path.display()))?;
-            files.push(RuntimeFile {
-                name: member.to_owned(),
-                sha256,
-            });
-        }
-        files.sort_by(|a, b| a.name.cmp(&b.name));
-        let notice = match &runtime.notice {
-            Some(path) => Some(
-                std::fs::read_to_string(path)
-                    .map_err(|error| format!("inventory: read {}: {error}", path.display()))?,
-            ),
-            None => None,
-        };
-        records.push(RuntimeRecord {
-            name: runtime.name.clone(),
-            version: runtime.version.clone(),
-            redistribution: runtime.redistribution.clone(),
-            source: runtime.source.clone(),
-            files,
-            notice,
-        });
-    }
-    records.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(records)
-}
-
-pub fn render_records(records: &[RuntimeRecord]) -> String {
-    let doc = Doc {
-        schema: SCHEMA.to_owned(),
-        runtimes: records.to_vec(),
-    };
-    let mut text = serde_json::to_string_pretty(&doc).unwrap_or_default();
-    text.push('\n');
-    text
-}
-
-pub fn parse_records(text: &str) -> Result<Vec<RuntimeRecord>, String> {
-    let doc: Doc = serde_json::from_str(text).map_err(|error| format!("runtimes: {error}"))?;
-    if doc.schema != SCHEMA {
-        return Err(format!(
-            "runtimes: schema {:?}, want {SCHEMA:?}",
-            doc.schema
-        ));
-    }
-    Ok(doc.runtimes)
-}
-
-/// The NOTICE section for the records: nothing when empty, else the marker,
-/// then each runtime by name. app_local runtimes carry their notice;
-/// os_supplied ones get one line.
-pub fn render_section(records: &[RuntimeRecord]) -> String {
-    if records.is_empty() {
-        return String::new();
-    }
-    let mut sorted: Vec<&RuntimeRecord> = records.iter().collect();
-    sorted.sort_by(|a, b| a.name.cmp(&b.name));
-    let mut out = format!("{SECTION_MARKER}\n");
-    for record in sorted {
-        match (&record.notice, record.redistribution.as_str()) {
-            (Some(notice), "app_local") => {
-                out.push_str(&format!(
-                    "=== {} {} (app_local) [runtime] ===\n{}\n",
-                    record.name,
-                    record.version,
-                    notice.trim_end_matches('\n')
-                ));
-            }
-            _ => out.push_str(&format!(
-                "{} {} ({})\n",
-                record.name, record.version, record.redistribution
-            )),
-        }
-    }
-    out
-}
-
-/// The NOTICE text without its runtime section.
-pub fn strip_section(notice: &str) -> &str {
-    let mut offset = 0;
-    for line in notice.split_inclusive('\n') {
-        if line.trim_end_matches('\n').trim_end_matches('\r') == SECTION_MARKER {
-            return &notice[..offset];
-        }
-        offset += line.len();
-    }
-    notice
-}
-
-/// Reads the sidecar file of runtime records.
-pub fn read_records(path: &Path) -> std::io::Result<Vec<RuntimeRecord>> {
-    parse_records(&std::fs::read_to_string(path)?).map_err(std::io::Error::other)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,26 +25,70 @@ mod tests {
     fn hashes_are_the_hashes_of_the_shipped_bytes() {
         let dir = tempfile::tempdir().expect("dir");
         let shipped = runtime(dir.path(), "vc", "app_local", true);
-        let records = build(&[shipped.clone()]).expect("builds");
+        let records = build(core::slice::from_ref(&shipped)).expect("builds");
         let bytes = std::fs::read(&shipped.files[0]).expect("read");
         assert_eq!(records[0].files[0].name, "vc.so");
         assert_eq!(records[0].files[0].sha256, dx_digest::sha256_hex(&bytes));
-        assert_eq!(parse_records(&render_records(&records)), Ok(records));
+        assert_eq!(
+            parse_records(&render_records(&records)).expect("parses"),
+            records
+        );
     }
 
     #[test]
     fn runtimes_that_cannot_ship_fail() {
         let dir = tempfile::tempdir().expect("dir");
         let build_only = runtime(dir.path(), "sdk", "build_only", false);
+        let error = build(&[build_only]).expect_err("build_only");
+        assert!(
+            matches!(error, RuntimesError::BuildOnly { .. }),
+            "{error:?}"
+        );
         assert_eq!(
-            build(&[build_only]),
-            Err("inventory: runtime sdk is build_only and cannot ship".to_owned())
+            error.to_string(),
+            "inventory: runtime sdk is build_only and cannot ship"
         );
         let no_notice = runtime(dir.path(), "vc", "app_local", false);
-        assert_eq!(
-            build(&[no_notice]),
-            Err("inventory: app_local runtime vc has no notice".to_owned())
+        let error = build(&[no_notice]).expect_err("no notice");
+        assert!(
+            matches!(error, RuntimesError::NoNotice { .. }),
+            "{error:?}"
         );
+        assert_eq!(
+            error.to_string(),
+            "inventory: app_local runtime vc has no notice"
+        );
+        let mut missing_notice = runtime(dir.path(), "crt", "app_local", true);
+        missing_notice.notice = Some(dir.path().join("absent.NOTICE"));
+        let error = build(&[missing_notice]).expect_err("missing notice");
+        assert!(matches!(error, RuntimesError::Notice(_)), "{error:?}");
+        assert!(
+            error.to_string().starts_with("inventory: cannot read "),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn bad_record_documents_keep_their_source() {
+        use core::error::Error as _;
+        let error = parse_records("not json").expect_err("json");
+        assert!(matches!(error, RuntimesError::Json(_)), "{error:?}");
+        assert!(error.to_string().starts_with("runtimes: "), "{error}");
+        assert!(error.source().is_some());
+        let error = parse_records(r#"{"schema":"runtime-inventory/v0","runtimes":[]}"#)
+            .expect_err("schema");
+        assert!(
+            matches!(error, RuntimesError::Schema { .. }),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            "runtimes: schema \"runtime-inventory/v0\", want \"runtime-inventory/v1\""
+        );
+        let dir = tempfile::tempdir().expect("dir");
+        let error = read_records(&dir.path().join("absent.json")).expect_err("missing");
+        assert!(matches!(error, RuntimesError::Io(_)), "{error:?}");
+        assert!(error.to_string().starts_with("cannot read "), "{error}");
     }
 
     #[test]
@@ -238,4 +111,317 @@ mod tests {
         assert_eq!(strip_section(head), head);
         assert_eq!(render_section(&[]), "");
     }
+}
+use alloc::fmt;
+use core::fmt::Write as _;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use dx_atomic_fs::path_io::{self, PathIoError};
+use serde::{Deserialize, Serialize};
+
+/// Schema.
+pub const SCHEMA: &str = "runtime-inventory/v1";
+
+/// Section marker.
+pub const SECTION_MARKER: &str = "=== native runtimes ===";
+
+/// Shipped runtime.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShippedRuntime {
+    /// The name.
+    pub name: String,
+    /// The version.
+    pub version: String,
+    /// The redistribution.
+    pub redistribution: String,
+    /// The source.
+    pub source: String,
+    /// The files.
+    #[serde(default)]
+    pub files: Vec<PathBuf>,
+    /// The notice.
+    #[serde(default)]
+    pub notice: Option<PathBuf>,
+}
+
+/// Runtime file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeFile {
+    /// The name.
+    pub name: String,
+    /// The sha256.
+    pub sha256: String,
+}
+
+/// Runtime record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeRecord {
+    /// The name.
+    pub name: String,
+    /// The version.
+    pub version: String,
+    /// The redistribution.
+    pub redistribution: String,
+    /// The source.
+    pub source: String,
+    /// The files.
+    pub files: Vec<RuntimeFile>,
+    /// The notice.
+    pub notice: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Doc {
+    schema: String,
+    runtimes: Vec<RuntimeRecord>,
+}
+
+/// Runtimes error.
+#[derive(Debug)]
+pub enum RuntimesError {
+    /// Build only.
+    BuildOnly {
+        /// The name.
+        name: String,
+    },
+    /// File name.
+    FileName {
+        /// The path.
+        path: PathBuf,
+    },
+    /// Hash.
+    Hash {
+        /// The path.
+        path: PathBuf,
+        /// The source.
+        source: io::Error,
+    },
+    /// Io.
+    Io(PathIoError),
+    /// Json.
+    Json(serde_json::Error),
+    /// No notice.
+    NoNotice {
+        /// The name.
+        name: String,
+    },
+    /// Notice.
+    Notice(PathIoError),
+    /// Redistribution.
+    Redistribution {
+        /// The name.
+        name: String,
+        /// The redistribution.
+        redistribution: String,
+    },
+    /// Schema.
+    Schema {
+        /// The found.
+        found: String,
+    },
+}
+
+impl fmt::Display for RuntimesError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::BuildOnly { ref name } => {
+                write!(f, "inventory: runtime {name} is build_only and cannot ship")
+            }
+            Self::NoNotice { ref name } => {
+                write!(f, "inventory: app_local runtime {name} has no notice")
+            }
+            Self::Redistribution {
+                ref name,
+                ref redistribution,
+            } => write!(
+                f,
+                "inventory: runtime {name} has unsupported redistribution {redistribution:?}"
+            ),
+            Self::FileName { ref path } => {
+                write!(f, "inventory: runtime file {} has no name", path.display())
+            }
+            Self::Hash {
+                ref path,
+                ref source,
+            } => {
+                write!(f, "inventory: hash {}: {source}", path.display())
+            }
+            Self::Notice(ref source) => write!(f, "inventory: {source}"),
+            Self::Json(ref source) => write!(f, "runtimes: {source}"),
+            Self::Schema { ref found } => write!(f, "runtimes: schema {found:?}, want {SCHEMA:?}"),
+            Self::Io(ref source) => write!(f, "{source}"),
+        }
+    }
+}
+
+impl core::error::Error for RuntimesError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match *self {
+            Self::Hash {
+                ref source,
+                ..
+            } => Some(source),
+            Self::Notice(ref source) | Self::Io(ref source) => Some(source),
+            Self::Json(ref source) => Some(source),
+            Self::BuildOnly { .. }
+            | Self::NoNotice { .. }
+            | Self::Redistribution { .. }
+            | Self::FileName { .. }
+            | Self::Schema { .. } => None,
+        }
+    }
+
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+}
+
+/// Build.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn build(runtimes: &[ShippedRuntime]) -> Result<Vec<RuntimeRecord>, RuntimesError> {
+    let mut records = Vec::with_capacity(runtimes.len());
+    for runtime in runtimes {
+        let name = &runtime.name;
+        match runtime.redistribution.as_str() {
+            "build_only" => {
+                return Err(RuntimesError::BuildOnly { name: name.clone() });
+            }
+            "app_local" if runtime.notice.is_none() => {
+                return Err(RuntimesError::NoNotice { name: name.clone() });
+            }
+            "app_local" | "os_supplied" => {}
+            other => {
+                return Err(RuntimesError::Redistribution {
+                    name: name.clone(),
+                    redistribution: other.to_owned(),
+                });
+            }
+        }
+        let mut files = Vec::with_capacity(runtime.files.len());
+        for path in &runtime.files {
+            let member = path
+                .file_name()
+                .and_then(|member| member.to_str())
+                .ok_or_else(|| RuntimesError::FileName { path: path.clone() })?;
+            let sha256 =
+                dx_digest::sha256_file_hex(path).map_err(|source| RuntimesError::Hash {
+                    path: path.clone(),
+                    source,
+                })?;
+            files.push(RuntimeFile {
+                name: member.to_owned(),
+                sha256,
+            });
+        }
+        files.sort_by(|a, b| a.name.cmp(&b.name));
+        let notice = match &runtime.notice {
+            Some(path) => Some(path_io::read_to_string(path).map_err(RuntimesError::Notice)?),
+            None => None,
+        };
+        records.push(RuntimeRecord {
+            name: runtime.name.clone(),
+            version: runtime.version.clone(),
+            redistribution: runtime.redistribution.clone(),
+            source: runtime.source.clone(),
+            files,
+            notice,
+        });
+    }
+    records.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(records)
+}
+
+/// Render records.
+#[must_use]
+#[inline]
+pub fn render_records(records: &[RuntimeRecord]) -> String {
+    let doc = Doc {
+        schema: SCHEMA.to_owned(),
+        runtimes: records.to_vec(),
+    };
+    let mut text = serde_json::to_string_pretty(&doc).unwrap_or_default();
+    text.push('\n');
+    text
+}
+
+/// Parse records.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn parse_records(text: &str) -> Result<Vec<RuntimeRecord>, RuntimesError> {
+    let doc: Doc = serde_json::from_str(text).map_err(RuntimesError::Json)?;
+    if doc.schema != SCHEMA {
+        return Err(RuntimesError::Schema { found: doc.schema });
+    }
+    Ok(doc.runtimes)
+}
+
+/// Render section.
+#[must_use]
+#[inline]
+pub fn render_section(records: &[RuntimeRecord]) -> String {
+    if records.is_empty() {
+        return String::new();
+    }
+    let mut sorted: Vec<&RuntimeRecord> = records.iter().collect();
+    sorted.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut out = format!("{SECTION_MARKER}\n");
+    for record in sorted {
+        match (&record.notice, record.redistribution.as_str()) {
+            (Some(notice), "app_local") => {
+                write!(
+                    out,
+                    "=== {} {} (app_local) [runtime] ===\n{}\n",
+                    record.name,
+                    record.version,
+                    notice.trim_end_matches('\n')
+                )
+                .unwrap_or_default();
+            }
+            _ => {
+                writeln!(
+                    out,
+                    "{} {} ({})",
+                    record.name, record.version, record.redistribution
+                )
+                .unwrap_or_default();
+            }
+        }
+    }
+    out
+}
+
+/// Strip section.
+#[must_use]
+#[inline]
+pub fn strip_section(notice: &str) -> &str {
+    let mut offset = 0;
+    for line in notice.split_inclusive('\n') {
+        if line.trim_end_matches('\n').trim_end_matches('\r') == SECTION_MARKER {
+            return notice.get(..offset).unwrap_or(notice);
+        }
+        offset += line.len();
+    }
+    notice
+}
+
+/// Read records.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn read_records(path: &Path) -> Result<Vec<RuntimeRecord>, RuntimesError> {
+    parse_records(&path_io::read_to_string(path).map_err(RuntimesError::Io)?)
 }

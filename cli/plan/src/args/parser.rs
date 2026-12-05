@@ -7,28 +7,54 @@ use super::grammar::{self, Flags};
 use super::scope_error;
 use super::tokenizer::tokenize;
 use super::{ArgsError, Invocation};
+use core::time::Duration;
+use dx_adopt::defaults;
+use dx_adopt::defaults::BuildSlots;
+use dx_adopt::defaults::DX_BUILD_SLOTS_ENV;
+use dx_adopt::defaults::DX_BUILD_SLOTS_WAIT_ENV;
+use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_worktree::HookKind;
 
-/// The build setting `--breaking-against` sets. The runner replaces the ref with a base image path.
+/// Breaking against option.
 pub const BREAKING_AGAINST_OPTION: &str = "--//config:buf_breaking_against";
 
+/// Offline option.
+pub const OFFLINE_OPTION: &str = "--repository_disable_download";
+
 fn decode_scope(value: &OsStr) -> Result<String, ArgsError> {
-    match value.to_str() {
-        Some(text) => Ok(text.to_owned()),
-        None => Err(ArgsError::InvalidScope {
-            scope: value.to_string_lossy().into_owned(),
-        }),
-    }
+    value.to_str().map_or_else(
+        || {
+            Err(ArgsError::InvalidScope {
+                scope: value.to_string_lossy().into_owned(),
+            })
+        },
+        |text| Ok(text.to_owned()),
+    )
 }
 
-/// Names the positionals the command's own usage line requires.
+const fn affected_narrows_by_scope(command: Command) -> bool {
+    matches!(
+        command,
+        Command::Build
+            | Command::Test
+            | Command::Coverage
+            | Command::Lint
+            | Command::Typecheck
+            | Command::Format
+            | Command::Check
+            | Command::Fetch
+    )
+}
+
 fn missing_positional(command: Command) -> ArgsError {
     ArgsError::MissingValue {
-        option: command.required_slot().unwrap_or(command.name()).to_owned(),
+        option: command
+            .required_slot()
+            .unwrap_or_else(|| command.name())
+            .to_owned(),
     }
 }
 
-/// Names the flag the command does not take.
 fn unsupported(command: Command, option: impl Into<String>) -> ArgsError {
     ArgsError::UnsupportedOption {
         command: command.name(),
@@ -36,41 +62,53 @@ fn unsupported(command: Command, option: impl Into<String>) -> ArgsError {
     }
 }
 
-/// Names the one positional the command does not take.
 fn extra_positional(command: Command, token: &str) -> ArgsError {
     unsupported(command, token)
 }
 
-pub fn parse<S: AsRef<OsStr>>(args: &[S]) -> Result<Invocation, ArgsError> {
+/// Parse.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn parse<S>(args: &[S]) -> Result<Invocation, ArgsError>
+where
+    S: AsRef<OsStr>,
+{
     parse_with(args, &|_| None)
 }
 
-/// Reads the last output value before `--`, short clusters included; an empty value counts.
-pub fn early_output_flag<S: AsRef<OsStr>>(args: &[S]) -> Option<String> {
+/// Early output flag.
+#[must_use]
+#[inline]
+pub fn early_output_flag<S>(args: &[S]) -> Option<String>
+where
+    S: AsRef<OsStr>,
+{
     let words: Vec<&str> = args
         .iter()
         .map(|word| word.as_ref().to_str())
-        .take_while(|word| word.is_some_and(|word| word != "--"))
+        .take_while(|word| *word != Some("--"))
         .map(|word| word.unwrap_or(""))
         .collect();
     let mut seen: Option<String> = None;
     let mut index = 0;
-    while index < words.len() {
-        let next = words.get(index + 1).copied();
-        if let Some(option) = super::grammar::option_at(words[index], next) {
+    while let Some(word) = words.get(index).copied() {
+        let next = words.get(index.saturating_add(1)).copied();
+        if let Some(option) = grammar::option_at(word, next) {
             if matches!(option.name.as_str(), "--output" | "-o") && option.value.is_some() {
                 seen = option.value;
             }
             if option.used_next {
-                index += 1;
+                index = index.saturating_add(1);
             }
         }
-        index += 1;
+        index = index.saturating_add(1);
     }
     seen
 }
 
-/// Whether a default output value applies to the command.
 fn output_supported(command: Command, name: &str) -> bool {
     match name {
         "json" => command.supports_json(),
@@ -78,22 +116,17 @@ fn output_supported(command: Command, name: &str) -> bool {
     }
 }
 
-/// The one output resolution shared by startup guessing and full parsing.
-///
-/// Precedence is flag, then `DX_OUTPUT`, then the agent default. A non-flag value that does not apply to the command (or
-/// the worktree verb) falls back to the agent default. `command` is `None`
-/// while it is still unknown, in which case every value applies.
 fn resolve_output_name(
     command: Option<Command>,
     flag: Option<&str>,
-    env: Option<String>,
+    env: Option<&str>,
     agent: bool,
 ) -> String {
-    if let Some(flag) = flag {
-        return flag.to_owned();
+    if let Some(chosen) = flag {
+        return chosen.to_owned();
     }
-    if let Some(value) = env.as_deref()
-        && command.is_none_or(|command| output_supported(command, value))
+    if let Some(value) = env
+        && command.is_none_or(|selected| output_supported(selected, value))
     {
         return value.to_owned();
     }
@@ -104,12 +137,17 @@ fn resolve_output_name(
     }
 }
 
-/// Whether a startup failure may report structured JSON events on stdout.
-pub fn json_output_intent<S: AsRef<OsStr>>(
+/// Json output intent.
+#[must_use]
+#[inline]
+pub fn json_output_intent<S>(
     args: &[S],
     env_get: &dyn Fn(&str) -> Option<String>,
     is_ci: bool,
-) -> bool {
+) -> bool
+where
+    S: AsRef<OsStr>,
+{
     if let Some(flag) = early_output_flag(args) {
         return flag == "json";
     }
@@ -117,26 +155,30 @@ pub fn json_output_intent<S: AsRef<OsStr>>(
     let env = if is_ci {
         None
     } else {
-        dx_adopt::defaults::env_string(env_get, dx_adopt::defaults::DX_OUTPUT_ENV)
+        defaults::env_string(env_get, DX_OUTPUT_ENV)
     };
-    let agent = !is_ci && dx_adopt::defaults::is_agent(env_get);
-    resolve_output_name(command, None, env, agent) == "json"
+    let agent = !is_ci && dx_process::is_agent(env_get);
+    resolve_output_name(command, None, env.as_deref(), agent) == "json"
 }
 
-/// Whether the command runs without MODULE.bazel discovery.
-pub fn is_discovery_exempt(command: Command) -> bool {
+/// Is discovery exempt.
+#[must_use]
+#[inline]
+pub const fn is_discovery_exempt(command: Command) -> bool {
     matches!(
         command,
         Command::Init | Command::Completion | Command::Worktree
     )
 }
 
-/// Parses a watch line as the command it wraps, then marks it as a watch.
-fn wrapped_invocation<S: AsRef<OsStr>>(
+fn wrapped_invocation<S>(
     args: &[S],
     tokenized: &super::tokenizer::Tokenized,
     env_get: &dyn Fn(&str) -> Option<String>,
-) -> Option<Result<Invocation, ArgsError>> {
+) -> Option<Result<Invocation, ArgsError>>
+where
+    S: AsRef<OsStr>,
+{
     let wrapped = tokenized.targets.first()?.to_str()?.to_owned();
     if !dx_adopt::WATCHABLE_COMMANDS.contains(&wrapped.as_str()) {
         return None;
@@ -147,25 +189,25 @@ fn wrapped_invocation<S: AsRef<OsStr>>(
     let wrapped_at = args
         .iter()
         .enumerate()
-        .skip(watch_at + 1)
-        .find(|(_, word)| word.as_ref().to_str() == Some(wrapped.as_str()))?
+        .skip(watch_at.saturating_add(1))
+        .find(|&(_, word)| word.as_ref().to_str() == Some(wrapped.as_str()))?
         .0;
-    // `--poll` is watch's own flag, so the wrapped command never sees it; words after `--` go to Bazel.
     let dashes_at = args
         .iter()
         .position(|word| word.as_ref().to_str() == Some("--"))
         .unwrap_or(args.len());
-    let poll = args[..dashes_at]
+    let poll = args
         .iter()
+        .take(dashes_at)
         .any(|word| word.as_ref().to_str() == Some("--poll"));
     let mut rest: Vec<&OsStr> = vec![OsStr::new(&wrapped)];
     rest.extend(
         args.iter()
             .enumerate()
-            .filter(|(index, word)| {
-                *index != watch_at
-                    && *index != wrapped_at
-                    && !(*index < dashes_at && word.as_ref().to_str() == Some("--poll"))
+            .filter(|&(index, word)| {
+                index != watch_at
+                    && index != wrapped_at
+                    && !(index < dashes_at && word.as_ref().to_str() == Some("--poll"))
             })
             .map(|(_, word)| word.as_ref()),
     );
@@ -177,10 +219,19 @@ fn wrapped_invocation<S: AsRef<OsStr>>(
     }))
 }
 
-pub fn parse_with<S: AsRef<OsStr>>(
+/// Parse with.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn parse_with<S>(
     args: &[S],
     env_get: &dyn Fn(&str) -> Option<String>,
-) -> Result<Invocation, ArgsError> {
+) -> Result<Invocation, ArgsError>
+where
+    S: AsRef<OsStr>,
+{
     parse_with_ci(args, env_get, false)
 }
 
@@ -196,10 +247,9 @@ fn validate_config(command: Command, targets: &[String]) -> Result<(), ArgsError
     if max == 2 && targets.len() < 2 {
         return Err(missing_positional(command));
     }
-    match targets.get(max) {
-        Some(extra) => Err(extra_positional(command, extra)),
-        None => Ok(()),
-    }
+    targets
+        .get(max)
+        .map_or(Ok(()), |extra| Err(extra_positional(command, extra)))
 }
 
 fn validate_worktree(targets: &[String]) -> Result<(), ArgsError> {
@@ -208,23 +258,25 @@ fn validate_worktree(targets: &[String]) -> Result<(), ArgsError> {
         return Ok(());
     };
     let (min, max) = match sub.as_str() {
-        "add" | "path" => (2, 2),
+        "add" | "path" | "hook" => (2, 2),
         "release" => (1, 2),
         "list" | "prune" => (1, 1),
-        "hook" => (2, 2),
         other => return Err(unsupported(command, other)),
     };
     if targets.len() < min {
         return Err(missing_positional(command));
     }
-    if targets.len() > max {
-        return Err(extra_positional(command, &targets[max]));
+    if let Some(extra) = targets.get(max) {
+        return Err(extra_positional(command, extra));
     }
-    if sub == "hook" && HookKind::from_word(&targets[1]).is_none() {
+    if sub == "hook"
+        && let Some(hook) = targets.get(1)
+        && HookKind::from_word(hook).is_none()
+    {
         return Err(ArgsError::Usage {
             text: format!(
                 "unknown dx worktree hook {:?}: want one of: {}",
-                targets[1],
+                hook,
                 HookKind::names()
             ),
         });
@@ -232,14 +284,23 @@ fn validate_worktree(targets: &[String]) -> Result<(), ArgsError> {
     Ok(())
 }
 
-pub fn parse_with_ci<S: AsRef<OsStr>>(
+/// Parse with ci.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn parse_with_ci<S>(
     args: &[S],
     env_get: &dyn Fn(&str) -> Option<String>,
     is_ci: bool,
-) -> Result<Invocation, ArgsError> {
+) -> Result<Invocation, ArgsError>
+where
+    S: AsRef<OsStr>,
+{
     if is_ci {
         let filtered = |name: &str| {
-            if ci_ignores_env(name, true) || dx_adopt::defaults::AGENT_ENVS.contains(&name) {
+            if ci_ignores_env(name, true) || dx_process::AGENT_ENVS.contains(&name) {
                 None
             } else {
                 env_get(name)
@@ -250,25 +311,24 @@ pub fn parse_with_ci<S: AsRef<OsStr>>(
     parse_inner(args, env_get)
 }
 
-/// Whether CI ignores this environment default.
+/// Ci ignores env.
+#[must_use]
+#[inline]
 pub fn ci_ignores_env(name: &str, is_ci: bool) -> bool {
     is_ci
         && matches!(
             name,
-            dx_adopt::defaults::DX_OUTPUT_ENV
-                | dx_adopt::defaults::DX_BUILD_SLOTS_ENV
-                | dx_adopt::defaults::DX_BUILD_SLOTS_WAIT_ENV
+            DX_OUTPUT_ENV | DX_BUILD_SLOTS_ENV | DX_BUILD_SLOTS_WAIT_ENV
         )
 }
 
-/// Resolve `--build-slots` across flag, `DX_BUILD_SLOTS`, then unset.
 fn resolve_build_slots(
     flag: Option<String>,
     env_get: &dyn Fn(&str) -> Option<String>,
-) -> Result<Option<dx_adopt::defaults::BuildSlots>, ArgsError> {
+) -> Result<Option<BuildSlots>, ArgsError> {
     use dx_adopt::defaults::{BuildSlots, DX_BUILD_SLOTS_ENV, env_string};
     let (source, value) = match (flag, env_string(env_get, DX_BUILD_SLOTS_ENV)) {
-        (Some(flag), _) => ("--build-slots", flag),
+        (Some(chosen), _) => ("--build-slots", chosen),
         (None, Some(env)) => (DX_BUILD_SLOTS_ENV, env),
         (None, None) => return Ok(None),
     };
@@ -280,14 +340,13 @@ fn resolve_build_slots(
         })
 }
 
-/// Resolve `--build-slots-wait` across flag, `DX_BUILD_SLOTS_WAIT`, then unset.
 fn resolve_build_slots_wait(
     flag: Option<String>,
     env_get: &dyn Fn(&str) -> Option<String>,
-) -> Result<Option<std::time::Duration>, ArgsError> {
+) -> Result<Option<Duration>, ArgsError> {
     use dx_adopt::defaults::{DX_BUILD_SLOTS_WAIT_ENV, env_string, parse_wait};
     let (origin, value) = match (flag, env_string(env_get, DX_BUILD_SLOTS_WAIT_ENV)) {
-        (Some(flag), _) => ("--build-slots-wait", flag),
+        (Some(chosen), _) => ("--build-slots-wait", chosen),
         (None, Some(env)) => (DX_BUILD_SLOTS_WAIT_ENV, env),
         (None, None) => return Ok(None),
     };
@@ -296,10 +355,18 @@ fn resolve_build_slots_wait(
         .ok_or(ArgsError::BadBuildSlotsWait { origin, value })
 }
 
-fn parse_inner<S: AsRef<OsStr>>(
+#[expect(
+    clippy::too_many_lines,
+    reason = "one linear sequence of steps read top to bottom"
+)]
+fn parse_inner<S>(
     args: &[S],
     env_get: &dyn Fn(&str) -> Option<String>,
-) -> Result<Invocation, ArgsError> {
+) -> Result<Invocation, ArgsError>
+where
+    S: AsRef<OsStr>,
+{
+    use dx_adopt::defaults as invocation_defaults;
     if let Some(error) = super::help::help_verb_error_in(args) {
         return Err(error);
     }
@@ -325,8 +392,6 @@ fn parse_inner<S: AsRef<OsStr>>(
         build_slots_wait,
         include_edits,
         max_findings,
-        min_coverage,
-        min_changed_line_coverage,
         apply,
         unsafe_fixes,
         online,
@@ -335,19 +400,25 @@ fn parse_inner<S: AsRef<OsStr>>(
         release,
         agents,
         ci,
+        no_generate,
+        accept_license,
         to,
         here,
         affected,
         since,
+        base,
+        lint_scope,
         serve,
         port,
         host,
         open,
         offline,
+        vendor,
         frozen,
         outdated,
         prune,
         clean_bazel,
+        check,
         expunge,
         add_missing,
         pr,
@@ -355,10 +426,12 @@ fn parse_inner<S: AsRef<OsStr>>(
         min_age,
         allow_major,
         max_prs,
-        floor,
         reason,
         accept,
         expires,
+        verify,
+        repo,
+        bundle,
         cases,
         create,
         force,
@@ -367,7 +440,7 @@ fn parse_inner<S: AsRef<OsStr>>(
         capabilities,
         files,
         timings,
-        no_retry,
+        coverage,
         budget,
         jobs,
         max_regression,
@@ -390,25 +463,26 @@ fn parse_inner<S: AsRef<OsStr>>(
             option: "--workspace".to_owned(),
         });
     }
-    use dx_adopt::defaults as invocation_defaults;
     let workspace = flag_workspace;
-    let agent = invocation_defaults::is_agent(env_get);
+    let agent = dx_process::is_agent(env_get);
     let output_from_flag = output.is_some();
     let fail_on_from_flag = fail_on.is_some();
     let apply_without_output_flag = command == Command::Init && apply && !output_from_flag;
     let output_name = resolve_output_name(
         Some(command),
         output.as_deref(),
-        invocation_defaults::env_string(env_get, invocation_defaults::DX_OUTPUT_ENV),
+        invocation_defaults::env_string(env_get, DX_OUTPUT_ENV).as_deref(),
         agent && !apply_without_output_flag,
     );
     let fail_on_name = fail_on.unwrap_or_else(|| "warning".to_owned());
-    let build_slots = resolve_build_slots(build_slots, env_get)?;
-    let build_slots_wait = resolve_build_slots_wait(build_slots_wait, env_get)?;
-    let color_name = color_name.unwrap_or_else(|| "auto".to_owned());
-    let color = dx_output::ColorMode::parse(&color_name).map_err(|_| ArgsError::BadColor {
-        value: color_name.clone(),
-    })?;
+    let build_slots_second = resolve_build_slots(build_slots, env_get)?;
+    let build_slots_wait_second = resolve_build_slots_wait(build_slots_wait, env_get)?;
+    let color_name_second = color_name.unwrap_or_else(|| "auto".to_owned());
+    let color = dx_output::ColorMode::parse(&color_name_second)
+        .ok()
+        .ok_or_else(|| ArgsError::BadColor {
+            value: color_name_second.clone(),
+        })?;
     let mut bazel_startup_options = Vec::with_capacity(startup_tokens.len());
     for token in &startup_tokens {
         match dx_process::validate_startup_option(token) {
@@ -430,10 +504,31 @@ fn parse_inner<S: AsRef<OsStr>>(
     if since.is_some() && !affected {
         return Err(ArgsError::SinceNeedsAffected);
     }
+    if base.is_some() && !affected {
+        return Err(ArgsError::BaseNeedsAffected);
+    }
+    if lint_scope.is_some() && !affected {
+        return Err(ArgsError::LintScopeNeedsAffected);
+    }
     if affected && here {
         return Err(ArgsError::AffectedWithHere);
     }
-    if affected && !targets.is_empty() {
+    if coverage && !affected && (here || !targets.iter().all(|scope| scope == "//...")) {
+        return Err(ArgsError::CoverageNeedsAffected);
+    }
+    if coverage && apply {
+        return Err(ArgsError::CoverageWithApply);
+    }
+    if let Some(unmet) = reports.iter().find(|candidate| {
+        !coverage
+            && command == Command::Check
+            && matches!(candidate.format.as_str(), "lcov" | "sources")
+    }) {
+        return Err(ArgsError::ReportNeedsCoverage {
+            format: unmet.format.clone(),
+        });
+    }
+    if affected && !targets.is_empty() && !affected_narrows_by_scope(command) {
         return Err(ArgsError::ConflictingAffected);
     }
     for scope in &targets {
@@ -451,16 +546,22 @@ fn parse_inner<S: AsRef<OsStr>>(
             value: fail_on_name,
         });
     }
-    let mut fail_on = Threshold::parse(&fail_on_name).map_err(|_| ArgsError::BadFailOn {
-        value: fail_on_name.clone(),
-    })?;
-    if fail_on_name != "warning" && command != Command::Watch && !command.supports_fail_on() {
-        if fail_on_from_flag {
-            return Err(unsupported(command, "--fail-on"));
-        }
-        fail_on = Threshold::Warning;
-    }
-    if command == Command::Clean
+    let parsed_fail_on =
+        Threshold::parse(&fail_on_name)
+            .ok()
+            .ok_or_else(|| ArgsError::BadFailOn {
+                value: fail_on_name.clone(),
+            })?;
+    let fail_on_second =
+        if fail_on_name != "warning" && command != Command::Watch && !command.supports_fail_on() {
+            if fail_on_from_flag {
+                return Err(unsupported(command, "--fail-on"));
+            }
+            Threshold::Warning
+        } else {
+            parsed_fail_on
+        };
+    if matches!(command, Command::Clean | Command::Lock)
         && let Some(scope) = targets.first()
     {
         return Err(unsupported(command, scope.clone()));
@@ -476,6 +577,9 @@ fn parse_inner<S: AsRef<OsStr>>(
     if let Some(reference) = breaking_against {
         bazel_options.insert(0, format!("{BREAKING_AGAINST_OPTION}={reference}"));
     }
+    if offline && matches!(command, Command::Build | Command::Test) {
+        bazel_options.insert(0, OFFLINE_OPTION.to_owned());
+    }
     if command.is_managed()
         && let Err(error) = dx_setup::resolve_scope(&targets)
     {
@@ -485,7 +589,7 @@ fn parse_inner<S: AsRef<OsStr>>(
                 option: targets
                     .get(1)
                     .cloned()
-                    .unwrap_or(format!("<{count} targets>")),
+                    .unwrap_or_else(|| format!("<{count} targets>")),
             },
             dx_setup::ScopeError::TargetPattern { value }
             | dx_setup::ScopeError::NotTargetLabel { value } => scope_error(&value),
@@ -494,11 +598,8 @@ fn parse_inner<S: AsRef<OsStr>>(
     if command == Command::Update && outdated {
         let culprit = if apply {
             Some("--apply")
-        } else if floor {
-            Some("--floor")
-        } else if reason.is_some() {
-            Some("--reason")
-        } else if targets.len() == 2 && super::invocation::is_version(&targets[1]) {
+        } else if matches!(targets.as_slice(), [_, version] if super::invocation::is_version(version))
+        {
             Some("<version>")
         } else {
             None
@@ -538,13 +639,10 @@ fn parse_inner<S: AsRef<OsStr>>(
             Some("--add-missing")
         } else if apply {
             Some("--apply")
-        } else if floor {
-            Some("--floor")
-        } else if reason.is_some() {
-            Some("--reason")
         } else if offline {
             Some("--offline")
-        } else if targets.len() == 2 && super::invocation::is_version(&targets[1]) {
+        } else if matches!(targets.as_slice(), [_, version] if super::invocation::is_version(version))
+        {
             Some("<version>")
         } else {
             None
@@ -560,17 +658,8 @@ fn parse_inner<S: AsRef<OsStr>>(
             (allow_major, "--allow-major"),
             (max_prs.is_some(), "--max-prs"),
         ];
-        if let Some((_, name)) = stray.iter().find(|(set, _)| *set) {
-            return Err(unsupported(command, *name));
-        }
-    }
-    if command == Command::Update && (floor || reason.is_some()) {
-        let versioned = targets.len() == 2 && super::invocation::is_version(&targets[1]);
-        if !versioned {
-            return Err(unsupported(
-                command,
-                if floor { "--floor" } else { "--reason" },
-            ));
+        if let Some(&(_, name)) = stray.iter().find(|&&(set, _)| set) {
+            return Err(unsupported(command, name));
         }
     }
     if matches!(command, Command::Security | Command::License) {
@@ -581,14 +670,45 @@ fn parse_inner<S: AsRef<OsStr>>(
             if expires.is_some() {
                 return Err(unsupported(command, "--expires without --accept"));
             }
-        } else if reason.is_none() {
-            return Err(ArgsError::MissingValue {
-                option: "--reason <text>".to_owned(),
-            });
-        } else if expires.is_none() {
-            return Err(ArgsError::MissingValue {
-                option: "--expires <YYYY-MM-DD>".to_owned(),
-            });
+        } else {
+            if reason.is_none() {
+                return Err(ArgsError::MissingValue {
+                    option: "--reason <text>".to_owned(),
+                });
+            }
+            if expires.is_none() {
+                return Err(ArgsError::MissingValue {
+                    option: "--expires <YYYY-MM-DD>".to_owned(),
+                });
+            }
+        }
+    }
+    if command == Command::Security {
+        if verify.is_none() {
+            if repo.is_some() {
+                return Err(unsupported(command, "--repo without --verify"));
+            }
+            if bundle.is_some() {
+                return Err(unsupported(command, "--bundle without --verify"));
+            }
+        } else {
+            if repo.is_none() {
+                return Err(ArgsError::MissingValue {
+                    option: "--repo <owner/name>".to_owned(),
+                });
+            }
+            if !accept.is_empty() {
+                return Err(unsupported(command, "--verify with --accept"));
+            }
+            if affected || here || !reports.is_empty() || !targets.is_empty() {
+                return Err(unsupported(
+                    command,
+                    "--verify with scopes, --here, --affected or --report",
+                ));
+            }
+            if !bazel_options.is_empty() {
+                return Err(unsupported(command, "--verify with -- bazel-options"));
+            }
         }
     }
     if command == Command::Generate
@@ -626,24 +746,26 @@ fn parse_inner<S: AsRef<OsStr>>(
     if diff && output_from_flag && output_name == "json" {
         return Err(unsupported(command, "--diff"));
     }
-    let output = if diff {
+    let output_second = if diff {
         OutputMode::Diff
     } else {
-        OutputMode::parse(&output_name, quiet).map_err(|_| ArgsError::BadOutput {
-            value: output_name.clone(),
-        })?
+        OutputMode::parse(&output_name, quiet)
+            .ok()
+            .ok_or_else(|| ArgsError::BadOutput {
+                value: output_name.clone(),
+            })?
     };
     if command.is_adoption() {
         match command {
             Command::Status => {
-                if !targets.is_empty() {
-                    return Err(extra_positional(command, &targets[0]));
+                if let Some(extra) = targets.first() {
+                    return Err(extra_positional(command, extra));
                 }
             }
             Command::Config => validate_config(command, &targets)?,
             Command::Completion => {
-                if targets.len() > 1 {
-                    return Err(extra_positional(command, &targets[1]));
+                if let Some(extra) = targets.get(1) {
+                    return Err(extra_positional(command, extra));
                 }
                 if targets.is_empty() {
                     return Err(missing_positional(command));
@@ -652,10 +774,34 @@ fn parse_inner<S: AsRef<OsStr>>(
             Command::Watch if targets.is_empty() => {
                 return Err(missing_positional(command));
             }
-            Command::Init if targets.len() > 1 => {
-                return Err(extra_positional(command, &targets[1]));
+            Command::Init => {
+                if let Some(extra) = targets.get(1) {
+                    return Err(extra_positional(command, extra));
+                }
             }
-            _ => {}
+            Command::Security
+            | Command::License
+            | Command::Lint
+            | Command::Typecheck
+            | Command::Format
+            | Command::Generate
+            | Command::Build
+            | Command::Test
+            | Command::Coverage
+            | Command::Bench
+            | Command::Run
+            | Command::Deploy
+            | Command::Check
+            | Command::Clean
+            | Command::Lock
+            | Command::Update
+            | Command::Sync
+            | Command::Upgrade
+            | Command::Watch
+            | Command::Docs
+            | Command::Worktree
+            | Command::Fuzz
+            | Command::Fetch => {}
         }
     }
     if output_from_flag && !output_supported(command, &output_name) {
@@ -675,12 +821,12 @@ fn parse_inner<S: AsRef<OsStr>>(
         return Err(ArgsError::UnsafeNeedsFixes);
     }
     let mut once = Vec::new();
-    for agent in agents {
-        if !once.contains(&agent) {
-            once.push(agent);
+    for candidate in agents {
+        if !once.contains(&candidate) {
+            once.push(candidate);
         }
     }
-    let agents = once;
+    let agents_second = once;
     Ok(Invocation {
         command,
         apply,
@@ -690,37 +836,42 @@ fn parse_inner<S: AsRef<OsStr>>(
         quiet,
         verbose,
         color,
-        output,
+        output: output_second,
         reports,
-        fail_on,
-        build_slots,
-        build_slots_wait,
+        fail_on: fail_on_second,
+        build_slots: build_slots_second,
+        build_slots_wait: build_slots_wait_second,
         poll,
         include_edits,
         max_findings,
         unsafe_fixes,
         online,
-        min_coverage,
-        min_changed_line_coverage,
+        coverage_minimums: dx_config::CoverageConfig::default(),
         targets,
         bazel_options,
         app_args,
-        agents,
+        agents: agents_second,
         ci,
+        no_generate,
+        accept_license,
         to,
         here,
         affected,
         since,
+        base,
+        lint_closure: lint_scope.as_deref() == Some("closure"),
         affected_handoff: None,
         serve,
         port,
         host,
         open,
         offline,
+        vendor,
         frozen,
         outdated,
         prune,
         clean_bazel,
+        check,
         expunge,
         add_missing,
         pr,
@@ -728,10 +879,12 @@ fn parse_inner<S: AsRef<OsStr>>(
         min_age,
         allow_major,
         max_prs,
-        floor,
         reason,
         accept,
         expires,
+        verify,
+        repo,
+        bundle,
         cases,
         create,
         force,
@@ -740,7 +893,7 @@ fn parse_inner<S: AsRef<OsStr>>(
         capabilities,
         files,
         timings,
-        no_retry,
+        coverage,
         budget,
         jobs,
         bench_regression: max_regression,
@@ -774,9 +927,30 @@ mod tutorial_tests;
 #[cfg(test)]
 mod startup_tests {
     use super::*;
+    use crate::args::help;
+    use dx_adopt::defaults::DX_OUTPUT_ENV;
     use dx_testing::cli::strings;
+    use std::ffi::OsString;
+
+    #[cfg(unix)]
+    #[test]
+    fn early_output_flag_reads_past_a_non_utf8_word() {
+        use std::os::unix::ffi::OsStringExt as _;
+        let args = [
+            OsString::from("lint"),
+            OsString::from_vec(vec![0xff]),
+            OsString::from("--output"),
+            OsString::from("json"),
+        ];
+        assert_eq!(early_output_flag(&args), Some("json".to_owned()));
+        assert!(json_output_intent(&args, &|_| None, false));
+    }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one linear sequence of steps read top to bottom"
+    )]
     fn early_output_flag_reads_the_last_spelling_before_passthrough() {
         assert_eq!(
             early_output_flag(&strings(&["lint", "--output=json"])),
@@ -946,8 +1120,8 @@ mod startup_tests {
 
     #[test]
     fn json_intent_matches_parsed_output_across_layers() {
-        let agent_env = dx_adopt::defaults::AGENT_ENVS[0];
-        let mut cases = 0;
+        let agent_env = dx_process::AGENT_ENVS[0];
+        let mut cases = 0i32;
         for words in [
             &["lint"][..],
             &["lint", "--output=text"][..],
@@ -959,7 +1133,7 @@ mod startup_tests {
             for env_output in [None, Some("json"), Some("text")] {
                 for agent in [false, true] {
                     let env = |name: &str| {
-                        if name == dx_adopt::defaults::DX_OUTPUT_ENV {
+                        if name == DX_OUTPUT_ENV {
                             env_output.map(str::to_owned)
                         } else if name == agent_env && agent {
                             Some("1".to_owned())
@@ -971,7 +1145,7 @@ mod startup_tests {
                     let Ok(parsed) = parse_with(&args, &env) else {
                         continue;
                     };
-                    cases += 1;
+                    cases += 1i32;
                     assert_eq!(
                         json_output_intent(&args, &env, false),
                         parsed.output == OutputMode::Json,
@@ -980,18 +1154,18 @@ mod startup_tests {
                 }
             }
         }
-        assert!(cases > 25, "{cases}");
+        assert!(cases > 25i32, "{cases}");
     }
 
     #[test]
     fn json_intent_under_agents_follows_supports_json() {
-        use clap::ValueEnum;
-        for marker in dx_adopt::defaults::AGENT_ENVS {
+        use clap::ValueEnum as _;
+        for marker in dx_process::AGENT_ENVS {
             let agent = |name: &str| (name == marker).then(|| "1".to_owned());
             for command in Command::value_variants() {
                 let name = command.name();
                 assert_eq!(
-                    crate::args::help::help_command_in(&strings(&[name])),
+                    help::help_command_in(&strings(&[name])),
                     Some(*command),
                     "{name}"
                 );

@@ -1,7 +1,7 @@
-load("//cc/private/toolchains/msvc:toolchain.bzl", "msvc_cc_toolchain")
+load("//cc/private/toolchain/msvc:toolchain.bzl", "msvc_cc_toolchain")
 
 package(default_visibility = [
-    "//cc/private/toolchains:__subpackages__",
+    "//cc/tests:__pkg__",
     "//python/tests/sdist_native/msvc:__pkg__",
 ])
 
@@ -9,7 +9,6 @@ msvc_cc_toolchain(
     name = "toolchain",
     msvc_version = "14.44.35207",
     sdk_version = "10.0.26100.0",
-    tmp = "C:\\Temp",
 )
 
 msvc_cc_toolchain(
@@ -18,7 +17,6 @@ msvc_cc_toolchain(
     sdk_version = "10.0.26100.0",
     exec_cpu = "x64",
     target_cpu = "arm64",
-    tmp = "C:\\Temp",
 )
 
 msvc_cc_toolchain(
@@ -27,5 +25,12 @@ msvc_cc_toolchain(
     sdk_version = "10.0.26100.0",
     exec_cpu = "arm64",
     target_cpu = "arm64",
-    tmp = "C:\\Temp",
+)
+
+msvc_cc_toolchain(
+    name = "toolchain_arm64_x64",
+    msvc_version = "14.44.35207",
+    sdk_version = "10.0.26100.0",
+    exec_cpu = "arm64",
+    target_cpu = "x64",
 )

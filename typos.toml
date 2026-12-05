@@ -1,10 +1,49 @@
 [default]
 locale = "en"
+# Lines ending in a `spellchecker:disable-line` comment are skipped.
+extend-ignore-re = ["~2E\\w+", "(?Rm)^.*(#|//)\\s*spellchecker:disable-line$"]
 
 [default.extend-words]
+intoto = "intoto"
 PAKET = "PAKET"
+Varifier = "Varifier"
 paket = "paket"
+Wwarnings = "Wwarnings"
 Paket = "Paket"
+anc = "anc"
+udid = "udid"
+UDID = "UDID"
+flate = "flate"
+caf = "caf"
+CPY = "CPY"
+unparseable = "unparseable"
+Unparseable = "Unparseable"
+configed = "configed"
+remvoe = "remvoe"
+fo = "fo"
+behaviou = "behaviou"
+secur = "secur"
+passin = "passin"
+cmo = "cmo"
+seh = "seh"
+parenthese = "parenthese"
+squirl = "squirl"
+offen = "offen"
+dout = "dout"
+numer = "numer"
+advices = "advices"
+Titel = "Titel"
+invokable = "invokable"
+implicits = "implicits"
+mis = "mis"
+mak = "mak"
+xdescribe = "xdescribe"
 
 [files]
-extend-exclude = ["*.lock", "*.min.js", "*.svg"]
+extend-exclude = [
+  "*.lock",
+  "*.min.js",
+  "*.svg",
+  "**/*_test.rs",
+  "**/*_tests.rs",
+]

@@ -6,12 +6,17 @@ use super::is_npm_git_reference;
 
 use yarn_lock_parser::parse_str;
 
+use crate::locks;
 use crate::vuln::LockedPackage;
+use core::mem;
+
+const PNPM_LOCKFILE_MAJOR: u64 = 9;
+
+const YARN_V1_HEADER: &str = "# synthetic\n# yarn lockfile v1\n\n";
 
 fn pnpm_resolution_is_git(resolution: &yaml_serde::Value) -> bool {
-    let mapping = match resolution.as_mapping() {
-        Some(mapping) => mapping,
-        None => return false,
+    let Some(mapping) = resolution.as_mapping() else {
+        return false;
     };
     let get_str = |key: &str| -> Option<String> {
         mapping.iter().find_map(|(key_value, value)| {
@@ -45,55 +50,37 @@ fn pnpm_resolution_is_git(resolution: &yaml_serde::Value) -> bool {
     false
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum PnpmKeyStyle {
-    /// lockfileVersion 5.x: `/name/version_peers`.
-    V5,
-    /// lockfileVersion 6 and later, or no version: `name@version(peers)`, with a `/` prefix before 9.
-    Modern,
-}
-
-fn pnpm_key_style(value: &yaml_serde::Value) -> Result<PnpmKeyStyle, DxError> {
-    let version = match value.get("lockfileVersion") {
-        None | Some(yaml_serde::Value::Null) => return Ok(PnpmKeyStyle::Modern),
-        Some(version) => version,
-    };
-    let invalid = || {
+fn check_pnpm_lockfile_version(value: &yaml_serde::Value) -> Result<(), DxError> {
+    let unsupported = |found: String| {
         DxError::failure(format!(
-            "invalid pnpm-lock.yaml: unsupported lockfileVersion {version:?}"
+            "invalid lock: unsupported pnpm lockfileVersion {found}; dx reads lockfileVersion {PNPM_LOCKFILE_MAJOR}.0"
         ))
+    };
+    let version = match value.get("lockfileVersion") {
+        None | Some(&yaml_serde::Value::Null) => return Err(unsupported("(missing)".to_owned())),
+        Some(version) => version,
     };
     let major = if let Some(text) = version.as_str() {
         text.trim()
             .split('.')
             .next()
             .and_then(|major| major.parse::<u64>().ok())
-            .ok_or_else(invalid)?
-    } else if let Some(number) = version.as_f64() {
-        if !number.is_finite() || number < 0.0 {
-            return Err(invalid());
-        }
-        number.floor() as u64
     } else {
-        return Err(invalid());
+        version
+            .as_f64()
+            .filter(|number| number.is_finite() && *number >= 0.0f64)
+            .and_then(|number| number.floor().to_string().parse::<u64>().ok())
     };
-    Ok(if major < 6 {
-        PnpmKeyStyle::V5
+    if major == Some(PNPM_LOCKFILE_MAJOR) {
+        Ok(())
     } else {
-        PnpmKeyStyle::Modern
-    })
+        Err(unsupported(format!("{version:?}")))
+    }
 }
 
-fn resolve_pnpm_key(
-    key: &str,
-    detail: &yaml_serde::Value,
-    style: PnpmKeyStyle,
-) -> Result<(String, String), DxError> {
-    let unresolved = || {
-        DxError::failure(format!(
-            "invalid pnpm-lock.yaml: cannot resolve package key `{key}`"
-        ))
-    };
+fn resolve_pnpm_key(key: &str, detail: &yaml_serde::Value) -> Result<(String, String), DxError> {
+    let unresolved =
+        || DxError::failure(format!("invalid lock: cannot resolve package key `{key}`"));
     let detail_str = |field: &str| {
         detail
             .get(field)
@@ -103,17 +90,7 @@ fn resolve_pnpm_key(
             .map(str::to_owned)
     };
     let detail_identity = || Some((detail_str("name")?, detail_str("version")?));
-    let resolved = match style {
-        PnpmKeyStyle::V5 => match key.strip_prefix('/') {
-            Some(rest) => detail_identity().or_else(|| split_pnpm_v5_key(rest)),
-            None => detail_identity(),
-        },
-        PnpmKeyStyle::Modern => match key.strip_prefix('/') {
-            Some(rest) => detail_identity().or_else(|| split_pnpm_key(rest)),
-            None => split_pnpm_key(key).or_else(detail_identity),
-        },
-    };
-    match resolved {
+    match split_pnpm_key(key).or_else(detail_identity) {
         Some((name, version)) if !name.is_empty() && !version.is_empty() => Ok((name, version)),
         _ => Err(unresolved()),
     }
@@ -121,30 +98,28 @@ fn resolve_pnpm_key(
 
 fn pnpm_packages_from_value(
     value: &yaml_serde::Value,
-    style: PnpmKeyStyle,
     out: &mut Vec<LockedPackage>,
 ) -> Result<(), DxError> {
     let packages = match value.get("packages") {
-        None | Some(yaml_serde::Value::Null) => return Ok(()),
+        None | Some(&yaml_serde::Value::Null) => return Ok(()),
         Some(packages) => packages,
     };
-    let mapping = match packages.as_mapping() {
-        Some(mapping) => mapping,
-        None => return Ok(()),
+    let Some(mapping) = packages.as_mapping() else {
+        return Ok(());
     };
     for (key_value, detail) in mapping {
         let key = match key_value.as_str().map(str::trim) {
             Some(key) if !key.is_empty() => key.to_owned(),
             _ => {
                 return Err(DxError::failure(format!(
-                    "invalid pnpm-lock.yaml: unusable package key {key_value:?}"
+                    "invalid lock: unusable package key {key_value:?}"
                 )));
             }
         };
         if key.contains("link:") || key.contains("file:") {
             continue;
         }
-        let (name, version) = resolve_pnpm_key(&key, detail, style)?;
+        let (name, version) = resolve_pnpm_key(&key, detail)?;
         if version.starts_with("link:") || version.starts_with("file:") {
             continue;
         }
@@ -170,7 +145,7 @@ fn split_pnpm_documents(text: &str) -> Vec<String> {
     for line in text.lines() {
         if line.trim() == "---" || line.trim_start().starts_with("--- ") {
             if !current.trim().is_empty() {
-                documents.push(std::mem::take(&mut current));
+                documents.push(mem::take(&mut current));
             }
             continue;
         }
@@ -186,7 +161,10 @@ fn split_pnpm_documents(text: &str) -> Vec<String> {
     documents
 }
 
-pub fn parse_pnpm_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+/// Parse pnpm lock.
+#[inline]
+pub fn parse_pnpm_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     if text.trim().is_empty() {
         return Ok(Vec::new());
     }
@@ -197,16 +175,16 @@ pub fn parse_pnpm_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             continue;
         }
         let value: yaml_serde::Value = yaml_serde::from_str(&document)
-            .map_err(|error| DxError::failure(format!("invalid pnpm-lock.yaml: {error}")))?;
+            .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
         if value.is_null() {
             continue;
         }
         parsed_any = true;
         if value.get("packages").is_some() {
-            let style = pnpm_key_style(&value)?;
-            pnpm_packages_from_value(&value, style, &mut out)?;
+            check_pnpm_lockfile_version(&value)?;
+            pnpm_packages_from_value(&value, &mut out)?;
         } else if value.as_mapping().is_none() {
-            return Err(DxError::failure("invalid pnpm-lock.yaml: missing packages"));
+            return Err(DxError::failure("invalid lock: missing packages"));
         }
     }
     if !parsed_any {
@@ -219,15 +197,19 @@ pub fn parse_pnpm_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             && !packages.is_null()
             && packages.as_mapping().is_none()
         {
-            return Err(DxError::failure("invalid pnpm-lock.yaml: missing packages"));
+            return Err(DxError::failure("invalid lock: missing packages"));
         }
     }
-    out.sort_by(|a, b| (&a.name, &a.version, a.is_git).cmp(&(&b.name, &b.version, b.is_git)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version && a.is_git == b.is_git);
+    out.sort_by(|left, right| {
+        (&left.name, &left.version, left.is_git).cmp(&(&right.name, &right.version, right.is_git))
+    });
+    out.dedup_by(|later, earlier| {
+        earlier.name == later.name
+            && earlier.version == later.version
+            && earlier.is_git == later.is_git
+    });
     Ok(out)
 }
-
-const YARN_V1_HEADER: &str = "# synthetic\n# yarn lockfile v1\n\n";
 
 fn yarn_stanzas(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -252,17 +234,17 @@ fn yarn_field_value(line: &str) -> Option<(&str, String)> {
         let Some(rest) = body.strip_prefix(key) else {
             continue;
         };
-        let rest = match rest.chars().next() {
-            Some(':') => rest[1..].trim_start(),
-            Some(char) if char.is_whitespace() => rest.trim_start(),
-            _ => continue,
+        let rest_trimmed = match rest.strip_prefix(':') {
+            Some(after) => after.trim_start(),
+            None if rest.starts_with(char::is_whitespace) => rest.trim_start(),
+            None => continue,
         };
-        if rest.is_empty() {
+        if rest_trimmed.is_empty() {
             continue;
         }
-        let value = match rest.strip_prefix('"') {
+        let value = match rest_trimmed.strip_prefix('"') {
             Some(quoted) => quoted.split('"').next().unwrap_or_default(),
-            None => rest.split_whitespace().next().unwrap_or_default(),
+            None => rest_trimmed.split_whitespace().next().unwrap_or_default(),
         };
         return Some((key, value.to_owned()));
     }
@@ -282,7 +264,10 @@ fn yarn_entry_text(stanza: &str) -> String {
                 out.push_str("@npm:0.0.0:");
             }
         } else if let Some((key, value)) = yarn_field_value(line) {
-            out.push_str(&line[..line.len() - line.trim_start().len()]);
+            out.push_str(
+                line.get(..line.len().saturating_sub(line.trim_start().len()))
+                    .unwrap_or_default(),
+            );
             out.push_str(key);
             out.push_str(" \"");
             out.push_str(&value);
@@ -296,12 +281,12 @@ fn yarn_entry_text(stanza: &str) -> String {
 }
 
 fn yarn_is_local_protocol(value: &str) -> bool {
-    let value = value.trim();
-    value.starts_with("file:")
-        || value.starts_with("link:")
-        || value.starts_with("portal:")
-        || value.starts_with("workspace:")
-        || value.contains("@workspace:")
+    let value_trimmed = value.trim();
+    value_trimmed.starts_with("file:")
+        || value_trimmed.starts_with("link:")
+        || value_trimmed.starts_with("portal:")
+        || value_trimmed.starts_with("workspace:")
+        || value_trimmed.contains("@workspace:")
 }
 
 fn yarn_entry_package(entry: &yarn_lock_parser::Entry) -> Option<LockedPackage> {
@@ -314,20 +299,20 @@ fn yarn_entry_package(entry: &yarn_lock_parser::Entry) -> Option<LockedPackage> 
     let is_workspace = entry
         .descriptors
         .iter()
-        .any(|(_, range)| range.trim().starts_with("workspace:"));
+        .any(|descriptor| descriptor.1.trim().starts_with("workspace:"));
     if yarn_is_local_protocol(version) || yarn_is_local_protocol(resolved) || is_workspace {
         return None;
     }
     let is_git = entry
         .descriptors
         .iter()
-        .any(|(_, range)| is_npm_git_reference(range))
+        .any(|descriptor| is_npm_git_reference(&descriptor.1))
         || is_npm_git_reference(version)
         || is_npm_git_reference(yarn_resolution_spec(resolved));
     let alias = entry
         .descriptors
         .iter()
-        .find_map(|(_, range)| yarn_alias_target(range))
+        .find_map(|descriptor| yarn_alias_target(&descriptor.1))
         .filter(|real| real != name);
     let mut package = LockedPackage {
         is_git,
@@ -343,22 +328,28 @@ fn yarn_resolution_spec(resolved: &str) -> &str {
     if resolved.starts_with("git@") {
         return resolved;
     }
-    match resolved.char_indices().skip(1).find(|(_, c)| *c == '@') {
-        Some((at, _)) if super::locks_npm::valid_package_name(&resolved[..at]) => {
-            &resolved[at + 1..]
-        }
-        _ => resolved,
+    match resolved.char_indices().skip(1).find(|&(_, ch)| ch == '@') {
+        Some((at, _)) => match resolved.split_at_checked(at) {
+            Some((name, tail)) if super::locks_npm::valid_package_name(name) => {
+                tail.get(1..).unwrap_or(resolved)
+            }
+            _ => resolved,
+        },
+        None => resolved,
     }
 }
 
 fn yarn_alias_target(range: &str) -> Option<String> {
     let spec = range.trim().strip_prefix("npm:")?;
-    let split = spec.char_indices().skip(1).find(|(_, c)| *c == '@')?.0;
-    let real = &spec[..split];
+    let split = spec.char_indices().skip(1).find(|&(_, ch)| ch == '@')?.0;
+    let real = spec.get(..split)?;
     super::locks_npm::valid_package_name(real).then(|| real.to_owned())
 }
 
-pub fn parse_yarn_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+/// Parse yarn lock.
+#[inline]
+pub fn parse_yarn_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let mut out = Vec::new();
     for stanza in yarn_stanzas(text) {
         let head = stanza.lines().next().unwrap_or_default();
@@ -383,64 +374,41 @@ pub fn parse_yarn_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             }
         }
     }
-    out.sort_by(|a, b| (&a.name, &a.version, a.is_git).cmp(&(&b.name, &b.version, b.is_git)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version && a.is_git == b.is_git);
+    out.sort_by(|left, right| {
+        (&left.name, &left.version, left.is_git).cmp(&(&right.name, &right.version, right.is_git))
+    });
+    out.dedup_by(|later, earlier| {
+        earlier.name == later.name
+            && earlier.version == later.version
+            && earlier.is_git == later.is_git
+    });
     Ok(out)
-}
-
-/// Splits a lockfileVersion 5 key after its leading `/`: `name/version_peers`, `@scope/name/version_peers`.
-pub(crate) fn split_pnpm_v5_key(rest: &str) -> Option<(String, String)> {
-    let rest = rest.trim();
-    let mut parts = rest.splitn(if rest.starts_with('@') { 3 } else { 2 }, '/');
-    let name = if rest.starts_with('@') {
-        let scope = parts.next()?;
-        let pkg = parts.next()?;
-        format!("{scope}/{pkg}")
-    } else {
-        parts.next()?.to_owned()
-    };
-    let tail = parts.next()?;
-    let version = tail.split('_').next().unwrap_or("").trim();
-    if name.is_empty()
-        || name == "@"
-        || name.ends_with('/')
-        || name.starts_with("@/")
-        || version.is_empty()
-        || version.contains('/')
-    {
-        return None;
-    }
-    Some((name, version.to_owned()))
 }
 
 fn scoped_pnpm_re() -> Option<&'static Regex> {
     static RE: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r"^@(?P<scope>[^/]+)/(?P<name>.+)@(?P<version>[^@]+)$").ok());
+        LazyLock::new(|| Regex::new("^@(?P<scope>[^/]+)/(?P<name>.+)@(?P<version>[^@]+)$").ok());
     RE.as_ref()
 }
 
 fn unscoped_pnpm_re() -> Option<&'static Regex> {
     static RE: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r"^(?P<name>.+)@(?P<version>[^@]+)$").ok());
+        LazyLock::new(|| Regex::new("^(?P<name>.+)@(?P<version>[^@]+)$").ok());
     RE.as_ref()
 }
 
 pub(crate) fn split_pnpm_key(key: &str) -> Option<(String, String)> {
-    let base = key
-        .split_once('(')
-        .map(|(stem, _)| stem)
-        .unwrap_or(key)
-        .trim();
+    let base = key.split_once('(').map_or(key, |(stem, _)| stem).trim();
     if base.is_empty() {
         return None;
     }
     if base.starts_with('@') {
         if let Some(re) = scoped_pnpm_re() {
             if let Some(caps) = re.captures(base) {
-                let name = format!("@{}/{}", &caps["scope"], &caps["name"])
-                    .trim()
-                    .to_owned();
-                let version = caps["version"].trim().to_owned();
+                let scope = caps.name("scope")?.as_str();
+                let package = caps.name("name")?.as_str();
+                let name = format!("@{scope}/{package}").trim().to_owned();
+                let version = caps.name("version")?.as_str().trim().to_owned();
                 if !name.is_empty() && !version.is_empty() {
                     return Some((name, version));
                 }
@@ -452,8 +420,8 @@ pub(crate) fn split_pnpm_key(key: &str) -> Option<(String, String)> {
     }
     if let Some(re) = unscoped_pnpm_re() {
         if let Some(caps) = re.captures(base) {
-            let name = caps["name"].trim().to_owned();
-            let version = caps["version"].trim().to_owned();
+            let name = caps.name("name")?.as_str().trim().to_owned();
+            let version = caps.name("version")?.as_str().trim().to_owned();
             if !name.is_empty() && !version.is_empty() {
                 return Some((name, version));
             }
@@ -466,23 +434,23 @@ pub(crate) fn split_pnpm_key(key: &str) -> Option<(String, String)> {
 
 pub(crate) fn split_pnpm_scoped_fallback(base: &str) -> Option<(String, String)> {
     let slash = base.find('/')?;
-    let rest = &base[slash + 1..];
+    let scope = base.get(..slash)?;
+    let rest = base.get(slash.saturating_add(1)..)?;
     let at = rest.rfind('@')?;
-    let scope = &base[..slash];
-    let name_base = &rest[..at];
-    let version = &rest[at + 1..];
+    let name_base = rest.get(..at)?;
+    let version = rest.get(at.saturating_add(1)..)?;
     let name = format!("{scope}/{name_base}").trim().to_owned();
-    let version = version.trim().to_owned();
-    if name.is_empty() || version.is_empty() {
+    let version_trimmed = version.trim().to_owned();
+    if name.is_empty() || version_trimmed.is_empty() {
         return None;
     }
-    Some((name, version))
+    Some((name, version_trimmed))
 }
 
 pub(crate) fn split_pnpm_unscoped_fallback(base: &str) -> Option<(String, String)> {
     let at = base.rfind('@')?;
-    let name = base[..at].trim().to_owned();
-    let version = base[at + 1..].trim().to_owned();
+    let name = base.get(..at)?.trim().to_owned();
+    let version = base.get(at.saturating_add(1)..)?.trim().to_owned();
     if name.is_empty() || version.is_empty() {
         return None;
     }

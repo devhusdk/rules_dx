@@ -1,0 +1,406 @@
+# Vendored Bazel execution preset -- GENERATED, do not edit.
+# Regenerate: `tools/dx init --apply`.
+
+# Correctness: flags that change what a build or test produces.
+
+# Only the patched Bazel in .bazelversion knows this flag, so any other Bazel stops here.
+common --rules_dx_requires_patched_bazel
+
+# Print the full command line of a failed action.
+build --verbose_failures
+
+# Show the log of a failing test in the console.
+test --test_output=errors
+
+# Warn when a test runs far under or over its declared size.
+test --test_verbose_timeout_warnings
+
+# Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.
+common --check_direct_dependencies=error
+
+# Keep target-only Starlark settings out of the exec configuration, so tools build once.
+common --incompatible_exclude_starlark_flags_from_exec_config
+
+# Resolve the toolchains rules_dx registers for shared toolchain types.
+common --@rules_dx//config:toolchains=true
+
+# Resolve those toolchains for tools built in the exec configuration.
+common --experimental_propagate_custom_flag=@rules_dx//config:toolchains
+
+# Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.
+common --@rules_dx//config:python_version=3.12
+
+# Pick the same wheels for Python tools built in the exec configuration.
+common --experimental_propagate_custom_flag=@@rules_py+//py/private/interpreter:python_version
+
+# Apply the linux, macos and windows config lines on matching hosts.
+common --enable_platform_specific_config
+
+# Make LLVM coverage write lcov data.
+coverage --test_env=GENERATE_LLVM_LCOV=1
+
+# Merge the coverage of every test into one lcov report.
+coverage --combined_report=lcov
+
+# Skip tests tagged no-coverage during coverage runs.
+coverage --test_tag_filters=-no-coverage
+
+# Coverage collectors read their inputs from a runfiles tree.
+coverage --enable_runfiles
+
+# Instrument only targets in the main repository.
+coverage --instrumentation_filter=^//
+
+# Instrument test targets so sources a test compiles itself are counted.
+coverage --instrument_test_targets
+
+# On Linux, keep clang quiet about compile flags it ignores at link time.
+build:linux --linkopt=-Wno-unused-command-line-argument
+
+# On Linux, keep it quiet for host tools too.
+build:linux --host_linkopt=-Wno-unused-command-line-argument
+
+# On Windows, build runfiles trees only for actions that run.
+build:windows --nobuild_runfile_links
+
+# On Windows, give tests a runfiles directory instead of only a manifest.
+build:windows --enable_runfiles
+
+# On Windows, build host tools on the MSVC-ABI host so rustc and clang-cl agree on the ABI.
+common:windows --host_platform=@rules_dx//tools/platforms:windows_msvc_host
+
+# On Windows, prefer the MSVC-ABI host for actions and keep the plain host as a fallback.
+common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host
+
+# On Windows, name the MSVC-ABI host output directory wx.
+common:windows --experimental_override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx
+
+# On Windows, turn off gcov coverage maps.
+build:windows --features=-gcc_coverage_map_format
+
+# On Windows, build the LLVM profile runtime without MinGW extensions.
+build:windows --per_file_copt=.*compiler-rt/lib/profile/.*@-D__MINGW_EXTENSION=
+
+# On macOS, target macOS 14.0 so Xcode, LLVM and rustc agree on a deployment target that does not depend on the host's Xcode.
+common:macos --macos_minimum_os=14.0
+
+# On macOS, build host tools for macOS 14.0 too.
+common:macos --host_macos_minimum_os=14.0
+
+# On macOS, give Cargo build scripts the same macOS 14.0 deployment target so cc-rs matches the toolchain.
+common:macos --action_env=MACOSX_DEPLOYMENT_TARGET=14.0
+
+# On macOS, give host-tool Cargo build scripts the same macOS 14.0 deployment target.
+common:macos --host_action_env=MACOSX_DEPLOYMENT_TARGET=14.0
+
+# Run Java targets on the downloaded JDK 25, not a host JDK.
+build --java_runtime_version=remotejdk_25
+
+# Run Java build tools on the downloaded JDK 25.
+build --tool_java_runtime_version=remotejdk_25
+
+# Compile Java build tools at language level 17.
+build --tool_java_language_version=17
+
+# On Linux, run persistent workers, such as the JVM checks, in a sandbox like other local actions.
+build:linux --worker_sandboxing
+
+# On macOS, run persistent workers in a sandbox too. Windows runs them unsandboxed, since a JVM worker cannot load its JDK from a Windows worker sandbox.
+build:macos --worker_sandboxing
+
+# Opt out of aspect_tools_telemetry usage reports.
+common --repo_env=DO_NOT_TRACK=1
+
+# Under --config=ci, fail when MODULE.bazel.lock is out of date.
+common:ci --lockfile_mode=error
+
+# Under --config=ci, skip probing the host JDK for @local_jdk.
+common:ci --repo_env=JAVA_HOME=dx-no-local-jdk
+
+# Under --config=ci, build runfiles trees only for actions that run.
+common:ci --nobuild_runfile_links
+
+# Performance: build speed and the dx compilation configs.
+
+# Build host tools without optimization so builds finish sooner.
+build --host_compilation_mode=fastbuild
+
+# The dx_build_debug config builds with debug symbols.
+build:dx_build_debug --compilation_mode=dbg
+
+# The dx_build_dev config builds unoptimized for quick edit and test loops.
+build:dx_build_dev --compilation_mode=fastbuild
+
+# The dx_build_release config builds optimized target code.
+build:dx_build_release --compilation_mode=opt
+
+# The dx_build_release config also optimizes host tools.
+build:dx_build_release --host_compilation_mode=opt
+
+# The dx_toolchain config builds toolchains unoptimized.
+build:dx_toolchain --compilation_mode=fastbuild
+
+# Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.
+common:ci --jobs=64
+
+# Under --config=ci, compress remote cache transfers.
+common:ci --remote_cache_compression
+
+# Under --config=ci, send blobs under 100 bytes uncompressed.
+common:ci --experimental_remote_cache_compression_threshold=100
+
+# Under --config=ci, allow a remote cache call 10 minutes.
+common:ci --remote_timeout=10m
+
+# Under --config=ci, build locally when the remote cache fails.
+common:ci --remote_local_fallback
+
+# Under --config=ci, build locally when the remote cache cannot be reached, instead of failing the action.
+common:ci --incompatible_remote_local_fallback_for_remote_cache
+
+# Under --config=ci, retry a failed remote cache call 5 times.
+common:ci --remote_retries=5
+
+# Under --config=ci, rebuild 5 times when the remote cache evicts an input.
+common:ci --experimental_remote_cache_eviction_retries=5
+
+# Under --config=ci, look up 32 repositories at once, since each remote contents cache lookup waits on the network.
+common:ci --loading_phase_threads=32
+
+# Under --config=ci, open up to 200 remote connections, since cache checks queue behind the default 100.
+common:ci --remote_max_connections=200
+
+# Under --config=ci, download only the outputs the command names, not every cached intermediate.
+common:ci --remote_download_toplevel
+
+# Under --config=ci-pr, read the remote cache without writing to it.
+common:ci-pr --noremote_upload_local_results
+
+# Resources: memory, CPU and cache limits for the host.
+
+# Let the Bazel server return unused heap to the system sooner.
+startup --host_jvm_args=-XX:MaxHeapFreeRatio=30
+
+# Keep little spare heap after a garbage collection.
+startup --host_jvm_args=-XX:MinHeapFreeRatio=10
+
+# Cap the Bazel server heap at half of host memory.
+startup --host_jvm_args=-XX:MaxRAMPercentage=50
+
+# Schedule local actions within a quarter of host memory.
+common --local_resources=memory=HOST_RAM*.25
+
+# Leave a quarter of the CPUs for the rest of the machine.
+common --local_resources=cpu=HOST_CPUS*.75
+
+# Stop a Bazel server after 15 idle minutes.
+startup --max_idle_secs=900
+
+# Stop an idle Bazel server when the host runs low on memory.
+startup --shutdown_on_low_sys_mem
+
+# Drop disk cache entries unused for 14 days.
+common --experimental_disk_cache_gc_max_age=14d
+
+# Keep the disk cache under 20 GB.
+common --experimental_disk_cache_gc_max_size=20G
+
+# Keep the repository cache downloads under 40 GB.
+common --experimental_repository_cache_gc_max_size=40G
+
+# Drop repository cache downloads unused for 30 days.
+common --experimental_repository_cache_gc_max_age=30d
+
+# Drop repository contents cache entries unused for 3 days.
+common --repo_contents_cache_gc_max_age=3d
+
+# Shrink persistent worker pools when memory runs low.
+build --experimental_shrink_worker_pool
+
+# Cap the memory of all persistent workers together at 4 GB.
+build --experimental_total_worker_memory_limit_mb=4096
+
+# Under --config=ci, schedule local actions on every CPU.
+common:ci --local_resources=cpu=HOST_CPUS
+
+# Under --config=ci, keep no local disk cache, since the runner disk is small and the remote cache serves hits.
+common:ci --disk_cache=
+
+# Under --config=ci, drop repository contents cache entries unused for 60 days.
+common:ci --repo_contents_cache_gc_max_age=60d
+
+# Compiler warnings fail the build.
+common --@rules_dx//config:warnings_as_errors=true
+
+# The workspace policy dx generates from dx.toml.
+common --@rules_dx//config:workspace=//.dx:policy
+
+# The tools no family runs.
+common --@rules_dx//config:tool_ansible_lint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_buf=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_capnp=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_cfn_lint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_checkmake=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_chktex=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_cmakelint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_credo=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_csharpier=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_cue=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_dialyzer=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_djlint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_docstrfmt=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_elvis=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_erlfmt=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_fantomas=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_flatc=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_fsharplint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_gersemi=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_gplint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_graphql_eslint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_hlint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_jet=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_jsonnet_lint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_jsonnetfmt=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_julia_format=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_latexindent=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_luals=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_mbake=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_mix_format=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_nixfmt=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_notebook_outputs=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_ormolu=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_perlcritic=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_perltidy=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_phpcs=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_phpstan=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_pkl=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_pkl_lsp=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_psscriptanalyzer=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_pydoclint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_qmlformat=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_qmllint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_redocly=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_regal=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_rubocop=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_scalafix=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_selene=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_sorbet=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_sqlfluff=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_stylelint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_stylua=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_terraform=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_tflint=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_thrift=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_tinymist=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_typstyle=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_vale=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_weeder=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_xml_check=@rules_dx//config:off_tool
+common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool
+
+# The clippy config.
+common --@rules_dx//config:clippy_flag=-Wclippy::all
+common --@rules_dx//config:clippy_flag=-Wclippy::pedantic
+common --@rules_dx//config:clippy_flag=-Wclippy::nursery
+common --@rules_dx//config:clippy_flag=-Wclippy::cargo
+common --@rules_dx//config:clippy_flag=-Wclippy::restriction
+common --@rules_dx//config:clippy_flag=-Wclippy::dbg_macro
+common --@rules_dx//config:clippy_flag=-Dclippy::unwrap_used
+common --@rules_dx//config:clippy_flag=-Dclippy::expect_used
+common --@rules_dx//config:clippy_flag=-Dclippy::panic
+common --@rules_dx//config:clippy_flag=-Dclippy::unreachable
+common --@rules_dx//config:clippy_flag=-Dclippy::todo
+common --@rules_dx//config:clippy_flag=-Dclippy::unimplemented
+common --@rules_dx//config:clippy_flag=-Dclippy::exit
+common --@rules_dx//config:clippy_flag=-Dclippy::indexing_slicing
+common --@rules_dx//config:clippy_flag=-Dclippy::unwrap_in_result
+common --@rules_dx//config:clippy_flag=-Dclippy::panic_in_result_fn
+common --@rules_dx//config:clippy_flag=-Dclippy::get_unwrap
+common --@rules_dx//config:clippy_flag=-Dclippy::string_slice
+common --@rules_dx//config:clippy_flag=-Dclippy::fallible_impl_from
+common --@rules_dx//config:clippy_flag=-Dclippy::wildcard_enum_match_arm
+common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_must_use
+common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_untyped
+common --@rules_dx//config:clippy_flag=-Dclippy::undocumented_unsafe_blocks
+common --@rules_dx//config:clippy_flag=-Dclippy::allow_attributes_without_reason
+common --@rules_dx//config:clippy_flag=-Dclippy::allow_attributes
+common --@rules_dx//config:clippy_flag=-Dclippy::match_wildcard_for_single_variants
+common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_future
+common --@rules_dx//config:clippy_flag=-Dclippy::unchecked_time_subtraction
+common --@rules_dx//config:clippy_flag=-Dclippy::large_futures
+common --@rules_dx//config:clippy_flag=-Dclippy::try_err
+common --@rules_dx//config:clippy_flag=-Dclippy::infinite_loop
+common --@rules_dx//config:clippy_flag=-Dclippy::cast_possible_truncation
+common --@rules_dx//config:clippy_flag=-Dclippy::cast_possible_wrap
+common --@rules_dx//config:clippy_flag=-Dclippy::cast_sign_loss
+common --@rules_dx//config:clippy_flag=-Dclippy::mem_forget
+common --@rules_dx//config:clippy_flag=-Dclippy::rc_mutex
+common --@rules_dx//config:clippy_flag=-Dclippy::multiple_unsafe_ops_per_block
+common --@rules_dx//config:clippy_flag=-Dclippy::string_add
+common --@rules_dx//config:clippy_flag=-Dclippy::create_dir
+common --@rules_dx//config:clippy_flag=-Dclippy::iter_over_hash_type
+common --@rules_dx//config:clippy_flag=-Dclippy::map_err_ignore
+common --@rules_dx//config:clippy_flag=-Dclippy::unused_result_ok
+common --@rules_dx//config:clippy_flag=-Dunsafe_code
+common --@rules_dx//config:clippy_flag=-Dunsafe_op_in_unsafe_fn
+common --@rules_dx//config:clippy_flag=-Dunused_must_use
+common --@rules_dx//config:clippy_flag=-Wrust_2018_idioms
+common --@rules_dx//config:clippy_flag=-Wunused_qualifications
+common --@rules_dx//config:clippy_flag=-Dmissing_docs
+common --@rules_dx//config:clippy_flag=-Dunused_results
+common --@rules_dx//config:clippy_flag=-Wunreachable_pub
+common --@rules_dx//config:clippy_flag=-Wmissing_debug_implementations
+common --@rules_dx//config:clippy_flag=-Wmissing_copy_implementations
+common --@rules_dx//config:clippy_flag=-Wtrivial_casts
+common --@rules_dx//config:clippy_flag=-Wtrivial_numeric_casts
+common --@rules_dx//config:clippy_flag=-Wunused_import_braces
+common --@rules_dx//config:clippy_flag=-Wunused_lifetimes
+common --@rules_dx//config:clippy_flag=-Wunit_bindings
+common --@rules_dx//config:clippy_flag=-Wsingle_use_lifetimes
+common --@rules_dx//config:clippy_flag=-Wvariant_size_differences
+common --@rules_dx//config:clippy_flag=-Wnon_ascii_idents
+common --@rules_dx//config:clippy_flag=-Wmeta_variable_misuse
+common --@rules_dx//config:clippy_flag=-Wlet_underscore_drop
+common --@rules_dx//config:clippy_flag=-Wexplicit_outlives_requirements
+common --@rules_dx//config:clippy_flag=-Wkeyword_idents
+common --@rules_dx//config:clippy_flag=-Wunused_macro_rules
+common --@rules_dx//config:clippy_flag=-Wunused_extern_crates
+common --@rules_dx//config:clippy_flag=-Wunnameable_types
+common --@rules_dx//config:clippy_flag=-Wredundant_lifetimes
+common --@rules_dx//config:clippy_flag=-Aclippy::cargo_common_metadata
+common --@rules_dx//config:clippy_flag=-Aclippy::multiple_crate_versions
+common --@rules_dx//config:clippy_flag=-Aclippy::redundant_pub_crate
+common --@rules_dx//config:clippy_flag=-Aclippy::implicit_return
+common --@rules_dx//config:clippy_flag=-Aclippy::mod_module_files
+common --@rules_dx//config:clippy_flag=-Aclippy::pub_with_shorthand
+common --@rules_dx//config:clippy_flag=-Aclippy::unseparated_literal_suffix
+common --@rules_dx//config:clippy_flag=-Aclippy::question_mark_used
+common --@rules_dx//config:clippy_flag=-Aclippy::ref_patterns
+common --@rules_dx//config:clippy_flag=-Aclippy::semicolon_outside_block
+common --@rules_dx//config:clippy_flag=-Aclippy::host_endian_bytes
+common --@rules_dx//config:clippy_flag=-Aclippy::single_call_fn
+common --@rules_dx//config:clippy_flag=-Aclippy::missing_docs_in_private_items
+common --@rules_dx//config:clippy_flag=-Aclippy::blanket_clippy_restriction_lints
+common --@rules_dx//config:clippy_flag=-Aclippy::redundant_feature_names
+common --@rules_dx//config:clippy_flag=-Aclippy::negative_feature_names
+common --@rules_dx//config:clippy_flag=-Aclippy::wildcard_dependencies
+common --@rules_dx//config:clippy_flag=-Dwarnings
+
+# The workspace clippy config.
+common --@rules_dx//config:clippy_toml=//:clippy.toml
+
+# The java setup flags.
+build --experimental_strict_java_deps=error
+build --javacopt=-Xlint:all
+
+# The python setup flags.
+common --modify_execution_info=PySdist.*=+block-network
+build --test_env=PYTHONWARNINGS=error
+
+# The rust setup flags.
+build --@rules_dx//config:clippy_output_diagnostics=true
+build --@rules_dx//config:rustc_output_diagnostics=true
+build:windows --@rules_dx//config:toolchain_linker_preference=rust
+build:linux --@rules_dx//config:pipelined_compilation=true
+build:macos --@rules_dx//config:pipelined_compilation=true
+build --@rules_dx//config:extra_rustc_flags=--deny=warnings

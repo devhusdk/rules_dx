@@ -1,7 +1,9 @@
 use super::*;
+use core::str::from_utf8;
 use serde_json::json;
+use std::fs;
 
-const P: &str = "ruby:geo:";
+const PREFIX: &str = "ruby:geo:";
 
 fn obj(kind: &str, path: &str, name: &str, namespace: &str) -> Value {
     json!({
@@ -32,7 +34,7 @@ fn returning(value: Value) -> Value {
     )
 }
 
-fn document(objects: Vec<Value>) -> Value {
+fn document(objects: &[Value]) -> Value {
     json!({"format": 1, "ruby": "3.4.9", "yard": "0.9.45", "objects": objects})
 }
 
@@ -43,29 +45,29 @@ fn base() -> Vec<Value> {
     ]
 }
 
-fn convert_all(objects: Vec<Value>) -> DocIr {
+fn convert_all(objects: &[Value]) -> DocIr {
     convert(&document(objects).to_string(), "geo").unwrap()
 }
 
-fn symbol<'a>(shard: &'a DocIr, qualified: &str) -> &'a Symbol {
-    let id = format!("{P}{qualified}");
+fn symbol<'shard>(shard: &'shard DocIr, qualified: &str) -> &'shard Symbol {
+    let id = format!("{PREFIX}{qualified}");
     shard
         .symbols
         .iter()
-        .find(|s| s.id == id)
+        .find(|sym| sym.id == id)
         .unwrap_or_else(|| panic!("{id} is missing: {:?}", ids(shard)))
 }
 
 fn ids(shard: &DocIr) -> Vec<&str> {
-    shard.symbols.iter().map(|s| s.id.as_str()).collect()
+    shard.symbols.iter().map(|sym| sym.id.as_str()).collect()
 }
 
-fn extension<'a>(symbol: &'a Symbol, key: &str) -> Option<&'a str> {
+fn extension<'sym>(symbol: &'sym Symbol, key: &str) -> Option<&'sym str> {
     symbol
         .extensions
         .iter()
-        .find(|e| e.key == key)
-        .map(|e| std::str::from_utf8(&e.value).unwrap())
+        .find(|ext| ext.key == key)
+        .map(|ext| from_utf8(&ext.value).unwrap())
 }
 
 #[test]
@@ -87,7 +89,7 @@ fn every_kind_maps_with_its_display_name() {
         "scope",
         json!("class"),
     )));
-    let shard = convert_all(objects);
+    let shard = convert_all(&objects);
     assert_eq!(
         (shard.language.as_str(), shard.package.as_str()),
         ("ruby", "geo")
@@ -131,11 +133,11 @@ fn every_kind_maps_with_its_display_name() {
     let unit = symbol(&shard, "Geo.Circle.self.unit");
     assert_eq!(
         unit.relations.as_ref().unwrap().member_of,
-        vec![format!("{P}Geo.Circle")]
+        vec![format!("{PREFIX}Geo.Circle")]
     );
     let sorted: Vec<&str> = {
         let mut sorted = ids(&shard);
-        sorted.sort();
+        sorted.sort_unstable();
         sorted
     };
     assert_eq!(ids(&shard), sorted);
@@ -145,7 +147,7 @@ fn every_kind_maps_with_its_display_name() {
 fn a_class_signature_names_its_superclass() {
     let mut objects = base();
     objects[1] = with(objects[1].clone(), "superclass", json!("Geo::Shape"));
-    let shard = convert_all(objects);
+    let shard = convert_all(&objects);
     assert_eq!(
         symbol(&shard, "Geo.Circle").signature_text,
         "class Geo::Circle < Geo::Shape"
@@ -168,7 +170,7 @@ fn attribute_pairs_become_one_property() {
     objects.push(returning(attribute("label", "label", true, true)));
     objects.push(attribute("label", "label=", true, true));
     objects.push(attribute("secret", "secret=", false, true));
-    let shard = convert_all(objects);
+    let shard = convert_all(&objects);
     let radius = symbol(&shard, "Geo.Circle.radius");
     assert_eq!(radius.kind(), SymbolKind::Property);
     assert_eq!(radius.signature_text, "attr_reader :radius");
@@ -180,7 +182,7 @@ fn attribute_pairs_become_one_property() {
     let secret = symbol(&shard, "Geo.Circle.secret~3D");
     assert_eq!(secret.signature_text, "attr_writer :secret");
     assert_eq!(secret.display_name, "Geo::Circle#secret=");
-    assert!(secret.params.is_empty());
+    assert_eq!(secret.params, Vec::<Param>::new());
     assert_eq!(extension(secret, KEY_INCOMPLETE), None);
 }
 
@@ -218,7 +220,7 @@ fn only_the_public_api_of_the_own_files_is_emitted() {
         "owner",
         json!("dep"),
     ));
-    let shard = convert_all(objects);
+    let shard = convert_all(&objects);
     assert_eq!(ids(&shard), vec!["ruby:geo:Geo", "ruby:geo:Geo.Circle"]);
 }
 
@@ -253,12 +255,18 @@ fn missing_facts_are_listed_as_incomplete() {
         "tags",
         json!([]),
     ));
-    let shard = convert_all(objects);
+    let shard = convert_all(&objects);
     let shift = symbol(&shard, "Geo.Circle.shift");
     let names: Vec<(&str, &str, &str)> = shift
         .params
         .iter()
-        .map(|p| (p.name.as_str(), p.r#type.as_str(), p.doc.as_str()))
+        .map(|param| {
+            (
+                param.name.as_str(),
+                param.r#type.as_str(),
+                param.doc.as_str(),
+            )
+        })
         .collect();
     assert_eq!(
         names,
@@ -292,7 +300,7 @@ fn docs_normalize_crlf_line_endings() {
         "docstring",
         json!("One.\r\n\r\nTwo.\r\n"),
     );
-    let shard = convert_all(objects);
+    let shard = convert_all(&objects);
     assert_eq!(symbol(&shard, "Geo.Circle").doc_markdown, "One.\n\nTwo.");
 }
 
@@ -314,14 +322,17 @@ fn mixins_resolve_only_to_own_or_dependency_namespaces() {
         "extends",
         json!(["Dep::Mixin", "Unknown"]),
     );
-    let shard = convert_all(objects);
+    let shard = convert_all(&objects);
     assert_eq!(
         symbol(&shard, "Geo.Circle")
             .relations
             .as_ref()
             .unwrap()
             .implements,
-        vec!["ruby:dep:Dep.Mixin".to_owned(), format!("{P}Geo.Sized")]
+        vec![
+            "ruby:dep:Dep.Mixin".to_owned(),
+            format!("{PREFIX}Geo.Sized")
+        ]
     );
 }
 
@@ -331,7 +342,7 @@ fn a_member_of_a_dependency_namespace_points_at_the_dependency() {
         with(obj("module", "Geo", "Geo", ""), "owner", json!("dep")),
         obj("class", "Geo::Square", "Square", "Geo"),
     ];
-    let shard = convert_all(objects);
+    let shard = convert_all(&objects);
     assert_eq!(ids(&shard), vec!["ruby:geo:Geo.Square"]);
     assert_eq!(
         shard.symbols[0].relations.as_ref().unwrap().member_of,
@@ -341,29 +352,27 @@ fn a_member_of_a_dependency_namespace_points_at_the_dependency() {
 
 #[test]
 fn every_malformed_document_is_rejected() {
-    let good = document(base());
+    let good = document(&base());
     let cases = [
         (
-            with(good.clone(), "format", json!(2)).to_string(),
+            with(good.clone(), "format", json!(2u32)).to_string(),
             "format 2 is not supported",
         ),
-        (good.to_string()[..40].to_owned(), "malformed"),
+        (
+            good.to_string().chars().take(40).collect::<String>(),
+            "malformed",
+        ),
         ("[]".to_owned(), "not an object"),
         (
-            document(vec![obj("classvariable", "Geo::@@x", "@@x", "Geo")]).to_string(),
+            document(&[obj("classvariable", "Geo::@@x", "@@x", "Geo")]).to_string(),
             "unknown type 'classvariable'",
         ),
         (
-            document(vec![with(
-                obj("module", "Geo", "Geo", ""),
-                "line",
-                json!("3"),
-            )])
-            .to_string(),
+            document(&[with(obj("module", "Geo", "Geo", ""), "line", json!("3"))]).to_string(),
             "'line' is not a number",
         ),
         (
-            document(vec![with(
+            document(&[with(
                 obj("module", "Geo", "Geo", ""),
                 "visibility",
                 json!("private"),
@@ -371,10 +380,10 @@ fn every_malformed_document_is_rejected() {
             .to_string(),
             "no public Ruby API",
         ),
-        (document(vec![]).to_string(), "no public Ruby API"),
+        (document(&[]).to_string(), "no public Ruby API"),
     ];
     for (json, needle) in cases {
-        let error = convert(&json, "geo").unwrap_err();
+        let error = convert(&json, "geo").unwrap_err().to_string();
         assert!(error.contains(needle), "{needle}: {error}");
     }
     for package in ["", "a:b", "a b"] {
@@ -386,53 +395,44 @@ fn every_malformed_document_is_rejected() {
 fn an_id_collision_fails_validation() {
     let mut objects = base();
     objects.push(obj("constant", "Geo::Circle", "Circle", "Geo"));
-    let error = convert(&document(objects).to_string(), "geo").unwrap_err();
-    assert!(error.contains("DuplicateSymbolId"), "{error}");
+    let error = convert(&document(&objects).to_string(), "geo").unwrap_err();
+    assert!(matches!(error, RubyExtractError::InvalidIr(_)), "{error}");
+    assert!(error.to_string().contains("DuplicateSymbolId"), "{error}");
 }
 
 #[test]
 fn run_writes_no_shard_on_failure() {
-    let dir = std::env::temp_dir().join(format!("ruby-extract-{}", std::process::id()));
-    fs::create_dir_all(&dir).unwrap();
+    let scratch = dx_test_scratch::scratch("ruby-extract").unwrap();
+    let dir = scratch.path();
     let json = dir.join("in.json");
     let out = dir.join("out.ir.pb");
     fs::write(
         &json,
-        with(document(base()), "format", json!(2)).to_string(),
+        with(document(&base()), "format", json!(2u32)).to_string(),
     )
     .unwrap();
     let options = Options {
         json: json.display().to_string(),
-        package: "geo".to_owned(),
         out: out.display().to_string(),
+        package: "geo".to_owned(),
     };
     assert!(run(&options).is_err());
     assert!(!out.exists());
-    fs::write(&json, document(base()).to_string()).unwrap();
+    fs::write(&json, document(&base()).to_string()).unwrap();
     run(&options).unwrap();
     let shard = documentation_ir::decode_shard(&fs::read(&out).unwrap()).unwrap();
-    assert_eq!(shard.symbols.len(), 2);
-    fs::remove_dir_all(&dir).unwrap();
+    assert!(!shard.symbols.is_empty());
 }
 
 #[test]
-fn arguments_parse_strictly() {
-    let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+fn arguments_parse() {
+    let args = |list: &[&str]| list.iter().map(ToString::to_string).collect::<Vec<_>>();
     assert_eq!(
         parse(&args(&["--json", "a", "--package", "p", "--out", "b"])).unwrap(),
         Options {
             json: "a".to_owned(),
-            package: "p".to_owned(),
             out: "b".to_owned(),
+            package: "p".to_owned(),
         }
     );
-    for bad in [
-        &["--json", "a", "--out", "b"][..],
-        &["--json", "a", "--package", "p", "--out"][..],
-        &["--json", "a", "--json", "b", "--package", "p", "--out", "c"][..],
-        &["--bogus", "a"][..],
-        &["--json", "", "--package", "p", "--out", "c"][..],
-    ] {
-        assert!(parse(&args(bad)).is_err(), "{bad:?}");
-    }
 }

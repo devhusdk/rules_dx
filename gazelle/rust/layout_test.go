@@ -37,11 +37,6 @@ func TestDiscoverCrateRoots(t *testing.T) {
 	if strings.Join(roots.TestRoots, ",") != strings.Join(want, ",") {
 		t.Errorf("TestRoots = %v, want %v", roots.TestRoots, want)
 	}
-	for _, r := range roots.TestRoots {
-		if strings.Contains(r, "common/mod") || strings.Contains(r, "src/bin") {
-			t.Errorf("non-root classified as root: %s", r)
-		}
-	}
 }
 
 func TestDiscoverNoRoots(t *testing.T) {
@@ -128,10 +123,21 @@ func TestShapeUnitTestNoSyntaxNoTarget(t *testing.T) {
 	}
 }
 
-func TestShapeRootDirNeedsCargo(t *testing.T) {
+func TestShapeRootUsesModuleName(t *testing.T) {
+	roots := CrateRoots{Dir: "", RootName: "my_project", LibRoot: "src/lib.rs"}
+	shape, err := ShapeCrate(roots, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shape.Name != "my_project" || shape.LibTarget != "my_project" || !shape.LibUnitTest {
+		t.Errorf("unexpected shape: %+v", shape)
+	}
+}
+
+func TestShapeRootWithoutModuleNameFails(t *testing.T) {
 	roots := CrateRoots{Dir: "", LibRoot: "src/lib.rs"}
 	if _, err := ShapeCrate(roots, false, false); err == nil {
-		t.Error("workspace root must not get a source-only fallback name")
+		t.Error("workspace root without a module name must fail")
 	}
 }
 

@@ -1,6 +1,10 @@
 """Quality source-ownership boundary."""
 
+load("//core/modules:langs.bzl", "LANGS")
 load(":taxonomy.bzl", "TAXONOMY_CLASSES")
+load(":tool_defs.bzl", "is_canonical_token")
+
+visibility("public")
 
 QualitySourcesInfo = provider(
     doc = "Directly owned repository sources keyed by semantic file class.",
@@ -20,7 +24,6 @@ QualityToolsInfo = provider(
     },
 )
 
-
 KNOWN_SEMANTIC_FILE_CLASSES = TAXONOMY_CLASSES
 
 RUST = "rust"
@@ -30,6 +33,11 @@ UPSTREAM_RUST_EXTENSIONS = ["rs"]
 PROTOBUF = "protobuf"
 
 UPSTREAM_PROTOBUF_EXTENSIONS = ["proto"]
+
+UPSTREAM_JVM_CLASS_EXTENSIONS = {
+    "java": ["java"],
+    "kotlin": ["kt"],
+}
 
 UPSTREAM_CC_CLASS_EXTENSIONS = {
     "c": ["c", "h"],
@@ -45,10 +53,27 @@ def upstream_source_class(extension):
         return RUST
     if extension in UPSTREAM_PROTOBUF_EXTENSIONS:
         return PROTOBUF
+    for class_id in sorted(UPSTREAM_JVM_CLASS_EXTENSIONS.keys()):
+        if extension in UPSTREAM_JVM_CLASS_EXTENSIONS[class_id]:
+            return class_id
     for class_id in sorted(UPSTREAM_CC_CLASS_EXTENSIONS.keys()):
         if extension in UPSTREAM_CC_CLASS_EXTENSIONS[class_id]:
             return class_id
     return ""
+
+def is_workspace_file(f):
+    """Reports whether a file lives in the main repository."""
+    return not f.short_path.startswith("../")
+
+def holds_workspace_source(rule_files):
+    """Reports whether a public rule attribute holds a main-repository file of an upstream source class."""
+    for name in dir(rule_files):
+        if name.startswith("_"):
+            continue
+        for f in getattr(rule_files, name):
+            if is_workspace_file(f) and upstream_source_class(f.extension) != "":
+                return True
+    return False
 
 DOCKERFILE_NAME_PATTERNS = [
     "Dockerfile",
@@ -85,21 +110,19 @@ def dockerfile_name_error(basename):
         return ""
     return "'" + basename + "' is not a Dockerfile name; accepted names: " + ", ".join(DOCKERFILE_NAME_PATTERNS)
 
-# Classes whose files are recognised by exact basename or suffix. Matching is
-# case-sensitive. Add a row here to onboard a new name-matched class.
 NAMED_SOURCE_CLASSES = {
-    "make": {
-        "names": ["GNUmakefile", "Makefile", "makefile"],
-        "suffixes": [".mk"],
-    },
-    "cmake": {
-        "names": ["CMakeLists.txt"],
-        "suffixes": [".cmake"],
-    },
+    lang: {
+        "names": row["quality"]["file_names"],
+        "suffixes": row["quality"].get("file_extensions", []),
+    }
+    for lang, row in LANGS.items()
+    if "file_names" in row.get("quality", {})
 }
 
 def is_named_source(class_id, basename):
     """Reports whether a basename belongs to a name-matched class (case-sensitive)."""
+    if class_id == "dockerfile":
+        return is_dockerfile_name(basename)
     row = NAMED_SOURCE_CLASSES.get(class_id)
     if row == None:
         return False
@@ -112,31 +135,29 @@ def is_named_source(class_id, basename):
 
 def named_source_class_error(class_id, basename):
     """Returns the error for a basename the class matcher rejects, or ""."""
+    if class_id == "dockerfile":
+        return dockerfile_name_error(basename)
     if is_named_source(class_id, basename):
         return ""
     row = NAMED_SOURCE_CLASSES[class_id]
     accepted = row["names"] + ["*" + s for s in row["suffixes"]]
     return "'" + basename + "' is not a " + class_id + " file name; accepted names: " + ", ".join(accepted)
 
-def named_source_library(class_id, doc, srcs_doc):
+def named_source_library(class_id, doc, srcs_doc, name_error = None):
     """Returns a `<class_id>_library` rule that owns name-matched sources of one class."""
     name = class_id + "_library"
 
     def _impl(ctx):
         for f in ctx.files.srcs:
-            error = named_source_class_error(class_id, f.basename)
+            error = name_error(f.basename) if name_error else named_source_class_error(class_id, f.basename)
             if error != "":
                 fail(name + " " + str(ctx.label) + ": " + error)
-        direct_sources = {}
-        if len(ctx.files.srcs) > 0:
-            direct_sources[class_id] = depset(ctx.files.srcs)
-        check_direct_sources(direct_sources, str(ctx.label))
         return [
             DefaultInfo(files = depset(
                 ctx.files.srcs,
                 transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps],
             )),
-            QualitySourcesInfo(direct_sources = direct_sources),
+            quality_sources_info({class_id: ctx.files.srcs}, str(ctx.label)),
         ]
 
     return rule(
@@ -148,8 +169,6 @@ def named_source_library(class_id, doc, srcs_doc):
         },
     )
 
-# Classes recognised by directory and extension. These are checked before the
-# extension table, so a workflow file leaves the `yaml` class for lint.
 PATH_SOURCE_CLASSES = {
     "github_workflow": {
         "dirs": [".github/workflows"],
@@ -173,14 +192,6 @@ def is_known_semantic_class(class_id):
     """Reports whether a class ID is in the registry."""
     return class_id in KNOWN_SEMANTIC_FILE_CLASSES
 
-def _is_canonical_id(text):
-    if text == "":
-        return False
-    for c in text.elems():
-        if c not in "abcdefghijklmnopqrstuvwxyz0123456789_":
-            return False
-    return True
-
 def sources_schema_error(classes = None):
     """Validates the class-registry schema."""
     ids = KNOWN_SEMANTIC_FILE_CLASSES if classes == None else classes
@@ -188,7 +199,7 @@ def sources_schema_error(classes = None):
         return "sources registry: want a non-empty class list"
     seen = {}
     for class_id in ids:
-        if type(class_id) != "string" or not _is_canonical_id(class_id):
+        if type(class_id) != "string" or not is_canonical_token(class_id):
             return "sources registry: non-canonical class ID '" + str(class_id) + "' (want [a-z0-9_])"
         if class_id in seen:
             return "sources registry: duplicate class ID '" + class_id + "'"
@@ -212,3 +223,23 @@ def check_direct_sources(direct_sources, what):
             if type(f) != "File":
                 fail("QualitySourcesInfo (" + what + "): class '" + class_id +
                      "' holds a non-File member: " + type(f))
+
+def quality_sources_info(classes, what):
+    """Builds QualitySourcesInfo from a dict of class ID to File list, dropping empty classes."""
+    direct_sources = {}
+    for class_id, files in classes.items():
+        if len(files) > 0:
+            direct_sources[class_id] = depset(files)
+    check_direct_sources(direct_sources, what)
+    return QualitySourcesInfo(direct_sources = direct_sources)
+
+def single_target(value):
+    """Returns the one target of an attribute that a transition may wrap in a list."""
+    return value[0] if type(value) == "list" else value
+
+def forwarded_upstream(attrs, provider):
+    """Returns the `upstream` target of `attrs` when it carries `provider`, else None."""
+    if not hasattr(attrs, "upstream"):
+        return None
+    upstream = single_target(attrs.upstream)
+    return upstream if provider in upstream else None

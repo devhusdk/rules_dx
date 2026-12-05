@@ -1,48 +1,65 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use super::outcome::{ReportedStatus, UpdateReport};
+use dx_process::shell;
 
+/// The recovery code constant.
 pub const RECOVERY_CODE: &str = "update_recovery";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The retry mode type.
 pub enum RetryMode {
+    /// The apply case.
     Apply,
+    /// The check case.
     Check,
 }
 
 impl RetryMode {
-    fn prefix(self) -> &'static str {
+    const fn prefix(self) -> &'static str {
         match self {
-            RetryMode::Apply => "dx update --apply",
-            RetryMode::Check => "dx update",
+            Self::Apply => "dx update --apply",
+            Self::Check => "dx update",
         }
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The recovery plan type.
 pub struct RecoveryPlan {
-    pub retry_sets: Vec<String>,
-    pub restore_paths: Vec<String>,
-    pub retry_command: String,
-    pub restore_command: Option<String>,
+    /// The message field.
     pub message: String,
+    /// The restore command field.
+    pub restore_command: Option<String>,
+    /// The restore paths field.
+    pub restore_paths: Vec<String>,
+    /// The retry command field.
+    pub retry_command: String,
+    /// The retry sets field.
+    pub retry_sets: Vec<String>,
 }
 
+#[must_use]
+/// Retry sets.
+#[inline]
 pub fn retry_sets(report: &UpdateReport) -> Vec<String> {
-    let mut sets = BTreeSet::new();
-    for outcome in &report.outcomes {
-        if matches!(
-            outcome.status,
-            ReportedStatus::Failed | ReportedStatus::Unsupported | ReportedStatus::Blocked
-        ) {
-            sets.insert(outcome.set.clone());
-        }
-    }
+    let sets: BTreeSet<String> = report
+        .outcomes
+        .iter()
+        .filter(|outcome| {
+            matches!(
+                outcome.status,
+                ReportedStatus::Failed | ReportedStatus::Unsupported | ReportedStatus::Blocked
+            )
+        })
+        .map(|outcome| outcome.set.clone())
+        .collect();
     sets.into_iter().collect()
 }
 
-/// Lock paths to restore for every Updated outcome, looked up by set name in
-/// `locks`; sets missing from the map contribute nothing.
+#[must_use]
+/// Restore paths.
+#[inline]
 pub fn restore_paths(report: &UpdateReport, locks: &BTreeMap<String, Vec<String>>) -> Vec<String> {
     let mut paths = BTreeSet::new();
     for outcome in &report.outcomes {
@@ -56,15 +73,21 @@ pub fn restore_paths(report: &UpdateReport, locks: &BTreeMap<String, Vec<String>
     paths.into_iter().collect()
 }
 
+#[must_use]
+/// Retry command.
+#[inline]
 pub fn retry_command(retry: &[String], mode: RetryMode) -> String {
     let mut command = String::from(mode.prefix());
     for set in retry {
         command.push(' ');
-        command.push_str(set);
+        command.push_str(&shell::word(set));
     }
     command
 }
 
+#[must_use]
+/// Restore command.
+#[inline]
 pub fn restore_command(paths: &[String]) -> Option<String> {
     if paths.is_empty() {
         return None;
@@ -72,11 +95,14 @@ pub fn restore_command(paths: &[String]) -> Option<String> {
     let mut command = String::from("git checkout --");
     for path in paths {
         command.push(' ');
-        command.push_str(path);
+        command.push_str(&shell::word(path));
     }
     Some(command)
 }
 
+#[must_use]
+/// Recovery message.
+#[inline]
 pub fn recovery_message(plan: &RecoveryPlan, succeeded: usize, failed: usize) -> String {
     let mut message = format!(
         "recovery: rerun `{}` for {} not-updated set(s) ({} succeeded, {} failed); retry is idempotent",
@@ -85,9 +111,11 @@ pub fn recovery_message(plan: &RecoveryPlan, succeeded: usize, failed: usize) ->
         succeeded,
         failed,
     );
-    match &plan.restore_command {
+    match plan.restore_command.as_deref() {
         Some(restore) => {
-            message.push_str(&format!("; to discard kept successes run `{restore}`"));
+            message.push_str("; to discard kept successes run `");
+            message.push_str(restore);
+            message.push('`');
         }
         None => {
             message.push_str("; nothing to roll back");
@@ -96,6 +124,9 @@ pub fn recovery_message(plan: &RecoveryPlan, succeeded: usize, failed: usize) ->
     message
 }
 
+#[must_use]
+/// Plan.
+#[inline]
 pub fn plan(
     report: &UpdateReport,
     mode: RetryMode,
@@ -130,21 +161,21 @@ pub fn plan(
     let restore_command = restore_command(&restore);
     let message = recovery_message(
         &RecoveryPlan {
-            retry_sets: retry.clone(),
+            message: String::new(),
+            restore_command: restore_command.clone(),
             restore_paths: restore.clone(),
             retry_command: retry_command.clone(),
-            restore_command: restore_command.clone(),
-            message: String::new(),
+            retry_sets: retry.clone(),
         },
         succeeded,
         failed,
     );
     Some(RecoveryPlan {
-        retry_sets: retry,
+        message,
+        restore_command,
         restore_paths: restore,
         retry_command,
-        restore_command,
-        message,
+        retry_sets: retry,
     })
 }
 
@@ -152,15 +183,26 @@ pub fn plan(
 mod tests {
     use super::super::outcome::{ReportedOutcome, ReportedStatus, UpdateReport};
     use super::*;
+    use dx_adopt::lock_hubs::lock_of;
+
+    fn cargo_lock() -> String {
+        format!(
+            "rust/tests/fixtures/hello/{}",
+            lock_of("cargo").expect("hub")
+        )
+    }
 
     fn builtin_locks() -> BTreeMap<String, Vec<String>> {
         BTreeMap::from([
+            ("cargo".to_owned(), vec![cargo_lock()]),
             (
-                "cargo".to_owned(),
-                vec!["rust/tests/fixtures/hello/Cargo.lock".to_owned()],
+                "maven".to_owned(),
+                vec![lock_of("maven").expect("hub").to_owned()],
             ),
-            ("maven".to_owned(), vec!["maven_install.json".to_owned()]),
-            ("npm".to_owned(), vec!["pnpm-lock.yaml".to_owned()]),
+            (
+                "npm".to_owned(),
+                vec![lock_of("npm").expect("hub").to_owned()],
+            ),
         ])
     }
 
@@ -202,14 +244,14 @@ mod tests {
             .expect("failed report plans recovery");
         assert_eq!(plan.retry_sets, vec!["maven".to_owned()]);
         assert_eq!(plan.retry_command, "dx update --apply maven");
-        assert!(plan.restore_paths.contains(&"pnpm-lock.yaml".to_owned()));
         assert!(
             plan.restore_paths
-                .contains(&"rust/tests/fixtures/hello/Cargo.lock".to_owned())
+                .contains(&lock_of("npm").expect("hub").to_owned())
         );
+        assert!(plan.restore_paths.contains(&cargo_lock()));
         let restore = plan.restore_command.expect("kept successes restore");
         assert!(restore.starts_with("git checkout -- "));
-        assert!(restore.contains("pnpm-lock.yaml"));
+        assert!(restore.contains(lock_of("npm").expect("hub")));
         assert!(plan.message.contains("dx update --apply maven"));
         assert!(plan.message.contains("idempotent"));
     }
@@ -285,7 +327,7 @@ mod tests {
             plan(&report, RetryMode::Apply, &builtin_locks()).expect("unsupported plans recovery");
         assert_eq!(plan.retry_sets, vec!["cargo".to_owned()]);
         assert_eq!(plan.retry_command, "dx update --apply cargo");
-        assert!(plan.restore_paths.is_empty());
+        assert_eq!(plan.restore_paths, Vec::<String>::new());
         assert!(plan.restore_command.is_none());
         assert!(plan.message.contains("; nothing to roll back"));
         assert!(plan.message.contains("2 succeeded, 1 failed"));
@@ -306,11 +348,12 @@ mod tests {
             ],
             overall_failure: true,
         };
-        let locks = BTreeMap::from([("uv".to_owned(), vec!["apps/frontend/uv.lock".to_owned()])]);
+        let uv_lock = format!("apps/frontend/{}", lock_of("uv").expect("hub"));
+        let locks = BTreeMap::from([("uv".to_owned(), vec![uv_lock.clone()])]);
         let plan = plan(&report, RetryMode::Apply, &locks).expect("recovery");
         assert_eq!(
-            plan.restore_command.as_deref(),
-            Some("git checkout -- apps/frontend/uv.lock")
+            plan.restore_command,
+            Some(format!("git checkout -- {uv_lock}"))
         );
         assert!(!plan.message.contains("python/tests/fixtures"));
     }
@@ -319,8 +362,23 @@ mod tests {
     fn updated_set_without_locks_restores_nothing() {
         let locks = BTreeMap::new();
         let plan = plan(&report(), RetryMode::Apply, &locks).expect("recovery");
-        assert!(plan.restore_paths.is_empty());
+        assert_eq!(plan.restore_paths, Vec::<String>::new());
         assert!(plan.restore_command.is_none());
         assert!(plan.message.contains("nothing to roll back"));
+    }
+
+    #[test]
+    fn commands_quote_words_the_shell_would_split() {
+        assert_eq!(
+            restore_command(&["my dir/app.lock".to_owned(), "a;b/it's.lock".to_owned()]),
+            Some("git checkout -- 'my dir/app.lock' 'a;b/it'\\''s.lock'".to_owned())
+        );
+        assert_eq!(
+            retry_command(
+                &["npm root".to_owned(), "cargo".to_owned()],
+                RetryMode::Apply
+            ),
+            "dx update --apply 'npm root' cargo"
+        );
     }
 }

@@ -1,32 +1,74 @@
-"""Module extension for swift/private/toolchain."""
+"""The swift extension: the Swift archives, rules_swift's Windows toolchain and the Swift toolchains."""
 
-load("@dx_pins_data//:pins.bzl", "PINS")
-load(":repos.bzl", "swift_host_repo", "swift_windows_repo")
+load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "standalone_toolchain")
+load("//core:host.bzl", "host_cell")
+load("//core/private:pins_data.bzl", "DATA", "PINS")
+load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_linux_repo", "swift_linux_repo", "swift_windows_stub_build")
 
+_TOOLCHAIN_REPO = "dx_swift_toolchain_impl"
 
-def _swift_host_ext_impl(module_ctx):
-    swift_host_repo(name = "dx_swift_host")
-    return module_ctx.extension_metadata(reproducible = True)
+_LINUX_TOOLCHAIN = """swift_linux_toolchain(
+    name = "swift_toolchain_{exec_cpu}_{target_cpu}",
+    exec_cpu = "{exec_cpu}",
+    target_cpu = "{target_cpu}",
+)
+"""
 
+def swift_toolchain_build():
+    """Returns the BUILD file of the repository that declares the Linux toolchains //toolchains/swift registers."""
+    return "\n".join([
+        'load("{}", "swift_linux_toolchain")'.format(Label(":toolchain.bzl")),
+        "",
+        'package(default_visibility = ["//visibility:public"])',
+        "",
+    ] + [
+        _LINUX_TOOLCHAIN.format(exec_cpu = exec_cpu, target_cpu = target_cpu)
+        for exec_cpu in SWIFT_LINUX_CPUS
+        for target_cpu in SWIFT_LINUX_CPUS
+    ])
 
-swift_host = module_extension(implementation = _swift_host_ext_impl)
+def _build_file_repo_impl(rctx):
+    rctx.file("BUILD.bazel", rctx.attr.build)
+    return rctx.repo_metadata(reproducible = True)
 
+_build_file_repo = repository_rule(
+    implementation = _build_file_repo_impl,
+    doc = "Writes a repository that holds only the given BUILD file.",
+    attrs = {"build": attr.string(mandatory = True, doc = "BUILD file content of the repository.")},
+)
 
-def _swift_windows_ext_impl(module_ctx):
-    pins = PINS["dx_swift_format_macos_arm64"]
-    for cpu, cell in [("x86_64", "windows_x86_64"), ("aarch64", "windows_arm64")]:
-        installer = pins["swift_windows"]["cells"][cell]
-        seven_zip = pins["seven_zip_windows"]["cells"][cell]
-        swift_windows_repo(
-            name = "dx_swift_windows_" + cpu,
-            cell = cell,
-            installer_sha256 = installer["sha256"],
-            installer_urls = installer["urls"],
-            seven_zip_sha256 = seven_zip["sha256"],
-            seven_zip_urls = seven_zip["urls"],
-            version = pins["swift_windows"]["version"],
+def _swift_impl(module_ctx):
+    pins = PINS["dx_swift_format"]
+    for cpu, cell in [("x86_64", "linux_x86_64"), ("aarch64", "linux_arm64")]:
+        linux = pins["swift_linux"]
+        swift_libs_linux_repo(
+            name = "dx_swift_libs_linux_" + cpu,
+            patchelf = json.encode(DATA["dx_patchelf"]["cells"]),
+            sysroot = Label("@dx_swift_sysroot_linux_%s//:files" % cpu),
+            triple = cpu + "-linux-gnu",
         )
+        swift_linux_repo(
+            name = "dx_swift_linux_" + cpu,
+            cell = cell,
+            libs = "@dx_swift_libs_linux_%s//:BUILD.bazel" % cpu,
+            sha256 = linux["cells"][cell]["sha256"],
+            urls = linux["cells"][cell]["urls"],
+            version = linux["version"],
+        )
+    for cpu, windows in SWIFT_WINDOWS.items():
+        if host_cell(module_ctx) == windows.cell:
+            standalone_toolchain(
+                name = "dx_swift_windows_" + cpu,
+                platform = windows.platform,
+                sha256 = pins["swift_windows"]["cells"][windows.cell]["sha256"],
+                swift_version = pins["swift_windows"]["version"],
+            )
+        else:
+            _build_file_repo(name = "dx_swift_windows_" + cpu, build = swift_windows_stub_build(cpu))
+    _build_file_repo(name = _TOOLCHAIN_REPO, build = swift_toolchain_build())
     return module_ctx.extension_metadata(reproducible = True)
 
-
-swift_windows = module_extension(implementation = _swift_windows_ext_impl)
+swift = module_extension(
+    implementation = _swift_impl,
+    doc = "Declares the Swift archives, rules_swift's Windows toolchain on the matching Windows host and the Swift toolchains.",
+)

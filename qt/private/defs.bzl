@@ -1,35 +1,37 @@
 """Qt C++ and QML rules over rules_cc and the pinned Qt code generators."""
 
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load(
     "//core:wrapper.bzl",
-    "dx_binary_forward_kwargs",
     "dx_forward_data_attr",
     "dx_forwarded_runtime_providers",
     "dx_lcov_merger_attr",
     "dx_quality_sources",
-    "dx_symlink_default_info",
     "dx_run_env_attrs",
-    "dx_test_forward_kwargs",
     "dx_run_environment",
-    "dx_test_upstream_kwargs",
+    "dx_symlink_default_info",
     "dx_upstream",
     "dx_upstream_tags",
+    "dx_wrap_binary",
+    "dx_wrap_test",
 )
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
-load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo", "cc_coverage_mismatch", "cc_coverage_unsupported")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
-load("//qt/private/sdk:pins.bzl", "RUNTIME_PLUGINS")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load(":providers.bzl", "QtInfo")
+load("//qt/private/toolchain:pins.bzl", "RUNTIME_PLUGINS")
 load(":bundle.bzl", _QT_CONF = "QT_CONF", _qt_bundle = "qt_bundle", _qt_bundle_members = "qt_bundle_members", _qt_os_supplied_libraries = "qt_os_supplied_libraries", _qt_runtime_members = "qt_runtime_members")
-load(":cells.bzl", _QT_BUNDLE_COMPATIBLE_WITH = "QT_BUNDLE_COMPATIBLE_WITH", _QT_COMPATIBLE_WITH = "QT_COMPATIBLE_WITH", _QT_CONSUMER_MIN_RUNTIME = "QT_CONSUMER_MIN_RUNTIME", _QT_CONSUMER_RUNTIME = "QT_CONSUMER_RUNTIME", _qt_consumer_identity = "qt_consumer_identity")
-load(":constants.bzl", _QT_REPOSITORY = "QT_REPOSITORY", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS")
-load(":text.bzl", _qt_framework_path = "qt_framework_path", _qt_identifier = "qt_identifier", _qt_module_path = "qt_module_path", _qt_package_path = "qt_package_path", _qt_qmldir = "qt_qmldir", _qt_qrc = "qt_qrc", _qt_version_parts = "qt_version_parts")
+load(":cells.bzl", _QT_BUNDLE_COMPATIBLE_WITH = "QT_BUNDLE_COMPATIBLE_WITH", _QT_COMPATIBLE_WITH = "QT_COMPATIBLE_WITH", _qt_consumer_identity = "qt_consumer_identity")
+load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", _QT_REPOSITORY = "QT_REPOSITORY")
+load(":coverage.bzl", "QT_COVERAGE_TRANSITION", "QtCoverageProbeInfo", "qt_coverage_attrs", "qt_coverage_failure", "qt_coverage_toolchains", "qt_test_coverage")
 load(":generate.bzl", _qt_generate = "qt_generate")
-load(":rust_bridge.bzl", "QT_BRIDGE_TOOL", _qt_rust_bridge = "qt_rust_bridge", _qt_rust_runtime_files = "qt_rust_runtime_files")
+load(":platform.bzl", "QT_PLATFORMS_ATTR", "QT_PLATFORM_TRANSITION")
+load(":providers.bzl", "QtInfo")
+load(":rust_bridge.bzl", _qt_rust_bridge = "qt_rust_bridge", _qt_rust_crate = "qt_rust_crate", _qt_rust_runtime_files = "qt_rust_runtime_files")
+load(":text.bzl", _qt_framework_path = "qt_framework_path", _qt_identifier = "qt_identifier", _qt_module_path = "qt_module_path", _qt_package_path = "qt_package_path", _qt_qmldir = "qt_qmldir", _qt_qrc = "qt_qrc", _qt_version_parts = "qt_version_parts")
+
+_QT_TIDY_PROFILE = Label("//qt/private:clang_tidy_profile")
+_QT_TIDY_PROFILE_TEST = Label("//qt/private:clang_tidy_profile_test")
 
 QT_CONF = _QT_CONF
 qt_bundle = _qt_bundle
@@ -38,8 +40,6 @@ qt_os_supplied_libraries = _qt_os_supplied_libraries
 qt_runtime_members = _qt_runtime_members
 QT_BUNDLE_COMPATIBLE_WITH = _QT_BUNDLE_COMPATIBLE_WITH
 QT_COMPATIBLE_WITH = _QT_COMPATIBLE_WITH
-QT_CONSUMER_MIN_RUNTIME = _QT_CONSUMER_MIN_RUNTIME
-QT_CONSUMER_RUNTIME = _QT_CONSUMER_RUNTIME
 qt_consumer_identity = _qt_consumer_identity
 QT_REPOSITORY = _QT_REPOSITORY
 qt_framework_path = _qt_framework_path
@@ -62,7 +62,6 @@ QT_SOURCE_SPECS = [
 _CC_SRCS = [".c", ".cc", ".cpp", ".cxx"]
 
 _QML_MODULES = ["qml", "quick", "quick_test"]
-
 
 def _quality_files(ctx):
     return ctx.files.srcs + ctx.files.hdrs + ctx.files.moc_hdrs + ctx.files.qml_srcs
@@ -149,7 +148,7 @@ def _run_environment(ctx, gui):
             environment["FONTCONFIG_PATH"] = _directory(ctx.files.fonts, "fonts.conf")
         elif len([f for f in ctx.files.fonts if f.extension == "ttf"]) > 0:
             environment["QT_QPA_FONTDIR"] = _directory(ctx.files.fonts, "DejaVuSans.ttf")
-        environment["QT_QPA_PLATFORM_PLUGIN_PATH"] = _directory(ctx.files.platforms, "qoffscreen")
+        environment["QT_QPA_PLATFORM_PLUGIN_PATH"] = _directory(ctx.files.platform_plugins, "qoffscreen")
         if ctx.attr._headless:
             environment["QT_QPA_PLATFORM"] = "offscreen"
             environment["QT_QUICK_BACKEND"] = "software"
@@ -168,21 +167,22 @@ def _run_environment(ctx, gui):
 def _qt_executable_forward_impl(ctx):
     upstream = dx_upstream(ctx)
     gui = _links_gui(upstream)
-    extra = ctx.files.qml_imports + ctx.files.plugins + (ctx.files.fonts + ctx.files.platforms if gui else [])
+    extra = ctx.files.qml_imports + ctx.files.plugins + (ctx.files.fonts + ctx.files.platform_plugins if gui else [])
     run_environment = _run_environment(ctx, gui)
     if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_collect_cc_coverage"):
         toolchain = find_cc_toolchain(ctx, mandatory = False)
         compiler = toolchain.compiler if toolchain else ""
-        reason = cc_coverage_unsupported(compiler) or cc_coverage_mismatch(compiler, ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm)
+        reason = qt_coverage_failure(compiler, ctx.attr._coverage_probe[0][QtCoverageProbeInfo].llvm)
         if reason:
-            fail(reason.replace("cc_test", "qt_cc_test"))
-        coverage = dx_native_test_coverage(ctx, upstream)
+            fail(reason)
+        coverage = qt_test_coverage(ctx, upstream)
         environment = dict(run_environment.environment)
         environment.update(coverage.env.environment)
         return [
             dx_symlink_default_info(ctx, "qt_*", ctx.runfiles(files = extra)),
             coverage.instrumented,
             dx_run_environment(ctx, RunEnvironmentInfo(environment = environment, inherited_environment = coverage.env.inherited_environment)),
+            dx_quality_sources(_quality_files(ctx), QT_SOURCE_SPECS, str(ctx.label)),
         ] + ([upstream[OutputGroupInfo]] if OutputGroupInfo in upstream else [])
     out = [
         dx_symlink_default_info(ctx, "qt_*", ctx.runfiles(files = extra)),
@@ -199,7 +199,7 @@ def _qt_executable_forward_impl(ctx):
 
 _EXECUTABLE_ATTRS = dict(_SOURCE_ATTRS, **{
     "fonts": attr.label(allow_files = True, doc = "Pinned fontconfig configuration and fonts for Qt Gui."),
-    "platforms": attr.label(allow_files = True, doc = "Qt platform plugins for Qt Gui."),
+    "platform_plugins": attr.label(allow_files = True, doc = "Qt platform plugins for Qt Gui."),
     "plugins": attr.label_list(allow_files = True, doc = "Qt runtime plugin files put on QT_PLUGIN_PATH."),
     "qml_imports": attr.label(allow_files = True, doc = "Qt QML import tree put on QML_IMPORT_PATH."),
     "upstream": attr.label(mandatory = True, providers = [CcInfo], doc = "Private rules_cc executable."),
@@ -209,17 +209,20 @@ _qt_binary_forward = rule(
     implementation = _qt_executable_forward_impl,
     doc = "Forwards a Qt executable and owns only its hand-written sources.",
     executable = True,
+    cfg = QT_PLATFORM_TRANSITION,
     provides = [DefaultInfo, QualitySourcesInfo, RunEnvironmentInfo],
-    attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = False), **(dx_forward_data_attr() | dx_run_env_attrs())),
+    attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = False), **(QT_PLATFORMS_ATTR | dx_forward_data_attr() | dx_run_env_attrs())),
 )
 
 _qt_forward_test = rule(
     implementation = _qt_executable_forward_impl,
     doc = "Forwards a Qt test and owns only its hand-written sources.",
     test = True,
+    cfg = QT_PLATFORM_TRANSITION,
     provides = [DefaultInfo, QualitySourcesInfo, RunEnvironmentInfo],
-    attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = True), upstream = attr.label(mandatory = True, providers = [CcInfo], cfg = CC_COVERAGE_TRANSITION, doc = "Private rules_cc test."), _coverage_probe = attr.label(default = Label("//cc/private:coverage_probe"), cfg = CC_COVERAGE_TRANSITION), **(dx_lcov_merger_attr() | dx_native_coverage_attrs() | dx_forward_data_attr() | dx_run_env_attrs())),
-    toolchains = dx_native_coverage_toolchains(),
+    attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = True), upstream = attr.label(mandatory = True, providers = [CcInfo], cfg = QT_COVERAGE_TRANSITION, doc = "Private rules_cc test."), _coverage_probe = attr.label(default = Label("//qt/private:coverage_probe"), cfg = QT_COVERAGE_TRANSITION), **(QT_PLATFORMS_ATTR | dx_lcov_merger_attr() | qt_coverage_attrs() | dx_forward_data_attr() | dx_run_env_attrs())),
+    exec_groups = {"test": exec_group()},
+    toolchains = qt_coverage_toolchains(),
 )
 
 def _qt_frameworks_impl(ctx):
@@ -338,11 +341,20 @@ def _qt_deps(qt, deps, modules, forms):
     wanted = modules + ["widgets"] if forms and "widgets" not in modules else modules
     return deps + [qt + "//:" + module for module in wanted]
 
+def _tidy_profile(kwargs, test):
+    profile = _QT_TIDY_PROFILE_TEST if test else _QT_TIDY_PROFILE
+    kwargs["aspect_hints"] = kwargs.get("aspect_hints", []) + [profile]
+
 def _gate(kwargs):
     kwargs["target_compatible_with"] = kwargs.get("target_compatible_with", []) + QT_COMPATIBLE_WITH
 
+def _system_headers(kwargs):
+    kwargs["features"] = kwargs.get("features", []) + ["external_include_paths"]
+
 def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs, owned = True, static = False):
     _gate(kwargs)
+    _system_headers(kwargs)
+    _tidy_profile(kwargs, "test" in modules)
     effective_deps = _qt_deps(qt, deps, modules, forms)
     tags = kwargs.pop("tags", None)
     testonly = kwargs.get("testonly", None)
@@ -392,11 +404,12 @@ def qt_cc_library(
         translations = [],
         deps = None,
         modules = ["core"],
-        qt = QT_REPOSITORY,
+        qt = None,
         copts = [],
         visibility = None,
         **kwargs):
-    """Declares a C++ library whose moc, uic and rcc outputs are generated from declared inputs."""
+    """Declares a C++ library whose moc, uic and rcc outputs are generated from declared inputs. `qt` is the Qt SDK repository, such as `"@my_qt"`. `None` uses the Qt SDK rules_dx pins."""
+    qt = qt or QT_REPOSITORY
     srcs = srcs or []
     deps = deps or []
     _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, [], None, [], "1.0", copts, visibility, kwargs)
@@ -415,11 +428,12 @@ def qt_qml_module(
         translations = [],
         deps = None,
         modules = ["qml"],
-        qt = QT_REPOSITORY,
+        qt = None,
         copts = [],
         visibility = None,
         **kwargs):
-    """Declares a QML module with its qmldir, qmltypes, resources and C++ types."""
+    """Declares a QML module with its qmldir, qmltypes, resources and C++ types. `qt` is the Qt SDK repository, such as `"@my_qt"`. `None` uses the Qt SDK rules_dx pins."""
+    qt = qt or QT_REPOSITORY
     srcs = srcs or []
     deps = deps or []
     _library(name, srcs, hdrs, moc_hdrs, [], resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs)
@@ -441,17 +455,17 @@ def _windows_console(test, modules):
 
 def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs):
     _gate(kwargs)
+    _tidy_profile(kwargs, rule_kind == "test" or "test" in modules)
+    platforms = [str(native.package_relative_label(p)) for p in kwargs.pop("platforms", [])]
     for plugin in plugins:
         if plugin not in RUNTIME_PLUGINS:
             fail("qt_cc_" + rule_kind + ": plugin '" + plugin + "' is not one of " + ", ".join(sorted(RUNTIME_PLUGINS.keys())))
     effective_deps = _qt_deps(qt, deps, modules, forms)
     test = rule_kind == "test"
-    upstream_kwargs = dx_test_upstream_kwargs(kwargs) if test else dict(kwargs)
-    upstream_kwargs.pop("env", None)
-    upstream_kwargs.pop("env_inherit", None)
-    tags = upstream_kwargs.pop("tags", None)
-    upstream_kwargs.pop("visibility", None)
+    tags = kwargs.get("tags", None)
     _generate(name, qt, effective_deps, hdrs, moc_hdrs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), resources, resource_prefix, translations, [], None, [], "1.0", tags, True if test else kwargs.get("testonly", None), kwargs.get("target_compatible_with", None))
+    upstream_kwargs = dict(kwargs)
+    _system_headers(upstream_kwargs)
     upstream_kwargs.setdefault("linkstatic", select({"@platforms//os:windows": True, "//conditions:default": False}))
     upstream_kwargs["linkopts"] = upstream_kwargs.get("linkopts", []) + _no_object_linkopts()
     if not test:
@@ -464,33 +478,28 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
         target_compatible_with = kwargs.get("target_compatible_with", None),
         visibility = ["//visibility:private"],
     )
-    upstream = _cc_test if test else _cc_binary
-    upstream(
-        name = name + "_upstream",
-        srcs = srcs + hdrs + moc_hdrs + [":" + name + "_qt_srcs", ":" + name + "_qt_hdrs"],
-        copts = copts + _include_copts(name),
-        deps = effective_deps + [":" + name + "_qt_frameworks"] + _windows_console(test, modules),
-        tags = dx_upstream_tags(tags),
-        visibility = ["//visibility:private"],
-        **upstream_kwargs
-    )
-    forward = dx_test_forward_kwargs(kwargs) if test else {}
-    if not test:
-        forward = dx_binary_forward_kwargs(kwargs)
-    forward_rule = _qt_forward_test if test else _qt_binary_forward
-    forward_rule(
-        name = name,
-        srcs = srcs,
-        hdrs = hdrs,
-        moc_hdrs = moc_hdrs,
-        deps = deps,
-        fonts = qt + "//:fonts",
-        platforms = qt + "//:platforms",
-        plugins = [qt + "//:plugins_" + plugin for plugin in plugins],
-        qml_imports = qt + "//:qml_imports" if _uses_qml(modules) else None,
-        upstream = ":" + name + "_upstream",
+    upstream_kwargs["copts"] = copts + _include_copts(name)
+    upstream_kwargs["deps"] = effective_deps + [":" + name + "_qt_frameworks"] + _windows_console(test or kwargs.get("testonly", False), modules)
+    wrap = dx_wrap_test if test else dx_wrap_binary
+    wrap(
+        name,
+        _cc_test if test else _cc_binary,
+        _qt_forward_test if test else _qt_binary_forward,
+        srcs + hdrs + moc_hdrs + [":" + name + "_qt_srcs", ":" + name + "_qt_hdrs"],
         visibility = visibility,
-        **forward
+        upstream_kwargs = upstream_kwargs,
+        extra_forward_kwargs = {
+            "hdrs": hdrs,
+            "moc_hdrs": moc_hdrs,
+            "deps": deps,
+            "fonts": qt + "//:fonts",
+            "platform_plugins": qt + "//:platforms",
+            "plugins": [qt + "//:plugins_" + plugin for plugin in plugins],
+            "qml_imports": qt + "//:qml_imports" if _uses_qml(modules) else None,
+            "platforms": platforms,
+        },
+        quality_srcs = srcs,
+        **kwargs
     )
 
 def qt_cc_binary(
@@ -505,12 +514,13 @@ def qt_cc_binary(
         translations = [],
         deps = None,
         modules = ["core"],
-        qt = QT_REPOSITORY,
+        qt = None,
         plugins = [],
         copts = [],
         visibility = None,
         **kwargs):
-    """Declares a Qt executable over cc_binary."""
+    """Declares a Qt executable over cc_binary. `qt` is the Qt SDK repository, such as `"@my_qt"`. `None` uses the Qt SDK rules_dx pins."""
+    qt = qt or QT_REPOSITORY
     srcs = srcs or []
     deps = deps or []
     _executable("binary", name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs)
@@ -527,16 +537,16 @@ def qt_cc_test(
         translations = [],
         deps = None,
         modules = ["core", "test"],
-        qt = QT_REPOSITORY,
+        qt = None,
         plugins = [],
         copts = [],
         visibility = None,
         **kwargs):
-    """Declares a QtTest executable over cc_test."""
+    """Declares a QtTest executable over cc_test. `qt` is the Qt SDK repository, such as `"@my_qt"`. `None` uses the Qt SDK rules_dx pins."""
+    qt = qt or QT_REPOSITORY
     srcs = srcs or []
     deps = deps or []
     _executable("test", name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs)
-
 
 def _output_group(name, target, group, testonly = None):
     native.filegroup(
@@ -581,11 +591,12 @@ def qt_rust_cc_library(
         qml_srcs = [],
         qml_depends = [],
         modules = None,
-        qt = QT_REPOSITORY,
+        qt = None,
         copts = [],
         visibility = None,
         **kwargs):
-    """Declares the Qt C++ library generated from CXX-Qt bridges of one Rust crate."""
+    """Declares the Qt C++ library generated from CXX-Qt bridges of one Rust crate. `qt` is the Qt SDK repository, such as `"@my_qt"`. `None` uses the Qt SDK rules_dx pins."""
+    qt = qt or QT_REPOSITORY
     _gate(kwargs)
     testonly = kwargs.get("testonly", None)
     shared = {}
@@ -595,8 +606,15 @@ def qt_rust_cc_library(
     _qt_rust_bridge(
         name = name + "_bridge",
         bridges = bridges,
-        generator = generator or QT_BRIDGE_TOOL,
+        generator = generator,
         tags = (kwargs.get("tags", None) or []) + ["manual"],
+        visibility = visibility,
+        **shared
+    )
+    _qt_rust_crate(
+        name = name + "_crate",
+        crate = rust,
+        tags = kwargs.get("tags", None),
         visibility = visibility,
         **shared
     )
@@ -612,7 +630,7 @@ def qt_rust_cc_library(
         [],
         "/",
         [],
-        cc_deps + [rust, qt + "//:cxx_qt"],
+        cc_deps + [":" + name + "_crate", qt + "//:cxx_qt"],
         modules if modules != None else (["qml"] if uri != None else ["core"]),
         qt,
         qml_srcs,

@@ -1,6 +1,8 @@
 """Analysis probe that reports the tags of each listed target."""
 
-load("//core:defs.bzl", "DxSubjectInfo")
+load("//core/private/testing:providers.bzl", "DxSubjectInfo")
+
+visibility("public")
 
 _TagsInfo = provider(
     doc = "Tags of one probed target.",

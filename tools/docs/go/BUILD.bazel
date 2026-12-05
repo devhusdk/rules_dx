@@ -19,6 +19,7 @@ filegroup(
 
 rust_test(
     name = "extract_test",
+    size = "small",
     srcs = ["extract_test.rs"],
     aliases = aliases(
         package_name = "tools/docs/go_docs_tests",
@@ -29,19 +30,19 @@ rust_test(
     crate_root = "extract_test.rs",
     data = [
         ":fixture_godoc_json",
-        "//tools/docs/go/extract:go_extract",
         "//tools/docs/go/fixture:money_changed_docs",
         "//tools/docs/go/fixture:money_docs",
         "//tools/docs/go/fixture:money_windows_docs",
-        "//tools/docs/go/godoc:godoc_json",
+        "@dx_prebuilt//:dx_godoc_json",
+        "@dx_prebuilt//dx:go_extract",
     ],
     env = {
         "DX_FIXTURE_CHANGED_SHARD": "$(rootpath //tools/docs/go/fixture:money_changed_docs)",
         "DX_FIXTURE_JSON": "$(rootpath :fixture_godoc_json)",
         "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/go/fixture:money_docs)",
         "DX_FIXTURE_WINDOWS_SHARD": "$(rootpath //tools/docs/go/fixture:money_windows_docs)",
-        "DX_GO_EXTRACT": "$(rootpath //tools/docs/go/extract:go_extract)",
-        "DX_GODOC_JSON": "$(rootpath //tools/docs/go/godoc:godoc_json)",
+        "DX_GO_EXTRACT": "$(rootpath @dx_prebuilt//dx:go_extract)",
+        "DX_GODOC_JSON": "$(rootpath @dx_prebuilt//:dx_godoc_json)",
     },
     tags = ["no-coverage"],
     deps = [
@@ -66,4 +67,13 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "Cargo.toml",
+    ] + glob(["*.bzl"]),
+    visibility = ["//:__subpackages__"],
 )

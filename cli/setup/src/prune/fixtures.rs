@@ -1,5 +1,3 @@
-//! Test fixtures the prune tests share.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -8,6 +6,7 @@ use crate::{GenerationId, SetupPair};
 use crate::prune::planning::GenerationView;
 use crate::prune::records::{SetupRecordView, validate_record};
 use dx_atomic_fs::lease::GenerationUse;
+use dx_path::state;
 
 pub(crate) fn digest(tag: char) -> String {
     tag.to_string().repeat(64)
@@ -52,7 +51,7 @@ pub(crate) fn two_record_workspace(root: &Path) -> (PathBuf, String, String) {
     let current = setup_pair('1', '2');
     crate::commit_pair(&workspace, &stale).expect("commit stale");
     crate::commit_pair(&workspace, &current).expect("commit current");
-    let dx_dir = dx_path::state::local_dir(&workspace);
+    let dx_dir = state::local_dir(&workspace);
     for (kind, tag) in [
         (GenerationUse::Environment, '1'),
         (GenerationUse::Generated, '2'),

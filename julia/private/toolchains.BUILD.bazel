@@ -1,0 +1,5 @@
+load("@rules_dx//julia/private/runtime:defs.bzl", "julia_source_toolchain_target", "julia_stock_toolchain_targets")
+
+julia_source_toolchain_target(name = "source_toolchain")
+
+julia_stock_toolchain_targets(name = "stock_toolchain")

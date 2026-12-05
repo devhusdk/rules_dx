@@ -35,8 +35,6 @@ func LibraryKindInfo() rule.KindInfo {
 	}
 }
 
-// TestKindInfo is LibraryKindInfo for generated per-source test rules; each
-// extra attribute name is also refreshed on merge.
 func TestKindInfo(extraMergeable ...string) rule.KindInfo {
 	info := LibraryKindInfo()
 	for _, attr := range extraMergeable {
@@ -45,7 +43,6 @@ func TestKindInfo(extraMergeable ...string) rule.KindInfo {
 	return info
 }
 
-// fileBuildPath returns the workspace-relative path of the BUILD file f, keeping its base name.
 func fileBuildPath(f *rule.File) string {
 	name := "BUILD.bazel"
 	if f.Path != "" {
@@ -54,7 +51,6 @@ func fileBuildPath(f *rule.File) string {
 	return manifestPath(f.Pkg, name)
 }
 
-// CheckClaims rejects duplicate generated names and names whose existing rule kind, differs from the claimant's kind.
 func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) error {
 	byName := make(map[string][]Claimant, len(claimants))
 	order := make([]string, 0, len(claimants))
@@ -92,7 +88,7 @@ func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 			continue
 		}
 		c := claims[0]
-		if have != c.Kind {
+		if have != c.Kind && !slices.Contains(c.Kinds, have) {
 			buildFile := ""
 			if !fromOther[name] && file != nil {
 				buildFile = fileBuildPath(file)
@@ -103,7 +99,6 @@ func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 	return nil
 }
 
-// RuleNamesOfKind returns the names of rules of the given kind in file and other.
 func RuleNamesOfKind(file *rule.File, other []*rule.Rule, kind string) map[string]bool {
 	names := make(map[string]bool)
 	if file != nil {
@@ -121,8 +116,6 @@ func RuleNamesOfKind(file *rule.File, other []*rule.Rule, kind string) map[strin
 	return names
 }
 
-// CustomRunnerTests returns the names of kind rules in file and other whose
-// runner attribute is set and differs from defaultRunner.
 func CustomRunnerTests(file *rule.File, other []*rule.Rule, kind, defaultRunner string) map[string]bool {
 	names := make(map[string]bool)
 	check := func(r *rule.Rule) {
@@ -145,10 +138,6 @@ func MergeStale(file *rule.File, result language.GenerateResult, kinds map[strin
 	return MergeStaleOwned(file, result, kinds, nil)
 }
 
-// MergeStaleOwned is MergeStale for generators that share their kinds with
-// handwritten rules: an existing rule of an owned kind is removed only when
-// owns reports that generation could have produced it. A nil owns claims every
-// rule of an owned kind, as MergeStale does.
 func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool) language.GenerateResult {
 	desired := make(map[string]bool, len(result.Gen))
 	for _, r := range result.Gen {
@@ -169,15 +158,11 @@ func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[
 	return result
 }
 
-// GeneratedBinary reports whether r has the shape generation gives a binary:
-// it is named X_bin and its attr lists :X.
 func GeneratedBinary(r *rule.Rule, attr string) bool {
 	target, ok := strings.CutSuffix(r.Name(), BinaryName(""))
 	return ok && target != "" && slices.Contains(r.AttrStrings(attr), ":"+target)
 }
 
-// CoveredBinary reports whether a rule of kind other than want already serves
-// the entry, as judged by covers, so generation leaves want out.
 func CoveredBinary(file *rule.File, kind, want string, covers func(*rule.Rule) bool) bool {
 	if file == nil {
 		return false
@@ -187,7 +172,6 @@ func CoveredBinary(file *rule.File, kind, want string, covers func(*rule.Rule) b
 	})
 }
 
-// ExportedFiles lists the files named by exports_files calls in file.
 func ExportedFiles(file *rule.File) map[string]bool {
 	files := make(map[string]bool)
 	if file == nil {
@@ -223,8 +207,6 @@ type SingleFileSpec struct {
 	LanguageName string
 	LibraryKind  string
 	IsSource     func(name string) bool
-	// OwnsByName limits stale removal to rules named like the generated
-	// library or naming no existing source, so handwritten rules survive.
 	OwnsByName   bool
 	TargetName   func(name string) (string, error)
 	ParseImports func(content []byte, dir string) []ImportRef
@@ -262,7 +244,7 @@ func GenerateSingleFile(args language.GenerateArgs, kinds map[string]rule.KindIn
 	}
 	sort.Strings(sources)
 	if len(sources) == 0 {
-		return MergeStale(args.File, language.GenerateResult{}, kinds)
+		return MergeStaleOwned(args.File, language.GenerateResult{}, kinds, singleFileOwns(args, spec, nil))
 	}
 	type plan struct {
 		name    string
@@ -317,7 +299,28 @@ func GenerateSingleFile(args language.GenerateArgs, kinds map[string]rule.KindIn
 			r.SetAttr("testonly", true)
 		}
 	}
-	return MergeStale(args.File, result, kinds)
+	generated := make(map[string]bool, len(plans))
+	for _, p := range plans {
+		generated[p.name] = true
+	}
+	return MergeStaleOwned(args.File, result, kinds, singleFileOwns(args, spec, generated))
+}
+
+func singleFileOwns(args language.GenerateArgs, spec SingleFileSpec, generated map[string]bool) func(*rule.Rule) bool {
+	if !spec.OwnsByName {
+		return nil
+	}
+	return func(r *rule.Rule) bool {
+		if generated[r.Name()] {
+			return true
+		}
+		for _, src := range r.AttrStrings("srcs") {
+			if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(src))); err == nil {
+				return false
+			}
+		}
+		return true
+	}
 }
 
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
@@ -334,60 +337,44 @@ func ReadSource(path string) ([]byte, error) {
 	return StripBOM(content), nil
 }
 
-// KindAttr is one attribute a KindVariant sets on a newly generated rule.
 type KindAttr struct {
 	Name  string
 	Value any
 }
 
-// KindVariant swaps a directory's library kind when its sources import
-// platform packages the host kind cannot build against.
 type KindVariant struct {
-	// Kind is the rule kind generated instead of the library kind.
-	Kind string
-	// DefsPackage is the defs package that exports Kind.
-	DefsPackage string
-	// Selects reports whether an import root picks the variant.
-	Selects func(root string) bool
-	// IsPlatform reports whether an import root ships with the variant's
-	// platform, so it needs no dependency once the variant is chosen.
-	IsPlatform func(root string) bool
-	// Attrs returns the attributes set on the generated rule, in order. pkg is
-	// the source package, which is never empty.
-	Attrs func(pkg string) []KindAttr
-	// NeedsPackage is the failure message when the sources declare no package.
+	Kind         string
+	DefsPackage  string
+	Selects      func(root string) bool
+	IsPlatform   func(root string) bool
+	Attrs        func(pkg string) []KindAttr
 	NeedsPackage string
 }
 
 type SingleDirSpec struct {
-	// Variant, when set, swaps LibraryKind for Variant.Kind in directories
-	// importing a package Variant.Selects.
-	Variant *KindVariant
-	// OwnsByName limits stale removal to rules named like the generated
-	// library or naming no existing source, so handwritten rules survive.
-	OwnsByName   bool
-	LanguageName string
-	LibraryKind  string
-	IsSource     func(name string) bool
-	IsHeader     func(name string) bool
-	IsMainFile   func(name string) bool
-	DirName      func(dir string) (string, error)
-	RootHint     func(args language.GenerateArgs) string
-	CheckPackage bool
-	ParsePackage func(content []byte) (string, error)
-	DefinesMain  func(content []byte) bool
-	MainRule     string
-	MainPhrase   string
-	ParseImports func(content []byte) []string
-	IsStdLib     func(name string) bool
-	Candidates   func(name string) []string
-	OrderSrcs    func(name string, sources []string, contents map[string][]byte) ([]string, error)
-	MakeRule     func(name string, sources []string, headers []string) *rule.Rule
-	Extend       func(r *rule.Rule, files []string, contents map[string][]byte) error
-	Wrap         func(imports []string) any
-	// Tests, when set, also generates one test rule per test source. Nil
-	// keeps library-only generation.
-	Tests *TestSpec
+	Variant         *KindVariant
+	OwnsByName      bool
+	LanguageName    string
+	LibraryKind     string
+	IsSource        func(name string) bool
+	IsHeader        func(name string) bool
+	IsMainFile      func(name string) bool
+	DirName         func(dir string) (string, error)
+	RootHint        func(args language.GenerateArgs) string
+	CheckPackage    bool
+	ParsePackage    func(content []byte) (string, error)
+	DefinesMain     func(content []byte) bool
+	MainRule        string
+	MainPhrase      string
+	ParseImports    func(content []byte) []string
+	IsStdLib        func(name string) bool
+	Candidates      func(name string) []string
+	OrderSrcs       func(name string, sources []string, contents map[string][]byte) ([]string, error)
+	MakeRule        func(name string, sources []string, headers []string) *rule.Rule
+	Extend          func(r *rule.Rule, files []string, contents map[string][]byte) error
+	Wrap            func(imports []string) any
+	Tests           *TestSpec
+	KeepLibraryName bool
 }
 
 func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, spec SingleDirSpec, rep Reporter) language.GenerateResult {
@@ -404,12 +391,31 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			headers = append(headers, name)
 		}
 	}
+	libName, _ := dirLibraryName(args, spec)
+	claimed := handwrittenSources(args.File, kinds, func(kind, name string) bool {
+		return !spec.OwnsByName || name == libName || spec.KeepLibraryName && kind == spec.LibraryKind
+	})
+	for src := range handwrittenTestSources(args.File, spec.Tests) {
+		claimed[src] = true
+	}
+	sources = slices.DeleteFunc(sources, func(name string) bool { return claimed[name] })
+	headers = slices.DeleteFunc(headers, func(name string) bool { return claimed[name] })
 	sort.Strings(sources)
 	sort.Strings(headers)
 	sort.Strings(tests)
 	testOwns := ownsGeneratedTest(spec.Tests)
 	if len(sources) == 0 && len(headers) == 0 && len(tests) == 0 {
-		return MergeStaleOwned(args.File, language.GenerateResult{}, kinds, testOwns)
+		var owns func(*rule.Rule) bool
+		if spec.OwnsByName {
+			owns = ownsByName(args.Dir, "")
+		}
+		if testOwns != nil {
+			byName := owns
+			owns = func(r *rule.Rule) bool {
+				return testOwns(r) && (byName == nil || byName(r))
+			}
+		}
+		return MergeStaleOwned(args.File, language.GenerateResult{}, kinds, withoutNestedSources(args.Dir, owns))
 	}
 	hasLib := len(sources) > 0 || len(headers) > 0
 	var lib dirLibrary
@@ -419,6 +425,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		if !ok {
 			return language.GenerateResult{}
 		}
+		hasLib = !lib.empty
 	}
 	type testPlan struct {
 		name    string
@@ -467,10 +474,15 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	}
 	var claimants []Claimant
 	if hasLib {
-		claimants = append(claimants, Claimant{Name: lib.name, Source: args.Rel, Kind: lib.kind})
+		libKinds := []string{spec.LibraryKind}
+		if spec.Variant != nil {
+			libKinds = append(libKinds, spec.Variant.Kind)
+		}
+		claimants = append(claimants, Claimant{Name: lib.name, Source: args.Rel, Kind: lib.kind, Kinds: libKinds})
 	}
 	for _, p := range plans {
-		claimants = append(claimants, Claimant{Name: p.name, Source: path.Join(args.Rel, p.src), Kind: spec.Tests.Kind})
+		testKinds := append([]string{spec.Tests.Kind}, spec.Tests.AltKinds...)
+		claimants = append(claimants, Claimant{Name: p.name, Source: path.Join(args.Rel, p.src), Kind: p.rule.Kind(), Kinds: testKinds})
 	}
 	if err := CheckClaims(args.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
@@ -493,19 +505,11 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	}
 	var owns func(*rule.Rule) bool
 	if spec.OwnsByName {
-		owns = func(r *rule.Rule) bool {
-			if hasLib && r.Name() == lib.name {
-				return true
-			}
-			for _, attr := range []string{"srcs", "hdrs"} {
-				for _, src := range r.AttrStrings(attr) {
-					if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(src))); err == nil {
-						return false
-					}
-				}
-			}
-			return true
+		libName := ""
+		if hasLib {
+			libName = lib.name
 		}
+		owns = ownsByName(args.Dir, libName)
 	}
 	if testOwns != nil {
 		byName := owns
@@ -513,21 +517,140 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			return testOwns(r) && (byName == nil || byName(r))
 		}
 	}
+	owns = withoutNestedSources(args.Dir, owns)
+	if owns != nil {
+		claimed := make(map[string]string, len(claimants))
+		for _, c := range claimants {
+			claimed[c.Name] = c.Kind
+		}
+		inner := owns
+		owns = func(r *rule.Rule) bool {
+			if kind, ok := claimed[r.Name()]; ok && kind != r.Kind() {
+				return true
+			}
+			return inner(r)
+		}
+	}
 	return MergeStaleOwned(args.File, result, kinds, owns)
 }
 
-// dirLibrary is the directory library rule generateDirLibrary builds.
+func ownsByName(dir, libName string) func(*rule.Rule) bool {
+	return func(r *rule.Rule) bool {
+		if libName != "" && r.Name() == libName {
+			return true
+		}
+		for _, attr := range []string{"srcs", "hdrs"} {
+			for _, src := range r.AttrStrings(attr) {
+				if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src))); err == nil {
+					return false
+				}
+			}
+		}
+		return true
+	}
+}
+
+func withoutNestedSources(dir string, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
+	return func(r *rule.Rule) bool {
+		for _, attr := range []string{"srcs", "hdrs"} {
+			for _, src := range r.AttrStrings(attr) {
+				if !strings.Contains(src, "/") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") {
+					continue
+				}
+				if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src))); err == nil {
+					return false
+				}
+			}
+		}
+		return owns == nil || owns(r)
+	}
+}
+
 type dirLibrary struct {
 	name    string
 	kind    string
 	rule    *rule.Rule
 	imports []string
+	empty   bool
 }
 
-// mainOwners returns the sources that a handwritten rule of the given kind
-// lists in srcs.
+func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, regenerated func(kind, name string) bool) map[string]bool {
+	named := make(map[string]bool)
+	if file == nil || file.File == nil {
+		return named
+	}
+	build.Walk(file.File, func(x build.Expr, _ []build.Expr) {
+		call, ok := x.(*build.CallExpr)
+		if !ok {
+			return
+		}
+		attrs := []string{"srcs", "hdrs", "main", "struct"}
+		if fn, ok := call.X.(*build.Ident); ok {
+			if _, owned := kinds[fn.Name]; owned {
+				if regenerated(fn.Name, ruleName(call)) {
+					return
+				}
+				attrs = []string{"srcs", "hdrs"}
+			} else if fn.Name == "filegroup" {
+				return
+			}
+		}
+		for _, arg := range call.List {
+			assign, ok := arg.(*build.AssignExpr)
+			if !ok {
+				continue
+			}
+			key, ok := assign.LHS.(*build.Ident)
+			if !ok || !slices.Contains(attrs, key.Name) {
+				continue
+			}
+			build.Walk(assign.RHS, func(v build.Expr, _ []build.Expr) {
+				if s, ok := v.(*build.StringExpr); ok {
+					named[s.Value] = true
+				}
+			})
+		}
+	})
+	return named
+}
+
+func ruleName(call *build.CallExpr) string {
+	for _, arg := range call.List {
+		assign, ok := arg.(*build.AssignExpr)
+		if !ok {
+			continue
+		}
+		if key, ok := assign.LHS.(*build.Ident); ok && key.Name == "name" {
+			if s, ok := assign.RHS.(*build.StringExpr); ok {
+				return s.Value
+			}
+		}
+	}
+	return ""
+}
+
+func exportedFiles(file *rule.File) map[string]bool {
+	exported := make(map[string]bool)
+	if file == nil {
+		return exported
+	}
+	for _, r := range file.Rules {
+		if r.Kind() != "exports_files" {
+			continue
+		}
+		for _, arg := range r.Args() {
+			build.Walk(arg, func(v build.Expr, _ []build.Expr) {
+				if s, ok := v.(*build.StringExpr); ok {
+					exported[s.Value] = true
+				}
+			})
+		}
+	}
+	return exported
+}
+
 func mainOwners(file *rule.File, kind string) map[string]bool {
-	owned := make(map[string]bool)
+	owned := exportedFiles(file)
 	if file == nil || kind == "" {
 		return owned
 	}
@@ -542,16 +665,49 @@ func mainOwners(file *rule.File, kind string) map[string]bool {
 	return owned
 }
 
-// generateDirLibrary builds the directory library rule and its imports.
-func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources, headers []string, rep Reporter) (dirLibrary, bool) {
+func ExistingLibraryName(file *rule.File, kind string, sources []string) (string, bool) {
+	if file == nil {
+		return "", false
+	}
+	have := make(map[string]bool, len(sources))
+	for _, src := range sources {
+		have[src] = true
+	}
+	for _, r := range file.Rules {
+		if r.Kind() != kind {
+			continue
+		}
+		srcs := r.AttrStrings("srcs")
+		if len(srcs) == 0 {
+			continue
+		}
+		all := true
+		for _, src := range srcs {
+			if !have[path.Clean(src)] {
+				all = false
+				break
+			}
+		}
+		if all {
+			return r.Name(), true
+		}
+	}
+	return "", false
+}
+
+func dirLibraryName(args language.GenerateArgs, spec SingleDirSpec) (string, error) {
+	if args.Rel != "" {
+		return spec.DirName(args.Rel)
+	}
 	var hints []string
-	if args.Rel == "" && spec.RootHint != nil {
+	if spec.RootHint != nil {
 		hints = append(hints, spec.RootHint(args))
 	}
-	name, err := PackageTargetName(args, hints...)
-	if args.Rel != "" {
-		name, err = spec.DirName(args.Rel)
-	}
+	return PackageTargetName(args, hints...)
+}
+
+func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources, headers []string, rep Reporter) (dirLibrary, bool) {
+	name, err := dirLibraryName(args, spec)
 	if err != nil {
 		rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
 		return dirLibrary{}, false
@@ -651,6 +807,11 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 		}
 		sources = kept
 	}
+	if spec.KeepLibraryName {
+		if kept, ok := ExistingLibraryName(args.File, spec.LibraryKind, sources); ok {
+			name = kept
+		}
+	}
 	ordered := sources
 	if spec.OrderSrcs != nil {
 		ordered, err = spec.OrderSrcs(name, sources, contents)
@@ -680,35 +841,23 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 			lib.SetAttr(a.Name, a.Value)
 		}
 	}
-	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, imports: imports}, true
+	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, imports: imports, empty: len(sources) == 0 && len(headers) == 0}, true
 }
 
 type ResolveSpec struct {
-	LanguageName string
-	WantKind     string
-	Attr         string
-	Unwrap       func(raw any) ([]string, bool)
-	// UnwrapRefs, when set and matching, takes precedence over Unwrap and
-	// gives import refs whose relative entries may use Fallback.
-	UnwrapRefs func(raw any) ([]ImportRef, bool)
-	// Fallback lists the languages whose rule index and overrides a relative
-	// import searches, in order, when the own language has no match.
-	Fallback []string
-	// Find, when set, replaces the own-name override, Lookups, Candidates and
-	// the own-index JS-extension skip with one lookup of the whole ref.
-	Find       func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
-	IsStdLib   func(name string) bool
-	Candidates func(name string) []string
-	Lookups    func(pkg, name string) []string
-	MarkUsed   func(name string) bool
-	// SkipDep, when set and true, drops a resolved dep. The rule itself is
-	// always dropped.
-	SkipDep func(dep label.Label) bool
-	// External looks a non-relative import up in the third-party sources
-	// after the index and ignores. It returns the labels found, or a hint.
-	External func(name string) ([]label.Label, string)
-	// MissingExternalHint names where a bare import nothing resolves should
-	// be declared. It is used when External gives no hint.
+	LanguageName        string
+	WantKind            string
+	Attr                string
+	Unwrap              func(raw any) ([]string, bool)
+	UnwrapRefs          func(raw any) ([]ImportRef, bool)
+	Fallback            []string
+	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
+	IsStdLib            func(name string) bool
+	Candidates          func(name string) []string
+	Lookups             func(pkg, name string) []string
+	MarkUsed            func(name string) bool
+	SkipDep             func(dep label.Label) bool
+	External            func(name string) ([]label.Label, string)
 	MissingExternalHint func(pkg, name string) string
 	FailConflict        func(from label.Label, name string)
 	FailUnresolved      func(from label.Label, name string, hint string)
@@ -727,6 +876,9 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	add := func(dep label.Label) {
 		if dep == from || (spec.SkipDep != nil && spec.SkipDep(dep)) {
 			return
+		}
+		if dep.Repo == "" && !dep.Relative {
+			dep.Repo = from.Repo
 		}
 		deps[dep.Rel(from.Repo, from.Pkg).String()] = true
 	}
@@ -766,8 +918,6 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			}
 		}
 		if len(matches) == 0 && ref.Relative && ref.Ext != "" {
-			// An asset no target owns is left to the bundler. A matching
-			// ignore is still marked used so it never reads as stale.
 			spec.MarkUsed(name)
 			continue
 		}
@@ -818,9 +968,6 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	}
 }
 
-// lookupOwn resolves ref against overrides, the own rule index, Lookups and
-// Candidates. done reports that the ref is fully handled (override added,
-// conflict, or stdlib).
 func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref ImportRef, from label.Label, add func(label.Label)) (matches []resolve.FindResult, done bool) {
 	name := ref.Root
 	imp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: name}
@@ -836,8 +983,6 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 		add(override)
 		return nil, true
 	}
-	// A relative import naming a JavaScript or TypeScript extension can
-	// never be a source of this language, so it skips the own index.
 	ownIndex := !ref.Relative || !slices.Contains(JSModuleExts, ref.ModuleExt)
 	keys := []string{name}
 	if spec.Lookups != nil {
@@ -913,10 +1058,6 @@ type fallbackLookup struct {
 	SelfMatch bool
 }
 
-// findFallback looks a relative import up in each fallback language. The first
-// override, in fallback order, wins. Otherwise index matches from every
-// fallback language are combined with from itself left out; SelfMatch reports
-// that from was the only match.
 func findFallback(c *config.Config, ix *resolve.RuleIndex, langs []string, name string, from label.Label) (fallbackLookup, bool) {
 	var out fallbackLookup
 	seen := make(map[label.Label]bool)

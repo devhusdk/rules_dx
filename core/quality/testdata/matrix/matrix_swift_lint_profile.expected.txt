@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_swift_lint_profile
+capability LINT
+stages 1
+stage swift_lint classes=swift sources=matrix/swift_profile_swift_lint_strict.swift
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING swift_lint OrderedImports matrix/swift_profile_swift_lint_strict.swift 18 18 fixable=false "sort import statements lexicographically"
+initial WARNING swift_lint NeverForceUnwrap matrix/swift_profile_swift_lint_strict.swift 67 67 fixable=false "do not force unwrap 'value'"
+terminal 2
+terminal WARNING swift_lint OrderedImports matrix/swift_profile_swift_lint_strict.swift 18 18 fixable=false "sort import statements lexicographically"
+terminal WARNING swift_lint NeverForceUnwrap matrix/swift_profile_swift_lint_strict.swift 67 67 fixable=false "do not force unwrap 'value'"
+replacements 0

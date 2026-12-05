@@ -1,13 +1,16 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
+//! The `dx` launcher binary.
+#![deny(
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::print_stderr,
+    clippy::print_stdout,
+    clippy::string_slice
 )]
 
+use dx_shim::run;
+use std::env;
+use std::process;
+
 fn main() {
-    std::process::exit(dx_shim::run::main(std::env::args_os().skip(1).collect()));
+    process::exit(run::main(env::args_os().skip(1).collect()));
 }

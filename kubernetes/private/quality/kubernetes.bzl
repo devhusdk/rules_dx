@@ -1,19 +1,12 @@
 """Kubernetes real quality aspects."""
 
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
-load("//helm/private:providers.bzl", "HelmChartInfo")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//helm/private:providers.bzl", "HelmChartInfo")
 
 TOOLS = {
     "helm": {
         "attr": attr.label(default = "//config:tool_helm", allow_single_file = True, cfg = "exec"),
-        "kind": "file",
-        "resources": "light",
-        "shard": "kubernetes",
-    },
-    "helmfmt": {
-        "attr": attr.label(default = "//config:tool_helmfmt", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
         "shard": "kubernetes",
@@ -33,25 +26,17 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_kubernetes_format": {
-        "capability": "format",
-        "doc": "Additive Kubernetes format family aspect (helmfmt).",
-        "shard": "kubernetes",
-    },
     "real_kubernetes_lint": {
         "capability": "lint",
         "doc": "Additive Kubernetes lint family aspect (kubeconform, helm).",
-        "extra_attrs": {
-            "_config_profile": attr.label(default = "//config:config_profile"),
-        },
         "shard": "kubernetes",
     },
 }
 
 def _helm_context(target, ctx, what, tool = "helm"):
-    """Returns the chart context file for one helm_chart target."""
+    """Returns the chart context file for one helm_library target."""
     if HelmChartInfo not in target:
-        fail(what + ": helm needs a helm_chart target")
+        fail(what + ": helm needs a helm_library target")
     chart = target[HelmChartInfo]
     context = ctx.actions.declare_file(target.label.name + "-" + tool + "-context.json")
     ctx.actions.write(
@@ -66,12 +51,8 @@ def _helm_context(target, ctx, what, tool = "helm"):
     )
     return context
 
-def _tier_args(ctx):
-    """Returns ["strict"] on the strict tier, which makes kubeconform pass -strict."""
-    return ["strict"] if ctx.attr._config_profile[BuildSettingInfo].value == "strict" else []
-
-def _kubeconform_hook(_target, ctx, _resolved, _capability, _what, _shared):
-    return real_context(options = {"args": _tier_args(ctx)})
+def _kubeconform_hook(_target, _ctx, _resolved, _capability, _what, _shared):
+    return real_context()
 
 def _helm_hook(target, ctx, _resolved, _capability, what, _shared):
     context = _helm_context(target, ctx, what)
@@ -90,7 +71,7 @@ def _helm_hook(target, ctx, _resolved, _capability, what, _shared):
         tool_files = tool_files,
         inputs = inputs,
         resolve_pairs = pairs,
-        options = {"args": _tier_args(ctx), "path_tools": [("kubeconform", ctx.file._kubeconform)]},
+        options = {"path_tools": [("kubeconform", ctx.file._kubeconform)]},
     )
 
 def _trivy_hook(target, ctx, _resolved, _capability, what, _shared):
@@ -119,6 +100,6 @@ _CFG = real_config(
     context_hooks = HOOKS,
 )
 
-real_kubernetes_format_aspect = real_make_aspect(_CFG, "real_kubernetes_format")
+MEMBER = real_member(_CFG)
 
 real_kubernetes_lint_aspect = real_make_aspect(_CFG, "real_kubernetes_lint")

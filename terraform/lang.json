@@ -1,15 +1,31 @@
 {
   "$schema": "../core/modules/lang.schema.json",
   "name": "terraform",
-  "title": "terraform",
+  "title": "Terraform",
   "family": "core",
   "ecosystems": [],
   "manifests": [
     "*.tf"
   ],
   "lockfiles": [
+    "terraform.lock.json",
     ".terraform.lock.hcl"
   ],
+  "setup": {
+    "hubs": [
+      {
+        "ecosystem": "terraform",
+        "manifest": "*.tf",
+        "lock": "terraform.lock.json",
+        "state": ".terraform.lock.hcl",
+        "extension": "@rules_dx//terraform:extensions.bzl",
+        "tag": "lock",
+        "hub": "dx_terraform_providers",
+        "resolver": "@rules_dx//terraform/private/tools/lock",
+        "imports": "provides"
+      }
+    ]
+  },
   "tools": [
     "terraform",
     "tflint",
@@ -24,10 +40,14 @@
   ],
   "pins": [],
   "entry_points": [
-    "terraform_library"
+    "terraform_library",
+    "terraform_provider"
   ],
   "quality": {
     "bzl": "terraform/private/quality:terraform.bzl",
+    "classes": [
+      "terraform"
+    ],
     "file_extensions": [
       ".tf",
       ".tfvars"

@@ -2,6 +2,8 @@
 
 load(":runner_matrix_tests.bzl", "matrix_case")
 
+visibility("private")
+
 DATA_CASES = [
     matrix_case(
         name = "matrix_starlark_lint_pass",
@@ -127,6 +129,46 @@ DATA_CASES = [
         capability = "format",
         tool = "taplo",
         binary = "@dx_tools//:taplo",
+        source_class = "toml",
+        generated = {
+            "matrix/toml_dirty.toml": "a=1\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_toml_tombi_lint_pass",
+        capability = "lint",
+        tool = "tombi",
+        binary = "@dx_tools//:tombi",
+        source_class = "toml",
+        src = ":real_clean.toml",
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_toml_tombi_lint_fail",
+        capability = "lint",
+        tool = "tombi",
+        binary = "@dx_tools//:tombi",
+        source_class = "toml",
+        generated = {
+            "matrix/toml_tombi_lint.toml": "[a]\nx = 1\n\n[b]\n\n[a.c]\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_toml_tombi_format_pass",
+        capability = "format",
+        tool = "tombi",
+        binary = "@dx_tools//:tombi",
+        source_class = "toml",
+        src = ":real_clean.toml",
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_toml_tombi_format_fail",
+        capability = "format",
+        tool = "tombi",
+        binary = "@dx_tools//:tombi",
         source_class = "toml",
         generated = {
             "matrix/toml_dirty.toml": "a=1\n",

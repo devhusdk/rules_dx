@@ -1,10 +1,17 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":platform.bzl", "platform_probe")
 
 bool_flag(
     name = "msvc_crt_from_rust",
     build_setting_default = False,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "coverage_on",
+    values = {"collect_code_coverage": "true"},
     visibility = ["//visibility:public"],
 )
 
@@ -21,20 +28,25 @@ exports_files([
     "fuzz_bench.bzl",
     "fuzz_bench_tests.bzl",
     "host.bzl",
+    "hub.bzl",
     "jammy_runtime.bzl",
     "license.bzl",
+    "licenses/pins.json",
     "msvc_crt.bzl",
+    "no_coverage.bzl",
     "node_test.bzl",
+    "owns_class_test.bzl",
     "packaging.bzl",
     "plan_shard.bzl",
     "native_coverage.bzl",
     "pins.bzl",
     "platform.bzl",
+    "platform_key.bzl",
     "platform_support.bzl",
     "repo.bzl",
     "resources.bzl",
     "rlocation.bzl",
-    "seven_zip.bzl",
+    "root_only.bzl",
     "tag_probe.bzl",
     "toolchain.bzl",
     "wrapper.bzl",
@@ -56,24 +68,29 @@ real_source_target(
         "fuzz_bench_tests.bzl",
         "fuzz.bzl",
         "host.bzl",
+        "hub.bzl",
         "jammy_runtime.bzl",
         "msvc_crt.bzl",
         "native_coverage.bzl",
+        "no_coverage.bzl",
+        "owns_class_test.bzl",
         "packaging.bzl",
         "plan_shard.bzl",
         "pins.bzl",
         "platform.bzl",
+        "platform_key.bzl",
         "platform_support.bzl",
         "repo.bzl",
         "resources.bzl",
         "tag_probe.bzl",
         "toolchain.bzl",
         "wrapper.bzl",
-        "seven_zip.bzl",
         "stage.bzl",
         "license.bzl",
         "node_test.bzl",
         "rlocation.bzl",
+        "root_only.bzl",
+        "ghcr.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
@@ -86,6 +103,6 @@ platform_probe(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

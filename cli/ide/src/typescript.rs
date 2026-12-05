@@ -1,10 +1,10 @@
 use crate::{Ctx, Plugin, link};
 use dx_error::DxError;
 
-pub const PLUGIN: Plugin = Plugin {
+pub(crate) const PLUGIN: Plugin = Plugin {
     name: "typescript",
     extensions: &["ts", "tsx", "mts", "cts"],
-    labels: &["typescript/private/ide:tsdk"],
+    commands: &[("typescript", "tsdk")],
     outputs: &["lib"],
     write,
 };

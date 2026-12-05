@@ -1,11 +1,12 @@
 """Explicit-apply Cloudflare Pages publisher for dx deploy."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget", "rlocation_path")
-load(":deployment.bzl", "dx_deployment")
+load("//core:rlocation.bzl", "rlocation_path")
+load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
+load(":deployment.bzl", "deployment")
 load(":validate_cloudflare.bzl", "cloudflare_pages_error")
 
-_VERIFY = Label("//deploy/private:cloudflare_verify")
+_DX = Label("@dx_prebuilt//dx:cloudflare_verify")
 
 def cloudflare_pages_intent(branch, production_branch):
     """Returns 'production' or 'preview' for a branch."""
@@ -67,8 +68,8 @@ def cloudflare_pages_deploy(name, account_id, project, branch, production_branch
         name = check_target,
         srcs = [site],
         outs = [name + ".pages.json"],
-        tools = [_VERIFY],
-        cmd = "$(location " + str(_VERIFY) + ") " + " ".join([
+        tools = [_DX],
+        cmd = "$(location " + str(_DX) + ") cloudflare_verify " + " ".join([
             shell.quote(account_id),
             shell.quote(project),
             shell.quote(branch),
@@ -91,7 +92,7 @@ def cloudflare_pages_deploy(name, account_id, project, branch, production_branch
         **attrs
     )
 
-    dx_deployment(
+    deployment(
         name = name,
         sbom = sbom,
         config = ":" + config_target,

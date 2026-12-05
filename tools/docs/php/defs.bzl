@@ -1,9 +1,12 @@
 """PHP API reference shards parsed by the pinned phpDocumentor on the registered PHP toolchain."""
 
-load("@dx_pins_data//:pins.bzl", "PINS")
+load("//core:rlocation.bzl", "repo_relative_path")
+load("//core/private:pins_data.bzl", "PINS")
 load("//php/private:providers.bzl", "PhpInfo")
 load("//php/private/toolchain:php.bzl", "EXEC_TOOLCHAIN_TYPE")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "repo_relative", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+
+visibility(["//..."])
 
 _PhpDirectSrcsInfo = provider(
     doc = "The .php files one PHP library lists in its own srcs.",
@@ -20,25 +23,12 @@ _direct_srcs_aspect = aspect(
 )
 
 def php_shard_action(ctx, own, package, stem, phar, driver, extract_tool):
-    """Runs phpDocumentor and the extractor for one PHP library.
-
-    Args:
-      ctx: The rule or aspect context; it must carry the PHP exec toolchain.
-      own: The .php files the library lists in its own srcs.
-      package: Package segment of the shard's symbol ids.
-      stem: Output name prefix, relative to the target's package.
-      phar: The pinned phpDocumentor.phar file.
-      driver: The php_dump.php file.
-      extract_tool: The DocIr extractor executable.
-
-    Returns:
-      A struct with the DocIr `shard`, the `php_json`, the `manifest` and `own`.
-    """
+    """Runs phpDocumentor and the extractor for one PHP library."""
     own = sorted(own, key = lambda f: f.path)
     if not own:
         fail("php_doc_shard " + str(ctx.label) + ": lib lists no .php srcs")
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join(sorted([srcs_manifest_line(f.path, repo_relative(f.short_path), not f.is_source) for f in own])))
+    ctx.actions.write(manifest, "".join(sorted([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in own])))
 
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
     php_json = ctx.actions.declare_file(stem + ".php.json")
@@ -69,6 +59,7 @@ def php_shard_action(ctx, own, package, stem, phar, driver, extract_tool):
 
     shard = ctx.actions.declare_file(stem + ".ir.pb")
     extract = ctx.actions.args()
+    extract.add("php_extract")
     extract.add("--json", php_json)
     extract.add("--package", package)
     extract.add("--out", shard)
@@ -120,7 +111,7 @@ docs_php_shard = rule(
         ),
         "_extract": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/php/extract:php_extract"),
+            default = Label("@dx_prebuilt//dx:php_extract"),
             executable = True,
         ),
         "_phar": attr.label(
@@ -133,14 +124,7 @@ docs_php_shard = rule(
 )
 
 def php_doc_shard(name, lib, package = "", **kwargs):
-    """Declares the DocIr shard of one PHP library.
-
-    Args:
-      name: Name of the shard target.
-      lib: The documented php_library.
-      package: Package segment of every symbol id; defaults to the name of lib.
-      **kwargs: Common attributes such as tags and visibility.
-    """
+    """Declares the DocIr shard of one PHP library."""
     docs_php_shard(
         name = name,
         lib = lib,

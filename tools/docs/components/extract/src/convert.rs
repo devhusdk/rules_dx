@@ -1,14 +1,11 @@
-//! Maps `dx-component-meta/1` JSON onto the versioned documentation IR.
-//!
-//! The framework is data: the converter never branches on it, it only checks that
-//! it equals the language the shard is built for.
-
 use documentation_ir::escape_segment;
 use documentation_ir::proto::{
     DocIr, Extension, Relations, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use serde_json::Value;
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
+
+use crate::ComponentExtractError;
 
 /// The metadata format this converter reads.
 pub const SCHEMA: &str = "dx-component-meta/1";
@@ -16,35 +13,43 @@ pub const SCHEMA: &str = "dx-component-meta/1";
 /// The caller-provided identity of one shard.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
-    pub language: String,
-    pub package: String,
-    pub source_prefix: String,
+    /// The `config` field.
     pub config: String,
+    /// The `language` field.
+    pub language: String,
+    /// The `package` field.
+    pub package: String,
+    /// The `source_prefix` field.
+    pub source_prefix: String,
 }
 
 /// Converts one metadata document into a shard, sorted by symbol id.
-pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
-    let root: Value =
-        serde_json::from_str(json).map_err(|error| format!("invalid JSON: {error}"))?;
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, ComponentExtractError> {
+    let root: Value = serde_json::from_str(json).map_err(ComponentExtractError::Malformed)?;
     let schema = text(&root, "schema");
     if schema != SCHEMA {
-        return Err(format!(
-            "unsupported schema '{schema}', expected '{SCHEMA}'"
-        ));
+        return Err(ComponentExtractError::UnsupportedSchema {
+            found: schema.to_owned(),
+        });
     }
     let framework = text(&root, "framework");
     if framework != settings.language {
-        return Err(format!(
-            "metadata is for framework '{framework}', not '{}'",
-            settings.language
-        ));
+        return Err(ComponentExtractError::WrongFramework {
+            expected: settings.language.clone(),
+            found: framework.to_owned(),
+        });
     }
     let components = root
         .get("components")
         .and_then(Value::as_array)
-        .ok_or_else(|| "components must be an array".to_owned())?;
+        .ok_or(ComponentExtractError::ComponentsNotArray)?;
     if components.is_empty() {
-        return Err("metadata has no components".to_owned());
+        return Err(ComponentExtractError::NoComponents);
     }
     let mut names = BTreeSet::new();
     let mut symbols = Vec::new();
@@ -52,14 +57,18 @@ pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
         let name = text(component, "name");
         check_name("component", name)?;
         if name.contains('.') {
-            return Err(format!("component name '{name}' must not contain '.'"));
+            return Err(ComponentExtractError::DottedName {
+                name: name.to_owned(),
+            });
         }
         if !names.insert(name.to_owned()) {
-            return Err(format!("duplicate component '{name}'"));
+            return Err(ComponentExtractError::DuplicateComponent {
+                name: name.to_owned(),
+            });
         }
         component_symbols(component, name, settings, &mut symbols)?;
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|first, second| first.id.cmp(&second.id));
     Ok(DocIr {
         language: settings.language.clone(),
         package: settings.package.clone(),
@@ -67,18 +76,21 @@ pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
     })
 }
 
-fn text<'a>(node: &'a Value, key: &str) -> &'a str {
+fn text<'input>(node: &'input Value, key: &str) -> &'input str {
     node.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn check_name(what: &str, name: &str) -> Result<(), String> {
-    if name.is_empty() || name.chars().any(|c| c.is_control() || c.is_whitespace()) {
-        return Err(format!("{what} name '{name}' is empty or has whitespace"));
+fn check_name(what: &'static str, name: &str) -> Result<(), ComponentExtractError> {
+    if name.is_empty() || name.chars().any(|ch| ch.is_control() || ch.is_whitespace()) {
+        return Err(ComponentExtractError::BadName {
+            name: name.to_owned(),
+            what,
+        });
     }
     Ok(())
 }
 
-fn array<'a>(node: &'a Value, key: &str) -> &'a [Value] {
+fn array<'input>(node: &'input Value, key: &str) -> &'input [Value] {
     node.get(key)
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
@@ -89,7 +101,7 @@ fn component_symbols(
     name: &str,
     settings: &Settings,
     out: &mut Vec<Symbol>,
-) -> Result<(), String> {
+) -> Result<(), ComponentExtractError> {
     let id = format!(
         "{}:{}:{}",
         settings.language,
@@ -103,15 +115,15 @@ fn component_symbols(
     out.push(symbol(
         settings,
         Draft {
+            display: display.clone(),
+            doc: doc(component),
             id: id.clone(),
             kind: SymbolKind::Component,
-            signature: format!("component {name}"),
-            doc: doc(component),
             node: component,
-            display: display.clone(),
             parent: None,
+            signature: format!("component {name}"),
         },
-    )?);
+    ));
     let groups: [(&str, &str); 4] = [
         ("props", "prop"),
         ("events", "event"),
@@ -124,9 +136,11 @@ fn component_symbols(
             let member = text(item, "name");
             check_name(prefix, member)?;
             if !seen.insert(member.to_owned()) {
-                return Err(format!(
-                    "duplicate {prefix} '{member}' in component '{name}'"
-                ));
+                return Err(ComponentExtractError::DuplicateMember {
+                    component: name.to_owned(),
+                    member: member.to_owned(),
+                    what: prefix,
+                });
             }
             let ty = text(item, "type");
             let (kind, signature) = match prefix {
@@ -165,28 +179,28 @@ fn component_symbols(
             out.push(symbol(
                 settings,
                 Draft {
+                    display: format!("{display} {prefix}_{member}"),
+                    doc: doc(item),
                     id: format!("{id}.{prefix}_{}", escape_segment(member)),
                     kind,
-                    signature,
-                    doc: doc(item),
                     node: item,
-                    display: format!("{display} {prefix}_{member}"),
                     parent: Some(id.clone()),
+                    signature,
                 },
-            )?);
+            ));
         }
     }
     Ok(())
 }
 
-struct Draft<'a> {
+struct Draft<'input> {
+    display: String,
+    doc: String,
     id: String,
     kind: SymbolKind,
-    signature: String,
-    doc: String,
-    node: &'a Value,
-    display: String,
+    node: &'input Value,
     parent: Option<String>,
+    signature: String,
 }
 
 fn doc(node: &Value) -> String {
@@ -210,7 +224,7 @@ fn doc(node: &Value) -> String {
     parts.join("\n\n")
 }
 
-fn symbol(settings: &Settings, draft: Draft<'_>) -> Result<Symbol, String> {
+fn symbol(settings: &Settings, draft: Draft<'_>) -> Symbol {
     let file = text(draft.node, "file");
     let source = if file.is_empty() {
         None
@@ -227,7 +241,7 @@ fn symbol(settings: &Settings, draft: Draft<'_>) -> Result<Symbol, String> {
             generated: false,
         })
     };
-    Ok(Symbol {
+    Symbol {
         id: draft.id,
         kind: draft.kind as i32,
         signature_text: draft.signature,
@@ -247,5 +261,5 @@ fn symbol(settings: &Settings, draft: Draft<'_>) -> Result<Symbol, String> {
             value: settings.config.clone().into_bytes(),
         }],
         display_name: draft.display,
-    })
+    }
 }

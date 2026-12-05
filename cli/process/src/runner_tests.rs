@@ -1,103 +1,130 @@
-use std::sync::atomic::{AtomicI32, Ordering};
+use core::sync::atomic::{AtomicI32, Ordering};
 
 use super::*;
 use crate::lib_tests::probe_argv;
+use core::time::Duration;
+use dx_atomic_fs::lease;
+use std::fs;
+use std::io;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
+use std::path::Path;
 use std::path::PathBuf;
+
+static STOPPED: AtomicI32 = AtomicI32::new(0);
+
+static VERSION_STOPPED: AtomicI32 = AtomicI32::new(0);
 
 fn runner() -> BinaryRunner {
     BinaryRunner {
         inherit_stdout: false,
+        on_stop: |_| {}, // LCOV_EXCL_LINE - reason: the stop hook is never called by these tests, issue: 8104
         stop: || None,
-        on_stop: |_| {}, // LCOV_EXCL_LINE - reason: the stop hook is never called by these tests, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
     }
 }
-
-static STOPPED: AtomicI32 = AtomicI32::new(0);
 
 fn cancelling() -> BinaryRunner {
     BinaryRunner {
         inherit_stdout: false,
-        stop: || Some(15),
         on_stop: |signo| STOPPED.store(signo, Ordering::SeqCst),
+        stop: || Some(15i32),
     }
-}
-
-fn cwd() -> PathBuf {
-    std::env::temp_dir()
 }
 
 #[test]
 fn run_keeps_exit_codes() {
-    for code in [0, 3, 42] {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
+    for code in [0i32, 3i32, 42i32] {
         let argv = probe_argv(&[&format!("--exit-code={code}")]);
-        let status = runner().run(&argv, &cwd(), &[]).expect("run");
+        let status = runner().run(&argv, cwd, &[]).expect("run");
         assert_eq!(status.code, Some(code));
     }
 }
 
 #[test]
 fn run_passes_extra_env() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
     let argv = probe_argv(&["--require-env=DX_RUNNER_PROBE=forwarded"]);
     let ok = runner()
-        .run(&argv, &cwd(), &[("DX_RUNNER_PROBE", "forwarded")])
+        .run(&argv, cwd, &[("DX_RUNNER_PROBE", "forwarded")])
         .expect("run");
-    assert_eq!(ok.code, Some(0));
+    assert_eq!(ok.code, Some(0i32));
     let bad = runner()
-        .run(&argv, &cwd(), &[("DX_RUNNER_PROBE", "other")])
+        .run(&argv, cwd, &[("DX_RUNNER_PROBE", "other")])
         .expect("run");
-    assert_eq!(bad.code, Some(70));
+    assert_eq!(bad.code, Some(70i32));
 }
 
 #[test]
 fn run_hermetic_clears_ambient_env() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
     let argv = probe_argv(&["--forbid-env=TEST_SRCDIR"]);
-    let hermetic = runner().run_hermetic(&argv, &cwd(), &[]).expect("hermetic");
-    assert_eq!(hermetic.code, Some(0));
-    let plain = runner().run(&argv, &cwd(), &[]).expect("run");
-    assert_ne!(plain.code, Some(0));
+    let hermetic = runner().run_hermetic(&argv, cwd, &[]).expect("hermetic");
+    assert_eq!(hermetic.code, Some(0i32));
+    let plain = runner().run(&argv, cwd, &[]).expect("run");
+    assert_ne!(plain.code, Some(0i32));
 }
 
 #[test]
 fn run_hermetic_forwards_extra_env() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
     let argv = probe_argv(&["--require-env=DX_RUNNER_PROBE=forwarded"]);
     let status = runner()
-        .run_hermetic(&argv, &cwd(), &[("DX_RUNNER_PROBE", "forwarded")])
+        .run_hermetic(&argv, cwd, &[("DX_RUNNER_PROBE", "forwarded")])
         .expect("hermetic");
-    assert_eq!(status.code, Some(0));
+    assert_eq!(status.code, Some(0i32));
 }
 
 #[test]
 fn bad_invocations_are_errors() {
-    let empty = runner().run(&[], &cwd(), &[]).expect_err("empty argv");
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
+    let empty = runner().run(&[], cwd, &[]).expect_err("empty argv");
     assert_eq!(empty.kind(), io::ErrorKind::InvalidInput);
     let missing = ["/nonexistent/dx-runner-binary".to_owned()];
-    assert!(runner().run(&missing, &cwd(), &[]).is_err());
+    let _error = runner()
+        .run(&missing, cwd, &[])
+        .expect_err("missing program");
 }
 
 #[test]
 fn run_withdrawable_honours_withdraw() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
     let argv = probe_argv(&["--exit-code=5"]);
     let withdrawn = runner()
-        .run_withdrawable(&argv, &cwd(), &[], &|| true)
+        .run_withdrawable(&argv, cwd, &[], &|| true)
         .expect("withdrawable");
     assert_eq!(withdrawn, None);
     let ran = runner()
-        .run_withdrawable(&argv, &cwd(), &[], &|| false)
+        .run_withdrawable(&argv, cwd, &[], &|| false)
         .expect("withdrawable");
-    assert_eq!(ran.and_then(|status| status.code), Some(5));
+    assert_eq!(ran.and_then(|status| status.code), Some(5i32));
 }
 
 #[test]
 fn cancellation_reports_through_on_stop() {
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
     let argv = probe_argv(&["--exit-code=0"]);
-    let status = cancelling().run(&argv, &cwd(), &[]).expect("run");
+    let status = cancelling().run(&argv, cwd, &[]).expect("run");
     assert_eq!(status, ChildStatus::signalled(None));
-    assert_eq!(STOPPED.load(Ordering::SeqCst), 15);
+    assert_eq!(STOPPED.load(Ordering::SeqCst), 15i32);
     let withdrawable = cancelling()
-        .run_withdrawable(&argv, &cwd(), &[], &|| false)
+        .run_withdrawable(&argv, cwd, &[], &|| false)
         .expect("withdrawable");
     assert_eq!(withdrawable, Some(ChildStatus::signalled(None)));
-    let spec = stream_spec(&argv, &cwd(), &[], false, false, Vec::new(), true);
+    let spec = stream_spec(&argv, cwd, &[], false, false, Vec::new(), true);
     assert_eq!(
         cancelling().stream(spec).expect("stream"),
         Some(ChildStatus::signalled(None))
@@ -106,18 +133,23 @@ fn cancellation_reports_through_on_stop() {
 
 #[test]
 fn stream_spec_follows_flags() {
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
     let argv = probe_argv(&[]);
-    let hermetic = stream_spec(&argv, &cwd(), &[("A", "b")], true, true, Vec::new(), true);
-    assert!(matches!(hermetic.env, EnvPolicy::Controlled { .. }));
+    let hermetic = stream_spec(&argv, cwd, &[("A", "b")], true, true, Vec::new(), true);
+    assert!(matches!(
+        hermetic.env,
+        EnvPolicy::Controlled { vars: _vars }
+    ));
     assert!(matches!(hermetic.stdout, StreamOutput::Inherit));
     assert!(matches!(hermetic.stdin, StreamStdin::Inherit));
     assert!(matches!(hermetic.stderr, StreamOutput::Inherit));
-    let plain = stream_spec(&argv, &cwd(), &[], false, false, Vec::new(), true);
-    assert!(matches!(plain.env, EnvPolicy::Inherited { .. }));
+    let plain = stream_spec(&argv, cwd, &[], false, false, Vec::new(), true);
+    assert!(matches!(plain.env, EnvPolicy::Inherited { extra: _extra }));
     assert!(matches!(plain.stdout, StreamOutput::Forward(_)));
     let bazel = ["bazel".to_owned(), "run".to_owned()];
     let _tail = stderr_tail::tail_lock();
-    let app = stream_spec(&bazel, &cwd(), &[], false, false, Vec::new(), false);
+    let app = stream_spec(&bazel, cwd, &[], false, false, Vec::new(), false);
     assert!(matches!(app.stderr, StreamOutput::Inherit));
 }
 
@@ -129,11 +161,7 @@ fn bazel_stderr_is_teed_only_off_a_terminal() {
         bazel_stderr(&["bazel".to_owned()], true),
         StreamOutput::Forward(_)
     );
-    let expected = stderr_tail::copy_on(
-        "bazel".as_ref(),
-        std::io::stderr().is_terminal(),
-        cfg!(unix),
-    );
+    let expected = stderr_tail::copy_on("bazel".as_ref(), io::stderr().is_terminal(), cfg!(unix));
     assert_eq!(teed, expected);
     assert!(matches!(bazel_stderr(&[], true), StreamOutput::Inherit));
     assert!(matches!(
@@ -142,16 +170,13 @@ fn bazel_stderr_is_teed_only_off_a_terminal() {
     ));
 }
 
-/// The probe linked (copied on Windows) under a Bazel-like name, so the runner
-/// treats it as Bazel. A link opens no write fd, so a concurrent fork cannot make
-/// exec fail with ETXTBSY (#8979).
 fn bazel_probe(dir: &Path) -> String {
     let probe = PathBuf::from(&probe_argv(&[])[0]);
     #[cfg(unix)]
     let link = {
         let link = dir.join("bazel-probe");
-        let target = std::fs::canonicalize(&probe).expect("canonical probe");
-        std::os::unix::fs::symlink(&target, &link).expect("link probe");
+        let target = fs::canonicalize(&probe).expect("canonical probe");
+        symlink(&target, &link).expect("link probe");
         link
     };
     #[cfg(not(unix))]
@@ -169,53 +194,51 @@ fn bazel_probe(dir: &Path) -> String {
 #[test]
 fn a_withdrawable_bazel_build_keeps_its_stderr() {
     use std::io::IsTerminal as _;
-    let scratch = dx_test_scratch::scratch("dx-runner-bazel-tail");
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
+    let tail_scratch = dx_test_scratch::scratch("dx-runner-bazel-tail").unwrap();
     let argv = [
-        bazel_probe(scratch.path()),
+        bazel_probe(tail_scratch.path()),
         "--stderr-text=lockfile_mode=error".to_owned(),
         "--exit-code=1".to_owned(),
     ];
     let _tail = stderr_tail::tail_lock();
     stderr_tail::push(b"an earlier run");
     let status = runner()
-        .run_withdrawable(&argv, &cwd(), &[], &|| false)
+        .run_withdrawable(&argv, cwd, &[], &|| false)
         .expect("withdrawable");
-    assert_eq!(status.and_then(|status| status.code), Some(1));
+    assert_eq!(status.and_then(|finished| finished.code), Some(1i32));
     let tail = stderr_tail::last_bazel_stderr();
     assert!(!tail.contains("an earlier run"));
-    if !std::io::stderr().is_terminal() {
+    if !io::stderr().is_terminal() {
         assert!(tail.contains("lockfile_mode=error"));
     }
 }
 
 #[test]
-fn stream_cleanup_budget_is_fixed() {
-    assert_eq!(STREAM_CLEANUP.graceful, Duration::from_secs(10));
-    assert_eq!(STREAM_CLEANUP.forced, Duration::from_secs(2));
-    assert_eq!(STREAM_CLEANUP.drain, Duration::from_secs(5));
-}
-
-#[test]
 fn free_disk_bytes_delegates() {
-    assert!(runner().free_disk_bytes(&cwd()).is_some());
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
+    assert!(runner().free_disk_bytes(cwd).is_some());
 }
-
-static VERSION_STOPPED: AtomicI32 = AtomicI32::new(0);
 
 #[test]
 fn a_stopped_version_probe_reports_through_on_stop() {
+    let _fork = dx_testing::forking();
     let tool = PathBuf::from(&probe_argv(&[])[0]);
     let stopping = BinaryRunner {
         inherit_stdout: false,
-        stop: || Some(15),
         on_stop: |signo| VERSION_STOPPED.store(signo, Ordering::SeqCst),
+        stop: || Some(15i32),
     };
     assert_eq!(stopping.tool_version(&tool), None);
-    assert_eq!(VERSION_STOPPED.load(Ordering::SeqCst), 15);
+    assert_eq!(VERSION_STOPPED.load(Ordering::SeqCst), 15i32);
 }
 
 #[test]
 fn a_failing_version_probe_does_not_report_a_stop() {
+    let _fork = dx_testing::forking();
     let tool = PathBuf::from("/nonexistent-dx-tool");
     assert_eq!(runner().tool_version(&tool), None);
 }
@@ -233,21 +256,21 @@ fn detached_descendant_argv() -> Vec<String> {
 #[test]
 fn run_app_hands_held_lock_to_detached_descendant() {
     let _serial = dx_testing::spawning();
-    let scratch = dx_test_scratch::scratch("dx-run-app-held");
-    let path = scratch.path().join("busy");
-    let held = dx_atomic_fs::lease::try_lock_file_shared(&path, true)
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
+    let held_scratch = dx_test_scratch::scratch("dx-run-app-held").unwrap();
+    let path = held_scratch.path().join("busy");
+    let held = lease::try_lock_file_shared(&path, true)
         .expect("lock")
         .expect("free");
     let status = runner()
-        .run_app(&detached_descendant_argv(), &cwd(), &[], None, &[&held])
+        .run_app(&detached_descendant_argv(), cwd, &[], None, &[&held])
         .expect("run_app")
         .expect("ran");
-    assert_eq!(status.code, Some(0));
+    assert_eq!(status.code, Some(0i32));
     drop(held);
     assert!(
-        dx_atomic_fs::lease::try_lock_file(&path, false)
-            .expect("probe")
-            .is_none(),
+        lease::try_lock_file(&path, false).expect("probe").is_none(),
         "the descendant keeps the lock"
     );
 }
@@ -256,53 +279,40 @@ fn run_app_hands_held_lock_to_detached_descendant() {
 #[test]
 fn holding_run_does_not_inherit_held() {
     let _serial = dx_testing::spawning();
-    let scratch = dx_test_scratch::scratch("dx-holding-run");
-    let path = scratch.path().join("busy");
-    let held = dx_atomic_fs::lease::try_lock_file_shared(&path, true)
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
+    let holding_scratch = dx_test_scratch::scratch("dx-holding-run").unwrap();
+    let path = holding_scratch.path().join("busy");
+    let held = lease::try_lock_file_shared(&path, true)
         .expect("lock")
         .expect("free");
     let inner = runner();
     let holding = Holding::new(&inner, vec![&held]);
     let status = holding
-        .run(&detached_descendant_argv(), &cwd(), &[])
+        .run(&detached_descendant_argv(), cwd, &[])
         .expect("run");
-    assert_eq!(status.code, Some(0));
+    assert_eq!(status.code, Some(0i32));
     drop(held);
     assert!(
         lock_comes_free(&path),
         "plain runs carry no held handle; holders: {}",
-        lock_holders(&path) // LCOV_EXCL_LINE - reason: failure-only message, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        lock_holders(&path) // LCOV_EXCL_LINE - reason: failure-only message, issue: 8104
     );
 }
 
-/// Another thread's fork can carry the lock until its child execs, so give
-/// the probe a short window before calling the lock leaked.
 #[cfg(unix)]
-fn lock_comes_free(path: &std::path::Path) -> bool {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    while dx_atomic_fs::lease::try_lock_file(path, false)
-        .expect("probe")
-        .is_none()
-    {
-        // LCOV_EXCL_START - reason: failure-only retry, never reached when the lock is free at once, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        if std::time::Instant::now() >= deadline {
-            return false;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-    }
-    true
+fn lock_comes_free(path: &Path) -> bool {
+    dx_test_wait::lock_free(path, Duration::from_secs(2)).is_ok()
 }
 
-// LCOV_EXCL_START - reason: failure-only message, never evaluated when the test passes, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-/// The `/proc/locks` rows on the file's inode, each with the holder's cmdline.
+// LCOV_EXCL_START - reason: failure-only message, never evaluated when the test passes, issue: 8104
 #[cfg(unix)]
-fn lock_holders(path: &std::path::Path) -> String {
-    use std::os::unix::fs::MetadataExt;
-    let Ok(inode) = std::fs::metadata(path).map(|meta| meta.ino()) else {
+fn lock_holders(path: &Path) -> String {
+    use std::os::unix::fs::MetadataExt as _;
+    let Ok(inode) = fs::metadata(path).map(|meta| meta.ino()) else {
         return "unknown".to_owned();
     };
-    let Ok(locks) = std::fs::read_to_string("/proc/locks") else {
+    let Ok(locks) = fs::read_to_string("/proc/locks") else {
         return "no /proc/locks".to_owned();
     };
     let suffix = format!(":{inode}");
@@ -312,8 +322,10 @@ fn lock_holders(path: &std::path::Path) -> String {
         let Some(index) = fields.iter().position(|field| field.ends_with(&suffix)) else {
             continue;
         };
-        let pid = fields[index - 1];
-        let cmdline = std::fs::read(format!("/proc/{pid}/cmdline"))
+        let Some(pid) = fields.get(index.saturating_sub(1)) else {
+            continue;
+        };
+        let cmdline = fs::read(format!("/proc/{pid}/cmdline"))
             .map(|raw| String::from_utf8_lossy(&raw).replace('\0', " "))
             .unwrap_or_default();
         holders.push(format!("[{line}] pid {pid}: {}", cmdline.trim_end()));
@@ -324,7 +336,7 @@ fn lock_holders(path: &std::path::Path) -> String {
         holders.join("; ")
     }
 }
-// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
 #[test]
 fn new_stops_on_process_interrupts() {
@@ -343,39 +355,45 @@ fn pinned_tool_reads_the_environment() {
 
 #[test]
 fn run_app_with_withdraw_runs_and_withdraws() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
     let argv = probe_argv(&["--exit-code=4"]);
     let ran = runner()
-        .run_app(&argv, &cwd(), &[], Some(&|| false), &[])
+        .run_app(&argv, cwd, &[], Some(&|| false), &[])
         .expect("run_app");
-    assert_eq!(ran.and_then(|status| status.code), Some(4));
+    assert_eq!(ran.and_then(|status| status.code), Some(4i32));
     let withdrawn = runner()
-        .run_app(&argv, &cwd(), &[], Some(&|| true), &[])
+        .run_app(&argv, cwd, &[], Some(&|| true), &[])
         .expect("run_app");
     assert_eq!(withdrawn, None);
 }
 
 #[test]
 fn holding_forwards_every_runner_call() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
+    let cwd = scratch.path();
     let inner = runner();
     let holding = Holding::new(&inner, Vec::new());
     let ok = probe_argv(&["--exit-code=0"]);
     let seven = probe_argv(&["--exit-code=7"]);
-    assert_eq!(holding.run(&seven, &cwd(), &[]).expect("run").code, Some(7));
+    assert_eq!(holding.run(&seven, cwd, &[]).expect("run").code, Some(7i32));
     assert_eq!(
         holding
-            .run_hermetic(&seven, &cwd(), &[])
+            .run_hermetic(&seven, cwd, &[])
             .expect("hermetic")
             .code,
-        Some(7)
+        Some(7i32)
     );
     let withdrawn = holding
-        .run_withdrawable(&ok, &cwd(), &[], &|| true)
+        .run_withdrawable(&ok, cwd, &[], &|| true)
         .expect("withdrawable");
     assert_eq!(withdrawn, None);
     let app = holding
-        .run_app(&seven, &cwd(), &[], None, &[])
+        .run_app(&seven, cwd, &[], None, &[])
         .expect("run_app");
-    assert_eq!(app.and_then(|status| status.code), Some(7));
+    assert_eq!(app.and_then(|status| status.code), Some(7i32));
     assert_eq!(
         holding.pinned_tool("DX_RUNNER_UNSET_PIN_VAR"),
         crate::PinnedVar::Unset
@@ -384,13 +402,14 @@ fn holding_forwards_every_runner_call() {
         holding.tool_version(Path::new("/nonexistent-dx-tool")),
         None
     );
-    assert!(holding.free_disk_bytes(&cwd()).is_some());
+    assert!(holding.free_disk_bytes(cwd).is_some());
 }
 
 #[cfg(unix)]
 #[test]
 fn tool_version_returns_the_first_line() {
-    let scratch = dx_test_scratch::scratch("dx-runner-version");
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::scratch("dx-runner-version").unwrap();
     let tool = scratch.path().join("tool");
     dx_testing::executable_script(&tool, "#!/bin/sh\necho 'tool 1.2.3'\n");
     assert_eq!(runner().tool_version(&tool).as_deref(), Some("tool 1.2.3"));

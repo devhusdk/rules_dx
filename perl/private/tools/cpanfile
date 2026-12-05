@@ -2,4 +2,3 @@ requires 'Clone::PP', '== 1.09';
 requires 'Perl::Critic', '== 1.156';
 requires 'Perl::Tidy', '== 20260826';
 requires 'Carton', '== v1.0.35';
-requires 'CPANSA::DB', '== 20261101.010';

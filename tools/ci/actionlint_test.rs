@@ -1,303 +1,464 @@
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+#![expect(
+    clippy::disallowed_methods,
+    reason = "tests run local programs under the Bazel test timeout"
+)]
+//! Checks actionlint.
 
-use dx_testing::{read_runfiles, runfiles_root};
+extern crate alloc;
 
-const CONFIG: &str = ".github/actionlint.yaml";
+#[cfg(test)]
+mod tests {
+    use alloc::collections::BTreeMap;
+    use core::slice;
+    use std::fs;
+    use std::io::Write as _;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output, Stdio};
+    use std::thread;
 
-const PROJECT_MARKER: &str = ".git";
+    use dx_testing::runfiles_root;
 
-const WORKFLOWS: &str = ".github/workflows";
+    const CONFIG: &str = ".github/actionlint.yaml";
 
-const CALLERS: [&str; 1] = ["examples/docs-ci/caller.yml"];
+    const PROJECT_MARKER: &str = ".git";
 
-const FIXTURE_DIR: &str = "tools/ci/actionlint_fixtures";
+    const WORKFLOWS: &str = ".github/workflows";
 
-const FIXTURE_WORKFLOWS: [&str; 2] = ["invalid.yml", "reusable.yml"];
+    const CALLERS: [&str; 1] = ["examples/docs-ci/caller.yml"];
 
-const PLATFORM_RUNNERS: &str = "tools/ci/input_validation/src/lib.rs";
+    const FIXTURE_DIR: &str = "tools/ci/actionlint_fixtures";
 
-const SUPPORTED_PLATFORMS: usize = 5;
+    const FIXTURE_WORKFLOWS: [&str; 2] = ["invalid.yml", "reusable.yml"];
 
-const EXPECTED_FIXTURE_FINDINGS: [&str; 5] = [
-    "input \"runner\" is required by \"./.github/workflows/reusable.yml\" reusable workflow [workflow-call]",
-    "input \"platform\" is not defined in \"./.github/workflows/reusable.yml\" reusable workflow",
-    "could not read reusable workflow file for \"./.github/workflows/absent.yml\"",
-    "got unexpected character",
-    "shellcheck reported issue in this script: SC2086:",
-];
+    const ACTIONS: &str = ".github/actions";
 
-/// Returns the pinned tool one env var names.
-fn tool(variable: &str) -> PathBuf {
-    let path = dx_testing::env_file(variable);
-    assert!(
-        path.is_file(),
-        "{variable} names {} which is absent",
-        path.display()
-    );
-    path
-}
+    const ACTION_FILE: &str = "action.yml";
 
-/// Returns one staged project root holding every named file at its own path.
-fn stage(files: &[(String, String)]) -> dx_test_scratch::TempDir {
-    let staged = dx_test_scratch::scratch("actionlint");
-    let root = staged.path();
-    std::fs::create_dir_all(root.join(PROJECT_MARKER)).expect("project marker");
-    for (source, target) in files {
-        let path = root.join(target);
-        std::fs::create_dir_all(path.parent().expect("staged parent")).expect("staged directory");
-        std::fs::copy(runfiles_root().join(source), &path).expect("staged workflow");
-    }
-    staged
-}
+    const ACTION_SCHEMA: &str = "vendor.github-actions";
 
-/// Returns one actionlint run over the named workflows of one staged project.
-fn lint(root: &Path, workflows: &[String]) -> Output {
-    let mut command = Command::new(tool("DX_ACTIONLINT"));
-    command.current_dir(root);
-    command.arg("-config-file").arg(root.join(CONFIG));
-    command.arg("-shellcheck").arg(tool("DX_SHELLCHECK"));
-    command.arg("-pyflakes=");
-    command.arg("-no-color");
-    command.arg("-oneline");
-    for workflow in workflows {
-        command.arg(workflow);
-    }
-    command.output().expect("actionlint runs")
-}
+    const FIXTURE_ACTIONS: [&str; 1] = ["broken"];
 
-/// Returns the findings one actionlint run printed, one per line.
-fn findings(run: &Output) -> Vec<String> {
-    String::from_utf8_lossy(&run.stdout)
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(str::to_owned)
-        .collect()
-}
+    const SHELLCHECK_EXCLUDES: &str = "SC1091,SC2194,SC2050,SC2153,SC2154,SC2157,SC2043";
 
-/// Returns the shipped workflows and consumer starters as runfiles to staged paths.
-fn shipped() -> Vec<(String, String)> {
-    let mut files = vec![(CONFIG.to_owned(), CONFIG.to_owned())];
-    for workflow in dx_testing::workflow_files() {
-        files.push((workflow.clone(), workflow));
-    }
-    for caller in CALLERS {
-        files.push((caller.to_owned(), caller.to_owned()));
-    }
-    files
-}
+    const EXPECTED_ACTION_FINDINGS: [&str; 2] = [
+        "$.runs.steps[0]: {'name': 'Missing shell', 'run': 'echo \"no shell\"'} is valid under each of",
+        "$.runs.steps[1]: shellcheck reported issue in this script: SC2086:",
+    ];
 
-/// Returns the invalid fixture as runfiles to staged paths.
-fn fixture() -> Vec<(String, String)> {
-    let mut files = vec![(CONFIG.to_owned(), CONFIG.to_owned())];
-    for name in FIXTURE_WORKFLOWS {
-        files.push((
-            format!("{FIXTURE_DIR}/{WORKFLOWS}/{name}"),
-            format!("{WORKFLOWS}/{name}"),
-        ));
-    }
-    files
-}
+    const OVERSIZED_HEADER: &str =
+        "on: push\njobs:\n  oversized:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n";
 
-/// Returns the staged paths every file list names, without the config.
-fn workflows(files: &[(String, String)]) -> Vec<String> {
-    files
-        .iter()
-        .map(|(_, target)| target.clone())
-        .skip(1)
-        .collect()
-}
+    const OVERSIZED_SCRIPT_LINES: usize = 2048;
 
-#[test]
-fn every_shipped_workflow_passes_actionlint() {
-    let files = shipped();
-    let targets = workflows(&files);
-    let exported = dx_testing::workflow_files().len();
-    assert_eq!(
-        targets.len(),
-        exported + CALLERS.len(),
-        "the sweep must cover every exported workflow plus both consumer starters"
-    );
-    let staged = stage(&files);
-    let root = staged.path();
-    let run = lint(&root, &targets);
-    assert!(
-        run.status.success(),
-        "actionlint rejected {} workflows:\n{}",
-        targets.len(),
-        String::from_utf8_lossy(&run.stdout)
-    );
-}
+    const LARGEST_PIPE_BUFFER: usize = 64 * 1024;
 
-#[test]
-fn the_invalid_fixture_reports_every_semantic_failure() {
-    let files = fixture();
-    let targets = workflows(&files);
-    let staged = stage(&files);
-    let root = staged.path();
-    let run = lint(&root, &targets);
-    let reported = findings(&run);
-    assert!(
-        !run.status.success(),
-        "actionlint passed the invalid fixture:\n{}",
-        String::from_utf8_lossy(&run.stdout)
-    );
-    assert_eq!(
-        reported.len(),
-        EXPECTED_FIXTURE_FINDINGS.len(),
-        "the invalid fixture must report exactly its own failures:\n{}",
-        reported.join("\n")
-    );
-    for expected in EXPECTED_FIXTURE_FINDINGS {
+    const EXPECTED_FIXTURE_FINDINGS: [&str; 5] = [
+        "input \"runner\" is required by \"./.github/workflows/reusable.yml\" reusable workflow [workflow-call]",
+        "input \"platform\" is not defined in \"./.github/workflows/reusable.yml\" reusable workflow",
+        "could not read reusable workflow file for \"./.github/workflows/absent.yml\"",
+        "got unexpected character",
+        "shellcheck reported issue in this script: SC2086:",
+    ];
+
+    fn tool(variable: &str) -> PathBuf {
+        let path = dx_testing::env_file(variable);
         assert!(
-            reported.iter().any(|line| line.contains(expected)),
-            "the invalid fixture never reported {expected:?}:\n{}",
+            path.is_file(),
+            "{variable} names {} which is absent",
+            path.display()
+        );
+        path
+    }
+
+    fn stage(files: &[(String, String)]) -> dx_test_scratch::TempDir {
+        let staged = dx_test_scratch::scratch("actionlint").unwrap();
+        let root = staged.path();
+        fs::create_dir_all(root.join(PROJECT_MARKER)).expect("project marker");
+        for (source, target) in files {
+            let path = root.join(target);
+            fs::create_dir_all(path.parent().expect("staged parent")).expect("staged directory");
+            let _unused = fs::copy(runfiles_root().join(source), &path).expect("staged workflow");
+        }
+        staged
+    }
+
+    fn lint(root: &Path, workflows: &[String]) -> Output {
+        let mut command = Command::new(tool("DX_ACTIONLINT"));
+        let _unused = command.current_dir(root);
+        let _unused = command.arg("-config-file").arg(root.join(CONFIG));
+        let _unused = command.arg("-shellcheck").arg(tool("DX_SHELLCHECK"));
+        let _unused = command.arg("-pyflakes=");
+        let _unused = command.arg("-no-color");
+        let _unused = command.arg("-oneline");
+        for workflow in workflows {
+            let _unused = command.arg(workflow);
+        }
+        command.output().expect("actionlint runs")
+    }
+
+    fn findings(run: &Output) -> Vec<String> {
+        String::from_utf8_lossy(&run.stdout)
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn shipped() -> Vec<(String, String)> {
+        let mut files = vec![(CONFIG.to_owned(), CONFIG.to_owned())];
+        for workflow in dx_testing::workflow_files() {
+            files.push((workflow.clone(), workflow));
+        }
+        for caller in CALLERS {
+            files.push((caller.to_owned(), caller.to_owned()));
+        }
+        files
+    }
+
+    fn fixture() -> Vec<(String, String)> {
+        let mut files = vec![(CONFIG.to_owned(), CONFIG.to_owned())];
+        for name in FIXTURE_WORKFLOWS {
+            files.push((
+                format!("{FIXTURE_DIR}/{WORKFLOWS}/{name}"),
+                format!("{WORKFLOWS}/{name}"),
+            ));
+        }
+        files
+    }
+
+    fn workflows(files: &[(String, String)]) -> Vec<String> {
+        files
+            .iter()
+            .map(|(_, target)| target.clone())
+            .skip(1)
+            .collect()
+    }
+
+    #[test]
+    fn every_shipped_workflow_passes_actionlint() {
+        let files = shipped();
+        let targets = workflows(&files);
+        let exported = dx_testing::workflow_files().len();
+        assert_eq!(
+            targets.len(),
+            exported + CALLERS.len(),
+            "the sweep must cover every exported workflow plus both consumer starters"
+        );
+        let staged = stage(&files);
+        let root = staged.path();
+        let run = lint(root, &targets);
+        assert!(
+            run.status.success(),
+            "actionlint rejected {} workflows:\n{}",
+            targets.len(),
+            String::from_utf8_lossy(&run.stdout)
+        );
+    }
+
+    #[test]
+    fn the_invalid_fixture_reports_every_semantic_failure() {
+        let files = fixture();
+        let targets = workflows(&files);
+        let staged = stage(&files);
+        let root = staged.path();
+        let run = lint(root, &targets);
+        let reported = findings(&run);
+        assert!(
+            !run.status.success(),
+            "actionlint passed the invalid fixture:\n{}",
+            String::from_utf8_lossy(&run.stdout)
+        );
+        assert_eq!(
+            reported.len(),
+            EXPECTED_FIXTURE_FINDINGS.len(),
+            "the invalid fixture must report exactly its own failures:\n{}",
+            reported.join("\n")
+        );
+        for expected in EXPECTED_FIXTURE_FINDINGS {
+            assert!(
+                reported.iter().any(|line| line.contains(expected)),
+                "the invalid fixture never reported {expected:?}:\n{}",
+                reported.join("\n")
+            );
+        }
+    }
+
+    fn oversized_script() -> String {
+        let mut lines: Vec<String> = (0..OVERSIZED_SCRIPT_LINES)
+            .map(|line| {
+                format!("          echo \"line {line} pads the script past every pipe buffer\"")
+            })
+            .collect();
+        lines.push("          echo $HOME".to_owned());
+        lines.join("\n")
+    }
+
+    #[test]
+    fn a_run_script_larger_than_a_pipe_buffer_reaches_shellcheck() {
+        let script = oversized_script();
+        assert!(
+            script.len() > LARGEST_PIPE_BUFFER,
+            "the script must overrun the pipe buffer on every platform"
+        );
+        let staged = stage(&[(CONFIG.to_owned(), CONFIG.to_owned())]);
+        let root = staged.path();
+        let target = format!("{WORKFLOWS}/oversized.yml");
+        fs::create_dir_all(root.join(WORKFLOWS)).expect("workflow directory");
+        fs::write(root.join(&target), format!("{OVERSIZED_HEADER}{script}\n"))
+            .expect("oversized workflow");
+        let run = lint(root, &[target]);
+        let reported = findings(&run);
+        assert!(
+            reported.len() == 1
+                && reported
+                    .iter()
+                    .all(|only| only.contains("shellcheck reported issue in this script: SC2086:")),
+            "shellcheck must report only the unquoted expansion at the end of the oversized script:\n{}",
             reported.join("\n")
         );
     }
-}
 
-/// Returns the runner labels the actionlint config declares, sorted.
-fn configured_runners() -> Vec<String> {
-    let text = read_runfiles(CONFIG);
-    let document: serde_json::Value = yaml_serde::from_str(&text)
-        .unwrap_or_else(|error| panic!("{CONFIG} is not valid YAML: {error}"));
-    let labels = document["self-hosted-runner"]["labels"]
-        .as_array()
-        .unwrap_or_else(|| panic!("{CONFIG} declares no self-hosted-runner labels"));
-    let mut runners: Vec<String> = labels
-        .iter()
-        .map(|label| {
-            label
-                .as_str()
-                .unwrap_or_else(|| panic!("{CONFIG} holds a label that is not a string"))
-                .to_owned()
-        })
-        .collect();
-    runners.sort();
-    runners
-}
+    fn shipped_actions() -> Vec<(String, PathBuf)> {
+        let names = dx_testing::env_text("DX_ACTIONS");
+        let paths = dx_testing::env_files("DX_ACTIONS");
+        let actions: Vec<(String, PathBuf)> = names
+            .split_whitespace()
+            .map(str::to_owned)
+            .zip(paths)
+            .collect();
+        assert!(!actions.is_empty(), "DX_ACTIONS names no action");
+        for (name, path) in &actions {
+            let directory = name
+                .strip_prefix(ACTIONS)
+                .and_then(|rest| rest.strip_suffix(ACTION_FILE))
+                .and_then(|rest| rest.strip_prefix('/'))
+                .and_then(|rest| rest.strip_suffix('/'));
+            assert!(
+                directory.is_some_and(|dir| !dir.is_empty() && !dir.contains('/')),
+                "{name} is not {ACTIONS}/<name>/{ACTION_FILE}"
+            );
+            assert!(
+                path.is_file(),
+                "{name} resolves to {} which is absent",
+                path.display()
+            );
+        }
+        actions
+    }
 
-/// Returns the platform table, platform to runner label, that `input_validation/src/lib.rs` declares.
-fn platform_table() -> BTreeMap<String, String> {
-    let text = read_runfiles(PLATFORM_RUNNERS);
-    let start = text
-        .find("PLATFORMS: [")
-        .unwrap_or_else(|| panic!("{PLATFORM_RUNNERS} declares no PLATFORMS table"));
-    let table = &text[start..];
-    let end = table
-        .find("\n];")
-        .unwrap_or_else(|| panic!("{PLATFORM_RUNNERS} leaves the PLATFORMS table open"));
-    table[..end]
-        .lines()
-        .filter_map(|line| {
-            let (key, value) = line.trim().strip_prefix("(\"")?.split_once("\", \"")?;
-            Some((key.to_owned(), value.trim_end_matches("\"),").to_owned()))
-        })
-        .collect()
-}
+    fn fixture_actions() -> Vec<(String, PathBuf)> {
+        FIXTURE_ACTIONS
+            .iter()
+            .map(|name| {
+                let relative = format!("{ACTIONS}/{name}/{ACTION_FILE}");
+                let path = runfiles_root().join(FIXTURE_DIR).join(&relative);
+                (relative, path)
+            })
+            .collect()
+    }
 
-/// Returns the runner labels the platform table maps every supported platform to.
-fn platform_runners() -> Vec<String> {
-    let mut runners: Vec<String> = platform_table().into_values().collect();
-    runners.sort();
-    runners
-}
+    fn schema_path_depth(path: &serde_json::Value) -> usize {
+        path.as_str()
+            .unwrap_or_default()
+            .matches(['.', '['])
+            .count()
+    }
 
-/// Returns one problem per literal matrix runner in `text` that disagrees with `table`,
-/// and how many literal matrix runners it checked.
-fn matrix_runner_problems(
-    name: &str,
-    text: &str,
-    table: &BTreeMap<String, String>,
-) -> (Vec<String>, usize) {
-    let document = ci_workflow::parse(name, text);
-    let mut problems = Vec::new();
-    let mut checked = 0;
-    let Some(jobs) = document["jobs"].as_object() else {
-        return (problems, checked);
-    };
-    for (job, body) in jobs {
-        let Some(include) = body["strategy"]["matrix"]["include"].as_array() else {
-            continue;
+    fn schema_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
+        let names: BTreeMap<String, &str> = actions
+            .iter()
+            .map(|(name, path)| (dx_testing::path_text(path), name.as_str()))
+            .collect();
+        let mut command = Command::new(tool("DX_CHECK_JSONSCHEMA"));
+        let _unused = command.arg("--builtin-schema").arg(ACTION_SCHEMA);
+        let _unused = command.arg("--output-format").arg("json");
+        let _unused = command.arg("--verbose");
+        let _unused = command.arg("--color").arg("never");
+        for (_, path) in actions {
+            let _unused = command.arg(path);
+        }
+        let run = command.output().expect("check-jsonschema runs");
+        let report: serde_json::Value =
+            serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
+                panic!(
+                    "check-jsonschema printed no JSON report ({error}):\n{}{}",
+                    String::from_utf8_lossy(&run.stdout),
+                    String::from_utf8_lossy(&run.stderr)
+                )
+            });
+        let name_of = |error: &serde_json::Value| {
+            let filename = error["filename"].as_str().unwrap_or_default();
+            names.get(filename).copied().unwrap_or(filename).to_owned()
         };
-        for entry in include {
-            let Some(runner) = entry["runner"].as_str() else {
-                continue;
+        let mut found = Vec::new();
+        for error in report["parse_errors"].as_array().into_iter().flatten() {
+            found.push(format!(
+                "{}: {}",
+                name_of(error),
+                error["message"].as_str().unwrap_or_default()
+            ));
+        }
+        for error in report["errors"].as_array().into_iter().flatten() {
+            let candidates = error["sub_errors"]
+                .as_array()
+                .map_or_else(|| slice::from_ref(error), Vec::as_slice);
+            let deepest = candidates
+                .iter()
+                .map(|cause| schema_path_depth(&cause["path"]))
+                .max()
+                .unwrap_or_default();
+            let causes: Vec<String> = candidates
+                .iter()
+                .filter(|cause| schema_path_depth(&cause["path"]) == deepest)
+                .map(|cause| {
+                    format!(
+                        "{}: {}",
+                        cause["path"].as_str().unwrap_or_default(),
+                        cause["message"].as_str().unwrap_or_default()
+                    )
+                })
+                .collect();
+            found.push(format!("{}: {}", name_of(error), causes.join("; ")));
+        }
+        assert_eq!(
+            run.status.success(),
+            found.is_empty(),
+            "check-jsonschema exit status disagrees with its report:\n{}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        );
+        found
+    }
+
+    fn without_expressions(script: &str) -> String {
+        let mut sanitized = String::with_capacity(script.len());
+        let mut rest = script;
+        while let Some((before, after)) = rest.split_once("${{") {
+            let Some((inside, tail)) = after.split_once("}}") else {
+                break;
             };
-            if runner.starts_with("${{") {
-                continue;
-            }
-            checked += 1;
-            match entry["platform"].as_str() {
-                Some(platform) => match table.get(platform) {
-                    Some(expected) if expected == runner => {}
-                    Some(expected) => problems.push(format!(
-                        "{name} job {job}: {platform} runs on {runner}, but {PLATFORM_RUNNERS} maps it to {expected}"
-                    )),
-                    None => problems.push(format!(
-                        "{name} job {job}: {platform} is not a platform in {PLATFORM_RUNNERS}"
-                    )),
-                },
-                None if table.values().any(|label| label == runner) => {}
-                None => problems.push(format!(
-                    "{name} job {job}: runner {runner} is not a runner in {PLATFORM_RUNNERS}"
-                )),
-            }
+            sanitized.push_str(before);
+            sanitized.push_str(
+                &"_".repeat(
+                    "${{"
+                        .len()
+                        .saturating_add(inside.len())
+                        .saturating_add("}}".len()),
+                ),
+            );
+            rest = tail;
+        }
+        sanitized.push_str(rest);
+        sanitized
+    }
+
+    fn shellcheck_dialect(shell: &str) -> Option<&'static str> {
+        match shell.split_once(' ').map_or(shell, |(program, _)| program) {
+            "bash" => Some("bash"),
+            "sh" => Some("sh"),
+            _ => None,
         }
     }
-    (problems, checked)
-}
 
-#[test]
-fn every_matrix_runner_is_a_platform_runner() {
-    let table = platform_table();
-    let mut problems = Vec::new();
-    let mut checked = 0;
-    for workflow in dx_testing::workflow_files() {
-        let (found, count) = matrix_runner_problems(&workflow, &read_runfiles(&workflow), &table);
-        problems.extend(found);
-        checked += count;
+    fn shellcheck(dialect: &str, script: &str) -> Vec<serde_json::Value> {
+        let setup = if dialect == "bash" {
+            "set -eo pipefail"
+        } else {
+            "set -e"
+        };
+        let input = format!("{setup}\n{}\n", without_expressions(script));
+        let mut child = Command::new(tool("DX_SHELLCHECK"))
+            .args(["--norc", "-f", "json", "-x", "--shell", dialect])
+            .args(["-e", SHELLCHECK_EXCLUDES, "-"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("shellcheck starts");
+        let mut stdin = child.stdin.take().expect("shellcheck stdin");
+        let writer = thread::spawn(move || stdin.write_all(input.as_bytes()));
+        let run = child.wait_with_output().expect("shellcheck runs");
+        writer
+            .join()
+            .expect("stdin writer finishes")
+            .expect("script reaches shellcheck");
+        serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
+            panic!(
+                "shellcheck printed no JSON report ({error}):\n{}{}",
+                String::from_utf8_lossy(&run.stdout),
+                String::from_utf8_lossy(&run.stderr)
+            )
+        })
     }
-    assert!(
-        checked > 0,
-        "no workflow matrix names a literal runner; the parity check checked nothing"
-    );
-    assert!(
-        problems.is_empty(),
-        "workflow matrix runners drifted from {PLATFORM_RUNNERS}:\n{}",
-        problems.join("\n")
-    );
-}
 
-#[test]
-fn a_retired_matrix_runner_is_caught() {
-    let text = "jobs:\n  build:\n    strategy:\n      matrix:\n        include:\n          - platform: macos_arm64\n            runner: macos-13\n          - name: dx-macos-arm64\n            runner: macos-13\n";
-    let (problems, checked) = matrix_runner_problems("retired.yml", text, &platform_table());
-    assert_eq!(checked, 2);
-    assert_eq!(problems.len(), 2, "{problems:?}");
-    assert!(
-        problems[0].contains("macos_arm64 runs on macos-13"),
-        "{problems:?}"
-    );
-    assert!(
-        problems[1].contains("runner macos-13 is not a runner"),
-        "{problems:?}"
-    );
-}
+    fn script_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
+        let mut found = Vec::new();
+        for (name, path) in actions {
+            let text = fs::read_to_string(path).expect("action metadata reads");
+            let Ok(action) = ci_workflow::parse(name, &text) else {
+                continue;
+            };
+            if action["runs"]["using"].as_str() != Some("composite") {
+                continue;
+            }
+            let steps = action["runs"]["steps"].as_array().into_iter().flatten();
+            for (index, step) in steps.enumerate() {
+                let Some(script) = step["run"].as_str() else {
+                    continue;
+                };
+                let shell = step["shell"].as_str().unwrap_or("bash");
+                let Some(dialect) = shellcheck_dialect(shell) else {
+                    continue;
+                };
+                for issue in shellcheck(dialect, script) {
+                    found.push(format!(
+                    "{name}: $.runs.steps[{index}]: shellcheck reported issue in this script: SC{}:{}:{}:{}: {}",
+                    issue["code"],
+                    issue["level"].as_str().unwrap_or_default(),
+                    issue["line"].as_u64().unwrap_or_default().saturating_sub(1),
+                    issue["column"],
+                    issue["message"].as_str().unwrap_or_default().trim_end_matches('.')
+                ));
+                }
+            }
+        }
+        found
+    }
 
-#[test]
-fn the_actionlint_config_names_every_platform_runner() {
-    let runners = platform_runners();
-    assert_eq!(
-        runners.len(),
-        SUPPORTED_PLATFORMS,
-        "{PLATFORM_RUNNERS} must map every supported platform"
-    );
-    assert_eq!(
-        configured_runners(),
-        runners,
-        "{CONFIG} must accept every runner the matrix runs on"
-    );
+    fn action_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
+        let mut found = schema_findings(actions);
+        found.extend(script_findings(actions));
+        found
+    }
+
+    #[test]
+    fn every_shipped_action_passes_the_schema_and_shellcheck() {
+        let actions = shipped_actions();
+        let found = action_findings(&actions);
+        assert!(
+            found.is_empty(),
+            "{} of {} actions have findings:\n{}",
+            found.len(),
+            actions.len(),
+            found.join("\n")
+        );
+    }
+
+    #[test]
+    fn the_broken_action_fixture_reports_every_failure() {
+        let found = action_findings(&fixture_actions());
+        assert_eq!(
+            found.len(),
+            EXPECTED_ACTION_FINDINGS.len(),
+            "the broken action must report exactly its own failures:\n{}",
+            found.join("\n")
+        );
+        for expected in EXPECTED_ACTION_FINDINGS {
+            assert!(
+                found.iter().any(|line| line.contains(expected)),
+                "the broken action never reported {expected:?}:\n{}",
+                found.join("\n")
+            );
+        }
+    }
 }

@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, check_output_size, code_name};
+//! Parser for avro output.
+
+use super::common::{FileFinding, ParseError, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "avro_tools";
@@ -9,7 +11,6 @@ fn number(text: &str) -> Option<u64> {
     digits.parse().ok()
 }
 
-/// Drops the leading `a.b.ClassName: ` of a Java exception message.
 fn strip_class(mut text: &str) -> &str {
     while let Some((head, rest)) = text.split_once(": ") {
         let class = !head.is_empty()
@@ -25,7 +26,6 @@ fn strip_class(mut text: &str) -> &str {
     text
 }
 
-/// Reads `line: N, column: M` (Jackson) from a location line.
 fn jackson_position(line: &str) -> Option<(u64, u64)> {
     let rest = line.split_once("line: ")?.1;
     let row = number(rest)?;
@@ -35,7 +35,6 @@ fn jackson_position(line: &str) -> Option<(u64, u64)> {
     Some((row, column.unwrap_or(1)))
 }
 
-/// Reads the `line N:M` an IDL syntax error starts with.
 fn idl_position(message: &str) -> Option<(u64, u64)> {
     let rest = message.strip_prefix("line ")?;
     let row = number(rest)?;
@@ -43,27 +42,25 @@ fn idl_position(message: &str) -> Option<(u64, u64)> {
     Some((row, number(tail)?))
 }
 
-/// Parses stderr of one `avro-tools` compile or idl2schemata run over one schema.
+/// Parses avro.
 ///
-/// A failed run prints a Java exception. Its message becomes one error on the
-/// first checked file. Exit 0 is clean. Exit 1 without an exception line, or
-/// any other exit, is a shape error and never clean.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_avro(
-    stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),
         ));
     }
     let err =
-        std::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
+        core::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let first = files
         .first()
         .ok_or_else(|| ParseError::shape(TOOL, "no checked file".to_owned()))?;
@@ -117,7 +114,9 @@ pub fn parse_avro(
     }
 }
 
-/// The paths an `.avdl` source imports, as written.
+/// Avdl imports.
+#[must_use]
+#[inline]
 pub fn avdl_imports(source: &str) -> Vec<String> {
     let mut paths = Vec::new();
     for line in source.lines() {
@@ -150,23 +149,20 @@ mod tests {
     const FILE: &str = "/s/a.avsc";
 
     fn parse(err: &str, code: Option<i32>) -> Result<Vec<FileFinding>, ParseError> {
-        parse_avro(b"", err.as_bytes(), code, &[FILE])
+        parse_avro(err.as_bytes(), code, &[FILE])
     }
 
     #[test]
     fn clean_run_has_no_findings() {
-        assert!(
-            parse("Input files to compile:\n  /s/a.avsc\n", Some(0))
-                .expect("clean")
-                .is_empty()
-        );
+        let actual = parse("Input files to compile:\n  /s/a.avsc\n", Some(0i32)).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn undefined_name_reports_at_the_file() {
         let found = parse(
             "Exception in thread \"main\" org.apache.avro.AvroTypeException: Undefined schema: x.Nope\n\tat a.B(B.java:1)\n",
-            Some(1),
+            Some(1i32),
         )
         .expect("finding");
         assert_eq!(found.len(), 1);
@@ -179,7 +175,7 @@ mod tests {
     fn json_error_uses_the_jackson_position() {
         let found = parse(
             "Exception in thread \"main\" org.apache.avro.SchemaParseException: com.fasterxml.jackson.core.JsonParseException: Unexpected character ('\"' (code 34)): was expecting comma\n at [Source: REDACTED; line: 2, column: 13]\n\tat x.Y(Y.java:1)\n",
-            Some(1),
+            Some(1i32),
         )
         .expect("finding");
         assert_eq!(found[0].finding.start.line, 2);
@@ -191,7 +187,7 @@ mod tests {
     fn idl_error_uses_the_line_and_column() {
         let found = parse(
             "Exception in thread \"main\" org.apache.avro.SchemaParseException: line 2:31 mismatched input '}'\n",
-            Some(1),
+            Some(1i32),
         )
         .expect("finding");
         assert_eq!(found[0].finding.start.line, 2);
@@ -200,11 +196,15 @@ mod tests {
 
     #[test]
     fn unreadable_failure_is_a_shape_error() {
-        assert!(parse("garbage\n", Some(1)).is_err());
-        assert!(parse("", Some(1)).is_err());
-        assert!(parse("", None).is_err());
-        assert!(parse("", Some(2)).is_err());
-        assert!(parse("Exception in thread \"main\" a.B: x\n", Some(0)).is_err());
+        assert!(parse("garbage\n", Some(1i32)).err().is_some());
+        assert!(parse("", Some(1i32)).err().is_some());
+        assert!(parse("", None).err().is_some());
+        assert!(parse("", Some(2i32)).err().is_some());
+        assert!(
+            parse("Exception in thread \"main\" a.B: x\n", Some(0i32))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

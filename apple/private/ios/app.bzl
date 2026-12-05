@@ -9,8 +9,14 @@ load("@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.bzl", "ios
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//apple/private/bundle:defs.bzl", "EXTRA_TOOLCHAINS_SETTING", "NO_PATH", "SIGNING_CERTIFICATE", "apple_extra_toolchains", "archives", "check_cell", "display", "flat_resources", "framework_binaries", "label_text", "resolved_xcode")
+load("//apple/private/bundle:pins.bzl", "IOS_DEPLOYMENT", "XCODE_VERSION")
+load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
+load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//apple/private/bundle:defs.bzl", "NO_PATH", "SIGNING_CERTIFICATE", "archives", "check_cell", "display", "flat_resources", "framework_binaries", "label_text", "resolved_xcode")
+load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "single_target")
+load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
 load(
     ":cell.bzl",
     "APPLE_HOSTS",
@@ -20,9 +26,10 @@ load(
     "ios_platform",
     "target_cell",
 )
-load(":defs.bzl", "AppleIosLibInfo", "ios_platform_errors", "ios_platforms", "ios_slice", "split_platform")
-load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
+load(":defs.bzl", "AppleIosLibInfo", "ios_cell_transition", "ios_platform_errors", "ios_platforms", "ios_slice", "split_platform")
 load(":validate.bzl", "ios_arch_errors", "ios_environment_errors", "ios_sdk_for")
+
+_QUALITY_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp", "objc", "objcpp")]
 
 _INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -153,12 +160,8 @@ def _library_cell_impl(ctx):
     if got == "":
         fail("apple_ios_app: library cell {} builds for no iOS platform here; build the app target so rules_apple selects the cell".format(want))
     if got != want:
-        fail("apple_ios_app: app declares {} but this build targets {}; pass --ios_multi_cpus={}".format(
-            want,
-            got,
-            MULTI_CPUS[want],
-        ))
-    library = ctx.attr.library
+        fail("apple_ios_app: app declares {} but this build targets {}; build the app target, which selects its cell".format(want, got))
+    library = ctx.attr.library[0] if ctx.attr.library else None
     if library != None and AppleIosLibInfo in library and library[AppleIosLibInfo].cell != want:
         fail("apple_ios_app: library {} declares {} but the app builds {}".format(
             display(library.label),
@@ -168,11 +171,11 @@ def _library_cell_impl(ctx):
     xcode_config, xcode = resolved_xcode(ctx, "apple_ios_app", "app")
     inputs = []
     cc_infos = []
-    if ctx.attr.library != None:
-        cc_info = ctx.attr.library[CcInfo]
+    if library != None:
+        cc_info = library[CcInfo]
         found = archives(cc_info)
         if len(found) == 0:
-            fail("apple_ios_app: library {} links no static archive; pass a Rust static library".format(display(ctx.attr.library.label)))
+            fail("apple_ios_app: library {} links no static archive; pass a Rust static library".format(display(library.label)))
         inputs.extend(found)
         cc_infos.append(cc_info)
     for framework in ctx.attr.frameworks:
@@ -222,6 +225,7 @@ _library_cell = rule(
         ),
         "library": attr.label(
             doc = "Rust static library target linked into the app.",
+            cfg = no_coverage_transition,
             providers = [CcInfo],
         ),
     }),
@@ -314,6 +318,10 @@ _framework_cell = rule(
 
 _IOS_MULTI_CPUS = "//command_line_option:ios_multi_cpus"
 
+_IOS_MINIMUM_OS = "//command_line_option:ios_minimum_os"
+
+_XCODE_VERSION = "//command_line_option:xcode_version"
+
 AppleIosDeviceAppInfo = provider(
     doc = "One ad hoc signed device app ready for an explicit export.",
     fields = {
@@ -324,7 +332,7 @@ AppleIosDeviceAppInfo = provider(
 )
 
 def _device_app_impl(ctx):
-    bundle = ctx.attr.bundle[0] if type(ctx.attr.bundle) == "list" else ctx.attr.bundle
+    bundle = single_target(ctx.attr.bundle)
     ipas = [file for file in bundle[DefaultInfo].files.to_list() if file.extension == "ipa"]
     if len(ipas) != 1:
         fail("apple_ios_app: '{}' built {} .ipa outputs, want exactly one".format(display(bundle.label), len(ipas)))
@@ -341,38 +349,135 @@ def _device_app_impl(ctx):
             profile = ctx.file.profile,
         ),
         bundle[AppleBundleInfo],
+        dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
     ]
     if OutputGroupInfo in bundle:
         providers.append(bundle[OutputGroupInfo])
     return providers
 
-def _device_cpu_impl(_settings, _attr):
+def _device_cpu_impl(settings, _attr):
     return {
+        EXTRA_TOOLCHAINS_SETTING: apple_extra_toolchains(settings[EXTRA_TOOLCHAINS_SETTING]),
         _IOS_MULTI_CPUS: [MULTI_CPUS["device/arm64"]],
         SIGNING_CERTIFICATE: "-",
     }
 
 _device_cpu_transition = transition(
     implementation = _device_cpu_impl,
-    inputs = [],
-    outputs = [_IOS_MULTI_CPUS, SIGNING_CERTIFICATE],
+    inputs = [EXTRA_TOOLCHAINS_SETTING],
+    outputs = [EXTRA_TOOLCHAINS_SETTING, _IOS_MULTI_CPUS, SIGNING_CERTIFICATE],
 )
 
 _device_app = rule(
     implementation = _device_app_impl,
     doc = "Builds one device app bundle signed ad hoc whatever signing flags are set.",
     attrs = {
+        "arch": attr.string(
+            doc = "Device arch of the app cell.",
+            mandatory = True,
+        ),
         "bundle": attr.label(
             doc = "The upstream ios_application.",
             cfg = _device_cpu_transition,
             mandatory = True,
             providers = [AppleBundleInfo],
         ),
+        "deployment": attr.string(
+            doc = "Minimum iOS version of the app.",
+        ),
+        "environment": attr.string(
+            doc = "Environment of the app cell.",
+            mandatory = True,
+        ),
+        "hdrs": attr.label_list(doc = "Headers of the app entry point.", allow_files = True),
+        "srcs": attr.label_list(doc = "Sources of the app entry point.", allow_files = True),
+        "upstream": attr.label(
+            doc = "The app entry point objc_library, compiled for the app cell.",
+            cfg = ios_cell_transition,
+            providers = [CcInfo],
+        ),
         "profile": attr.label(
             doc = "The declared .mobileprovision file.",
             allow_single_file = [".mobileprovision"],
         ),
+        "xcode_version": attr.string(
+            doc = "Xcode version the app build is pinned to.",
+        ),
     },
+)
+
+def _simulator_app_impl(ctx):
+    bundle = single_target(ctx.attr.bundle)
+    source = bundle[DefaultInfo].files_to_run.executable
+    default_info = DefaultInfo(
+        files = bundle[DefaultInfo].files,
+        runfiles = bundle[DefaultInfo].default_runfiles,
+    )
+    if source != None:
+        runner = ctx.actions.declare_file(ctx.label.name)
+        ctx.actions.symlink(output = runner, target_file = source, is_executable = True)
+        default_info = DefaultInfo(
+            files = depset([runner], transitive = [bundle[DefaultInfo].files]),
+            runfiles = ctx.runfiles(files = [runner]).merge(bundle[DefaultInfo].default_runfiles),
+            executable = runner,
+        )
+    providers = [
+        default_info,
+        bundle[AppleBundleInfo],
+        dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
+    ]
+    if OutputGroupInfo in bundle:
+        providers.append(bundle[OutputGroupInfo])
+    return providers
+
+def _simulator_cell_impl(settings, attr):
+    xcode = attr.xcode_version if attr.xcode_version != "" else settings[_XCODE_VERSION]
+    return {
+        EXTRA_TOOLCHAINS_SETTING: apple_extra_toolchains(settings[EXTRA_TOOLCHAINS_SETTING]),
+        _IOS_MULTI_CPUS: [MULTI_CPUS[attr.environment + "/" + attr.arch]],
+        _IOS_MINIMUM_OS: attr.deployment if attr.deployment != "" else settings[_IOS_MINIMUM_OS],
+        _XCODE_VERSION: xcode,
+    }
+
+_simulator_cell_transition = transition(
+    implementation = _simulator_cell_impl,
+    inputs = [EXTRA_TOOLCHAINS_SETTING, _IOS_MINIMUM_OS, _XCODE_VERSION],
+    outputs = [EXTRA_TOOLCHAINS_SETTING, _IOS_MULTI_CPUS, _IOS_MINIMUM_OS, _XCODE_VERSION],
+)
+
+_simulator_app = rule(
+    implementation = _simulator_app_impl,
+    doc = "Builds one simulator app bundle for the declared cell whatever cell flags are set.",
+    attrs = {
+        "arch": attr.string(
+            doc = "Simulator arch of the app cell.",
+            mandatory = True,
+        ),
+        "bundle": attr.label(
+            doc = "The upstream ios_application.",
+            cfg = _simulator_cell_transition,
+            mandatory = True,
+            providers = [AppleBundleInfo],
+        ),
+        "deployment": attr.string(
+            doc = "Minimum iOS version of the app, or empty for the build setting.",
+        ),
+        "environment": attr.string(
+            doc = "Environment of the app cell.",
+            mandatory = True,
+        ),
+        "hdrs": attr.label_list(doc = "Headers of the app entry point.", allow_files = True),
+        "srcs": attr.label_list(doc = "Sources of the app entry point.", allow_files = True),
+        "upstream": attr.label(
+            doc = "The app entry point objc_library, compiled for the app cell.",
+            cfg = ios_cell_transition,
+            providers = [CcInfo],
+        ),
+        "xcode_version": attr.string(
+            doc = "Xcode version the app build is pinned to, or empty for the build setting.",
+        ),
+    },
+    executable = True,
 )
 
 def apple_ios_app(
@@ -396,7 +501,9 @@ def apple_ios_app(
         tags = None,
         testonly = False,
         visibility = None):
-    """Builds one upstream iOS application bundle over a Rust library cell, XCFramework imports, or a Swift @main module."""
+    """Builds one upstream iOS application bundle."""
+    deployment = deployment or IOS_DEPLOYMENT
+    xcode_version = xcode_version or XCODE_VERSION
     srcs = srcs or []
     deps = deps or []
     tags = tags or []
@@ -449,7 +556,9 @@ def apple_ios_app(
             visibility = ["//visibility:private"],
         )
         app_deps = [":" + name + "_entry"]
+        upstream = ":" + name + "_entry"
     else:
+        upstream = None
         app_deps = [
             entry,
             ":" + name + "_selection",
@@ -494,8 +603,15 @@ def apple_ios_app(
         )
         _device_app(
             name = name,
+            arch = arch,
             bundle = ":" + name + "_bundle",
+            deployment = deployment,
+            environment = environment,
+            hdrs = hdrs,
             profile = provisioning_profile,
+            srcs = srcs,
+            upstream = upstream,
+            xcode_version = xcode_version,
             tags = tags,
             testonly = testonly,
             target_compatible_with = APPLE_HOSTS,
@@ -503,7 +619,7 @@ def apple_ios_app(
         )
         return
     ios_application(
-        name = name,
+        name = name + "_bundle",
         bundle_id = bundle_id,
         entitlements = entitlements,
         families = families,
@@ -513,6 +629,21 @@ def apple_ios_app(
         resources = resources,
         version = ":" + name + "_version",
         deps = app_deps,
+        tags = ["manual"],
+        testonly = testonly,
+        target_compatible_with = APPLE_HOSTS,
+        visibility = visibility,
+    )
+    _simulator_app(
+        name = name,
+        arch = arch,
+        bundle = ":" + name + "_bundle",
+        deployment = deployment,
+        environment = environment,
+        hdrs = hdrs,
+        srcs = srcs,
+        upstream = upstream,
+        xcode_version = xcode_version,
         tags = tags,
         testonly = testonly,
         target_compatible_with = APPLE_HOSTS,
@@ -579,6 +710,7 @@ def apple_ios_app_test(
         visibility = None,
         **kwargs):
     """Runs XCTest cases inside one app on a declared simulator device and runtime."""
+    deployment = deployment or IOS_DEPLOYMENT
     srcs = srcs or []
     deps = deps or []
     tags = tags or []
@@ -605,8 +737,8 @@ def apple_ios_app_test(
         test_deps = [":" + name + "_selection"] + deps
     ios_xctestrun_runner(
         name = name + "_runner",
-        clean_up_simulator_action = Label("//apple/private/ops:delete_test_simulator"),
-        create_simulator_action = Label("//apple/private/ops:create_test_simulator"),
+        clean_up_simulator_action = Label("//apple/private/tools/ops:delete_test_simulator"),
+        create_simulator_action = Label("//apple/private/tools/ops:create_test_simulator"),
         device_type = device_type,
         export_covered_binaries = True,
         os_version = os_version,
@@ -619,11 +751,13 @@ def apple_ios_app_test(
     )
     env = kwargs.pop("env", {})
     kwargs.update(ios_test_coverage_kwargs(env))
+    host = native.package_relative_label(app)
+    host = host.same_package_label(host.name + "_bundle")
     ios_unit_test(
         name = name,
         minimum_os_version = deployment,
         runner = ":" + name + "_runner",
-        test_host = app,
+        test_host = host,
         deps = test_deps,
         tags = tags,
         target_compatible_with = APPLE_HOSTS,
@@ -698,6 +832,8 @@ def _xcframework_check_impl(ctx):
     report = ctx.actions.declare_file(ctx.label.name + "_xcframework.txt")
     out = ctx.actions.declare_file(ctx.label.name + ".xcframework.zip")
     args = ctx.actions.args()
+    args.add("apple_ops")
+    args.add("xcframework-check")
     args.add(report)
     args.add(out)
     args.add(archives[0])
@@ -718,7 +854,7 @@ def _xcframework_check_impl(ctx):
     env = {"PATH": NO_PATH}
     env.update(apple_common.apple_host_system_env(xcode_config))
     ctx.actions.run(
-        executable = ctx.executable._check,
+        executable = ctx.executable._dx,
         arguments = [args],
         inputs = archives,
         outputs = [report, out],
@@ -774,11 +910,11 @@ _xcframework_check = rule(
             doc = "Xcode version the XCFramework build is pinned to.",
             default = "",
         ),
-        "_check": attr.label(
-            default = ":xcframework_check.sh",
-            allow_single_file = True,
+        "_dx": attr.label(
+            default = Label("@dx_prebuilt//dx:apple_ops"),
             cfg = "exec",
             executable = True,
+            doc = "dx, whose apple_ops subcommand runs the check.",
         ),
         "_xcode_config": attr.label(
             default = configuration_field(
@@ -786,6 +922,7 @@ _xcframework_check = rule(
                 fragment = "apple",
             ),
         ),
+        "_xcode_license": XCODE_LICENSE_ATTR,
     },
     fragments = ["apple"],
 )
@@ -815,6 +952,8 @@ def apple_ios_xcframework(
         testonly = False,
         visibility = None):
     """Builds and checks one XCFramework over a Rust static library and public headers."""
+    deployment = deployment or IOS_DEPLOYMENT
+    xcode_version = xcode_version or XCODE_VERSION
     deps = deps or []
     tags = tags or []
     module = bundle_name or name

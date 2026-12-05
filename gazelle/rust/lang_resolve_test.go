@@ -1,7 +1,9 @@
 package rust
 
 import (
+	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -73,7 +75,7 @@ func TestGenerateCargoLibraryVisibility(t *testing.T) {
 	writeFixture(t, root, "src/lib.rs", "")
 	writeFixture(t, root, "src/main.rs", "fn main() {}\n")
 	l := &rustLang{}
-	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})
+	result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
 	if len(l.errors) != 0 {
 		t.Fatalf("generation errors = %v", l.errors)
 	}
@@ -94,7 +96,7 @@ func TestGenerateCargoLibraryVisibility(t *testing.T) {
 	pkg.SetAttr("default_visibility", []string{"//visibility:public"})
 	f.Rules = append(f.Rules, pkg)
 	owned := &rustLang{}
-	kept := owned.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}, File: f})
+	kept := owned.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}, File: f}))
 	if len(owned.errors) != 0 {
 		t.Fatalf("generation errors = %v", owned.errors)
 	}
@@ -126,11 +128,11 @@ func TestSourceFilesBoundaries(t *testing.T) {
 func TestGenerateEmptyNoRootAndSourceError(t *testing.T) {
 	l := &rustLang{}
 	root := t.TempDir()
-	if result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root}); len(result.Gen) != 0 {
+	if result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})); len(result.Gen) != 0 {
 		t.Errorf("empty generation = %+v", result)
 	}
 	writeFixture(t, root, "src/helper.rs", "")
-	if result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root}); len(result.Gen) != 0 {
+	if result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})); len(result.Gen) != 0 {
 		t.Errorf("no-root generation = %+v", result)
 	}
 	missing := filepath.Join(root, "gone")
@@ -138,7 +140,7 @@ func TestGenerateEmptyNoRootAndSourceError(t *testing.T) {
 		t.Error("missing source directory accepted")
 	}
 	failed := &rustLang{}
-	failed.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: missing, Rel: "gone"})
+	failed.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: missing, Rel: "gone"}))
 	if len(failed.errors) != 1 {
 		t.Errorf("GenerateRules source error = %v", failed.errors)
 	}
@@ -150,7 +152,7 @@ func TestGenerateEmptyNoRootAndSourceError(t *testing.T) {
 	bad := t.TempDir()
 	writeFixture(t, bad, "src/lib.rs", "mod missing;\n")
 	broken := &rustLang{}
-	broken.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: bad}, Dir: bad})
+	broken.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: bad}, Dir: bad}))
 	if len(broken.errors) != 1 || !strings.Contains(broken.errors[0].Message, "orphan module") {
 		t.Errorf("source parse errors = %v", broken.errors)
 	}
@@ -161,7 +163,7 @@ func TestGenerateCargoImplicitFailure(t *testing.T) {
 	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"app\"\n")
 	writeFixture(t, root, "tests/---.rs", "")
 	l := &rustLang{}
-	l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})
+	l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
 	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "empty target name") {
 		t.Errorf("implicit target errors = %v", l.errors)
 	}
@@ -173,7 +175,7 @@ func TestGenerateExistingNameCollisions(t *testing.T) {
 	f := rule.EmptyFile("BUILD.bazel", "crates/demo")
 	f.Rules = append(f.Rules, rule.NewRule("filegroup", "demo"))
 	l := &rustLang{}
-	l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "crates/demo"), Rel: "crates/demo", File: f})
+	l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "crates/demo"), Rel: "crates/demo", File: f}))
 	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "existing filegroup") {
 		t.Errorf("source collision errors = %v", l.errors)
 	}
@@ -184,7 +186,7 @@ func TestGenerateExistingNameCollisions(t *testing.T) {
 	cargoFile := rule.EmptyFile("BUILD.bazel", "")
 	cargoFile.Rules = append(cargoFile.Rules, rule.NewRule("filegroup", "app"))
 	cargo := &rustLang{}
-	cargo.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: cargoRoot}, Dir: cargoRoot, RegularFiles: []string{"Cargo.toml"}, File: cargoFile})
+	cargo.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: cargoRoot}, Dir: cargoRoot, RegularFiles: []string{"Cargo.toml"}, File: cargoFile}))
 	if len(cargo.errors) != 1 || !strings.Contains(cargo.errors[0].Message, "existing filegroup") {
 		t.Errorf("Cargo collision errors = %v", cargo.errors)
 	}
@@ -238,7 +240,7 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 	if self, _ := selfImport(renamedLib, "app_name"); self {
 		t.Error("selfImport matched the package name instead of the [lib] name")
 	}
-	if !undeclaredImport(renamedLib, "app_name") || undeclaredImport(renamedLib, "core_api") {
+	if !undeclaredImport(&config.Config{}, renamedLib, "app_name") || undeclaredImport(&config.Config{}, renamedLib, "core_api") {
 		t.Error("undeclaredImport did not use the [lib] crate name")
 	}
 	bad := &cargoManifest{packageName: "a.b"}
@@ -250,7 +252,7 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 		t.Errorf("local imports = %+v", local)
 	}
 	r := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(r, "pkg/app", manifest, true)
+	setCargoAttrs(r, "pkg/app", manifest, true, importedCrates(imports, true))
 	if r.Attr("deps") == nil || r.Attr("aliases") == nil {
 		t.Errorf("Cargo expressions missing")
 	}
@@ -263,7 +265,7 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 		t.Errorf("production local imports include dev: %+v", withoutDev)
 	}
 	empty := rule.NewRule(libraryKind, "empty")
-	setCargoAttrs(empty, "pkg/app", manifest, false)
+	setCargoAttrs(empty, "pkg/app", manifest, false, importedCrates(imports, false))
 	if empty.Attr("deps") == nil || empty.Attr("aliases") == nil {
 		t.Errorf("all-declared Cargo attrs = deps:%v aliases:%v", empty.Attr("deps"), empty.Attr("aliases"))
 	}
@@ -273,7 +275,7 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 		devDeps:     map[string]cargoDependency{},
 	}
 	dashed := rule.NewRule(libraryKind, "dashed")
-	setCargoAttrs(dashed, "pkg/app", dashedManifest, false)
+	setCargoAttrs(dashed, "pkg/app", dashedManifest, false, map[string]bool{"quick_xml": true})
 	if got := exprString(dashed.Attr("deps")); got != `all_crate_deps(normal = True, package_name = "pkg/app")` {
 		t.Errorf("dashed deps = %s", got)
 	}
@@ -295,20 +297,81 @@ libc = "0.2"
 		t.Fatal(err)
 	}
 	lib := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(lib, "crates/app", manifest, false)
+	setCargoAttrs(lib, "crates/app", manifest, false, map[string]bool{"libc": true})
 	if got := exprString(lib.Attr("deps")); got != `all_crate_deps(normal = True, package_name = "crates/app")` {
 		t.Errorf("cfg deps = %s", got)
 	}
 	test := rule.NewRule(testKind, "app_test")
-	setCargoAttrs(test, "crates/app", manifest, true)
+	setCargoAttrs(test, "crates/app", manifest, true, map[string]bool{"libc": true})
 	if got := exprString(test.Attr("deps")); got != `all_crate_deps(normal = True, package_name = "crates/app", normal_dev = True)` {
 		t.Errorf("test deps = %s", got)
 	}
 	devOnly := &cargoManifest{packageName: "app", devDeps: map[string]cargoDependency{"x": {external: true}}}
 	prod := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(prod, "crates/app", devOnly, false)
+	setCargoAttrs(prod, "crates/app", devOnly, false, map[string]bool{"x": true})
 	if got := exprString(prod.Attr("deps")); got != "[]" {
 		t.Errorf("dev-only library deps = %s, want []", got)
+	}
+}
+
+func TestCargoAttrsSkipUnimportedCrates(t *testing.T) {
+	manifest := &cargoManifest{
+		packageName: "app",
+		normalDeps:  map[string]cargoDependency{"ruzstd": {external: true}, "serde_json": {external: true}},
+		devDeps:     map[string]cargoDependency{"tempfile": {external: true}},
+	}
+	bin := rule.NewRule(binaryKind, "probe")
+	setCargoAttrs(bin, "tools/app", manifest, false, map[string]bool{"dx_nested": true})
+	if got := exprString(bin.Attr("deps")); got != "[]" {
+		t.Errorf("unimported crates deps = %s, want []", got)
+	}
+	unused := crateDepsCall{call: cargoCall("all_crate_deps", "tools/app", false), external: true, unused: true}
+	if got := exprString(unused.Merge(allCrateDepsFileExpr("tools/app", "//x"))); got != `all_crate_deps(normal = True, package_name = "tools/app") + ["//x"]` {
+		t.Errorf("unused merge = %s, want the file's call kept", got)
+	}
+	if got := exprString(unused.Merge(rule.ExprFromValue([]string{"//x"}))); got != `["//x"]` {
+		t.Errorf("unused merge = %s, want no call added", got)
+	}
+	test := rule.NewRule(testKind, "probe_test")
+	setCargoAttrs(test, "tools/app", manifest, true, map[string]bool{"tempfile": true})
+	if got := exprString(test.Attr("deps")); got != `all_crate_deps(normal = True, package_name = "tools/app", normal_dev = True)` {
+		t.Errorf("dev import deps = %s", got)
+	}
+}
+
+func TestDepsMergeKeepsHandSelects(t *testing.T) {
+	file, err := bzl.Parse("BUILD.bazel", []byte(`x = ["//cli/process:dx_process"] + select({
+    "@platforms//os:windows": [],
+    "//conditions:default": ["//cli/os_sys:dx_os_sys"],
+})
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hand := file.Stmt[0].(*bzl.AssignExpr).RHS
+	const kept = `["//cli/process:dx_process"] + select({
+    "@platforms//os:windows": [],
+    "//conditions:default": ["//cli/os_sys:dx_os_sys"],
+})`
+	none := crateDepsCall{call: cargoCall("all_crate_deps", "cli/app", false)}
+	if got := exprString(none.Merge(hand)); got != kept {
+		t.Errorf("crate deps merge = %s, want the select kept", got)
+	}
+	resolved := depsConcatExpr{extra: []string{"//cli/process:dx_process"}}
+	if got := exprString(resolved.Merge(hand)); got != kept {
+		t.Errorf("resolved deps merge = %s, want the select kept", got)
+	}
+	single, err := bzl.Parse("BUILD.bazel", []byte("x = all_crate_deps(normal = True) + [\n    \"//cli/process:dx_process\",\n] + select({\"//conditions:default\": []})\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := crateDepsCall{call: cargoCall("all_crate_deps", "cli/app", false), external: true}
+	if got := exprString(call.Merge(single.Stmt[0].(*bzl.AssignExpr).RHS)); !strings.Contains(got, "[\n    \"//cli/process:dx_process\",\n]") {
+		t.Errorf("one-label merge = %s, want the list kept on its own lines", got)
+	}
+	owned := depsConcatExpr{extra: []string{"//cli/process:dx_process"}, platform: map[string][]string{"@platforms//os:linux": {"//cli/os_sys:dx_os_sys"}}}
+	if got := exprString(owned.Merge(hand)); strings.Contains(got, "windows") {
+		t.Errorf("managed select merge = %s, want the generated select only", got)
 	}
 }
 
@@ -385,10 +448,6 @@ func TestResolvePreservesCrateDeps(t *testing.T) {
 	if strings.Join(extra, ",") != ":core" {
 		t.Errorf("concat extra = %q, want :core", strings.Join(extra, ","))
 	}
-	merged := (depsConcatExpr{base: concat.X, extra: []string{":core"}}).Merge(nil)
-	if merged == nil {
-		t.Error("concat merge returned nil")
-	}
 }
 
 func TestResolveDedupesSiblingLibDuplicate(t *testing.T) {
@@ -403,7 +462,7 @@ func TestResolveDedupesSiblingLibDuplicate(t *testing.T) {
 	}
 	from := label.New("", "core/quality/result", "print_result")
 	deps := map[string]bool{
-		"//other/pkg:quality_result":      true,
+		"//other/pkg:quality_result":           true,
 		"@third//core/quality/result:tool":     true,
 		"//core/quality/result:quality_result": true,
 	}
@@ -540,7 +599,7 @@ func TestCrateWithoutExternalDepsKeepsHandLabels(t *testing.T) {
 		devDeps:     map[string]cargoDependency{},
 	}
 	r := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(r, "pkg/app", manifest, false)
+	setCargoAttrs(r, "pkg/app", manifest, false, nil)
 	if got := exprString(r.Attr("deps")); got != "[]" {
 		t.Fatalf("deps attr = %s, want []", got)
 	}
@@ -752,7 +811,6 @@ func TestResolveBranches(t *testing.T) {
 	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "unresolved import") || !strings.Contains(l.errors[0].Message, `or add "# gazelle:dx_ignore_import rust unknown" to app/BUILD.bazel`) {
 		t.Errorf("unresolved errors = %v", l.errors)
 	}
-	l.Resolve(cfg, index, nil, r, nil, label.New("", "app", "app"))
 }
 
 func TestResolveExactMappingForTestImports(t *testing.T) {
@@ -818,14 +876,12 @@ func TestResolveRenamedImports(t *testing.T) {
 		t.Fatalf("errors = %v", l.errors)
 	}
 
-	// Conflicting names for one label.
 	conflict := rule.NewRule(libraryKind, "conflict")
 	l.Resolve(cfg, index, nil, conflict, targetImports{production: []string{"one", "two"}, renames: map[string]string{"one": "api", "two": "api"}}, from)
 	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "conflicting aliases") {
 		t.Errorf("conflict errors = %v", l.errors)
 	}
 
-	// Unresolved renamed import.
 	l.errors = nil
 	missing := rule.NewRule(libraryKind, "missing")
 	l.Resolve(cfg, index, nil, missing, targetImports{production: []string{"gone"}, renames: map[string]string{"gone": "nowhere"}}, from)
@@ -833,7 +889,6 @@ func TestResolveRenamedImports(t *testing.T) {
 		t.Errorf("unresolved errors = %v", l.errors)
 	}
 
-	// An override on the import name wins and adds no alias.
 	l.errors = nil
 	ocfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust apiv //other:x"}})
 	ocfg.Exts[languageName] = &rustConfig{}
@@ -912,7 +967,6 @@ func TestBuiltinRunfilesImport(t *testing.T) {
 		t.Errorf("example imports = %v, want runfiles kept", got.production)
 	}
 
-	// A declared crate named runfiles keeps its own dependency path, so the built-in never applies.
 	declared := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{"runfiles": {external: true}}, devDeps: map[string]cargoDependency{}}
 	if err := validateCargoImports(cfg, declared, libraryKind, targetImports{production: []string{"runfiles"}}); err != nil {
 		t.Errorf("declared runfiles rejected: %v", err)
@@ -934,7 +988,6 @@ func TestBuiltinRunfilesImport(t *testing.T) {
 		t.Errorf("builtin deps = %q, want %s", got, builtinRunfilesLabel)
 	}
 
-	// A local crate named runfiles found in the index still wins over the built-in.
 	local := resolverIndex(l, struct{ pkg, name string }{"lib/runfiles", "runfiles"})
 	won := rule.NewRule(binaryKind, "won")
 	l.Resolve(newCfg(), local, nil, won, targetImports{production: []string{"runfiles"}}, label.New("", "app", "won"))
@@ -942,7 +995,6 @@ func TestBuiltinRunfilesImport(t *testing.T) {
 		t.Errorf("local deps = %q, want //lib/runfiles", got)
 	}
 
-	// An ignore directive still suppresses the import instead of applying the built-in.
 	ignoring := newCfg()
 	ignored := &common.IgnoreEntry{Value: "runfiles"}
 	ignoring.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: []*common.IgnoreEntry{ignored}}}
@@ -954,6 +1006,99 @@ func TestBuiltinRunfilesImport(t *testing.T) {
 	if len(l.errors) != 0 {
 		t.Errorf("builtin runfiles errors = %v", l.errors)
 	}
+}
+
+func TestBuiltinProstImports(t *testing.T) {
+	moduleRoot := func(t *testing.T, module string) string {
+		t.Helper()
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "MODULE.bazel"), []byte(module), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return root
+	}
+	withProst := `bazel_dep(name = "rules_dx", version = "1.0.0")
+bazel_dep(name = "rules_rust_prost", version = "0.75.0")
+`
+	newCfg := func(t *testing.T, root, repoName string, apparent map[string]string, directives []rule.Directive) *config.Config {
+		t.Helper()
+		c := resolverConfig(t, directives)
+		c.RepoRoot = root
+		c.RepoName = repoName
+		c.ModuleToApparentName = func(m string) string { return apparent[m] }
+		c.Exts[languageName] = &rustConfig{}
+		return c
+	}
+	resolveDeps := func(t *testing.T, l *rustLang, c *config.Config, ix *resolve.RuleIndex, name string) string {
+		t.Helper()
+		r := rule.NewRule(libraryKind, "app")
+		l.Resolve(c, ix, nil, r, targetImports{production: []string{name}}, label.New(c.RepoName, "app", "app"))
+		return strings.Join(r.AttrStrings("deps"), ",")
+	}
+	bare := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{}, devDeps: map[string]cargoDependency{}}
+
+	t.Run("dependency", func(t *testing.T) {
+		root := moduleRoot(t, withProst)
+		l := &rustLang{}
+		for _, name := range []string{"prost", "prost_types", "tonic"} {
+			c := newCfg(t, root, "", nil, nil)
+			if err := validateCargoImports(c, bare, libraryKind, targetImports{production: []string{name}}); err != nil {
+				t.Errorf("builtin %s rejected: %v", name, err)
+			}
+			if got, want := resolveDeps(t, l, c, resolverIndex(l), name), "@rules_dx//rust:"+name; got != want {
+				t.Errorf("%s deps = %q, want %q", name, got, want)
+			}
+		}
+		if len(l.errors) != 0 {
+			t.Errorf("errors = %v", l.errors)
+		}
+	})
+	t.Run("inside rules_dx", func(t *testing.T) {
+		l := &rustLang{}
+		c := newCfg(t, moduleRoot(t, withProst), "rules_dx", nil, nil)
+		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "//rust:prost" {
+			t.Errorf("deps = %q, want //rust:prost", got)
+		}
+	})
+	t.Run("repo_name", func(t *testing.T) {
+		l := &rustLang{}
+		c := newCfg(t, moduleRoot(t, withProst), "", map[string]string{"rules_dx": "dx"}, nil)
+		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "@dx//rust:prost" {
+			t.Errorf("deps = %q, want @dx//rust:prost", got)
+		}
+	})
+	t.Run("no dependency", func(t *testing.T) {
+		l := &rustLang{}
+		c := newCfg(t, moduleRoot(t, `bazel_dep(name = "rules_dx", version = "1.0.0")`+"\n"), "", nil, nil)
+		if builtinImport(c, bare, "prost") || !undeclaredImport(c, bare, "prost") {
+			t.Error("prost took the built-in without rules_rust_prost")
+		}
+		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "" || len(l.errors) != 1 {
+			t.Errorf("deps = %q errors = %v, want one unresolved error", got, l.errors)
+		}
+	})
+	t.Run("directive wins", func(t *testing.T) {
+		l := &rustLang{}
+		c := newCfg(t, moduleRoot(t, withProst), "", nil, []rule.Directive{{Key: "resolve", Value: "rust prost @crates//:prost"}})
+		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "@crates//:prost" {
+			t.Errorf("deps = %q, want @crates//:prost", got)
+		}
+	})
+	t.Run("local crate wins", func(t *testing.T) {
+		l := &rustLang{}
+		c := newCfg(t, moduleRoot(t, withProst), "", nil, nil)
+		ix := resolverIndex(l, struct{ pkg, name string }{"lib/prost", "prost"})
+		if got := resolveDeps(t, l, c, ix, "prost"); got != "//lib/prost" {
+			t.Errorf("deps = %q, want //lib/prost", got)
+		}
+	})
+	t.Run("cargo declared", func(t *testing.T) {
+		c := newCfg(t, moduleRoot(t, withProst), "", nil, nil)
+		declared := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{"prost": {external: true}}, devDeps: map[string]cargoDependency{}}
+		if got := localCargoImports(c, declared, targetImports{production: []string{"prost"}}, true); len(got.production) != 0 {
+			t.Errorf("declared external prost became local: %v", got.production)
+		}
+	})
 }
 
 func TestResolveAndroidCfgPathDepSelect(t *testing.T) {
@@ -1019,5 +1164,50 @@ func TestDepsMergeKeepsHandCrateDepsCall(t *testing.T) {
 	}
 	if again := src.Merge(merged); bzl.FormatString(again) != bzl.FormatString(merged) {
 		t.Errorf("merge not idempotent")
+	}
+}
+
+func TestWithoutExcludedDropsUnlistedSubdirs(t *testing.T) {
+	files := []string{"pkg/src/lib.rs", "pkg/tests/fake.rs", "pkg/main.rs"}
+	got := withoutExcluded(files, language.GenerateArgs{Rel: "pkg", Subdirs: []string{"src"}})
+	if want := []string{"pkg/src/lib.rs", "pkg/main.rs"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("withoutExcluded = %v, want %v", got, want)
+	}
+	want := []string{"pkg/main.rs"}
+	if got := withoutExcluded(files, language.GenerateArgs{Rel: "pkg"}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("nil Subdirs = %v, want %v", got, want)
+	}
+	onlyExcluded := []string{"pkg/tests/fake.rs", "pkg/lib.rs"}
+	if got := withoutExcluded(onlyExcluded, language.GenerateArgs{Rel: "pkg", Subdirs: []string{}}); !reflect.DeepEqual(got, []string{"pkg/lib.rs"}) {
+		t.Fatalf("only excluded subdir = %v", got)
+	}
+}
+
+func TestCargoExternalCrateSkipsResolveMapping(t *testing.T) {
+	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "rust tempfile @crates//:tempfile"}})
+	manifest := &cargoManifest{
+		packageName: "scratch",
+		normalDeps:  map[string]cargoDependency{"tempfile": {external: true, label: "tempfile"}},
+		devDeps:     map[string]cargoDependency{},
+	}
+	got := localCargoImports(cfg, manifest, targetImports{production: []string{"tempfile"}, test: []string{"tempfile"}}, true)
+	if len(got.production) != 0 || len(got.test) != 0 {
+		t.Errorf("local imports = %+v, want the Cargo crate left to all_crate_deps", got)
+	}
+}
+
+func TestDropListedCrates(t *testing.T) {
+	manifest := &cargoManifest{
+		normalDeps: map[string]cargoDependency{"serde_json": {external: true, label: "serde_json"}, "quick_xml": {external: true, label: "quick-xml"}},
+		devDeps:    map[string]cargoDependency{"tempfile": {external: true, label: "tempfile"}},
+	}
+	used := map[string]bool{"serde_json": true, "quick_xml": true, "tempfile": true, "dx_testing": true}
+	dropListedCrates(used, rule.ExprFromValue([]string{":dx_testing", "@crates//:serde_json", "@crates//:quick-xml"}), manifest)
+	if strings.Join(sortedKeys(used), ",") != "dx_testing,tempfile" {
+		t.Errorf("used = %v, want the listed crates dropped", sortedKeys(used))
+	}
+	dropListedCrates(used, nil, manifest)
+	if len(used) != 2 {
+		t.Errorf("used = %v, want no change without deps", sortedKeys(used))
 	}
 }

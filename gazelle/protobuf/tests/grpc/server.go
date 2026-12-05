@@ -19,11 +19,15 @@ func (greeter) SayHello(_ context.Context, req *pb.HelloRequest) (*pb.HelloReply
 }
 
 func main() {
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	lis, err := new(net.ListenConfig).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(lis.Addr().(*net.TCPAddr).Port)
+	addr, ok := lis.Addr().(*net.TCPAddr)
+	if !ok {
+		panic("listener address is not TCP")
+	}
+	fmt.Println(addr.Port)
 	s := grpc.NewServer()
 	pb.RegisterGreeterServer(s, greeter{})
 	if err := s.Serve(lis); err != nil {

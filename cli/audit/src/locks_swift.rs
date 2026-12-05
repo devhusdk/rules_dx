@@ -1,36 +1,36 @@
+use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 
 const SWIFT_SET: &str = "swifturl";
 
-/// Reads the `pins` of a `Package.resolved` v2 or v3; pins with only a branch or revision have no
-/// version to match and are skipped. Names follow OSV's SwiftURL: host and path, no scheme or `.git`.
-pub fn parse_package_resolved(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+/// Parse package resolved.
+#[inline]
+pub fn parse_package_resolved(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let root: serde_json::Value = serde_json::from_str(text)
-        .map_err(|error| DxError::failure(format!("invalid Package.resolved: {error}")))?;
+        .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
     match root.get("version").and_then(serde_json::Value::as_u64) {
         Some(2 | 3) => {}
         Some(other) => {
             return Err(DxError::failure(format!(
-                "unsupported Package.resolved version {other}; resolve with Swift 5.6 or newer (version 2 or 3)"
+                "unsupported lock version {other}; resolve with Swift 5.6 or newer (version 2 or 3)"
             )));
         }
         None => {
-            return Err(DxError::failure(
-                "invalid Package.resolved: missing version",
-            ));
+            return Err(DxError::failure("invalid lock: missing version"));
         }
     }
     let pins = root
         .get("pins")
         .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| DxError::failure("invalid Package.resolved: pins is not a list"))?;
+        .ok_or_else(|| DxError::failure("invalid lock: pins is not a list"))?;
     let mut out = Vec::new();
     for pin in pins {
         let location = pin
             .get("location")
             .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| DxError::failure("invalid Package.resolved: pin without location"))?;
+            .ok_or_else(|| DxError::failure("invalid lock: pin without location"))?;
         let Some(version) = pin
             .get("state")
             .and_then(|state| state.get("version"))
@@ -44,24 +44,26 @@ pub fn parse_package_resolved(text: &str) -> Result<Vec<LockedPackage>, DxError>
             version,
         ));
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
     Ok(out)
 }
 
 fn swift_url_name(location: &str) -> String {
     let url = location.trim().trim_end_matches('/');
-    let url = url.strip_suffix(".git").unwrap_or(url);
-    let url = url
+    let url_stripped = url.strip_suffix(".git").unwrap_or(url);
+    let url_schemeless = url_stripped
         .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))
-        .or_else(|| url.strip_prefix("ssh://"))
-        .unwrap_or(url);
-    let url = url
-        .strip_prefix("git@")
-        .map_or_else(|| url.to_owned(), |scp| scp.replacen(':', "/", 1));
-    url.split_once('@')
-        .map_or(url.clone(), |(_, rest)| rest.to_owned())
+        .or_else(|| url_stripped.strip_prefix("http://"))
+        .or_else(|| url_stripped.strip_prefix("ssh://"))
+        .unwrap_or(url_stripped);
+    let url_path = url_schemeless.strip_prefix("git@").map_or_else(
+        || url_schemeless.to_owned(),
+        |scp| scp.replacen(':', "/", 1),
+    );
+    url_path
+        .split_once('@')
+        .map_or(url_path.clone(), |(_, rest)| rest.to_owned())
 }
 
 #[cfg(test)]
@@ -78,7 +80,7 @@ mod tests {
     fn pairs(packages: &[LockedPackage]) -> Vec<(&str, &str)> {
         packages
             .iter()
-            .map(|p| (p.name.as_str(), p.version.as_str()))
+            .map(|package| (package.name.as_str(), package.version.as_str()))
             .collect()
     }
 
@@ -92,7 +94,7 @@ mod tests {
                 ("github.com/vapor/vapor", "4.50.0")
             ]
         );
-        assert!(packages.iter().all(|p| p.set == "swifturl"));
+        assert!(packages.iter().all(|package| package.set == "swifturl"));
     }
 
     #[test]

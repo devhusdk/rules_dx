@@ -1,10 +1,12 @@
-//! Packagist publisher: composer.json identity check and the update-package API call.
-
+use crate::config::{stderr_line, stdout_line};
+use crate::http;
 use crate::run::{DeployRun, OwnerGate, deploy_build_mode, env_or_empty};
-use std::io::Read;
-use std::path::Path;
+use core::error::Error;
+use core::fmt;
+use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_ecosystems::Ecosystem;
+use std::path::{Path, PathBuf};
 
-/// Owner approval gate for packagist_deploy.
 pub(crate) const PACKAGIST_GATE: OwnerGate = OwnerGate {
     tool: "packagist_deploy",
     action: "update",
@@ -12,69 +14,146 @@ pub(crate) const PACKAGIST_GATE: OwnerGate = OwnerGate {
     approved: "PACKAGIST_PUBLISH_APPROVED",
 };
 
-/// Packagist update-package endpoint.
 const PACKAGIST_UPDATE_URL: &str = "https://packagist.org/api/update-package";
 
-/// Reads the package name composer.json declares.
-pub fn packagist_read_name(composer_json: &Path) -> Result<String, String> {
-    let text = std::fs::read_to_string(composer_json)
-        .map_err(|error| format!("cannot read {}: {error}", composer_json.display()))?;
-    let value: serde_json::Value = serde_json::from_str(&text)
-        .map_err(|error| format!("{} is not valid JSON: {error}", composer_json.display()))?;
+#[derive(Debug)]
+pub(crate) enum PackagistError {
+    Json {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
+    Mismatch {
+        actual: String,
+        expected: String,
+    },
+    NoName {
+        path: PathBuf,
+    },
+    Read(PathIoError),
+}
+
+impl fmt::Display for PackagistError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Read(ref source) => write!(f, "{source}"),
+            Self::Json {
+                ref path,
+                ref source,
+            } => {
+                write!(f, "{} is not valid JSON: {source}", path.display())
+            }
+            Self::NoName { ref path } => write!(f, "{} declares no name", path.display()),
+            Self::Mismatch {
+                ref actual,
+                ref expected,
+            } => write!(
+                f,
+                "package mismatch: {} declares {actual}, BUILD declares {expected}",
+                manifest_name()
+            ),
+        }
+    }
+}
+
+impl Error for PackagistError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Read(ref source) => Some(source),
+            Self::Json {
+                ref source,
+                path: ref _path,
+            } => Some(source),
+            Self::NoName { path: ref _path } => None,
+            Self::Mismatch {
+                actual: ref _actual,
+                expected: ref _expected,
+            } => None,
+        }
+    }
+}
+
+fn manifest_name() -> &'static str {
+    Ecosystem::Composer.manifest_name()
+}
+
+pub(crate) fn packagist_read_name(composer_json: &Path) -> Result<String, PackagistError> {
+    let text = path_io::read_to_string(composer_json).map_err(PackagistError::Read)?;
+    let value: serde_json::Value =
+        serde_json::from_str(&text).map_err(|source| PackagistError::Json {
+            path: composer_json.to_path_buf(),
+            source,
+        })?;
     value
         .get("name")
         .and_then(serde_json::Value::as_str)
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
-        .ok_or_else(|| format!("{} declares no name", composer_json.display()))
+        .ok_or_else(|| PackagistError::NoName {
+            path: composer_json.to_path_buf(),
+        })
 }
 
-/// Checks the composer.json name against the declared package.
-pub fn packagist_check_name(actual: &str, expected: &str) -> Result<(), String> {
+pub(crate) fn packagist_check_name(actual: &str, expected: &str) -> Result<(), PackagistError> {
     if actual != expected {
-        return Err(format!(
-            "package mismatch: composer.json declares {actual}, BUILD declares {expected}"
-        ));
+        return Err(PackagistError::Mismatch {
+            actual: actual.to_owned(),
+            expected: expected.to_owned(),
+        });
     }
     Ok(())
 }
 
-/// Triggers the Packagist update of the repository registered for the package.
 fn packagist_live_update(package: &str, repository_url: &str, username: &str, token: &str) -> i32 {
     let body = serde_json::json!({"repository": {"url": repository_url}}).to_string();
-    let result = crate::http::publish_agent()
-        .post(PACKAGIST_UPDATE_URL)
-        .header("Authorization", format!("Bearer {username}:{token}"))
-        .header("Content-Type", "application/json")
-        .send(body.as_bytes());
+    let authorization = format!("Bearer {username}:{token}");
+    let result = http::client()
+        .map_err(|error| error.to_string())
+        .and_then(|client| {
+            client
+                .send(
+                    dx_http::Method::Post,
+                    PACKAGIST_UPDATE_URL,
+                    &[
+                        ("Authorization", authorization.as_str()),
+                        ("Content-Type", "application/json"),
+                    ],
+                    dx_http::Body::Bytes(body.as_bytes()),
+                    2048,
+                )
+                .map_err(|error| error.to_string())
+        });
     match result {
-        Ok(mut response) => {
-            let status = response.status().as_u16();
-            let mut text = Vec::new();
-            let _ = response
-                .body_mut()
-                .as_reader()
-                .take(2048)
-                .read_to_end(&mut text);
-            let text = String::from_utf8_lossy(&text).replace(token, "***");
+        Ok(response) => {
+            let status = response.status;
+            let text = response.text().replace(token, "***");
             if (200..300).contains(&status) {
-                println!("packagist_deploy: update requested for {package} (HTTP {status})");
+                stdout_line(format_args!(
+                    "packagist_deploy: update requested for {package} (HTTP {status})"
+                ));
                 0
             } else {
-                eprintln!("packagist_deploy: HTTP {status}: {}", text.trim());
+                stderr_line(format_args!(
+                    "packagist_deploy: HTTP {status}: {}",
+                    text.trim()
+                ));
                 1
             }
         }
         Err(error) => {
-            let error = error.to_string().replace(token, "***");
-            eprintln!("packagist_deploy: update of {package} failed: {error}");
+            let redacted = error.replace(token, "***");
+            stderr_line(format_args!(
+                "packagist_deploy: update of {package} failed: {redacted}"
+            ));
             1
         }
     }
 }
 
-/// Runs the Packagist deploy tool.
-pub fn packagist_main(
+pub(crate) fn packagist_main(
     composer_rloc: &str,
     target_name: &str,
     expected_package: &str,
@@ -96,15 +175,15 @@ pub fn packagist_main(
     {
         Ok(name) => name,
         Err(error) => {
-            eprintln!("packagist_deploy: {target_name}: {error}");
+            stderr_line(format_args!("packagist_deploy: {target_name}: {error}"));
             return 1;
         }
     };
-    if PACKAGIST_GATE.requested(env_or_empty) {
+    if OwnerGate::requested(env_or_empty) {
         let secrets = match PACKAGIST_GATE.authorize(env_or_empty) {
             Ok(secrets) => secrets,
             Err(error) => {
-                eprintln!("{error}");
+                stderr_line(format_args!("{error}"));
                 return 1;
             }
         };
@@ -115,11 +194,11 @@ pub fn packagist_main(
             secrets.get("PACKAGIST_API_TOKEN"),
         );
     }
-    println!(
+    stdout_line(format_args!(
         "packagist_deploy: would request an update of {package} from {repository_url} (build_mode: {})",
         deploy_build_mode()
-    );
-    println!("  endpoint: {PACKAGIST_UPDATE_URL}");
+    ));
+    stdout_line(format_args!("  endpoint: {PACKAGIST_UPDATE_URL}"));
     0
 }
 
@@ -127,18 +206,20 @@ pub fn packagist_main(
 mod tests {
     use super::*;
     use crate::test_support::*;
+    use std::fs;
 
     #[test]
     fn reads_and_checks_the_package_name() {
         let dir = scratch_dir();
-        let path = dir.path().join("composer.json");
-        std::fs::write(&path, r#"{"name": "acme/demo", "require": {}}"#).expect("write");
+        let path = dir.path().join(manifest_name());
+        fs::write(&path, r#"{"name": "acme/demo", "require": {}}"#).expect("write");
         let name = packagist_read_name(&path).expect("name");
         assert_eq!(name, "acme/demo");
-        assert_eq!(packagist_check_name(&name, "acme/demo"), Ok(()));
+        packagist_check_name(&name, "acme/demo").expect("same name");
         assert!(
             packagist_check_name(&name, "acme/other")
                 .expect_err("mismatch")
+                .to_string()
                 .contains("BUILD declares acme/other")
         );
     }
@@ -146,19 +227,25 @@ mod tests {
     #[test]
     fn rejects_missing_names_and_bad_json() {
         let dir = scratch_dir();
-        let path = dir.path().join("composer.json");
-        std::fs::write(&path, "{}").expect("write");
+        let path = dir.path().join(manifest_name());
+        fs::write(&path, "{}").expect("write");
         assert!(
             packagist_read_name(&path)
                 .expect_err("no name")
+                .to_string()
                 .contains("declares no name")
         );
-        std::fs::write(&path, "not json").expect("write");
+        fs::write(&path, "not json").expect("write");
         assert!(
             packagist_read_name(&path)
                 .expect_err("bad json")
+                .to_string()
                 .contains("not valid JSON")
         );
+        let missing = dir.path().join("missing.json");
+        let error = packagist_read_name(&missing).expect_err("missing");
+        assert!(matches!(&error, PackagistError::Read(io) if io.path() == missing));
+        assert!(error.to_string().starts_with("cannot read "), "{error}");
     }
 
     #[test]
@@ -170,8 +257,8 @@ mod tests {
         }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
-        std::fs::create_dir_all(&runfiles).expect("runfiles");
-        std::fs::write(runfiles.join("composer.json"), r#"{"name": "acme/demo"}"#).expect("write");
+        fs::create_dir_all(&runfiles).expect("runfiles");
+        fs::write(runfiles.join(manifest_name()), r#"{"name": "acme/demo"}"#).expect("write");
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
@@ -187,7 +274,7 @@ mod tests {
                 ],
                 || {
                     packagist_main(
-                        "composer.json",
+                        manifest_name(),
                         "demo",
                         package,
                         "https://github.com/acme/demo",
@@ -196,8 +283,8 @@ mod tests {
                 },
             )
         };
-        assert_eq!(launch(None, "acme/demo"), 0);
-        assert_eq!(launch(None, "acme/other"), 1);
-        assert_eq!(launch(Some("1"), "acme/demo"), 1);
+        assert_eq!(launch(None, "acme/demo"), 0i32);
+        assert_eq!(launch(None, "acme/other"), 1i32);
+        assert_eq!(launch(Some("1"), "acme/demo"), 1i32);
     }
 }

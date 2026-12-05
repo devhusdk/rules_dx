@@ -2,7 +2,7 @@
 
 load("//core/quality:family_hooks.bzl", "default_files_hook")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//terraform/private:providers.bzl", "TerraformModuleInfo")
 
 TOOLS = {
@@ -14,7 +14,7 @@ TOOLS = {
         "shard": "terraform",
     },
     "tflint": {
-        "attr": attr.label(default = "@dx_tools//:tflint", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_tflint", allow_single_file = True, cfg = "exec"),
         "env": [["CHECKPOINT_DISABLE", "1"]],
         "kind": "file",
         "resources": "light",
@@ -50,9 +50,7 @@ def _terraform_hook(target, ctx, resolved, capability, what, shared):
     if capability != "typecheck":
         return real_context()
 
-    # Local module sources of deps are staged next to the owned files; the providers
-    # are offline mirrors whose roots reach the runner as -plugin-dir values.
-    pairs = default_files_hook(["tf", "json", "hcl"])(target, ctx, resolved, capability, what, shared).resolve_pairs
+    lists = default_files_hook(["tf", "json", "hcl"])(target, ctx, resolved, capability, what, shared).resolve_lists
     mirror_roots = {}
     provider_files = []
     if TerraformModuleInfo in target:
@@ -60,10 +58,8 @@ def _terraform_hook(target, ctx, resolved, capability, what, shared):
             mirror_roots[provider.mirror_root] = True
             provider_files.extend(provider.files.to_list())
 
-    # Relative to the execution root; the runner makes each root absolute. May be empty.
     env = [real_request_tool_env("DX_TERRAFORM_PLUGIN_DIRS", "|".join(sorted(mirror_roots.keys())))]
-    return real_context(early_inputs = provider_files, resolve_pairs = pairs, env = env)
-
+    return real_context(early_inputs = provider_files, resolve_lists = lists, env = env)
 
 HOOK_ORDER = ["terraform"]
 
@@ -77,6 +73,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_terraform_format_aspect = real_make_aspect(_CFG, "real_terraform_format")
 

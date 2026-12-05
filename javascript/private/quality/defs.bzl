@@ -1,16 +1,7 @@
-r"""Platform-correct launchers for the generated JavaScript tool binaries.
-
-`rules_nodejs` writes its Windows launcher as a batch file that hands the tool's script to
-`C:/WINDOWS/system32/bash.exe`. That is WSL's bash, which cannot read a `C:/...` path, so
-every runfile lookup inside the script fails on a Windows host. Git's `sh` reads those paths
-and ships with every Windows image that has a toolchain, and this repository already relies
-on it for `starlark_test`.
-
-The generated script is what runs on every host. Only the wrapper differs, and only where the
-generated launcher cannot be used at all.
-"""
+r"""Platform-correct launchers for the generated JavaScript tool binaries."""
 
 load("@bazel_lib//lib:directory_path.bzl", "DirectoryPathInfo")
+load("//core:rlocation.bzl", "runfiles_path")
 load("//core/quality/artifacts:platforms.bzl", "execution_is_windows")
 
 _NODE_OPTIONS = ["--preserve-symlinks-main"]
@@ -40,10 +31,8 @@ def _entry_point_path(entry_point):
     return path.replace("/./", "/")
 
 def _key(ctx, path):
-    """Returns the runfiles key naming one short path."""
-    if path.startswith("../"):
-        return path.removeprefix("../")
-    return (ctx.workspace_name + "/" + path).replace("\\", "/")
+    """Returns the slash-normalized runfiles key naming one short path."""
+    return runfiles_path(ctx.workspace_name, path).replace("\\", "/")
 
 def _one_key(ctx, files, matches, what):
     """Returns the runfiles key of the single file matching a predicate."""

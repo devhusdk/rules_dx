@@ -1,0 +1,24 @@
+load("@rules_dotnet//dotnet:defs.bzl", "dotnet_tool")
+load("@rules_dotnet//dotnet/private/rules/nuget:nuget_archive.bzl", "tool_filegroup")
+
+tool_filegroup(
+    name = "tools",
+    tools_by_tfm = {
+        "net10.0": glob(["tools/net10.0/any/**"]),
+    },
+)
+
+dotnet_tool(
+    name = "fantomas",
+    entrypoint = {
+        "net10.0": "fantomas.dll",
+    },
+    runner = {
+        "net10.0": "dotnet",
+    },
+    target_frameworks = [
+        "net10.0",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ":tools",
+)

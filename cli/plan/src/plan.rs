@@ -1,24 +1,35 @@
+/// The generate module.
 pub mod generate;
+/// The managed module.
 pub mod managed;
+/// The quality module.
 pub mod quality;
+/// The registry module.
 pub mod registry;
-pub mod registry_gen;
+/// The run deploy module.
 pub mod run_deploy;
+/// The run temp module.
 pub mod run_temp;
+/// The workflow module.
 pub mod workflow;
 
+use crate::args;
+
+use alloc::borrow::Cow;
 use dx_error::DxError;
-use std::path::Path;
-use std::sync::OnceLock;
-
 use dx_process::ProtectedFlag;
-
+pub use dx_process::{
+    BAZEL_SETTINGS, CLIPPY_DIAGNOSTICS_FLAG, RUSTC_DIAGNOSTICS_FLAG, head_settings,
+};
 pub use generate::{
     GENERATE_ENV_INTENDED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_package_scope,
-    generate_scope_json, plan_generate,
+    generate_package_scope_within, generate_scope_json, generate_scope_visits, plan_generate,
 };
-pub use managed::{plan_managed, plan_managed_with_roots};
-pub use quality::{Selection, plan_build, plan_build_with, plan_docs, plan_probe};
+pub use managed::{managed_aspects, plan_managed, plan_managed_with_roots};
+pub use quality::{
+    Bundles, QUALITY_SET_ENV, Selection, bundle_event_key, bundles, command_aspects, plan_build,
+    plan_build_with, plan_docs, plan_shared_build,
+};
 pub(crate) use quality::{workflow_bazel_labels, workflow_scope_labels};
 pub use registry::{Consumer, spec};
 pub use run_deploy::{
@@ -29,102 +40,71 @@ pub use run_temp::{
     bep_path, clean_for_stop, create_run_temp_dir, intended_path, patch_path, remove_on_stop,
     remove_stale_run_dirs, results_path, run_id,
 };
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 pub use workflow::{WorkflowVerb, plan_workflow, workflow_protected};
 
-pub use dx_process::{
-    BAZEL_SETTINGS, CLIPPY_DIAGNOSTICS_FLAG, RUSTC_DIAGNOSTICS_FLAG, head_settings,
-};
+pub(crate) const BEP_FLAG_NAME: &str = "build_event_json_file";
+
+pub(crate) const BEP_PATH_CONVERSION_FLAG: &str = "--build_event_json_file_path_conversion=false";
+
+/// The docs shard output group.
+pub const DOCS_SHARD_OUTPUT_GROUP: &str = "dx_docs_shards";
+
+/// The docs site output group.
+pub const DOCS_SITE_OUTPUT_GROUP: &str = "dx_docs_sites";
+
+/// The docs tools output group.
+pub const DOCS_TOOLS_OUTPUT_GROUP: &str = "dx_docs_tools";
+
+pub(crate) const DOWNLOAD_ALL_FLAG: &str = "--remote_download_outputs=all";
+
+pub(crate) const DOWNLOAD_TOPLEVEL_FLAG: &str = "--remote_download_outputs=toplevel";
+
+pub(crate) const KEEP_GOING_FLAG: &str = "--keep_going";
+
+/// The link request output group.
+pub const LINK_REQUEST_OUTPUT_GROUP: &str = "dx_link_requests";
+
+/// The output group.
+pub const OUTPUT_GROUP: &str = "dx_results";
+
+static PATTERN_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+const PATTERN_FILE_BYTES: usize = 4096;
+
+const PATTERN_FILE_VERBS: [&str; 3] = ["build", "test", "coverage"];
+
+const RULES_DX: &str = "rules_dx";
+
+static RULES_DX_REPO: OnceLock<String> = OnceLock::new();
+
+static RUST_SETTINGS: OnceLock<bool> = OnceLock::new();
+
+/// The skip incompatible flag.
+pub const SKIP_INCOMPATIBLE_FLAG: &str = "--skip_incompatible_explicit_targets";
+
+/// The skip output group.
+pub const SKIP_OUTPUT_GROUP: &str = "dx_skips";
 
 const UPSTREAM_SETTINGS: [&str; 2] = [
     "--@rules_rust//rust/settings:clippy_output_diagnostics=true",
     "--@rules_rust//rust/settings:rustc_output_diagnostics=true",
 ];
 
-const RULES_DX: &str = "rules_dx";
-
-static RULES_DX_REPO: OnceLock<String> = OnceLock::new();
-
-static LAYER_SETS_DIAGNOSTICS: OnceLock<bool> = OnceLock::new();
-
-/// Records the name the workspace MODULE.bazel (and the files it includes) gives rules_dx.
-pub fn set_rules_dx_repo(workspace: &Path) {
-    let repo = dx_module_bazel::rules_dx_repo(workspace);
-    let _ = LAYER_SETS_DIAGNOSTICS.set(correctness_layer_imported(workspace, &repo));
-    let _ = RULES_DX_REPO.set(repo);
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+/// The build plan type.
+pub struct BuildPlan {
+    /// The argv.
+    pub argv: Vec<String>,
+    /// The summary.
+    pub summary: String,
 }
 
-/// Whether the root `.bazelrc` imports a current correctness layer, which sets the diagnostics flags.
-pub fn correctness_layer_imported(workspace: &Path, repo: &str) -> bool {
-    let rc_text = std::fs::read_to_string(workspace.join(".bazelrc")).unwrap_or_default();
-    [dx_preset::CONSUMER_DIR].into_iter().any(|dir| {
-        let imported = dx_preset::layer_import_state(&rc_text, dir)
-            .into_iter()
-            .any(|(layer, state)| {
-                layer == dx_preset::Layer::Correctness && state == dx_preset::ImportState::Active
-            });
-        imported
-            && std::fs::read_to_string(
-                workspace
-                    .join(dir)
-                    .join(dx_preset::Layer::Correctness.file_name()),
-            )
-            .is_ok_and(|text| {
-                dx_preset::layer_is_current(&text, dx_preset::Layer::Correctness, repo)
-            })
-    })
-}
-
-/// Returns the recorded name for rules_dx, or `rules_dx`.
-pub(crate) fn rules_dx_repo() -> &'static str {
-    RULES_DX_REPO.get().map_or(RULES_DX, String::as_str)
-}
-
-/// Returns the name a MODULE.bazel source gives rules_dx, ignoring any includes.
-pub fn rules_dx_repo_of(module_text: &str) -> String {
-    dx_module_bazel::rules_dx_repo_of(module_text)
-}
-
-/// Returns a label in the rules_dx repository.
-pub fn rules_dx_label(rest: &str) -> String {
-    format!("@{}//{rest}", rules_dx_repo())
-}
-
-/// Returns the shared settings for a Bazel command, spelled with `repo`.
-pub fn settings_for(repo: &str, bazel_command: &str) -> Vec<String> {
-    settings_in(repo, bazel_command, layer_sets_diagnostics())
-}
-
-fn layer_sets_diagnostics() -> bool {
-    LAYER_SETS_DIAGNOSTICS.get().copied().unwrap_or(false)
-}
-
-fn settings_in(repo: &str, bazel_command: &str, layered: bool) -> Vec<String> {
-    if dx_process::takes_shared_settings(bazel_command) && !layered {
-        head_settings(repo)
-    } else {
-        Vec::new()
-    }
-}
-
-/// Returns the settings every build-like Bazel command shares.
-pub fn shared_settings(bazel_command: &str) -> Vec<String> {
-    settings_for(rules_dx_repo(), bazel_command)
-}
-
-/// Puts the build mode config first so user options can override it.
-pub(crate) fn build_mode_options(
-    build_mode: Option<crate::args::BuildMode>,
-    options: &[String],
-) -> Vec<String> {
-    let mut leading = Vec::with_capacity(options.len() + 1);
-    if let Some(build_mode) = build_mode {
-        leading.push(build_mode.config_flag());
-    }
-    leading.extend(options.iter().cloned());
-    leading
-}
-
-/// Builds a Bazel argv with the shared settings and their guards.
+/// Bazel argv.
+#[inline]
 pub fn bazel_argv(
     bazel_command: &str,
     user_options: &[String],
@@ -133,21 +113,37 @@ pub fn bazel_argv(
     labels: &[String],
     startup_options: &[String],
 ) -> Result<Vec<String>, DxError> {
+    let (required, pattern_labels) = target_pattern_file(
+        PATTERN_DIR.get().map(PathBuf::as_path),
+        bazel_command,
+        required_options,
+        labels,
+    )?;
+    let mut guards = protected.to_vec();
+    if PATTERN_FILE_VERBS.contains(&bazel_command) {
+        guards.push(ProtectedFlag {
+            name: "target_pattern_file".to_owned(),
+            required: None,
+            allowed: Vec::new(),
+        });
+    }
     bazel_argv_in(
         rules_dx_repo(),
         bazel_command,
         user_options,
-        required_options,
-        protected,
-        labels,
+        &required,
+        &guards,
+        pattern_labels,
         startup_options,
-        layer_sets_diagnostics(),
+        rust_settings(),
     )
 }
 
-/// Builds a Bazel argv whose shared settings are spelled with `repo`, and guards them.
-/// With `layered`, the settings come from the correctness layer and are only guarded.
-#[allow(clippy::disallowed_methods, clippy::too_many_arguments)]
+#[expect(
+    clippy::disallowed_methods,
+    clippy::too_many_arguments,
+    reason = "the argv carries no build settings; each argument is a distinct input"
+)]
 fn bazel_argv_in(
     repo: &str,
     bazel_command: &str,
@@ -156,14 +152,10 @@ fn bazel_argv_in(
     protected: &[ProtectedFlag],
     labels: &[String],
     startup_options: &[String],
-    layered: bool,
+    rust: bool,
 ) -> Result<Vec<String>, DxError> {
-    let settings = if dx_process::takes_shared_settings(bazel_command) {
-        head_settings(repo)
-    } else {
-        Vec::new()
-    };
-    let mut required = settings_in(repo, bazel_command, layered);
+    let settings = settings_in(repo, bazel_command, rust);
+    let mut required = settings.clone();
     required.extend(required_options.iter().cloned());
     let mut guards = protected.to_vec();
     let upstream: &[&str] = if settings.is_empty() {
@@ -192,79 +184,6 @@ fn bazel_argv_in(
     )
 }
 
-pub const OUTPUT_GROUP: &str = "dx_results";
-
-/// The output group of manifests naming the site trees `dx docs --serve` previews.
-pub const DOCS_SITE_OUTPUT_GROUP: &str = "dx_docs_sites";
-
-/// The output group of the Rust library shards `dx docs` turns into one index.
-pub const DOCS_SHARD_OUTPUT_GROUP: &str = "dx_docs_shards";
-
-/// The output group of the manifest naming the tools that build that index.
-pub const DOCS_TOOLS_OUTPUT_GROUP: &str = "dx_docs_tools";
-
-/// The output group of notes naming the tools a target dropped because none is pinned for the platform.
-pub const SKIP_OUTPUT_GROUP: &str = "dx_skips";
-pub const LINK_REQUEST_OUTPUT_GROUP: &str = "dx_link_requests";
-
-/// The output group the shard probe writes `{"shards":[...]}` files to.
-pub const SHARD_OUTPUT_GROUP: &str = "dx_shards";
-
-pub const KEEP_GOING_FLAG: &str = "--keep_going";
-
-pub const SKIP_INCOMPATIBLE_FLAG: &str = "--skip_incompatible_explicit_targets";
-
-pub const DOWNLOAD_ALL_FLAG: &str = "--remote_download_outputs=all";
-
-pub const DOWNLOAD_TOPLEVEL_FLAG: &str = "--remote_download_outputs=toplevel";
-
-/// The download mode for every command that reads outputs: all if the user's last choice was
-/// all, else toplevel. Minimal is never allowed, since dx reads reports from the outputs.
-pub(crate) fn download_flag(user_options: &[String]) -> &'static str {
-    let mut flag = DOWNLOAD_TOPLEVEL_FLAG;
-    for option in user_options {
-        match option.as_str() {
-            DOWNLOAD_ALL_FLAG | "--remote_download_all" => flag = DOWNLOAD_ALL_FLAG,
-            DOWNLOAD_TOPLEVEL_FLAG | "--remote_download_toplevel" => flag = DOWNLOAD_TOPLEVEL_FLAG,
-            _ => {}
-        }
-    }
-    flag
-}
-
-/// Guards that keep user flags from selecting a download mode dx cannot read reports under.
-/// The bare `--remote_download_toplevel` and `--remote_download_all` forms are unguarded.
-pub(crate) fn download_guards() -> Vec<ProtectedFlag> {
-    vec![
-        ProtectedFlag {
-            name: "remote_download_outputs".to_owned(),
-            required: None,
-            allowed: vec![
-                DOWNLOAD_TOPLEVEL_FLAG.to_owned(),
-                DOWNLOAD_ALL_FLAG.to_owned(),
-            ],
-        },
-        ProtectedFlag {
-            name: "remote_download_minimal".to_owned(),
-            required: None,
-            allowed: Vec::new(),
-        },
-    ]
-}
-
-pub const BEP_FLAG_NAME: &str = "build_event_json_file";
-
-pub const BEP_PATH_CONVERSION_FLAG: &str = "--build_event_json_file_path_conversion=false";
-
-/// The flags that write the build event file with local file paths.
-pub(crate) fn bep_options(path: &str) -> Vec<String> {
-    vec![
-        format!("--{BEP_FLAG_NAME}={path}"),
-        BEP_PATH_CONVERSION_FLAG.to_owned(),
-    ]
-}
-
-/// Guards that keep user flags from moving or rewriting the build event file.
 pub(crate) fn bep_guards() -> Vec<ProtectedFlag> {
     vec![
         ProtectedFlag {
@@ -285,43 +204,212 @@ pub(crate) fn bep_guards() -> Vec<ProtectedFlag> {
     ]
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BuildPlan {
-    pub argv: Vec<String>,
-    pub summary: String,
+pub(crate) fn bep_options(path: &str) -> Vec<String> {
+    vec![
+        format!("--{BEP_FLAG_NAME}={path}"),
+        BEP_PATH_CONVERSION_FLAG.to_owned(),
+    ]
+}
+
+pub(crate) fn build_mode_options(
+    build_mode: Option<args::BuildMode>,
+    options: &[String],
+) -> Vec<String> {
+    let mut leading = Vec::with_capacity(options.len().saturating_add(1));
+    if let Some(mode) = build_mode {
+        leading.push(mode.config_flag());
+    }
+    leading.extend(options.iter().cloned());
+    leading
+}
+
+pub(crate) fn download_flag(user_options: &[String]) -> &'static str {
+    let mut flag = DOWNLOAD_TOPLEVEL_FLAG;
+    for option in user_options {
+        match option.as_str() {
+            DOWNLOAD_ALL_FLAG | "--remote_download_all" => flag = DOWNLOAD_ALL_FLAG,
+            DOWNLOAD_TOPLEVEL_FLAG | "--remote_download_toplevel" => flag = DOWNLOAD_TOPLEVEL_FLAG,
+            _ => {}
+        }
+    }
+    flag
+}
+
+pub(crate) fn download_guards() -> Vec<ProtectedFlag> {
+    vec![
+        ProtectedFlag {
+            name: "remote_download_outputs".to_owned(),
+            required: None,
+            allowed: vec![
+                DOWNLOAD_TOPLEVEL_FLAG.to_owned(),
+                DOWNLOAD_ALL_FLAG.to_owned(),
+            ],
+        },
+        ProtectedFlag {
+            name: "remote_download_minimal".to_owned(),
+            required: None,
+            allowed: Vec::new(),
+        },
+    ]
+}
+
+#[must_use]
+pub(crate) fn preset_sets_rust_settings(workspace: &Path, repo: &str) -> bool {
+    fs::read_to_string(workspace.join(dx_preset::PRESET_FILE))
+        .is_ok_and(|text| dx_process::preset_sets_settings(&text, repo))
+}
+
+#[must_use]
+/// Rules dx label.
+#[inline]
+pub fn rules_dx_label(rest: &str) -> String {
+    format!("@{}//{rest}", rules_dx_repo())
+}
+
+pub(crate) fn rules_dx_repo() -> &'static str {
+    RULES_DX_REPO.get().map_or(RULES_DX, String::as_str)
+}
+
+#[must_use]
+/// Rules dx repo of.
+#[inline]
+pub fn rules_dx_repo_of(module_text: &str) -> String {
+    dx_module_bazel::rules_dx_repo_of(module_text)
+}
+
+fn rust_settings() -> bool {
+    RUST_SETTINGS.get().copied().unwrap_or(true)
+}
+
+/// Set pattern dir.
+#[inline]
+pub fn set_pattern_dir(dir: &Path) {
+    drop(PATTERN_DIR.set(dir.to_owned()));
+}
+
+/// Set rules dx repo.
+#[inline]
+pub fn set_rules_dx_repo(workspace: &Path) {
+    drop(RULES_DX_REPO.set(dx_module_bazel::rules_dx_repo(workspace)));
+}
+
+/// Set rust settings.
+#[inline]
+pub fn set_rust_settings(workspace: &Path) {
+    RUST_SETTINGS
+        .set(preset_sets_rust_settings(workspace, rules_dx_repo()))
+        .unwrap_or(());
+}
+
+#[must_use]
+/// Settings for.
+#[inline]
+pub fn settings_for(repo: &str, bazel_command: &str) -> Vec<String> {
+    settings_in(repo, bazel_command, rust_settings())
+}
+
+fn settings_in(repo: &str, bazel_command: &str, rust: bool) -> Vec<String> {
+    if rust && takes_settings(bazel_command) {
+        head_settings(repo)
+    } else {
+        Vec::new()
+    }
+}
+
+#[must_use]
+/// Shared settings.
+#[inline]
+pub fn shared_settings(bazel_command: &str) -> Vec<String> {
+    settings_for(rules_dx_repo(), bazel_command)
+}
+
+fn takes_settings(bazel_command: &str) -> bool {
+    dx_process::takes_shared_settings(bazel_command) || matches!(bazel_command, "fetch" | "vendor")
+}
+
+fn target_pattern_file<'src>(
+    dir: Option<&Path>,
+    bazel_command: &str,
+    required_options: &'src [String],
+    labels: &'src [String],
+) -> Result<(Cow<'src, [String]>, &'src [String]), DxError> {
+    let long = labels
+        .iter()
+        .map(|label| label.len().saturating_add(1))
+        .sum::<usize>()
+        > PATTERN_FILE_BYTES;
+    let Some(pattern_dir) = dir.filter(|_| long && PATTERN_FILE_VERBS.contains(&bazel_command))
+    else {
+        return Ok((Cow::Borrowed(required_options), labels));
+    };
+    let path = pattern_dir.join(format!("dx-targets-{}.txt", run_temp::run_nonce()));
+    let mut text = labels.join("\n");
+    text.push('\n');
+    dx_atomic_fs::write_scratch(&path, text.as_bytes()).map_err(|error| {
+        DxError::from_io(
+            format!(
+                "target pattern file {} not written: {error}",
+                path.display()
+            ),
+            &error,
+        )
+    })?;
+    let mut required = required_options.to_vec();
+    required.push(format!("--target_pattern_file={}", path.display()));
+    Ok((Cow::Owned(required), &[]))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        BAZEL_SETTINGS, bazel_argv_in, correctness_layer_imported, rules_dx_label,
-        rules_dx_repo_of, settings_for,
+        BAZEL_SETTINGS, bazel_argv_in, preset_sets_rust_settings, rules_dx_label, rules_dx_repo_of,
+        settings_for, target_pattern_file,
     };
+    use std::fs;
 
-    fn workspace(rc: &str, layer: Option<&str>) -> tempfile::TempDir {
+    #[test]
+    fn a_long_label_list_goes_through_a_target_pattern_file() {
         let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join(".bazelrc"), rc).expect("write rc");
-        if let Some(text) = layer {
-            let layers = dir.path().join(".dx/bazelrc");
-            std::fs::create_dir_all(&layers).expect("mkdir");
-            std::fs::write(layers.join("correctness.bazelrc"), text).expect("write layer");
+        let required = vec!["--keep_going".to_owned()];
+        let labels = many_labels();
+        for verb in ["build", "test", "coverage"] {
+            let (options, left) =
+                target_pattern_file(Some(dir.path()), verb, &required, &labels).expect("plan");
+            assert!(left.is_empty(), "{left:?}");
+            assert_eq!(options.first().map(String::as_str), Some("--keep_going"));
+            let path = options
+                .get(1)
+                .expect("pattern file option")
+                .strip_prefix("--target_pattern_file=")
+                .expect("pattern file flag");
+            let text = fs::read_to_string(path).expect("pattern file");
+            assert_eq!(text.lines().collect::<Vec<_>>(), labels);
         }
-        dir
-    }
-
-    fn current_layer() -> String {
-        dx_preset::render_layer(dx_preset::Layer::Correctness, "rules_dx")
     }
 
     #[test]
-    fn an_imported_current_layer_stands_in_for_the_flags() {
-        let rc = "try-import %workspace%/.dx/bazelrc/correctness.bazelrc\n";
-        let layer = current_layer();
-        let dir = workspace(rc, Some(&layer));
-        assert!(correctness_layer_imported(dir.path(), "rules_dx"));
+    fn a_user_target_pattern_file_conflicts_with_the_dx_scope() {
+        let user = vec!["--target_pattern_file=mine.txt".to_owned()];
+        let labels = vec!["//a:b".to_owned()];
+        let error = super::bazel_argv("build", &user, &[], &[], &labels, &[]).expect_err("guard");
+        assert!(
+            error.message().contains("target_pattern_file"),
+            "{}",
+            error.message()
+        );
+    }
+
+    #[test]
+    fn a_workspace_with_rust_gets_and_guards_the_rust_settings() {
+        let dir = workspace(Some(&preset_with(&["python", "rust"])));
+        assert!(preset_sets_rust_settings(dir.path(), "rules_dx"));
+        assert!(!preset_sets_rust_settings(dir.path(), "my_dx"));
         let argv = bazel_argv_in("rules_dx", "build", &[], &[], &[], &[], &[], true).expect("plan");
         for setting in BAZEL_SETTINGS {
-            assert!(!argv.contains(&setting.to_owned()), "{setting} in {argv:?}");
+            assert!(
+                argv.contains(&setting.to_owned()),
+                "{setting} missing from {argv:?}"
+            );
         }
         let conflicting = vec!["--@rules_dx//config:clippy_output_diagnostics=false".to_owned()];
         let error = bazel_argv_in("rules_dx", "build", &conflicting, &[], &[], &[], &[], true)
@@ -330,35 +418,32 @@ mod tests {
     }
 
     #[test]
-    fn a_commented_out_or_stale_layer_keeps_the_flags() {
-        let layer = current_layer();
-        let commented = workspace(
-            "# try-import %workspace%/.dx/bazelrc/correctness.bazelrc\n",
-            Some(&layer),
-        );
-        assert!(!correctness_layer_imported(commented.path(), "rules_dx"));
-        let rc = "try-import %workspace%/.dx/bazelrc/correctness.bazelrc\n";
-        let stale = workspace(rc, Some("build --something_else\n"));
-        assert!(!correctness_layer_imported(stale.path(), "rules_dx"));
+    fn a_workspace_without_rust_gets_no_rust_settings() {
+        for preset in [None, Some(preset_with(&[])), Some(preset_with(&["python"]))] {
+            let dir = workspace(preset.as_deref());
+            assert!(!preset_sets_rust_settings(dir.path(), "rules_dx"));
+        }
         let argv =
             bazel_argv_in("rules_dx", "build", &[], &[], &[], &[], &[], false).expect("plan");
-        for setting in BAZEL_SETTINGS {
-            assert!(
-                argv.contains(&setting.to_owned()),
-                "{setting} missing from {argv:?}"
-            );
-        }
+        assert!(
+            !argv.iter().any(|arg| arg.contains("output_diagnostics")),
+            "{argv:?}"
+        );
+        let user = vec!["--@rules_dx//config:clippy_output_diagnostics=false".to_owned()];
+        let user_argv =
+            bazel_argv_in("rules_dx", "build", &user, &[], &[], &[], &[], false).expect("plan");
+        assert!(user_argv.contains(&user[0]), "{user_argv:?}");
     }
 
     #[test]
-    fn settings_use_the_given_repo_name() {
-        assert_eq!(
-            settings_for("my_dx", "cquery"),
-            [
-                "--@my_dx//config:clippy_output_diagnostics=true",
-                "--@my_dx//config:rustc_output_diagnostics=true",
-            ]
-        );
+    fn bad_input_falls_back_to_rules_dx() {
+        assert_eq!(rules_dx_repo_of("bazel_dep(name = "), "rules_dx");
+        for bad in ["my dx", "a//b", "", "1dx", "@dx"] {
+            let text = format!(
+                "bazel_dep(name = \"rules_dx\", version = \"0.0.0\", repo_name = \"{bad}\")\n"
+            );
+            assert_eq!(rules_dx_repo_of(&text), "rules_dx", "{bad:?}");
+        }
     }
 
     #[test]
@@ -366,8 +451,57 @@ mod tests {
         for verb in dx_process::SHARED_SETTINGS_VERBS {
             assert_eq!(settings_for("rules_dx", verb), BAZEL_SETTINGS, "{verb}");
         }
-        assert!(settings_for("my_dx", "query").is_empty());
-        assert!(settings_for("my_dx", "fetch").is_empty());
+        assert_eq!(settings_for("my_dx", "query"), Vec::<String>::new());
+        assert_eq!(settings_for("my_dx", "mod"), Vec::<String>::new());
+        assert_eq!(settings_for("rules_dx", "fetch"), BAZEL_SETTINGS);
+        assert_eq!(settings_for("rules_dx", "vendor"), BAZEL_SETTINGS);
+    }
+
+    #[test]
+    fn labels_default_to_the_rules_dx_repo() {
+        assert_eq!(
+            rules_dx_label("config:workspace"),
+            "@rules_dx//config:workspace"
+        );
+    }
+
+    fn many_labels() -> Vec<String> {
+        let mut labels: Vec<String> = (0u32..400u32).map(|n| format!("//pkg{n}:target")).collect();
+        labels.push("-//pkg0:target".to_owned());
+        labels
+    }
+
+    fn preset_with(families: &[&str]) -> String {
+        let mut text = dx_preset::render_with("rules_dx", Some(true));
+        for (_, flags) in dx_families::setup_flags(families.iter().copied()) {
+            for flag in flags {
+                text.push_str(&flag);
+                text.push('\n');
+            }
+        }
+        text
+    }
+
+    #[test]
+    fn renamed_repo_settings_are_spelled_and_guarded_with_that_repo() {
+        let plan =
+            |user: &[String]| bazel_argv_in("my_dx", "build", user, &[], &[], &[], &[], true);
+        let argv = plan(&[]).expect("plan");
+        for setting in BAZEL_SETTINGS {
+            let renamed = setting.replacen("@rules_dx//", "@my_dx//", 1);
+            assert!(argv.contains(&renamed), "{renamed} missing from {argv:?}");
+            assert!(!argv.contains(&setting.to_owned()), "{setting} in {argv:?}");
+        }
+        for conflicting in [
+            "--@my_dx//config:clippy_output_diagnostics=false",
+            "--@my_dx//config:rustc_output_diagnostics=false",
+        ] {
+            let err = plan(&[conflicting.to_owned()]).expect_err("conflicting setting must fail");
+            assert!(
+                err.message().starts_with("conflicting_option: --"),
+                "{conflicting} produced {err:?}"
+            );
+        }
     }
 
     #[test]
@@ -407,43 +541,41 @@ mod tests {
     }
 
     #[test]
-    fn renamed_repo_settings_are_spelled_and_guarded_with_that_repo() {
-        let plan =
-            |user: &[String]| bazel_argv_in("my_dx", "build", user, &[], &[], &[], &[], false);
-        let argv = plan(&[]).expect("plan");
-        for setting in BAZEL_SETTINGS {
-            let renamed = setting.replacen("@rules_dx//", "@my_dx//", 1);
-            assert!(argv.contains(&renamed), "{renamed} missing from {argv:?}");
-            assert!(!argv.contains(&setting.to_owned()), "{setting} in {argv:?}");
-        }
-        for conflicting in [
-            "--@my_dx//config:clippy_output_diagnostics=false",
-            "--@my_dx//config:rustc_output_diagnostics=false",
-        ] {
-            let err = plan(&[conflicting.to_owned()]).expect_err("conflicting setting must fail");
-            assert!(
-                err.message().starts_with("conflicting_option: --"),
-                "{conflicting} produced {err:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn labels_default_to_the_rules_dx_repo() {
+    fn settings_use_the_given_repo_name() {
         assert_eq!(
-            rules_dx_label("config:workspace"),
-            "@rules_dx//config:workspace"
+            settings_for("my_dx", "cquery"),
+            [
+                "--@my_dx//config:clippy_output_diagnostics=true",
+                "--@my_dx//config:rustc_output_diagnostics=true",
+            ]
         );
     }
 
     #[test]
-    fn bad_input_falls_back_to_rules_dx() {
-        assert_eq!(rules_dx_repo_of("bazel_dep(name = "), "rules_dx");
-        for bad in ["my dx", "a//b", "", "1dx", "@dx"] {
-            let text = format!(
-                "bazel_dep(name = \"rules_dx\", version = \"0.0.0\", repo_name = \"{bad}\")\n"
-            );
-            assert_eq!(rules_dx_repo_of(&text), "rules_dx", "{bad:?}");
+    fn short_lists_and_single_target_verbs_keep_their_labels_inline() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let short = vec!["//a:b".to_owned()];
+        let long = many_labels();
+        for (scope_dir, verb, labels) in [
+            (Some(dir.path()), "build", &short),
+            (Some(dir.path()), "run", &long),
+            (Some(dir.path()), "cquery", &long),
+            (None, "build", &long),
+        ] {
+            let (options, left) = target_pattern_file(scope_dir, verb, &[], labels).expect("plan");
+            assert!(options.is_empty(), "{verb}: {options:?}");
+            assert_eq!(left, labels.as_slice(), "{verb}");
         }
+        assert_eq!(fs::read_dir(dir.path()).expect("dir").count(), 0);
+    }
+
+    fn workspace(preset: Option<&str>) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("tempdir");
+        if let Some(text) = preset {
+            let path = dir.path().join(dx_preset::PRESET_FILE);
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, text).expect("write preset");
+        }
+        dir
     }
 }

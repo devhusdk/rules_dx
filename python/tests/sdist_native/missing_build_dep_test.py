@@ -1,4 +1,4 @@
-"""The sdist build tool fails with the missing backend named when setuptools is not a build dependency."""
+"""The sdist build tool names the missing backend when setuptools is not a dep."""
 
 import os
 import subprocess
@@ -18,6 +18,7 @@ version = "0.0.0"
 
 
 def main() -> None:
+    """Build an sdist without a backend and check the failure names it."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         sdist = root / "demo-0.0.0.tar.gz"
@@ -26,12 +27,13 @@ def main() -> None:
             tar.add(root / "pyproject.toml", arcname="demo-0.0.0/pyproject.toml")
         result = subprocess.run(
             [
-                os.path.abspath(os.environ["BUILD_TOOL"]),
+                Path(os.environ["BUILD_TOOL"]).resolve(),
                 str(sdist),
                 str(root / "demo.whl"),
             ],
             capture_output=True,
             text=True,
+            check=False,
         )
     if result.returncode != 1:
         sys.exit(f"expected exit code 1, got {result.returncode}\n{result.stderr}")

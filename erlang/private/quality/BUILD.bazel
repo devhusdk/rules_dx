@@ -1,0 +1,37 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = [
+    "//:__pkg__",
+    "//core/quality:__subpackages__",
+    "//erlang:__subpackages__",
+    "//tools/ci:__pkg__",
+])
+
+exports_files([
+    "beam.bzl",
+    "beam_tools.bzl",
+    "elixirc.bzl",
+    "erlc.bzl",
+    "erlc_replay.escript",
+])
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "beam.bzl",
+        "beam_tools.bzl",
+        "elixirc.bzl",
+        "erlc.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+        "*.escript",
+    ]) + ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)

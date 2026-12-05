@@ -1,74 +1,133 @@
-//! Finds the `deps` of a Java or Kotlin rule whose jars the compiler never read.
-//!
-//! The aspect writes the direct dependencies with their compile jars next to the compiler's jdeps
-//! file. A dependency is unused when none of its jars is named as used in the jdeps file.
+//! Parser for jvm unused deps output.
 
 use std::collections::BTreeSet;
 
 use serde::Deserialize;
 
-use super::ParseError;
+use super::common::ParseError;
 use super::rust_unused_deps::UnusedDependency;
 
 pub const RULE_ID: &str = "unused_deps";
 
+const UPSTREAM_SUFFIX: &str = "_upstream";
+
 #[derive(Debug, Deserialize)]
-struct DepsMap {
+struct Header {
+    label: String,
     package: String,
     target: String,
-    deps: Vec<Dep>,
-    #[serde(default)]
-    indirect: Vec<Indirect>,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum Entry {
+    Classpath { jar: String, label: String },
+    Dep { dep: String, jars: Vec<String> },
+    Known { known: String },
+}
+
+#[derive(Debug)]
+struct DepsMap {
+    deps: Vec<Dep>,
+    indirect: Vec<Indirect>,
+    package: String,
+    target: String,
+}
+
+#[derive(Debug)]
 struct Indirect {
     jar: String,
     label: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 struct Dep {
-    label: String,
     jars: Vec<String>,
+    label: String,
 }
 
-/// Names every dependency in `map` that none of the used jars of `jdeps` belongs to.
+fn read_map(tool: &'static str, bytes: &[u8]) -> Result<DepsMap, ParseError> {
+    let json = |err: serde_json::Error| ParseError::Json {
+        detail: err.to_string(),
+        tool,
+    };
+    let mut lines = bytes
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.iter().all(u8::is_ascii_whitespace));
+    let Some(first) = lines.next() else {
+        return Err(ParseError::Shape {
+            detail: "empty dependency map".to_owned(),
+            tool,
+        });
+    };
+    let header: Header = serde_json::from_slice(first).map_err(json)?;
+    let mut known = BTreeSet::new();
+    let mut deps = Vec::new();
+    let mut classpath = Vec::new();
+    for line in lines {
+        match serde_json::from_slice(line).map_err(json)? {
+            Entry::Dep { dep, jars } => {
+                known.extend(jars.iter().cloned());
+                deps.push(Dep { jars, label: dep });
+            }
+            Entry::Known { known: jar } => {
+                known.insert(jar);
+            }
+            Entry::Classpath { jar, label } => classpath.push(Indirect { jar, label }),
+        }
+    }
+    let indirect = classpath
+        .into_iter()
+        .filter(|item| !known.contains(&item.jar) && item.label != header.label)
+        .map(|item| Indirect {
+            jar: item.jar,
+            label: item
+                .label
+                .strip_suffix(UPSTREAM_SUFFIX)
+                .unwrap_or(&item.label)
+                .to_owned(),
+        })
+        .collect();
+    Ok(DepsMap {
+        deps,
+        indirect,
+        package: header.package,
+        target: header.target,
+    })
+}
+
 pub fn parse_unused_dependencies(
     tool: &'static str,
     map: &[u8],
     jdeps: &[u8],
 ) -> Result<Vec<UnusedDependency>, ParseError> {
-    let map: DepsMap = serde_json::from_slice(map).map_err(|err| ParseError::Json {
-        tool,
-        detail: err.to_string(),
-    })?;
-    let used = used_jars(jdeps).map_err(|detail| ParseError::Shape { tool, detail })?;
-    Ok(map
+    let deps_map = read_map(tool, map)?;
+    let used = used_jars(jdeps).map_err(|detail| ParseError::Shape { detail, tool })?;
+    Ok(deps_map
         .deps
         .iter()
         .filter(|dep| !dep.jars.is_empty() && !dep.jars.iter().any(|jar| used.contains(jar)))
         .map(|dep| {
             let name = dep.label.rsplit(':').next().unwrap_or(&dep.label);
             UnusedDependency {
-                package: map.package.clone(),
-                target: map.target.clone(),
-                dependency: name.to_owned(),
                 crate_name: dep.label.clone(),
+                dependency: name.to_owned(),
+                package: deps_map.package.clone(),
+                target: deps_map.target.clone(),
             }
         })
         .collect())
 }
 
-/// A dependency the compiler used that the rule does not list in `deps`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissingDependency {
+    pub label: String,
     pub package: String,
     pub target: String,
-    pub label: String,
 }
 
 impl MissingDependency {
+    #[must_use]
     pub fn message(&self) -> String {
         format!(
             "`{}` is used by `{}` but is not in its deps",
@@ -77,27 +136,23 @@ impl MissingDependency {
     }
 }
 
-/// Names every transitive dependency in `map` whose jar the compiler used, once per label.
 pub fn parse_missing_dependencies(
     tool: &'static str,
     map: &[u8],
     jdeps: &[u8],
 ) -> Result<Vec<MissingDependency>, ParseError> {
-    let map: DepsMap = serde_json::from_slice(map).map_err(|err| ParseError::Json {
-        tool,
-        detail: err.to_string(),
-    })?;
-    let used = used_jars(jdeps).map_err(|detail| ParseError::Shape { tool, detail })?;
+    let deps_map = read_map(tool, map)?;
+    let used = used_jars(jdeps).map_err(|detail| ParseError::Shape { detail, tool })?;
     let mut labels = BTreeSet::new();
-    for item in map.indirect.iter().filter(|item| used.contains(&item.jar)) {
+    for item in deps_map.indirect.iter().filter(|item| used.contains(&item.jar)) {
         labels.insert(item.label.clone());
     }
     Ok(labels
         .into_iter()
         .map(|label| MissingDependency {
-            package: map.package.clone(),
-            target: map.target.clone(),
             label,
+            package: deps_map.package.clone(),
+            target: deps_map.target.clone(),
         })
         .collect())
 }
@@ -113,26 +168,22 @@ struct ScalacDiagnostic {
     message: String,
 }
 
-/// Code the scalac driver gives the dependency analyzer's unused-dependency warnings.
 const SCALAC_UNUSED_DEP_CODE: &str = "scalac.unused.dep";
 
-/// Names every dependency in `map` that the scalac log reports as unused.
-///
-/// The warning reads `Target '<label>' is specified as a dependency to <target> but isn't used`.
 pub fn parse_scalac_unused_dependencies(
     map: &[u8],
     log: &[u8],
 ) -> Result<Vec<UnusedDependency>, ParseError> {
     let tool = "scalac";
     let json = |err: serde_json::Error| ParseError::Json {
-        tool,
         detail: err.to_string(),
+        tool,
     };
-    let map: DepsMap = serde_json::from_slice(map).map_err(json)?;
-    let log: ScalacLog = serde_json::from_slice(log).map_err(json)?;
+    let deps_map = read_map(tool, map)?;
+    let scalac_log: ScalacLog = serde_json::from_slice(log).map_err(json)?;
     let bare = |label: &str| label.trim_start_matches('@').to_owned();
     let mut found = Vec::new();
-    for diagnostic in log
+    for diagnostic in scalac_log
         .diagnostics
         .iter()
         .filter(|d| d.code == SCALAC_UNUSED_DEP_CODE)
@@ -143,44 +194,44 @@ pub fn parse_scalac_unused_dependencies(
         let Some((label, _)) = rest.split_once('\'') else {
             continue;
         };
-        let label = bare(label);
-        let Some(dep) = map.deps.iter().find(|dep| bare(&dep.label) == label) else {
+        let bare_label = bare(label);
+        let Some(dep) = deps_map
+            .deps
+            .iter()
+            .find(|dep| bare(&dep.label) == bare_label)
+        else {
             continue;
         };
         let name = dep.label.rsplit(':').next().unwrap_or(&dep.label);
         found.push(UnusedDependency {
-            package: map.package.clone(),
-            target: map.target.clone(),
-            dependency: name.to_owned(),
             crate_name: dep.label.clone(),
+            dependency: name.to_owned(),
+            package: deps_map.package.clone(),
+            target: deps_map.target.clone(),
         });
     }
     Ok(found)
 }
 
-/// Code the scalac driver gives the dependency analyzer's missing-dependency warnings.
 const SCALAC_MISSING_DEP_CODE: &str = "scalac.missing.dep";
 
-/// Names every transitive dependency in `map` that the scalac log reports as used but not listed.
-///
-/// The warning reads `Target '<label>' is used but isn't explicitly declared, please add it to the deps.`
 pub fn parse_scalac_missing_dependencies(
     map: &[u8],
     log: &[u8],
 ) -> Result<Vec<MissingDependency>, ParseError> {
     let tool = "scalac";
     let json = |err: serde_json::Error| ParseError::Json {
-        tool,
         detail: err.to_string(),
+        tool,
     };
-    let map: DepsMap = serde_json::from_slice(map).map_err(json)?;
-    let log: ScalacLog = serde_json::from_slice(log).map_err(json)?;
+    let deps_map = read_map(tool, map)?;
+    let scalac_log: ScalacLog = serde_json::from_slice(log).map_err(json)?;
     let bare = |label: &str| {
-        let label = label.trim_start_matches('@');
-        label.strip_suffix("_upstream").unwrap_or(label).to_owned()
+        let trimmed = label.trim_start_matches('@');
+        trimmed.strip_suffix("_upstream").unwrap_or(trimmed).to_owned()
     };
     let mut labels = BTreeSet::new();
-    for diagnostic in log
+    for diagnostic in scalac_log
         .diagnostics
         .iter()
         .filter(|d| d.code == SCALAC_MISSING_DEP_CODE)
@@ -192,23 +243,25 @@ pub fn parse_scalac_missing_dependencies(
         else {
             continue;
         };
-        let label = bare(label);
-        if let Some(item) = map.indirect.iter().find(|item| bare(&item.label) == label) {
+        let bare_label = bare(label);
+        if let Some(item) = deps_map
+            .indirect
+            .iter()
+            .find(|item| bare(&item.label) == bare_label)
+        {
             labels.insert(item.label.clone());
         }
     }
     Ok(labels
         .into_iter()
         .map(|label| MissingDependency {
-            package: map.package.clone(),
-            target: map.target.clone(),
             label,
+            package: deps_map.package.clone(),
+            target: deps_map.target.clone(),
         })
         .collect())
 }
 
-/// Reads the `Dependencies` message of a jdeps file and returns the paths not marked unused.
-/// Kotlin marks an idle jar UNUSED (2) where JavaBuilder writes 3.
 fn used_jars(bytes: &[u8]) -> Result<BTreeSet<String>, String> {
     const NOT_USED: [u64; 2] = [2, 3];
     let mut used = BTreeSet::new();
@@ -222,24 +275,23 @@ fn used_jars(bytes: &[u8]) -> Result<BTreeSet<String>, String> {
         let mut kind = 0;
         let mut inner = value;
         while !inner.is_empty() {
-            let (field, wire, value) = next_field(&mut inner)?;
-            match (field, wire) {
-                (1, 2) => path = Some(String::from_utf8_lossy(value).into_owned()),
-                (2, 0) => kind = varint(value)?.0,
+            let (inner_field, inner_wire, inner_value) = next_field(&mut inner)?;
+            match (inner_field, inner_wire) {
+                (1, 2) => path = Some(String::from_utf8_lossy(inner_value).into_owned()),
+                (2, 0) => kind = varint(inner_value)?.0,
                 _ => {}
             }
         }
-        if let Some(path) = path.filter(|_| !NOT_USED.contains(&kind)) {
-            used.insert(path);
+        if let Some(found_path) = path.filter(|_| !NOT_USED.contains(&kind)) {
+            used.insert(found_path);
         }
     }
     Ok(used)
 }
 
-/// Splits one field off the front of `rest`. Varints come back as their encoded bytes.
-fn next_field<'a>(rest: &mut &'a [u8]) -> Result<(u64, u64, &'a [u8]), String> {
+fn next_field<'input>(rest: &mut &'input [u8]) -> Result<(u64, u64, &'input [u8]), String> {
     let (tag, used) = varint(rest)?;
-    let body = &rest[used..];
+    let (_, body) = split(rest, used)?;
     let (value, after) = match tag & 7 {
         0 => {
             let (_, len) = varint(body)?;
@@ -248,10 +300,11 @@ fn next_field<'a>(rest: &mut &'a [u8]) -> Result<(u64, u64, &'a [u8]), String> {
         1 => split(body, 8)?,
         5 => split(body, 4)?,
         2 => {
-            let (len, used) = varint(body)?;
-            let len = usize::try_from(len).map_err(|_| "length out of range".to_owned())?;
-            let (value, after) = split(&body[used..], len)?;
-            (value, after)
+            let (raw_len, prefix) = varint(body)?;
+            let len =
+                usize::try_from(raw_len).map_err(|error| format!("length out of range: {error}"))?;
+            let (_, tail) = split(body, prefix)?;
+            split(tail, len)?
         }
         wire => return Err(format!("unsupported wire type {wire}")),
     };
@@ -266,7 +319,6 @@ fn split(bytes: &[u8], len: usize) -> Result<(&[u8], &[u8]), String> {
     Ok(bytes.split_at(len))
 }
 
-/// Decodes a varint from the front of `bytes` and returns it with the byte count.
 fn varint(bytes: &[u8]) -> Result<(u64, usize), String> {
     let mut value = 0u64;
     for (index, byte) in bytes.iter().enumerate().take(10) {
@@ -283,18 +335,18 @@ mod tests {
     use super::*;
 
     fn dependency(path: &str, kind: u8) -> Vec<u8> {
-        let mut inner = vec![0x0a, path.len() as u8];
+        let mut inner = vec![0x0a, u8::try_from(path.len()).expect("short path")];
         inner.extend(path.as_bytes());
         inner.extend([0x10, kind]);
-        let mut out = vec![0x0a, inner.len() as u8];
+        let mut out = vec![0x0a, u8::try_from(inner.len()).expect("short message")];
         out.extend(inner);
         out
     }
 
-    const MAP: &str = r#"{"package":"p","target":"lib","deps":[
-        {"label":"//a:used","jars":["a.jar"]},
-        {"label":"//b:idle","jars":["b.jar"]},
-        {"label":"//c:empty","jars":[]}]}"#;
+    const MAP: &str = r#"{"package":"p","target":"lib","label":"//p:lib"}
+{"dep":"//a:used","jars":["a.jar"]}
+{"dep":"//b:idle","jars":["b.jar"]}
+{"dep":"//c:empty","jars":[]}"#;
 
     #[test]
     fn names_the_dependency_whose_jar_is_not_used() {
@@ -321,21 +373,40 @@ mod tests {
         jdeps.extend(dependency("a.jar", 0));
         jdeps.extend(dependency("b.jar", 1));
         let found = parse_unused_dependencies("javac", MAP.as_bytes(), &jdeps).unwrap();
-        assert!(found.is_empty());
+        assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]
     fn a_truncated_jdeps_file_is_an_error() {
-        assert!(parse_unused_dependencies("javac", MAP.as_bytes(), &[0x0a, 0x09, 0x01]).is_err());
-        assert!(parse_unused_dependencies("javac", b"{", &[]).is_err());
+        assert!(
+            parse_unused_dependencies("javac", MAP.as_bytes(), &[0x0a, 0x09, 0x01])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_unused_dependencies("javac", b"{", &[])
+                .err()
+                .is_some()
+        );
+        assert!(parse_unused_dependencies("javac", b"", &[]).err().is_some());
+        let bad_line = format!("{MAP}\n{{\"other\":1}}");
+        assert!(
+            parse_unused_dependencies("javac", bad_line.as_bytes(), &[])
+                .err()
+                .is_some()
+        );
     }
 
-    const INDIRECT_MAP: &str = r#"{"package":"p","target":"lib","deps":[
-        {"label":"//a:direct","jars":["a.jar"]}],
-        "indirect":[
-        {"jar":"u.jar","label":"//u:used"},
-        {"jar":"u2.jar","label":"//u:used"},
-        {"jar":"i.jar","label":"//i:idle"}]}"#;
+    const INDIRECT_MAP: &str = r#"{"package":"p","target":"lib","label":"//p:lib_upstream"}
+{"dep":"//a:direct","jars":["a.jar"]}
+{"jar":"a.jar","label":"//a:direct"}
+{"jar":"u.jar","label":"//u:used"}
+{"jar":"u2.jar","label":"//u:used_upstream"}
+{"jar":"i.jar","label":"//i:idle"}
+{"jar":"own.jar","label":"//p:lib_upstream"}
+{"known":"std.jar"}
+{"jar":"std.jar","label":"//t:stdlib"}
+"#;
 
     #[test]
     fn used_indirect_jar_is_missing_once_per_label() {
@@ -350,15 +421,20 @@ mod tests {
     }
 
     #[test]
+    fn jar_of_the_target_or_a_known_jar_is_not_missing() {
+        let mut jdeps = dependency("own.jar", 0);
+        jdeps.extend(dependency("std.jar", 0));
+        let found = parse_missing_dependencies("javac", INDIRECT_MAP.as_bytes(), &jdeps).unwrap();
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
     fn jar_of_a_direct_dep_or_export_is_not_missing() {
         let jdeps = dependency("a.jar", 0);
         let found = parse_missing_dependencies("javac", INDIRECT_MAP.as_bytes(), &jdeps).unwrap();
-        assert!(found.is_empty());
-        assert!(
-            parse_missing_dependencies("javac", MAP.as_bytes(), &jdeps)
-                .unwrap()
-                .is_empty()
-        );
+        assert!(found.is_empty(), "{found:?}");
+        let actual = parse_missing_dependencies("javac", MAP.as_bytes(), &jdeps).unwrap();
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     fn scalac_log(entries: &[(&str, &str)]) -> Vec<u8> {
@@ -391,7 +467,8 @@ mod tests {
 
     #[test]
     fn scalac_missing_warning_names_the_indirect_label() {
-        let map = r#"{"package":"p","target":"lib","deps":[],"indirect":[{"jar":"t.jar","label":"@@//b:transitive"}]}"#;
+        let map = r#"{"package":"p","target":"lib","label":"//p:lib"}
+{"jar":"t.jar","label":"@@//b:transitive"}"#;
         let log = scalac_log(&[
             (
                 "scalac.missing.dep",
@@ -414,20 +491,14 @@ mod tests {
             "scalac.unused.dep",
             "Target '//z:other' is specified as a dependency to //p:lib but isn't used",
         )]);
-        assert!(
-            parse_scalac_unused_dependencies(MAP.as_bytes(), &log)
-                .unwrap()
-                .is_empty()
-        );
+        let actual = parse_scalac_unused_dependencies(MAP.as_bytes(), &log).unwrap();
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn scalac_other_warnings_are_ignored() {
         let log = scalac_log(&[("scalac", "Target '//b:idle' is something else")]);
-        assert!(
-            parse_scalac_unused_dependencies(MAP.as_bytes(), &log)
-                .unwrap()
-                .is_empty()
-        );
+        let actual = parse_scalac_unused_dependencies(MAP.as_bytes(), &log).unwrap();
+        assert!(actual.is_empty(), "{actual:?}");
     }
 }

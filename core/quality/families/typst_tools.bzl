@@ -2,11 +2,13 @@
 
 load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
+visibility(["//tools/..."])
+
 TOOLS = [
     tool(
         id = "tinymist",
         adapters = {"lint": ["typst"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -21,7 +23,7 @@ TOOLS = [
     tool(
         id = "typstyle",
         adapters = {"format": ["typst"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "format",

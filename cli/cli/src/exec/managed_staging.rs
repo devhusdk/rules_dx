@@ -1,5 +1,8 @@
+use core::time::Duration;
 use dx_atomic_fs::lease::{GenerationUse, SharedLease};
+use dx_path::state;
 use dx_setup::{ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -27,18 +30,16 @@ pub(crate) fn ensure_generation_dir(
         )));
     }
     let lease = dx_atomic_fs::lease::acquire_shared(
-        &dx_path::state::local_dir(workspace),
+        &state::local_dir(workspace),
         generation_use(dir_name)?,
         hex,
-        std::time::Duration::from_secs(10),
+        Duration::from_secs(10),
     )
     .map_err(|error| {
         dx_error::DxError::failure(format!("cannot lease generation {hex}: {error}"))
     })?;
-    let dir = dx_path::state::local_dir(workspace)
-        .join(dir_name)
-        .join(hex);
-    match std::fs::symlink_metadata(&dir) {
+    let dir = state::local_dir(workspace).join(dir_name).join(hex);
+    match fs::symlink_metadata(&dir) {
         Ok(meta) => {
             if !meta.file_type().is_dir() || meta.file_type().is_symlink() {
                 return Err(dx_error::DxError::failure(format!(
@@ -48,8 +49,8 @@ pub(crate) fn ensure_generation_dir(
             }
         }
         Err(_) => {
-            std::fs::create_dir_all(&dir).map_err(|e| {
-                dx_error::DxError::failure(format!("cannot create {}: {e}", dir.display()))
+            fs::create_dir_all(&dir).map_err(|err| {
+                dx_error::DxError::failure(format!("cannot create {}: {err}", dir.display()))
             })?;
         }
     }
@@ -69,55 +70,57 @@ pub(crate) fn symlink_leaf(target: &Path, link: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::*;
+    use super::super::test_support::temp_dir;
     use super::*;
+    use dx_path::state;
     use dx_setup::GENERATED_DIR_NAME;
+    use std::fs;
 
     #[test]
     fn managed_generation_dir_guards_foreign_state() {
         let workspace = temp_dir("managed-gendir-ws");
-        let workspace = workspace.path();
+        let workspace_3 = workspace.path();
         let hex = "ab".repeat(32);
         let (first, _lease) =
-            ensure_generation_dir(workspace, GENERATED_DIR_NAME, &hex).expect("create");
+            ensure_generation_dir(workspace_3, GENERATED_DIR_NAME, &hex).expect("create");
         assert!(first.is_dir());
         let (second, _held) =
-            ensure_generation_dir(workspace, GENERATED_DIR_NAME, &hex).expect("reuse");
+            ensure_generation_dir(workspace_3, GENERATED_DIR_NAME, &hex).expect("reuse");
         assert_eq!(first, second);
         let other = "0".repeat(64);
-        std::fs::write(
-            dx_path::state::local_dir(&workspace)
+        fs::write(
+            state::local_dir(workspace_3)
                 .join(GENERATED_DIR_NAME)
                 .join(&other),
             "foreign",
         )
         .expect("foreign file");
-        let message = ensure_generation_dir(workspace, GENERATED_DIR_NAME, &other)
+        let message = ensure_generation_dir(workspace_3, GENERATED_DIR_NAME, &other)
             .expect_err("refuse")
             .to_string();
         assert!(
             message.contains("not a managed generation directory"),
             "{message}"
         );
-        let file_workspace = workspace.join("ws-file");
-        std::fs::write(&file_workspace, "not a dir").expect("workspace file");
-        let message = ensure_generation_dir(&file_workspace, GENERATED_DIR_NAME, &other)
+        let file_workspace = workspace_3.join("ws-file");
+        fs::write(&file_workspace, "not a dir").expect("workspace file");
+        let message_2 = ensure_generation_dir(&file_workspace, GENERATED_DIR_NAME, &other)
             .expect_err("workspace file")
             .to_string();
-        assert!(message.contains("is not a directory"), "{message}");
+        assert!(message_2.contains("is not a directory"), "{message_2}");
     }
 
     #[test]
     fn managed_generation_dir_create_failure_surfaces() {
         let workspace = temp_dir("managed-gendir-create-ws");
-        let workspace = workspace.path();
-        std::fs::create_dir_all(dx_path::state::local_dir(&workspace)).expect("dx dir");
-        std::fs::write(
-            dx_path::state::local_dir(&workspace).join(GENERATED_DIR_NAME),
+        let workspace_2 = workspace.path();
+        fs::create_dir_all(state::local_dir(workspace_2)).expect("dx dir");
+        fs::write(
+            state::local_dir(workspace_2).join(GENERATED_DIR_NAME),
             "file",
         )
         .expect("blocker");
-        let message = ensure_generation_dir(workspace, GENERATED_DIR_NAME, &"1".repeat(64))
+        let message = ensure_generation_dir(workspace_2, GENERATED_DIR_NAME, &"1".repeat(64))
             .expect_err("create fails")
             .to_string();
         assert!(message.contains("cannot create"), "{message}");

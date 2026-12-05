@@ -1,8 +1,9 @@
+//! Parser for stylua output.
+
 use serde::Deserialize;
 
-use super::{
-    FileFinding, ParseError, as_text, check_output_size, code_name, finding, known_native,
-    unformatted_at,
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -13,12 +14,12 @@ const TOOL: &str = "stylua";
 struct Report {
     #[serde(default)]
     file: Option<String>,
-    #[serde(default)]
-    mismatches: Vec<Mismatch>,
     #[serde(default, rename = "type")]
     kind: Option<String>,
     #[serde(default)]
     message: Option<String>,
+    #[serde(default)]
+    mismatches: Vec<Mismatch>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -29,40 +30,40 @@ struct Mismatch {
 #[derive(Debug, Deserialize)]
 struct SyntaxError {
     filename: String,
-    location: Location,
-    message: String,
     #[serde(rename = "type")]
     kind: String,
+    location: Location,
+    message: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct Location {
-    start_line: u64,
     start_column: u64,
+    start_line: u64,
 }
 
-/// `--check --output-format=json` writes one JSON object per unformatted file to stdout and exits 1.
-/// Files that do not parse are never listed there: they exit 0 and put a JSON array of located
-/// errors on stderr, so stderr is read whatever the exit code. Any other exit (2 for a missing
-/// file or bad config) or any output outside those two shapes is an error, never clean.
+/// Parses stylua.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_stylua(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     let listed = as_text(TOOL, stdout)?;
     let errors = as_text(TOOL, stderr)?;
     let mut findings = Vec::new();
     let mut mismatched = false;
     for line in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let report: Report = serde_json::from_str(line).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
-        if let Some(kind) = &report.kind {
+        if let Some(kind) = report.kind.as_ref() {
             return Err(ParseError::shape(
                 TOOL,
                 format!(
@@ -119,10 +120,10 @@ fn syntax_errors(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, Parse
     if stderr.trim().is_empty() {
         return Ok(findings);
     }
-    for batch in serde_json::Deserializer::from_str(stderr).into_iter::<Vec<SyntaxError>>() {
-        let batch = batch.map_err(|err| ParseError::Json {
-            tool: TOOL,
+    for parsed in serde_json::Deserializer::from_str(stderr).into_iter::<Vec<SyntaxError>>() {
+        let batch = parsed.map_err(|err| ParseError::Json {
             detail: err.to_string(),
+            tool: TOOL,
         })?;
         for error in batch {
             let file = known_native(TOOL, files, &error.filename)?;
@@ -156,16 +157,13 @@ mod tests {
 
     #[test]
     fn clean_run_has_no_findings() {
-        assert!(
-            parse_stylua(b"", b"", Some(0), &FILES)
-                .expect("ok")
-                .is_empty()
-        );
+        let actual = parse_stylua(b"", b"", Some(0i32), &FILES).expect("ok");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn mismatch_reports_the_first_line() {
-        let findings = parse_stylua(DIRTY.as_bytes(), b"", Some(1), &FILES).expect("ok");
+        let findings = parse_stylua(DIRTY.as_bytes(), b"", Some(1i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "b.lua");
         assert_eq!(findings[0].finding.start.line, 3);
@@ -174,7 +172,7 @@ mod tests {
 
     #[test]
     fn syntax_errors_exit_zero_but_are_findings() {
-        let findings = parse_stylua(b"", BROKEN.as_bytes(), Some(0), &FILES).expect("ok");
+        let findings = parse_stylua(b"", BROKEN.as_bytes(), Some(0i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "bad.lua");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
@@ -185,7 +183,7 @@ mod tests {
     #[test]
     fn mismatches_and_syntax_errors_mix() {
         let findings =
-            parse_stylua(DIRTY.as_bytes(), BROKEN.as_bytes(), Some(1), &FILES).expect("ok");
+            parse_stylua(DIRTY.as_bytes(), BROKEN.as_bytes(), Some(1i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 2);
     }
 
@@ -193,14 +191,34 @@ mod tests {
     fn anything_else_is_an_error() {
         let tool_error =
             br#"{"message":"no file or directory found matching 'x.lua'","type":"error"}"#;
-        assert!(parse_stylua(tool_error, b"", Some(2), &FILES).is_err());
-        assert!(parse_stylua(b"", b"", Some(1), &FILES).is_err());
-        assert!(parse_stylua(b"", b"", Some(2), &FILES).is_err());
-        assert!(parse_stylua(b"", b"", None, &FILES).is_err());
-        assert!(parse_stylua(DIRTY.as_bytes(), b"", Some(0), &FILES).is_err());
-        assert!(parse_stylua(b"garbage\n", b"", Some(1), &FILES).is_err());
-        assert!(parse_stylua(b"", b"warning: boom\n", Some(0), &FILES).is_err());
+        assert!(
+            parse_stylua(tool_error, b"", Some(2i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_stylua(b"", b"", Some(1i32), &FILES).err().is_some());
+        assert!(parse_stylua(b"", b"", Some(2i32), &FILES).err().is_some());
+        assert!(parse_stylua(b"", b"", None, &FILES).err().is_some());
+        assert!(
+            parse_stylua(DIRTY.as_bytes(), b"", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_stylua(b"garbage\n", b"", Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_stylua(b"", b"warning: boom\n", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
         let stranger = DIRTY.replace("b.lua", "other.lua");
-        assert!(parse_stylua(stranger.as_bytes(), b"", Some(1), &FILES).is_err());
+        assert!(
+            parse_stylua(stranger.as_bytes(), b"", Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

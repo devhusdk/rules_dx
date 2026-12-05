@@ -1,4 +1,4 @@
-#:schema https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/audit/schema/security.schema.json
+#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json
 schema_version = 1
 
 [[exception]]
@@ -60,7 +60,7 @@ expires = "2027-01-28"
 [[exception]]
 advisory = "GHSA-g6cj-pr64-35w5"
 package = "cryptography"
-set = "dx_pypi-python"
+set = "dx_quality_pypi-python"
 versions = "=49.0.0"
 reason = "Pinned only in core/quality/tools/python/uv.lock, a lint-time tool environment that is not shipped; the fix needs cryptography 50."
 expires = "2027-01-28"
@@ -68,7 +68,7 @@ expires = "2027-01-28"
 [[exception]]
 advisory = "PYSEC-2026-3552"
 package = "cryptography"
-set = "dx_pypi-python"
+set = "dx_quality_pypi-python"
 versions = "=49.0.0"
 reason = "Same finding as GHSA-g6cj-pr64-35w5; core/quality/tools/python/uv.lock is a lint-time tool environment that is not shipped."
 expires = "2027-01-28"

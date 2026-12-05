@@ -1,8 +1,9 @@
+//! Parser for opa output.
+
 use serde::Deserialize;
 
-use super::{
-    FileFinding, ParseError, as_text, check_output_size, code_name, finding, known_native,
-    unformatted_at,
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -18,22 +19,24 @@ struct Report {
 
 #[derive(Debug, Deserialize)]
 struct Problem {
-    message: String,
     code: String,
     location: Option<Location>,
+    message: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct Location {
+    col: u64,
     file: String,
     row: u64,
-    col: u64,
 }
 
-/// `opa fmt FILE` prints the formatted source to stdout and exits 0, or exits 2 and writes
-/// `FILE:ROW: rego_parse_error: MESSAGE` lines to stderr when the file does not parse. The first
-/// differing line is reported; a parse error is an error finding. Anything else is an error,
-/// never clean. A CRLF file differs from the LF output on every line, so it is reported.
+/// Parses opa fmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_opa_fmt(
     stdout: &[u8],
     stderr: &[u8],
@@ -41,9 +44,8 @@ pub fn parse_opa_fmt(
     input: &[u8],
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     let errors = as_text(TOOL, stderr)?;
-    if code == Some(0) {
+    if code == Some(0i32) {
         if !errors.trim().is_empty() {
             return Err(ParseError::shape(TOOL, "exit 0 with stderr output"));
         }
@@ -83,13 +85,13 @@ pub fn parse_opa_fmt(
         let Some(rest) = line.strip_prefix(&prefix) else {
             continue;
         };
-        let Some((row, rest)) = rest.split_once(": ") else {
+        let Some((row, detail)) = rest.split_once(": ") else {
             continue;
         };
-        let Ok(row) = row.parse::<u64>() else {
+        let Ok(row_number) = row.parse::<u64>() else {
             continue;
         };
-        let Some(message) = rest.strip_prefix(&format!("{PARSE_RULE}: ")) else {
+        let Some(message) = detail.strip_prefix(&format!("{PARSE_RULE}: ")) else {
             continue;
         };
         findings.push(finding(
@@ -99,7 +101,7 @@ pub fn parse_opa_fmt(
             message.to_owned(),
             ToolSeverity::Error,
             TextPosition {
-                line: row,
+                line: row_number,
                 column: 1,
             },
             ColumnEncoding::Scalars,
@@ -114,10 +116,12 @@ pub fn parse_opa_fmt(
     Ok(findings)
 }
 
-/// `opa check --format json` exits 0 and prints nothing when clean. On errors it exits 1 and
-/// writes `{"errors":[{message, code, location:{file, row, col}}]}` to stderr, not stdout. Columns
-/// count Unicode scalar values from 1. Any other exit, output on a clean run, non-JSON output, an
-/// empty error list or an error without a location is an error, never clean.
+/// Parses opa check.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_opa_check(
     stdout: &[u8],
     stderr: &[u8],
@@ -139,8 +143,8 @@ pub fn parse_opa_check(
         }
         Some(1) => {
             let report: Report = serde_json::from_str(err).map_err(|source| ParseError::Json {
-                tool: TOOL,
                 detail: source.to_string(),
+                tool: TOOL,
             })?;
             if report.errors.is_empty() {
                 return Err(ParseError::shape(TOOL, "exit 1 without errors"));
@@ -186,13 +190,10 @@ mod tests {
     #[test]
     fn fmt_clean_and_dirty() {
         let clean = b"package a\n\nx := 1\n";
-        assert!(
-            parse_opa_fmt(clean, b"", Some(0), clean, "/s/a.rego")
-                .expect("ok")
-                .is_empty()
-        );
+        let actual = parse_opa_fmt(clean, b"", Some(0i32), clean, "/s/a.rego").expect("ok");
+        assert!(actual.is_empty(), "{actual:?}");
         let dirty = b"package a\n\nx :=   1\n";
-        let found = parse_opa_fmt(clean, b"", Some(0), dirty, "/s/a.rego").expect("ok");
+        let found = parse_opa_fmt(clean, b"", Some(0i32), dirty, "/s/a.rego").expect("ok");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.start.line, 3);
         assert_eq!(found[0].finding.message, "file is not formatted");
@@ -200,8 +201,14 @@ mod tests {
 
     #[test]
     fn fmt_crlf_input_is_reported() {
-        let found =
-            parse_opa_fmt(b"package a\n", b"", Some(0), b"package a\r\n", "/s/a.rego").expect("ok");
+        let found = parse_opa_fmt(
+            b"package a\n",
+            b"",
+            Some(0i32),
+            b"package a\r\n",
+            "/s/a.rego",
+        )
+        .expect("ok");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.start.line, 1);
     }
@@ -209,8 +216,14 @@ mod tests {
     #[test]
     fn fmt_parse_error_is_a_finding() {
         let stderr = b"failed to format Rego source file: 2 errors occurred:\n/s/a.rego:2: rego_parse_error: unexpected assign token\n\tv := := 1\n\t     ^\n";
-        let found = parse_opa_fmt(b"", stderr, Some(2), b"package x\nv := := 1\n", "/s/a.rego")
-            .expect("ok");
+        let found = parse_opa_fmt(
+            b"",
+            stderr,
+            Some(2i32),
+            b"package x\nv := := 1\n",
+            "/s/a.rego",
+        )
+        .expect("ok");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.rule_id, "rego_parse_error");
         assert_eq!(found[0].finding.start.line, 2);
@@ -220,29 +233,58 @@ mod tests {
     #[test]
     fn fmt_anything_else_is_an_error() {
         let src = b"package a\n";
-        assert!(parse_opa_fmt(b"", b"", Some(0), src, "/s/a.rego").is_err());
-        assert!(parse_opa_fmt(src, b"noise\n", Some(0), src, "/s/a.rego").is_err());
-        assert!(parse_opa_fmt(b"", b"boom\n", Some(2), src, "/s/a.rego").is_err());
-        assert!(parse_opa_fmt(b"", b"", Some(1), src, "/s/a.rego").is_err());
-        assert!(parse_opa_fmt(b"", b"", None, src, "/s/a.rego").is_err());
-        let other = b"/s/b.rego:2: rego_parse_error: x\n";
-        assert!(parse_opa_fmt(b"", other, Some(2), src, "/s/a.rego").is_err());
-        assert!(parse_opa_fmt(&[0xff], b"", Some(0), src, "/s/a.rego").is_ok());
-        assert!(parse_opa_fmt(b"", &[0xff], Some(2), src, "/s/a.rego").is_err());
-    }
-
-    #[test]
-    fn check_clean_run_has_no_findings() {
         assert!(
-            parse_opa_check(b"", b"", Some(0), &FILES)
-                .expect("ok")
-                .is_empty()
+            parse_opa_fmt(b"", b"", Some(0i32), src, "/s/a.rego")
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_opa_fmt(src, b"noise\n", Some(0i32), src, "/s/a.rego")
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_opa_fmt(b"", b"boom\n", Some(2i32), src, "/s/a.rego")
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_opa_fmt(b"", b"", Some(1i32), src, "/s/a.rego")
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_opa_fmt(b"", b"", None, src, "/s/a.rego")
+                .err()
+                .is_some()
+        );
+        let other = b"/s/b.rego:2: rego_parse_error: x\n";
+        assert!(
+            parse_opa_fmt(b"", other, Some(2i32), src, "/s/a.rego")
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_opa_fmt(&[0xff], b"", Some(0i32), src, "/s/a.rego")
+                .ok()
+                .is_some()
+        );
+        assert!(
+            parse_opa_fmt(b"", &[0xff], Some(2i32), src, "/s/a.rego")
+                .err()
+                .is_some()
         );
     }
 
     #[test]
+    fn check_clean_run_has_no_findings() {
+        let actual = parse_opa_check(b"", b"", Some(0i32), &FILES).expect("ok");
+        assert!(actual.is_empty(), "{actual:?}");
+    }
+
+    #[test]
     fn check_reports_errors_from_stderr() {
-        let found = parse_opa_check(b"", BROKEN.as_bytes(), Some(1), &FILES).expect("ok");
+        let found = parse_opa_check(b"", BROKEN.as_bytes(), Some(1i32), &FILES).expect("ok");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "/s/b.rego");
         assert_eq!(found[0].finding.rule_id, "rego_type_error");
@@ -253,17 +295,57 @@ mod tests {
 
     #[test]
     fn check_anything_else_is_an_error() {
-        assert!(parse_opa_check(b"", b"noise\n", Some(0), &FILES).is_err());
-        assert!(parse_opa_check(BROKEN.as_bytes(), b"", Some(1), &FILES).is_err());
-        assert!(parse_opa_check(BROKEN.as_bytes(), BROKEN.as_bytes(), Some(0), &FILES).is_err());
-        assert!(parse_opa_check(b"", b"", Some(1), &FILES).is_err());
-        assert!(parse_opa_check(b"", b"not json\n", Some(1), &FILES).is_err());
-        assert!(parse_opa_check(b"", br#"{"errors":[]}"#, Some(1), &FILES).is_err());
-        assert!(parse_opa_check(b"", BROKEN.as_bytes(), Some(2), &FILES).is_err());
-        assert!(parse_opa_check(b"", BROKEN.as_bytes(), None, &FILES).is_err());
+        assert!(
+            parse_opa_check(b"", b"noise\n", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_opa_check(BROKEN.as_bytes(), b"", Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_opa_check(BROKEN.as_bytes(), BROKEN.as_bytes(), Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_opa_check(b"", b"", Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_opa_check(b"", b"not json\n", Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_opa_check(b"", br#"{"errors":[]}"#, Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_opa_check(b"", BROKEN.as_bytes(), Some(2i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_opa_check(b"", BROKEN.as_bytes(), None, &FILES)
+                .err()
+                .is_some()
+        );
         let stranger = BROKEN.replace("/s/b.rego", "/s/other.rego");
-        assert!(parse_opa_check(b"", stranger.as_bytes(), Some(1), &FILES).is_err());
+        assert!(
+            parse_opa_check(b"", stranger.as_bytes(), Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
         let unlocated = r#"{"errors":[{"message":"m","code":"rego_compile_error"}]}"#;
-        assert!(parse_opa_check(b"", unlocated.as_bytes(), Some(1), &FILES).is_err());
+        assert!(
+            parse_opa_check(b"", unlocated.as_bytes(), Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

@@ -2,7 +2,7 @@
 
 load("//core/quality:tools.bzl", "TOOLS")
 
-visibility(["//cc/private", "//core/quality/...", "//dart/private/quality", "//go/private", "//javascript/private/quality"])
+visibility(["//cc/private", "//core/quality/...", "//dart/private/quality", "//dotnet/private/quality", "//go/private", "//javascript/private/quality"])
 
 DxNativeConfigInfo = provider(
     doc = "One tool-owned native config file plus its checked-in closure.",
@@ -10,6 +10,14 @@ DxNativeConfigInfo = provider(
         "closure": "depset[File]: config plus every data file the tool reaches.",
         "config": "File: the tool-owned config file passed to the adapter.",
         "tool_id": "str: stable built-in tool identifier from REAL_ADAPTERS.",
+    },
+)
+
+DxClangTidyProfileInfo = provider(
+    doc = "A clang-tidy config a target uses in place of the shipped config, plus checks to turn off.",
+    fields = {
+        "config": "File: the clang-tidy config file.",
+        "disabled_checks": "list[str]: check names turned off on top of the config.",
     },
 )
 
@@ -51,11 +59,11 @@ def _native_config_suffix_error(tool_id, config_path, wants):
 
 _STAGED_CONFIG_FILES = {tool.id: tool.config.files[0] for tool in TOOLS if tool.config.stage_native and tool.config.files}
 
-_TIER_BASE_DIRS = {tool.id: tool.config.tier_dir or tool.id for tool in TOOLS if tool.config.tier_base}
+_BASE_DIRS = {tool.id: tool.config.config_dir or tool.id for tool in TOOLS if tool.config.binds_base}
 
-def tier_base_dirs():
-    """Returns tool ID to its directory under core/quality/tiers for every tool whose tier base is bound."""
-    return _TIER_BASE_DIRS
+def base_dirs():
+    """Returns tool ID to its directory under core/quality/configs for every tool whose shipped config is bound as its base."""
+    return _BASE_DIRS
 
 def staged_config_rel(tool_id, config_rel):
     """Returns where a bound config is staged: files[0] next to it for stage_native tools, else unchanged."""
@@ -127,7 +135,7 @@ def bound_config_targets(rule_attr, policy_configs, what):
             bound[tool_id] = target
     return bound
 
-def missing_required_config_error(tool, capability, configs_by_tool, what):
+def missing_required_config_error(tool, configs_by_tool):
     """Returns the error for a required tool with no bound config, or ""."""
     if tool not in CONFIG_REQUIRED_TOOLS or tool in configs_by_tool:
         return ""

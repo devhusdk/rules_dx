@@ -1,5 +1,7 @@
 """Pinned Hex package repositories."""
 
+load("//core:repo.bzl", "fetch_pinned")
+
 HEX_REPO = "https://repo.hex.pm/tarballs/"
 
 def hex_tarball_url(package, version):
@@ -13,9 +15,12 @@ def hex_metadata_entry(key, value):
 def hex_extract(rctx, package, version, sha256, output = "."):
     """Downloads one pinned Hex release, checks its metadata, extracts the sources and returns the metadata text."""
     scratch = "_hex_" + package
-    rctx.download_and_extract(
-        url = hex_tarball_url(package, version),
+    url = hex_tarball_url(package, version)
+    fetch_pinned(
+        rctx,
+        urls = url,
         sha256 = sha256,
+        canonical_id = url,
         type = "tar",
         output = scratch,
     )

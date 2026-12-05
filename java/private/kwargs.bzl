@@ -1,10 +1,26 @@
-load("//core:wrapper.bzl", "dx_append_flags", "dx_src_path", "dx_warnings_as_errors")
+"""Keyword-argument defaults shared by the java wrappers."""
+
 load("@rules_java//java/common/rules:java_helper.bzl", "helper")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_src_path", "dx_warnings_as_errors")
+
+JAVA_ERROR_PRONE_CHECKS = [
+    "EmptyCatch",
+    "CatchAndPrintStackTrace",
+    "InterruptedExceptionSwallowed",
+    "ReturnValueIgnored",
+    "CheckReturnValue",
+    "FutureReturnValueIgnored",
+    "ReferenceEquality",
+    "UnusedVariable",
+    "UnusedMethod",
+]
 
 def java_javacopts_with_warnings_as_errors(kwargs):
-    """Returns kwargs with -Xlint:all and, unless turned off, -Werror on javacopts."""
-    out, warning_flags = dx_warnings_as_errors(kwargs, ["-Werror"])
-    out = dx_append_flags(out, "javacopts", ["-Xlint:all"])
+    """Returns kwargs with -Xlint:all, the Error Prone checks and, unless turned off, -Werror on javacopts."""
+    on = ["-Werror"] + ["-Xep:" + check + ":ERROR" for check in JAVA_ERROR_PRONE_CHECKS]
+    off = ["-Xep:" + check + ":WARN" for check in JAVA_ERROR_PRONE_CHECKS]
+    out, warning_flags = dx_warnings_as_errors(kwargs, on, off)
+    out = dx_append_flags(out, "javacopts", ["-Xlint:all,-processing,-serial", "-parameters"])
     return dx_append_flags(out, "javacopts", warning_flags)
 
 def java_entry_class(name, srcs, package):
@@ -58,7 +74,7 @@ def java_entry_error(name, srcs, package, kwargs, attr):
     return "%s //%s:%s: cannot infer %s from srcs or package; set %s." % (kind, package, name, attr, attr)
 
 def java_test_main_class(name, srcs, package, kwargs, runner):
-    """Returns the main class a java_test forwards: explicit main_class, else the inferred entry class without the test runner, else runner."""
+    """Returns the main class a java_test forwards."""
     if not _java_unset(kwargs.get("main_class")):
         return kwargs["main_class"]
     if kwargs.get("use_testrunner") != False:

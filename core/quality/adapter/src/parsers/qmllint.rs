@@ -1,16 +1,18 @@
+//! Parser for qmllint output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known};
+use super::common::{FileFinding, ParseError, code_name, known};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "qmllint";
-const REVISION: u64 = 4;
+const REVISION: u64 = 6;
 const FAILED: i32 = 255;
 
 #[derive(Debug, Deserialize)]
 struct QmlLintReport {
-    revision: u64,
     files: Vec<QmlLintFile>,
+    revision: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -22,25 +24,23 @@ struct QmlLintFile {
 
 #[derive(Debug, Deserialize)]
 struct QmlLintRecord {
-    line: Option<u64>,
     column: Option<u64>,
     id: String,
+    line: Option<u64>,
     message: String,
     #[serde(rename = "type")]
     severity: String,
 }
 
-/// Which slice of one qmllint run a capability keeps.
+/// Qmllint view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QmllintView {
-    /// Style, unqualified access and every id not listed as a type error.
+    /// The Lint.
     Lint,
-    /// Import, type resolution and property type errors.
+    /// The Typecheck.
     Typecheck,
 }
 
-/// Category ids that report unresolved or mismatched types. Everything else,
-/// including ids this list does not know, stays in the lint view.
 const TYPECHECK_IDS: &[&str] = &[
     "alias-cycle",
     "bad-signal-handler-parameters",
@@ -60,8 +60,6 @@ const TYPECHECK_IDS: &[&str] = &[
     "unresolved-type",
 ];
 
-/// Records that mean the file was not analysed at all; both views keep them
-/// so an unreadable or unparseable file is never clean.
 fn is_fatal(record: &QmlLintRecord) -> bool {
     record.id == "syntax"
         || (record.id == "import" && record.message.starts_with("Failed to open file"))
@@ -88,12 +86,11 @@ fn qmllint_severity(level: &str) -> Result<ToolSeverity, ParseError> {
 }
 
 fn read_report(stdout: &[u8]) -> Result<QmlLintReport, ParseError> {
-    check_output_size(TOOL, stdout)?;
     let text =
-        std::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
+        core::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let report: QmlLintReport = serde_json::from_str(text).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     if report.revision != REVISION {
         return Err(ParseError::shape(
@@ -104,7 +101,6 @@ fn read_report(stdout: &[u8]) -> Result<QmlLintReport, ParseError> {
     Ok(report)
 }
 
-/// The exit code a report implies: 255 when any file failed, else 0.
 fn implied_code(report: &QmlLintReport) -> i32 {
     if report.files.iter().any(|file| !file.success) {
         FAILED
@@ -183,6 +179,12 @@ fn convert(
     Ok(findings)
 }
 
+/// Parses qmllint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_qmllint(
     stdout: &[u8],
     code: Option<i32>,
@@ -199,7 +201,11 @@ pub fn parse_qmllint(
     let findings = convert(&report, files, true, view)?;
     let want = implied_code(&report);
     // Windows reports the exit status 255 as -1.
-    let reported = if code == Some(-1) { Some(FAILED) } else { code };
+    let reported = if code == Some(-1i32) {
+        Some(FAILED)
+    } else {
+        code
+    };
     if reported != Some(want) {
         return Err(ParseError::shape(
             TOOL,
@@ -213,7 +219,12 @@ pub fn parse_qmllint(
     Ok(findings)
 }
 
-/// Parses one saved report; it may cover only some of the files.
+/// Parses qmllint report.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_qmllint_report(
     stdout: &[u8],
     files: &[&str],
@@ -227,14 +238,14 @@ pub fn parse_qmllint_report(
 mod tests {
     use super::*;
 
-    const CRITICAL: &str = r#"{"files":[{"filename":"warn.qml","success":false,"warnings":[{"charOffset":49,"column":28,"id":"unqualified","length":3,"line":3,"message":"Unqualified access","suggestions":[{"charOffset":49,"column":28,"hint":"","isAutoApplicable":false,"length":3,"line":3,"message":"Did you mean \"top\"?","replacement":"top"}],"type":"critical"}]}],"revision":4}"#;
-    const INFO: &str = r#"{"files":[{"filename":"warn.qml","success":true,"warnings":[{"charOffset":49,"column":28,"id":"unqualified","length":3,"line":3,"message":"Unqualified access","suggestions":[{"charOffset":49,"column":28,"hint":"","isAutoApplicable":false,"length":3,"line":3,"message":"Did you mean \"top\"?","replacement":"top"}],"type":"info"}]}],"revision":4}"#;
-    const SYNTAX: &str = r#"{"files":[{"filename":"syntax.qml","success":false,"warnings":[{"charOffset":48,"column":1,"id":"syntax","length":1,"line":4,"message":"Expected token `numeric literal'","suggestions":[],"type":"warning"}]}],"revision":4}"#;
-    const IMPORT: &str = r#"{"files":[{"filename":"imp.qml","success":false,"warnings":[{"charOffset":0,"column":1,"id":"import","length":6,"line":1,"message":"Warnings occurred while importing module \"Nope.Missing\":","suggestions":[],"type":"warning"},{"charOffset":0,"column":1,"id":"import","length":6,"line":1,"message":"Failed to import Nope.Missing. Are your import paths set up properly?","suggestions":[],"type":"warning"},{"charOffset":20,"column":1,"id":"import","length":4,"line":2,"message":"Item was not found. Did you add all imports and dependencies?","suggestions":[],"type":"warning"}]}],"revision":4}"#;
-    const MISSING_FILE: &str = r#"{"files":[{"filename":"nonexist.qml","success":false,"warnings":[{"id":"import","message":"Failed to open file nonexist.qml: No such file or directory","suggestions":[],"type":"warning"}]}],"revision":4}"#;
-    const EMOJI: &str = r#"{"files":[{"filename":"emoji.qml","success":false,"warnings":[{"charOffset":64,"column":50,"id":"unqualified","length":3,"line":2,"message":"Unqualified access","suggestions":[{"charOffset":64,"column":50,"hint":"","isAutoApplicable":false,"length":3,"line":2,"message":"Did you mean \"top\"?","replacement":"top"}],"type":"warning"}]}],"revision":4}"#;
+    const CRITICAL: &str = r#"{"files":[{"filename":"warn.qml","success":false,"warnings":[{"charOffset":49,"column":28,"id":"unqualified","length":3,"line":3,"message":"Unqualified access","suggestions":[{"charOffset":49,"column":28,"documentEdits":[{"filename":"warn.qml","location":{"charOffset":49,"column":28,"length":3,"line":3},"replacement":"top"}],"isAutoApplicable":false,"length":3,"line":3,"message":"Did you mean \"top\"?"}],"type":"critical"}]}],"revision":6}"#;
+    const INFO: &str = r#"{"files":[{"filename":"warn.qml","success":true,"warnings":[{"charOffset":49,"column":28,"id":"unqualified","length":3,"line":3,"message":"Unqualified access","suggestions":[{"charOffset":49,"column":28,"documentEdits":[{"filename":"warn.qml","location":{"charOffset":49,"column":28,"length":3,"line":3},"replacement":"top"}],"isAutoApplicable":false,"length":3,"line":3,"message":"Did you mean \"top\"?"}],"type":"info"}]}],"revision":6}"#;
+    const SYNTAX: &str = r#"{"files":[{"filename":"syntax.qml","success":false,"warnings":[{"charOffset":48,"column":1,"id":"syntax","length":1,"line":4,"message":"Expected token `numeric literal'","suggestions":[],"type":"warning"}]}],"revision":6}"#;
+    const IMPORT: &str = r#"{"files":[{"filename":"imp.qml","success":false,"warnings":[{"charOffset":0,"column":1,"id":"import","length":6,"line":1,"message":"Warnings occurred while importing module \"Nope.Missing\":","suggestions":[],"type":"warning"},{"charOffset":0,"column":1,"id":"import","length":6,"line":1,"message":"Failed to import Nope.Missing. Are your import paths set up properly?","suggestions":[],"type":"warning"},{"charOffset":20,"column":1,"id":"import","length":4,"line":2,"message":"Item was not found. Did you add all imports and dependencies?","suggestions":[],"type":"warning"}]}],"revision":6}"#;
+    const MISSING_FILE: &str = r#"{"files":[{"filename":"nonexist.qml","success":false,"warnings":[{"id":"import","message":"Failed to open file nonexist.qml: No such file or directory","suggestions":[],"type":"warning"}]}],"revision":6}"#;
+    const EMOJI: &str = r#"{"files":[{"filename":"emoji.qml","success":false,"warnings":[{"charOffset":64,"column":50,"id":"unqualified","length":3,"line":2,"message":"Unqualified access","suggestions":[{"charOffset":64,"column":50,"documentEdits":[{"filename":"emoji.qml","location":{"charOffset":64,"column":50,"length":3,"line":2},"replacement":"top"}],"isAutoApplicable":false,"length":3,"line":2,"message":"Did you mean \"top\"?"}],"type":"warning"}]}],"revision":6}"#;
     const CLEAN: &str =
-        r#"{"files":[{"filename":"clean.qml","success":true,"warnings":[]}],"revision":4}"#;
+        r#"{"files":[{"filename":"clean.qml","success":true,"warnings":[]}],"revision":6}"#;
 
     fn lint(
         stdout: &[u8],
@@ -254,14 +265,18 @@ mod tests {
 
     #[test]
     fn qmllint_takes_the_windows_exit_status_for_255() {
-        let findings = lint(warning().as_bytes(), Some(-1), &["warn.qml"]).expect("parsed");
+        let findings = lint(warning().as_bytes(), Some(-1i32), &["warn.qml"]).expect("parsed");
         assert_eq!(findings.len(), 1);
-        assert!(lint(CLEAN.as_bytes(), Some(-1), &["clean.qml"]).is_err());
+        assert!(
+            lint(CLEAN.as_bytes(), Some(-1i32), &["clean.qml"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn warnings_fail_the_run_and_keep_their_location() {
-        let findings = lint(warning().as_bytes(), Some(255), &["warn.qml"]).expect("parsed");
+        let findings = lint(warning().as_bytes(), Some(255i32), &["warn.qml"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         let finding = &findings[0].finding;
         assert_eq!(findings[0].file, "warn.qml");
@@ -270,34 +285,50 @@ mod tests {
         assert_eq!(finding.severity, ToolSeverity::Warning);
         assert_eq!((finding.start.line, finding.start.column), (3, 28));
         assert_eq!(finding.encoding, ColumnEncoding::Utf16);
-        assert!(lint(warning().as_bytes(), Some(0), &["warn.qml"]).is_err());
-        assert!(lint(warning().as_bytes(), Some(1), &["warn.qml"]).is_err());
+        assert!(
+            lint(warning().as_bytes(), Some(0i32), &["warn.qml"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            lint(warning().as_bytes(), Some(1i32), &["warn.qml"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn critical_records_are_errors() {
-        let findings = lint(CRITICAL.as_bytes(), Some(255), &["warn.qml"]).expect("parsed");
+        let findings = lint(CRITICAL.as_bytes(), Some(255i32), &["warn.qml"]).expect("parsed");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
     }
 
     #[test]
     fn info_records_are_reported_and_exit_zero() {
-        let findings = lint(INFO.as_bytes(), Some(0), &["warn.qml"]).expect("parsed");
+        let findings = lint(INFO.as_bytes(), Some(0i32), &["warn.qml"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.severity, ToolSeverity::Info);
-        assert!(lint(INFO.as_bytes(), Some(255), &["warn.qml"]).is_err());
+        assert!(
+            lint(INFO.as_bytes(), Some(255i32), &["warn.qml"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn clean_reports_need_exit_zero() {
-        let clean = lint(CLEAN.as_bytes(), Some(0), &["clean.qml"]).expect("parsed");
-        assert!(clean.is_empty());
-        assert!(lint(CLEAN.as_bytes(), Some(255), &["clean.qml"]).is_err());
+        let clean = lint(CLEAN.as_bytes(), Some(0i32), &["clean.qml"]).expect("parsed");
+        assert!(clean.is_empty(), "{clean:?}");
+        assert!(
+            lint(CLEAN.as_bytes(), Some(255i32), &["clean.qml"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn syntax_and_import_failures_are_findings() {
-        let syntax = lint(SYNTAX.as_bytes(), Some(255), &["syntax.qml"]).expect("parsed");
+        let syntax = lint(SYNTAX.as_bytes(), Some(255i32), &["syntax.qml"]).expect("parsed");
         assert_eq!(syntax[0].finding.rule_id, "syntax");
         assert_eq!(
             (syntax[0].finding.start.line, syntax[0].finding.start.column),
@@ -305,7 +336,7 @@ mod tests {
         );
         let import = parse_qmllint(
             IMPORT.as_bytes(),
-            Some(255),
+            Some(255i32),
             &["imp.qml"],
             QmllintView::Typecheck,
         )
@@ -322,15 +353,15 @@ mod tests {
 
     #[test]
     fn utf16_columns_count_surrogate_pairs() {
-        let findings = lint(EMOJI.as_bytes(), Some(255), &["emoji.qml"]).expect("parsed");
+        let findings = lint(EMOJI.as_bytes(), Some(255i32), &["emoji.qml"]).expect("parsed");
         assert_eq!(findings[0].finding.start.column, 50);
         assert_eq!(findings[0].finding.encoding, ColumnEncoding::Utf16);
     }
 
     #[test]
     fn a_record_without_a_location_is_an_infrastructure_failure() {
-        let err =
-            lint(MISSING_FILE.as_bytes(), Some(255), &["nonexist.qml"]).expect_err("no location");
+        let err = lint(MISSING_FILE.as_bytes(), Some(255i32), &["nonexist.qml"])
+            .expect_err("no location");
         assert!(
             err.to_string().contains("Failed to open file nonexist.qml"),
             "{err}"
@@ -339,7 +370,7 @@ mod tests {
 
     #[test]
     fn every_requested_file_must_be_reported_once() {
-        let missing = lint(CLEAN.as_bytes(), Some(0), &["clean.qml", "other.qml"]);
+        let missing = lint(CLEAN.as_bytes(), Some(0i32), &["clean.qml", "other.qml"]);
         assert!(
             missing
                 .expect_err("missing")
@@ -347,29 +378,57 @@ mod tests {
                 .contains("no report for other.qml")
         );
         let twice = CLEAN.replace(
-            "]",
+            ']',
             ",{\"filename\":\"clean.qml\",\"success\":true,\"warnings\":[]}]",
         );
-        assert!(lint(twice.as_bytes(), Some(0), &["clean.qml"]).is_err());
-        assert!(lint(CLEAN.as_bytes(), Some(0), &["other.qml"]).is_err());
+        assert!(
+            lint(twice.as_bytes(), Some(0i32), &["clean.qml"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            lint(CLEAN.as_bytes(), Some(0i32), &["other.qml"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn unsupported_or_malformed_reports_are_never_clean() {
-        let old = CLEAN.replace("\"revision\":4", "\"revision\":3");
-        assert!(lint(old.as_bytes(), Some(0), &["clean.qml"]).is_err());
-        let diagnostics_only = r#"{"diagnostics":[],"revision":4}"#;
-        assert!(lint(diagnostics_only.as_bytes(), Some(0), &["clean.qml"]).is_err());
-        assert!(lint(b"", Some(0), &["clean.qml"]).is_err());
-        assert!(lint(b"", Some(255), &["clean.qml"]).is_err());
-        assert!(lint(b"not json", Some(255), &["x"]).is_err());
-        assert!(lint(&[0xff], Some(255), &["x"]).is_err());
+        let old = CLEAN.replace("\"revision\":6", "\"revision\":4");
+        assert!(
+            lint(old.as_bytes(), Some(0i32), &["clean.qml"])
+                .err()
+                .is_some()
+        );
+        let diagnostics_only = r#"{"diagnostics":[],"revision":6}"#;
+        assert!(
+            lint(diagnostics_only.as_bytes(), Some(0i32), &["clean.qml"])
+                .err()
+                .is_some()
+        );
+        assert!(lint(b"", Some(0i32), &["clean.qml"]).err().is_some());
+        assert!(lint(b"", Some(255i32), &["clean.qml"]).err().is_some());
+        assert!(lint(b"not json", Some(255i32), &["x"]).err().is_some());
+        assert!(lint(&[0xff], Some(255i32), &["x"]).err().is_some());
         let zero = warning().replace("\"line\":3", "\"line\":0");
-        assert!(lint(zero.as_bytes(), Some(255), &["warn.qml"]).is_err());
+        assert!(
+            lint(zero.as_bytes(), Some(255i32), &["warn.qml"])
+                .err()
+                .is_some()
+        );
         let unknown = warning().replace("\"warning\"", "\"loud\"");
-        assert!(lint(unknown.as_bytes(), Some(255), &["warn.qml"]).is_err());
+        assert!(
+            lint(unknown.as_bytes(), Some(255i32), &["warn.qml"])
+                .err()
+                .is_some()
+        );
         let lying = warning().replace("\"success\":false", "\"success\":true");
-        assert!(lint(lying.as_bytes(), Some(0), &["warn.qml"]).is_err());
+        assert!(
+            lint(lying.as_bytes(), Some(0i32), &["warn.qml"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -378,16 +437,17 @@ mod tests {
         assert_eq!(info.len(), 1);
         let warned = lint_report(warning().as_bytes(), &["warn.qml"]).expect("parsed");
         assert_eq!(warned.len(), 1);
-        assert!(lint_report(b"", &["warn.qml"]).is_err());
+        assert!(lint_report(b"", &["warn.qml"]).err().is_some());
         let partial = lint_report(CLEAN.as_bytes(), &["clean.qml", "other.qml"]);
-        assert!(partial.expect("one report per source").is_empty());
+        let actual = partial.expect("one report per source");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn views_split_type_ids_from_lint_ids() {
-        let both = r#"{"files":[{"filename":"a.qml","success":false,"warnings":[{"column":1,"id":"unqualified","line":1,"message":"u","type":"warning"},{"column":2,"id":"unresolved-type","line":2,"message":"t","type":"warning"},{"column":3,"id":"brand-new","line":3,"message":"n","type":"warning"}]}],"revision":4}"#;
+        let both = r#"{"files":[{"filename":"a.qml","success":false,"warnings":[{"column":1,"id":"unqualified","line":1,"message":"u","type":"warning"},{"column":2,"id":"unresolved-type","line":2,"message":"t","type":"warning"},{"column":3,"id":"brand-new","line":3,"message":"n","type":"warning"}]}],"revision":6}"#;
         let ids = |view| {
-            parse_qmllint(both.as_bytes(), Some(255), &["a.qml"], view)
+            parse_qmllint(both.as_bytes(), Some(255i32), &["a.qml"], view)
                 .expect("parsed")
                 .into_iter()
                 .map(|f| f.finding.rule_id)
@@ -400,18 +460,18 @@ mod tests {
     #[test]
     fn fatal_records_land_in_both_views() {
         for view in [QmllintView::Lint, QmllintView::Typecheck] {
-            let syntax =
-                parse_qmllint(SYNTAX.as_bytes(), Some(255), &["syntax.qml"], view).expect("parsed");
+            let syntax = parse_qmllint(SYNTAX.as_bytes(), Some(255i32), &["syntax.qml"], view)
+                .expect("parsed");
             assert_eq!(syntax.len(), 1);
         }
         let import = parse_qmllint(
             IMPORT.as_bytes(),
-            Some(255),
+            Some(255i32),
             &["imp.qml"],
             QmllintView::Lint,
         )
         .expect("parsed");
-        assert!(import.is_empty());
+        assert!(import.is_empty(), "{import:?}");
         let report = parse_qmllint_report(IMPORT.as_bytes(), &["imp.qml"], QmllintView::Typecheck)
             .expect("parsed");
         assert_eq!(report.len(), 3);

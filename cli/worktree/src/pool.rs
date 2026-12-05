@@ -1,5 +1,18 @@
+use core::sync::atomic::AtomicU32;
+use core::sync::atomic::Ordering;
+use core::time::Duration;
+use dx_atomic_fs::lease;
+use dx_atomic_fs::lease::ExclusiveLease;
+use dx_atomic_fs::lease::SharedLease;
+use dx_process::procs;
+use std::ffi::OsStr;
+use std::fs;
+use std::fs::File;
+use std::io;
+use std::io::ErrorKind;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::process;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use dx_path::state;
 use serde::{Deserialize, Serialize};
@@ -8,35 +21,37 @@ use super::WorktreeError;
 use super::git;
 use super::host;
 
+/// The `POOL_LOCK_WAIT` constant.
 pub const POOL_LOCK_WAIT: Duration = Duration::from_secs(120);
 const QUIET_WAIT: Duration = Duration::from_millis(250);
 
-/// Who asks for a slot.
+/// The `Who` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Who {
-    pub session: Option<String>,
+    /// The `agent` field.
     pub agent: Option<String>,
+    /// The `pid` field.
     pub pid: u32,
+    /// The `session` field.
+    pub session: Option<String>,
 }
 
-/// The variable that names the agent inside a session.
 pub(crate) const HOLDER_ENV: &str = "DX_WORKTREE_HOLDER";
 
-/// The variable `hook guard` sets for agents whose shells carry no session id.
 pub(crate) const SESSION_ENV: &str = "DX_WORKTREE_SESSION";
 
 impl Who {
-    /// The agent session and agent in the environment and the nearest non-shell ancestor.
-    pub fn from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Who {
-        Who {
-            session: session_from_env(env_get),
+    /// The `from_env` function.
+    #[inline]
+    pub fn from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Self {
+        Self {
             agent: env_get(HOLDER_ENV).filter(|value| !value.is_empty()),
             pid: parent_pid(claude_pid(env_get)),
+            session: session_from_env(env_get),
         }
     }
 }
 
-/// The agent session named by the environment, if any.
 pub(crate) fn session_from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", SESSION_ENV]
         .iter()
@@ -44,10 +59,10 @@ pub(crate) fn session_from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Opti
 }
 
 fn claude_pid(env_get: &dyn Fn(&str) -> Option<String>) -> Option<u32> {
-    env_get("CLAUDE_PID").and_then(|value| value.trim().parse().ok())
+    let value = env_get("CLAUDE_PID")?;
+    value.trim().parse().ok()
 }
 
-/// Shells and wrappers that fork and wait for their child; wrappers that exec never show up in the chain.
 const SKIPPED: &[&str] = &[
     "dx",
     "dx.exe",
@@ -73,45 +88,35 @@ const SKIPPED: &[&str] = &[
     "gtimeout",
 ];
 
-/// `preferred` when it is in the chain, else the first ancestor that is not a shell, wrapper or dx.
-/// PID 1 is only chosen when preferred, so a host's init is never recorded.
 fn outliving_ancestor(chain: &[(u32, String)], preferred: Option<u32>) -> Option<u32> {
-    if let Some(pid) = preferred.filter(|pid| chain.iter().any(|(entry, _)| entry == pid)) {
+    if let Some(pid) = preferred.filter(|pid| chain.iter().any(|&(entry, _)| entry == *pid)) {
         return Some(pid);
     }
     let is_skipped = |name: &str| {
         let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
         SKIPPED.contains(&base.trim_start_matches('-').to_lowercase().as_str())
     };
-    let mut hosts = chain.iter().filter(|(pid, _)| *pid != 1);
+    let mut hosts = chain.iter().filter(|&&(pid, _)| pid != 1);
     hosts
         .clone()
-        .find(|(_, name)| !is_skipped(name))
+        .find(|entry| !is_skipped(&entry.1))
         .or_else(|| hosts.next())
-        .map(|(pid, _)| *pid)
+        .map(|entry| entry.0)
 }
 
 #[cfg(unix)]
 fn ancestors() -> Vec<(u32, String)> {
     let mut chain = Vec::new();
-    let mut pid = u32::try_from(unsafe { libc::getppid() }).unwrap_or(0);
+    let mut pid = process::parent_id();
     while pid >= 1 && chain.len() < 8 {
-        let ps = |field: &str| {
-            dx_process::probe("ps", ["-o", field, "-p", &pid.to_string()])
-                .map(|text| text.trim().to_owned())
-                .filter(|text| !text.is_empty())
-        };
-        let Some(name) = ps("comm=") else {
+        let Some((parent, name)) = procs::parent_and_name(pid) else {
             break;
         };
         chain.push((pid, name));
         if pid == 1 {
             break;
         }
-        match ps("ppid=").and_then(|text| text.parse().ok()) {
-            Some(parent) => pid = parent,
-            None => break,
-        }
+        pid = parent;
     }
     chain
 }
@@ -119,38 +124,35 @@ fn ancestors() -> Vec<(u32, String)> {
 #[cfg(windows)]
 use dx_process::procs::process_table;
 
-/// The ancestors of `own` in `table`, nearest first, at most eight.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(windows)]
 fn chain_in(table: &[(u32, u32, String)], own: u32) -> Vec<(u32, String)> {
-    let parent_of = |pid: u32| table.iter().find(|(entry, _, _)| *entry == pid);
+    let parent_of = |pid: u32| table.iter().find(|entry| entry.0 == pid);
     let mut chain: Vec<(u32, String)> = Vec::new();
     let mut seen = vec![own];
-    let mut pid = parent_of(own).map_or(0, |(_, parent, _)| *parent);
+    let mut pid = parent_of(own).map_or(0, |entry| entry.1);
     while pid != 0 && !seen.contains(&pid) && chain.len() < 8 {
-        let Some((_, parent, name)) = parent_of(pid) else {
+        let Some(entry) = parent_of(pid) else {
             break;
         };
-        chain.push((pid, name.clone()));
+        chain.push((pid, entry.2.clone()));
         seen.push(pid);
-        pid = *parent;
+        pid = entry.1;
     }
     chain
 }
 
-/// The parent pid of `own` in `table`, even if that parent has exited.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(windows)]
 fn parent_in(table: &[(u32, u32, String)], own: u32) -> Option<u32> {
     table
         .iter()
-        .find(|(pid, _, _)| *pid == own)
-        .map(|(_, parent, _)| *parent)
+        .find(|entry| entry.0 == own)
+        .map(|entry| entry.1)
         .filter(|parent| *parent != 0 && *parent != own)
 }
 
 #[cfg(unix)]
 fn parent_pid(preferred: Option<u32>) -> u32 {
-    outliving_ancestor(&ancestors(), preferred)
-        .unwrap_or_else(|| u32::try_from(unsafe { libc::getppid() }).unwrap_or(0))
+    outliving_ancestor(&ancestors(), preferred).unwrap_or_else(process::parent_id)
 }
 
 #[cfg(windows)]
@@ -162,78 +164,48 @@ fn parent_pid(preferred: Option<u32>) -> u32 {
         .unwrap_or(0)
 }
 
-/// One slot's lease file.
+/// The `Record` struct.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Record {
-    pub slot: u32,
-    pub held: bool,
-    pub branch: Option<String>,
-    pub last_branch: Option<String>,
-    pub session: Option<String>,
+    /// The `agent` field.
     pub agent: Option<String>,
-    pub pid: Option<u32>,
-    /// The holder's start time, to tell it from a process that reused the pid.
-    pub pid_start: Option<String>,
-    /// The boot the pid belongs to.
+    /// The `boot_id` field.
     pub boot_id: Option<String>,
-    pub gone: bool,
-    /// When the holder's agent last stopped. A stop ends a turn, so the agent may come back.
-    pub stopped_at: Option<u64>,
-    /// The first agent that runs `dx worktree` inside the slot takes the lease.
-    pub unclaimed: bool,
-    /// A delete left part of the checkout on disk; `add` never leases it, `prune` deletes it again.
+    /// The `branch` field.
+    pub branch: Option<String>,
+    /// The `broken` field.
     pub broken: bool,
-    pub leased_at: u64,
+    /// The `gone` field.
+    pub gone: bool,
+    /// The `held` field.
+    pub held: bool,
+    /// The `last_branch` field.
+    pub last_branch: Option<String>,
+    /// The `last_used` field.
     pub last_used: u64,
+    /// The `leased_at` field.
+    pub leased_at: u64,
+    /// The `lock_digest` field.
     pub lock_digest: Option<String>,
+    /// The `pid` field.
+    pub pid: Option<u32>,
+    /// The `pid_start` field.
+    pub pid_start: Option<String>,
+    /// The `session` field.
+    pub session: Option<String>,
+    /// The `slot` field.
+    pub slot: u32,
+    /// The `stopped_at` field.
+    pub stopped_at: Option<u64>,
+    /// The `unclaimed` field.
+    pub unclaimed: bool,
 }
 
 impl Record {
-    /// Whether `who` is the session that holds this lease, whichever agent.
-    pub fn same_session(&self, who: &Who) -> bool {
-        match (&self.session, &who.session) {
-            (Some(left), Some(right)) => left == right,
-            (None, None) => self.pid == Some(who.pid),
-            _ => false,
-        }
-    }
-
-    /// Whether `who` must stay out of this slot: another session holds it, or another agent
-    /// of the same session does. Agent-less callers, unclaimed hook slots and agents that
-    /// stopped keep the session rule.
-    pub fn refuses(&self, who: &Who) -> bool {
-        if !self.held || self.session.is_none() {
-            return false;
-        }
-        if !self.same_session(who) {
-            return true;
-        }
-        !self.unclaimed
-            && !self.gone
-            && matches!((&self.agent, &who.agent), (Some(mine), Some(theirs)) if mine != theirs)
-    }
-
-    /// Whether `who` is the very agent that holds this lease.
-    pub(crate) fn held_by(&self, who: &Who) -> bool {
-        self.same_session(who) && self.agent == who.agent
-    }
-
-    /// Whether `who` may take this unclaimed lease.
     pub(crate) fn claimable_by(&self, who: &Who) -> bool {
         self.held && self.unclaimed && self.same_session(who)
     }
 
-    /// Hands the lease to `who`.
-    pub(crate) fn lease_to(&mut self, who: &Who) {
-        self.session = who.session.clone();
-        self.agent = who.agent.clone();
-        self.pid = Some(who.pid);
-        self.gone = false;
-        self.stopped_at = None;
-        self.unclaimed = false;
-    }
-
-    /// Clears the holder of a freed lease.
     pub(crate) fn free(&mut self) {
         self.held = false;
         self.branch = None;
@@ -247,16 +219,22 @@ impl Record {
         self.unclaimed = false;
     }
 
-    /// A short name for the holder, as `list` and refusals print it.
+    pub(crate) fn held_by(&self, who: &Who) -> bool {
+        self.same_session(who) && self.agent == who.agent
+    }
+
+    /// The `holder` function.
+    #[must_use]
+    #[inline]
     pub fn holder(&self, alive: bool) -> Option<String> {
         if !self.held {
             return None;
         }
         let mut parts = Vec::new();
-        if let Some(session) = &self.session {
+        if let Some(session) = self.session.as_ref() {
             parts.push(format!("session {session}"));
         }
-        if let Some(agent) = &self.agent {
+        if let Some(agent) = self.agent.as_ref() {
             parts.push(format!("agent {agent}"));
         }
         if let Some(pid) = self.pid {
@@ -272,17 +250,62 @@ impl Record {
         }
         Some(label)
     }
+
+    pub(crate) fn lease_to(&mut self, who: &Who) {
+        self.session.clone_from(&who.session);
+        self.agent.clone_from(&who.agent);
+        self.pid = Some(who.pid);
+        self.gone = false;
+        self.stopped_at = None;
+        self.unclaimed = false;
+    }
+
+    /// The `refuses` function.
+    #[must_use]
+    #[inline]
+    pub fn refuses(&self, who: &Who) -> bool {
+        if !self.held || self.session.is_none() {
+            return false;
+        }
+        if !self.same_session(who) {
+            return true;
+        }
+        !self.unclaimed
+            && !self.gone
+            && matches!(
+                (self.agent.as_ref(), who.agent.as_ref()),
+                (Some(mine), Some(theirs)) if mine != theirs
+            )
+    }
+
+    /// The `same_session` function.
+    #[must_use]
+    #[inline]
+    pub fn same_session(&self, who: &Who) -> bool {
+        match (self.session.as_ref(), who.session.as_ref()) {
+            (Some(left), Some(right)) => left == right,
+            (None, None) => self.pid == Some(who.pid),
+            _ => false,
+        }
+    }
 }
 
-/// The slots of one repository.
+/// The `Pool` struct.
 #[derive(Debug, Clone)]
 pub struct Pool {
-    pub(crate) main: PathBuf,
-    pub(crate) base: PathBuf,
-    pub(crate) lock_wait: Duration,
+    /// The `base` field.
+    pub base: PathBuf,
+    /// The `lock_wait` field.
+    pub lock_wait: Duration,
+    /// The `main` field.
+    pub main: PathBuf,
 }
 
-/// The directory every repository's slots live under.
+/// The `cache_base` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn cache_base(env_get: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, WorktreeError> {
     let cache = dx_process::user_cache_dir(env_get).ok_or_else(|| {
         WorktreeError::refused(
@@ -293,7 +316,6 @@ pub fn cache_base(env_get: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, W
     Ok(cache.join("dx").join("worktrees"))
 }
 
-/// The checkout that owns the git directory, whichever worktree `dir` is in.
 pub(crate) fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
     let dirs = git::line(
         dir,
@@ -304,12 +326,13 @@ pub(crate) fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
             "--git-dir",
         ],
     )
-    .map_err(|_| {
+    .map_err(|error| {
         WorktreeError::usage(
             "not_a_repository",
             &format!(
-                "{} is not inside a git repository; run dx worktree from a git checkout",
-                dir.display()
+                "{} is not inside a git repository ({}); run dx worktree from a git checkout",
+                dir.display(),
+                error.message.trim()
             ),
         )
     })?;
@@ -349,42 +372,45 @@ fn toplevel(dir: &Path) -> Option<PathBuf> {
 fn pool_marker(dir: &Path) -> Option<PathBuf> {
     let (slot, _) = lease_for_workspace(&host::resolved(dir))?;
     let marker = state::dx_dir(slot.parent()?).join("repo");
-    marker_path(&std::fs::read(marker).ok()?)
+    marker_path(&fs::read(marker).ok()?)
 }
 
 impl Pool {
-    /// Opens the pool for the repository that holds `dir`.
-    pub fn open(dir: &Path, cache_base: &Path) -> Result<Pool, WorktreeError> {
-        Pool::locate(dir, cache_base, true)?.ok_or_else(|| {
-            WorktreeError::refused(
-                "pool_unavailable",
-                &format!(
-                    "cannot name a pool for this repository; remove unused pool directories under {}",
-                    cache_base.display()
-                ),
-            )
-        })
+    pub(crate) fn busy(&self, slot: u32) -> bool {
+        !matches!(self.try_quiet(slot), Ok(Some(_)))
     }
 
-    /// The existing pool holding slot directory `path`, found from its marker without git.
-    pub fn open_slot(path: &Path) -> Option<Pool> {
-        let path = super::host::resolved(path);
-        path.ancestors().skip(1).find_map(|base| {
-            let main = marker_path(&std::fs::read(state::dx_dir(base).join("repo")).ok()?)?;
-            main.is_dir().then(|| Pool {
-                main,
-                base: base.to_path_buf(),
-                lock_wait: POOL_LOCK_WAIT,
-            })
-        })
+    pub(crate) fn busy_path(&self, slot: u32) -> PathBuf {
+        busy_file(&self.base, slot)
     }
 
-    /// The existing pool for the repository that holds `dir`, without creating one.
-    pub(crate) fn find(dir: &Path, cache_base: &Path) -> Option<Pool> {
-        Pool::locate(dir, cache_base, false).ok().flatten()
+    pub(super) fn checkouts(&self) -> Result<Vec<git::Checkout>, WorktreeError> {
+        let mut found = git::checkouts(&self.main)?;
+        if let Some(first) = found.first_mut() {
+            first.path.clone_from(&self.main);
+        }
+        Ok(found)
     }
 
-    fn locate(dir: &Path, cache_base: &Path, create: bool) -> Result<Option<Pool>, WorktreeError> {
+    pub(crate) fn find(dir: &Path, cache_base: &Path) -> Option<Self> {
+        Self::locate(dir, cache_base, false).ok().flatten()
+    }
+
+    pub(crate) fn forget_missing(&self) -> Vec<u32> {
+        let mut gone = Vec::new();
+        for record in self.records() {
+            if !self.slot_path(record.slot).exists() {
+                self.remove(record.slot);
+                gone.push(record.slot);
+            }
+        }
+        if !gone.is_empty() {
+            drop(git::run(&self.main, &["worktree", "prune"]));
+        }
+        gone
+    }
+
+    fn locate(dir: &Path, cache_base: &Path, create: bool) -> Result<Option<Self>, WorktreeError> {
         let main = main_checkout(dir)?;
         let name = main
             .file_name()
@@ -399,29 +425,27 @@ impl Pool {
             };
             let base = cache_base.join(&candidate);
             let marker = state::dx_dir(&base).join("repo");
-            let claimed = std::fs::read(&marker).ok();
+            let claimed = fs::read(&marker).ok();
             match claimed {
                 Some(bytes) if marker_matches(&bytes, &main) => {
-                    return Ok(Some(Pool {
-                        main,
+                    return Ok(Some(Self {
                         base,
                         lock_wait: POOL_LOCK_WAIT,
+                        main,
                     }));
                 }
                 Some(_) => continue,
                 None if !create => return Ok(None),
                 None => {
-                    std::fs::create_dir_all(state::dx_dir(&base)).map_err(WorktreeError::io)?;
+                    fs::create_dir_all(state::dx_dir(&base)).map_err(WorktreeError::from)?;
                     let ours = claim_marker(&marker, &marker_bytes(&main))
-                        .map_err(WorktreeError::io)?
-                        || std::fs::read(&marker)
-                            .map(|bytes| marker_matches(&bytes, &main))
-                            .unwrap_or(false);
+                        .map_err(WorktreeError::from)?
+                        || fs::read(&marker).is_ok_and(|bytes| marker_matches(&bytes, &main));
                     if ours {
-                        return Ok(Some(Pool {
-                            main,
+                        return Ok(Some(Self {
                             base,
                             lock_wait: POOL_LOCK_WAIT,
+                            main,
                         }));
                     }
                 }
@@ -430,125 +454,23 @@ impl Pool {
         Ok(None)
     }
 
-    /// Every checkout of the repository, with the main entry at `main`.
-    pub(super) fn checkouts(&self) -> Result<Vec<git::Checkout>, WorktreeError> {
-        let mut found = git::checkouts(&self.main)?;
-        if let Some(first) = found.first_mut() {
-            first.path = self.main.clone();
-        }
-        Ok(found)
-    }
-
-    pub fn slot_path(&self, slot: u32) -> PathBuf {
-        self.base.join(slot.to_string())
+    pub(crate) fn lock(&self) -> Result<ExclusiveLease, WorktreeError> {
+        lease::acquire_exclusive_at(&self.meta_dir().join("pool.lock"), self.lock_wait).map_err(
+            |error| {
+                if error.kind() == ErrorKind::WouldBlock {
+                    WorktreeError::refused(
+                        "pool_busy",
+                        "another dx worktree command holds the pool lock; run the command again",
+                    )
+                } else {
+                    WorktreeError::from(error)
+                }
+            },
+        )
     }
 
     fn meta_dir(&self) -> PathBuf {
         state::dx_dir(&self.base)
-    }
-
-    fn record_path(&self, slot: u32) -> PathBuf {
-        self.meta_dir().join(format!("{slot}.json"))
-    }
-
-    /// The lock file every dx command in `slot` holds shared while it runs.
-    pub(crate) fn busy_path(&self, slot: u32) -> PathBuf {
-        busy_file(&self.base, slot)
-    }
-
-    /// Locks `slot` against dx commands; `None` means one runs there now.
-    pub(crate) fn try_quiet(&self, slot: u32) -> Result<Option<std::fs::File>, WorktreeError> {
-        match dx_atomic_fs::lease::acquire_exclusive_at(&self.busy_path(slot), QUIET_WAIT) {
-            Ok(lease) => Ok(Some(lease.into_file())),
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => Ok(None),
-            Err(error) => Err(WorktreeError::io(error)),
-        }
-    }
-
-    /// Whether a dx command runs in `slot` now, or its lock cannot be checked.
-    pub(crate) fn busy(&self, slot: u32) -> bool {
-        !matches!(self.try_quiet(slot), Ok(Some(_)))
-    }
-
-    /// Holds the pool lock while a slot is chosen.
-    pub(crate) fn lock(&self) -> Result<dx_atomic_fs::lease::ExclusiveLease, WorktreeError> {
-        dx_atomic_fs::lease::acquire_exclusive_at(
-            &self.meta_dir().join("pool.lock"),
-            self.lock_wait,
-        )
-        .map_err(|error| match error.kind() {
-            std::io::ErrorKind::WouldBlock => WorktreeError::refused(
-                "pool_busy",
-                "another dx worktree command holds the pool lock; run the command again",
-            ),
-            _ => WorktreeError::io(error),
-        })
-    }
-
-    pub(crate) fn records(&self) -> Vec<Record> {
-        let mut records: Vec<Record> = Vec::new();
-        let Ok(entries) = std::fs::read_dir(self.meta_dir()) else {
-            return records;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
-                continue;
-            }
-            if let Some(record) = std::fs::read(&path)
-                .ok()
-                .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
-            {
-                records.push(record);
-            }
-        }
-        records.sort_by_key(|record| record.slot);
-        records
-    }
-
-    pub(crate) fn record(&self, slot: u32) -> Option<Record> {
-        self.records()
-            .into_iter()
-            .find(|record| record.slot == slot)
-    }
-
-    pub(crate) fn write(&self, record: &Record) -> Result<(), WorktreeError> {
-        let bytes = serde_json::to_vec_pretty(record)
-            .map_err(|error| WorktreeError::refused("record_unwritable", &error.to_string()))?;
-        dx_atomic_fs::write_atomic(&self.record_path(record.slot), &bytes)
-            .map_err(WorktreeError::io)
-    }
-
-    pub(crate) fn remove(&self, slot: u32) {
-        let _ = std::fs::remove_file(self.record_path(slot));
-    }
-
-    /// The slot a path is, or is inside.
-    pub fn slot_of(&self, path: &Path) -> Option<u32> {
-        let path = super::host::resolved(path);
-        let base = super::host::resolved(&self.base);
-        let rest = path.strip_prefix(&base).ok()?;
-        rest.components()
-            .next()?
-            .as_os_str()
-            .to_str()?
-            .parse::<u32>()
-            .ok()
-    }
-
-    /// Drops records whose checkout was removed by hand.
-    pub(crate) fn forget_missing(&self) -> Vec<u32> {
-        let mut gone = Vec::new();
-        for record in self.records() {
-            if !self.slot_path(record.slot).exists() {
-                self.remove(record.slot);
-                gone.push(record.slot);
-            }
-        }
-        if !gone.is_empty() {
-            let _ = git::run(&self.main, &["worktree", "prune"]);
-        }
-        gone
     }
 
     pub(crate) fn next_slot(&self, records: &[Record]) -> u32 {
@@ -559,59 +481,163 @@ impl Pool {
             })
             .unwrap_or(1)
     }
+
+    /// The `open` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn open(dir: &Path, cache_base: &Path) -> Result<Self, WorktreeError> {
+        Self::locate(dir, cache_base, true)?.ok_or_else(|| {
+            WorktreeError::refused(
+                "pool_unavailable",
+                &format!(
+                    "cannot name a pool for this repository; remove unused pool directories under {}",
+                    cache_base.display()
+                ),
+            )
+        })
+    }
+
+    /// The `open_slot` function.
+    #[must_use]
+    #[inline]
+    pub fn open_slot(path: &Path) -> Option<Self> {
+        let resolved = host::resolved(path);
+        resolved.ancestors().skip(1).find_map(|base| {
+            let main = marker_path(&fs::read(state::dx_dir(base).join("repo")).ok()?)?;
+            main.is_dir().then(|| Self {
+                base: base.to_path_buf(),
+                lock_wait: POOL_LOCK_WAIT,
+                main,
+            })
+        })
+    }
+
+    pub(crate) fn record(&self, slot: u32) -> Option<Record> {
+        self.records()
+            .into_iter()
+            .find(|record| record.slot == slot)
+    }
+
+    fn record_path(&self, slot: u32) -> PathBuf {
+        self.meta_dir().join(format!("{slot}.json"))
+    }
+
+    pub(crate) fn records(&self) -> Vec<Record> {
+        let mut records: Vec<Record> = Vec::new();
+        let Ok(entries) = fs::read_dir(self.meta_dir()) else {
+            return records;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                continue;
+            }
+            if let Some(record) = fs::read(&path)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
+            {
+                records.push(record);
+            }
+        }
+        records.sort_by_key(|record| record.slot);
+        records
+    }
+
+    pub(crate) fn remove(&self, slot: u32) {
+        dx_atomic_fs::discard_file(self.record_path(slot));
+    }
+
+    /// The `slot_of` function.
+    #[must_use]
+    #[inline]
+    pub fn slot_of(&self, path: &Path) -> Option<u32> {
+        let resolved = host::resolved(path);
+        let base = host::resolved(&self.base);
+        let rest = resolved.strip_prefix(&base).ok()?;
+        rest.components()
+            .next()?
+            .as_os_str()
+            .to_str()
+            .and_then(slot_number)
+    }
+
+    /// The `slot_path` function.
+    #[must_use]
+    #[inline]
+    pub fn slot_path(&self, slot: u32) -> PathBuf {
+        self.base.join(slot.to_string())
+    }
+
+    pub(crate) fn try_quiet(&self, slot: u32) -> Result<Option<File>, WorktreeError> {
+        match lease::acquire_exclusive_at(&self.busy_path(slot), QUIET_WAIT) {
+            Ok(lease) => Ok(Some(lease.into_file())),
+            Err(error) if error.kind() == ErrorKind::WouldBlock => Ok(None),
+            Err(error) => Err(WorktreeError::from(error)),
+        }
+    }
+
+    pub(crate) fn write(&self, record: &Record) -> Result<(), WorktreeError> {
+        let bytes = serde_json::to_vec_pretty(record)
+            .map_err(|error| WorktreeError::refused("record_unwritable", &error.to_string()))?;
+        dx_atomic_fs::write_atomic(&self.record_path(record.slot), &bytes)
+            .map_err(WorktreeError::from)
+    }
+}
+
+fn slot_number(name: &str) -> Option<u32> {
+    let slot = name.parse::<u32>().ok()?;
+    (slot.to_string() == name).then_some(slot)
 }
 
 fn busy_file(base: &Path, slot: u32) -> PathBuf {
     state::dx_dir(base).join(format!("{slot}.busy"))
 }
 
-/// Holds the busy lock of the slot `workspace` is in; `None` outside a slot.
+/// The `hold_busy` function.
+#[must_use]
+#[inline]
 pub fn hold_busy(
     workspace: &Path,
     wait: Duration,
-) -> Option<Result<dx_atomic_fs::lease::SharedLease, dx_error::DxError>> {
+) -> Option<Result<SharedLease, dx_error::DxError>> {
     let (dir, record) = lease_for_workspace(workspace)?;
     let base = dir.parent()?;
     Some(
-        dx_atomic_fs::lease::acquire_shared_at(&busy_file(base, record.slot), wait)
+        lease::acquire_shared_at(&busy_file(base, record.slot), wait)
             .map_err(|error| busy_error(&error, record.slot)),
     )
 }
 
-/// The lease of the slot a directory is in, after resolving links in the path.
+/// The `lease_for_dir` function.
+#[must_use]
+#[inline]
 pub fn lease_for_dir(dir: &Path) -> Option<(PathBuf, Record)> {
     lease_for_workspace(&host::resolved(dir))
 }
 
-fn busy_error(error: &std::io::Error, slot: u32) -> dx_error::DxError {
-    match error.kind() {
-        std::io::ErrorKind::WouldBlock => dx_error::DxError::failure(format!(
+fn busy_error(error: &io::Error, slot: u32) -> dx_error::DxError {
+    if error.kind() == ErrorKind::WouldBlock {
+        dx_error::DxError::failure(format!(
             "slot {slot} is being switched by dx worktree; run the command again"
-        )),
-        _ => dx_error::DxError::from_io(format!("cannot lock slot {slot}: {error}"), error),
+        ))
+    } else {
+        dx_error::DxError::from_io(format!("cannot lock slot {slot}: {error}"), error)
     }
 }
 
-/// The slots of the pool whose primary checkout holds `dir`; none when `dir` is not in one.
-pub fn slots_for_primary(dir: &Path) -> Option<Vec<(PathBuf, Record)>> {
-    let dir = host::resolved(dir);
-    let main = dir
+pub(crate) fn in_main_checkout(dir: &Path) -> bool {
+    host::resolved(dir)
         .ancestors()
-        .find(|ancestor| ancestor.join(".git").is_dir())?;
-    let env = |name: &str| std::env::var(name).ok();
-    let pool = Pool::find(main, &cache_base(&env).ok()?)?;
-    if host::resolved(&pool.main) != main {
-        return None;
-    }
-    Some(
-        pool.records()
-            .into_iter()
-            .map(|record| (pool.slot_path(record.slot), record))
-            .collect(),
-    )
+        .map(|ancestor| ancestor.join(".git"))
+        .find(|entry| entry.symlink_metadata().is_ok())
+        .is_some_and(|entry| entry.is_dir())
 }
 
-/// The slot a workspace is in and its lease, found from the path alone.
+/// The `lease_for_workspace` function.
+#[must_use]
+#[inline]
 pub fn lease_for_workspace(workspace: &Path) -> Option<(PathBuf, Record)> {
     let mut current = Some(workspace);
     while let Some(dir) = current {
@@ -619,13 +645,13 @@ pub fn lease_for_workspace(workspace: &Path) -> Option<(PathBuf, Record)> {
         let slot = dir
             .file_name()
             .and_then(|name| name.to_str())
-            .and_then(|name| name.parse::<u32>().ok());
-        if let Some(slot) = slot {
-            let record = state::dx_dir(parent).join(format!("{slot}.json"));
-            if let Some(found) = std::fs::read(&record)
+            .and_then(slot_number);
+        if let Some(number) = slot {
+            let record = state::dx_dir(parent).join(format!("{number}.json"));
+            if let Some(found) = fs::read(&record)
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
-                && found.slot == slot
+                && found.slot == number
             {
                 return Some((dir.to_path_buf(), found));
             }
@@ -637,7 +663,7 @@ pub fn lease_for_workspace(workspace: &Path) -> Option<(PathBuf, Record)> {
 
 #[cfg(unix)]
 fn marker_main(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(bytes))
+    PathBuf::from(<OsStr as OsStrExt>::from_bytes(bytes))
 }
 
 #[cfg(not(unix))]
@@ -647,7 +673,7 @@ fn marker_main(bytes: &[u8]) -> PathBuf {
 
 #[cfg(unix)]
 fn marker_bytes(main: &Path) -> Vec<u8> {
-    std::os::unix::ffi::OsStrExt::as_bytes(main.as_os_str()).to_vec()
+    OsStrExt::as_bytes(main.as_os_str()).to_vec()
 }
 
 #[cfg(not(unix))]
@@ -655,24 +681,23 @@ fn marker_bytes(main: &Path) -> Vec<u8> {
     main.to_string_lossy().into_owned().into_bytes()
 }
 
-/// Publishes the marker whole, and only if no other repository claimed it first.
-fn claim_marker(marker: &Path, bytes: &[u8]) -> std::io::Result<bool> {
-    static CLAIMS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let claim = CLAIMS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+fn claim_marker(marker: &Path, bytes: &[u8]) -> io::Result<bool> {
+    static CLAIMS: AtomicU32 = AtomicU32::new(0);
+    let claim = CLAIMS.fetch_add(1, Ordering::Relaxed);
     let staged = marker.with_extension(format!("claim-{}-{claim}", std::process::id()));
-    std::fs::write(&staged, bytes)?;
-    let linked = std::fs::hard_link(&staged, marker);
-    let _ = std::fs::remove_file(&staged);
+    dx_atomic_fs::write_atomic(&staged, bytes)?;
+    let linked = fs::hard_link(&staged, marker);
+    dx_atomic_fs::discard_file(&staged);
     match linked {
         Ok(()) => Ok(true),
-        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(err) if err.kind() == ErrorKind::AlreadyExists => Ok(false),
         Err(err) => Err(err),
     }
 }
 
 fn marker_line(bytes: &[u8]) -> &[u8] {
-    let bytes = bytes.strip_suffix(b"\n").unwrap_or(bytes);
-    bytes.strip_suffix(b"\r").unwrap_or(bytes)
+    let trimmed = bytes.strip_suffix(b"\n").unwrap_or(bytes);
+    trimmed.strip_suffix(b"\r").unwrap_or(trimmed)
 }
 
 fn marker_matches(bytes: &[u8], main: &Path) -> bool {
@@ -687,12 +712,15 @@ fn marker_path(bytes: &[u8]) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::OsStr;
+    use std::io;
+    use std::io::ErrorKind;
 
     #[cfg(unix)]
     #[test]
     fn the_marker_round_trips_a_non_utf8_path() {
-        use std::os::unix::ffi::OsStrExt;
-        let main = Path::new(std::ffi::OsStr::from_bytes(b"/work/repo-\xff"));
+        use std::os::unix::ffi::OsStrExt as _;
+        let main = Path::new(OsStr::from_bytes(b"/work/repo-\xff"));
         assert!(marker_matches(&marker_bytes(main), main));
         assert!(marker_matches(b"/work/repo-\xff\n", main));
         assert!(!marker_matches(b"/work/repo-\xef\xbf\xbd", main));
@@ -700,12 +728,9 @@ mod tests {
 
     #[test]
     fn a_busy_slot_is_a_failure_and_other_lock_errors_are_infra() {
-        let busy = busy_error(&std::io::Error::from(std::io::ErrorKind::WouldBlock), 3);
+        let busy = busy_error(&io::Error::from(ErrorKind::WouldBlock), 3);
         assert_eq!(busy.kind(), dx_error::ErrorKind::Failure);
-        let other = busy_error(
-            &std::io::Error::from(std::io::ErrorKind::PermissionDenied),
-            3,
-        );
+        let other = busy_error(&io::Error::from(ErrorKind::PermissionDenied), 3);
         assert_eq!(other.kind(), dx_error::ErrorKind::Infra);
     }
 
@@ -735,7 +760,12 @@ mod tests {
             names
                 .iter()
                 .enumerate()
-                .map(|(index, name)| (index as u32 + 10, (*name).to_owned()))
+                .map(|(index, name)| {
+                    (
+                        u32::try_from(index).expect("index") + 10,
+                        (*name).to_owned(),
+                    )
+                })
                 .collect()
         };
         assert_eq!(
@@ -751,15 +781,25 @@ mod tests {
         let chain: Vec<(u32, String)> = ["timeout", "/usr/bin/env", "bash", "nice", "claude"]
             .iter()
             .enumerate()
-            .map(|(index, name)| (index as u32 + 10, (*name).to_owned()))
+            .map(|(index, name)| {
+                (
+                    u32::try_from(index).expect("index") + 10,
+                    (*name).to_owned(),
+                )
+            })
             .collect();
         assert_eq!(outliving_ancestor(&chain, None), Some(14));
-        let chain: Vec<(u32, String)> = ["flock", "/usr/bin/timeout", "gtimeout", "bash", "claude"]
+        let wrapped: Vec<(u32, String)> = ["flock", "/usr/bin/timeout", "gtimeout", "bash", "claude"]
             .iter()
             .enumerate()
-            .map(|(index, name)| (index as u32 + 10, (*name).to_owned()))
+            .map(|(index, name)| {
+                (
+                    u32::try_from(index).expect("index") + 10,
+                    (*name).to_owned(),
+                )
+            })
             .collect();
-        assert_eq!(outliving_ancestor(&chain, None), Some(14));
+        assert_eq!(outliving_ancestor(&wrapped, None), Some(14));
     }
 
     #[test]
@@ -776,6 +816,7 @@ mod tests {
         assert_eq!(claude_pid(&|_: &str| Some("x".to_owned())), None);
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_windows_chain_skips_dx() {
         let table = vec![
@@ -802,6 +843,7 @@ mod tests {
         assert_eq!(outliving_ancestor(&unix, None), Some(10));
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_holder_falls_back_to_the_parent_not_dx() {
         let orphan = vec![(4200, 4100, "dx.exe".to_owned())];
@@ -855,30 +897,30 @@ mod tests {
 
     fn record() -> Record {
         Record {
-            slot: 1,
-            held: true,
-            branch: Some("b".to_owned()),
-            last_branch: None,
-            session: Some("s1".to_owned()),
             agent: None,
+            boot_id: None,
+            branch: Some("b".to_owned()),
+            broken: false,
+            gone: false,
+            held: true,
+            last_branch: None,
+            last_used: 0,
+            leased_at: 0,
+            lock_digest: None,
             pid: Some(7),
             pid_start: None,
-            boot_id: None,
-            gone: false,
+            session: Some("s1".to_owned()),
+            slot: 1,
             stopped_at: None,
             unclaimed: false,
-            broken: false,
-            leased_at: 0,
-            last_used: 0,
-            lock_digest: None,
         }
     }
 
     fn who(session: Option<&str>, agent: Option<&str>, pid: u32) -> Who {
         Who {
-            session: session.map(str::to_owned),
             agent: agent.map(str::to_owned),
             pid,
+            session: session.map(str::to_owned),
         }
     }
 

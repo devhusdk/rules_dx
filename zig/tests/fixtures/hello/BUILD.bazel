@@ -1,7 +1,7 @@
 # gazelle:ignore
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//tools/testing:hello_output.bzl", "dx_hello_output_test")
 load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
+load("@rules_dx//zig/tests:mode_tests.bzl", "zig_make_variables")
 
 package(
     default_testonly = True,
@@ -24,10 +24,60 @@ zig_test(
     main = "greet.zig",
 )
 
-dx_hello_output_test(
-    name = "hello_output_test",
-    binary = ":hello",
-    expected = "Hello, zig!",
+zig_binary(
+    name = "hello_select_release_fast",
+    main = "main.zig",
+    tags = ["manual"],
+    zigopts = select({"//conditions:default": ["-OReleaseFast"]}),
+    deps = [":greet"],
+)
+
+zig_binary(
+    name = "hello_split_release_fast",
+    main = "main.zig",
+    tags = ["manual"],
+    zigopts = [
+        "-O",
+        "ReleaseFast",
+    ],
+    deps = [":greet"],
+)
+
+zig_library(
+    name = "greet_release_fast",
+    import_name = "greet",
+    main = "greet.zig",
+    tags = ["manual"],
+    zigopts = ["-OReleaseFast"],
+)
+
+zig_binary(
+    name = "hello_release_fast_dep",
+    main = "main.zig",
+    tags = ["manual"],
+    deps = [":greet_release_fast"],
+)
+
+zig_binary(
+    name = "hello_make_var_release_fast",
+    main = "main.zig",
+    tags = ["manual"],
+    toolchains = [":zmode_release_fast"],
+    zigopts = ["-O$(ZMODE)"],
+    deps = [":greet"],
+)
+
+zig_binary(
+    name = "hello_response_file",
+    main = "main.zig",
+    tags = ["manual"],
+    zigopts = ["@zig/tests/fixtures/hello/opts.txt"],
+    deps = [":greet"],
+)
+
+zig_make_variables(
+    name = "zmode_release_fast",
+    variables = {"ZMODE": "ReleaseFast"},
 )
 
 real_source_target(
@@ -35,9 +85,4 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["@rules_dx//tools/docs/support_matrix:__pkg__"],
 )

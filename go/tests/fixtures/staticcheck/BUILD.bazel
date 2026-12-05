@@ -1,7 +1,6 @@
-load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("//go:defs.bzl", "go_library")
-load("//core/quality:native_config.bzl", "staticcheck_config")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:native_config.bzl", "staticcheck_config")
+load("//go:defs.bzl", "go_library")
 
 package(
     default_testonly = True,
@@ -42,43 +41,23 @@ real_source_target(
     tags = ["corpus"],
 )
 
-copy_file(
-    name = "standard_conf",
-    src = "//core/quality/tiers/staticcheck:standard.conf",
-    out = "standard/staticcheck.conf",
-)
-
-copy_file(
-    name = "strict_conf",
-    src = "//core/quality/tiers/staticcheck:strict.conf",
-    out = "strict/staticcheck.conf",
-)
-
-staticcheck_config(
-    name = "standard_config",
-    src = ":standard_conf",
-    allow_generated = True,
-)
-
-staticcheck_config(
-    name = "strict_config",
-    src = ":strict_conf",
-    allow_generated = True,
-)
-
 go_library(
-    name = "strict_only_standard",
-    srcs = ["strict_only.go"],
-    aspect_hints = [":standard_config"],
-    importpath = "rules_dx/go/tests/fixtures/staticcheck/strictonly",
+    name = "initialisms_shipped",
+    srcs = ["initialisms.go"],
+    importpath = "rules_dx/go/tests/fixtures/staticcheck/initialisms",
     tags = ["manual"],
 )
 
+staticcheck_config(
+    name = "opt_in_config",
+    src = "opt_in/staticcheck.conf",
+)
+
 go_library(
-    name = "strict_only_strict",
-    srcs = ["strict_only.go"],
-    aspect_hints = [":strict_config"],
-    importpath = "rules_dx/go/tests/fixtures/staticcheck/strictonly",
+    name = "initialisms_opt_in",
+    srcs = ["initialisms.go"],
+    aspect_hints = [":opt_in_config"],
+    importpath = "rules_dx/go/tests/fixtures/staticcheck/initialisms",
     tags = ["manual"],
 )
 
@@ -88,9 +67,16 @@ staticcheck_config(
 )
 
 go_library(
-    name = "strict_only_initialisms",
-    srcs = ["strict_only.go"],
+    name = "initialisms_custom",
+    srcs = ["initialisms.go"],
     aspect_hints = [":initialisms_config"],
-    importpath = "rules_dx/go/tests/fixtures/staticcheck/strictonly",
+    importpath = "rules_dx/go/tests/fixtures/staticcheck/initialisms",
+    tags = ["manual"],
+)
+
+go_library(
+    name = "unused_value",
+    srcs = ["unused_value.go"],
+    importpath = "rules_dx/go/tests/fixtures/staticcheck/unusedvalue",
     tags = ["manual"],
 )

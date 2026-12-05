@@ -12,8 +12,10 @@ import (
 const languageName = "swift"
 
 var swiftKinds = map[string]rule.KindInfo{
-	LibraryKind: common.LibraryKindInfo(),
-	TestKind:    common.TestKindInfo(),
+	LibraryKind:  common.LibraryKindInfo(),
+	TestKind:     common.TestKindInfo(),
+	IOSAppKind:   appKindInfo,
+	MacOSAppKind: appKindInfo,
 }
 
 type swiftLang struct {
@@ -25,8 +27,9 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          swiftKinds,
-		ExtraKinds:     []string{TestKind},
+		ExtraKinds:     []string{TestKind, IOSAppKind, MacOSAppKind},
 		DefsPackage:    "swift:defs.bzl",
+		KindDefs:       map[string]string{IOSAppKind: appleDefs, MacOSAppKind: appleDefs},
 		ImportAttr:     "srcs",
 		IsImportSource: isSupported,
 		IsTestSource:   IsTestSource,
@@ -37,7 +40,6 @@ func NewLanguage() language.Language {
 	})}
 }
 
-// Imports indexes a library under its module_name, or its name without one.
 func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind {
 		return nil
@@ -52,13 +54,15 @@ func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []reso
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
+	entries, appKind := appEntries(args.Dir, args.RegularFiles)
+	res := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource: func(file string) bool {
 			return isSupported(file) && !IsTestSource(file) && !IsEntryFile(file)
 		},
 		DirName:      DirTargetName,
+		IsMainFile:   func(file string) bool { return !entries[file] },
 		DefinesMain:  DefinesMain,
 		MainRule:     "swift_binary",
 		MainPhrase:   "@main sources",
@@ -71,6 +75,32 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },
 		},
 	}, rep)
+	var apps []*rule.Rule
+	for _, r := range res.Gen {
+		if r.Kind() != LibraryKind {
+			continue
+		}
+		if r.AttrString("module_name") == "" {
+			r.SetAttr("module_name", ModuleName(r.Name()))
+		}
+		if appKind != "" && ownsEntry(r, entries) {
+			apps = append(apps, appRule(appKind, r.Name()))
+		}
+	}
+	for _, app := range apps {
+		res.Gen = append(res.Gen, app)
+		res.Imports = append(res.Imports, nil)
+	}
+	return res
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }
+
+func ownsEntry(r *rule.Rule, entries map[string]bool) bool {
+	for _, src := range r.AttrStrings("srcs") {
+		if entries[src] {
+			return true
+		}
+	}
+	return false
+}

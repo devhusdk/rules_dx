@@ -3,6 +3,12 @@ use std::path::Path;
 use super::rule_graph::RuleGraph;
 use super::{QueryRunner, ResolveError};
 
+/// Expand codegen roots.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn expand_codegen_roots(
     label: &str,
     workspace: &Path,
@@ -10,7 +16,7 @@ pub fn expand_codegen_roots(
     startup_options: &[String],
 ) -> Result<Vec<String>, ResolveError> {
     let graph = RuleGraph::load(workspace, runner, startup_options)?;
-    let projections = graph.dependents_of_kind(label, dx_codegen::is_shard_kind);
+    let projections = graph.dependents_of_kind(label, dx_codegen::is_library_kind);
     Ok(dx_codegen::expand_roots(label, &projections))
 }
 
@@ -22,14 +28,15 @@ mod tests {
     use std::path::PathBuf;
 
     fn assert_no_rdeps(calls: &[(Vec<String>, PathBuf)]) {
-        for (argv, _) in calls {
+        for call in calls {
+            let argv = &call.0;
             assert!(!argv.iter().any(|arg| arg.contains("rdeps(")), "{argv:?}");
         }
     }
 
     #[test]
     fn expansion_reads_the_rule_graph_and_unions_schema() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
             graph_rule_of_kind(
@@ -44,20 +51,14 @@ mod tests {
                 &["//core/codegen:result_proto"],
                 &[],
             ),
-            graph_rule_of_kind(
-                "//core/codegen:codegen_prost_fixture",
-                "prost_codegen_shard",
-                &["//core/codegen:result_proto_rs"],
-                &[],
-            ),
         ]))]);
         let got = expand_codegen_roots("//core/codegen:result_proto", &workspace, &query, &[])
             .expect("expand");
         assert_eq!(
             got,
             vec![
-                "//core/codegen:codegen_prost_fixture".to_owned(),
                 "//core/codegen:result_proto".to_owned(),
+                "//core/codegen:result_proto_rs".to_owned(),
             ]
         );
         let calls = query.calls();
@@ -71,8 +72,8 @@ mod tests {
     }
 
     #[test]
-    fn a_flatbuffers_shard_graph_expands_to_the_shard_plus_the_schema() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-fbs-");
+    fn a_flatbuffers_library_graph_expands_to_the_library_plus_the_schema() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-fbs-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
             graph_rule_of_kind(
@@ -87,113 +88,96 @@ mod tests {
                 &["//schema:lib"],
                 &[],
             ),
-            graph_rule_of_kind(
-                "//schema:lib_cc_shard",
-                "flatbuffers_codegen_shard",
-                &["//schema:lib_cc"],
-                &[],
-            ),
         ]))]);
         let got = expand_codegen_roots("//schema:lib", &workspace, &query, &[]).expect("expand");
         assert_eq!(
             got,
-            vec![
-                "//schema:lib".to_owned(),
-                "//schema:lib_cc_shard".to_owned()
-            ]
+            vec!["//schema:lib".to_owned(), "//schema:lib_cc".to_owned()]
         );
     }
 
     #[test]
-    fn a_capnp_shard_graph_expands_to_the_shard_plus_the_schema() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-capnp-");
+    fn a_capnp_library_graph_expands_to_the_library_plus_the_schema() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-capnp-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-            graph_rule_of_kind("//schema:lib", "capnp_library", &["//schema:a.capnp"], &[]),
+            graph_rule_of_kind(
+                "//schema:lib",
+                "capnproto_library",
+                &["//schema:a.capnp"],
+                &[],
+            ),
             graph_rule_of_kind(
                 "//schema:lib_cc",
-                "capnp_cc_library",
+                "capnproto_cc_library",
                 &["//schema:lib"],
                 &[],
             ),
-            graph_rule_of_kind(
-                "//schema:lib_cc_shard",
-                "capnp_codegen_shard",
-                &["//schema:lib_cc"],
-                &[],
-            ),
         ]))]);
         let got = expand_codegen_roots("//schema:lib", &workspace, &query, &[]).expect("expand");
         assert_eq!(
             got,
-            vec![
-                "//schema:lib".to_owned(),
-                "//schema:lib_cc_shard".to_owned()
-            ]
+            vec!["//schema:lib".to_owned(), "//schema:lib_cc".to_owned()]
         );
     }
 
     #[test]
-    fn a_capnp_rust_shard_graph_expands_to_the_shard_plus_the_schema() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-capnp-rs-");
+    fn a_capnp_rust_library_graph_expands_to_the_library_plus_the_schema() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-capnp-rs-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-            graph_rule_of_kind("//schema:lib", "capnp_library", &["//schema:a.capnp"], &[]),
+            graph_rule_of_kind(
+                "//schema:lib",
+                "capnproto_library",
+                &["//schema:a.capnp"],
+                &[],
+            ),
             graph_rule_of_kind(
                 "//schema:lib_rs_generated",
                 "_capnp_rust_srcs",
                 &["//schema:lib"],
                 &[],
             ),
-            graph_rule_of_kind(
-                "//schema:lib_rs_shard",
-                "capnp_codegen_shard",
-                &["//schema:lib_rs_generated"],
-                &[],
-            ),
         ]))]);
         let got = expand_codegen_roots("//schema:lib", &workspace, &query, &[]).expect("expand");
         assert_eq!(
             got,
             vec![
                 "//schema:lib".to_owned(),
-                "//schema:lib_rs_shard".to_owned()
+                "//schema:lib_rs_generated".to_owned()
             ]
         );
     }
 
     #[test]
-    fn a_capnp_java_shard_graph_expands_to_the_shard_plus_the_schema() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-capnp-java-");
+    fn a_capnp_java_library_graph_expands_to_the_library_plus_the_schema() {
+        let scratch =
+            dx_test_scratch::scratch("dx-resolve-test-codegen-expand-capnp-java-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-            graph_rule_of_kind("//schema:lib", "capnp_library", &["//schema:a.capnp"], &[]),
+            graph_rule_of_kind(
+                "//schema:lib",
+                "capnproto_library",
+                &["//schema:a.capnp"],
+                &[],
+            ),
             graph_rule_of_kind(
                 "//schema:lib_java",
-                "capnp_java_library",
+                "capnproto_java_library",
                 &["//schema:lib"],
                 &[],
             ),
-            graph_rule_of_kind(
-                "//schema:lib_java_shard",
-                "capnp_codegen_shard",
-                &["//schema:lib_java"],
-                &[],
-            ),
         ]))]);
         let got = expand_codegen_roots("//schema:lib", &workspace, &query, &[]).expect("expand");
         assert_eq!(
             got,
-            vec![
-                "//schema:lib".to_owned(),
-                "//schema:lib_java_shard".to_owned()
-            ]
+            vec!["//schema:lib".to_owned(), "//schema:lib_java".to_owned()]
         );
     }
 
     #[test]
-    fn a_flatbuffers_rust_shard_graph_expands_to_the_shard_plus_the_schema() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-fbs-rs-");
+    fn a_flatbuffers_rust_library_graph_expands_to_the_library_plus_the_schema() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-fbs-rs-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
             graph_rule_of_kind(
@@ -208,26 +192,20 @@ mod tests {
                 &["//schema:lib"],
                 &[],
             ),
-            graph_rule_of_kind(
-                "//schema:lib_rs_shard",
-                "flatbuffers_codegen_shard",
-                &["//schema:lib_rs_generated"],
-                &[],
-            ),
         ]))]);
         let got = expand_codegen_roots("//schema:lib", &workspace, &query, &[]).expect("expand");
         assert_eq!(
             got,
             vec![
                 "//schema:lib".to_owned(),
-                "//schema:lib_rs_shard".to_owned()
+                "//schema:lib_rs_generated".to_owned()
             ]
         );
     }
 
     #[test]
-    fn an_openapi_shard_graph_expands_to_the_shard_plus_the_spec() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-openapi-");
+    fn an_openapi_library_graph_expands_to_the_library_plus_the_spec() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-openapi-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
             graph_rule_of_kind(
@@ -238,31 +216,25 @@ mod tests {
             ),
             graph_rule_of_kind(
                 "//shop:client",
-                "openapi_typescript_client",
+                "api_spec_typescript_client",
                 &["//shop:spec"],
-                &[],
-            ),
-            graph_rule_of_kind(
-                "//shop:client_shard",
-                "openapi_codegen_shard",
-                &["//shop:client"],
                 &[],
             ),
         ]))]);
         let got = expand_codegen_roots("//shop:spec", &workspace, &query, &[]).expect("expand");
         assert_eq!(
             got,
-            vec!["//shop:client_shard".to_owned(), "//shop:spec".to_owned()]
+            vec!["//shop:client".to_owned(), "//shop:spec".to_owned()]
         );
     }
 
     #[test]
-    fn a_graph_without_shards_keeps_the_single_label() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-empty-");
+    fn a_graph_without_libraries_keeps_the_single_label() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-empty-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[graph_rule_of_kind(
-            "//core/codegen:result_proto_rs",
-            "rust_prost_library",
+            "//core/codegen:result_bin",
+            "rust_binary",
             &["//core/codegen:result_proto"],
             &[],
         )]))]);
@@ -274,7 +246,7 @@ mod tests {
 
     #[test]
     fn expansion_failures_keep_the_bazel_status_and_excerpt() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-fail-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-codegen-expand-fail-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::failed("\n  query failed: blah  \nmore\n")]);
         let err = expand_codegen_roots("//core/codegen:result_proto", &workspace, &query, &[])

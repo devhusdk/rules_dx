@@ -1,6 +1,6 @@
 # gazelle:dx_rust_corpus false
 # gazelle:ignore
-load("//android:defs.bzl", "android_check", "android_adb_install", "android_adb_log", "android_adb_start", "android_sign", "rust_android_apk")
+load("//android:defs.bzl", "android_check", "android_adb_install", "android_adb_log", "android_adb_start", "android_sign", "android_rust_apk")
 load("//cc:defs.bzl", "cc_library")
 load("//rust:defs.bzl", "rust_static_library", "rust_test")
 
@@ -14,6 +14,7 @@ rust_static_library(
     crate_name = "consumer_android",
     crate_root = "src/lib.rs",
     edition = "2021",
+    tags = ["no-lint"],
 )
 
 rust_test(
@@ -33,11 +34,11 @@ cc_library(
     alwayslink = True,
 )
 
-rust_android_apk(
+android_rust_apk(
     name = "consumer_android_apk",
     platforms = [
-        "//android/platforms:arm64-v8a",
-        "//android/platforms:x86_64",
+        "//android:arm64-v8a",
+        "//android:x86_64",
     ],
     api_level = 31,
     app_id = "com.example.consumer_android",

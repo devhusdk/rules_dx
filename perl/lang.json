@@ -14,6 +14,24 @@
   "lockfiles": [
     "cpanfile.snapshot"
   ],
+  "setup": {
+    "hubs": [
+      {
+        "ecosystem": "cpan",
+        "manifest": "cpanfile",
+        "lock": "cpan.lock.json",
+        "state": "cpanfile.snapshot",
+        "extension": "@rules_dx//perl:extensions.bzl",
+        "tag": "lock",
+        "hub": "cpan",
+        "resolver": "@rules_dx//perl/private/tools/lock",
+        "imports": "provides"
+      }
+    ]
+  },
+  "commands": {
+    "carton": "@rules_dx//perl/private/tools:carton"
+  },
   "tools": [
     "perlcritic",
     "perltidy"
@@ -22,17 +40,163 @@
     "linux_arm64",
     "linux_x86_64",
     "macos_arm64",
+    "windows_arm64",
     "windows_x86_64"
   ],
-  "pins": [],
+  "toolchains": {
+    "type": "@rules_dx//perl:toolchain_type",
+    "side": "target",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64"
+    ],
+    "target": "@dx_perl_toolchains//:{perl}_{flavor}",
+    "target_settings": [
+      "@rules_dx//config:toolchains_on",
+      "@rules_dx//perl:distribution_perl"
+    ],
+    "variants": {
+      "flavor": {
+        "musl_static": {
+          "target_settings": [
+            "@rules_dx//perl:xs_disabled"
+          ]
+        },
+        "gnu": {
+          "target_settings": [
+            "@rules_dx//perl:xs_enabled"
+          ]
+        },
+        "musl": {}
+      }
+    },
+    "extra": [
+      {
+        "name": "linux",
+        "type": "@rules_dx//perl:exec_toolchain_type",
+        "side": "exec",
+        "platforms": [
+          "linux_arm64",
+          "linux_x86_64"
+        ],
+        "target": "@dx_perl_toolchains//:{perl}_{flavor}",
+        "variants": {
+          "flavor": {
+            "musl_static": {
+              "target_settings": [
+                "@rules_dx//perl:xs_disabled"
+              ]
+            },
+            "gnu": {
+              "target_settings": [
+                "@rules_dx//perl:xs_enabled"
+              ]
+            },
+            "musl": {}
+          }
+        }
+      },
+      {
+        "name": "macos",
+        "type": "@rules_dx//perl:toolchain_type",
+        "side": "target",
+        "platforms": [
+          "macos_arm64",
+          "macos_x86_64"
+        ],
+        "target": "@dx_perl_toolchains//:{perl}"
+      },
+      {
+        "name": "macos",
+        "type": "@rules_dx//perl:exec_toolchain_type",
+        "side": "exec",
+        "platforms": [
+          "macos_arm64",
+          "macos_x86_64"
+        ],
+        "target": "@dx_perl_toolchains//:{perl}"
+      },
+      {
+        "name": "windows_msvc",
+        "type": "@rules_dx//perl:toolchain_type",
+        "side": "target",
+        "platforms": [
+          "windows_arm64",
+          "windows_x86_64"
+        ],
+        "target": "@dx_perl_toolchains//:{perl}_msvc"
+      },
+      {
+        "name": "windows_msvc",
+        "type": "@rules_dx//perl:exec_toolchain_type",
+        "side": "exec",
+        "platforms": [
+          "windows_arm64",
+          "windows_x86_64"
+        ],
+        "target": "@dx_perl_toolchains//:{perl}_msvc"
+      },
+      {
+        "name": "windows_x86_64_gnu",
+        "type": "@rules_dx//perl:toolchain_type",
+        "side": "target",
+        "platforms": [
+          "windows_x86_64"
+        ],
+        "target": "@dx_perl_toolchains//:{perl}_gnu"
+      },
+      {
+        "name": "windows_x86_64_gnu",
+        "type": "@rules_dx//perl:exec_toolchain_type",
+        "side": "exec",
+        "platforms": [
+          "windows_x86_64"
+        ],
+        "target": "@dx_perl_toolchains//:{perl}_gnu"
+      },
+      {
+        "name": "windows_x86_64_strawberry",
+        "type": "@rules_dx//perl:toolchain_type",
+        "side": "target",
+        "platforms": [
+          "windows_x86_64"
+        ],
+        "target": "@dx_perl_toolchains//:{perl}_strawberry",
+        "target_settings": [
+          "@rules_dx//config:toolchains_on",
+          "@rules_dx//perl:distribution_strawberry"
+        ]
+      },
+      {
+        "name": "windows_x86_64_strawberry",
+        "type": "@rules_dx//perl:exec_toolchain_type",
+        "side": "exec",
+        "platforms": [
+          "windows_x86_64"
+        ],
+        "target": "@dx_perl_toolchains//:{perl}_strawberry",
+        "target_settings": [
+          "@rules_dx//config:toolchains_on",
+          "@rules_dx//perl:distribution_strawberry"
+        ]
+      }
+    ]
+  },
+  "pins": [
+    "pins.json"
+  ],
   "entry_points": [
     "perl_library",
     "perl_binary",
     "perl_test",
-    "perl_bench"
+    "perl_bench",
+    "perl_doc_shard"
   ],
   "quality": {
     "bzl": "perl/private/quality:perl.bzl",
+    "classes": [
+      "perl"
+    ],
     "file_extensions": [
       ".pl",
       ".pm"
@@ -43,14 +207,6 @@
       ],
       "lint": [
         "real_perl_lint_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_perl_format_probe_aspect"
-      ],
-      "lint": [
-        "real_perl_lint_probe_aspect"
       ]
     }
   },

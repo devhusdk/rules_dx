@@ -1,6 +1,7 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@crates//:crates.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -8,25 +9,31 @@ exports_files(["Cargo.toml"])
 
 rust_library(
     name = "dx_tool_resolve",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/cli.rs",
+        "src/lib.rs",
+    ],
     aliases = aliases(
         package_name = "cli/dx_tool_resolve",
         normal = True,
     ),
     crate_name = "dx_tool_resolve",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_tool_resolve",
-        normal = True,
-    ) + [
+    # keep
+    deps = [
         "//cli/error:dx_error",
         "//cli/process:dx_process",
+        "@crates//:clap",
+        "@crates//:thiserror",
     ],
 )
 
 rust_test(
     name = "dx_tool_resolve_test",
+    size = "small",
     srcs = [
+        "src/cli.rs",
+        "src/cli_tests.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
@@ -38,56 +45,13 @@ rust_test(
     coverage_lib = ":dx_tool_resolve",
     crate_name = "dx_tool_resolve",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_tool_resolve",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    # keep
+    deps = [
         "//cli/error:dx_error",
         "//cli/process:dx_process",
-    ],
-)
-
-rust_binary(
-    name = "tool_resolve",
-    srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "cli/dx_tool_resolve",
-        normal = True,
-    ),
-    crate_name = "tool_resolve",
-    crate_root = "src/main.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_tool_resolve",
-        normal = True,
-    ) + [
-        ":dx_tool_resolve",
-        "//cli/error:dx_error",
-        "//cli/process:dx_process",
-    ],
-)
-
-rust_test(
-    name = "tool_resolve_bin_test",
-    srcs = [
-        "src/main.rs",
-        "src/main_tests.rs",
-    ],
-    aliases = aliases(
-        package_name = "cli/dx_tool_resolve",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "tool_resolve",
-    crate_root = "src/main.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_tool_resolve",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        ":dx_tool_resolve",
-        "//cli/error:dx_error",
-        "//cli/process:dx_process",
+        "@crates//:clap",
+        "@crates//:tempfile",
+        "@crates//:thiserror",
     ],
 )
 
@@ -106,7 +70,12 @@ real_source_target(
 exports_files(
     [
         "src/lib.rs",
-        "src/main.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

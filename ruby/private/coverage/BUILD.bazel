@@ -2,7 +2,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 
 exports_files([
     "pins.bzl",
-    "pins.json",
 ])
 
 config_setting(
@@ -21,7 +20,7 @@ alias(
         ":coverage_on": "@dx_ruby_coverage_gems//:lib",
         "//conditions:default": ":none",
     }),
-    visibility = ["//visibility:public"],
+    visibility = ["//:__subpackages__"],
 )
 
 real_source_target(
@@ -33,4 +32,12 @@ real_source_target(
         "extensions.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
 )

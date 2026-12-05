@@ -1,8 +1,10 @@
 """Docs site rules that render DocIr shards and prose with mdBook."""
 
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs:aspect.bzl", "real_docs_aspect")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load(":render.bzl", "DocsApiInfo", "mdbook_site", "mdbook_text")
+
+visibility(["//..."])
 
 def site_symbol_id(language, package, qualified):
     """Returns the stable symbol ID language:package:qualified."""
@@ -111,6 +113,7 @@ def _docs_api_impl(ctx):
     records = ctx.actions.declare_file(site_records_name(name))
     shards = _library_shards(ctx.attr.libraries)
     args = ctx.actions.args()
+    args.add("site_aggregate")
     args.add_all(shards, before_each = "--shard")
     if ctx.attr.source_url:
         args.add("--source-url", ctx.attr.source_url)
@@ -130,12 +133,13 @@ def _docs_api_impl(ctx):
     check = ctx.actions.args()
     check.add(ctx.executable._check)
     check.add(checked)
+    check.add("site_check")
     check.add("--book", ctx.file.book_toml)
     check.add("--api", api)
     check.add("--records", records)
     check.add_all(shards, before_each = "--shard")
     check.add_all(ctx.files.prose, before_each = "--prose")
-    # run_shell: The shell touches the output file only after the check passes.
+
     ctx.actions.run_shell(
         command = "check=$1; out=$2; shift 2; \"$check\" \"$@\" && : > \"$out\"",
         arguments = [check],
@@ -173,12 +177,12 @@ def _docs_api_attrs(aspects):
         "source_url": attr.string(doc = "URL prefix that source paths link under."),
         "_aggregate": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/site/aggregate:site_aggregate"),
+            default = Label("@dx_prebuilt//dx:site_aggregate"),
             executable = True,
         ),
         "_check": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/site/check:site_check"),
+            default = Label("@dx_prebuilt//dx:site_check"),
             executable = True,
         ),
     }
@@ -213,11 +217,7 @@ def docs_site(name, libraries, prose, book_toml, prose_route = "prose.md", sourc
     docs_site_targets(docs_api, name, libraries, prose, book_toml, prose_route, source_url)
 
 def _docs_scope_tools_impl(ctx):
-    tools = [
-        ("aggregate", ctx.executable.aggregate),
-        ("mdbook", ctx.file.mdbook),
-        ("site_build", ctx.executable.site_build),
-    ]
+    tools = [("mdbook", ctx.file.mdbook)]
     manifest = ctx.actions.declare_file(ctx.label.name + ".dx_docs_tools")
     ctx.actions.write(manifest, "".join([name + "\t" + tool.path + "\n" for name, tool in tools]))
     files = depset([tool for _, tool in tools])
@@ -227,11 +227,9 @@ def _docs_scope_tools_impl(ctx):
     ]
 
 docs_scope_tools = rule(
-    doc = "Builds the tools that turn API shards into one index and names their paths in dx_docs_tools.",
+    doc = "Names the mdBook binary dx docs renders its API index with in dx_docs_tools.",
     implementation = _docs_scope_tools_impl,
     attrs = {
-        "aggregate": attr.label(doc = "Site aggregator binary.", cfg = "exec", default = Label("//tools/docs/site/aggregate:site_aggregate"), executable = True),
         "mdbook": attr.label(doc = "mdBook binary.", cfg = "exec", default = Label("//tools/docs/site/mdbook:mdbook"), allow_single_file = True, executable = True),
-        "site_build": attr.label(doc = "Site build binary.", cfg = "exec", default = Label("//tools/docs/site/build:site_build"), executable = True),
     },
 )

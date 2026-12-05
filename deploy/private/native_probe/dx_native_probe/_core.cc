@@ -1,36 +1,41 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
+#include <array>
+#include <cstddef>
 #include <cstring>
+#include <string_view>
 
 namespace {
 
-PyObject *Greet(PyObject *, PyObject *) {
-  // A copy sized at run time keeps a memcpy call, and under MSVC a throw
-  // imports the C++ exception runtime, which vcruntime140.dll provides, so the
-  // import check has something real to find.
-  static const char kGreeting[] = "dx-native-probe native";
-  volatile size_t size = sizeof(kGreeting);
-  char buffer[sizeof(kGreeting)];
-  std::memcpy(buffer, kGreeting, size);
+constexpr std::string_view kGreeting = "dx-native-probe native";
+constexpr Py_ssize_t kNoModuleState = -1;
+
+PyObject *Greet(PyObject * /*self*/, PyObject * /*unused*/) {
+  // A runtime-sized copy and a throw make MSVC import vcruntime140.dll.
+  const volatile size_t size = kGreeting.size();
+  std::array<char, kGreeting.size() + 1> buffer{};
+  std::memcpy(buffer.data(), kGreeting.data(), size);
 #ifdef _MSC_VER
   try {
-    if (size != 0) throw static_cast<int>(size);
+    if (size != 0) {
+      throw static_cast<int>(size);
+    }
   } catch (int) {
   }
 #endif
-  return PyUnicode_FromString(buffer);
+  return PyUnicode_FromString(buffer.data());
 }
-
-PyMethodDef kMethods[] = {
-    {"greet", Greet, METH_NOARGS, "Return the probe greeting."},
-    {nullptr, nullptr, 0, nullptr},
-};
-
-PyModuleDef kModule = {
-    PyModuleDef_HEAD_INIT, "_core", nullptr, -1, kMethods,
-};
 
 } // namespace
 
-PyMODINIT_FUNC PyInit__core() { return PyModule_Create(&kModule); }
+PyMODINIT_FUNC PyInit__core() {
+  static std::array<PyMethodDef, 2> methods = {{
+      {"greet", Greet, METH_NOARGS, "Return the probe greeting."},
+      {nullptr, nullptr, 0, nullptr},
+  }};
+  static PyModuleDef module = {
+      PyModuleDef_HEAD_INIT, "_core", nullptr, kNoModuleState, methods.data(),
+  };
+  return PyModule_Create(&module);
+}

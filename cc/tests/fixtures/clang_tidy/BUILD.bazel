@@ -8,6 +8,7 @@ package(
 
 exports_files([
     "Sample.c",
+    "Sample.h",
     "check_text.txt",
 ])
 
@@ -24,4 +25,5 @@ cc_library(
     name = "clang_tidy",
     testonly = True,
     srcs = ["Sample.c"],
+    hdrs = ["Sample.h"],
 )

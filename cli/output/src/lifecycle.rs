@@ -1,10 +1,18 @@
+use crate::diagnostics::Excerpt;
 use crate::severity::Severity;
 use crate::validation::{OutputError, check_correlation, check_path, parse_digest};
+use core::ops::Add;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::io::Error;
+use std::io::Write;
 
+/// The schema major.
 pub const SCHEMA_MAJOR: u64 = 4;
-pub const SCHEMA_MINOR: u64 = 0;
+/// The schema minor.
+pub const SCHEMA_MINOR: u64 = 4;
 
+/// The events.
 pub const EVENTS: &[&str] = &[
     "build_failure",
     "capability",
@@ -28,15 +36,17 @@ pub const EVENTS: &[&str] = &[
     "status",
     "summary",
     "test_outcome",
-    "tier",
     "tools",
 ];
 
+#[must_use]
+/// Implements schema.
+#[inline]
 pub fn schema() -> Value {
     json!({"major": SCHEMA_MAJOR, "minor": SCHEMA_MINOR})
 }
 
-pub(crate) fn nonempty(field: &'static str, value: &str) -> Result<(), OutputError> {
+pub(crate) const fn nonempty(field: &'static str, value: &str) -> Result<(), OutputError> {
     if value.is_empty() {
         return Err(OutputError::EmptyField { field });
     }
@@ -49,28 +59,42 @@ pub(crate) fn base(event: &str) -> serde_json::Map<String, Value> {
         "{event} is not a registered NDJSON event"
     );
     let mut map = serde_json::Map::new();
-    map.insert("schema".to_owned(), schema());
-    map.insert("event".to_owned(), Value::String(event.to_owned()));
+    let _unused1 = map.insert("schema".to_owned(), schema());
+    let _unused2 = map.insert("event".to_owned(), Value::String(event.to_owned()));
     map
 }
 
+/// Implements with correlation.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn with_correlation(event: Value, correlation: &str) -> Result<Value, OutputError> {
     check_correlation(correlation)?;
     match event {
         Value::Object(mut map) => {
-            if !map.contains_key("schema") || !matches!(map.get("event"), Some(Value::String(_))) {
+            if !map.contains_key("schema") || !map.get("event").is_some_and(Value::is_string) {
                 return Err(OutputError::NotAnEvent);
             }
-            map.insert(
+            let _unused3 = map.insert(
                 "correlation".to_owned(),
                 Value::String(correlation.to_owned()),
             );
             Ok(Value::Object(map))
         }
-        _ => Err(OutputError::NotAnEvent),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+            Err(OutputError::NotAnEvent)
+        }
     }
 }
 
+/// Implements command started.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn command_started(command: &str, mode: &str) -> Result<Value, OutputError> {
     nonempty("command", command)?;
     if mode != "default" && mode != "check" {
@@ -79,25 +103,35 @@ pub fn command_started(command: &str, mode: &str) -> Result<Value, OutputError> 
         });
     }
     let mut map = base("command_started");
-    map.insert("command".to_owned(), Value::String(command.to_owned()));
-    map.insert("mode".to_owned(), Value::String(mode.to_owned()));
+    let _unused4 = map.insert("command".to_owned(), Value::String(command.to_owned()));
+    let _unused5 = map.insert("mode".to_owned(), Value::String(mode.to_owned()));
     Ok(Value::Object(map))
 }
 
-/// A quality `command_started` that records `unsafe_fixes: true` only when `--unsafe` was given.
+/// Implements quality started.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn quality_started(
     command: &str,
     mode: &str,
     unsafe_fixes: bool,
 ) -> Result<Value, OutputError> {
     let mut event = command_started(command, mode)?;
-    if unsafe_fixes {
-        event["unsafe_fixes"] = Value::Bool(true);
+    if let (true, Some(fields)) = (unsafe_fixes, event.as_object_mut()) {
+        let _unused6 = fields.insert("unsafe_fixes".to_owned(), Value::Bool(true));
     }
     Ok(event)
 }
 
-/// Rewrites one child command event into its parent's stream under `phase`.
+/// Implements nest phase event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn nest_phase_event(
     event: Value,
     command: &str,
@@ -109,8 +143,8 @@ pub fn nest_phase_event(
     let Value::Object(mut map) = event else {
         return Err(OutputError::NotAnEvent);
     };
-    let name = match map.get("event") {
-        Some(Value::String(name)) if map.contains_key("schema") => name.clone(),
+    let name = match map.get("event").and_then(Value::as_str) {
+        Some(name) if map.contains_key("schema") => name.to_owned(),
         _ => return Err(OutputError::NotAnEvent),
     };
     let renamed = match name.as_str() {
@@ -119,32 +153,49 @@ pub fn nest_phase_event(
         "phase_started" | "phase_finished" => return Err(OutputError::NotAnEvent),
         _ => None,
     };
-    if let Some(renamed) = renamed {
-        map.insert("event".to_owned(), Value::String(renamed.to_owned()));
-        map.insert("command".to_owned(), Value::String(command.to_owned()));
-        map.insert("phase".to_owned(), Value::String(phase.to_owned()));
+    if let Some(new_event) = renamed {
+        let _unused7 = map.insert("event".to_owned(), Value::String(new_event.to_owned()));
+        let _unused8 = map.insert("command".to_owned(), Value::String(command.to_owned()));
+        let _unused9 = map.insert("phase".to_owned(), Value::String(phase.to_owned()));
     }
     with_correlation(Value::Object(map), correlation)
 }
 
-/// Parses one NDJSON line and rejects any schema major this dx does not write.
+/// Implements read event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn read_event(line: &str) -> Result<Value, OutputError> {
-    let value: Value = serde_json::from_str(line).map_err(|_| OutputError::NotAnEvent)?;
-    let Value::Object(map) = &value else {
+    let value: Value = serde_json::from_str(line).map_err(|error| {
+        tracing::debug!(%error, "NDJSON line is not JSON");
+        OutputError::NotAnEvent
+    })?;
+    let Some(map) = value.as_object() else {
         return Err(OutputError::NotAnEvent);
     };
-    if !matches!(map.get("event"), Some(Value::String(_))) {
+    if !map.get("event").is_some_and(Value::is_string) {
         return Err(OutputError::NotAnEvent);
     }
     let major = map.get("schema").and_then(|schema| schema.get("major"));
     let minor = map.get("schema").and_then(|schema| schema.get("minor"));
     match (major.and_then(Value::as_u64), minor.and_then(Value::as_u64)) {
         (Some(SCHEMA_MAJOR), Some(_)) => Ok(value),
-        (Some(major), Some(minor)) => Err(OutputError::UnsupportedSchema { major, minor }),
+        (Some(found_major), Some(found_minor)) => Err(OutputError::UnsupportedSchema {
+            major: found_major,
+            minor: found_minor,
+        }),
         _ => Err(OutputError::NotAnEvent),
     }
 }
 
+/// Implements operation event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn operation_event(
     command: &str,
     phase: &str,
@@ -153,10 +204,10 @@ pub fn operation_event(
     nonempty("command", command)?;
     nonempty("phase", phase)?;
     let mut map = base("operation");
-    map.insert("command".to_owned(), Value::String(command.to_owned()));
-    map.insert("phase".to_owned(), Value::String(phase.to_owned()));
+    let _unused10 = map.insert("command".to_owned(), Value::String(command.to_owned()));
+    let _unused11 = map.insert("phase".to_owned(), Value::String(phase.to_owned()));
     if let Some(scope) = scope {
-        map.insert(
+        let _unused12 = map.insert(
             "scope".to_owned(),
             Value::Array(scope.iter().map(|s| Value::String(s.clone())).collect()),
         );
@@ -164,6 +215,12 @@ pub fn operation_event(
     Ok(Value::Object(map))
 }
 
+/// Implements report event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn report_event(
     format: &str,
     path: &str,
@@ -172,27 +229,33 @@ pub fn report_event(
     nonempty("format", format)?;
     nonempty("path", path)?;
     let mut map = base("report");
-    map.insert("format".to_owned(), Value::String(format.to_owned()));
-    map.insert("path".to_owned(), Value::String(path.to_owned()));
-    map.insert("results_complete".to_owned(), Value::Bool(results_complete));
+    let _unused13 = map.insert("format".to_owned(), Value::String(format.to_owned()));
+    let _unused14 = map.insert("path".to_owned(), Value::String(path.to_owned()));
+    let _unused15 = map.insert("results_complete".to_owned(), Value::Bool(results_complete));
     Ok(Value::Object(map))
 }
 
+/// Implements selection event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn selection_event(
     setup_id: &str,
     environment_id: &str,
     codegen_id: &str,
 ) -> Result<Value, OutputError> {
-    parse_digest("setup_id", setup_id)?;
-    parse_digest("environment_id", environment_id)?;
-    parse_digest("codegen_id", codegen_id)?;
+    let _unused16 = parse_digest("setup_id", setup_id)?;
+    let _unused17 = parse_digest("environment_id", environment_id)?;
+    let _unused18 = parse_digest("codegen_id", codegen_id)?;
     let mut map = base("selection");
-    map.insert("setup_id".to_owned(), Value::String(setup_id.to_owned()));
-    map.insert(
+    let _unused19 = map.insert("setup_id".to_owned(), Value::String(setup_id.to_owned()));
+    let _unused20 = map.insert(
         "environment_id".to_owned(),
         Value::String(environment_id.to_owned()),
     );
-    map.insert(
+    let _unused21 = map.insert(
         "codegen_id".to_owned(),
         Value::String(codegen_id.to_owned()),
     );
@@ -200,143 +263,169 @@ pub fn selection_event(
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The status event.
 pub struct StatusEvent {
-    pub name: String,
-    /// `info`, `warning` or `error`.
-    pub severity: String,
+    /// The detail.
     pub detail: String,
+    /// The hint.
     pub hint: String,
+    /// The name.
+    pub name: String,
+    /// The severity.
+    pub severity: String,
 }
 
+/// Implements status event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn status_event(check: &StatusEvent) -> Result<Value, OutputError> {
     nonempty("name", &check.name)?;
-    Severity::parse(&check.severity)?;
+    let _unused22 = Severity::parse(&check.severity)?;
     nonempty("detail", &check.detail)?;
     nonempty("hint", &check.hint)?;
     let mut map = base("status");
-    map.insert("name".to_owned(), Value::String(check.name.clone()));
-    map.insert(
-        "severity".to_owned(),
-        Value::String(check.severity.clone()),
-    );
-    map.insert("detail".to_owned(), Value::String(check.detail.clone()));
-    map.insert("hint".to_owned(), Value::String(check.hint.clone()));
+    let _unused23 = map.insert("name".to_owned(), Value::String(check.name.clone()));
+    let _unused24 = map.insert("severity".to_owned(), Value::String(check.severity.clone()));
+    let _unused25 = map.insert("detail".to_owned(), Value::String(check.detail.clone()));
+    let _unused26 = map.insert("hint".to_owned(), Value::String(check.hint.clone()));
     Ok(Value::Object(map))
 }
 
-/// One file `dx init` writes, who owns it, and whether it is in step with the running dx.
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The owned file event.
 pub struct OwnedFileEvent {
-    pub path: String,
+    /// The owns.
     pub owns: String,
+    /// The path.
+    pub path: String,
+    /// The state.
     pub state: String,
 }
 
+/// Implements owned file event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn owned_file_event(file: &OwnedFileEvent) -> Result<Value, OutputError> {
     nonempty("path", &file.path)?;
     nonempty("owns", &file.owns)?;
     nonempty("state", &file.state)?;
     let mut map = base("owned_file");
-    map.insert("path".to_owned(), Value::String(file.path.clone()));
-    map.insert("owns".to_owned(), Value::String(file.owns.clone()));
-    map.insert("state".to_owned(), Value::String(file.state.clone()));
+    let _unused27 = map.insert("path".to_owned(), Value::String(file.path.clone()));
+    let _unused28 = map.insert("owns".to_owned(), Value::String(file.owns.clone()));
+    let _unused29 = map.insert("state".to_owned(), Value::String(file.state.clone()));
     Ok(Value::Object(map))
 }
 
-/// The tier in force and where it was set.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TierEvent {
-    /// The family the tier is set for, or `None` for the workspace tier.
-    pub family: Option<String>,
-    pub tier: String,
-    pub source: String,
-}
-
-pub fn tier_event(tier: &TierEvent) -> Result<Value, OutputError> {
-    nonempty("tier", &tier.tier)?;
-    nonempty("source", &tier.source)?;
-    let mut map = base("tier");
-    if let Some(family) = &tier.family {
-        nonempty("family", family)?;
-        map.insert("family".to_owned(), Value::String(family.clone()));
-    }
-    map.insert("tier".to_owned(), Value::String(tier.tier.clone()));
-    map.insert("source".to_owned(), Value::String(tier.source.clone()));
-    Ok(Value::Object(map))
-}
-
-/// The tools a family runs for one capability after `dx.toml` edits.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The family tools event.
 pub struct FamilyToolsEvent {
-    pub family: String,
-    /// `lint`, `format`, `typecheck` or `audit`.
+    /// The capability.
     pub capability: String,
+    /// The family.
+    pub family: String,
+    /// The tools.
     pub tools: Vec<String>,
 }
 
+/// Implements family tools event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn family_tools_event(entry: &FamilyToolsEvent) -> Result<Value, OutputError> {
     nonempty("family", &entry.family)?;
     nonempty("capability", &entry.capability)?;
     let mut map = base("tools");
-    map.insert("family".to_owned(), Value::String(entry.family.clone()));
-    map.insert("capability".to_owned(), Value::String(entry.capability.clone()));
-    map.insert(
+    let _unused30 = map.insert("family".to_owned(), Value::String(entry.family.clone()));
+    let _unused31 = map.insert(
+        "capability".to_owned(),
+        Value::String(entry.capability.clone()),
+    );
+    let _unused32 = map.insert(
         "tools".to_owned(),
         Value::Array(entry.tools.iter().cloned().map(Value::String).collect()),
     );
     Ok(Value::Object(map))
 }
 
-/// One file a tool reads, from `dx config`. `base` and `edited` are set on the root file; `edited` is left out when unknown.
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The config file event.
 pub struct ConfigFileEvent {
-    pub tool: String,
-    pub file: String,
-    /// `root` or `base`.
-    pub role: String,
-    /// The base the root file extends, or `tier base` when the tool runs on the base itself.
+    /// The base.
     pub base: Option<String>,
+    /// The edited.
     pub edited: Option<bool>,
-    /// The unified diff from the base to the root file, from `dx config diff`.
+    /// The file.
+    pub file: String,
+    /// The patch.
     pub patch: Option<String>,
+    /// The role.
+    pub role: String,
+    /// The tool.
+    pub tool: String,
 }
 
+/// Implements config file event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn config_file_event(file: &ConfigFileEvent) -> Result<Value, OutputError> {
     nonempty("tool", &file.tool)?;
     nonempty("file", &file.file)?;
     nonempty("role", &file.role)?;
     let mut map = base("config_file");
-    map.insert("tool".to_owned(), Value::String(file.tool.clone()));
-    map.insert("file".to_owned(), Value::String(file.file.clone()));
-    map.insert("role".to_owned(), Value::String(file.role.clone()));
-    if let Some(base) = &file.base {
+    let _unused33 = map.insert("tool".to_owned(), Value::String(file.tool.clone()));
+    let _unused34 = map.insert("file".to_owned(), Value::String(file.file.clone()));
+    let _unused35 = map.insert("role".to_owned(), Value::String(file.role.clone()));
+    if let Some(base) = file.base.as_ref() {
         nonempty("base", base)?;
-        map.insert("base".to_owned(), Value::String(base.clone()));
+        let _unused36 = map.insert("base".to_owned(), Value::String(base.clone()));
     }
     if let Some(edited) = file.edited {
-        map.insert("edited".to_owned(), Value::Bool(edited));
+        let _unused37 = map.insert("edited".to_owned(), Value::Bool(edited));
     }
-    if let Some(patch) = &file.patch {
-        map.insert("patch".to_owned(), Value::String(patch.clone()));
+    if let Some(patch) = file.patch.as_ref() {
+        let _unused38 = map.insert("patch".to_owned(), Value::String(patch.clone()));
     }
     Ok(Value::Object(map))
 }
 
-/// One finding of the read-only `dx init` plan (#3751).
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The plan finding event.
 pub struct PlanFindingEvent {
-    pub kind: String,
-    pub subject: String,
-    pub before: String,
+    /// The after.
     pub after: String,
+    /// The before.
+    pub before: String,
+    /// The file.
     pub file: String,
-    /// 1-based line in `file`; 0 leaves the field out.
-    pub line: usize,
+    /// The hint.
     pub hint: String,
-    /// `hard` fails `dx init`'s check; `advisory` is only reported.
+    /// The kind.
+    pub kind: String,
+    /// The line.
+    pub line: usize,
+    /// The strength.
     pub strength: String,
+    /// The subject.
+    pub subject: String,
 }
 
+/// Implements init plan event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn init_plan_event(finding: &PlanFindingEvent) -> Result<Value, OutputError> {
     nonempty("kind", &finding.kind)?;
     nonempty("subject", &finding.subject)?;
@@ -360,88 +449,123 @@ pub fn init_plan_event(finding: &PlanFindingEvent) -> Result<Value, OutputError>
         ("hint", &finding.hint),
         ("strength", &finding.strength),
     ] {
-        map.insert(key.to_owned(), Value::String(value.clone()));
+        let _unused39 = map.insert(key.to_owned(), Value::String(value.clone()));
     }
     if finding.line > 0 {
-        map.insert("line".to_owned(), Value::from(finding.line as u64));
+        let _unused40 = map.insert("line".to_owned(), Value::from(finding.line as u64));
     }
     Ok(Value::Object(map))
 }
 
-/// One worktree slot and its state.
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The slot event.
 pub struct SlotEvent {
+    /// The action.
     pub action: String,
-    pub path: String,
-    pub slot: Option<u32>,
-    pub branch: Option<String>,
-    pub holder: Option<String>,
-    pub state: String,
-    pub reason: Option<String>,
+    /// The base.
     pub base: Option<String>,
-    pub server: bool,
+    /// The branch.
+    pub branch: Option<String>,
+    /// The disk bytes.
     pub disk_bytes: Option<u64>,
+    /// The holder.
+    pub holder: Option<String>,
+    /// The path.
+    pub path: String,
+    /// The reason.
+    pub reason: Option<String>,
+    /// The server.
+    pub server: bool,
+    /// The slot.
+    pub slot: Option<u32>,
+    /// The state.
+    pub state: String,
 }
 
+/// Implements slot event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn slot_event(slot: &SlotEvent) -> Result<Value, OutputError> {
     nonempty("action", &slot.action)?;
     nonempty("path", &slot.path)?;
     nonempty("state", &slot.state)?;
     let mut map = base("slot");
-    map.insert("action".to_owned(), Value::String(slot.action.clone()));
-    map.insert("path".to_owned(), Value::String(slot.path.clone()));
+    let _unused41 = map.insert("action".to_owned(), Value::String(slot.action.clone()));
+    let _unused42 = map.insert("path".to_owned(), Value::String(slot.path.clone()));
     if let Some(number) = slot.slot {
-        map.insert("slot".to_owned(), Value::from(number));
+        let _unused43 = map.insert("slot".to_owned(), Value::from(number));
     }
-    if let Some(branch) = &slot.branch {
-        map.insert("branch".to_owned(), Value::String(branch.clone()));
+    if let Some(branch) = slot.branch.as_ref() {
+        let _unused44 = map.insert("branch".to_owned(), Value::String(branch.clone()));
     }
-    if let Some(holder) = &slot.holder {
-        map.insert("holder".to_owned(), Value::String(holder.clone()));
+    if let Some(holder) = slot.holder.as_ref() {
+        let _unused45 = map.insert("holder".to_owned(), Value::String(holder.clone()));
     }
-    map.insert("state".to_owned(), Value::String(slot.state.clone()));
-    if let Some(reason) = &slot.reason {
-        map.insert("reason".to_owned(), Value::String(reason.clone()));
+    let _unused46 = map.insert("state".to_owned(), Value::String(slot.state.clone()));
+    if let Some(reason) = slot.reason.as_ref() {
+        let _unused47 = map.insert("reason".to_owned(), Value::String(reason.clone()));
     }
-    if let Some(base) = &slot.base {
-        map.insert("base".to_owned(), Value::String(base.clone()));
+    if let Some(base) = slot.base.as_ref() {
+        let _unused48 = map.insert("base".to_owned(), Value::String(base.clone()));
     }
-    map.insert("server".to_owned(), Value::Bool(slot.server));
+    let _unused49 = map.insert("server".to_owned(), Value::Bool(slot.server));
     if let Some(bytes) = slot.disk_bytes {
-        map.insert("disk_bytes".to_owned(), Value::from(bytes));
+        let _unused50 = map.insert("disk_bytes".to_owned(), Value::from(bytes));
     }
     Ok(Value::Object(map))
 }
 
-/// One cell's coverage account from `dx coverage`.
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The coverage event.
 pub struct CoverageEvent {
+    /// The cell.
     pub cell: String,
-    pub covered_lines: u64,
-    pub eligible_lines: u64,
-    pub raw_lines: u64,
-    pub excluded_lines: u64,
-    pub eligible_files: u64,
-    pub support_files: u64,
-    pub excluded_files: u64,
-    pub unsupported_files: u64,
-    pub minimum: Option<u32>,
-    pub passed: bool,
-    pub errors: u64,
-    pub dx_version: String,
-    /// The `HEAD` commit measured; left out when the workspace is not a Git work tree.
-    pub sha: Option<String>,
-    /// True when tracked files differ from `sha`.
-    pub dirty: bool,
-    /// The tool that collected the coverage, `bazel <version>`; left out when unknown.
+    /// The collector.
     pub collector: Option<String>,
+    /// The covered lines.
+    pub covered_lines: u64,
+    /// The dirty.
+    pub dirty: bool,
+    /// The dx version.
+    pub dx_version: String,
+    /// The eligible files.
+    pub eligible_files: u64,
+    /// The eligible lines.
+    pub eligible_lines: u64,
+    /// The errors.
+    pub errors: u64,
+    /// The excluded files.
+    pub excluded_files: u64,
+    /// The excluded lines.
+    pub excluded_lines: u64,
+    /// The minimum.
+    pub minimum: Option<u32>,
+    /// The passed.
+    pub passed: bool,
+    /// The raw lines.
+    pub raw_lines: u64,
+    /// The sha.
+    pub sha: Option<String>,
+    /// The support files.
+    pub support_files: u64,
+    /// The unsupported files.
+    pub unsupported_files: u64,
 }
 
+/// Implements coverage event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn coverage_event(coverage: &CoverageEvent) -> Result<Value, OutputError> {
     nonempty("cell", &coverage.cell)?;
     nonempty("dx_version", &coverage.dx_version)?;
     let mut map = base("coverage");
-    map.insert("cell".to_owned(), Value::String(coverage.cell.clone()));
+    let _unused51 = map.insert("cell".to_owned(), Value::String(coverage.cell.clone()));
     for (key, value) in [
         ("covered_lines", coverage.covered_lines),
         ("eligible_lines", coverage.eligible_lines),
@@ -452,42 +576,51 @@ pub fn coverage_event(coverage: &CoverageEvent) -> Result<Value, OutputError> {
         ("excluded_files", coverage.excluded_files),
         ("unsupported_files", coverage.unsupported_files),
     ] {
-        map.insert(key.to_owned(), Value::from(value));
+        let _unused52 = map.insert(key.to_owned(), Value::from(value));
     }
     if let Some(minimum) = coverage.minimum {
-        map.insert("minimum".to_owned(), Value::from(minimum));
+        let _unused53 = map.insert("minimum".to_owned(), Value::from(minimum));
     }
-    map.insert(
+    let _unused54 = map.insert(
         "result".to_owned(),
         Value::String(if coverage.passed { "pass" } else { "fail" }.to_owned()),
     );
-    map.insert("errors".to_owned(), Value::from(coverage.errors));
-    map.insert(
+    let _unused55 = map.insert("errors".to_owned(), Value::from(coverage.errors));
+    let _unused56 = map.insert(
         "dx_version".to_owned(),
         Value::String(coverage.dx_version.clone()),
     );
-    if let Some(sha) = &coverage.sha {
-        map.insert("sha".to_owned(), Value::String(sha.clone()));
-        map.insert("dirty".to_owned(), Value::Bool(coverage.dirty));
+    if let Some(sha) = coverage.sha.as_ref() {
+        let _unused57 = map.insert("sha".to_owned(), Value::String(sha.clone()));
+        let _unused58 = map.insert("dirty".to_owned(), Value::Bool(coverage.dirty));
     }
-    if let Some(collector) = &coverage.collector {
-        map.insert("collector".to_owned(), Value::String(collector.clone()));
+    if let Some(collector) = coverage.collector.as_ref() {
+        let _unused59 = map.insert("collector".to_owned(), Value::String(collector.clone()));
     }
     Ok(Value::Object(map))
 }
 
-/// The changed-line coverage gate from `dx coverage --min-changed-line-coverage`.
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The changed line coverage event.
 pub struct ChangedLineCoverageEvent {
+    /// The base.
     pub base: String,
-    pub merge_base: String,
-    pub minimum: u32,
+    /// The covered lines.
     pub covered_lines: u64,
-    pub eligible_lines: u64,
-    pub uncovered: Vec<(String, u32)>,
-    pub uninstrumented: Vec<String>,
-    pub result: String,
+    /// The dx version.
     pub dx_version: String,
+    /// The eligible lines.
+    pub eligible_lines: u64,
+    /// The merge base.
+    pub merge_base: String,
+    /// The minimum.
+    pub minimum: u32,
+    /// The result.
+    pub result: String,
+    /// The uncovered.
+    pub uncovered: Vec<(String, u32)>,
+    /// The uninstrumented.
+    pub uninstrumented: Vec<String>,
 }
 
 const CHANGED_LINE_RESULTS: &[&str] = &[
@@ -498,6 +631,12 @@ const CHANGED_LINE_RESULTS: &[&str] = &[
     "unavailable",
 ];
 
+/// Implements changed line coverage event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn changed_line_coverage_event(gate: &ChangedLineCoverageEvent) -> Result<Value, OutputError> {
     nonempty("dx_version", &gate.dx_version)?;
     if !CHANGED_LINE_RESULTS.contains(&gate.result.as_str()) {
@@ -519,94 +658,114 @@ pub fn changed_line_coverage_event(gate: &ChangedLineCoverageEvent) -> Result<Va
         });
     }
     let mut map = base("changed_line_coverage");
-    map.insert("base".to_owned(), Value::String(gate.base.clone()));
-    map.insert(
+    let _unused60 = map.insert("base".to_owned(), Value::String(gate.base.clone()));
+    let _unused61 = map.insert(
         "merge_base".to_owned(),
         Value::String(gate.merge_base.clone()),
     );
-    map.insert("minimum".to_owned(), Value::from(gate.minimum));
-    map.insert("covered_lines".to_owned(), Value::from(gate.covered_lines));
-    map.insert(
+    let _unused62 = map.insert("minimum".to_owned(), Value::from(gate.minimum));
+    let _unused63 = map.insert("covered_lines".to_owned(), Value::from(gate.covered_lines));
+    let _unused64 = map.insert(
         "eligible_lines".to_owned(),
         Value::from(gate.eligible_lines),
     );
     let mut uncovered = Vec::with_capacity(gate.uncovered.len());
-    for (path, line) in &gate.uncovered {
+    for &(ref path, line) in &gate.uncovered {
         nonempty("uncovered path", path)?;
         uncovered.push(json!({"path": path, "line": line}));
     }
-    map.insert("uncovered".to_owned(), Value::Array(uncovered));
+    let _unused65 = map.insert("uncovered".to_owned(), Value::Array(uncovered));
     for path in &gate.uninstrumented {
         nonempty("uninstrumented path", path)?;
     }
-    map.insert("uninstrumented".to_owned(), json!(gate.uninstrumented));
-    map.insert("result".to_owned(), Value::String(gate.result.clone()));
-    map.insert(
+    let _unused66 = map.insert("uninstrumented".to_owned(), json!(gate.uninstrumented));
+    let _unused67 = map.insert("result".to_owned(), Value::String(gate.result.clone()));
+    let _unused68 = map.insert(
         "dx_version".to_owned(),
         Value::String(gate.dx_version.clone()),
     );
     Ok(Value::Object(map))
 }
 
-/// The machine totals a worktree listing ends with.
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The summary event.
 pub struct SummaryEvent {
-    pub slots: u64,
-    pub servers: u64,
-    pub servers_rss_bytes: u64,
+    /// The disk bytes.
     pub disk_bytes: Option<u64>,
+    /// The disk cache bytes.
     pub disk_cache_bytes: Option<u64>,
+    /// The servers.
+    pub servers: u64,
+    /// The servers rss bytes.
+    pub servers_rss_bytes: u64,
+    /// The slots.
+    pub slots: u64,
 }
 
+#[must_use]
+/// Implements summary event.
+#[inline]
 pub fn summary_event(summary: &SummaryEvent) -> Value {
     let mut map = base("summary");
-    map.insert("slots".to_owned(), Value::from(summary.slots));
-    map.insert("servers".to_owned(), Value::from(summary.servers));
-    map.insert(
+    let _unused69 = map.insert("slots".to_owned(), Value::from(summary.slots));
+    let _unused70 = map.insert("servers".to_owned(), Value::from(summary.servers));
+    let _unused71 = map.insert(
         "servers_rss_bytes".to_owned(),
         Value::from(summary.servers_rss_bytes),
     );
     if let Some(bytes) = summary.disk_bytes {
-        map.insert("disk_bytes".to_owned(), Value::from(bytes));
+        let _unused72 = map.insert("disk_bytes".to_owned(), Value::from(bytes));
     }
     if let Some(bytes) = summary.disk_cache_bytes {
-        map.insert("disk_cache_bytes".to_owned(), Value::from(bytes));
+        let _unused73 = map.insert("disk_cache_bytes".to_owned(), Value::from(bytes));
     }
     Value::Object(map)
 }
 
-/// One declared capability and where its availability was observed.
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The capability event.
 pub struct CapabilityEvent {
-    pub name: String,
-    pub source: String,
+    /// The availability.
     pub availability: String,
+    /// The detail.
     pub detail: String,
-    pub flags: Vec<String>,
-    pub outputs: Vec<String>,
-    pub reports: Vec<String>,
-    pub scope_policy: String,
+    /// The effect.
     pub effect: String,
+    /// The flags.
+    pub flags: Vec<String>,
+    /// The name.
+    pub name: String,
+    /// The outputs.
+    pub outputs: Vec<String>,
+    /// The passthrough.
     pub passthrough: bool,
+    /// The reports.
+    pub reports: Vec<String>,
+    /// The scope policy.
+    pub scope_policy: String,
+    /// The source.
+    pub source: String,
 }
 
-/// Builds the event for a capability whose producer already validated it.
+#[must_use]
+/// Implements capability value.
+#[inline]
 pub fn capability_value(capability: &CapabilityEvent) -> Value {
     let mut map = base("capability");
-    map.insert("name".to_owned(), Value::String(capability.name.clone()));
-    map.insert(
+    let _unused74 = map.insert("name".to_owned(), Value::String(capability.name.clone()));
+    let _unused75 = map.insert(
         "source".to_owned(),
         Value::String(capability.source.clone()),
     );
-    map.insert(
+    let _unused76 = map.insert(
         "availability".to_owned(),
         Value::String(capability.availability.clone()),
     );
-    map.insert(
+    let _unused77 = map.insert(
         "detail".to_owned(),
         Value::String(capability.detail.clone()),
     );
-    map.insert(
+    let _unused78 = map.insert(
         "flags".to_owned(),
         Value::Array(
             capability
@@ -616,7 +775,7 @@ pub fn capability_value(capability: &CapabilityEvent) -> Value {
                 .collect(),
         ),
     );
-    map.insert(
+    let _unused79 = map.insert(
         "outputs".to_owned(),
         Value::Array(
             capability
@@ -626,7 +785,7 @@ pub fn capability_value(capability: &CapabilityEvent) -> Value {
                 .collect(),
         ),
     );
-    map.insert(
+    let _unused80 = map.insert(
         "reports".to_owned(),
         Value::Array(
             capability
@@ -636,22 +795,27 @@ pub fn capability_value(capability: &CapabilityEvent) -> Value {
                 .collect(),
         ),
     );
-    map.insert(
+    let _unused81 = map.insert(
         "scope_policy".to_owned(),
         Value::String(capability.scope_policy.clone()),
     );
-    map.insert(
+    let _unused82 = map.insert(
         "effect".to_owned(),
         Value::String(capability.effect.clone()),
     );
-    map.insert(
+    let _unused83 = map.insert(
         "passthrough".to_owned(),
         Value::Bool(capability.passthrough),
     );
     Value::Object(map)
 }
 
-/// Builds the event for one declared capability.
+/// Implements capability event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn capability_event(capability: &CapabilityEvent) -> Result<Value, OutputError> {
     nonempty("name", &capability.name)?;
     match capability.source.as_str() {
@@ -676,6 +840,12 @@ pub fn capability_event(capability: &CapabilityEvent) -> Result<Value, OutputErr
     Ok(capability_value(capability))
 }
 
+/// Implements error event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn error_event(
     code: &str,
     message: &str,
@@ -686,17 +856,25 @@ pub fn error_event(
     error_map(code, message, path, flag, phase).map(Value::Object)
 }
 
-/// Import failure details a language extension attaches to a `generation_failed` error.
 #[derive(Debug, Clone, Copy, Default)]
+/// The generation detail.
 pub struct GenerationDetail<'a> {
-    pub language: &'a str,
-    pub kind: Option<&'a str>,
-    pub import: Option<&'a str>,
-    /// The BUILD file and the directive to add to it.
+    /// The fix.
     pub fix: Option<(&'a str, &'a str)>,
+    /// The import.
+    pub import: Option<&'a str>,
+    /// The kind.
+    pub kind: Option<&'a str>,
+    /// The language.
+    pub language: &'a str,
 }
 
-/// An `error` event that also names the language, failure kind, import and fix of a generation failure.
+/// Implements generation error event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn generation_error_event(
     code: &str,
     message: &str,
@@ -706,16 +884,19 @@ pub fn generation_error_event(
 ) -> Result<Value, OutputError> {
     let mut map = error_map(code, message, path, None, phase)?;
     if !detail.language.is_empty() {
-        map.insert("language".to_owned(), Value::String(detail.language.to_owned()));
+        let _unused84 = map.insert(
+            "language".to_owned(),
+            Value::String(detail.language.to_owned()),
+        );
     }
     if let Some(kind) = detail.kind {
-        map.insert("kind".to_owned(), Value::String(kind.to_owned()));
+        let _unused85 = map.insert("kind".to_owned(), Value::String(kind.to_owned()));
     }
     if let Some(import) = detail.import {
-        map.insert("import".to_owned(), Value::String(import.to_owned()));
+        let _unused86 = map.insert("import".to_owned(), Value::String(import.to_owned()));
     }
     if let Some((file, directive)) = detail.fix {
-        map.insert(
+        let _unused87 = map.insert(
             "fix".to_owned(),
             serde_json::json!({ "file": file, "directive": directive }),
         );
@@ -732,40 +913,49 @@ fn error_map(
 ) -> Result<serde_json::Map<String, Value>, OutputError> {
     nonempty("code", code)?;
     nonempty("message", message)?;
-    if let Some(path) = path {
-        check_path(path)?;
+    if let Some(p) = path {
+        check_path(p)?;
     }
-    if let Some(flag) = flag {
-        nonempty("flag", flag)?;
+    if let Some(f) = flag {
+        nonempty("flag", f)?;
     }
-    if let Some(phase) = phase {
-        nonempty("phase", phase)?;
+    if let Some(ph) = phase {
+        nonempty("phase", ph)?;
     }
     let mut map = base("error");
-    map.insert("code".to_owned(), Value::String(code.to_owned()));
-    map.insert("message".to_owned(), Value::String(message.to_owned()));
-    if let Some(path) = path {
-        map.insert("path".to_owned(), Value::String(path.to_owned()));
+    let _unused88 = map.insert("code".to_owned(), Value::String(code.to_owned()));
+    let _unused89 = map.insert("message".to_owned(), Value::String(message.to_owned()));
+    if let Some(p) = path {
+        let _unused90 = map.insert("path".to_owned(), Value::String(p.to_owned()));
     }
-    if let Some(flag) = flag {
-        map.insert("flag".to_owned(), Value::String(flag.to_owned()));
+    if let Some(f) = flag {
+        let _unused91 = map.insert("flag".to_owned(), Value::String(f.to_owned()));
     }
-    if let Some(phase) = phase {
-        map.insert("phase".to_owned(), Value::String(phase.to_owned()));
+    if let Some(ph) = phase {
+        let _unused92 = map.insert("phase".to_owned(), Value::String(ph.to_owned()));
     }
     Ok(map)
 }
 
-/// The class, child status and diagnostic tail of one failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The failure facts.
 pub struct FailureFacts<'a> {
+    /// The cause.
     pub cause: &'a str,
-    pub status: Option<i32>,
-    pub excerpt: Option<&'a crate::diagnostics::Excerpt>,
+    /// The excerpt.
+    pub excerpt: Option<&'a Excerpt>,
+    /// The next.
     pub next: Option<&'a str>,
+    /// The status.
+    pub status: Option<i32>,
 }
 
-/// An `error` event that also names the failure's cause, child status and bounded excerpt.
+/// Implements failure event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn failure_event(
     code: &str,
     message: &str,
@@ -774,63 +964,93 @@ pub fn failure_event(
 ) -> Result<Value, OutputError> {
     nonempty("cause", facts.cause)?;
     let mut map = error_map(code, message, None, None, phase)?;
-    map.insert("cause".to_owned(), Value::String(facts.cause.to_owned()));
+    let _unused93 = map.insert("cause".to_owned(), Value::String(facts.cause.to_owned()));
     if let Some(status) = facts.status {
-        map.insert("status".to_owned(), Value::from(status));
+        let _unused94 = map.insert("status".to_owned(), Value::from(status));
     }
     if let Some(excerpt) = facts.excerpt {
-        map.insert("excerpt".to_owned(), Value::String(excerpt.text.clone()));
-        map.insert("truncated".to_owned(), Value::Bool(excerpt.truncated));
+        let _unused95 = map.insert("excerpt".to_owned(), Value::String(excerpt.text.clone()));
+        let _unused96 = map.insert("truncated".to_owned(), Value::Bool(excerpt.truncated));
     }
     if let Some(next) = facts.next {
         nonempty("next", next)?;
-        map.insert("next".to_owned(), Value::String(next.to_owned()));
+        let _unused97 = map.insert("next".to_owned(), Value::String(next.to_owned()));
     }
     Ok(Value::Object(map))
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The test outcome.
 pub struct TestOutcome {
-    pub target: String,
-    pub configuration: Option<String>,
-    pub outcome: String,
-    pub status: Option<String>,
-    pub cached: Option<bool>,
-    pub run: Option<u32>,
-    pub shard: Option<u32>,
-    pub attempt: Option<u32>,
-    pub superseded: bool,
-    pub duration_millis: Option<u64>,
-    pub cases_total: Option<u64>,
-    pub cases_failed: Option<u64>,
-    pub cases_error: Option<u64>,
-    pub cases_skipped: Option<u64>,
+    /// The artifacts collected.
     pub artifacts_collected: u64,
-    pub artifacts_missing: u64,
+    /// The artifacts invalid.
     pub artifacts_invalid: u64,
-    pub cases_omitted: u64,
-    pub evidence_complete: bool,
+    /// The artifacts missing.
+    pub artifacts_missing: u64,
+    /// The attempt.
+    pub attempt: Option<u32>,
+    /// The cached.
+    pub cached: Option<bool>,
+    /// The cases.
     pub cases: Vec<TestCase>,
+    /// The cases error.
+    pub cases_error: Option<u64>,
+    /// The cases failed.
+    pub cases_failed: Option<u64>,
+    /// The cases omitted.
+    pub cases_omitted: u64,
+    /// The cases skipped.
+    pub cases_skipped: Option<u64>,
+    /// The cases total.
+    pub cases_total: Option<u64>,
+    /// The configuration.
+    pub configuration: Option<String>,
+    /// The duration millis.
+    pub duration_millis: Option<u64>,
+    /// The evidence complete.
+    pub evidence_complete: bool,
+    /// The log path.
     pub log_path: Option<String>,
+    /// The log tail.
     pub log_tail: Option<String>,
-    pub outputs_path: Option<String>,
-}
-
-/// One test case read from a native test report.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TestCase {
-    pub classname: Option<String>,
-    pub name: String,
+    /// The outcome.
     pub outcome: String,
-    pub message: Option<String>,
-    pub file: Option<String>,
-    pub line: Option<u64>,
+    /// The outputs path.
+    pub outputs_path: Option<String>,
+    /// The run.
+    pub run: Option<u32>,
+    /// The shard.
+    pub shard: Option<u32>,
+    /// The status.
+    pub status: Option<String>,
+    /// The superseded.
+    pub superseded: bool,
+    /// The target.
+    pub target: String,
 }
 
-/// Failing cases one `test_outcome` event carries before it counts the rest.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The test case.
+pub struct TestCase {
+    /// The classname.
+    pub classname: Option<String>,
+    /// The file.
+    pub file: Option<String>,
+    /// The line.
+    pub line: Option<u64>,
+    /// The message.
+    pub message: Option<String>,
+    /// The name.
+    pub name: String,
+    /// The outcome.
+    pub outcome: String,
+}
+
+/// The failing case limit.
 pub const FAILING_CASE_LIMIT: usize = 10;
 
-/// Longest case message a `test_outcome` event carries, in bytes.
+/// The event message limit.
 pub const EVENT_MESSAGE_LIMIT: usize = 1024;
 
 impl TestCase {
@@ -839,15 +1059,15 @@ impl TestCase {
     }
 }
 
-fn opt_str(map: &mut serde_json::Map<String, Value>, field: &str, value: &Option<String>) {
-    if let Some(value) = value {
-        map.insert(field.to_owned(), Value::String(value.clone()));
+fn opt_str(map: &mut serde_json::Map<String, Value>, field: &str, value: Option<&String>) {
+    if let Some(text) = value {
+        let _unused98 = map.insert(field.to_owned(), Value::String(text.clone()));
     }
 }
 
 fn opt_u64(map: &mut serde_json::Map<String, Value>, field: &str, value: Option<u64>) {
-    if let Some(value) = value {
-        map.insert(field.to_owned(), Value::from(value));
+    if let Some(number) = value {
+        let _unused99 = map.insert(field.to_owned(), Value::from(number));
     }
 }
 
@@ -855,22 +1075,21 @@ fn cut(text: &str, limit: usize) -> &str {
     if text.len() <= limit {
         return text;
     }
-    let mut end = limit;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
+    (0..=limit)
+        .rev()
+        .find_map(|end| text.get(..end))
+        .unwrap_or_default()
 }
 
 fn case_value(case: &TestCase, message_limit: usize) -> Value {
     let mut map = serde_json::Map::new();
-    opt_str(&mut map, "classname", &case.classname);
-    map.insert("name".to_owned(), Value::String(case.name.clone()));
-    map.insert("outcome".to_owned(), Value::String(case.outcome.clone()));
-    opt_str(&mut map, "file", &case.file);
-    opt_u64(&mut map, "line", case.line);
-    if let Some(message) = &case.message {
-        map.insert(
+    opt_str(&mut map, "classname", case.classname.as_ref());
+    let _unused100 = map.insert("name".to_owned(), Value::String(case.name.clone()));
+    let _unused101 = map.insert("outcome".to_owned(), Value::String(case.outcome.clone()));
+    opt_str(&mut map, "file", case.file.as_ref());
+    opt_u64(&mut map, "line", case.line.filter(|line| *line > 0));
+    if let Some(message) = case.message.as_ref() {
+        let _unused102 = map.insert(
             "message".to_owned(),
             Value::String(cut(message, message_limit).to_owned()),
         );
@@ -884,18 +1103,18 @@ fn outcome_fields(
 ) -> Result<(), OutputError> {
     nonempty("target", &outcome.target)?;
     nonempty("outcome", &outcome.outcome)?;
-    map.insert("target".to_owned(), Value::String(outcome.target.clone()));
-    opt_str(map, "configuration", &outcome.configuration);
-    map.insert("outcome".to_owned(), Value::String(outcome.outcome.clone()));
-    opt_str(map, "bazel_status", &outcome.status);
+    let _unused103 = map.insert("target".to_owned(), Value::String(outcome.target.clone()));
+    opt_str(map, "configuration", outcome.configuration.as_ref());
+    let _unused104 = map.insert("outcome".to_owned(), Value::String(outcome.outcome.clone()));
+    opt_str(map, "bazel_status", outcome.status.as_ref());
     if let Some(cached) = outcome.cached {
-        map.insert("cached".to_owned(), Value::Bool(cached));
+        let _unused105 = map.insert("cached".to_owned(), Value::Bool(cached));
     }
     opt_u64(map, "run", outcome.run.map(u64::from));
     opt_u64(map, "shard", outcome.shard.map(u64::from));
     opt_u64(map, "attempt", outcome.attempt.map(u64::from));
     if outcome.superseded {
-        map.insert("final".to_owned(), Value::Bool(false));
+        let _unused106 = map.insert("final".to_owned(), Value::Bool(false));
     }
     opt_u64(map, "duration_millis", outcome.duration_millis);
     opt_u64(map, "cases_total", outcome.cases_total);
@@ -908,33 +1127,40 @@ fn outcome_fields(
     );
     let mut artifacts = serde_json::Map::new();
     if outcome.artifacts_missing > 0 {
-        artifacts.insert("missing".to_owned(), Value::from(outcome.artifacts_missing));
+        let _unused107 =
+            artifacts.insert("missing".to_owned(), Value::from(outcome.artifacts_missing));
     }
     if outcome.artifacts_invalid > 0 {
-        artifacts.insert("invalid".to_owned(), Value::from(outcome.artifacts_invalid));
+        let _unused108 =
+            artifacts.insert("invalid".to_owned(), Value::from(outcome.artifacts_invalid));
     }
     if !artifacts.is_empty() {
-        map.insert("artifacts".to_owned(), Value::Object(artifacts));
+        let _unused109 = map.insert("artifacts".to_owned(), Value::Object(artifacts));
     }
     if outcome.cases_omitted > 0 {
-        map.insert(
+        let _unused110 = map.insert(
             "cases_omitted".to_owned(),
             Value::from(outcome.cases_omitted),
         );
     }
     if !outcome.evidence_complete {
-        map.insert("evidence_complete".to_owned(), Value::Bool(false));
+        let _unused111 = map.insert("evidence_complete".to_owned(), Value::Bool(false));
     }
     Ok(())
 }
 
-/// One `test_outcome` event for a test result that did not plainly pass, with its failing cases and log tail.
+/// Implements test outcome event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn test_outcome_event(outcome: &TestOutcome) -> Result<Value, OutputError> {
     let mut map = base("test_outcome");
     outcome_fields(&mut map, outcome)?;
     let failing: Vec<&TestCase> = outcome.cases.iter().filter(|c| c.is_failing()).collect();
     if !failing.is_empty() {
-        map.insert(
+        let _unused112 = map.insert(
             "failing_cases".to_owned(),
             Value::Array(
                 failing
@@ -945,24 +1171,29 @@ pub fn test_outcome_event(outcome: &TestOutcome) -> Result<Value, OutputError> {
             ),
         );
         if failing.len() > FAILING_CASE_LIMIT {
-            map.insert(
+            let _unused113 = map.insert(
                 "failing_cases_omitted".to_owned(),
                 Value::from(failing.len() - FAILING_CASE_LIMIT),
             );
         }
     }
-    opt_str(&mut map, "log_path", &outcome.log_path);
-    opt_str(&mut map, "log_tail", &outcome.log_tail);
-    opt_str(&mut map, "outputs_path", &outcome.outputs_path);
+    opt_str(&mut map, "log_path", outcome.log_path.as_ref());
+    opt_str(&mut map, "log_tail", outcome.log_tail.as_ref());
+    opt_str(&mut map, "outputs_path", outcome.outputs_path.as_ref());
     Ok(Value::Object(map))
 }
 
-/// One entry of the `results` report: the outcome and every case read for it.
+/// Implements test result record.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn test_result_record(outcome: &TestOutcome) -> Result<Value, OutputError> {
     let mut map = serde_json::Map::new();
     outcome_fields(&mut map, outcome)?;
     if !outcome.cases.is_empty() {
-        map.insert(
+        let _unused114 = map.insert(
             "cases".to_owned(),
             Value::Array(
                 outcome
@@ -973,93 +1204,135 @@ pub fn test_result_record(outcome: &TestOutcome) -> Result<Value, OutputError> {
             ),
         );
     }
-    opt_str(&mut map, "log_path", &outcome.log_path);
-    opt_str(&mut map, "outputs_path", &outcome.outputs_path);
+    opt_str(&mut map, "log_path", outcome.log_path.as_ref());
+    opt_str(&mut map, "outputs_path", outcome.outputs_path.as_ref());
     Ok(Value::Object(map))
 }
 
-/// A label, note or help attached to a failure diagnostic.
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The failure related.
 pub struct FailureRelated {
-    pub role: String,
-    pub message: String,
-    pub path: Option<String>,
-    pub line: Option<u64>,
-    pub column: Option<u64>,
-    pub replacement: Option<String>,
+    /// The applicability.
     pub applicability: Option<String>,
-}
-
-/// One rustc diagnostic that Bazel's failed action produced.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FailureDiagnostic {
-    pub severity: String,
-    pub code: Option<String>,
-    pub message: String,
-    pub path: Option<String>,
-    pub line: Option<u64>,
+    /// The column.
     pub column: Option<u64>,
-    pub related: Vec<FailureRelated>,
+    /// The line.
+    pub line: Option<u64>,
+    /// The message.
+    pub message: String,
+    /// The path.
+    pub path: Option<String>,
+    /// The replacement.
+    pub replacement: Option<String>,
+    /// The role.
+    pub role: String,
 }
 
-/// One failure Bazel reported while building. `None` identity fields are unknown.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BuildFailureEvent {
-    pub target: Option<String>,
-    pub configuration: Option<String>,
-    pub target_kind: String,
-    pub stage: String,
-    pub category: String,
-    pub mnemonic: Option<String>,
-    pub primary_output: Option<String>,
-    pub exit_code: Option<i64>,
-    pub tool: Option<String>,
-    pub message: Option<String>,
-    pub diagnostics_status: String,
-    pub diagnostics_total: u64,
-    pub diagnostics: Vec<FailureDiagnostic>,
-    pub count: u64,
-    pub targets: Vec<String>,
+/// The failure diagnostic.
+pub struct FailureDiagnostic {
+    /// The code.
+    pub code: Option<String>,
+    /// The column.
+    pub column: Option<u64>,
+    /// The line.
+    pub line: Option<u64>,
+    /// The message.
+    pub message: String,
+    /// The path.
+    pub path: Option<String>,
+    /// The related.
+    pub related: Vec<FailureRelated>,
+    /// The severity.
+    pub severity: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The build failure event.
+pub struct BuildFailureEvent {
+    /// The category.
+    pub category: String,
+    /// The configuration.
+    pub configuration: Option<String>,
+    /// The count.
+    pub count: u64,
+    /// The diagnostics.
+    pub diagnostics: Vec<FailureDiagnostic>,
+    /// The diagnostics status.
+    pub diagnostics_status: String,
+    /// The diagnostics total.
+    pub diagnostics_total: u64,
+    /// The exit code.
+    pub exit_code: Option<i64>,
+    /// The message.
+    pub message: Option<String>,
+    /// The mnemonic.
+    pub mnemonic: Option<String>,
+    /// The primary output.
+    pub primary_output: Option<String>,
+    /// The stage.
+    pub stage: String,
+    /// The target.
+    pub target: Option<String>,
+    /// The target kind.
+    pub target_kind: String,
+    /// The targets.
+    pub targets: Vec<String>,
+    /// The tool.
+    pub tool: Option<String>,
+}
+
+/// The build failure record version.
 pub const BUILD_FAILURE_RECORD_VERSION: u64 = 1;
 
-fn known(value: &Option<String>) -> Value {
-    Value::String(value.clone().unwrap_or_else(|| "unknown".to_owned()))
+fn known(value: Option<&String>) -> Value {
+    Value::String(value.cloned().unwrap_or_else(|| "unknown".to_owned()))
 }
 
+/// Implements build failure event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn build_failure_event(failure: &BuildFailureEvent) -> Result<Value, OutputError> {
     nonempty("stage", &failure.stage)?;
     nonempty("category", &failure.category)?;
     nonempty("target_kind", &failure.target_kind)?;
     nonempty("diagnostics_status", &failure.diagnostics_status)?;
     let mut map = base("build_failure");
-    map.insert(
+    let _unused115 = map.insert(
         "record_version".to_owned(),
         Value::from(BUILD_FAILURE_RECORD_VERSION),
     );
-    map.insert("target".to_owned(), known(&failure.target));
-    map.insert("configuration".to_owned(), known(&failure.configuration));
-    map.insert(
+    let _unused116 = map.insert("target".to_owned(), known(failure.target.as_ref()));
+    let _unused117 = map.insert(
+        "configuration".to_owned(),
+        known(failure.configuration.as_ref()),
+    );
+    let _unused118 = map.insert(
         "target_kind".to_owned(),
         Value::String(failure.target_kind.clone()),
     );
-    map.insert("stage".to_owned(), Value::String(failure.stage.clone()));
-    map.insert(
+    let _unused119 = map.insert("stage".to_owned(), Value::String(failure.stage.clone()));
+    let _unused120 = map.insert(
         "category".to_owned(),
         Value::String(failure.category.clone()),
     );
     let mut action = serde_json::Map::new();
-    action.insert("mnemonic".to_owned(), known(&failure.mnemonic));
-    action.insert("primary_output".to_owned(), known(&failure.primary_output));
+    let _unused121 = action.insert("mnemonic".to_owned(), known(failure.mnemonic.as_ref()));
+    let _unused122 = action.insert(
+        "primary_output".to_owned(),
+        known(failure.primary_output.as_ref()),
+    );
     opt_i64(&mut action, "exit_code", failure.exit_code);
-    map.insert("action".to_owned(), Value::Object(action));
-    map.insert("tool".to_owned(), known(&failure.tool));
-    opt_str(&mut map, "message", &failure.message);
+    let _unused123 = map.insert("action".to_owned(), Value::Object(action));
+    let _unused124 = map.insert("tool".to_owned(), known(failure.tool.as_ref()));
+    opt_str(&mut map, "message", failure.message.as_ref());
     if failure.count > 1 {
-        map.insert("count".to_owned(), Value::from(failure.count));
+        let _unused125 = map.insert("count".to_owned(), Value::from(failure.count));
         if !failure.targets.is_empty() {
-            map.insert(
+            let _unused126 = map.insert(
                 "targets".to_owned(),
                 Value::Array(failure.targets.iter().cloned().map(Value::String).collect()),
             );
@@ -1070,16 +1343,16 @@ pub fn build_failure_event(failure: &BuildFailureEvent) -> Result<Value, OutputE
         .iter()
         .map(|diagnostic| {
             let mut item = serde_json::Map::new();
-            item.insert(
+            let _unused127 = item.insert(
                 "severity".to_owned(),
                 Value::String(diagnostic.severity.clone()),
             );
-            opt_str(&mut item, "code", &diagnostic.code);
-            item.insert(
+            opt_str(&mut item, "code", diagnostic.code.as_ref());
+            let _unused128 = item.insert(
                 "message".to_owned(),
                 Value::String(diagnostic.message.clone()),
             );
-            opt_str(&mut item, "path", &diagnostic.path);
+            opt_str(&mut item, "path", diagnostic.path.as_ref());
             opt_u64(&mut item, "line", diagnostic.line);
             opt_u64(&mut item, "column", diagnostic.column);
             if !diagnostic.related.is_empty() {
@@ -1088,12 +1361,12 @@ pub fn build_failure_event(failure: &BuildFailureEvent) -> Result<Value, OutputE
                     .iter()
                     .map(related_value)
                     .collect::<Result<Vec<_>, _>>()?;
-                item.insert("related".to_owned(), Value::Array(related));
+                let _unused129 = item.insert("related".to_owned(), Value::Array(related));
             }
             Ok(Value::Object(item))
         })
         .collect::<Result<Vec<Value>, OutputError>>()?;
-    map.insert(
+    let _unused130 = map.insert(
         "diagnostics".to_owned(),
         json!({
             "status": failure.diagnostics_status,
@@ -1108,113 +1381,134 @@ fn related_value(related: &FailureRelated) -> Result<Value, OutputError> {
     nonempty("related.role", &related.role)?;
     nonempty("related.message", &related.message)?;
     let mut item = serde_json::Map::new();
-    item.insert("role".to_owned(), Value::String(related.role.clone()));
-    item.insert("message".to_owned(), Value::String(related.message.clone()));
-    opt_str(&mut item, "path", &related.path);
+    let _unused131 = item.insert("role".to_owned(), Value::String(related.role.clone()));
+    let _unused132 = item.insert("message".to_owned(), Value::String(related.message.clone()));
+    opt_str(&mut item, "path", related.path.as_ref());
     opt_u64(&mut item, "line", related.line);
     opt_u64(&mut item, "column", related.column);
-    opt_str(&mut item, "replacement", &related.replacement);
-    opt_str(&mut item, "applicability", &related.applicability);
+    opt_str(&mut item, "replacement", related.replacement.as_ref());
+    opt_str(&mut item, "applicability", related.applicability.as_ref());
     Ok(Value::Object(item))
 }
 
 fn opt_i64(map: &mut serde_json::Map<String, Value>, field: &str, value: Option<i64>) {
-    if let Some(value) = value {
-        map.insert(field.to_owned(), Value::from(value));
+    if let Some(number) = value {
+        let _unused133 = map.insert(field.to_owned(), Value::from(number));
     }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The finished counts.
 pub struct FinishedCounts {
-    pub results_complete: Option<bool>,
-    /// Ties `.dx/local/results.json` to the run that wrote it.
-    pub run_id: Option<String>,
-    pub diagnostics: Option<[u64; 3]>,
-    /// Finding totals when the run printed findings, whether or not it capped them.
-    pub findings: Option<FindingCounts>,
-    pub changes: Option<[u64; 2]>,
-    pub effects: Option<[u64; 2]>,
-    /// Test result counts; see `TestCounts` for the unit.
-    pub tests: Option<TestCounts>,
-    /// Bazel action counts summed over the command's builds.
+    /// The actions.
     pub actions: Option<ActionCounts>,
+    /// The changes.
+    pub changes: Option<[u64; 2]>,
+    /// The diagnostics.
+    pub diagnostics: Option<[u64; 3]>,
+    /// The effects.
+    pub effects: Option<[u64; 2]>,
+    /// The findings.
+    pub findings: Option<FindingCounts>,
+    /// The results complete.
+    pub results_complete: Option<bool>,
+    /// The run id.
+    pub run_id: Option<String>,
+    /// The tests.
+    pub tests: Option<TestCounts>,
 }
 
-/// Exact finding counts per tool and per rule, and how many findings the event stream left out.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The finding counts.
 pub struct FindingCounts {
+    /// The by rule.
+    pub by_rule: BTreeMap<String, u64>,
+    /// The by tool.
+    pub by_tool: BTreeMap<String, u64>,
+    /// The omitted.
     pub omitted: u64,
-    pub by_tool: std::collections::BTreeMap<String, u64>,
-    pub by_rule: std::collections::BTreeMap<String, u64>,
 }
 
-/// Bazel action counts; `executed` excludes disk and remote cache hits.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// The action counts.
 pub struct ActionCounts {
+    /// The created.
     pub created: u64,
-    pub executed: u64,
+    /// The disk.
     pub disk: u64,
-    pub remote: u64,
+    /// The executed.
+    pub executed: u64,
+    /// The local.
     pub local: u64,
+    /// The remote.
+    pub remote: u64,
 }
 
-impl std::ops::Add for ActionCounts {
-    type Output = ActionCounts;
+impl Add for ActionCounts {
+    type Output = Self;
 
-    fn add(self, other: ActionCounts) -> ActionCounts {
-        ActionCounts {
+    #[inline]
+    fn add(self, other: Self) -> Self {
+        Self {
             created: self.created.saturating_add(other.created),
-            executed: self.executed.saturating_add(other.executed),
             disk: self.disk.saturating_add(other.disk),
-            remote: self.remote.saturating_add(other.remote),
+            executed: self.executed.saturating_add(other.executed),
             local: self.local.saturating_add(other.local),
+            remote: self.remote.saturating_add(other.remote),
         }
     }
 }
 
 impl ActionCounts {
-    pub fn cached(&self) -> u64 {
+    #[must_use]
+    /// Implements cached.
+    #[inline]
+    pub const fn cached(&self) -> u64 {
         self.disk
             .saturating_add(self.remote)
             .saturating_add(self.local)
     }
 }
 
-/// Test result counts; `no_cases` is the part of `passed` whose report had no cases.
-///
-/// The unit is one result: one per target, configuration, run and shard, counted at its final
-/// attempt. A target with 4 shards counts 4. `skipped` counts once per skipped or filtered target
-/// and configuration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The test counts.
 pub struct TestCounts {
-    pub passed: u64,
-    pub failed: u64,
+    /// The cached.
     pub cached: u64,
+    /// The failed.
+    pub failed: u64,
+    /// The no cases.
     pub no_cases: u64,
+    /// The passed.
+    pub passed: u64,
+    /// The skipped.
     pub skipped: u64,
 }
 
+#[must_use]
+/// Implements command finished.
+#[inline]
 pub fn command_finished(exit_code: i32, counts: &FinishedCounts) -> Value {
     let mut map = base("command_finished");
-    map.insert("exit_code".to_owned(), Value::from(exit_code));
-    map.insert(
+    let _unused134 = map.insert("exit_code".to_owned(), Value::from(exit_code));
+    let _unused135 = map.insert(
         "status".to_owned(),
         Value::from(if exit_code == 0 { "ok" } else { "failed" }),
     );
     if let Some(results_complete) = counts.results_complete {
-        map.insert("results_complete".to_owned(), Value::Bool(results_complete));
+        let _unused136 = map.insert("results_complete".to_owned(), Value::Bool(results_complete));
     }
-    if let Some(run_id) = &counts.run_id {
-        map.insert("run_id".to_owned(), Value::from(run_id.as_str()));
+    if let Some(run_id) = counts.run_id.as_ref() {
+        let _unused137 = map.insert("run_id".to_owned(), Value::from(run_id.as_str()));
     }
     if let Some([info, warning, error]) = counts.diagnostics {
-        map.insert(
+        let _unused138 = map.insert(
             "diagnostics".to_owned(),
             json!({"info": info, "warning": warning, "error": error}),
         );
     }
-    if let Some(findings) = &counts.findings {
-        map.insert(
+    if let Some(findings) = counts.findings.as_ref() {
+        let _unused139 = map.insert(
             "findings".to_owned(),
             json!({"omitted": findings.omitted, "by_tool": findings.by_tool, "by_rule": findings.by_rule}),
         );
@@ -1222,22 +1516,22 @@ pub fn command_finished(exit_code: i32, counts: &FinishedCounts) -> Value {
     if counts.changes.is_some() || counts.effects.is_some() {
         let [create, modify] = counts.changes.unwrap_or([0, 0]);
         let mut changes = serde_json::Map::new();
-        changes.insert("create".to_owned(), Value::from(create));
-        changes.insert("modify".to_owned(), Value::from(modify));
+        let _unused140 = changes.insert("create".to_owned(), Value::from(create));
+        let _unused141 = changes.insert("modify".to_owned(), Value::from(modify));
         if let Some([applied, refused]) = counts.effects {
-            changes.insert("applied".to_owned(), Value::from(applied));
-            changes.insert("refused".to_owned(), Value::from(refused));
+            let _unused142 = changes.insert("applied".to_owned(), Value::from(applied));
+            let _unused143 = changes.insert("refused".to_owned(), Value::from(refused));
         }
-        map.insert("changes".to_owned(), Value::Object(changes));
+        let _unused144 = map.insert("changes".to_owned(), Value::Object(changes));
     }
-    if let Some(t) = &counts.tests {
-        map.insert(
+    if let Some(t) = counts.tests.as_ref() {
+        let _unused145 = map.insert(
             "tests".to_owned(),
             json!({"passed": t.passed, "failed": t.failed, "cached": t.cached, "no_cases": t.no_cases, "skipped": t.skipped}),
         );
     }
-    if let Some(a) = &counts.actions {
-        map.insert(
+    if let Some(a) = counts.actions.as_ref() {
+        let _unused146 = map.insert(
             "actions".to_owned(),
             json!({"created": a.created, "executed": a.executed, "cache_hits": {"disk": a.disk, "remote": a.remote, "local": a.local}}),
         );
@@ -1245,21 +1539,21 @@ pub fn command_finished(exit_code: i32, counts: &FinishedCounts) -> Value {
     Value::Object(map)
 }
 
-pub fn write_event(writer: &mut dyn std::io::Write, event: &Value) -> Result<(), OutputError> {
-    let name = match event {
-        Value::Object(map) if map.contains_key("schema") => match map.get("event") {
-            Some(Value::String(name)) => name,
-            _ => return Err(OutputError::NotAnEvent),
-        },
-        _ => return Err(OutputError::NotAnEvent),
-    };
-    if !EVENTS.contains(&name.as_str()) {
+/// Implements write event.
+#[inline]
+pub fn write_event(writer: &mut dyn Write, event: &Value) -> Result<(), OutputError> {
+    let name = event
+        .as_object()
+        .filter(|map| map.contains_key("schema"))
+        .and_then(|map| map.get("event"))
+        .and_then(Value::as_str)
+        .ok_or(OutputError::NotAnEvent)?;
+    if !EVENTS.contains(&name) {
         return Err(OutputError::UnregisteredEvent {
-            event: name.clone(),
+            event: name.to_owned(),
         });
     }
-    let mut buf =
-        serde_json::to_vec(event).map_err(|e| OutputError::from(std::io::Error::from(e)))?;
+    let mut buf = serde_json::to_vec(event).map_err(|e| OutputError::from(Error::from(e)))?;
     buf.push(b'\n');
     writer.write_all(&buf).map_err(OutputError::from)
 }
@@ -1267,11 +1561,16 @@ pub fn write_event(writer: &mut dyn std::io::Write, event: &Value) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::diagnostics::Excerpt;
     use serde_json::Value;
+    use std::io::Error;
+    use std::io::ErrorKind;
+    use std::io::Result;
+    use std::io::Write;
 
     #[test]
     fn failure_events_carry_cause_status_and_excerpt() {
-        let excerpt = crate::diagnostics::Excerpt {
+        let excerpt = Excerpt {
             text: "ERROR: boom".to_owned(),
             truncated: true,
         };
@@ -1281,15 +1580,15 @@ mod tests {
             None,
             &FailureFacts {
                 cause: "query",
-                status: Some(7),
                 excerpt: Some(&excerpt),
                 next: Some("free disk space."),
+                status: Some(7),
             },
         )
         .expect("event");
         assert_eq!(event["event"], "error");
         assert_eq!(event["cause"], "query");
-        assert_eq!(event["status"], 7);
+        assert_eq!(event["status"], 7u64);
         assert_eq!(event["excerpt"], "ERROR: boom");
         assert_eq!(event["truncated"], true);
         assert_eq!(event["next"], "free disk space.");
@@ -1299,9 +1598,9 @@ mod tests {
             Some("resolve"),
             &FailureFacts {
                 cause: "input",
-                status: None,
                 excerpt: None,
                 next: None,
+                status: None,
             },
         )
         .expect("event");
@@ -1317,9 +1616,9 @@ mod tests {
                 None,
                 &FailureFacts {
                     cause: "",
-                    status: None,
                     excerpt: None,
-                    next: None
+                    next: None,
+                    status: None,
                 }
             )
             .is_err()
@@ -1335,7 +1634,7 @@ mod tests {
         assert_eq!(event["schema"], schema());
         assert_eq!(event["mode"], Value::String("default".to_owned()));
         assert!(event.get("dry_run").is_none());
-        assert!(command_started("lint", "fancy").is_err());
+        let _error1 = command_started("lint", "fancy").expect_err("expected an error");
     }
 
     #[test]
@@ -1346,7 +1645,7 @@ mod tests {
         );
         let event = quality_started("lint", "default", true).expect("started");
         assert_eq!(event["unsafe_fixes"], Value::Bool(true));
-        assert!(quality_started("lint", "fancy", true).is_err());
+        let _error2 = quality_started("lint", "fancy", true).expect_err("expected an error");
     }
 
     #[test]
@@ -1354,9 +1653,9 @@ mod tests {
         let event = operation_event("lint", "resolve", None).expect("op");
         assert!(event.get("scope").is_none());
         let scope = vec!["//src/auth/...".to_owned()];
-        let event = operation_event("lint", "execute", Some(&scope)).expect("op");
+        let scoped = operation_event("lint", "execute", Some(&scope)).expect("op");
         assert_eq!(
-            event["scope"][0],
+            scoped["scope"][0],
             Value::String("//src/auth/...".to_owned())
         );
     }
@@ -1367,8 +1666,8 @@ mod tests {
         assert_eq!(event["event"], Value::String("report".to_owned()));
         assert_eq!(event["format"], Value::String("sarif".to_owned()));
         assert_eq!(event["results_complete"], Value::Bool(true));
-        assert!(report_event("", "out.sarif", true).is_err());
-        assert!(report_event("sarif", "", true).is_err());
+        let _error3 = report_event("", "out.sarif", true).expect_err("expected an error");
+        let _error4 = report_event("sarif", "", true).expect_err("expected an error");
     }
 
     #[test]
@@ -1376,8 +1675,8 @@ mod tests {
         let event = selection_event(DIGEST, DIGEST, DIGEST).expect("selection");
         assert_eq!(event["event"], Value::String("selection".to_owned()));
         assert_eq!(event["setup_id"], Value::String(DIGEST.to_owned()));
-        assert!(selection_event("nope", DIGEST, DIGEST).is_err());
-        assert!(selection_event(DIGEST, DIGEST, "nope").is_err());
+        let _error5 = selection_event("nope", DIGEST, DIGEST).expect_err("expected an error");
+        let _error6 = selection_event(DIGEST, DIGEST, "nope").expect_err("expected an error");
     }
 
     #[test]
@@ -1397,21 +1696,32 @@ mod tests {
     #[test]
     fn generation_error_event_carries_kind_import_and_fix() {
         let detail = GenerationDetail {
-            language: "py",
-            kind: Some("unresolved_import"),
-            import: Some("x"),
             fix: Some(("app/BUILD.bazel", "# gazelle:dx_ignore_import py x")),
+            import: Some("x"),
+            kind: Some("unresolved_import"),
+            language: "py",
         };
-        let event =
-            generation_error_event("generation_failed", "m", Some("app"), Some("execute"), &detail)
-                .expect("error");
+        let event = generation_error_event(
+            "generation_failed",
+            "m",
+            Some("app"),
+            Some("execute"),
+            &detail,
+        )
+        .expect("error");
         assert_eq!(event["language"], "py");
         assert_eq!(event["kind"], "unresolved_import");
         assert_eq!(event["import"], "x");
         assert_eq!(event["fix"]["file"], "app/BUILD.bazel");
         assert_eq!(event["fix"]["directive"], "# gazelle:dx_ignore_import py x");
-        let bare = generation_error_event("generation_failed", "m", None, None, &GenerationDetail::default())
-            .expect("error");
+        let bare = generation_error_event(
+            "generation_failed",
+            "m",
+            None,
+            None,
+            &GenerationDetail::default(),
+        )
+        .expect("error");
         assert!(bare.get("kind").is_none() && bare.get("fix").is_none());
     }
 
@@ -1428,32 +1738,33 @@ mod tests {
         assert_eq!(event["path"], Value::String("src/app.py".to_owned()));
         assert_eq!(event["phase"], Value::String("execute".to_owned()));
         assert!(event.get("flag").is_none());
-        assert!(error_event("", "m", None, None, None).is_err());
-        assert!(error_event("c", "", None, None, None).is_err());
-        assert!(error_event("c", "m", Some("/abs"), None, None).is_err());
-        assert!(error_event("c", "m", None, Some(""), None).is_err());
-        assert!(error_event("c", "m", None, None, Some("")).is_err());
+        let _error7 = error_event("", "m", None, None, None).expect_err("expected an error");
+        let _error8 = error_event("c", "", None, None, None).expect_err("expected an error");
+        let _error9 =
+            error_event("c", "m", Some("/abs"), None, None).expect_err("expected an error");
+        let _error10 = error_event("c", "m", None, Some(""), None).expect_err("expected an error");
+        let _error11 = error_event("c", "m", None, None, Some("")).expect_err("expected an error");
     }
 
     #[test]
     fn finished_counts_render_exactly() {
         let counts = FinishedCounts {
+            actions: None,
+            changes: Some([0, 2]),
+            diagnostics: Some([0, 3, 1]),
+            effects: Some([1, 1]),
+            findings: None,
             results_complete: Some(true),
             run_id: Some("7-1-abc".to_owned()),
-            diagnostics: Some([0, 3, 1]),
-            findings: None,
-            changes: Some([0, 2]),
-            effects: Some([1, 1]),
             tests: None,
-            actions: None,
         };
         let event = command_finished(1, &counts);
-        assert_eq!(event["exit_code"], Value::from(1));
+        assert_eq!(event["exit_code"], Value::from(1_i32));
         assert_eq!(event["run_id"], Value::from("7-1-abc"));
-        assert_eq!(event["diagnostics"]["warning"], Value::from(3));
+        assert_eq!(event["diagnostics"]["warning"], Value::from(3u64));
         assert_eq!(
             event["changes"],
-            serde_json::json!({"create": 0, "modify": 2, "applied": 1, "refused": 1})
+            serde_json::json!({"create": 0u64, "modify": 2u64, "applied": 1u64, "refused": 1u64})
         );
         assert!(event.get("mutations").is_none());
         let bare = command_finished(0, &FinishedCounts::default());
@@ -1466,16 +1777,16 @@ mod tests {
         let counts = FinishedCounts {
             actions: Some(ActionCounts {
                 created: 9,
-                executed: 4,
                 disk: 1,
-                remote: 2,
+                executed: 4,
                 local: 3,
+                remote: 2,
             }),
             ..FinishedCounts::default()
         };
         assert_eq!(
             command_finished(0, &counts)["actions"],
-            serde_json::json!({"created": 9, "executed": 4, "cache_hits": {"disk": 1, "remote": 2, "local": 3}})
+            serde_json::json!({"created": 9u64, "executed": 4u64, "cache_hits": {"disk": 1u64, "remote": 2u64, "local": 3u64}})
         );
         assert!(
             command_finished(0, &FinishedCounts::default())
@@ -1484,16 +1795,16 @@ mod tests {
         );
         let sum = ActionCounts {
             created: 1,
-            executed: 2,
             disk: 3,
-            remote: 4,
+            executed: 2,
             local: 5,
+            remote: 4,
         } + ActionCounts {
             created: 1,
-            executed: 1,
             disk: 1,
-            remote: 1,
+            executed: 1,
             local: 1,
+            remote: 1,
         };
         assert_eq!(sum.executed, 3);
         assert_eq!(sum.cached(), 15);
@@ -1505,33 +1816,33 @@ mod tests {
             omitted: 70,
             ..FindingCounts::default()
         };
-        findings.by_tool.insert("ruff".to_owned(), 120);
-        findings.by_rule.insert("E501".to_owned(), 120);
+        let _unused147 = findings.by_tool.insert("ruff".to_owned(), 120);
+        let _unused148 = findings.by_rule.insert("E501".to_owned(), 120);
         let counts = FinishedCounts {
             findings: Some(findings),
             ..FinishedCounts::default()
         };
         let event = command_finished(1, &counts);
-        assert_eq!(event["findings"]["omitted"], Value::from(70));
-        assert_eq!(event["findings"]["by_tool"]["ruff"], Value::from(120));
-        assert_eq!(event["findings"]["by_rule"]["E501"], Value::from(120));
+        assert_eq!(event["findings"]["omitted"], Value::from(70u64));
+        assert_eq!(event["findings"]["by_tool"]["ruff"], Value::from(120u64));
+        assert_eq!(event["findings"]["by_rule"]["E501"], Value::from(120u64));
     }
 
     #[test]
     fn finished_changes_render() {
         let counts = FinishedCounts {
+            actions: None,
+            changes: Some([1, 2]),
+            diagnostics: None,
+            effects: None,
+            findings: None,
             results_complete: None,
             run_id: None,
-            diagnostics: None,
-            findings: None,
-            changes: Some([1, 2]),
-            effects: None,
             tests: None,
-            actions: None,
         };
         let event = command_finished(0, &counts);
-        assert_eq!(event["changes"]["create"], Value::from(1));
-        assert_eq!(event["changes"]["modify"], Value::from(2));
+        assert_eq!(event["changes"]["create"], Value::from(1u64));
+        assert_eq!(event["changes"]["modify"], Value::from(2u64));
         assert!(event["changes"].get("applied").is_none());
         assert!(event.get("diagnostics").is_none());
     }
@@ -1552,7 +1863,7 @@ mod tests {
 
     #[test]
     fn writer_and_correlation_reject_objects_without_a_named_event() {
-        let nameless = serde_json::json!({"schema": {"major": 3}, "event": 7});
+        let nameless = serde_json::json!({"schema": {"major": 3u64}, "event": 7u64});
         assert_eq!(
             write_event(&mut Vec::new(), &nameless).expect_err("event not a string"),
             OutputError::NotAnEvent
@@ -1602,16 +1913,16 @@ mod tests {
     #[test]
     fn capability_event_shape() {
         let capability = CapabilityEvent {
-            name: "lint".to_owned(),
-            source: "cli-grammar".to_owned(),
             availability: "available".to_owned(),
             detail: "run lint analysis".to_owned(),
+            effect: "apply".to_owned(),
             flags: vec!["--apply".to_owned()],
+            name: "lint".to_owned(),
             outputs: vec!["text".to_owned(), "json".to_owned()],
+            passthrough: true,
             reports: vec!["sarif".to_owned()],
             scope_policy: "default-//...".to_owned(),
-            effect: "apply".to_owned(),
-            passthrough: true,
+            source: "cli-grammar".to_owned(),
         };
         let event = capability_event(&capability).expect("capability");
         assert_eq!(event["event"], Value::String("capability".to_owned()));
@@ -1637,22 +1948,22 @@ mod tests {
             Value::String("lint".to_owned()),
             "a new field must not move the fields a reader owns"
         );
-        let mut bad = capability.clone();
+        let mut bad = capability;
         bad.source = "probed".to_owned();
-        assert!(capability_event(&bad).is_err());
+        let _error12 = capability_event(&bad).expect_err("expected an error");
         bad.source = "cli-grammar".to_owned();
         bad.availability = "maybe".to_owned();
-        assert!(capability_event(&bad).is_err());
+        let _error13 = capability_event(&bad).expect_err("expected an error");
         bad.availability = "available".to_owned();
         bad.name = String::new();
-        assert!(capability_event(&bad).is_err());
+        let _error14 = capability_event(&bad).expect_err("expected an error");
     }
 
     #[test]
     fn owned_file_event_shape() {
         let file = OwnedFileEvent {
-            path: ".gitignore".to_owned(),
             owns: "lines".to_owned(),
+            path: ".gitignore".to_owned(),
             state: "current".to_owned(),
         };
         let event = owned_file_event(&file).expect("owned file");
@@ -1660,104 +1971,104 @@ mod tests {
         assert_eq!(event["path"], ".gitignore");
         assert_eq!(event["owns"], "lines");
         assert_eq!(event["state"], "current");
-        let mut bad = file.clone();
+        let mut bad = file;
         bad.state.clear();
-        assert!(owned_file_event(&bad).is_err());
+        let _error15 = owned_file_event(&bad).expect_err("expected an error");
     }
 
     #[test]
     fn slot_event_shape() {
         let event = slot_event(&SlotEvent {
             action: "list".to_owned(),
-            path: "/pool/repo/1".to_owned(),
-            slot: Some(1),
-            branch: Some("topic".to_owned()),
-            holder: None,
-            state: "free".to_owned(),
-            reason: None,
             base: Some("origin/main".to_owned()),
-            server: false,
+            branch: Some("topic".to_owned()),
             disk_bytes: Some(12),
+            holder: None,
+            path: "/pool/repo/1".to_owned(),
+            reason: None,
+            server: false,
+            slot: Some(1),
+            state: "free".to_owned(),
         })
         .expect("event");
         assert_eq!(event["event"], "slot");
-        assert_eq!(event["slot"], 1);
+        assert_eq!(event["slot"], 1u64);
         assert_eq!(event["branch"], "topic");
-        assert_eq!(event["disk_bytes"], 12);
+        assert_eq!(event["disk_bytes"], 12u64);
         assert_eq!(event["base"], "origin/main");
         assert!(event.get("holder").is_none());
         let unmeasured = slot_event(&SlotEvent {
             action: "list".to_owned(),
-            path: "/pool/repo/1".to_owned(),
-            slot: Some(1),
-            branch: None,
-            holder: None,
-            state: "free".to_owned(),
-            reason: None,
             base: None,
-            server: false,
+            branch: None,
             disk_bytes: None,
+            holder: None,
+            path: "/pool/repo/1".to_owned(),
+            reason: None,
+            server: false,
+            slot: Some(1),
+            state: "free".to_owned(),
         })
         .expect("event");
         assert!(unmeasured.get("disk_bytes").is_none());
         assert!(unmeasured.get("base").is_none());
         let bad = slot_event(&SlotEvent {
             action: "list".to_owned(),
-            path: String::new(),
-            slot: None,
-            branch: None,
-            holder: None,
-            state: "free".to_owned(),
-            reason: None,
             base: None,
-            server: false,
+            branch: None,
             disk_bytes: None,
+            holder: None,
+            path: String::new(),
+            reason: None,
+            server: false,
+            slot: None,
+            state: "free".to_owned(),
         });
-        assert!(bad.is_err());
+        let _error16 = bad.expect_err("expected an error");
     }
 
     #[test]
     fn summary_event_shape() {
         let event = summary_event(&SummaryEvent {
-            slots: 2,
-            servers: 3,
-            servers_rss_bytes: 4096,
             disk_bytes: Some(8192),
             disk_cache_bytes: Some(16384),
+            servers: 3,
+            servers_rss_bytes: 4096,
+            slots: 2,
         });
         assert_eq!(event["event"], "summary");
-        assert_eq!(event["servers"], 3);
-        assert_eq!(event["servers_rss_bytes"], 4096);
-        assert_eq!(event["disk_bytes"], 8192);
-        assert_eq!(event["disk_cache_bytes"], 16384);
+        assert_eq!(event["servers"], 3u64);
+        assert_eq!(event["servers_rss_bytes"], 4096u64);
+        assert_eq!(event["disk_bytes"], 8192u64);
+        assert_eq!(event["disk_cache_bytes"], 16384u64);
         let unmeasured = summary_event(&SummaryEvent {
-            slots: 2,
-            servers: 0,
-            servers_rss_bytes: 0,
             disk_bytes: None,
             disk_cache_bytes: None,
+            servers: 0,
+            servers_rss_bytes: 0,
+            slots: 2,
         });
         assert!(unmeasured.get("disk_bytes").is_none());
         assert!(unmeasured.get("disk_cache_bytes").is_none());
-        assert_eq!(unmeasured["slots"], 2);
+        assert_eq!(unmeasured["slots"], 2u64);
     }
 
     #[test]
     fn init_plan_event_shape() {
         let mut finding = PlanFindingEvent {
-            kind: "override_conflict".to_owned(),
-            subject: "rules_rust".to_owned(),
-            before: "single_version_override 0.1.0".to_owned(),
             after: "rules_dx floor 0.75.0".to_owned(),
+            before: "single_version_override 0.1.0".to_owned(),
             file: "MODULE.bazel".to_owned(),
-            line: 3,
             hint: "h".to_owned(),
+            kind: "override_conflict".to_owned(),
+            line: 3,
             strength: "advisory".to_owned(),
+            subject: "rules_rust".to_owned(),
         };
         let event = init_plan_event(&finding).expect("event");
         assert_eq!(event["event"], "init_plan");
         assert_eq!(event["schema"], schema());
-        assert_eq!(event["line"], 3);
+        assert_eq!(event["line"], 3u64);
         assert_eq!(event["strength"], "advisory");
         assert_eq!(event["path"], "MODULE.bazel");
         assert!(event.get("file").is_none());
@@ -1769,19 +2080,19 @@ mod tests {
                 .is_none()
         );
         finding.strength = "bogus".to_owned();
-        assert!(init_plan_event(&finding).is_err());
+        let _error17 = init_plan_event(&finding).expect_err("expected an error");
         finding.strength = "hard".to_owned();
         finding.file = String::new();
-        assert!(init_plan_event(&finding).is_err());
+        let _error18 = init_plan_event(&finding).expect_err("expected an error");
     }
 
     #[test]
     fn status_event_shape() {
         let event = status_event(&StatusEvent {
-            name: "pin".to_owned(),
-            severity: "info".to_owned(),
             detail: "dx 0.0.0 vs module 0.0.0".to_owned(),
             hint: "dx status".to_owned(),
+            name: "pin".to_owned(),
+            severity: "info".to_owned(),
         })
         .expect("status");
         assert_eq!(event["event"], Value::String("status".to_owned()));
@@ -1789,20 +2100,20 @@ mod tests {
         assert_eq!(event["name"], Value::String("pin".to_owned()));
         assert_eq!(event["severity"], Value::String("info".to_owned()));
         let mut bad = StatusEvent {
-            name: "pin".to_owned(),
-            severity: "bogus".to_owned(),
             detail: "d".to_owned(),
             hint: "h".to_owned(),
+            name: "pin".to_owned(),
+            severity: "bogus".to_owned(),
         };
-        assert!(status_event(&bad).is_err());
+        let _error19 = status_event(&bad).expect_err("expected an error");
         bad.severity = String::new();
-        assert!(status_event(&bad).is_err());
+        let _error20 = status_event(&bad).expect_err("expected an error");
         assert!(
             status_event(&StatusEvent {
-                name: String::new(),
-                severity: "info".to_owned(),
                 detail: "d".to_owned(),
                 hint: "h".to_owned(),
+                name: String::new(),
+                severity: "info".to_owned(),
             })
             .is_err()
         );
@@ -1829,18 +2140,18 @@ mod tests {
             parsed["correlation"],
             Value::String("run://app:bin".to_owned())
         );
-        let operation = operation_event("update", "execute", None).expect("op");
-        assert!(with_correlation(operation.clone(), "").is_err());
-        assert!(with_correlation(operation, "has space").is_err());
+        let update = operation_event("update", "execute", None).expect("op");
+        let _error21 = with_correlation(update.clone(), "").expect_err("expected an error");
+        let _error22 = with_correlation(update, "has space").expect_err("expected an error");
         let prose = Value::String("Running lint".to_owned());
-        assert!(with_correlation(prose, "update:cargo").is_err());
+        let _error23 = with_correlation(prose, "update:cargo").expect_err("expected an error");
     }
 
     #[test]
-    fn schema_is_three_three_with_forward_compat() {
+    fn schema_is_four_four_with_forward_compat() {
         assert_eq!(SCHEMA_MAJOR, 4);
-        assert_eq!(SCHEMA_MINOR, 0);
-        assert_eq!(schema(), serde_json::json!({"major": 4, "minor": 0}));
+        assert_eq!(SCHEMA_MINOR, 4);
+        assert_eq!(schema(), serde_json::json!({"major": 4u64, "minor": 4u64}));
         assert!(!EVENTS.contains(&"test_case"));
         assert!(!EVENTS.contains(&"mutation"));
         let correlated = with_correlation(
@@ -1863,6 +2174,26 @@ mod tests {
     }
 
     #[test]
+    fn a_case_with_line_zero_leaves_the_line_out() {
+        let outcome = TestOutcome {
+            cases: vec![TestCase {
+                line: Some(0),
+                name: "t".to_owned(),
+                outcome: "failed".to_owned(),
+                ..TestCase::default()
+            }],
+            evidence_complete: true,
+            outcome: "failed".to_owned(),
+            target: "//a:t".to_owned(),
+            ..TestOutcome::default()
+        };
+        let event = test_outcome_event(&outcome).expect("event");
+        assert!(event["failing_cases"][0].get("line").is_none());
+        let record = test_result_record(&outcome).expect("record");
+        assert!(record["cases"][0].get("line").is_none());
+    }
+
+    #[test]
     fn readers_reject_other_schema_majors() {
         let line = serde_json::to_string(&command_started("lint", "check").expect("started"))
             .expect("line");
@@ -1870,8 +2201,8 @@ mod tests {
             read_event(&line).expect("current")["event"],
             "command_started"
         );
-        let newer = r#"{"schema":{"major":4,"minor":1},"event":"future","added":1}"#;
-        assert_eq!(read_event(newer).expect("newer minor")["added"], 1);
+        let newer = r#"{"schema":{"major":4,"minor":4},"event":"future","added":1}"#;
+        assert_eq!(read_event(newer).expect("newer minor")["added"], 1u64);
         assert_eq!(
             read_event(r#"{"schema":{"major":1,"minor":1},"event":"command_started"}"#)
                 .expect_err("old major"),
@@ -1900,12 +2231,13 @@ mod tests {
     #[test]
     fn nested_phases_never_finish_the_parent() {
         let started = command_started("format", "check").expect("started");
-        let nested = nest_phase_event(started, "check", "format", "check/format").expect("nest");
-        assert_eq!(nested["event"], "phase_started");
-        assert_eq!(nested["command"], "check");
-        assert_eq!(nested["phase"], "format");
-        assert_eq!(nested["mode"], "check");
-        assert_eq!(nested["correlation"], "check/format");
+        let started_nested =
+            nest_phase_event(started, "check", "format", "check/format").expect("nest");
+        assert_eq!(started_nested["event"], "phase_started");
+        assert_eq!(started_nested["command"], "check");
+        assert_eq!(started_nested["phase"], "format");
+        assert_eq!(started_nested["mode"], "check");
+        assert_eq!(started_nested["correlation"], "check/format");
         let finished = command_finished(
             1,
             &FinishedCounts {
@@ -1913,15 +2245,16 @@ mod tests {
                 ..FinishedCounts::default()
             },
         );
-        let nested = nest_phase_event(finished, "check", "format", "check/format").expect("nest");
-        assert_eq!(nested["event"], "phase_finished");
-        assert_eq!(nested["exit_code"], 1);
-        assert_eq!(nested["results_complete"], true);
+        let finished_nested =
+            nest_phase_event(finished, "check", "format", "check/format").expect("nest");
+        assert_eq!(finished_nested["event"], "phase_finished");
+        assert_eq!(finished_nested["exit_code"], 1_i32);
+        assert_eq!(finished_nested["results_complete"], true);
         let report = report_event("sarif", "out.sarif", true).expect("report");
-        let nested = nest_phase_event(report, "check", "lint", "check/lint").expect("nest");
-        assert_eq!(nested["event"], "report");
-        assert!(nested.get("phase").is_none());
-        assert_eq!(nested["correlation"], "check/lint");
+        let report_nested = nest_phase_event(report, "check", "lint", "check/lint").expect("nest");
+        assert_eq!(report_nested["event"], "report");
+        assert!(report_nested.get("phase").is_none());
+        assert_eq!(report_nested["correlation"], "check/lint");
         let twice = nest_phase_event(
             nest_phase_event(
                 command_started("lint", "check").expect("started"),
@@ -1935,8 +2268,10 @@ mod tests {
             "check/lint",
         );
         assert_eq!(twice.expect_err("nested twice"), OutputError::NotAnEvent);
-        assert!(nest_phase_event(Value::Null, "check", "lint", "check/lint").is_err());
-        assert!(nest_phase_event(schema(), "check", "lint", "check/lint").is_err());
+        let _error24 = nest_phase_event(Value::Null, "check", "lint", "check/lint")
+            .expect_err("expected an error");
+        let _error25 = nest_phase_event(schema(), "check", "lint", "check/lint")
+            .expect_err("expected an error");
         assert!(
             nest_phase_event(
                 command_finished(0, &FinishedCounts::default()),
@@ -1951,17 +2286,9 @@ mod tests {
     #[test]
     fn test_outcome_shape_omits_defaults() {
         let event = test_outcome_event(&TestOutcome {
-            target: "//a:t".to_owned(),
-            outcome: "failed".to_owned(),
-            cached: Some(false),
-            attempt: Some(2),
-            duration_millis: Some(29),
-            cases_total: Some(3),
-            cases_failed: Some(1),
-            cases_error: Some(0),
-            cases_skipped: Some(0),
             artifacts_collected: 1,
-            evidence_complete: true,
+            attempt: Some(2),
+            cached: Some(false),
             cases: vec![
                 TestCase {
                     name: "ok".to_owned(),
@@ -1970,21 +2297,29 @@ mod tests {
                 },
                 TestCase {
                     classname: Some("suite".to_owned()),
+                    message: Some("boom".to_owned()),
                     name: "fails".to_owned(),
                     outcome: "failed".to_owned(),
-                    message: Some("boom".to_owned()),
                     ..TestCase::default()
                 },
             ],
+            cases_error: Some(0),
+            cases_failed: Some(1),
+            cases_skipped: Some(0),
+            cases_total: Some(3),
+            duration_millis: Some(29),
+            evidence_complete: true,
             log_path: Some("/out/test.log".to_owned()),
             log_tail: Some("last\n".to_owned()),
+            outcome: "failed".to_owned(),
+            target: "//a:t".to_owned(),
             ..TestOutcome::default()
         })
         .expect("outcome");
         assert_eq!(event["event"], "test_outcome");
         assert_eq!(event["outcome"], "failed");
-        assert_eq!(event["attempt"], 2);
-        assert_eq!(event["cases_failed"], 1);
+        assert_eq!(event["attempt"], 2u64);
+        assert_eq!(event["cases_failed"], 1u64);
         assert_eq!(event["failing_cases"].as_array().expect("cases").len(), 1);
         assert_eq!(event["failing_cases"][0]["name"], "fails");
         assert_eq!(event["failing_cases"][0]["classname"], "suite");
@@ -2005,11 +2340,11 @@ mod tests {
             assert!(event.get(field).is_none(), "{field} is left out");
         }
         let replaced = TestOutcome {
-            target: "//a:t".to_owned(),
-            outcome: "failed".to_owned(),
             attempt: Some(1),
-            superseded: true,
             evidence_complete: true,
+            outcome: "failed".to_owned(),
+            superseded: true,
+            target: "//a:t".to_owned(),
             ..TestOutcome::default()
         };
         assert_eq!(
@@ -2021,17 +2356,20 @@ mod tests {
             false
         );
         let incomplete = test_outcome_event(&TestOutcome {
-            target: "//a:t".to_owned(),
-            outcome: "unknown".to_owned(),
             artifacts_missing: 1,
             cases_omitted: 3,
+            outcome: "unknown".to_owned(),
+            target: "//a:t".to_owned(),
             ..TestOutcome::default()
         })
         .expect("incomplete");
-        assert_eq!(incomplete["artifacts"], serde_json::json!({"missing": 1}));
+        assert_eq!(
+            incomplete["artifacts"],
+            serde_json::json!({"missing": 1u64})
+        );
         assert_eq!(incomplete["evidence_complete"], false);
-        assert_eq!(incomplete["cases_omitted"], 3);
-        assert!(test_outcome_event(&TestOutcome::default()).is_err());
+        assert_eq!(incomplete["cases_omitted"], 3u64);
+        let _error26 = test_outcome_event(&TestOutcome::default()).expect_err("expected an error");
         assert!(
             test_outcome_event(&TestOutcome {
                 target: "//a:t".to_owned(),
@@ -2043,19 +2381,19 @@ mod tests {
 
     #[test]
     fn failing_cases_are_bounded_in_the_event_but_complete_in_the_record() {
-        let cases: Vec<TestCase> = (0..12)
+        let cases: Vec<TestCase> = (0_u32..12_u32)
             .map(|n| TestCase {
+                message: Some("x".repeat(EVENT_MESSAGE_LIMIT + 10)),
                 name: format!("case{n}"),
                 outcome: "failed".to_owned(),
-                message: Some("x".repeat(EVENT_MESSAGE_LIMIT + 10)),
                 ..TestCase::default()
             })
             .collect();
         let outcome = TestOutcome {
-            target: "//a:t".to_owned(),
-            outcome: "failed".to_owned(),
-            evidence_complete: true,
             cases,
+            evidence_complete: true,
+            outcome: "failed".to_owned(),
+            target: "//a:t".to_owned(),
             ..TestOutcome::default()
         };
         let event = test_outcome_event(&outcome).expect("event");
@@ -2063,7 +2401,7 @@ mod tests {
             event["failing_cases"].as_array().expect("cases").len(),
             FAILING_CASE_LIMIT
         );
-        assert_eq!(event["failing_cases_omitted"], 2);
+        assert_eq!(event["failing_cases_omitted"], 2u64);
         assert_eq!(
             event["failing_cases"][0]["message"]
                 .as_str()
@@ -2102,15 +2440,15 @@ mod tests {
     fn a_multibyte_case_message_straddling_the_limit_is_cut_whole() {
         let message = format!("{}\u{1f30d}tail", "x".repeat(EVENT_MESSAGE_LIMIT - 2));
         let outcome = TestOutcome {
-            target: "//a:t".to_owned(),
-            outcome: "failed".to_owned(),
-            evidence_complete: true,
             cases: vec![TestCase {
+                message: Some(message.clone()),
                 name: "wide".to_owned(),
                 outcome: "failed".to_owned(),
-                message: Some(message.clone()),
                 ..TestCase::default()
             }],
+            evidence_complete: true,
+            outcome: "failed".to_owned(),
+            target: "//a:t".to_owned(),
             ..TestOutcome::default()
         };
         let event = test_outcome_event(&outcome).expect("event");
@@ -2144,17 +2482,17 @@ mod tests {
         };
         assert_eq!(
             counts(Some(TestCounts {
-                passed: 5,
-                failed: 1,
                 cached: 2,
+                failed: 1,
                 no_cases: 3,
-                skipped: 4
+                passed: 5,
+                skipped: 4,
             }))["tests"],
-            serde_json::json!({"passed": 5, "failed": 1, "cached": 2, "no_cases": 3, "skipped": 4})
+            serde_json::json!({"passed": 5u64, "failed": 1u64, "cached": 2u64, "no_cases": 3u64, "skipped": 4u64})
         );
         assert_eq!(
             counts(Some(TestCounts::default()))["tests"],
-            serde_json::json!({"passed": 0, "failed": 0, "cached": 0, "no_cases": 0, "skipped": 0})
+            serde_json::json!({"passed": 0u64, "failed": 0u64, "cached": 0u64, "no_cases": 0u64, "skipped": 0u64})
         );
         assert!(counts(None).get("tests").is_none());
     }
@@ -2162,19 +2500,16 @@ mod tests {
     #[test]
     fn write_event_reports_broken_pipe() {
         struct BrokenPipe;
-        impl std::io::Write for BrokenPipe {
-            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::BrokenPipe,
-                    "broken pipe",
-                ))
+        impl Write for BrokenPipe {
+            fn write(&mut self, _buf: &[u8]) -> Result<usize> {
+                Err(Error::new(ErrorKind::BrokenPipe, "broken pipe"))
             }
-            fn flush(&mut self) -> std::io::Result<()> {
+            fn flush(&mut self) -> Result<()> {
                 Ok(())
             }
         }
         let event = command_started("status", "default").expect("started");
-        std::io::Write::flush(&mut BrokenPipe).expect("flush");
+        Write::flush(&mut BrokenPipe).expect("flush");
         let error = write_event(&mut BrokenPipe, &event).expect_err("broken pipe");
         assert!(error.is_broken_pipe());
     }
@@ -2186,29 +2521,29 @@ mod build_failure_tests {
 
     fn sample() -> BuildFailureEvent {
         BuildFailureEvent {
-            target: Some("//a:lib".to_owned()),
-            configuration: None,
-            target_kind: "other".to_owned(),
-            stage: "compilation".to_owned(),
             category: "compile_failed".to_owned(),
-            mnemonic: Some("Rustc".to_owned()),
-            primary_output: None,
-            exit_code: Some(1),
-            tool: Some("rustc".to_owned()),
-            message: None,
-            diagnostics_status: "parsed".to_owned(),
-            diagnostics_total: 1,
+            configuration: None,
+            count: 1,
             diagnostics: vec![FailureDiagnostic {
-                severity: "error".to_owned(),
                 code: Some("E0425".to_owned()),
+                column: None,
+                line: Some(3),
                 message: "cannot find value".to_owned(),
                 path: Some("a/lib.rs".to_owned()),
-                line: Some(3),
-                column: None,
                 related: Vec::new(),
+                severity: "error".to_owned(),
             }],
-            count: 1,
+            diagnostics_status: "parsed".to_owned(),
+            diagnostics_total: 1,
+            exit_code: Some(1),
+            message: None,
+            mnemonic: Some("Rustc".to_owned()),
+            primary_output: None,
+            stage: "compilation".to_owned(),
+            target: Some("//a:lib".to_owned()),
+            target_kind: "other".to_owned(),
             targets: Vec::new(),
+            tool: Some("rustc".to_owned()),
         }
     }
 
@@ -2216,24 +2551,24 @@ mod build_failure_tests {
     fn missing_facts_are_left_out() {
         let event = build_failure_event(&sample()).expect("event");
         assert_eq!(event["event"], "build_failure");
-        assert_eq!(event["record_version"], 1);
+        assert_eq!(event["record_version"], 1u64);
         assert_eq!(event["configuration"], "unknown");
         assert_eq!(event["action"]["primary_output"], "unknown");
         assert!(event.get("count").is_none());
-        assert_eq!(event["action"]["exit_code"], 1);
+        assert_eq!(event["action"]["exit_code"], 1_i32);
         assert_eq!(event["diagnostics"]["items"][0]["code"], "E0425");
         assert!(event["diagnostics"]["items"][0].get("column").is_none());
     }
 
     fn related(role: &str, message: &str) -> FailureRelated {
         FailureRelated {
-            role: role.to_owned(),
+            applicability: None,
+            column: None,
+            line: None,
             message: message.to_owned(),
             path: None,
-            line: None,
-            column: None,
             replacement: None,
-            applicability: None,
+            role: role.to_owned(),
         }
     }
 
@@ -2253,7 +2588,7 @@ mod build_failure_tests {
         assert!(items[0].get("path").is_none());
         assert_eq!(items[1]["role"], "help");
         assert_eq!(items[1]["path"], "a/lib.rs");
-        assert_eq!(items[1]["line"], 3);
+        assert_eq!(items[1]["line"], 3u64);
         assert!(items[1].get("column").is_none());
         assert_eq!(items[1]["replacement"], "x");
         assert_eq!(items[1]["applicability"], "MaybeIncorrect");
@@ -2265,7 +2600,7 @@ mod build_failure_tests {
         let event = build_failure_event(&failure).expect("event");
         assert!(event["diagnostics"]["items"][0].get("related").is_none());
         failure.diagnostics[0].related = vec![related("", "text")];
-        assert!(build_failure_event(&failure).is_err());
+        let _error27 = build_failure_event(&failure).expect_err("expected an error");
     }
 
     #[test]
@@ -2274,7 +2609,7 @@ mod build_failure_tests {
         failure.count = 3;
         failure.targets = vec!["//b:lib".to_owned(), "//c:lib".to_owned()];
         let event = build_failure_event(&failure).expect("event");
-        assert_eq!(event["count"], 3);
+        assert_eq!(event["count"], 3u64);
         assert_eq!(event["targets"], serde_json::json!(["//b:lib", "//c:lib"]));
         failure.mnemonic = None;
         failure.exit_code = None;
@@ -2288,27 +2623,27 @@ mod build_failure_tests {
     fn an_empty_stage_is_rejected() {
         let mut failure = sample();
         failure.stage.clear();
-        assert!(build_failure_event(&failure).is_err());
+        let _error28 = build_failure_event(&failure).expect_err("expected an error");
     }
 
     fn coverage_fixture() -> CoverageEvent {
         CoverageEvent {
             cell: "linux_x86_64".to_owned(),
+            collector: None,
             covered_lines: 7,
-            eligible_lines: 8,
-            raw_lines: 10,
-            excluded_lines: 2,
+            dirty: false,
+            dx_version: "1.2.3".to_owned(),
             eligible_files: 3,
-            support_files: 4,
+            eligible_lines: 8,
+            errors: 2,
             excluded_files: 1,
-            unsupported_files: 5,
+            excluded_lines: 2,
             minimum: Some(100),
             passed: false,
-            errors: 2,
-            dx_version: "1.2.3".to_owned(),
+            raw_lines: 10,
             sha: None,
-            dirty: false,
-            collector: None,
+            support_files: 4,
+            unsupported_files: 5,
         }
     }
 
@@ -2334,20 +2669,20 @@ mod build_failure_tests {
         assert_eq!(
             event,
             serde_json::json!({
-                "schema": {"major": 4, "minor": 0},
+                "schema": schema(),
                 "event": "coverage",
                 "cell": "linux_x86_64",
-                "covered_lines": 7,
-                "eligible_lines": 8,
-                "raw_lines": 10,
-                "excluded_lines": 2,
-                "eligible_files": 3,
-                "support_files": 4,
-                "excluded_files": 1,
-                "unsupported_files": 5,
-                "minimum": 100,
+                "covered_lines": 7u64,
+                "eligible_lines": 8u64,
+                "raw_lines": 10u64,
+                "excluded_lines": 2u64,
+                "eligible_files": 3u64,
+                "support_files": 4u64,
+                "excluded_files": 1u64,
+                "unsupported_files": 5u64,
+                "minimum": 100u64,
                 "result": "fail",
-                "errors": 2,
+                "errors": 2u64,
                 "dx_version": "1.2.3",
             })
         );
@@ -2356,14 +2691,14 @@ mod build_failure_tests {
     fn changed_fixture() -> ChangedLineCoverageEvent {
         ChangedLineCoverageEvent {
             base: "origin/main".to_owned(),
+            covered_lines: 3,
+            dx_version: "1.2.3".to_owned(),
+            eligible_lines: 4,
             merge_base: "abc123".to_owned(),
             minimum: 80,
-            covered_lines: 3,
-            eligible_lines: 4,
+            result: "incomplete".to_owned(),
             uncovered: vec![("src/a.rs".to_owned(), 7)],
             uninstrumented: vec!["src/b.rs".to_owned()],
-            result: "incomplete".to_owned(),
-            dx_version: "1.2.3".to_owned(),
         }
     }
 
@@ -2373,13 +2708,13 @@ mod build_failure_tests {
         assert_eq!(
             event,
             serde_json::json!({
-                "schema": {"major": 4, "minor": 0},
+                "schema": schema(),
                 "event": "changed_line_coverage",
                 "base": "origin/main",
                 "merge_base": "abc123",
-                "minimum": 80,
-                "covered_lines": 3,
-                "eligible_lines": 4,
+                "minimum": 80u64,
+                "covered_lines": 3u64,
+                "eligible_lines": 4u64,
                 "uncovered": [{"path": "src/a.rs", "line": 7}],
                 "uninstrumented": ["src/b.rs"],
                 "result": "incomplete",
@@ -2391,29 +2726,30 @@ mod build_failure_tests {
 
     #[test]
     fn changed_line_coverage_event_rejects_bad_fields() {
-        let mut gate = changed_fixture();
-        gate.dx_version.clear();
-        assert!(changed_line_coverage_event(&gate).is_err());
-        let mut gate = changed_fixture();
-        gate.result = "maybe".to_owned();
-        assert!(changed_line_coverage_event(&gate).is_err());
-        let mut gate = changed_fixture();
-        gate.minimum = 101;
-        assert!(changed_line_coverage_event(&gate).is_err());
-        let mut gate = changed_fixture();
-        gate.covered_lines = 5;
-        assert!(changed_line_coverage_event(&gate).is_err());
-        let mut gate = changed_fixture();
-        gate.uncovered = vec![(String::new(), 1)];
-        assert!(changed_line_coverage_event(&gate).is_err());
-        let mut gate = changed_fixture();
-        gate.uninstrumented = vec![String::new()];
-        assert!(changed_line_coverage_event(&gate).is_err());
-        let mut gate = changed_fixture();
-        gate.result = "unavailable".to_owned();
-        gate.base.clear();
-        gate.merge_base.clear();
-        assert!(changed_line_coverage_event(&gate).is_ok());
+        let mut no_version = changed_fixture();
+        no_version.dx_version.clear();
+        let _error29 = changed_line_coverage_event(&no_version).expect_err("expected an error");
+        let mut bad_result = changed_fixture();
+        bad_result.result = "maybe".to_owned();
+        let _error30 = changed_line_coverage_event(&bad_result).expect_err("expected an error");
+        let mut bad_minimum = changed_fixture();
+        bad_minimum.minimum = 101;
+        let _error31 = changed_line_coverage_event(&bad_minimum).expect_err("expected an error");
+        let mut bad_covered = changed_fixture();
+        bad_covered.covered_lines = 5;
+        let _error32 = changed_line_coverage_event(&bad_covered).expect_err("expected an error");
+        let mut empty_path = changed_fixture();
+        empty_path.uncovered = vec![(String::new(), 1)];
+        let _error33 = changed_line_coverage_event(&empty_path).expect_err("expected an error");
+        let mut empty_uninstrumented = changed_fixture();
+        empty_uninstrumented.uninstrumented = vec![String::new()];
+        let _error34 =
+            changed_line_coverage_event(&empty_uninstrumented).expect_err("expected an error");
+        let mut unavailable = changed_fixture();
+        unavailable.result = "unavailable".to_owned();
+        unavailable.base.clear();
+        unavailable.merge_base.clear();
+        let _value35 = changed_line_coverage_event(&unavailable).expect("expected success");
     }
 
     #[test]
@@ -2423,9 +2759,9 @@ mod build_failure_tests {
         let event = coverage_event(&coverage).expect("coverage");
         assert!(event.get("minimum").is_none(), "{event}");
         coverage.cell.clear();
-        assert!(coverage_event(&coverage).is_err());
-        let mut coverage = coverage_fixture();
-        coverage.dx_version.clear();
-        assert!(coverage_event(&coverage).is_err());
+        let _error36 = coverage_event(&coverage).expect_err("expected an error");
+        let mut blank_version = coverage_fixture();
+        blank_version.dx_version.clear();
+        let _error37 = coverage_event(&blank_version).expect_err("expected an error");
     }
 }

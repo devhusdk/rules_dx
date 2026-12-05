@@ -1,19 +1,44 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
+    "build_script_debug_info.patch",
+    "build_script_sorted_cfgs.patch",
+    "cargo_build_script_apple_deployment_target.patch",
     "cargo_toml_env_vars_flag.patch",
     "clippy_metadata_inputs.patch",
-    "crate_universe_lazy_host_tools.patch",
-    "crate_universe_root_lookup.patch",
-    "exec_cc_toolchain_env.patch",
     "exec_scope_universal.patch",
+    "llvm_tools_on_demand.patch",
     "msvc_pdb_output.patch",
-    "rust_lld_msvc_libpath.patch",
+    "msvc_stdlib_ntdll.patch",
     "pipelined_rmeta_path.patch",
+    "registered_toolchains_lazy.patch",
+    "rust_analyzer_rustc_lib.patch",
+    "rustfmt_toolchain_optional_rust.patch",
+    "static_archive_link_arg.patch",
+    "std_repository.patch",
+    "toolchain_components.patch",
+    "toolchain_linker_wrapper.patch",
+    "windows_exec_foreign_target_cc_linker.patch",
 ])
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+filegroup(
+    name = "patches",
+    srcs = glob(
+        ["*.patch"],
+        allow_empty = True,
+    ),
+    visibility = ["//:__subpackages__"],
 )

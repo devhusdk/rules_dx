@@ -1,5 +1,5 @@
 load("//cc:defs.bzl", "cc_library", "cc_test")
-load("//cc/private/toolchains:select.bzl", "cc_gcov_fixture")
+load("//cc/private/toolchain:select.bzl", "cc_gcov_fixture")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(
@@ -45,8 +45,8 @@ cc_test(
 
 cc_gcov_fixture(
     name = "gcov_fixture",
-    tags = ["manual"],
     libraries = ["//cc/tests/fixtures/shared:greet"],
+    tags = ["manual"],
     target_compatible_with = _GCC_ONLY,
     tests = [
         ":main_test",

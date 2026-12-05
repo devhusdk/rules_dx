@@ -1,0 +1,63 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["proto_info.bzl"])
+
+filegroup(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "proto_info.bzl",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+toolchain_type(name = "proto_toolchain_type")
+
+toolchain_type(name = "cc_toolchain_type")
+
+toolchain_type(name = "java_toolchain_type")
+
+toolchain_type(name = "javalite_toolchain_type")
+
+toolchain_type(name = "python_toolchain_type")
+
+toolchain(
+    name = "protoc_sources_toolchain",
+    toolchain = "@protobuf//bazel/private/oss/toolchains:protoc_sources",
+    toolchain_type = ":proto_toolchain_type",
+)
+
+toolchain(
+    name = "cc_source_toolchain",
+    toolchain = "@protobuf//:cc_toolchain",
+    toolchain_type = ":cc_toolchain_type",
+)
+
+toolchain(
+    name = "java_source_toolchain",
+    toolchain = "@protobuf//java/core:toolchain",
+    toolchain_type = ":java_toolchain_type",
+)
+
+toolchain(
+    name = "javalite_source_toolchain",
+    toolchain = "@protobuf//java/lite:toolchain",
+    toolchain_type = ":javalite_toolchain_type",
+)
+
+toolchain(
+    name = "python_source_toolchain",
+    toolchain = "@protobuf//python:python_toolchain",
+    toolchain_type = ":python_toolchain_type",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "proto_info.bzl",
+    ],
+    tags = ["corpus"],
+)

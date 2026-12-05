@@ -1,33 +1,10 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
-load("//swift:defs.bzl", "swift_binary")
-load("//swift/private/toolchain:tests.bzl", "swift_cross_runtime_test")
+load("//swift:defs.bzl", "swift_library")
+load("//swift/private/toolchain:tests.bzl", "swift_cross_runtime_test", "swift_tool_inputs_test")
+
+# gazelle:exclude tool_inputs.swift
 
 package(default_testonly = True)
-
-platform(
-    name = "linux_arm64",
-    parents = ["//swift/private/platforms:exec_linux_aarch64"],
-)
-
-swift_binary(
-    name = "hello_arm64",
-    srcs = ["main.swift"],
-    platforms = [":linux_arm64"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-rust_test(
-    name = "cross_arm64_test",
-    srcs = ["cross_arm64_test.rs"],
-    data = [":hello_arm64"],
-    env = {"HELLO_ARM64": "$(rootpath :hello_arm64)"},
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
-    deps = ["//tools/testing:dx_testing"],
-)
 
 [
     swift_cross_runtime_test(
@@ -41,8 +18,30 @@ rust_test(
     ]
 ]
 
+# keep
+swift_library(
+    name = "tool_inputs",
+    srcs = ["tool_inputs.swift"],
+    module_name = "ToolInputs",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+[
+    swift_tool_inputs_test(
+        name = "tool_inputs_%s_test" % cpu,
+        size = "small",
+        cpu = cpu,
+        target_under_test = ":tool_inputs_upstream",
+    )
+    for cpu in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
 real_source_target(
     name = "corpus_starlark",
+    testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

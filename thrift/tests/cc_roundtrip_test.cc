@@ -1,4 +1,6 @@
+#include <cmath>
 #include <cstdlib>
+#include <exception>
 #include <iostream>
 #include <memory>
 
@@ -8,25 +10,48 @@
 #include "common_types.h"
 #include "shape_types.h"
 
-int main() {
+namespace {
+
+constexpr double kOriginX = 1.5;
+constexpr double kOriginY = -2.0;
+constexpr double kTolerance = 1e-9;
+
+bool Near(double actual, double expected) {
+  return std::fabs(actual - expected) <= kTolerance;
+}
+
+bool round_trip() {
   using apache::thrift::protocol::TBinaryProtocol;
   using apache::thrift::transport::TMemoryBuffer;
 
   dx::api::Shape shape;
   shape.name = "circle";
-  shape.origin.x = 1.5;
-  shape.origin.y = -2.0;
+  shape.origin.x = kOriginX;
+  shape.origin.y = kOriginY;
 
-  auto buffer = std::make_shared<TMemoryBuffer>();
-  TBinaryProtocol out(buffer);
-  shape.write(&out);
+  const auto buffer = std::make_shared<TMemoryBuffer>();
+  TBinaryProtocol output(buffer);
+  shape.write(&output);
 
   dx::api::Shape read;
-  TBinaryProtocol in(buffer);
-  read.read(&in);
-  if (read.name != "circle" || read.origin.x != 1.5 || read.origin.y != -2.0) {
+  TBinaryProtocol input(buffer);
+  read.read(&input);
+  return read.name == "circle" && Near(read.origin.x, kOriginX) &&
+         Near(read.origin.y, kOriginY);
+}
+
+} // namespace
+
+int main() {
+  try {
+    if (round_trip()) {
+      return EXIT_SUCCESS;
+    }
     std::cerr << "round trip mismatch\n";
-    return EXIT_FAILURE;
+  } catch (const std::exception &error) {
+    std::cerr << "round trip failed: " << error.what() << '\n';
+  } catch (...) {
+    std::cerr << "round trip failed\n";
   }
-  return EXIT_SUCCESS;
+  return EXIT_FAILURE;
 }

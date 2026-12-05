@@ -1,3 +1,9 @@
+//! The native lib crate.
+#![expect(
+    unsafe_code,
+    reason = "the fixture calls the native C dependency and exports unmangled symbols"
+)]
+
 include!(concat!(env!("OUT_DIR"), "/build_probe.rs"));
 
 #[cfg(not(has_native_lib_stamp))]
@@ -9,25 +15,36 @@ unsafe extern "C" {
 }
 
 #[unsafe(no_mangle)]
+/// Implements native lib add.
 pub extern "C" fn native_lib_add(left: i32, right: i32) -> i32 {
+    // SAFETY: native_add and native_offset take plain integers and have no preconditions.
     unsafe { native_add(left, right) }
 }
 
 #[unsafe(no_mangle)]
+/// Implements native lib offset.
 pub extern "C" fn native_lib_offset() -> i32 {
+    // SAFETY: native_add and native_offset take plain integers and have no preconditions.
     unsafe { native_offset() }
 }
 
 #[cfg(feature = "neon")]
 #[unsafe(no_mangle)]
-pub extern "C" fn native_lib_accelerated() -> u32 {
+/// Implements native lib accelerated.
+pub const extern "C" fn native_lib_accelerated() -> u32 {
     1
 }
 
+/// Implements build script host.
+#[inline]
+#[must_use]
 pub fn build_script_host() -> &'static str {
     BUILD_SCRIPT_HOST
 }
 
+/// Implements build script target.
+#[inline]
+#[must_use]
 pub fn build_script_target() -> &'static str {
     BUILD_SCRIPT_TARGET
 }
@@ -38,13 +55,15 @@ mod tests {
 
     #[test]
     fn mixed_add_reaches_the_native_dependency() {
+        // SAFETY: native_add and native_offset take plain integers and have no preconditions.
         assert_eq!(unsafe { native_add(2, 3) }, 12);
+        // SAFETY: native_add and native_offset take plain integers and have no preconditions.
         assert_eq!(unsafe { native_offset() }, 7);
     }
 
     #[test]
     fn build_script_records_the_host_toolchain() {
-        assert!(!build_script_host().is_empty());
+        assert_ne!(build_script_host(), "");
         assert_eq!(build_script_host(), build_script_target());
     }
 }

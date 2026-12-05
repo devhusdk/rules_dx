@@ -1,25 +1,14 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::path::{Path, PathBuf};
 
 use dx_release_tools::cell::Expected;
-use dx_release_tools::{PublishDryRunInputs, publish_dry_run_check};
+use dx_release_tools::{PublishDryRunInputs, ReleaseError, publish_dry_run_check};
 
 fn flag_value(argv: &[String], name: &str) -> Option<String> {
-    argv.windows(2).find_map(|pair| {
-        if pair[0] == name {
-            Some(pair[1].clone())
-        } else {
-            None
-        }
+    argv.windows(2).find_map(|pair| match pair {
+        [key, value] if key == name => Some(value.clone()),
+        _ => None,
     })
 }
 
@@ -44,17 +33,14 @@ struct ParsedInputs {
     report_path: String,
 }
 
-fn parse_inputs(argv: &[String]) -> Result<ParsedInputs, String> {
-    let mut missing: Option<String> = None;
-    let mut get = |name: &str| -> String {
-        match flag_value(argv, name) {
-            Some(value) => value,
-            None => {
-                missing = Some(format!(
-                    "publish_dry_run_check: missing required {name} <path>"
-                ));
-                String::new()
-            }
+fn parse_inputs(argv: &[String]) -> Result<ParsedInputs, ReleaseError> {
+    let mut missing: Option<&'static str> = None;
+    let mut get = |name: &'static str| -> String {
+        if let Some(value) = flag_value(argv, name) {
+            value
+        } else {
+            missing = Some(name);
+            String::new()
         }
     };
     let matrix = get("--matrix");
@@ -79,22 +65,16 @@ fn parse_inputs(argv: &[String]) -> Result<ParsedInputs, String> {
     let verify_refusal_log = get("--verify-refusal-log");
     let approve_raw = get("--approve");
     let report_path = get("--report");
-    if let Some(diagnostic) = missing {
-        return Err(diagnostic);
+    if let Some(name) = missing {
+        return Err(ReleaseError::MissingFlag { name });
     }
-    let approve = approve_of(&approve_raw).ok_or_else(|| {
-        "publish_dry_run_check: --approve wants true/false (dry run records approval, never publishes)".to_owned()
-    })?;
+    let approve = approve_of(&approve_raw).ok_or(ReleaseError::BadApprove)?;
     Ok(ParsedInputs {
         inputs: PublishDryRunInputs {
             matrix: PathBuf::from(matrix),
             records: PathBuf::from(records),
             archives: PathBuf::from(archives),
-            expected: Expected {
-                sha,
-                version,
-                workflow_ref,
-            },
+            expected: Expected::new(sha, version, workflow_ref),
             sbom_artifact: PathBuf::from(sbom_artifact),
             spdx: PathBuf::from(spdx),
             provenance: PathBuf::from(provenance),
@@ -115,11 +95,11 @@ fn parse_inputs(argv: &[String]) -> Result<ParsedInputs, String> {
     })
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process shim, issue: 1055
 fn run(argv: &[String]) -> i32 {
     let parsed = match parse_inputs(argv) {
         Ok(parsed) => parsed,
-        Err(diagnostic) => return dx_release_tools::bin_error(diagnostic),
+        Err(error) => return dx_release_tools::bin_error(error),
     };
     match publish_dry_run_check(&parsed.inputs) {
         Ok(outcome) => {
@@ -143,14 +123,14 @@ fn run(argv: &[String]) -> i32 {
                 1
             }
         }
-        Err(diagnostic) => dx_release_tools::bin_error(diagnostic),
+        Err(error) => dx_release_tools::bin_error(ReleaseError::from(error)),
     }
 }
 
 fn main() {
     std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {
@@ -235,7 +215,7 @@ mod tests {
 
     #[test]
     fn notice_texts_splits_colon_lists_and_keeps_empty_empty() {
-        assert!(notice_texts_of("").is_empty());
+        assert_eq!(notice_texts_of(""), [] as [PathBuf; 0]);
         assert_eq!(notice_texts_of("a"), vec![PathBuf::from("a")]);
         assert_eq!(
             notice_texts_of("a:b"),
@@ -248,8 +228,12 @@ mod tests {
         let error = parse_inputs(&["publish_dry_run_check".to_owned()])
             .err()
             .expect("missing flag must fail");
-        assert_eq!(
+        assert!(matches!(
             error,
+            ReleaseError::MissingFlag { name: "--report" }
+        ));
+        assert_eq!(
+            error.to_string(),
             "publish_dry_run_check: missing required --report <path>"
         );
     }
@@ -259,8 +243,12 @@ mod tests {
         let error = parse_inputs(&full_argv_without("--records"))
             .err()
             .expect("missing flag must fail");
-        assert_eq!(
+        assert!(matches!(
             error,
+            ReleaseError::MissingFlag { name: "--records" }
+        ));
+        assert_eq!(
+            error.to_string(),
             "publish_dry_run_check: missing required --records <path>"
         );
     }
@@ -270,8 +258,9 @@ mod tests {
         let error = parse_inputs(&full_argv("maybe"))
             .err()
             .expect("bad approve must fail");
+        assert!(matches!(error, ReleaseError::BadApprove));
         assert_eq!(
-            error,
+            error.to_string(),
             "publish_dry_run_check: --approve wants true/false (dry run records approval, never publishes)"
         );
     }

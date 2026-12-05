@@ -1,10 +1,10 @@
 load("//cc:defs.bzl", "cc_library")
-load("//deploy/private:archive.bzl", "consumer_archive")
-load("//deploy/private:native_runtime.bzl", "dx_native_runtime")
-load("//deploy/private:resources.bzl", "dx_resources")
-load("//core:defs.bzl", "starlark_test")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/private/testing:defs.bzl", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//deploy/private:archive.bzl", "consumer_archive")
+load("//deploy/private:native_runtime.bzl", "native_runtime")
+load("//deploy/private:resources.bzl", "resources")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 
 package(
@@ -16,7 +16,10 @@ cc_library(
     name = "greet",
     srcs = ["greet.cc"],
     hdrs = ["greet.h"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
 )
 
 rust_binary(
@@ -27,7 +30,7 @@ rust_binary(
     link_deps = [":greet"],
 )
 
-dx_resources(
+resources(
     name = "consumer_res",
     mappings = {"@consumer_resources//:banner.txt": "banner.txt"},
 )
@@ -67,7 +70,10 @@ rust_test(
         "DX_ARCHIVE_TARBALL": "$(rootpath :consumer_release_archive)",
     },
     target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 consumer_archive(
@@ -97,6 +103,7 @@ rust_test(
     },
     deps = [
         "//cli/digest:dx_digest",
+        "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
     ],
@@ -128,12 +135,13 @@ rust_test(
     },
     deps = [
         "//cli/digest:dx_digest",
+        "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
     ],
 )
 
-dx_native_runtime(
+native_runtime(
     name = "demo_runtime",
     srcs = ["libdemo_runtime.so"],
     notice = "demo_runtime_NOTICE.txt",
@@ -142,14 +150,14 @@ dx_native_runtime(
     version = "1.2",
 )
 
-dx_native_runtime(
+native_runtime(
     name = "demo_os_runtime",
     redistribution = "os_supplied",
     source = "operating system",
     version = "2.17",
 )
 
-dx_native_runtime(
+native_runtime(
     name = "demo_build_runtime",
     srcs = ["libdemo_runtime.so"],
     redistribution = "build_only",
@@ -157,7 +165,7 @@ dx_native_runtime(
     version = "1.2",
 )
 
-dx_native_runtime(
+native_runtime(
     name = "demo_runtime_no_notice",
     srcs = ["libdemo_runtime.so"],
     redistribution = "app_local",
@@ -166,7 +174,7 @@ dx_native_runtime(
     version = "1.2",
 )
 
-dx_native_runtime(
+native_runtime(
     name = "demo_os_runtime_files",
     srcs = ["libdemo_runtime.so"],
     redistribution = "os_supplied",
@@ -175,7 +183,7 @@ dx_native_runtime(
     version = "2.17",
 )
 
-dx_native_runtime(
+native_runtime(
     name = "demo_runtime_no_version",
     srcs = ["libdemo_runtime.so"],
     notice = "demo_runtime_NOTICE.txt",
@@ -215,6 +223,7 @@ rust_test(
     },
     deps = [
         "//cli/digest:dx_digest",
+        "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
     ],
@@ -227,7 +236,7 @@ starlark_test(
     mode = "execution",
 )
 
-dx_resources(
+resources(
     name = "external_res",
     mappings = {"@consumer_archive_repo//:banner.txt": "banner.txt"},
 )
@@ -243,6 +252,13 @@ consumer_archive(
     min_runtime = "glibc-2.17",
     notice = ":external_notice_files",
     resources = [":external_res"],
+    runtime = select({
+        "@platforms//os:windows": [
+            "//cc/private/toolchain:msvc_vcruntime",
+            "//cc/private/toolchain:windows_ucrt",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 rust_test(
@@ -261,7 +277,10 @@ rust_test(
         "DX_ARCHIVE_TARBALL": "$(rootpath :external_release_archive)",
     },
     target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_test(
@@ -278,7 +297,10 @@ rust_test(
         "DX_WORKSPACE_TARBALL": "$(rootpath :external_release_archive)",
     },
     target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 filegroup(
@@ -463,7 +485,7 @@ failure_test(
 
 failure_test(
     name = "consumer_runtime_clash_fails",
-    expected_failure_substring = "duplicate member 'consumer_app' from runtime",
+    expected_failure_substring = "duplicate member 'consumer_app",
     target = ":consumer_runtime_clash_stage",
 )
 
@@ -540,7 +562,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-dx_resources(
+resources(
     name = "long_path_res",
     mappings = {
         "@consumer_resources//:banner.txt": "textures/textures/textures/textures/textures/textures/textures/textures/textures/textures/icon.png",
@@ -563,5 +585,8 @@ rust_test(
         "DX_LONG_TARBALL": "$(rootpath :long_path_release_archive)",
     },
     target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )

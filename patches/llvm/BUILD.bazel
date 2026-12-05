@@ -1,68 +1,44 @@
-load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
-    "libunwind_copy.patch",
-    "clang_cl_crt_default_lib.patch",
-    "unwatched_overlay_inputs.patch",
+    "clang_cl_profile_no_mingw.patch",
+    "profile_wasi.patch",
     "msvc_source_directories.patch",
     "lse_atomic_sources.patch",
     "stage0_runtime_features.patch",
-    "aarch64_outline_atomics.patch",
     "macos_sdk_resolve_symlinks.patch",
+    "msvc_fuzzer.patch",
+    "mingw_coff_no_timestamp.patch",
+    "msvc_coverage.patch",
+    "internal_symbolizer_linkmode.patch",
+    "runtime_config_reset.patch",
+    "runtime_go_race_reset.patch",
+    "runtime_exec_configuration.patch",
+    "runtime_dx_settings_reset.patch",
+    "prebuilt_runtimes.patch",
+    "prebuilt_runtimes_toolchain.patch",
+    "macos_adhoc_codesign.patch",
+    "glibc_crt1_runtime_configuration.patch",
 ])
-
-sh_test(
-    name = "libunwind_copy_test",
-    size = "small",
-    srcs = ["libunwind_copy_test.sh"],
-    args = ["$(rootpath @llvm-project//libunwind:libunwind.static.gnu_link_name)"],
-    data = ["@llvm-project//libunwind:libunwind.static.gnu_link_name"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "msvc_source_directories_test",
-    size = "small",
-    srcs = ["msvc_source_directories_test.sh"],
-    args = ["$(rootpath @llvm//runtimes/msvc:BUILD.bazel)"],
-    data = ["@llvm//runtimes/msvc:BUILD.bazel"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-platform_transition_filegroup(
-    name = "aarch64_builtins",
-    srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
-    target_compatible_with = ["@platforms//os:linux"],
-    target_platform = "@llvm//platforms:linux_aarch64",
-)
-
-sh_test(
-    name = "lse_atomic_sources_test",
-    size = "small",
-    srcs = ["lse_atomic_sources_test.sh"],
-    args = ["$(rootpath :aarch64_builtins)"],
-    data = [":aarch64_builtins"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "macos_sdk_symlinks_test",
-    size = "small",
-    srcs = ["macos_sdk_symlinks_test.sh"],
-    args = ["$(rootpath @macos_sdk//sysroot)"],
-    data = ["@macos_sdk//sysroot"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-test_suite(
-    name = "stage0_features_test",
-    tests = ["@llvm//tests/stage0_features:stage0_features_test"],
-)
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+filegroup(
+    name = "patches",
+    srcs = glob(
+        ["*.patch"],
+        allow_empty = True,
+    ),
+    visibility = ["//:__subpackages__"],
 )

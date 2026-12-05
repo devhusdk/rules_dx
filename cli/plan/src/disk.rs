@@ -1,30 +1,53 @@
-//! The Bazel host-failure diagnosis for a full or low disk.
-
+use dx_worktree::disk::is_full;
+use dx_worktree::ops;
+use std::env;
+use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
-use dx_worktree::disk::is_full;
-
-/// Bazel exit code for a failure of the local environment, such as a full disk.
+/// The bazel local environment exit.
 pub const BAZEL_LOCAL_ENVIRONMENT_EXIT: i32 = 36;
 
-/// The directories a Bazel run writes to: workspace, output roots, temp dir and home.
+pub(crate) const WARN_BELOW_BYTES: u64 = 20u64 << 30u32;
+
+/// The warn below env.
+pub const WARN_BELOW_ENV: &str = "DX_DISK_WARN_BELOW_BYTES";
+
+fn configured_temp_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
+        return Some(env::temp_dir());
+    }
+    env::var_os("TMPDIR")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+#[must_use]
+/// Disk paths.
+#[inline]
 pub fn disk_paths(workspace: &Path, argv: &[String]) -> Vec<PathBuf> {
+    disk_paths_with(workspace, argv, configured_temp_dir())
+}
+
+fn disk_paths_with(workspace: &Path, argv: &[String], temp: Option<PathBuf>) -> Vec<PathBuf> {
     let mut paths = vec![workspace.to_path_buf()];
-    for arg in argv {
-        for flag in ["--output_base=", "--output_user_root="] {
-            if let Some(value) = arg.strip_prefix(flag) {
-                paths.push(PathBuf::from(value));
+    let mut args = argv.iter();
+    while let Some(arg) = args.next() {
+        for flag in ["--output_base", "--output_user_root"] {
+            let raw = match arg.strip_prefix(flag) {
+                Some("") => args.next().map(String::as_str),
+                Some(rest) => rest.strip_prefix('='),
+                None => None,
+            };
+            if let Some(found) = raw.filter(|candidate| !candidate.is_empty()) {
+                paths.push(PathBuf::from(found));
             }
         }
     }
-    paths.push(std::env::temp_dir());
-    if let Some(home) = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .filter(|value| !value.is_empty())
-    {
-        paths.push(PathBuf::from(home));
+    if let Some(home) = dx_process::home_dir() {
+        paths.push(home);
     }
-    let mut seen: Vec<std::ffi::OsString> = Vec::new();
+    paths.extend(temp);
+    let mut seen: Vec<OsString> = Vec::new();
     paths.retain(|path| {
         let key = match path.components().next() {
             Some(Component::Prefix(prefix)) => prefix.as_os_str().to_ascii_uppercase(),
@@ -39,8 +62,52 @@ pub fn disk_paths(workspace: &Path, argv: &[String]) -> Vec<PathBuf> {
     paths
 }
 
-/// The probed path with the least free space, when that is under `DISK_FULL_BYTES`.
+#[must_use]
+/// Full message.
+#[inline]
+pub fn full_message(code: i32, path: &Path, free: u64) -> String {
+    format!(
+        "Bazel exited {code} with {} free at {}; the disk is full",
+        ops::size(free),
+        path.display()
+    )
+}
+
+/// Low.
+#[must_use]
+#[inline]
+pub fn low(
+    probe: &dyn Fn(&Path) -> Option<u64>,
+    workspace: &Path,
+    argv: &[String],
+    below: u64,
+) -> Option<(PathBuf, u64)> {
+    tightest(probe, workspace, argv).filter(|&(_, free)| free < below)
+}
+
+#[must_use]
+/// Low message.
+#[inline]
+pub fn low_message(path: &Path, free: u64) -> String {
+    format!(
+        "{} free at {}; free disk space with `dx worktree prune --apply`",
+        ops::size(free),
+        path.display()
+    )
+}
+
+/// Shortage.
+#[must_use]
+#[inline]
 pub fn shortage(
+    probe: &dyn Fn(&Path) -> Option<u64>,
+    workspace: &Path,
+    argv: &[String],
+) -> Option<(PathBuf, u64)> {
+    tightest(probe, workspace, argv).filter(|&(_, free)| is_full(free))
+}
+
+fn tightest(
     probe: &dyn Fn(&Path) -> Option<u64>,
     workspace: &Path,
     argv: &[String],
@@ -48,26 +115,16 @@ pub fn shortage(
     disk_paths(workspace, argv)
         .into_iter()
         .filter_map(|path| probe(&path).map(|free| (path, free)))
-        .filter(|(_, free)| is_full(*free))
-        .min_by_key(|(_, free)| *free)
+        .min_by_key(|&(_, free)| free)
 }
 
-/// The diagnosis of a Bazel exit `code` with `free` bytes left at `path`.
-pub fn full_message(code: i32, path: &Path, free: u64) -> String {
-    format!(
-        "Bazel exited {code} with {} free at {}; the disk is full",
-        dx_worktree::ops::size(free),
-        path.display()
-    )
-}
-
-/// The `disk_low` warning for `free` bytes left at `path`, shown before a Bazel run.
-pub fn low_message(path: &Path, free: u64) -> String {
-    format!(
-        "{} free at {}; free disk space with `dx worktree prune --apply`",
-        dx_worktree::ops::size(free),
-        path.display()
-    )
+#[must_use]
+/// Warn below.
+#[inline]
+pub fn warn_below(configured: Option<&str>) -> u64 {
+    configured
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(WARN_BELOW_BYTES)
 }
 
 #[cfg(test)]
@@ -75,17 +132,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn low_message_names_the_free_space_and_the_path() {
-        let message = low_message(Path::new("/out"), 512 << 20);
-        assert!(message.contains("free at /out;"), "{message}");
-        assert!(
-            message.ends_with("`dx worktree prune --apply`"),
-            "{message}"
-        );
+    fn a_small_unconfigured_tmp_does_not_trigger_the_low_disk_warning() {
+        let argv = ["--output_base=/ob".to_owned()];
+        let probe = |path: &Path| {
+            Some(if path == Path::new("/tmp") {
+                3u64 << 30u32
+            } else {
+                100u64 << 30u32
+            })
+        };
+        for (temp, low_expected) in [(None, false), (Some("/tmp"), true)] {
+            let paths = disk_paths_with(Path::new("/ws"), &argv, temp.map(PathBuf::from));
+            let tightest = paths
+                .iter()
+                .filter_map(|path| probe(path))
+                .min()
+                .expect("probe");
+            assert_eq!(tightest < WARN_BELOW_BYTES, low_expected, "{temp:?}");
+        }
     }
 
     #[test]
-    fn disk_paths_cover_the_workspace_output_roots_and_temp_dir() {
+    fn disk_paths_cover_the_workspace_and_output_roots() {
         let paths = disk_paths(
             Path::new("/ws"),
             &[
@@ -97,8 +165,6 @@ mod tests {
         assert_eq!(paths[0], PathBuf::from("/ws"));
         assert!(paths.contains(&PathBuf::from("/root")), "{paths:?}");
         assert!(paths.contains(&PathBuf::from("/ob")), "{paths:?}");
-        #[cfg(unix)]
-        assert!(paths.contains(&std::env::temp_dir()), "{paths:?}");
     }
 
     #[cfg(windows)]
@@ -114,5 +180,75 @@ mod tests {
             })
             .count();
         assert_eq!(on_c, 1, "{paths:?}");
+    }
+
+    #[test]
+    fn disk_paths_probe_temp_only_when_configured() {
+        let argv = ["--output_base=/ob".to_owned()];
+        let cases = [
+            (None, false),
+            (Some("/small-tmpfs"), true),
+            (Some("/ob"), false),
+        ];
+        for (temp, probed) in cases {
+            let paths = disk_paths_with(Path::new("/ws"), &argv, temp.map(PathBuf::from));
+            assert_eq!(
+                paths.contains(&PathBuf::from("/small-tmpfs")),
+                probed,
+                "{temp:?} {paths:?}"
+            );
+            assert_eq!(
+                paths
+                    .iter()
+                    .filter(|path| **path == Path::new("/ob"))
+                    .count(),
+                1,
+                "{temp:?} {paths:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn disk_paths_read_a_separate_value_and_skip_an_empty_one() {
+        let paths = disk_paths(
+            Path::new("/ws"),
+            &[
+                "--output_base".to_owned(),
+                "/ob".to_owned(),
+                "--output_user_root=".to_owned(),
+            ],
+        );
+        assert!(paths.contains(&PathBuf::from("/ob")), "{paths:?}");
+        assert!(!paths.contains(&PathBuf::new()), "{paths:?}");
+    }
+
+    #[test]
+    fn low_message_names_the_free_space_and_the_path() {
+        let message = low_message(Path::new("/out"), 512u64 << 20u32);
+        assert!(message.contains("free at /out;"), "{message}");
+        assert!(
+            message.ends_with("`dx worktree prune --apply`"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn low_warns_under_the_floor_and_shortage_only_when_full() {
+        let ws = Path::new("/ws");
+        let free = |gib: u64| move |_: &Path| Some(gib << 30u32);
+        assert!(low(&free(19), ws, &[], WARN_BELOW_BYTES).is_some());
+        assert!(low(&free(21), ws, &[], WARN_BELOW_BYTES).is_none());
+        assert!(low(&|_| None, ws, &[], WARN_BELOW_BYTES).is_none());
+        assert!(low(&free(21), ws, &[], 22u64 << 30u32).is_some());
+        assert!(low(&free(19), ws, &[], 0).is_none());
+        assert!(shortage(&free(19), ws, &[]).is_none());
+    }
+
+    #[test]
+    fn the_floor_is_the_configured_byte_count_or_the_default() {
+        assert_eq!(warn_below(Some("0")), 0);
+        assert_eq!(warn_below(Some(" 123 ")), 123);
+        assert_eq!(warn_below(None), WARN_BELOW_BYTES);
+        assert_eq!(warn_below(Some("lots")), WARN_BELOW_BYTES);
     }
 }

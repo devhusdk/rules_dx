@@ -1,5 +1,4 @@
-load("//cc:defs.bzl", "cc_binary")
-load("//cuda:defs.bzl", "CUDA_TARGET", "cuda_library", "cuda_objects")
+load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects")
 
 package(default_visibility = ["//cuda/tests:__subpackages__"])
 
@@ -7,7 +6,7 @@ cuda_library(
     name = "scale",
     srcs = ["scale.cu"],
     hdrs = ["scale.cuh"],
-    cuda_archs = [
+    gpu_archs = [
         "sm_89",
         "sm_120",
     ],
@@ -18,7 +17,7 @@ cuda_library(
     name = "axpy",
     srcs = ["axpy.cu"],
     hdrs = ["axpy.h"],
-    cuda_archs = [
+    gpu_archs = [
         "sm_89",
         "sm_120",
     ],
@@ -26,10 +25,13 @@ cuda_library(
     deps = [":scale"],
 )
 
-cc_binary(
+cuda_binary(
     name = "rdc_app",
     srcs = ["main.cc"],
-    target_compatible_with = CUDA_TARGET,
+    gpu_archs = [
+        "sm_89",
+        "sm_120",
+    ],
     deps = [":axpy"],
 )
 
@@ -37,7 +39,7 @@ cuda_objects(
     name = "scale_objects",
     srcs = ["scale.cu"],
     hdrs = ["scale.cuh"],
-    cuda_archs = [
+    gpu_archs = [
         "sm_89",
         "sm_120",
     ],
@@ -50,7 +52,7 @@ cuda_library(
         "axpy.h",
         "scale.cuh",
     ],
-    cuda_archs = [
+    gpu_archs = [
         "sm_89",
         "sm_120",
     ],
@@ -58,9 +60,12 @@ cuda_library(
     deps = [":scale_objects"],
 )
 
-cc_binary(
+cuda_binary(
     name = "rdc_objects_app",
     srcs = ["main.cc"],
-    target_compatible_with = CUDA_TARGET,
+    gpu_archs = [
+        "sm_89",
+        "sm_120",
+    ],
     deps = [":axpy_from_objects"],
 )

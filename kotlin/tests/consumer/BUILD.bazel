@@ -1,0 +1,17 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
+
+# dx: written once, yours to edit
+
+kotlin_library(
+    name = "my_project",
+    srcs = ["Greet.kt"],
+    visibility = ["//visibility:public"],
+)
+
+kotlin_test(
+    name = "greet_test",
+    size = "small",
+    srcs = ["GreetTest.kt"],
+    test_class = "consumer.GreetTest",
+    deps = [":my_project"],
+)

@@ -1,0 +1,39 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//typescript:defs.bzl", "typescript_binary", "typescript_config")
+load("//typescript/tests/fixtures/typecheck_gate:gate_tests.bzl", "typecheck_gate_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+typescript_binary(
+    name = "app",
+    size = "small",
+    testonly = True,
+    srcs = ["main.ts"],
+    declaration = True,
+    transpiler = "tsc",
+    tsconfig = "tsconfig.json",
+    deps = ["//typescript/tests/fixtures/root_dir/lib"],
+)
+
+typecheck_gate_test(
+    name = "app_gate",
+    size = "small",
+    target = "app",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    testonly = True,
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)

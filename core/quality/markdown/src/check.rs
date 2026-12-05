@@ -5,38 +5,56 @@ use clap::error::ErrorKind;
 use serde::Serialize;
 
 use super::frontmatter::{check_headings, code_regions, headings, line_starts};
+use core::iter;
 
+/// `FindingKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FindingKind {
+    /// `HeadingHierarchy`.
     HeadingHierarchy,
+    /// `MissingCodeFenceLanguage`.
     MissingCodeFenceLanguage,
+    /// `UnclosedCodeFence`.
     UnclosedCodeFence,
 }
 
+/// Finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
-    pub line: u32,
+    /// Kind.
     pub kind: FindingKind,
+    /// Line.
+    pub line: u32,
+    /// Message.
     pub message: String,
 }
 
+/// `CheckOutcome`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CheckOutcome {
+    /// Findings.
     pub findings: Vec<Finding>,
 }
 
+/// `MarkdownError`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MarkdownError {
+    /// Io.
+    /// Io.
     #[error("{message}")]
     Io { message: String },
 }
 
 impl From<String> for MarkdownError {
+    #[inline]
     fn from(message: String) -> Self {
         Self::Io { message }
     }
 }
 
+/// Check markdown.
+#[must_use]
+#[inline]
 pub fn check_markdown(text: &str) -> CheckOutcome {
     let mut outcome = CheckOutcome::default();
 
@@ -76,19 +94,22 @@ pub(crate) fn push_finding(
     message: &str,
 ) {
     outcome.findings.push(Finding {
-        line,
         kind,
-        message: message.to_string(),
+        line,
+        message: message.to_owned(),
     });
 }
 
 #[derive(Serialize)]
 pub(crate) struct FindingLine<'a> {
-    pub(crate) path: &'a str,
-    pub(crate) line: u32,
-    pub(crate) kind: &'static str,
-    pub(crate) message: &'a str,
+    pub kind: &'static str,
+    pub line: u32,
+    pub message: &'a str,
+    pub path: &'a str,
 }
+/// Kind id.
+#[must_use]
+#[inline]
 pub fn kind_id(kind: FindingKind) -> &'static str {
     match kind {
         FindingKind::HeadingHierarchy => "heading-hierarchy",
@@ -103,25 +124,32 @@ fn usage() -> String {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Mapping {
-    ws: String,
     exec: String,
+    ws: String,
 }
 
 #[derive(ClapParser)]
 #[command(disable_help_flag = true)]
 struct Cli {
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_source_mapping)]
-    source: Vec<Mapping>,
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_sibling_mapping)]
-    sibling: Vec<Mapping>,
     #[arg(long)]
     kind: Vec<String>,
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_sibling_mapping)]
+    sibling: Vec<Mapping>,
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_source_mapping)]
+    source: Vec<Mapping>,
 }
 
 enum EmptyRejection {
     Attached(String),
-    Separate(&'static str),
     Neither,
+    Separate(&'static str),
+}
+
+fn previous_arg(args: &[String], index: usize) -> Option<&str> {
+    index
+        .checked_sub(1)
+        .and_then(|previous| args.get(previous))
+        .map(String::as_str)
 }
 
 fn empty_rejection(args: &[String]) -> EmptyRejection {
@@ -129,12 +157,11 @@ fn empty_rejection(args: &[String]) -> EmptyRejection {
         if arg == "--source=" || arg == "--sibling=" {
             return EmptyRejection::Attached(arg.clone());
         }
-        if arg.is_empty() && index > 0 {
-            if args[index - 1] == "--sibling" {
-                return EmptyRejection::Separate("--sibling");
-            }
-            if args[index - 1] == "--source" {
-                return EmptyRejection::Separate("--source");
+        if arg.is_empty() {
+            match previous_arg(args, index) {
+                Some("--sibling") => return EmptyRejection::Separate("--sibling"),
+                Some("--source") => return EmptyRejection::Separate("--source"),
+                _ => {}
             }
         }
     }
@@ -155,12 +182,11 @@ fn check_mapping(flag: &str, raw: &str, error: &clap::Error) -> Vec<String> {
 
 fn rejecting_flag(args: &[String], raw: &str) -> &'static str {
     for (index, arg) in args.iter().enumerate() {
-        if arg == raw && index > 0 {
-            if args[index - 1] == "--sibling" {
-                return "--sibling";
-            }
-            if args[index - 1] == "--source" {
-                return "--source";
+        if arg == raw {
+            match previous_arg(args, index) {
+                Some("--sibling") => return "--sibling",
+                Some("--source") => return "--source",
+                _ => {}
             }
         }
     }
@@ -172,50 +198,46 @@ fn rejecting_flag(args: &[String], raw: &str) -> &'static str {
     "--source"
 }
 
-fn parse_error(error: clap::Error, args: &[String]) -> Vec<String> {
-    match error.kind() {
-        ErrorKind::UnknownArgument => {
-            vec![
-                format!(
-                    "unknown argument: {}",
-                    dx_output::unknown_token(&error, args)
-                ),
-                usage(),
-            ]
+fn parse_error(error: &clap::Error, args: &[String]) -> Vec<String> {
+    let kind = error.kind();
+    if kind == ErrorKind::UnknownArgument {
+        vec![
+            format!(
+                "unknown argument: {}",
+                dx_output::unknown_token(error, args)
+            ),
+            usage(),
+        ]
+    } else if kind == ErrorKind::InvalidValue {
+        let flag = dx_output::missing_value_flag(error);
+        vec![format!("missing value for {flag}"), usage()]
+    } else if kind == ErrorKind::ValueValidation {
+        if let Some(raw) = dx_output::rejected_value(error) {
+            let flag = rejecting_flag(args, &raw);
+            return check_mapping(flag, &raw, error);
         }
-        ErrorKind::InvalidValue => {
-            let flag = dx_output::missing_value_flag(&error);
-            vec![format!("missing value for {flag}"), usage()]
-        }
-        ErrorKind::ValueValidation => {
-            if let Some(raw) = dx_output::rejected_value(&error) {
-                let flag = rejecting_flag(args, &raw);
-                return check_mapping(flag, &raw, &error);
+        match empty_rejection(args) {
+            EmptyRejection::Attached(echoed) => {
+                vec![format!("unknown argument: {echoed}"), usage()]
             }
-            match empty_rejection(args) {
-                EmptyRejection::Attached(echoed) => {
-                    vec![format!("unknown argument: {echoed}"), usage()]
-                }
-                EmptyRejection::Separate(flag) => check_mapping(flag, "", &error),
-                EmptyRejection::Neither => check_mapping("--source", "", &error),
-            }
+            EmptyRejection::Separate(flag) => check_mapping(flag, "", error),
+            EmptyRejection::Neither => check_mapping("--source", "", error),
         }
-        _ => vec![dx_output::first_line(&error), usage()],
+    } else {
+        vec![dx_output::first_line(error), usage()]
     }
 }
 
 fn parse_args(args: &[String]) -> Result<Cli, Vec<String>> {
-    Cli::try_parse_from(
-        std::iter::once("quality_markdown").chain(args.iter().map(|arg| arg as &str)),
-    )
-    .map_err(|error| parse_error(error, args))
+    Cli::try_parse_from(iter::once("quality_markdown").chain(args.iter().map(|arg| arg as &str)))
+        .map_err(|error| parse_error(&error, args))
 }
 
 fn parse_mapping(flag: &'static str, raw: &str) -> Result<Mapping, String> {
     match raw.split_once('=') {
         Some((ws, exec)) if !ws.is_empty() && !exec.is_empty() => Ok(Mapping {
-            ws: ws.to_string(),
-            exec: exec.to_string(),
+            exec: exec.to_owned(),
+            ws: ws.to_owned(),
         }),
         _ => Err(format!("malformed {flag} {raw:?}, want WS_PATH=EXEC_PATH")),
     }
@@ -249,6 +271,8 @@ fn parse_sibling_mapping(raw: &str) -> Result<Mapping, String> {
     parse_mapping("--sibling", raw)
 }
 
+/// Run cli.
+#[inline]
 pub fn run_cli(
     args: &[String],
     read_file: &dyn Fn(&str) -> Result<Vec<u8>, MarkdownError>,
@@ -278,13 +302,13 @@ pub fn run_cli(
         .map(|mapping| (mapping.ws, mapping.exec))
         .collect();
     let mut ordered_ws: Vec<String> = Vec::new();
-    for (ws, _) in &sources {
+    for &(ref ws, _) in &sources {
         if !ordered_ws.contains(ws) {
             ordered_ws.push(ws.clone());
         }
     }
     let mut texts: BTreeMap<String, String> = BTreeMap::new();
-    for (ws, exec) in &sources {
+    for &(ref ws, ref exec) in &sources {
         if texts.contains_key(ws) {
             continue;
         }
@@ -295,12 +319,9 @@ pub fn run_cli(
                 return 2;
             }
         };
-        let text = match String::from_utf8(bytes) {
-            Ok(text) => text,
-            Err(_) => {
-                print_err(&format!("not UTF-8: {ws}"));
-                return 2;
-            }
+        let Ok(text) = String::from_utf8(bytes) else {
+            print_err(&format!("not UTF-8: {ws}"));
+            return 2;
         };
         texts.insert(ws.clone(), text);
     }
@@ -310,10 +331,10 @@ pub fn run_cli(
         let outcome = check_markdown(text);
         for finding in outcome.findings.iter().filter(|f| kinds.contains(&f.kind)) {
             let line = FindingLine {
-                path: ws.as_str(),
-                line: finding.line,
                 kind: kind_id(finding.kind),
+                line: finding.line,
                 message: finding.message.as_str(),
+                path: ws.as_str(),
             };
             match dx_fingerprint::to_json(&line) {
                 Ok(rendered) => print_out(&rendered),

@@ -1,28 +1,29 @@
-load("@gazelle//:def.bzl", "gazelle")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/visibility:visibility.bzl", "VIS_DX_COMMANDS", "VIS_DX_ROOTS")
+load(":generate.bzl", "dx_generate")
+load(":generate_tests.bzl", "dx_generate_tests")
 
 package(default_visibility = ["//visibility:private"])
 
-# dx's own config tree and installed packages are never generated.
-GENERATE_EXCLUDES = [
-    "-exclude=.dx",
-    "-exclude=**/node_modules",
-]
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tools/api:__pkg__"],
+)
 
-gazelle(
+dx_generate(
     name = "generate",
-    args = GENERATE_EXCLUDES,
-    gazelle = "@dx_gazelle//:gazelle",
     visibility = VIS_DX_COMMANDS,
 )
 
-gazelle(
+dx_generate(
     name = "generate_check",
-    args = GENERATE_EXCLUDES,
-    gazelle = "@dx_gazelle//:gazelle",
     mode = "diff",
     visibility = VIS_DX_COMMANDS,
+)
+
+dx_generate_tests(
+    name = "generate_test",
+    size = "small",
 )
 
 filegroup(
@@ -38,6 +39,16 @@ filegroup(
 )
 
 filegroup(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "generate.bzl",
+        "generate_tests.bzl",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+filegroup(
     name = "dx_reaches_tools_probe",
     srcs = ["//tools/visibility:layer_sentinel"],
     tags = ["manual"],
@@ -46,6 +57,10 @@ filegroup(
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "generate.bzl",
+        "generate_tests.bzl",
+    ],
     tags = ["corpus"],
 )

@@ -2,6 +2,7 @@
   "archives": {
     "apicompat": {
       "sha256": "9f1ff5a1a05d8086f78af35ecaa6346c15dd8619026bf61303350a11f7a6978e",
+      "type": "zip",
       "urls": [
         "https://api.nuget.org/v3-flatcontainer/microsoft.dotnet.apicompat.tool/10.0.403/microsoft.dotnet.apicompat.tool.10.0.403.nupkg"
       ],
@@ -47,6 +48,16 @@
       ],
       "version": "2.34.0"
     },
+    "conan_windows_arm64": {
+      "cpu": "aarch64",
+      "exe": "conan.exe",
+      "os": "windows",
+      "sha256": "4d55a8aec484eba2d1f005cd23347c28353b620cd601ed15fa3f39a1b3a2d9d7",
+      "urls": [
+        "https://github.com/conan-io/conan/releases/download/2.34.0/conan-2.34.0-windows-arm64.zip"
+      ],
+      "version": "2.34.0"
+    },
     "conan_windows_x86_64": {
       "cpu": "x86_64",
       "exe": "conan.exe",
@@ -57,18 +68,122 @@
       ],
       "version": "2.34.0"
     },
+    "gh_linux_arm64": {
+      "cpu": "aarch64",
+      "exe": "bin/gh",
+      "os": "linux",
+      "sha256": "5e8a0c51e1a8345f36bd0b8bb88604b6a5388df16f3ab3e3b9b6d794fa223a67",
+      "strip_prefix": "gh_2.106.0_linux_arm64",
+      "urls": [
+        "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_linux_arm64.tar.gz"
+      ],
+      "version": "2.106.0"
+    },
+    "gh_linux_x86_64": {
+      "cpu": "x86_64",
+      "exe": "bin/gh",
+      "os": "linux",
+      "sha256": "a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033",
+      "strip_prefix": "gh_2.106.0_linux_amd64",
+      "urls": [
+        "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_linux_amd64.tar.gz"
+      ],
+      "version": "2.106.0"
+    },
+    "gh_macos_arm64": {
+      "cpu": "aarch64",
+      "exe": "bin/gh",
+      "os": "macos",
+      "sha256": "22b2b723dfbc69b6022b1b08604ff51c0db5aa8b6774b4ced1a47b8413a995d6",
+      "strip_prefix": "gh_2.106.0_macOS_arm64",
+      "urls": [
+        "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_macOS_arm64.zip"
+      ],
+      "version": "2.106.0"
+    },
+    "gh_macos_x86_64": {
+      "cpu": "x86_64",
+      "exe": "bin/gh",
+      "os": "macos",
+      "sha256": "f43a04a5ffe0717e2e39d7591cbc50db24c6c38d09d0ea4998be27cd197758e3",
+      "strip_prefix": "gh_2.106.0_macOS_amd64",
+      "urls": [
+        "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_macOS_amd64.zip"
+      ],
+      "version": "2.106.0"
+    },
+    "gh_windows_arm64": {
+      "cpu": "aarch64",
+      "exe": "bin/gh.exe",
+      "os": "windows",
+      "sha256": "6099b15d88eb96b7955050e84bd002432f9572857402d7f342c87cfaeaa83082",
+      "urls": [
+        "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_windows_arm64.zip"
+      ],
+      "version": "2.106.0"
+    },
+    "gh_windows_x86_64": {
+      "cpu": "x86_64",
+      "exe": "bin/gh.exe",
+      "os": "windows",
+      "sha256": "d406f442ca0baa3d3e9c695e9cded1aa48e67dad3294b8947e5ab84f980b4844",
+      "urls": [
+        "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_windows_amd64.zip"
+      ],
+      "version": "2.106.0"
+    },
     "japicmp": {
+      "path": "japicmp.jar",
       "sha256": "1b69870198a6d321139f3cfa9f47ccbf3eea4b91167fefd3c69c77e9cc213917",
+      "type": "file",
       "urls": [
         "https://repo1.maven.org/maven2/com/github/siom79/japicmp/japicmp/0.27.0/japicmp-0.27.0-jar-with-dependencies.jar"
       ],
       "version": "0.27.0"
     },
+    "nfpm_linux_arm64": {
+      "sha256": "a9a75213763783b7669719e505474c748c5ad7dc66591a195619deb50f85c2f4",
+      "urls": [
+        "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_arm64.tar.gz"
+      ],
+      "version": "2.48.0"
+    },
+    "nfpm_linux_x86_64": {
+      "sha256": "6d7f9a28b2f397934403950fcbba83f598b08d02edbe79a0815b3b4897341750",
+      "urls": [
+        "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_x86_64.tar.gz"
+      ],
+      "version": "2.48.0"
+    },
+    "nfpm_macos_arm64": {
+      "sha256": "ae23377895437b18d4727b362e7ec4c2d38295eb9adf96008e0cbc813038df81",
+      "urls": [
+        "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Darwin_arm64.tar.gz"
+      ],
+      "version": "2.48.0"
+    },
+    "nfpm_windows_arm64": {
+      "sha256": "e1065f3201938e8375db4b0200c337196f75ef7948a4dd6724526852a6819d5a",
+      "urls": [
+        "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Windows_arm64.zip"
+      ],
+      "version": "2.48.0"
+    },
+    "nfpm_windows_x86_64": {
+      "sha256": "8ce12620212f5db557e370e35e2279ac7b106ea51e6a546a2be37a1a5d5bd8de",
+      "urls": [
+        "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Windows_x86_64.zip"
+      ],
+      "version": "2.48.0"
+    },
     "opam_linux_arm64": {
       "cpu": "aarch64",
       "exe": "opam",
+      "executable": true,
       "os": "linux",
+      "path": "opam",
       "sha256": "8b24ef2f3f44a31763f54878454fb52afa1f2db7e00abed58b8d4e7ee7e290a6",
+      "type": "file",
       "urls": [
         "https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-arm64-linux"
       ],
@@ -77,8 +192,11 @@
     "opam_linux_x86_64": {
       "cpu": "x86_64",
       "exe": "opam",
+      "executable": true,
       "os": "linux",
+      "path": "opam",
       "sha256": "b533d393a6967150d6ef41cb3d71e147e93ecbabeb59e921aa412c0ae79ebe3d",
+      "type": "file",
       "urls": [
         "https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-x86_64-linux"
       ],
@@ -87,8 +205,11 @@
     "opam_macos_arm64": {
       "cpu": "aarch64",
       "exe": "opam",
+      "executable": true,
       "os": "macos",
+      "path": "opam",
       "sha256": "3e7f67bda3ba0bf72f597917b17dc337ed5a1bd48224df8b747bb35ce05c569e",
+      "type": "file",
       "urls": [
         "https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-arm64-macos"
       ],
@@ -97,8 +218,11 @@
     "opam_macos_x86_64": {
       "cpu": "x86_64",
       "exe": "opam",
+      "executable": true,
       "os": "macos",
+      "path": "opam",
       "sha256": "c5bb19c813ae9a4317b5ff2845ba52a51c96648c08faa0ecc14900fb61b198c7",
+      "type": "file",
       "urls": [
         "https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-x86_64-macos"
       ],
@@ -107,8 +231,11 @@
     "opam_windows_x86_64": {
       "cpu": "x86_64",
       "exe": "opam.exe",
+      "executable": true,
       "os": "windows",
+      "path": "opam.exe",
       "sha256": "2548f0592abfa728432c85ef6d08bf97c295c1859ddca61876e33884336c130c",
+      "type": "file",
       "urls": [
         "https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-x86_64-windows.exe"
       ],

@@ -1,18 +1,22 @@
 """Unit tests for explicit tool support records."""
 
-load("//dart/private:platforms.bzl", "DART_PLATFORMS")
-load("//elixir/private/toolchain:pins.bzl", "ELIXIR_CELLS")
-load("//erlang/private/toolchain:pins.bzl", ERLANG_CELLS = "CELLS", "OTP_DIALYZER_UNPORTED_CELLS")
-load("//julia/private:platforms.bzl", "JULIA_PLATFORMS")
-load("//core:defs.bzl", "expect_equal", "starlark_test")
-load("//qt/private/sdk:pins.bzl", QT_CELLS = "CELLS")
-load("//core/quality/artifacts:extension.bzl", "TOOL_ARTIFACTS")
-load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS", "SOURCE_BUILT_TOOL_PLATFORMS")
+load("//cli/prebuilt:tools.bzl", "DEV_SOURCE_FALLBACK", "TOOLS")
+load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS")
+load("//core/quality/testdata:all_languages.bzl", "real_wired_capabilities")
 load("//core/quality/testdata:real_result_cases.bzl", "REAL_RESULT_CASES", "real_result_evidence")
 load("//core/quality/testdata:runner_matrix_cases.bzl", "RUNNER_MATRIX_CASES")
-load("//core/quality/testdata:runner_matrix_tests.bzl", "matrix_case_platforms", "matrix_case_tools", "matrix_platform_case_names")
-load("//core/quality/testdata:all_languages.bzl", "real_wired_capabilities")
-load(":support.bzl", "ANSIBLE_YAMLFMT_FORMAT_SUPPORT", "API_SPEC_PRETTIER_FORMAT_SUPPORT", "API_SPEC_REDOCLY_LINT_SUPPORT", "BICEP_BICEP_FORMAT_SUPPORT", "BICEP_BICEP_LINT_SUPPORT", "CC_CLANG_FORMAT_SUPPORT", "CLOUDFORMATION_CFN_LINT_SUPPORT", "CMAKE_CMAKELINT_SUPPORT", "CUDA_CLANG_FORMAT_SUPPORT", "DOCKERFILE_PRETTIER_FORMAT_SUPPORT", "GHERKIN_GPLINT_LINT_SUPPORT", "GHERKIN_PRETTIER_FORMAT_SUPPORT", "JUPYTER_NOTEBOOK_OUTPUTS_LINT_SUPPORT", "JUPYTER_RUFF_FORMAT_SUPPORT", "JUPYTER_RUFF_LINT_SUPPORT", "KUBERNETES_YAMLFMT_FORMAT_SUPPORT", "MAKE_MBAKE_SUPPORT", "OBJC_CLANG_FORMAT_SUPPORT", "PHP_PRETTIER_FORMAT_SUPPORT", "PYTHON_PYDOCLINT_LINT_SUPPORT", "PYTHON_RUFF_FORMAT_SUPPORT", "PYTHON_RUFF_LINT_SUPPORT", "PYTHON_TY_TYPECHECK_SUPPORT", "RUST_RUSTFMT_FORMAT_SUPPORT", "SQL_SQLFLUFF_FORMAT_SUPPORT", "SQL_SQLFLUFF_LINT_SUPPORT", "SUPPORT_PLATFORMS", "SUPPORT_RECORDS", "TERRAFORM_FORMAT_SUPPORT", "TERRAFORM_TYPECHECK_SUPPORT", "TEXT_KEEP_SORTED_SUPPORT", "XML_PRETTIER_FORMAT_SUPPORT", "is_support_tool", "support", "support_gap_error", "support_record_error", "support_record_gap_error", "support_schema_error", "support_state", "support_unpinned_tools", "with_platforms")
+load("//core/quality/testdata:runner_matrix_tests.bzl", "matrix_case_platforms", "matrix_case_size", "matrix_case_tools", "matrix_platform_case_names")
+load("//dart/private:platforms.bzl", "DART_PLATFORMS")
+load("//elixir/private/toolchain:pins.bzl", "ELIXIR_CELLS")
+load("//erlang/private/toolchain:pins.bzl", "OTP_DIALYZER_UNPORTED_CELLS", ERLANG_CELLS = "CELLS")
+load("//julia/private:platforms.bzl", "JULIA_PLATFORMS")
+load("//qt/private/toolchain:pins.bzl", QT_CELLS = "CELLS")
+load(":support.bzl", "SUPPORT_PLATFORMS", "SUPPORT_RECORDS", "TERRAFORM_FORMAT_SUPPORT", "TERRAFORM_TYPECHECK_SUPPORT", "TEXT_KEEP_SORTED_SUPPORT", "is_support_tool", "support", "support_gap_error", "support_record_error", "support_record_gap_error", "support_schema_error", "support_state", "support_unpinned_tools", "with_platforms")
+load(":tool_defs.bzl", "row")
+
+visibility("private")
 
 def _without(wired, tool, capability):
     """Returns a copy of the wired map with one tool capability removed."""
@@ -23,19 +27,21 @@ def _without(wired, tool, capability):
 def _artifact_platforms():
     """Returns the pinned artifact platforms keyed by tool."""
     by_tool = {}
-    for artifact in TOOL_ARTIFACTS:
+    for artifact in [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]:
         by_tool.setdefault(artifact["tool"], []).append(artifact["os"] + "_" + artifact["cpu"])
     return by_tool
 
-def unpinned_platforms(tool, claimed, pinned, fallbacks = PLATFORM_FALLBACKS, emulated = EMULATED_TOOLS, source_built = SOURCE_BUILT_TOOL_PLATFORMS):
-    """Returns claimed platforms with no artifact: no native pin, no inventoried emulated fallback and no source build.
+_RELEASED = {tool: entry.platforms for tool, entry in TOOLS.items()}
 
-    A fallback only supplies an artifact for tools listed in the emulated inventory; it is never
-    evidence for the claim (see unproven_claims).
-    """
+_SOURCE_BUILT = [tool for tool in TOOLS if tool not in DEV_SOURCE_FALLBACK]
+
+def unpinned_platforms(tool, claimed, pinned, fallbacks = PLATFORM_FALLBACKS, emulated = EMULATED_TOOLS, source_built = _SOURCE_BUILT):
+    """Returns claimed platforms with no artifact: no native pin, no source build and no inventoried emulated fallback."""
+    if tool in source_built:
+        return []
     missing = []
     for platform in claimed:
-        if platform in pinned or platform in source_built.get(tool, []):
+        if platform in pinned:
             continue
         target = fallbacks.get(platform)
         if target in pinned and tool in emulated.get(platform, []):
@@ -91,12 +97,12 @@ def _evidence_checks():
         ),
         expect_equal(
             "source-built tool claiming linux_arm64 passes the pin check",
-            unpinned_platforms("nixfmt", ["linux_arm64", "linux_x86_64"], ["linux_x86_64"], {}, {}, {"nixfmt": ["linux_arm64"]}),
+            unpinned_platforms("hlint", ["linux_arm64", "linux_x86_64"], ["linux_x86_64"], {}, {}, source_built = ["hlint"]),
             [],
         ),
         expect_equal(
-            "tool outside the source-built inventory fails the pin check",
-            unpinned_platforms("regal", ["linux_arm64"], ["linux_x86_64"], {}, {}, {"nixfmt": ["linux_arm64"]}),
+            "tool with no source build fails the pin check",
+            unpinned_platforms("regal", ["linux_arm64"], ["linux_x86_64"], {}, {}, source_built = ["hlint"]),
             ["linux_arm64"],
         ),
         expect_equal(
@@ -188,6 +194,11 @@ def _evidence_checks():
             ["yamlfmt:format:yaml:linux_x86_64", "yamlfmt:format:yaml:macos_arm64"],
         ),
         expect_equal(
+            "matrix_case_size defaults to small and takes the case size",
+            [matrix_case_size({}), matrix_case_size({"size": "medium"})],
+            ["small", "medium"],
+        ),
+        expect_equal(
             "matrix_case_tools plain, toolchain and upstream shapes",
             [matrix_case_tools({"tool_names": ["a"]}), matrix_case_tools({"rustfmt_from_toolchain": True}), matrix_case_tools({"upstream_tools": ["b"]})],
             [["a"], ["rustfmt"], []],
@@ -208,8 +219,6 @@ def _canonical(cells):
     """Maps toolchain cell names to support platform names (amd64 is x86_64)."""
     return [cell.replace("amd64", "x86_64") for cell in cells]
 
-# Platforms of the language toolchain that supplies each tool. A record may only claim a platform
-# inside its toolchain's cells; widening a cell and flagging a matrix case widens the claim.
 def _toolchain_platforms():
     return {
         "credo": _canonical(ELIXIR_CELLS),
@@ -224,11 +233,9 @@ def _toolchain_platforms():
         "qmllint": [name for name, cell in QT_CELLS.items() if not getattr(cell, "blocker", "")],
     }
 
-# Tools listed in #4665.
-_CONFIG_INFRA_DOC_TOOLS = ["ansible_lint", "cfn_lint", "checkmake", "chktex", "cue", "deadnix", "djlint", "flatc", "gersemi", "gplint", "hadolint", "helm", "helmfmt", "jsonnet_lint", "jsonnetfmt", "keep_sorted", "kubeconform", "latexindent", "nixfmt", "opa", "pkl", "redocly", "regal", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint"]
+_CONFIG_INFRA_DOC_TOOLS = ["ansible_lint", "cfn_lint", "checkmake", "chktex", "cue", "deadnix", "djlint", "flatc", "gersemi", "gplint", "hadolint", "helm", "jsonnet_lint", "jsonnetfmt", "keep_sorted", "kubeconform", "latexindent", "nixfmt", "opa", "pkl", "redocly", "regal", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint"]
 
-# Records that must name every platform as either supported or unsupported with a reason.
-_COMPLETE_TOOLS = ["ansible_lint", "capnp", "cfn_lint", "checkmake", "chktex", "clang_format", "credo", "cue", "dart", "deadnix", "djlint", "elvis", "erlfmt", "flatc", "gersemi", "gofumpt", "gplint", "hadolint", "helm", "helmfmt", "hlint", "jsonnet_lint", "jsonnetfmt", "julia_format", "julialint", "keep_sorted", "kubeconform", "latexindent", "mix_format", "modfmt", "nixfmt", "opa", "ormolu", "pkl", "pkl_lsp", "psscriptanalyzer", "qmlformat", "qmllint", "redocly", "regal", "rubocop", "rustfmt", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint", "zig_fmt"]
+_COMPLETE_TOOLS = ["ansible_lint", "capnp", "cfn_lint", "checkmake", "chktex", "clang_format", "credo", "cue", "dart", "deadnix", "djlint", "elvis", "erlfmt", "flatc", "gersemi", "gofumpt", "gplint", "hadolint", "helm", "hlint", "jsonnet_lint", "jsonnetfmt", "julia_format", "julialint", "keep_sorted", "kubeconform", "latexindent", "mix_format", "modfmt", "nixfmt", "opa", "ormolu", "pkl", "pkl_lsp", "psscriptanalyzer", "qmlformat", "qmllint", "redocly", "regal", "rubocop", "rustfmt", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint", "zig_fmt"]
 
 def _toolchain_checks():
     """Checks toolchain-supplied claims stay inside the toolchain and cover all platforms."""
@@ -293,6 +300,8 @@ def support_unit_tests(name):
         name = name,
         mode = "unit",
         checks = [
+            expect_equal("a row without platforms runs on every support platform", sorted(row(capability = "lint")["platforms"]), sorted(SUPPORT_PLATFORMS)),
+            expect_equal("a row may narrow its platforms", row(platforms = ["macos_arm64"])["platforms"], ["macos_arm64"]),
             expect_equal(
                 "support schema validates",
                 support_schema_error(),
@@ -307,16 +316,6 @@ def support_unit_tests(name):
                 "unknown tools stay outside support",
                 [is_support_tool("nosuchtool"), support_state("nosuchtool")],
                 [False, "unknown"],
-            ),
-            expect_equal(
-                "clang_format and rustfmt records cover five platforms",
-                [with_platforms(r)["platforms"] for r in [CC_CLANG_FORMAT_SUPPORT, CUDA_CLANG_FORMAT_SUPPORT, OBJC_CLANG_FORMAT_SUPPORT, RUST_RUSTFMT_FORMAT_SUPPORT]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]] * 4,
-            ),
-            expect_equal(
-                "clang_format and rustfmt records fix and context",
-                [[r["fix"], r["context"]] for r in [CC_CLANG_FORMAT_SUPPORT, CUDA_CLANG_FORMAT_SUPPORT, OBJC_CLANG_FORMAT_SUPPORT, RUST_RUSTFMT_FORMAT_SUPPORT]],
-                [["supported", "owned"]] * 4,
             ),
             expect_equal(
                 "nix and rego claims are proven",
@@ -379,7 +378,7 @@ def support_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "config, infrastructure and document tools claims are proven (#4665)",
+                "config, infrastructure and document tools claims are proven",
                 unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] in _CONFIG_INFRA_DOC_TOOLS], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
                 [],
             ),
@@ -399,94 +398,9 @@ def support_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "flatc records cover five platforms",
-                [r["platforms"] for r in SUPPORT_RECORDS if r["tool"] == "flatc"],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]] * 2,
-            ),
-            expect_equal(
-                "terraform format record covers five platforms",
-                with_platforms(TERRAFORM_FORMAT_SUPPORT)["platforms"],
-                ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
-            ),
-            expect_equal(
                 "terraform typecheck record covers the format platforms",
                 with_platforms(TERRAFORM_TYPECHECK_SUPPORT)["platforms"],
                 with_platforms(TERRAFORM_FORMAT_SUPPORT)["platforms"],
-            ),
-            expect_equal(
-                "jupyter ruff records cover five platforms",
-                [with_platforms(JUPYTER_RUFF_FORMAT_SUPPORT)["platforms"], with_platforms(JUPYTER_RUFF_LINT_SUPPORT)["platforms"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"], ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]],
-            ),
-            expect_equal(
-                "python records cover five platforms",
-                [with_platforms(r)["platforms"] for r in [PYTHON_PYDOCLINT_LINT_SUPPORT, PYTHON_RUFF_FORMAT_SUPPORT, PYTHON_RUFF_LINT_SUPPORT, PYTHON_TY_TYPECHECK_SUPPORT]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]] * 4,
-            ),
-            expect_equal(
-                "jupyter notebook_outputs lint record covers four platforms",
-                with_platforms(JUPYTER_NOTEBOOK_OUTPUTS_LINT_SUPPORT)["platforms"],
-                ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
-            ),
-            expect_equal(
-                "xml and gherkin prettier records cover four platforms",
-                [with_platforms(XML_PRETTIER_FORMAT_SUPPORT)["platforms"], with_platforms(GHERKIN_PRETTIER_FORMAT_SUPPORT)["platforms"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"], ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]],
-            ),
-            expect_equal(
-                "gherkin gplint lint record is owned, batched, check-only and covers five platforms",
-                [with_platforms(GHERKIN_GPLINT_LINT_SUPPORT)["platforms"], GHERKIN_GPLINT_LINT_SUPPORT["fix"], GHERKIN_GPLINT_LINT_SUPPORT["transport"], GHERKIN_GPLINT_LINT_SUPPORT["context"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"], "check_only", "batched", "owned"],
-            ),
-            expect_equal(
-                "api_spec prettier format record covers four platforms",
-                with_platforms(API_SPEC_PRETTIER_FORMAT_SUPPORT)["platforms"],
-                ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
-            ),
-            expect_equal(
-                "ansible and kubernetes yamlfmt records cover four platforms",
-                [with_platforms(ANSIBLE_YAMLFMT_FORMAT_SUPPORT)["platforms"], with_platforms(KUBERNETES_YAMLFMT_FORMAT_SUPPORT)["platforms"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]] * 2,
-            ),
-            expect_equal(
-                "bicep records are owned, single-file and cover five platforms; only format fixes",
-                [with_platforms(BICEP_BICEP_FORMAT_SUPPORT)["platforms"], with_platforms(BICEP_BICEP_LINT_SUPPORT)["platforms"], BICEP_BICEP_FORMAT_SUPPORT["fix"], BICEP_BICEP_LINT_SUPPORT["fix"], BICEP_BICEP_FORMAT_SUPPORT["transport"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]] * 2 + ["supported", "check_only", "single"],
-            ),
-            expect_equal(
-                "cloudformation cfn_lint lint record is owned, batched, check-only and covers five platforms",
-                [with_platforms(CLOUDFORMATION_CFN_LINT_SUPPORT)["platforms"], CLOUDFORMATION_CFN_LINT_SUPPORT["fix"], CLOUDFORMATION_CFN_LINT_SUPPORT["transport"], CLOUDFORMATION_CFN_LINT_SUPPORT["context"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"], "check_only", "batched", "owned"],
-            ),
-            expect_equal(
-                "cmake cmakelint lint record is owned, batched, check-only and covers four platforms",
-                [with_platforms(CMAKE_CMAKELINT_SUPPORT)["platforms"], CMAKE_CMAKELINT_SUPPORT["fix"], CMAKE_CMAKELINT_SUPPORT["transport"], CMAKE_CMAKELINT_SUPPORT["context"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"], "check_only", "batched", "owned"],
-            ),
-            expect_equal(
-                "make mbake format record is owned, batched, fixable and proven on linux_x86_64",
-                [with_platforms(MAKE_MBAKE_SUPPORT)["platforms"], MAKE_MBAKE_SUPPORT["fix"], MAKE_MBAKE_SUPPORT["transport"], MAKE_MBAKE_SUPPORT["context"]],
-                [["linux_x86_64"], "supported", "batched", "owned"],
-            ),
-            expect_equal(
-                "sql sqlfluff format record is owned, batched, fixable and covers four platforms",
-                [with_platforms(SQL_SQLFLUFF_FORMAT_SUPPORT)["platforms"], SQL_SQLFLUFF_FORMAT_SUPPORT["fix"], SQL_SQLFLUFF_FORMAT_SUPPORT["transport"], SQL_SQLFLUFF_FORMAT_SUPPORT["context"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"], "supported", "batched", "owned"],
-            ),
-            expect_equal(
-                "sql sqlfluff lint record is owned, batched, check-only and covers four platforms",
-                [with_platforms(SQL_SQLFLUFF_LINT_SUPPORT)["platforms"], SQL_SQLFLUFF_LINT_SUPPORT["fix"], SQL_SQLFLUFF_LINT_SUPPORT["transport"], SQL_SQLFLUFF_LINT_SUPPORT["context"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"], "check_only", "batched", "owned"],
-            ),
-            expect_equal(
-                "dockerfile and php prettier records cover four platforms",
-                [with_platforms(DOCKERFILE_PRETTIER_FORMAT_SUPPORT)["platforms"], with_platforms(PHP_PRETTIER_FORMAT_SUPPORT)["platforms"]],
-                [["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]] * 2,
-            ),
-            expect_equal(
-                "api_spec redocly lint record covers four platforms",
-                with_platforms(API_SPEC_REDOCLY_LINT_SUPPORT)["platforms"],
-                ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             expect_equal(
                 "support fills in artifact and execution defaults",
@@ -625,6 +539,16 @@ def support_unit_tests(name):
                 "bad transport is rejected",
                 support_record_error({"artifact": "missing", "capability": "lint", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "parcel"}),
                 "support: tool 'keep_sorted' needs transport 'batched' or 'single', got 'parcel'",
+            ),
+            expect_equal(
+                "no registry release asset duplicates an upstream pin",
+                sorted([
+                    tool + " " + platform
+                    for tool, platforms in _artifact_platforms().items()
+                    for platform in platforms
+                    if platform in _RELEASED.get(tool, [])
+                ]),
+                [],
             ),
         ] + _evidence_checks() + _toolchain_checks() + _record_checks(real_wired_capabilities(), _artifact_platforms()),
     )

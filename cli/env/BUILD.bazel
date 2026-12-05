@@ -1,6 +1,7 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@crates//:crates.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
@@ -14,17 +15,16 @@ rust_library(
     ),
     crate_name = "dx_env",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_env",
-        normal = True,
-    ) + [
+    # keep
+    deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "//cli/error:dx_error",
         "//cli/path:dx_path",
-        "//env/private/proto:marker_proto_rs",
+        "//core/env/private/proto:marker_proto_rs",
+        "//rust:prost",
         "@crates//:serde",
-        "@rules_rust_prost//private/3rdparty/crates:prost",
+        "@crates//:serde_json",
+        "@crates//:thiserror",
     ],
 )
 
@@ -37,22 +37,23 @@ rust_binary(
     ),
     crate_name = "env",
     crate_root = "src/main.rs",
-    data = ["//env:default_tree"],
+    data = ["//core/env:default_tree"],
     visibility = ["//visibility:public"],
-    deps = all_crate_deps(
-        package_name = "cli/dx_env",
-        normal = True,
-    ) + [
+    # keep
+    deps = [
         ":dx_env",
         "//cli/error:dx_error",
         "//cli/output:dx_output",
         "//cli/process:dx_process",
+        "@crates//:clap",
+        "@crates//:tracing",
         "@rules_rust//rust/runfiles",
     ],
 )
 
 rust_test(
     name = "dx_env_test",
+    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
@@ -66,31 +67,29 @@ rust_test(
     crate_name = "dx_env",
     crate_root = "src/lib.rs",
     data = [
-        "//env:posix_metadata",
-        "//env:windows_metadata",
+        "//core/env:posix_metadata",
+        "//core/env:windows_metadata",
     ],
     env = {
-        "DX_POSIX_METADATA": "$(rootpath //env:posix_metadata)",
-        "DX_WINDOWS_METADATA": "$(rootpath //env:windows_metadata)",
+        "DX_POSIX_METADATA": "$(rootpath //core/env:posix_metadata)",
+        "DX_WINDOWS_METADATA": "$(rootpath //core/env:windows_metadata)",
     },
-    deps = all_crate_deps(
-        package_name = "cli/dx_env",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    # keep
+    deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "//cli/error:dx_error",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
-        "//env/private/proto:marker_proto_rs",
+        "//core/env/private/proto:marker_proto_rs",
+        "//rust:prost",
         "//tools/testing:dx_testing",
         "@crates//:serde",
-        "@rules_rust_prost//private/3rdparty/crates:prost",
+        "@crates//:serde_json",
+        "@crates//:thiserror",
     ],
 )
 
-# keep: tests the :env binary; Gazelle would add the dx_env crate deps
+# keep
 rust_test(
     name = "env_bin_test",
     crate = ":env",
@@ -115,15 +114,14 @@ rust_test(
     srcs = ["bootstrap_test.rs"],
     data = [
         ":env",
-        "//env:default_tree",
+        "//core/env:default_tree",
     ],
     env = {
         "DX_ENV_BIN": "$(rootpath :env)",
-        "DX_STAGED_METADATA": "env/default_tree.metadata.json",
+        "DX_STAGED_METADATA": "core/env/default_tree.metadata.json",
     },
     tags = [
         "no-coverage",
-        "no-remote-exec",
     ],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -142,4 +140,10 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

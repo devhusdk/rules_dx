@@ -1,11 +1,13 @@
+use std::ffi::OsStr;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::*;
 
 struct FakeBazel {
     cquery_stdout: String,
-    output_base: String,
     execution_root: String,
+    output_base: String,
 }
 
 impl Bazel for FakeBazel {
@@ -13,12 +15,12 @@ impl Bazel for FakeBazel {
         Ok(self.cquery_stdout.clone())
     }
 
-    fn output_base(&self) -> Result<String, ResolveError> {
-        Ok(self.output_base.clone())
-    }
-
     fn execution_root(&self) -> Result<String, ResolveError> {
         Ok(self.execution_root.clone())
+    }
+
+    fn output_base(&self) -> Result<String, ResolveError> {
+        Ok(self.output_base.clone())
     }
 }
 
@@ -34,20 +36,20 @@ impl Bazel for FailingBazel {
         })
     }
 
-    fn output_base(&self) -> Result<String, ResolveError> {
-        Ok("/base".to_owned())
-    }
-
     fn execution_root(&self) -> Result<String, ResolveError> {
         Ok("/exec".to_owned())
+    }
+
+    fn output_base(&self) -> Result<String, ResolveError> {
+        Ok("/base".to_owned())
     }
 }
 
 fn fake_with(output_base: &str, cquery_stdout: &str) -> FakeBazel {
     FakeBazel {
         cquery_stdout: cquery_stdout.to_owned(),
-        output_base: output_base.to_owned(),
         execution_root: "/exec".to_owned(),
+        output_base: output_base.to_owned(),
     }
 }
 
@@ -55,7 +57,7 @@ fn fake_with(output_base: &str, cquery_stdout: &str) -> FakeBazel {
 fn context_dir_prefers_the_explicit_workspace() {
     let dir = context_dir(
         Some(Path::new("/explicit")),
-        Some(std::ffi::OsStr::new("/invocation")),
+        Some(OsStr::new("/invocation")),
         Path::new("/current"),
     );
     assert_eq!(dir, Path::new("/explicit"));
@@ -63,16 +65,12 @@ fn context_dir_prefers_the_explicit_workspace() {
 
 #[test]
 fn context_dir_falls_back_to_the_invocation_root_then_cwd() {
-    let dir = context_dir(
-        None,
-        Some(std::ffi::OsStr::new("/invocation")),
-        Path::new("/current"),
-    );
-    assert_eq!(dir, Path::new("/invocation"));
-    let dir = context_dir(None, None, Path::new("/current"));
-    assert_eq!(dir, Path::new("/current"));
-    let dir = context_dir(None, Some(std::ffi::OsStr::new("")), Path::new("/current"));
-    assert_eq!(dir, Path::new("/current"));
+    let invoked = context_dir(None, Some(OsStr::new("/invocation")), Path::new("/current"));
+    assert_eq!(invoked, Path::new("/invocation"));
+    let bare = context_dir(None, None, Path::new("/current"));
+    assert_eq!(bare, Path::new("/current"));
+    let empty = context_dir(None, Some(OsStr::new("")), Path::new("/current"));
+    assert_eq!(empty, Path::new("/current"));
 }
 
 #[test]
@@ -156,8 +154,8 @@ fn env_lines_reject_bad_variable_names() {
 fn resolve_joins_the_base_with_the_selected_artifact() {
     let dir = tempfile::tempdir().expect("scratch");
     let tool = dir.path().join("external/a/tool");
-    std::fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
-    std::fs::write(&tool, b"fake").expect("fixture");
+    fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
+    fs::write(&tool, b"fake").expect("fixture");
     let bazel = fake_with(&dir.path().to_string_lossy(), "external/a/tool\n");
     let resolved = resolve(&bazel, "@dx_tools//:gitleaks", &[]).expect("the artifact must resolve");
     assert_eq!(resolved, tool);
@@ -167,8 +165,8 @@ fn resolve_joins_the_base_with_the_selected_artifact() {
 fn resolve_joins_a_built_output_with_the_execution_root() {
     let dir = tempfile::tempdir().expect("scratch");
     let tool = dir.path().join("bazel-out/k8-fastbuild/bin/tool");
-    std::fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
-    std::fs::write(&tool, b"fake").expect("fixture");
+    fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
+    fs::write(&tool, b"fake").expect("fixture");
     let mut bazel = fake_with("/base", "bazel-out/k8-fastbuild/bin/tool\n");
     bazel.execution_root = dir.path().to_string_lossy().into_owned();
     let resolved = resolve(&bazel, "//:tool", &[]).expect("the output must resolve");
@@ -182,17 +180,17 @@ fn resolve_never_asks_for_the_execution_root_for_external_paths() {
         fn cquery_files(&self, _label: &str, _args: &[String]) -> Result<String, ResolveError> {
             Ok("external/a/tool\n".to_owned())
         }
-        fn output_base(&self) -> Result<String, ResolveError> {
-            Ok(self.0.to_string_lossy().into_owned())
-        }
         fn execution_root(&self) -> Result<String, ResolveError> {
             panic!("external paths live under output_base")
+        }
+        fn output_base(&self) -> Result<String, ResolveError> {
+            Ok(self.0.to_string_lossy().into_owned())
         }
     }
     let dir = tempfile::tempdir().expect("scratch");
     let tool = dir.path().join("external/a/tool");
-    std::fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
-    std::fs::write(&tool, b"fake").expect("fixture");
+    fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
+    fs::write(&tool, b"fake").expect("fixture");
     let resolved = resolve(&ExternalOnly(dir.path().to_owned()), "@a//:tool", &[]).expect("path");
     assert_eq!(resolved, tool);
 }
@@ -229,7 +227,14 @@ fn resolve_refuses_a_missing_artifact_file() {
             assert_eq!(label, "@dx_tools//:gitleaks");
             assert!(Path::new(&path).ends_with("external/gone/tool"), "{path}");
         }
-        other => panic!("missing files must fail closed: {other}"),
+        other @ (ResolveError::Usage { .. }
+        | ResolveError::CqueryFailed { .. }
+        | ResolveError::NoArtifact { .. }
+        | ResolveError::InfoFailed { .. }
+        | ResolveError::MissingOutput { .. }
+        | ResolveError::EnvWrite { .. }) => {
+            panic!("missing files must fail closed: {other}")
+        }
     }
 }
 
@@ -240,11 +245,11 @@ fn resolve_rejects_bad_labels_before_touching_bazel() {
         fn cquery_files(&self, _label: &str, _args: &[String]) -> Result<String, ResolveError> {
             panic!("cquery must not run for a bad label")
         }
-        fn output_base(&self) -> Result<String, ResolveError> {
-            panic!("output_base must not run for a bad label")
-        }
         fn execution_root(&self) -> Result<String, ResolveError> {
             panic!("execution_root must not run for a bad label")
+        }
+        fn output_base(&self) -> Result<String, ResolveError> {
+            panic!("output_base must not run for a bad label")
         }
     }
     assert!(resolve(&PanicBazel, "not a label", &[]).is_err());
@@ -254,9 +259,9 @@ fn resolve_rejects_bad_labels_before_touching_bazel() {
 fn env_file_appends_keep_existing_entries() {
     let dir = tempfile::tempdir().expect("scratch");
     let env = dir.path().join("github_env");
-    std::fs::write(&env, "FIRST=1\n").expect("fixture");
+    fs::write(&env, "FIRST=1\n").expect("fixture");
     append_env_file(&env, "DX_GITLEAKS_BIN=/base/tool\n").expect("append");
-    let text = std::fs::read_to_string(&env).expect("read");
+    let text = fs::read_to_string(&env).expect("read");
     assert_eq!(text, "FIRST=1\nDX_GITLEAKS_BIN=/base/tool\n");
 }
 
@@ -305,4 +310,77 @@ fn resolve_error_kinds_map_to_dx_error_kinds() {
         label: "//a:b".to_owned(),
     });
     assert_eq!(infra.kind(), dx_error::ErrorKind::Infra);
+}
+
+#[test]
+fn labels_reject_a_leading_dash_and_control_characters() {
+    assert!(validate_label("--output=build").is_err());
+    assert!(validate_label("-k").is_err());
+    assert!(validate_label("//pkg:tool\0").is_err());
+    assert!(validate_label("//pkg:to\u{7}ol").is_err());
+    assert!(validate_label("@repo//pkg:tool").is_ok());
+}
+
+#[test]
+fn resolve_refuses_artifact_paths_that_leave_the_root() {
+    let dir = tempfile::tempdir().expect("scratch");
+    let root = dir.path().join("root");
+    fs::create_dir_all(&root).expect("root");
+    fs::write(dir.path().join("secret"), "x").expect("fixture");
+    let outside = dir.path().join("secret").display().to_string();
+    let root_text = root.display().to_string();
+    for rel in [
+        "../secret",
+        "bazel-out/../../secret",
+        outside.as_str(),
+        "C:/Windows/x.exe",
+    ] {
+        let base = fake_with(&root_text, rel);
+        let fake = FakeBazel {
+            execution_root: root_text.clone(),
+            ..base
+        };
+        assert!(resolve(&fake, "//pkg:tool", &[]).is_err(), "{rel}");
+    }
+}
+
+#[test]
+fn env_file_appends_start_a_new_line_after_an_unterminated_entry() {
+    let dir = tempfile::tempdir().expect("scratch");
+    let env = dir.path().join("github_env");
+    fs::write(&env, "FIRST=1").expect("fixture");
+    append_env_file(&env, "SECOND=2\n").expect("append");
+    assert_eq!(
+        fs::read_to_string(&env).expect("read"),
+        "FIRST=1\nSECOND=2\n"
+    );
+}
+
+#[test]
+fn env_file_appends_reject_lines_that_are_not_exactly_one_line() {
+    let dir = tempfile::tempdir().expect("scratch");
+    let env = dir.path().join("github_env");
+    for line in ["A=1\nB=2\n", "A=1", "", "A=1\r\n"] {
+        assert!(append_env_file(&env, line).is_err(), "{line:?}");
+    }
+    assert!(!env.exists());
+}
+
+#[test]
+fn env_lines_reject_nul_in_the_path() {
+    assert!(env_line("TOOL", Path::new("/base/to\0ol")).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn env_lines_reject_paths_that_are_not_utf8() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let path = Path::new(OsStr::from_bytes(b"/base/\xff/tool"));
+    assert!(env_line("TOOL", path).is_err());
+}
+
+#[test]
+fn failure_summaries_are_capped() {
+    let long = "x".repeat(100_000);
+    assert!(exit_detail(Some(1), long.as_bytes()).len() < 1_000);
 }

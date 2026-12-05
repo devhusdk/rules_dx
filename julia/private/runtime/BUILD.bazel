@@ -1,0 +1,128 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
+load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":defs.bzl", "julia_runtime_files", "julia_shipped_libs", "julia_source_toolchain")
+
+package(default_visibility = ["//julia:__subpackages__"])
+
+_LINUX_X86_64 = [
+    "@platforms//os:linux",
+    "@platforms//cpu:x86_64",
+]
+
+_MAJOR_MINOR = ".".join(JULIA_RUNTIME_VERSION.split(".")[:2])
+
+_LIBJULIA_INTERNAL = "libjulia-internal.so." + JULIA_RUNTIME_VERSION
+
+bool_flag(
+    name = "stock",
+    build_setting_default = False,
+)
+
+string_flag(
+    name = "version",
+    build_setting_default = JULIA_RUNTIME_VERSION,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "runtime_version",
+    flag_values = {":version": JULIA_RUNTIME_VERSION},
+    visibility = [
+        "//julia:__subpackages__",
+        "@dx_toolchains//julia:__pkg__",
+    ],
+)
+
+config_setting(
+    name = "source_runtime",
+    flag_values = {":stock": "false"},
+    visibility = [
+        "//julia:__subpackages__",
+        "@dx_toolchains//julia:__pkg__",
+    ],
+)
+
+julia_runtime_files(
+    name = "julia_runtime_files",
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+)
+
+julia_source_toolchain(
+    name = "source_julia",
+    library = "@dx_prebuilt//:julia_internal",
+    target_compatible_with = _LINUX_X86_64,
+    visibility = [
+        "//julia:__subpackages__",
+        "@dx_toolchains//julia:__pkg__",
+    ],
+)
+
+julia_shipped_libs(
+    name = "shipped_libs",
+    libraries = [
+        "libjulia.so." + _MAJOR_MINOR,
+        "libunwind.so.8",
+        "libz.so.1",
+        "libzstd.so.1",
+        "libatomic.so.1",
+    ],
+    target_compatible_with = _LINUX_X86_64,
+)
+
+cc_binary(
+    name = _LIBJULIA_INTERNAL,
+    additional_linker_inputs = ["@julia_src//:julia_expmap"],
+    linkopts = [
+        "-Wl,--version-script=$(execpath @julia_src//:julia_expmap)",
+        "-Wl,-soname,libjulia-internal.so." + _MAJOR_MINOR,
+        "-Wl,-Bsymbolic-functions",
+        "-Wl,--enable-new-dtags",
+        "-Wl,-z,noexecstack",
+        "-Wl,--gc-sections",
+        "-Wl,-rpath,$$ORIGIN",
+        "-Wl,-rpath,$$ORIGIN/..",
+        "-Wl,--no-as-needed",
+        "-ldl",
+        "-lrt",
+        "-lpthread",
+        "-lm",
+    ],
+    linkshared = True,
+    target_compatible_with = _LINUX_X86_64,
+    deps = [
+        ":shipped_libs",
+        "@julia_src//:libjulia_internal_objects",
+    ],
+)
+
+cc_toolchain_files(
+    name = "libjulia_internal",
+    srcs = [":" + _LIBJULIA_INTERNAL],
+    compiler = "gcc",
+    platforms = ["//tools/platforms:linux_x86_64"],
+    target_compatible_with = _LINUX_X86_64,
+    visibility = [
+        "//julia:__subpackages__",
+        "@dx_prebuilt//:__pkg__",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

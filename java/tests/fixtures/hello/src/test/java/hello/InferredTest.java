@@ -5,9 +5,11 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
+/** Tests for inferred. */
 public class InferredTest {
+  /** Test case: test hello. */
   @Test
-  public void testHello() {
+  public void hello() {
     assertEquals("hello world", Hello.hello("world"));
   }
 }

@@ -1,13 +1,15 @@
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
 use std::path::{Path, PathBuf};
 
-use quality_adapter::parsers::FileFinding;
-use quality_adapter::{commands, parsers, sqlfluff_config, sqlfluff_preflight};
+use quality_adapter::{commands, sqlfluff_config, sqlfluff_preflight};
 
 use super::check::ToolDef;
-use super::*;
+use super::{
+    RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, missing_base, parsed,
+};
 
-/// One sqlfluff run: a config, a dialect and the files they apply to.
 struct ConfigRun {
     config: PathBuf,
     files: Vec<PathBuf>,
@@ -19,7 +21,6 @@ pub(super) struct SqlfluffRun {
     pub files: Vec<PathBuf>,
 }
 
-/// The dialect of one file: the tool's, else its `name.<dialect>.sql` suffix, else ansi.
 fn file_dialect(tool_id: &str, tool: &RealTool, file: &Path) -> Result<&'static str, RunnerError> {
     if let Some(name) = tool.dialect.as_deref() {
         return sqlfluff_preflight::DIALECTS
@@ -39,8 +40,6 @@ fn file_dialect(tool_id: &str, tool: &RealTool, file: &Path) -> Result<&'static 
     }
 }
 
-/// Preflights the bound config and every nested `.sqlfluff`, groups `files` by the chain of
-/// nested configs above them, then splits each group by dialect.
 pub(super) fn plan_sqlfluff(
     tool_id: &str,
     tool: &RealTool,
@@ -58,11 +57,11 @@ pub(super) fn plan_sqlfluff(
                 .or_default()
                 .push(file);
         }
-        for (dialect, files) in by_dialect {
+        for (dialect, dialect_files) in by_dialect {
             split.push(SqlfluffRun {
                 config: run.config.clone(),
                 dialect,
-                files,
+                files: dialect_files,
             });
         }
     }
@@ -80,7 +79,9 @@ fn plan_configs(
         .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
     sqlfluff_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
     let mut nested = Vec::new();
-    for (rel, bytes) in &tool.tool_files {
+    for entry in &tool.tool_files {
+        let rel = &entry.0;
+        let bytes = &entry.1;
         let basename = rel.rsplit(['/', '\\']).next().unwrap_or(rel);
         if basename != ".sqlfluff" || tool.config_rel.as_deref() == Some(rel.as_str()) {
             continue;
@@ -102,10 +103,10 @@ fn plan_configs(
     }
     let mut by_rel: BTreeMap<String, &Path> = BTreeMap::new();
     for file in files {
-        let rel = file.strip_prefix(scratch.root()).map_err(|_| {
+        let rel = file.strip_prefix(scratch.root()).map_err(|error| {
             execution(
                 tool_id,
-                format!("{} is outside the scratch", file.display()),
+                format!("{} is outside the scratch: {error}", file.display()),
             )
         })?;
         by_rel.insert(rel.to_string_lossy().replace('\\', "/"), file);
@@ -118,7 +119,7 @@ fn plan_configs(
         .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
     let mut runs = Vec::with_capacity(groups.len());
     for (index, group) in groups.iter().enumerate() {
-        let config = match &group.merged {
+        let config = match group.merged.as_ref() {
             None => bound.to_path_buf(),
             Some(merged) => {
                 sqlfluff_preflight::check_config(merged).map_err(|err| {
@@ -143,7 +144,7 @@ fn plan_configs(
             files: group
                 .files
                 .iter()
-                .map(|rel| by_rel[rel].to_path_buf())
+                .filter_map(|rel| by_rel.get(rel).map(|path| path.to_path_buf()))
                 .collect(),
         });
     }
@@ -160,14 +161,11 @@ pub(super) const TOOL: ToolDef = ToolDef {
             bound,
             call.capability == "format",
         ),
-        None => Err(missing_tier_base(call.tool_id)),
+        None => Err(missing_base(call.tool_id)),
     },
 };
 
 impl RealBackend {
-    /// Preflights the bound and nested configs, then lints every owned file, one sqlfluff run per
-    /// distinct config chain. A format
-    /// check lints with only the rules `sqlfluff format` applies.
     pub(super) fn check_sqlfluff(
         &self,
         tool_id: &str,
@@ -182,14 +180,9 @@ impl RealBackend {
                 "sqlfluff has no delegated mode".to_owned(),
             ));
         }
-        let files: Vec<&Path> = staged
-            .pairs
-            .iter()
-            .map(|(_, absolute)| absolute.as_path())
-            .collect();
+        let files: Vec<&Path> = staged.pairs.iter().map(|pair| pair.1.as_path()).collect();
         let runs = plan_sqlfluff(tool_id, tool, &staged.scratch, config, &files)?;
         for file in &files {
-            // Unreadable or non-UTF-8 files are left to sqlfluff to report.
             if let Ok(text) = std::fs::read_to_string(file) {
                 sqlfluff_preflight::check_inline_config(&text)
                     .map_err(|err| execution(tool_id, format!("{err} (in {})", file.display())))?;
@@ -211,7 +204,7 @@ impl RealBackend {
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             findings.extend(parsed(
                 tool_id,
-                parsers::parse_sqlfluff(&out.stdout, &out.stderr, out.code, &strs),
+                parse_sqlfluff(&out.stdout, &out.stderr, out.code, &strs),
             )?);
         }
         Ok(findings)

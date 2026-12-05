@@ -1,24 +1,22 @@
 """Public Cap'n Proto API."""
 
 load(
-    "//capnproto/private:providers.bzl",
-    _CapnpInfo = "CapnpInfo",
+    "//capnproto/private:codegen.bzl",
+    _capnproto_cc_library = "capnproto_cc_library",
+    _capnproto_java_library = "capnproto_java_library",
+    _capnproto_rust_library = "capnproto_rust_library",
 )
 load(
     "//capnproto/private:defs.bzl",
-    _capnp_library = "capnp_library",
+    _capnproto_library = "capnproto_library",
 )
 load(
-    "//capnproto/private:codegen.bzl",
-    _capnp_cc_library = "capnp_cc_library",
-    _capnp_java_library = "capnp_java_library",
-    _capnp_rust_library = "capnp_rust_library",
-    _capnp_codegen_shard = "capnp_codegen_shard",
+    "//capnproto/private:providers.bzl",
+    _CapnpInfo = "CapnprotoInfo",
 )
 
-CapnpInfo = _CapnpInfo
-capnp_cc_library = _capnp_cc_library
-capnp_codegen_shard = _capnp_codegen_shard
-capnp_java_library = _capnp_java_library
-capnp_library = _capnp_library
-capnp_rust_library = _capnp_rust_library
+CapnprotoInfo = _CapnpInfo
+capnproto_cc_library = _capnproto_cc_library
+capnproto_java_library = _capnproto_java_library
+capnproto_library = _capnproto_library
+capnproto_rust_library = _capnproto_rust_library

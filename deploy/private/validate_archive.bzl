@@ -7,6 +7,7 @@ CONSUMER_LINKAGES = ["static", "dynamic"]
 CONSUMER_ARCHES = ["x86_64", "aarch64"]
 
 CONSUMER_FORMATS = ["tar.gz", "zip"]
+
 def consumer_identity_error(arch, os, linkage, min_runtime, format = "tar.gz"):
     """Validates one consumer archive identity, returning an error or empty."""
     if arch not in CONSUMER_ARCHES:

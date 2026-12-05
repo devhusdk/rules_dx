@@ -1,11 +1,11 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_proto//proto:defs.bzl", "proto_library")
 load("//api_spec:defs.bzl", "api_spec_library")
-load("//kubernetes:defs.bzl", "kubernetes_schemas")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:native_config.bzl", "clang_tidy_config", "eslint_config", "ruff_config")
+load("//core/quality:native_config.bzl", "clang_tidy_config", "eslint_config", "rubocop_config", "ruff_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
+load("//kubernetes:defs.bzl", "kubernetes_schemas")
 
 package(default_visibility = ["//core/quality:__pkg__"])
 
@@ -19,51 +19,58 @@ exports_files([
 
 workspace_policy(
     name = "shared_policy",
-    configs = select({
-            "//config:config_profile_strict": ["//core/quality/tiers/buildifier:strict"],
-            "//conditions:default": ["//core/quality/tiers/buildifier:standard"],
-        }) +
-        select({
-            "//config:config_profile_strict": ["//core/quality/tiers/detekt:strict"],
-            "//conditions:default": ["//core/quality/tiers/detekt:standard"],
-        }) +
-        select({
-            "//config:config_profile_strict": ["//core/quality/tiers/pmd:strict"],
-            "//conditions:default": ["//core/quality/tiers/pmd:standard"],
-        }) +
-        select({
-            "//config:config_profile_strict": ["//core/quality/tiers/roslyn:strict"],
-            "//conditions:default": ["//core/quality/tiers/roslyn:standard"],
-        }) +
-        select({
-            "//config:config_profile_strict": ["//core/quality/tiers/sqlfluff:strict"],
-            "//conditions:default": ["//core/quality/tiers/sqlfluff:standard"],
-        }) +
-        select({
-            "//config:config_profile_strict": ["//core/quality/tiers/yamllint:strict"],
-            "//conditions:default": ["//core/quality/tiers/yamllint:standard"],
-        }),
-    bases = select({
-        "//config:config_profile_strict": ["//core/quality/tiers/hlint:strict"],
-        "//conditions:default": ["//core/quality/tiers/hlint:standard"],
-    }),
+    bases = [
+        "//core/quality/configs/gersemi:config",
+        "//core/quality/configs/hlint:config",
+        "//core/quality/configs/julialint:config",
+        "//core/quality/configs/mbake:config",
+    ],
+    configs = [
+        ":policy_rubocop_config",
+        "//core/quality/configs/ansible_lint:config",
+        "//core/quality/configs/bicep:config",
+        "//core/quality/configs/buildifier:config",
+        "//core/quality/configs/checkmake:config",
+        "//core/quality/configs/cmakelint:config",
+        "//core/quality/configs/credo:config",
+        "//core/quality/configs/detekt:config",
+        "//core/quality/configs/docstrfmt:config",
+        "//core/quality/configs/elvis:config",
+        "//core/quality/configs/pmd:config",
+        "//core/quality/configs/regal:config",
+        "//core/quality/configs/roslyn:config",
+        "//core/quality/configs/scalafix:config",
+        "//core/quality/configs/selene:config",
+        "//core/quality/configs/sqlfluff:config",
+        "//core/quality/configs/stylua:config",
+        "//core/quality/configs/tflint:config",
+        "//core/quality/configs/yamllint:config",
+    ],
     families = [
         ":ansible_family",
         ":api_spec_family",
         ":asciidoc_family",
+        ":avro_family",
         ":bicep_family",
         ":biome_json_family",
+        ":capnp_family",
         ":cloudformation_family",
         ":cmake_family",
+        "//core/quality/testdata/d_owned:d_family",
         "//core/quality/testdata/dotnet_owned:csharp_family",
+        "//core/quality/testdata/fsharp_owned:fsharp_family",
         "//core/quality/testdata/go_owned:go_family",
         "//core/quality/testdata/nvcc_syntax:cuda_family",
         "//core/quality/testdata/ocaml_owned:ocaml_family",
         "//core/quality/testdata/rust_owned:rust_family",
-        "//core/quality/testdata/scalafix_aux:scala_family",
+        "//core/quality/tests/testdata/scalafix_aux:scala_family",
         ":cue_family",
+        ":eslint_astro_family",
         ":eslint_js_family",
+        ":eslint_svelte_family",
         ":eslint_ts_family",
+        ":eslint_vue_family",
+        ":flatbuffers_family",
         ":formatted_toml_family",
         "//core/quality/testdata/haskell_owned:haskell_family",
         ":helm_family",
@@ -85,6 +92,7 @@ workspace_policy(
         ":sql_family",
         ":starlark_family",
         ":terraform_family",
+        ":thrift_family",
         ":typst_family",
         ":yaml_family",
         "//core/quality/testdata:qml_family",
@@ -94,7 +102,9 @@ workspace_policy(
         "//core/quality/testdata:tool_override_julia_family",
         "//core/quality/testdata:tool_override_perl_family",
         "//core/quality/testdata:tool_override_php_family",
+        "//core/quality/testdata:tool_override_powershell_family",
         "//core/quality/testdata:tool_override_ruby_family",
+        "//core/quality/testdata:tool_override_swift_family",
         "//core/quality/testdata:tool_override_zig_family",
     ],
     visibility = [
@@ -115,10 +125,20 @@ workspace_policy(
         lint = [tool],
     )
     for family, tool in [
-        ("sql", "sqlfluff"),
         ("starlark", "buildifier"),
     ]
 ]
+
+quality_family(
+    name = "sql_family",
+    disabled = [
+        "audit",
+        "typecheck",
+    ],
+    family_id = "sql",
+    format = ["sqlfluff"],
+    lint = ["sqlfluff"],
+)
 
 quality_family(
     name = "java_pmd_family",
@@ -198,6 +218,14 @@ quality_family(
 )
 
 quality_family(
+    name = "eslint_astro_family",
+    disabled = ["typecheck"],
+    family_id = "astro",
+    format = ["prettier"],
+    lint = ["eslint"],
+)
+
+quality_family(
     name = "eslint_js_family",
     disabled = [
         "format",
@@ -208,12 +236,28 @@ quality_family(
 )
 
 quality_family(
+    name = "eslint_svelte_family",
+    disabled = ["typecheck"],
+    family_id = "svelte",
+    format = ["prettier"],
+    lint = ["eslint"],
+)
+
+quality_family(
     name = "eslint_ts_family",
     disabled = [
         "format",
         "typecheck",
     ],
     family_id = "typescript",
+    lint = ["eslint"],
+)
+
+quality_family(
+    name = "eslint_vue_family",
+    disabled = ["typecheck"],
+    family_id = "vue",
+    format = ["prettier"],
     lint = ["eslint"],
 )
 
@@ -229,7 +273,7 @@ quality_family(
 
 workspace_policy(
     name = "cc_clang_tidy_policy",
-    bases = ["//core/quality/tiers/clang_tidy:standard"],
+    bases = ["//core/quality/configs/clang_tidy:config"],
     configs = [":consumer_clang_tidy_config"],
     families = [":clang_tidy_cc_family"],
 )
@@ -280,12 +324,10 @@ real_source_target(
 
 quality_family(
     name = "terraform_family",
-    disabled = [
-        "lint",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "terraform",
     format = ["terraform"],
+    lint = ["tflint"],
 )
 
 filegroup(
@@ -548,11 +590,9 @@ real_source_target(
 
 quality_family(
     name = "ansible_family",
-    disabled = [
-        "format",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "ansible",
+    format = ["yamlfmt"],
     lint = ["ansible_lint"],
 )
 
@@ -671,6 +711,48 @@ real_source_target(
 )
 
 quality_family(
+    name = "avro_family",
+    disabled = ["audit"],
+    family_id = "avro",
+    format = ["prettier"],
+    lint = ["avro_tools"],
+    typecheck = ["avro_tools"],
+)
+
+quality_family(
+    name = "capnp_family",
+    disabled = [
+        "audit",
+        "format",
+    ],
+    family_id = "capnp",
+    lint = ["capnp"],
+    typecheck = ["capnp"],
+)
+
+quality_family(
+    name = "flatbuffers_family",
+    disabled = [
+        "audit",
+        "format",
+    ],
+    family_id = "flatbuffers",
+    lint = ["flatc"],
+    typecheck = ["flatc"],
+)
+
+quality_family(
+    name = "thrift_family",
+    disabled = [
+        "audit",
+        "format",
+    ],
+    family_id = "thrift",
+    lint = ["thrift"],
+    typecheck = ["thrift"],
+)
+
+quality_family(
     name = "api_spec_family",
     disabled = ["typecheck"],
     family_id = "api_spec",
@@ -704,11 +786,9 @@ real_source_target(
 
 quality_family(
     name = "rst_family",
-    disabled = [
-        "format",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "rst",
+    format = ["docstrfmt"],
     lint = ["vale"],
 )
 
@@ -775,6 +855,19 @@ quality_family(
     lint = ["ruff"],
 )
 
+quality_family(
+    name = "python_unknown_typecheck_family",
+    disabled = ["format"],
+    family_id = "python",
+    lint = ["ruff"],
+    typecheck = ["nope"],
+)
+
+rubocop_config(
+    name = "policy_rubocop_config",
+    src = "rubocop.yml",
+)
+
 ruff_config(
     name = "policy_ruff_config",
     src = "ruff.toml",
@@ -791,14 +884,19 @@ workspace_policy(
     families = [":python_ruff_family"],
 )
 
+workspace_policy(
+    name = "python_unknown_typecheck_policy",
+    configs = [":policy_ruff_config"],
+    families = [":python_unknown_typecheck_family"],
+)
+
 real_source_target(
     name = "policy_bound_py",
     python_srcs = ["clean.py"],
 )
 
 dx_generated_policy(
-    name = "strict_generated_policy",
-    tier = "strict",
+    name = "generated_policy",
 )
 
 cc_library(

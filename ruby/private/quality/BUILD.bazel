@@ -10,8 +10,8 @@ unconfigured_tool(
 
 label_flag(
     name = "rubocop",
-    scope = "universal",
     build_setting_default = ":rubocop_unconfigured",
+    scope = "universal",
 )
 
 exports_files([
@@ -34,7 +34,6 @@ filegroup(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
-        "BUILD.bazel",
-    ]),
+    ]) + ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
 )

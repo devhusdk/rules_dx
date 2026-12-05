@@ -1,31 +1,33 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
 load("//make:defs.bzl", "make_library")
-load(":library_tests.bzl", "owns_make_class_test")
+load(":defs_tests.bzl", "owns_make_class_test")
 
 make_library(
     name = "app",
     srcs = [
-        "fixtures/Makefile",
-        "fixtures/rules.mk",
+        "fixtures/project/Makefile",
+        "fixtures/project/rules.mk",
     ],
 )
 
 owns_make_class_test(
     name = "owns_make_class_test",
     size = "small",
+    tags = ["row:make"],
     target_under_test = ":app",
 )
 
 make_library(
     name = "bad_name",
-    srcs = ["fixtures/Makefile.in"],
+    srcs = ["fixtures/project/Makefile.in"],
     tags = ["manual"],
 )
 
 failure_test(
     name = "bad_name_fails",
     expected_failure_substring = "'Makefile.in' is not a make file name; accepted names: GNUmakefile, Makefile, makefile, *.mk",
+    tags = ["row:make"],
     target = ":bad_name",
 )
 
@@ -34,14 +36,9 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
-        "library_tests.bzl",
+        "defs_tests.bzl",
     ],
     tags = ["corpus"],
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/docs/support_matrix:__pkg__"],
 )
 
 make_library(

@@ -1,8 +1,10 @@
 """Coverage proofs for the owned generated metadata corpus."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/quality/testdata:all_languages.bzl", "real_format_aspect", "real_lint_aspect")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//core/quality/testdata:all_languages.bzl", "real_format_aspect", "real_lint_aspect")
+
+visibility("private")
 
 def _corpus_coverage_impl(ctx):
     env = analysistest.begin(ctx)

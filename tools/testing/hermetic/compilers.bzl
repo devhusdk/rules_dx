@@ -1,11 +1,11 @@
 """In-graph compiler fixtures: the starter sources built by one selected C++ toolchain."""
 
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
-load("//cc/private/toolchains:select.bzl", "cc_toolchain_test", "toolchain_transition")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_test", "toolchain_transition")
 load("//rust:defs.bzl", "rust_test")
 load(":defs.bzl", "COMPILER_PRODUCERS")
 
-_STARTERS = "//tools/testing/starters/fixtures:"
+_STARTERS = "consumers/cc_fixture/"
 
 def _renamed_impl(ctx):
     ctx.actions.symlink(output = ctx.outputs.out, target_file = ctx.file.src)
@@ -79,7 +79,10 @@ _compile_log_aspect = aspect(
 
 def _compile_log_impl(ctx):
     log = ctx.attr.target[0][_CompileLogInfo].log
-    return [DefaultInfo(files = depset([log]), runfiles = ctx.runfiles(files = [log]))]
+    return [
+        DefaultInfo(files = depset([log]), runfiles = ctx.runfiles(files = [log])),
+        coverage_common.instrumented_files_info(ctx, dependency_attributes = []),
+    ]
 
 compile_log = rule(
     implementation = _compile_log_impl,
@@ -127,7 +130,6 @@ def starter_sources(name, language, files):
         srcs = ["consumers/cc_fixture/" + files["accepted"]],
     )
 
-    # manual: the compile fails; compile_log records it.
     cc_library(
         name = name + "_rejected",
         testonly = True,
@@ -135,10 +137,11 @@ def starter_sources(name, language, files):
         tags = ["manual"],
     )
 
-def compiler_fixture(name, sources, compiler, rejected, target_compatible_with):
+def compiler_fixture(name, sources, compiler, rejected, target_compatible_with, producer = None):
     """Declares the in-graph fixture of one compiler over one starter_sources."""
     cc_toolchain_test(
         name = name + "_starter_test",
+        size = "small",
         compiler = compiler,
         target_compatible_with = target_compatible_with,
         test = sources + "_test",
@@ -165,7 +168,7 @@ def compiler_fixture(name, sources, compiler, rejected, target_compatible_with):
         data = [name + "_artifacts", name + "_rejected_log"],
         env = {
             "DX_ARTIFACTS": "$(rootpaths %s_artifacts)" % name,
-            "DX_PRODUCER": COMPILER_PRODUCERS[compiler],
+            "DX_PRODUCER": producer or COMPILER_PRODUCERS[compiler],
             "DX_REJECTED": rejected,
             "DX_REJECTED_LOG": "$(rootpath %s_rejected_log)" % name,
         },

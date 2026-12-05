@@ -1,53 +1,53 @@
-//! A small tolerant HTML reader for the fragments odoc writes.
+use core::fmt::Write as _;
 
-/// One element, or a text node when `name` is empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Node {
-    pub name: String,
-    pub attrs: Vec<(String, String)>,
-    pub children: Vec<Node>,
-    pub text: String,
+pub(crate) struct Node {
+    attrs: Vec<(String, String)>,
+    children: Vec<Self>,
+    name: String,
+    text: String,
 }
 
 const VOID: [&str; 7] = ["br", "hr", "img", "meta", "link", "input", "wbr"];
 
 impl Node {
-    /// Wraps top-level nodes in an anonymous element.
-    pub fn root(children: Vec<Node>) -> Node {
-        Node {
-            children,
-            ..Node::default()
-        }
-    }
-
-    /// Returns the value of one attribute.
-    pub fn attr(&self, name: &str) -> Option<&str> {
+    pub(crate) fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
             .find(|(key, _)| key == name)
             .map(|(_, value)| value.as_str())
     }
 
-    /// Whether the class attribute lists `class`.
-    pub fn has_class(&self, class: &str) -> bool {
+    pub(crate) fn has_class(&self, class: &str) -> bool {
         self.attr("class")
-            .is_some_and(|list| list.split_whitespace().any(|c| c == class))
+            .is_some_and(|list| list.split_whitespace().any(|ch| ch == class))
+    }
+
+    pub(crate) fn children(&self) -> &[Self] {
+        &self.children
+    }
+
+    pub(crate) fn root(children: Vec<Self>) -> Self {
+        Self {
+            children,
+            ..Self::default()
+        }
     }
 }
 
-/// Decodes the character references odoc emits.
-pub fn decode(raw: &str) -> String {
+pub(crate) fn decode(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut rest = raw;
-    while let Some(start) = rest.find('&') {
-        out.push_str(&rest[..start]);
-        rest = &rest[start..];
-        let Some(end) = rest.find(';').filter(|end| *end <= 10) else {
+    while let Some((before, after)) = rest.split_once('&') {
+        out.push_str(before);
+        let Some((entity, tail)) = after
+            .split_once(';')
+            .filter(|(entity, _)| entity.len() < 10)
+        else {
             out.push('&');
-            rest = &rest[1..];
+            rest = after;
             continue;
         };
-        let entity = &rest[1..end];
         let decoded = match entity {
             "amp" => Some('&'),
             "lt" => Some('<'),
@@ -63,61 +63,50 @@ pub fn decode(raw: &str) -> String {
                 })
                 .and_then(char::from_u32),
         };
-        match decoded {
-            Some(c) => {
-                out.push(c);
-                rest = &rest[end + 1..];
-            }
-            None => {
-                out.push('&');
-                rest = &rest[1..];
-            }
+        if let Some(ch) = decoded {
+            out.push(ch);
+            rest = tail;
+        } else {
+            out.push('&');
+            rest = after;
         }
     }
     out.push_str(rest);
     out
 }
 
+fn split_while(source: &str, keep: impl Fn(char) -> bool) -> (&str, &str) {
+    let end = source.find(|ch: char| !keep(ch)).unwrap_or(source.len());
+    source.split_at_checked(end).unwrap_or((source, ""))
+}
+
 fn attributes(source: &str) -> Vec<(String, String)> {
-    let bytes = source.as_bytes();
+    let blank = |ch: char| ch.is_ascii_whitespace();
     let mut attrs = Vec::new();
-    let mut i = 0;
-    while i < bytes.len() {
-        while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b'/') {
-            i += 1;
-        }
-        let start = i;
-        while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'=' && bytes[i] != b'/' {
-            i += 1;
-        }
-        if start == i {
+    let mut rest = source;
+    while !rest.is_empty() {
+        rest = rest.trim_start_matches(|ch: char| blank(ch) || ch == '/');
+        let (name, after) = split_while(rest, |ch| !blank(ch) && ch != '=' && ch != '/');
+        if name.is_empty() {
             break;
         }
-        let name = source[start..i].to_ascii_lowercase();
-        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
+        let name = name.to_ascii_lowercase();
+        rest = after.trim_start_matches(blank);
         let mut value = String::new();
-        if i < bytes.len() && bytes[i] == b'=' {
-            i += 1;
-            while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-                i += 1;
-            }
-            if i < bytes.len() && (bytes[i] == b'"' || bytes[i] == b'\'') {
-                let quote = bytes[i];
-                i += 1;
-                let from = i;
-                while i < bytes.len() && bytes[i] != quote {
-                    i += 1;
-                }
-                value = decode(&source[from..i]);
-                i += 1;
+        if let Some(after_equals) = rest.strip_prefix('=') {
+            let after_equals = after_equals.trim_start_matches(blank);
+            let quoted = after_equals
+                .strip_prefix('"')
+                .map(|body| ('"', body))
+                .or_else(|| after_equals.strip_prefix('\'').map(|body| ('\'', body)));
+            if let Some((quote, body)) = quoted {
+                let (raw, tail) = split_while(body, |ch| ch != quote);
+                value = decode(raw);
+                rest = tail.strip_prefix(quote).unwrap_or(tail);
             } else {
-                let from = i;
-                while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
-                    i += 1;
-                }
-                value = decode(&source[from..i]);
+                let (raw, tail) = split_while(after_equals, |ch| !blank(ch));
+                value = decode(raw);
+                rest = tail;
             }
         }
         attrs.push((name, value));
@@ -145,40 +134,36 @@ fn close(stack: &mut Vec<Node>, name: &str) {
     }
 }
 
-/// Parses a fragment into its top-level nodes.
-pub fn parse(source: &str) -> Vec<Node> {
+pub(crate) fn parse(source: &str) -> Vec<Node> {
     let mut stack = vec![Node::default()];
     let mut rest = source;
     while !rest.is_empty() {
-        let Some(open) = rest.find('<') else {
+        let Some((before, after)) = rest.split_once('<') else {
             append(&mut stack, text_node(rest));
             break;
         };
-        if open > 0 {
-            append(&mut stack, text_node(&rest[..open]));
+        if !before.is_empty() {
+            append(&mut stack, text_node(before));
         }
-        rest = &rest[open..];
-        if let Some(comment) = rest.strip_prefix("<!--") {
-            rest = comment.find("-->").map_or("", |end| &comment[end + 3..]);
+        if let Some(comment) = after.strip_prefix("!--") {
+            rest = comment.split_once("-->").map_or("", |(_, tail)| tail);
             continue;
         }
-        let Some(end) = rest.find('>') else {
+        let Some((inner, tail)) = after.split_once('>') else {
             append(&mut stack, text_node(rest));
             break;
         };
-        let inner = &rest[1..end];
-        rest = &rest[end + 1..];
+        rest = tail;
         if let Some(name) = inner.strip_prefix('/') {
             close(&mut stack, &name.trim().to_ascii_lowercase());
         } else if inner.starts_with('!') || inner.starts_with('?') {
             continue;
         } else {
-            let split = inner
-                .find(|c: char| c.is_ascii_whitespace() || c == '/')
-                .unwrap_or(inner.len());
-            let name = inner[..split].to_ascii_lowercase();
+            let (head, attribute_source) =
+                split_while(inner, |ch| !ch.is_ascii_whitespace() && ch != '/');
+            let name = head.to_ascii_lowercase();
             let node = Node {
-                attrs: attributes(&inner[split..]),
+                attrs: attributes(attribute_source),
                 name: name.clone(),
                 ..Node::default()
             };
@@ -226,11 +211,19 @@ fn gather(node: &Node, skip: &[&str], out: &mut String) {
     }
 }
 
-/// Returns the text of an element on one line, without the elements that carry a skipped class.
-pub fn text(node: &Node, skip: &[&str]) -> String {
+pub(crate) fn text(node: &Node, skip: &[&str]) -> String {
     let mut out = String::new();
     gather(node, skip, &mut out);
     out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn heading_level(name: &str) -> Option<usize> {
+    let [digit] = name.strip_prefix('h')?.as_bytes() else {
+        return None;
+    };
+    digit
+        .is_ascii_digit()
+        .then(|| usize::from(digit - b'0').clamp(1, 6))
 }
 
 fn render(node: &Node, out: &mut String) {
@@ -277,7 +270,7 @@ fn render(node: &Node, out: &mut String) {
         "strong" | "b" => inline(out, "**"),
         "ul" | "ol" => {
             out.push_str("\n\n");
-            for child in node.children.iter().filter(|c| c.name == "li") {
+            for child in node.children.iter().filter(|ch| ch.name == "li") {
                 out.push_str("- ");
                 let mut item = String::new();
                 render(child, &mut item);
@@ -290,18 +283,19 @@ fn render(node: &Node, out: &mut String) {
             let label = text(node, &[]);
             match node.attr("href") {
                 Some(href) if href.starts_with("http://") || href.starts_with("https://") => {
-                    out.push_str(&format!("[{label}]({href})"));
+                    write!(out, "[{label}]({href})").unwrap_or_default();
                 }
                 _ => out.push_str(&label),
             }
         }
-        name if name.len() == 2 && name.starts_with('h') && name.as_bytes()[1].is_ascii_digit() => {
-            let level = usize::from(name.as_bytes()[1] - b'0').clamp(1, 6);
-            out.push_str("\n\n");
-            out.push_str(&"#".repeat(level));
-            out.push(' ');
-            out.push_str(&text(node, &["anchor"]));
-            out.push_str("\n\n");
+        name if heading_level(name).is_some() => {
+            if let Some(level) = heading_level(name) {
+                out.push_str("\n\n");
+                out.push_str(&"#".repeat(level));
+                out.push(' ');
+                out.push_str(&text(node, &["anchor"]));
+                out.push_str("\n\n");
+            }
         }
         _ => {
             for child in &node.children {
@@ -327,8 +321,7 @@ fn tidy(raw: &str) -> String {
     lines.join("\n").trim().to_owned()
 }
 
-/// Renders an element as markdown.
-pub fn markdown(node: &Node) -> String {
+pub(crate) fn markdown(node: &Node) -> String {
     let mut out = String::new();
     render(node, &mut out);
     tidy(&out)

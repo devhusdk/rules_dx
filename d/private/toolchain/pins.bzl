@@ -1,6 +1,6 @@
 """Pinned LDC compiler and rules_d identities; the archive data is in pins.json."""
 
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 
 _PINS = DATA["dx_d"]
 
@@ -8,13 +8,9 @@ _ARCHIVES = _PINS["archives"]
 
 RULES_D_VERSION = _ARCHIVES["rules_d"]["version"]
 
-RULES_D_SHA256 = _ARCHIVES["rules_d"]["sha256"]
-
-RULES_D_URLS = _ARCHIVES["rules_d"]["urls"]
-
 LDC_VERSION = _PINS["version"]
 
-_MSVC_ABI = "@llvm//constraints/windows/abi:msvc"
+MSVC_ABI = "@llvm//constraints/windows/abi:msvc"
 
 _WINDOWS_LINKOPTS = ["/NODEFAULTLIB:legacy_stdio_definitions.lib"]
 
@@ -94,7 +90,7 @@ LDC_CELLS = {
         data_globs = ["bin/*.dll", "lib-windows-arm64/*.dll"],
         druntime = "lib-windows-arm64/druntime-ldc.lib",
         dub = "bin/dub.exe",
-        exec_compatible_with = ["@platforms//os:windows", "@platforms//cpu:aarch64", _MSVC_ABI],
+        exec_compatible_with = ["@platforms//os:windows", "@platforms//cpu:aarch64", MSVC_ABI],
         ldc = "bin/ldc2.exe",
         linkopts = _WINDOWS_LINKOPTS,
         phobos = "lib-windows-arm64/phobos2-ldc.lib",
@@ -113,7 +109,7 @@ LDC_CELLS = {
         data_globs = ["bin/*.dll"],
         druntime = "lib/druntime-ldc.lib",
         dub = "bin/dub.exe",
-        exec_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64", _MSVC_ABI],
+        exec_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64", MSVC_ABI],
         ldc = "bin/ldc2.exe",
         linkopts = _WINDOWS_LINKOPTS,
         phobos = "lib/phobos2-ldc.lib",
@@ -126,6 +122,14 @@ LDC_CELLS = {
     ),
 }
 
+LDC_CROSS_CELLS = {
+    "linux_arm64_to_linux_x86_64": struct(host = "linux_arm64", target = "linux_x86_64", triple = "x86_64-linux-gnu"),
+    "linux_x86_64_to_linux_arm64": struct(host = "linux_x86_64", target = "linux_arm64", triple = "aarch64-linux-gnu"),
+    "macos_arm64_to_linux_arm64": struct(host = "macos_arm64", target = "linux_arm64", triple = "aarch64-linux-gnu"),
+    "windows_arm64_to_windows_x86_64": struct(host = "windows_arm64", target = "windows_x86_64", triple = "x86_64-windows-msvc"),
+    "windows_x86_64_to_windows_arm64": struct(host = "windows_x86_64", target = "windows_arm64", triple = "aarch64-windows-msvc"),
+}
+
 LIBDPARSE_VERSION = _ARCHIVES["dx_d_libdparse"]["version"]
 
 DCD_VERSION = _ARCHIVES["dx_d_dcd"]["version"]
@@ -135,68 +139,3 @@ CONTAINERS_VERSION = _ARCHIVES["dx_d_containers"]["version"]
 INIFILED_VERSION = _ARCHIVES["dx_d_inifiled"]["version"]
 
 LIBDDOC_VERSION = _ARCHIVES["dx_d_libddoc"]["version"]
-
-TOOL_SOURCES = {
-    "dx_d_containers": struct(
-        dropped = ["doc-src", "test", "times.png", "dub.sdl", "meson.build"],
-        files = {},
-        sha256 = _ARCHIVES["dx_d_containers"]["sha256"],
-        strip_prefix = _ARCHIVES["dx_d_containers"]["strip_prefix"],
-        urls = _ARCHIVES["dx_d_containers"]["urls"],
-    ),
-    "dx_d_dcd": struct(
-        dropped = [
-            "README.md",
-            "bash-completion",
-            "benchmarks",
-            "build.bat",
-            "build.sh",
-            "buildloop.sh",
-            "ci",
-            "common",
-            "constants-gen",
-            "containers",
-            "d-test-utils",
-            "dcd_lsp.png",
-            "dub.json",
-            "dub.selections.json",
-            "editors",
-            "installer",
-            "libdparse",
-            "lsp-tests",
-            "makefile",
-            "man1",
-            "msgpack-d",
-            "sonar-project.properties",
-            "src",
-            "teaser.png",
-            "tests",
-            "dsymbol/subprojects",
-        ],
-        files = {},
-        sha256 = _ARCHIVES["dx_d_dcd"]["sha256"],
-        strip_prefix = _ARCHIVES["dx_d_dcd"]["strip_prefix"],
-        urls = _ARCHIVES["dx_d_dcd"]["urls"],
-    ),
-    "dx_d_inifiled": struct(
-        dropped = ["test", "package.json"],
-        files = {},
-        sha256 = _ARCHIVES["dx_d_inifiled"]["sha256"],
-        strip_prefix = _ARCHIVES["dx_d_inifiled"]["strip_prefix"],
-        urls = _ARCHIVES["dx_d_inifiled"]["urls"],
-    ),
-    "dx_d_libddoc": struct(
-        dropped = ["Makefile", "d-test-utils", "dub.json"],
-        files = {},
-        sha256 = _ARCHIVES["dx_d_libddoc"]["sha256"],
-        strip_prefix = _ARCHIVES["dx_d_libddoc"]["strip_prefix"],
-        urls = _ARCHIVES["dx_d_libddoc"]["urls"],
-    ),
-    "dx_d_libdparse": struct(
-        dropped = ["dub.json"],
-        files = {},
-        sha256 = _ARCHIVES["dx_d_libdparse"]["sha256"],
-        strip_prefix = _ARCHIVES["dx_d_libdparse"]["strip_prefix"],
-        urls = _ARCHIVES["dx_d_libdparse"]["urls"],
-    ),
-}

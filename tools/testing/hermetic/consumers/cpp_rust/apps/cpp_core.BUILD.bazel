@@ -23,7 +23,10 @@ cc_library(
         "menu.h",
         ":build_config_h",
     ],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     data = ["menu.csv"],
     visibility = _PUBLIC,
 )
@@ -31,7 +34,10 @@ cc_library(
 cc_test(
     name = "menu_test",
     srcs = ["menu_test.cc"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     data = ["menu.csv"],
     deps = [
         ":core",

@@ -1,80 +1,43 @@
-load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
-load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:defs.bzl", "expect_equal")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core:cells.bzl", "tool_cases")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":defs.bzl", "D_CELLS", "D_COVERAGE_COLLECTOR", "d_quality_srcs")
-load(":kwargs.bzl", "d_kwargs")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":kwargs.bzl", "PLATFORM_SUPPORT")
 
-package(default_visibility = ["//d:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
-
-exports_files([
-    "defs.bzl",
-    "kwargs.bzl",
+package(default_visibility = [
+    "//:__pkg__",
+    "//config:__pkg__",
+    "//d:__subpackages__",
+    "//tools/ci:__pkg__",
 ])
 
-config_setting(
-    name = "coverage",
-    visibility = ["//visibility:public"],
-    values = {"collect_code_coverage": "true"},
+exports_files([
+    "containers.BUILD.bazel",
+    "dcd.BUILD.bazel",
+    "defs.bzl",
+    "dscanner.BUILD.bazel",
+    "dscanner_githash.txt",
+    "inifiled.BUILD.bazel",
+    "kwargs.bzl",
+    "libddoc.BUILD.bazel",
+    "libdparse.BUILD.bazel",
+    "rules_d.BUILD.bazel",
+])
+
+alias(
+    name = "dscanner",
+    actual = select(tool_cases(
+        PLATFORM_SUPPORT.settings,
+        "@dx_d_dscanner//:dscanner",
+        ":dscanner_unsupported",
+    )),
 )
 
-dx_wrapper_contract_tests(
-    name = "wrapper_contract_tests",
-    extra_checks = [
-        expect_equal(
-            "d guard is a select by default",
-            type(d_kwargs({})["target_compatible_with"]),
-            "select",
-        ),
-        expect_equal(
-            "d guard stays with a user list",
-            type(d_kwargs({"target_compatible_with": ["//x:y"]})["target_compatible_with"]),
-            "select",
-        ),
-        expect_equal(
-            "d keeps user tags",
-            d_kwargs({"tags": ["t"]})["tags"],
-            ["t"],
-        ),
-        expect_equal(
-            "d tests have a coverage collector",
-            D_COVERAGE_COLLECTOR,
-            True,
-        ),
-        expect_equal(
-            "modules and interface files are owned in order",
-            d_quality_srcs([
-                "app.d",
-                "api.di",
-            ]),
-            [
-                "app.d",
-                "api.di",
-            ],
-        ),
-        expect_equal(
-            "string import files are not owned",
-            d_quality_srcs(
-                [
-                    "app.d",
-                    "banner.txt",
-                ],
-                ["banner.txt"],
-            ),
-            ["app.d"],
-        ),
-        expect_equal(
-            "no sources own nothing",
-            d_quality_srcs(None),
-            [],
-        ),
-        expect_equal(
-            "D targets build on every pinned LDC cell",
-            D_CELLS,
-            sorted(LDC_CELLS.keys()),
-        ),
-    ],
-    file_classes = ["d"],
+# Aspects take dscanner as a single file on every host.
+write_file(
+    name = "dscanner_unsupported",
+    out = "dscanner_unsupported.txt",
+    content = ["dscanner needs a D toolchain, which this host has none of"],
 )
 
 real_source_target(
@@ -83,7 +46,19 @@ real_source_target(
         "BUILD.bazel",
         "defs.bzl",
         "kwargs.bzl",
-        "wrapper_tests.bzl",
+        "containers.BUILD.bazel",
+        "dcd.BUILD.bazel",
+        "dscanner.BUILD.bazel",
+        "inifiled.BUILD.bazel",
+        "libddoc.BUILD.bazel",
+        "libdparse.BUILD.bazel",
+        "rules_d.BUILD.bazel",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

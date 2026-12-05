@@ -1,7 +1,11 @@
-// LCOV_EXCL_START - reason: thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: thin shim, issue: 1055
+//! Prints the hello greeting.
+
+use std::io::{self, Write as _};
+
 fn main() -> anyhow::Result<()> {
     let greeting = hello::greet("world")?;
-    println!("{greeting}");
+    writeln!(io::stdout(), "{greeting}")?;
     Ok(())
 }
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055

@@ -1,21 +1,19 @@
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use super::rule_graph::is_graph_query;
+use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner};
 
-/// Query runner that remembers the successful workspace rule-graph query.
-///
-/// Only the `kind('rule', //...)` query is cached, keyed on the exact argv and
-/// cwd. Launch errors and non-zero exits are never cached. Callers must call
-/// `invalidate` after anything that may have written BUILD files.
+/// Memoizes query results from an inner runner.
 pub struct MemoizedGraphQuery<'a> {
     inner: &'a dyn QueryRunner,
     cache: RefCell<Vec<(Vec<String>, PathBuf, QueryResult)>>,
 }
 
 impl<'a> MemoizedGraphQuery<'a> {
+    /// Wraps `inner` with an empty cache.
     pub fn new(inner: &'a dyn QueryRunner) -> Self {
         MemoizedGraphQuery {
             inner,
@@ -23,7 +21,7 @@ impl<'a> MemoizedGraphQuery<'a> {
         }
     }
 
-    /// Drops every cached graph so the next graph query reaches the inner runner.
+    /// Drops all memoized query results.
     pub fn invalidate(&self) {
         self.cache.borrow_mut().clear();
     }
@@ -44,7 +42,7 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
             return Ok(result);
         }
         let result = self.inner.run_query(argv, cwd)?;
-        if result.code == Some(0) {
+        if matches!(result.code, Some(0 | KEEP_GOING_PARTIAL)) {
             self.cache
                 .borrow_mut()
                 .push((argv.to_vec(), cwd.to_path_buf(), result.clone()));
@@ -59,6 +57,10 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         self.inner.free_disk_bytes(path)
     }
+
+    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+        self.inner.fetch_registry_file(url)
+    }
 }
 
 #[cfg(test)]
@@ -67,14 +69,14 @@ mod tests {
     use crate::resolve::FakeQuery;
 
     fn graph_argv(startup: &[&str]) -> Vec<String> {
-        let mut argv: Vec<String> = startup.iter().map(|s| (*s).to_owned()).collect();
-        argv.push("bazel".to_owned());
+        let mut argv: Vec<String> = vec!["bazel".to_owned()];
+        argv.extend(startup.iter().map(|s| (*s).to_owned()));
         argv.extend(
             [
                 "query",
                 "--keep_going",
                 "--output=streamed_jsonproto",
-                "--proto:output_rule_attrs=tags",
+                "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
                 "--noproto:default_values",
                 "--noproto:locations",
                 "--noproto:instantiation_stack",
@@ -83,6 +85,7 @@ mod tests {
             ]
             .map(str::to_owned),
         );
+        assert!(is_graph_query(&argv), "{argv:?}");
         argv
     }
 
@@ -131,19 +134,23 @@ mod tests {
     }
 
     #[test]
-    fn failures_are_not_cached() {
-        let fake = FakeQuery::new(vec![FakeQuery::failed("boom"), FakeQuery::ok("fine")]);
-        let memo = MemoizedGraphQuery::new(&fake);
-        let argv = graph_argv(&[]);
-        assert_eq!(
-            memo.run_query(&argv, Path::new("/w")).unwrap().code,
-            Some(2)
-        );
-        assert_eq!(
-            memo.run_query(&argv, Path::new("/w")).unwrap().code,
-            Some(0)
-        );
-        assert_eq!(fake.calls().len(), 2);
+    fn complete_and_keep_going_partial_results_are_cached_and_failures_are_not() {
+        for (code, calls) in [(0, 1), (KEEP_GOING_PARTIAL, 1), (2, 2)] {
+            let first = QueryResult {
+                code: Some(code),
+                stdout: Vec::new(),
+                stderr: b"ERROR: boom".to_vec(),
+            };
+            let fake = FakeQuery::new(vec![first, FakeQuery::ok("fine")]);
+            let memo = MemoizedGraphQuery::new(&fake);
+            let argv = graph_argv(&[]);
+            assert_eq!(
+                memo.run_query(&argv, Path::new("/w")).unwrap().code,
+                Some(code)
+            );
+            memo.run_query(&argv, Path::new("/w")).unwrap();
+            assert_eq!(fake.calls().len(), calls, "exit {code}");
+        }
     }
 
     struct Failing;

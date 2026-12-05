@@ -1,7 +1,9 @@
+//! Parser for ansible lint output.
+
 use crate::{ColumnEncoding, ToolSeverity};
 
+use super::common::{FileFinding, ParseError, code_name};
 use super::sarif::{read_sarif, sarif_findings};
-use super::{FileFinding, ParseError, code_name};
 
 const TOOL: &str = "ansible_lint";
 const ALWAYS_ERROR: [&str; 4] = [
@@ -27,17 +29,22 @@ fn forced_error(rule: &str) -> bool {
         .any(|prefix| rule == *prefix || rule.starts_with(&format!("{prefix}[")))
 }
 
-/// Parses `ansible-lint -f sarif`; only exit 0 (clean) and 2 (violations) are accepted.
+/// Parses ansible lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_ansible_lint(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0) | Some(2)) {
+    if !matches!(code, Some(0i32 | 2i32)) {
         return Err(ParseError::Incomplete {
-            tool: TOOL,
             detail: format!("exit {}: {}", code_name(code), last_line(stderr)),
+            tool: TOOL,
         });
     }
     let log = read_sarif(TOOL, stdout)?;
@@ -50,16 +57,16 @@ pub fn parse_ansible_lint(
     let errors = findings
         .iter()
         .any(|item| item.finding.severity == ToolSeverity::Error);
-    if code == Some(2) && !errors {
+    if code == Some(2i32) && !errors {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit 2 without an error result: {}", last_line(stderr)),
+            tool: TOOL,
         });
     }
-    if code == Some(0) && errors {
+    if code == Some(0i32) && errors {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: "exit 0 with an error result".to_owned(),
+            tool: TOOL,
         });
     }
     Ok(findings)
@@ -85,8 +92,8 @@ mod tests {
 
     #[test]
     fn clean_run() {
-        let out = parse_ansible_lint(log("").as_bytes(), b"", Some(0), &FILES).expect("clean");
-        assert!(out.is_empty());
+        let out = parse_ansible_lint(log("").as_bytes(), b"", Some(0i32), &FILES).expect("clean");
+        assert!(out.is_empty(), "{out:?}");
     }
 
     #[test]
@@ -96,7 +103,8 @@ mod tests {
             result("name[missing]", "error", "a.yml"),
             result("fqcn[action-core]", "error", "b.yml")
         );
-        let out = parse_ansible_lint(log(&body).as_bytes(), b"", Some(2), &FILES).expect("dirty");
+        let out =
+            parse_ansible_lint(log(&body).as_bytes(), b"", Some(2i32), &FILES).expect("dirty");
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].file, "/scratch/a.yml");
         assert_eq!(out[1].finding.rule_id, "fqcn[action-core]");
@@ -109,7 +117,8 @@ mod tests {
             result("syntax-check[unknown-module]", "warning", "a.yml"),
             result("name[play]", "warning", "b.yml")
         );
-        let out = parse_ansible_lint(log(&body).as_bytes(), b"", Some(2), &FILES).expect("syntax");
+        let out =
+            parse_ansible_lint(log(&body).as_bytes(), b"", Some(2i32), &FILES).expect("syntax");
         assert_eq!(out[0].finding.severity, ToolSeverity::Error);
         assert_eq!(out[1].finding.severity, ToolSeverity::Warning);
     }
@@ -117,43 +126,67 @@ mod tests {
     #[test]
     fn warning_only_exit_zero() {
         let body = result("name[play]", "warning", "a.yml");
-        let out = parse_ansible_lint(log(&body).as_bytes(), b"", Some(0), &FILES).expect("warn");
+        let out = parse_ansible_lint(log(&body).as_bytes(), b"", Some(0i32), &FILES).expect("warn");
         assert_eq!(out.len(), 1);
     }
 
     #[test]
     fn exit_two_without_results_fails() {
-        assert!(parse_ansible_lint(log("").as_bytes(), b"", Some(2), &FILES).is_err());
+        assert!(
+            parse_ansible_lint(log("").as_bytes(), b"", Some(2i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn exit_zero_with_error_fails() {
         let body = result("name[play]", "error", "a.yml");
-        assert!(parse_ansible_lint(log(&body).as_bytes(), b"", Some(0), &FILES).is_err());
+        assert!(
+            parse_ansible_lint(log(&body).as_bytes(), b"", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn other_exit_codes_surface_stderr() {
-        for code in [3, 4, 5, 69] {
+        for code in [3i32, 4i32, 5i32, 69i32] {
             let err = parse_ansible_lint(b"", b"warn\nbad config\n", Some(code), &FILES)
                 .expect_err("exit");
             let text = err.to_string();
             assert!(text.contains(&format!("exit {code}")), "{text}");
             assert!(text.contains("bad config"), "{text}");
         }
-        assert!(parse_ansible_lint(b"", b"", None, &FILES).is_err());
+        assert!(parse_ansible_lint(b"", b"", None, &FILES).err().is_some());
     }
 
     #[test]
     fn malformed_and_empty_stdout_fail() {
-        assert!(parse_ansible_lint(b"{", b"", Some(0), &FILES).is_err());
-        assert!(parse_ansible_lint(b"", b"", Some(0), &FILES).is_err());
-        assert!(parse_ansible_lint(b"", b"", Some(2), &FILES).is_err());
+        assert!(
+            parse_ansible_lint(b"{", b"", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_ansible_lint(b"", b"", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_ansible_lint(b"", b"", Some(2i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn path_outside_files_fails() {
         let body = result("name[play]", "error", "other.yml");
-        assert!(parse_ansible_lint(log(&body).as_bytes(), b"", Some(2), &FILES).is_err());
+        assert!(
+            parse_ansible_lint(log(&body).as_bytes(), b"", Some(2i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

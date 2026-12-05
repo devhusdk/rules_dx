@@ -3,6 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("@rules_proto//proto:defs.bzl", "proto_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 proto_library(
     name = "greeter_proto",
@@ -19,9 +20,9 @@ rust_test(
     srcs = ["greeter_test.rs"],
     deps = [
         ":greeter_proto_rs",
-        "@rules_rust_prost//private/3rdparty/crates:tokio",
-        "@rules_rust_prost//private/3rdparty/crates:tokio-stream",
-        "@rules_rust_prost//private/3rdparty/crates:tonic",
+        "//rust:tokio",
+        "//rust:tokio_stream",
+        "//rust:tonic",
     ],
 )
 
@@ -29,4 +30,17 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    testonly = True,
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob() + ["Cargo.toml"],
+    visibility = ["//:__subpackages__"],
 )

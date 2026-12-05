@@ -1,13 +1,17 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
 
-real_source_target(
-    name = "corpus_starlark",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+# dx: written once, yours to edit
+
+cc_library(
+    name = "my_project",
+    srcs = ["greet.cc"],
+    hdrs = ["greet.h"],
+    visibility = ["//visibility:public"],
 )
 
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/docs/support_matrix:__pkg__"],
+cc_test(
+    name = "greet_test",
+    size = "small",
+    srcs = ["greet_test.cc"],
+    deps = [":my_project"],
 )

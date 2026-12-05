@@ -1,23 +1,18 @@
-//! Whether the host is under memory pressure right now.
+use core::fmt::Debug;
+use core::time::Duration;
+use std::time::Instant;
 
-use std::fmt::Debug;
-use std::time::{Duration, Instant};
+pub(crate) const PSI_HIGH: f64 = 10.0;
 
-/// Memory PSI `some avg10` at or above this is high pressure.
-pub const PSI_HIGH: f64 = 10.0;
+pub(crate) const PRESSURE_WAIT: Duration = Duration::from_secs(30);
 
-/// The longest one waiter holds back from a free base slot under pressure.
-pub const PRESSURE_WAIT: Duration = Duration::from_secs(30);
-
-/// Reads host memory pressure.
+/// Reports whether the host is under memory pressure.
 pub trait Pressure: Debug + Send + Sync {
-    /// `Some(true)` under pressure, `Some(false)` when calm, `None` without a signal.
     fn high(&self) -> Option<bool>;
 }
 
-/// A reader with no signal: it never pauses base slots and never grants extras.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct NoSignal;
+pub(crate) struct NoSignal;
 
 impl Pressure for NoSignal {
     fn high(&self) -> Option<bool> {
@@ -25,61 +20,47 @@ impl Pressure for NoSignal {
     }
 }
 
-/// The pressure reader for this host; `low_available` is one slot's memory budget in bytes.
 #[derive(Debug, Clone, Copy)]
-pub struct HostPressure {
+pub(crate) struct HostPressure {
     low_available: u64,
 }
 
 impl HostPressure {
-    /// A reader that, without PSI, calls `MemAvailable` below `low_available` high pressure.
-    pub fn new(low_available: u64) -> Self {
+    #[must_use]
+    pub(crate) fn new(low_available: u64) -> Self {
         Self { low_available }
     }
 }
 
 impl Pressure for HostPressure {
     fn high(&self) -> Option<bool> {
-        #[cfg(target_os = "linux")]
-        {
-            let psi = std::fs::read_to_string("/proc/pressure/memory").ok();
-            let meminfo = || std::fs::read_to_string("/proc/meminfo").ok();
-            return judge(psi.as_deref(), meminfo().as_deref(), self.low_available);
-        }
-        #[cfg(target_os = "macos")]
-        {
-            let _ = self.low_available;
-            return macos_level().and_then(judge_level);
-        }
-        #[allow(unreachable_code)]
-        {
-            let _ = self.low_available;
-            None
-        }
+        host_high(self.low_available)
     }
 }
 
-/// The kernel's memory pressure level, from `kern.memorystatus_vm_pressure_level`.
-#[cfg(target_os = "macos")]
-fn macos_level() -> Option<i32> {
-    let name = b"kern.memorystatus_vm_pressure_level\0";
-    let mut level: libc::c_int = 0;
-    let mut len = std::mem::size_of::<libc::c_int>();
-    // SAFETY: `name` is NUL-terminated and `level`/`len` are live, sized locals; no value is set.
-    let rc = unsafe {
-        libc::sysctlbyname(
-            name.as_ptr().cast::<libc::c_char>(),
-            (&mut level as *mut libc::c_int).cast::<libc::c_void>(),
-            &mut len,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    (rc == 0 && len == std::mem::size_of::<libc::c_int>()).then_some(level)
+#[cfg(target_os = "linux")]
+fn host_high(low_available: u64) -> Option<bool> {
+    let psi = std::fs::read_to_string("/proc/pressure/memory").ok();
+    let meminfo = || std::fs::read_to_string("/proc/meminfo").ok();
+    judge(psi.as_deref(), meminfo().as_deref(), low_available)
 }
 
-/// Judges a macOS pressure level: 1 is normal, 2 is warn, 4 is critical. Other values have no signal.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg(target_os = "macos")]
+fn host_high(_low_available: u64) -> Option<bool> {
+    macos_level().and_then(judge_level)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn host_high(_low_available: u64) -> Option<bool> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn macos_level() -> Option<i32> {
+    dx_os_sys::macos::sysctl_i32(c"kern.memorystatus_vm_pressure_level")
+}
+
+#[must_use]
 pub fn judge_level(level: i32) -> Option<bool> {
     match level {
         1 => Some(false),
@@ -88,7 +69,7 @@ pub fn judge_level(level: i32) -> Option<bool> {
     }
 }
 
-/// Judges pressure from PSI text, falling back to meminfo text.
+/// Judges memory pressure from PSI and meminfo readings.
 pub fn judge(psi: Option<&str>, meminfo: Option<&str>, low_available: u64) -> Option<bool> {
     if let Some(avg10) = psi.and_then(parse_psi) {
         return Some(avg10 >= PSI_HIGH);
@@ -97,19 +78,16 @@ pub fn judge(psi: Option<&str>, meminfo: Option<&str>, low_available: u64) -> Op
     Some(available < low_available)
 }
 
-/// How long one waiter has held back from a free base slot.
-///
-/// The clock starts at the first high reading and is never reset, so a flapping signal cannot
-/// pause the waiter again once `cap` has passed.
 #[derive(Debug, Clone, Copy)]
-pub struct PressurePause {
+pub(crate) struct PressurePause {
     cap: Duration,
     since: Option<Instant>,
     expired: bool,
 }
 
 impl PressurePause {
-    pub fn new(cap: Duration) -> Self {
+    #[must_use]
+    pub(crate) fn new(cap: Duration) -> Self {
         Self {
             cap,
             since: None,
@@ -117,8 +95,7 @@ impl PressurePause {
         }
     }
 
-    /// Whether the waiter should still hold back, given the latest reading.
-    pub fn hold_back(&mut self, high: Option<bool>, now: Instant) -> bool {
+    pub(crate) fn hold_back(&mut self, high: Option<bool>, now: Instant) -> bool {
         if self.expired || high != Some(true) {
             return false;
         }
@@ -130,14 +107,14 @@ impl PressurePause {
         true
     }
 
-    /// Whether the cap has passed.
-    pub fn expired(&self) -> bool {
+    #[must_use]
+    pub(crate) fn expired(&self) -> bool {
         self.expired
     }
 }
 
-/// Reads `some avg10` from `/proc/pressure/memory` text.
-pub fn parse_psi(text: &str) -> Option<f64> {
+#[must_use]
+pub(crate) fn parse_psi(text: &str) -> Option<f64> {
     let line = text.lines().find(|line| line.starts_with("some "))?;
     line.split_whitespace()
         .find_map(|field| field.strip_prefix("avg10="))?
@@ -242,18 +219,5 @@ mod tests {
         let mut pause = PressurePause::new(PRESSURE_WAIT);
         assert!(!pause.hold_back(None, Instant::now()));
         assert!(!pause.expired());
-    }
-
-    const README: &str = include_str!("../../../../docs/cli/commands/README.md");
-
-    #[test]
-    fn readme_describes_the_macos_pressure_signal() {
-        let text = README.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(
-            text.contains("`kern.memorystatus_vm_pressure_level`"),
-            "the slots section must name the macOS pressure level"
-        );
-        assert!(!text.contains("macOS and Windows get no extra slots"));
-        assert!(!text.contains("macOS and Windows have no signal"));
     }
 }

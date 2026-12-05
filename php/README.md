@@ -1,209 +1,203 @@
 # PHP
 
-Build, run and test PHP 8.5 with a pinned static PHP CLI build from
-[static-php-cli](https://github.com/crazywhalecc/static-php-cli), the pinned
-[Composer](https://getcomposer.org) 2.10 for autoloading and the pinned
-[PHPUnit](https://phpunit.de) 13 for tests. Nothing is installed on the host,
-and nothing is fetched until a target needs it. rules_dx registers the
-toolchains, so there is no toolchain setup in `MODULE.bazel`.
+This directory helps you build, run and test PHP code with rules_dx.
 
-## Start
+Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
+builds, from `@rules_dx//php:defs.bzl`.
+`extensions.bzl` holds the module extension: the part you call from
+`MODULE.bazel` to set up toolchains and dependencies.
+The tests live in `tests/`. The [PHP page](https://devhusdk.github.io/rules_dx/docs/languages/php.html) shows
+setup, every rule and the tools dx runs.
 
-Run `dx init --apply demo-app` and add sources. The language is wired when
-its sources appear.
+Run the PHP tests from a rules_dx checkout:
 
-## Rules
-
-Load the rules from `@rules_dx//php:defs.bzl`.
-
-```python
-load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
-
-php_library(
-    name = "ledger",
-    srcs = ["src/Inventory/Ledger.php"],
-)
-
-php_test(
-    name = "ledger_test",
-    srcs = ["tests/LedgerTest.php"],
-    deps = [":ledger"],
-)
-
-php_binary(
-    name = "stockctl",
-    ini = {"memory_limit": "256M"},
-    main = "bin/stockctl.php",
-    deps = [":ledger"],
-)
+```sh
+tools/dx test //php/...
 ```
 
-| Rule | What it makes |
-| --- | --- |
-| `php_library` | Sources whose classes other targets load; every file is checked with `php -l` at build time |
-| `php_binary` | Runs `main` with `bazel run` |
-| `php_test` | Runs PHPUnit test files; a failure or an empty suite fails the test |
-| `php_bench` | `php_test` for `dx bench`. `srcs` lists phpbench files, one class per file named like the file; the pinned phpbench phar runs them. `php_fuzz_test` is not offered: php-fuzzer is not a pinned phar |
+## Dependencies
 
-- A syntax error fails the build, not the first run.
-- PHP runs with `-n`, so no `php.ini` from the host is read. Set ini values
-  with `ini`; each entry becomes one `-d key=value` flag.
-- `env` sets environment variables for `bazel run` and `bazel test`. Values
-  expand `$(rlocationpath ...)` of `data`.
-- The launcher exports `RUNFILES_DIR`. Read a data file as
-  `getenv('RUNFILES_DIR') . '/' . $path`, with `$path` from
-  `$(rlocationpath ...)`.
-- `php_test` runs PHPUnit with `--no-configuration`. Pass a `phpunit.xml` as
-  `config` to use one.
-- `autoload_files` on `php_library` lists files that are loaded on every run,
-  like Composer's `files` autoload. Use it for function files.
-- `PhpInfo` is exported from `@rules_dx//php:defs.bzl`.
+### Autoloading
 
-## Autoloading
+Each `php_binary` and `php_test` runs one build action on the pinned PHP:
 
-Each `php_binary` and `php_test` runs one build action on the pinned PHP. The
-action copies the target's sources and the sources of all its `deps` into
-`<name>.php/`, then runs `composer dump-autoload --classmap-authoritative`
-offline. Composer gets no network, no git and an empty home directory. The
-binary loads the result with `auto_prepend_file`; the test loads it with
-PHPUnit's `--bootstrap`.
+1. It copies the target's sources and the sources of all its `deps` into
+   `<name>.php/`.
+2. It runs `composer dump-autoload --classmap-authoritative` offline, with
+   no network, no git and an empty home directory.
+3. The binary loads the result with `auto_prepend_file`. The test loads it
+   with PHPUnit's `--bootstrap`.
 
 The class map lists only classes from the target and its `deps`. A class
-from a library that is not in `deps` fails with `Class "..." not found`.
-PSR-4 layout is not required.
+from a library that is not in `deps` fails with `Class "..." not found`. You
+do not need a PSR-4 layout.
 
-## Composer packages
+### Runfiles
 
-Packages come from a `composer.lock` that Composer wrote. Bazel fetches every
-package through its repository cache; Composer never runs at fetch time and
-no resolver runs.
+Runfiles are the files Bazel places beside a program when it runs, such as
+its `data`. Put `@rules_dx//php:runfiles` in `deps` and look a file up by its
+runfiles path:
 
-```starlark
-composer = use_extension("@rules_dx//php:extensions.bzl", "composer")
-composer.lock(
-    name = "vendor",
-    digests = "//:composer.digests.json",
-    lock = "//:composer.lock",
-)
-use_repo(composer, "vendor")
+```php
+use Bazel\Runfiles\Runfiles;
+
+$path = Runfiles::create()->rlocation('_main/app/data.txt');
 ```
 
-Use `dev_dependency = True` on `use_extension` when the hub is only for development.
+- `rlocation` works with a runfiles directory and with a manifest only
+  (`RUNFILES_MANIFEST_ONLY=1`).
+- It returns `null` when the manifest does not list the path.
+- An apparent repository name, like `my_dep/file.txt`, maps through the repo
+  mapping.
+- `envVars()` returns the environment a child Bazel program needs to find
+  the same runfiles.
 
-Each package is the label `@vendor//<vendor>/<name>`, for example
-`@vendor//psr/http-factory`; put it in the `deps` of a `php_library`,
-`php_binary` or `php_test`. Its `require`, `replace` and `provide` entries
-become deps, so a requirement that matches no package in the lock fails the
-build. `@vendor//:all_packages` and `@vendor//:dev_packages` group the
-`packages` and `packages-dev` entries. A target stages its packages under
-`vendor/<name>/` and writes their lock entries into
-`vendor/composer/installed.json`; the same `composer dump-autoload` then builds
-the PSR-4, PSR-0, classmap and `files` autoload. A class whose package is not in
-`deps` still fails with `Class "..." not found`. Package files are not linted.
+### Composer packages
 
-`composer.digests.json` pins the archives, because GitHub dists have an empty
-`shasum` in the lock:
+List your requirements in `composer.json`. Then:
 
-```json
-{
-  "packages": {
-    "psr/log": {
-      "reference": "<dist reference of composer.lock>",
-      "sha256": "<archive sha256>",
-      "urls": ["https://mirror.example/psr-log.zip"]
-    }
-  }
-}
-```
+1. Run `dx update --apply`. It resolves the requirements from the Packagist
+   API and writes `composer.lock.json` beside `composer.json`. It also
+   writes the `composer.lock` that Composer reads.
+2. Run `dx generate --apply`. With `composer.lock.json` beside the root
+   `composer.json`, it adds the `composer.lock` stanza for the `@composer`
+   hub to `MODULE.bazel`. A hub is one Bazel repository that holds a target
+   for every locked package.
+3. Put a package in the `deps` of a `php_library`, `php_binary` or
+   `php_test` as `@composer//<vendor>/<name>`, for example
+   `@composer//psr/http-factory`.
 
-`urls` is optional; those URLs are tried before the lock mirrors and
-`dist.url`. GitHub keeps the files of a commit stable but not the zip bytes,
-so mirror archives you depend on. After `composer update` a digest whose
-`reference` no longer matches the lock fails with "re-pin". A missing or stale
-digest downloads the archive without a checksum, then fails and prints the
-entry to commit; review it in the diff.
+Bazel fetches every package through its repository cache. Composer never
+runs at fetch time, and package scripts never run.
 
-Refused: `composer-plugin` packages, packages without a zip or tar dist
-(source-only), and `ext-*` requirements the pinned PHP lacks. Scripts never
-run. Do not depend on `phpunit/phpunit` from the lock; `php_test` uses the
-pinned PHPUnit phar.
+How packages load:
 
-## Generating BUILD files
+- A package's `require`, `replace` and `provide` entries become its deps. A
+  requirement that matches no package in the lock fails the build.
+- A target stages its packages under `vendor/<name>/` and writes their lock
+  entries into `vendor/composer/installed.json`. The same
+  `composer dump-autoload` then builds the PSR-4, PSR-0, classmap and
+  `files` autoload.
+- A class whose package is not in `deps` fails with `Class "..." not found`.
+- Package files are not linted.
 
-`dx generate` writes `php_library` and `php_test` rules. Each package takes
-its own `.php` files plus every `.php` under `src/` that has no `BUILD` file of
-its own, and gets one `php_test` per `*Test.php` under `tests/` or `test/`
-(`GreeterTest.php` becomes `greeter_test`). One library holds a whole tree, so
-namespaces that refer to each other do not form dependency cycles.
+How the lock picks versions:
+
+- It keeps a package's locked version while its requirements allow it.
+  Otherwise it picks the newest stable release they allow.
+- `dx update <set>:<package>` resolves that one package again.
+- It records each package's archive sha256 and PSR-4 namespaces, and reuses
+  unchanged packages without downloading them.
+
+The lock refuses:
+
+- branch constraints and a `minimum-stability` other than `stable`;
+- `composer-plugin` packages;
+- packages without a zip dist (source-only);
+- `ext-*` requirements the pinned PHP lacks.
+
+Do not depend on `phpunit/phpunit` from the lock. `php_test` uses the pinned
+PHPUnit phar.
+
+## Generate
+
+`dx generate` writes `php_library` and `php_test` rules.
+
+- Each package takes its own `.php` files plus every `.php` under `src/`
+  that has no `BUILD` file of its own. One library holds a whole tree, so
+  namespaces that refer to each other do not form dependency cycles.
+- Each `*Test.php` under `tests/` or `test/` gets one `php_test`:
+  `GreeterTest.php` becomes `greeter_test`.
 
 A class is found by what a file declares, not by its path, to match the
-classmap autoload: the parser indexes every class, interface, trait and enum
+classmap autoload. The parser indexes every class, interface, trait and enum
 declared at the top level of a file or namespace body, plus namespaced
-functions and constants. References come from `use` clauses and from the
-class positions of the code (`extends`, `implements`, `new`, `X::`,
-`instanceof`, `catch`, type declarations, attributes and `::class`). They
-resolve by PHP's lexical rules: the current namespace and the `use` aliases.
+functions and constants. References come from `use` clauses and from class
+positions in the code: `extends`, `implements`, `new`, `X::`, `instanceof`,
+`catch`, type declarations, attributes and `::class`. They resolve by PHP's
+own rules: the current namespace and the `use` aliases.
 
 - Classes, functions and constants that ship with PHP need no dep.
   `PHPUnit\` names need none in a `php_test`.
-- A Composer package needs one mapping, for example
-  `# gazelle:resolve php Monolog\Logger @vendor//monolog/monolog`.
-- Unqualified function and constant names are skipped, because PHP falls back
-  to the global one. `require` and `include` are not read.
+- A Composer package resolves through the lock. You need no directive.
+- Unqualified function and constant names are skipped. `require` and `include` are not read.
 - `php_binary` targets and `bin/` scripts stay hand-written. A hand-set
-  `autoload_files` stays out of `srcs` and its declarations are indexed.
-
-## Coverage
-
-On Linux, `dx coverage` runs `php_test` with PCOV and writes LCOV. The pinned
-Linux PHP is the glibc `gnu-bulk` build, which can load extensions; PCOV is built
-from source against the conda-forge PHP headers. macOS and Windows run the tests
-without collecting coverage.
+  `autoload_files` stays out of `srcs`, and its declarations are indexed.
 
 ## Quality
 
-PHP sources form the `php` class, so `dx check` sees them. No formatter runs
-yet. Until the formatter lands, the PHP rules add the `no-format` tag to every target.
+PHP sources form the `php` class, so `dx check` sees them. Select the tools
+in a `php` family in `dx.toml`:
 
-PHP_CodeSniffer 4.0.4 lints `php` targets against PSR12 or a bound ruleset.
-Select `phpcs` in a `php` family. The tool flag overrides the pinned binary:
-
-```sh
-dx lint -- --@rules_dx//config:tool_phpcs=@rules_dx//php/private/tools:phpcs
+```toml
+[families.php]
+format = ["prettier"]
+lint = ["phpcs"]
+typecheck = ["phpstan"]
 ```
 
-PHPStan 2.3.5 type checks `php` targets. Select `phpstan` in a `php` family.
-The tool flag overrides the pinned binary:
+| Tool | What it does | Override flag |
+| --- | --- | --- |
+| `prettier` | formats with `@prettier/plugin-php` | |
+| `phpcs` | PHP_CodeSniffer 4.0.4 lints against PSR12 or a ruleset you bind | `--@rules_dx//config:tool_phpcs` |
+| `phpstan` | PHPStan 2.3.5 type checks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
+
+Pass another binary's label to the override flag, for example:
 
 ```sh
-dx typecheck -- --@rules_dx//config:tool_phpstan=@rules_dx//php/private/tools:phpstan
+dx lint -- --@rules_dx//config:tool_phpcs=//tools:phpcs
 ```
 
-Dependencies are scanned, not run. See `docs/cli/commands/quality.md`.
+The [quality commands page](../docs/cli/commands/quality.md) covers the
+flags and family setup.
+
+## Coverage
+
+On Linux, macOS and Windows, `dx coverage` runs `php_test` with PCOV and
+writes LCOV. On Windows, coverage runs on the official windows.php.net NTS
+build with the prebuilt `php_pcov.dll`. Every other Windows action uses the
+static `spc-max` build. On Linux and macOS, PCOV is the prebuilt `dx-pcov-<os>-<cpu>.so`
+release asset, built from source on a platform without a pin.
 
 ## API docs
 
-`php_doc_shard` (`@rules_dx//tools/docs/php:defs.bzl`) turns the public API of a
-`php_library` into a DocIr shard. The pinned phpDocumentor 3.10.0 phar reads the
-library's own `srcs` on the pinned PHP, and `php_extract` converts its output.
-Public classes, interfaces, traits, enums, functions, methods, properties and
-constants are documented; `@internal` and `@ignore` elements are left out. The
-aspect skips cells with no pinned PHP.
+`php_doc_shard` from `@rules_dx//core:defs.bzl` turns the public
+API of a `php_library` into a DocIr shard. The pinned phpDocumentor 3.10.0
+phar reads the library's own `srcs` on the pinned PHP.
+
+- Public classes, interfaces, traits, enums, functions, methods, properties
+  and constants are documented.
+- `@internal` and `@ignore` elements are left out.
+- Platforms with no pinned PHP are skipped.
 
 ## Platforms
 
-See the [support matrix](../docs/support-matrix.md).
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. There
+is no Windows arm64 build of PHP 8.5.
 
-No Windows arm64 PHP 8.5 build exists.
+Elsewhere the rules mark their targets incompatible, so a build fails
+instead of running the host PHP. Launchers start through a bash script. On
+Windows, a small native launcher starts PHP from a descriptor file beside
+the `.exe`.
 
-The rules mark their targets
-incompatible elsewhere, so a build fails instead of running the host PHP.
-Launchers start through a bash script, except on Windows, where a small
-native launcher starts PHP from a descriptor file beside the `.exe`.
+The native launcher is the pinned rules_dx launcher for the host. To build
+it from source instead, which needs Rust and C toolchains, add this to the
+root `MODULE.bazel`:
+
+```starlark
+php = use_extension("@rules_dx//php:extensions.bzl", "php")
+php.from_source()
+```
+
+### Refresh the PHP pins
+
+1. Download each archive from `dl.static-php.dev` and check its SHA-256 against the upstream `.sha256` sidecar.
+2. Update `php/pins.json` with the `dl.static-php.dev` URLs only.
+3. Run `tools/dx run //core/modules:update_pins_data`. `dx update` does this itself, but a hand edit does not.
 
 ## License
 
 The PHP binary is under the PHP License 3.01. It links extension libraries
 that keep their own licenses, such as libxml2, OpenSSL, curl, SQLite and
-zlib; static-php-cli lists them in the `license/` folder next to each build.
+zlib. static-php-cli lists them in the `license/` folder next to each build.
 Composer and PHPUnit are under the MIT and BSD-3-Clause licenses.

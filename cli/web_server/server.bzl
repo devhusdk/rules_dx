@@ -1,7 +1,9 @@
 """Development server for staged browser applications."""
 
-load("//core:defs.bzl", "display_label")
+load("//core/private/testing:providers.bzl", "display_label")
 load("//python:defs.bzl", "python_binary")
+
+visibility("public")
 
 JavascriptWebAppInfo = provider(
     doc = "Staged browser application identity for dx web servers and bundlers.",

@@ -1,175 +1,295 @@
-//! pub.dev publisher: package staging, pubspec checks and the dart or flutter publish.
-
 use crate::api_compat::{
-    ApiCompatMode, Baseline, Outcome, changes_or_failure, conclude, export_git_dir, fetch_with,
-    highest_below, previous_git_tag, workspace_dir,
+    ApiCheckError, ApiCheckMode, Baseline, Outcome, changes_or_failure, conclude, export_git_dir,
+    fetch_with, highest_below, previous_git_tag, workspace_dir,
 };
+use crate::http;
+use crate::run;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, Secrets, deploy_build_mode, env_or_empty,
     exit_text, placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
-use crate::stage::*;
-use std::io;
-use std::path::Path;
+use crate::stage::{
+    StageError, package_relative_paths, stage_mapped, tempfile_stage_dir, which_on_path,
+};
+use core::error;
+use core::fmt;
+use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_ecosystems::Ecosystem;
+use dx_process::capture::RunError;
+use std::env;
+use std::env::JoinPathsError;
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
 
-/// Maps package input files to package-relative paths under the pubspec.yaml directory.
-pub fn pub_package_paths(
-    package_files: &[std::path::PathBuf],
-) -> io::Result<Vec<(std::path::PathBuf, String)>> {
-    package_relative_paths(package_files, "pubspec.yaml", "pub package")
-}
+const PUB_CHILD_ENV_EXTRA: &[&str] = &["PUB_CACHE", "PUB_HOSTED_URL", "FLUTTER_ROOT"];
 
-/// Owner approval gate for pub_deploy.
-pub(crate) const PUB_GATE: OwnerGate = OwnerGate {
+const PUB_FAILURE_LINES: usize = 40;
+
+const PUB_GATE: OwnerGate = OwnerGate {
     tool: "pub_deploy",
     action: "publish",
     credentials: &["PUB_API_TOKEN"],
     approved: "PUB_PUBLISH_APPROVED",
 };
 
-/// Extra env names dart and flutter keep beyond the publish base list.
-const PUB_CHILD_ENV_EXTRA: &[&str] = &["PUB_CACHE", "PUB_HOSTED_URL", "FLUTTER_ROOT"];
+type Tools = (PathBuf, PathBuf);
 
-/// Most tool output lines shown when a step fails.
-const PUB_FAILURE_LINES: usize = 40;
+#[derive(Debug)]
+enum PubError {
+    ApiCheck(ApiCheckError),
+    Apitool(RunError),
+    BadFlutterDart {
+        path: PathBuf,
+    },
+    BaselineExport(ApiCheckError),
+    FlutterSdk(io::Error),
+    #[cfg(not(unix))]
+    FlutterUnsupported,
+    InvalidBaseline {
+        baseline: String,
+    },
+    Io(PathIoError),
+    JoinPaths(JoinPathsError),
+    NameMismatch {
+        found: Option<String>,
+        target: String,
+    },
+    NoChangelog,
+    NoChangelogHeading {
+        version: String,
+    },
+    Refused(String),
+    Run(RunError),
+    Stage(StageError),
+    TempDir(io::Error),
+    ToolFailed {
+        lines: Vec<String>,
+        status: String,
+        step: &'static str,
+    },
+    ToolNotFound {
+        tool: &'static str,
+    },
+}
 
-/// Returns the unquoted value of a top-level `key:` line, None when absent or not a plain scalar.
+#[derive(Debug)]
+pub(crate) struct PubApiCheck<'api> {
+    pub apitool_rloc: &'api str,
+    pub baseline: &'api str,
+    pub dart_rloc: &'api str,
+    pub flutter_dart_rloc: &'api str,
+    pub flutter_root_rloc: &'api str,
+    pub mode: &'api str,
+    pub package_dir: &'api str,
+}
+
+impl fmt::Display for PubError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Stage(ref source) => write!(formatter, "pub_deploy: {source}"),
+            Self::Io(ref source) => write!(formatter, "pub_deploy: {source}"),
+            Self::TempDir(ref source) => write!(formatter, "pub_deploy: {source}"),
+            Self::Refused(ref message) => formatter.write_str(message),
+            Self::NameMismatch {
+                ref found,
+                ref target,
+            } => write!(
+                formatter,
+                "pub_deploy: {} is {}, target is {target}; refusing",
+                manifest_name(),
+                found.as_deref().unwrap_or("(missing)")
+            ),
+            Self::NoChangelog => {
+                formatter.write_str("pub_deploy: package has no CHANGELOG.md; pub.dev wants one")
+            }
+            Self::NoChangelogHeading { ref version } => write!(
+                formatter,
+                "pub_deploy: CHANGELOG.md has no heading for version {version}"
+            ),
+            Self::Run(ref source) => write!(formatter, "pub_deploy: {source}"),
+            Self::ToolFailed {
+                step,
+                ref status,
+                ref lines,
+            } => {
+                write!(formatter, "pub_deploy: {step} failed with {status}")?;
+                for line in lines {
+                    write!(formatter, "\npub: {line}")?;
+                }
+                Ok(())
+            }
+            Self::ToolNotFound { tool } => {
+                write!(formatter, "pub_deploy: '{tool}' CLI not found on PATH")
+            }
+            Self::InvalidBaseline { ref baseline } => {
+                write!(formatter, "pub_deploy: invalid api_baseline '{baseline}'")
+            }
+            Self::FlutterSdk(ref source) => write!(formatter, "pub_deploy: flutter SDK: {source}"),
+            Self::BadFlutterDart { ref path } => {
+                write!(formatter, "pub_deploy: bad flutter dart {}", path.display())
+            }
+            #[cfg(not(unix))]
+            Self::FlutterUnsupported => {
+                formatter.write_str("pub_deploy: flutter SDK trees are not supported here")
+            }
+            Self::BaselineExport(ref source) => {
+                write!(formatter, "pub_deploy: api compat: {source}")
+            }
+            Self::JoinPaths(ref source) => write!(formatter, "pub_deploy: {source}"),
+            Self::Apitool(ref source) => write!(formatter, "pub_deploy: dart_apitool: {source}"),
+            Self::ApiCheck(ref source) => write!(formatter, "{source}"),
+        }
+    }
+}
+
+impl error::Error for PubError {
+    fn cause(&self) -> Option<&dyn error::Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        match *self {
+            Self::ApiCheck(ref source) | Self::BaselineExport(ref source) => Some(source),
+            Self::Apitool(ref source) | Self::Run(ref source) => Some(source),
+            Self::FlutterSdk(ref source) | Self::TempDir(ref source) => Some(source),
+            Self::Io(ref source) => Some(source),
+            Self::JoinPaths(ref source) => Some(source),
+            Self::Stage(ref source) => Some(source),
+            #[cfg(not(unix))]
+            Self::FlutterUnsupported => None,
+            Self::BadFlutterDart { .. }
+            | Self::InvalidBaseline { .. }
+            | Self::NameMismatch { .. }
+            | Self::NoChangelog
+            | Self::NoChangelogHeading { .. }
+            | Self::Refused(_)
+            | Self::ToolFailed { .. }
+            | Self::ToolNotFound { .. } => None,
+        }
+    }
+}
+
+fn manifest_name() -> &'static str {
+    Ecosystem::Pub.manifest_name()
+}
+
+fn pub_package_paths(package_files: &[PathBuf]) -> io::Result<Vec<(PathBuf, String)>> {
+    package_relative_paths(package_files, manifest_name(), "pub package")
+}
+
 fn pubspec_field(text: &str, key: &str) -> Option<String> {
     for line in text.lines() {
-        let Some(rest) = line.strip_prefix(key).and_then(|r| r.strip_prefix(':')) else {
+        let Some(rest) = line
+            .strip_prefix(key)
+            .and_then(|tail| tail.strip_prefix(':'))
+        else {
             continue;
         };
         let value = rest.split(" #").next().unwrap_or("").trim();
         let unquoted = ['"', '\'']
             .iter()
-            .find_map(|q| value.strip_prefix(*q).and_then(|v| v.strip_suffix(*q)))
+            .find_map(|quote| {
+                let inner = value.strip_prefix(*quote)?;
+                inner.strip_suffix(*quote)
+            })
             .unwrap_or(value);
         return (!unquoted.is_empty()).then(|| unquoted.to_owned());
     }
     None
 }
 
-/// True when the pubspec has a top-level `flutter:` section, so `flutter pub` must publish it.
 fn pubspec_is_flutter(text: &str) -> bool {
     text.lines().any(|line| line.starts_with("flutter:"))
 }
 
-/// Returns a refusal when the pubspec is not the target package.
-fn pubspec_refusal(text: &str, package_name: &str) -> Option<String> {
+fn pubspec_refusal(text: &str, package_name: &str) -> Option<PubError> {
     let name = pubspec_field(text, "name");
     if name.as_deref() == Some(package_name) {
         return None;
     }
-    Some(format!(
-        "pub_deploy: pubspec.yaml is {}, target is {package_name}; refusing",
-        name.as_deref().unwrap_or("(missing)")
-    ))
+    Some(PubError::NameMismatch {
+        found: name,
+        target: package_name.to_owned(),
+    })
 }
 
-/// Returns a refusal when CHANGELOG.md has no heading for the version, which pub.dev warns about.
-fn changelog_refusal(changelog: Option<&str>, version: &str) -> Option<String> {
+fn changelog_refusal(changelog: Option<&str>, version: &str) -> Option<PubError> {
     let Some(text) = changelog else {
-        return Some("pub_deploy: package has no CHANGELOG.md; pub.dev wants one".to_owned());
+        return Some(PubError::NoChangelog);
     };
     let has_heading = text.lines().any(|line| {
         line.starts_with('#')
             && line
                 .trim_start_matches('#')
-                .split(|c: char| c.is_whitespace() || matches!(c, '[' | ']' | '(' | ')'))
+                .split(|ch: char| ch.is_whitespace() || matches!(ch, '[' | ']' | '(' | ')'))
                 .any(|word| word.trim_start_matches('v') == version)
     });
-    (!has_heading).then(|| format!("pub_deploy: CHANGELOG.md has no heading for version {version}"))
+    (!has_heading).then(|| PubError::NoChangelogHeading {
+        version: version.to_owned(),
+    })
 }
 
-fn pub_stage(mapped: &[(std::path::PathBuf, String)], staging: &Path) -> Result<(), String> {
-    for (src, rel) in mapped {
-        let dest = staging.join(rel);
-        let staged = dest
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| copy_verified(src, &dest).map(|_| ()));
-        if staged.is_err() {
-            return Err(format!("cannot stage {}", src.display()));
-        }
-    }
-    Ok(())
-}
-
-/// Stages the package, checks pubspec.yaml and CHANGELOG.md against the target and returns
-/// whether it is a flutter package with the resolved version.
 fn pub_checked_stage(
-    mapped: &[(std::path::PathBuf, String)],
+    mapped: &[(PathBuf, String)],
     staging: &Path,
     package_name: &str,
     version: &str,
-) -> Result<(bool, String), String> {
-    pub_stage(mapped, staging).map_err(|error| format!("pub_deploy: {error}"))?;
-    let pubspec = std::fs::read_to_string(staging.join("pubspec.yaml"))
-        .map_err(|error| format!("pub_deploy: cannot read pubspec.yaml: {error}"))?;
+) -> Result<(bool, String), PubError> {
+    stage_mapped(mapped, staging).map_err(PubError::Stage)?;
+    let pubspec = path_io::read_to_string(&staging.join(manifest_name())).map_err(PubError::Io)?;
     if let Some(error) = pubspec_refusal(&pubspec, package_name) {
         return Err(error);
     }
-    let version = resolve_version(
+    let resolved = resolve_version(
         "pub_deploy",
-        "pubspec.yaml",
+        manifest_name(),
         pubspec_field(&pubspec, "version").as_deref(),
         version,
-    )?;
-    let changelog = std::fs::read_to_string(staging.join("CHANGELOG.md")).ok();
-    if let Some(error) = changelog_refusal(changelog.as_deref(), &version) {
+    )
+    .map_err(PubError::Refused)?;
+    let changelog = fs::read_to_string(staging.join("CHANGELOG.md")).ok();
+    if let Some(error) = changelog_refusal(changelog.as_deref(), &resolved) {
         return Err(error);
     }
-    Ok((pubspec_is_flutter(&pubspec), version))
+    Ok((pubspec_is_flutter(&pubspec), resolved))
 }
 
-fn tool_name(flutter: bool) -> &'static str {
+const fn tool_name(flutter: bool) -> &'static str {
     if flutter { "flutter" } else { "dart" }
 }
 
-fn failure_message(
-    step: &str,
-    status: &str,
-    out: &[u8],
-    token: &str,
-) -> String {
-    let text = crate::run::pages_redact(&String::from_utf8_lossy(out), token);
-    let lines: Vec<&str> = text.lines().collect();
-    let mut message = format!("pub_deploy: {step} failed with {status}");
-    for line in &lines[lines.len().saturating_sub(PUB_FAILURE_LINES)..] {
-        message.push_str("\npub: ");
-        message.push_str(line);
+fn tool_failed(step: &'static str, status: String, out: &[u8], token: &str) -> PubError {
+    let text = run::pages_redact(&String::from_utf8_lossy(out), token);
+    PubError::ToolFailed {
+        step,
+        status,
+        lines: run::tail_lines(text.lines(), PUB_FAILURE_LINES),
     }
-    message
 }
 
-/// Runs `<tool> pub publish --dry-run` in the staged package.
-fn pub_dry_run(program: &Path, staging: &Path) -> Result<(), String> {
+fn pub_dry_run(program: &Path, staging: &Path) -> Result<(), PubError> {
     let mut cmd = scrubbed_command(program, &[PUBLISH_CHILD_ENV_KEEP, PUB_CHILD_ENV_EXTRA], &[]);
-    cmd.current_dir(staging)
+    let _unused272 = cmd
+        .current_dir(staging)
         .args(["pub", "publish", "--dry-run"]);
-    let output = run_publish(&mut cmd).map_err(|error| format!("pub_deploy: {error}"))?;
+    let output = run_publish(&mut cmd).map_err(PubError::Run)?;
     if output.success() {
         return Ok(());
     }
     let status = exit_text(&output);
     let mut both = output.stdout;
     both.extend_from_slice(&output.stderr);
-    Err(failure_message(
-        "pub publish --dry-run",
-        &status,
-        &both,
-        "",
-    ))
+    Err(tool_failed("pub publish --dry-run", status, &both, ""))
 }
 
-/// Publishes the staged package with a token held only in a temporary pub cache.
 fn pub_publish(
     program: &Path,
     staging: &Path,
     cache: &Path,
     registry_url: &str,
     token: &str,
-) -> Result<(), String> {
+) -> Result<(), PubError> {
     let command = || {
         let mut cmd = scrubbed_command(
             program,
@@ -179,21 +299,28 @@ fn pub_publish(
                 ("PUB_TOKEN", token),
             ],
         );
-        cmd.current_dir(staging);
+        let _unused302 = cmd.current_dir(staging);
         cmd
     };
     let mut add = command();
-    add.args(["pub", "token", "add", registry_url, "--env-var", "PUB_TOKEN"]);
-    let added = run_publish(&mut add).map_err(|error| format!("pub_deploy: {error}"))?;
+    let _unused306 = add.args([
+        "pub",
+        "token",
+        "add",
+        registry_url,
+        "--env-var",
+        "PUB_TOKEN",
+    ]);
+    let added = run_publish(&mut add).map_err(PubError::Run)?;
     if !added.success() {
         let status = exit_text(&added);
         let mut both = added.stdout;
         both.extend_from_slice(&added.stderr);
-        return Err(failure_message("pub token add", &status, &both, token));
+        return Err(tool_failed("pub token add", status, &both, token));
     }
     let mut publish = command();
-    publish.args(["pub", "publish", "--force"]);
-    let output = run_publish(&mut publish).map_err(|error| format!("pub_deploy: {error}"))?;
+    let _unused322 = publish.args(["pub", "publish", "--force"]);
+    let output = run_publish(&mut publish).map_err(PubError::Run)?;
     let status = exit_text(&output);
     let success = output.success();
     let mut both = output.stdout;
@@ -201,33 +328,20 @@ fn pub_publish(
     if success {
         return Ok(());
     }
-    Err(failure_message("pub publish", &status, &both, token))
+    Err(tool_failed("pub publish", status, &both, token))
 }
 
-/// Copies the package files into `<name>-package` under the output directory.
 fn pub_build_package(
-    mapped: &[(std::path::PathBuf, String)],
+    mapped: &[(PathBuf, String)],
     outdir: &Path,
     package_name: &str,
-) -> Result<std::path::PathBuf, String> {
-    let house = outdir.join(package_name.to_owned() + "-package");
-    std::fs::create_dir_all(&house).map_err(|error| format!("pub_deploy: {error}"))?;
-    pub_stage(mapped, &house).map_err(|error| format!("pub_deploy: {error}"))?;
+) -> Result<PathBuf, PubError> {
+    let house = outdir.join(format!("{package_name}-package"));
+    path_io::create_dir_all(&house).map_err(PubError::Io)?;
+    stage_mapped(mapped, &house).map_err(PubError::Stage)?;
     Ok(house)
 }
 
-/// Public API check settings of one pub deployment.
-pub struct PubApiCheck<'a> {
-    pub mode: &'a str,
-    pub baseline: &'a str,
-    pub dart_rloc: &'a str,
-    pub apitool_rloc: &'a str,
-    pub flutter_dart_rloc: &'a str,
-    pub flutter_root_rloc: &'a str,
-    pub package_dir: &'a str,
-}
-
-/// Returns one line per breaking change in a dart_apitool JSON report.
 fn apitool_changes(report: &str) -> Option<Vec<String>> {
     fn walk(node: &serde_json::Value, path: &mut Vec<String>, out: &mut Vec<String>) {
         for child in node["children"].as_array().into_iter().flatten() {
@@ -242,43 +356,43 @@ fn apitool_changes(report: &str) -> Option<Vec<String>> {
             } else {
                 path.push(child["label"].as_str().unwrap_or("?").to_owned());
                 walk(child, path, out);
-                path.pop();
+                drop(path.pop());
             }
         }
     }
     let json: serde_json::Value = serde_json::from_str(report).ok()?;
     let mut out = Vec::new();
-    walk(
-        &json["report"]["breakingChanges"],
-        &mut Vec::new(),
-        &mut out,
-    );
+    let breaking = json
+        .pointer("/report/breakingChanges")
+        .cloned()
+        .unwrap_or_default();
+    walk(&breaking, &mut Vec::new(), &mut out);
     Some(out)
 }
 
-/// Returns the highest non-retracted version below `next` in a pub `api/packages` body.
 fn pub_previous_version(body: &[u8], next: &str) -> Option<String> {
     let json: serde_json::Value = serde_json::from_slice(body).ok()?;
-    let versions = json["versions"]
+    let versions = json
+        .get("versions")?
         .as_array()?
         .iter()
         .filter(|entry| !entry["retracted"].as_bool().unwrap_or(false));
     highest_below(versions.filter_map(|entry| entry["version"].as_str()), next)
 }
 
-/// Compares the staged package with the earlier version `api_baseline` picks.
 fn pub_api_check(
-    agent: &ureq::Agent,
+    client: &dx_http::Client,
     (dart, apitool): (&Path, &Path),
     flutter: Option<(&Path, &Path)>,
     (package_name, version): (&str, &str),
     (staging, registry_url): (&Path, &str),
     (baseline, package_dir): (&str, &str),
     workspace: &Path,
-) -> Result<Outcome, String> {
-    let baseline = Baseline::parse(baseline)
-        .ok_or_else(|| format!("pub_deploy: invalid api_baseline '{baseline}'"))?;
-    let pubspec = std::fs::read_to_string(staging.join("pubspec.yaml")).unwrap_or_default();
+) -> Result<Outcome, PubError> {
+    let parsed_baseline = Baseline::parse(baseline).ok_or_else(|| PubError::InvalidBaseline {
+        baseline: baseline.to_owned(),
+    })?;
+    let pubspec = fs::read_to_string(staging.join(manifest_name())).unwrap_or_default();
     let needs_flutter =
         pubspec_is_flutter(&pubspec) || pubspec.lines().any(|line| line.trim() == "sdk: flutter");
     if needs_flutter && (cfg!(not(unix)) || flutter.is_none()) {
@@ -286,101 +400,97 @@ fn pub_api_check(
             "flutter packages need the pinned flutter SDK".to_owned(),
         ));
     }
-    let work = tempfile_stage_dir("pub-api-").map_err(|error| format!("pub_deploy: {error}"))?;
-    let tools = if needs_flutter {
-        flutter
-            .map(|(flutter_dart, root)| {
-                flutter_sdk_tree(flutter_dart, &work).map(|dart| (dart, Some(root)))
-            })
-            .transpose()
-    } else {
-        Ok(Some((dart.to_path_buf(), None)))
+    let work = tempfile_stage_dir("pub-api-").map_err(PubError::TempDir)?;
+    let tools = match flutter {
+        Some((flutter_dart, root)) if needs_flutter => {
+            flutter_sdk_tree(flutter_dart, &work).map(|tree| (tree, Some(root)))
+        }
+        _ => Ok((dart.to_path_buf(), None)),
     };
-    let result = tools.and_then(|tools| {
-        let (dart, flutter_root) = tools.expect("tools are chosen above");
+    let result = tools.and_then(|(tree, flutter_root)| {
         pub_api_compare(
-            agent,
-            (&dart, apitool, flutter_root),
+            client,
+            (&tree, apitool, flutter_root),
             (package_name, version),
             (staging, registry_url),
-            (baseline, package_dir),
+            (parsed_baseline, package_dir),
             workspace,
             &work,
         )
     });
-    let _ = std::fs::remove_dir_all(&work);
+    dx_atomic_fs::discard_dir(&work);
     result
 }
 
-/// Builds a Flutter SDK shaped tree under `work` whose `bin/flutter` runs `dart pub`.
-///
-/// dart_apitool looks for `flutter` in the `bin` directories above its own dart, so the
-/// pinned dart is copied to `bin/cache/dart-sdk/bin/dart` with the rest of the SDK linked.
-/// Returns the copied dart.
 #[cfg(unix)]
-fn flutter_sdk_tree(flutter_dart: &Path, work: &Path) -> Result<std::path::PathBuf, String> {
-    use std::os::unix::fs::{PermissionsExt, symlink};
-    let fail = |error: std::io::Error| format!("pub_deploy: flutter SDK: {error}");
+fn flutter_sdk_tree(flutter_dart: &Path, work: &Path) -> Result<PathBuf, PubError> {
+    use dx_process::shell;
+    use std::fs::Permissions;
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+    let fail = PubError::FlutterSdk;
     let sdk = flutter_dart
         .parent()
         .and_then(Path::parent)
-        .ok_or_else(|| format!("pub_deploy: bad flutter dart {}", flutter_dart.display()))?;
+        .ok_or_else(|| PubError::BadFlutterDart {
+            path: flutter_dart.to_path_buf(),
+        })?;
     let bin = work.join("flutter/bin");
     let dart_sdk = bin.join("cache/dart-sdk");
-    std::fs::create_dir_all(dart_sdk.join("bin")).map_err(fail)?;
-    for entry in std::fs::read_dir(sdk).map_err(fail)? {
+    fs::create_dir_all(dart_sdk.join("bin")).map_err(fail)?;
+    for entry in fs::read_dir(sdk).map_err(fail)? {
         let name = entry.map_err(fail)?.file_name();
         if name != "bin" {
             symlink(sdk.join(&name), dart_sdk.join(&name)).map_err(fail)?;
         }
     }
     let dart = dart_sdk.join("bin/dart");
-    for entry in std::fs::read_dir(sdk.join("bin")).map_err(fail)? {
+    for entry in fs::read_dir(sdk.join("bin")).map_err(fail)? {
         let name = entry.map_err(fail)?.file_name();
         let from = sdk.join("bin").join(&name);
         let to = dart_sdk.join("bin").join(&name);
         if name == "dart" || name == "dartaotruntime" {
-            std::fs::copy(&from, &to).map_err(fail)?;
+            let _unused452 = fs::copy(&from, &to).map_err(fail)?;
         } else {
             symlink(&from, &to).map_err(fail)?;
         }
     }
     let shim = bin.join("flutter");
-    let quoted = dart.display().to_string().replace('\'', "'\\''");
-    std::fs::write(&shim, format!("#!/bin/sh\nexec '{quoted}' pub \"$@\"\n")).map_err(fail)?;
-    std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).map_err(fail)?;
+    let quoted = shell::quote(&dart.display().to_string());
+    fs::write(&shim, format!("#!/bin/sh\nexec {quoted} pub \"$@\"\n")).map_err(fail)?;
+    fs::set_permissions(&shim, Permissions::from_mode(0o755)).map_err(fail)?;
     Ok(dart)
 }
 
 #[cfg(not(unix))]
-fn flutter_sdk_tree(_: &Path, _: &Path) -> Result<std::path::PathBuf, String> {
-    Err("pub_deploy: flutter SDK trees are not supported here".to_owned())
+fn flutter_sdk_tree(_: &Path, _: &Path) -> Result<PathBuf, PubError> {
+    Err(PubError::FlutterUnsupported)
 }
 
 fn pub_api_compare(
-    agent: &ureq::Agent,
+    client: &dx_http::Client,
     (dart, apitool, flutter_root): (&Path, &Path, Option<&Path>),
     (package_name, version): (&str, &str),
     (staging, registry_url): (&Path, &str),
     (baseline, package_dir): (Baseline, &str),
     workspace: &Path,
     work: &Path,
-) -> Result<Outcome, String> {
+) -> Result<Outcome, PubError> {
     let (previous, old) = if baseline == Baseline::Git {
         let tag = match previous_git_tag(workspace, version) {
             Ok(Some(tag)) => tag,
             Ok(None) => return Ok(Outcome::FirstRelease),
-            Err(error) => return Ok(Outcome::Skipped(error)),
+            Err(error) => return Ok(Outcome::Skipped(error.to_string())),
         };
         let dest = work.join("old");
-        match export_git_dir(workspace, package_dir, &tag, &dest, "pubspec.yaml") {
+        match export_git_dir(workspace, package_dir, &tag, &dest, manifest_name()) {
             Ok(true) => {}
             Ok(false) => {
                 return Ok(Outcome::Skipped(format!(
-                    "no pubspec.yaml at {package_dir} in {tag}"
+                    "no {} at {package_dir} in {tag}",
+                    manifest_name()
                 )));
             }
-            Err(error) => return Err(format!("pub_deploy: api compat: {error}")),
+            Err(error) => return Err(PubError::BaselineExport(error)),
         }
         (tag, dest.display().to_string())
     } else {
@@ -388,10 +498,10 @@ fn pub_api_compare(
             "{}/api/packages/{package_name}",
             registry_url.trim_end_matches('/')
         );
-        let body = match fetch_with(agent, &url, 16 << 20) {
+        let body = match fetch_with(client, &url, 16 << 20) {
             Ok(Some(body)) => body,
             Ok(None) => return Ok(Outcome::FirstRelease),
-            Err(error) => return Ok(Outcome::Skipped(error)),
+            Err(error) => return Ok(Outcome::Skipped(error.to_string())),
         };
         match pub_previous_version(&body, version) {
             Some(previous) => {
@@ -403,11 +513,10 @@ fn pub_api_compare(
     };
     let cache = work.join("pub-cache");
     let report = work.join("report.json");
-    std::fs::create_dir_all(&cache).map_err(|error| format!("pub_deploy: {error}"))?;
-    let mut dirs: Vec<std::path::PathBuf> =
-        dart.parent().map(Path::to_path_buf).into_iter().collect();
-    dirs.extend(std::env::split_paths(&env_or_empty("PATH")));
-    let path = std::env::join_paths(dirs).map_err(|error| format!("pub_deploy: {error}"))?;
+    path_io::create_dir_all(&cache).map_err(PubError::Io)?;
+    let mut dirs: Vec<PathBuf> = dart.parent().map(Path::to_path_buf).into_iter().collect();
+    dirs.extend(env::split_paths(&env_or_empty("PATH")));
+    let path = env::join_paths(dirs).map_err(PubError::JoinPaths)?;
     let mut env = vec![
         ("PATH", path.to_str().unwrap_or("")),
         ("PUB_CACHE", cache.to_str().unwrap_or("")),
@@ -426,15 +535,15 @@ fn pub_api_compare(
             .arg("--report-file-path")
             .arg(&report),
     )
-    .map_err(|error| format!("pub_deploy: dart_apitool: {error}"))?;
+    .map_err(PubError::Apitool)?;
     let text = format!(
         "{}\n{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    let parsed = std::fs::read_to_string(&report)
+    let parsed = fs::read_to_string(&report)
         .ok()
-        .and_then(|report| apitool_changes(&report));
+        .and_then(|raw| apitool_changes(&raw));
     let success = output.success() && parsed.is_some();
     Ok(Outcome::Compared {
         previous,
@@ -442,62 +551,13 @@ fn pub_api_compare(
     })
 }
 
-/// Runs the pub deploy tool without an API compatibility check.
-pub fn pub_main(
-    package_rlocs: &[String],
-    package_name: &str,
-    version: &str,
-    registry_url: &str,
-    argv: &[String],
-) -> i32 {
-    let off = PubApiCheck {
-        mode: "off",
-        baseline: "registry",
-        dart_rloc: "",
-        apitool_rloc: "",
-        flutter_dart_rloc: "",
-        flutter_root_rloc: "",
-        package_dir: "",
-    };
-    pub_main_checked(package_rlocs, package_name, version, registry_url, &off, argv)
-}
-
-/// Runs the pub deploy tool.
-pub fn pub_main_checked(
-    package_rlocs: &[String],
-    package_name: &str,
-    version: &str,
-    registry_url: &str,
-    api: &PubApiCheck,
-    argv: &[String],
-) -> i32 {
-    let Some(run) = DeployRun::start(
-        "pub_deploy",
-        "the package is exactly the files pinned at analysis time",
-        argv,
-    ) else {
-        return 1;
-    };
-    let mut files = Vec::new();
-    for rloc in package_rlocs.iter().filter(|s| !s.is_empty()) {
-        let Some(path) = run.resolve(rloc) else {
-            return 1;
-        };
-        files.push(path);
-    }
-    let mapped = match pub_package_paths(&files) {
-        Ok(mapped) => mapped,
-        Err(error) => {
-            eprintln!("pub_deploy: {error}");
-            return 1;
-        }
-    };
-    let Some(mode) = ApiCompatMode::parse(api.mode) else {
-        eprintln!("pub_deploy: invalid api_compat '{}'", api.mode);
-        return 1;
-    };
+fn pub_tools(
+    run: &DeployRun,
+    mode: ApiCheckMode,
+    api: &PubApiCheck<'_>,
+) -> (Option<Tools>, Option<Tools>) {
     let tools =
-        if mode == ApiCompatMode::Off || api.dart_rloc.is_empty() || api.apitool_rloc.is_empty() {
+        if mode == ApiCheckMode::Off || api.dart_rloc.is_empty() || api.apitool_rloc.is_empty() {
             None
         } else {
             run.resolve(api.dart_rloc)
@@ -513,34 +573,123 @@ pub fn pub_main_checked(
                 Some((dart, root))
             })
     };
-    let api_check = |staging: &Path, version: &str| -> Result<(), String> {
-        if mode == ApiCompatMode::Off {
-            return Ok(());
-        }
-        let outcome = match &tools {
-            Some((dart, apitool)) => pub_api_check(
-                &crate::http::publish_agent(),
+    (tools, flutter)
+}
+
+fn pub_api_gate(
+    mode: ApiCheckMode,
+    (tools, flutter): (Option<&Tools>, Option<&Tools>),
+    api: &PubApiCheck<'_>,
+    (package_name, registry_url): (&str, &str),
+    (staging, version): (&Path, &str),
+) -> Result<(), PubError> {
+    if mode == ApiCheckMode::Off {
+        return Ok(());
+    }
+    let outcome = match tools {
+        Some((dart, apitool)) => match http::client() {
+            Ok(client) => pub_api_check(
+                &client,
                 (dart, apitool),
-                flutter
-                    .as_ref()
-                    .map(|(dart, root)| (dart.as_path(), root.as_path())),
+                flutter.map(|pair| (pair.0.as_path(), pair.1.as_path())),
                 (package_name, version),
                 (staging, registry_url),
                 (api.baseline, api.package_dir),
                 &workspace_dir(),
             ),
-            None => Ok(Outcome::Skipped(
-                "the Dart SDK or dart_apitool is not available".to_owned(),
-            )),
-        };
-        outcome.and_then(|outcome| conclude("pub_deploy", mode, version, outcome))
+            Err(error) => Ok(Outcome::Skipped(error.to_string())),
+        },
+        None => Ok(Outcome::Skipped(
+            "the Dart SDK or dart_apitool is not available".to_owned(),
+        )),
     };
-    let live = PUB_GATE.requested(env_or_empty);
+    let checked = outcome?;
+    conclude("pub_deploy", mode, version, checked).map_err(PubError::ApiCheck)
+}
+
+#[cfg(test)]
+fn pub_main(
+    package_rlocs: &[String],
+    package_name: &str,
+    version: &str,
+    registry_url: &str,
+    argv: &[String],
+) -> i32 {
+    let off = PubApiCheck {
+        mode: "off",
+        baseline: "registry",
+        dart_rloc: "",
+        apitool_rloc: "",
+        flutter_dart_rloc: "",
+        flutter_root_rloc: "",
+        package_dir: "",
+    };
+    pub_main_checked(
+        package_rlocs,
+        package_name,
+        version,
+        registry_url,
+        &off,
+        argv,
+    )
+}
+
+pub(crate) fn pub_main_checked(
+    package_rlocs: &[String],
+    package_name: &str,
+    version: &str,
+    registry_url: &str,
+    api: &PubApiCheck<'_>,
+    argv: &[String],
+) -> i32 {
+    let Some(run) = DeployRun::start(
+        "pub_deploy",
+        "the package is exactly the files pinned at analysis time",
+        argv,
+    ) else {
+        return 1;
+    };
+    let mut files = Vec::new();
+    for rloc in package_rlocs
+        .iter()
+        .filter(|candidate| !candidate.is_empty())
+    {
+        let Some(path) = run.resolve(rloc) else {
+            return 1;
+        };
+        files.push(path);
+    }
+    let mapped = match pub_package_paths(&files) {
+        Ok(mapped) => mapped,
+        Err(error) => {
+            drop(writeln!(io::stderr(), "pub_deploy: {error}"));
+            return 1;
+        }
+    };
+    let Some(mode) = ApiCheckMode::parse(api.mode) else {
+        drop(writeln!(
+            io::stderr(),
+            "pub_deploy: invalid api_compat '{}'",
+            api.mode
+        ));
+        return 1;
+    };
+    let (tools, flutter) = pub_tools(&run, mode, api);
+    let api_check = |stage_dir: &Path, candidate: &str| -> Result<(), PubError> {
+        pub_api_gate(
+            mode,
+            (tools.as_ref(), flutter.as_ref()),
+            api,
+            (package_name, registry_url),
+            (stage_dir, candidate),
+        )
+    };
+    let live = OwnerGate::requested(env_or_empty);
     let secrets = if live {
         match PUB_GATE.authorize(env_or_empty) {
             Ok(secrets) => Some(secrets),
             Err(error) => {
-                eprintln!("{error}");
+                drop(writeln!(io::stderr(), "{error}"));
                 return 1;
             }
         }
@@ -550,7 +699,7 @@ pub fn pub_main_checked(
     let staging = match tempfile_stage_dir("pub-publish-") {
         Ok(dir) => dir,
         Err(error) => {
-            eprintln!("pub_deploy: {error}");
+            drop(writeln!(io::stderr(), "pub_deploy: {error}"));
             return 1;
         }
     };
@@ -563,72 +712,80 @@ pub fn pub_main_checked(
         secrets,
         &api_check,
     );
-    let _ = std::fs::remove_dir_all(&staging);
-    let version = match result {
-        Ok(version) => version,
+    dx_atomic_fs::discard_dir(&staging);
+    let published_version = match result {
+        Ok(done) => done,
         Err(message) => {
-            eprintln!("{message}");
+            drop(writeln!(io::stderr(), "{message}"));
             return 1;
         }
     };
     if live {
-        println!("pub_deploy: published {package_name} {version}");
+        drop(writeln!(
+            io::stdout(),
+            "pub_deploy: published {package_name} {published_version}"
+        ));
         return 0;
     }
     match pub_build_package(&mapped, run.outdir(), package_name) {
         Ok(house) => {
-            println!(
-                "pub_deploy: staged {package_name} {version} (build_mode: {})",
+            drop(writeln!(
+                io::stdout(),
+                "pub_deploy: staged {package_name} {published_version} (build_mode: {})",
                 deploy_build_mode()
-            );
-            println!("  package: {}", house.display());
+            ));
+            drop(writeln!(io::stdout(), "  package: {}", house.display()));
             0
         }
         Err(message) => {
-            eprintln!("{message}");
+            drop(writeln!(io::stderr(), "{message}"));
             1
         }
     }
 }
 
 fn pub_run_checked(
-    mapped: &[(std::path::PathBuf, String)],
+    mapped: &[(PathBuf, String)],
     staging: &Path,
     package_name: &str,
     version: &str,
     registry_url: &str,
-    secrets: Option<crate::run::Secrets>,
-    api_check: &dyn Fn(&Path, &str) -> Result<(), String>,
-) -> Result<String, String> {
-    let (flutter, version) = pub_checked_stage(mapped, staging, package_name, version)?;
-    if secrets.is_some() {
-        if let Some(error) = placeholder_refusal("pub_deploy", &version) {
-            return Err(error);
-        }
+    secrets: Option<Secrets>,
+    api_check: &dyn Fn(&Path, &str) -> Result<(), PubError>,
+) -> Result<String, PubError> {
+    let (flutter, resolved) = pub_checked_stage(mapped, staging, package_name, version)?;
+    if let Some(error) = secrets
+        .as_ref()
+        .and_then(|_| placeholder_refusal("pub_deploy", &resolved))
+    {
+        return Err(PubError::Refused(error));
     }
-    api_check(staging, &version)?;
+    api_check(staging, &resolved)?;
     let tool = tool_name(flutter);
     let Some(program) = which_on_path(tool) else {
         if secrets.is_some() {
-            return Err(format!("pub_deploy: '{tool}' CLI not found on PATH"));
+            return Err(PubError::ToolNotFound { tool });
         }
-        println!("pub_deploy: {tool} not found on PATH; skipped {tool} pub publish --dry-run");
-        return Ok(version);
+        drop(writeln!(
+            io::stdout(),
+            "pub_deploy: {tool} not found on PATH; skipped {tool} pub publish --dry-run"
+        ));
+        return Ok(resolved);
     };
-    let Some(secrets) = secrets else {
-        return pub_dry_run(&program, staging).map(|()| version);
+    let Some(live_secrets) = secrets else {
+        return pub_dry_run(&program, staging).map(|()| resolved);
     };
     pub_dry_run(&program, staging)?;
-    let cache = tempfile_stage_dir("pub-cache-").map_err(|error| format!("pub_deploy: {error}"))?;
+    let cache = tempfile_stage_dir("pub-cache-").map_err(PubError::TempDir)?;
     let published = pub_publish(
         &program,
         staging,
         &cache,
         registry_url,
-        secrets.get("PUB_API_TOKEN"),
+        live_secrets.get("PUB_API_TOKEN"),
     );
-    let _ = std::fs::remove_dir_all(&cache);
-    published.map(|()| version)
+    dx_atomic_fs::discard_dir(&cache);
+    published.map(|()| resolved)
 }
 
 #[cfg(test)]
@@ -636,16 +793,28 @@ mod tests {
     use super::*;
     use crate::test_support::*;
 
+    const APITOOL_REPORT: &str = include_str!("../testdata/pub/apitool_report.json");
+
     const PUBSPEC: &str =
         "name: pub_demo # the package\nversion: '1.2.3'\nenvironment:\n  sdk: ^3.0.0\n";
 
     #[test]
     fn pubspec_must_match_target() {
-        assert_eq!(pubspec_refusal(PUBSPEC, "pub_demo"), None);
+        assert!(pubspec_refusal(PUBSPEC, "pub_demo").is_none());
         let wrong = pubspec_refusal(PUBSPEC, "other").expect("name refused");
-        assert!(wrong.contains("is pub_demo") && wrong.contains("target is other"));
+        assert!(
+            matches!(&wrong, PubError::NameMismatch { found: Some(found), target }
+            if found == "pub_demo" && target == "other")
+        );
+        assert_eq!(
+            wrong.to_string(),
+            format!(
+                "pub_deploy: {} is pub_demo, target is other; refusing",
+                manifest_name()
+            )
+        );
         let missing = pubspec_refusal("version: 1.2.3\n", "pub_demo").expect("missing");
-        assert!(missing.contains("(missing)"), "{missing}");
+        assert!(missing.to_string().contains("(missing)"), "{missing}");
         assert!(pubspec_refusal("  name: pub_demo\n", "pub_demo").is_some());
     }
 
@@ -661,20 +830,22 @@ mod tests {
 
     #[test]
     fn changelog_needs_a_version_heading() {
-        assert_eq!(
-            changelog_refusal(Some("## 1.2.3\n\n- first\n"), "1.2.3"),
-            None
-        );
-        assert_eq!(
-            changelog_refusal(Some("# [v1.2.3] - 2026\n"), "1.2.3"),
-            None
-        );
-        assert!(changelog_refusal(Some("## 1.2.30\n"), "1.2.3").is_some());
-        assert!(changelog_refusal(Some("1.2.3\n"), "1.2.3").is_some());
+        assert!(changelog_refusal(Some("## 1.2.3\n\n- first\n"), "1.2.3").is_none());
+        assert!(changelog_refusal(Some("# [v1.2.3] - 2026\n"), "1.2.3").is_none());
+        let unheaded = changelog_refusal(Some("## 1.2.30\n"), "1.2.3").expect("no heading");
         assert!(
-            changelog_refusal(None, "1.2.3")
-                .expect("missing")
-                .contains("no CHANGELOG.md")
+            matches!(&unheaded, PubError::NoChangelogHeading { version } if version == "1.2.3")
+        );
+        assert_eq!(
+            unheaded.to_string(),
+            "pub_deploy: CHANGELOG.md has no heading for version 1.2.3"
+        );
+        assert!(changelog_refusal(Some("1.2.3\n"), "1.2.3").is_some());
+        let missing = changelog_refusal(None, "1.2.3").expect("missing");
+        assert!(matches!(missing, PubError::NoChangelog));
+        assert_eq!(
+            missing.to_string(),
+            "pub_deploy: package has no CHANGELOG.md; pub.dev wants one"
         );
     }
 
@@ -684,15 +855,15 @@ mod tests {
             let path = write_crate_file(root, rel, body);
             rlocs.push(path.display().to_string());
         };
-        put("pkg/pubspec.yaml", pubspec);
+        put(&format!("pkg/{}", manifest_name()), pubspec);
         put("pkg/lib/pub_demo.dart", "int one() => 1;\n");
-        if let Some(changelog) = changelog {
-            put("pkg/CHANGELOG.md", changelog);
+        if let Some(text) = changelog {
+            put("pkg/CHANGELOG.md", text);
         }
         rlocs
     }
 
-    fn deploy_env<R>(live: bool, f: impl FnOnce() -> R) -> R {
+    fn deploy_env<R>(live: bool, body: impl FnOnce() -> R) -> R {
         let mut vars: Vec<(&str, Option<&str>)> = vec![
             ("RUNFILES_DIR", None),
             ("RUNFILES_MANIFEST_FILE", None),
@@ -706,11 +877,14 @@ mod tests {
             vars[3] = ("PUB_PUBLISH_APPROVED", Some("1"));
             vars[4] = ("DX_DEPLOY_LIVE", Some("1"));
         }
-        with_env(&vars, f)
+        with_env(&vars, body)
     }
 
     #[test]
     fn pub_main_stages_the_checked_package() {
+        if env_test_in_child("pub_dev::tests::pub_main_stages_the_checked_package") {
+            return;
+        }
         let scratch = scratch_dir();
         let rlocs = write_package(scratch.path(), PUBSPEC, Some("## 1.2.3\n- first\n"));
         let outdir = scratch.path().join("out");
@@ -718,24 +892,27 @@ mod tests {
         deploy_env(false, || {
             assert_eq!(
                 pub_main(&rlocs, "pub_demo", "1.2.3", "https://pub.invalid", &argv),
-                0
+                0i32
             );
             assert_eq!(
                 pub_main(&rlocs, "pub_demo", "9.9.9", "https://pub.invalid", &argv),
-                1
+                1i32
             );
             assert_eq!(
                 pub_main(&rlocs, "pub_demo", "", "https://pub.invalid", &argv),
-                0
+                0i32
             );
         });
         let house = outdir.join("pub_demo-package");
-        assert!(house.join("pubspec.yaml").is_file());
+        assert!(house.join(manifest_name()).is_file());
         assert!(house.join("lib/pub_demo.dart").is_file());
     }
 
     #[test]
     fn pub_main_refuses_a_package_without_changelog() {
+        if env_test_in_child("pub_dev::tests::pub_main_refuses_a_package_without_changelog") {
+            return;
+        }
         let scratch = scratch_dir();
         let rlocs = write_package(scratch.path(), PUBSPEC, None);
         let argv = vec![
@@ -745,13 +922,16 @@ mod tests {
         deploy_env(false, || {
             assert_eq!(
                 pub_main(&rlocs, "pub_demo", "1.2.3", "https://pub.invalid", &argv),
-                1
+                1i32
             );
         });
     }
 
     #[test]
     fn live_publish_is_gated() {
+        if env_test_in_child("pub_dev::tests::live_publish_is_gated") {
+            return;
+        }
         let scratch = scratch_dir();
         let rlocs = write_package(scratch.path(), PUBSPEC, Some("## 1.2.3\n"));
         let argv = vec![
@@ -772,11 +952,11 @@ mod tests {
                     "https://pub.invalid",
                     &argv
                 ),
-                1
+                1i32
             );
             assert_eq!(
                 pub_main(&rlocs, "pub_demo", "1.2.3", "https://pub.invalid", &argv),
-                1,
+                1i32,
                 "a live run without dart on PATH fails"
             );
         });
@@ -790,13 +970,11 @@ mod tests {
             || {
                 assert_eq!(
                     pub_main(&rlocs, "pub_demo", "1.2.3", "https://pub.invalid", &argv),
-                    1
+                    1i32
                 );
             },
         );
     }
-
-    const APITOOL_REPORT: &str = include_str!("../testdata/pub/apitool_report.json");
 
     #[test]
     fn apitool_report_lists_each_breaking_change() {
@@ -823,20 +1001,10 @@ mod tests {
     }
 
     #[cfg(unix)]
-    #[test]
-    fn api_check_fails_a_breaking_minor_and_passes_a_major_against_the_registry() {
-        let scratch = scratch_dir();
-        let registry = static_registry(|_| {
-            vec![(
-                "/api/packages/pub_demo".to_owned(),
-                br#"{"versions":[{"version":"0.9.0"},{"version":"1.0.0"},{"version":"1.0.5","retracted":true},{"version":"2.0.0-beta.1"}]}"#.to_vec(),
-            )]
-        });
-        let report = scratch.path().join("captured.json");
-        std::fs::write(&report, APITOOL_REPORT).expect("report");
-        let (args_log, env_log) = (scratch.path().join("args"), scratch.path().join("env"));
-        let fake = scratch.path().join("bin/dart");
-        std::fs::create_dir_all(scratch.path().join("bin")).expect("bin");
+    fn fake_apitool(root: &Path, report: &Path) -> (PathBuf, PathBuf, PathBuf) {
+        let (args_log, env_log) = (root.join("args"), root.join("env"));
+        let fake = root.join("bin/dart");
+        fs::create_dir_all(root.join("bin")).expect("bin");
         dx_testing::executable_script(
             &fake,
             &format!(
@@ -846,26 +1014,46 @@ mod tests {
                 report.display()
             ),
         );
+        (fake, args_log, env_log)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn api_check_fails_a_breaking_minor_and_passes_a_major_against_the_registry() {
+        if env_test_in_child(
+            "pub_dev::tests::api_check_fails_a_breaking_minor_and_passes_a_major_against_the_registry",
+        ) {
+            return;
+        }
+        let scratch = scratch_dir();
+        let registry = static_registry(|_| {
+            vec![(
+                "/api/packages/pub_demo".to_owned(),
+                br#"{"versions":[{"version":"0.9.0"},{"version":"1.0.0"},{"version":"1.0.5","retracted":true},{"version":"2.0.0-beta.1"}]}"#.to_vec(),
+            )]
+        });
+        let report = scratch.path().join("captured.json");
+        fs::write(&report, APITOOL_REPORT).expect("report");
+        let (fake, args_log, env_log) = fake_apitool(scratch.path(), &report);
         let staging = scratch.path().join("stage");
-        write_crate_file(&staging, "pubspec.yaml", PUBSPEC);
-        let agent = crate::http::publish_agent_with_proxy(None);
+        drop(write_crate_file(&staging, manifest_name(), PUBSPEC));
+        let client = http::test_client();
         let run_with =
-            |name: &str, version: &str, staging: &Path, flutter_sdk: Option<(&Path, &Path)>| {
+            |name: &str, version: &str, tree: &Path, flutter_sdk: Option<(&Path, &Path)>| {
                 with_env(&[("PUB_API_TOKEN", Some("sekret"))], || {
                     pub_api_check(
-                        &agent,
+                        &client,
                         (&fake, Path::new("dart_apitool.dill")),
                         flutter_sdk,
                         (name, version),
-                        (staging, &registry),
+                        (tree, &registry),
                         ("registry", ""),
                         scratch.path(),
                     )
                     .expect("ran")
                 })
             };
-        let run =
-            |name: &str, version: &str, staging: &Path| run_with(name, version, staging, None);
+        let run = |name: &str, version: &str, tree: &Path| run_with(name, version, tree, None);
         let outcome = run("pub_demo", "1.1.0", &staging);
         assert_eq!(
             outcome,
@@ -874,13 +1062,14 @@ mod tests {
                 changes: apitool_changes(APITOOL_REPORT).expect("report"),
             }
         );
-        let logged = std::fs::read_to_string(&args_log).expect("args");
+        let logged = fs::read_to_string(&args_log).expect("args");
         assert!(
-            logged.starts_with("dart_apitool.dill diff --old pub://pub_demo/1.0.0 --new ")
-                && logged.contains("--version-check-mode none --report-format json"),
+            logged.contains("--old pub://pub_demo/1.0.0")
+                && logged.contains("--version-check-mode none")
+                && logged.contains("--report-format json"),
             "{logged}"
         );
-        let env = std::fs::read_to_string(&env_log).expect("env");
+        let env = fs::read_to_string(&env_log).expect("env");
         assert!(env.contains(&format!("PUB_HOSTED_URL={registry}")), "{env}");
         assert!(env.contains("PUB_CACHE="), "{env}");
         assert!(
@@ -888,23 +1077,26 @@ mod tests {
             "{env}"
         );
         assert!(!env.contains("sekret"), "{env}");
-        assert!(conclude("pub_deploy", ApiCompatMode::Fail, "1.1.0", outcome).is_err());
+        assert!(conclude("pub_deploy", ApiCheckMode::Fail, "1.1.0", outcome).is_err());
         let major = run("pub_demo", "2.0.0", &staging);
-        assert!(conclude("pub_deploy", ApiCompatMode::Fail, "2.0.0", major).is_ok());
+        assert!(matches!(
+            conclude("pub_deploy", ApiCheckMode::Fail, "2.0.0", major),
+            Ok(())
+        ));
         assert_eq!(run("missing", "1.0.0", &staging), Outcome::FirstRelease);
         let flutter = scratch.path().join("flutter");
-        write_crate_file(
+        drop(write_crate_file(
             &flutter,
-            "pubspec.yaml",
+            manifest_name(),
             "name: pub_demo\ndependencies:\n  flutter:\n    sdk: flutter\n",
-        );
+        ));
         assert_eq!(
             run("pub_demo", "1.1.0", &flutter),
             Outcome::Skipped("flutter packages need the pinned flutter SDK".to_owned())
         );
         let sdk = scratch.path().join("flutter_sdk/dart-sdk");
-        std::fs::create_dir_all(sdk.join("bin")).expect("sdk");
-        std::fs::create_dir_all(sdk.join("lib")).expect("lib");
+        fs::create_dir_all(sdk.join("bin")).expect("sdk");
+        fs::create_dir_all(sdk.join("lib")).expect("lib");
         let seen = scratch.path().join("seen");
         let pinned = sdk.join("bin/dart");
         dx_testing::executable_script(
@@ -918,21 +1110,24 @@ mod tests {
         let root = scratch.path().join("flutter_root");
         let pinned_sdk = Some((pinned.as_path(), root.as_path()));
         let breaking = run_with("pub_demo", "1.1.0", &flutter, pinned_sdk);
-        assert!(conclude("pub_deploy", ApiCompatMode::Fail, "1.1.0", breaking).is_err());
+        assert!(conclude("pub_deploy", ApiCheckMode::Fail, "1.1.0", breaking).is_err());
         assert_eq!(
-            std::fs::read_to_string(&seen).expect("seen").trim(),
+            fs::read_to_string(&seen).expect("seen").trim(),
             format!("shim {}", root.display())
         );
-        let major = run_with("pub_demo", "2.0.0", &flutter, pinned_sdk);
-        assert!(conclude("pub_deploy", ApiCompatMode::Fail, "2.0.0", major).is_ok());
+        let flutter_major = run_with("pub_demo", "2.0.0", &flutter, pinned_sdk);
+        assert!(matches!(
+            conclude("pub_deploy", ApiCheckMode::Fail, "2.0.0", flutter_major),
+            Ok(())
+        ));
     }
 
     #[cfg(unix)]
-    fn fake_dart(dir: &Path, exit: i32) -> std::path::PathBuf {
+    fn fake_dart(dir: &Path, exit: i32) -> PathBuf {
         let path = dir.join("dart");
-        let d = dir.display();
+        let shown = dir.display();
         let script = format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{d}/args.txt'\nenv >> '{d}/env.txt'\nexit {exit}\n"
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{shown}/args.txt'\nenv >> '{shown}/env.txt'\nexit {exit}\n"
         );
         dx_testing::executable_script(&path, &script);
         path
@@ -941,16 +1136,19 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn publish_keeps_the_token_out_of_argv() {
+        if env_test_in_child("pub_dev::tests::publish_keeps_the_token_out_of_argv") {
+            return;
+        }
         let scratch = scratch_dir();
         let dart = fake_dart(scratch.path(), 0);
         let stage = scratch.path().join("stage");
-        std::fs::create_dir_all(&stage).expect("stage");
+        fs::create_dir_all(&stage).expect("stage");
         let cache = scratch.path().join("cache");
         with_env(&[("DX_LEAK_PROBE", Some("1"))], || {
             pub_publish(&dart, &stage, &cache, "https://pub.invalid", "sekret").expect("publish");
         });
-        let args = std::fs::read_to_string(scratch.path().join("args.txt")).expect("args");
-        let env = std::fs::read_to_string(scratch.path().join("env.txt")).expect("env");
+        let args = fs::read_to_string(scratch.path().join("args.txt")).expect("args");
+        let env = fs::read_to_string(scratch.path().join("env.txt")).expect("env");
         assert!(args.contains("--force") && args.contains("--env-var"));
         assert!(!args.contains("sekret"));
         assert!(env.contains("PUB_TOKEN=sekret"));
@@ -964,10 +1162,20 @@ mod tests {
         let scratch = scratch_dir();
         let dart = fake_dart(scratch.path(), 65);
         let stage = scratch.path().join("stage");
-        std::fs::create_dir_all(&stage).expect("stage");
+        fs::create_dir_all(&stage).expect("stage");
         let error = pub_dry_run(&dart, &stage).expect_err("dry run fails");
-        assert!(error.contains("pub publish --dry-run failed"), "{error}");
-        let error = pub_publish(
+        assert!(matches!(
+            error,
+            PubError::ToolFailed {
+                step: "pub publish --dry-run",
+                ..
+            }
+        ));
+        assert!(
+            error.to_string().contains("pub publish --dry-run failed"),
+            "{error}"
+        );
+        let token_error = pub_publish(
             &dart,
             &stage,
             &scratch.path().join("c"),
@@ -975,6 +1183,15 @@ mod tests {
             "sekret",
         )
         .expect_err("token add fails");
-        assert!(error.contains("pub token add failed") && !error.contains("sekret"));
+        assert!(matches!(
+            token_error,
+            PubError::ToolFailed {
+                step: "pub token add",
+                ..
+            }
+        ));
+        let message = token_error.to_string();
+        assert!(message.contains("pub token add failed") && !message.contains("sekret"));
+        assert!(!format!("{token_error:?}").contains("sekret"));
     }
 }

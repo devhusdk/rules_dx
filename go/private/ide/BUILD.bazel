@@ -1,7 +1,6 @@
-load("//core/modules:versions.bzl", "GO_SDK_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/ide:ide_tool.bzl", "ide_go_tool")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -9,18 +8,17 @@ ide_go_tool(name = "go_tool")
 
 alias(
     name = "gopackagesdriver",
-    actual = "@rules_go//go/tools/gopackagesdriver",
-)
-
-ide_acquisition_test(
-    name = "ide_acquisition_test",
-    binary = ":go_tool",
-    expected = "go" + GO_SDK_VERSION,
-    version_args = ["version"],
+    actual = "@dx_prebuilt//:gopackagesdriver",
 )
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

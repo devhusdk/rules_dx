@@ -1,0 +1,63 @@
+# gazelle:ignore
+
+load("//qt/private:corpus.bzl", "qt_corpus")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":cell_json.bzl", "qt_cell_data")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "cell_json.bzl",
+    "extensions.bzl",
+    "launcher.bzl",
+    "layout_linux.bzl",
+    "layout_macos.bzl",
+    "layout_windows.bzl",
+    "linux_arm64.bzl",
+    "linux_x86_64.bzl",
+    "macos_arm64.bzl",
+    "needs.bzl",
+    "pins.bzl",
+    "repos.bzl",
+    "seven_zip.bzl",
+    "sdk_pins.bzl",
+    "tool.bzl",
+    "unsupported.bzl",
+    "windows.bzl",
+    "windows_arm64.bzl",
+    "windows_x86_64.bzl",
+])
+
+qt_cell_data()
+
+qt_corpus(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "cell_json.bzl",
+        "extensions.bzl",
+        "layout_linux.bzl",
+        "layout_macos.bzl",
+        "layout_windows.bzl",
+        "linux_arm64.bzl",
+        "linux_x86_64.bzl",
+        "macos_arm64.bzl",
+        "needs.bzl",
+        "pins.bzl",
+        "repos.bzl",
+        "seven_zip.bzl",
+        "sdk_pins.bzl",
+        "tool.bzl",
+        "unsupported.bzl",
+        "windows.bzl",
+        "windows_arm64.bzl",
+        "windows_x86_64.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

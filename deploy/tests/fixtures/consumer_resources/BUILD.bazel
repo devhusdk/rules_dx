@@ -1,6 +1,6 @@
-load("@rules_dx//deploy:defs.bzl", "dx_resources")
-load("@rules_dx//core:defs.bzl", "starlark_test")
+load("@rules_dx//core/private/testing:defs.bzl", "starlark_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//deploy:defs.bzl", "resources")
 
 package(
     default_testonly = True,
@@ -13,7 +13,7 @@ genrule(
     cmd = "printf 'dx-consumer-shared-marker\\ngenerated-v1\\n' > $@",
 )
 
-dx_resources(
+resources(
     name = "consumer_plain",
     mappings = {
         "@consumer_resources//:banner.txt": "banner.txt",
@@ -21,20 +21,17 @@ dx_resources(
     },
 )
 
-dx_resources(
+resources(
     name = "consumer_processed",
     mappings = {
         ":consumer_generated": "generated/sprite.bin",
     },
     processor = "@consumer_resources//:processor",
     processor_args = ["--consumer-stamp"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 starlark_test(
     name = "consumer_analysis",
-    mode = "analysis",
-    subjects = [":consumer_plain"],
     expected_observations = """subject //deploy/tests/fixtures/consumer_resources:consumer_plain
 file banner.txt
 file sprite.bin
@@ -46,6 +43,8 @@ aspect_field field_count=3
 aspect_field has_subject=True
 aspect_field subject_label=//deploy/tests/fixtures/consumer_resources:consumer_plain
 aspect_field transitive_count=0""",
+    mode = "analysis",
+    subjects = [":consumer_plain"],
 )
 
 starlark_test(
@@ -63,7 +62,6 @@ starlark_test(
         ":consumer_processed": "FOOTER-dx-consumer-v1\ngenerated-v1",
     },
     mode = "execution",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 real_source_target(

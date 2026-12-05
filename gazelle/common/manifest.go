@@ -75,11 +75,10 @@ type IntendedManifest struct {
 	Scopes         []IntendedScope         `json:"scopes"`
 	Files          []IntendedFile          `json:"files"`
 	IgnoredImports []IntendedIgnoredImport `json:"ignored_imports"`
+	AncestorOwned  []AncestorOwnedNotice   `json:"ancestor_owned"`
 	Errors         []IntendedError         `json:"errors,omitempty"`
 }
 
-// IntendedError is one generation failure. Package is nil when the failing
-// package is unknown; a pointer to "" is the root package.
 type IntendedError struct {
 	Language string  `json:"language"`
 	Package  *string `json:"package,omitempty"`
@@ -207,6 +206,7 @@ func (r *ManifestRecorder) Emit(ignores []IgnoredImport) error {
 		Scopes:         []IntendedScope{},
 		Files:          []IntendedFile{},
 		IgnoredImports: []IntendedIgnoredImport{},
+		AncestorOwned:  TakeAncestorOwned(),
 	}
 	for _, scope := range r.Scopes {
 		manifest.Scopes = append(manifest.Scopes, IntendedScope{
@@ -280,7 +280,7 @@ func (r *ManifestRecorder) Emit(ignores []IgnoredImport) error {
 	})
 	data, err := json.Marshal(manifest)
 	if err != nil {
-		return r.Errorf("cannot encode intended manifest: %v", err) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+		return r.Errorf("cannot encode intended manifest: %v", err) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055
 	}
 	if err := os.WriteFile(r.OutPath, data, 0o600); err != nil {
 		return r.Errorf("cannot write intended manifest: %v", err)
@@ -288,9 +288,6 @@ func (r *ManifestRecorder) Emit(ignores []IgnoredImport) error {
 	return nil
 }
 
-// EmitFailed writes a failure manifest: result "failed", every scope
-// incomplete, no files, and errs as the reason. Gazelle may already have
-// written BUILD files, so the manifest claims no changes.
 func (r *ManifestRecorder) EmitFailed(errs []GenerationError) error {
 	manifest := IntendedManifest{
 		Mode:           r.Mode,
@@ -298,6 +295,7 @@ func (r *ManifestRecorder) EmitFailed(errs []GenerationError) error {
 		Scopes:         []IntendedScope{},
 		Files:          []IntendedFile{},
 		IgnoredImports: []IntendedIgnoredImport{},
+		AncestorOwned:  []AncestorOwnedNotice{},
 	}
 	for _, scope := range r.Scopes {
 		manifest.Scopes = append(manifest.Scopes, IntendedScope{Value: scope.Element})
@@ -317,7 +315,7 @@ func (r *ManifestRecorder) EmitFailed(errs []GenerationError) error {
 	}
 	data, err := json.Marshal(manifest)
 	if err != nil {
-		return r.Errorf("cannot encode intended manifest: %v", err) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+		return r.Errorf("cannot encode intended manifest: %v", err) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055
 	}
 	if err := os.WriteFile(r.OutPath, data, 0o600); err != nil {
 		return r.Errorf("cannot write intended manifest: %v", err)
@@ -358,7 +356,7 @@ func (r *ManifestRecorder) Witness(rec PackageRecord) (IntendedFile, bool, error
 	file.OriginalContent = original
 	file.Edits = diffLines(original, intended)
 	if len(file.Edits) == 0 {
-		return file, false, r.Errorf("changed package %q produced no edits", rec.Rel) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+		return file, false, r.Errorf("changed package %q produced no edits", rec.Rel) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055
 	}
 	return file, true, nil
 }

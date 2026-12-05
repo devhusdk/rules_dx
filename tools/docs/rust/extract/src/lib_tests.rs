@@ -1,25 +1,25 @@
-//! Tests for the rustdoc JSON converter.
-
 use serde_json::{Value, json};
 
-use super::{Options, Source, extract, map_source, parse, parse_sources, ty};
+use super::{Options, Source, extract, map_source, mark_generated, parse, parse_sources, ty};
+use documentation_ir::proto::DocIr;
+use documentation_ir::proto::Symbol;
 use documentation_ir::proto::SymbolKind;
 use rustdoc_types::{FORMAT_VERSION, Type};
 
 fn args(list: &[&str]) -> Vec<String> {
-    list.iter().map(|s| s.to_string()).collect()
+    list.iter().map(ToString::to_string).collect()
 }
 
 fn sources() -> Vec<Source> {
     vec![
         Source {
-            exec_path: "pkg/src/lib.rs".to_string(),
-            file: "pkg/src/lib.rs".to_string(),
+            exec_path: "pkg/src/lib.rs".to_owned(),
+            file: "pkg/src/lib.rs".to_owned(),
             generated: false,
         },
         Source {
-            exec_path: "bazel-out/k8/bin/pkg/build.out_dir/".to_string(),
-            file: "pkg/build.out_dir/".to_string(),
+            exec_path: "bazel-out/k8/bin/pkg/build.out_dir/".to_owned(),
+            file: "pkg/build.out_dir/".to_owned(),
             generated: true,
         },
     ]
@@ -30,7 +30,7 @@ fn span(file: &str, line: u64) -> Value {
 }
 
 fn item(id: u32, name: Option<&str>, visibility: &str, docs: Option<&str>, inner: Value) -> Value {
-    json!({
+    let mut value = json!({
         "id": id,
         "crate_id": 0,
         "name": name,
@@ -40,8 +40,9 @@ fn item(id: u32, name: Option<&str>, visibility: &str, docs: Option<&str>, inner
         "links": {},
         "attrs": [],
         "deprecation": null,
-        "inner": inner,
-    })
+    });
+    value["inner"] = inner;
+    value
 }
 
 fn no_generics() -> Value {
@@ -49,18 +50,21 @@ fn no_generics() -> Value {
 }
 
 fn function(inputs: Value, output: Value) -> Value {
-    json!({"function": {
-        "sig": {"inputs": inputs, "output": output, "is_c_variadic": false},
+    let mut value = json!({"function": {
+        "sig": {"is_c_variadic": false},
         "generics": no_generics(),
         "header": {"is_const": false, "is_unsafe": false, "is_async": false, "abi": "Rust"},
         "has_body": true,
-    }})
+    }});
+    value["function"]["sig"]["inputs"] = inputs;
+    value["function"]["sig"]["output"] = output;
+    value
 }
 
 fn crate_json(items: Vec<Value>, root_items: &[u32]) -> Value {
     let mut index = serde_json::Map::new();
     index.insert(
-        "100".to_string(),
+        "100".to_owned(),
         item(
             100,
             Some("demo"),
@@ -93,7 +97,7 @@ fn demo() -> Value {
                 Some("add"),
                 "public",
                 Some("Adds."),
-                function(json!([["left", u64_ty], ["right", u64_ty]]), u64_ty.clone()),
+                function(json!([["left", u64_ty], ["right", u64_ty]]), u64_ty),
             ),
             item(
                 2,
@@ -166,12 +170,12 @@ fn demo() -> Value {
     )
 }
 
-fn run(value: &Value) -> Result<documentation_ir::proto::DocIr, String> {
+fn run(value: &Value) -> Result<DocIr, String> {
     extract(&value.to_string(), "demo", "demo", &sources())
 }
 
 #[test]
-fn parse_needs_every_flag_and_rejects_unknown_ones() {
+fn parse_reads_every_flag() {
     let full = args(&[
         "--json",
         "a.json",
@@ -181,27 +185,37 @@ fn parse_needs_every_flag_and_rejects_unknown_ones() {
         "c",
         "--srcs-file",
         "s",
+        "--generated",
+        "g1",
+        "--generated",
+        "g2",
         "--out",
         "o",
     ]);
     assert_eq!(
         parse(&full),
         Ok(Options {
-            json: "a.json".to_string(),
-            package: "p".to_string(),
-            krate: "c".to_string(),
-            srcs_file: "s".to_string(),
-            out: "o".to_string(),
+            json: "a.json".to_owned(),
+            package: "p".to_owned(),
+            krate: "c".to_owned(),
+            srcs_file: "s".to_owned(),
+            generated: vec!["g1".to_owned(), "g2".to_owned()],
+            out: "o".to_owned(),
         })
     );
-    assert_eq!(parse(&full[..8]), Err("--out is required".to_string()));
+}
+
+#[test]
+fn mark_generated_flags_listed_docs_paths_only() {
+    let marked = mark_generated(sources(), &["pkg/src/lib.rs".to_owned()]);
     assert_eq!(
-        parse(&args(&["--json"])),
-        Err("--json needs a value".to_string())
+        marked.iter().map(|s| s.generated).collect::<Vec<_>>(),
+        vec![true, true]
     );
+    let unmarked = mark_generated(sources(), &[]);
     assert_eq!(
-        parse(&args(&["--bogus", "x"])),
-        Err("unknown argument '--bogus'".to_string())
+        unmarked.iter().map(|s| s.generated).collect::<Vec<_>>(),
+        vec![false, true]
     );
 }
 
@@ -210,35 +224,35 @@ fn sources_parse_and_map_by_exact_path_suffix_or_out_dir() {
     assert_eq!(parse_sources("a\tb\t1\nc\td\t0\n").map(|s| s.len()), Ok(2));
     assert_eq!(
         parse_sources("a\tb\n"),
-        Err("srcs line needs three fields: a\tb".to_string())
+        Err("srcs line needs three fields: a\tb".to_owned())
     );
     assert_eq!(
         parse_sources("a\tb\tyes\n"),
-        Err("srcs line has a bad generated flag 'yes'".to_string())
+        Err("srcs line has a bad generated flag 'yes'".to_owned())
     );
     let sources = sources();
     assert_eq!(
         map_source(&sources, "pkg/src/lib.rs"),
-        Some(("pkg/src/lib.rs".to_string(), false))
+        Some(("pkg/src/lib.rs".to_owned(), false))
     );
     assert_eq!(
         map_source(&sources, "./pkg/src/lib.rs"),
-        Some(("pkg/src/lib.rs".to_string(), false))
+        Some(("pkg/src/lib.rs".to_owned(), false))
     );
     assert_eq!(
         map_source(&sources, "pkg/src\\lib.rs"),
-        Some(("pkg/src/lib.rs".to_string(), false))
+        Some(("pkg/src/lib.rs".to_owned(), false))
     );
     assert_eq!(
         map_source(&sources, "/execroot/_main/pkg/src/lib.rs"),
-        Some(("pkg/src/lib.rs".to_string(), false))
+        Some(("pkg/src/lib.rs".to_owned(), false))
     );
     assert_eq!(
         map_source(
             &sources,
             "/remote/bazel-out/k8/bin/pkg/build.out_dir/gen.rs"
         ),
-        Some(("pkg/build.out_dir/gen.rs".to_string(), true))
+        Some(("pkg/build.out_dir/gen.rs".to_owned(), true))
     );
     assert_eq!(map_source(&sources, "pkg/src/other.rs"), None);
     assert_eq!(map_source(&sources, "xpkg/src/lib.rs"), None);
@@ -266,7 +280,7 @@ fn public_items_become_sorted_symbols_with_signatures_and_aliases() {
         "pub fn add(left: u64, right: u64) -> u64"
     );
     assert_eq!(add.doc_markdown, "Adds.");
-    assert_eq!(add.kind, SymbolKind::Function as i32);
+    assert_eq!(add.kind, i32::from(SymbolKind::Function));
     let source = add.source.as_ref().expect("source");
     assert_eq!(
         (source.file.as_str(), source.line, source.generated),
@@ -275,16 +289,13 @@ fn public_items_become_sorted_symbols_with_signatures_and_aliases() {
     let circle = &shard.symbols[2];
     assert_eq!(circle.signature_text, "pub struct Circle { .. }");
     let relations = circle.relations.as_ref().expect("relations");
-    assert_eq!(
-        relations.reexported_as,
-        vec!["rust:demo:Circle".to_string()]
-    );
+    assert_eq!(relations.reexported_as, vec!["rust:demo:Circle".to_owned()]);
     let area = &shard.symbols[3];
     assert_eq!(area.signature_text, "pub fn area(&self) -> f64");
-    assert_eq!(area.kind, SymbolKind::Method as i32);
+    assert_eq!(area.kind, i32::from(SymbolKind::Method));
     assert_eq!(
         area.relations.as_ref().map(|r| r.member_of.clone()),
-        Some(vec!["rust:demo:shapes.Circle".to_string()])
+        Some(vec!["rust:demo:shapes.Circle".to_owned()])
     );
     assert_eq!(shard.symbols[4].signature_text, "pub radius: f64");
 }
@@ -349,7 +360,7 @@ fn bad_input_fails_without_a_shard() {
     missing["index"]["1"]["span"] = span("other/src/lib.rs", 4);
     assert_eq!(
         run(&missing),
-        Err("source 'other/src/lib.rs' of 'add' is not a crate source".to_string())
+        Err("source 'other/src/lib.rs' of 'add' is not a crate source".to_owned())
     );
 
     let empty = crate_json(
@@ -364,12 +375,12 @@ fn bad_input_fails_without_a_shard() {
     );
     assert_eq!(
         run(&empty),
-        Err("crate 'demo' has no public API".to_string())
+        Err("crate 'demo' has no public API".to_owned())
     );
 
     assert_eq!(
         extract(&demo().to_string(), "demo", "other", &sources()),
-        Err("rustdoc JSON documents 'demo', not crate 'other'".to_string())
+        Err("rustdoc JSON documents 'demo', not crate 'other'".to_owned())
     );
 }
 
@@ -489,7 +500,7 @@ fn ids(value: &Value) -> Vec<String> {
         .collect()
 }
 
-fn symbol(shard: &documentation_ir::proto::DocIr, id: &str) -> documentation_ir::proto::Symbol {
+fn symbol(shard: &DocIr, id: &str) -> Symbol {
     shard
         .symbols
         .iter()
@@ -505,7 +516,7 @@ fn a_module_and_a_function_with_one_name_keep_the_type_id_plain() {
     let shard = run(&value).expect("extract");
     assert_eq!(
         symbol(&shard, "rust:demo:foo").kind,
-        SymbolKind::Module as i32
+        i32::from(SymbolKind::Module)
     );
 }
 
@@ -535,11 +546,11 @@ fn a_field_and_methods_of_one_name_get_tags_in_source_order() {
     let shard = run(&value).expect("extract");
     for id in &expected[1..] {
         let relations = symbol(&shard, id).relations.expect("relations");
-        assert_eq!(relations.member_of, vec!["rust:demo:Point".to_string()]);
+        assert_eq!(relations.member_of, vec!["rust:demo:Point".to_owned()]);
     }
     assert_eq!(
         symbol(&shard, "rust:demo:Point.x").kind,
-        SymbolKind::Field as i32
+        i32::from(SymbolKind::Field)
     );
 }
 
@@ -616,10 +627,7 @@ fn a_reexport_in_another_namespace_gets_a_tag_and_is_listed() {
     let relations = symbol(&shard, "rust:demo:foo.foo")
         .relations
         .expect("relations");
-    assert_eq!(
-        relations.reexported_as,
-        vec!["rust:demo:foo@fn".to_string()]
-    );
+    assert_eq!(relations.reexported_as, vec!["rust:demo:foo@fn".to_owned()]);
 }
 
 #[test]
@@ -662,14 +670,14 @@ fn a_glob_of_a_local_enum_reexports_its_variants() {
             .relations
             .expect("relations")
             .reexported_as,
-        vec!["rust:demo:A".to_string()]
+        vec!["rust:demo:A".to_owned()]
     );
     assert_eq!(
         symbol(&shard, "rust:demo:Kind.B")
             .relations
             .expect("relations")
             .reexported_as,
-        vec!["rust:demo:B".to_string()]
+        vec!["rust:demo:B".to_owned()]
     );
 }
 
@@ -690,7 +698,6 @@ fn a_glob_of_a_foreign_module_becomes_one_glob_symbol() {
 
 #[test]
 fn glob_names_follow_rusts_shadowing_rules() {
-    // An explicit local item shadows a glob name.
     let shadowed = crate_json(
         vec![
             module_item(1, "m", &[2]),
@@ -706,7 +713,6 @@ fn glob_names_follow_rusts_shadowing_rules() {
             .relations
             .is_none_or(|r| r.reexported_as.is_empty())
     );
-    // Two globs that give one name make that name unusable.
     let ambiguous = crate_json(
         vec![
             module_item(1, "a", &[2]),

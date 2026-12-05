@@ -1,43 +1,92 @@
-//! Writes `docs/support-matrix.md`.
+//! The crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
-
+use core::error;
+use core::fmt;
+use serde as _;
+use serde_json as _;
+use std::env;
 use std::path::Path;
 use std::process::ExitCode;
+use yaml_serde as _;
+
+use dx_atomic_fs::path_io::{self, PathIoError};
 
 use support_matrix::runfiles_source::RunfilesSource;
 use support_matrix::{
-    MATRIX_PATH, Source, UNSUPPORTED_PATH, UPDATE_COMMAND, generate, parse_facts, unsupported_json,
+    Facts, Source as _, SupportMatrixError, UNSUPPORTED_PATH, UPDATE_COMMAND, generate,
+    parse_facts, unsupported_json,
 };
 
 const FACTS: &str = "tools/docs/support_matrix/facts.json";
 
-fn write(workspace: &Path, path: &str, text: &str) -> Result<(), String> {
-    let target = workspace.join(path);
-    let staging = workspace.join(format!("{path}.tmp"));
-    std::fs::write(&staging, text)
-        .map_err(|error| format!("write {}: {error}", staging.display()))?;
-    std::fs::rename(&staging, &target)
-        .map_err(|error| format!("rename {}: {error}", target.display()))
+#[derive(Debug)]
+enum UpdateError {
+    Io(PathIoError),
+    Matrix(SupportMatrixError),
+    NoWorkspace,
+    Unlisted(Vec<String>),
+    Usage(String),
 }
 
-fn unlisted_dirs(workspace: &Path, facts_json: &str) -> Result<Vec<String>, String> {
-    let facts = parse_facts(facts_json)?;
-    let entries = std::fs::read_dir(workspace)
-        .map_err(|error| format!("list {}: {error}", workspace.display()))?;
+impl fmt::Display for UpdateError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Matrix(ref source) => source.fmt(f),
+            Self::Io(ref source) => source.fmt(f),
+            Self::NoWorkspace => write!(f, "--write needs `{UPDATE_COMMAND}`"),
+            Self::Unlisted(ref dirs) => write!(
+                f,
+                "top-level dirs {dirs:?} are neither rows nor NOT_LANGUAGES in tools/docs/support_matrix/languages.bzl"
+            ),
+            Self::Usage(ref got) => write!(
+                f,
+                "usage: support_matrix --write | --matrix OUT (got {got:?})"
+            ),
+        }
+    }
+}
+
+impl error::Error for UpdateError {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        match *self {
+            Self::Matrix(ref source) => Some(source),
+            Self::Io(ref source) => Some(source),
+            Self::NoWorkspace | Self::Unlisted(_) | Self::Usage(_) => None,
+        }
+    }
+}
+
+impl From<SupportMatrixError> for UpdateError {
+    fn from(source: SupportMatrixError) -> Self {
+        Self::Matrix(source)
+    }
+}
+
+impl From<PathIoError> for UpdateError {
+    fn from(source: PathIoError) -> Self {
+        Self::Io(source)
+    }
+}
+
+fn write(workspace: &Path, path: &str, text: &str) -> Result<(), PathIoError> {
+    let target = workspace.join(path);
+    dx_atomic_fs::write_atomic(&target, text.as_bytes()).map_err(|source| PathIoError::Write {
+        path: target,
+        source,
+    })
+}
+
+fn unlisted_dirs(workspace: &Path, facts: &Facts) -> Result<Vec<String>, PathIoError> {
     let mut out = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(|error| error.to_string())?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if !entry.path().is_dir() || name.starts_with('.') || name.starts_with("bazel-") {
+    for path in path_io::read_dir(workspace)? {
+        let Some(name) = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+        else {
+            continue;
+        };
+        if !path.is_dir() || name.starts_with('.') || name.starts_with("bazel-") {
             continue;
         }
         let listed =
@@ -46,36 +95,37 @@ fn unlisted_dirs(workspace: &Path, facts_json: &str) -> Result<Vec<String>, Stri
             out.push(name);
         }
     }
-    out.sort();
     Ok(out)
 }
 
-fn run() -> Result<ExitCode, String> {
-    let mode = std::env::args().nth(1).unwrap_or_default();
+fn run() -> Result<ExitCode, UpdateError> {
+    let mut args = env::args().skip(1);
+    let mode = args.next().unwrap_or_default();
     let source = RunfilesSource::create()?;
     let facts = source.read(FACTS)?;
     let matrix = generate(&facts, &source)?;
     match mode.as_str() {
         "--write" => {
-            let Ok(workspace) = std::env::var("BUILD_WORKSPACE_DIRECTORY") else {
-                return Err(format!("--write needs `{UPDATE_COMMAND}`"));
+            let Ok(workspace_dir) = env::var("BUILD_WORKSPACE_DIRECTORY") else {
+                return Err(UpdateError::NoWorkspace);
             };
-            let workspace = Path::new(&workspace);
-            let unlisted = unlisted_dirs(workspace, &facts)?;
+            let workspace = Path::new(&workspace_dir);
+            let parsed = parse_facts(&facts)?;
+            let unlisted = unlisted_dirs(workspace, &parsed)?;
             if !unlisted.is_empty() {
-                return Err(format!(
-                    "top-level dirs {unlisted:?} are neither rows nor NOT_LANGUAGES in tools/docs/support_matrix/languages.bzl"
-                ));
+                return Err(UpdateError::Unlisted(unlisted));
             }
-            write(workspace, MATRIX_PATH, &matrix)?;
-            write(
-                workspace,
-                UNSUPPORTED_PATH,
-                &unsupported_json(&parse_facts(&facts)?),
-            )?;
+            write(workspace, UNSUPPORTED_PATH, &unsupported_json(&parsed))?;
             Ok(ExitCode::SUCCESS)
         }
-        other => Err(format!("usage: support_matrix --write (got {other:?})")),
+        "--matrix" => {
+            let out = args
+                .next()
+                .ok_or_else(|| UpdateError::Usage(mode.clone()))?;
+            write(Path::new("."), &out, &matrix)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        other => Err(UpdateError::Usage(other.to_owned())),
     }
 }
 

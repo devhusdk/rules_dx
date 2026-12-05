@@ -1,16 +1,18 @@
+//! Parser for selene output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known_native};
+use super::common::{FileFinding, ParseError, code_name, known_native};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "selene";
 
 #[derive(Debug, Deserialize)]
 struct Span {
-    start_line: u64,
-    start_column: u64,
-    end_line: u64,
     end_column: u64,
+    end_line: u64,
+    start_column: u64,
+    start_line: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -21,13 +23,12 @@ struct Label {
 
 #[derive(Debug, Deserialize)]
 struct Diagnostic {
-    severity: String,
     code: String,
     message: String,
     primary_label: Label,
+    severity: String,
 }
 
-/// One `--display-style=json2` line. `Summary` is ignored; the exit code carries the verdict.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type")]
 enum Line {
@@ -47,7 +48,6 @@ fn severity(value: &str) -> Result<ToolSeverity, ParseError> {
     }
 }
 
-/// Selene spans are 0-based lines and character columns.
 fn position(line: u64, column: u64) -> Result<TextPosition, ParseError> {
     let overflow = || ParseError::shape(TOOL, "position overflow");
     Ok(TextPosition {
@@ -56,32 +56,32 @@ fn position(line: u64, column: u64) -> Result<TextPosition, ParseError> {
     })
 }
 
-/// `selene --display-style=json2` prints one JSON object per line. Exit 0 means clean and no
-/// diagnostics; exit 1 with at least one diagnostic means findings (warnings also exit 1). Exit 1
-/// with no diagnostics is a tool failure (missing file, bad std or config) and is an error, as is
-/// any other exit, any non-JSON line and any finding for a file that was not passed. A parse
-/// error is a diagnostic with code `parse_error`, so it is a finding.
+/// Parses selene.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_selene(
     stdout: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),
         ));
     }
-    let text = std::str::from_utf8(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
+    let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let parsed: Line = serde_json::from_str(line).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
         let Line::Diagnostic(diagnostic) = parsed else {
             continue;
@@ -102,7 +102,6 @@ pub fn parse_selene(
                 related: Vec::new(),
             },
         };
-        // selene reports a parse error once per recovered token; keep the first.
         if !findings.iter().any(|seen: &FileFinding| {
             seen.file == finding.file
                 && seen.finding.rule_id == finding.finding.rule_id
@@ -112,7 +111,7 @@ pub fn parse_selene(
             findings.push(finding);
         }
     }
-    if findings.is_empty() != (code == Some(0)) {
+    if findings.is_empty() != (code == Some(0i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -127,7 +126,6 @@ pub fn parse_selene(
 
 #[cfg(test)]
 mod tests {
-    use super::super::MAX_OUTPUT_BYTES;
     use super::*;
 
     const FILES: [&str; 2] = ["/s/lua/a.lua", "/s/lua/b.lua"];
@@ -141,22 +139,16 @@ mod tests {
 
     #[test]
     fn selene_is_clean_on_no_output_and_exit_zero() {
-        assert!(
-            parse_selene(b"", Some(0), &FILES)
-                .expect("parsed")
-                .is_empty()
-        );
+        let actual = parse_selene(b"", Some(0i32), &FILES).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
         let summary = br#"{"type":"Summary","errors":0,"warnings":0,"parse_errors":0}"#;
-        assert!(
-            parse_selene(summary, Some(0), &FILES)
-                .expect("parsed")
-                .is_empty()
-        );
+        let actual = parse_selene(summary, Some(0i32), &FILES).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn selene_converts_zero_based_positions() {
-        let findings = parse_selene(DIRTY.as_bytes(), Some(1), &FILES).expect("parsed");
+        let findings = parse_selene(DIRTY.as_bytes(), Some(1i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/lua/a.lua");
         assert_eq!(findings[0].finding.tool_id, "selene");
@@ -173,7 +165,7 @@ mod tests {
 
     #[test]
     fn selene_reports_a_parse_error_as_a_finding() {
-        let findings = parse_selene(SYNTAX.as_bytes(), Some(1), &FILES).expect("parsed");
+        let findings = parse_selene(SYNTAX.as_bytes(), Some(1i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/lua/b.lua");
         assert_eq!(findings[0].finding.rule_id, "parse_error");
@@ -182,28 +174,49 @@ mod tests {
 
     #[test]
     fn selene_fails_closed() {
-        // Exit 1 without a diagnostic is a tool failure, never clean.
-        assert!(parse_selene(b"", Some(1), &FILES).is_err());
-        assert!(parse_selene(b"ERROR: no such file", Some(1), &FILES).is_err());
-        // Diagnostics with exit 0.
-        assert!(parse_selene(DIRTY.as_bytes(), Some(0), &FILES).is_err());
-        // Other exits and signals.
-        assert!(parse_selene(b"", Some(2), &FILES).is_err());
-        assert!(parse_selene(DIRTY.as_bytes(), Some(101), &FILES).is_err());
-        assert!(parse_selene(b"", None, &FILES).is_err());
-        // Garbage, truncation and non-UTF-8.
-        assert!(parse_selene(&DIRTY.as_bytes()[..60], Some(1), &FILES).is_err());
-        assert!(parse_selene(&[0xff, 0xfe], Some(1), &FILES).is_err());
-        // A finding in a file that was not passed.
-        assert!(parse_selene(DIRTY.as_bytes(), Some(1), &["/s/other.lua"]).is_err());
-        // An unknown severity.
+        assert!(parse_selene(b"", Some(1i32), &FILES).err().is_some());
+        assert!(
+            parse_selene(b"ERROR: no such file", Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_selene(DIRTY.as_bytes(), Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_selene(b"", Some(2i32), &FILES).err().is_some());
+        assert!(
+            parse_selene(DIRTY.as_bytes(), Some(101i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_selene(b"", None, &FILES).err().is_some());
+        assert!(
+            parse_selene(&DIRTY.as_bytes()[..60], Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_selene(&[0xff, 0xfe], Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_selene(DIRTY.as_bytes(), Some(1i32), &["/s/other.lua"])
+                .err()
+                .is_some()
+        );
         let odd = DIRTY.replace("\"Warning\"", "\"Fatal\"");
-        assert!(parse_selene(odd.as_bytes(), Some(1), &FILES).is_err());
+        assert!(
+            parse_selene(odd.as_bytes(), Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn selene_columns_are_scalars_not_bytes() {
-        // `local é = x`: the undefined `x` starts at scalar 10 (byte 11).
         let report = DIRTY
             .replace(
                 "\"start_line\":2,\"start_column\":4",
@@ -213,7 +226,7 @@ mod tests {
                 "\"end_line\":2,\"end_column\":7",
                 "\"end_line\":0,\"end_column\":11",
             );
-        let findings = parse_selene(report.as_bytes(), Some(1), &FILES).expect("parsed");
+        let findings = parse_selene(report.as_bytes(), Some(1i32), &FILES).expect("parsed");
         assert_eq!(
             findings[0].finding.start,
             TextPosition {
@@ -227,21 +240,15 @@ mod tests {
     #[test]
     fn selene_collapses_a_repeated_parse_error() {
         let doubled = format!("{SYNTAX}{SYNTAX}");
-        let findings = parse_selene(doubled.as_bytes(), Some(1), &FILES).expect("parsed");
+        let findings = parse_selene(doubled.as_bytes(), Some(1i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
-    }
-
-    #[test]
-    fn selene_rejects_oversize_output() {
-        let big = vec![b' '; MAX_OUTPUT_BYTES + 1];
-        assert!(parse_selene(&big, Some(0), &FILES).is_err());
     }
 
     #[test]
     fn selene_tolerates_a_missing_summary() {
         let no_summary: String = DIRTY.lines().take(1).collect::<Vec<_>>().join("\n");
         assert_eq!(
-            parse_selene(no_summary.as_bytes(), Some(1), &FILES)
+            parse_selene(no_summary.as_bytes(), Some(1i32), &FILES)
                 .expect("parsed")
                 .len(),
             1
@@ -253,6 +260,10 @@ mod tests {
     fn selene_accepts_either_separator_on_windows() {
         let files = ["C:\\s\\lua\\a.lua"];
         let report = DIRTY.replace("/s/lua/a.lua", "C:/s/lua/a.lua");
-        assert!(parse_selene(report.as_bytes(), Some(1), &files).is_ok());
+        assert!(
+            parse_selene(report.as_bytes(), Some(1), &files)
+                .ok()
+                .is_some()
+        );
     }
 }

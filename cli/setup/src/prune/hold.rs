@@ -1,89 +1,115 @@
-//! Reader side of the generation-lease protocol.
-//!
-//! [`hold_current`] takes shared leases on both sides of the current
-//! selection under the managed-root commit lock, the same lock cleanup holds
-//! while it prunes (see [`crate::prune::apply`]). A generation it returns therefore
-//! exists in full and cannot be pruned until every holder of the leases is
-//! gone. Pass [`HeldSelection::into_files`] to a launcher (for example
-//! `dx_process` `StreamSpec::held`) to keep the leases for a child tree.
-
+use core::time::Duration;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use crate::{SetupPair, read_current_pair};
 use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
 use dx_atomic_fs::lease::{self, GenerationUse, SharedLease};
 
-use crate::prune::PruneError;
+use crate::prune::Failure;
 use crate::prune::apply::map_lock_error;
+use dx_path::state;
 
-/// Why the current selection could not be held.
+/// `HoldError`.
 #[derive(Debug, thiserror::Error)]
 pub enum HoldError {
-    #[error(transparent)]
-    Prune(#[from] PruneError),
-    #[error("generation .dx/local/{kind}/{hex} is being removed; retry after cleanup finishes")]
-    Removing { kind: &'static str, hex: String },
-    #[error("cannot lease .dx/local/{kind}/{hex}: {reason}")]
-    Lease {
-        kind: &'static str,
-        hex: String,
+    /// A selected generation is not a usable directory.
+    #[error("selected generation {path:?} is not usable: {reason}", path = path.display())]
+    Generation {
+        /// The refused generation path.
+        path: PathBuf,
+        /// Why the path was refused.
         reason: String,
     },
-    #[error("selected generation {path:?} is not usable: {reason}", path = path.display())]
-    Generation { path: PathBuf, reason: String },
+    /// A generation lease could not be taken.
+    #[error("cannot lease .dx/local/{kind}/{hex}: {reason}")]
+    Lease {
+        /// Hex digest of the generation.
+        hex: String,
+        /// Generation kind directory.
+        kind: &'static str,
+        /// Why the lease failed.
+        reason: String,
+    },
+    /// A shared prune failure.
+    #[error(transparent)]
+    Prune(#[from] Failure),
+    /// A generation is being removed by cleanup.
+    #[error("generation .dx/local/{kind}/{hex} is being removed; retry after cleanup finishes")]
+    Removing {
+        /// Hex digest of the generation.
+        hex: String,
+        /// Generation kind directory.
+        kind: &'static str,
+    },
 }
 
-/// Shared leases on both generations of one selection; dropping releases them.
+/// `HeldSelection`.
 #[derive(Debug)]
 pub struct HeldSelection {
-    pair: SetupPair,
     leases: Vec<SharedLease>,
+    pair: SetupPair,
 }
 
 impl HeldSelection {
-    /// The selection the leases protect.
-    pub fn pair(&self) -> &SetupPair {
-        &self.pair
-    }
-
-    /// The locked lease files, for a launcher that keeps them for a child tree.
+    /// Moves the lease files out so they outlive the selection.
+    #[must_use]
+    #[inline]
     pub fn into_files(self) -> Vec<File> {
         self.leases
             .into_iter()
             .map(SharedLease::into_file)
             .collect()
     }
+
+    /// Pair.
+    #[must_use]
+    #[inline]
+    pub const fn pair(&self) -> &SetupPair {
+        &self.pair
+    }
 }
 
-/// Holds shared leases on the current selection; `None` means nothing is selected.
+/// Hold current.
 ///
-/// Waits up to `timeout` for the commit lock. Lease contention under the
-/// lock means cleanup holds the generation exclusively, which fails closed
-/// with [`HoldError::Removing`] instead of waiting while holding the lock.
-/// Never creates or repairs a generation directory.
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn hold_current(
     workspace_root: &Path,
     timeout: Duration,
 ) -> Result<Option<HeldSelection>, HoldError> {
     if !workspace_root.is_dir() {
-        return Err(PruneError::WorkspaceRoot {
+        return Err(Failure::WorkspaceRoot {
             path: workspace_root.to_path_buf(),
         }
         .into());
     }
-    let dx_dir = dx_path::state::local_dir(workspace_root);
-    if !dx_dir.is_dir() {
-        return Ok(None);
+    let dx_dir = state::local_dir(workspace_root);
+    match fs::metadata(&dx_dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(Failure::CurrentInvalid {
+                reason: format!("cannot inspect {}: {e}", dx_dir.display()),
+            }
+            .into());
+        }
+        Ok(meta) if !meta.is_dir() => {
+            return Err(Failure::CurrentInvalid {
+                reason: format!("{} is not a directory", dx_dir.display()),
+            }
+            .into());
+        }
+        Ok(_) => {}
     }
     let _lock =
         acquire_commit_lock(&ManagedRoot::new(dx_dir.clone()), timeout).map_err(map_lock_error)?;
-    let pair = read_current_pair(workspace_root).map_err(|e| PruneError::CurrentInvalid {
+    let Some(pair) = read_current_pair(workspace_root).map_err(|e| Failure::CurrentInvalid {
         reason: e.to_string(),
-    })?;
-    let Some(pair) = pair else {
+    })?
+    else {
         return Ok(None);
     };
     let mut leases = Vec::with_capacity(2);
@@ -94,20 +120,20 @@ pub fn hold_current(
         leases.push(lease_side(&dx_dir, kind, hex)?);
         check_generation_dir(&dx_dir.join(kind.dir_name()).join(hex))?;
     }
-    Ok(Some(HeldSelection { pair, leases }))
+    Ok(Some(HeldSelection { leases, pair }))
 }
 
 fn lease_side(dx_dir: &Path, kind: GenerationUse, hex: &str) -> Result<SharedLease, HoldError> {
     lease::acquire_shared(dx_dir, kind, hex, Duration::ZERO).map_err(|e| {
         if e.kind() == io::ErrorKind::WouldBlock {
             HoldError::Removing {
-                kind: kind.dir_name(),
                 hex: hex.to_owned(),
+                kind: kind.dir_name(),
             }
         } else {
             HoldError::Lease {
-                kind: kind.dir_name(),
                 hex: hex.to_owned(),
+                kind: kind.dir_name(),
                 reason: e.to_string(),
             }
         }

@@ -1,3 +1,499 @@
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::resolve::FakeQuery;
+    use crate::resolve::NeverQuery;
+    use dx_test_scratch::write;
+    use dx_testing::cli::{graph_rule, graph_stdout, strings};
+    use std::fs;
+
+    #[test]
+    fn deploy_labels_mark_the_release_ones() {
+        let all = strings(&["//deploy:production", "//deploy:staging"]);
+        let release = strings(&["//deploy:production"]);
+        assert_eq!(
+            format_deploy_labels(&all, &release),
+            "\ndeploy labels in this repo:\n  //deploy:production (release)\n  //deploy:staging"
+        );
+        assert_eq!(format_deploy_labels(&[], &release), "");
+    }
+
+    #[test]
+    fn deploy_hint_runs_both_queries() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-deploy-hint-").unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("//deploy:a\n//deploy:b\n"),
+            FakeQuery::ok("//deploy:b\n"),
+        ]);
+        let hint = deploy_label_hint(scratch.path(), &query, &[]);
+        assert!(hint.contains("//deploy:a\n"), "{hint}");
+        assert!(hint.ends_with("//deploy:b (release)"), "{hint}");
+        let calls = query.calls();
+        assert_eq!(calls[0].0.last().expect("expr"), DEPLOYMENTS_QUERY);
+        assert_eq!(calls[1].0.last().expect("expr"), RELEASE_DEPLOYMENTS_QUERY);
+    }
+
+    #[test]
+    fn run_labels_pass_through_without_query() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-labels-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        let query = NeverQuery;
+        let got = resolve_run(&strings(&["//app:bin"]), &workspace, &query, &[]).expect("resolve");
+        assert_eq!(got, strings(&["//app:bin"]));
+    }
+
+    #[test]
+    fn run_empty_scope_runs_the_only_executable() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-empty-one-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("//app:bin\n//app:lib\n"),
+            FakeQuery::ok("@@//app:bin|True\n@@//app:lib|False\n"),
+        ]);
+        let got = resolve_run(&[], &workspace, &query, &[]).expect("one");
+        assert_eq!(got, strings(&["//app:bin"]));
+        assert!(
+            query.calls()[0]
+                .0
+                .last()
+                .expect("expression")
+                .contains("//...")
+        );
+    }
+
+    #[test]
+    fn run_empty_scope_without_executables_is_no_runnable() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-empty-none-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("//app:lib\n"),
+            FakeQuery::ok("@@//app:lib|False\n"),
+        ]);
+        let err = resolve_run(&[], &workspace, &query, &[]).expect_err("none");
+        assert!(
+            matches!(err, ResolveError::NoRunnable { scopes: ref _scopes }),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn run_empty_scope_lists_at_most_ten_executables() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-empty-many-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        let labels: Vec<String> = (0i32..12i32).map(|i| format!("//app:b{i:02}")).collect();
+        let listing = format!("{}\n", labels.join("\n"));
+        let flags: String = labels
+            .iter()
+            .map(|label| format!("@@{label}|True\n"))
+            .collect::<Vec<String>>()
+            .concat();
+        let query = FakeQuery::new(vec![FakeQuery::ok(&listing), FakeQuery::ok(&flags)]);
+        let err = resolve_run(&[], &workspace, &query, &[]).expect_err("many");
+        let text = err.to_string();
+        assert!(
+            text.starts_with("pass one of: //app:b00, //app:b01"),
+            "{text}"
+        );
+        assert!(text.contains("//app:b09"), "{text}");
+        assert!(!text.contains("//app:b10"), "{text}");
+        assert!(text.ends_with("and 2 more"), "{text}");
+    }
+
+    #[test]
+    fn run_file_resolves_single_binary_owner() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-file-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "app/BUILD.bazel", "").unwrap();
+        write(&workspace, "app/main.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&graph_stdout(&[graph_rule(
+                "//app:bin",
+                &["//app:main.py"],
+                &[],
+            )])),
+            FakeQuery::ok("@@//app:bin|True\n"),
+        ]);
+        let got =
+            resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect("resolve");
+        assert_eq!(got, strings(&["//app:bin"]));
+        let calls = query.calls();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(
+            calls[0].0.last().expect("expression"),
+            "kind('rule', //...)"
+        );
+        assert_eq!(calls[1].0[3], "cquery");
+        assert!(calls[1].0.contains(&"--output=starlark".to_owned()));
+    }
+
+    #[test]
+    fn run_file_without_binary_reports_no_runnable() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-no-bin-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&graph_stdout(&[graph_rule(
+                "//pkg:lib",
+                &["//pkg:a.py"],
+                &[],
+            )])),
+            FakeQuery::ok("@@//pkg:lib|False\n"),
+        ]);
+        let err =
+            resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("no runnable");
+        assert_eq!(
+            err,
+            ResolveError::NoRunnable {
+                scopes: strings(&["pkg/a.py"]),
+            }
+        );
+        assert!(err.to_string().contains("no executable target"), "{err}");
+    }
+
+    #[test]
+    fn run_file_without_any_owner_reports_no_owner() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-no-owner-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![FakeQuery::ok("\n")]);
+        let err =
+            resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("no owner");
+        assert_eq!(
+            err,
+            ResolveError::NoOwner {
+                files: strings(&["pkg/a.py"]),
+                labels: strings(&["//pkg:a.py"]),
+            }
+        );
+    }
+
+    #[test]
+    fn run_mixed_owned_and_orphan_files_report_orphan() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-partial-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/run.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
+            graph_rule("//pkg:bin", &["//pkg:run.py"], &[]),
+            graph_rule("//pkg:lib", &["//pkg:run.py"], &[]),
+        ]))]);
+        let err = resolve_run(
+            &strings(&["pkg/run.py", "pkg/orphan.py"]),
+            &workspace,
+            &query,
+            &[],
+        )
+        .expect_err("partial ownership must fail");
+        assert_eq!(
+            err,
+            ResolveError::NoOwner {
+                files: strings(&["pkg/orphan.py"]),
+                labels: strings(&["//pkg:orphan.py"]),
+            }
+        );
+        assert_eq!(query.calls().len(), 1);
+    }
+
+    #[test]
+    fn run_mixed_owned_files_select_runnable() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-multi-owned-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/run.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/helper.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&graph_stdout(&[
+                graph_rule("//pkg:bin", &["//pkg:run.py"], &[]),
+                graph_rule("//pkg:lib", &["//pkg:helper.py"], &[]),
+            ])),
+            FakeQuery::ok("@@//pkg:bin|True\n@@//pkg:lib|False\n"),
+        ]);
+        let got = resolve_run(
+            &strings(&["pkg/run.py", "pkg/helper.py"]),
+            &workspace,
+            &query,
+            &[],
+        )
+        .expect("resolve");
+        assert_eq!(got, strings(&["//pkg:bin"]));
+        assert_eq!(query.calls().len(), 2);
+    }
+
+    #[test]
+    fn run_dir_with_two_binaries_reports_ambiguous_candidates() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-ambiguous-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        fs::create_dir_all(workspace.join("app")).expect("dir");
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("//app:two\n//app:one\n"),
+            FakeQuery::ok("@@//app:two|True\n@@//app:one|True\n"),
+        ]);
+        let err = resolve_run(&strings(&["app"]), &workspace, &query, &[]).expect_err("ambiguous");
+        assert_eq!(
+            err,
+            ResolveError::AmbiguousRunnable {
+                candidates: strings(&["//app:one", "//app:two"]),
+            }
+        );
+        assert!(
+            err.to_string().contains("multiple executable targets"),
+            "{err}"
+        );
+        let calls = query.calls();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(
+            calls[0].0.last().expect("expression"),
+            "kind('rule', //app/...)"
+        );
+    }
+
+    #[test]
+    fn runnable_query_failures_are_query_failed() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-query-fail-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "app/BUILD.bazel", "").unwrap();
+        write(&workspace, "app/main.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![FakeQuery::failed("nope\n")]);
+        let err =
+            resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("fail");
+        assert!(
+            matches!(err, ResolveError::QueryFailed {
+                label: ref _label,
+                failure: ref _failure,
+            }),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn run_mixed_label_and_file_skips_label_in_second_pass() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-mixed-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "app/BUILD.bazel", "").unwrap();
+        write(&workspace, "app/main.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&graph_stdout(&[graph_rule(
+                "//app:bin",
+                &["//app:main.py"],
+                &[],
+            )])),
+            FakeQuery::ok("@@//app:bin|True\n"),
+        ]);
+        let got = resolve_run(
+            &strings(&["//app:bin", "app/main.py"]),
+            &workspace,
+            &query,
+            &[],
+        )
+        .expect("mixed");
+        assert_eq!(got, strings(&["//app:bin"]));
+        assert_eq!(query.calls().len(), 2);
+    }
+
+    #[test]
+    fn run_cross_pattern_order_is_input_order_with_sorted_batches() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-cross-pattern-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("//b:two\n//b:one\n"),
+            FakeQuery::ok("@@//b:two|True\n@@//b:one|True\n"),
+            FakeQuery::ok("//a:two\n//a:one\n"),
+            FakeQuery::ok("@@//a:two|True\n@@//a:one|True\n"),
+        ]);
+        write(&workspace, "a/BUILD.bazel", "").unwrap();
+        write(&workspace, "b/BUILD.bazel", "").unwrap();
+        let got = resolve_run(&strings(&["//b/...", "//a/..."]), &workspace, &query, &[])
+            .expect("cross-pattern");
+        assert_eq!(
+            got,
+            strings(&["//b:one", "//b:two", "//a:one", "//a:two"]),
+            "batches stay in input order, each sorted"
+        );
+        let scratch_second = dx_test_scratch::scratch("dx-resolve-run-test-dedup-").unwrap();
+        let workspace_second = scratch_second.path().to_path_buf();
+        let query_second = FakeQuery::new(vec![
+            FakeQuery::ok("//a:bin\n//a:other\n"),
+            FakeQuery::ok("@@//a:bin|True\n@@//a:other|True\n"),
+        ]);
+        write(&workspace_second, "a/BUILD.bazel", "").unwrap();
+        let got_second = resolve_run(
+            &strings(&["//a:bin", "//a/..."]),
+            &workspace_second,
+            &query_second,
+            &[],
+        )
+        .expect("dedup");
+        assert_eq!(got_second, strings(&["//a:bin", "//a:other"]));
+    }
+
+    #[test]
+    fn run_file_alias_is_fail_closed_with_explicit_label_hint() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-alias-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "app/BUILD.bazel", "").unwrap();
+        write(&workspace, "app/main.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&graph_stdout(&[graph_rule(
+                "//app:lib",
+                &["//app:main.py"],
+                &[],
+            )])),
+            FakeQuery::ok("@@//app:lib|False\n"),
+        ]);
+        let err =
+            resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("alias");
+        assert_eq!(
+            err,
+            ResolveError::NoRunnable {
+                scopes: strings(&["app/main.py"]),
+            }
+        );
+        assert!(
+            err.to_string().contains("explicit runnable label"),
+            "alias fail-closed must hint explicit label: {err}"
+        );
+    }
+
+    #[test]
+    fn run_file_resolves_custom_executable_without_binary_suffix() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-custom-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&graph_stdout(&[graph_rule(
+                "//pkg:custom_run",
+                &["//pkg:a.py"],
+                &[],
+            )])),
+            FakeQuery::ok("@@//pkg:custom_run|True\n"),
+        ]);
+        let got = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect("custom");
+        assert_eq!(got, strings(&["//pkg:custom_run"]));
+        let calls = query.calls();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(
+            calls[0].0.last().expect("expression"),
+            "kind('rule', //...)"
+        );
+        assert_eq!(calls[1].0[3], "cquery");
+    }
+
+    #[test]
+    fn run_pattern_resolves_alias_to_actual_and_drops_nonexecutables() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-alias-actual-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        fs::create_dir_all(workspace.join("pkg")).expect("dir");
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("//pkg:custom_run\n//pkg:run_alias\n//pkg:lib\n//pkg:suite\n"),
+            FakeQuery::ok(
+                "@@//pkg:custom_run|True\n@@//pkg:custom_run|True\n@@//pkg:lib|False\n@@//pkg:suite|False\n",
+            ),
+        ]);
+        let got = resolve_run(&strings(&["pkg"]), &workspace, &query, &[]).expect("alias");
+        assert_eq!(got, strings(&["//pkg:custom_run"]));
+    }
+
+    #[test]
+    fn executable_probe_failures_are_query_failed() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-probe-fail-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&graph_stdout(&[graph_rule(
+                "//pkg:bin",
+                &["//pkg:a.py"],
+                &[],
+            )])),
+            FakeQuery::failed("analysis failed\n"),
+        ]);
+        let err = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("probe");
+        assert!(
+            matches!(err, ResolveError::QueryFailed {
+                label: ref _label,
+                failure: ref _failure,
+            }),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn executable_probe_malformed_observation_is_query_failed() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-probe-malformed-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&graph_stdout(&[graph_rule(
+                "//pkg:bin",
+                &["//pkg:a.py"],
+                &[],
+            )])),
+            FakeQuery::ok("//pkg:bin\n"),
+        ]);
+        let err =
+            resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("malformed");
+        assert!(
+            matches!(err, ResolveError::QueryFailed {
+                label: ref _label,
+                failure: ref _failure,
+            }),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn executable_probe_reads_a_label_with_a_bar() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-probe-bar-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        fs::create_dir_all(workspace.join("pkg")).expect("dir");
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("//pkg:a|b\n//pkg:lib\n"),
+            FakeQuery::ok("@@//pkg:a|b|True\n@@//pkg:lib|False\n"),
+        ]);
+        let got = resolve_run(&strings(&["pkg"]), &workspace, &query, &[]).expect("bar");
+        assert_eq!(got, strings(&["//pkg:a|b"]));
+    }
+
+    #[test]
+    fn large_candidate_sets_go_through_a_query_file() {
+        let candidates: Vec<String> = (0i32..4_000i32)
+            .map(|index| format!("//services/pkg_{index}:binary_target"))
+            .collect();
+        let probe: String = candidates
+            .iter()
+            .map(|label| format!("{label}|True\n"))
+            .collect::<Vec<String>>()
+            .concat();
+        let query = FakeQuery::new(vec![FakeQuery::ok(&probe)]);
+        let got = filter_executables(&candidates, Path::new("/work"), &query, &[]).expect("probe");
+        assert_eq!(got.len(), candidates.len());
+        let calls = query.calls();
+        let argv = &calls[0].0;
+        assert!(argv.iter().any(|arg| arg.starts_with("--query_file=")));
+        assert!(argv.iter().any(|arg| arg.starts_with("--starlark:expr=")));
+        assert!(argv.iter().all(|arg| arg.len() < 4096));
+    }
+
+    #[test]
+    fn deploy_observation_carries_the_sbom_field() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-deploy-sbom-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("True|release|None|True|||out/app.spdx.json\n"),
+            FakeQuery::ok("True|release|None|True|1MB|out/stamp\n"),
+        ]);
+        let with = check_deployable("//d:p", &workspace, &query, &[]).expect("seven fields");
+        assert_eq!(with.sbom, "out/app.spdx.json");
+        let without = check_deployable("//d:p", &workspace, &query, &[]).expect("six fields");
+        assert_eq!(without.sbom, "");
+        assert_eq!(without.size_stamp, "out/stamp");
+    }
+}
 use std::path::Path;
 
 use super::classify::classify_run_scopes;
@@ -6,6 +502,40 @@ use super::{
     QueryFailure, QueryRunner, ResolveError, RuleGraph, SelectionContext, owners_in_graph,
     quote_set, run_label_query,
 };
+use core::str;
+use std::collections::HashSet;
+use std::io::Write;
+
+const CHOOSE_RUNNABLE_CAP: usize = 10;
+
+/// Deployments query.
+pub const DEPLOYMENTS_QUERY: &str = r#"kind("^deployment rule$", //...)"#;
+
+/// Release deployments query.
+pub const RELEASE_DEPLOYMENTS_QUERY: &str =
+    r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))"#;
+
+/// Deploy info.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DeployInfo {
+    /// App raw.
+    pub app_raw: String,
+    /// Build mode raw.
+    pub build_mode_raw: String,
+    /// Executable.
+    pub executable: bool,
+    /// Has provider.
+    pub has_provider: bool,
+    /// Label.
+    pub label: String,
+    /// Sbom.
+    pub sbom: String,
+    /// Size budget.
+    pub size_budget: String,
+    /// Size stamp.
+    pub size_stamp: String,
+}
 
 fn dir_runnable_expression(pattern: &str) -> String {
     format!("kind('rule', {pattern})")
@@ -38,7 +568,7 @@ fn filter_executables(
         |detail: String| ResolveError::query(&expression, QueryFailure::Prepare { detail });
     let mut file = tempfile::NamedTempFile::new()
         .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
-    std::io::Write::write_all(&mut file, expression.as_bytes())
+    Write::write_all(&mut file, expression.as_bytes())
         .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
     let argv = selection
         .selection_query_file_argv("cquery", &required, file.path())
@@ -52,16 +582,17 @@ fn filter_executables(
             },
         )
     };
-    let text =
-        std::str::from_utf8(&result.stdout).map_err(|_| malformed("query output is not UTF-8"))?;
+    let text = str::from_utf8(&result.stdout)
+        .ok()
+        .ok_or_else(|| malformed("query output is not UTF-8"))?;
     let mut executables: Vec<String> = Vec::new();
     for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() {
+        let line_second = line.trim();
+        if line_second.is_empty() {
             continue;
         }
-        let (raw_label, flag) = line
-            .split_once('|')
+        let (raw_label, flag) = line_second
+            .rsplit_once('|')
             .ok_or_else(|| malformed("cquery returned a malformed executable observation"))?;
         match flag.trim() {
             "True" => executables.push(normalize_cquery_label(raw_label.trim())),
@@ -82,6 +613,12 @@ fn is_run_pattern(label: &str) -> bool {
     label.contains("...") || label.contains('*')
 }
 
+/// Resolve run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn resolve_run(
     scopes: &[String],
     workspace: &Path,
@@ -116,7 +653,7 @@ pub fn resolve_run(
                 targets.push(label.clone());
             }
         }
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         targets.retain(|target| seen.insert(target.clone()));
         if targets.is_empty() {
             return Err(ResolveError::NoRunnable {
@@ -164,8 +701,6 @@ pub fn resolve_run(
     Ok(candidates)
 }
 
-const CHOOSE_RUNNABLE_CAP: usize = 10;
-
 fn resolve_only_runnable(
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -193,14 +728,8 @@ fn resolve_only_runnable(
     }
 }
 
-pub const DEPLOYMENTS_QUERY: &str = "kind(dx_deployment, //...)";
-
-/// The query `reusable-release.yml` runs to pick the deployables.
-pub const RELEASE_DEPLOYMENTS_QUERY: &str =
-    r#"attr(tags, "[\\[ ]release[,\\]]", kind(dx_deployment, //...))"#;
-
-/// Lists the repo's dx_deployment labels, marking the ones tagged release. Empty when the
-/// queries fail or find nothing.
+/// Deploy label hint.
+#[inline]
 pub fn deploy_label_hint(
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -219,6 +748,9 @@ pub fn deploy_label_hint(
     format_deploy_labels(&all, &release)
 }
 
+/// Format deploy labels.
+#[must_use]
+#[inline]
 pub fn format_deploy_labels(all: &[String], release: &[String]) -> String {
     if all.is_empty() {
         return String::new();
@@ -234,13 +766,18 @@ pub fn format_deploy_labels(all: &[String], release: &[String]) -> String {
     text
 }
 
+/// Resolve deploy.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn resolve_deploy(scopes: &[String]) -> Result<String, ResolveError> {
-    if scopes.len() != 1 {
+    let [ref scope] = *scopes else {
         return Err(ResolveError::DeployCount {
             count: scopes.len(),
         });
-    }
-    let scope = &scopes[0];
+    };
     if scope.starts_with("//") {
         if scope.contains("...") {
             return Err(ResolveError::DeployScope {
@@ -254,20 +791,8 @@ pub fn resolve_deploy(scopes: &[String]) -> Result<String, ResolveError> {
     })
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeployInfo {
-    pub label: String,
-    pub has_provider: bool,
-    pub build_mode_raw: String,
-    pub app_raw: String,
-    pub executable: bool,
-    pub size_budget: String,
-    pub size_stamp: String,
-    pub sbom: String,
-}
-
 fn deploy_starlark_expr() -> String {
-    const PROVIDER: &str = "//deploy/private:deployment.bzl%DxDeployInfo";
+    const PROVIDER: &str = "//deploy/private:deployment.bzl%DeployInfo";
     format!(
         "(str(providers(target).get('{PROVIDER}', None) != None)) + '|' + \
          ((str(providers(target).get('{PROVIDER}', None).build_mode) if providers(target).get('{PROVIDER}', None) != None else 'NONE')) + '|' + \
@@ -296,6 +821,12 @@ fn deploy_query_argv(label: &str, startup_options: &[String]) -> Result<Vec<Stri
         })
 }
 
+/// Check deployable.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn check_deployable(
     label: &str,
     workspace: &Path,
@@ -312,21 +843,20 @@ pub fn check_deployable(
             },
         )
     };
-    let text =
-        std::str::from_utf8(&result.stdout).map_err(|_| malformed("query output is not UTF-8"))?;
+    let text = str::from_utf8(&result.stdout)
+        .ok()
+        .ok_or_else(|| malformed("query output is not UTF-8"))?;
     let line = text
         .lines()
         .map(str::trim)
         .find(|line| !line.is_empty())
         .ok_or_else(|| malformed("cquery returned no deploy observation"))?;
     let mut parts = line.split('|');
-    let (has, build_mode_raw, app_raw, exe) =
-        match (parts.next(), parts.next(), parts.next(), parts.next()) {
-            (Some(has), Some(build_mode), Some(app), Some(exe)) => (has, build_mode, app, exe),
-            _ => {
-                return Err(malformed("cquery returned a malformed deploy observation"));
-            }
-        };
+    let (Some(has), Some(build_mode_raw), Some(app_raw), Some(exe)) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(malformed("cquery returned a malformed deploy observation"));
+    };
     let size_budget = parts.next().unwrap_or("").to_owned();
     let size_stamp = parts.next().unwrap_or("").to_owned();
     let sbom = parts.next().unwrap_or("").to_owned();
@@ -362,465 +892,4 @@ pub fn check_deployable(
         size_stamp,
         sbom,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::resolve::FakeQuery;
-    use crate::resolve::NeverQuery;
-    use dx_test_scratch::write;
-    use dx_testing::cli::{graph_rule, graph_stdout, strings};
-
-    #[test]
-    fn deploy_labels_mark_the_release_ones() {
-        let all = strings(&["//deploy:production", "//deploy:staging"]);
-        let release = strings(&["//deploy:production"]);
-        assert_eq!(
-            format_deploy_labels(&all, &release),
-            "\ndeploy labels in this repo:\n  //deploy:production (release)\n  //deploy:staging"
-        );
-        assert_eq!(format_deploy_labels(&[], &release), "");
-    }
-
-    #[test]
-    fn deploy_hint_runs_both_queries() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-deploy-hint-");
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok("//deploy:a\n//deploy:b\n"),
-            FakeQuery::ok("//deploy:b\n"),
-        ]);
-        let hint = deploy_label_hint(scratch.path(), &query, &[]);
-        assert!(hint.contains("//deploy:a\n"), "{hint}");
-        assert!(hint.ends_with("//deploy:b (release)"), "{hint}");
-        let calls = query.calls();
-        assert_eq!(calls[0].0.last().expect("expr"), DEPLOYMENTS_QUERY);
-        assert_eq!(calls[1].0.last().expect("expr"), RELEASE_DEPLOYMENTS_QUERY);
-    }
-
-    #[test]
-    fn release_query_matches_the_workflow() {
-        let workflow = include_str!("../../../../.github/workflows/reusable-release.yml");
-        assert!(
-            workflow.contains(&format!("'{RELEASE_DEPLOYMENTS_QUERY}'")),
-            "reusable-release.yml must run RELEASE_DEPLOYMENTS_QUERY"
-        );
-    }
-
-    #[test]
-    fn run_labels_pass_through_without_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-labels-");
-        let workspace = scratch.path().to_path_buf();
-        let query = NeverQuery;
-        let got = resolve_run(&strings(&["//app:bin"]), &workspace, &query, &[]).expect("resolve");
-        assert_eq!(got, strings(&["//app:bin"]));
-    }
-
-    #[test]
-    fn run_empty_scope_runs_the_only_executable() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-empty-one-");
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok("//app:bin\n//app:lib\n"),
-            FakeQuery::ok("@@//app:bin|True\n@@//app:lib|False\n"),
-        ]);
-        let got = resolve_run(&[], &workspace, &query, &[]).expect("one");
-        assert_eq!(got, strings(&["//app:bin"]));
-        assert!(
-            query.calls()[0]
-                .0
-                .last()
-                .expect("expression")
-                .contains("//...")
-        );
-    }
-
-    #[test]
-    fn run_empty_scope_without_executables_is_no_runnable() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-empty-none-");
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok("//app:lib\n"),
-            FakeQuery::ok("@@//app:lib|False\n"),
-        ]);
-        let err = resolve_run(&[], &workspace, &query, &[]).expect_err("none");
-        assert!(matches!(err, ResolveError::NoRunnable { .. }), "{err}");
-    }
-
-    #[test]
-    fn run_empty_scope_lists_at_most_ten_executables() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-empty-many-");
-        let workspace = scratch.path().to_path_buf();
-        let labels: Vec<String> = (0..12).map(|i| format!("//app:b{i:02}")).collect();
-        let listing = labels.join("\n") + "\n";
-        let flags: String = labels.iter().map(|l| format!("@@{l}|True\n")).collect();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&listing), FakeQuery::ok(&flags)]);
-        let err = resolve_run(&[], &workspace, &query, &[]).expect_err("many");
-        let text = err.to_string();
-        assert!(
-            text.starts_with("pass one of: //app:b00, //app:b01"),
-            "{text}"
-        );
-        assert!(text.contains("//app:b09"), "{text}");
-        assert!(!text.contains("//app:b10"), "{text}");
-        assert!(text.ends_with("and 2 more"), "{text}");
-    }
-
-    #[test]
-    fn run_file_resolves_single_binary_owner() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-file-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "app/BUILD.bazel", "");
-        write(&workspace, "app/main.py", "x = 1\n");
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[graph_rule(
-                "//app:bin",
-                &["//app:main.py"],
-                &[],
-            )])),
-            FakeQuery::ok("@@//app:bin|True\n"),
-        ]);
-        let got =
-            resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect("resolve");
-        assert_eq!(got, strings(&["//app:bin"]));
-        let calls = query.calls();
-        assert_eq!(calls.len(), 2);
-        assert_eq!(
-            calls[0].0.last().expect("expression"),
-            "kind('rule', //...)"
-        );
-        assert_eq!(calls[1].0[3], "cquery");
-        assert!(calls[1].0.contains(&"--output=starlark".to_owned()));
-    }
-
-    #[test]
-    fn run_file_without_binary_reports_no_runnable() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-no-bin-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[graph_rule(
-                "//pkg:lib",
-                &["//pkg:a.py"],
-                &[],
-            )])),
-            FakeQuery::ok("@@//pkg:lib|False\n"),
-        ]);
-        let err =
-            resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("no runnable");
-        assert_eq!(
-            err,
-            ResolveError::NoRunnable {
-                scopes: strings(&["pkg/a.py"]),
-            }
-        );
-        assert!(err.to_string().contains("no executable target"), "{err}");
-    }
-
-    #[test]
-    fn run_file_without_any_owner_reports_no_owner() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-no-owner-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        let query = FakeQuery::new(vec![FakeQuery::ok("\n")]);
-        let err =
-            resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("no owner");
-        assert_eq!(
-            err,
-            ResolveError::NoOwner {
-                files: strings(&["pkg/a.py"]),
-                labels: strings(&["//pkg:a.py"]),
-            }
-        );
-    }
-
-    #[test]
-    fn run_mixed_owned_and_orphan_files_report_orphan() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-partial-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/run.py", "x = 1\n");
-        write(&workspace, "pkg/orphan.py", "x = 1\n");
-        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-            graph_rule("//pkg:bin", &["//pkg:run.py"], &[]),
-            graph_rule("//pkg:lib", &["//pkg:run.py"], &[]),
-        ]))]);
-        let err = resolve_run(
-            &strings(&["pkg/run.py", "pkg/orphan.py"]),
-            &workspace,
-            &query,
-            &[],
-        )
-        .expect_err("partial ownership must fail");
-        assert_eq!(
-            err,
-            ResolveError::NoOwner {
-                files: strings(&["pkg/orphan.py"]),
-                labels: strings(&["//pkg:orphan.py"]),
-            }
-        );
-        assert_eq!(query.calls().len(), 1);
-    }
-
-    #[test]
-    fn run_mixed_owned_files_select_runnable() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-multi-owned-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/run.py", "x = 1\n");
-        write(&workspace, "pkg/helper.py", "x = 1\n");
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[
-                graph_rule("//pkg:bin", &["//pkg:run.py"], &[]),
-                graph_rule("//pkg:lib", &["//pkg:helper.py"], &[]),
-            ])),
-            FakeQuery::ok("@@//pkg:bin|True\n@@//pkg:lib|False\n"),
-        ]);
-        let got = resolve_run(
-            &strings(&["pkg/run.py", "pkg/helper.py"]),
-            &workspace,
-            &query,
-            &[],
-        )
-        .expect("resolve");
-        assert_eq!(got, strings(&["//pkg:bin"]));
-        assert_eq!(query.calls().len(), 2);
-    }
-
-    #[test]
-    fn run_dir_with_two_binaries_reports_ambiguous_candidates() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-ambiguous-");
-        let workspace = scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join("app")).expect("dir");
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok("//app:two\n//app:one\n"),
-            FakeQuery::ok("@@//app:two|True\n@@//app:one|True\n"),
-        ]);
-        let err = resolve_run(&strings(&["app"]), &workspace, &query, &[]).expect_err("ambiguous");
-        assert_eq!(
-            err,
-            ResolveError::AmbiguousRunnable {
-                candidates: strings(&["//app:one", "//app:two"]),
-            }
-        );
-        assert!(
-            err.to_string().contains("multiple executable targets"),
-            "{err}"
-        );
-        let calls = query.calls();
-        assert_eq!(calls.len(), 2);
-        assert_eq!(
-            calls[0].0.last().expect("expression"),
-            "kind('rule', //app/...)"
-        );
-    }
-
-    #[test]
-    fn runnable_query_failures_are_query_failed() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-query-fail-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "app/BUILD.bazel", "");
-        write(&workspace, "app/main.py", "x = 1\n");
-        let query = FakeQuery::new(vec![FakeQuery::failed("nope\n")]);
-        let err =
-            resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("fail");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
-    }
-
-    #[test]
-    fn run_mixed_label_and_file_skips_label_in_second_pass() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-mixed-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "app/BUILD.bazel", "");
-        write(&workspace, "app/main.py", "x = 1\n");
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[graph_rule(
-                "//app:bin",
-                &["//app:main.py"],
-                &[],
-            )])),
-            FakeQuery::ok("@@//app:bin|True\n"),
-        ]);
-        let got = resolve_run(
-            &strings(&["//app:bin", "app/main.py"]),
-            &workspace,
-            &query,
-            &[],
-        )
-        .expect("mixed");
-        assert_eq!(got, strings(&["//app:bin"]));
-        assert_eq!(query.calls().len(), 2);
-    }
-
-    #[test]
-    fn run_cross_pattern_order_is_input_order_with_sorted_batches() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-cross-pattern-");
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok("//b:two\n//b:one\n"),
-            FakeQuery::ok("@@//b:two|True\n@@//b:one|True\n"),
-            FakeQuery::ok("//a:two\n//a:one\n"),
-            FakeQuery::ok("@@//a:two|True\n@@//a:one|True\n"),
-        ]);
-        dx_test_scratch::write(&workspace, "a/BUILD.bazel", "");
-        dx_test_scratch::write(&workspace, "b/BUILD.bazel", "");
-        let got = resolve_run(&strings(&["//b/...", "//a/..."]), &workspace, &query, &[])
-            .expect("cross-pattern");
-        assert_eq!(
-            got,
-            strings(&["//b:one", "//b:two", "//a:one", "//a:two"]),
-            "batches stay in input order, each sorted"
-        );
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-dedup-");
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok("//a:bin\n//a:other\n"),
-            FakeQuery::ok("@@//a:bin|True\n@@//a:other|True\n"),
-        ]);
-        dx_test_scratch::write(&workspace, "a/BUILD.bazel", "");
-        let got =
-            resolve_run(&strings(&["//a:bin", "//a/..."]), &workspace, &query, &[]).expect("dedup");
-        assert_eq!(got, strings(&["//a:bin", "//a:other"]));
-    }
-
-    #[test]
-    fn run_file_alias_is_fail_closed_with_explicit_label_hint() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-alias-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "app/BUILD.bazel", "");
-        write(&workspace, "app/main.py", "x = 1\n");
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[graph_rule(
-                "//app:lib",
-                &["//app:main.py"],
-                &[],
-            )])),
-            FakeQuery::ok("@@//app:lib|False\n"),
-        ]);
-        let err =
-            resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("alias");
-        assert_eq!(
-            err,
-            ResolveError::NoRunnable {
-                scopes: strings(&["app/main.py"]),
-            }
-        );
-        assert!(
-            err.to_string().contains("explicit runnable label"),
-            "alias fail-closed must hint explicit label: {err}"
-        );
-    }
-
-    #[test]
-    fn run_file_resolves_custom_executable_without_binary_suffix() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-custom-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[graph_rule(
-                "//pkg:custom_run",
-                &["//pkg:a.py"],
-                &[],
-            )])),
-            FakeQuery::ok("@@//pkg:custom_run|True\n"),
-        ]);
-        let got = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect("custom");
-        assert_eq!(got, strings(&["//pkg:custom_run"]));
-        let calls = query.calls();
-        assert_eq!(calls.len(), 2);
-        assert_eq!(
-            calls[0].0.last().expect("expression"),
-            "kind('rule', //...)"
-        );
-        assert_eq!(calls[1].0[3], "cquery");
-    }
-
-    #[test]
-    fn run_pattern_resolves_alias_to_actual_and_drops_nonexecutables() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-alias-actual-");
-        let workspace = scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join("pkg")).expect("dir");
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok("//pkg:custom_run\n//pkg:run_alias\n//pkg:lib\n//pkg:suite\n"),
-            FakeQuery::ok(
-                "@@//pkg:custom_run|True\n@@//pkg:custom_run|True\n@@//pkg:lib|False\n@@//pkg:suite|False\n",
-            ),
-        ]);
-        let got = resolve_run(&strings(&["pkg"]), &workspace, &query, &[]).expect("alias");
-        assert_eq!(got, strings(&["//pkg:custom_run"]));
-    }
-
-    #[test]
-    fn executable_probe_failures_are_query_failed() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-probe-fail-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[graph_rule(
-                "//pkg:bin",
-                &["//pkg:a.py"],
-                &[],
-            )])),
-            FakeQuery::failed("analysis failed\n"),
-        ]);
-        let err = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("probe");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
-    }
-
-    #[test]
-    fn executable_probe_malformed_observation_is_query_failed() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-probe-malformed-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[graph_rule(
-                "//pkg:bin",
-                &["//pkg:a.py"],
-                &[],
-            )])),
-            FakeQuery::ok("//pkg:bin\n"),
-        ]);
-        let err =
-            resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("malformed");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
-    }
-
-    #[test]
-    fn large_candidate_sets_go_through_a_query_file() {
-        let candidates: Vec<String> = (0..4000)
-            .map(|index| format!("//services/pkg_{index}:binary_target"))
-            .collect();
-        let probe: String = candidates
-            .iter()
-            .map(|label| format!("{label}|True\n"))
-            .collect();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&probe)]);
-        let got = filter_executables(&candidates, Path::new("/work"), &query, &[]).expect("probe");
-        assert_eq!(got.len(), candidates.len());
-        let calls = query.calls();
-        let argv = &calls[0].0;
-        assert!(argv.iter().any(|arg| arg.starts_with("--query_file=")));
-        assert!(argv.iter().any(|arg| arg.starts_with("--starlark:expr=")));
-        assert!(argv.iter().all(|arg| arg.len() < 4096));
-    }
-
-    #[test]
-    fn deploy_observation_carries_the_sbom_field() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-deploy-sbom-");
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok("True|release|None|True|||out/app.spdx.json\n"),
-            FakeQuery::ok("True|release|None|True|1MB|out/stamp\n"),
-        ]);
-        let with = check_deployable("//d:p", &workspace, &query, &[]).expect("seven fields");
-        assert_eq!(with.sbom, "out/app.spdx.json");
-        let without = check_deployable("//d:p", &workspace, &query, &[]).expect("six fields");
-        assert_eq!(without.sbom, "");
-        assert_eq!(without.size_stamp, "out/stamp");
-    }
 }

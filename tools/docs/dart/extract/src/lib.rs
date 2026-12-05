@@ -1,27 +1,23 @@
-//! Converts the `index.json` of `dart doc` into one validated DocIr shard.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+extern crate alloc;
 
-use std::collections::BTreeMap;
-use std::fs;
+pub mod doc;
 
+use alloc::collections::BTreeMap;
+use core::fmt;
+use std::path::Path;
+
+use documentation_ir::json::{self, JsonError};
 use documentation_ir::proto::{DocIr, Extension, Relations, Symbol, SymbolKind, Visibility};
-use serde_json::{Map, Value};
+use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
+use serde_json::Value;
 
 const LANGUAGE: &str = "dart";
 const KEY_CONFIG: &str = "dart.config";
 const KEY_INCOMPLETE: &str = "dart.incomplete";
 const CONFIG: &str = "dartdoc=index.json";
 
-/// The `Object` members dartdoc lists under every mixin.
 const OBJECT_MEMBERS: [&str; 5] = [
     "hashCode",
     "noSuchMethod",
@@ -30,76 +26,128 @@ const OBJECT_MEMBERS: [&str; 5] = [
     "toString",
 ];
 
-/// The inputs of one conversion.
+#[derive(Debug)]
+pub enum DartExtractError {
+    InvalidIr(documentation_ir::Error),
+    InvalidPackage { package: String },
+    Io(PathIoError),
+    Json(JsonError),
+    MalformedIndex(serde_json::Error),
+    NoPublicApi { package: String },
+    NotAList,
+    NotAnObject { at: String },
+    UnknownParent { href: String, name: String },
+    Write(WriteShardError),
+}
+
+impl fmt::Display for DartExtractError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::Io(ref error) => error.fmt(f),
+            Self::Json(ref error) => error.fmt(f),
+            Self::MalformedIndex(ref error) => write!(f, "dartdoc index is malformed: {error}"),
+            Self::NoPublicApi { ref package } => write!(
+                f,
+                "dartdoc index lists no public Dart API of package '{package}'"
+            ),
+            Self::NotAList => f.write_str("dartdoc index is not a list"),
+            Self::NotAnObject { ref at } => write!(f, "{at} is not an object"),
+            Self::UnknownParent { ref name, ref href } => {
+                write!(f, "'{name}' is enclosed by unknown '{href}'")
+            }
+            Self::Write(ref error) => error.fmt(f),
+        }
+    }
+}
+
+impl core::error::Error for DartExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match *self {
+            Self::Io(ref error) => Some(error),
+            Self::MalformedIndex(ref error) => Some(error),
+            Self::Json(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::InvalidPackage { .. }
+            | Self::NotAList
+            | Self::NotAnObject { .. }
+            | Self::UnknownParent { .. }
+            | Self::NoPublicApi { .. }
+            | Self::InvalidIr(_) => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
     pub index: String,
-    pub package: String,
     pub out: String,
+    pub package: String,
 }
 
-/// The usage line shown for a rejected invocation.
+#[must_use]
+pub fn run_process(args: &[String]) -> i32 {
+    documentation_ir::tool::run_process("dart_extract", usage(), parse, run, args)
+}
+
+#[must_use]
 pub fn usage() -> &'static str {
     "usage: dart_extract --index FILE --package NAME --out FILE"
 }
 
-/// Parses argv into inputs, or returns the rejection text.
-pub fn parse(args: &[String]) -> Result<Options, String> {
+pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--index", "--package", "--out"])?;
-    Ok(Options {
-        index: flags.one("--index")?,
-        package: flags.one("--package")?,
-        out: flags.one("--out")?,
-    })
+    let index = flags.one("--index")?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
+    Ok(Options { index, out, package })
 }
 
-/// Reads, converts, validates and writes one shard, returning the failure text on error.
-pub fn run(options: &Options) -> Result<(), String> {
-    let json = fs::read_to_string(&options.index)
-        .map_err(|error| format!("cannot read {}: {error}", options.index))?;
+pub fn run(options: &Options) -> Result<(), DartExtractError> {
+    let json = path_io::read_to_string(Path::new(&options.index)).map_err(DartExtractError::Io)?;
     let shard = convert(&json, &options.package)?;
-    documentation_ir::tool::write_shard(&options.out, &shard)
+    documentation_ir::tool::write_shard(&options.out, &shard).map_err(DartExtractError::Write)
 }
 
-/// One entry of the dartdoc index.
 struct Entry {
-    name: String,
-    kind: u64,
-    href: String,
     desc: String,
+    href: String,
+    kind: u64,
+    name: String,
     parent: Option<String>,
 }
 
-fn text(object: &Map<String, Value>, key: &str, at: &str) -> Result<String, String> {
-    object
-        .get(key)
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| format!("{at} has no string '{key}'"))
-}
-
-fn entry(value: &Value, at: &str) -> Result<Entry, String> {
+fn entry(value: &Value, at: &str) -> Result<Entry, DartExtractError> {
     let object = value
         .as_object()
-        .ok_or_else(|| format!("{at} is not an object"))?;
+        .ok_or_else(|| DartExtractError::NotAnObject { at: at.to_owned() })?;
     let parent = match object.get("enclosedBy") {
-        None | Some(Value::Null) => None,
-        Some(Value::Object(parent)) => Some(text(parent, "href", &format!("{at} enclosedBy"))?),
-        Some(_) => return Err(format!("{at} 'enclosedBy' is not an object")),
+        None | Some(&Value::Null) => None,
+        Some(&Value::Object(ref parent)) => Some(
+            json::string(parent, "href", &format!("{at} enclosedBy"))
+                .map_err(DartExtractError::Json)?,
+        ),
+        Some(_) => {
+            return Err(DartExtractError::NotAnObject {
+                at: format!("{at} 'enclosedBy'"),
+            });
+        }
     };
+    let text = |key: &str| json::string(object, key, at).map_err(DartExtractError::Json);
+    let name = text("name")?;
+    let kind = json::number(object, "kind", at).map_err(DartExtractError::Json)?;
+    let href = text("href")?;
+    let desc = text("desc").unwrap_or_default();
     Ok(Entry {
-        name: text(object, "name", at)?,
-        kind: object
-            .get("kind")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| format!("{at} has no numeric 'kind'"))?,
-        href: text(object, "href", at)?,
-        desc: text(object, "desc", at).unwrap_or_default(),
+        desc,
+        href,
+        kind,
+        name,
         parent,
     })
 }
 
-/// Maps a dartdoc `Kind` number to an IR kind and the declaration keyword.
 fn kind_of(kind: u64, parent_kind: Option<u64>) -> Option<(SymbolKind, &'static str)> {
     Some(match kind {
         9 => (SymbolKind::Module, "library"),
@@ -114,9 +162,8 @@ fn kind_of(kind: u64, parent_kind: Option<u64>) -> Option<(SymbolKind, &'static 
         2 => (SymbolKind::Method, "constructor"),
         0 | 16 => (SymbolKind::Property, "property"),
         20 => (SymbolKind::Variable, "variable"),
-        19 => (SymbolKind::Constant, "const"),
         1 if parent_kind == Some(5) => (SymbolKind::EnumVariant, "enum value"),
-        1 => (SymbolKind::Constant, "const"),
+        19 | 1 => (SymbolKind::Constant, "const"),
         _ => return None,
     })
 }
@@ -128,14 +175,14 @@ fn extension(key: &str, value: &str) -> Extension {
     }
 }
 
-/// Converts one `index.json` document into a validated IR shard of one package.
-pub fn convert(json: &str, package: &str) -> Result<DocIr, String> {
+pub fn convert(json: &str, package: &str) -> Result<DocIr, DartExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
-        return Err(format!("invalid package '{package}'"));
+        return Err(DartExtractError::InvalidPackage {
+            package: package.to_owned(),
+        });
     }
-    let root: Value =
-        serde_json::from_str(json).map_err(|error| format!("dartdoc index is malformed: {error}"))?;
-    let list = root.as_array().ok_or("dartdoc index is not a list")?;
+    let root: Value = serde_json::from_str(json).map_err(DartExtractError::MalformedIndex)?;
+    let list = root.as_array().ok_or(DartExtractError::NotAList)?;
     let entries: Vec<Entry> = list
         .iter()
         .enumerate()
@@ -147,12 +194,13 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, String> {
     let mut ids: BTreeMap<&str, String> = BTreeMap::new();
     let mut symbols = Vec::new();
     for entry in &entries {
-        let parent = match &entry.parent {
-            Some(href) => Some(
-                *by_href
-                    .get(href.as_str())
-                    .ok_or_else(|| format!("'{}' is enclosed by unknown '{href}'", entry.name))?,
-            ),
+        let parent = match entry.parent.as_ref() {
+            Some(href) => Some(*by_href.get(href.as_str()).ok_or_else(|| {
+                DartExtractError::UnknownParent {
+                    href: href.clone(),
+                    name: entry.name.clone(),
+                }
+            })?),
             None => None,
         };
         let Some((kind, keyword)) = kind_of(entry.kind, parent.map(|p| p.kind)) else {
@@ -179,10 +227,10 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, String> {
         }
         symbols.push(Symbol {
             id: format!("{prefix}{qualified}"),
-            kind: kind as i32,
+            kind: i32::from(kind),
             signature_text: format!("{keyword} {}", entry.name),
             doc_markdown: entry.desc.trim().to_owned(),
-            visibility: Visibility::Public as i32,
+            visibility: i32::from(Visibility::Public),
             relations: if member_of.is_empty() {
                 None
             } else {
@@ -198,9 +246,9 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, String> {
         });
     }
     if symbols.is_empty() {
-        return Err(format!(
-            "dartdoc index lists no public Dart API of package '{package}'"
-        ));
+        return Err(DartExtractError::NoPublicApi {
+            package: package.to_owned(),
+        });
     }
     symbols.sort_by(|a, b| a.id.cmp(&b.id));
     let shard = DocIr {
@@ -208,7 +256,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, String> {
         package: package.to_owned(),
         symbols,
     };
-    documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
+    documentation_ir::validate_shard(&shard).map_err(DartExtractError::InvalidIr)?;
     Ok(shard)
 }
 

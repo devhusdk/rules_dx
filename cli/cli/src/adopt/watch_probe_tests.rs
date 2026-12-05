@@ -1,61 +1,131 @@
+use dx_os_sys::process::{Presence, SIGINT, SIGKILL, SIGTERM, probe, signal};
+use dx_plan::plan::BAZEL_SETTINGS;
+use dx_plan::plan::SKIP_INCOMPATIBLE_FLAG;
+use std::env;
 use std::fs;
+use std::fs::File;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
+use core::time::Duration;
+use std::time::Instant;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 case " $* " in *" build "*|*" run "*) ;; *) exit 0 ;; esac
 log="$FAKE_BAZEL_LOG"
-for pid in $(sed -nE 's/^(start|child) ([0-9]+).*/\2/p' "$log"); do
-  kill -0 "$pid" 2>/dev/null && echo "overlap $pid" >> "$log"
-done
+starts=0
+while read -r word pid _; do
+  case "$word" in
+    start | child) kill -0 "$pid" 2>/dev/null && echo "overlap $pid" >> "$log" ;;
+  esac
+  case "$word" in start) starts=$((starts + 1)) ;; esac
+done < "$log"
 echo "start $$ $*" >> "$log"
-n=$(grep -c '^start ' "$log")
+n=$((starts + 1))
 trap 'echo "interrupted $$" >> "$log"; kill "$child" 2>/dev/null; wait "$child"; exit 8' INT TERM
-pause="${FAKE_BAZEL_SLEEP:-0}"
-case " $* " in *" build "*) pause="${FAKE_BAZEL_BUILD_SLEEP:-$pause}" ;; esac
-sleep "$pause" &
+pause="${FAKE_BAZEL_SLEEP_MS:-0}"
+case " $* " in *" build "*) pause="${FAKE_BAZEL_BUILD_SLEEP_MS:-$pause}" ;; esac
+"$FAKE_PROBE" --sleep-ms="$pause" --gate="$FAKE_BAZEL_GATE" &
 child=$!
 echo "child $child" >> "$log"
 wait "$child"
 for path in $FAKE_BAZEL_TOUCH; do
-  mkdir -p "$(dirname "$path")"
   echo "$n" > "$path"
 done
-code=$(echo "$FAKE_BAZEL_CODES" | cut -d' ' -f"$n")
+i=0
+code=
+for c in $FAKE_BAZEL_CODES; do
+  i=$((i + 1))
+  [ "$i" = "$n" ] && code=$c
+done
 echo "end $$ ${code:-0}" >> "$log"
 exit "${code:-0}"
 "#;
 
 struct Probe {
     _scratch: dx_test_scratch::TempDir,
-    workspace: PathBuf,
-    log: PathBuf,
-    stdout: PathBuf,
-    stderr: PathBuf,
     child: Child,
-    signalled: Option<Instant>,
     exited: Option<Duration>,
+    gate: PathBuf,
+    log: PathBuf,
+    signalled: Option<Instant>,
+    stderr: PathBuf,
+    stdout: PathBuf,
+    workspace: PathBuf,
 }
 
 fn dx_binary() -> PathBuf {
-    let root = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-    let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
+    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
+    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
     Path::new(&root).join(workspace).join("cli/cli/dx")
 }
 
 impl Probe {
+    fn count(&self, prefix: &str) -> usize {
+        self.log()
+            .lines()
+            .filter(|line| line.starts_with(prefix))
+            .count()
+    }
+
     fn disk_cache_flag(&self) -> String {
         let home = self.workspace.parent().expect("probe base");
         let cache = dx_process::default_disk_cache(&home.join(".cache"));
         format!("--disk_cache={}", cache.display())
     }
 
+    fn exit(&mut self) -> ExitStatus {
+        match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(30)) {
+            Ok(status) => {
+                self.exited = self.signalled.map(|at| at.elapsed());
+                status
+            }
+            Err(error) => {
+                if let Err(error_value) = self.child.kill() {
+                    eprintln!("kill dx: {error_value}");
+                }
+                if let Err(error_value) = self.child.wait() {
+                    eprintln!("wait dx: {error_value}");
+                }
+                panic!(
+                    "dx did not exit: {error}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
+                    self.log(),
+                    self.stdout(),
+                    self.stderr()
+                );
+            }
+        }
+    }
+
+    fn exit_time(&self) -> String {
+        format!("{:?} from signal to exit", self.exited)
+    }
+
+    fn idle(&mut self, ends: usize) {
+        self.until("the iteration to finish", |probe| {
+            probe.count("end ") >= ends && probe.stdout().contains("watching (Ctrl-C")
+        });
+    }
+
+    fn log(&self) -> String {
+        fs::read_to_string(&self.log).unwrap_or_default()
+    }
+
+    fn open_gate(&self) {
+        fs::write(&self.gate, b"").expect("open the gate");
+    }
+
+    fn signal(&mut self, signo: i32, group: bool) {
+        self.signalled = Some(Instant::now());
+        let pid = i32::try_from(self.child.id()).expect("pid fits i32");
+        let target = if group { -pid } else { pid };
+        signal(target, signo).expect("signal delivered");
+    }
+
     fn start(name: &str, words: &[&str], fake: &[(&str, &str)]) -> Self {
-        let scratch = dx_test_scratch::scratch(name);
+        let scratch = dx_test_scratch::scratch(name).unwrap();
         let base = scratch.path().to_path_buf();
         let workspace = base.join("ws");
         let bin = base.join("bin");
@@ -70,10 +140,12 @@ impl Probe {
         fs::write(workspace.join("src/main.rs"), "fn main() {}\n").expect("source");
         fs::create_dir_all(workspace.join("app")).expect("app");
         fs::write(workspace.join("app/BUILD.bazel"), "").expect("app build file");
+        dx_testing::empty_git_repo(&workspace);
         let bazel = bin.join("bazel");
         dx_testing::executable_script(&bazel, FAKE_BAZEL);
         let log = base.join("bazel.log");
         fs::write(&log, "").expect("log");
+        let gate = base.join("gate");
         let stdout = base.join("stdout");
         let stderr = base.join("stderr");
         let mut command = Command::new(dx_binary());
@@ -81,39 +153,41 @@ impl Probe {
             .args(words)
             .current_dir(&workspace)
             .env_clear()
-            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("PATH", bin.as_os_str())
+            .env("FAKE_PROBE", dx_testing::process_probe())
             .env("HOME", &base)
             .env("TMPDIR", &tmp)
             .env("FAKE_BAZEL_LOG", &log)
+            .env("FAKE_BAZEL_GATE", &gate)
             .stdin(Stdio::null())
-            .stdout(fs::File::create(&stdout).expect("stdout file"))
-            .stderr(fs::File::create(&stderr).expect("stderr file"))
+            .stdout(File::create(&stdout).expect("stdout file"))
+            .stderr(File::create(&stderr).expect("stderr file"))
             .process_group(0);
-        for (key, value) in fake {
+        for &(key, value) in fake {
+            if key == "FAKE_BAZEL_TOUCH" {
+                for path in value.split_whitespace() {
+                    let parent = workspace
+                        .join(path)
+                        .parent()
+                        .expect("touch parent")
+                        .to_owned();
+                    fs::create_dir_all(parent).expect("touch dir");
+                }
+            }
             command.env(key, value);
         }
         let child = command.spawn().expect("dx starts");
         Probe {
             _scratch: scratch,
-            workspace,
-            log,
-            stdout,
-            stderr,
             child,
-            signalled: None,
             exited: None,
+            gate,
+            log,
+            signalled: None,
+            stderr,
+            stdout,
+            workspace,
         }
-    }
-
-    fn log(&self) -> String {
-        fs::read_to_string(&self.log).unwrap_or_default()
-    }
-
-    fn count(&self, prefix: &str) -> usize {
-        self.log()
-            .lines()
-            .filter(|line| line.starts_with(prefix))
-            .count()
     }
 
     fn stdout(&self) -> String {
@@ -124,76 +198,45 @@ impl Probe {
         fs::read_to_string(&self.stderr).unwrap_or_default()
     }
 
+    fn stop(&mut self) -> ExitStatus {
+        self.signal(SIGINT, false);
+        self.exit()
+    }
+
     fn until(&mut self, what: &str, done: impl Fn(&Probe) -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(30);
-        while !done(self) {
-            if let Ok(Some(status)) = self.child.try_wait() {
-                panic!(
-                    "dx exited ({status:?}) before {what}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
-                    self.log(),
-                    self.stdout(),
-                    self.stderr()
-                );
-            }
-            assert!(
-                Instant::now() < deadline,
-                "timed out waiting for {what}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
+        let log = self.log.clone();
+        let mut exited = None;
+        let waited = {
+            let this = &mut *self;
+            dx_test_wait::watch_until(&log, what, Duration::from_secs(30), || {
+                if done(this) {
+                    return true;
+                }
+                exited = this.child.try_wait().ok().flatten();
+                exited.is_some()
+            })
+        };
+        if let Some(status) = exited.filter(|_| !done(self)) {
+            panic!(
+                "dx exited ({status:?}) before {what}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
                 self.log(),
                 self.stdout(),
                 self.stderr()
             );
-            std::thread::sleep(Duration::from_millis(20));
         }
-    }
-
-    fn idle(&mut self, ends: usize) {
-        self.until("the iteration to finish", |probe| {
-            probe.count("end ") >= ends && probe.stdout().contains("watching (Ctrl-C")
-        });
-    }
-
-    fn signal(&mut self, signo: i32, group: bool) {
-        self.signalled = Some(Instant::now());
-        let pid = self.child.id() as i32;
-        let target = if group { -pid } else { pid };
-        assert_eq!(unsafe { libc::kill(target, signo) }, 0, "signal delivered");
-    }
-
-    fn exit(&mut self) -> ExitStatus {
-        let deadline = Instant::now() + Duration::from_secs(30);
-        loop {
-            if let Some(status) = self.child.try_wait().expect("wait") {
-                self.exited = self.signalled.map(|at| at.elapsed());
-                return status;
-            }
-            if Instant::now() >= deadline {
-                let _ = self.child.kill();
-                let _ = self.child.wait();
-                panic!(
-                    "dx did not exit\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
-                    self.log(),
-                    self.stdout(),
-                    self.stderr()
-                );
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
-
-    fn exit_time(&self) -> String {
-        format!("{:?} from signal to exit", self.exited)
-    }
-
-    fn stop(&mut self) -> ExitStatus {
-        self.signal(libc::SIGINT, false);
-        self.exit()
+        assert!(
+            waited.is_ok(),
+            "{waited:?}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
+            self.log(),
+            self.stdout(),
+            self.stderr()
+        );
     }
 }
 
-/// dx ends an interrupted watch with code 130 or by re-raising SIGINT, depending on timing.
 fn assert_interrupted(status: ExitStatus) {
     assert!(
-        status.code() == Some(130) || status.signal() == Some(libc::SIGINT),
+        status.code() == Some(130) || status.signal() == Some(SIGINT),
         "not interrupted: {status:?}"
     );
 }
@@ -201,16 +244,19 @@ fn assert_interrupted(status: ExitStatus) {
 impl Drop for Probe {
     fn drop(&mut self) {
         if let Ok(None) = self.child.try_wait() {
-            unsafe {
-                libc::kill(-(self.child.id() as i32), libc::SIGKILL);
+            drop(signal(
+                -(i32::try_from(self.child.id()).expect("pid fits i32")),
+                SIGKILL,
+            ));
+            if let Err(error) = self.child.wait() {
+                eprintln!("wait dx: {error}");
             }
-            let _ = self.child.wait();
         }
     }
 }
 
 fn alive(pid: i32) -> bool {
-    unsafe { libc::kill(pid, 0) == 0 && !zombie(pid) }
+    probe(pid) == Presence::Reachable && !zombie(pid)
 }
 
 #[cfg(target_os = "linux")]
@@ -252,10 +298,7 @@ fn command_args<'a>(line: &'a str, verb: &str) -> Vec<&'a str> {
 }
 
 fn has_cache_and_settings(args: &[&str], cache: &str) -> bool {
-    args.first() == Some(&cache)
-        && dx_plan::plan::BAZEL_SETTINGS
-            .iter()
-            .all(|setting| args.contains(setting))
+    args.contains(&cache) && BAZEL_SETTINGS.iter().all(|setting| args.contains(setting))
 }
 
 #[test]
@@ -263,12 +306,13 @@ fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
     let mut probe = Probe::start(
         "dx-watch-probe-slow-",
         &["watch", "build", "//...", "--", "--jobs=4", "--apply"],
-        &[("FAKE_BAZEL_SLEEP", "1.5")],
+        &[("FAKE_BAZEL_SLEEP_MS", "300000")],
     );
     probe.until("the first command", |probe| probe.count("child ") == 1);
     for name in ["one.rs", "two.rs", "three.rs"] {
         fs::write(probe.workspace.join("src").join(name), "edit").expect("burst edit");
     }
+    probe.open_gate();
     probe.until("the queued iteration", |probe| {
         probe.stdout().contains("iteration 2:")
     });
@@ -286,16 +330,15 @@ fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
             .collect::<Vec<_>>();
         assert!(
             has_cache_and_settings(&args, &cache)
-                && args.windows(2).any(|pair| pair
-                    == [
-                        "--config=dx_build_dev",
-                        dx_plan::plan::SKIP_INCOMPATIBLE_FLAG
-                    ])
+                && args.contains(&"--config=dx_build_dev")
+                && args.contains(&SKIP_INCOMPATIBLE_FLAG)
                 && args.windows(2).any(|pair| pair == ["--jobs=4", "--apply"])
                 && args.iter().filter(|arg| **arg == "--jobs=4").count() == 1
                 && args.iter().filter(|arg| **arg == "--apply").count() == 1
                 && bep.len() == 1
-                && bep[0].ends_with(".json")
+                && Path::new(bep[0])
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
                 && args.last() == Some(&"//..."),
             "the -- payload reaches Bazel unchanged: {line}"
         );
@@ -403,7 +446,7 @@ fn idle_terminate_stops_the_watch() {
     probe.until("the watching line", |probe| {
         probe.count("end ") >= 1 && probe.stdout().contains("watching (Ctrl-C")
     });
-    probe.signal(libc::SIGTERM, false);
+    probe.signal(SIGTERM, false);
     assert_eq!(probe.exit().code(), Some(143));
     assert_eq!(probe.count("start "), 1);
 }
@@ -414,7 +457,7 @@ fn ctrl_c_during_a_command_stops_it_its_descendants_and_the_watch() {
         let mut probe = Probe::start(
             "dx-watch-probe-ctrl-c-",
             &["watch", "build", "//..."],
-            &[("FAKE_BAZEL_SLEEP", "30")],
+            &[("FAKE_BAZEL_SLEEP_MS", "30000")],
         );
         probe.until("the command's descendant", |probe| {
             probe.count("child ") == 1
@@ -426,10 +469,10 @@ fn ctrl_c_during_a_command_stops_it_its_descendants_and_the_watch() {
             .and_then(|pid| pid.trim().parse().ok())
             .expect("descendant pid");
         assert!(alive(descendant));
-        probe.signal(libc::SIGINT, group);
+        probe.signal(SIGINT, group);
         let status = probe.exit();
         assert!(
-            status.code() == Some(130) || status.signal() == Some(libc::SIGINT),
+            status.code() == Some(130) || status.signal() == Some(SIGINT),
             "group={group}: {status:?} {}\n{}",
             probe.exit_time(),
             probe.stderr()
@@ -481,7 +524,6 @@ fn json_watch_keeps_every_stdout_line_an_event() {
     for needle in ["iteration=1", "changed ", "iteration=2"] {
         assert!(stderr.contains(needle), "{needle}: {stderr}");
     }
-    // A signal that lands while a child runs kills dx before it can say it stopped.
     assert!(
         status.code() != Some(130) || stderr.contains("stopped"),
         "stopped: {stderr}"
@@ -502,7 +544,10 @@ fn watch_run_stops_the_running_app_tree_before_each_relaunch() {
     let mut probe = Probe::start(
         "dx-watch-probe-run-",
         &["watch", "run", "//app:bin", "--", "--help"],
-        &[("FAKE_BAZEL_SLEEP", "30"), ("FAKE_BAZEL_BUILD_SLEEP", "0")],
+        &[
+            ("FAKE_BAZEL_SLEEP_MS", "30000"),
+            ("FAKE_BAZEL_BUILD_SLEEP_MS", "0"),
+        ],
     );
     probe.until("the app", |probe| probe.count("child ") == 2);
     for round in 2..=3 {
@@ -552,18 +597,18 @@ fn watch_run_stops_the_running_app_tree_before_each_relaunch() {
         );
     }
     let pids = descendants(&probe);
-    let (current, old) = pids.split_last().expect("children");
-    for old in old {
-        assert!(!alive(*old), "old descendant {old} survived:\n{log}");
+    let (last, old) = pids.split_last().expect("children");
+    for &pid in old {
+        assert!(!alive(pid), "old descendant {pid} survived:\n{log}");
     }
-    let current = *current;
+    let current = *last;
     assert!(alive(current));
     let stdout = probe.stdout();
     assert_eq!(stdout.matches("changed ").count(), 2, "{stdout}");
     assert!(stdout.contains("iteration=3"), "{stdout}");
     let status = probe.stop();
     assert!(
-        status.code() == Some(130) || status.signal() == Some(libc::SIGINT),
+        status.code() == Some(130) || status.signal() == Some(SIGINT),
         "{status:?}\n{}",
         probe.stderr()
     );

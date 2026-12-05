@@ -15,34 +15,97 @@
     "dub.selections.json"
   ],
   "setup": {
+    "cc_toolchains": true,
     "hubs": [
       {
         "ecosystem": "dub",
         "manifest": "dub.json",
-        "lock": "dub.selections.json",
-        "state": null,
+        "lock": "dub.lock.json",
+        "state": "dub.selections.json",
         "extension": "@rules_dx//d:extensions.bzl",
         "tag": "lock",
         "hub": "dub",
-        "resolver": null,
-        "imports": "name"
+        "resolver": "@rules_dx//d/private/tools/lock",
+        "imports": "provides"
       }
     ]
   },
-  "tools": [],
-  "platforms": [],
+  "tools": [
+    "ldc"
+  ],
+  "platforms": [
+    "linux_arm64",
+    "linux_x86_64",
+    "macos_arm64",
+    "windows_arm64",
+    "windows_x86_64"
+  ],
+  "toolchains": {
+    "type": "@rules_dx//d:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "side": "both",
+    "cross": [
+      [
+        "linux_arm64",
+        "linux_x86_64"
+      ],
+      [
+        "linux_x86_64",
+        "linux_arm64"
+      ],
+      [
+        "macos_arm64",
+        "linux_arm64"
+      ],
+      [
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      [
+        "windows_x86_64",
+        "windows_arm64"
+      ]
+    ],
+    "target": "@dx_d_toolchains__{platform}//:toolchain",
+    "constraints": {
+      "os": {
+        "windows": [
+          "@llvm//constraints/windows/abi:msvc"
+        ]
+      }
+    }
+  },
   "pins": [
-    "private/toolchain/pins.json"
+    "pins.json"
   ],
   "entry_points": [
     "d_library",
     "d_binary",
     "d_test",
     "d_fuzz_test",
-    "d_bench"
+    "d_bench",
+    "d_doc_shard"
   ],
   "quality": {
     "bzl": "d/private/quality:d.bzl",
+    "classes": [
+      "d"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "dscanner",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".d"
     ],
@@ -55,17 +118,6 @@
       ],
       "typecheck": [
         "real_d_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_d_format_probe_aspect"
-      ],
-      "lint": [
-        "real_d_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_d_typecheck_probe_aspect"
       ]
     }
   },

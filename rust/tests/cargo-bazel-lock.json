@@ -1,8 +1,17 @@
 {
-  "checksum": "eaf62f47e98250a8dde01db858a25ee40404d25fcf0e2607cf0c9b0316d83f9d",
+  "checksum": "1a62311223878bedcf3e00bece79ccca95a7d73c801acaa1319dc602b0a56b47",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
+    ],
+    "aarch64-apple-ios": [
+      "aarch64-apple-ios"
+    ],
+    "aarch64-apple-ios-sim": [
+      "aarch64-apple-ios-sim"
+    ],
+    "aarch64-linux-android": [
+      "aarch64-linux-android"
     ],
     "aarch64-pc-windows-msvc": [
       "aarch64-pc-windows-msvc"
@@ -11,25 +20,36 @@
       "aarch64-unknown-linux-gnu"
     ],
     "cfg(all(any(target_os = \"linux\", target_os = \"android\"), not(any(all(target_os = \"linux\", target_env = \"\"), getrandom_backend = \"custom\", getrandom_backend = \"linux_raw\", getrandom_backend = \"rdrand\", getrandom_backend = \"rndr\"))))": [
+      "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-linux-android",
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(all(target_os = \"uefi\", getrandom_backend = \"efi_rng\"))": [],
     "cfg(any())": [],
     "cfg(any(target_os = \"dragonfly\", target_os = \"freebsd\", target_os = \"hurd\", target_os = \"illumos\", target_os = \"cygwin\", all(target_os = \"horizon\", target_arch = \"arm\")))": [],
     "cfg(any(target_os = \"haiku\", target_os = \"redox\", target_os = \"nto\", target_os = \"aix\"))": [],
-    "cfg(any(target_os = \"ios\", target_os = \"visionos\", target_os = \"watchos\", target_os = \"tvos\"))": [],
+    "cfg(any(target_os = \"ios\", target_os = \"visionos\", target_os = \"watchos\", target_os = \"tvos\"))": [
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "x86_64-apple-ios"
+    ],
     "cfg(any(target_os = \"macos\", target_os = \"openbsd\", target_os = \"vita\", target_os = \"emscripten\"))": [
-      "aarch64-apple-darwin"
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
     ],
     "cfg(any(windows, unix))": [
       "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "aarch64-pc-windows-msvc",
       "aarch64-unknown-linux-gnu",
+      "x86_64-apple-darwin",
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
       "x86_64-pc-windows-msvc",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(target_arch = \"spirv\")": [],
     "cfg(target_os = \"netbsd\")": [],
@@ -37,9 +57,14 @@
     "cfg(target_os = \"vxworks\")": [],
     "cfg(unix)": [
       "aarch64-apple-darwin",
+      "aarch64-apple-ios",
+      "aarch64-apple-ios-sim",
+      "aarch64-linux-android",
       "aarch64-unknown-linux-gnu",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-apple-darwin",
+      "x86_64-apple-ios",
+      "x86_64-linux-android",
+      "x86_64-unknown-linux-gnu"
     ],
     "cfg(windows)": [
       "aarch64-pc-windows-msvc",
@@ -52,16 +77,21 @@
     "wasm32-wasip1": [
       "wasm32-wasip1"
     ],
+    "x86_64-apple-darwin": [
+      "x86_64-apple-darwin"
+    ],
+    "x86_64-apple-ios": [
+      "x86_64-apple-ios"
+    ],
+    "x86_64-linux-android": [
+      "x86_64-linux-android"
+    ],
     "x86_64-pc-windows-gnu": [],
     "x86_64-pc-windows-msvc": [
       "x86_64-pc-windows-msvc"
     ],
     "x86_64-unknown-linux-gnu": [
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
-    ],
-    "x86_64-unknown-nixos-gnu": [
-      "x86_64-unknown-nixos-gnu"
+      "x86_64-unknown-linux-gnu"
     ]
   },
   "crates": {
@@ -96,11 +126,26 @@
     },
     "alloca 0.4.0": {
       "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
         "deps": [
           {
             "id": "cc 1.11.0",
             "target": "cc"
           }
+        ],
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
         ]
       },
       "common_attrs": {
@@ -204,7 +249,23 @@
       "version": "1.0.14"
     },
     "anyhow 1.0.104": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "crate_features": [
           "default",
@@ -417,13 +478,13 @@
                 "target": "libc"
               }
             ],
-            "x86_64-unknown-linux-gnu": [
+            "x86_64-apple-darwin": [
               {
                 "id": "libc 0.2.189",
                 "target": "libc"
               }
             ],
-            "x86_64-unknown-nixos-gnu": [
+            "x86_64-unknown-linux-gnu": [
               {
                 "id": "libc 0.2.189",
                 "target": "libc"
@@ -851,7 +912,23 @@
       "version": "0.8.2"
     },
     "crunchy 0.2.4": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "edition": "2021",
         "extra_deps": [
@@ -970,7 +1047,23 @@
       "version": "0.0.0"
     },
     "getrandom 0.4.3": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "crate_features": [
           "std"
@@ -1271,7 +1364,23 @@
       "version": "0.1.35"
     },
     "libc 0.2.189": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "crate_features": [
           "default",
@@ -1315,11 +1424,26 @@
     },
     "libfuzzer-sys 0.4.13": {
       "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
         "deps": [
           {
             "id": "cc 1.11.0",
             "target": "cc"
           }
+        ],
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
         ]
       },
       "common_attrs": {
@@ -1401,11 +1525,26 @@
     },
     "native_call 0.1.0": {
       "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
         "deps": [
           {
             "id": "cc 1.11.0",
             "target": "cc"
           }
+        ],
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
         ]
       },
       "common_attrs": {
@@ -1439,11 +1578,26 @@
     },
     "num-traits 0.2.19": {
       "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
         "deps": [
           {
             "id": "autocfg 1.5.1",
             "target": "autocfg"
           }
+        ],
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
         ]
       },
       "common_attrs": {
@@ -1561,7 +1715,23 @@
       "version": "0.6.0"
     },
     "proc-macro2 1.0.107": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "crate_features": [
           "default",
@@ -1610,7 +1780,23 @@
       "version": "1.0.107"
     },
     "quote 1.0.47": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "crate_features": [
           "default",
@@ -1805,7 +1991,23 @@
       "version": "0.8.11"
     },
     "rustversion 1.0.23": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "edition": "2018",
         "extra_deps": [
@@ -1884,7 +2086,23 @@
       "version": "1.0.6"
     },
     "serde 1.0.229": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "crate_features": [
           "alloc",
@@ -1942,7 +2160,23 @@
       "version": "1.0.229"
     },
     "serde_core 1.0.229": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "crate_features": [
           "alloc",
@@ -2043,7 +2277,23 @@
       "version": "1.0.229"
     },
     "serde_json 1.0.151": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "crate_features": [
           "default",
@@ -2369,6 +2619,18 @@
     },
     "wasm-bindgen 0.2.130": {
       "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
         "link_deps": [
           {
             "id": "wasm-bindgen-shared 0.2.130",
@@ -2381,6 +2643,9 @@
             "id": "rustversion 1.0.23",
             "target": "rustversion"
           }
+        ],
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
         ]
       },
       "common_attrs": {
@@ -2532,7 +2797,22 @@
     },
     "wasm-bindgen-shared 0.2.130": {
       "build_script_attrs": {
-        "links": "wasm_bindgen"
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "links": "wasm_bindgen",
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
       },
       "common_attrs": {
         "deps": [
@@ -2578,7 +2858,23 @@
       "version": "0.2.130"
     },
     "winapi 0.3.9": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "crate_features": [
           "sysinfoapi"
@@ -2637,7 +2933,23 @@
       "version": "0.3.9"
     },
     "winapi-i686-pc-windows-gnu 0.4.0": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "edition": "2015",
         "extra_deps": [
@@ -2715,7 +3027,23 @@
       "version": "0.1.11"
     },
     "winapi-x86_64-pc-windows-gnu 0.4.0": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "edition": "2015",
         "extra_deps": [
@@ -2827,7 +3155,23 @@
       "version": "0.61.2"
     },
     "zerocopy 0.8.57": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "crate_features": [
           "derive",
@@ -2922,7 +3266,23 @@
       "version": "0.8.57"
     },
     "zmij 1.0.23": {
-      "build_script_attrs": {},
+      "build_script_attrs": {
+        "build_script_env": {
+          "CFLAGS": "$(DX_BS_CFLAGS)",
+          "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+          "HOST_AR": "$(DX_BS_HOST_AR)",
+          "HOST_CC": "$(DX_BS_HOST_CC)",
+          "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+          "HOST_CXX": "$(DX_BS_HOST_CXX)",
+          "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+          "TARGET_AR": "$(DX_BS_TARGET_AR)",
+          "TARGET_CC": "$(DX_BS_TARGET_CC)",
+          "TARGET_CXX": "$(DX_BS_TARGET_CXX)"
+        },
+        "toolchains": [
+          "@@rules_dx+//rust:build_script_cc_env"
+        ]
+      },
       "common_attrs": {
         "edition": "2021",
         "extra_deps": [

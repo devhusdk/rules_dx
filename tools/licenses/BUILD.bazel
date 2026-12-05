@@ -1,0 +1,28 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//python:defs.bzl", "python_library", "python_test")
+
+python_library(
+    name = "terms_check",
+    srcs = ["terms_check.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_test(
+    name = "terms_upstream_test",
+    srcs = ["terms_check.py"],
+    args = ["$(rootpath //core:licenses/pins.json)"],
+    data = ["//core:licenses/pins.json"],
+    main = "terms_check.py",
+    runner = "plain",
+    tags = [
+        "external",
+        "requires-network",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

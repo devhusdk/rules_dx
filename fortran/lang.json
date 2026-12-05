@@ -11,24 +11,69 @@
   "manifests": [
     "fpm.toml"
   ],
-  "lockfiles": [],
+  "lockfiles": [
+    "fpm.lock.json"
+  ],
+  "setup": {
+    "cc_toolchains": true,
+    "hubs": [
+      {
+        "ecosystem": "fpm",
+        "manifest": "fpm.toml",
+        "lock": "fpm.lock.json",
+        "state": null,
+        "extension": "@rules_dx//fortran:extensions.bzl",
+        "tag": "lock",
+        "hub": "fpm",
+        "resolver": "@rules_dx//fortran/private/tools/lock",
+        "imports": "provides"
+      }
+    ]
+  },
   "tools": [
-    "ffmt",
     "fortitude"
   ],
   "platforms": [
-    "linux_x86_64"
+    "linux_arm64",
+    "linux_x86_64",
+    "macos_arm64"
   ],
+  "unsupported": {
+    "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build"
+  },
+  "toolchains": {
+    "type": "@rules_dx//fortran:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64"
+    ],
+    "target": "@dx_fortran_toolchains__{platform}//:toolchain",
+    "side": "both"
+  },
   "pins": [
-    "private/toolchain/pins.json"
+    "pins.json"
   ],
   "entry_points": [
     "fortran_library",
     "fortran_binary",
-    "fortran_test"
+    "fortran_test",
+    "fortran_doc_shard"
   ],
   "quality": {
     "bzl": "fortran/private/quality:fortran.bzl",
+    "classes": [
+      "fortran"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "fortitude",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".f",
       ".f03",
@@ -37,25 +82,11 @@
       ".f95"
     ],
     "aspects": {
-      "format": [
-        "real_fortran_format_aspect"
-      ],
       "lint": [
         "real_fortran_lint_aspect"
       ],
       "typecheck": [
         "real_fortran_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_fortran_format_probe_aspect"
-      ],
-      "lint": [
-        "real_fortran_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_fortran_typecheck_probe_aspect"
       ]
     }
   },

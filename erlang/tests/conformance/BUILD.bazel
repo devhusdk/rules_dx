@@ -1,0 +1,134 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//erlang:defs.bzl", "erlang_app", "erlang_bytecode", "erlang_erlc_opts", "erlang_escript_archive", "erlang_eunit_test", "erlang_test_app")
+load("//erlang/private:defs.bzl", "DEFAULT_TEST_ERLC_OPTS", "ERLANG_COMPATIBLE_WITH")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+erlang_app(
+    app_description = "Conformance greeting.",
+    app_name = "hello",
+    app_version = "1.0.0",
+)
+
+erlang_test_app(
+    app_name = "hello",
+    app_version = "1.0.0",
+)
+
+erlang_escript_archive(
+    name = "hello",
+    app = ":erlang_app",
+    data = ["data.txt"],
+    headers = [
+        "shebang",
+        "{emu_args, \"-escript main hello\"}",
+    ],
+)
+
+erlang_erlc_opts(
+    name = "test_erlc_opts",
+    values = DEFAULT_TEST_ERLC_OPTS,
+)
+
+erlang_bytecode(
+    name = "pass_modules",
+    testonly = True,
+    srcs = ["test/greet_tests.erl"],
+    outs = ["test/greet_tests.beam"],
+    erlc_opts = ":test_erlc_opts",
+    deps = [":test_erlang_app"],
+)
+
+erlang_bytecode(
+    name = "fail_modules",
+    testonly = True,
+    srcs = ["test/hello_tests.erl"],
+    outs = ["test/hello_tests.beam"],
+    erlc_opts = ":test_erlc_opts",
+    deps = [":test_erlang_app"],
+)
+
+erlang_bytecode(
+    name = "lint_clean",
+    srcs = ["src/greet.erl"],
+    outs = ["quality/greet.beam"],
+    tags = ["manual"],
+)
+
+erlang_bytecode(
+    name = "lint_dirty",
+    srcs = ["quality/lint_dirty.erl"],
+    outs = ["quality/lint_dirty.beam"],
+    tags = ["manual"],
+)
+
+erlang_bytecode(
+    name = "format_dirty",
+    srcs = ["quality/format_dirty.erl"],
+    outs = ["quality/format_dirty.beam"],
+    tags = ["manual"],
+)
+
+erlang_eunit_test(
+    name = "pass_subject_test",
+    size = "small",
+    compiled_suites = [":pass_modules"],
+    target = ":test_erlang_app",
+    target_compatible_with = subject_compatible_with() + ERLANG_COMPATIBLE_WITH,
+)
+
+erlang_eunit_test(
+    name = "fail_subject_test",
+    size = "small",
+    compiled_suites = [":fail_modules"],
+    target = ":test_erlang_app",
+    target_compatible_with = subject_compatible_with() + ERLANG_COMPATIBLE_WITH,
+)
+
+dx_conformance_suite(
+    name = "",
+    size = "small",
+    binary = ":hello",
+    covered_source = "greet.erl",
+    cross_runfile = "escript",
+    expected = "hello world",
+    failing_case = "failing_case",
+    failing_pattern = "{case}_test (module 'hello_tests')...*failed*",
+    failing_test = ":fail_subject_test",
+    lang = "erlang",
+    lock = {
+        "binary": "//erlang/tests/conformance/lock:lock_hello",
+        "ecosystem": "erlang",
+        "expected": "hello lock",
+        "lockfile": "//erlang/tests/conformance/lock:hex.lock.json",
+        "manifest": "//erlang/tests/conformance/lock:rebar.config",
+        "package": "thoas",
+        "stale": "hex.lock.stale.json",
+    },
+    passing_test = ":pass_subject_test",
+    quality = {
+        "clean": ":lint_clean",
+        "format_dirty": ":format_dirty",
+        "format_source": "quality/format_dirty.erl",
+        "lint_dirty": ":lint_dirty",
+        "lint_line": 5,
+        "lint_rule": "no_debug_call",
+        "lint_source": "quality/lint_dirty.erl",
+    },
+    runfiles = {
+        "binary": ":hello",
+        "data": "data.txt",
+        "expected": "hello runfiles",
+    },
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

@@ -1,6 +1,7 @@
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//d:defs.bzl", "D_COMPATIBLE_WITH", "d_bench")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("//d:defs.bzl", "d_bench")
+load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
+load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(
     default_testonly = True,
@@ -15,9 +16,17 @@ d_bench(
 
 sh_test(
     name = "parse_bench_run_test",
-    srcs = ["run_test.sh"],
-    args = ["$(rootpath :parse_bench_bin)"],
-    data = [":parse_bench_bin"],
+    srcs = ["//tools/testing:bench_output_test.sh"],
+    args = [
+        "$(rootpath //tools/testing:bench_json_check)",
+        "parse_small",
+        "--",
+        "$(rootpath :parse_bench_bin)",
+    ],
+    data = [
+        "//tools/testing:bench_json_check",
+        ":parse_bench_bin",
+    ],
     target_compatible_with = D_COMPATIBLE_WITH,
     timeout = "short",
 )

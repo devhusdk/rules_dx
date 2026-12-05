@@ -1,13 +1,12 @@
-//! Lists Swift packages whose newest semver tag on GitHub is newer than the Package.resolved pin.
-
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use semver::Version;
 use serde_json::Value;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://api.github.com";
 
-/// Checks each versioned pin of the Package.resolved files against the tags API at `base`.
-/// Pins outside GitHub are skipped.
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     resolved: &[String],
@@ -21,11 +20,18 @@ pub fn outdated(
         let Ok(root) = serde_json::from_str::<Value>(text) else {
             continue;
         };
-        let pins = root["pins"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-        for pin in pins {
-            let (Some(location), Some(current)) =
-                (pin["location"].as_str(), pin["state"]["version"].as_str())
-            else {
+        for pin in root
+            .get("pins")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let (Some(location), Some(current)) = (
+                pin.get("location").and_then(Value::as_str),
+                pin.get("state")
+                    .and_then(|state| state.get("version"))
+                    .and_then(Value::as_str),
+            ) else {
                 continue;
             };
             let package = name(location);
@@ -36,9 +42,9 @@ pub fn outdated(
                 continue;
             };
             let error = |reason: String| LookupError {
-                set: set.to_owned(),
                 package: package.clone(),
                 reason,
+                set: set.to_owned(),
             };
             let Ok(current_version) = Version::parse(current) else {
                 found
@@ -61,13 +67,13 @@ pub fn outdated(
             }
             let prefix = if tag.starts_with('v') { "v" } else { "" };
             found.candidates.push(Candidate {
-                set: set.to_owned(),
-                package: package.clone(),
                 current: current.to_owned(),
                 latest: latest.to_string(),
-                published: None,
+                package: package.clone(),
                 prerelease: !latest.pre.is_empty(),
+                published: None,
                 repo: Some(repo),
+                set: set.to_owned(),
                 tags: Some((format!("{prefix}{current}"), tag)),
             });
         }
@@ -75,27 +81,27 @@ pub fn outdated(
     found
 }
 
-/// Host and path of a pin location, without scheme, credentials or `.git`.
 fn name(location: &str) -> String {
     let url = location.trim().trim_end_matches('/');
-    let url = url.strip_suffix(".git").unwrap_or(url);
-    let url = url
+    let bare_url = url.strip_suffix(".git").unwrap_or(url);
+    let plain_url = bare_url
         .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))
-        .or_else(|| url.strip_prefix("ssh://"))
-        .unwrap_or(url);
-    let url = url
+        .or_else(|| bare_url.strip_prefix("http://"))
+        .or_else(|| bare_url.strip_prefix("ssh://"))
+        .unwrap_or(bare_url);
+    let scp_url = plain_url
         .strip_prefix("git@")
-        .map_or_else(|| url.to_owned(), |scp| scp.replacen(':', "/", 1));
-    url.split_once('@')
-        .map_or(url.clone(), |(_, rest)| rest.to_owned())
+        .map_or_else(|| plain_url.to_owned(), |scp| scp.replacen(':', "/", 1));
+    scp_url
+        .split_once('@')
+        .map_or(scp_url.clone(), |(_, rest)| rest.to_owned())
 }
 
 fn newest(body: &str, prereleases: bool) -> Option<(Version, String)> {
     let tags: Value = serde_json::from_str(body).ok()?;
     tags.as_array()?
         .iter()
-        .filter_map(|tag| tag["name"].as_str())
+        .filter_map(|tag| tag.get("name").and_then(Value::as_str))
         .filter_map(|tag| {
             let version = Version::parse(tag.strip_prefix('v').unwrap_or(tag)).ok()?;
             (prereleases || version.pre.is_empty()).then(|| (version, tag.to_owned()))
@@ -120,10 +126,12 @@ mod tests {
 
     fn tags(url: &str) -> Result<String, DxError> {
         Ok(match url.split("/repos/").nth(1).unwrap_or("") {
-            u if u.starts_with("apple/swift-argument-parser/") => {
+            unit if unit.starts_with("apple/swift-argument-parser/") => {
                 r#"[{"name":"1.9.0-beta.1"},{"name":"1.8.3"},{"name":"1.8.2"},{"name":"docs"}]"#
             }
-            u if u.starts_with("vapor/vapor/") => r#"[{"name":"v4.50.0"},{"name":"v4.49.0"}]"#,
+            unit if unit.starts_with("vapor/vapor/") => {
+                r#"[{"name":"v4.50.0"},{"name":"v4.49.0"}]"#
+            }
             _ => return Err(DxError::failure("HTTP 404")),
         }
         .to_owned())
@@ -152,7 +160,7 @@ mod tests {
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
             .collect();
         assert_eq!(
             listed,
@@ -170,7 +178,7 @@ mod tests {
             "https://github.com/apple/swift-argument-parser",
             "1.8.3",
         )];
-        assert!(run(&pins, false).candidates.is_empty());
+        assert_eq!(run(&pins, false).candidates, Vec::<Candidate>::new());
         let found = run(&pins, true);
         assert!(found.candidates[0].prerelease);
         assert_eq!(found.candidates[0].latest, "1.9.0-beta.1");
@@ -178,10 +186,9 @@ mod tests {
 
     #[test]
     fn a_current_pin_is_not_listed_and_v_tags_keep_their_prefix() {
-        assert!(
-            run(&[pin("https://github.com/vapor/vapor", "4.50.0")], false)
-                .candidates
-                .is_empty()
+        assert_eq!(
+            run(&[pin("https://github.com/vapor/vapor", "4.50.0")], false).candidates,
+            Vec::<Candidate>::new()
         );
         let found = run(&[pin("https://github.com/vapor/vapor", "4.49.0")], false);
         assert_eq!(
@@ -199,7 +206,7 @@ mod tests {
             ],
             false,
         );
-        assert!(found.candidates.is_empty());
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
         assert_eq!(found.errors.len(), 1);
         assert_eq!(found.errors[0].package, "github.com/o/gone");
     }

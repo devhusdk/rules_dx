@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Runs one test under kcov and writes its LCOV report into COVERAGE_DIR.
 set -uo pipefail
 
 f=bazel_tools/tools/bash/runfiles/runfiles.bash
@@ -8,7 +7,9 @@ source "${RUNFILES_DIR:-/dev/null}/$f" 2>/dev/null || \
   source "$0.runfiles/$f" 2>/dev/null || \
   { echo >&2 "ERROR: cannot find $f"; exit 1; }
 runfiles_export_envvars
-lib=$(rlocation _main/tools/coverage/lib/runfile.sh 2>/dev/null || rlocation rules_dx+/tools/coverage/lib/runfile.sh) || { echo >&2 "ERROR: cannot find runfile.sh"; exit 1; }
+# rlocation prints nothing and still exits 0 for a missing path once the envvars are exported.
+lib=$(rlocation rules_dx/tools/coverage/lib/runfile.sh)
+[ -n "$lib" ] || { echo >&2 "ERROR: cannot find runfile.sh"; exit 1; }
 source "$lib"
 
 upstream=$(runfile "$DX_KCOV_UPSTREAM")
@@ -25,7 +26,7 @@ if [ ! -f "$report" ]; then
   echo "dx: kcov wrote no report for $upstream" >&2
   exit 1
 fi
-if ! "$(runfile "$DX_TO_LCOV")" --from cobertura --sources "$sources" "$report" "$COVERAGE_DIR/kcov.dat"; then
+if ! DX_RUNTIME_TOOL=to_lcov "$(runfile "$DX_TO_LCOV")" --from cobertura --sources "$sources" "$report" "$COVERAGE_DIR/kcov.dat"; then
   exit 1
 fi
 exit "$status"

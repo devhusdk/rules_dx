@@ -1,0 +1,95 @@
+load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core/private/testing:defs.bzl", "expect_equal")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//scala/private:validate.bzl", "scala_scalacopts_with_warnings_as_errors")
+load(":toolchain_tests.bzl", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_third_version_tests", "scala_unused_not_downgraded_tests")
+load(":wartremover_version_tests.bzl", "wartremover_version_tests")
+
+_ON = {"warnings_as_errors": True}
+
+dx_wrapper_contract_tests(
+    name = "wrapper_contract_tests",
+    size = "small",
+    extra_checks = [
+        expect_equal(
+            "empty gains fatal warnings",
+            scala_scalacopts_with_warnings_as_errors(_ON)["scalacopts"],
+            ["-Xfatal-warnings"],
+        ),
+        expect_equal(
+            "existing flag is kept without duplication",
+            scala_scalacopts_with_warnings_as_errors(dict(
+                _ON,
+                scalacopts = ["-Xfatal-warnings"],
+            ))["scalacopts"],
+            ["-Xfatal-warnings"],
+        ),
+        expect_equal(
+            "other flags are kept",
+            scala_scalacopts_with_warnings_as_errors(dict(
+                _ON,
+                scalacopts = ["-deprecation"],
+            ))["scalacopts"],
+            [
+                "-deprecation",
+                "-Xfatal-warnings",
+            ],
+        ),
+        expect_equal(
+            "turned off adds no flag",
+            scala_scalacopts_with_warnings_as_errors({"warnings_as_errors": False})["scalacopts"],
+            [],
+        ),
+        expect_equal(
+            "other kwargs survive",
+            scala_scalacopts_with_warnings_as_errors(dict(
+                _ON,
+                deps = [":hello_lib"],
+            ))["deps"],
+            [":hello_lib"],
+        ),
+    ],
+    file_classes = [
+        "scala",
+        "java",
+    ],
+)
+
+test_suite(
+    name = "fixture_tests",
+    testonly = True,
+    tests = [
+        "//scala/tests/fixtures/adopt_scala/greet:greet_test",
+        "//scala/tests/fixtures/adopt_scala/solo:pure_test",
+    ],
+)
+
+scala_stats_file_off_tests(
+    name = "stats_file_off_test",
+    size = "small",
+)
+
+wartremover_version_tests(name = "wartremover_version_test")
+
+scala_unused_not_downgraded_tests(name = "unused_not_downgraded_test")
+
+scala_testing_toolchain_tests(
+    name = "testing_toolchain_test",
+    size = "small",
+)
+
+scala_third_version_tests(
+    name = "third_version_test",
+    size = "small",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "toolchain_tests.bzl",
+        "wartremover_version_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

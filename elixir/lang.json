@@ -12,8 +12,26 @@
     "mix.exs"
   ],
   "lockfiles": [
-    "mix.lock"
+    "hex.lock.json"
   ],
+  "setup": {
+    "hubs": [
+      {
+        "ecosystem": "hex",
+        "manifest": "mix.exs",
+        "lock": "hex.lock.json",
+        "state": "mix.lock",
+        "extension": "@rules_dx//elixir:extensions.bzl",
+        "tag": "lock",
+        "hub": "hex",
+        "resolver": "@rules_dx//elixir/private/tools/lock",
+        "imports": "provides"
+      }
+    ]
+  },
+  "commands": {
+    "mix": "@rules_dx//elixir/private/tools:mix"
+  },
   "tools": [
     "credo",
     "dialyzer",
@@ -27,18 +45,33 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//elixir:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@dx_elixir//:toolchain"
+  },
   "pins": [
-    "private/toolchain/pins.json"
+    "pins.json"
   ],
   "entry_points": [
-    "escript_archive",
-    "escript_headers",
     "elixir_app",
+    "elixir_bench",
+    "elixir_escript_archive",
+    "elixir_escript_headers",
     "elixir_test",
-    "elixir_bench"
+    "elixir_doc_shard"
   ],
   "quality": {
-    "bzl": "core/quality:families/beam.bzl",
+    "bzl": "erlang/private/quality:beam.bzl",
+    "classes": [
+      "elixir"
+    ],
     "file_extensions": [
       ".ex",
       ".exs"

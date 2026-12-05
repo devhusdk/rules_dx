@@ -1,0 +1,70 @@
+# gazelle:ignore
+# Generated from powershell/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.
+
+exports_files(["BUILD.bazel"], visibility = ["//core/modules:__pkg__"])
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
+toolchain(
+    name = "r97_target_linux_arm64",
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dx_powershell_toolchains__linux_arm64//:toolchain",
+    toolchain_type = "@rules_dx//powershell:toolchain_type",
+)
+
+toolchain(
+    name = "r97_target_linux_x86_64",
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dx_powershell_toolchains__linux_x86_64//:toolchain",
+    toolchain_type = "@rules_dx//powershell:toolchain_type",
+)
+
+toolchain(
+    name = "r97_target_macos_arm64",
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dx_powershell_toolchains__macos_arm64//:toolchain",
+    toolchain_type = "@rules_dx//powershell:toolchain_type",
+)
+
+toolchain(
+    name = "r97_target_macos_x86_64",
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dx_powershell_toolchains__macos_x86_64//:toolchain",
+    toolchain_type = "@rules_dx//powershell:toolchain_type",
+)
+
+toolchain(
+    name = "r97_target_windows_arm64",
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = "@dx_powershell_toolchains__windows_arm64//:toolchain",
+    toolchain_type = "@rules_dx//powershell:toolchain_type",
+)
+
+toolchain(
+    name = "r97_target_windows_x86_64",
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = "@dx_powershell_toolchains__windows_x86_64//:toolchain",
+    toolchain_type = "@rules_dx//powershell:toolchain_type",
+)

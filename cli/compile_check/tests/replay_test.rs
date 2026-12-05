@@ -1,0 +1,203 @@
+//! Replays compile check steps through a fake step binary.
+
+use dx_testing::{path_text, scratch_dir};
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+struct Env {
+    me: String,
+    tmp: PathBuf,
+}
+
+impl Env {
+    fn path(&self, name: &str) -> String {
+        path_text(&self.tmp.join(name))
+    }
+
+    fn read(&self, name: &str) -> Result<String, String> {
+        read(&self.tmp.join(name))
+    }
+
+    fn run(&self, name: &str, options: &[&str], steps: &[&[&str]]) -> i32 {
+        let mut args = vec![
+            self.path(&format!("{name}.log")),
+            self.path(&format!("{name}.exit")),
+        ];
+        args.extend(options.iter().map(|&option| option.to_owned()));
+        args.push("--".to_owned());
+        for (index, step) in steps.iter().enumerate() {
+            if index > 0 {
+                args.push("--dx-next--".to_owned());
+            }
+            args.push(self.me.clone());
+            args.push("--fake".to_owned());
+            args.extend(step.iter().map(|&part| part.to_owned()));
+        }
+        dx_compile_check::run_process(&args)
+    }
+}
+
+fn fake(args: &[String]) -> Result<ExitCode, String> {
+    let mut stderr = io::stderr();
+    let log = args.first().ok_or("fake needs a log line")?;
+    writeln!(stderr, "{log}").map_err(|error| format!("write stderr: {error}"))?;
+    if let Some(file) = args.get(2_usize).filter(|name| !name.is_empty()) {
+        match fs::read(file) {
+            Ok(bytes) => stderr
+                .write_all(&bytes)
+                .map_err(|error| format!("write stderr: {error}"))?,
+            Err(error) => writeln!(stderr, "{file}: {error}")
+                .map_err(|write_error| format!("write stderr: {write_error}"))?,
+        }
+    }
+    let code_text = args.get(1_usize).ok_or("fake needs an exit code")?;
+    let code: u8 = code_text
+        .parse()
+        .map_err(|error| format!("exit code: {error}"))?;
+    Ok(ExitCode::from(code))
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().collect();
+    let result = match args.get(1_usize).map(String::as_str) {
+        Some("--fake") => fake(args.get(2_usize..).unwrap_or_default()),
+        _ => replay().map(|()| ExitCode::SUCCESS),
+    };
+    result.unwrap_or_else(|error| {
+        drop(writeln!(io::stderr(), "replay_test: {error}"));
+        ExitCode::FAILURE
+    })
+}
+
+fn read(path: &Path) -> Result<String, String> {
+    let text =
+        fs::read_to_string(path).map_err(|error| format!("read {}: {error}", path.display()))?;
+    Ok(text.trim_end_matches('\n').to_owned())
+}
+
+fn aliases(env: &Env) -> Result<(), String> {
+    let _: i32 = env.run(
+        "c",
+        &[
+            "--alias",
+            "bazel-out/k8/bin/p/__obazl/M.ml",
+            "p/m.ml",
+            "--alias",
+            "a.b[1]*",
+            "X",
+        ],
+        &[&[
+            "File \"bazel-out/k8/bin/p/__obazl/M.ml\", line 2, a.b[1]* and aXb",
+            "1",
+        ]],
+    );
+    assert_eq!(
+        env.read("c.log")?,
+        "File \"p/m.ml\", line 2, X and aXb",
+        "aliases are fixed strings"
+    );
+    Ok(())
+}
+
+fn appends(env: &Env) -> Result<(), String> {
+    fs::write(env.tmp.join("flags"), "-a\n-b\n")
+        .map_err(|error| format!("write flags: {error}"))?;
+    let flags = env.path("flags");
+    let flags_out = env.path("flags.out");
+    assert_eq!(
+        env.run(
+            "d",
+            &[
+                "--append", "4", &flags_out, "--line", "-c", "--line", "-d e"
+            ],
+            &[&["x", "0", &flags]]
+        ),
+        0i32,
+        "append exits 0"
+    );
+    assert_eq!(env.read("flags")?, "-a\n-b", "the original is unchanged");
+    assert_eq!(
+        env.read("flags.out")?,
+        "-a\n-b\n-c\n-d e",
+        "append adds one line per flag"
+    );
+    assert_eq!(
+        env.read("d.log")?,
+        "x\n-a\n-b\n-c\n-d e",
+        "the step reads the copy"
+    );
+
+    let none_out = env.path("none.out");
+    let missing = env.path("missing");
+    let _: i32 = env.run(
+        "e",
+        &["--append", "4", &none_out, "--line", "-c"],
+        &[&["x", "0", &missing]],
+    );
+    assert_eq!(
+        env.read("e.exit")?,
+        "2",
+        "missing append source is an error"
+    );
+    assert_eq!(
+        env.read("e.log")?,
+        "compile_check: no file at argv[4] to append to",
+        "the error names the missing source"
+    );
+    Ok(())
+}
+
+fn basics(env: &Env) -> Result<(), String> {
+    assert_eq!(
+        env.run("a", &[], &[&["one", "0"], &["two", "3"]]),
+        0i32,
+        "the replay exits 0"
+    );
+    assert_eq!(env.read("a.exit")?, "3", "status is the last exit code");
+    assert_eq!(env.read("a.log")?, "one\ntwo", "both steps log");
+
+    let _: i32 = env.run("b", &[], &[&["one", "1"], &["two", "0"]]);
+    assert_eq!(env.read("b.exit")?, "1", "first failure is the status");
+    assert_eq!(env.read("b.log")?, "one", "later steps do not run");
+    Ok(())
+}
+
+fn failures(env: &Env) -> Result<(), String> {
+    assert_eq!(
+        env.run("f", &["--bogus"], &[&["x", "0"]]),
+        2i32,
+        "unknown option must fail"
+    );
+
+    let unwritable = env.path("no/such/dir/g.log");
+    assert_eq!(
+        dx_compile_check::run_process(&[
+            unwritable,
+            env.path("g.exit"),
+            "--".to_owned(),
+            env.me.clone(),
+            "--fake".to_owned(),
+            "x".to_owned(),
+            "0".to_owned(),
+        ]),
+        1i32,
+        "an unwritable log fails the replay"
+    );
+    Ok(())
+}
+
+fn replay() -> Result<(), String> {
+    let exe = env::current_exe().map_err(|error| format!("current exe: {error}"))?;
+    let env = Env {
+        me: path_text(&exe),
+        tmp: scratch_dir("compile_check"),
+    };
+    basics(&env)?;
+    aliases(&env)?;
+    appends(&env)?;
+    failures(&env)?;
+    writeln!(io::stdout(), "PASS").map_err(|error| format!("write stdout: {error}"))
+}

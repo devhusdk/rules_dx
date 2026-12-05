@@ -1,16 +1,43 @@
 # Helm
 
-`helm_chart` (`//helm:defs.bzl`) owns one chart, the package holding `Chart.yaml`, and exposes
-its files to the quality pipeline as the `helm` class. Every file in `srcs` lives in that package.
-Vendored subchart archives go in `subcharts`.
+This directory helps you format and check Helm charts with rules_dx.
 
-## Formatting
+Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
+builds, from `@rules_dx//helm:defs.bzl`.
+The tests live in `tests/`. The [Helm page](https://devhusdk.github.io/rules_dx/docs/languages/helm.html) shows
+setup, every rule and the tools dx runs.
 
-`dx format` formats a chart with two pinned tools.
+Run the Helm tests from a rules_dx checkout:
 
-- prettier formats `Chart.yaml`, `values.yaml` and other plain YAML or JSON files in the chart.
-- helmfmt formats Go templates: files under `templates/` next to a `Chart.yaml`, and `*.tpl`. It
-  re-indents only the lines that start with a template tag; every other line stays as written.
+```sh
+tools/dx test //helm/...
+```
 
-A file goes to exactly one of the two. The prettier wrapper skips templates and `*.tpl`, and helmfmt
-is never given anything else.
+## Quality
+
+prettier formats `Chart.yaml`, `values.yaml` and the other plain YAML and
+JSON files in a chart. `dx format` leaves Go templates, the files under
+`templates/` next to a `Chart.yaml` and `*.tpl` files, as written.
+
+## Packaging
+
+### Charts
+
+`helm_library` owns one chart, in the Bazel package that holds `Chart.yaml`
+(a package is a directory with a `BUILD.bazel` file). Every file in `srcs`
+must live in that package. Put vendored subchart archives, `.tgz` files under `charts/`, in
+`subcharts`.
+
+```python
+load("@rules_dx//helm:defs.bzl", "helm_library")
+
+helm_library(
+    name = "chart",
+    srcs = [
+        "Chart.yaml",
+        "templates/cm.yaml",
+        "values.yaml",
+    ],
+    subcharts = ["charts/redis-20.1.0.tgz"],
+)
+```

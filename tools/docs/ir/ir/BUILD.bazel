@@ -2,6 +2,7 @@ load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality/testdata:real_aspect_subject.bzl", "real_docs_shard_files")
 load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 # gazelle:resolve rust proto //tools/docs/ir/proto:doc_ir_proto_rs
@@ -9,6 +10,7 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
+# keep
 rust_library(
     name = "documentation_ir",
     srcs = [
@@ -26,11 +28,13 @@ rust_library(
         package_name = "tools/docs/ir/documentation_ir",
         normal = True,
     ) + [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/path:dx_path",
         "//tools/docs/ir/proto:doc_ir_proto_rs",
     ],
 )
 
+# keep
 rust_library(
     name = "shard_test_support",
     testonly = True,
@@ -43,6 +47,7 @@ rust_library(
     ],
 )
 
+# keep
 rust_test(
     name = "documentation_ir_test",
     aliases = aliases(
@@ -54,9 +59,10 @@ rust_test(
     deps = all_crate_deps(
         package_name = "tools/docs/ir/documentation_ir",
         normal = True,
+        normal_dev = True,
     ) + [
+        "//rust:prost",
         "//tools/docs/ir/proto:doc_ir_proto_rs",
-        "@rules_rust_prost//private/3rdparty/crates:prost",
     ],
 )
 
@@ -90,6 +96,7 @@ exports_files(
     [
         "Cargo.toml",
         "src/lib.rs",
+        "src/tool.rs",
     ],
     visibility = VIS_TOOLS,
 )
@@ -104,4 +111,10 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

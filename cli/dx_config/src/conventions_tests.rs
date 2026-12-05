@@ -1,4 +1,7 @@
-use crate::conventions::*;
+use crate::conventions::{
+    ConventionProblem, check_exception, check_expiry, check_schema_version, is_valid_pattern,
+    pattern_covers, recursive_dir,
+};
 
 fn value(text: &str) -> toml::Value {
     text.parse().unwrap()
@@ -93,14 +96,51 @@ fn label_patterns_cover_scopes() {
     assert!(covers("@repo//...", "@repo//a:b"));
     assert!(!covers("@repo//...", "//a:b"));
     assert!(!covers("//...", "cargo"));
+    assert!(covers("@@repo+//...", "@@repo+//a:b"));
+    assert!(covers("@@repo+//a:all", "@@repo+//a:b"));
+    assert!(covers("@repo", "@repo//:repo"));
+    assert!(covers("//a", "//a:a"));
+    assert!(!covers("//...", "@@repo+//a:b"));
+    assert!(!covers("//a:all", ":b"));
 }
 
 #[test]
 fn bad_patterns_are_rejected() {
-    for bad in ["cli", "//cli/", "//a/.../b", "//a:", ""] {
-        assert!(!is_valid_pattern(bad), "{bad}");
+    for bad in [
+        "cli",
+        "//cli/",
+        "//a/.../b",
+        "//a:",
+        "",
+        ":a",
+        "@",
+        "@r:a",
+        "//a/...:x",
+        "//../...",
+        "//a/../b/...",
+        "//a/./b:c",
+        "//a//b",
+        "//a//b/...",
+        "//a\\b:c",
+        "//a b:c",
+        "//a:b\r",
+        "//a:b\n",
+        "//a:\u{0}",
+    ] {
+        assert!(!is_valid_pattern(bad), "{bad:?}");
+        assert_eq!(recursive_dir(bad), None, "{bad:?}");
     }
-    for good in ["//...", "//a:b", "//a", "@r//a/...", "//a:all"] {
+    for good in [
+        "//...",
+        "//a:b",
+        "//a",
+        "@r//a/...",
+        "//a:all",
+        "@r",
+        "@r//a",
+        "@@r+//a:b",
+        "@@r+//...",
+    ] {
         assert!(is_valid_pattern(good), "{good}");
     }
 }

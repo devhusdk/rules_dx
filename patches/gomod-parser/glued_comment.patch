@@ -1,11 +1,12 @@
+Upstream: baz-scm/gomod-parser#52
 --- a/src/parser.rs
 +++ b/src/parser.rs
-@@ -182,7 +182,7 @@
-     let (module_path, _, version) = (
-         take_till(1.., AsChar::is_space),
+@@ -186,7 +186,7 @@
+     let ((module_path, path_span), _, (version, version_span)) = (
+         take_till(1.., AsChar::is_space).with_span(),
          space1,
--        take_till(1.., WHITESPACES),
-+        take_till(1.., |c: char| WHITESPACES.contains(&c) || c == '/'),
+-        take_till(1.., WHITESPACES).with_span(),
++        take_till(1.., |c: char| WHITESPACES.contains(&c) || c == '/').with_span(),
      )
          .parse_next(input)?;
  

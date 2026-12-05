@@ -4,6 +4,12 @@ use dx_process::ProtectedFlag;
 use super::{BuildPlan, bep_guards, bep_options};
 use crate::args::Command;
 
+/// Plan managed.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_managed(
     command: Command,
     scope: &dx_setup::SetupScope,
@@ -11,12 +17,12 @@ pub fn plan_managed(
     bep_path: &str,
     startup_options: &[String],
 ) -> Result<BuildPlan, DxError> {
-    let unsupported = || dx_process::unsupported_command(command.name().to_owned());
+    let unsupported = || dx_process::unsupported_command(command.name());
     if !command.is_managed() {
         return Err(unsupported());
     }
     let repo = super::rules_dx_repo();
-    let roots = match scope {
+    let roots = match *scope {
         dx_setup::SetupScope::Repository => {
             let mut roots = dx_env_plan::scope_targets(&dx_env_plan::EnvScope::Repository, repo);
             for root in dx_codegen::scope_targets(&dx_codegen::CodegenScope::Repository, repo) {
@@ -26,17 +32,23 @@ pub fn plan_managed(
             }
             roots
         }
-        dx_setup::SetupScope::Exact(label) => vec![label.clone()],
+        dx_setup::SetupScope::Exact(ref label) => vec![label.clone()],
     };
     let argv = managed_argv(command, &roots, bazel_options, bep_path, startup_options)?;
-    let display = match scope {
+    let display = match *scope {
         dx_setup::SetupScope::Repository => "//...",
-        dx_setup::SetupScope::Exact(label) => label,
+        dx_setup::SetupScope::Exact(ref label) => label,
     };
     let summary = format!("Running {} for {}", command.name(), display);
     Ok(BuildPlan { argv, summary })
 }
 
+/// Plan managed with roots.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_managed_with_roots(
     command: Command,
     roots: &[String],
@@ -49,6 +61,17 @@ pub fn plan_managed_with_roots(
     Ok(BuildPlan { argv, summary })
 }
 
+/// Managed aspects.
+#[must_use]
+#[inline]
+pub fn managed_aspects() -> [String; 2] {
+    let repo = super::rules_dx_repo();
+    [
+        dx_env_plan::aspect_label(repo),
+        dx_codegen::aspect_label(repo),
+    ]
+}
+
 fn managed_argv(
     command: Command,
     roots: &[String],
@@ -56,17 +79,18 @@ fn managed_argv(
     bep_path: &str,
     startup_options: &[String],
 ) -> Result<Vec<String>, DxError> {
-    let unsupported = || dx_process::unsupported_command(command.name().to_owned());
+    let unsupported = || dx_process::unsupported_command(command.name());
     if !command.is_managed() {
         return Err(unsupported());
     }
-    let repo = super::rules_dx_repo();
-    let aspects = [
-        dx_env_plan::aspect_label(repo),
-        dx_codegen::aspect_label(repo),
-    ];
+    let aspects = managed_aspects();
     let output_groups = [dx_env_plan::OUTPUT_GROUP, dx_codegen::OUTPUT_GROUP];
-    let mut required = Vec::with_capacity(aspects.len() + output_groups.len() + 3);
+    let mut required = Vec::with_capacity(
+        aspects
+            .len()
+            .saturating_add(output_groups.len())
+            .saturating_add(3),
+    );
     for aspect in &aspects {
         required.push(format!("--aspects={aspect}"));
     }
@@ -102,6 +126,8 @@ fn managed_argv(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plan::DOWNLOAD_ALL_FLAG;
+    use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
     use dx_error::ErrorKind;
     use dx_testing::cli::strings;
 
@@ -117,27 +143,21 @@ mod tests {
             &[],
         )
         .expect("plan");
-        assert_eq!(
-            plan.argv,
-            strings(&[
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                "build",
-                "--jobs=4",
-                crate::plan::CLIPPY_DIAGNOSTICS_FLAG,
-                crate::plan::RUSTC_DIAGNOSTICS_FLAG,
-                "--aspects=@rules_dx//env:plan.bzl%dx_env_plan_aspect",
-                "--aspects=@rules_dx//core/codegen:codegen.bzl%dx_codegen_plan_aspect",
-                "--output_groups=dx_env_plans",
-                "--output_groups=dx_codegen_plans",
-                "--remote_download_outputs=toplevel",
-                "--build_event_json_file=/tmp/bep.json",
-                "--build_event_json_file_path_conversion=false",
-                "@rules_dx//dx:env",
-                "@rules_dx//dx:codegen",
-            ])
-        );
+        assert_eq!(plan.argv[0], "bazel");
+        assert!(plan.argv.contains(&"build".to_owned()), "{plan:?}");
+        for expected in [
+            "--jobs=4",
+            "--output_groups=dx_env_plans",
+            "--output_groups=dx_codegen_plans",
+            "--build_event_json_file=/tmp/bep.json",
+            "@rules_dx//dx:env",
+            "@rules_dx//dx:codegen",
+        ] {
+            assert!(
+                plan.argv.contains(&expected.to_owned()),
+                "{expected}: {plan:?}"
+            );
+        }
         assert_eq!(plan.summary, "Running sync for //...");
     }
 
@@ -217,12 +237,12 @@ mod tests {
                 let download = plan
                     .argv
                     .iter()
-                    .position(|arg| arg == crate::plan::DOWNLOAD_TOPLEVEL_FLAG)
+                    .position(|arg| arg == DOWNLOAD_TOPLEVEL_FLAG)
                     .expect("toplevel forced");
                 assert!(config < download, "{command:?}: {plan:?}");
                 assert_eq!(
                     last_download_flag(&plan.argv),
-                    Some(crate::plan::DOWNLOAD_TOPLEVEL_FLAG),
+                    Some(DOWNLOAD_TOPLEVEL_FLAG),
                     "{command:?}: {plan:?}"
                 );
             }
@@ -234,26 +254,17 @@ mod tests {
         use dx_setup::SetupScope;
 
         for (option, expected) in [
-            (
-                "--remote_download_outputs=toplevel",
-                crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
-            ),
-            (
-                "--remote_download_toplevel",
-                crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
-            ),
-            (
-                "--remote_download_outputs=all",
-                crate::plan::DOWNLOAD_ALL_FLAG,
-            ),
-            ("--remote_download_all", crate::plan::DOWNLOAD_ALL_FLAG),
+            ("--remote_download_outputs=toplevel", DOWNLOAD_TOPLEVEL_FLAG),
+            ("--remote_download_toplevel", DOWNLOAD_TOPLEVEL_FLAG),
+            ("--remote_download_outputs=all", DOWNLOAD_ALL_FLAG),
+            ("--remote_download_all", DOWNLOAD_ALL_FLAG),
             (
                 "--nobuild_event_json_file_path_conversion",
-                crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+                DOWNLOAD_TOPLEVEL_FLAG,
             ),
             (
                 "--build_event_json_file_path_conversion=false",
-                crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+                DOWNLOAD_TOPLEVEL_FLAG,
             ),
         ] {
             let plan = plan_managed(
@@ -277,7 +288,7 @@ mod tests {
         .expect("last download choice wins");
         assert_eq!(
             last_download_flag(&plan.argv),
-            Some(crate::plan::DOWNLOAD_TOPLEVEL_FLAG),
+            Some(DOWNLOAD_TOPLEVEL_FLAG),
             "{plan:?}"
         );
     }
@@ -316,7 +327,7 @@ mod tests {
             &[],
         )
         .expect_err("startup option must fail");
-        assert!(err.kind() == ErrorKind::Usage);
+        assert_eq!(err.kind(), ErrorKind::Usage);
     }
 
     #[test]

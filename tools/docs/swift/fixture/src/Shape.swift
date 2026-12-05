@@ -1,23 +1,24 @@
 /// A circle.
 public struct Circle {
-    /// The radius.
-    public var radius: Double
+  /// The radius.
+  public var radius: Double
 
-    public init(radius: Double) {
-        self.radius = radius
-    }
+  /// Creates a value.
+  public init(radius: Double) {
+    self.radius = radius
+  }
 
-    /// Scales the circle.
-    ///
-    /// - Parameter factor: How much to grow.
-    /// - Returns: The grown circle.
-    public func scale(by factor: Double) -> Circle {
-        Circle(radius: radius * factor)
-    }
+  /// Scales the circle.
+  ///
+  /// - Parameter factor: How much to grow.
+  /// - Returns: The grown circle.
+  public func scale(by factor: Double) -> Circle {
+    Circle(radius: radius * factor)
+  }
 }
 
 /// Things that have an area.
 public protocol Measured {
-    /// The area of a ``Circle`` or a ``Missing``.
-    var area: Double { get }
+  /// The area of a ``Circle`` or a ``Missing``.
+  var area: Double { get }
 }

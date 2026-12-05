@@ -1,6 +1,9 @@
 use super::*;
 use crate::edit::request::{ConfiguredKind, EditPlanOutcome};
 
+const MAVEN_HEAD: &str =
+    "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
+
 fn parse(selector: &str, version: &str) -> UpdateRequest {
     let (head, _) = selector.split_once(':').expect("set prefix");
     let (kind, manifest) = match head {
@@ -31,7 +34,6 @@ fn add(selector: &str, version: &str, content: &str) -> Result<String, AddError>
     request(selector, version).plan_insert(content)
 }
 
-/// A widen reads what an add wrote: the same version is current, a higher one widens.
 fn assert_edit_round_trip(selector: &str, version: &str, higher: &str, written: &str) {
     let same = parse(selector, version);
     assert_eq!(
@@ -113,9 +115,6 @@ fn configured_bazel_sets_insert_into_their_manifest() {
         }
     );
 }
-
-const MAVEN_HEAD: &str =
-    "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
 
 #[test]
 fn maven_appends_to_the_default_install() {
@@ -380,7 +379,10 @@ fn configured_maven_adds_to_the_named_repository_install() {
     )
     .expect("request")
     .plan_insert(&content);
-    assert!(matches!(missing, Err(AddError::UnsupportedManifest { .. })));
+    assert!(matches!(
+        missing,
+        Err(AddError::UnsupportedManifest { .. })
+    ));
 }
 
 #[test]

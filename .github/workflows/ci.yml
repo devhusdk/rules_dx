@@ -1,960 +1,179 @@
 name: ci
 
 on:
-  workflow_dispatch:
-  schedule:
-    - cron: "17 3 * * *"
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
   merge_group:
     types: [checks_requested]
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.event_name == 'pull_request' && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
+  BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
   BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
-  # Git Bash must not convert Bazel labels.
   MSYS2_ARG_CONV_EXCL: "//"
 
 concurrency:
-  # One run per ref: a new dispatch or scheduled run on main replaces only the queued one. merge_group refs are unique.
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  group: ci-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'main-' || '' }}${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  dogfood:
-    name: dogfood (self-call reusable consumer workflow)
-    # Dogfoods the reusable file end to end on the working tree.
-    needs: [workflow-check, preflight]
-    uses: ./.github/workflows/reusable-consumer.yml
-    with:
-      platforms: '["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"]'
-      min_coverage: "100"
-    secrets:
-      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
-      REMOTE_CACHE_HEADER: ${{ secrets.REMOTE_CACHE_HEADER }}
-    permissions:
-      actions: read
-      contents: write
-      pull-requests: write
-  coverage-cells:
-    name: coverage-cells (one exact coverage report from every native cell)
-    needs: [dogfood]
-    if: ${{ !cancelled() }}
-    timeout-minutes: 15
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bazel
-        with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: dx-reports-coverage-*
-          path: ${{ runner.temp }}/coverage-reports
-      - name: Check every cell reported exactly once
-        run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
-          mkdir -p "$RUNNER_TEMP/coverage-reports"
-          files=()
-          while IFS= read -r file; do
-            files+=("$file")
-          done < <(find "$RUNNER_TEMP/coverage-reports" -name coverage.ndjson | sort)
-          bazel run "$@" //tools/ci/coverage_cells:coverage_cells_bin -- "$GITHUB_WORKSPACE/tools/coverage/cells.txt" "$GITHUB_SHA" "${files[@]}"
-  docs:
-    name: docs (self-call reusable docs workflow)
-    uses: ./.github/workflows/reusable-docs.yml
-    with:
-      docs_scope: "//docs/... //tools/docs/..."
-      site: "//tools/docs/site:user_site"
-      site_check: "//tools/docs/site:user_site_check"
-      landing: true
-      smoke_test: "//tools/docs/site:deploy_smoke_test"
-      forbid: |
-        Treat warnings as errors
-        docs_fixture
-      publish: ${{ github.ref == 'refs/heads/main' && github.event_name != 'merge_group' }}
-    secrets:
-      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-  devcontainer-check:
-    name: devcontainer-check (init parity, definition valid)
-    timeout-minutes: 15
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bazel
-        with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-      - name: Prove dx init scaffold matches checked-in definition
-        run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
-          bazel test --noshow_progress --test_timeout=300 //.devcontainer:devcontainer_parity_test "$@"
-      - name: Validate devcontainer definition shape
-        run: |
-          post_create="$(jq -er '.postCreateCommand' .devcontainer/devcontainer.json)"
-          grep -Fq -- 'tools/dx sync' <<<"$post_create"
-          if grep -Fq 'bazel build //...' <<<"$post_create"; then echo "devcontainer: postCreateCommand runs bazel build //..." >&2; exit 1; fi
-          echo "devcontainer definition valid: $post_create"
-      - name: Write job summary
-        if: always()
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          echo "### devcontainer-check — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Checked: dx init scaffold parity plus devcontainer definition shape." >> "$GITHUB_STEP_SUMMARY"
-  hermetic:
-    name: hermetic (no-install and network-denied consumer qualification)
-    timeout-minutes: 90
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bazel
-        with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-      - name: Allow unprivileged user namespaces
-        run: |
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-      - name: Qualify the consumer without installs or network
-        run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          targets="$(bazel query "$@" 'attr(tags, hermetic-consumer, //...) except filter("_upstream$", //...) except filter("_msvc$", //...)' --output=label)"
-          test -n "$targets"
-          echo "$targets" > "$RUNNER_TEMP/hermetic-targets"
-          # shellcheck disable=SC2086
-          bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 "--test_env=DX_HERMETIC_BAZELISK=$(command -v bazel)" "$@" //tools/testing/hermetic:isolation_probe_test $targets
-      - uses: ./.github/actions/hermetic-evidence
-        if: always()
-        with:
-          platform: linux_x86_64
-      - name: Run the compiler probe tests
-        id: compiler-probes
-        if: ${{ !cancelled() }}
-        run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel build --noshow_progress "$@" //tools/docs/support_matrix:facts //tools/ci/producers:producers_bin
-          facts="$(bazel info "$@" bazel-bin)/tools/docs/support_matrix/facts.json"
-          jq -r '.rows[] | select(.section == "compilers") | .identity.probe, .ci_tests[]' "$facts" | tr -d '\r' | sort -u | grep . | tr '\n' ' ' > "$RUNNER_TEMP/compiler-targets"
-          targets="$(cat "$RUNNER_TEMP/compiler-targets")"
-          # shellcheck disable=SC2086
-          bazel build --noshow_progress --skip_incompatible_explicit_targets --output_groups=starlark_manifest "$@" $targets
-          status=0
-          # shellcheck disable=SC2086
-          bazel test --noshow_progress --test_output=errors --skip_incompatible_explicit_targets "$@" $targets && status=0 || status=$?
-          if [ "$status" -ne 0 ] && [ "$status" -ne 4 ]; then
-            exit "$status"
-          fi
-      - uses: ./.github/actions/compiler-evidence
-        if: always()
-        with:
-          platform: linux_x86_64
-          name: linux_x86_64
-          bin-from-bazel-info: "true"
-      - name: Write job summary
-        if: always()
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          echo "### hermetic (linux_x86_64) — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Qualified a fresh C++ and Rust consumer: fetch with network, then test, coverage, expected-failure, ambient-tool, home-config, network and cache probes with the network denied. Evidence is in the hermetic-evidence artifact." >> "$GITHUB_STEP_SUMMARY"
-  hermetic-arm64:
-    name: hermetic-arm64 (GCC consumer fixtures on native linux_arm64)
-    timeout-minutes: 90
-    runs-on: ubuntu-24.04-arm
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bazel
-        with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-      - name: Allow unprivileged user namespaces
-        run: |
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-      - name: Qualify the GCC consumers without installs or network
-        run: |
-          test "$(uname -m)" = aarch64
-          printf '%s\n' //tools/testing/hermetic:c_fixture_gcc //tools/testing/hermetic:cpp_fixture_gcc > "$RUNNER_TEMP/hermetic-targets"
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          # shellcheck disable=SC2046
-          bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 "--test_env=DX_HERMETIC_BAZELISK=$(command -v bazel)" "$@" $(cat "$RUNNER_TEMP/hermetic-targets")
-      - uses: ./.github/actions/hermetic-evidence
-        if: always()
-        with:
-          platform: linux_arm64
-  hermetic-macos:
-    name: hermetic-macos (macOS-compatible consumer qualifications on macos_arm64)
-    timeout-minutes: 90
-    runs-on: macos-15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bazel
-        with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-      - name: Qualify the consumer without installs or network
-        run: |
-          test "$(uname -s)" = Darwin
-          # The qualifications compatible with macOS; widen this list with the target (#8258).
-          printf '%s\n' //tools/testing/hermetic:cpp_rust > "$RUNNER_TEMP/hermetic-targets"
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          # shellcheck disable=SC2046
-          bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 "--test_env=DX_HERMETIC_BAZELISK=$(command -v bazel)" "$@" //tools/testing/hermetic:isolation_probe_test $(cat "$RUNNER_TEMP/hermetic-targets")
-      - uses: ./.github/actions/hermetic-evidence
-        if: always()
-        with:
-          platform: macos_arm64
-  hermetic-windows:
-    name: hermetic-windows (MSVC consumer fixtures on ${{ matrix.platform }})
-    timeout-minutes: 90
+  check:
+    name: check (${{ matrix.platform }})
+    if: ${{ github.event.action != 'closed' }}
+    timeout-minutes: ${{ fromJSON('{"linux_x86_64":30,"linux_arm64":30,"macos_arm64":40,"macos_x86_64":40,"windows_x86_64":45,"windows_arm64":45}')[matrix.platform] }}
     defaults:
       run:
         shell: bash
     strategy:
       fail-fast: false
+      max-parallel: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 3 || 6 }}
       matrix:
-        platform: [windows_x86_64, windows_arm64]
-    runs-on: ${{ fromJSON('{"windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
-    permissions:
-      contents: read
-    steps:
-      - name: Check out files in parallel
-        run: |
-          git init "$GITHUB_WORKSPACE"
-          git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 fetch --depth=1 --no-tags origin "$GITHUB_SHA"
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
-      - uses: ./.github/actions/setup-bazel
-        with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-      - name: Deny the host MSVC trees to hermetic runs
-        run: |
-          denies=()
-          # Git Bash upper-cases ProgramFiles but keeps ProgramFiles(x86) as is.
-          for root in "${PROGRAMFILES:-$(printenv ProgramFiles)}" "$(printenv 'ProgramFiles(x86)')"; do
-            [ -n "$root" ] || continue
-            for name in "Microsoft Visual Studio" "Windows Kits" "Microsoft SDKs"; do
-              dir="$root\\$name"
-              if [ -d "$(cygpath -u "$dir")" ]; then
-                denies+=(--deny "$dir")
-              fi
-            done
-          done
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel run --noshow_progress "$@" --//cc:compiler=msvc //tools/testing/hermetic:appcontainer_run -- \
-            --backend user --ensure-host-denies "${denies[@]}"
-      - name: Qualify the MSVC consumers without Visual Studio or network
-        env:
-          PLATFORM: ${{ matrix.platform }}
-        run: |
-          printf '%s\n' //tools/testing/hermetic:c_fixture_msvc //tools/testing/hermetic:cpp_fixture_msvc > "$RUNNER_TEMP/hermetic-targets"
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          # shellcheck disable=SC2046
-          bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 "--test_env=DX_HERMETIC_BAZELISK=$(command -v bazel)" "$@" //tools/testing/hermetic:isolation_windows_probe_test $(cat "$RUNNER_TEMP/hermetic-targets")
-          if [ "$PLATFORM" = windows_x86_64 ]; then
-            bazel test --noshow_progress --nozip_undeclared_test_outputs --test_output=errors --test_timeout=3000 "$@" --//cc:compiler=msvc //deploy/private:pypi_native_msvc_verify
-          fi
-      - uses: ./.github/actions/hermetic-evidence
-        if: always()
-        with:
-          platform: ${{ matrix.platform }}
-          manifest-from: evidence
-  gcc-cross-build:
-    name: gcc-cross-build (linux_x86_64 -> linux_arm64 fixtures)
-    timeout-minutes: 45
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
+        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
+    env:
+      SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (matrix.platform == 'linux_x86_64' && '--coverage' || '') || (github.event_name == 'push' && (github.event.before == '0000000000000000000000000000000000000000' && '' || format('--affected --base={0}', github.event.before)) || '--affected --base=HEAD^1') }}
+      TESTS: ${{ github.event_name == 'pull_request' && '--test_tag_filters=-network-consumer,-requires-network,-audit,-resources:nested_bazel:1 --build_tag_filters=-resources:nested_bazel:1' || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--test_tag_filters=' || '--test_tag_filters=-network-consumer,-requires-network,-audit') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          persist-credentials: false
+          fetch-depth: 2
+      - name: Fetch the commit before the push
+        if: ${{ github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' }}
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: git fetch --no-tags --depth=1 origin "$BEFORE"
       - uses: ./.github/actions/setup-bazel
         with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-      - name: Cross-build the ARM64 fixtures with GCC
-        run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel build --noshow_progress --//cc:compiler=gcc "$@" //cc/tests/gcc_cross:gcc_arm64
-          mkdir -p "$RUNNER_TEMP/gcc-arm64"
-          bazel cquery --noshow_progress --//cc:compiler=gcc "$@" --output=files //cc/tests/gcc_cross:gcc_arm64 2>/dev/null | while read -r file; do
-            cp "$file" "$RUNNER_TEMP/gcc-arm64/"
-          done
-          find "$RUNNER_TEMP/gcc-arm64" -type f
-          test "$(find "$RUNNER_TEMP/gcc-arm64" -type f | wc -l)" -eq 3
-      - name: Check the upload holds no secret
-        id: scan-gcc-arm64-fixtures
-        uses: ./.github/actions/assert-no-secret
-        with:
-          path: ${{ runner.temp }}/gcc-arm64
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ always() && steps.scan-gcc-arm64-fixtures.outcome == 'success' }}
-        with:
-          name: gcc-arm64-fixtures
-          path: ${{ runner.temp }}/gcc-arm64
-          retention-days: 3
-          if-no-files-found: error
-  gcc-cross-run-arm64:
-    name: gcc-cross-run-arm64 (run x86_64-cross-built fixtures on native linux_arm64)
-    needs: [gcc-cross-build]
-    timeout-minutes: 10
-    runs-on: ubuntu-24.04-arm
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: gcc-arm64-fixtures
-          path: ${{ runner.temp }}/gcc-arm64
-      - name: Run the fixtures without emulation
-        run: |
-          set -eu
-          test "$(uname -m)" = aarch64
-          cd "$RUNNER_TEMP/gcc-arm64"
-          chmod +x hello hello_c native_call_bin
-          test "$(./hello)" = "hello 42"
-          test "$(./hello_c)" = "hello from c"
-          test "$(./native_call_bin)" = "5"
-  network:
-    name: network (requires-network nested consumer tests)
-    timeout-minutes: 75
+          free-disk: true
+          persist-rule-graph: true
+          local-cache: ${{ env.BAZEL_CONFIG == '' }}
+      - name: dx check
+        run: tools/ci/check.sh
+  e2e-scope:
+    name: e2e scope
+    if: ${{ github.event.action != 'closed' }}
+    timeout-minutes: 20
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bazel
-        id: setup
-        with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-          locate-repository-cache: "true"
-      - name: Allow unprivileged user namespaces
-        run: |
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-      - name: Run the opted-in requires-network consumer tests
-        env:
-          REPO_CACHE_PATH: ${{ steps.setup.outputs.repository-cache-root }}
-        run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          targets="$(bazel query "$@" 'attr(tags, network-consumer, //...)' --output=label)"
-          test -n "$targets"
-          echo "$targets" > "$RUNNER_TEMP/network-targets"
-          # shellcheck disable=SC2086
-          bazel test --noshow_progress --test_output=errors --test_timeout=2400 --flaky_test_attempts=2 "--test_env=DX_NESTED_BAZEL_REPOSITORY_CACHE=${REPO_CACHE_PATH}" "$@" $targets
-      - name: Write job summary
-        if: always()
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          echo "### network (linux_x86_64) — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Ran the tests tagged network-consumer. A FLAKY result means the test passed on its single retry." >> "$GITHUB_STEP_SUMMARY"
-          if [ -f "$RUNNER_TEMP/network-targets" ]; then
-            sed 's/^/- /' "$RUNNER_TEMP/network-targets" >> "$GITHUB_STEP_SUMMARY"
-          fi
-  starter-consumer:
-    name: starter-consumer (hello-world fixtures) (${{ matrix.platform }}, shard ${{ matrix.shard }})
-    timeout-minutes: 90
     defaults:
       run:
         shell: bash
+    outputs:
+      needed: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'true' || steps.decide.outputs.needed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+      - name: List the changes that reach the files the consumer reads
+        if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" tools/dx build --affected --base=HEAD^1 --output=json //:module_srcs -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
+      - name: Decide whether the consumer runs
+        id: decide
+        if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" //tools/ci/e2e_scope:e2e_scope_bin -- "$RUNNER_TEMP/affected.jsonl" >> "$GITHUB_OUTPUT"
+  e2e:
+    name: e2e (${{ matrix.platform }})
+    needs: e2e-scope
+    timeout-minutes: ${{ fromJSON('{"linux_x86_64":20,"linux_arm64":20,"macos_arm64":30,"macos_x86_64":30,"windows_x86_64":35,"windows_arm64":35}')[matrix.platform] }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: e2e
     strategy:
       fail-fast: false
       matrix:
-        platform:
-          - linux_x86_64
-          - linux_arm64
-          - macos_arm64
-          - windows_x86_64
-          - windows_arm64
-        shard: [0, 1, 2, 3]
-        include:
-          - platform: linux_x86_64
-            runner: ubuntu-latest
-          - platform: linux_arm64
-            runner: ubuntu-24.04-arm
-          - platform: macos_arm64
-            runner: macos-15
-          - platform: windows_x86_64
-            runner: windows-latest
-          - platform: windows_arm64
-            runner: windows-11-arm
-            no-starter-issue: "#4986"
-    runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-    steps:
-      - name: Check out files in parallel
-        run: |
-          git init "$GITHUB_WORKSPACE"
-          git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 fetch --depth=1 --no-tags origin "$GITHUB_SHA"
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
-      - uses: ./.github/actions/setup-bazel
-        id: setup
-        with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-          locate-repository-cache: "true"
-      - name: Allow unprivileged user namespaces
-        if: runner.os == 'Linux'
-        run: |
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-      - name: Run this shard of the starter consumer tests
-        env:
-          REPO_CACHE_PATH: ${{ steps.setup.outputs.repository-cache-root }}
-          SHARD: ${{ matrix.shard }}
-          SHARDS: "4"
-          NO_STARTER_ISSUE: ${{ matrix.no-starter-issue }}
-          PLATFORM: ${{ matrix.platform }}
-        run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel query "$@" 'attr(tags, starter-consumer, //...) except filter("_upstream$", //...)' --output=label | sort > "$RUNNER_TEMP/starter-all"
-          awk -v shard="$SHARD" -v shards="$SHARDS" '(NR - 1) % shards == shard' "$RUNNER_TEMP/starter-all" > "$RUNNER_TEMP/starter-targets"
-          if [ ! -s "$RUNNER_TEMP/starter-all" ]; then
-            echo "::error::No starter consumer targets exist."
-            exit 1
-          fi
-          if [ ! -s "$RUNNER_TEMP/starter-targets" ]; then
-            echo "No starter consumer targets in shard ${SHARD}."
-            exit 0
-          fi
-          targets="$(tr '\r\n' '  ' < "$RUNNER_TEMP/starter-targets")"
-          # shellcheck disable=SC2086
-          bazel test --noshow_progress --test_output=errors --skip_incompatible_explicit_targets --test_timeout=2400 --flaky_test_attempts=2 "--test_env=DX_NESTED_BAZEL_REPOSITORY_CACHE=${REPO_CACHE_PATH}" "$@" $targets && test_status=0 || test_status=$?
-          testlogs="$PWD/bazel-testlogs"
-          ran=0
-          : > "$RUNNER_TEMP/starter-ran"
-          : > "$RUNNER_TEMP/starter-skipped"
-          for label in $targets; do
-            path="${label#//}"
-            path="$(printf %s "$path" | tr : /)"
-            if [ -f "${testlogs}/${path}/test.xml" ]; then
-              ran=$((ran + 1))
-              echo "$label" >> "$RUNNER_TEMP/starter-ran"
-            else
-              echo "$label" >> "$RUNNER_TEMP/starter-skipped"
-            fi
-          done
-          if [ "$test_status" -ne 0 ]; then
-            exit "$test_status"
-          fi
-          echo "Ran ${ran} starter consumer tests on ${PLATFORM}, shard ${SHARD}."
-          if [ "$ran" -eq 0 ]; then
-            if [ -n "$NO_STARTER_ISSUE" ]; then
-              echo "::warning::${PLATFORM} runs no starter consumer tests. Tracked in ${NO_STARTER_ISSUE}."
-              exit 0
-            fi
-            echo "::error::Every starter consumer test was skipped on ${PLATFORM}, shard ${SHARD}."
-            exit 1
-          fi
-      - name: Run the compiler probe tests
-        id: compiler-probes
-        if: ${{ !cancelled() && matrix.shard == 0 }}
-        env:
-          PLATFORM: ${{ matrix.platform }}
-        run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel build --noshow_progress "$@" //tools/docs/support_matrix:facts //tools/ci/producers:producers_bin
-          facts="$PWD/bazel-bin/tools/docs/support_matrix/facts.json"
-          jq -r --arg platform "$PLATFORM" '.rows[] | select(.section == "compilers") | (.identity.platform_probes[$platform] // .identity.probe), .ci_tests[]' "$facts" | tr -d '\r' | sort -u | grep . | tr '\n' ' ' > "$RUNNER_TEMP/compiler-targets"
-          targets="$(cat "$RUNNER_TEMP/compiler-targets")"
-          # shellcheck disable=SC2086
-          bazel build --noshow_progress --skip_incompatible_explicit_targets --output_groups=starlark_manifest "$@" $targets
-          status=0
-          # shellcheck disable=SC2086
-          bazel test --noshow_progress --test_output=errors --skip_incompatible_explicit_targets "$@" $targets && status=0 || status=$?
-          if [ "$status" -ne 0 ] && [ "$status" -ne 4 ]; then
-            exit "$status"
-          fi
-      - uses: ./.github/actions/compiler-evidence
-        if: always() && matrix.shard == 0
-        with:
-          platform: ${{ matrix.platform }}
-          name: starter-${{ matrix.platform }}
-      - name: Write job summary
-        if: always()
-        env:
-          JOB_STATUS: ${{ job.status }}
-          PLATFORM: ${{ matrix.platform }}
-          SHARD: ${{ matrix.shard }}
-        run: |
-          echo "### starter-consumer (${PLATFORM}, shard ${SHARD}) — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "The tests tagged starter-consumer: each runs dx init and checks the generated files against a golden listing." >> "$GITHUB_STEP_SUMMARY"
-          if [ -f "$RUNNER_TEMP/starter-ran" ]; then
-            echo "#### Ran" >> "$GITHUB_STEP_SUMMARY"
-            tr -d '\r' < "$RUNNER_TEMP/starter-ran" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
-            if [ -s "$RUNNER_TEMP/starter-skipped" ]; then
-              echo "#### Skipped (incompatible with this platform)" >> "$GITHUB_STEP_SUMMARY"
-              tr -d '\r' < "$RUNNER_TEMP/starter-skipped" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
-            fi
-          elif [ -f "$RUNNER_TEMP/starter-targets" ]; then
-            echo "#### Targets" >> "$GITHUB_STEP_SUMMARY"
-            tr -d '\r' < "$RUNNER_TEMP/starter-targets" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
-          fi
-  msix-install:
-    name: msix-install (windows_x86_64)
-    timeout-minutes: 60
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
-    permissions:
-      contents: read
-    steps:
-      - name: Check out files in parallel
-        run: |
-          git init "$GITHUB_WORKSPACE"
-          git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 fetch --no-tags origin "$GITHUB_SHA"
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
-      - name: Check for msix changes
-        id: changes
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$BASE_SHA"...HEAD | grep -qE '^msix/'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: ./.github/actions/setup-bazel
-        if: steps.changes.outputs.run == 'true'
-        with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-      - name: Install and launch the signed package
-        if: steps.changes.outputs.run == 'true'
-        run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel test --noshow_progress --test_output=errors "$@" //msix/tests:install_test
-      - name: Write job summary
-        if: always()
-        env:
-          JOB_STATUS: ${{ job.status }}
-          RAN: ${{ steps.changes.outputs.run }}
-        run: |
-          echo "### msix-install (windows_x86_64) — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Ran //msix/tests:install_test: ${RAN}. It installs the signed and unsigned packages and launches the app." >> "$GITHUB_STEP_SUMMARY"
-  preflight:
-    name: preflight (native bootstrap and tool launch) (${{ matrix.platform }}, ${{ matrix.runner }})
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux_x86_64
-            runner: ubuntu-latest
-            quality: "//core/quality/testdata:matrix_python_format_pass //core/quality/testdata:matrix_jupyter_format_pass //core/quality/testdata:matrix_jupyter_lint_fail //core/quality/testdata:matrix_jupyter_outputs_fail //core/quality/testdata:matrix_javascript_format_pass //core/quality/testdata:matrix_api_spec_openapi_pass //core/quality/testdata:matrix_yaml_format_pass //core/quality/testdata:matrix_yaml_format_fail //core/quality/testdata:matrix_yaml_format_syntax_error //core/quality/testdata:matrix_yaml_lint_pass //core/quality/testdata:matrix_yaml_lint_fail //core/quality/testdata:matrix_yaml_lint_syntax_error //core/quality/testdata:matrix_flatbuffers_lint_pass //core/quality/testdata:matrix_capnp_lint_pass //core/quality/testdata:matrix_thrift_lint_pass //core/quality/testdata:matrix_thrift_lint_warning_fail //core/quality/testdata:matrix_thrift_lint_syntax_error //core/quality/testdata:matrix_thrift_lint_semantic_fail //core/quality/testdata:matrix_thrift_lint_include_undeclared //core/quality/testdata:matrix_thrift_typecheck_pass //core/quality/testdata:matrix_thrift_typecheck_semantic_fail //core/quality/testdata:matrix_thrift_typecheck_warning_ignored //core/quality/testdata:matrix_avro_lint_avsc_pass //core/quality/testdata:matrix_avro_lint_avsc_undefined_name //core/quality/testdata:matrix_avro_lint_avsc_syntax_error //core/quality/testdata:matrix_avro_lint_avdl_import_pass //core/quality/testdata:matrix_avro_lint_avdl_syntax_error //core/quality/testdata:matrix_avro_typecheck_avsc_pass //core/quality/testdata:matrix_avro_typecheck_avsc_undefined_name"
-          - platform: linux_arm64
-            runner: ubuntu-24.04-arm
-            quality: "//core/quality/testdata:runner_matrix_linux_arm64"
-          - platform: macos_arm64
-            runner: macos-15
-            quality: "//core/quality/testdata:runner_matrix_macos_arm64"
-          - platform: windows_x86_64
-            runner: windows-latest
-            quality: "//core/quality/testdata:runner_matrix_windows_x86_64"
-          - platform: windows_arm64
-            runner: windows-11-arm
-            quality: "//core/quality/testdata:runner_matrix_windows_arm64"
-    runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-    steps:
-      - name: Check out files in parallel
-        run: |
-          git init "$GITHUB_WORKSPACE"
-          git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 fetch --depth=1 --no-tags origin "$GITHUB_SHA"
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
-      - uses: ./.github/actions/setup-bazel
-        with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-      - name: Build the bootstrap closure
-        id: bootstrap-build
-        run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          bazel build --noshow_progress "$@" //cli/cli:dx //cc/tests/fixtures/hello:hello
-      - name: Genrule from cmd with BAZEL_SH unset (#3377)
-        if: ${{ runner.os == 'Windows' }}
-        shell: cmd
-        run: |
-          set BAZEL_SH=
-          where bash.exe
-          if not exist "%SystemRoot%\System32\bash.exe" echo ::warning::%SystemRoot%\System32\bash.exe is missing, so this step does not meet the WSL launcher.
-          bazel build --noshow_progress --noremote_accept_cached --disk_cache= //cc/tests/fixtures/c-app/store:store_build_h
-      - name: Check the crate lockfiles are current (#8915)
-        if: ${{ matrix.platform == 'linux_x86_64' }}
-        run: |
-          # shellcheck disable=SC2086
-          bazel mod show_repo --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS --repo_env=CARGO_BAZEL_DIGEST_CHECK=1 @crates @dx_quality_crates @dx_thrift_crates >/dev/null
-      - name: Record the Windows rmeta diagnostics (#4850)
-        if: ${{ failure() && steps.bootstrap-build.outcome == 'failure' && runner.os == 'Windows' }}
-        env:
-          MSYS2_ARG_CONV_EXCL: "*"
-        run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-          out="$RUNNER_TEMP/rmeta-diag"
-          mkdir -p "$out"
-          bazel build --noshow_progress --subcommands --keep_going "$@" //cli/cli:dx > "$out/rebuild.log" 2>&1 || true
-          bazel aquery "$@" --output=text --include_commandline 'outputs(".*-exec/.*\.rmeta", mnemonic("Rustc.*", deps(//cli/cli:dx)))' > "$out/aquery.txt" 2>&1 || true
-          op="$(bazel info "$@" output_path 2>/dev/null)" || op=""
-          if [ -n "$op" ]; then
-            find "$op" -path '*-exec/bin/*' -name '*.rmeta' -printf '%M %TY-%Tm-%TdT%TH:%TM %p\n' > "$out/rmeta-all.txt" 2>&1 || true
-            find "$op" -path '*-exec/bin/*' -name '*.rmeta' ! -perm -u=w -printf '%M %TY-%Tm-%TdT%TH:%TM %p\n' > "$out/rmeta-readonly.txt" 2>&1 || true
-          fi
-          touch "$out/rmeta-readonly.txt"
-          {
-            echo "### rmeta diagnostics (#4850)"
-            grep -m1 'not writeable' "$out/rebuild.log" || echo "no 'not writeable' line in the rebuild"
-            echo "read-only exec .rmeta files: $(wc -l < "$out/rmeta-readonly.txt")"
-          } >> "$GITHUB_STEP_SUMMARY" || true
-      - name: Check the upload holds no secret
-        id: scan-rmeta-diagnostics
-        if: ${{ failure() && steps.bootstrap-build.outcome == 'failure' && runner.os == 'Windows' }}
-        uses: ./.github/actions/assert-no-secret
-        with:
-          path: ${{ runner.temp }}/rmeta-diag
-      - name: Upload the rmeta diagnostics
-        if: ${{ always() && steps.scan-rmeta-diagnostics.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rmeta-diagnostics-${{ matrix.platform }}
-          path: ${{ runner.temp }}/rmeta-diag
-          retention-days: 3
-          if-no-files-found: ignore
-      - name: Run the launch smoke
-        env:
-          QUALITY_TARGETS: ${{ matrix.quality }}
-        run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
-          # shellcheck disable=SC2086
-          bazel test --noshow_progress --nocache_test_results --test_output=all "$@" //tools/testing:preflight_smoke_test //cli/env:bootstrap_test //cc/tests/fixtures/hello:hello_test //powershell/tests/fixtures/hello:hello_test //zig/tests/fixtures/zig-app/... //dart/tests/fixtures/dart-app/... //dart/tests/runtime:all //dart/private/tools:all //zig/tests/fixtures/hello:all //julia/tests/fixtures/hello:all //julia/tests/fixtures/julia-app/... //julia/private/tools/... $QUALITY_TARGETS
-      - name: Run the PyPI probe verification
-        run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
-          # shellcheck disable=SC2086
-          bazel test --noshow_progress --nocache_test_results --test_output=all "$@" //deploy/private:pypi_probe_verify
-      - name: Analyze the gRPC C++ targets (#7989)
-        run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
-          # shellcheck disable=SC2086
-          bazel build --nobuild --noshow_progress "$@" //gazelle/protobuf/tests/roundtrip/grpc_app:all
-      - name: Write job summary
-        if: always()
-        env:
-          PLATFORM: ${{ matrix.platform }}
-          JOB_STATUS: ${{ job.status }}
-          RUNNER_LABEL: ${{ matrix.runner }}
-        run: |
-          echo "### preflight ${PLATFORM} — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Built dx plus the native hello fixture, installed and replaced the bootstrap environment, then launched dx, hello, and the representative Python, JavaScript, and YAML tools, and the Zig example and hello fixture on ${RUNNER_LABEL}, and analyzed the gRPC C++ fixture targets." >> "$GITHUB_STEP_SUMMARY"
-      - name: Record the runner image
-        if: always()
-        shell: bash
-        run: |
-          line="runner: os=${RUNNER_OS:-unknown} arch=${RUNNER_ARCH:-unknown} image=${ImageOS:-unknown} version=${ImageVersion:-unknown} bazel=$(bazel --version 2>&1 | head -n 1 || true)"
-          echo "$line" | tee -a "$GITHUB_STEP_SUMMARY" || true
-  workflow-check:
-    name: workflow-check (actionlint semantics, before the matrix)
-    timeout-minutes: 15
-    runs-on: ubuntu-latest
+        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
+    env:
+      DX_REMOTE_CACHE_ARG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
+      - name: Use the Bazel version of this checkout
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
+        run: echo "USE_BAZEL_VERSION=$(cat ../.bazelversion)" >> "$GITHUB_ENV"
+      - name: Write the consumer's .dx and rules_dx wiring with the dx of this checkout
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null
+      - name: Fail if dx generate changed or added a consumer file git keeps
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
+        uses: ./.github/actions/assert-clean-tree
         with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-      - name: Validate workflow semantics with the pinned actionlint
-        run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
-          bazel test --noshow_progress --test_timeout=300 //tools/ci:actionlint_test //tools/ci:workflow_expressions_test //tools/docs/rule_names:rule_names_test "$@"
-      - name: Fail when bazel mod tidy would change MODULE.bazel
-        run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
-          bazel mod tidy "$@"
-          git diff --exit-code -- MODULE.bazel
-      - name: Fail when a public rust library is missing from PUBLIC_RUST_CRATES
-        run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
-          tools/docs/site/public_rust_crates_guard.sh "$@"
-      - name: Check for pins changes
-        id: pins-changes
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$EVENT_NAME" = "pull_request" ] && git diff --name-only "$BASE_SHA"...HEAD | grep -qE '^cli/prebuilt/pins.bzl$'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Check the pins
-        if: steps.pins-changes.outputs.run == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          version="$(sed -n 's/^DX_VERSION = "\(.*\)"$/\1/p' cli/prebuilt/pins.bzl)"
-          bazel run //tools/ci/fill_pins:fill_pins_bin -- "v$version" --check
-      - name: Write job summary
-        if: always()
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          echo "### workflow-check — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Checked: pinned actionlint over every shipped workflow and consumer starter, plus the invalid fixture; no expressions in run blocks; bazel mod tidy; PUBLIC_RUST_CRATES covers every public rust library; pins.bzl equals the attested manifest when it changed." >> "$GITHUB_STEP_SUMMARY"
-  gate:
-    name: gate
-    timeout-minutes: 60
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      statuses: read
-    steps:
-      - name: Require settled evidence statuses
-        if: ${{ github.event_name == 'merge_group' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_REF: ${{ github.event.merge_group.head_ref }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          sha="${HEAD_REF##*-}"
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "gate: no PR head sha in $HEAD_REF" >&2; exit 1; }
-          bad="$(gh api --paginate "repos/$REPO/commits/$sha/statuses" --jq '.[] | [.context, .state] | @tsv' \
-            | awk -F'\t' '$1 ~ /^evidence\// && !seen[$1]++ && $2 != "success" { print $1 " (" $2 ")" }')"
-          if [ -n "$bad" ]; then
-            echo "gate: evidence statuses not green on $sha:" >&2
-            echo "$bad" >&2
-            exit 1
-          fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-      - name: Raise the Bazel server heap
-        run: |
-          # A hosted runner runs one job, so the server can take half the memory.
-          echo 'startup --host_jvm_args=-XX:MaxRAMPercentage=50' >> user.bazelrc
-      - uses: ./.github/actions/setup-bazel
-        with:
-          cache-save: ${{ github.event_name != 'pull_request' }}
-      - uses: ./.github/actions/gate
-      - name: Check generated BUILD files
-        run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
-          tools/dx generate -- "$@"
-      - name: Check MODULE.bazel.lock is current
-        run: |
-          # shellcheck disable=SC2086
-          bazel mod deps --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
-  ci:
-    name: ci
-    if: ${{ !cancelled() || github.event_name == 'merge_group' }}
-    needs:
-      [
-        coverage-cells,
-        dogfood,
-        docs,
-        devcontainer-check,
-        gate,
-        gcc-cross-build,
-        gcc-cross-run-arm64,
-        hermetic,
-        hermetic-arm64,
-        hermetic-macos,
-        hermetic-windows,
-        msix-install,
-        network,
-        preflight,
-        starter-consumer,
-        workflow-check,
-      ]
+          path: e2e
+      - name: Test every target
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel test "${options[@]}" --remote_download_outputs=minimal //...
+      - name: Fail when a consumer loads an internal .bzl
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && (cd internal_bzl && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null) && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//tools/ci/e2e_scope:e2e_expect_bin -- fails "is not visible for loading" internal_bzl build //:all
+      - name: Warn once when a dependency sets a root-only tag
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && (cd root_only_tag && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null) && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//tools/ci/e2e_scope:e2e_expect_bin -- warns-once "module 'mid' sets python.toolchain(...), which is ignored" root_only_tag query --color=no --curses=no @@rules_dx++python+dx_python_toolchains//:all
+      - name: Run dx check
+        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//dx/launch:dx -- check
+  nightly-failed:
+    name: nightly failed (open or update the issue)
+    needs: [check, e2e]
+    if: ${{ failure() && github.event_name == 'schedule' }}
     timeout-minutes: 5
-    runs-on: ubuntu-latest
-    steps:
-      - name: Aggregate job results
-        env:
-          NEEDS_COVERAGE_CELLS: ${{ needs.coverage-cells.result }}
-          NEEDS_DOGFOOD: ${{ needs.dogfood.result }}
-          NEEDS_DOCS: ${{ needs.docs.result }}
-          NEEDS_DEVCONTAINER_CHECK: ${{ needs.devcontainer-check.result }}
-          NEEDS_GATE: ${{ needs.gate.result }}
-          NEEDS_GCC_CROSS_BUILD: ${{ needs.gcc-cross-build.result }}
-          NEEDS_GCC_CROSS_RUN_ARM64: ${{ needs.gcc-cross-run-arm64.result }}
-          NEEDS_HERMETIC: ${{ needs.hermetic.result }}
-          NEEDS_HERMETIC_ARM64: ${{ needs.hermetic-arm64.result }}
-          NEEDS_HERMETIC_MACOS: ${{ needs.hermetic-macos.result }}
-          NEEDS_HERMETIC_WINDOWS: ${{ needs.hermetic-windows.result }}
-          NEEDS_MSIX_INSTALL: ${{ needs.msix-install.result }}
-          NEEDS_NETWORK: ${{ needs.network.result }}
-          NEEDS_PREFLIGHT: ${{ needs.preflight.result }}
-          NEEDS_STARTER_CONSUMER: ${{ needs.starter-consumer.result }}
-          NEEDS_WORKFLOW_CHECK: ${{ needs.workflow-check.result }}
-        run: |
-          set -eu
-          export LC_ALL=C
-          required=(coverage-cells dogfood docs devcontainer-check gate gcc-cross-build gcc-cross-run-arm64 hermetic hermetic-arm64 hermetic-macos hermetic-windows msix-install network preflight starter-consumer workflow-check)
-          failing=()
-          for name in "${required[@]}"; do
-            var="NEEDS_${name^^}"
-            var=${var//-/_}
-            [ "${!var:-}" = success ] || failing+=("$name")
-          done
-          list=""
-          for name in $(printf '%s\n' "${failing[@]}" | sort); do
-            list="$list${list:+,}\"$name\""
-          done
-          echo "{\"aggregate\":\"ci\",\"failing checks\":[$list]}"
-          [ ${#failing[@]} -eq 0 ]
-      - name: Write job summary
-        if: always()
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          echo "### ci — ${JOB_STATUS}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Aggregate required check over every ci.yml job (branch-protection single gate; every needed job must succeed)." >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: always()
-        with:
-          sparse-checkout: |
-            tools/ci/compiler_table.sh
-            .github/actions/assert-no-secret
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: always()
-        with:
-          pattern: compiler-evidence-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/compiler-evidence
-      - name: Merge compiler evidence
-        if: always()
-        run: |
-          mkdir -p "$RUNNER_TEMP/compiler-evidence"
-          {
-            echo "### Compiler evidence (row x platform)"
-            tools/ci/compiler_table.sh "$RUNNER_TEMP/compiler-evidence" "$RUNNER_TEMP/compiler-evidence-all.jsonl" linux_x86_64 linux_arm64 macos_arm64 windows_x86_64 windows_arm64
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Check the upload holds no secret
-        id: scan-compiler-evidence
-        if: always()
-        uses: ./.github/actions/assert-no-secret
-        with:
-          path: ${{ runner.temp }}/compiler-evidence-all.jsonl
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ always() && steps.scan-compiler-evidence.outcome == 'success' }}
-        with:
-          name: compiler-evidence-all
-          path: ${{ runner.temp }}/compiler-evidence-all.jsonl
-          if-no-files-found: ignore
-          retention-days: 3
-  scheduled-report:
-    name: scheduled-report
-    if: ${{ always() && github.event_name == 'schedule' }}
-    needs: [ci]
-    timeout-minutes: 5
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     permissions:
-      actions: read
       issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: nightly CI failed
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - name: Open, update or close the tracking issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          CI_RESULT: ${{ needs.ci.result }}
+      - name: Find the open nightly failure issue
+        id: find
         run: |
-          title="ci: scheduled run is failing"
-          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")
-          if [ "$CI_RESULT" = "cancelled" ] || [ "$CI_RESULT" = "skipped" ]; then
-            echo "Run $RUN_ID was $CI_RESULT and gave no result; leaving the tracking issue alone."
-            exit 0
-          fi
-          if [ "$CI_RESULT" = "success" ]; then
-            if [ -n "$number" ]; then
-              gh issue close "$number" --comment "Scheduled run is green again: $RUN_URL"
-            fi
-            exit 0
-          fi
-          failed=""
-          while IFS=$'\t' read -r job_id job_name step_name; do
-            [ -n "$job_id" ] || continue
-            failed="$failed${failed:+$'\n'}- $job_name (step: ${step_name:-unknown})"
-            lines=$(gh api "repos/$GH_REPO/actions/jobs/$job_id/logs" 2>/dev/null \
-              | sed -E 's/^[0-9T:.Z-]+ //' \
-              | grep -E '^ERROR:|panicked at|FAILED|^##\[error\]' \
-              | cut -c1-300 | head -n 5 || true)
-            if [ -n "$lines" ]; then
-              failed="$failed"$'\n'"$(printf '%s\n' "$lines" | sed 's/^/    /')"
-            fi
-          done < <(gh run view "$RUN_ID" --json jobs --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | [(.databaseId | tostring), .name, ([.steps[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name][0] // "")] | @tsv')
-          if [ -z "$failed" ]; then
-            failed="- (no failed job recorded; see the run)"
-          fi
-          body="Scheduled ci run failed: $RUN_URL"$'\n\n'"Failed jobs:"$'\n'"$failed"
-          body=${body:0:60000}
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --body "$body"
-          else
-            gh issue create --title "$title" --body "$body"
-          fi
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == env.TITLE))[0].number // empty")
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+      - name: Open the nightly failure issue
+        if: ${{ steps.find.outputs.number == '' }}
+        run: gh issue create --title "$TITLE" --body "Nightly CI failed in $RUN_URL"
+      - name: Comment on the open nightly failure issue
+        if: ${{ steps.find.outputs.number != '' }}
+        env:
+          NUMBER: ${{ steps.find.outputs.number }}
+        run: gh issue comment "$NUMBER" --body "Nightly CI failed again in $RUN_URL"
+  nightly-passed:
+    name: nightly passed (close the issue)
+    needs: [check, e2e]
+    if: ${{ success() && github.event_name == 'schedule' }}
+    timeout-minutes: 5
+    runs-on: ubuntu-slim
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: nightly CI failed
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Find the open nightly failure issue
+        id: find
+        run: |
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == env.TITLE))[0].number // empty")
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+      - name: Close the nightly failure issue
+        if: ${{ steps.find.outputs.number != '' }}
+        env:
+          NUMBER: ${{ steps.find.outputs.number }}
+        run: gh issue close "$NUMBER" --comment "Nightly CI passed in $RUN_URL"

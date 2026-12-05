@@ -14,30 +14,42 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
+var npmManifestFile = common.ManifestName("npm")
+
 const (
-	languageName    = "typescript"
-	libraryKind     = "typescript_library"
-	testKind        = "typescript_test"
-	binaryKind      = "typescript_binary"
-	configKind      = "ts_config"
-	packageKind     = "npm_package"
-	configName      = "tsconfig"
-	packageName     = "pkg"
-	rootNodeModules = "//:node_modules"
-	rootPackageJSON = "//:package_json"
+	languageName     = "typescript"
+	libraryKind      = "typescript_library"
+	testKind         = "typescript_test"
+	binaryKind       = "typescript_binary"
+	configKind       = "typescript_config"
+	legacyConfigKind = "ts_config"
+	packageKind      = "npm_package"
+	configName       = "tsconfig"
+	packageName      = "pkg"
+	rootNodeModules  = "//:node_modules"
+	rootPackageJSON  = "//:package_json"
 )
 
 var typescriptKinds = map[string]rule.KindInfo{
 	libraryKind: libraryKindInfo(),
 	testKind:    testKindInfo(),
 	binaryKind:  binaryKindInfo(),
-	configKind: {
+	configKind:  configKindInfo(),
+	legacyConfigKind: {
 		MatchAttrs:     []string{"src"},
-		MergeableAttrs: map[string]bool{"deps": true},
+		NonEmptyAttrs:  map[string]bool{"src": true},
+		MergeableAttrs: map[string]bool{"src": true, "deps": true},
 	},
 	packageKind: {
 		MergeableAttrs: map[string]bool{"srcs": true},
 	},
+}
+
+func configKindInfo() rule.KindInfo {
+	return rule.KindInfo{
+		MatchAttrs:     []string{"src"},
+		MergeableAttrs: map[string]bool{"deps": true},
+	}
 }
 
 func libraryKindInfo() rule.KindInfo {
@@ -89,12 +101,12 @@ func newLang() *typescriptLang {
 	return &typescriptLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, configKind, packageKind},
+		ExtraKinds:   []string{testKind, binaryKind, configKind, legacyConfigKind, packageKind},
 		Kinds:        typescriptKinds,
 		DefsPackage:  "typescript:defs.bzl",
 		KindDefs: map[string]string{
-			configKind:  "@aspect_rules_ts//ts:defs.bzl",
-			packageKind: "@aspect_rules_js//npm:defs.bzl",
+			legacyConfigKind: "@aspect_rules_ts//ts:defs.bzl",
+			packageKind:      "@aspect_rules_js//npm:defs.bzl",
 		},
 		ImportAttr: "srcs",
 		IsImportSource: func(src string) bool {
@@ -118,7 +130,6 @@ func newLang() *typescriptLang {
 	})}
 }
 
-// Imports adds the modules of plain declaration_srcs to the project's index.
 func (l *typescriptLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	specs := l.SingleLang.Imports(c, r, f)
 	if r.Kind() != libraryKind {
@@ -143,8 +154,6 @@ func (l *typescriptLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) [
 	return specs
 }
 
-// plainDeclarations returns the declaration files named directly in a rule's
-// declaration_srcs. Labels and paths into other packages are skipped.
 func plainDeclarations(r *rule.Rule) []string {
 	var out []string
 	for _, src := range r.AttrStrings("declaration_srcs") {
@@ -157,9 +166,6 @@ func plainDeclarations(r *rule.Rule) []string {
 	return out
 }
 
-// ownedDeclarations returns the declaration files already listed in
-// declaration_srcs by an existing project, test or plain-test rule other than
-// the one a generated declaration rule would be named.
 func ownedDeclarations(file *rule.File, other []*rule.Rule) map[string]bool {
 	owned := make(map[string]bool)
 	add := func(r *rule.Rule) {
@@ -186,8 +192,6 @@ func ownedDeclarations(file *rule.File, other []*rule.Rule) map[string]bool {
 	return owned
 }
 
-// carryDeclarationSrcs copies hand-written declaration_srcs from an existing
-// rule of the same kind and name onto a regenerated source rule.
 func carryDeclarationSrcs(file *rule.File, gen *rule.Rule) {
 	if file == nil {
 		return
@@ -328,6 +332,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				return language.GenerateResult{}
 			}
 			r := rule.NewRule(testKind, p.name)
+			common.SizeSmall(r)
 			r.SetAttr("srcs", []string{p.src})
 			setTSConfig(r, tsconfig)
 			r.SetAttr("node_modules", rootNodeModules)
@@ -336,6 +341,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 			if esm {
 				r.SetAttr("node_options", []string{"--experimental-vm-modules"})
+			}
+			if cfg := common.JestConfig(repoRoot, args.Rel); cfg != "" {
+				r.SetAttr("config", cfg)
 			}
 			result.Gen = append(result.Gen, r)
 			result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
@@ -370,7 +378,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	if common.IsPnpmWorkspaceMember(repoRoot, args.Rel) {
 		pkg := rule.NewRule(packageKind, packageName)
-		pkg.SetAttr("srcs", append([]string{"package.json"}, libraries...))
+		pkg.SetAttr("srcs", append([]string{npmManifestFile}, libraries...))
 		pkg.SetAttr("visibility", []string{"//visibility:public"})
 		result.Gen = append(result.Gen, pkg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
@@ -383,8 +391,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	return mergeStale(args.File, result)
 }
 
-// setTSConfig points a generated rule at its tsconfig and turns declaration
-// output on so tests and dependents can import it.
 func setTSConfig(r *rule.Rule, tsconfig string) {
 	if tsconfig != "" {
 		r.SetAttr("tsconfig", tsconfig)
@@ -392,8 +398,6 @@ func setTSConfig(r *rule.Rule, tsconfig string) {
 	r.SetAttr("declaration", true)
 }
 
-// allHaveTSConfig reports whether every planned rule already exists with a
-// hand-set tsconfig.
 func allHaveTSConfig(file *rule.File, plans []plan) bool {
 	set := map[string]bool{}
 	if file != nil {
@@ -411,7 +415,6 @@ func allHaveTSConfig(file *rule.File, plans []plan) bool {
 	return true
 }
 
-// servesEntry reports whether a binary runs entry.
 func servesEntry(entry string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
 		main := r.AttrString("main")
@@ -424,8 +427,6 @@ func servesEntry(entry string) func(*rule.Rule) bool {
 	}
 }
 
-// importedEntries maps each entry source that another source in the package
-// imports.
 func importedEntries(rel string, plans []plan) map[string]bool {
 	roots := map[string]string{}
 	for _, p := range plans {
@@ -447,7 +448,7 @@ func importedEntries(rel string, plans []plan) map[string]bool {
 func mergeStale(file *rule.File, result language.GenerateResult) language.GenerateResult {
 	return common.MergeStaleOwned(file, result, typescriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
-		case configKind:
+		case configKind, legacyConfigKind:
 			return r.Name() == configName
 		case packageKind:
 			return r.Name() == packageName
@@ -460,8 +461,6 @@ func mergeStale(file *rule.File, result language.GenerateResult) language.Genera
 	})
 }
 
-// generatedBinary reports whether r is the _bin binary gazelle derives from
-// an entry source.
 func generatedBinary(r *rule.Rule) bool {
 	target, ok := strings.CutSuffix(r.Name(), common.BinaryName(""))
 	if !ok || target == "" {
@@ -471,9 +470,8 @@ func generatedBinary(r *rule.Rule) bool {
 	return len(srcs) == 1 && IsEntryFile(srcs[0]) && ModuleName(srcs[0]) == target
 }
 
-// rootPackageJSONExists reports whether the repo root has a package.json file.
 func rootPackageJSONExists(repoRoot string) bool {
-	return fileExists(filepath.Join(repoRoot, "package.json"))
+	return fileExists(filepath.Join(repoRoot, npmManifestFile))
 }
 
 func fileExists(name string) bool {

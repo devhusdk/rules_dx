@@ -13,6 +13,8 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
+var pubManifestFile = common.ManifestName("pub")
+
 func hasBuildFile(dir string) bool {
 	for _, n := range []string{"BUILD", "BUILD.bazel"} {
 		if _, err := os.Stat(filepath.Join(dir, n)); err == nil {
@@ -22,10 +24,6 @@ func hasBuildFile(dir string) bool {
 	return false
 }
 
-// dartFiles lists the .dart files under root (relative to dir, slash
-// separated). Symlinked files and directories are followed, so a lib that
-// links to shared code is still a library. A BUILD file below root is an
-// error: one pub package is one Bazel package.
 func dartFiles(dir, root string) ([]string, error) {
 	var out []string
 	if _, err := os.Stat(filepath.Join(dir, root)); err != nil {
@@ -36,9 +34,6 @@ func dartFiles(dir, root string) ([]string, error) {
 	return out, err
 }
 
-// walkDart lists the .dart files under rel, a slash separated path below dir.
-// active holds the real paths of the directories on the current walk, so a
-// symlink back to one of them ends the walk instead of looping.
 func walkDart(dir, rel string, active map[string]bool, out *[]string) error {
 	p := filepath.Join(dir, filepath.FromSlash(rel))
 	target, err := filepath.EvalSymlinks(p)
@@ -118,13 +113,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	hasPubspec := false
 	for _, f := range args.RegularFiles {
-		if f == "pubspec.yaml" {
+		if f == pubManifestFile {
 			hasPubspec = true
 		}
 	}
 	if !hasPubspec {
-		// Without a pubspec nothing is generated; rules whose files are all
-		// gone are swept, and handwritten rules stay.
 		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, func(r *rule.Rule) bool {
 			refs := append(r.AttrStrings("srcs"), r.AttrString("main"))
 			seen := false
@@ -140,14 +133,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return seen
 		})
 	}
-	content, err := common.ReadSource(filepath.Join(args.Dir, "pubspec.yaml"))
+	content, err := common.ReadSource(filepath.Join(args.Dir, pubManifestFile))
 	if err != nil {
-		fail("read pubspec.yaml: %v", err)
+		fail("read %s: %v", pubManifestFile, err)
 		return language.GenerateResult{}
 	}
 	spec, err := ParsePubspec(content)
 	if err != nil {
-		fail("pubspec.yaml: %v", err)
+		fail("%s: %v", pubManifestFile, err)
 		return language.GenerateResult{}
 	}
 	var lib, bin, test []string
@@ -170,8 +163,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	genOuts := genruleOutputs(args.File)
 
-	// scan reads the directives of files and returns the pub packages they
-	// use plus any generated files they pull in.
 	scan := func(files []string, isLib, isTest bool) (pkgs, generated []string) {
 		seenPkg := map[string]bool{}
 		seenGen := map[string]bool{}
@@ -207,7 +198,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 						if isTest {
 							where = "dependencies or dev_dependencies"
 						}
-						fail("%s imports package:%s, which pubspec.yaml does not declare; add it to %s", file, name, where)
+						fail("%s imports package:%s, which %s does not declare; add it to %s", file, name, pubManifestFile, where)
 						continue
 					}
 					if !seenPkg[name] {
@@ -300,9 +291,18 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	result := language.GenerateResult{}
 	for _, e := range entries {
-		r := rule.NewRule(e.kind, e.name)
 		if e.kind == libKind {
-			r.SetAttr("package_name", spec.Name)
+			m := rule.NewRule(MetadataKind, MetadataName)
+			m.SetAttr("package_name", spec.Name)
+			result.Gen = append(result.Gen, m)
+			result.Imports = append(result.Imports, nil)
+		}
+		r := rule.NewRule(e.kind, e.name)
+		if e.kind == testKind {
+			common.SizeSmall(r)
+		}
+		if e.kind == libKind {
+			r.SetAttr("package", ":"+MetadataName)
 		} else {
 			r.SetAttr("main", e.main)
 		}

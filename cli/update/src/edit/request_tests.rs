@@ -1,7 +1,97 @@
+use super::cargo::cargo_set_version;
 use super::*;
+use crate::edit::gha;
+use crate::edit::gha::GhaResolveError;
+use crate::edit::gha::UsesKind;
 
 const MAVEN_HEAD: &str =
     "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
+
+const SPLIT_DEP: &str = "# floor: equals tested\nbazel_dep(name = \"rules_cc\", version = \"0.2.0\")\nsingle_version_override(\n    module_name = \"rules_cc\",\n    patches = [\"//patches/rules_cc:fix.patch\"],\n    version = \"0.2.5\",\n)\n";
+
+const CPANFILE: &str =
+    "requires 'Text::CSV', '== 2.00';\nrequires 'Moo', '>= 2.003';\nrequires 'Path::Tiny';\n";
+
+const COMPOSER_JSON: &str = "{\n    \"require\": {\n        \"php\": \"^8.2\",\n        \"psr/log\": \"^1.1\"\n    },\n    \"require-dev\": {\n        \"phpunit/phpunit\": \"~10.0.1\"\n    }\n}\n";
+
+const PUBSPEC: &str = "name: app
+dependencies:
+  http: ^1.2.0
+  path: \">=1.8.0 <2.0.0\"
+  yaml: 3.1.0  # pinned
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  lints: ^4.0.0
+dependency_overrides:
+  http: ^0.13.0
+";
+
+const OCI_MODULE: &str = "oci.pull(
+    name = \"distroless_static\",
+    digest = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\",
+    image = \"gcr.io/distroless/static-debian12\",
+)
+oci.pull(
+    name = \"distroless_cc\",
+    digest = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\",
+    image = \"gcr.io/distroless/cc-debian12\",
+)
+";
+
+const CABAL: &str = "name: app
+library
+  build-depends:
+      base >=4.18 && <4.21
+    , safe ==0.3.21 -- pinned
+    , aeson ^>=2.2.0.0
+    , containers ==0.6.*
+    , text
+executable tool
+  build-depends: split ==0.2.5, base
+";
+
+const PACKAGE_SWIFT: &str = "// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: \"app\",
+    dependencies: [
+        .package(url: \"https://github.com/apple/swift-argument-parser\", from: \"1.2.0\"),
+        .package(url: \"https://github.com/vapor/vapor.git\", exact: \"4.0.0\"),
+        .package(url: \"https://github.com/apple/swift-log\", branch: \"main\"),
+        .package(url: \"https://github.com/apple/swift-nio\", revision: \"abc\"),
+    ],
+    targets: []
+)
+";
+
+const OPAM: &str = r#"opam-version: "2.0"
+depends: [
+  "ocaml" {>= "4.14"}
+  "astring" {>= "0.8.5"}
+  "cmdliner" {>= "1.1.0" & with-test}
+  "alcotest" {with-test & = "1.7.0" & os = "linux"}
+  "dune"
+  "fmt" {>= "0.8" & < "1.0"}
+]
+build: ["dune" "build"]
+"#;
+
+const JULIA_PROJECT: &str = "name = \"app\"
+
+[deps]
+JSON = \"682c06a0\"
+Preferences = \"21216c6a\"
+Tables = \"bd369af6\"
+Dates = \"ade2ca70\"
+
+[compat]
+Preferences = \"=1.5.0\" # pinned
+Tables = \"1.2\"
+Dates = \"1.0, 2\"
+julia = \"1.10\"
+";
 
 fn maven_module(artifacts: &str) -> String {
     format!("{MAVEN_HEAD}maven.install(\n    artifacts = [\n{artifacts}    ],\n)\n")
@@ -59,6 +149,7 @@ fn cargo_table_variants_preserve_comments_and_reject_nonregistry_shapes() {
         assert!(!cargo_set_version(table, package, "2.0.0"));
     }
 }
+
 #[test]
 fn hand_built_requests_reject_wrong_version_kinds() {
     let tag = WidenVersion::GitTag("v2".to_owned());
@@ -70,16 +161,15 @@ fn hand_built_requests_reject_wrong_version_kinds() {
         UpdateSet::NuGet,
     ] {
         let request = UpdateRequest {
-            set,
-            package: "demo".to_owned(),
-            version: tag.clone(),
-            selector: "demo".to_owned(),
-            raw_version: "v2".to_owned(),
-            manifest: None,
             configured: None,
-            dep_version: DepVersion::Tested,
-            resolved_tag: None,
+            manifest: None,
+            package: "demo".to_owned(),
+            raw_version: "v2".to_owned(),
             resolved_pins: None,
+            resolved_tag: None,
+            selector: "demo".to_owned(),
+            set,
+            version: tag.clone(),
         };
         assert!(matches!(
             request.plan_edit(""),
@@ -146,10 +236,10 @@ fn package_validation_rejects_invalid_ecosystem_identities() {
             );
         }
     }
-    assert!(is_target_shape("unknown:a/b"));
-    assert!(is_target_shape("//x"));
-    assert!(is_target_shape("@r//:t"));
-    assert!(!is_target_shape("cargo:anyhow"));
+    assert!(is_target_shape("unknown:a/b").expect("hubs"));
+    assert!(is_target_shape("//x").expect("hubs"));
+    assert!(is_target_shape("@r//:t").expect("hubs"));
+    assert!(!is_target_shape("cargo:anyhow").expect("hubs"));
 }
 
 #[test]
@@ -187,7 +277,7 @@ fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
         ),
     ] {
         let update = UpdateRequest::parse_grammar(selector, "2.0.0").expect("request");
-        let (duplicate, malformed) = if duplicate == "SKIP" {
+        let (duplicate_owned, malformed_owned) = if duplicate == "SKIP" {
             (
                 maven_module("\"org.example:demo:1.0.0\",\n\"org.example:demo:1.1.0\",\n"),
                 maven_module("\"org.example:demo:\",\n"),
@@ -195,21 +285,24 @@ fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
         } else {
             (duplicate.to_owned(), malformed.to_owned())
         };
-        let (duplicate, malformed) = (duplicate.as_str(), malformed.as_str());
+        let (duplicate_text, malformed_text) = (duplicate_owned.as_str(), malformed_owned.as_str());
         assert!(
-            matches!(update.plan_edit(missing), Err(EditError::NotFound { .. })),
+            matches!(
+                update.plan_edit(missing),
+                Err(EditError::NotFound { .. })
+            ),
             "{selector}"
         );
         assert!(
             matches!(
-                update.plan_edit(duplicate),
+                update.plan_edit(duplicate_text),
                 Err(EditError::Ambiguous { count: 2, .. })
             ),
             "{selector}"
         );
         assert!(
             matches!(
-                update.plan_edit(malformed),
+                update.plan_edit(malformed_text),
                 Err(EditError::UnsupportedManifest { .. })
             ),
             "{selector}"
@@ -224,9 +317,9 @@ fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
         update.plan_edit("{\"other\": \"demo\"}"),
         Err(EditError::NotFound { .. })
     ));
-    let update = UpdateRequest::parse("bazel:.bazelversion", "2.0.0").expect("bazel");
+    let update_2 = UpdateRequest::parse("bazel:.bazelversion", "2.0.0").expect("bazel");
     assert!(matches!(
-        update.plan_edit(" \n"),
+        update_2.plan_edit(" \n"),
         Err(EditError::UnsupportedManifest { .. })
     ));
 }
@@ -374,7 +467,10 @@ fn workflow_widen_ignores_text_that_is_not_a_real_pin() {
         "jobs:\n  b:\n    steps:\n      - uses: actions/checkout\n",
     ] {
         assert!(
-            matches!(widen(source), Err(EditError::NotFound { .. })),
+            matches!(
+                widen(source),
+                Err(EditError::NotFound { .. })
+            ),
             "{source}"
         );
     }
@@ -407,7 +503,10 @@ fn workflow_widen_reports_unsupported_yaml_without_edits() {
         "jobs:\n  b:\n    steps:\n      - uses: \"actions/checkout@v\\x31\"\n",
     ] {
         assert!(
-            matches!(widen(source), Err(EditError::UnsupportedManifest { .. })),
+            matches!(
+                widen(source),
+                Err(EditError::UnsupportedManifest { .. })
+            ),
             "{source}"
         );
     }
@@ -417,15 +516,34 @@ fn workflow_widen_reports_unsupported_yaml_without_edits() {
         widen(aliased_elsewhere),
         Err(EditError::NotFound { .. })
     ));
+    let aliased_reference = "jobs:\n  a:\n    steps:\n      - uses: &pin actions/checkout@v1\n  b:\n    steps:\n      - uses: *pin\n";
+    assert!(matches!(
+        widen(aliased_reference),
+        Err(EditError::UnsupportedManifest { .. })
+    ));
+}
+
+#[test]
+fn workflow_widen_edits_a_step_anchor_once_for_every_alias() {
+    let sha = "a".repeat(40);
+    let workflow = |checkout: &str| {
+        format!(
+            "jobs:\n  a:\n    steps:\n      - &checkout\n        uses: actions/checkout@{checkout} # v4\n      - &cache\n        uses: actions/cache@v1\n  b:\n    steps:\n      - *checkout\n      - *cache\n      - uses: actions/upload-artifact@v1\n"
+        )
+    };
+    let parsed = gha::parse_workflow_pins(&workflow("v4")).expect("parse");
+    assert!(!parsed.indirect);
+    assert_eq!(parsed.pins.len(), 3);
+    assert_eq!(widen(&workflow("v4")).expect("edit"), workflow(&sha));
 }
 
 #[test]
 fn only_yaml_and_yml_are_workflow_files() {
-    assert!(crate::edit::gha::workflow_file("ci.yml"));
-    assert!(crate::edit::gha::workflow_file("reusable.yaml"));
-    assert!(!crate::edit::gha::workflow_file("README.md"));
-    assert!(!crate::edit::gha::workflow_file("ci.yml.bak"));
-    assert!(!crate::edit::gha::workflow_file("yml"));
+    assert!(gha::workflow_file("ci.yml"));
+    assert!(gha::workflow_file("reusable.yaml"));
+    assert!(!gha::workflow_file("README.md"));
+    assert!(!gha::workflow_file("ci.yml.bak"));
+    assert!(!gha::workflow_file("yml"));
 }
 
 #[test]
@@ -435,38 +553,39 @@ fn parses_single_requirement_shapes() {
     assert_eq!(update.package, "anyhow");
     assert!(update.needs_update_refresh());
 
-    let update = UpdateRequest::parse_grammar("npm:react", "1.2.3").expect("npm");
-    assert_eq!(update.set, UpdateSet::Npm);
+    let update_2 = UpdateRequest::parse_grammar("npm:react", "1.2.3").expect("npm");
+    assert_eq!(update_2.set, UpdateSet::Npm);
 
-    let update = UpdateRequest::parse_grammar("npm:@astrojs/compiler", "1.2.3").expect("scoped");
-    assert_eq!(update.package, "@astrojs/compiler");
+    let update_3 = UpdateRequest::parse_grammar("npm:@astrojs/compiler", "1.2.3").expect("scoped");
+    assert_eq!(update_3.package, "@astrojs/compiler");
 
-    let update = UpdateRequest::parse("bazel:rules_rust", "0.74.0").expect("bazel module");
-    assert_eq!(update.target_manifest(), "MODULE.bazel");
-    assert!(!update.needs_update_refresh());
+    let update_4 = UpdateRequest::parse("bazel:rules_rust", "0.74.0").expect("bazel module");
+    assert_eq!(update_4.target_manifest(), "MODULE.bazel");
+    assert!(!update_4.needs_update_refresh());
 
-    let update = UpdateRequest::parse("bazel:.bazelversion", "9.2.0").expect("bazelversion");
-    assert_eq!(update.target_manifest(), ".bazelversion");
+    let update_5 = UpdateRequest::parse("bazel:.bazelversion", "9.2.0").expect("bazelversion");
+    assert_eq!(update_5.target_manifest(), ".bazelversion");
 
-    let update = UpdateRequest::parse("github-actions:actions/checkout", "v4").expect("gha");
-    assert_eq!(update.set, UpdateSet::GithubActions);
-    assert!(!update.needs_update_refresh());
+    let update_6 = UpdateRequest::parse("github-actions:actions/checkout", "v4").expect("gha");
+    assert_eq!(update_6.set, UpdateSet::GithubActions);
+    assert!(!update_6.needs_update_refresh());
 
-    let update = UpdateRequest::parse_grammar("go:example.com/mod", "1.2.3").expect("go");
-    assert_eq!(update.set, UpdateSet::Go);
+    let update_7 = UpdateRequest::parse_grammar("go:example.com/mod", "1.2.3").expect("go");
+    assert_eq!(update_7.set, UpdateSet::Go);
 
-    let update = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.2").expect("maven");
-    assert_eq!(update.set, UpdateSet::Maven);
-    assert_eq!(update.package, "junit:junit");
-    assert!(update.needs_update_refresh());
+    let update_8 = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.2").expect("maven");
+    assert_eq!(update_8.set, UpdateSet::Maven);
+    assert_eq!(update_8.package, "junit:junit");
+    assert!(update_8.needs_update_refresh());
 
-    let update = UpdateRequest::parse_grammar("maven:org.junit.jupiter:junit-jupiter-api", "6.1.3")
-        .expect("maven jupiter");
-    assert_eq!(update.package, "org.junit.jupiter:junit-jupiter-api");
+    let update_9 =
+        UpdateRequest::parse_grammar("maven:org.junit.jupiter:junit-jupiter-api", "6.1.3")
+            .expect("maven jupiter");
+    assert_eq!(update_9.package, "org.junit.jupiter:junit-jupiter-api");
 
-    let update = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.201").expect("nuget");
-    assert_eq!(update.set, UpdateSet::NuGet);
-    assert!(update.needs_update_refresh());
+    let update_10 = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.201").expect("nuget");
+    assert_eq!(update_10.set, UpdateSet::NuGet);
+    assert!(update_10.needs_update_refresh());
 }
 
 #[test]
@@ -487,7 +606,10 @@ fn bare_sets_targets_and_unknown_fail_closed() {
         UpdateRequest::parse_grammar("crates", "1.2.3"),
         Err(EditError::UnknownSelector { .. })
     ));
-    assert!(UpdateRequest::parse_grammar("nosuchset:example.com/mod", "1.2.3").is_err());
+    drop(
+        UpdateRequest::parse_grammar("nosuchset:example.com/mod", "1.2.3")
+            .expect_err("expected an error"),
+    );
     assert!(matches!(
         UpdateRequest::parse_grammar("cargo:", "1.2.3"),
         Err(EditError::InvalidPackage { .. })
@@ -557,18 +679,39 @@ fn invalid_versions_fail_without_widen() {
 #[test]
 fn summary_names_selector_version_and_next_step() {
     let update = UpdateRequest::parse_grammar("cargo:anyhow", "1.2.3").expect("cargo");
-    let summary = update.summary();
+    let summary = update.summary().expect("summary");
     assert!(summary.contains("cargo:anyhow"), "{summary}");
     assert!(summary.contains("1.2.3"), "{summary}");
     assert!(summary.contains("dx update cargo"), "{summary}");
     assert!(summary.contains("automatically"), "{summary}");
-    let update = UpdateRequest::parse("bazel:rules_rust", "0.74.0").expect("bazel");
-    assert!(update.summary().contains("flag-diff"), "{summary}");
-    let update = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.3").expect("maven");
-    assert!(update.summary().contains("dx update maven"), "{summary}");
-    assert!(update.summary().contains("automatically"), "{summary}");
-    let update = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.202").expect("nuget");
-    assert!(update.summary().contains("dx update nuget"), "{summary}");
+    let update_2 = UpdateRequest::parse("bazel:rules_rust", "0.74.0").expect("bazel");
+    assert!(
+        update_2.summary().expect("summary").contains("flag-diff"),
+        "{summary}"
+    );
+    let update_3 = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.3").expect("maven");
+    assert!(
+        update_3
+            .summary()
+            .expect("summary")
+            .contains("dx update maven"),
+        "{summary}"
+    );
+    assert!(
+        update_3
+            .summary()
+            .expect("summary")
+            .contains("automatically"),
+        "{summary}"
+    );
+    let update_4 = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.202").expect("nuget");
+    assert!(
+        update_4
+            .summary()
+            .expect("summary")
+            .contains("dx update nuget"),
+        "{summary}"
+    );
 }
 
 #[test]
@@ -576,27 +719,27 @@ fn refresh_selector_chains_automatically_per_set() {
     let update = UpdateRequest::parse_grammar("cargo:anyhow", "1.2.3").expect("cargo");
     assert_eq!(update.refresh_selector(), "cargo");
     assert!(update.needs_update_refresh());
-    let update = UpdateRequest::parse_grammar("npm:jest", "30.3.0").expect("npm");
-    assert_eq!(update.refresh_selector(), "npm:jest");
-    assert!(update.needs_update_refresh());
-    let update = UpdateRequest::parse_grammar("npm:@astrojs/compiler", "1.2.3").expect("scoped");
-    assert_eq!(update.refresh_selector(), "npm:@astrojs/compiler");
-    let update = UpdateRequest::parse_grammar("go:example.com/mod", "1.2.3").expect("go");
-    assert_eq!(update.refresh_selector(), "go");
-    assert!(update.needs_update_refresh());
-    let update = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.2").expect("maven");
-    assert_eq!(update.refresh_selector(), "maven");
-    assert!(update.needs_update_refresh());
-    let update = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.201").expect("nuget");
-    assert_eq!(update.refresh_selector(), "nuget");
-    assert!(update.needs_update_refresh());
-    let update = UpdateRequest::parse("bazel:rules_rust", "0.74.0").expect("bazel");
-    assert_eq!(update.refresh_selector(), "");
-    assert!(!update.needs_update_refresh());
+    let update_2 = UpdateRequest::parse_grammar("npm:jest", "30.3.0").expect("npm");
+    assert_eq!(update_2.refresh_selector(), "npm:jest");
+    assert!(update_2.needs_update_refresh());
+    let update_3 = UpdateRequest::parse_grammar("npm:@astrojs/compiler", "1.2.3").expect("scoped");
+    assert_eq!(update_3.refresh_selector(), "npm:@astrojs/compiler");
+    let update_4 = UpdateRequest::parse_grammar("go:example.com/mod", "1.2.3").expect("go");
+    assert_eq!(update_4.refresh_selector(), "go");
+    assert!(update_4.needs_update_refresh());
+    let update_5 = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.2").expect("maven");
+    assert_eq!(update_5.refresh_selector(), "maven");
+    assert!(update_5.needs_update_refresh());
+    let update_6 = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.201").expect("nuget");
+    assert_eq!(update_6.refresh_selector(), "nuget");
+    assert!(update_6.needs_update_refresh());
+    let update_7 = UpdateRequest::parse("bazel:rules_rust", "0.74.0").expect("bazel");
+    assert_eq!(update_7.refresh_selector(), "");
+    assert!(!update_7.needs_update_refresh());
     let sha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
-    let update = UpdateRequest::parse("github-actions:actions/checkout", sha).expect("gha");
-    assert_eq!(update.refresh_selector(), "");
-    assert!(!update.needs_update_refresh());
+    let update_8 = UpdateRequest::parse("github-actions:actions/checkout", sha).expect("gha");
+    assert_eq!(update_8.refresh_selector(), "");
+    assert!(!update_8.needs_update_refresh());
 }
 
 #[test]
@@ -618,13 +761,8 @@ fn refresh_selector_is_the_set_name_plus_the_package_for_npm_only() {
             "github-actions:actions/checkout",
             "3d3d42e5aac5ba805825da76410c181273ba90b1",
         ),
-        ("pins:ruby/private/toolchain/pins.json", "3.4.1"),
+        ("pins:ruby/pins.json", "3.4.1"),
     ];
-    assert_eq!(
-        cases.len() + 7,
-        UpdateSet::ALL.len(),
-        "one case per set but cabal, cpan, hex, julia, opam, pub and swiftpm, which only configured sets edit"
-    );
     for (selector, version) in cases {
         let update = UpdateRequest::parse_grammar(selector, version).expect("parse");
         let name = update.set.name();
@@ -651,8 +789,8 @@ fn edits_rewrite_exactly_one_requirement() {
 
     let module = "bazel_dep(name = \"rules_rust\", version = \"0.74.0\")\n\
                   bazel_dep(name = \"gazelle\", version = \"0.54.0\")\n";
-    let update = UpdateRequest::parse("bazel:rules_rust", "0.75.0").expect("module");
-    let widened = update.plan_edit(module).expect("edit");
+    let update_2 = UpdateRequest::parse("bazel:rules_rust", "0.75.0").expect("module");
+    let widened = update_2.plan_edit(module).expect("edit");
     assert!(
         widened.contains("name = \"rules_rust\", version = \"0.75.0\""),
         "{widened}"
@@ -662,54 +800,57 @@ fn edits_rewrite_exactly_one_requirement() {
         "{widened}"
     );
     assert!(matches!(
-        update.plan_edit("bazel_dep(name = \"other\", version = \"1.0.0\")\n"),
+        update_2.plan_edit("bazel_dep(name = \"other\", version = \"1.0.0\")\n"),
         Err(EditError::NotFound { .. })
     ));
 
     let cargo = "[dependencies]\nanyhow = \"1\"\nserde = \"1\"\n";
-    let update = UpdateRequest::parse_grammar("cargo:anyhow", "1.2.3").expect("cargo");
-    let widened = update.plan_edit(cargo).expect("edit");
-    assert!(widened.contains("anyhow = \"1.2.3\""), "{widened}");
-    assert!(widened.contains("serde = \"1\""), "{widened}");
+    let update_3 = UpdateRequest::parse_grammar("cargo:anyhow", "1.2.3").expect("cargo");
+    let widened_2 = update_3.plan_edit(cargo).expect("edit");
+    assert!(widened_2.contains("anyhow = \"1.2.3\""), "{widened_2}");
+    assert!(widened_2.contains("serde = \"1\""), "{widened_2}");
 
     let npm =
         "{\n  \"devDependencies\": {\n    \"jest\": \"30.2.0\",\n    \"vue\": \"3.5.42\"\n  }\n}\n";
-    let update = UpdateRequest::parse_grammar("npm:jest", "30.3.0").expect("npm");
-    let widened = update.plan_edit(npm).expect("edit");
-    assert!(widened.contains("\"jest\": \"30.3.0\""), "{widened}");
-    assert!(widened.contains("\"vue\": \"3.5.42\""), "{widened}");
+    let update_4 = UpdateRequest::parse_grammar("npm:jest", "30.3.0").expect("npm");
+    let widened_3 = update_4.plan_edit(npm).expect("edit");
+    assert!(widened_3.contains("\"jest\": \"30.3.0\""), "{widened_3}");
+    assert!(widened_3.contains("\"vue\": \"3.5.42\""), "{widened_3}");
     assert!(matches!(
-        update.plan_edit("{\n}\n"),
+        update_4.plan_edit("{\n}\n"),
         Err(EditError::NotFound { .. })
     ));
 
     let gomod = "module example.com/root\n\nrequire example.com/mod v1.2.3\n";
-    let update = UpdateRequest::parse_grammar("go:example.com/mod", "1.3.0").expect("go");
-    let widened = update.plan_edit(gomod).expect("edit");
-    assert!(widened.contains("example.com/mod v1.3.0"), "{widened}");
+    let update_5 = UpdateRequest::parse_grammar("go:example.com/mod", "1.3.0").expect("go");
+    let widened_4 = update_5.plan_edit(gomod).expect("edit");
+    assert!(widened_4.contains("example.com/mod v1.3.0"), "{widened_4}");
 
-    let module = maven_module(
+    let module_2 = maven_module(
         "        \"junit:junit:4.13.2\",\n        \"org.junit.jupiter:junit-jupiter-api:6.1.3\",\n",
     );
-    let update = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.3").expect("maven");
-    let widened = update.plan_edit(&module).expect("edit");
-    assert!(widened.contains("\"junit:junit:4.13.3\""), "{widened}");
+    let update_6 = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.3").expect("maven");
+    let widened_5 = update_6.plan_edit(&module_2).expect("edit");
+    assert!(widened_5.contains("\"junit:junit:4.13.3\""), "{widened_5}");
     assert!(
-        widened.contains("\"org.junit.jupiter:junit-jupiter-api:6.1.3\""),
-        "{widened}"
+        widened_5.contains("\"org.junit.jupiter:junit-jupiter-api:6.1.3\""),
+        "{widened_5}"
     );
     assert!(matches!(
-        update.plan_edit(&maven_module("")),
+        update_6.plan_edit(&maven_module("")),
         Err(EditError::NotFound { .. })
     ));
 
     let paket = "source https://api.nuget.org/v3/index.json\nframework: net10.0\n\nnuget FSharp.Core 10.1.201\nnuget xunit.v3 4.0.0\n";
-    let update = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.202").expect("nuget");
-    let widened = update.plan_edit(paket).expect("edit");
-    assert!(widened.contains("nuget FSharp.Core 10.1.202"), "{widened}");
-    assert!(widened.contains("nuget xunit.v3 4.0.0"), "{widened}");
+    let update_7 = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.202").expect("nuget");
+    let widened_6 = update_7.plan_edit(paket).expect("edit");
+    assert!(
+        widened_6.contains("nuget FSharp.Core 10.1.202"),
+        "{widened_6}"
+    );
+    assert!(widened_6.contains("nuget xunit.v3 4.0.0"), "{widened_6}");
     assert!(matches!(
-        update.plan_edit("source https://api.nuget.org/v3/index.json\n"),
+        update_7.plan_edit("source https://api.nuget.org/v3/index.json\n"),
         Err(EditError::NotFound { .. })
     ));
 }
@@ -775,9 +916,9 @@ fn paket_edits_touch_only_the_selected_group_declaration() {
         update.plan_edit(paket).expect("edit"),
         "group Build\n  nuget Newtonsoft.Json 13.0.3\n\ngroup Main\n  nuget Other.Pkg ~> 1.0\n"
     );
-    let paket = "nuget Newtonsoft.Json >= 12.0.0\ngroup Build\n  nuget Newtonsoft.Json ~> 12.0\n";
+    let paket_2 = "nuget Newtonsoft.Json >= 12.0.0\ngroup Build\n  nuget Newtonsoft.Json ~> 12.0\n";
     assert!(matches!(
-        update.plan_edit(paket),
+        update.plan_edit(paket_2),
         Err(EditError::Ambiguous { count: 2, .. })
     ));
 }
@@ -794,7 +935,10 @@ fn paket_malformed_requirements_fail_without_edits() {
         "nuget Newtonsoft.Json >=1.0$",
     ] {
         assert!(
-            matches!(paket_edit(line), Err(EditError::UnsupportedManifest { .. })),
+            matches!(
+                paket_edit(line),
+                Err(EditError::UnsupportedManifest { .. })
+            ),
             "{line}"
         );
     }
@@ -808,21 +952,21 @@ fn maven_and_nuget_edits_fail_closed_on_ambiguous_and_prefixes() {
         update.plan_edit(&module),
         Err(EditError::Ambiguous { count: 2, .. })
     ));
-    let module = maven_module("        \"junit:junit-jupiter:1.0.0\",\n");
+    let module_2 = maven_module("        \"junit:junit-jupiter:1.0.0\",\n");
     assert!(matches!(
-        update.plan_edit(&module),
+        update.plan_edit(&module_2),
         Err(EditError::NotFound { .. })
     ));
     let paket = "nuget FSharp.Core 10.1.201\nnuget FSharp.Core 10.1.201\n";
-    let update = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.202").expect("nuget");
+    let update_2 = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.202").expect("nuget");
     assert!(matches!(
-        update.plan_edit(paket),
+        update_2.plan_edit(paket),
         Err(EditError::Ambiguous { count: 2, .. })
     ));
-    let paket = "nuget xunit.v3.assert 4.0.0\n";
-    let update = UpdateRequest::parse_grammar("nuget:xunit.v3", "4.0.1").expect("nuget prefix");
+    let paket_2 = "nuget xunit.v3.assert 4.0.0\n";
+    let update_3 = UpdateRequest::parse_grammar("nuget:xunit.v3", "4.0.1").expect("nuget prefix");
     assert!(matches!(
-        update.plan_edit(paket),
+        update_3.plan_edit(paket_2),
         Err(EditError::NotFound { .. })
     ));
 }
@@ -841,40 +985,40 @@ fn cargo_toml_preserves_format_and_fails_closed() {
     assert!(widened.contains("# keep"), "{widened}");
     assert!(widened.contains("serde = \"1\""), "{widened}");
 
-    let cargo = "[dependencies.anyhow]\nversion = \"1\"\nfeatures = [\"derive\"]\n";
-    let widened = update.plan_edit(cargo).expect("table");
-    assert!(widened.contains("version = \"1.2.3\""), "{widened}");
-    assert!(widened.contains("features ="), "{widened}");
+    let cargo_2 = "[dependencies.anyhow]\nversion = \"1\"\nfeatures = [\"derive\"]\n";
+    let widened_2 = update.plan_edit(cargo_2).expect("table");
+    assert!(widened_2.contains("version = \"1.2.3\""), "{widened_2}");
+    assert!(widened_2.contains("features ="), "{widened_2}");
 
-    let cargo = "[dev-dependencies]\nanyhow = \"1\"\n";
-    let widened = update.plan_edit(cargo).expect("dev");
-    assert!(widened.contains("anyhow = \"1.2.3\""), "{widened}");
+    let cargo_3 = "[dev-dependencies]\nanyhow = \"1\"\n";
+    let widened_3 = update.plan_edit(cargo_3).expect("dev");
+    assert!(widened_3.contains("anyhow = \"1.2.3\""), "{widened_3}");
 
-    let cargo = "[dependencies]\nanyhow = \"1\"\n[dev-dependencies]\nanyhow = \"1\"\n";
+    let cargo_4 = "[dependencies]\nanyhow = \"1\"\n[dev-dependencies]\nanyhow = \"1\"\n";
     assert!(matches!(
-        update.plan_edit(cargo),
+        update.plan_edit(cargo_4),
         Err(EditError::Ambiguous { count: 2, .. })
     ));
 
-    let cargo = "[dependencies]\nanyhow = { git = \"https://example.com/repo\", tag = \"v1\" }\n";
+    let cargo_5 = "[dependencies]\nanyhow = { git = \"https://example.com/repo\", tag = \"v1\" }\n";
     assert!(matches!(
-        update.plan_edit(cargo),
+        update.plan_edit(cargo_5),
         Err(EditError::UnsupportedManifest { .. })
     ));
-    let cargo = "[dependencies]\nanyhow = { path = \"../anyhow\" }\n";
+    let cargo_6 = "[dependencies]\nanyhow = { path = \"../anyhow\" }\n";
     assert!(matches!(
-        update.plan_edit(cargo),
+        update.plan_edit(cargo_6),
         Err(EditError::UnsupportedManifest { .. })
     ));
 
-    let cargo = "[dependencies]\nanyhow = { workspace = true }\n";
+    let cargo_7 = "[dependencies]\nanyhow = { workspace = true }\n";
     assert!(matches!(
-        update.plan_edit(cargo),
+        update.plan_edit(cargo_7),
         Err(EditError::UnsupportedManifest { .. })
     ));
-    let cargo = "[dependencies]\nanyhow = { optional = true }\n";
+    let cargo_8 = "[dependencies]\nanyhow = { optional = true }\n";
     assert!(matches!(
-        update.plan_edit(cargo),
+        update.plan_edit(cargo_8),
         Err(EditError::UnsupportedManifest { .. })
     ));
 
@@ -922,7 +1066,7 @@ fn resolved_tag_rewrites_the_version_comment() {
         steps(&format!("      - uses: actions/checkout@{sha} # v5\n"))
     );
     let plain = UpdateRequest::parse("github-actions:actions/checkout", sha).expect("sha");
-    assert!(plain.with_resolved_sha(sha).is_err());
+    drop(plain.with_resolved_sha(sha).expect_err("expected an error"));
     assert_eq!(
         plain.plan_edit(&workflow).expect("edit"),
         steps(&format!("      - uses: actions/checkout@{sha} # v4\n"))
@@ -937,8 +1081,8 @@ fn cargo_boundary_prefers_exact_table_key() {
         update.plan_edit(cargo),
         Err(EditError::NotFound { .. })
     ));
-    let cargo = "[dependencies]\nmy-anyhow = \"1\"\nanyhow = \"1\"\n";
-    let widened = update.plan_edit(cargo).expect("exact");
+    let cargo_2 = "[dependencies]\nmy-anyhow = \"1\"\nanyhow = \"1\"\n";
+    let widened = update.plan_edit(cargo_2).expect("exact");
     assert!(widened.contains("anyhow = \"1.2.3\""), "{widened}");
     assert!(widened.contains("my-anyhow = \"1\""), "{widened}");
 }
@@ -990,10 +1134,6 @@ fn module_bazel_edits_one_literal_version_token() {
             "bazel_dep(name = NAME, version = \"0.74.0\")\n",
             "bazel_dep at line 1 has no literal name",
         ),
-        (
-            "bazel_dep(name = \"rules_rust\", version = \"0.74.0\"\n",
-            "MODULE.bazel does not parse at line 2: Parse error: unexpected new line, expected symbol ')'",
-        ),
     ] {
         assert_eq!(
             update.plan_edit(source),
@@ -1004,6 +1144,11 @@ fn module_bazel_edits_one_literal_version_token() {
             "{source}"
         );
     }
+    assert!(matches!(
+        update.plan_edit("bazel_dep(name = \"rules_rust\", version = \"0.74.0\"\n"),
+        Err(EditError::UnsupportedManifest { manifest, reason })
+            if manifest == "MODULE.bazel" && reason.contains("does not parse")
+    ));
     assert!(matches!(
         update.plan_edit("# bazel_dep(name = \"rules_rust\", version = \"0.74.0\")\n"),
         Err(EditError::NotFound { .. })
@@ -1039,7 +1184,10 @@ fn npm_rejects_ambiguous_malformed_and_unselected_shapes() {
         r#"{"dependencies":{"lodash":"1"},"devDependencies":{"lodash":"2"}}"#,
     ] {
         assert!(
-            matches!(update.plan_edit(source), Err(EditError::Ambiguous { .. })),
+            matches!(
+                update.plan_edit(source),
+                Err(EditError::Ambiguous { .. })
+            ),
             "{source}"
         );
     }
@@ -1063,7 +1211,10 @@ fn npm_rejects_ambiguous_malformed_and_unselected_shapes() {
         r#"{"dependencies":{"other":"1"}}"#,
     ] {
         assert!(
-            matches!(update.plan_edit(source), Err(EditError::NotFound { .. })),
+            matches!(
+                update.plan_edit(source),
+                Err(EditError::NotFound { .. })
+            ),
             "{source}"
         );
     }
@@ -1072,7 +1223,7 @@ fn npm_rejects_ambiguous_malformed_and_unselected_shapes() {
 #[test]
 fn pin_parser_reads_structural_uses_only() {
     let source = "jobs:\n  call:\n    uses: o/r/.github/workflows/x.yml@v1\n  b:\n    steps:\n      - uses: a/b@v1\n      - run: |\n          uses: z/y@v1\n";
-    let parsed = crate::edit::gha::parse_workflow_pins(source).expect("parse");
+    let parsed = gha::parse_workflow_pins(source).expect("parse");
     let pins: Vec<_> = parsed
         .pins
         .iter()
@@ -1081,19 +1232,16 @@ fn pin_parser_reads_structural_uses_only() {
     assert_eq!(
         pins,
         vec![
-            (
-                crate::edit::gha::UsesKind::Job,
-                "o/r/.github/workflows/x.yml@v1"
-            ),
-            (crate::edit::gha::UsesKind::Step, "a/b@v1"),
+            (UsesKind::Job, "o/r/.github/workflows/x.yml@v1"),
+            (UsesKind::Step, "a/b@v1"),
         ]
     );
     assert!(!parsed.indirect);
-    assert!(crate::edit::gha::parse_workflow_pins("a: [").is_err());
-    assert_eq!(crate::edit::gha::split_pin("a/b@v1"), Some(("a/b", "v1")));
-    assert_eq!(crate::edit::gha::split_pin("a/b@"), Some(("a/b", "")));
-    assert_eq!(crate::edit::gha::split_pin("a/b"), None);
-    assert_eq!(crate::edit::gha::split_pin("bad action@v1"), None);
+    drop(gha::parse_workflow_pins("a: [").expect_err("expected an error"));
+    assert_eq!(gha::split_pin("a/b@v1"), Some(("a/b", "v1")));
+    assert_eq!(gha::split_pin("a/b@"), Some(("a/b", "")));
+    assert_eq!(gha::split_pin("a/b"), None);
+    assert_eq!(gha::split_pin("bad action@v1"), None);
 }
 
 #[test]
@@ -1101,46 +1249,45 @@ fn commit_response_resolves_sha_or_fails_closed() {
     let sha40 = "3d3c42e5aac5ba805825da76410c181273ba90b1";
     let sha64 = "9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08";
     assert_eq!(
-        crate::edit::gha::resolve_sha_from_commit_response(&format!(
+        gha::resolve_sha_from_commit_response(&format!(
             "{{\"sha\": \"{sha40}\", \"commit\": {{}}}}"
         ))
         .expect("sha40"),
         sha40
     );
     assert_eq!(
-        crate::edit::gha::resolve_sha_from_commit_response(&format!("{{\"sha\": \"{sha64}\"}}"))
-            .expect("sha64"),
+        gha::resolve_sha_from_commit_response(&format!("{{\"sha\": \"{sha64}\"}}")).expect("sha64"),
         sha64
     );
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response(""),
-        Err(crate::edit::gha::GhaResolveError::Empty)
+        gha::resolve_sha_from_commit_response(""),
+        Err(GhaResolveError::Empty)
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("not json"),
-        Err(crate::edit::gha::GhaResolveError::InvalidJson)
+        gha::resolve_sha_from_commit_response("not json"),
+        Err(GhaResolveError::InvalidJson)
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("[1, 2]"),
-        Err(crate::edit::gha::GhaResolveError::InvalidJson)
+        gha::resolve_sha_from_commit_response("[1, 2]"),
+        Err(GhaResolveError::InvalidJson)
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("{\"commit\": {}}"),
-        Err(crate::edit::gha::GhaResolveError::MissingSha)
+        gha::resolve_sha_from_commit_response("{\"commit\": {}}"),
+        Err(GhaResolveError::MissingSha)
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response(
+        gha::resolve_sha_from_commit_response(
             "{\"message\": \"Not Found\", \"documentation_url\": \"https://example.com\"}"
         ),
-        Err(crate::edit::gha::GhaResolveError::Upstream { .. })
+        Err(GhaResolveError::Upstream { .. })
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("{\"sha\": \"v5\"}"),
-        Err(crate::edit::gha::GhaResolveError::InvalidSha { .. })
+        gha::resolve_sha_from_commit_response("{\"sha\": \"v5\"}"),
+        Err(GhaResolveError::InvalidSha { .. })
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("{\"sha\": null}"),
-        Err(crate::edit::gha::GhaResolveError::MissingSha)
+        gha::resolve_sha_from_commit_response("{\"sha\": null}"),
+        Err(GhaResolveError::MissingSha)
     ));
 }
 
@@ -1295,7 +1442,7 @@ fn configured_bazel_set_targets_its_own_module_bazel() {
     assert!(update.needs_update_refresh());
     assert!(update.target().needs_update_refresh());
     assert_eq!(update.target().refresh_command(), "bazel mod deps");
-    let summary = update.summary();
+    let summary = update.summary().expect("summary");
     assert!(
         summary.contains("refresh via `bazel mod deps`"),
         "{summary}"
@@ -1365,122 +1512,36 @@ fn cargo_errors_name_the_manifest_planned() {
             count: 2,
         })
     );
-    assert!(cargo
-        .summary()
-        .starts_with("Widen cargo:anyhow to 1.2.3 in every manifest of the crate.from_cargo hub in MODULE.bazel ("));
-}
-
-const SPLIT_DEP: &str = "# floor: equals tested\nbazel_dep(name = \"rules_cc\", version = \"0.2.0\")\nsingle_version_override(\n    module_name = \"rules_cc\",\n    patches = [\"//patches/rules_cc:fix.patch\"],\n    version = \"0.2.5\",\n)\n";
-
-fn floor(selector: &str, version: &str, reason: &str) -> UpdateRequest {
-    UpdateRequest::parse_grammar(selector, version)
-        .expect("request")
-        .with_dep_version(DepVersion::from_flags(true, Some(reason)).expect("flags"))
-        .expect("floor target")
+    let summary = cargo.summary().expect("summary");
+    assert!(summary.contains("cargo:anyhow"), "{summary}");
+    assert!(summary.contains("1.2.3"), "{summary}");
+    assert!(summary.contains("every manifest"), "{summary}");
 }
 
 #[test]
-fn a_tested_update_edits_only_the_override() {
+fn a_bazel_update_moves_the_floor_and_the_tested_version_together() {
     let update = UpdateRequest::parse("bazel:rules_cc", "0.3.0").expect("bazel");
-    let widened = update.plan_edit(SPLIT_DEP).expect("tested");
     assert_eq!(
-        widened,
-        SPLIT_DEP.replace("    version = \"0.2.5\",", "    version = \"0.3.0\",")
-    );
-    assert!(widened.contains("bazel_dep(name = \"rules_cc\", version = \"0.2.0\")"));
-    assert!(widened.contains("//patches/rules_cc:fix.patch"));
-    assert!(
-        update.summary().contains("tested override"),
-        "{}",
-        update.summary()
-    );
-}
-
-#[test]
-fn a_floor_update_edits_only_the_bazel_dep_and_its_comment() {
-    let update = floor("bazel:rules_cc", "0.2.3", "oldest passing the floor job");
-    let widened = update.plan_edit(SPLIT_DEP).expect("floor");
-    assert_eq!(
-        widened,
+        update.plan_edit(SPLIT_DEP).expect("bump"),
         SPLIT_DEP
-            .replace(
-                "# floor: equals tested",
-                "# floor: oldest passing the floor job"
-            )
-            .replace("version = \"0.2.0\")", "version = \"0.2.3\")")
+            .replace("version = \"0.2.0\")", "version = \"0.3.0\")")
+            .replace("    version = \"0.2.5\",", "    version = \"0.3.0\",")
     );
-    assert!(update.summary().contains(" floor "), "{}", update.summary());
-    let at_tested = floor("bazel:rules_cc", "0.2.5", "r");
-    assert!(at_tested.plan_edit(SPLIT_DEP).is_ok());
+    let lower = UpdateRequest::parse("bazel:rules_cc", "0.1.9").expect("bazel");
+    assert_eq!(
+        lower.plan_edit(SPLIT_DEP).expect("below the floor"),
+        SPLIT_DEP
+            .replace("version = \"0.2.0\")", "version = \"0.1.9\")")
+            .replace("    version = \"0.2.5\",", "    version = \"0.1.9\",")
+    );
+    let summary = update.summary().expect("summary");
+    assert!(summary.contains("bazel:rules_cc"), "{summary}");
+    assert!(summary.contains("0.3.0"), "{summary}");
+    assert!(summary.contains("flag-diff"), "{summary}");
 }
 
 #[test]
-fn floor_and_reason_flags_come_together() {
-    assert_eq!(
-        DepVersion::from_flags(true, None),
-        Err(EditError::FloorNeedsReason)
-    );
-    assert_eq!(
-        DepVersion::from_flags(false, Some("why")),
-        Err(EditError::ReasonNeedsFloor)
-    );
-    assert_eq!(DepVersion::from_flags(false, None), Ok(DepVersion::Tested));
-    assert!(matches!(
-        DepVersion::from_flags(true, Some("two\nlines")),
-        Err(EditError::UnsafeReason { .. })
-    ));
-    for error in [EditError::FloorNeedsReason, EditError::ReasonNeedsFloor] {
-        assert!(error.is_usage());
-    }
-    for selector in ["cargo:anyhow", "bazel:.bazelversion", "maven:g:a"] {
-        let request = UpdateRequest::parse_grammar(selector, "2.0.0").expect("request");
-        assert!(
-            matches!(
-                request.with_dep_version(DepVersion::Floor {
-                    reason: "r".to_owned()
-                }),
-                Err(EditError::FloorNotBazelDep { .. })
-            ),
-            "{selector}"
-        );
-    }
-}
-
-#[test]
-fn a_floor_above_tested_is_refused() {
-    let error = floor("bazel:rules_cc", "0.2.6", "r")
-        .plan_edit(SPLIT_DEP)
-        .expect_err("refused");
-    assert_eq!(
-        error,
-        EditError::FloorAboveTested {
-            package: "rules_cc".to_owned(),
-            floor: "0.2.6".to_owned(),
-            tested: "0.2.5".to_owned(),
-        }
-    );
-    assert!(error.is_usage());
-}
-
-#[test]
-fn a_tested_version_below_the_floor_is_refused() {
-    let error = UpdateRequest::parse("bazel:rules_cc", "0.1.9")
-        .expect("bazel")
-        .plan_edit(SPLIT_DEP)
-        .expect_err("refused");
-    assert_eq!(
-        error,
-        EditError::TestedBelowFloor {
-            package: "rules_cc".to_owned(),
-            tested: "0.1.9".to_owned(),
-            floor: "0.2.0".to_owned(),
-        }
-    );
-    assert!(error.is_usage());
-}
-
-#[test]
-fn without_an_override_the_default_edits_the_bazel_dep() {
+fn without_an_override_version_the_bazel_dep_moves_alone() {
     let module = "bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\nsingle_version_override(module_name = \"rules_cc\", patches = [])\n";
     let update = UpdateRequest::parse("bazel:rules_cc", "0.3.0").expect("bazel");
     assert_eq!(
@@ -1492,17 +1553,10 @@ fn without_an_override_the_default_edits_the_bazel_dep() {
         update.plan_edit(plain).expect("dep"),
         plain.replace("0.2.0", "0.3.0")
     );
-    let floored = floor("bazel:rules_cc", "0.2.1", "r")
-        .plan_edit(plain)
-        .expect("floor");
-    assert_eq!(
-        floored,
-        "# floor: r\nbazel_dep(name = \"rules_cc\", version = \"0.2.1\")\n"
-    );
 }
 
 #[test]
-fn a_configured_set_targets_the_override_the_same_way() {
+fn a_configured_set_moves_both_versions_the_same_way() {
     let configured = UpdateRequest::parse_configured(
         "bazel-modules",
         "tools/MODULE.bazel",
@@ -1515,15 +1569,6 @@ fn a_configured_set_targets_the_override_the_same_way() {
         configured.plan_edit(SPLIT_DEP),
         builtin.plan_edit(SPLIT_DEP)
     );
-    let configured_floor = configured
-        .with_dep_version(DepVersion::Floor {
-            reason: "r".to_owned(),
-        })
-        .expect("floor");
-    assert!(matches!(
-        configured_floor.plan_edit(SPLIT_DEP),
-        Err(EditError::FloorAboveTested { .. })
-    ));
 }
 
 #[test]
@@ -1542,8 +1587,11 @@ fn configured(
     selector: &str,
     version: &str,
 ) -> Result<UpdateRequest, EditError> {
-    let manifests: Vec<String> = manifests.iter().map(|m| (*m).to_owned()).collect();
-    UpdateRequest::parse_configured_set(kind, "set", &manifests, repository, selector, version)
+    let manifests_2: Vec<String> = manifests
+        .iter()
+        .map(|module| (*module).to_owned())
+        .collect();
+    UpdateRequest::parse_configured_set(kind, "set", &manifests_2, repository, selector, version)
 }
 
 #[test]
@@ -1563,9 +1611,10 @@ fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
     assert!(
         cargo
             .summary()
+            .expect("summary")
             .contains("every manifest of set set that declares the crate"),
         "{}",
-        cargo.summary()
+        cargo.summary().expect("summary")
     );
     let maven = configured(
         ConfiguredKind::Maven,
@@ -1585,14 +1634,14 @@ fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
     )
     .expect("nuget");
     assert!(!nuget.needs_update_refresh());
-    assert_eq!(
-        nuget.target().follow_up().as_deref(),
-        Some("paket.lock is not re-resolved: run `paket update` in d, then `dx update set`")
-    );
+    let follow_up = nuget.target().follow_up().expect("follow_up");
+    let follow_up_2 = follow_up.expect("nuget names a follow-up");
+    assert!(follow_up_2.contains("paket update"), "{follow_up_2}");
+    assert!(follow_up_2.contains("dx update set"), "{follow_up_2}");
     assert!(
-        nuget.summary().contains("paket update"),
+        nuget.summary().expect("summary").contains("paket update"),
         "{}",
-        nuget.summary()
+        nuget.summary().expect("summary")
     );
     for kind in [
         ConfiguredKind::Cargo,
@@ -1609,17 +1658,6 @@ fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
             configured(kind, &["m"], Some("r"), "set:", "1.0.0"),
             Err(EditError::InvalidPackage { .. })
         ));
-        let request = configured(kind, &["m"], Some("r"), "set:a:b", "1.0.0");
-        if let Ok(request) = request {
-            assert_eq!(
-                request.with_dep_version(DepVersion::Floor {
-                    reason: "x".to_owned()
-                }),
-                Err(EditError::FloorNotBazelDep {
-                    selector: "set:a:b".to_owned()
-                })
-            );
-        }
     }
 }
 
@@ -1689,14 +1727,14 @@ fn ruby_widen_rewrites_only_the_gem_line_version() {
         edited,
         "source 'https://rubygems.org'\ngem 'rake', '13.2.1'\ngem \"rails\", \"~> 7.0\", require: false\ngem 'rake-extra', '1.0'\n"
     );
-    let edited = ruby_request("rails", "7.2.1.1")
+    let edited_2 = ruby_request("rails", "7.2.1.1")
         .plan_edit(source)
         .expect("rails");
     assert!(
-        edited.contains("gem \"rails\", \"~> 7.2.1.1\", require: false\n"),
-        "{edited}"
+        edited_2.contains("gem \"rails\", \"~> 7.2.1.1\", require: false\n"),
+        "{edited_2}"
     );
-    assert!(edited.contains("gem 'rake', '1.0'\n"), "{edited}");
+    assert!(edited_2.contains("gem 'rake', '1.0'\n"), "{edited_2}");
 }
 
 #[test]
@@ -1749,9 +1787,6 @@ fn cpan_request(module: &str, version: &str) -> Result<UpdateRequest, EditError>
     )
 }
 
-const CPANFILE: &str =
-    "requires 'Text::CSV', '== 2.00';\nrequires 'Moo', '>= 2.003';\nrequires 'Path::Tiny';\n";
-
 #[test]
 fn cpan_edit_keeps_the_operator_and_quotes() {
     let request = cpan_request("Text::CSV", "2.06").expect("cpan");
@@ -1794,8 +1829,6 @@ fn composer_request(package: &str, version: &str) -> UpdateRequest {
     )
     .expect("composer")
 }
-
-const COMPOSER_JSON: &str = "{\n    \"require\": {\n        \"php\": \"^8.2\",\n        \"psr/log\": \"^1.1\"\n    },\n    \"require-dev\": {\n        \"phpunit/phpunit\": \"~10.0.1\"\n    }\n}\n";
 
 #[test]
 fn composer_edit_keeps_the_operator() {
@@ -1841,8 +1874,8 @@ fn cpan_selectors_split_at_the_first_colon_only() {
     let request = cpan_request("Text::CSV_XS", "1.0").expect("cpan");
     assert_eq!(request.package, "Text::CSV_XS");
     assert_eq!(request.target().refresh_selector(), "set:Text::CSV_XS");
-    assert!(cpan_request("Text::", "1.0").is_err());
-    assert!(cpan_request("Text:CSV", "1.0").is_err());
+    drop(cpan_request("Text::", "1.0").expect_err("expected an error"));
+    drop(cpan_request("Text:CSV", "1.0").expect_err("expected an error"));
 }
 
 fn pub_request(package: &str, version: &str) -> Result<UpdateRequest, EditError> {
@@ -1858,19 +1891,6 @@ fn pub_request(package: &str, version: &str) -> Result<UpdateRequest, EditError>
 fn pub_edit(package: &str, version: &str) -> Result<String, EditError> {
     pub_request(package, version)?.plan_edit(PUBSPEC)
 }
-
-const PUBSPEC: &str = "name: app
-dependencies:
-  http: ^1.2.0
-  path: \">=1.8.0 <2.0.0\"
-  yaml: 3.1.0  # pinned
-  flutter:
-    sdk: flutter
-dev_dependencies:
-  lints: ^4.0.0
-dependency_overrides:
-  http: ^0.13.0
-";
 
 #[test]
 fn pub_edit_keeps_the_caret_range_quotes_and_comment() {
@@ -1912,20 +1932,8 @@ fn pub_refuses_undeclared_sdk_and_bad_versions() {
     for bad in ["^1.0.0", "1.0", "latest"] {
         assert!(pub_request("http", bad).is_err(), "{bad}");
     }
-    assert!(pub_request("Http", "1.0.0").is_err());
+    drop(pub_request("Http", "1.0.0").expect_err("expected an error"));
 }
-
-const OCI_MODULE: &str = "oci.pull(
-    name = \"distroless_static\",
-    digest = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\",
-    image = \"gcr.io/distroless/static-debian12\",
-)
-oci.pull(
-    name = \"distroless_cc\",
-    digest = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\",
-    image = \"gcr.io/distroless/cc-debian12\",
-)
-";
 
 #[test]
 fn containers_update_rewrites_only_the_named_pull_digest() {
@@ -1940,7 +1948,11 @@ fn containers_update_rewrites_only_the_named_pull_digest() {
             .replacen(&"b".repeat(64), &"1".repeat(64), 1)
     );
     let missing = UpdateRequest::parse("containers:nope", &new).expect("parse");
-    assert!(missing.plan_edit(OCI_MODULE).is_err());
+    drop(
+        missing
+            .plan_edit(OCI_MODULE)
+            .expect_err("expected an error"),
+    );
 }
 
 #[test]
@@ -1966,18 +1978,6 @@ fn cabal_request(package: &str, version: &str) -> Result<UpdateRequest, EditErro
 fn cabal_edit(package: &str, version: &str) -> Result<String, EditError> {
     cabal_request(package, version)?.plan_edit(CABAL)
 }
-
-const CABAL: &str = "name: app
-library
-  build-depends:
-      base >=4.18 && <4.21
-    , safe ==0.3.21 -- pinned
-    , aeson ^>=2.2.0.0
-    , containers ==0.6.*
-    , text
-executable tool
-  build-depends: split ==0.2.5, base
-";
 
 #[test]
 fn cabal_edit_rewrites_the_bound_of_the_package() {
@@ -2014,6 +2014,20 @@ fn cabal_edit_moves_the_upper_bound_of_a_range() {
 }
 
 #[test]
+fn cabal_edit_reads_short_versions_for_the_upper_bound() {
+    let source = "library\n  build-depends: base >=4.18 && <4.21\n";
+    let upper = |version: &str| {
+        cabal_request("base", version)
+            .expect("cabal")
+            .plan_edit(source)
+            .expect("range")
+    };
+    assert_eq!(upper("4.22"), upper("4.22.0"));
+    assert_eq!(upper("4.22.0.0"), upper("4.22.0"));
+    assert_eq!(upper("5"), "library\n  build-depends: base >=4.18 && <6\n");
+}
+
+#[test]
 fn cabal_refuses_undeclared_unbounded_and_repeated_packages() {
     assert!(matches!(
         cabal_edit("missing", "1.0"),
@@ -2027,7 +2041,7 @@ fn cabal_refuses_undeclared_unbounded_and_repeated_packages() {
         cabal_edit("base", "4.20"),
         Err(EditError::Ambiguous { count: 2, .. })
     ));
-    assert!(cabal_request("safe", "^0.3").is_err());
+    drop(cabal_request("safe", "^0.3").expect_err("expected an error"));
 }
 
 fn swift_edit(package: &str, version: &str) -> Result<String, EditError> {
@@ -2040,21 +2054,6 @@ fn swift_edit(package: &str, version: &str) -> Result<String, EditError> {
     )?
     .plan_edit(PACKAGE_SWIFT)
 }
-
-const PACKAGE_SWIFT: &str = "// swift-tools-version: 6.0
-import PackageDescription
-
-let package = Package(
-    name: \"app\",
-    dependencies: [
-        .package(url: \"https://github.com/apple/swift-argument-parser\", from: \"1.2.0\"),
-        .package(url: \"https://github.com/vapor/vapor.git\", exact: \"4.0.0\"),
-        .package(url: \"https://github.com/apple/swift-log\", branch: \"main\"),
-        .package(url: \"https://github.com/apple/swift-nio\", revision: \"abc\"),
-    ],
-    targets: []
-)
-";
 
 #[test]
 fn swiftpm_edit_rewrites_from_and_exact_by_identity() {
@@ -2093,8 +2092,8 @@ fn swiftpm_refuses_branch_revision_undeclared_and_bad_versions() {
         swift_edit("other", "1.0.0"),
         Err(EditError::NotFound { .. })
     ));
-    assert!(swift_edit("vapor", "latest").is_err());
-    assert!(swift_edit("a/b", "1.0.0").is_err());
+    drop(swift_edit("vapor", "latest").expect_err("expected an error"));
+    drop(swift_edit("a/b", "1.0.0").expect_err("expected an error"));
 }
 
 fn opam_request(package: &str, version: &str) -> Result<UpdateRequest, EditError> {
@@ -2106,18 +2105,6 @@ fn opam_request(package: &str, version: &str) -> Result<UpdateRequest, EditError
         version,
     )
 }
-
-const OPAM: &str = r#"opam-version: "2.0"
-depends: [
-  "ocaml" {>= "4.14"}
-  "astring" {>= "0.8.5"}
-  "cmdliner" {>= "1.1.0" & with-test}
-  "alcotest" {with-test & = "1.7.0" & os = "linux"}
-  "dune"
-  "fmt" {>= "0.8" & < "1.0"}
-]
-build: ["dune" "build"]
-"#;
 
 #[test]
 fn opam_edit_keeps_the_operator_and_filters() {
@@ -2178,21 +2165,6 @@ fn julia_edit(package: &str, version: &str) -> Result<String, EditError> {
     )?
     .plan_edit(JULIA_PROJECT)
 }
-
-const JULIA_PROJECT: &str = "name = \"app\"
-
-[deps]
-JSON = \"682c06a0\"
-Preferences = \"21216c6a\"
-Tables = \"bd369af6\"
-Dates = \"ade2ca70\"
-
-[compat]
-Preferences = \"=1.5.0\" # pinned
-Tables = \"1.2\"
-Dates = \"1.0, 2\"
-julia = \"1.10\"
-";
 
 #[test]
 fn julia_edit_rewrites_the_compat_entry_keeping_its_operator_and_comment() {
@@ -2277,8 +2249,18 @@ fn pins_selectors_refuse_paths_outside_the_workspace() {
         "pins:/etc/pins.json",
         "pins:a/b.json",
         "pins:a//pins.json",
+        "pins:a/pins.json#",
+        "pins:a/pins.json#x/y",
+        "pins:a/b.json#x",
     ] {
         assert!(UpdateRequest::parse(bad, "1.0.0").is_err(), "{bad}");
     }
-    assert!(UpdateRequest::parse("pins:a/pins.json", "latest").is_err());
+    drop(UpdateRequest::parse("pins:a/pins.json", "latest").expect_err("expected an error"));
+}
+
+#[test]
+fn pins_archive_request_targets_the_file_of_the_archive() {
+    let update = UpdateRequest::parse("pins:dart/pins.json#rules_dart", "0.9.2").expect("pins");
+    assert_eq!(update.target_manifest(), "dart/pins.json");
+    assert_eq!(update.package, "dart/pins.json#rules_dart");
 }

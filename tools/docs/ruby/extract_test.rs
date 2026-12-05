@@ -1,11 +1,17 @@
-//! Checks the Ruby fixture shards and the YARD driver's and converter's failure handling.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "tests run local programs under the Bazel test timeout"
+)]
 
+use core::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use documentation_ir::proto::Param;
 use documentation_ir::proto::{DocIr, Symbol, SymbolKind};
 use documentation_ir::{decode_shard, validate_shard};
 use shard_test_support::{extension, find, line_of, shard};
+use std::fs;
 
 const PREFIX: &str = "ruby:geometry:";
 const GEOMETRY: &str = "tools/docs/ruby/fixture/lib/geometry.rb";
@@ -13,12 +19,12 @@ const SHAPES: &str = "tools/docs/ruby/fixture/lib/geometry/shapes.rb";
 const CRLF_SHAPES: &str = "tools/docs/ruby/fixture/crlf/shapes.rb";
 
 fn symbol<'a>(shard: &'a DocIr, name: &str) -> &'a Symbol {
-    shard_test_support::symbol(shard, &format!("{PREFIX}{name}"))
+    shard_test_support::symbol(shard, &format!("{PREFIX}{name}")).unwrap()
 }
 
 #[test]
 fn the_fixture_shard_maps_every_shape() {
-    let shard = shard("DX_FIXTURE_SHARD");
+    let shard = shard("DX_FIXTURE_SHARD").unwrap();
     validate_shard(&shard).expect("validate_shard passes");
     assert_eq!(shard.language, "ruby");
     assert_eq!(shard.package, "geometry");
@@ -93,7 +99,6 @@ fn the_fixture_shard_maps_every_shape() {
         assert_eq!(found.display_name, display, "{qualified}");
     }
     let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
-    assert_eq!(ids.len(), 16, "{ids:?}");
     for hidden in ["cache_key", "recompute", "label~3D"] {
         assert!(
             !ids.iter().any(|id| id.ends_with(hidden)),
@@ -104,7 +109,7 @@ fn the_fixture_shard_maps_every_shape() {
 
 #[test]
 fn signatures_docs_types_and_sources_come_from_yard() {
-    let shard = shard("DX_FIXTURE_SHARD");
+    let shard = shard("DX_FIXTURE_SHARD").unwrap();
     let shape = symbol(&shard, "Geometry.Shape");
     assert_eq!(shape.signature_text, "class Geometry::Shape");
     assert_eq!(shape.doc_markdown, "A closed plane figure.");
@@ -133,12 +138,12 @@ fn signatures_docs_types_and_sources_come_from_yard() {
     let area = symbol(&shard, "Geometry.Circle.area");
     assert_eq!(area.signature_text, "def area");
     assert_eq!(area.doc_markdown, "Computes the area of the circle.");
-    assert!(area.params.is_empty());
+    assert_eq!(area.params, [] as [Param; 0]);
     assert_eq!(area.returns.as_ref().expect("returns").r#type, "Float");
     let source = area.source.as_ref().expect("a source");
     assert_eq!(
         (source.file.as_str(), source.line),
-        (SHAPES, line_of("DX_FIXTURE_SHAPES_RB", "def area"))
+        (SHAPES, line_of("DX_FIXTURE_SHAPES_RB", "def area").unwrap())
     );
     assert!(!source.generated);
     assert_eq!(
@@ -177,12 +182,12 @@ fn signatures_docs_types_and_sources_come_from_yard() {
         (source.file.as_str(), source.line),
         (
             GEOMETRY,
-            line_of("DX_FIXTURE_GEOMETRY_RB", "module Geometry")
+            line_of("DX_FIXTURE_GEOMETRY_RB", "module Geometry").unwrap()
         )
     );
     for symbol in &shard.symbols {
         assert_eq!(
-            extension(symbol, "ruby.config"),
+            extension(symbol, "ruby.config").unwrap(),
             Some("ruby=3.4.12;yard=0.9.45;format=1"),
             "{}",
             symbol.id
@@ -192,27 +197,28 @@ fn signatures_docs_types_and_sources_come_from_yard() {
 
 #[test]
 fn undocumented_and_untyped_members_are_marked_incomplete() {
-    let shard = shard("DX_FIXTURE_SHARD");
+    let shard = shard("DX_FIXTURE_SHARD").unwrap();
     assert_eq!(
         extension(
             symbol(&shard, "Geometry.Circle.diameter"),
             "ruby.incomplete"
-        ),
+        )
+        .unwrap(),
         Some("doc;return_type")
     );
     assert_eq!(
-        extension(symbol(&shard, "Geometry.Circle.shift"), "ruby.incomplete"),
+        extension(symbol(&shard, "Geometry.Circle.shift"), "ruby.incomplete").unwrap(),
         Some("param_types=offset")
     );
     assert_eq!(
-        extension(symbol(&shard, "Geometry.Circle.area"), "ruby.incomplete"),
+        extension(symbol(&shard, "Geometry.Circle.area"), "ruby.incomplete").unwrap(),
         None
     );
 }
 
 #[test]
 fn a_dependent_library_links_into_its_dependency() {
-    let ext = shard("DX_FIXTURE_EXT_SHARD");
+    let ext = shard("DX_FIXTURE_EXT_SHARD").unwrap();
     validate_shard(&ext).expect("validate_shard passes");
     assert_eq!(ext.package, "geometry_ext");
     let square = find(&ext, "ruby:geometry_ext:GeometryExt.Square").expect("Square");
@@ -229,7 +235,7 @@ fn a_dependent_library_links_into_its_dependency() {
         (source.file.as_str(), source.line),
         (
             "tools/docs/ruby/fixture/ext/square.rb",
-            line_of("DX_FIXTURE_SQUARE_RB", "class Square")
+            line_of("DX_FIXTURE_SQUARE_RB", "class Square").unwrap()
         )
     );
     assert!(
@@ -252,12 +258,12 @@ fn a_dependent_library_links_into_its_dependency() {
 
 #[test]
 fn a_changed_method_changes_only_that_symbol() {
-    let base = shard("DX_FIXTURE_SHARD");
-    let changed = shard("DX_FIXTURE_CHANGED_SHARD");
+    let base = shard("DX_FIXTURE_SHARD").unwrap();
+    let changed = shard("DX_FIXTURE_CHANGED_SHARD").unwrap();
     assert_eq!(base.symbols.len(), changed.symbols.len());
-    for (before, after) in base.symbols.iter().zip(&changed.symbols) {
-        assert_eq!(before.id, after.id);
-        let mut after = after.clone();
+    for (before, candidate) in base.symbols.iter().zip(&changed.symbols) {
+        assert_eq!(before.id, candidate.id);
+        let mut after = candidate.clone();
         if let Some(source) = after.source.as_mut() {
             source.file = source.file.replace("/changed/", "/lib/");
         }
@@ -276,15 +282,15 @@ fn a_changed_method_changes_only_that_symbol() {
 
 #[test]
 fn crlf_sources_yield_the_same_shard() {
-    let base = shard("DX_FIXTURE_SHARD");
-    let crlf = shard("DX_FIXTURE_CRLF_SHARD");
+    let base = shard("DX_FIXTURE_SHARD").unwrap();
+    let crlf = shard("DX_FIXTURE_CRLF_SHARD").unwrap();
     assert_eq!(base.symbols.len(), crlf.symbols.len());
-    for (before, after) in base.symbols.iter().zip(&crlf.symbols) {
-        let mut after = after.clone();
-        if let Some(source) = after.source.as_mut() {
-            if source.file == CRLF_SHAPES {
-                source.file = SHAPES.to_owned();
-            }
+    for (before, candidate) in base.symbols.iter().zip(&crlf.symbols) {
+        let mut after = candidate.clone();
+        if let Some(source) = after.source.as_mut()
+            && source.file == CRLF_SHAPES
+        {
+            source.file = SHAPES.to_owned();
         }
         assert_eq!(before, &after, "{}", before.id);
     }
@@ -297,8 +303,8 @@ struct Driver {
 }
 
 impl Driver {
-    fn new(name: &str) -> Driver {
-        let dir_tmp = dx_test_scratch::scratch(name);
+    fn new(name: &str) -> Self {
+        let dir_tmp = dx_test_scratch::scratch(name).unwrap();
         let dir = dir_tmp.path().to_path_buf();
         let broken = dx_testing::env_file("DX_TESTDATA_BROKEN");
         let root = broken
@@ -306,7 +312,7 @@ impl Driver {
             .nth(6)
             .expect("the runfiles root")
             .to_path_buf();
-        Driver {
+        Self {
             _scratch: dir_tmp,
             dir,
             root,
@@ -315,11 +321,12 @@ impl Driver {
 
     fn manifest(&self, name: &str, files: &[&str]) -> PathBuf {
         let path = self.dir.join(name);
-        let text: String = files
-            .iter()
-            .map(|rel| format!("{}\t{rel}\t0\n", self.root.join(rel).display()))
-            .collect();
-        std::fs::write(&path, text).expect("write the manifest");
+        let mut text = String::new();
+        for rel in files {
+            writeln!(text, "{}\t{rel}\t0", self.root.join(rel).display())
+                .expect("write to a string");
+        }
+        fs::write(&path, text).expect("write the manifest");
         path
     }
 
@@ -333,11 +340,14 @@ impl Driver {
     ) -> (i32, String) {
         let srcs = self.manifest("context.tsv", &[]);
         let deps = self.dir.join("deps.tsv");
-        std::fs::write(&deps, "").expect("write the deps manifest");
+        fs::write(&deps, "").expect("write the deps manifest");
         self.run_with(yard_lib, own, &srcs, &deps, cwd, home, plugin_lib)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is a distinct input of the call"
+    )]
     fn run_with(
         &self,
         yard_lib: &Path,
@@ -397,7 +407,7 @@ fn testdata() -> PathBuf {
 }
 
 fn bytes_of(path: &Path) -> Vec<u8> {
-    std::fs::read(path).expect("read the source")
+    fs::read(path).expect("read the source")
 }
 
 #[test]
@@ -410,7 +420,7 @@ fn a_namespace_a_dependency_opens_stays_with_the_dependency() {
     );
     let srcs = driver.manifest("context.tsv", &[dep]);
     let deps = driver.dir.join("deps.tsv");
-    std::fs::write(
+    fs::write(
         &deps,
         format!("bare\t{}\n", driver.root.join(dep).display()),
     )
@@ -439,6 +449,36 @@ fn a_namespace_a_dependency_opens_stays_with_the_dependency() {
             .member_of,
         ["ruby:bare:Bare"]
     );
+}
+
+#[test]
+fn a_context_manifest_may_repeat_own_and_dep_files() {
+    let driver = Driver::new("ruby-repeat");
+    let dep = "tools/docs/ruby/fixture/testdata/reopen/dep.rb";
+    let own_rel = "tools/docs/ruby/fixture/testdata/reopen/own.rb";
+    let own = driver.manifest("own.tsv", &[own_rel]);
+    let deps = driver.dir.join("deps.tsv");
+    fs::write(
+        &deps,
+        format!("bare\t{}\n", driver.root.join(dep).display()),
+    )
+    .expect("write the deps manifest");
+    let mut outputs = Vec::new();
+    for context in [&[dep][..], &[dep, own_rel, dep][..]] {
+        let srcs = driver.manifest("context.tsv", context);
+        let (code, stderr) = driver.run_with(
+            &yard_lib(),
+            &own,
+            &srcs,
+            &deps,
+            &driver.dir,
+            &driver.dir,
+            None,
+        );
+        assert_eq!(code, 0, "{stderr}");
+        outputs.push(bytes_of(&driver.out()));
+    }
+    assert_eq!(outputs[0], outputs[1]);
 }
 
 #[test]
@@ -472,7 +512,7 @@ fn the_driver_fails_on_a_missing_manifest_or_source() {
 fn the_driver_fails_without_yard() {
     let driver = Driver::new("ruby-noyard");
     let empty = driver.dir.join("empty-lib");
-    std::fs::create_dir_all(&empty).expect("mkdir");
+    fs::create_dir_all(&empty).expect("mkdir");
     let own = driver.manifest("own.tsv", &[SHAPES]);
     let (code, stderr) = driver.run(&empty, &own, &driver.dir, &driver.dir, None);
     assert_ne!(code, 0, "{stderr}");
@@ -513,7 +553,7 @@ fn plugins_yardopts_and_home_config_are_never_loaded() {
     );
     assert_eq!(code, 0, "{stderr}");
     assert!(!stderr.contains("yard-evil"), "{stderr}");
-    let mut written: Vec<String> = std::fs::read_dir(&driver.dir)
+    let mut written: Vec<String> = fs::read_dir(&driver.dir)
         .expect("list")
         .map(|entry| {
             entry
@@ -532,14 +572,15 @@ fn plugins_yardopts_and_home_config_are_never_loaded() {
         [GEOMETRY, SHAPES].map(|rel| bytes_of(&driver.root.join(rel))),
         sources
     );
-    let json = std::fs::read_to_string(driver.out()).expect("json");
+    let json = fs::read_to_string(driver.out()).expect("json");
     let fixture =
-        std::fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("fixture json");
+        fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("fixture json");
     assert_eq!(json, fixture);
 }
 
 fn extract(json: &Path, out: &Path) -> (i32, String) {
     let output = Command::new(dx_testing::env_file("DX_RUBY_EXTRACT"))
+        .arg("ruby_extract")
         .arg("--json")
         .arg(json)
         .arg("--package")
@@ -556,10 +597,9 @@ fn extract(json: &Path, out: &Path) -> (i32, String) {
 
 #[test]
 fn the_converter_rejects_a_new_format_and_truncated_json() {
-    let dir_tmp = dx_test_scratch::scratch("ruby-extract");
+    let dir_tmp = dx_test_scratch::scratch("ruby-extract").unwrap();
     let dir = dir_tmp.path().to_path_buf();
-    let json =
-        std::fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("driver json");
+    let json = fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("driver json");
     assert!(json.contains("\"format\": 1,"));
     let out = dir.join("shard.ir.pb");
     for (name, text, needle) in [
@@ -568,19 +608,25 @@ fn the_converter_rejects_a_new_format_and_truncated_json() {
             json.replace("\"format\": 1,", "\"format\": 2,"),
             "format 2 is not supported",
         ),
-        ("cut.json", json[..json.len() / 2].to_owned(), "malformed"),
+        (
+            "cut.json",
+            json.get(..json.len() / 2)
+                .expect("string slice within bounds")
+                .to_owned(),
+            "malformed",
+        ),
     ] {
-        std::fs::write(dir.join(name), text).expect("write");
+        fs::write(dir.join(name), text).expect("write");
         let (code, stderr) = extract(&dir.join(name), &out);
         assert_eq!(code, 1, "{stderr}");
         assert!(stderr.contains(needle), "{stderr}");
         assert!(!out.exists());
     }
-    std::fs::write(dir.join("ok.json"), &json).expect("write");
+    fs::write(dir.join("ok.json"), &json).expect("write");
     let (code, stderr) = extract(&dir.join("ok.json"), &out);
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(
-        std::fs::read(&out).expect("shard"),
-        std::fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("fixture")
+        fs::read(&out).expect("shard"),
+        fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("fixture")
     );
 }

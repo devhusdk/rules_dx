@@ -1,5 +1,9 @@
 """The OCaml duniverse zanuda, bisect_ppx and odoc build from, so dune is bootstrapped once."""
 
+load("//ocaml/private/toolchain:pins.bzl", "DUNE")
+
+visibility(["//core/...", "//ocaml/..."])
+
 REPO = "dx_ocaml_tools_duniverse"
 
 PACKAGES = [
@@ -7,8 +11,8 @@ PACKAGES = [
         "dir": "dune_src",
         "license": "MIT",
         "name": "dune",
-        "sha256": "472798691b0216daf538709f0f4703b3617ef24ad0866c9096068baaba4d762a",
-        "url": "https://github.com/ocaml/dune/releases/download/3.24.2/dune-3.24.2.tbz",
+        "sha256": DUNE.sha256,
+        "url": DUNE.urls[0],
         "version": "3.24.2",
     },
     {
@@ -135,9 +139,9 @@ PACKAGES = [
         "dir": "angstrom",
         "license": "BSD-3-Clause",
         "name": "angstrom",
-        "sha256": "47810bd31306d57c0ac83eb3f95b1cb6f8bdda99457aa6e6bcd02f6ddb8410f0",
-        "url": "https://github.com/inhabitedtype/angstrom/archive/0.16.0.tar.gz",
-        "version": "0.16.0",
+        "sha256": "143536fb4d049574c539b9990840615e078ed3dd94e1d24888293f68349a100b",
+        "url": "https://github.com/inhabitedtype/angstrom/archive/0.16.1.tar.gz",
+        "version": "0.16.1",
     },
     {
         "dir": "bigstringaf",
@@ -247,9 +251,9 @@ PACKAGES = [
         "dir": "tyxml",
         "license": "LGPL-2.1-only WITH OCaml-LGPL-linking-exception",
         "name": "tyxml",
-        "sha256": "bfeb673c6b4e120a4eca4c48448add47dc3f8d02c2b40f63ffdccc4e91c902dd",
-        "url": "https://github.com/ocsigen/tyxml/releases/download/4.6.0/tyxml-4.6.0.tbz",
-        "version": "4.6.0",
+        "sha256": "c725bb8918ff1b601e7926b7b6b4799f8f4ab70f5fba9f0970da657cb82c07f2",
+        "url": "https://github.com/ocsigen/tyxml/releases/download/5.0.0/tyxml-5.0.0.tbz",
+        "version": "5.0.0",
     },
     {
         "dir": "camlp-streams",
@@ -271,9 +275,9 @@ PACKAGES = [
         "dir": "crunch",
         "license": "ISC",
         "name": "crunch",
-        "sha256": "939b8d1129ed6c634cb0f9ccc6f6d44aa1703cd05ce6091f2ee2a0162944b89b",
-        "url": "https://github.com/mirage/ocaml-crunch/releases/download/v4.0.0/crunch-4.0.0.tbz",
-        "version": "4.0.0",
+        "sha256": "b7775d6fb6e6094a8c31fdbf2127501d99ed8ceeac40271055dd52c79a3e17e7",
+        "url": "https://github.com/mirage/ocaml-crunch/releases/download/v4.1.0/crunch-4.1.0.tbz",
+        "version": "4.1.0",
     },
     {
         "dir": "odoc",
@@ -292,7 +296,6 @@ PATCHES = [
     "//ocaml/private/quality:patches/bisect_ppx.2-function-cases.patch",
     "//ocaml/private/quality:patches/bisect_ppx.3-runtime-no-unix.patch",
     "//ocaml/private/quality:patches/bisect_ppx.4-driver.patch",
-    "//ocaml/private/quality:patches/cppo.no-compat-script.patch",
     "//ocaml/private/quality:patches/fmt.dune.patch",
     "//ocaml/private/quality:patches/fpath.dune.patch",
     "//ocaml/private/quality:patches/mtime.dune.patch",

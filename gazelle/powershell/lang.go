@@ -7,13 +7,18 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-// UnresolvedHint tells users how to settle an import no rule owns.
+const runfilesModule = "BazelRunfiles"
+
+var runfilesLabel = label.New("rules_dx", "powershell", "runfiles")
+
 const UnresolvedHint = "add a powershell_library that owns that module, an exact # gazelle:resolve powershell mapping; module names match case-sensitively"
 
 var pwshKinds = map[string]rule.KindInfo{
@@ -48,12 +53,25 @@ func NewLanguage() language.Language {
 	})}
 }
 
+func (l *pwshLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
+	spec := l.ResolveSpecFor(c, r, from)
+	external := spec.External
+	spec.External = func(name string) ([]label.Label, string) {
+		if name == runfilesModule {
+			return []label.Label{runfilesLabel}, ""
+		}
+		if external == nil {
+			return nil, ""
+		}
+		return external(name)
+	}
+	common.ResolveSingle(c, ix, r, raw, from, spec)
+}
+
 func isModuleFile(src string) bool {
 	return strings.HasSuffix(src, ModuleExt) || strings.HasSuffix(src, ManifestExt)
 }
 
-// Imports indexes a powershell_library once per module, so Greet.psd1 and
-// Greet.psm1 together export a single Greet.
 func (l *pwshLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind {
 		return nil
@@ -97,7 +115,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	name := ""
 	if len(modules) > 0 {
 		var err error
-		if name, err = common.PackageTargetName(args); err != nil {
+		if kept, ok := common.ExistingLibraryName(args.File, LibraryKind, modules); ok {
+			name = kept
+		} else if name, err = common.PackageTargetName(args); err != nil {
 			rep.Fail(common.InPackage(args.Rel), "powershell: %s: %v", args.Rel, err)
 			return language.GenerateResult{}
 		}
@@ -141,6 +161,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return language.GenerateResult{}
 		}
 		r := rule.NewRule(TestKind, testNames[i])
+		common.SizeSmall(r)
 		r.SetAttr("srcs", []string{src})
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))

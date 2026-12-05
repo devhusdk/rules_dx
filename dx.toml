@@ -1,24 +1,13 @@
 schema_version = 1
-tier = "strict"
 
-# Strict clippy (pedantic) and strict ruff flag thousands of findings in the existing code.
-[families.python]
-tier = "standard"
+[affected]
+whole_repo_tests = "//:ci_smoke"
 
-[families.rust]
-tier = "standard"
+[coverage]
+min = 100
 
-# Strict yamllint wants sorted keys and quoted strings across every workflow and config.
-[families.yaml]
-tier = "standard"
+[families.toml]
+format = ["taplo"]
+lint = ["taplo", "typos"]
 
-# Strict PMD and detekt flag complexity and style rules across the doc tooling.
-[families.java]
-tier = "standard"
-
-[families.kotlin]
-tier = "standard"
-
-# Strict staticcheck wants a package comment in every Go package.
-[families.go]
-tier = "standard"
+[families.oci_image]

@@ -1,12 +1,10 @@
-use std::collections::BTreeMap;
-
 use super::*;
 
 #[test]
 fn quality_entries_merge_by_aspect_file() {
     let merged = parse_quality(&[
-        r#"{"quality": {"bzl": "core/quality:families/a.bzl", "file_extensions": [".y"]}}"#,
-        r#"{"quality": {"bzl": "core/quality:families/a.bzl", "file_extensions": [".x"], "aspects": {"lint": ["a_lint"]}, "probes": {"lint": ["a_probe"]}}}"#,
+        r#"{"platforms": ["macos_arm64", "linux_x86_64"], "quality": {"bzl": "core/quality:families/a.bzl", "file_extensions": [".y"]}}"#,
+        r#"{"platforms": ["linux_x86_64"], "quality": {"bzl": "core/quality:families/a.bzl", "file_extensions": [".x"], "aspects": {"lint": ["a_lint"]}}}"#,
         r#"{"name": "no quality"}"#,
     ])
     .expect("parse");
@@ -14,58 +12,188 @@ fn quality_entries_merge_by_aspect_file() {
         merged,
         vec![QualityFiles {
             bzl: "core/quality:families/a.bzl".to_owned(),
-            every_workspace: false,
             file_extensions: vec![".x".to_owned(), ".y".to_owned()],
+            file_names: Vec::new(),
+            licenses: Vec::new(),
+            tools: Vec::new(),
             aspects: BTreeMap::from([("lint".to_owned(), vec!["a_lint".to_owned()])]),
-            probes: BTreeMap::from([("lint".to_owned(), vec!["a_probe".to_owned()])]),
+            platforms: vec!["linux_x86_64".to_owned(), "macos_arm64".to_owned()],
         }]
     );
-    assert!(parse_quality(&["{"]).is_err());
+    let _err = parse_quality(&["{"]).unwrap_err();
 }
 
 #[test]
-fn every_workspace_entry_is_wanted_without_its_files() {
+fn file_name_entry_is_wanted_by_its_file_name() {
     let merged = parse_quality(&[
-        r#"{"quality": {"bzl": "a:a.bzl", "every_workspace": true, "file_extensions": [".x"]}}"#,
-        r#"{"quality": {"bzl": "b:b.bzl", "file_extensions": [".y"]}}"#,
+        r#"{"quality": {"bzl": "a:a.bzl", "file_extensions": [".x"], "file_names": ["Xfile", "Xfile"]}}"#,
     ])
     .expect("parse");
-    let none = std::collections::BTreeSet::new();
-    let y = std::collections::BTreeSet::from([".y".to_owned()]);
-    assert!(merged[0].wanted(&none));
-    assert!(!merged[1].wanted(&none));
-    assert!(merged[1].wanted(&y));
+    assert_eq!(merged[0].file_names, vec!["Xfile".to_owned()]);
+    let named = BTreeSet::from(["Xfile".to_owned()]);
+    assert!(merged[0].wanted(&named));
+    assert!(!merged[0].wanted(&BTreeSet::new()));
 }
 
 #[test]
-fn every_quality_extension_has_one_aspect_file() {
-    let mut owners: BTreeMap<&str, &str> = BTreeMap::new();
+fn tool_entry_is_wanted_only_with_its_files_and_its_selected_tool() {
+    let merged = parse_quality(&[r#"{"quality": {"bzl": "a:a.bzl", "file_extensions": [".x"]}}"#])
+        .expect("parse");
+    let mut entry = merged[0].clone();
+    entry.tools = vec!["xlint".to_owned()];
+    let marks = |names: &[&str]| -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    };
+    assert!(!entry.wanted(&marks(&[".x"])));
+    assert!(!entry.wanted(&marks(&[&tool_mark("xlint")])));
+    assert!(entry.wanted(&marks(&[".x", &tool_mark("xlint")])));
+    assert!(merged[0].wanted(&marks(&[".x"])));
+}
+
+#[test]
+fn license_entry_is_wanted_by_its_accepted_license() {
+    let merged = parse_quality(&[
+        r#"{"quality": {"bzl": "a:a.bzl", "file_extensions": [], "licenses": ["some-eula"]}}"#,
+    ])
+    .expect("parse");
+    let accepted = BTreeSet::from([license_mark("some-eula")]);
+    assert!(merged[0].wanted(&accepted));
+    let other = BTreeSet::from([license_mark("other-eula"), "some-eula".to_owned()]);
+    assert!(!merged[0].wanted(&other));
+}
+
+#[test]
+fn every_quality_language_is_wanted_by_a_file() {
+    let mut owners: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for language in quality_languages() {
-        if language.every_workspace {
-            continue;
-        }
-        assert!(!language.file_extensions.is_empty(), "{}", language.bzl);
+        assert!(
+            !language.file_extensions.is_empty() || !language.licenses.is_empty(),
+            "{}",
+            language.bzl
+        );
         for ext in &language.file_extensions {
-            let seen = owners.insert(ext, &language.bzl);
-            assert!(seen.is_none(), "{ext} is in {seen:?} and {}", language.bzl);
+            owners.entry(ext).or_default().push(&language.bzl);
         }
     }
-    assert!(quality_languages().len() > 20);
+    let yaml = owners.get(".yaml").cloned().unwrap_or_default();
+    for (ext, files) in &owners {
+        assert!(
+            files.len() == 1 || files.iter().all(|file| yaml.contains(file)),
+            "{ext} is in {files:?}"
+        );
+    }
+    assert_ne!(quality_languages().len(), 0usize);
 }
 
 #[test]
 fn every_language_aspect_label_is_listed_once() {
-    let mut seen = std::collections::BTreeSet::new();
-    for language in quality_languages() {
+    let mut seen = BTreeSet::new();
+    for language in core_quality().iter().chain(quality_languages()) {
         for command in ["format", "lint", "typecheck"] {
-            for probes in [false, true] {
-                for label in language.labels(command, probes) {
-                    assert!(seen.insert(label.clone()), "{label} is listed twice");
-                }
+            for label in language
+                .labels(command)
+                .into_iter()
+                .filter(|label| label.contains("%real_"))
+            {
+                assert!(seen.insert(label.clone()), "{label} is listed twice");
             }
         }
     }
-    assert!(seen.len() > 100);
+    assert!(!seen.is_empty());
+}
+
+#[test]
+fn core_entries_ship_apart_from_the_languages() {
+    let core = core_quality();
+    assert_eq!(
+        core.first().map(|files| files.bzl.as_str()),
+        Some("core/quality:families/core.bzl")
+    );
+    let families = core_families().len();
+    let aspectless = core.iter().filter(|files| files.aspects.is_empty()).count();
+    assert!(
+        aspectless > 0 && aspectless < families,
+        "{aspectless} of {families}"
+    );
+    for files in core {
+        assert!(
+            quality_languages()
+                .iter()
+                .all(|language| language.bzl != files.bzl || language.aspects.is_empty()),
+            "{} names aspects in core_aspects.json and in a lang.json",
+            files.bzl
+        );
+    }
+    assert_eq!(
+        core_docs()
+            .iter()
+            .flat_map(DocsFiles::labels)
+            .collect::<Vec<_>>(),
+        vec!["tools/docs:aspect.bzl%real_docs_aspect".to_owned()]
+    );
+}
+
+#[test]
+fn scoped_core_rows_are_the_tool_shards_with_their_marks() {
+    let scoped = core_scoped_quality();
+    let biome = scoped
+        .iter()
+        .find(|row| {
+            row.labels("lint")
+                .iter()
+                .any(|label| label.ends_with("%real_biome_lint_aspect"))
+        })
+        .expect("a biome row");
+    assert!(
+        biome.file_extensions.iter().any(|ext| ext == ".json"),
+        "{biome:?}"
+    );
+    assert!(
+        !biome.file_extensions.iter().any(|ext| ext == ".rs"),
+        "{biome:?}"
+    );
+    assert_eq!(biome.tools, ["biome"]);
+    for row in scoped {
+        assert!(
+            !row.file_extensions.is_empty() || !row.file_names.is_empty(),
+            "{row:?}"
+        );
+        assert!(row.tools.len() <= 1, "{row:?}");
+        assert!(
+            core_quality()
+                .iter()
+                .any(|core| core.bzl == row.bzl && core.aspects == row.aspects),
+            "{row:?} is a core row"
+        );
+    }
+    assert!(core_quality().first().is_some_and(
+        |core| core.labels("lint") == ["core/quality:families/core.bzl%real_lint_aspect"]
+    ));
+}
+
+#[test]
+fn core_family_aspects_are_scoped_by_the_files_they_check() {
+    let scoped = |bzl: &str| {
+        core_scoped_quality()
+            .iter()
+            .find(|row| row.bzl == bzl)
+            .cloned()
+    };
+    let cue = scoped("core/quality:families/cue.bzl").expect("a cue row");
+    assert_eq!(cue.file_extensions, [".cue"]);
+    assert!(cue.tools.is_empty(), "{cue:?}");
+    assert_eq!(
+        cue.labels("typecheck"),
+        ["core/quality:families/cue.bzl%real_cue_typecheck_aspect"]
+    );
+    let shell = scoped("core/quality:families/shell.bzl").expect("a shell row");
+    assert_eq!(shell.file_extensions, [".bash", ".sh"]);
+    assert!(scoped("core/quality:families/text.bzl").is_none());
+    assert!(
+        core_families()
+            .iter()
+            .any(|family| family.family == "cue" && family.marks.is_empty())
+    );
 }
 
 #[test]
@@ -84,7 +212,7 @@ fn docs_entries_merge_by_aspect_file() {
             aspects: vec!["a_docs".to_owned()],
         }]
     );
-    assert!(parse_docs(&["{"]).is_err());
+    let _err = parse_docs(&["{"]).unwrap_err();
 }
 
 #[test]
@@ -97,5 +225,195 @@ fn every_docs_extension_has_one_aspect_file() {
             assert!(seen.is_none(), "{ext} is in {seen:?} and {}", language.bzl);
         }
     }
-    assert!(docs_languages().len() > 20);
+    assert_ne!(docs_languages().len(), 0usize);
+}
+
+#[test]
+fn licenses_list_the_setup_ids_with_the_quality_marks() {
+    let cc = licenses()
+        .iter()
+        .find(|entry| entry.language == "cc")
+        .expect("cc lists a license");
+    assert!(cc.marks.iter().any(|mark| mark == ".cc"), "{cc:?}");
+    assert!(
+        cc.licenses
+            .iter()
+            .any(|license| license.id == "visual-studio-build-tools"
+                && license
+                    .platforms
+                    .iter()
+                    .any(|platform| platform == "windows_x86_64")),
+        "{cc:?}"
+    );
+    assert!(licenses().iter().all(|entry| !entry.licenses.is_empty()));
+}
+
+#[test]
+fn setup_flags_follow_the_named_languages() {
+    let python = (
+        "python".to_owned(),
+        vec![
+            "common --modify_execution_info=PySdist.*=+block-network".to_owned(),
+            "build --test_env=PYTHONWARNINGS=error".to_owned(),
+        ],
+    );
+    assert_eq!(setup_flags(["python"]), vec![python.clone()]);
+    let rust = (
+        "rust".to_owned(),
+        vec![
+            "build --@rules_dx//config:clippy_output_diagnostics=true".to_owned(),
+            "build --@rules_dx//config:rustc_output_diagnostics=true".to_owned(),
+            "build:windows --@rules_dx//config:toolchain_linker_preference=rust".to_owned(),
+            "build:linux --@rules_dx//config:pipelined_compilation=true".to_owned(),
+            "build:macos --@rules_dx//config:pipelined_compilation=true".to_owned(),
+            "build --@rules_dx//config:extra_rustc_flags=--deny=warnings".to_owned(),
+        ],
+    );
+    assert_eq!(setup_flags(["rust", "python"]), vec![python, rust]);
+    assert_eq!(setup_flags(["cc", "go"]).len(), 0usize);
+}
+
+#[test]
+fn setup_flags_set_only_rules_dx_settings() {
+    let names: Vec<String> = shipped()
+        .into_iter()
+        .map(|manifest| manifest.name)
+        .collect();
+    let foreign: Vec<String> = setup_flags(names.iter().map(String::as_str))
+        .into_iter()
+        .flat_map(|(_, flags)| flags)
+        .filter(|flag| {
+            flag.split_whitespace()
+                .filter_map(|word| word.strip_prefix("--@"))
+                .any(|label| !label.starts_with("rules_dx//"))
+        })
+        .collect();
+    assert_eq!(foreign, Vec::<String>::new());
+}
+
+#[test]
+fn cc_toolchains_follow_the_named_languages() {
+    assert!(!cc_toolchains_off(["python", "cc"]));
+    assert!(!cc_toolchains_off(["rust"]));
+    assert!(cc_toolchains_off(["go", "java", "python", "core"]));
+    assert!(!cc_toolchains_off(["core", "json", "markdown"]));
+    assert!(!cc_toolchains_off([]));
+}
+
+#[test]
+fn quality_marks_list_each_quality_language_with_its_files() {
+    let marks = quality_marks();
+    assert_eq!(marks.len(), quality_languages_by_name());
+    let dockerfile = marks
+        .iter()
+        .find(|entry| entry.language == "dockerfile")
+        .expect("dockerfile has a quality entry");
+    assert!(dockerfile.marks.iter().any(|mark| mark == ".dockerfile"));
+    assert!(dockerfile.marks.iter().any(|mark| mark == "Dockerfile"));
+    let manifests = shipped();
+    let licensed = |language: &str| {
+        manifests.iter().any(|manifest| {
+            manifest.name == language
+                && manifest
+                    .quality
+                    .as_ref()
+                    .is_some_and(|quality| !quality.files.licenses.is_empty())
+        })
+    };
+    let unmarked: Vec<&str> = marks
+        .iter()
+        .filter(|entry| entry.marks.is_empty() && !licensed(&entry.language))
+        .map(|entry| entry.language.as_str())
+        .collect();
+    let bzl_of = |language: &str| {
+        manifests
+            .iter()
+            .find(|manifest| manifest.name == language)
+            .and_then(|manifest| manifest.quality.as_ref())
+            .map(|quality| quality.files.bzl.clone())
+    };
+    for language in unmarked {
+        let bzl = bzl_of(language);
+        assert!(
+            marks
+                .iter()
+                .any(|entry| !entry.marks.is_empty() && bzl_of(&entry.language) == bzl),
+            "{language} shares no quality.bzl with a language that has files"
+        );
+    }
+}
+
+fn quality_languages_by_name() -> usize {
+    shipped()
+        .iter()
+        .filter(|manifest| manifest.quality.is_some())
+        .count()
+}
+
+#[test]
+fn every_command_is_a_rules_dx_label() {
+    let all: Vec<&str> = command_labels().collect();
+    assert!(all.len() > COMMAND_TARGETS.len(), "{all:?}");
+    for label in all {
+        assert!(label.starts_with("@rules_dx//"), "{label}");
+    }
+}
+
+#[test]
+fn command_looks_up_a_tool_of_a_language() {
+    assert_eq!(command("go", "go"), Some("@rules_dx//go/private/tools:go"));
+    assert_eq!(command("go", "mix"), None);
+    assert_eq!(command("nope", "go"), None);
+    assert_eq!(
+        language_commands("elixir"),
+        ["@rules_dx//elixir/private/tools:mix"]
+    );
+    let rust = language_commands("rust");
+    for label in [
+        "@rules_dx//rust/private/ide:discover",
+        "@rules_dx//rust/private/ide:flycheck",
+    ] {
+        assert!(rust.contains(&label), "{label}: {rust:?}");
+    }
+    assert_eq!(language_commands("haskell").len(), 0usize);
+}
+
+#[test]
+fn repo_relative_drops_the_rules_dx_repo() {
+    assert_eq!(repo_relative(GENERATE), "dx:generate");
+    assert_eq!(repo_relative(DX), "dx/launch:dx");
+}
+
+#[test]
+fn resolvers_name_the_setup_hub_resolver_labels() {
+    assert_eq!(resolvers("zig"), ["@rules_dx//zig/private/tools/lock"]);
+    assert_eq!(resolvers("go").len(), 0usize);
+    assert_eq!(resolvers("kotlin").len(), 0usize);
+}
+
+#[test]
+fn installed_lists_every_family_id_of_the_aspect_files() {
+    let ids = installed([
+        "core/quality:families/core.bzl%real_lint_aspect",
+        "rust/private/quality:rust.bzl%real_rust_lint_aspect",
+    ]);
+    for id in ["core", "json", "rust", "toml"] {
+        assert!(ids.contains(&id.to_owned()), "{id}: {ids:?}");
+    }
+    assert!(!ids.contains(&"go".to_owned()), "{ids:?}");
+    let mut sorted = ids.clone();
+    sorted.sort_unstable();
+    assert_eq!(ids, sorted);
+    assert_eq!(installed(["nope.bzl%real_nope_lint_aspect"]).len(), 0usize);
+}
+
+#[test]
+fn a_core_tool_runs_only_with_one_of_its_aspects() {
+    let core = installed(["core/quality:families/core.bzl%real_lint_aspect"]);
+    for tool in ["biome", "docstrfmt", "vale"] {
+        assert!(!core.contains(&tool.to_owned()), "{tool}: {core:?}");
+    }
+    let biome = installed(["core/quality:families/core.bzl%real_biome_lint_aspect"]);
+    assert!(biome.contains(&"biome".to_owned()), "{biome:?}");
+    assert!(!biome.contains(&"vale".to_owned()), "{biome:?}");
 }

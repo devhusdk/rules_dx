@@ -3,6 +3,7 @@ package dx.docs.javadoc;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
@@ -21,77 +22,73 @@ import javax.lang.model.util.Types;
 final class Names {
   private final Types types;
 
-  Names(Types types) {
+  Names(final Types types) {
     this.types = types;
   }
 
   /** Prints a type with simple names and its type arguments. */
-  String type(TypeMirror mirror) {
+  String type(final TypeMirror mirror) {
+    if (mirror.getKind().isPrimitive()) {
+      return mirror.getKind().name().toLowerCase(Locale.ROOT);
+    }
     switch (mirror.getKind()) {
       case DECLARED:
-        {
-          DeclaredType declared = (DeclaredType) mirror;
-          StringBuilder out = new StringBuilder(declared.asElement().getSimpleName());
-          List<? extends TypeMirror> arguments = declared.getTypeArguments();
-          if (!arguments.isEmpty()) {
-            out.append('<');
-            for (int index = 0; index < arguments.size(); index++) {
-              if (index > 0) {
-                out.append(", ");
-              }
-              out.append(type(arguments.get(index)));
-            }
-            out.append('>');
-          }
-          return out.toString();
-        }
+        return declared((DeclaredType) mirror);
       case ARRAY:
         return type(((ArrayType) mirror).getComponentType()) + "[]";
       case TYPEVAR:
         return mirror.toString();
       case WILDCARD:
-        {
-          WildcardType wildcard = (WildcardType) mirror;
-          if (wildcard.getExtendsBound() != null) {
-            return "? extends " + type(wildcard.getExtendsBound());
-          }
-          if (wildcard.getSuperBound() != null) {
-            return "? super " + type(wildcard.getSuperBound());
-          }
-          return "?";
-        }
+        return wildcard((WildcardType) mirror);
       case VOID:
         return "void";
-      case BOOLEAN:
-      case BYTE:
-      case SHORT:
-      case INT:
-      case LONG:
-      case CHAR:
-      case FLOAT:
-      case DOUBLE:
-        return mirror.getKind().name().toLowerCase(Locale.ROOT);
       default:
         return mirror.toString();
     }
   }
 
+  private String declared(final DeclaredType declared) {
+    final StringBuilder out = new StringBuilder(declared.asElement().getSimpleName());
+    final List<? extends TypeMirror> arguments = declared.getTypeArguments();
+    if (!arguments.isEmpty()) {
+      out.append('<');
+      for (int index = 0; index < arguments.size(); index++) {
+        if (index > 0) {
+          out.append(", ");
+        }
+        out.append(type(arguments.get(index)));
+      }
+      out.append('>');
+    }
+    return out.toString();
+  }
+
+  private String wildcard(final WildcardType wildcard) {
+    if (wildcard.getExtendsBound() != null) {
+      return "? extends " + type(wildcard.getExtendsBound());
+    }
+    if (wildcard.getSuperBound() != null) {
+      return "? super " + type(wildcard.getSuperBound());
+    }
+    return "?";
+  }
+
   /** Prints the type parameters of a declaration, or an empty string. */
-  String typeParameters(List<? extends TypeParameterElement> parameters) {
+  String typeParameters(final List<? extends TypeParameterElement> parameters) {
     if (parameters.isEmpty()) {
       return "";
     }
-    StringBuilder out = new StringBuilder("<");
+    final StringBuilder out = new StringBuilder("<");
     for (int index = 0; index < parameters.size(); index++) {
-      TypeParameterElement parameter = parameters.get(index);
+      final TypeParameterElement parameter = parameters.get(index);
       if (index > 0) {
         out.append(", ");
       }
       out.append(parameter.getSimpleName());
-      List<String> bounds = new ArrayList<>();
-      for (TypeMirror bound : parameter.getBounds()) {
-        String printed = type(bound);
-        if (!"Object".equals(printed)) {
+      final List<String> bounds = new ArrayList<>();
+      for (final TypeMirror bound : parameter.getBounds()) {
+        final String printed = type(bound);
+        if (!Objects.equals(printed, "Object")) {
           bounds.add(printed);
         }
       }
@@ -103,8 +100,8 @@ final class Names {
   }
 
   /** The erased simple name of a type, with arrays written {@code T[]}. */
-  String erasedSimple(TypeMirror mirror) {
-    TypeMirror erased = types.erasure(mirror);
+  String erasedSimple(final TypeMirror mirror) {
+    final TypeMirror erased = types.erasure(mirror);
     if (erased.getKind() == TypeKind.ARRAY) {
       return erasedSimple(((ArrayType) erased).getComponentType()) + "[]";
     }
@@ -115,8 +112,8 @@ final class Names {
   }
 
   /** The erased qualified name of a type, as used by {@code implements}. */
-  String erasedQualified(TypeMirror mirror) {
-    TypeMirror erased = types.erasure(mirror);
+  String erasedQualified(final TypeMirror mirror) {
+    final TypeMirror erased = types.erasure(mirror);
     if (erased.getKind() == TypeKind.DECLARED) {
       return ((TypeElement) ((DeclaredType) erased).asElement()).getQualifiedName().toString();
     }
@@ -124,24 +121,24 @@ final class Names {
   }
 
   /** The overload list of a constructor or method. */
-  List<String> overload(ExecutableElement executable) {
-    List<String> out = new ArrayList<>();
-    for (VariableElement parameter : executable.getParameters()) {
+  List<String> overload(final ExecutableElement executable) {
+    final List<String> out = new ArrayList<>();
+    for (final VariableElement parameter : executable.getParameters()) {
       out.add(erasedSimple(parameter.asType()));
     }
     return out;
   }
 
   /** The qualified name of a symbol, without any overload list. */
-  static String qualified(Element element) {
+  static String qualified(final Element element) {
     if (element instanceof TypeElement) {
       return ((TypeElement) element).getQualifiedName().toString();
     }
     if (element instanceof PackageElement) {
       return ((PackageElement) element).getQualifiedName().toString();
     }
-    Element owner = element.getEnclosingElement();
-    String name =
+    final Element owner = element.getEnclosingElement();
+    final String name =
         element.getKind() == ElementKind.CONSTRUCTOR
             ? owner.getSimpleName().toString()
             : element.getSimpleName().toString();
@@ -149,7 +146,7 @@ final class Names {
   }
 
   /** The reader-facing key of a symbol: {@code a.B.m(int,String)}. */
-  String key(Element element) {
+  String key(final Element element) {
     if (element instanceof ExecutableElement) {
       return qualified(element)
           + "("

@@ -1,9 +1,13 @@
 """Analysis tests for the clang syntax aspect."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
+load("//core:failure_test.bzl", "failure_test")
 load("//core/quality/testdata:all_languages.bzl", "real_cc_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
+
+visibility("private")
 
 _syntax_subject = config_subject_rule([clang_syntax_aspect], [ClangSyntaxInfo])
 _lint_subject = config_subject_rule([real_cc_lint_aspect])
@@ -40,15 +44,123 @@ _no_tidy_config_test = analysistest.make(
     _no_tidy_config_impl,
 )
 
-def _tidy_without_config_impl(ctx):
-    """Checks selecting clang_tidy without a config fails with the missing-config message."""
+def _sourceless_compile_impl(ctx):
+    """Registers a compile action while holding no source file."""
+    tool = ctx.actions.declare_file(ctx.label.name + ".tool")
+    ctx.actions.write(tool, "", is_executable = True)
+    obj = ctx.actions.declare_file(ctx.label.name + ".o")
+    ctx.actions.run(executable = tool, outputs = [obj], arguments = ["/MD"], mnemonic = "CppCompile")
+    return [CcInfo(), DefaultInfo(files = depset([obj]))]
+
+_sourceless_compile = rule(
+    implementation = _sourceless_compile_impl,
+    doc = "A C/C++ target whose compile action names no source.",
+)
+
+def _sourceless_impl(ctx):
+    """Checks a target that holds no workspace source gets no replay."""
     env = analysistest.begin(ctx)
-    asserts.expect_failure(env, "has no clang_tidy config")
+    asserts.false(env, ClangSyntaxInfo in analysistest.target_under_test(env), "want no replay")
     return analysistest.end(env)
 
-_tidy_without_config_test = analysistest.make(
-    _tidy_without_config_impl,
-    expect_failure = True,
+_sourceless_test = analysistest.make(
+    _sourceless_impl,
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
+def _header_only_impl(ctx):
+    """Checks a header-only C library parses and clang-tidies each source header as a C header, skipping generated ones."""
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
+    asserts.true(env, "-xc-header" in info.argv[0], "want a C header parse in " + str(info.argv[0]))
+    asserts.equals(env, "", info.tidy_error)
+    asserts.true(env, len(info.tidy_diagnostics) > 0, "want a clang-tidy replay")
+    return analysistest.end(env)
+
+_header_only_test = analysistest.make(
+    _header_only_impl,
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
+def _header_only_cpp_impl(ctx):
+    """Checks a header-only library with a C++ context parses its .h header as a C++ header."""
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.equals(env, ["core/quality/testdata/clang_syntax/widget.h"], info.sources)
+    asserts.true(env, "-xc++-header" in info.argv[0], "want a C++ header parse in " + str(info.argv[0]))
+    asserts.false(env, "-xc-header" in info.argv[0], "want no C header parse in " + str(info.argv[0]))
+    return analysistest.end(env)
+
+_header_only_cpp_test = analysistest.make(
+    _header_only_cpp_impl,
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
+def _header_only_cpp_std_impl(ctx):
+    """Checks a header-only library whose copts select a C++ standard parses its .h header as C++ under that standard."""
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.equals(env, ["core/quality/testdata/clang_syntax/widget.h"], info.sources)
+    asserts.true(env, "-xc++-header" in info.argv[0], "want a C++ header parse in " + str(info.argv[0]))
+    asserts.true(env, "-std=c++17" in info.argv[0], "want the target's C++ standard in " + str(info.argv[0]))
+    return analysistest.end(env)
+
+_header_only_cpp_std_test = analysistest.make(
+    _header_only_cpp_std_impl,
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
+def _header_only_c_api_impl(ctx):
+    """Checks a C++ implementation_deps of a dep does not turn a header-only C library into C++."""
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
+    asserts.true(env, "-xc-header" in info.argv[0], "want a C header parse in " + str(info.argv[0]))
+    asserts.false(env, "-xc++-header" in info.argv[0], "want no C++ header parse in " + str(info.argv[0]))
+    return analysistest.end(env)
+
+_header_only_c_api_test = analysistest.make(
+    _header_only_c_api_impl,
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
+def _forwarded_impl(ctx):
+    """Checks a forwarding cc_library replays its upstream's compiles, not a parse of each of its headers."""
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.true(env, "core/quality/testdata/clang_syntax/clean.c" in info.sources, "want the upstream compile in " + str(info.sources))
+    for source in info.sources:
+        asserts.false(env, source.endswith("generated.h"), "generated header replayed in " + str(info.sources))
+    return analysistest.end(env)
+
+_forwarded_test = analysistest.make(
+    _forwarded_impl,
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
+def _cuda_unavailable_impl(ctx):
+    fail("clang_syntax: %s resolved the CUDA toolchain" % ctx.label)
+
+_cuda_unavailable = rule(
+    implementation = _cuda_unavailable_impl,
+    doc = "A CUDA toolchain that fails analysis, like one whose EULA is not accepted.",
+)
+
+_CUDA_UNAVAILABLE_TOOLCHAIN = "clang_syntax_analysis_cuda_unavailable_toolchain"
+
+def _without_cuda_impl(ctx):
+    """Checks plain C/C++ lint never resolves the CUDA toolchain."""
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
+    asserts.true(env, len(info.tidy_diagnostics) > 0, "want a clang-tidy replay")
+    return analysistest.end(env)
+
+_without_cuda_test = analysistest.make(
+    _without_cuda_impl,
+    config_settings = {"//command_line_option:extra_toolchains": [str(Label("//core/quality:" + _CUDA_UNAVAILABLE_TOOLCHAIN))]},
+    extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
 def clang_syntax_analysis_tests(name):
@@ -75,9 +187,59 @@ def clang_syntax_analysis_tests(name):
         tags = ["manual"],
         target = "//core/quality/testdata/clang_syntax:dirty",
     )
-    _tidy_without_config_test(
+    failure_test(
         name = name + "_tidy_without_config",
         size = "small",
-        target_under_test = name + "_tidy_without_config_subject",
+        target = name + "_tidy_without_config_subject",
+        expected_failure_substring = "has no clang_tidy config",
     )
-    native.test_suite(name = name, tests = [name + "_windows", name + "_no_tidy_config", name + "_tidy_without_config"])
+    _sourceless_compile(
+        name = name + "_sourceless_target",
+        tags = ["manual"],
+    )
+    _sourceless_test(
+        name = name + "_sourceless",
+        size = "small",
+        target_under_test = name + "_sourceless_target",
+    )
+    _header_only_test(
+        name = name + "_header_only",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:header_only",
+    )
+    _header_only_cpp_test(
+        name = name + "_header_only_cpp_dep",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:header_only_cpp_dep",
+    )
+    _header_only_cpp_std_test(
+        name = name + "_header_only_cpp_std",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:header_only_cpp_std",
+    )
+    _header_only_c_api_test(
+        name = name + "_header_only_c_api",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:header_only_c_api",
+    )
+    _forwarded_test(
+        name = name + "_forwarded",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:forwarded",
+    )
+    _cuda_unavailable(
+        name = name + "_cuda_unavailable",
+        tags = ["manual"],
+    )
+    native.toolchain(
+        name = _CUDA_UNAVAILABLE_TOOLCHAIN,
+        tags = ["manual"],
+        toolchain = name + "_cuda_unavailable",
+        toolchain_type = Label("//cuda:toolchain_type"),
+    )
+    _without_cuda_test(
+        name = name + "_without_cuda",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:header_only",
+    )
+    native.test_suite(name = name, tests = [name + "_windows", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_without_cuda"])

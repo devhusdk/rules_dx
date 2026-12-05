@@ -1,42 +1,47 @@
+//! Parser for typos output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, finding, known};
+use super::common::{FileFinding, ParseError, code_name, finding, known};
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "typos";
 
 #[derive(Debug, Deserialize)]
 struct Record {
+    byte_offset: Option<u64>,
+    corrections: Option<Vec<String>>,
     #[serde(rename = "type")]
     kind: String,
-    path: Option<String>,
     line_num: Option<u64>,
-    byte_offset: Option<u64>,
+    path: Option<String>,
     typo: Option<String>,
-    corrections: Option<Vec<String>>,
 }
 
-/// `typos --format json` prints one JSON object per line. It exits 0 when nothing is wrong, 2
-/// when it found typos and anything else on a usage or file error.
+/// Parses typos.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_typos(
     stdout: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    if !matches!(code, Some(0 | 2)) {
+    if !matches!(code, Some(0i32 | 2i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),
         ));
     }
     let text =
-        std::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
+        core::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let mut findings = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let record: Record = serde_json::from_str(line).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
         match record.kind.as_str() {
             "typo" => {}
@@ -82,7 +87,7 @@ pub fn parse_typos(
             ColumnEncoding::Utf8,
         ));
     }
-    if findings.is_empty() != (code == Some(0)) {
+    if findings.is_empty() != (code == Some(0i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} with {} typos", code_name(code), findings.len()),
@@ -105,62 +110,76 @@ mod tests {
 
     const DIRTY: &str = concat!(
         "{\"type\":\"typo\",\"path\":\"a.txt\",\"line_num\":2,\"byte_offset\":4,",
-        "\"typo\":\"recieve\",\"corrections\":[\"receive\"]}\n"
+        "\"typo\":\"receive\",\"corrections\":[\"receive\"]}\n"
     );
 
     #[test]
     fn typos_reports_the_word_and_its_correction() {
-        let found = parse_typos(DIRTY.as_bytes(), Some(2), &["a.txt"]).expect("parsed");
+        let found = parse_typos(DIRTY.as_bytes(), Some(2i32), &["a.txt"]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "a.txt");
-        assert_eq!(found[0].finding.message, "`recieve` should be `receive`");
+        assert_eq!(found[0].finding.message, "`receive` should be `receive`");
         assert_eq!(found[0].finding.start.line, 2);
         assert_eq!(found[0].finding.start.column, 5);
     }
 
     #[test]
     fn typos_clean_and_binary_files_report_nothing() {
-        assert!(
-            parse_typos(b"", Some(0), &["a.txt"])
-                .expect("parsed")
-                .is_empty()
-        );
+        let actual = parse_typos(b"", Some(0i32), &["a.txt"]).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
         let binary = "{\"type\":\"binary_file\",\"path\":\"a.txt\"}\n";
-        assert!(
-            parse_typos(binary.as_bytes(), Some(0), &["a.txt"])
-                .expect("parsed")
-                .is_empty()
-        );
+        let from_binary = parse_typos(binary.as_bytes(), Some(0i32), &["a.txt"]).expect("parsed");
+        assert!(from_binary.is_empty(), "{from_binary:?}");
     }
 
     #[test]
     fn typos_fails_closed() {
-        assert!(parse_typos(b"", Some(2), &["a.txt"]).is_err());
-        assert!(parse_typos(b"", Some(64), &["a.txt"]).is_err());
-        assert!(parse_typos(b"", None, &["a.txt"]).is_err());
-        assert!(parse_typos(DIRTY.as_bytes(), Some(0), &["a.txt"]).is_err());
-        assert!(parse_typos(DIRTY.as_bytes(), Some(2), &["b.txt"]).is_err());
-        assert!(parse_typos(b"{<error", Some(2), &["a.txt"]).is_err());
-        assert!(parse_typos(b"{\"type\":\"other\"}\n", Some(2), &["a.txt"]).is_err());
-        assert!(parse_typos(&[0xff], Some(2), &["a.txt"]).is_err());
+        assert!(parse_typos(b"", Some(2i32), &["a.txt"]).err().is_some());
+        assert!(parse_typos(b"", Some(64i32), &["a.txt"]).err().is_some());
+        assert!(parse_typos(b"", None, &["a.txt"]).err().is_some());
+        assert!(
+            parse_typos(DIRTY.as_bytes(), Some(0i32), &["a.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_typos(DIRTY.as_bytes(), Some(2i32), &["b.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_typos(b"{<error", Some(2i32), &["a.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_typos(b"{\"type\":\"other\"}\n", Some(2i32), &["a.txt"])
+                .err()
+                .is_some()
+        );
+        assert!(parse_typos(&[0xff], Some(2i32), &["a.txt"]).err().is_some());
         let zero = DIRTY.replace("\"line_num\":2", "\"line_num\":0");
-        assert!(parse_typos(zero.as_bytes(), Some(2), &["a.txt"]).is_err());
+        assert!(
+            parse_typos(zero.as_bytes(), Some(2i32), &["a.txt"])
+                .err()
+                .is_some()
+        );
     }
 
     const NAME_TYPO: &str = concat!(
         "{\"type\":\"typo\",\"path\":\"docs/recieve.md\",\"byte_offset\":0,",
-        "\"typo\":\"recieve\",\"corrections\":[\"receive\"]}\n"
+        "\"typo\":\"receive\",\"corrections\":[\"receive\"]}\n"
     );
 
     #[test]
     fn typos_reports_file_name_typo_at_first_line() {
         let found =
-            parse_typos(NAME_TYPO.as_bytes(), Some(2), &["docs/recieve.md"]).expect("parsed");
+            parse_typos(NAME_TYPO.as_bytes(), Some(2i32), &["docs/recieve.md"]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "docs/recieve.md");
         assert_eq!(
             found[0].finding.message,
-            "file name: `recieve` should be `receive`"
+            "file name: `receive` should be `receive`"
         );
         assert_eq!(found[0].finding.start.line, 1);
         assert_eq!(found[0].finding.start.column, 1);
@@ -169,8 +188,8 @@ mod tests {
     #[test]
     fn typos_file_name_typo_does_not_drop_others() {
         let both = format!("{NAME_TYPO}{DIRTY}");
-        let found =
-            parse_typos(both.as_bytes(), Some(2), &["a.txt", "docs/recieve.md"]).expect("parsed");
+        let found = parse_typos(both.as_bytes(), Some(2i32), &["a.txt", "docs/recieve.md"])
+            .expect("parsed");
         assert_eq!(found.len(), 2);
     }
 }

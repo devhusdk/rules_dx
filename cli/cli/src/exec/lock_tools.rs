@@ -1,0 +1,536 @@
+#[cfg(test)]
+mod tests {
+    use super::{
+        BazelHead, Probe, QueryResult, QueryRunner, Resolver, keep_analysis_state, label_key,
+        parse_probes, probe, ready,
+    };
+    use std::collections::HashMap;
+    use std::io;
+    use std::path::Path;
+
+    struct Answer {
+        code: Option<i32>,
+        stderr: &'static str,
+        stdout: &'static str,
+    }
+
+    impl QueryRunner for Answer {
+        fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            let tracked = argv
+                .iter()
+                .rposition(|arg| arg == "--track_incremental_state")
+                .expect("probe keeps incremental state");
+            let untracked = argv
+                .iter()
+                .rposition(|arg| arg == "--notrack_incremental_state")
+                .expect("head option");
+            assert!(tracked > untracked, "{argv:?}");
+            assert!(argv.contains(&"--keep_state_after_build".to_owned()));
+            Ok(QueryResult {
+                code: self.code,
+                stdout: self.stdout.as_bytes().to_vec(),
+                stderr: self.stderr.as_bytes().to_vec(),
+            })
+        }
+    }
+
+    fn head() -> BazelHead {
+        keep_analysis_state(bare_head())
+    }
+
+    fn bare_head() -> BazelHead {
+        BazelHead {
+            options: vec![
+                "--notrack_incremental_state".to_owned(),
+                "--nokeep_state_after_build".to_owned(),
+            ],
+            ..BazelHead::default()
+        }
+    }
+
+    #[test]
+    fn probe_lines_parse_on_every_host() {
+        let probes = parse_probes(
+            "@@//csharp/private/tools/lock:lock incompatible\r\n\
+             //zig/private/tools/lock:lock bazel-out/wx-fastbuild/bin/zig/private/tools/lock/lock.exe\r\n\
+             @@rules_dx+//d/private/tools/lock:lock bazel-out/a/lock bazel-out/a/lock.exe\n\
+             WARNING: not a probe line\n",
+        );
+        assert_eq!(
+            probes,
+            HashMap::from([
+                (
+                    "csharp/private/tools/lock:lock".to_owned(),
+                    Probe::Incompatible
+                ),
+                (
+                    "zig/private/tools/lock:lock".to_owned(),
+                    Probe::Executable(
+                        "bazel-out/wx-fastbuild/bin/zig/private/tools/lock/lock.exe".to_owned()
+                    )
+                ),
+            ])
+        );
+    }
+
+    fn answer(code: Option<i32>, stdout: &'static str, stderr: &'static str) -> Answer {
+        Answer {
+            code,
+            stderr,
+            stdout,
+        }
+    }
+
+    #[test]
+    fn probe_reports_the_cquery_exit_and_its_first_error() {
+        type Case = (
+            &'static str,
+            Option<Answer>,
+            Option<&'static str>,
+            &'static [&'static str],
+        );
+        let launch_failure = "bazel cquery did not start: no bazel";
+        let cases: [Case; 5] = [
+            (
+                "clean",
+                Some(answer(Some(0i32), "@@//a:lock bazel-out/x/a/lock\n", "")),
+                None,
+                &["a:lock"],
+            ),
+            (
+                "refused",
+                Some(answer(
+                    Some(2i32),
+                    "",
+                    "INFO: Found 2 targets...\r\nERROR: Queries based on analysis results are not allowed if incrementality state is not being kept\r\nERROR: Build did NOT complete successfully\r\n",
+                )),
+                Some(
+                    "ERROR: Queries based on analysis results are not allowed if incrementality state is not being kept",
+                ),
+                &[],
+            ),
+            (
+                "partial",
+                Some(answer(
+                    Some(1i32),
+                    "@@//a:lock incompatible\n",
+                    "ERROR: no such target '//b:lock'\n",
+                )),
+                Some("ERROR: no such target '//b:lock'"),
+                &["a:lock"],
+            ),
+            (
+                "killed",
+                Some(answer(None, "", "")),
+                Some("bazel cquery exited by signal"),
+                &[],
+            ),
+            ("not started", None, Some(launch_failure), &[]),
+        ];
+        for (name, reply, failure, keys) in cases {
+            let probed = match reply {
+                Some(reply_inner) => probe(
+                    &reply_inner,
+                    Path::new("."),
+                    &head(),
+                    &["//a:lock", "//b:lock"],
+                ),
+                None => probe(&Missing, Path::new("."), &head(), &["//a:lock", "//b:lock"]),
+            };
+            let mut found: Vec<_> = probed.answers.keys().cloned().collect();
+            found.sort();
+            assert_eq!(found, keys, "{name}");
+            assert_eq!(probed.failure.as_deref(), failure, "{name}");
+        }
+    }
+
+    struct Missing;
+
+    impl QueryRunner for Missing {
+        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Err(io::Error::other("no bazel"))
+        }
+    }
+
+    struct Fixed {
+        cquery: Answer,
+        info: Answer,
+    }
+
+    impl QueryRunner for Fixed {
+        fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Ok(QueryResult {
+                code: self.info.code,
+                stdout: self.info.stdout.as_bytes().to_vec(),
+                stderr: self.info.stderr.as_bytes().to_vec(),
+            })
+        }
+
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            self.cquery.run_query(argv, cwd)
+        }
+    }
+
+    struct Builds(i32);
+
+    impl dx_process::Runner for Builds {
+        fn run(
+            &self,
+            _argv: &[String],
+            _cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<dx_process::ChildStatus> {
+            Ok(dx_process::ChildStatus {
+                code: Some(self.0),
+                signal: None,
+            })
+        }
+    }
+
+    #[test]
+    fn ready_surfaces_every_failure_instead_of_falling_back_to_runs() {
+        let both = ["//a:lock", "//b:lock"];
+        let probed = "@@//a:lock bazel-out/x/a/lock\n@@//b:lock bazel-out/x/b/lock\n";
+        let cases: [(&str, Fixed, i32, [Resolver; 2]); 4] = [
+            (
+                "launchers",
+                Fixed {
+                    cquery: answer(Some(0i32), probed, ""),
+                    info: answer(Some(0i32), "/root\n", ""),
+                },
+                0,
+                [
+                    Resolver::Built(Some("/root/bazel-out/x/a/lock".to_owned())),
+                    Resolver::Built(Some("/root/bazel-out/x/b/lock".to_owned())),
+                ],
+            ),
+            (
+                "probe failed",
+                Fixed {
+                    cquery: answer(
+                        Some(1i32),
+                        "@@//a:lock bazel-out/x/a/lock\n",
+                        "ERROR: boom\n",
+                    ),
+                    info: answer(Some(0i32), "/root\n", ""),
+                },
+                0,
+                [
+                    Resolver::Built(Some("/root/bazel-out/x/a/lock".to_owned())),
+                    Resolver::Unbuilt("//b:lock has no probe answer: ERROR: boom".to_owned()),
+                ],
+            ),
+            (
+                "no execution root",
+                Fixed {
+                    cquery: answer(Some(0i32), probed, ""),
+                    info: answer(Some(1i32), "", "ERROR: no server\n"),
+                },
+                0,
+                [
+                    Resolver::Unbuilt("//a:lock has no launcher path: ERROR: no server".to_owned()),
+                    Resolver::Unbuilt("//b:lock has no launcher path: ERROR: no server".to_owned()),
+                ],
+            ),
+            (
+                "build failed",
+                Fixed {
+                    cquery: answer(Some(0i32), probed, ""),
+                    info: answer(Some(0i32), "/root\n", ""),
+                },
+                1,
+                [
+                    Resolver::Unbuilt("//a:lock did not build: bazel exited 1".to_owned()),
+                    Resolver::Unbuilt("//b:lock did not build: bazel exited 1".to_owned()),
+                ],
+            ),
+        ];
+        for (name, query, build_code, expected) in cases {
+            let states = ready(
+                &query,
+                &Builds(build_code),
+                Path::new("."),
+                &head(),
+                &[],
+                &both,
+            );
+            for (resolver, state) in both.iter().zip(expected) {
+                assert_eq!(states.get(resolver), Some(&state), "{name} {resolver}");
+            }
+        }
+    }
+
+    #[test]
+    fn lock_builds_keep_analysis_state_after_the_head_options() {
+        let argv = keep_analysis_state(bare_head()).argv("build");
+        let last = |flag: &str| argv.iter().rposition(|arg| arg == flag);
+        assert!(last("--track_incremental_state") > last("--notrack_incremental_state"));
+        assert!(last("--keep_state_after_build") > last("--nokeep_state_after_build"));
+    }
+
+    #[test]
+    fn apparent_and_canonical_labels_of_one_target_share_a_key() {
+        let key = Some("php/private/tools/lock:lock".to_owned());
+        assert_eq!(label_key("@rules_dx//php/private/tools/lock"), key);
+        assert_eq!(label_key("@@rules_dx+//php/private/tools/lock:lock"), key);
+        assert_eq!(label_key("//lock"), Some("lock:lock".to_owned()));
+        assert_eq!(label_key("lock"), None);
+    }
+}
+
+use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_process::{BazelHead, Runner};
+use dx_update::backend;
+use std::collections::HashMap;
+use std::path::Path;
+
+const PROBE_EXPR: &str = "--starlark:expr=str(target.label) + ' ' + ('incompatible' if 'IncompatiblePlatformProvider' in (providers(target) or {}) else ' '.join([f.path for f in target.files.to_list()]))";
+const KEEP_ANALYSIS_STATE: [&str; 2] = ["--track_incremental_state", "--keep_state_after_build"];
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Resolver {
+    Built(Option<String>),
+    Incompatible,
+    Unbuilt(String),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Probe {
+    Executable(String),
+    Incompatible,
+}
+
+struct Probed {
+    answers: HashMap<String, Probe>,
+    failure: Option<String>,
+}
+
+pub(crate) fn ready<'a>(
+    query: &dyn QueryRunner,
+    runner: &dyn Runner,
+    workspace: &Path,
+    head: &BazelHead,
+    run_env: &[(&str, &str)],
+    resolvers: &[&'a str],
+) -> HashMap<&'a str, Resolver> {
+    let probed_set = probe(query, workspace, head, resolvers);
+    let probed = |resolver: &str| {
+        let key = label_key(resolver)?;
+        probed_set.answers.get(&key)
+    };
+    let mut states = HashMap::new();
+    let mut compatible = Vec::new();
+    for resolver in resolvers {
+        if matches!(probed(resolver), Some(Probe::Incompatible)) {
+            drop(states.insert(*resolver, Resolver::Incompatible));
+        } else if let (None, Some(failure)) = (probed(resolver), &probed_set.failure) {
+            drop(states.insert(
+                *resolver,
+                Resolver::Unbuilt(format!("{resolver} has no probe answer: {failure}")),
+            ));
+        } else {
+            compatible.push(*resolver);
+        }
+    }
+    let unbuilt = build(runner, workspace, head, run_env, &compatible);
+    let root = compatible
+        .iter()
+        .any(|resolver| matches!(probed(resolver), Some(Probe::Executable(_))))
+        .then(|| execution_root(query, workspace, head));
+    for resolver in compatible {
+        let state = match (unbuilt.get(resolver), &root, probed(resolver)) {
+            (Some(detail), _, _) => Resolver::Unbuilt(detail.clone()),
+            (None, Some(Err(failure)), Some(Probe::Executable(_))) => {
+                Resolver::Unbuilt(format!("{resolver} has no launcher path: {failure}"))
+            }
+            (None, Some(Ok(base)), Some(Probe::Executable(path))) => Resolver::Built(
+                dx_tool_resolve::join_under(base, path)
+                    .to_str()
+                    .map(str::to_owned),
+            ),
+            (None, _, _) => Resolver::Built(None),
+        };
+        drop(states.insert(resolver, state));
+    }
+    states
+}
+
+pub(crate) fn keep_analysis_state(mut head: BazelHead) -> BazelHead {
+    head.options.extend(KEEP_ANALYSIS_STATE.map(str::to_owned));
+    head
+}
+
+pub(crate) fn incompatible(
+    query: &dyn QueryRunner,
+    workspace: &Path,
+    head: &BazelHead,
+    resolver: &str,
+) -> bool {
+    matches!(
+        label_key(resolver).and_then(|key| probe(query, workspace, head, &[resolver])
+            .answers
+            .remove(&key)),
+        Some(Probe::Incompatible)
+    )
+}
+
+pub(crate) fn run_argv(
+    head: &BazelHead,
+    resolver: &str,
+    launcher: Option<&str>,
+    dir: &str,
+    check: bool,
+) -> Vec<String> {
+    let mut argv = match launcher {
+        Some(launcher) => vec![launcher.to_owned(), "--dir".to_owned(), dir.to_owned()],
+        None => backend::resolver_run_argv(head, resolver, dir),
+    };
+    if check {
+        argv.push("--check".to_owned());
+    }
+    argv
+}
+
+pub(crate) fn launcher_env(workspace: &str) -> [(&'static str, &str); 2] {
+    [
+        ("BUILD_WORKSPACE_DIRECTORY", workspace),
+        ("BUILD_WORKING_DIRECTORY", workspace),
+    ]
+}
+
+fn probe(
+    query: &dyn QueryRunner,
+    workspace: &Path,
+    head: &BazelHead,
+    resolvers: &[&str],
+) -> Probed {
+    if resolvers.is_empty() {
+        return Probed {
+            answers: HashMap::new(),
+            failure: None,
+        };
+    }
+    match query.run_query(&probe_argv(head, resolvers), workspace) {
+        Ok(result) => Probed {
+            answers: parse_probes(&String::from_utf8_lossy(&result.stdout)),
+            failure: (result.code != Some(0)).then(|| query_failure("cquery", &result)),
+        },
+        Err(error) => Probed {
+            answers: HashMap::new(),
+            failure: Some(format!("bazel cquery did not start: {error}")),
+        },
+    }
+}
+
+fn probe_argv(head: &BazelHead, resolvers: &[&str]) -> Vec<String> {
+    let mut argv = head.argv("cquery");
+    argv.extend([
+        "--keep_going".to_owned(),
+        "--output=starlark".to_owned(),
+        PROBE_EXPR.to_owned(),
+        resolvers.join(" + "),
+    ]);
+    argv
+}
+
+fn parse_probes(stdout: &str) -> HashMap<String, Probe> {
+    stdout
+        .lines()
+        .filter_map(|line| {
+            let (label, answer) = line.trim().split_once(' ')?;
+            let probe = match answer {
+                "incompatible" => Probe::Incompatible,
+                path if path.starts_with("bazel-out/") && !path.contains(' ') => {
+                    Probe::Executable(path.to_owned())
+                }
+                _ => return None,
+            };
+            Some((label_key(label)?, probe))
+        })
+        .collect()
+}
+
+fn query_failure(verb: &str, result: &QueryResult) -> String {
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    stderr
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("ERROR:"))
+        .map_or_else(
+            || {
+                format!(
+                    "bazel {verb} exited {}",
+                    super::generate::exit_text(result.code)
+                )
+            },
+            str::to_owned,
+        )
+}
+
+fn label_key(label: &str) -> Option<String> {
+    let (_, target) = label.split_once("//")?;
+    Some(if target.contains(':') {
+        target.to_owned()
+    } else {
+        let name = target.rsplit_once('/').map_or(target, |(_, name)| name);
+        format!("{target}:{name}")
+    })
+}
+
+fn build<'a>(
+    runner: &dyn Runner,
+    workspace: &Path,
+    head: &BazelHead,
+    run_env: &[(&str, &str)],
+    resolvers: &[&'a str],
+) -> HashMap<&'a str, String> {
+    let attempt = |batch: &[&str]| {
+        let argv = backend::resolver_build_argv(head, batch);
+        match runner.run(&argv, workspace, run_env) {
+            Ok(status) if status.code == Some(0i32) => None,
+            Ok(status) => Some(format!(
+                "bazel exited {}",
+                super::generate::exit_text(status.code)
+            )),
+            Err(error) => Some(error.to_string()),
+        }
+    };
+    let failed = |resolver: &str, detail: String| format!("{resolver} did not build: {detail}");
+    let Some(detail) = (!resolvers.is_empty())
+        .then(|| attempt(resolvers))
+        .flatten()
+    else {
+        return HashMap::new();
+    };
+    match resolvers {
+        [resolver] => HashMap::from([(*resolver, failed(resolver, detail))]),
+        _ => resolvers
+            .iter()
+            .filter_map(|resolver| {
+                attempt(&[*resolver]).map(|reason| (*resolver, failed(resolver, reason)))
+            })
+            .collect(),
+    }
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the execution root takes no build settings"
+)]
+fn execution_root(
+    query: &dyn QueryRunner,
+    workspace: &Path,
+    head: &BazelHead,
+) -> Result<String, String> {
+    let mut argv = dx_process::startup_argv(&head.startup);
+    argv.extend(["info".to_owned(), "execution_root".to_owned()]);
+    let result = query
+        .run_info(&argv, workspace)
+        .map_err(|error| format!("bazel info did not start: {error}"))?;
+    let root = String::from_utf8_lossy(&result.stdout).trim().to_owned();
+    if result.code == Some(0) && !root.is_empty() {
+        Ok(root)
+    } else {
+        Err(query_failure("info", &result))
+    }
+}

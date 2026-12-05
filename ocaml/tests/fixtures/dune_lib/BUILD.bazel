@@ -1,0 +1,77 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
+load("//ocaml/tests:defs_tests.bzl", "ocaml_dune_not_cc_test", "ocaml_dune_runs_dx_test")
+load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
+
+package(default_visibility = ["//:__subpackages__"])
+
+ocaml_dune_library(
+    name = "greet",
+    srcs = glob([
+        "src/*",
+        "*.opam",
+    ]) + ["dune-project"],
+    dune = "//ocaml:dune",
+    library = "greet",
+    package = "greet",
+    workspace = "dune-project",
+)
+
+ocaml_dune_library(
+    name = "farewell",
+    srcs = glob([
+        "src/*",
+        "*.opam",
+    ]) + ["dune-project"],
+    dune = "//ocaml:dune",
+    library = "farewell",
+    package = "farewell",
+    stubs = True,
+    workspace = "dune-project",
+    deps = [":greet"],
+)
+
+ocaml_dune_runs_dx_test(
+    name = "farewell_runs_dx_test",
+    target_under_test = ":farewell",
+)
+
+ocaml_dune_not_cc_test(
+    name = "farewell_not_cc_test",
+    target_under_test = ":farewell",
+)
+
+ocaml_dune_not_cc_test(
+    name = "greet_not_cc_test",
+    target_under_test = ":greet",
+)
+
+ocaml_module(
+    name = "greet_dune_test_main",
+    testonly = True,
+    struct = "greet_dune_test.ml",
+    deps = [":farewell"],
+)
+
+ocaml_test(
+    name = "greet_dune_run_test",
+    size = "small",
+    main = ":greet_dune_test_main",
+    target_compatible_with = select({
+        "//ocaml/private/toolchain:emitter_sys": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+sys_cell_test(
+    name = "greet_dune_native_test",
+    size = "small",
+    target = ":greet_dune_run_test",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

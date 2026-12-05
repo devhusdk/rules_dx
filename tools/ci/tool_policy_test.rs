@@ -1,0 +1,130 @@
+//! Checks tool policy.
+
+extern crate alloc;
+
+#[cfg(test)]
+mod tests {
+    use alloc::collections::{BTreeMap, BTreeSet};
+
+    use dx_platforms::HOST_PLATFORMS;
+    use dx_testing::{
+        env_file, read_json, resolve_runfiles,
+        serde_json::{self, Value},
+    };
+
+    const POLICY: &str = "tools/ci/tool_policy.json";
+
+    const DOWNLOAD_KEYS: [&str; 3] = ["sha256", "url", "urls"];
+
+    type Downloads = BTreeMap<String, BTreeSet<String>>;
+
+    fn entry_name(path: &[&str]) -> String {
+        let mut name: Vec<&str> = path
+            .iter()
+            .copied()
+            .take_while(|segment| !HOST_PLATFORMS.contains(segment))
+            .take(2)
+            .collect();
+        if name.len() > 1 && name.last() == Some(&"cells") {
+            let _unused = name.pop();
+        }
+        name.join("/")
+    }
+
+    fn collect<'val>(value: &'val Value, path: &mut Vec<&'val str>, found: &mut BTreeSet<String>) {
+        match *value {
+            Value::Object(ref map) if DOWNLOAD_KEYS.iter().any(|key| map.contains_key(*key)) => {
+                let _unused = found.insert(entry_name(path));
+            }
+            Value::Object(ref map) => {
+                for (key, child) in map {
+                    path.push(key);
+                    collect(child, path, found);
+                    let _unused = path.pop();
+                }
+            }
+            Value::Array(ref items) => {
+                for item in items {
+                    collect(item, path, found);
+                }
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+        }
+    }
+
+    fn pinned_downloads() -> Downloads {
+        let snapshot = read_json(&env_file("DX_FILES_JSON")).expect("read the source snapshot");
+        let files = snapshot
+            .as_object()
+            .expect("the snapshot maps paths to texts");
+        let mut downloads = Downloads::new();
+        for (path, text) in files {
+            if path != "pins.json" && !path.ends_with("/pins.json") {
+                continue;
+            }
+            let body = text.as_str().expect("a snapshot entry is text");
+            let pins: Value = serde_json::from_str(body)
+                .unwrap_or_else(|error| panic!("{path} is not valid JSON: {error}"));
+            let mut found = BTreeSet::new();
+            collect(&pins, &mut Vec::new(), &mut found);
+            if !found.is_empty() {
+                let _unused = downloads.insert(path.clone(), found);
+            }
+        }
+        downloads
+    }
+
+    fn listed_downloads() -> Downloads {
+        let policy = read_json(&resolve_runfiles(POLICY)).expect("read the tool policy");
+        let pins = policy["pins"]
+            .as_object()
+            .unwrap_or_else(|| panic!("{POLICY}: pins maps each pins.json to its entries"));
+        pins.iter()
+            .map(|(path, entries)| {
+                let listed = entries
+                    .as_array()
+                    .unwrap_or_else(|| panic!("{POLICY}: {path} lists its entries"))
+                    .iter()
+                    .map(|entry| {
+                        entry
+                            .as_str()
+                            .unwrap_or_else(|| panic!("{POLICY}: {path} entry {entry} is a string"))
+                            .to_owned()
+                    })
+                    .collect();
+                (path.clone(), listed)
+            })
+            .collect()
+    }
+
+    fn missing_from(have: &Downloads, want: &Downloads) -> Vec<String> {
+        want.iter()
+            .flat_map(|(path, entries)| {
+                entries
+                    .iter()
+                    .filter(move |entry| {
+                        !have.get(path).is_some_and(|known| known.contains(*entry))
+                    })
+                    .map(move |entry| format!("{path}: {entry}"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_pinned_download_is_on_the_tool_policy() {
+        let pinned = pinned_downloads();
+        let listed = listed_downloads();
+        let unlisted = missing_from(&listed, &pinned);
+        assert!(
+            unlisted.is_empty(),
+            "these pinned downloads are not in {POLICY}; a new prebuilt tool or archive needs the owner's approval and a line there:\n{}",
+            unlisted.join("\n")
+        );
+        let stale = missing_from(&pinned, &listed);
+        assert!(
+            stale.is_empty(),
+            "{POLICY} lists downloads no pins.json has any more; remove them:\n{}",
+            stale.join("\n")
+        );
+    }
+}

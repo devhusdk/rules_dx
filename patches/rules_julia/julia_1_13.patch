@@ -1,0 +1,13 @@
+Upstream: none (rules_dx only: default Julia version is 1.13.4)
+diff --git a/julia/private/versions.bzl b/julia/private/versions.bzl
+--- a/julia/private/versions.bzl
++++ b/julia/private/versions.bzl
+@@ -9,7 +9,7 @@
+ ```
+ """
+ 
+-JULIA_DEFAULT_VERSION = "1.12.5"
++JULIA_DEFAULT_VERSION = "1.13.4"
+ 
+ JULIA_VERSIONS = {
+     "1.10.0": {

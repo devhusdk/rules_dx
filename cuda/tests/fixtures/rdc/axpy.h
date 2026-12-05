@@ -6,8 +6,9 @@ extern "C" {
 #endif
 
 int dx_rdc_device_count(void);
-int dx_rdc_axpy_gpu(int n, float a, const float *x, float *y);
-void dx_rdc_axpy_cpu(int n, float a, const float *x, float *y);
+int dx_rdc_axpy_gpu(int n, const float *x_values, float *y_values, float alpha);
+void dx_rdc_axpy_cpu(int n, const float *x_values, float *y_values,
+                     float alpha);
 
 #ifdef __cplusplus
 }

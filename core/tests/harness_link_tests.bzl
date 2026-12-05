@@ -1,7 +1,7 @@
 """Analysis test that the starlark_test harness link is a plain symlink."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:defs.bzl", "expect_equal", "starlark_binary")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_binary")
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
@@ -15,11 +15,7 @@ def _impl(ctx):
 _harness_link_test = analysistest.make(_impl)
 
 def harness_link_tests(name):
-    """Instantiates the harness link analysis test.
-
-    Args:
-      name: Name of the test suite.
-    """
+    """Instantiates the harness link analysis test."""
     starlark_binary(
         name = name + "_subject",
         mode = "unit",

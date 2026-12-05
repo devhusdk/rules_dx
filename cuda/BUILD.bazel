@@ -1,17 +1,22 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_support.bzl", "compatible_with")
+load("//cuda/private:components.bzl", "cuda_component_library")
+load("//cuda/private/toolchain:settings.bzl", "PLATFORM_SUPPORT")
 
 exports_files([
     "README.md",
     "defs.bzl",
     "extensions.bzl",
+    "lang.json",
+    "pins.json",
 ])
 
 filegroup(
     name = "module_srcs",
-    srcs = glob([
-        "*.bzl",
+    srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
-    ]) + [
+        "pins.json",
         "//cuda/private:module_srcs",
         "//cuda/private/toolchain:module_srcs",
     ],
@@ -30,8 +35,74 @@ string_flag(
     visibility = ["//visibility:public"],
 )
 
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
 config_setting(
     name = "gpu_undeclared",
     flag_values = {":gpu_compute_capability": ""},
     visibility = ["//visibility:public"],
+)
+
+cuda_component_library(
+    name = "cublas",
+    component = "@cuda//:cublas",
+    component_name = "cublas",
+    target_compatible_with = compatible_with(PLATFORM_SUPPORT),
+    visibility = ["//visibility:public"],
+)
+
+cuda_component_library(
+    name = "cufft",
+    component = "@cuda//:cufft",
+    component_name = "cufft",
+    tags = ["manual"],
+    target_compatible_with = compatible_with(PLATFORM_SUPPORT),
+    visibility = ["//visibility:public"],
+)
+
+cuda_component_library(
+    name = "curand",
+    component = "@cuda//:curand",
+    component_name = "curand",
+    tags = ["manual"],
+    target_compatible_with = compatible_with(PLATFORM_SUPPORT),
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "clang_tidy_headers",
+    actual = select({
+        "//cuda/private/toolchain:static_runtime_enabled": "@cuda//:curand_headers",
+        "//conditions:default": ":no_clang_tidy_headers",
+    }),
+    visibility = ["//cc:__subpackages__"],
+)
+
+filegroup(
+    name = "no_clang_tidy_headers",
+    srcs = [],
+)
+
+real_source_target(
+    name = "corpus_markdown",
+    markdown_srcs = ["README.md"],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tools/api:__pkg__"],
 )

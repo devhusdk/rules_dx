@@ -1,9 +1,13 @@
 """Shared wrapper-forwarder plumbing for language rules."""
 
 load("//core:resources.bzl", "dx_test_resource_tags")
+load("//core:rlocation.bzl", "rlocation_path")
+load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/quality:pipeline.bzl", "upstream_tags")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources")
+load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
+
+visibility("public")
 
 DX_EXEC_PROVIDES = [DefaultInfo, QualitySourcesInfo]
 
@@ -19,14 +23,8 @@ def dx_forwarded_runtime_providers(upstream, what):
         out.append(upstream[RunEnvironmentInfo])
     return out
 
-def dx_missing_optional_names(requested_names, present_names):
-    """Returns the requested names absent from the present names."""
-    return [n for n in requested_names if n not in present_names]
-
 def dx_optional_forward_warning(what, upstream_label, requested_names, missing_names):
-    """Returns the skip warning for an optional forward, or None when nothing was skipped."""
-    if len(missing_names) == 0:
-        return None
+    """Returns the skip warning for an optional forward."""
     forwarded = len(requested_names) - len(missing_names)
     suffix = "; empty forward is expected when upstream omits the surface" if forwarded == 0 else ""
     return what + ": upstream " + upstream_label + " omits optional provider(s) " + ", ".join(missing_names) + " (forwarded " + str(forwarded) + " of " + str(len(requested_names)) + ")" + suffix
@@ -35,19 +33,36 @@ def dx_forwarded_optional(upstream, providers, what = "dx wrapper"):
     """Forwards the upstream providers that are present, warning on each skip."""
     missing = [p for p in providers if p not in upstream]
     if len(missing) > 0:
-        warning = dx_optional_forward_warning(
+        # buildifier: disable=print
+        print(dx_optional_forward_warning(
             what,
             str(upstream.label),
             [str(p) for p in providers],
             [str(p) for p in missing],
-        )
-        if warning != None:
-            print(warning)  # buildifier: disable=print
+        ))
     return [upstream[p] for p in providers if p in upstream]
 
 def dx_forwarded_quiet(upstream, providers):
     """Forwards the upstream providers that are present without warning on absence."""
     return [upstream[p] for p in providers if p in upstream]
+
+def dx_private_dep_rule(dep, providers, doc):
+    """Creates a rule whose targets forward the providers of dep, reached through a private attribute."""
+
+    def _impl(ctx):
+        upstream = ctx.attr._dep
+
+        return [
+            DefaultInfo(files = upstream[DefaultInfo].files, runfiles = upstream[DefaultInfo].default_runfiles) if p == DefaultInfo else upstream[p]
+            for p in providers
+            if p in upstream
+        ]
+
+    return rule(
+        implementation = _impl,
+        doc = doc,
+        attrs = {"_dep": attr.label(default = dep)},
+    )
 
 def dx_preserved_providers(upstream, required, what):
     """Returns the required upstream provider instances, failing when absent."""
@@ -76,16 +91,24 @@ def _dx_test_exec_properties(props):
     }
     return kept if kept else None
 
+_RUN_ENV_KEYS = ("env", "env_inherit")
+
+def _drop_run_env(out):
+    for key in _RUN_ENV_KEYS:
+        out.pop(key, None)
+
 def dx_forwarded_test_kwargs(kwargs):
     """Extracts the standard test attributes a test forwarder preserves."""
     out = {}
     if "tags" in kwargs and kwargs["tags"] != None:
         out["tags"] = list(kwargs["tags"])
-    for key in ("timeout", "shard_count", "size", "local", "exec_compatible_with", "flaky", "args", "env", "env_inherit"):
+    for key in ("timeout", "shard_count", "size", "local", "exec_compatible_with", "flaky", "args") + _RUN_ENV_KEYS:
         if key in kwargs and kwargs[key] != None:
             out[key] = kwargs[key]
     if ("args" in out or "env" in out) and kwargs.get("data", None) != None:
         out["data"] = kwargs["data"]
+    if ("args" in out or "env" in out) and kwargs.get("toolchains", None) != None:
+        out["toolchains"] = kwargs["toolchains"]
     if kwargs.get("exec_properties", None) != None:
         props = _dx_test_exec_properties(kwargs["exec_properties"])
         if props != None:
@@ -108,24 +131,13 @@ def dx_quality_sources(files, specs, label):
         matched = [
             f
             for f in spec_files
-            if f.is_source and f.extension in exts and not _has_excluded_suffix(f.basename, excludes)
+            if f.is_source and f.extension in exts and not f.basename.endswith(tuple(excludes))
         ]
         if key not in buckets:
             buckets[key] = []
             order.append(key)
         buckets[key].extend(matched)
-    direct_sources = {}
-    for key in order:
-        if len(buckets[key]) > 0:
-            direct_sources[key] = depset(buckets[key])
-    check_direct_sources(direct_sources, label)
-    return QualitySourcesInfo(direct_sources = direct_sources)
-
-def _has_excluded_suffix(basename, excludes):
-    for suffix in excludes:
-        if basename.endswith(suffix):
-            return True
-    return False
+    return quality_sources_info({key: buckets[key] for key in order}, label)
 
 def dx_symlink_executable_name(name, upstream_executable):
     """Maps one forwarder output name to the upstream's own filename suffix."""
@@ -140,27 +152,35 @@ def dx_symlink_executable_name(name, upstream_executable):
         return name + basename[dot:]
     return name
 
-def dx_symlink_executable(ctx, target_file):
-    """Symlinks one upstream executable under the forwarder's own name."""
+def dx_symlink_executable(ctx, target_file, directory = ""):
+    """Symlinks one upstream executable under the forwarder's own name, or copies it into directory when set."""
     link = ctx.actions.declare_file(
-        dx_symlink_executable_name(ctx.label.name, target_file),
+        directory + dx_symlink_executable_name(ctx.label.name, target_file),
     )
-    ctx.actions.symlink(output = link, target_file = target_file, is_executable = True)
+    if not directory:
+        ctx.actions.symlink(output = link, target_file = target_file, is_executable = True)
+        return link
+    coreutils_copy(ctx, target_file, link, "DxCopyExecutable")
     return link
 
 def dx_upstream(ctx):
     """Returns the upstream target, unwrapping a transitioned attribute."""
-    upstream = ctx.attr.upstream
-    return upstream[0] if type(upstream) == "list" else upstream
+    return single_target(ctx.attr.upstream)
 
-def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None):
-    """Builds the executable DefaultInfo symlinking the upstream binary or a replacement executable."""
+def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None, sibling_files = []):
+    """Builds the executable DefaultInfo symlinking the upstream binary or a replacement executable, with sibling_files symlinked next to it."""
     upstream = dx_upstream(ctx)[DefaultInfo]
     exe = upstream.files_to_run.executable
     if exe == None:
         fail(what + ": upstream target has no executable: " + str(dx_upstream(ctx).label))
-    link = dx_symlink_executable(ctx, executable if executable != None else exe)
-    runfiles = ctx.runfiles(files = [link] + getattr(ctx.files, "data", [])).merge(upstream.default_runfiles)
+    directory = ctx.label.name + ".siblings/" if sibling_files else ""
+    link = dx_symlink_executable(ctx, executable if executable != None else exe, directory)
+    siblings = []
+    for sibling in sibling_files:
+        copy = ctx.actions.declare_file(directory + sibling.basename)
+        ctx.actions.symlink(output = copy, target_file = sibling)
+        siblings.append(copy)
+    runfiles = ctx.runfiles(files = [link] + siblings + getattr(ctx.files, "data", [])).merge(upstream.default_runfiles)
     for dep in getattr(ctx.attr, "data", []):
         runfiles = runfiles.merge(dep[DefaultInfo].default_runfiles)
     if extra_runfiles != None:
@@ -169,6 +189,17 @@ def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None)
         executable = link,
         files = depset([link]),
         runfiles = runfiles,
+    )
+
+def _dx_launched_default_info(ctx, binary_info, launcher):
+    """Returns DefaultInfo running launcher's executable, with the binary of binary_info in its files and runfiles."""
+    launcher_exe = launcher.files_to_run.executable
+    launcher_link = ctx.actions.declare_file(ctx.label.name + ".launcher/" + dx_symlink_executable_name(ctx.label.name, launcher_exe))
+    ctx.actions.symlink(output = launcher_link, target_file = launcher_exe, is_executable = True)
+    return DefaultInfo(
+        executable = launcher_link,
+        files = depset([launcher_link], transitive = [binary_info.files]),
+        runfiles = binary_info.default_runfiles.merge(ctx.runfiles(files = [launcher_link]).merge(launcher.default_runfiles)),
     )
 
 def dx_lcov_merger_attr():
@@ -181,11 +212,11 @@ def dx_lcov_merger_attr():
         ),
     }
 
-def dx_collect_cc_coverage_attr(collector):
+def dx_collect_cc_coverage_attr():
     """Returns the C/C++ coverage collector attribute for test forwarders."""
     return {
         "_collect_cc_coverage": attr.label(
-            default = collector,
+            default = Label("@dx_prebuilt//:collect_native"),
             executable = True,
             cfg = config.exec(exec_group = "test"),
         ),
@@ -289,12 +320,102 @@ def _dx_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs = No
     else:
         fail("dx wrapper: unknown runtime '" + runtime + "': want \"mandatory\" or \"besteffort\"")
 
-def dx_library_forward_rule(provides, required_providers, quality_specs, what, allow_files, upstream_providers, extra_attrs = None, runtime = "mandatory", extra_quality_attrs = None, quiet_providers = [], upstream_cfg = None, quality_tools = None, instrument_srcs = False, extra_providers = None, toolchains = None, validate = None, upstream_aspects = None):
-    """Creates the public forwarding rule for one library wrapper."""
+def dx_language_spec(what, quality_specs, allow_files, quality_tools = None, toolchains = [], validate = None):
+    """Returns the struct of facts shared by every forward rule of one language."""
+    return struct(what = what, quality_specs = quality_specs, allow_files = allow_files, quality_tools = quality_tools, toolchains = toolchains, validate = validate)
+
+def dx_forward_spec(
+        *,
+        provides = DX_EXEC_PROVIDES,
+        required_providers = [],
+        upstream_providers = None,
+        optional_providers = [],
+        quiet_providers = [],
+        extra_providers = None,
+        extra_attrs = None,
+        extra_quality_attrs = None,
+        runtime = None,
+        instrument_srcs = False,
+        upstream_cfg = None,
+        upstream_aspects = None,
+        toolchains = [],
+        validate = None,
+        coverage_runfiles = None,
+        coverage_providers = None,
+        cfg = None,
+        sibling_files = None,
+        launcher = None):
+    """Returns the per-rule facts of one forward rule, shared by dx_library_forward_rule and dx_executable_forward_rule."""
+    return struct(
+        provides = provides,
+        required_providers = required_providers,
+        upstream_providers = upstream_providers,
+        optional_providers = optional_providers,
+        quiet_providers = quiet_providers,
+        extra_providers = extra_providers,
+        extra_attrs = extra_attrs,
+        extra_quality_attrs = extra_quality_attrs,
+        runtime = runtime,
+        instrument_srcs = instrument_srcs,
+        upstream_cfg = upstream_cfg,
+        upstream_aspects = upstream_aspects,
+        toolchains = toolchains,
+        validate = validate,
+        coverage_runfiles = coverage_runfiles,
+        coverage_providers = coverage_providers,
+        cfg = cfg,
+        sibling_files = sibling_files,
+        launcher = launcher,
+    )
+
+_DX_LIBRARY_ONLY_FIELDS = ["extra_providers", "instrument_srcs"]
+_DX_EXECUTABLE_ONLY_FIELDS = ["optional_providers", "coverage_runfiles", "coverage_providers", "cfg", "sibling_files", "launcher"]
+
+def dx_forward_spec_error(spec, kind):
+    """Returns why spec cannot build a forward rule of kind ("library", "executable" or "test"), or "" when it can."""
+    if spec.runtime not in [None, "mandatory", "besteffort"]:
+        return "dx wrapper: unknown runtime '" + spec.runtime + "': want \"mandatory\" or \"besteffort\""
+    rejected = _DX_EXECUTABLE_ONLY_FIELDS if kind == "library" else _DX_LIBRARY_ONLY_FIELDS
+    for field in rejected:
+        if getattr(spec, field) not in [None, [], False]:
+            return "dx_forward_spec: " + field + " does not apply to " + kind + " rules"
+    return ""
+
+def _dx_validate(language, validate, ctx):
+    if language.validate:
+        language.validate(ctx)
+    if validate:
+        validate(ctx)
+
+def _dx_forward_rule_attrs(language, spec):
+    attrs = dx_forward_attrs(
+        allow_files = language.allow_files,
+        upstream_providers = spec.upstream_providers,
+        extra_attrs = spec.extra_attrs,
+        upstream_cfg = spec.upstream_cfg,
+        upstream_aspects = spec.upstream_aspects,
+    )
+    attrs.update(_dx_tool_attrs(language.quality_tools))
+    return attrs
+
+def dx_library_forward_rule(language, spec):
+    """Creates the public forwarding rule for one library wrapper from a dx_forward_spec."""
+    error = dx_forward_spec_error(spec, "library")
+    if error:
+        fail(error)
+    what = language.what
+    quality_specs = language.quality_specs
+    quality_tools = language.quality_tools
+    runtime = spec.runtime or "mandatory"
+    validate = spec.validate
+    required_providers = spec.required_providers
+    quiet_providers = spec.quiet_providers
+    extra_quality_attrs = spec.extra_quality_attrs
+    instrument_srcs = spec.instrument_srcs
+    extra_providers = spec.extra_providers
 
     def _impl(ctx):
-        if validate:
-            validate(ctx)
+        _dx_validate(language, validate, ctx)
         upstream = dx_upstream(ctx)
         return (
             dx_preserved_providers(upstream, required_providers, what) +
@@ -306,20 +427,12 @@ def dx_library_forward_rule(provides, required_providers, quality_specs, what, a
             (extra_providers(ctx, upstream) if extra_providers else [])
         )
 
-    attrs = dx_forward_attrs(
-        allow_files = allow_files,
-        upstream_providers = upstream_providers,
-        extra_attrs = extra_attrs,
-        upstream_cfg = upstream_cfg,
-        upstream_aspects = upstream_aspects,
-    )
-    attrs.update(_dx_tool_attrs(quality_tools))
     return rule(
         implementation = _impl,
         doc = "Forwards one " + what + " target with dx quality sources.",
-        provides = provides,
-        attrs = attrs,
-        toolchains = toolchains if toolchains != None else [],
+        provides = spec.provides,
+        attrs = _dx_forward_rule_attrs(language, spec),
+        toolchains = language.toolchains + spec.toolchains,
     )
 
 def _dx_coverage_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs, coverage):
@@ -333,7 +446,7 @@ def _dx_coverage_runtime_providers(ctx, upstream, what, runtime, extra_quality_a
 def dx_run_env_attrs():
     """Returns the env and env_inherit attributes of a test or executable forwarder."""
     return {
-        "env": attr.string_dict(doc = "Environment variables set when the target runs. Values expand $(location) over data."),
+        "env": attr.string_dict(doc = "Environment variables set when the target runs. Values expand $(location) over data and make variables over toolchains."),
         "env_inherit": attr.string_list(doc = "Environment variable names passed through from the caller."),
     }
 
@@ -348,7 +461,10 @@ def dx_merge_run_environment(upstream_env, upstream_inherited, env, inherited):
 def dx_run_environment(ctx, base_info):
     """Returns RunEnvironmentInfo with base_info (or None) plus the forwarder's env and env_inherit."""
     data = getattr(ctx.attr, "data", [])
-    env = {key: ctx.expand_location(value, data) for key, value in getattr(ctx.attr, "env", {}).items()}
+    env = {
+        key: ctx.expand_make_variables("env", ctx.expand_location(value, data), {})
+        for key, value in getattr(ctx.attr, "env", {}).items()
+    }
     out = dx_merge_run_environment(
         base_info.environment if base_info != None else {},
         base_info.inherited_environment if base_info != None else [],
@@ -367,12 +483,44 @@ def _dx_with_run_environment(ctx, providers):
             out.append(provider)
     return out + [dx_run_environment(ctx, base)]
 
-def dx_executable_forward_rule(kind, provides, required_providers, quality_specs, what, allow_files, upstream_providers, extra_attrs = None, optional_providers = [], runtime = "mandatory", extra_quality_attrs = None, coverage_runfiles = None, toolchains = None, quiet_providers = [], upstream_cfg = None, upstream_aspects = None, coverage_providers = None, quality_tools = None, validate = None, cfg = None):
-    """Creates the executable or test forwarding rule for one wrapper."""
+def _dx_launcher_environment(ctx, providers, binary):
+    out = []
+    env = {}
+    inherited = []
+    for provider in providers:
+        if type(provider) == "RunEnvironmentInfo":
+            env = dict(provider.environment)
+            inherited = provider.inherited_environment
+        else:
+            out.append(provider)
+    env["DX_TEST_BINARY"] = rlocation_path(ctx, binary)
+    env["DX_COVERAGE_TEST_BINARY"] = binary.short_path
+    return out + [RunEnvironmentInfo(environment = env, inherited_environment = inherited)]
+
+def dx_executable_forward_rule(language, kind, spec):
+    """Creates the executable or test forwarding rule for one wrapper from a dx_forward_spec."""
+    if kind != "executable" and kind != "test":
+        fail("dx_executable_forward_rule: unknown kind '" + kind + "': want \"executable\" or \"test\"")
+    error = dx_forward_spec_error(spec, kind)
+    if error:
+        fail(error)
+    what = language.what
+    quality_specs = language.quality_specs
+    quality_tools = language.quality_tools
+    runtime = spec.runtime or "besteffort"
+    validate = spec.validate
+    required_providers = spec.required_providers
+    optional_providers = spec.optional_providers
+    quiet_providers = spec.quiet_providers
+    extra_quality_attrs = spec.extra_quality_attrs
+    coverage_runfiles = spec.coverage_runfiles
+    coverage_providers = spec.coverage_providers
+    sibling_files = spec.sibling_files
+    cfg = spec.cfg
+    launcher = spec.launcher
 
     def _impl(ctx):
-        if validate:
-            validate(ctx)
+        _dx_validate(language, validate, ctx)
         upstream = dx_upstream(ctx)
         extra_runfiles = coverage_runfiles(ctx) if coverage_runfiles != None else None
         coverage = None
@@ -381,8 +529,16 @@ def dx_executable_forward_rule(kind, provides, required_providers, quality_specs
         if coverage != None and coverage.runfiles != None:
             extra_runfiles = coverage.runfiles if extra_runfiles == None else extra_runfiles.merge(coverage.runfiles)
         coverage_executable = getattr(coverage, "executable", None) if coverage != None else None
+        launcher_info = launcher(ctx) if launcher != None else None
+        if launcher_info != None and coverage_executable != None:
+            fail(what + ": a launcher cannot replace a coverage executable: " + str(ctx.label))
+        default_info = dx_symlink_default_info(ctx, what, extra_runfiles, coverage_executable, sibling_files(ctx) if sibling_files != None else [])
+        binary = None
+        if launcher_info != None:
+            binary = default_info.files.to_list()[0]
+            default_info = _dx_launched_default_info(ctx, default_info, launcher_info)
         providers = (
-            [dx_symlink_default_info(ctx, what, extra_runfiles, coverage_executable)] +
+            [default_info] +
             dx_preserved_providers(upstream, required_providers, what) +
             dx_forwarded_optional(upstream, optional_providers, what) +
             dx_forwarded_quiet(upstream, quiet_providers) +
@@ -390,41 +546,35 @@ def dx_executable_forward_rule(kind, provides, required_providers, quality_specs
             [dx_quality_sources(_dx_quality_files(ctx, extra_quality_attrs), quality_specs, str(ctx.label))] +
             _dx_tools_providers(ctx, quality_tools)
         )
+        if launcher_info != None:
+            providers = _dx_launcher_environment(ctx, providers, binary)
         return _dx_with_run_environment(ctx, providers)
 
-    attrs = dx_forward_attrs(
-        allow_files = allow_files,
-        upstream_providers = upstream_providers,
-        extra_attrs = extra_attrs,
-        upstream_cfg = upstream_cfg,
-        upstream_aspects = upstream_aspects,
-    )
-    attrs.update(_dx_tool_attrs(quality_tools))
-    if kind == "test" or kind == "executable":
-        attrs.update(dx_forward_data_attr())
-        attrs.update(dx_run_env_attrs())
+    attrs = _dx_forward_rule_attrs(language, spec)
+    attrs.update(dx_forward_data_attr())
+    attrs.update(dx_run_env_attrs())
     if cfg != None:
         attrs["_allowlist_function_transition"] = attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist"))
+    toolchains = language.toolchains + spec.toolchains
+    if sibling_files != None:
+        toolchains = toolchains + [COREUTILS_TOOLCHAIN_TYPE]
     if kind == "executable":
         return rule(
             implementation = _impl,
             doc = "Forwards one " + what + " executable with dx quality sources.",
             executable = True,
             cfg = cfg,
-            provides = provides,
+            provides = spec.provides,
             attrs = attrs,
-            toolchains = toolchains if toolchains != None else [],
+            toolchains = toolchains,
         )
-    elif kind == "test":
-        return rule(
-            implementation = _impl,
-            test = True,
-            provides = provides,
-            attrs = attrs,
-            toolchains = toolchains if toolchains != None else [],
-        )
-    else:
-        fail("dx_executable_forward_rule: unknown kind '" + kind + "': want \"executable\" or \"test\"")
+    return rule(
+        implementation = _impl,
+        test = True,
+        provides = spec.provides,
+        attrs = attrs,
+        toolchains = toolchains,
+    )
 
 def dx_append_flags(kwargs, key, flags):
     """Returns a copy of kwargs with flags appended to the list or select() at key."""
@@ -494,13 +644,15 @@ def dx_wrap_forward_kwargs(kwargs):
     return out
 
 def dx_binary_run_kwargs(kwargs):
-    """Returns args, env and env_inherit, plus data only when args or env is set, for a binary forwarder."""
+    """Returns args, env and env_inherit, plus data and toolchains only when args or env is set, for a binary forwarder."""
     out = {}
-    for key in ("args", "env", "env_inherit"):
+    for key in ("args",) + _RUN_ENV_KEYS:
         if kwargs.get(key, None) != None:
             out[key] = kwargs[key]
     if ("args" in out or "env" in out) and kwargs.get("data", None) != None:
         out["data"] = kwargs["data"]
+    if ("args" in out or "env" in out) and kwargs.get("toolchains", None) != None:
+        out["toolchains"] = kwargs["toolchains"]
     return out
 
 def dx_binary_forward_kwargs(kwargs):
@@ -543,9 +695,9 @@ def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None, ups
     out["tags"] = dx_upstream_tags(out.get("tags", None))
     out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
     out.setdefault("size", "small")
+    out.pop("shard_count", None)
     if not upstream_env:
-        out.pop("env", None)
-        out.pop("env_inherit", None)
+        _drop_run_env(out)
     if srcs != None:
         out["srcs"] = srcs
     return out
@@ -559,8 +711,7 @@ def dx_binary_upstream_kwargs(kwargs, srcs, upstream_visibility = None):
         out.pop("srcs")
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
     out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
-    out.pop("env", None)
-    out.pop("env_inherit", None)
+    _drop_run_env(out)
     return out
 
 def dx_wrap_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None):
@@ -572,9 +723,11 @@ def dx_wrap_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None):
     out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
     return out
 
-def dx_test_forward_kwargs(kwargs):
-    """Returns the forwarder kwargs for one test shape."""
+def dx_test_forward_kwargs(kwargs, run_env = True):
+    """Returns the forwarder kwargs for one test shape, without env and env_inherit when run_env is False."""
     out = dx_forwarded_test_kwargs(kwargs)
+    if not run_env:
+        _drop_run_env(out)
     out.setdefault("size", "small")
     tags = dx_test_resource_tags(kwargs.get("size", None), kwargs.get("tags", None))
     if tags or "tags" in out:
@@ -617,10 +770,7 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
     base = dict(upstream_kwargs) if upstream_kwargs != None else dict(kwargs)
     effective = dx_test_upstream_kwargs(base, srcs = srcs, upstream_visibility = upstream_visibility, upstream_env = upstream_env)
     forward_srcs = quality_srcs if quality_srcs != None else (srcs if srcs != None else [])
-    forward_kwargs = dx_test_forward_kwargs(kwargs)
-    if upstream_env:
-        forward_kwargs.pop("env", None)
-        forward_kwargs.pop("env_inherit", None)
+    forward_kwargs = dx_test_forward_kwargs(kwargs, run_env = not upstream_env)
     if extra_forward_kwargs:
         forward_kwargs.update(extra_forward_kwargs)
     if not coverage_collector:
@@ -707,23 +857,33 @@ def dx_args_label_error(name, args, visible_labels, upstream_only):
                 return "%s: args names %s, which is only in %s; add it to data" % (name, label, attr_name)
     return None
 
-def dx_source_library(language, extensions, noun):
+def dx_source_library(language, extensions, noun, tools = {}):
     """Defines a rule that owns the source files of one language for dx quality."""
 
     def _impl(ctx):
-        return [
+        providers = [
             DefaultInfo(files = depset(
                 ctx.files.srcs,
                 transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps],
             )),
             dx_quality_sources(ctx.files.srcs, [(language, extensions)], str(ctx.label)),
         ]
+        if tools:
+            providers.append(QualityToolsInfo(tools = {
+                tool_id: getattr(ctx.attr, "_" + tool_id)[DefaultInfo].files_to_run
+                for tool_id in tools
+            }))
+        return providers
 
+    attrs = {
+        "srcs": attr.label_list(allow_files = ["." + ext for ext in extensions], doc = noun + " files of this package."),
+        "deps": attr.label_list(providers = [DefaultInfo], doc = noun + " libraries this package depends on."),
+    }
+    for tool_id, label in tools.items():
+        attrs["_" + tool_id] = attr.label(default = label, cfg = "exec", executable = True)
     return rule(
         implementation = _impl,
         doc = "Owns the " + noun + " files of one package for dx quality.",
-        attrs = {
-            "srcs": attr.label_list(allow_files = ["." + ext for ext in extensions], doc = noun + " files of this package."),
-            "deps": attr.label_list(providers = [DefaultInfo], doc = noun + " libraries this package depends on."),
-        },
+        attrs = attrs,
+        provides = [DefaultInfo, QualityToolsInfo] if tools else [DefaultInfo],
     )

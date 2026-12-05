@@ -1,6 +1,8 @@
+//! Parser for zanuda output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known_native};
+use super::common::{FileFinding, ParseError, code_name, known_native};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "zanuda";
@@ -28,13 +30,11 @@ struct Code {
 
 #[derive(Debug, Deserialize)]
 struct Line {
-    message: String,
-    location: Location,
     code: Code,
+    location: Location,
+    message: String,
 }
 
-/// zanuda reports the line only, so the finding starts at column 1 and has no end. The one
-/// place that builds a position, so a tool that later reports columns changes only this.
 fn position(line: u64) -> Result<TextPosition, ParseError> {
     if line == 0 {
         return Err(ParseError::shape(TOOL, "line 0 in a finding"));
@@ -42,32 +42,32 @@ fn position(line: u64) -> Result<TextPosition, ParseError> {
     Ok(TextPosition { line, column: 1 })
 }
 
-/// Parses the `-ordjsonl` file of `zanuda -cmt-list`. One JSON object per line. zanuda exits 0
-/// whether or not it found anything, and 1 when it skipped or could not read a listed entry, so
-/// any exit other than 0 is an error, as is a finding with no rule id, a line below 1, a
-/// malformed line and a finding for a file that was not listed. zanuda prints every finding as
-/// `INFO`; the level carries no information, so each finding is a warning.
+/// Parses zanuda.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_zanuda(
     report: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, report)?;
-    if code != Some(0) {
+    if code != Some(0i32) {
         return Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),
         ));
     }
-    let text = std::str::from_utf8(report).map_err(|err| ParseError::Json {
-        tool: TOOL,
+    let text = core::str::from_utf8(report).map_err(|err| ParseError::Json {
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let parsed: Line = serde_json::from_str(line).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
         if parsed.code.value.is_empty() {
             return Err(ParseError::shape(TOOL, "finding with an empty rule id"));
@@ -93,7 +93,6 @@ pub fn parse_zanuda(
 
 #[cfg(test)]
 mod tests {
-    use super::super::MAX_OUTPUT_BYTES;
     use super::*;
 
     const FILES: [&str; 2] = ["/s/a.ml", "/s/b.mli"];
@@ -107,16 +106,13 @@ mod tests {
 
     #[test]
     fn zanuda_is_clean_on_an_empty_report() {
-        assert!(
-            parse_zanuda(b"", Some(0), &FILES)
-                .expect("parsed")
-                .is_empty()
-        );
+        let actual = parse_zanuda(b"", Some(0i32), &FILES).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn zanuda_reads_the_rule_line_and_file() {
-        let findings = parse_zanuda(DIRTY.as_bytes(), Some(0), &FILES).expect("parsed");
+        let findings = parse_zanuda(DIRTY.as_bytes(), Some(0i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "/s/a.ml");
         assert_eq!(findings[0].finding.tool_id, "zanuda");
@@ -139,13 +135,13 @@ mod tests {
     fn zanuda_accepts_crlf_and_a_missing_final_newline() {
         let crlf = DIRTY.replace('\n', "\r\n");
         assert_eq!(
-            parse_zanuda(crlf.as_bytes(), Some(0), &FILES)
+            parse_zanuda(crlf.as_bytes(), Some(0i32), &FILES)
                 .expect("parsed")
                 .len(),
             2
         );
         assert_eq!(
-            parse_zanuda(DIRTY.trim_end().as_bytes(), Some(0), &FILES)
+            parse_zanuda(DIRTY.trim_end().as_bytes(), Some(0i32), &FILES)
                 .expect("parsed")
                 .len(),
             2
@@ -154,33 +150,54 @@ mod tests {
 
     #[test]
     fn zanuda_fails_closed() {
-        // Exit 1 means a listed entry was skipped or unreadable; the report is incomplete.
-        assert!(parse_zanuda(b"", Some(1), &FILES).is_err());
-        assert!(parse_zanuda(DIRTY.as_bytes(), Some(1), &FILES).is_err());
-        assert!(parse_zanuda(b"", Some(2), &FILES).is_err());
-        assert!(parse_zanuda(b"", None, &FILES).is_err());
-        // Garbage, truncation and non-UTF-8.
-        assert!(parse_zanuda(b"not json", Some(0), &FILES).is_err());
-        assert!(parse_zanuda(&DIRTY.as_bytes()[..60], Some(0), &FILES).is_err());
-        assert!(parse_zanuda(&[0xff, 0xfe], Some(0), &FILES).is_err());
-        // A finding in a file that was not listed.
-        assert!(parse_zanuda(DIRTY.as_bytes(), Some(0), &["/s/other.ml"]).is_err());
-        // A finding without a rule id.
+        assert!(parse_zanuda(b"", Some(1i32), &FILES).err().is_some());
+        assert!(
+            parse_zanuda(DIRTY.as_bytes(), Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_zanuda(b"", Some(2i32), &FILES).err().is_some());
+        assert!(parse_zanuda(b"", None, &FILES).err().is_some());
+        assert!(
+            parse_zanuda(b"not json", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zanuda(&DIRTY.as_bytes()[..60], Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zanuda(&[0xff, 0xfe], Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zanuda(DIRTY.as_bytes(), Some(0i32), &["/s/other.ml"])
+                .err()
+                .is_some()
+        );
         let no_code = DIRTY.replace(
             r#""code":{"value":"if_bool","url":"https://kakadu.github.io/zanuda/"}"#,
             r#""code":{}"#,
         );
-        assert!(parse_zanuda(no_code.as_bytes(), Some(0), &FILES).is_err());
+        assert!(
+            parse_zanuda(no_code.as_bytes(), Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
         let empty_code = DIRTY.replace("\"if_bool\"", "\"\"");
-        assert!(parse_zanuda(empty_code.as_bytes(), Some(0), &FILES).is_err());
-        // Line 0.
+        assert!(
+            parse_zanuda(empty_code.as_bytes(), Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
         let line_zero = DIRTY.replace("\"line\":1", "\"line\":0");
-        assert!(parse_zanuda(line_zero.as_bytes(), Some(0), &FILES).is_err());
-    }
-
-    #[test]
-    fn zanuda_rejects_oversize_output() {
-        let big = vec![b' '; MAX_OUTPUT_BYTES + 1];
-        assert!(parse_zanuda(&big, Some(0), &FILES).is_err());
+        assert!(
+            parse_zanuda(line_zero.as_bytes(), Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

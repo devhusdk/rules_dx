@@ -55,6 +55,13 @@ func TestCheckClaims(t *testing.T) {
 		{name: "same kind in other", other: []*rule.Rule{rule.NewRule("k", "demo")}, claimants: one},
 		{name: "mismatch in file", file: fileWith(rule.NewRule("filegroup", "demo")), claimants: one,
 			want: `target name "demo" is claimed by generated k(src) and existing filegroup`},
+		{name: "variant kind replaces existing", file: fileWith(rule.NewRule("k2", "demo")),
+			claimants: []Claimant{{Name: "demo", Source: "src", Kind: "k", Kinds: []string{"k", "k2"}}}},
+		{name: "variant kind replaces in reverse", file: fileWith(rule.NewRule("k", "demo")),
+			claimants: []Claimant{{Name: "demo", Source: "src", Kind: "k2", Kinds: []string{"k", "k2"}}}},
+		{name: "kind outside owned set", file: fileWith(rule.NewRule("filegroup", "demo")),
+			claimants: []Claimant{{Name: "demo", Source: "src", Kind: "k", Kinds: []string{"k", "k2"}}},
+			want:      `target name "demo" is claimed by generated k(src) and existing filegroup`},
 		{name: "other overrides file", file: fileWith(rule.NewRule("filegroup", "demo")), other: []*rule.Rule{rule.NewRule("k", "demo")}, claimants: one},
 		{name: "first seen name wins", file: fileWith(rule.NewRule("filegroup", "b"), rule.NewRule("filegroup", "a")),
 			claimants: []Claimant{{Name: "a", Source: "a.x", Kind: "k"}, {Name: "b", Source: "b.x", Kind: "k"}},
@@ -66,7 +73,6 @@ func TestCheckClaims(t *testing.T) {
 		if err != nil {
 			got = err.Error()
 		}
-		// The want is a prefix; the remedy suffix is checked in remedy_test.go.
 		if got != tc.want && !(tc.want != "" && strings.HasPrefix(got, tc.want)) {
 			t.Errorf("%s: CheckClaims = %q, want %q", tc.name, got, tc.want)
 		}
@@ -651,7 +657,6 @@ func TestExtractScriptsScopes(t *testing.T) {
 			[][]byte{one("y")}, [][]byte{one("x"), one("y")}},
 		{"svelteIfAutoClosedP", "{#if a}<p>x{/if}<script>y</script>",
 			[][]byte{one("y")}, [][]byte{one("y")}},
-		// Vue/Svelte treat <div/> as self-closing, so it must not deepen the root block.
 		{"selfClosingSameNameThenStrayEnd", "<div><div/></div>\n<script>y</script>\n<div></div></div>",
 			[][]byte{one("y")}, [][]byte{one("y")}},
 	}

@@ -2,11 +2,14 @@
 package hello;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import org.junit.jupiter.api.Test;
 
-public class HelloJupiterTest {
+/** Tests for hello jupiter. */
+class HelloJupiterTest {
+  /** Test case: test hello. */
   @Test
-  public void testHello() {
+  void testHello() {
     assertEquals("hello world", Hello.hello("world"));
   }
 }

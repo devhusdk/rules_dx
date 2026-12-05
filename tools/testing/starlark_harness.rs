@@ -1,58 +1,51 @@
-//! Evaluates one starlark_test manifest without host shell tooling.
-//!
-//! The Starlark rule writes one JSON manifest per case and runs this binary as
-//! the test executable. The harness resolves every input through its own
-//! runfiles, evaluates the analysis-time assertions Starlark already decided,
-//! checks the required file substrings byte for byte, prints the analysis
-//! observations, and renders one PASS or FAIL line per assertion. No sh, awk,
-//! grep, cat, or batch interpreter is launched.
-
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
-
+//! Starlark harness.
 use std::path::{Path, PathBuf};
 
 use dx_path::Resolver;
+use std::env;
+use std::fs;
+use std::io;
+use std::io::Error;
+use std::io::ErrorKind;
+use std::io::Result;
+use std::io::Write;
+use std::process::ExitCode;
 
-/// Names the environment entry carrying the manifest runfiles key.
+/// Manifest env.
 pub const MANIFEST_ENV: &str = "STARLARK_HARNESS_MANIFEST";
-/// Accepts only manifests written for this evaluator.
+/// Manifest version.
 pub const MANIFEST_VERSION: u64 = 2;
 
-/// The rendered outcome of one manifest evaluation.
+/// Report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
-    /// Every PASS, FAIL, and observation line plus the summary line, in order.
-    pub lines: Vec<String>,
-    /// The number of passing assertions.
-    pub passed: usize,
-    /// The number of failing assertions.
+    /// Failed.
     pub failed: usize,
+    /// Lines.
+    pub lines: Vec<String>,
+    /// Passed.
+    pub passed: usize,
 }
 
 impl Report {
-    /// Renders the whole report as test output text.
+    /// Ok.
+    #[must_use]
+    #[inline]
+    pub fn ok(&self) -> bool {
+        self.failed == 0
+    }
+
+    /// Text.
+    #[must_use]
+    #[inline]
     pub fn text(&self) -> String {
         let mut out = self.lines.join("\n");
         out.push('\n');
         out
     }
-
-    /// Returns whether every assertion passed.
-    pub fn ok(&self) -> bool {
-        self.failed == 0
-    }
 }
 
-/// Reads one required string field from a manifest object.
-fn field(value: &serde_json::Value, path: &str, name: &str) -> std::io::Result<String> {
+fn field(value: &serde_json::Value, path: &str, name: &str) -> Result<String> {
     value
         .get(name)
         .and_then(serde_json::Value::as_str)
@@ -60,8 +53,7 @@ fn field(value: &serde_json::Value, path: &str, name: &str) -> std::io::Result<S
         .ok_or_else(|| bad(format!("{path} has no string field {name}")))
 }
 
-/// Reads one required string array field from a manifest object.
-fn string_list(value: &serde_json::Value, path: &str, name: &str) -> std::io::Result<Vec<String>> {
+fn string_list(value: &serde_json::Value, path: &str, name: &str) -> Result<Vec<String>> {
     let list = value
         .get(name)
         .and_then(serde_json::Value::as_array)
@@ -76,7 +68,6 @@ fn string_list(value: &serde_json::Value, path: &str, name: &str) -> std::io::Re
     Ok(out)
 }
 
-/// Evaluates one equality assertion.
 fn evaluate_equal(name: &str, expected: &str, actual: &str, report: &mut Report) {
     if expected == actual {
         pass(report, format!("PASS: {name}"));
@@ -88,7 +79,6 @@ fn evaluate_equal(name: &str, expected: &str, actual: &str, report: &mut Report)
     }
 }
 
-/// Evaluates one boolean assertion.
 fn evaluate_bool(name: &str, want: &str, actual: &str, passed: &str, report: &mut Report) {
     if passed == "True" {
         pass(report, format!("PASS: {name}"));
@@ -100,7 +90,6 @@ fn evaluate_bool(name: &str, want: &str, actual: &str, passed: &str, report: &mu
     }
 }
 
-/// Evaluates one membership assertion.
 fn evaluate_contains(name: &str, haystack: &str, needle: &str, passed: &str, report: &mut Report) {
     if passed == "True" {
         pass(report, format!("PASS: {name}"));
@@ -112,7 +101,6 @@ fn evaluate_contains(name: &str, haystack: &str, needle: &str, passed: &str, rep
     }
 }
 
-/// Evaluates one substring assertion.
 fn evaluate_match(name: &str, value: &str, want: &str, passed: &str, report: &mut Report) {
     if passed == "True" {
         pass(report, format!("PASS: {name}"));
@@ -124,8 +112,7 @@ fn evaluate_match(name: &str, value: &str, want: &str, passed: &str, report: &mu
     }
 }
 
-/// Evaluates one decoded check record in declaration order.
-fn evaluate_check(check: &serde_json::Value, report: &mut Report) -> std::io::Result<()> {
+fn evaluate_check(check: &serde_json::Value, report: &mut Report) -> Result<()> {
     let kind = field(check, "check", "kind")?;
     let name = field(check, "check", "name")?;
     match kind.as_str() {
@@ -163,7 +150,6 @@ fn evaluate_check(check: &serde_json::Value, report: &mut Report) -> std::io::Re
     Ok(())
 }
 
-/// Returns whether the needle bytes occur anywhere in the haystack bytes.
 fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
     if needle.is_empty() {
         return true;
@@ -176,29 +162,31 @@ fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
         .any(|window| window == needle)
 }
 
-/// Returns the length of the longest prefix of the needle that occurs in the haystack.
 fn longest_prefix_match(haystack: &[u8], needle: &[u8]) -> usize {
     if needle.is_empty() {
         return 0;
     }
+    let fallback = |failure: &[usize], key: usize| failure.get(key - 1).copied().unwrap_or(0);
     let mut failure = vec![0usize; needle.len()];
-    let mut k = 0;
-    for i in 1..needle.len() {
-        while k > 0 && needle[i] != needle[k] {
-            k = failure[k - 1];
+    let mut key = 0;
+    for (i, &byte) in needle.iter().enumerate().skip(1) {
+        while key > 0 && needle.get(key) != Some(&byte) {
+            key = fallback(&failure, key);
         }
-        if needle[i] == needle[k] {
-            k += 1;
+        if needle.get(key) == Some(&byte) {
+            key += 1;
         }
-        failure[i] = k;
+        if let Some(slot) = failure.get_mut(i) {
+            *slot = key;
+        }
     }
     let mut best = 0;
     let mut matched = 0;
     for &byte in haystack {
-        while matched > 0 && byte != needle[matched] {
-            matched = failure[matched - 1];
+        while matched > 0 && needle.get(matched) != Some(&byte) {
+            matched = fallback(&failure, matched);
         }
-        if byte == needle[matched] {
+        if needle.get(matched) == Some(&byte) {
             matched += 1;
         }
         best = best.max(matched);
@@ -209,15 +197,12 @@ fn longest_prefix_match(haystack: &[u8], needle: &[u8]) -> usize {
     best
 }
 
-/// Returns the 0-based index and text of the first needle line that breaks the match.
-///
-/// A line is missing when the needle stops matching inside it. A line that does not
-/// directly follow its predecessor in the haystack is reported as out of order.
 fn first_missing_line<'a>(haystack: &[u8], needle: &'a str) -> (usize, &'a str) {
     let bytes = needle.as_bytes();
     let matched = longest_prefix_match(haystack, bytes);
-    let mut index = bytes[..matched]
+    let mut index = bytes
         .iter()
+        .take(matched)
         .filter(|&&byte| byte == b'\n')
         .count();
     if matched > 0 && bytes.get(matched) == Some(&b'\n') {
@@ -226,14 +211,15 @@ fn first_missing_line<'a>(haystack: &[u8], needle: &'a str) -> (usize, &'a str) 
     (index, needle.split('\n').nth(index).unwrap_or(needle))
 }
 
-/// Returns the 1-based line of the first line ending that is not the wanted kind.
 fn first_bad_line_ending(bytes: &[u8], crlf: bool) -> Option<usize> {
     let mut line = 1;
-    for (index, &byte) in bytes.iter().enumerate() {
+    let mut previous = None;
+    for &byte in bytes {
+        let after_cr = previous == Some(b'\r');
+        previous = Some(byte);
         if byte != b'\n' {
             continue;
         }
-        let after_cr = index > 0 && bytes[index - 1] == b'\r';
         if after_cr != crlf {
             return Some(line);
         }
@@ -242,12 +228,11 @@ fn first_bad_line_ending(bytes: &[u8], crlf: bool) -> Option<usize> {
     None
 }
 
-/// Evaluates one staged file against its line endings and required substrings.
 fn evaluate_file(
     entry: &serde_json::Value,
     resolver: &Resolver,
     report: &mut Report,
-) -> std::io::Result<()> {
+) -> Result<()> {
     let label = field(entry, "file", "label")?;
     let key = field(entry, "file", "key")?;
     let needles = string_list(entry, "file", "needles")?;
@@ -266,8 +251,8 @@ fn evaluate_file(
     let path = resolver
         .lookup_from(&key, "")
         .map_err(|error| bad(format!("cannot resolve runfile {key}: {error}")))?;
-    let bytes = std::fs::read(&path)
-        .map_err(|error| bad(format!("cannot read {}: {error}", path.display())))?;
+    let bytes =
+        fs::read(&path).map_err(|error| bad(format!("cannot read {}: {error}", path.display())))?;
     let shown = path.to_string_lossy().into_owned();
     if let Some(kind) = endings {
         match first_bad_line_ending(&bytes, kind == "crlf") {
@@ -309,8 +294,13 @@ fn evaluate_file(
     Ok(())
 }
 
-/// Evaluates the check records of one parsed manifest.
-pub fn evaluate(manifest: &serde_json::Value) -> std::io::Result<Report> {
+/// Evaluate.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn evaluate(manifest: &serde_json::Value) -> Result<Report> {
     let version = manifest
         .get("version")
         .and_then(serde_json::Value::as_u64)
@@ -337,9 +327,9 @@ pub fn evaluate(manifest: &serde_json::Value) -> std::io::Result<Report> {
         return Err(bad(format!("manifest for {name} carries no evidence")));
     }
     let mut report = Report {
+        failed: 0,
         lines: Vec::new(),
         passed: 0,
-        failed: 0,
     };
     for check in checks {
         evaluate_check(check, &mut report)?;
@@ -347,12 +337,17 @@ pub fn evaluate(manifest: &serde_json::Value) -> std::io::Result<Report> {
     Ok(report)
 }
 
-/// Evaluates the file entries of one manifest through one resolver.
+/// Evaluate files.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn evaluate_files(
     manifest: &serde_json::Value,
     resolver: &Resolver,
     report: &mut Report,
-) -> std::io::Result<()> {
+) -> Result<()> {
     let files = manifest
         .get("files")
         .and_then(serde_json::Value::as_array)
@@ -363,14 +358,13 @@ pub fn evaluate_files(
     Ok(())
 }
 
-/// Appends the analysis observations after the assertion lines.
+/// Evaluate observations.
 ///
-/// Observation lines carry no verdict; they never change the pass or fail
-/// counts.
-pub fn evaluate_observations(
-    manifest: &serde_json::Value,
-    report: &mut Report,
-) -> std::io::Result<()> {
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn evaluate_observations(manifest: &serde_json::Value, report: &mut Report) -> Result<()> {
     let observations = string_list(manifest, "manifest", "observations")?;
     if observations.is_empty() {
         return Ok(());
@@ -380,19 +374,16 @@ pub fn evaluate_observations(
     Ok(())
 }
 
-/// Records one passing assertion.
 fn pass(report: &mut Report, line: String) {
     report.lines.push(line);
     report.passed += 1;
 }
 
-/// Records one failing assertion.
 fn fail(report: &mut Report, line: String) {
     report.lines.push(line);
     report.failed += 1;
 }
 
-/// Appends the closing summary line.
 fn summarize(report: &mut Report) {
     let passed = report.passed;
     let failed = report.failed;
@@ -401,80 +392,56 @@ fn summarize(report: &mut Report) {
         .push(format!("starlark_test: {passed} passed, {failed} failed"));
 }
 
-/// Returns the invoked test executable without resolving its symlink.
-fn invoked_exe() -> std::io::Result<PathBuf> {
-    let argv0 = std::env::args()
+fn invoked_exe() -> Result<PathBuf> {
+    let argv0 = env::args()
         .next()
         .ok_or_else(|| bad("no argv[0]".to_owned()))?;
     let path = PathBuf::from(argv0);
     if path.is_absolute() {
         return Ok(path);
     }
-    std::env::current_dir()
+    env::current_dir()
         .map(|cwd| cwd.join(path))
         .map_err(|error| bad(format!("cannot resolve the test executable: {error}")))
 }
 
-/// Returns the runfiles tree above one executable path, when there is one.
-fn tree_ancestor(exe: &Path) -> Option<PathBuf> {
-    let mut root = PathBuf::new();
-    for component in exe.components() {
-        root.push(component.as_os_str());
-        if component
-            .as_os_str()
-            .to_string_lossy()
-            .ends_with(".runfiles")
-        {
-            return Some(root);
-        }
-    }
-    None
-}
-
-/// Resolves the runfiles of the invoked test executable.
-fn resolver_for(exe: &Path) -> std::io::Result<Resolver> {
-    if let Some(tree) = tree_ancestor(exe)
-        && tree.is_dir()
-    {
-        return Resolver::for_tree(&tree)
-            .map_err(|error| bad(format!("no runfiles tree at {}: {error}", tree.display())));
-    }
-    Resolver::for_binary(exe).or_else(|error| {
-        // A runner reached through another test's manifest has no tree of its own.
+fn resolver_for(exe: &Path) -> Result<Resolver> {
+    Resolver::for_executable(exe).or_else(|error| {
         inherited_tree()
             .and_then(|tree| Resolver::for_tree(&tree).ok())
             .ok_or_else(|| bad(format!("no runfiles beside {}: {error}", exe.display())))
     })
 }
 
-/// Returns the runfiles tree of the test that launched this runner, when there is one.
 fn inherited_tree() -> Option<PathBuf> {
     ["RUNFILES_DIR", "TEST_SRCDIR"]
         .into_iter()
-        .filter_map(std::env::var_os)
+        .filter_map(env::var_os)
         .map(PathBuf::from)
         .find(|tree| tree.is_dir())
 }
 
-/// Reads the value of one required environment entry.
-fn env_value(name: &str) -> std::io::Result<String> {
-    std::env::var(name)
-        .map_err(|_| bad(format!("missing environment {name}")))
-        .and_then(|value| {
-            if value.is_empty() {
-                return Err(bad(format!("missing environment {name}")));
-            }
-            Ok(value)
-        })
+fn env_value(name: &str) -> Result<String> {
+    let value =
+        env::var(name).map_err(|error| bad(format!("missing environment {name}: {error}")))?;
+    if value.is_empty() {
+        return Err(bad(format!("missing environment {name}")));
+    }
+    Ok(value)
 }
 
-/// Evaluates the manifest one runfiles key names for one executable.
-pub fn run_with(exe: &Path, key: &str) -> std::io::Result<Report> {
+/// Run with.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn run_with(exe: &Path, key: &str) -> Result<Report> {
     let resolver = resolver_for(exe)?;
     let manifest_path = resolver
         .lookup_from(key, "")
         .map_err(|error| bad(format!("missing runfile {key}: {error}")))?;
-    let bytes = std::fs::read(&manifest_path)
+    let bytes = fs::read(&manifest_path)
         .map_err(|error| bad(format!("cannot read {}: {error}", manifest_path.display())))?;
     let manifest: serde_json::Value = serde_json::from_slice(&bytes).map_err(|error| {
         bad(format!(
@@ -489,117 +456,99 @@ pub fn run_with(exe: &Path, key: &str) -> std::io::Result<Report> {
     Ok(report)
 }
 
-/// Evaluates the manifest named by the test environment.
-fn run() -> std::io::Result<Report> {
+fn run() -> Result<Report> {
     let exe = match invoked_exe() {
         Ok(exe) => exe,
         Err(_) => {
-            std::env::current_exe().map_err(|error| bad(format!("no test executable: {error}")))?
+            env::current_exe().map_err(|error| bad(format!("no test executable: {error}")))?
         }
     };
     let key = env_value(MANIFEST_ENV)?;
     run_with(&exe, &key)
 }
 
-fn bad(message: impl std::fmt::Display) -> std::io::Error {
-    std::io::Error::new(std::io::ErrorKind::InvalidInput, message.to_string())
+fn bad(message: impl core::fmt::Display) -> Error {
+    Error::new(ErrorKind::InvalidInput, message.to_string())
 }
 
-/// Prints one evaluation result and returns the test exit code.
-fn finish(
-    result: &std::io::Result<Report>,
-    out: &mut impl std::io::Write,
-    err: &mut impl std::io::Write,
-) -> i32 {
+fn finish(result: &Result<Report>, out: &mut impl Write, err: &mut impl Write) -> Result<i32> {
     match result {
         Ok(report) => {
-            if out
-                .write_all(report.text().as_bytes())
-                .and_then(|()| out.flush())
-                .is_err()
-            {
-                return 1;
-            }
-            i32::from(!report.ok())
+            out.write_all(report.text().as_bytes())?;
+            out.flush()?;
+            Ok(i32::from(!report.ok()))
         }
         Err(error) => {
-            let _ = writeln!(err, "starlark_harness: {error}");
-            1
+            writeln!(err, "starlark_harness: {error}")?;
+            Ok(1)
         }
     }
 }
 
-fn main() {
-    std::process::exit(finish(
-        &run(),
-        &mut std::io::stdout().lock(),
-        &mut std::io::stderr().lock(),
-    ))
+fn main() -> ExitCode {
+    match finish(&run(), &mut io::stdout().lock(), &mut io::stderr().lock()) {
+        Ok(code) => u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from),
+        Err(_) => ExitCode::FAILURE,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static SEQ: AtomicU64 = AtomicU64::new(0);
+    use std::fs;
+    use std::io::Error;
+    use std::io::Result;
+    use std::io::Write;
 
     fn manifest(checks: serde_json::Value, files: serde_json::Value) -> serde_json::Value {
-        serde_json::json!({
+        let mut manifest = serde_json::json!({
             "version": 2,
             "name": "//pkg:probe",
-            "checks": checks,
-            "files": files,
             "observations": [],
-        })
+        });
+        manifest["checks"] = checks;
+        manifest["files"] = files;
+        manifest
     }
 
     fn bare() -> serde_json::Value {
         manifest(serde_json::json!([]), serde_json::json!([]))
     }
 
-    fn scratch() -> PathBuf {
-        let base = std::env::var_os("TEST_TMPDIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir);
-        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-        let dir = base.join(format!("starlark-harness-{}-{seq}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("scratch dir");
-        dir
-    }
-
     fn write(dir: &Path, rel: &str, bytes: &[u8]) -> PathBuf {
         let path = dir.join(rel);
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).expect("parents");
+            fs::create_dir_all(parent).expect("parents");
         }
-        std::fs::write(&path, bytes).expect("write file");
+        fs::write(&path, bytes).expect("write file");
         path
     }
 
-    fn evaluated(value: serde_json::Value) -> Report {
-        let mut report = evaluate(&value).expect("manifest evaluates");
-        let dir = scratch();
-        let resolver = Resolver::for_tree(&dir).expect("tree resolver");
-        evaluate_files(&value, &resolver, &mut report).expect("files evaluate");
-        evaluate_observations(&value, &mut report).expect("observations evaluate");
+    fn evaluated(value: &serde_json::Value) -> Report {
+        let mut report = evaluate(value).expect("manifest evaluates");
+        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let dir = scratch.path();
+        let resolver = Resolver::for_tree(dir).expect("tree resolver");
+        evaluate_files(value, &resolver, &mut report).expect("files evaluate");
+        evaluate_observations(value, &mut report).expect("observations evaluate");
         summarize(&mut report);
         report
     }
 
     fn empty_report() -> Report {
         Report {
+            failed: 0,
             lines: Vec::new(),
             passed: 0,
-            failed: 0,
         }
     }
 
     fn files_on_tree(
         tree_files: &[(&str, &[u8])],
         manifest_value: &serde_json::Value,
-    ) -> std::io::Result<Report> {
-        let dir = scratch();
+    ) -> Result<Report> {
+        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let dir = scratch.path();
         let tree = dir.join("probe_test.runfiles");
         for (rel, bytes) in tree_files {
             write(&tree, rel, bytes);
@@ -610,13 +559,13 @@ mod tests {
             "_main/pkg/case.starlark_manifest.json",
             manifest_bytes.as_bytes(),
         );
-        let exe = write(&dir, "probe_test", b"stand-in");
+        let exe = write(dir, "probe_test", b"stand-in");
         run_with(&exe, "_main/pkg/case.starlark_manifest.json")
     }
 
     #[test]
     fn equal_assertions_render_expected_and_actual() {
-        let report = evaluated(manifest(
+        let report = evaluated(&manifest(
             serde_json::json!([
                 {"kind": "equal", "name": "sum", "expected": "3", "actual": "3"},
                 {"kind": "equal", "name": "off", "expected": "3", "actual": "2"},
@@ -636,7 +585,7 @@ mod tests {
 
     #[test]
     fn boolean_assertions_render_the_wanted_value() {
-        let report = evaluated(manifest(
+        let report = evaluated(&manifest(
             serde_json::json!([
                 {"kind": "true", "name": "yes", "actual": "True", "passed": "True"},
                 {"kind": "true", "name": "no", "actual": "False", "passed": "False"},
@@ -659,7 +608,7 @@ mod tests {
 
     #[test]
     fn membership_and_substring_assertions_render_details() {
-        let report = evaluated(manifest(
+        let report = evaluated(&manifest(
             serde_json::json!([
                 {"kind": "contains", "name": "hit", "haystack": "abc", "needle": "b", "passed": "True"},
                 {"kind": "contains", "name": "miss", "haystack": "abc", "needle": "z", "passed": "False"},
@@ -682,7 +631,7 @@ mod tests {
 
     #[test]
     fn multiline_and_quoted_values_compare_exactly() {
-        let report = evaluated(manifest(
+        let report = evaluated(&manifest(
             serde_json::json!([
                 {"kind": "equal", "name": "lines", "expected": "a\nb\nc", "actual": "a\nb\nc"},
                 {"kind": "equal", "name": "quotes", "expected": "say \"hi\" `now` $HOME \\ done", "actual": "say \"hi\" `now` $HOME \\ done"},
@@ -740,7 +689,7 @@ mod tests {
     fn an_observations_only_manifest_prints_them_before_the_summary() {
         let mut value = bare();
         value["observations"] = serde_json::json!(["subject //pkg:a", "file a.txt"]);
-        let report = evaluated(value);
+        let report = evaluated(&value);
         assert_eq!(
             report.lines,
             [
@@ -814,13 +763,14 @@ mod tests {
 
     #[test]
     fn file_entries_check_every_needle_against_raw_bytes() {
-        let dir = scratch();
+        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let dir = scratch.path();
         write(
-            &dir,
+            dir,
             "_main/pkg/answer.txt",
             b"answer=42\nnote \"quoted\" $HOME `tap` \\ done\n",
         );
-        write(&dir, "_main/pkg/shape.txt", b"shape=circle\n");
+        write(dir, "_main/pkg/shape.txt", b"shape=circle\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
@@ -828,7 +778,7 @@ mod tests {
                 {"label": "//pkg:shape", "key": "_main/pkg/shape.txt", "needles": ["shape=circle"]},
             ]),
         );
-        let resolver = Resolver::for_tree(&dir).expect("tree resolver");
+        let resolver = Resolver::for_tree(dir).expect("tree resolver");
         let mut report = empty_report();
         evaluate_files(&value, &resolver, &mut report).expect("files evaluate");
         assert_eq!(
@@ -844,15 +794,16 @@ mod tests {
 
     #[test]
     fn a_missing_substring_reports_needle_and_path() {
-        let dir = scratch();
-        write(&dir, "_main/pkg/present.txt", b"here\n");
+        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let dir = scratch.path();
+        write(dir, "_main/pkg/present.txt", b"here\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
                 {"label": "//pkg:present", "key": "_main/pkg/present.txt", "needles": ["absent"]},
             ]),
         );
-        let resolver = Resolver::for_tree(&dir).expect("tree resolver");
+        let resolver = Resolver::for_tree(dir).expect("tree resolver");
         let mut report = empty_report();
         evaluate_files(&value, &resolver, &mut report).expect("files evaluate");
         assert_eq!(report.failed, 1);
@@ -863,9 +814,10 @@ mod tests {
 
     #[test]
     fn a_multiline_needle_matches_only_contiguous_lines() {
-        let dir = scratch();
-        write(&dir, "_main/pkg/joined.txt", b"a\nb\n");
-        write(&dir, "_main/pkg/split.txt", b"a\nx\nb\n");
+        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let dir = scratch.path();
+        write(dir, "_main/pkg/joined.txt", b"a\nb\n");
+        write(dir, "_main/pkg/split.txt", b"a\nx\nb\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
@@ -873,7 +825,7 @@ mod tests {
                 {"label": "//pkg:split", "key": "_main/pkg/split.txt", "needles": ["a\nb"]},
             ]),
         );
-        let resolver = Resolver::for_tree(&dir).expect("tree resolver");
+        let resolver = Resolver::for_tree(dir).expect("tree resolver");
         let mut report = empty_report();
         evaluate_files(&value, &resolver, &mut report).expect("files evaluate");
         assert_eq!(report.failed, 1);
@@ -886,15 +838,16 @@ mod tests {
 
     #[test]
     fn a_missing_multiline_needle_reports_only_the_missing_line() {
-        let dir = scratch();
-        write(&dir, "_main/pkg/block.txt", b"a\nb\nc\n");
+        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let dir = scratch.path();
+        write(dir, "_main/pkg/block.txt", b"a\nb\nc\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
                 {"label": "//pkg:block", "key": "_main/pkg/block.txt", "needles": ["a\nb\nX\nc"]},
             ]),
         );
-        let resolver = Resolver::for_tree(&dir).expect("tree resolver");
+        let resolver = Resolver::for_tree(dir).expect("tree resolver");
         let mut report = empty_report();
         evaluate_files(&value, &resolver, &mut report).expect("files evaluate");
         assert_eq!(report.failed, 1);
@@ -905,15 +858,16 @@ mod tests {
 
     #[test]
     fn an_out_of_order_needle_line_is_reported() {
-        let dir = scratch();
-        write(&dir, "_main/pkg/split.txt", b"a\nx\nb\n");
+        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let dir = scratch.path();
+        write(dir, "_main/pkg/split.txt", b"a\nx\nb\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
                 {"label": "//pkg:split", "key": "_main/pkg/split.txt", "needles": ["a\nb"]},
             ]),
         );
-        let resolver = Resolver::for_tree(&dir).expect("tree resolver");
+        let resolver = Resolver::for_tree(dir).expect("tree resolver");
         let mut report = empty_report();
         evaluate_files(&value, &resolver, &mut report).expect("files evaluate");
         assert_eq!(report.failed, 1);
@@ -930,14 +884,15 @@ mod tests {
 
     #[test]
     fn a_missing_runfile_is_an_error() {
-        let dir = scratch();
+        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let dir = scratch.path();
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
                 {"label": "//pkg:ghost", "key": "_main/pkg/ghost.txt", "needles": ["x"]},
             ]),
         );
-        let resolver = Resolver::for_tree(&dir).expect("tree resolver");
+        let resolver = Resolver::for_tree(dir).expect("tree resolver");
         let mut report = empty_report();
         let error =
             evaluate_file(&value["files"][0], &resolver, &mut report).expect_err("missing runfile");
@@ -945,15 +900,16 @@ mod tests {
     }
 
     fn endings_report(bytes: &[u8], kind: &str) -> Report {
-        let dir = scratch();
-        write(&dir, "_main/pkg/t.txt", bytes);
+        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let dir = scratch.path();
+        write(dir, "_main/pkg/t.txt", bytes);
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
                 {"label": "//pkg:t", "key": "_main/pkg/t.txt", "needles": [], "line_endings": kind},
             ]),
         );
-        let resolver = Resolver::for_tree(&dir).expect("tree resolver");
+        let resolver = Resolver::for_tree(dir).expect("tree resolver");
         let mut report = empty_report();
         evaluate_files(&value, &resolver, &mut report).expect("files evaluate");
         report
@@ -986,15 +942,16 @@ mod tests {
 
     #[test]
     fn an_unknown_line_ending_kind_is_an_error() {
-        let dir = scratch();
-        write(&dir, "_main/pkg/t.txt", b"a\n");
+        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let dir = scratch.path();
+        write(dir, "_main/pkg/t.txt", b"a\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
                 {"label": "//pkg:t", "key": "_main/pkg/t.txt", "needles": [], "line_endings": "cr"},
             ]),
         );
-        let resolver = Resolver::for_tree(&dir).expect("tree resolver");
+        let resolver = Resolver::for_tree(dir).expect("tree resolver");
         let mut report = empty_report();
         let error = evaluate_files(&value, &resolver, &mut report).expect_err("kind");
         assert!(error.to_string().contains("line_endings"), "{error}");
@@ -1002,15 +959,16 @@ mod tests {
 
     #[test]
     fn a_file_entry_without_needles_is_an_error() {
-        let dir = scratch();
-        write(&dir, "_main/pkg/empty.txt", b"x\n");
+        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let dir = scratch.path();
+        write(dir, "_main/pkg/empty.txt", b"x\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
                 {"label": "//pkg:empty", "key": "_main/pkg/empty.txt", "needles": []},
             ]),
         );
-        let resolver = Resolver::for_tree(&dir).expect("tree resolver");
+        let resolver = Resolver::for_tree(dir).expect("tree resolver");
         let mut report = empty_report();
         let error = evaluate_files(&value, &resolver, &mut report).expect_err("needles");
         assert!(error.to_string().contains("no substrings"), "{error}");
@@ -1057,10 +1015,10 @@ mod tests {
         assert_eq!(report.lines[2], "starlark_test: 0 passed, 2 failed");
     }
 
-    fn finish_text(result: &std::io::Result<Report>) -> (i32, String, String) {
+    fn finish_text(result: &Result<Report>) -> (i32, String, String) {
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let code = finish(result, &mut out, &mut err);
+        let code = finish(result, &mut out, &mut err).expect("finish writes");
         (
             code,
             String::from_utf8(out).expect("utf-8 stdout"),
@@ -1117,43 +1075,37 @@ mod tests {
 
     struct Broken;
 
-    impl std::io::Write for Broken {
-        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-            Err(std::io::Error::other("closed"))
+    impl Write for Broken {
+        fn write(&mut self, _: &[u8]) -> Result<usize> {
+            Err(Error::other("closed"))
         }
 
-        fn flush(&mut self) -> std::io::Result<()> {
+        fn flush(&mut self) -> Result<()> {
             Ok(())
         }
     }
 
     #[test]
-    fn finish_exits_one_when_stdout_cannot_be_written() {
+    fn finish_fails_when_stdout_cannot_be_written() {
         let report = Report {
+            failed: 0,
             lines: vec!["starlark_test: 0 passed, 0 failed".to_owned()],
             passed: 0,
-            failed: 0,
         };
         let mut err = Vec::new();
-        assert_eq!(finish(&Ok(report), &mut Broken, &mut err), 1);
+        assert!(finish(&Ok(report), &mut Broken, &mut err).is_err());
     }
 
     #[test]
     fn run_with_rejects_an_unknown_manifest_key() {
-        let dir = scratch();
-        let exe = write(&dir, "probe_test", b"stand-in");
-        std::fs::create_dir_all(dir.join("probe_test.runfiles/_main/pkg")).expect("empty tree");
+        let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
+        let dir = scratch.path();
+        let exe = write(dir, "probe_test", b"stand-in");
+        fs::create_dir_all(dir.join("probe_test.runfiles/_main/pkg")).expect("empty tree");
         let error = run_with(&exe, "_main/pkg/absent.json").expect_err("unknown key");
         assert!(
             error.to_string().contains("_main/pkg/absent.json"),
             "{error}"
         );
-    }
-
-    #[test]
-    fn a_tree_ancestor_selects_the_tree_resolver() {
-        let root = tree_ancestor(Path::new("/x/y/test.runfiles/_main/pkg/test")).expect("tree");
-        assert_eq!(root, PathBuf::from("/x/y/test.runfiles"));
-        assert!(tree_ancestor(Path::new("/x/y/test")).is_none());
     }
 }

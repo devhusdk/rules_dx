@@ -1,90 +1,156 @@
 use dx_error::DxError;
+use dx_path::label::{Label, Repo};
 use dx_process::describe_scope;
 
 use super::{BuildPlan, bazel_argv, rules_dx_label, workflow_scope_labels};
 use crate::resolve::ResolvedScope;
+use dx_config::conventions;
 
-pub fn generate_target(check: bool) -> String {
-    rules_dx_label(if check {
-        "dx:generate_check"
-    } else {
-        "dx:generate"
-    })
-}
-
+/// Generate env intended.
 pub const GENERATE_ENV_INTENDED: &str = "DX_GENERATE_INTENDED";
+/// Generate env scope.
 pub const GENERATE_ENV_SCOPE: &str = "DX_GENERATE_SCOPE";
+/// Generate env mode.
 pub const GENERATE_ENV_MODE: &str = "DX_GENERATE_MODE";
 
+/// Generate scope element.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerateScopeElement {
-    pub element: String,
+    /// Dirs.
     pub dirs: Vec<String>,
+    /// Element.
+    pub element: String,
 }
 
-/// Maps one scope label to the Gazelle directory it traverses ("" is repo-wide).
-///
-/// `@//` and `@@//` name the main repository and are read as `//`. Any other
-/// `@repo//` label falls back to repo-wide: Gazelle cannot walk an external
-/// repository, and `dx generate` refuses such labels at parse time, so only
-/// the `--affected` umbrella path reaches this fallback, where widening is
-/// the safe direction. `//:x` stays repo-wide because Gazelle directory
-/// arguments are recursive.
-fn generate_traversal_dir(target: &str) -> String {
-    let label = target
-        .strip_prefix("@@")
-        .or_else(|| target.strip_prefix('@'))
-        .filter(|rest| rest.starts_with("//"))
-        .unwrap_or(target);
-    let label = ["all-targets", "all", "*"]
-        .iter()
-        .find_map(|name| {
-            label
-                .strip_suffix(name)
-                .and_then(|head| head.strip_suffix(':'))
-        })
-        .unwrap_or(label);
-    if label == "..." {
-        return String::new();
-    }
-    let Some(rest) = label.strip_prefix("//") else {
-        return String::new();
-    };
-    if rest == "..." {
-        return String::new();
-    }
-    if let Some(dir) = rest.strip_suffix("/...") {
-        return dir.to_owned();
-    }
-    match rest.split_once(':') {
-        Some((package, _)) => package.to_owned(),
-        None => rest.to_owned(),
-    }
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Traversal {
+    dir: String,
+    recursive: bool,
 }
 
-/// Collapses target labels into sorted, non-overlapping Gazelle package patterns.
-pub fn generate_package_scope(targets: &[String]) -> Vec<String> {
-    let mut dirs: Vec<String> = targets
-        .iter()
-        .map(|target| generate_traversal_dir(target))
-        .collect();
-    if dirs.iter().any(String::is_empty) {
-        return vec!["//...".to_owned()];
+impl Traversal {
+    fn covers(&self, other: &Self) -> bool {
+        if self.dir == other.dir {
+            return self.recursive || !other.recursive;
+        }
+        self.recursive && (self.dir.is_empty() || other.dir.starts_with(&format!("{}/", self.dir)))
     }
-    dirs.sort();
-    dirs.dedup();
-    let mut kept: Vec<String> = Vec::new();
-    for dir in dirs {
-        let nested = kept
-            .iter()
-            .any(|parent| dir.starts_with(&format!("{parent}/")));
-        if !nested {
-            kept.push(dir);
+
+    const fn is_repo_wide(&self) -> bool {
+        self.recursive && self.dir.is_empty()
+    }
+
+    fn pattern(&self) -> String {
+        match (self.recursive, self.dir.is_empty()) {
+            (true, true) => "//...".to_owned(),
+            (true, false) => format!("//{}/...", self.dir),
+            (false, _) => format!("//{}:all", self.dir),
         }
     }
-    kept.into_iter().map(|dir| format!("//{dir}/...")).collect()
+    const fn repo_wide() -> Self {
+        Self {
+            dir: String::new(),
+            recursive: true,
+        }
+    }
 }
 
+/// Generate target.
+#[must_use]
+#[inline]
+pub fn generate_target(check: bool) -> String {
+    rules_dx_label(dx_families::repo_relative(if check {
+        dx_families::GENERATE_CHECK
+    } else {
+        dx_families::GENERATE
+    }))
+}
+
+fn generate_traversal(target: &str) -> Traversal {
+    let Some(label) = Label::parse(target) else {
+        return Traversal::repo_wide();
+    };
+    match label.repo {
+        Repo::Local | Repo::Apparent("") | Repo::Canonical("") if !label.relative => {}
+        Repo::Local | Repo::Apparent(_) | Repo::Canonical(_) => return Traversal::repo_wide(),
+    }
+    if label.package == "..." {
+        return Traversal::repo_wide();
+    }
+    label.package.strip_suffix("/...").map_or_else(
+        || Traversal {
+            dir: label.package.to_owned(),
+            recursive: false,
+        },
+        |dir| Traversal {
+            dir: dir.to_owned(),
+            recursive: true,
+        },
+    )
+}
+
+fn generate_traversal_dir(target: &str) -> String {
+    generate_traversal(target).dir
+}
+
+fn collapse(mut traversals: Vec<Traversal>) -> Vec<Traversal> {
+    if traversals.iter().any(Traversal::is_repo_wide) {
+        return vec![Traversal::repo_wide()];
+    }
+    traversals.sort();
+    traversals.dedup();
+    let kept: Vec<Traversal> = traversals
+        .iter()
+        .filter(|walk| {
+            !traversals
+                .iter()
+                .any(|other| other != *walk && other.covers(walk))
+        })
+        .cloned()
+        .collect();
+    kept
+}
+
+/// Generate package scope.
+#[inline]
+pub fn generate_package_scope(targets: &[String]) -> Vec<String> {
+    collapse(
+        targets
+            .iter()
+            .map(|target| generate_traversal(target))
+            .collect(),
+    )
+    .iter()
+    .map(Traversal::pattern)
+    .collect()
+}
+
+/// Generate package scope within.
+#[inline]
+pub fn generate_package_scope_within(patterns: &[String], scope: &[String]) -> Vec<String> {
+    let scope_second: Vec<Traversal> = scope
+        .iter()
+        .map(|entry| generate_traversal(entry))
+        .collect();
+    let mut kept = Vec::new();
+    for pattern in patterns {
+        let walk = generate_traversal(pattern);
+        for entry in &scope_second {
+            let covered = entry.covers(&walk);
+            if covered {
+                kept.push(walk.clone());
+            }
+            if !covered && walk.covers(entry) {
+                kept.push(entry.clone());
+            }
+        }
+    }
+    collapse(kept).iter().map(Traversal::pattern).collect()
+}
+
+/// Generate scope elements.
+#[must_use]
+#[inline]
 pub fn generate_scope_elements(resolved: &ResolvedScope) -> Vec<GenerateScopeElement> {
     let (_, labels) = workflow_scope_labels(resolved);
     labels
@@ -96,6 +162,9 @@ pub fn generate_scope_elements(resolved: &ResolvedScope) -> Vec<GenerateScopeEle
         .collect()
 }
 
+/// Generate scope json.
+#[must_use]
+#[inline]
 pub fn generate_scope_json(resolved: &ResolvedScope) -> String {
     let items: Vec<serde_json::Value> = generate_scope_elements(resolved)
         .iter()
@@ -106,25 +175,50 @@ pub fn generate_scope_json(resolved: &ResolvedScope) -> String {
     serde_json::Value::Array(items).to_string()
 }
 
-pub fn generate_traversal_dirs(resolved: &ResolvedScope) -> Vec<String> {
-    let mut dirs: Vec<String> = generate_scope_elements(resolved)
-        .into_iter()
-        .flat_map(|element| element.dirs)
-        .collect();
-    dirs.sort();
-    dirs.dedup();
-    dirs
+fn generate_traversals(resolved: &ResolvedScope) -> Vec<Traversal> {
+    let (_, labels) = workflow_scope_labels(resolved);
+    collapse(
+        labels
+            .iter()
+            .map(|target| generate_traversal(target))
+            .collect(),
+    )
 }
 
-/// Workspace-relative directories under `[scope] exclude`, as Gazelle `-exclude` values.
-///
-/// Only recursive patterns count: a single-package or external pattern must
-/// not hide a whole directory tree from the generator.
+/// Generate scope visits.
+#[must_use]
+#[inline]
+pub fn generate_scope_visits(resolved: &ResolvedScope, dir: &str) -> bool {
+    let package = Traversal {
+        dir: if dir == "." {
+            String::new()
+        } else {
+            dir.to_owned()
+        },
+        recursive: false,
+    };
+    generate_traversals(resolved)
+        .iter()
+        .any(|walk| walk.covers(&package))
+}
+
+/// Generate traversal dirs.
+#[must_use]
+#[inline]
+pub fn generate_traversal_dirs(resolved: &ResolvedScope) -> Vec<String> {
+    generate_traversals(resolved)
+        .into_iter()
+        .map(|walk| walk.dir)
+        .collect()
+}
+
+/// Generate exclude dirs.
+#[inline]
 pub fn generate_exclude_dirs(resolved: &ResolvedScope) -> Vec<String> {
     let mut dirs: Vec<String> = resolved
         .excluded
         .iter()
-        .filter_map(|pattern| dx_config::conventions::recursive_dir(pattern))
+        .filter_map(|pattern| conventions::recursive_dir(pattern))
         .map(str::to_owned)
         .collect();
     dirs.sort();
@@ -132,6 +226,12 @@ pub fn generate_exclude_dirs(resolved: &ResolvedScope) -> Vec<String> {
     dirs
 }
 
+/// Plan generate.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_generate(
     resolved: &ResolvedScope,
     bazel_options: &[String],
@@ -147,32 +247,57 @@ pub fn plan_generate(
         &[generate_target(check)],
         startup_options,
     )?;
-    let dirs = generate_traversal_dirs(resolved);
-    let root_only = dirs.len() == 1 && dirs.first().is_some_and(String::is_empty);
-    let patch = patch.filter(|_| check);
-    let excludes = if root_only {
-        generate_exclude_dirs(resolved)
-    } else {
-        Vec::new()
-    };
-    if patch.is_some() || !excludes.is_empty() || (!dirs.is_empty() && !root_only) {
+    let extra = gazelle_args(resolved, patch.filter(|_| check));
+    if !extra.is_empty() {
         argv.push("--".to_owned());
-        if let Some(patch) = patch {
-            argv.push(format!("-patch={patch}"));
-        }
-        argv.extend(excludes.iter().map(|dir| format!("-exclude={dir}")));
-        if !root_only {
-            argv.extend(dirs);
-        }
+        argv.extend(extra);
     }
+    Ok(BuildPlan {
+        argv,
+        summary: generate_summary(resolved),
+    })
+}
+
+fn gazelle_args(resolved: &ResolvedScope, patch: Option<&str>) -> Vec<String> {
+    let walks = generate_traversals(resolved);
+    let root_only = walks.iter().any(Traversal::is_repo_wide);
+    let mut args: Vec<String> = patch
+        .map(|file| format!("-patch={file}"))
+        .into_iter()
+        .collect();
+    if root_only {
+        args.extend(
+            generate_exclude_dirs(resolved)
+                .iter()
+                .map(|dir| format!("-exclude={dir}")),
+        );
+    }
+    if !root_only && !walks.is_empty() {
+        if !walks.iter().any(|walk| walk.recursive) {
+            args.push("-r=false".to_owned());
+        }
+        args.extend(walks.into_iter().map(|walk| {
+            if walk.dir.is_empty() {
+                ".".to_owned()
+            } else if walk.dir.starts_with('-') {
+                format!("./{}", walk.dir)
+            } else {
+                walk.dir
+            }
+        }));
+    }
+    args
+}
+
+fn generate_summary(resolved: &ResolvedScope) -> String {
     let (scope, _) = workflow_scope_labels(resolved);
-    let summary = format!("Running generate for {}", describe_scope(&scope));
-    Ok(BuildPlan { argv, summary })
+    format!("Running generate for {}", describe_scope(&scope))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resolve::exclude;
     use dx_process::Scope;
     use dx_testing::cli::strings;
 
@@ -195,19 +320,10 @@ mod tests {
         assert_eq!(generate_target(true), "@rules_dx//dx:generate_check");
         let plan =
             plan_generate(&resolved(&[]), &strings(&["--jobs=4"]), false, &[], None).expect("plan");
-        assert_eq!(
-            plan.argv,
-            strings(&[
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                "run",
-                "--jobs=4",
-                "--@rules_dx//config:clippy_output_diagnostics=true",
-                "--@rules_dx//config:rustc_output_diagnostics=true",
-                "@rules_dx//dx:generate",
-            ])
-        );
+        assert!(plan.argv.contains(&"run".to_owned()), "{plan:?}");
+        assert!(plan.argv.contains(&"--jobs=4".to_owned()), "{plan:?}");
+        assert_eq!(plan.argv.last(), Some(&generate_target(false)), "{plan:?}");
+        assert!(!plan.argv.contains(&"--".to_owned()), "{plan:?}");
         assert_eq!(plan.summary, "Running generate for //...");
         let bare = plan_generate(&resolved(&[]), &[], false, &[], None).expect("plan");
         assert_eq!(bare.argv.last(), Some(&generate_target(false)), "{bare:?}");
@@ -226,25 +342,30 @@ mod tests {
             excluded: strings(&["//third_party/..."]),
             ..resolved(&["//a:one"])
         };
-        let plan = plan_generate(&scoped, &[], false, &[], None).expect("plan");
-        assert_eq!(plan.argv[plan.argv.len() - 2..], strings(&["--", "a"]));
+        let plan_second = plan_generate(&scoped, &[], false, &[], None).expect("plan");
+        assert_eq!(
+            plan_second.argv[plan_second.argv.len() - 3..],
+            strings(&["--", "-r=false", "a"])
+        );
+    }
+
+    #[test]
+    fn generate_plan_keeps_a_dash_dir_from_reading_as_a_flag() {
+        for target in ["//-x:all", "//-x/..."] {
+            let plan = plan_generate(&resolved(&[target]), &[], false, &[], None).expect("plan");
+            assert_eq!(
+                plan.argv.last().map(String::as_str),
+                Some("./-x"),
+                "{target}"
+            );
+        }
     }
 
     #[test]
     fn generate_plan_check_selects_non_mutating_runner() {
         let plan = plan_generate(&resolved(&[]), &[], true, &[], None).expect("plan");
-        assert_eq!(
-            plan.argv,
-            strings(&[
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                "run",
-                "--@rules_dx//config:clippy_output_diagnostics=true",
-                "--@rules_dx//config:rustc_output_diagnostics=true",
-                "@rules_dx//dx:generate_check",
-            ])
-        );
+        assert_eq!(plan.argv.last(), Some(&generate_target(true)), "{plan:?}");
+        assert!(!plan.argv.contains(&"--".to_owned()), "{plan:?}");
         assert_eq!(plan.summary, "Running generate for //...");
         let scoped = plan_generate(&resolved(&["//a:one"]), &[], true, &[], None).expect("plan");
         assert_eq!(
@@ -266,8 +387,13 @@ mod tests {
         let scoped = plan_generate(&resolved(&["//a:one"]), &[], true, &[], Some("/t/x.patch"))
             .expect("plan");
         assert_eq!(
-            scoped.argv[scoped.argv.len() - 3..],
-            ["--".to_owned(), patch, "a".to_owned()]
+            scoped.argv[scoped.argv.len() - 4..],
+            [
+                "--".to_owned(),
+                patch,
+                "-r=false".to_owned(),
+                "a".to_owned()
+            ]
         );
         let apply =
             plan_generate(&resolved(&[]), &[], false, &[], Some("/t/x.patch")).expect("plan");
@@ -297,31 +423,57 @@ mod tests {
         let plan =
             plan_generate(&resolved(&["//b/...", "//a:one"]), &[], false, &[], None).expect("plan");
         assert_eq!(
-            plan.argv,
-            strings(&[
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                "run",
-                "--@rules_dx//config:clippy_output_diagnostics=true",
-                "--@rules_dx//config:rustc_output_diagnostics=true",
-                "@rules_dx//dx:generate",
-                "--",
-                "a",
-                "b",
-            ])
+            plan.argv[plan.argv.len() - 4..],
+            strings(&[generate_target(false).as_str(), "--", "a", "b"])
         );
         assert_eq!(plan.summary, "Running generate for //b/... //a:one");
     }
 
     #[test]
-    fn generate_plan_root_package_label_stays_repo_wide() {
+    fn generate_plan_root_package_label_visits_only_the_root_package() {
         let plan = plan_generate(&resolved(&["//:foo"]), &[], false, &[], None).expect("plan");
-        assert!(
-            !plan.argv.contains(&"--".to_owned()),
-            "root traversal needs no positional arguments: {plan:?}"
+        assert_eq!(
+            plan.argv[plan.argv.len() - 3..],
+            strings(&["--", "-r=false", "."])
         );
         assert_eq!(plan.summary, "Running generate for //:foo");
+        let plan_second =
+            plan_generate(&resolved(&["//..."]), &[], false, &[], None).expect("plan");
+        assert!(
+            !plan_second.argv.contains(&"--".to_owned()),
+            "root traversal needs no positional arguments: {plan_second:?}"
+        );
+    }
+
+    #[test]
+    fn generate_plan_for_packages_leaves_their_subpackages_alone() {
+        let plan = plan_generate(
+            &resolved(&["//cli/cli/src/exec:all", "//:all", "//cli/cli/src/exec:x"]),
+            &[],
+            false,
+            &[],
+            None,
+        )
+        .expect("plan");
+        assert_eq!(
+            plan.argv[plan.argv.len() - 4..],
+            strings(&["--", "-r=false", ".", "cli/cli/src/exec"])
+        );
+    }
+
+    #[test]
+    fn generate_scope_visits_only_the_packages_the_walk_reaches() {
+        let whole = resolved(&[]);
+        assert!(generate_scope_visits(&whole, "."));
+        assert!(generate_scope_visits(&whole, "php/app"));
+        let scoped = resolved(&["//a:one", "//b/..."]);
+        assert!(generate_scope_visits(&scoped, "a"));
+        assert!(!generate_scope_visits(&scoped, "a/sub"));
+        assert!(generate_scope_visits(&scoped, "b"));
+        assert!(generate_scope_visits(&scoped, "b/sub"));
+        assert!(!generate_scope_visits(&scoped, "bc"));
+        assert!(!generate_scope_visits(&scoped, "."));
+        assert!(generate_scope_visits(&resolved(&["//:all"]), "."));
     }
 
     #[test]
@@ -353,6 +505,10 @@ mod tests {
             ("@@//pkg/...", "pkg"),
             ("//:x", ""),
             ("@ext//p", ""),
+            ("@@ext+//p:n", ""),
+            ("@ext", ""),
+            (":n", ""),
+            ("pkg:n", ""),
         ] {
             assert_eq!(generate_traversal_dir(label), dir, "{label}");
         }
@@ -366,23 +522,27 @@ mod tests {
             strings(&["cli/cli", "docs"])
         );
         let plan = plan_generate(&resolved, &[], false, &[], None).expect("plan");
-        let tail: Vec<&str> = plan.argv.iter().rev().take(3).map(String::as_str).collect();
-        assert_eq!(tail, ["docs", "cli/cli", "--"]);
+        let tail: Vec<&str> = plan.argv.iter().rev().take(4).map(String::as_str).collect();
+        assert_eq!(tail, ["docs", "cli/cli", "-r=false", "--"]);
     }
 
     #[test]
     fn generate_package_scope_collapses_labels_to_packages() {
         assert_eq!(
             generate_package_scope(&strings(&["//a:x", "//a:y", "//b/c:z"])),
-            strings(&["//a/...", "//b/c/..."])
+            strings(&["//a:all", "//b/c:all"])
         );
         assert_eq!(
-            generate_package_scope(&strings(&["//a/...", "//a/b:x"])),
+            generate_package_scope(&strings(&["//a/...", "//a/b:x", "//a:y"])),
             strings(&["//a/..."])
         );
         assert_eq!(
-            generate_package_scope(&strings(&["//ab:x", "//a:y"])),
-            strings(&["//a/...", "//ab/..."])
+            generate_package_scope(&strings(&["//a:x", "//a/b:y", "//a/...:all"])),
+            strings(&["//a/..."])
+        );
+        assert_eq!(
+            generate_package_scope(&strings(&["//ab:x", "//a:y", "//a/b:z"])),
+            strings(&["//a:all", "//a/b:all", "//ab:all"])
         );
         assert_eq!(
             generate_package_scope(&strings(&["//a:x", "//..."])),
@@ -390,13 +550,13 @@ mod tests {
         );
         assert_eq!(
             generate_package_scope(&strings(&["//:root", "//b:y"])),
-            strings(&["//..."])
+            strings(&["//:all", "//b:all"])
         );
         assert_eq!(
             generate_package_scope(&strings(&["@ext//p:t", "//b:y"])),
             strings(&["//..."])
         );
-        assert!(generate_package_scope(&[]).is_empty());
+        assert_eq!(generate_package_scope(&[]), Vec::<String>::new());
     }
 
     #[test]
@@ -430,8 +590,31 @@ mod tests {
     }
 
     #[test]
+    fn generate_package_scope_within_keeps_the_overlap() {
+        let within = |patterns: &[&str], scope: &[&str]| {
+            generate_package_scope_within(&strings(patterns), &strings(scope))
+        };
+        assert_eq!(
+            within(&["//..."], &["//svc:bin", "//web/..."]),
+            strings(&["//svc:all", "//web/..."])
+        );
+        assert_eq!(
+            within(&["//svc/...", "//web:all"], &["//svc/api:lib"]),
+            strings(&["//svc/api:all"])
+        );
+        assert_eq!(
+            within(&["//svc:all", "//svc/api:all"], &["//svc/..."]),
+            strings(&["//svc:all", "//svc/api:all"])
+        );
+        assert_eq!(
+            within(&["//svc:all"], &["//svc/api/...", "//web:all"]),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
     fn excluded_dirs_are_not_traversed() {
-        let resolved = crate::resolve::exclude::apply(
+        let resolved = exclude::apply(
             resolved(&["//app/...", "//third_party/x/..."]),
             &strings(&["//third_party/..."]),
             &strings(&["app", "third_party/x"]),

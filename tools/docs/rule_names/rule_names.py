@@ -1,8 +1,8 @@
-#!/usr/bin/env python3
 """Keep the Rule names table in docs/cli/commands/README.md in step with lang.json.
 
 Rows with an upstream rule are written by hand. Every other entry point listed
-in a <lang>/lang.json gets a generated row with an empty upstream column. Run with --write to regenerate, or without to check.
+in a <lang>/lang.json gets a generated row with an empty upstream column.
+Run with --write to regenerate, or without to check.
 """
 
 import json
@@ -10,99 +10,130 @@ import os
 import re
 import sys
 import tempfile
+from pathlib import Path
 
 DOC = "docs/cli/commands/README.md"
-HEADER = "| Upstream load | Upstream rule | dx load | dx rule |\n| --- | --- | --- | --- |\n"
+HEADER = (
+    "| Upstream load | Upstream rule | dx load | dx rule |\n| --- | --- | --- | --- |\n"
+)
 
 
-def runfile(key):
+def runfile(key: str) -> Path:
+    """Return the path of the runfile key."""
     manifest = os.environ.get("RUNFILES_MANIFEST_FILE")
-    if manifest and os.path.isfile(manifest):
-        with open(manifest, encoding="utf-8") as handle:
+    if manifest is not None and Path(manifest).is_file():
+        with Path(manifest).open(encoding="utf-8") as handle:
             for line in handle:
                 name, _, value = line.rstrip("\n").partition(" ")
                 if name == key:
-                    return value
-    return os.path.join(os.environ["TEST_SRCDIR"], key)
+                    return Path(value)
+    return Path(os.environ["TEST_SRCDIR"]) / key
 
 
-def snapshot_root():
-    """Writes the declared source snapshots into a scratch tree and returns its root."""
-    root = tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR"))
+def snapshot_root() -> Path:
+    """Write the declared source snapshots into a scratch tree and return its root."""
+    root = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
     for variable in ("DX_SOURCES_JSON", "DX_FILES_JSON"):
-        with open(runfile(os.environ[variable]), encoding="utf-8") as handle:
-            files = json.load(handle)
+        files = json.loads(runfile(os.environ[variable]).read_text(encoding="utf-8"))
         for rel, text in files.items():
-            path = os.path.join(root, rel)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8", newline="\n") as out:
-                out.write(text)
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="\n")
     return root
 
 
-def exports(root):
-    found = {}
-    for lang in sorted(os.listdir(root)):
-        path = os.path.join(root, lang, "lang.json")
-        if lang.startswith((".", "bazel-")) or not os.path.isfile(path):
+def entry_bzl(root: Path, lang: str, name: str) -> str:
+    """Return the top-level <lang>/*.bzl basename defining name, preferring defs.bzl."""
+    pattern = re.compile(
+        rf"^({re.escape(name)}\s*=|def {re.escape(name)}\()", re.MULTILINE
+    )
+    others = sorted(
+        child.name
+        for child in (root / lang).iterdir()
+        if child.name.endswith(".bzl") and child.name != "defs.bzl"
+    )
+    for bzl in ["defs.bzl", *others]:
+        path = root / lang / bzl
+        if path.is_file() and pattern.search(path.read_text(encoding="utf-8")):
+            return bzl
+    return "defs.bzl"
+
+
+def exports(root: Path) -> dict[str, list[str]]:
+    """Return the entry points of every language keyed by the exporting bzl load."""
+    found: dict[str, list[str]] = {}
+    for lang in sorted(child.name for child in root.iterdir()):
+        path = root / lang / "lang.json"
+        if lang.startswith((".", "bazel-")) or not path.is_file():
             continue
-        with open(path, encoding="utf-8") as f:
-            names = sorted(set(json.load(f).get("entry_points", [])))
-        if names:
-            found["@rules_dx//%s:defs.bzl" % lang] = names
+        names = sorted(
+            set(json.loads(path.read_text(encoding="utf-8")).get("entry_points", []))
+        )
+        for name in names:
+            load = f"@rules_dx//{lang}:{entry_bzl(root, lang, name)}"
+            found.setdefault(load, []).append(name)
     return found
 
 
-def split_table(text):
+def split_table(text: str) -> tuple[int, int]:
+    """Return the start and end offsets of the table body in text."""
     start = text.index(HEADER) + len(HEADER)
     end = text.index("\n\n", start) + 1
     return start, end
 
 
-def cells(row):
+def cells(row: str) -> list[str]:
+    """Split a Markdown table row into stripped cells."""
     return [c.strip() for c in row.strip().strip("|").split("|")]
 
 
-def names(cell):
-    return re.findall(r"`([^`]+)`", cell)
+def names(cell: str) -> list[str]:
+    """Return the backticked names in a table cell."""
+    return [str(name) for name in re.findall(r"`([^`]+)`", cell)]
 
 
-def render(text, root):
+def render(text: str, root: Path) -> str:
+    """Return text with the generated rows of the Rule names table refreshed."""
     start, end = split_table(text)
-    curated, covered = [], {}
+    curated: list[str] = []
+    covered: dict[str, set[str]] = {}
     for row in text[start:end].splitlines():
-        upstream_load, upstream, load, rule = cells(row)
+        upstream_load, _upstream, load, rule = cells(row)
         if not upstream_load:
             continue
         curated.append(row)
         covered.setdefault(load.strip("`"), set()).update(names(rule))
     generated = []
     for load, exported in exports(root).items():
-        missing = [n for n in exported if n not in covered.get(load, ())]
-        for n in missing:
-            generated.append("|  |  | `%s` | `%s` |" % (load, n))
+        generated.extend(
+            f"|  |  | `{load}` | `{n}` |"
+            for n in exported
+            if n not in covered.get(load, ())
+        )
     rows = "\n".join(curated + generated) + "\n"
     return text[:start] + rows + text[end:]
 
 
-def main():
-    root = os.getcwd()
+def main() -> int:
+    """Check or regenerate the Rule names table and return the exit code."""
+    root = Path.cwd()
     if "BUILD_WORKSPACE_DIRECTORY" in os.environ:
-        root = os.environ["BUILD_WORKSPACE_DIRECTORY"]
+        root = Path(os.environ["BUILD_WORKSPACE_DIRECTORY"])
     elif "DX_SOURCES_JSON" in os.environ:
         root = snapshot_root()
-    doc = os.path.join(root, DOC)
-    with open(doc, encoding="utf-8") as f:
-        text = f.read()
+    doc = root / DOC
+    text = doc.read_text(encoding="utf-8")
     want = render(text, root)
     if "--write" in sys.argv:
-        with open(doc, "w", encoding="utf-8", newline="\n") as f:
-            f.write(want)
+        doc.write_text(want, encoding="utf-8", newline="\n")
         return 0
     if want != text:
-        print("%s is out of date with the lang.json entry points; run: bazel run //tools/docs/rule_names:rule_names_bin -- --write" % DOC, file=sys.stderr)
+        sys.stderr.write(
+            f"{DOC} is out of date with the lang.json entry points; run: "
+            "bazel run //tools/docs/rule_names:rule_names_bin -- --write\n"
+        )
         return 1
-    print("Rule names table covers every lang.json entry point")
+    sys.stdout.write("Rule names table covers every lang.json entry point\n")
     return 0
 
 

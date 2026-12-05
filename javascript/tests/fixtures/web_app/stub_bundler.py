@@ -2,12 +2,18 @@
 
 import argparse
 import json
-import os
 import sys
+from collections.abc import Sequence
+from pathlib import Path
 
 
-def parse_args(argv):
-    """Parses one stub bundler invocation."""
+def _fail(message: str) -> None:
+    """Report one stub bundler error on stderr."""
+    sys.stderr.write(f"stub-bundler: error: {message}\n")
+
+
+def parse_args(argv: Sequence[str]) -> argparse.Namespace:
+    """Parse one stub bundler invocation."""
     parser = argparse.ArgumentParser(prog="stub-bundler")
     parser.add_argument("--entry")
     parser.add_argument("--index")
@@ -16,50 +22,40 @@ def parse_args(argv):
     parser.add_argument("--out")
     parser.add_argument("--define", action="append", default=[])
     parser.add_argument("--minify", action="store_true")
-    parser.add_argument("--fail", action="store_true")
     return parser.parse_args(argv)
 
 
-def run(argv=None):
-    """Bundles one entry module, returning the process exit code."""
+def run(argv: Sequence[str] | None = None) -> int:
+    """Bundle one entry module, returning the process exit code."""
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    if args.fail:
-        print("stub-bundler: error: requested failure", file=sys.stderr)
-        return 1
     for key in ("entry", "index", "wasm", "out"):
         if getattr(args, key) is None:
-            print("stub-bundler: error: missing " + key, file=sys.stderr)
+            _fail("missing " + key)
             return 2
-    for path in (args.entry, args.index, args.wasm):
-        if not os.path.isfile(path):
-            print("stub-bundler: error: no file " + path, file=sys.stderr)
+    entry, index, wasm, out = (
+        Path(p) for p in (args.entry, args.index, args.wasm, args.out)
+    )
+    for path in (entry, index, wasm):
+        if not path.is_file():
+            _fail(f"no file {path}")
             return 2
     config_text = None
     if args.config is not None:
-        if not os.path.isfile(args.config):
-            print("stub-bundler: error: no file " + args.config, file=sys.stderr)
+        config = Path(args.config)
+        if not config.is_file():
+            _fail(f"no file {config}")
             return 2
-        with open(args.config, encoding="utf-8") as handle:
-            config_text = handle.read()
-    os.makedirs(args.out, exist_ok=True)
-    entry_name = os.path.basename(args.entry)
-    with open(args.entry, encoding="utf-8") as handle:
-        entry_text = handle.read()
+        config_text = config.read_text(encoding="utf-8")
+    out.mkdir(parents=True, exist_ok=True)
     banner = "/* stub bundle defines=" + ",".join(args.define)
     banner += " minify=" + str(args.minify).lower() + " */\n"
-    with open(os.path.join(args.out, entry_name), "w", encoding="utf-8") as handle:
-        handle.write(banner + entry_text)
-    with open(args.index, encoding="utf-8") as handle:
-        index_text = handle.read()
-    with open(os.path.join(args.out, "index.html"), "w", encoding="utf-8") as handle:
-        handle.write(index_text)
-    with open(args.wasm, "rb") as handle:
-        wasm_bytes = handle.read()
-    with open(os.path.join(args.out, os.path.basename(args.wasm)), "wb") as handle:
-        handle.write(wasm_bytes)
+    entry_text = entry.read_text(encoding="utf-8")
+    (out / entry.name).write_text(banner + entry_text, encoding="utf-8")
+    (out / "index.html").write_text(index.read_text(encoding="utf-8"), encoding="utf-8")
+    (out / wasm.name).write_bytes(wasm.read_bytes())
     meta = {"config": config_text, "defines": args.define, "minify": args.minify}
-    with open(os.path.join(args.out, "meta.json"), "w", encoding="utf-8") as handle:
-        handle.write(json.dumps(meta, indent=2, sort_keys=True) + "\n")
+    meta_text = json.dumps(meta, indent=2, sort_keys=True) + "\n"
+    (out / "meta.json").write_text(meta_text, encoding="utf-8")
     return 0
 
 

@@ -2,8 +2,11 @@ package fsharp
 
 import "github.com/devhusdk/rules_dx/gazelle/common"
 
-// IsStdLib reports whether spec is exactly a .NET shared framework or
-// FSharp.Core namespace.
+var benchmarkNamespaces = map[string]bool{
+	"BenchmarkDotNet.Attributes": true,
+	"BenchmarkDotNet.Running":    true,
+}
+
 func IsStdLib(spec string) bool {
-	return common.IsDotnetPlatform(spec) || common.IsFSharpCorePlatform(spec)
+	return common.IsDotnetPlatform(spec) || common.IsFSharpCorePlatform(spec) || benchmarkNamespaces[spec]
 }

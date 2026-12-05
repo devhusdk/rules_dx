@@ -1,10 +1,13 @@
+//! Java diagnostics test.
 use dx_testing::env_file as file;
 use std::path::PathBuf;
+use std::env;
+use std::fs;
 
 fn compile(label: &str, sources: &[PathBuf], vars: &[&str]) -> dx_testing::Run {
     let out = dx_testing::path_text(&dx_testing::scratch_dir(&format!("classes-{label}")));
     let path = dx_testing::classpath(vars);
-    let sources: Vec<String> = sources
+    let names: Vec<String> = sources
         .iter()
         .map(|source| source.to_string_lossy().into_owned())
         .collect();
@@ -12,7 +15,7 @@ fn compile(label: &str, sources: &[PathBuf], vars: &[&str]) -> dx_testing::Run {
     if !vars.is_empty() {
         args.extend(["-classpath", path.as_str()]);
     }
-    args.extend(sources.iter().map(String::as_str));
+    args.extend(names.iter().map(String::as_str));
     dx_testing::run(&file("DX_JAVAC"), &args, &[]).expect("javac runs")
 }
 
@@ -21,18 +24,18 @@ fn javac(label: &str, source: &str) -> dx_testing::Run {
 }
 
 fn pmd(source: &str) -> dx_testing::Run {
-    let ruleset = PathBuf::from(std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR is set"))
+    let ruleset_file = PathBuf::from(env::var("TEST_TMPDIR").expect("TEST_TMPDIR is set"))
         .join("ruleset.xml");
-    std::fs::write(
-        &ruleset,
+    fs::write(
+        &ruleset_file,
         "<?xml version=\"1.0\"?>\n<ruleset name=\"t\" xmlns=\"http://pmd.sourceforge.net/ruleset/2.0.0\">\n  <description>t</description>\n  <rule ref=\"category/java/codestyle.xml/UnnecessaryImport\"/>\n</ruleset>\n",
     )
     .expect("write ruleset");
-    let ruleset = ruleset.to_string_lossy().into_owned();
+    let ruleset = ruleset_file.to_string_lossy().into_owned();
     let original = file(source);
     let dir = dx_testing::scratch_dir(&format!("pmd-{source}"));
     let copy = dir.join(original.file_name().expect("source has a file name"));
-    std::fs::copy(&original, &copy).expect("copy source");
+    fs::copy(&original, &copy).expect("copy source");
     let path = copy.to_string_lossy().into_owned();
     dx_testing::run(
         &file("DX_PMD"),
@@ -58,6 +61,10 @@ fn format_check(source: &str) -> dx_testing::Run {
     )
     .expect("formatter runs")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
 #[test]
 fn clean_source_compiles_lints_and_formats() {
@@ -152,4 +159,5 @@ fn app_with_declared_dependencies_compiles() {
         &["DX_GSON", "DX_GUAVA", "DX_ANNOTATIONS"],
     );
     assert!(run.status.success(), "{}", run.combined());
+}
 }

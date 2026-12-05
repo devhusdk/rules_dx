@@ -1,15 +1,21 @@
 use super::super::{Command, OperationMode};
 use super::parse_with;
+use crate::args::ArgsError;
+use core::num::NonZeroUsize;
+use core::time::Duration;
+use dx_adopt::defaults::BuildSlots;
 use dx_adopt::defaults::ENV_DEFAULTS;
 use dx_output::{ColorMode, OutputMode, Threshold};
 use dx_testing::cli::strings;
 
-fn env_of<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+fn env_of<'pairs>(
+    pairs: &'pairs [(&'pairs str, &'pairs str)],
+) -> impl Fn(&str) -> Option<String> + 'pairs {
     move |name| {
         pairs
             .iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| (*value).to_owned())
+            .find(|&&(key, _)| key == name)
+            .map(|&(_, value)| value.to_owned())
     }
 }
 
@@ -61,9 +67,10 @@ fn path_only_is_a_worktree_add_flag() {
     )
     .expect("add path-only");
     assert!(got.path_only);
-    let got = parse_with(&strings(&["worktree", "add", "topic"]), &env_of(&[])).expect("add");
-    assert!(!got.path_only);
-    assert!(parse_with(&strings(&["worktree", "list", "--path-only"]), &env_of(&[])).is_err());
+    let got_second =
+        parse_with(&strings(&["worktree", "add", "topic"]), &env_of(&[])).expect("add");
+    assert!(!got_second.path_only);
+    drop(parse_with(&strings(&["worktree", "list", "--path-only"]), &env_of(&[])).unwrap_err());
 }
 
 #[test]
@@ -96,8 +103,8 @@ fn precedence_is_flag_over_env() {
     let env = env_of(&[("DX_OUTPUT", "json")]);
     let got = parse_with(&strings(&["lint", "--output=text"]), &env).expect("flag wins");
     assert_eq!(got.output, OutputMode::Text { quiet: false });
-    let got = parse_with(&strings(&["lint"]), &env).expect("env wins");
-    assert_eq!(got.output, OutputMode::Json);
+    let got_second = parse_with(&strings(&["lint"]), &env).expect("env wins");
+    assert_eq!(got_second.output, OutputMode::Json);
 }
 
 #[test]
@@ -110,8 +117,8 @@ fn invalid_env_values_fail_closed() {
             value: "yaml".to_owned(),
         })
     );
-    let env = env_of(&[("DX_OUTPUT", "")]);
-    let got = parse_with(&strings(&["lint"]), &env).expect("empty env absent");
+    let env_second = env_of(&[("DX_OUTPUT", "")]);
+    let got = parse_with(&strings(&["lint"]), &env_second).expect("empty env absent");
     assert_eq!(got.output, OutputMode::Text { quiet: false });
 }
 
@@ -119,7 +126,7 @@ fn invalid_env_values_fail_closed() {
 fn color_flag_is_validated() {
     let got = parse_with(&strings(&["lint", "--color=never"]), &env_of(&[])).expect("flag");
     assert_eq!(got.color, ColorMode::Never);
-    assert!(parse_with(&strings(&["lint", "--color=bright"]), &env_of(&[])).is_err());
+    drop(parse_with(&strings(&["lint", "--color=bright"]), &env_of(&[])).unwrap_err());
 }
 
 #[test]
@@ -168,14 +175,10 @@ fn every_agent_has_a_marker_or_a_reason() {
             Agent::Claude => Some("CLAUDECODE"),
             Agent::Codex => Some("CODEX_THREAD_ID"),
             Agent::Gemini => Some("GEMINI_CLI"),
-            // GitHub documents no variable that marks a Copilot CLI shell.
             Agent::Copilot => None,
         };
-        if let Some(marker) = marker {
-            assert!(
-                dx_adopt::defaults::AGENT_ENVS.contains(&marker),
-                "{agent:?}"
-            );
+        if let Some(env_name) = marker {
+            assert!(dx_process::AGENT_ENVS.contains(&env_name), "{agent:?}");
         }
     }
 }
@@ -183,7 +186,7 @@ fn every_agent_has_a_marker_or_a_reason() {
 #[test]
 fn agent_markers_default_json_and_explicit_choices_win() {
     use super::parse_with_ci;
-    for marker in dx_adopt::defaults::AGENT_ENVS {
+    for marker in dx_process::AGENT_ENVS {
         let pairs = [(marker, "1")];
         let env = env_of(&pairs);
         let got = parse_with(&strings(&["test"]), &env).expect("agent");
@@ -193,17 +196,18 @@ fn agent_markers_default_json_and_explicit_choices_win() {
     let env = env_of(&[("CLAUDECODE", "1")]);
     let got = parse_with(&strings(&["test", "--output=text"]), &env).expect("flag wins");
     assert_eq!(got.output, OutputMode::Text { quiet: false });
-    let env = env_of(&[("CLAUDECODE", "1"), ("DX_OUTPUT", "text")]);
-    let got = parse_with(&strings(&["test"]), &env).expect("env wins");
-    assert_eq!(got.output, OutputMode::Text { quiet: false });
-    let env = env_of(&[("CLAUDECODE", "")]);
-    let got = parse_with(&strings(&["test"]), &env).expect("empty");
-    assert_eq!(got.output, OutputMode::Text { quiet: false });
-    assert!(!got.agent);
-    let env = env_of(&[("CLAUDECODE", "1")]);
-    let got = parse_with_ci(&strings(&["test"]), &env, true).expect("ci ignores agents");
-    assert_eq!(got.output, OutputMode::Text { quiet: false });
-    assert!(!got.agent);
+    let env_second = env_of(&[("CLAUDECODE", "1"), ("DX_OUTPUT", "text")]);
+    let got_second = parse_with(&strings(&["test"]), &env_second).expect("env wins");
+    assert_eq!(got_second.output, OutputMode::Text { quiet: false });
+    let env_third = env_of(&[("CLAUDECODE", "")]);
+    let got_third = parse_with(&strings(&["test"]), &env_third).expect("empty");
+    assert_eq!(got_third.output, OutputMode::Text { quiet: false });
+    assert!(!got_third.agent);
+    let env_fourth = env_of(&[("CLAUDECODE", "1")]);
+    let got_fourth =
+        parse_with_ci(&strings(&["test"]), &env_fourth, true).expect("ci ignores agents");
+    assert_eq!(got_fourth.output, OutputMode::Text { quiet: false });
+    assert!(!got_fourth.agent);
 }
 
 #[test]
@@ -211,10 +215,11 @@ fn init_apply_ignores_the_agent_json_default() {
     let env = env_of(&[("CLAUDECODE", "1")]);
     let got = parse_with(&strings(&["init", "--apply"]), &env).expect("apply");
     assert_eq!(got.output, OutputMode::Text { quiet: false });
-    let got = parse_with(&strings(&["init"]), &env).expect("plan");
-    assert_eq!(got.output, OutputMode::Json);
-    let got = parse_with(&strings(&["init", "--apply", "--output=json"]), &env).expect("parses");
-    assert_eq!(got.output, OutputMode::Json);
+    let got_second = parse_with(&strings(&["init"]), &env).expect("plan");
+    assert_eq!(got_second.output, OutputMode::Json);
+    let got_third =
+        parse_with(&strings(&["init", "--apply", "--output=json"]), &env).expect("parses");
+    assert_eq!(got_third.output, OutputMode::Json);
 }
 
 #[test]
@@ -223,18 +228,18 @@ fn ci_ignores_preference_env_but_keeps_flags() {
     let env = env_of(&[("DX_OUTPUT", "json")]);
     let got = parse_with_ci(&strings(&["lint"]), &env, true).expect("ci parses");
     assert_eq!(got.output, OutputMode::Text { quiet: false });
-    let got =
+    let got_second =
         parse_with_ci(&strings(&["lint", "--output=json"]), &env, true).expect("flags win in ci");
-    assert_eq!(got.output, OutputMode::Json);
-    let got = parse_with(&strings(&["lint"]), &env).expect("non-ci reads env");
-    assert_eq!(got.output, OutputMode::Json);
+    assert_eq!(got_second.output, OutputMode::Json);
+    let got_third = parse_with(&strings(&["lint"]), &env).expect("non-ci reads env");
+    assert_eq!(got_third.output, OutputMode::Json);
 }
 
-fn slots(n: usize) -> dx_adopt::defaults::BuildSlots {
-    dx_adopt::defaults::BuildSlots::Count(std::num::NonZeroUsize::new(n).expect("n"))
+fn slots(n: usize) -> BuildSlots {
+    BuildSlots::Count(NonZeroUsize::new(n).expect("n"))
 }
 
-fn resolved_slots(words: &[&str], env: &[(&str, &str)]) -> Option<dx_adopt::defaults::BuildSlots> {
+fn resolved_slots(words: &[&str], env: &[(&str, &str)]) -> Option<BuildSlots> {
     parse_with(&strings(words), &env_of(env))
         .expect("parse")
         .build_slots
@@ -254,7 +259,7 @@ fn build_slots_flag_beats_env() {
     );
     assert_eq!(
         resolved_slots(&["build", "--build-slots", "off"], &env),
-        Some(dx_adopt::defaults::BuildSlots::Off)
+        Some(BuildSlots::Off)
     );
 }
 
@@ -269,8 +274,9 @@ fn ci_ignores_build_slots_env_but_keeps_flag() {
     let env = env_of(&[("DX_BUILD_SLOTS", "off")]);
     let got = parse_with_ci(&strings(&["build"]), &env, true).expect("ci");
     assert_eq!(got.build_slots, None);
-    let got = parse_with_ci(&strings(&["build", "--build-slots=2"]), &env, true).expect("ci flag");
-    assert_eq!(got.build_slots, Some(slots(2)));
+    let got_second =
+        parse_with_ci(&strings(&["build", "--build-slots=2"]), &env, true).expect("ci flag");
+    assert_eq!(got_second.build_slots, Some(slots(2)));
 }
 
 #[test]
@@ -323,7 +329,7 @@ fn build_slots_flag_is_accepted_on_every_command() {
     );
     assert_eq!(
         resolved_slots(&["status", "--build-slots=off"], &[]),
-        Some(dx_adopt::defaults::BuildSlots::Off)
+        Some(BuildSlots::Off)
     );
     assert_eq!(
         resolved_slots(&["lint", "--build-slots", "3", "//..."], &[]),
@@ -336,7 +342,7 @@ fn build_slots_wait_reads_flag_then_env_and_rejects_bad_values() {
     let wait = |words: &[&str], env: &[(&str, &str)]| {
         parse_with(&strings(words), &env_of(env)).map(|invocation| invocation.build_slots_wait)
     };
-    let secs = |n| Some(std::time::Duration::from_secs(n));
+    let secs = |n| Some(Duration::from_secs(n));
     assert_eq!(wait(&["build"], &[]).expect("ok"), None);
     assert_eq!(
         wait(&["build"], &[("DX_BUILD_SLOTS_WAIT", "2m")]).expect("ok"),
@@ -352,7 +358,7 @@ fn build_slots_wait_reads_flag_then_env_and_rejects_bad_values() {
     );
     assert_eq!(
         wait(&["build", "--build-slots-wait", "soon"], &[]),
-        Err(crate::args::ArgsError::BadBuildSlotsWait {
+        Err(ArgsError::BadBuildSlotsWait {
             origin: "--build-slots-wait",
             value: "soon".to_owned()
         })

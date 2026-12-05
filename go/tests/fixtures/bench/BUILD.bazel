@@ -1,6 +1,6 @@
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//go:defs.bzl", "go_bench", "go_library")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("//go:defs.bzl", "go_bench", "go_library")
+load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(
     default_testonly = True,
@@ -21,9 +21,23 @@ go_bench(
 
 sh_test(
     name = "parse_bench_run_test",
-    srcs = ["run_test.sh"],
-    args = ["$(rootpath :parse_bench_bin)"],
+    srcs = ["//tools/testing:bench_output_test.sh"],
+    args = [
+        "$(rootpath //tools/testing:bench_json_check)",
+        "'BenchmarkParse ns/op'",
+        "'BenchmarkParse B/op'",
+        "'BenchmarkParse allocs/op'",
+        "--",
+        "$(rootpath //go/private:bench_run.sh)",
+        "$(rootpath :parse_bench_bin)",
+        "-test.bench=.",
+        "-test.run=^$$",
+        "-test.benchmem",
+        "-test.benchtime=10x",
+        "-test.count=1",
+    ],
     data = [
+        "//tools/testing:bench_json_check",
         ":parse_bench_bin",
         "//go/private:bench_run.sh",
     ],
@@ -43,9 +57,9 @@ go_bench(
 dx_runner_attr_test(
     name = "sized_bench_attrs",
     expected = {
-        "args": ["$(rootpath :sized_bench_bin)", "-test.bench=.", "-test.run=^$", "-test.benchmem", "-test.count=1", "-test.short"],
+        "args": ["$(rootpath :sized_bench_bin)", "-test.bench=.", "-test.run=^$$", "-test.benchmem", "-test.count=1", "-test.short"],
         "size": "large",
-        "tags": ["dx-bench", "extra"],
+        "tags": ["dx-bench", "extra", "resources:cpu:2", "resources:memory:2048"],
         "timeout": "long",
     },
     runner = "sized_bench",

@@ -1,12 +1,12 @@
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
-use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
+use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
 
 use super::check::{CheckOutcome, FindingKind, push_finding};
 
 pub(crate) struct Heading {
-    pub(crate) level: usize,
-    pub(crate) line: u32,
-    pub(crate) top_level: bool,
+    pub level: usize,
+    pub line: u32,
+    pub top_level: bool,
 }
 
 pub(crate) fn check_headings(headings: &[Heading], outcome: &mut CheckOutcome) {
@@ -14,14 +14,14 @@ pub(crate) fn check_headings(headings: &[Heading], outcome: &mut CheckOutcome) {
         return;
     }
     let top: Vec<&Heading> = headings.iter().filter(|h| h.top_level).collect();
-    if top.is_empty() {
+    let Some(first) = top.first() else {
         return;
-    }
+    };
     let mut h1_lines = top.iter().filter(|h| h.level == 1).map(|h| h.line);
     match h1_lines.next() {
         None => push_finding(
             outcome,
-            top[0].line,
+            first.line,
             FindingKind::HeadingHierarchy,
             "no H1 heading: exactly one H1 is required",
         ),
@@ -36,7 +36,7 @@ pub(crate) fn check_headings(headings: &[Heading], outcome: &mut CheckOutcome) {
             }
         }
     }
-    let mut previous = top[0].level;
+    let mut previous = first.level;
     for heading in top.iter().skip(1) {
         if heading.level > previous + 1 {
             push_finding(
@@ -59,11 +59,16 @@ pub(crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
     let mut open: Option<(usize, u32, bool, String)> = None;
     for (event, range) in Parser::new_ext(text, Options::empty()).into_offset_iter() {
         match event {
-            Event::Start(Tag::BlockQuote(_)) | Event::Start(Tag::Item) => depth += 1,
-            Event::End(TagEnd::BlockQuote(_)) | Event::End(TagEnd::Item) => {
-                depth = depth.saturating_sub(1)
+            Event::Start(Tag::BlockQuote(_) | Tag::Item) => depth += 1,
+            Event::End(TagEnd::BlockQuote(_) | TagEnd::Item) => {
+                depth = depth.saturating_sub(1);
             }
-            Event::Start(Tag::Heading { level, .. }) => {
+            Event::Start(Tag::Heading {
+                level,
+                id: _,
+                classes: _,
+                attrs: _,
+            }) => {
                 open = Some((
                     level as usize,
                     line_of(starts, range.start),
@@ -72,12 +77,12 @@ pub(crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
                 ));
             }
             Event::Text(t) | Event::Code(t) => {
-                if let Some((_, _, _, buf)) = open.as_mut() {
+                if let Some(&mut (_, _, _, ref mut buf)) = open.as_mut() {
                     buf.push_str(&t);
                 }
             }
             Event::SoftBreak | Event::HardBreak => {
-                if let Some((_, _, _, buf)) = open.as_mut() {
+                if let Some(&mut (_, _, _, ref mut buf)) = open.as_mut() {
                     buf.push(' ');
                 }
             }
@@ -90,7 +95,15 @@ pub(crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
                     });
                 }
             }
-            _ => {}
+            Event::Start(_)
+            | Event::End(_)
+            | Event::InlineMath(_)
+            | Event::DisplayMath(_)
+            | Event::Html(_)
+            | Event::InlineHtml(_)
+            | Event::FootnoteReference(_)
+            | Event::Rule
+            | Event::TaskListMarker(_) => {}
         }
     }
     out
@@ -107,19 +120,18 @@ pub(crate) fn line_starts(text: &str) -> Vec<usize> {
 }
 
 pub(crate) fn line_of(starts: &[usize], offset: usize) -> u32 {
-    starts.partition_point(|start| *start <= offset) as u32
+    u32::try_from(starts.partition_point(|start| *start <= offset)).unwrap_or(u32::MAX)
 }
 
 pub(crate) struct CodeRegion {
-    pub(crate) start_line: u32,
-    pub(crate) fence_info: Option<String>,
-    pub(crate) unclosed: bool,
+    pub start_line: u32,
+    pub fence_info: Option<String>,
+    pub unclosed: bool,
 }
 
 pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
-    let mut regions = Vec::new();
-    // (start_line, info, opening fence (char, len), end of opening line, last text end)
     type Open = (u32, Option<String>, Option<(char, usize)>, usize, usize);
+    let mut regions = Vec::new();
     let mut open: Option<Open> = None;
     for (event, range) in Parser::new_ext(text, Options::empty()).into_offset_iter() {
         match event {
@@ -131,11 +143,16 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
                 let mut fence = None;
                 let mut open_end = range.end;
                 if info.is_some() {
-                    let rest = text[range.start..].trim_start_matches([' ', '\t', '>']);
+                    let rest = text
+                        .get(range.start..)
+                        .unwrap_or_default()
+                        .trim_start_matches([' ', '\t', '>']);
                     if let Some(c) = rest.chars().next().filter(|c| *c == '`' || *c == '~') {
                         fence = Some((c, rest.chars().take_while(|x| *x == c).count()));
                     }
-                    open_end = text[range.start..range.end]
+                    open_end = text
+                        .get(range.start..range.end)
+                        .unwrap_or_default()
                         .find('\n')
                         .map_or(range.end, |i| range.start + i + 1);
                 }
@@ -159,7 +176,9 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
                         (true, None) => true,
                         (true, Some((c, len))) => {
                             let from = content_end.min(range.end);
-                            let tail = text[from..range.end]
+                            let tail = text
+                                .get(from..range.end)
+                                .unwrap_or_default()
                                 .trim_start_matches(|x: char| x.is_whitespace() || x == '>')
                                 .trim_end();
                             !(tail.len() >= len && tail.chars().all(|x| x == c))
@@ -172,13 +191,26 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
                     });
                 }
             }
-            _ => {}
+            Event::Start(_)
+            | Event::End(_)
+            | Event::Code(_)
+            | Event::InlineMath(_)
+            | Event::DisplayMath(_)
+            | Event::Html(_)
+            | Event::InlineHtml(_)
+            | Event::FootnoteReference(_)
+            | Event::SoftBreak
+            | Event::HardBreak
+            | Event::Rule
+            | Event::TaskListMarker(_) => {}
         }
     }
     regions
 }
 
-/// Slug a heading the way GitHub does: lowercase, keep letters, marks, digits, `-` and `_`, and turn each space into `-`.
+/// Slug.
+#[must_use]
+#[inline]
 pub fn slug(text: &str) -> String {
     text.to_lowercase()
         .chars()
@@ -198,7 +230,25 @@ pub fn slug(text: &str) -> String {
                 | GeneralCategory::DecimalNumber
                 | GeneralCategory::LetterNumber
                 | GeneralCategory::ConnectorPunctuation => Some(c),
-                _ => None,
+                GeneralCategory::OtherNumber
+                | GeneralCategory::DashPunctuation
+                | GeneralCategory::OpenPunctuation
+                | GeneralCategory::ClosePunctuation
+                | GeneralCategory::InitialPunctuation
+                | GeneralCategory::FinalPunctuation
+                | GeneralCategory::OtherPunctuation
+                | GeneralCategory::MathSymbol
+                | GeneralCategory::CurrencySymbol
+                | GeneralCategory::ModifierSymbol
+                | GeneralCategory::OtherSymbol
+                | GeneralCategory::SpaceSeparator
+                | GeneralCategory::LineSeparator
+                | GeneralCategory::ParagraphSeparator
+                | GeneralCategory::Control
+                | GeneralCategory::Format
+                | GeneralCategory::Surrogate
+                | GeneralCategory::PrivateUse
+                | GeneralCategory::Unassigned => None,
             },
         })
         .collect()

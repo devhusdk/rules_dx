@@ -1,20 +1,86 @@
-//! Staging helpers shared by every publisher: runfiles, outdirs, private dirs.
+use alloc::fmt;
+use core::error::Error;
+use core::fmt::Display;
+use std::env;
+use std::fs;
+use std::fs::OpenOptions;
+use std::fs::Permissions;
+use std::io::{self, Write as _};
+use std::path::Component;
+use std::path::{Path, PathBuf};
 
-use std::io::{self, Write};
-use std::path::Path;
+#[derive(Debug)]
+pub(crate) struct StageError {
+    pub(crate) path: PathBuf,
+    source: io::Error,
+}
 
+impl Display for StageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "cannot stage {}", self.path.display())
+    }
+}
+
+impl Error for StageError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&self.source)
+    }
+}
+
+pub(crate) struct PrivateConfigDir {
+    path: PathBuf,
+}
+
+impl PrivateConfigDir {
+    pub(crate) fn create(prefix: &str) -> io::Result<Self> {
+        Ok(Self {
+            path: tempfile_stage_dir(prefix)?,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub(crate) fn write(&self, name: &str, content: &str) -> io::Result<PathBuf> {
+        write_secure_file(&self.path, name, content)
+    }
+}
+
+impl Drop for PrivateConfigDir {
+    fn drop(&mut self) {
+        dx_atomic_fs::discard_dir(&self.path);
+    }
+}
+
+/// Prints a usage line to stderr and returns the exit code.
+#[inline]
+#[must_use]
 pub fn bin_usage(prog: &str, usage: &str) -> i32 {
-    eprintln!("usage: {prog} {usage}");
+    drop(writeln!(io::stderr(), "usage: {prog} {usage}"));
     1
 }
 
-pub fn bin_cannot(prog: &str, action: &str, target: &Path, error: impl std::fmt::Display) -> i32 {
-    eprintln!("{prog}: cannot {action} {}: {error}", target.display());
+/// Prints a failure line to stderr and returns the exit code.
+#[inline]
+#[must_use]
+pub fn bin_cannot(prog: &str, action: &str, target: &Path, error: impl Display) -> i32 {
+    drop(writeln!(
+        io::stderr(),
+        "{prog}: cannot {action} {}: {error}",
+        target.display()
+    ));
     1
 }
 
-/// Copies one file and verifies byte identity.
-pub fn copy_verified(src: &Path, dest: &Path) -> io::Result<String> {
+pub(crate) fn copy_verified(src: &Path, dest: &Path) -> io::Result<String> {
     dx_atomic_fs::copy_atomic(src, dest)?;
     let want = dx_digest::sha256_file_hex(src)?;
     let got = dx_digest::sha256_file_hex(dest)?;
@@ -30,8 +96,47 @@ pub fn copy_verified(src: &Path, dest: &Path) -> io::Result<String> {
     Ok(want)
 }
 
-/// Resolves one runfiles rlocation through the Bazel runfiles library.
-pub fn resolve_runfile(rloc: &str) -> io::Result<std::path::PathBuf> {
+pub(crate) fn stage_mapped(mapped: &[(PathBuf, String)], staging: &Path) -> Result<(), StageError> {
+    for src_row in mapped {
+        let (ref src, ref rel) = *src_row;
+        let dest = staging.join(rel);
+        dest.parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| copy_verified(src, &dest).map(|_| ()))
+            .map_err(|source| StageError {
+                path: src.clone(),
+                source,
+            })?;
+    }
+    Ok(())
+}
+
+/// Copies each source to a numbered file in `stage`.
+///
+/// # Errors
+///
+/// Returns an error when `stage` cannot be made or a file cannot be copied.
+#[inline]
+pub fn stage_regular_files(stage: &Path, srcs: &[String]) -> io::Result<()> {
+    fs::create_dir_all(stage)?;
+    for (index, src) in srcs.iter().enumerate() {
+        let dest = stage.join(index.to_string());
+        match fs::remove_file(&dest) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        let _unused5 = fs::copy(src, dest)?;
+    }
+    Ok(())
+}
+
+/// Resolves a runfile path.
+///
+/// # Errors
+///
+/// Returns an error when the rlocation is empty or the file is missing.
+#[inline]
+pub fn resolve_runfile(rloc: &str) -> io::Result<PathBuf> {
     if rloc.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -53,9 +158,7 @@ pub fn resolve_runfile(rloc: &str) -> io::Result<std::path::PathBuf> {
     }
 }
 
-/// Resolves a runfiles directory, falling back to the parent of `<rloc>/<anchor>` when the
-/// manifest lists only the files inside it.
-pub fn resolve_runfile_anchored(rloc: &str, anchor: &str) -> io::Result<std::path::PathBuf> {
+pub(crate) fn resolve_runfile_anchored(rloc: &str, anchor: &str) -> io::Result<PathBuf> {
     let error = match resolve_runfile(rloc) {
         Ok(path) => return Ok(path),
         Err(error) if rloc.is_empty() => return Err(error),
@@ -71,49 +174,49 @@ pub fn resolve_runfile_anchored(rloc: &str, anchor: &str) -> io::Result<std::pat
     }
 }
 
-/// Returns the deploy output directory.
-pub fn deploy_outdir(argv: &[String]) -> std::path::PathBuf {
-    if argv.len() >= 2 {
-        return absolute_from_invocation(Path::new(&argv[1]));
+/// Returns the output directory for a deploy command.
+#[inline]
+#[must_use]
+pub fn deploy_outdir(argv: &[String]) -> PathBuf {
+    if let Some(first) = argv.get(1) {
+        return absolute_from_invocation(Path::new(first));
     }
-    std::env::var("BUILD_WORKSPACE_DIRECTORY")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| {
-            std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
-        })
+    env::var("BUILD_WORKSPACE_DIRECTORY").map_or_else(
+        |_| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+        PathBuf::from,
+    )
 }
 
-/// Resolves a relative path against the directory the user ran bazel from.
-fn absolute_from_invocation(path: &Path) -> std::path::PathBuf {
+fn absolute_from_invocation(path: &Path) -> PathBuf {
     if path.is_absolute() {
         return path.to_path_buf();
     }
-    let base = std::env::var_os("BUILD_WORKING_DIRECTORY")
+    let base = env::var_os("BUILD_WORKING_DIRECTORY")
         .filter(|dir| !dir.is_empty())
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::current_dir().ok())
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
+        .map(PathBuf::from)
+        .or_else(|| env::current_dir().ok())
+        .unwrap_or_else(|| PathBuf::from("."));
     base.join(path)
 }
 
-/// Serializes one JSON document pretty-printed with a trailing newline.
-pub(crate) fn render_json(value: &serde_json::Value) -> std::io::Result<String> {
-    Ok(serde_json::to_string_pretty(value)? + "\n")
+pub(crate) fn render_json(value: &serde_json::Value) -> io::Result<String> {
+    let mut text = serde_json::to_string_pretty(value)?;
+    text.push('\n');
+    Ok(text)
 }
 
-/// Writes one owner-only file.
-pub fn write_secure_file(
+pub(crate) fn write_secure_file(
     directory: &Path,
     name: &str,
     content: &str,
-) -> io::Result<std::path::PathBuf> {
+) -> io::Result<PathBuf> {
     let path = directory.join(name);
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
+    let mut options = OpenOptions::new();
+    let _unused4 = options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600);
+        let _unused3 = options.mode(0o600);
     }
     let mut file = options.open(&path)?;
     file.write_all(content.as_bytes())?;
@@ -121,15 +224,15 @@ pub fn write_secure_file(
 }
 
 pub(crate) fn package_relative_paths(
-    crate_files: &[std::path::PathBuf],
+    crate_files: &[PathBuf],
     manifest_name: &str,
     label: &str,
-) -> io::Result<Vec<(std::path::PathBuf, String)>> {
+) -> io::Result<Vec<(PathBuf, String)>> {
     let bad = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
     if crate_files.is_empty() {
         return Err(bad(format!("{label}: need at least one source file")));
     }
-    let mut manifests: Vec<&std::path::PathBuf> = crate_files
+    let mut manifests: Vec<&PathBuf> = crate_files
         .iter()
         .filter(|src| src.file_name().and_then(|name| name.to_str()) == Some(manifest_name))
         .collect();
@@ -149,11 +252,11 @@ pub(crate) fn package_relative_paths(
         )));
     }
     let root = first.parent().unwrap_or_else(|| Path::new(""));
-    let mut mapped: Vec<(std::path::PathBuf, String)> = Vec::new();
+    let mut mapped: Vec<(PathBuf, String)> = Vec::new();
     for src in crate_files {
-        let rel = src.strip_prefix(root).map_err(|_| {
+        let rel = src.strip_prefix(root).map_err(|error| {
             bad(format!(
-                "{label}: '{}' is outside the package root '{}'",
+                "{label}: '{}' is outside the package root '{}': {error}",
                 src.display(),
                 root.display()
             ))
@@ -161,11 +264,14 @@ pub(crate) fn package_relative_paths(
         let mut parts: Vec<&str> = Vec::new();
         for component in rel.components() {
             match component {
-                std::path::Component::Normal(part) => match part.to_str() {
-                    Some(part) if !part.is_empty() => parts.push(part),
+                Component::Normal(part) => match part.to_str() {
+                    Some(part_next) if !part_next.is_empty() => parts.push(part_next),
                     _ => return Err(bad(format!("{label}: non-UTF-8 path '{}'", src.display()))),
                 },
-                _ => {
+                Component::Prefix(_)
+                | Component::RootDir
+                | Component::CurDir
+                | Component::ParentDir => {
                     return Err(bad(format!(
                         "{label}: unsafe package path '{}'",
                         rel.display()
@@ -183,7 +289,10 @@ pub(crate) fn package_relative_paths(
     }
     mapped.sort_by(|left, right| left.1.cmp(&right.1));
     for pair in mapped.windows(2) {
-        let (left, right) = (&pair[0].1, &pair[1].1);
+        let [ref first_next, ref second] = *pair else {
+            continue;
+        };
+        let (left, right) = (&first_next.1, &second.1);
         if left == right {
             return Err(bad(format!("{label}: path collision on '{left}'")));
         }
@@ -196,76 +305,32 @@ pub(crate) fn package_relative_paths(
     Ok(mapped)
 }
 
-fn create_private_dir(path: &Path) -> io::Result<()> {
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(false);
+/// Makes a private temporary directory that is kept.
+///
+/// # Errors
+///
+/// Returns an error when the directory cannot be made.
+#[inline]
+pub fn tempfile_stage_dir(prefix: &str) -> io::Result<PathBuf> {
+    let mut builder = tempfile::Builder::new();
+    let _unused2 = builder.prefix(prefix);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::DirBuilderExt as _;
-        builder.mode(0o700);
+        use std::os::unix::fs::PermissionsExt as _;
+        let _unused1 = builder.permissions(Permissions::from_mode(0o700));
     }
-    builder.create(path)
+    Ok(builder.tempdir()?.keep())
 }
 
-pub(crate) fn tempfile_stage_dir(prefix: &str) -> io::Result<std::path::PathBuf> {
-    for counter in 0..100 {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let dir =
-            std::env::temp_dir().join(format!("{prefix}{}-{nanos}-{counter}", std::process::id()));
-        match create_private_dir(&dir) {
-            Ok(()) => return Ok(dir),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "cannot stage tempdir",
-    ))
-}
-
-/// An owner-only temp directory that is removed on drop.
-pub(crate) struct PrivateConfigDir {
-    path: std::path::PathBuf,
-}
-
-impl PrivateConfigDir {
-    pub(crate) fn create(prefix: &str) -> io::Result<Self> {
-        Ok(Self {
-            path: tempfile_stage_dir(prefix)?,
-        })
-    }
-
-    #[cfg(test)]
-    pub(crate) fn path(&self) -> &Path {
-        &self.path
-    }
-
-    /// Writes one owner-only file and returns its path.
-    pub(crate) fn write(&self, name: &str, content: &str) -> io::Result<std::path::PathBuf> {
-        write_secure_file(&self.path, name, content)
-    }
-}
-
-impl Drop for PrivateConfigDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
-    }
-}
-
-/// Refuses a token that cannot sit inside a one-line config value.
 pub(crate) fn plain_token_refusal(tool: &str, token: &str, forbidden: &[char]) -> Option<String> {
     (token
         .chars()
-        .any(|c| c.is_control() || c.is_whitespace() || forbidden.contains(&c)))
+        .any(|ch| ch.is_control() || ch.is_whitespace() || forbidden.contains(&ch)))
     .then(|| format!("{tool}: the registry token holds characters a config file cannot carry"))
 }
 
-pub(crate) fn which_on_path(tool: &str) -> Option<std::path::PathBuf> {
-    let path = std::env::var("PATH").unwrap_or_default();
+pub(crate) fn which_on_path(tool: &str) -> Option<PathBuf> {
+    let path = env::var("PATH").unwrap_or_default();
     #[cfg(windows)]
     let sep = ';';
     #[cfg(not(windows))]
@@ -274,7 +339,7 @@ pub(crate) fn which_on_path(tool: &str) -> Option<std::path::PathBuf> {
         if dir.is_empty() {
             continue;
         }
-        let candidate = std::path::Path::new(dir).join(tool);
+        let candidate = Path::new(dir).join(tool);
         if candidate.is_file() {
             return Some(candidate);
         }
@@ -291,6 +356,9 @@ pub(crate) fn which_on_path(tool: &str) -> Option<std::path::PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::test_support::*;
+
     #[test]
     fn private_config_dir_is_owner_only_and_removed_on_drop() {
         let dir = PrivateConfigDir::create("dx-private-test-").unwrap();
@@ -300,11 +368,11 @@ mod tests {
         {
             use std::os::unix::fs::PermissionsExt as _;
             assert_eq!(
-                std::fs::metadata(&root).unwrap().permissions().mode() & 0o777,
+                fs::metadata(&root).unwrap().permissions().mode() & 0o777,
                 0o700
             );
             assert_eq!(
-                std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+                fs::metadata(&file).unwrap().permissions().mode() & 0o777,
                 0o600
             );
         }
@@ -313,12 +381,9 @@ mod tests {
         assert!(!file.exists());
     }
 
-    use super::*;
-    use crate::test_support::*;
-
     #[test]
     fn bin_shims_share_usage_and_failure_exit() {
-        assert_eq!(bin_usage("dx_archiver", "<src> <dst>"), 1);
+        assert_eq!(bin_usage("dx_archiver", "<src> <dst>"), 1i32);
         assert_eq!(
             bin_cannot(
                 "dx_archiver",
@@ -326,7 +391,7 @@ mod tests {
                 Path::new("/tmp/out.tar.gz"),
                 "read-only filesystem"
             ),
-            1
+            1i32
         );
     }
 
@@ -339,10 +404,6 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(&text).expect("parses"),
             value
         );
-        assert_eq!(
-            quick_xml::escape::escape("<a href=\"x\">&'</a>"),
-            "&lt;a href=&quot;x&quot;&gt;&amp;&apos;&lt;/a&gt;"
-        );
     }
 
     #[test]
@@ -353,23 +414,66 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
-            let mode = std::fs::metadata(&dir).expect("stat").permissions().mode();
+            let mode = fs::metadata(&dir).expect("stat").permissions().mode();
             assert_eq!(mode & 0o777, 0o700, "stage dir must stay owner-only");
         }
-        std::fs::remove_dir_all(&dir).expect("cleanup");
-        assert!(tempfile_stage_dir("dx-deploy-stage-").is_ok());
+        fs::remove_dir_all(&dir).expect("cleanup");
+        let _success = tempfile_stage_dir("dx-deploy-stage-").expect("expected success");
     }
 
     #[test]
     fn copy_verified_reports_source_digest() {
         let scratch = scratch_dir();
         let src = scratch.path().join("src.bin");
-        std::fs::write(&src, b"payload").expect("write src");
+        fs::write(&src, b"payload").expect("write src");
         let dest = scratch.path().join("dest.bin");
-        std::fs::write(&dest, b"stale-bytes").expect("write dest");
+        fs::write(&dest, b"stale-bytes").expect("write dest");
         let digest = copy_verified(&src, &dest).expect("copy");
         assert_eq!(digest, dx_digest::sha256_file_hex(&src).expect("hex"));
-        assert_eq!(std::fs::read(&dest).expect("read dest"), b"payload");
+        assert_eq!(fs::read(&dest).expect("read dest"), b"payload");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn stage_regular_files_replaces_symlinks_with_their_bytes() {
+        use std::os::unix::fs::symlink;
+        let scratch = scratch_dir();
+        let real = scratch.path().join("real.conf");
+        fs::write(&real, b"key=value").expect("write real");
+        let link = scratch.path().join("link.conf");
+        symlink(&real, &link).expect("symlink");
+        let stage = scratch.path().join("stage");
+        let srcs = [real.display().to_string(), link.display().to_string()];
+        stage_regular_files(&stage, &srcs).expect("stage");
+        for index in ["0", "1"] {
+            let staged = stage.join(index);
+            let meta = fs::symlink_metadata(&staged).expect("staged metadata");
+            assert!(
+                meta.file_type().is_file(),
+                "{} is not a regular file",
+                staged.display()
+            );
+            assert_eq!(fs::read(&staged).expect("read staged"), b"key=value");
+        }
+        let missing = [scratch.path().join("missing").display().to_string()];
+        assert!(stage_regular_files(&stage, &missing).is_err());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn stage_regular_files_restages_over_read_only_copies() {
+        let scratch = scratch_dir();
+        let src = scratch.path().join("src.bin");
+        fs::write(&src, b"first").expect("write src");
+        set_mode(&src, 0o444);
+        let stage = scratch.path().join("stage");
+        let srcs = [src.display().to_string()];
+        stage_regular_files(&stage, &srcs).expect("first stage");
+        set_mode(&src, 0o644);
+        fs::write(&src, b"second").expect("rewrite src");
+        set_mode(&src, 0o444);
+        stage_regular_files(&stage, &srcs).expect("second stage");
+        assert_eq!(fs::read(stage.join("0")).expect("read staged"), b"second");
     }
 
     #[test]
@@ -378,13 +482,13 @@ mod tests {
         let scratch = scratch_dir();
         for (src_mode, want_mode) in [(0o555, 0o755), (0o444, 0o644)] {
             let src = scratch.path().join(format!("src-{src_mode:o}.bin"));
-            std::fs::write(&src, b"payload").expect("write src");
+            fs::write(&src, b"payload").expect("write src");
             set_mode(&src, src_mode);
             let dest = scratch.path().join(format!("dest-{src_mode:o}.bin"));
             let first = copy_verified(&src, &dest).expect("first copy");
             let second = copy_verified(&src, &dest).expect("second copy");
             assert_eq!(first, second);
-            assert_eq!(std::fs::read(&dest).expect("read dest"), b"payload");
+            assert_eq!(fs::read(&dest).expect("read dest"), b"payload");
             assert_eq!(mode_bits(&dest), want_mode);
         }
     }
@@ -399,7 +503,7 @@ mod tests {
         });
         let dir = scratch_dir();
         let tool = dir.path().join("dx_fake_tool");
-        std::fs::write(&tool, b"#!/bin/sh\n").expect("write tool");
+        fs::write(&tool, b"#!/bin/sh\n").expect("write tool");
         let path = format!("{}{}", dir.path().to_string_lossy(), {
             if cfg!(windows) { ";" } else { ":" }
         });
@@ -422,7 +526,7 @@ mod tests {
         let argv = vec!["prog".to_owned(), explicit.to_string_lossy().into_owned()];
         assert_eq!(deploy_outdir(&argv), explicit);
         with_env(&[("BUILD_WORKSPACE_DIRECTORY", None)], || {
-            let fallback = std::env::current_dir().expect("cwd");
+            let fallback = env::current_dir().expect("cwd");
             assert_eq!(deploy_outdir(&["prog".to_owned()]), fallback);
         });
         let from_env = scratch.path().join("from-env");
@@ -448,11 +552,11 @@ mod tests {
             },
         );
         with_env(&[("BUILD_WORKING_DIRECTORY", None)], || {
-            let cwd = std::env::current_dir().expect("cwd");
+            let cwd = env::current_dir().expect("cwd");
             assert_eq!(deploy_outdir(&relative), cwd.join("dist"));
         });
         with_env(&[("BUILD_WORKING_DIRECTORY", Some(""))], || {
-            let cwd = std::env::current_dir().expect("cwd");
+            let cwd = env::current_dir().expect("cwd");
             assert_eq!(deploy_outdir(&relative), cwd.join("dist"));
         });
     }
@@ -467,10 +571,10 @@ mod tests {
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         let layout = runfiles.join("demo/layout");
-        std::fs::create_dir_all(&layout).expect("layout");
-        std::fs::write(layout.join("index.json"), b"{}").expect("index");
+        fs::create_dir_all(&layout).expect("layout");
+        fs::write(layout.join("index.json"), b"{}").expect("index");
         let manifest = scratch.path().join("manifest.txt");
-        std::fs::write(
+        fs::write(
             &manifest,
             format!(
                 "demo/layout/index.json {}\n",
@@ -502,7 +606,7 @@ mod tests {
                 ),
             ],
             || {
-                assert!(resolve_runfile("demo/layout").is_err());
+                let _failure = resolve_runfile("demo/layout").expect_err("expected an error");
                 assert_eq!(
                     resolve_runfile_anchored("demo/layout", "index.json").expect("from manifest"),
                     layout
@@ -522,12 +626,12 @@ mod tests {
         }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
-        std::fs::create_dir_all(&runfiles).expect("runfiles");
+        fs::create_dir_all(&runfiles).expect("runfiles");
         let payload = runfiles.join("demo/app.bin");
-        std::fs::create_dir_all(payload.parent().expect("parent")).expect("nested");
-        std::fs::write(&payload, b"payload").expect("write payload");
+        fs::create_dir_all(payload.parent().expect("parent")).expect("nested");
+        fs::write(&payload, b"payload").expect("write payload");
         let manifest = scratch.path().join("manifest.txt");
-        std::fs::write(
+        fs::write(
             &manifest,
             format!(
                 "demo/app.bin {}\nother/missing.bin /nope\nmalformed\n",
@@ -581,10 +685,10 @@ mod tests {
         }
         let scratch = scratch_dir();
         let payload = scratch.path().join("real dir").join("app.bin");
-        std::fs::create_dir_all(payload.parent().expect("parent")).expect("nested");
-        std::fs::write(&payload, b"spaced").expect("write payload");
+        fs::create_dir_all(payload.parent().expect("parent")).expect("nested");
+        fs::write(&payload, b"spaced").expect("write payload");
         let manifest = scratch.path().join("spaced.manifest");
-        std::fs::write(
+        fs::write(
             &manifest,
             format!("_main/pkg/app.bin {}\n", payload.display()),
         )
@@ -599,7 +703,7 @@ mod tests {
             ],
             || {
                 let found = resolve_runfile("_main/pkg/app.bin").expect("spaced value");
-                assert_eq!(std::fs::read(found).expect("bytes"), b"spaced");
+                assert_eq!(fs::read(found).expect("bytes"), b"spaced");
                 let error = resolve_runfile("_main/pkg/absent.bin").expect_err("missing key");
                 assert_eq!(error.kind(), io::ErrorKind::NotFound);
                 assert!(error.to_string().contains("_main/pkg/absent.bin"));
@@ -614,12 +718,12 @@ mod tests {
         }
         let scratch = scratch_dir();
         let spaced = scratch.path().join("real dir").join("a b.bin");
-        std::fs::create_dir_all(spaced.parent().expect("parent")).expect("nested");
-        std::fs::write(&spaced, b"spaced").expect("write spaced");
+        fs::create_dir_all(spaced.parent().expect("parent")).expect("nested");
+        fs::write(&spaced, b"spaced").expect("write spaced");
         let slashed = scratch.path().join("slash.bin");
-        std::fs::write(&slashed, b"slashed").expect("write slashed");
+        fs::write(&slashed, b"slashed").expect("write slashed");
         let manifest = scratch.path().join("escaped.manifest");
-        std::fs::write(
+        fs::write(
             &manifest,
             format!(
                 " _main/pkg/a\\sb.bin {}\n _main/pkg/c\\bd\\ne {}\n",
@@ -638,9 +742,9 @@ mod tests {
             ],
             || {
                 let found = resolve_runfile("_main/pkg/a b.bin").expect("escaped space");
-                assert_eq!(std::fs::read(found).expect("bytes"), b"spaced");
-                let found = resolve_runfile("_main/pkg/c\\d\ne").expect("escaped slash");
-                assert_eq!(std::fs::read(found).expect("bytes"), b"slashed");
+                assert_eq!(fs::read(found).expect("bytes"), b"spaced");
+                let found_checked = resolve_runfile("_main/pkg/c\\d\ne").expect("escaped slash");
+                assert_eq!(fs::read(found_checked).expect("bytes"), b"slashed");
                 let error = resolve_runfile("_main/pkg/a\\sb.bin").expect_err("raw escape");
                 assert_eq!(error.kind(), io::ErrorKind::NotFound);
             },
@@ -656,11 +760,11 @@ mod tests {
         }
         let scratch = scratch_dir();
         let payload = scratch.path().join("dep.bin");
-        std::fs::write(&payload, b"external").expect("write payload");
+        fs::write(&payload, b"external").expect("write payload");
         let mapping = scratch.path().join("repo_mapping");
-        std::fs::write(&mapping, ",dep,dep+1.0.0+\n").expect("write mapping");
+        fs::write(&mapping, ",dep,dep+1.0.0+\n").expect("write mapping");
         let manifest = scratch.path().join("mapped.manifest");
-        std::fs::write(
+        fs::write(
             &manifest,
             format!(
                 "_repo_mapping {}\ndep+1.0.0+/pkg/app.bin {}\n",
@@ -679,7 +783,7 @@ mod tests {
             ],
             || {
                 let found = resolve_runfile("dep/pkg/app.bin").expect("mapped name");
-                assert_eq!(std::fs::read(found).expect("bytes"), b"external");
+                assert_eq!(fs::read(found).expect("bytes"), b"external");
                 let error = resolve_runfile("other/pkg/app.bin").expect_err("unmapped name");
                 assert_eq!(error.kind(), io::ErrorKind::NotFound);
             },
@@ -690,45 +794,25 @@ mod tests {
     fn secure_file_is_owner_only_and_refuses_existing() {
         let scratch = scratch_dir();
         let path = write_secure_file(scratch.path(), "secret", "one").expect("secure");
-        assert_eq!(std::fs::read_to_string(&path).expect("read"), "one");
+        assert_eq!(fs::read_to_string(&path).expect("read"), "one");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
-            let mode = std::fs::metadata(&path).expect("stat").permissions().mode();
+            let mode = fs::metadata(&path).expect("stat").permissions().mode();
             assert_eq!(mode & 0o777, 0o600, "secret must stay owner-only");
         }
         let error = write_secure_file(scratch.path(), "secret", "two").expect_err("existing");
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
-        assert_eq!(std::fs::read_to_string(&path).expect("read"), "one");
+        assert_eq!(fs::read_to_string(&path).expect("read"), "one");
         #[cfg(unix)]
         {
+            use std::os::unix::fs::symlink;
             let target = scratch.path().join("target");
-            std::fs::write(&target, "keep").expect("write target");
-            std::os::unix::fs::symlink(&target, scratch.path().join("link")).expect("symlink");
-            assert!(write_secure_file(scratch.path(), "link", "leak").is_err());
-            assert_eq!(
-                std::fs::read_to_string(&target).expect("read target"),
-                "keep"
-            );
-        }
-    }
-
-    #[test]
-    fn private_dir_refuses_existing_dir() {
-        let scratch = scratch_dir();
-        let error = create_private_dir(scratch.path()).expect_err("existing");
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
-        let child = scratch.path().join("child");
-        create_private_dir(&child).expect("child");
-        assert!(child.is_dir());
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            let mode = std::fs::metadata(&child)
-                .expect("stat")
-                .permissions()
-                .mode();
-            assert_eq!(mode & 0o777, 0o700, "private dir must stay owner-only");
+            fs::write(&target, "keep").expect("write target");
+            symlink(&target, scratch.path().join("link")).expect("symlink");
+            let _failure =
+                write_secure_file(scratch.path(), "link", "leak").expect_err("expected an error");
+            assert_eq!(fs::read_to_string(&target).expect("read target"), "keep");
         }
     }
 }

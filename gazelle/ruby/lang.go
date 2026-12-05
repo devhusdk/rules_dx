@@ -35,7 +35,6 @@ func NewLanguage() language.Language {
 	})}
 }
 
-// Imports indexes each library source under its Ruby load path.
 func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind {
 		return nil
@@ -76,6 +75,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			IsSource: func(name string) bool { return isSupported(name) && IsTestSource(name) },
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },
 		},
+		KeepLibraryName: true,
 	}, rep)
 }
 

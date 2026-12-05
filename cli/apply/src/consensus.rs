@@ -1,42 +1,81 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
-use super::envelope::Envelope;
+use super::envelope::{Envelope, FileOperation};
 
+/// Consensus error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConsensusError {
-    #[error("envelope path sets differ")]
-    PathSetMismatch {
-        only_a: Vec<String>,
-        only_b: Vec<String>,
-    },
+    /// Content mismatch.
     #[error("envelope content differs: {path}")]
     ContentMismatch { path: String },
+    /// Duplicate path.
+    #[error("envelope repeats path: {path}")]
+    DuplicatePath { path: String },
+    /// Path set mismatch.
+    #[error("envelope path sets differ")]
+    PathSetMismatch {
+        /// Only left.
+        only_left: Vec<String>,
+        /// Only right.
+        only_right: Vec<String>,
+    },
+    /// Version mismatch.
+    #[error("envelope versions differ: {left} and {right}")]
+    VersionMismatch { left: u32, right: u32 },
 }
 
-pub fn merge(a: &Envelope, b: &Envelope) -> Result<Envelope, ConsensusError> {
-    let paths_a: BTreeSet<&str> = a.operations.iter().map(|op| op.path.as_str()).collect();
-    let paths_b: BTreeSet<&str> = b.operations.iter().map(|op| op.path.as_str()).collect();
+fn unique_paths(operations: &[FileOperation]) -> Result<BTreeSet<&str>, ConsensusError> {
+    let mut paths = BTreeSet::new();
+    for op in operations {
+        if !paths.insert(op.path.as_str()) {
+            return Err(ConsensusError::DuplicatePath {
+                path: op.path.clone(),
+            });
+        }
+    }
+    Ok(paths)
+}
+
+/// Merge.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn merge(left: &Envelope, right: &Envelope) -> Result<Envelope, ConsensusError> {
+    if left.version != right.version {
+        return Err(ConsensusError::VersionMismatch {
+            left: left.version,
+            right: right.version,
+        });
+    }
+    let paths_a = unique_paths(&left.operations)?;
+    let paths_b = unique_paths(&right.operations)?;
     if paths_a != paths_b {
-        let only_a = paths_a
+        let only_left = paths_a
             .difference(&paths_b)
             .map(ToString::to_string)
             .collect();
-        let only_b = paths_b
+        let only_right = paths_b
             .difference(&paths_a)
             .map(ToString::to_string)
             .collect();
-        return Err(ConsensusError::PathSetMismatch { only_a, only_b });
+        return Err(ConsensusError::PathSetMismatch {
+            only_left,
+            only_right,
+        });
     }
-    let mut by_path_b: BTreeMap<&str, &str> = BTreeMap::new();
-    for op in &b.operations {
-        by_path_b.insert(op.path.as_str(), op.content.as_str());
-    }
-    let digest_b: BTreeMap<&str, Option<&str>> = b
+    let by_path_b: BTreeMap<&str, &str> = right
+        .operations
+        .iter()
+        .map(|op| (op.path.as_str(), op.content.as_str()))
+        .collect();
+    let digest_b: BTreeMap<&str, Option<&str>> = right
         .operations
         .iter()
         .map(|op| (op.path.as_str(), op.original_sha256.as_deref()))
         .collect();
-    for op in &a.operations {
+    for op in &left.operations {
         let same_content = by_path_b.get(op.path.as_str()) == Some(&op.content.as_str());
         let same_digest = digest_b.get(op.path.as_str()) == Some(&op.original_sha256.as_deref());
         if !same_content || !same_digest {
@@ -46,8 +85,8 @@ pub fn merge(a: &Envelope, b: &Envelope) -> Result<Envelope, ConsensusError> {
         }
     }
     Ok(Envelope {
-        version: a.version,
-        operations: a.operations.clone(),
+        operations: left.operations.clone(),
+        version: left.version,
     })
 }
 
@@ -58,33 +97,33 @@ mod tests {
 
     fn op(path: &str, content: &str) -> FileOperation {
         FileOperation {
-            path: path.to_owned(),
-            original_sha256: None,
             content: content.to_owned(),
+            original_sha256: None,
+            path: path.to_owned(),
         }
     }
 
     fn envelope(ops: Vec<FileOperation>) -> Envelope {
         Envelope {
-            version: ENVELOPE_VERSION,
             operations: ops,
+            version: ENVELOPE_VERSION,
         }
     }
 
     #[test]
     fn identical_envelopes_merge() {
-        let a = envelope(vec![op("a.txt", "x\n"), op("b.txt", "y\n")]);
-        let b = envelope(vec![op("b.txt", "y\n"), op("a.txt", "x\n")]);
-        let merged = merge(&a, &b).expect("agree");
-        assert_eq!(merged.operations, a.operations);
+        let left = envelope(vec![op("a.txt", "x\n"), op("b.txt", "y\n")]);
+        let right = envelope(vec![op("b.txt", "y\n"), op("a.txt", "x\n")]);
+        let merged = merge(&left, &right).expect("agree");
+        assert_eq!(merged.operations, left.operations);
     }
 
     #[test]
     fn content_disagreement_conflicts() {
-        let a = envelope(vec![op("a.txt", "x\n")]);
-        let b = envelope(vec![op("a.txt", "y\n")]);
+        let left = envelope(vec![op("a.txt", "x\n")]);
+        let right = envelope(vec![op("a.txt", "y\n")]);
         assert_eq!(
-            merge(&a, &b),
+            merge(&left, &right),
             Err(ConsensusError::ContentMismatch {
                 path: "a.txt".to_owned()
             })
@@ -93,12 +132,12 @@ mod tests {
 
     #[test]
     fn digest_disagreement_conflicts() {
-        let mut a = envelope(vec![op("a.txt", "x\n")]);
-        let mut b = a.clone();
-        a.operations[0].original_sha256 = Some("0".repeat(64));
-        b.operations[0].original_sha256 = Some("1".repeat(64));
+        let mut left = envelope(vec![op("a.txt", "x\n")]);
+        let mut right = left.clone();
+        left.operations[0].original_sha256 = Some("0".repeat(64));
+        right.operations[0].original_sha256 = Some("1".repeat(64));
         assert_eq!(
-            merge(&a, &b),
+            merge(&left, &right),
             Err(ConsensusError::ContentMismatch {
                 path: "a.txt".to_owned()
             })
@@ -107,13 +146,38 @@ mod tests {
 
     #[test]
     fn path_set_mismatch_reports_both_sides() {
-        let a = envelope(vec![op("a.txt", "x\n"), op("c.txt", "z\n")]);
-        let b = envelope(vec![op("a.txt", "x\n"), op("b.txt", "y\n")]);
+        let left = envelope(vec![op("a.txt", "x\n"), op("c.txt", "z\n")]);
+        let right = envelope(vec![op("a.txt", "x\n"), op("b.txt", "y\n")]);
         assert_eq!(
-            merge(&a, &b),
+            merge(&left, &right),
             Err(ConsensusError::PathSetMismatch {
-                only_a: vec!["c.txt".to_owned()],
-                only_b: vec!["b.txt".to_owned()],
+                only_left: vec!["c.txt".to_owned()],
+                only_right: vec!["b.txt".to_owned()],
+            })
+        );
+    }
+
+    #[test]
+    fn duplicate_path_conflicts() {
+        let left = envelope(vec![op("a.txt", "y\n")]);
+        let right = envelope(vec![op("a.txt", "x\n"), op("a.txt", "y\n")]);
+        let duplicate = Err(ConsensusError::DuplicatePath {
+            path: "a.txt".to_owned(),
+        });
+        assert_eq!(merge(&left, &right), duplicate);
+        assert_eq!(merge(&right, &left), duplicate);
+    }
+
+    #[test]
+    fn version_disagreement_conflicts() {
+        let left = envelope(vec![op("a.txt", "x\n")]);
+        let mut right = left.clone();
+        right.version = ENVELOPE_VERSION + 1;
+        assert_eq!(
+            merge(&left, &right),
+            Err(ConsensusError::VersionMismatch {
+                left: ENVELOPE_VERSION,
+                right: ENVELOPE_VERSION + 1,
             })
         );
     }

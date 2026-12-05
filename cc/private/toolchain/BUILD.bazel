@@ -1,0 +1,127 @@
+load("//core:platform_key.bzl", "platform_settings")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//deploy/private:native_runtime.bzl", "native_runtime")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":pins.bzl", "GCC_GLIBC", "GCC_VERSION")
+load(":runtime_libs.bzl", "gcc_runtime_libs")
+load(":select.bzl", "gcov_tool")
+load(":unavailable.bzl", "GCC_UNSUPPORTED", "cc_toolchain_unavailable")
+
+package(default_visibility = ["//:__subpackages__"])
+
+config_setting(
+    name = "gcc_selected",
+    flag_values = {"//cc:compiler": "gcc"},
+    visibility = [
+        "//:__subpackages__",
+        "@dx_cc_toolchains//:__pkg__",
+    ],
+)
+
+config_setting(
+    name = "msvc_selected",
+    flag_values = {"//cc:compiler": "msvc"},
+    visibility = [
+        "//:__subpackages__",
+        "@dx_cc_toolchains//:__pkg__",
+    ],
+)
+
+cc_toolchain_unavailable(
+    name = "gcc_unsupported_impl",
+    error = GCC_UNSUPPORTED,
+    tags = ["manual"],
+    visibility = [
+        "//:__subpackages__",
+        "@dx_cc_toolchains//:__pkg__",
+    ],
+)
+
+gcov_tool(
+    name = "gcov_tool",
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    visibility = ["//visibility:private"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "apple_platforms.bzl",
+        "bindings.bzl",
+        "pins.bzl",
+        "extensions.bzl",
+        "windows_extensions.bzl",
+        "hub.bzl",
+        "select.bzl",
+        "unavailable.bzl",
+        "runtime_libs.bzl",
+        "runtime_notice.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+exports_files(
+    ["pins.bzl"],
+    visibility = ["//cc/tests/gcc_linux_x86_64:__pkg__"],
+)
+
+native_runtime(
+    name = "gcc_linux_glibc",
+    redistribution = "os_supplied",
+    source = "gcc " + GCC_VERSION + " sysroot",
+    version = GCC_GLIBC.removeprefix("glibc_"),
+    visibility = ["//visibility:public"],
+)
+
+gcc_runtime_libs(
+    name = "gcc_linux_libstdcxx_libs",
+    srcs = select({
+        ":linux_arm64": ["@dx_gcc_linux_aarch64_cross//:lib"],
+        "//conditions:default": ["@dx_gcc_linux_x86_64//:lib"],
+    }),
+)
+
+native_runtime(
+    name = "gcc_linux_libstdcxx",
+    srcs = [":gcc_linux_libstdcxx_libs"],
+    notice = "@dx_gcc_runtime_notice//:NOTICE.txt",
+    redistribution = "app_local",
+    source = "gcc " + GCC_VERSION,
+    version = GCC_VERSION,
+    visibility = ["//visibility:public"],
+)
+
+platform_settings(names = [
+    "linux_arm64",
+    "linux_x86_64",
+    "macos_arm64",
+])
+
+alias(
+    name = "msvc_vcruntime",
+    actual = "@dx_msvc//:msvc_vcruntime",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+native_runtime(
+    name = "windows_ucrt",
+    provides = [
+        "api-ms-win-*",
+        "ucrtbase.dll",
+    ],
+    redistribution = "os_supplied",
+    source = "Windows 10 Universal CRT",
+    version = "10.0",
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

@@ -1,7 +1,8 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@crates//:crates.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS", "VIS_TOOLS_PUBLIC")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
 
 package(default_visibility = VIS_CLI_TOOLS)
 
@@ -20,9 +21,13 @@ rust_library(
         "src/ignores_find.rs",
         "src/ignores_policy.rs",
         "src/ignores_scan.rs",
+        "src/keep.rs",
         "src/lang.rs",
         "src/lib.rs",
         "src/parse.rs",
+        "src/sancov.rs",
+        "src/to_lcov.rs",
+        "src/xml.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_lcov",
@@ -31,13 +36,14 @@ rust_library(
     crate_name = "dx_lcov",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI_TOOLS + ["//php/private/coverage:__pkg__"],
-    deps = all_crate_deps(
-        package_name = "cli/dx_lcov",
-        normal = True,
-    ) + [
+    # keep
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
-        "//cli/output:dx_output",
         "//cli/path:dx_path",
+        "@crates//:lcov",
+        "@crates//:regex",
+        "@crates//:thiserror",
     ],
 )
 
@@ -58,10 +64,17 @@ rust_test(
         "src/ignores_policy.rs",
         "src/ignores_scan.rs",
         "src/ignores_tests.rs",
+        "src/keep.rs",
+        "src/keep_tests.rs",
         "src/lang.rs",
         "src/lang_tests.rs",
         "src/lib.rs",
         "src/parse.rs",
+        "src/sancov.rs",
+        "src/sancov_tests.rs",
+        "src/to_lcov.rs",
+        "src/xml.rs",
+        "src/xml_tests.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_lcov",
@@ -71,49 +84,15 @@ rust_test(
     coverage_lib = ":dx_lcov",
     crate_name = "dx_lcov",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_lcov",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    # keep
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
-        "//cli/output:dx_output",
         "//cli/path:dx_path",
+        "@crates//:lcov",
+        "@crates//:regex",
+        "@crates//:thiserror",
     ],
-)
-
-rust_binary(
-    name = "to_lcov",
-    srcs = ["src/to_lcov.rs"],
-    aliases = aliases(
-        package_name = "cli/dx_lcov",
-        normal = True,
-    ),
-    crate_name = "to_lcov",
-    crate_root = "src/to_lcov.rs",
-    visibility = VIS_TOOLS_PUBLIC,
-    deps = all_crate_deps(
-        package_name = "cli/dx_lcov",
-        normal = True,
-    ) + [
-        ":dx_lcov",
-        "//cli/error:dx_error",
-    ],
-)
-
-rust_test(
-    name = "to_lcov_test",
-    aliases = aliases(
-        package_name = "cli/dx_lcov",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate = ":to_lcov",
-    deps = all_crate_deps(
-        package_name = "cli/dx_lcov",
-        normal = True,
-        normal_dev = True,
-    ) + ["//cli/error:dx_error"],
 )
 
 real_source_target(
@@ -131,4 +110,10 @@ real_source_target(
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

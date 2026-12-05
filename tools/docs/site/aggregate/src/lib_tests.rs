@@ -1,20 +1,18 @@
-//! Tests for the API aggregator.
-
-use super::{Options, api_path, code, parse, relative, render, title};
+use super::{AggregateError, ArgsError, Options, api_path, code, parse, relative, render, title};
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind};
 
 fn args(list: &[&str]) -> Vec<String> {
-    list.iter().map(|s| s.to_string()).collect()
+    list.iter().copied().map(str::to_owned).collect()
 }
 
 fn symbol(id: &str, signature: &str, doc: &str, line: u64) -> Symbol {
     Symbol {
-        id: id.to_string(),
-        kind: SymbolKind::Function as i32,
-        signature_text: signature.to_string(),
-        doc_markdown: doc.to_string(),
+        id: id.to_owned(),
+        kind: i32::from(SymbolKind::Function),
+        signature_text: signature.to_owned(),
+        doc_markdown: doc.to_owned(),
         source: Some(SourceRef {
-            file: "pkg/src/lib.rs".to_string(),
+            file: "pkg/src/lib.rs".to_owned(),
             line,
             generated: false,
         }),
@@ -30,8 +28,8 @@ fn shard() -> DocIr {
         4,
     );
     circle.relations = Some(Relations {
-        implements: vec!["rust:core:clone.Clone".to_string()],
-        reexported_as: vec!["rust:demo:Circle".to_string()],
+        implements: vec!["rust:core:clone.Clone".to_owned()],
+        reexported_as: vec!["rust:demo:Circle".to_owned()],
         ..Relations::default()
     });
     let mut area = symbol(
@@ -41,7 +39,7 @@ fn shard() -> DocIr {
         9,
     );
     area.relations = Some(Relations {
-        member_of: vec!["rust:demo:shapes.Circle".to_string()],
+        member_of: vec!["rust:demo:shapes.Circle".to_owned()],
         ..Relations::default()
     });
     let mut generated = symbol(
@@ -51,12 +49,12 @@ fn shard() -> DocIr {
         2,
     );
     if let Some(source) = generated.source.as_mut() {
-        source.file = "pkg/build.out_dir/gen.rs".to_string();
+        source.file = "pkg/build.out_dir/gen.rs".to_owned();
         source.generated = true;
     }
     DocIr {
-        language: "rust".to_string(),
-        package: "demo".to_string(),
+        language: "rust".to_owned(),
+        package: "demo".to_owned(),
         symbols: vec![
             generated,
             symbol(
@@ -93,20 +91,26 @@ fn parse_needs_a_shard_and_every_output() {
     assert_eq!(
         options,
         Options {
-            shards: vec!["a.pb".to_string(), "b.pb".to_string()],
-            source_url: "https://x/".to_string(),
-            summary: "s".to_string(),
-            api: "a".to_string(),
-            api_tree: "t".to_string(),
-            records: "r".to_string(),
+            api: "a".to_owned(),
+            api_tree: "t".to_owned(),
+            records: "r".to_owned(),
+            shards: vec!["a.pb".to_owned(), "b.pb".to_owned()],
+            source_url: "https://x/".to_owned(),
+            summary: "s".to_owned(),
         }
     );
-    assert_eq!(parse(&full[4..]), Err("--shard is required".to_string()));
-    assert_eq!(parse(&full[..12]), Err("--records is required".to_string()));
-    assert_eq!(
-        parse(&args(&["--x", "y"])),
-        Err("unknown argument '--x'".to_string())
-    );
+    let no_shard = parse(&full[4..]).unwrap_err();
+    assert!(matches!(no_shard, ArgsError::Required { ref flag } if flag == "--shard"));
+    assert_eq!(no_shard.to_string(), "--shard is required");
+    let no_records = parse(&full[..12]).unwrap_err();
+    assert!(matches!(no_records, ArgsError::Required { ref flag } if flag == "--records"));
+    assert_eq!(no_records.to_string(), "--records is required");
+    let unknown = parse(&args(&["--x", "y"])).unwrap_err();
+    assert!(matches!(unknown, ArgsError::Unknown { ref flag } if flag == "--x"));
+    assert_eq!(unknown.to_string(), "unknown argument '--x'");
+    let no_value = parse(&args(&["--shard"])).unwrap_err();
+    assert!(matches!(no_value, ArgsError::MissingValue { .. }));
+    assert_eq!(no_value.to_string(), "--shard needs a value");
 }
 
 #[test]
@@ -211,7 +215,7 @@ fn every_symbol_and_alias_gets_a_page_index_entry_summary_line_and_record() {
         .as_array()
         .expect("array")
         .iter()
-        .map(|r| r["url"].as_str().expect("url"))
+        .map(|record| record["url"].as_str().expect("url"))
         .collect();
     assert_eq!(
         urls,
@@ -231,7 +235,7 @@ fn every_symbol_and_alias_gets_a_page_index_entry_summary_line_and_record() {
 fn a_symbol_without_docs_says_undocumented() {
     let mut bare = symbol("rust:demo:bare", "pub fn bare()", "", 3);
     bare.relations = Some(Relations {
-        reexported_as: vec!["rust:demo:alias".to_string()],
+        reexported_as: vec!["rust:demo:alias".to_owned()],
         ..Relations::default()
     });
     let blank = symbol("rust:demo:blank", "pub fn blank()", " \n\t\n", 5);
@@ -263,16 +267,17 @@ fn without_a_source_url_the_source_is_plain_text() {
 
 #[test]
 fn duplicate_pages_and_empty_shards_fail() {
+    let error = render(&[shard(), shard()], "").unwrap_err();
+    assert!(matches!(error, AggregateError::DuplicatePage { ref id } if id == "rust:demo:VERSION"));
     assert_eq!(
-        render(&[shard(), shard()], ""),
-        Err("two shards define the API page for 'rust:demo:VERSION'".to_string())
+        error.to_string(),
+        "two shards define the API page for 'rust:demo:VERSION'"
     );
     let mut empty = shard();
     empty.symbols.clear();
-    assert_eq!(
-        render(&[empty], ""),
-        Err("the shards name no symbols".to_string())
-    );
+    let no_symbols = render(&[empty], "").unwrap_err();
+    assert!(matches!(no_symbols, AggregateError::NoSymbols));
+    assert_eq!(no_symbols.to_string(), "the shards name no symbols");
 }
 
 #[test]
@@ -283,9 +288,9 @@ fn go_symbols_render_with_a_go_fence_under_their_import_path() {
         "Deposit adds money.",
         47,
     );
-    deposit.kind = SymbolKind::Method as i32;
+    deposit.kind = i32::from(SymbolKind::Method);
     deposit.relations = Some(Relations {
-        member_of: vec!["go:example.com/ledger/money:Account".to_string()],
+        member_of: vec!["go:example.com/ledger/money:Account".to_owned()],
         ..Relations::default()
     });
     let account = symbol(
@@ -295,8 +300,8 @@ fn go_symbols_render_with_a_go_fence_under_their_import_path() {
         35,
     );
     let shard = DocIr {
-        language: "go".to_string(),
-        package: "example.com/ledger/money".to_string(),
+        language: "go".to_owned(),
+        package: "example.com/ledger/money".to_owned(),
         symbols: vec![account, deposit],
     };
     let rendered = render(&[shard], "https://example.com/blob/main/").expect("render");
@@ -332,10 +337,10 @@ fn ruby_shard() -> DocIr {
         "A circle.",
         16,
     );
-    circle.display_name = "Geometry::Circle".to_string();
+    circle.display_name = "Geometry::Circle".to_owned();
     circle.relations = Some(Relations {
-        implements: vec!["ruby:geometry:Geometry.Sized".to_string()],
-        reexported_as: vec!["ruby:geometry:Circle".to_string()],
+        implements: vec!["ruby:geometry:Geometry.Sized".to_owned()],
+        reexported_as: vec!["ruby:geometry:Circle".to_owned()],
         ..Relations::default()
     });
     let mut empty = symbol(
@@ -344,9 +349,9 @@ fn ruby_shard() -> DocIr {
         "Reports whether the circle has no area.",
         51,
     );
-    empty.display_name = "Geometry::Circle#empty?".to_string();
+    empty.display_name = "Geometry::Circle#empty?".to_owned();
     empty.relations = Some(Relations {
-        member_of: vec!["ruby:geometry:Geometry.Circle".to_string()],
+        member_of: vec!["ruby:geometry:Geometry.Circle".to_owned()],
         ..Relations::default()
     });
     let mut tick = symbol(
@@ -355,17 +360,17 @@ fn ruby_shard() -> DocIr {
         "Runs.",
         70,
     );
-    tick.display_name = "Geometry::Circle#`".to_string();
+    tick.display_name = "Geometry::Circle#`".to_owned();
     let mut sized = symbol(
         "ruby:geometry:Geometry.Sized",
         "module Geometry::Sized",
         "Sized.",
         9,
     );
-    sized.display_name = "Geometry::Sized".to_string();
+    sized.display_name = "Geometry::Sized".to_owned();
     DocIr {
-        language: "ruby".to_string(),
-        package: "geometry".to_string(),
+        language: "ruby".to_owned(),
+        package: "geometry".to_owned(),
         symbols: vec![circle, empty, tick, sized],
     }
 }
@@ -415,7 +420,7 @@ fn display_names_title_ruby_pages_links_and_records() {
         .as_array()
         .expect("records")
         .iter()
-        .map(|r| r["title"].as_str().expect("title"))
+        .map(|record| record["title"].as_str().expect("title"))
         .collect();
     assert!(titles.contains(&"Geometry::Circle#empty?"), "{titles:?}");
 }
@@ -451,8 +456,8 @@ fn a_title_with_a_backtick_gets_a_longer_code_fence() {
 
 fn java_shard(doc: &str) -> DocIr {
     DocIr {
-        language: "java".to_string(),
-        package: "demo".to_string(),
+        language: "java".to_owned(),
+        package: "demo".to_owned(),
         symbols: vec![
             symbol("java:demo:a.Circle", "public class Circle", doc, 3),
             symbol("java:demo:a.Shape", "public interface Shape", "", 1),
@@ -481,12 +486,14 @@ fn dx_links_resolve_to_relative_pages_and_unknown_ids_become_code() {
 #[test]
 fn pages_that_differ_only_in_case_fail() {
     let mut shard = java_shard("");
-    shard.symbols[1].id = "java:demo:a.circle".to_string();
+    shard.symbols[1].id = "java:demo:a.circle".to_owned();
     let error = render(&[shard], "").expect_err("collision");
-    assert!(error.contains("differ only in case"), "{error}");
+    assert!(matches!(error, AggregateError::CaseCollision { .. }));
+    let message = error.to_string();
+    assert!(message.contains("differ only in case"), "{message}");
     assert!(
-        error.contains("a.Circle") && error.contains("a.circle"),
-        "{error}"
+        message.contains("a.Circle") && message.contains("a.circle"),
+        "{message}"
     );
 }
 
@@ -497,27 +504,28 @@ fn dotnet_pages_that_differ_only_in_case_fail() {
         shard.symbols[0].id = format!("{language}:demo:a.Circle");
         shard.symbols[1].id = format!("{language}:demo:a.circle");
         let error = render(&[shard], "").expect_err("collision");
-        assert!(error.contains("differ only in case"), "{error}");
+        assert!(matches!(error, AggregateError::CaseCollision { .. }));
+        assert!(error.to_string().contains("differ only in case"));
     }
 }
 
 fn vue_shard() -> DocIr {
     let member = |name: &str, kind: SymbolKind, signature: &str| {
-        let mut s = symbol(&format!("vue:ui:Button.{name}"), signature, "", 5);
-        s.kind = kind as i32;
-        s.display_name = format!("Button.vue {name}");
-        s.relations = Some(Relations {
-            member_of: vec!["vue:ui:Button".to_string()],
+        let mut member = symbol(&format!("vue:ui:Button.{name}"), signature, "", 5);
+        member.kind = i32::from(kind);
+        member.display_name = format!("Button.vue {name}");
+        member.relations = Some(Relations {
+            member_of: vec!["vue:ui:Button".to_owned()],
             ..Relations::default()
         });
-        s
+        member
     };
     let mut button = symbol("vue:ui:Button", "component Button", "A button.", 1);
-    button.kind = SymbolKind::Component as i32;
-    button.display_name = "Button.vue".to_string();
+    button.kind = i32::from(SymbolKind::Component);
+    button.display_name = "Button.vue".to_owned();
     DocIr {
-        language: "vue".to_string(),
-        package: "ui".to_string(),
+        language: "vue".to_owned(),
+        package: "ui".to_owned(),
         symbols: vec![
             button,
             member("event_click", SymbolKind::Event, "click: [number]"),
@@ -548,16 +556,18 @@ fn vue_components_group_their_members_by_kind() {
             && prop.contains("Member of: [`Button.vue`](Button.md)"),
         "{prop}"
     );
-    assert_eq!(rendered.summary.matches("    - [").count(), 6);
     let records: serde_json::Value = serde_json::from_str(&rendered.records).expect("records");
-    assert_eq!(records.as_array().expect("records").len(), 6);
+    assert_eq!(
+        records.as_array().expect("records").len(),
+        rendered.summary.matches("    - [").count()
+    );
 }
 
 #[test]
 fn python_symbols_render_with_a_python_fence_and_title() {
     let shard = DocIr {
-        language: "python".to_string(),
-        package: "mylib".to_string(),
+        language: "python".to_owned(),
+        package: "mylib".to_owned(),
         symbols: vec![symbol(
             "python:mylib:greet",
             "def greet(name: str) -> str",

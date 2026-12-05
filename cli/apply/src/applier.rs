@@ -1,32 +1,64 @@
+use alloc::collections::BTreeSet;
+use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use dx_digest::sha256_hex;
 
 use super::envelope::Envelope;
-use super::validators::{ValidationError, validate};
+use super::validators::{ValidationError, validate, validate_path};
 
+/// File system.
 pub trait FileSystem {
+    /// Read.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn read(&self, path: &Path) -> io::Result<Option<Vec<u8>>>;
+    /// Resolve.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    fn resolve(&self, root: &Path, relative: &str) -> io::Result<PathBuf> {
+        Ok(root.join(relative))
+    }
+    /// Write atomic.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn write_atomic(&self, path: &Path, content: &[u8]) -> io::Result<()>;
 }
 
+/// Real file system.
+#[derive(Debug, Clone, Copy)]
 pub struct RealFileSystem;
 
 impl FileSystem for RealFileSystem {
+    #[inline]
     fn read(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
-        match std::fs::read(path) {
+        match fs::read(path) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(err) => Err(err),
         }
     }
 
+    #[inline]
+    fn resolve(&self, root: &Path, relative: &str) -> io::Result<PathBuf> {
+        dx_path::resolve_target_in_workspace(root, relative)
+    }
+
+    #[inline]
     fn write_atomic(&self, path: &Path, content: &[u8]) -> io::Result<()> {
         dx_atomic_fs::write_atomic(path, content)
     }
 }
 
+/// Hook error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
 pub struct HookError {
@@ -34,74 +66,123 @@ pub struct HookError {
 }
 
 impl HookError {
-    pub fn new(message: String) -> Self {
-        Self { message }
-    }
-
+    /// Message.
+    #[must_use]
+    #[inline]
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    /// New.
+    #[must_use]
+    #[inline]
+    pub const fn new(message: String) -> Self {
+        Self { message }
     }
 }
 
 impl From<String> for HookError {
+    #[inline]
     fn from(message: String) -> Self {
         Self { message }
     }
 }
 
+/// Hook runner.
 pub trait HookRunner {
+    /// Run.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn run(&self, path: &Path) -> Result<(), HookError>;
 }
 
+/// No hooks.
+#[derive(Debug, Clone, Copy)]
 pub struct NoHooks;
 
 impl HookRunner for NoHooks {
+    #[inline]
     fn run(&self, _path: &Path) -> Result<(), HookError> {
         Ok(())
     }
 }
 
+/// Applied file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppliedFile {
+    /// Path.
     pub path: String,
+    /// Sha256.
     pub sha256: String,
 }
 
+/// Apply report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplyReport {
+    /// Applied.
     pub applied: Vec<AppliedFile>,
 }
 
+/// Apply error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ApplyError {
-    #[error("validation failed for {path}: {cause}")]
-    Validation {
-        path: String,
-        cause: ValidationError,
-    },
-    #[error("I/O failed for {path}: {message}")]
-    Io { path: String, message: String },
+    /// Duplicate path.
+    #[error("envelope repeats path: {path}")]
+    DuplicatePath { path: String },
+    /// Hook.
     #[error("hook failed for {path}: {message}")]
     Hook { path: String, message: String },
+    /// Io.
+    #[error("I/O failed for {path}: {message}")]
+    Io { path: String, message: String },
+    /// Validation.
+    #[error("validation failed for {path}: {cause}")]
+    Validation {
+        /// Cause.
+        cause: ValidationError,
+        /// Path.
+        path: String,
+    },
 }
 
+/// Apply envelope.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn apply_envelope(
     envelope: &Envelope,
     workspace_root: &Path,
     fs: &dyn FileSystem,
     hooks: &dyn HookRunner,
 ) -> Result<ApplyReport, ApplyError> {
-    let mut applied = Vec::with_capacity(envelope.operations.len());
+    let mut seen = BTreeSet::new();
+    let mut checked = Vec::with_capacity(envelope.operations.len());
     for op in &envelope.operations {
-        let path = workspace_root.join(&op.path);
-        let existing = fs.read(&path).map_err(|err| ApplyError::Io {
+        if !seen.insert(op.path.as_str()) {
+            return Err(ApplyError::DuplicatePath {
+                path: op.path.clone(),
+            });
+        }
+        let invalid = |cause| ApplyError::Validation {
+            cause,
+            path: op.path.clone(),
+        };
+        validate_path(&op.path).map_err(invalid)?;
+        let io_error = |err: io::Error| ApplyError::Io {
             path: op.path.clone(),
             message: err.to_string(),
-        })?;
-        validate(op, existing.as_deref()).map_err(|cause| ApplyError::Validation {
-            path: op.path.clone(),
-            cause,
-        })?;
+        };
+        let path = fs.resolve(workspace_root, &op.path).map_err(io_error)?;
+        let existing = fs.read(&path).map_err(io_error)?;
+        validate(op, existing.as_deref()).map_err(invalid)?;
+        checked.push((op, path));
+    }
+    let mut applied = Vec::with_capacity(checked.len());
+    for (op, path) in checked {
         fs.write_atomic(&path, op.content.as_bytes())
             .map_err(|err| ApplyError::Io {
                 path: op.path.clone(),
@@ -122,8 +203,13 @@ pub fn apply_envelope(
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::fs::{create_dir_all, read_dir, remove_file};
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
     use std::path::PathBuf;
     use std::sync::{Mutex, MutexGuard};
+
+    use dx_path::workspace::LEAVES_WORKSPACE;
 
     use super::super::envelope::{ENVELOPE_VERSION, FileOperation};
     use super::*;
@@ -133,14 +219,14 @@ mod tests {
     }
 
     impl FakeFs {
+        fn files(&self) -> MutexGuard<'_, HashMap<PathBuf, Vec<u8>>> {
+            self.files.lock().expect("fake fs lock")
+        }
+
         fn new() -> Self {
             Self {
                 files: Mutex::new(HashMap::new()),
             }
-        }
-
-        fn files(&self) -> MutexGuard<'_, HashMap<PathBuf, Vec<u8>>> {
-            self.files.lock().expect("fake fs lock")
         }
     }
 
@@ -149,8 +235,12 @@ mod tests {
             Ok(self.files().get(path).cloned())
         }
 
+        fn resolve(&self, root: &Path, relative: &str) -> io::Result<PathBuf> {
+            Ok(root.join(relative))
+        }
+
         fn write_atomic(&self, path: &Path, content: &[u8]) -> io::Result<()> {
-            self.files().insert(path.to_owned(), content.to_vec());
+            drop(self.files().insert(path.to_owned(), content.to_vec()));
             Ok(())
         }
     }
@@ -177,6 +267,10 @@ mod tests {
             }
         }
 
+        fn resolve(&self, root: &Path, relative: &str) -> io::Result<PathBuf> {
+            Ok(root.join(relative))
+        }
+
         fn write_atomic(&self, _path: &Path, _content: &[u8]) -> io::Result<()> {
             if self.fail_write {
                 Err(io::Error::new(
@@ -191,12 +285,12 @@ mod tests {
 
     fn create_envelope() -> Envelope {
         Envelope {
-            version: ENVELOPE_VERSION,
             operations: vec![FileOperation {
-                path: "new.txt".to_owned(),
-                original_sha256: None,
                 content: "hi\n".to_owned(),
+                original_sha256: None,
+                path: "new.txt".to_owned(),
             }],
+            version: ENVELOPE_VERSION,
         }
     }
 
@@ -206,19 +300,19 @@ mod tests {
 
     fn update(content: &str) -> FileOperation {
         FileOperation {
-            path: "a.txt".to_owned(),
-            original_sha256: Some(sha256_hex(b"old\n")),
             content: content.to_owned(),
+            original_sha256: Some(sha256_hex(b"old\n")),
+            path: "a.txt".to_owned(),
         }
     }
 
     #[test]
     fn applies_update_and_reports_digest() {
         let fs = FakeFs::new();
-        fs.files().insert(root().join("a.txt"), b"old\n".to_vec());
+        drop(fs.files().insert(root().join("a.txt"), b"old\n".to_vec()));
         let envelope = Envelope {
-            version: ENVELOPE_VERSION,
             operations: vec![update("new\n")],
+            version: ENVELOPE_VERSION,
         };
         let report = apply_envelope(&envelope, &root(), &fs, &NoHooks).expect("apply");
         assert_eq!(
@@ -238,12 +332,12 @@ mod tests {
     fn applies_create() {
         let fs = FakeFs::new();
         let envelope = Envelope {
-            version: ENVELOPE_VERSION,
             operations: vec![FileOperation {
-                path: "sub/new.txt".to_owned(),
-                original_sha256: None,
                 content: "hi\n".to_owned(),
+                original_sha256: None,
+                path: "sub/new.txt".to_owned(),
             }],
+            version: ENVELOPE_VERSION,
         };
         let report = apply_envelope(&envelope, &root(), &fs, &NoHooks).expect("apply");
         assert_eq!(report.applied.len(), 1);
@@ -256,20 +350,22 @@ mod tests {
     #[test]
     fn validation_failure_aborts_before_write() {
         let fs = FakeFs::new();
-        fs.files()
-            .insert(root().join("a.txt"), b"changed\n".to_vec());
+        drop(
+            fs.files()
+                .insert(root().join("a.txt"), b"changed\n".to_vec()),
+        );
         let envelope = Envelope {
-            version: ENVELOPE_VERSION,
             operations: vec![update("new\n")],
+            version: ENVELOPE_VERSION,
         };
         let err = apply_envelope(&envelope, &root(), &fs, &NoHooks).expect_err("stale digest");
         assert_eq!(
             err,
             ApplyError::Validation {
-                path: "a.txt".to_owned(),
                 cause: ValidationError::DigestMismatch {
                     path: "a.txt".to_owned()
                 },
+                path: "a.txt".to_owned(),
             }
         );
         assert_eq!(
@@ -281,10 +377,10 @@ mod tests {
     #[test]
     fn hook_failure_aborts_with_hook_error() {
         let fs = FakeFs::new();
-        fs.files().insert(root().join("a.txt"), b"old\n".to_vec());
+        drop(fs.files().insert(root().join("a.txt"), b"old\n".to_vec()));
         let envelope = Envelope {
-            version: ENVELOPE_VERSION,
             operations: vec![update("new\n")],
+            version: ENVELOPE_VERSION,
         };
         let err = apply_envelope(&envelope, &root(), &fs, &FailHooks).expect_err("hook must fail");
         assert_eq!(
@@ -306,7 +402,7 @@ mod tests {
 
     #[test]
     fn real_filesystem_reads_writes_and_reports_errors() {
-        let scratch = dx_test_scratch::scratch("dx-apply-fs-");
+        let scratch = dx_test_scratch::scratch("dx-apply-fs-").unwrap();
         let dir = scratch.path().to_path_buf();
         let fs = RealFileSystem;
         let nested = dir.join("sub").join("a.txt");
@@ -316,7 +412,7 @@ mod tests {
             fs.read(&nested).expect("read back"),
             Some(b"hello\n".to_vec())
         );
-        let entries: Vec<_> = std::fs::read_dir(dir.join("sub"))
+        let entries: Vec<_> = read_dir(dir.join("sub"))
             .expect("list target dir")
             .map(|entry| {
                 entry
@@ -332,7 +428,7 @@ mod tests {
             fs.read(&nested).expect("read overwrite"),
             Some(b"updated\n".to_vec())
         );
-        let entries: Vec<_> = std::fs::read_dir(dir.join("sub"))
+        let entries_after: Vec<_> = read_dir(dir.join("sub"))
             .expect("list target dir after overwrite")
             .map(|entry| {
                 entry
@@ -342,12 +438,13 @@ mod tests {
                     .into_owned()
             })
             .collect();
-        assert_eq!(entries, vec!["a.txt".to_owned()]);
-        assert!(fs.read(&dir).is_err());
+        assert_eq!(entries_after, vec!["a.txt".to_owned()]);
+        let dir_kind = fs.read(&dir).expect_err("directory is not a file").kind();
+        assert_ne!(dir_kind, io::ErrorKind::NotFound);
         let bare = PathBuf::from("dx-apply-bare-tmp.txt");
         fs.write_atomic(&bare, b"bare\n").expect("bare write");
         assert_eq!(fs.read(&bare).expect("bare read"), Some(b"bare\n".to_vec()));
-        std::fs::remove_file(&bare).expect("bare cleanup");
+        remove_file(&bare).expect("bare cleanup");
         scratch.close().expect("cleanup");
     }
 
@@ -358,8 +455,8 @@ mod tests {
             fail_write: false,
         };
         let envelope = Envelope {
-            version: ENVELOPE_VERSION,
             operations: vec![update("new\n")],
+            version: ENVELOPE_VERSION,
         };
         assert_eq!(
             apply_envelope(&envelope, &root(), &fs, &NoHooks).expect_err("read must fail"),
@@ -395,5 +492,112 @@ mod tests {
         let report = apply_envelope(&create_envelope(), &root(), &fs, &NoHooks).expect("apply");
         assert_eq!(report.applied.len(), 1);
         assert_eq!(report.applied[0].path, "new.txt");
+    }
+
+    #[test]
+    fn path_is_validated_before_any_read() {
+        let fs = FlakyFs {
+            fail_read: true,
+            fail_write: false,
+        };
+        for path in ["../secret.txt", "/etc/shadow"] {
+            let envelope = Envelope {
+                operations: vec![FileOperation {
+                    content: "x\n".to_owned(),
+                    original_sha256: None,
+                    path: path.to_owned(),
+                }],
+                version: ENVELOPE_VERSION,
+            };
+            let err = apply_envelope(&envelope, &root(), &fs, &NoHooks).expect_err("bad path");
+            assert!(
+                matches!(
+                    err,
+                    ApplyError::Validation {
+                        cause: ValidationError::EscapesWorkspace | ValidationError::AbsolutePath,
+                        ..
+                    }
+                ),
+                "path: {path:?}, err: {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn later_validation_failure_writes_nothing() {
+        let fs = FakeFs::new();
+        drop(
+            fs.files()
+                .insert(root().join("a.txt"), b"changed\n".to_vec()),
+        );
+        let envelope = Envelope {
+            operations: vec![
+                FileOperation {
+                    content: "1\n".to_owned(),
+                    original_sha256: None,
+                    path: "first.txt".to_owned(),
+                },
+                update("new\n"),
+            ],
+            version: ENVELOPE_VERSION,
+        };
+        drop(apply_envelope(&envelope, &root(), &fs, &NoHooks).expect_err("stale digest"));
+        assert_eq!(fs.files().get(&root().join("first.txt")), None);
+    }
+
+    #[test]
+    fn duplicate_paths_are_rejected() {
+        let fs = FakeFs::new();
+        let envelope = Envelope {
+            operations: vec![
+                FileOperation {
+                    content: "1\n".to_owned(),
+                    original_sha256: None,
+                    path: "a.txt".to_owned(),
+                },
+                FileOperation {
+                    content: "2\n".to_owned(),
+                    original_sha256: Some(sha256_hex(b"1\n")),
+                    path: "a.txt".to_owned(),
+                },
+            ],
+            version: ENVELOPE_VERSION,
+        };
+        assert_eq!(
+            apply_envelope(&envelope, &root(), &fs, &NoHooks).expect_err("duplicate path"),
+            ApplyError::DuplicatePath {
+                path: "a.txt".to_owned()
+            }
+        );
+        assert_eq!(fs.files().get(&root().join("a.txt")), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn real_filesystem_refuses_symlink_escape() {
+        let scratch = dx_test_scratch::scratch("dx-apply-link-").unwrap();
+        let workspace = scratch.path().join("ws");
+        let outside = scratch.path().join("outside");
+        create_dir_all(&workspace).expect("workspace");
+        create_dir_all(&outside).expect("outside");
+        symlink(&outside, workspace.join("link")).expect("symlink");
+        let envelope = Envelope {
+            operations: vec![FileOperation {
+                content: "x\n".to_owned(),
+                original_sha256: None,
+                path: "link/a.txt".to_owned(),
+            }],
+            version: ENVELOPE_VERSION,
+        };
+        assert_eq!(
+            apply_envelope(&envelope, &workspace, &RealFileSystem, &NoHooks)
+                .expect_err("symlink escape"),
+            ApplyError::Io {
+                path: "link/a.txt".to_owned(),
+                message: LEAVES_WORKSPACE.to_owned(),
+            }
+        );
+        assert!(!outside.join("a.txt").exists());
+        scratch.close().expect("cleanup");
     }
 }

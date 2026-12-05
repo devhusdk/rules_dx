@@ -1,37 +1,30 @@
-//! `producers_bin` prints the compiler signatures of each file argument as a JSON object.
-//! `producers_bin --evidence OUT PLATFORM FACTS` appends the compiler evidence lines to OUT.
+//! Runs the CI producer modes.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "runs local tools that exit on their own"
 )]
 
-mod evidence;
+extern crate alloc;
 
-use dx_binfmt::producers;
-use std::collections::BTreeMap;
+mod blocker_refs;
+mod evidence_inputs;
+mod release_cell;
+mod test_log_tails;
+
+use std::env;
 
 fn main() -> Result<(), String> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(("--evidence", rest)) = args.split_first().map(|(mode, rest)| (mode.as_str(), rest))
-    {
-        return evidence::append(rest);
+    let args: Vec<String> = env::args().skip(1).collect();
+    let Some((mode, rest)) = args.split_first() else {
+        return Err("expected a mode flag".to_owned());
+    };
+    match mode.as_str() {
+        "--evidence-inputs" => evidence_inputs::check(rest),
+        "--test-log-tails" => test_log_tails::print(rest),
+        "--blocker-refs" => blocker_refs::print(rest),
+        "--release-cell" => release_cell::cell(rest),
+        other => Err(format!("unknown mode {other}")),
     }
-    let mut found = BTreeMap::new();
-    for path in args {
-        let producers = std::fs::read(&path)
-            .map(|bytes| producers(&bytes))
-            .unwrap_or_default();
-        found.insert(path, producers);
-    }
-    println!(
-        "{}",
-        serde_json::to_string(&found).map_err(|error| error.to_string())?
-    );
-    Ok(())
 }

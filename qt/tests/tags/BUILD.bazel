@@ -1,9 +1,9 @@
 # gazelle:ignore
 
-load("//core:defs.bzl", "starlark_test")
 load("//core:tag_probe.bzl", "tag_subject")
-load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_library", "qt_cc_test")
+load("//core/private/testing:defs.bzl", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_library", "qt_cc_test")
 load(":platform_subject.bzl", "platform_subject")
 
 _LINUX = select({
@@ -19,7 +19,6 @@ qt_cc_library(
     tags = [
         "manual",
         "no-lint",
-        "no-remote-exec",
     ],
     target_compatible_with = _LINUX,
 )
@@ -29,7 +28,6 @@ qt_cc_binary(
     srcs = ["main.cc"],
     tags = [
         "no-lint",
-        "no-remote-exec",
     ],
     target_compatible_with = _LINUX,
 )
@@ -39,7 +37,6 @@ qt_cc_test(
     srcs = ["main.cc"],
     tags = [
         "no-lint",
-        "no-remote-exec",
     ],
     target_compatible_with = _LINUX,
 )
@@ -91,15 +88,15 @@ platform_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //qt/tests/tags:tags_subject
-field bin=no-lint,no-remote-exec
-field bin_upstream=dx:no-lint,manual,no-remote-exec
-field lib=manual,no-lint,no-remote-exec
-field lib_qt=dx:no-lint,manual,no-remote-exec
-field lib_qt_hdrs=dx:no-lint,manual,no-remote-exec
-field lib_qt_srcs=dx:no-lint,manual,no-remote-exec
-field lib_upstream=dx:no-lint,manual,no-remote-exec
-field unit=no-lint,no-remote-exec
-field unit_upstream=dx:no-lint,manual,no-remote-exec
+field bin=no-lint
+field bin_upstream=dx:no-lint,manual
+field lib=manual,no-lint
+field lib_qt=dx:no-lint,manual
+field lib_qt_hdrs=dx:no-lint,manual
+field lib_qt_srcs=dx:no-lint,manual
+field lib_upstream=dx:no-lint,manual
+field unit=no-lint
+field unit_upstream=dx:no-lint,manual
 aspect_field aspect_seen=True
 aspect_field field_count=9
 aspect_field has_subject=True

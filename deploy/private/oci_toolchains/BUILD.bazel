@@ -1,0 +1,47 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+_WINDOWS_ARM64 = [
+    "@platforms//os:windows",
+    "@platforms//cpu:aarch64",
+]
+
+toolchain(
+    name = "aspect_jq_windows_arm64",
+    exec_compatible_with = _WINDOWS_ARM64,
+    toolchain = "@aspect_jq_windows_amd64//:jq_toolchain",
+    toolchain_type = "@aspect_bazel_lib//lib:jq_toolchain_type",
+)
+
+toolchain(
+    name = "jq_windows_arm64",
+    exec_compatible_with = _WINDOWS_ARM64,
+    toolchain = "@jq_toolchains_windows_amd64//:jq_toolchain",
+    toolchain_type = "@jq.bzl//jq/toolchain:type",
+)
+
+toolchain(
+    name = "regctl_windows_arm64",
+    exec_compatible_with = _WINDOWS_ARM64,
+    toolchain = "@oci_regctl_windows_amd64//:regctl_toolchain",
+    toolchain_type = "@rules_oci//oci:regctl_toolchain_type",
+)
+
+toolchain(
+    name = "zstd_windows_arm64",
+    exec_compatible_with = _WINDOWS_ARM64,
+    toolchain = "@aspect_zstd_windows_amd64//:zstd_toolchain",
+    toolchain_type = "@aspect_bazel_lib//lib:zstd_toolchain_type",
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

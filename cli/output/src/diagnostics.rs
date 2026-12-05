@@ -1,28 +1,49 @@
+use core::fmt::Arguments;
+use core::sync::atomic::AtomicU8;
+use core::sync::atomic::Ordering;
+use std::env;
+use std::io;
+use std::io::Write;
+/// The default log filter.
 pub const DEFAULT_LOG_FILTER: &str = "warn";
+/// The verbose log filter.
 pub const VERBOSE_LOG_FILTER: &str = "info";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// The color mode.
 pub enum ColorMode {
-    #[default]
-    Auto,
+    /// The always case.
     Always,
+    #[default]
+    /// The auto case.
+    Auto,
+    /// The never case.
     Never,
 }
 
 impl ColorMode {
-    pub fn as_str(self) -> &'static str {
+    #[must_use]
+    /// Implements as str.
+    #[inline]
+    pub const fn as_str(self) -> &'static str {
         match self {
-            ColorMode::Auto => "auto",
-            ColorMode::Always => "always",
-            ColorMode::Never => "never",
+            Self::Auto => "auto",
+            Self::Always => "always",
+            Self::Never => "never",
         }
     }
 
+    /// Implements parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn parse(text: &str) -> Result<Self, crate::OutputError> {
         match text {
-            "auto" => Ok(ColorMode::Auto),
-            "always" => Ok(ColorMode::Always),
-            "never" => Ok(ColorMode::Never),
+            "auto" => Ok(Self::Auto),
+            "always" => Ok(Self::Always),
+            "never" => Ok(Self::Never),
             _ => Err(crate::OutputError::BadColor {
                 value: text.to_owned(),
             }),
@@ -30,25 +51,31 @@ impl ColorMode {
     }
 }
 
-static COLOR_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+static COLOR_OVERRIDE: AtomicU8 = AtomicU8::new(0);
 
+/// Implements set color override.
+#[inline]
 pub fn set_color_override(mode: ColorMode) {
     let value = match mode {
         ColorMode::Auto => 0,
         ColorMode::Always => 1,
         ColorMode::Never => 2,
     };
-    COLOR_OVERRIDE.store(value, std::sync::atomic::Ordering::SeqCst);
+    COLOR_OVERRIDE.store(value, Ordering::SeqCst);
 }
 
+/// Implements color override.
+#[inline]
 pub fn color_override() -> ColorMode {
-    match COLOR_OVERRIDE.load(std::sync::atomic::Ordering::SeqCst) {
+    match COLOR_OVERRIDE.load(Ordering::SeqCst) {
         1 => ColorMode::Always,
         2 => ColorMode::Never,
         _ => ColorMode::Auto,
     }
 }
 
+/// Implements init diagnostics.
+#[inline]
 pub fn init_diagnostics(verbose: bool) {
     use tracing_subscriber::{EnvFilter, fmt};
     let filter = EnvFilter::new(if verbose {
@@ -56,19 +83,27 @@ pub fn init_diagnostics(verbose: bool) {
     } else {
         DEFAULT_LOG_FILTER
     });
-    let _ = fmt()
-        .with_env_filter(filter)
-        .with_writer(std::io::stderr)
-        .with_ansi(color_enabled())
-        .try_init();
+    drop(
+        fmt()
+            .with_env_filter(filter)
+            .with_writer(io::stderr)
+            .with_ansi(color_enabled())
+            .try_init(),
+    );
     tracing::debug!(verbose, "dx diagnostics initialised");
 }
 
-pub fn colors_allowed(no_color_present: bool, tty: bool) -> bool {
+#[must_use]
+/// Implements colors allowed.
+#[inline]
+pub const fn colors_allowed(no_color_present: bool, tty: bool) -> bool {
     colors_allowed_for(ColorMode::Auto, no_color_present, tty)
 }
 
-pub fn colors_allowed_for(mode: ColorMode, no_color_present: bool, tty: bool) -> bool {
+#[must_use]
+/// Implements colors allowed for.
+#[inline]
+pub const fn colors_allowed_for(mode: ColorMode, no_color_present: bool, tty: bool) -> bool {
     match mode {
         ColorMode::Always => true,
         ColorMode::Never => false,
@@ -76,36 +111,54 @@ pub fn colors_allowed_for(mode: ColorMode, no_color_present: bool, tty: bool) ->
     }
 }
 
+#[must_use]
+/// Implements color enabled for.
+#[inline]
 pub fn color_enabled_for(mode: ColorMode) -> bool {
     match mode {
         ColorMode::Auto => {
             colors_allowed_for(mode, no_color_present(), console::colors_enabled_stderr())
         }
-        other => colors_allowed_for(other, false, false),
+        other @ (ColorMode::Always | ColorMode::Never) => colors_allowed_for(other, false, false),
     }
 }
 
 fn no_color_present() -> bool {
-    std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
+    env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
 }
 
+#[must_use]
+/// Implements color enabled.
+#[inline]
 pub fn color_enabled() -> bool {
     color_enabled_for(color_override())
 }
 
-/// Shortens a tool's diagnostic line to at most `limit` bytes plus `...`.
+#[must_use]
+/// Implements stdout is terminal.
+#[inline]
+pub fn stdout_is_terminal() -> bool {
+    use std::io::IsTerminal as _;
+    io::stdout().is_terminal()
+}
+
+#[must_use]
+/// Implements truncate line.
+#[inline]
 pub fn truncate_line(line: &str, limit: usize) -> String {
     if line.len() <= limit {
         return line.to_owned();
     }
-    let mut end = limit;
-    while !line.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}...", &line[..end])
+    let head = (0..=limit)
+        .rev()
+        .find_map(|end| line.get(..end))
+        .unwrap_or_default();
+    format!("{head}...")
 }
 
-/// Picks the first line of a tool's output that says something, shortened to `limit` bytes plus `...`.
+#[must_use]
+/// Implements first diagnostic line.
+#[inline]
 pub fn first_diagnostic_line(bytes: &[u8], limit: usize, fallback: &str) -> String {
     let text = String::from_utf8_lossy(bytes);
     match text.lines().map(str::trim).find(|line| !line.is_empty()) {
@@ -114,18 +167,22 @@ pub fn first_diagnostic_line(bytes: &[u8], limit: usize, fallback: &str) -> Stri
     }
 }
 
-/// A bounded tail of a child's diagnostic output.
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The excerpt.
 pub struct Excerpt {
+    /// The text.
     pub text: String,
+    /// The truncated.
     pub truncated: bool,
 }
 
-/// Keeps the first `ERROR:` line with a few lines after it and the last lines, within `max_lines` and `max_bytes`; `None` when it printed nothing.
+#[must_use]
+/// Implements diagnostic excerpt.
+#[inline]
 pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> Option<Excerpt> {
     const HEAD_AFTER: usize = 5;
-    let text = String::from_utf8_lossy(bytes);
-    let lines: Vec<&str> = text
+    let raw = String::from_utf8_lossy(bytes);
+    let lines: Vec<&str> = raw
         .lines()
         .map(str::trim_end)
         .filter(|line| !line.trim().is_empty())
@@ -146,51 +203,110 @@ pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> O
         });
     let (mut head, mut tail, mut truncated) = match split {
         Some((e, head_len, tail_start)) => (
-            lines[e..e + head_len].to_vec(),
-            lines[tail_start..].to_vec(),
+            lines.get(e..e + head_len).unwrap_or_default().to_vec(),
+            lines.get(tail_start..).unwrap_or_default().to_vec(),
             true,
         ),
-        None => (Vec::new(), lines[plain_start..].to_vec(), plain_start > 0),
+        None => (
+            Vec::new(),
+            lines.get(plain_start..).unwrap_or_default().to_vec(),
+            plain_start > 0,
+        ),
     };
     let gap = split.is_some();
-    let joined = |head: &[&str], tail: &[&str]| {
-        let mut all: Vec<&str> = head.to_vec();
-        if gap && !tail.is_empty() {
+    let joined = |leading: &[&str], trailing: &[&str]| {
+        let mut all: Vec<&str> = leading.to_vec();
+        if gap && !trailing.is_empty() {
             all.push("...");
         }
-        all.extend_from_slice(tail);
+        all.extend_from_slice(trailing);
         all.join("\n")
     };
     while tail.len() > usize::from(!gap) && joined(&head, &tail).len() > max_bytes {
-        tail.remove(0);
+        let _unused1 = tail.remove(0);
         truncated = true;
     }
     while head.len() > 1 && joined(&head, &tail).len() > max_bytes {
-        head.pop();
+        let _unused2 = head.pop();
         truncated = true;
     }
     let mut text = joined(&head, &tail);
     if text.len() > max_bytes {
-        text = truncate_line(&text, max_bytes);
+        text = truncate_line(&text, max_bytes.saturating_sub(3));
+        if text.len() > max_bytes {
+            text = "...".get(..max_bytes).unwrap_or_default().to_owned();
+        }
         truncated = true;
     }
     Some(Excerpt { text, truncated })
 }
 
+/// Implements init diagnostics with color.
+#[inline]
 pub fn init_diagnostics_with_color(verbose: bool, color: ColorMode) {
     set_color_override(color);
     init_diagnostics(verbose);
 }
 
+/// Implements write stderr.
+#[inline]
+pub fn write_stderr(err: &mut dyn Write, text: Arguments<'_>) {
+    if let Err(error) = err.write_fmt(text) {
+        tracing::info!(%error, "stderr write failed");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
+    use std::fmt::Write as _;
+    use std::fs;
+    use std::io::Error;
+    use std::io::ErrorKind;
+    use std::io::Result;
+    use std::io::Write;
+    use std::path::Path;
+    use std::process;
+    use std::process::Command;
+
+    fn discard(path: &Path) {
+        if let Err(error) = fs::remove_file(path)
+            && error.kind() != ErrorKind::NotFound
+        {
+            panic!("cannot remove {}: {error}", path.display());
+        }
+    }
+
+    struct BrokenWriter;
+
+    impl Write for BrokenWriter {
+        fn flush(&mut self) -> Result<()> {
+            Err(Error::other("closed"))
+        }
+
+        fn write(&mut self, _: &[u8]) -> Result<usize> {
+            Err(Error::other("closed"))
+        }
+    }
+
+    #[test]
+    fn write_stderr_writes_the_text_unchanged() {
+        let mut err = Vec::new();
+        write_stderr(&mut err, format_args!("dx: {} {}\n", "a", 1_i32));
+        assert_eq!(err, b"dx: a 1\n");
+    }
+
+    #[test]
+    fn write_stderr_on_a_failing_writer_returns() {
+        write_stderr(&mut BrokenWriter, format_args!("dx: lost\n"));
+    }
 
     #[test]
     fn excerpt_keeps_the_first_error_and_the_tail() {
         let mut stderr = String::from("INFO: start\nERROR: boom\n");
-        for i in 0..50 {
-            stderr.push_str(&format!("line {i}\n"));
+        for i in 0_i32..50_i32 {
+            writeln!(stderr, "line {i}").expect("write");
         }
         let got = diagnostic_excerpt(stderr.as_bytes(), 20, 4096).expect("excerpt");
         let lines: Vec<&str> = got.text.lines().collect();
@@ -204,7 +320,10 @@ mod tests {
 
     #[test]
     fn excerpt_without_error_is_the_plain_tail() {
-        let stderr: String = (0..50).map(|i| format!("line {i}\n")).collect();
+        let mut stderr = String::new();
+        for i in 0_i32..50_i32 {
+            writeln!(stderr, "line {i}").expect("write");
+        }
         let got = diagnostic_excerpt(stderr.as_bytes(), 20, 4096).expect("excerpt");
         assert_eq!(got.text.lines().count(), 20);
         assert!(got.text.starts_with("line 30"));
@@ -214,7 +333,10 @@ mod tests {
 
     #[test]
     fn excerpt_error_near_the_tail_is_the_plain_tail() {
-        let mut stderr: String = (0..30).map(|i| format!("line {i}\n")).collect();
+        let mut stderr = String::new();
+        for i in 0_i32..30_i32 {
+            writeln!(stderr, "line {i}").expect("write");
+        }
         stderr.push_str("ERROR: late\nafter\n");
         let got = diagnostic_excerpt(stderr.as_bytes(), 20, 4096).expect("excerpt");
         assert_eq!(got.text.lines().count(), 20);
@@ -225,8 +347,8 @@ mod tests {
     #[test]
     fn excerpt_byte_cap_keeps_the_error_line() {
         let mut stderr = String::from("ERROR: boom\n");
-        for i in 0..50 {
-            stderr.push_str(&format!("line number {i}\n"));
+        for i in 0_i32..50_i32 {
+            writeln!(stderr, "line number {i}").expect("write");
         }
         let got = diagnostic_excerpt(stderr.as_bytes(), 20, 60).expect("excerpt");
         assert!(got.text.len() <= 60);
@@ -238,9 +360,19 @@ mod tests {
     }
 
     #[test]
-    fn diagnostics_filters_have_expected_spelling() {
-        assert_eq!(DEFAULT_LOG_FILTER, "warn");
-        assert_eq!(VERBOSE_LOG_FILTER, "info");
+    fn excerpt_text_never_exceeds_the_byte_cap() {
+        let stderr = format!("ERROR: {}\n", "x".repeat(200));
+        for max_bytes in 0..=12 {
+            let got = diagnostic_excerpt(stderr.as_bytes(), 20, max_bytes).expect("excerpt");
+            assert!(
+                got.text.len() <= max_bytes,
+                "max_bytes {max_bytes}: {:?}",
+                got.text
+            );
+            assert!(got.truncated);
+        }
+        let got = diagnostic_excerpt(stderr.as_bytes(), 20, 10).expect("excerpt");
+        assert_eq!(got.text, "ERROR: ...");
     }
 
     #[test]
@@ -253,7 +385,7 @@ mod tests {
 
     #[test]
     fn truncation_stops_on_a_char_boundary() {
-        for wide in ["é", "€", "🌍"] {
+        for wide in ["\u{e9}", "\u{20ac}", "\u{1f30d}"] {
             let mut line = "x".repeat(7);
             line.push_str(wide);
             line.push_str("yyyyyyyyyyy");
@@ -271,7 +403,7 @@ mod tests {
 
     #[test]
     fn truncation_keeps_a_char_that_ends_on_the_limit() {
-        for (wide, limit) in [("é", 9), ("€", 10), ("🌍", 11)] {
+        for (wide, limit) in [("\u{e9}", 9), ("\u{20ac}", 10), ("\u{1f30d}", 11)] {
             let mut line = "x".repeat(7);
             line.push_str(wide);
             assert_eq!(line.len(), limit);
@@ -281,10 +413,13 @@ mod tests {
 
     #[test]
     fn truncation_budget_counts_bytes_of_whole_chars() {
-        let line = "é".repeat(64);
+        let line = "\u{e9}".repeat(64);
         assert_eq!(line.len(), 128);
         assert_eq!(truncate_line(&line, 128), line);
-        assert_eq!(truncate_line(&line, 127), format!("{}...", "é".repeat(63)));
+        assert_eq!(
+            truncate_line(&line, 127),
+            format!("{}...", "\u{e9}".repeat(63))
+        );
         assert_eq!(truncate_line(&line, 1), "...");
     }
 
@@ -306,13 +441,13 @@ mod tests {
     #[test]
     fn the_first_diagnostic_line_stops_on_a_char_boundary_of_its_own_limit() {
         let mut stderr = "x".repeat(298);
-        stderr.push('€');
+        stderr.push('\u{20ac}');
         stderr.push_str("ERROR: /home/u/pkg/BUILD.bazel");
         let got = first_diagnostic_line(stderr.as_bytes(), 300, "none");
         assert_eq!(got, format!("{}...", "x".repeat(298)));
         assert!(got.len() <= 303, "bounded: {}", got.len());
 
-        let short = first_diagnostic_line(&vec![b'y'; 400], 300, "none");
+        let short = first_diagnostic_line(&[b'y'; 400], 300, "none");
         assert_eq!(short, format!("{}...", "y".repeat(300)));
         assert_eq!(first_diagnostic_line(b"tiny", 300, "none"), "tiny");
     }
@@ -326,10 +461,10 @@ mod tests {
             excerpt.text,
             "Loading: 0 packages loaded\nAnalyzing: target\nERROR: no such target '//pkg:zz'\nERROR: Evaluation of query failed"
         );
-        let excerpt = diagnostic_excerpt(stderr, 2, 4096).expect("excerpt");
-        assert!(excerpt.truncated);
+        let short_excerpt = diagnostic_excerpt(stderr, 2, 4096).expect("excerpt");
+        assert!(short_excerpt.truncated);
         assert_eq!(
-            excerpt.text,
+            short_excerpt.text,
             "ERROR: no such target '//pkg:zz'\nERROR: Evaluation of query failed"
         );
     }
@@ -340,11 +475,11 @@ mod tests {
         let excerpt = diagnostic_excerpt(stderr.as_bytes(), 20, 50).expect("excerpt");
         assert_eq!(excerpt.text, "ERROR: last");
         assert!(excerpt.truncated);
-        let long = format!("ERROR: {}", "€".repeat(40));
-        let excerpt = diagnostic_excerpt(long.as_bytes(), 20, 50).expect("excerpt");
-        assert!(excerpt.truncated);
-        assert!(excerpt.text.len() <= 53, "{}", excerpt.text);
-        assert!(excerpt.text.ends_with("..."));
+        let long = format!("ERROR: {}", "\u{20ac}".repeat(40));
+        let long_excerpt = diagnostic_excerpt(long.as_bytes(), 20, 50).expect("excerpt");
+        assert!(long_excerpt.truncated);
+        assert!(long_excerpt.text.len() <= 53, "{}", long_excerpt.text);
+        assert!(long_excerpt.text.ends_with("..."));
     }
 
     #[test]
@@ -359,12 +494,12 @@ mod tests {
 
     #[test]
     fn diagnostics_init_filters_levels_and_follows_color_gate() {
-        if let Ok(spec) = std::env::var("DX_OUTPUT_DIAG_CHILD") {
-            let (verbose, mode) = spec.split_once(':').expect("verbose:mode");
-            let verbose = verbose == "true";
-            let mode = ColorMode::parse(mode).expect("mode");
+        const ANSI: &str = "\x1b[";
+        if let Ok(spec) = env::var("DX_OUTPUT_DIAG_CHILD") {
+            let (verbose_text, mode_text) = spec.split_once(':').expect("verbose:mode");
+            let verbose = verbose_text == "true";
+            let mode = ColorMode::parse(mode_text).expect("mode");
             init_diagnostics_with_color(verbose, mode);
-            // The first init wins; a second one must not change anything.
             init_diagnostics(!verbose);
             tracing::debug!("dx-probe-debug");
             tracing::info!("dx-probe-info");
@@ -373,14 +508,14 @@ mod tests {
             return;
         }
         let run = |spec: &str, envs: &[(&str, &str)]| -> String {
-            let mut cmd = std::process::Command::new(std::env::current_exe().expect("test binary"));
-            cmd.args([INIT_TEST_PATH, "--exact"]);
+            let mut cmd = Command::new(env::current_exe().expect("test binary"));
+            let _unused3 = cmd.args([INIT_TEST_PATH, "--exact"]);
             for key in ["NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "RUST_LOG"] {
-                cmd.env_remove(key);
+                let _unused4 = cmd.env_remove(key);
             }
-            cmd.env("DX_OUTPUT_DIAG_CHILD", spec);
-            for (k, v) in envs {
-                cmd.env(k, v);
+            let _unused5 = cmd.env("DX_OUTPUT_DIAG_CHILD", spec);
+            for &(k, v) in envs {
+                let _unused6 = cmd.env(k, v);
             }
             let output = cmd.output().expect("spawn diagnostics child");
             let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
@@ -395,7 +530,6 @@ mod tests {
             );
             stderr
         };
-        const ANSI: &str = "\x1b[";
 
         let quiet = run("false:never", &[]);
         assert!(quiet.contains("dx-probe-error"), "{quiet}");
@@ -456,25 +590,51 @@ mod tests {
     }
 
     #[test]
-    fn no_color_env_lookup_sees_empty_values() {
-        if let Some(raw) = std::env::var_os("DX_OUTPUT_NO_COLOR_CHILD") {
-            let raw = raw.to_string_lossy().into_owned();
-            let (_, sentinel) = raw.split_once(':').expect("mode:path");
-            unsafe { std::env::set_var("NO_COLOR", "") }
-            assert!(!no_color_present(), "an empty NO_COLOR is ignored");
-            unsafe { std::env::set_var("NO_COLOR", "1") }
-            assert!(no_color_present(), "a non-empty NO_COLOR counts");
-            unsafe { std::env::remove_var("NO_COLOR") }
-            assert!(!no_color_present(), "removing NO_COLOR restores absence");
-            std::fs::write(sentinel, b"ok").expect("sentinel");
+    fn a_piped_stdout_is_no_terminal() {
+        if env::var_os("DX_OUTPUT_PIPED_CHILD").is_some() {
+            assert!(!stdout_is_terminal(), "the parent pipes this stdout");
             return;
         }
-        let sentinel =
-            std::env::temp_dir().join(format!("dx-output-no-color-{}", std::process::id()));
-        let _ = std::fs::remove_file(&sentinel);
-        let before = std::env::var_os("NO_COLOR");
+        let child = Command::new(env::current_exe().expect("test binary"))
+            .args([
+                "diagnostics::tests::a_piped_stdout_is_no_terminal",
+                "--exact",
+            ])
+            .env("DX_OUTPUT_PIPED_CHILD", "1")
+            .output()
+            .expect("spawn piped child");
+        let out = String::from_utf8_lossy(&child.stdout);
+        let err = String::from_utf8_lossy(&child.stderr);
+        assert!(child.status.success(), "child failed: {out}{err}");
+        assert!(out.contains("1 passed"), "child ran the test: {out}");
+    }
+
+    #[expect(
+        unsafe_code,
+        reason = "set_var and remove_var have no safe form in edition 2024"
+    )]
+    #[test]
+    fn no_color_env_lookup_sees_empty_values() {
+        if let Some(raw) = env::var_os("DX_OUTPUT_NO_COLOR_CHILD") {
+            let text = raw.to_string_lossy().into_owned();
+            let (_, sentinel) = text.split_once(':').expect("mode:path");
+            // SAFETY: this child runs only this test, so no other thread reads the environment.
+            unsafe { env::set_var("NO_COLOR", ""); }
+            assert!(!no_color_present(), "an empty NO_COLOR is ignored");
+            // SAFETY: this child runs only this test, so no other thread reads the environment.
+            unsafe { env::set_var("NO_COLOR", "1"); }
+            assert!(no_color_present(), "a non-empty NO_COLOR counts");
+            // SAFETY: this child runs only this test, so no other thread reads the environment.
+            unsafe { env::remove_var("NO_COLOR"); }
+            assert!(!no_color_present(), "removing NO_COLOR restores absence");
+            fs::write(sentinel, b"ok").expect("sentinel");
+            return;
+        }
+        let sentinel = env::temp_dir().join(format!("dx-output-no-color-{}", process::id()));
+        discard(&sentinel);
+        let before = env::var_os("NO_COLOR");
         let spawn = |mode: &str| {
-            std::process::Command::new(std::env::current_exe().expect("test binary"))
+            Command::new(env::current_exe().expect("test binary"))
                 .args([
                     "diagnostics::tests::no_color_env_lookup_sees_empty_values",
                     "--exact",
@@ -492,11 +652,11 @@ mod tests {
         assert!(ok.status.success(), "child failed: {ok_out}{ok_err}");
         assert!(sentinel.exists(), "child ran the assertions: {ok_out}");
         assert_eq!(
-            std::env::var_os("NO_COLOR"),
+            env::var_os("NO_COLOR"),
             before,
             "child NO_COLOR mutation dies with the child"
         );
-        let _ = std::fs::remove_file(&sentinel);
+        discard(&sentinel);
     }
 
     #[test]
@@ -507,8 +667,8 @@ mod tests {
             ColorMode::Always
         );
         assert_eq!(ColorMode::parse("never").expect("never"), ColorMode::Never);
-        assert!(ColorMode::parse("AUTO").is_err());
-        assert!(ColorMode::parse("yes").is_err());
+        let _error1 = ColorMode::parse("AUTO").expect_err("expected an error");
+        let _error2 = ColorMode::parse("yes").expect_err("expected an error");
         assert_eq!(ColorMode::Auto.as_str(), "auto");
         assert_eq!(ColorMode::Always.as_str(), "always");
         assert_eq!(ColorMode::Never.as_str(), "never");

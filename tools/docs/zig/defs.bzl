@@ -1,7 +1,10 @@
 """Zig API reference shards from the pinned compiler's own parser (`std.zig.Ast`)."""
 
 load("@rules_zig//zig/private/providers:zig_module_info.bzl", "ZigModuleInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "repo_relative", "srcs_manifest_line")
+load("//core:rlocation.bzl", "repo_relative_path")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+
+visibility(["//..."])
 
 _ZigDirectSrcsInfo = provider(
     doc = "The .zig files one Zig library lists in its own srcs, main file first.",
@@ -18,22 +21,9 @@ _direct_srcs_aspect = aspect(
 )
 
 def zig_shard_action(ctx, own, package, config, stem, dump_tool, extract_tool):
-    """Dumps a Zig library's own sources with `std.zig.Ast` and extracts its DocIr shard.
-
-    Args:
-      ctx: The rule or aspect context.
-      own: The .zig files the library lists in its own srcs; the main file comes first.
-      package: Package segment of the shard's symbol ids.
-      config: Extra configuration identity recorded on every symbol.
-      stem: Output name prefix, relative to the target's package.
-      dump_tool: The `zig_doc_dump` executable.
-      extract_tool: The DocIr extractor executable.
-
-    Returns:
-      A struct with the DocIr `shard`, the parser `dump` and the `srcs_manifest`.
-    """
+    """Dumps a Zig library's own sources with `std.zig.Ast` and extracts its DocIr shard."""
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join([srcs_manifest_line(f.path, repo_relative(f.short_path), not f.is_source) for f in own]))
+    ctx.actions.write(manifest, "".join([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in own]))
 
     dump = ctx.actions.declare_file(stem + ".dump.json")
     args = ctx.actions.args()
@@ -51,6 +41,7 @@ def zig_shard_action(ctx, own, package, config, stem, dump_tool, extract_tool):
 
     shard = ctx.actions.declare_file(stem + ".ir.pb")
     extract = ctx.actions.args()
+    extract.add("zig_extract")
     extract.add("--dump", dump)
     extract.add("--sources", manifest)
     extract.add("--package", package)
@@ -103,7 +94,7 @@ zig_doc_shard = rule(
         ),
         "_extract": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/zig/extract:zig_extract"),
+            default = Label("@dx_prebuilt//dx:zig_extract"),
             executable = True,
         ),
     },

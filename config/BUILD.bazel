@@ -1,8 +1,10 @@
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag", "string_list_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//core/quality:default_policy.bzl", "default_workspace_policy")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
-load(":settings_tests.bzl", "exec_settings_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
+load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":settings_tests.bzl", "exec_settings_tests", "runtime_reset_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
 
 package(default_visibility = ["//visibility:public"])
@@ -20,15 +22,6 @@ bool_flag(
     build_setting_default = True,
 )
 
-string_flag(
-    name = "config_profile",
-    build_setting_default = "standard",
-    values = [
-        "standard",
-        "strict",
-    ],
-)
-
 label_flag(
     name = "buf_breaking_against",
     build_setting_default = ":buf_breaking_none",
@@ -39,9 +32,34 @@ filegroup(
     srcs = [],
 )
 
+bool_flag(
+    name = "toolchains",
+    build_setting_default = False,
+)
+
+alias(
+    name = "python_version",
+    actual = "@rules_py//py/private/interpreter:python_version",
+)
+
 config_setting(
-    name = "config_profile_strict",
-    flag_values = {":config_profile": "strict"},
+    name = "toolchains_on",
+    flag_values = {":toolchains": "true"},
+)
+
+bool_flag(
+    name = "toolchains_gate_open",
+    build_setting_default = True,
+)
+
+config_setting(
+    name = "toolchains_gate_open_on",
+    flag_values = {":toolchains_gate_open": "true"},
+)
+
+alias(
+    name = "toolchains_gate",
+    actual = ":toolchains_on" if package_relative_label(":toolchains_on").repo_name == "" else ":toolchains_gate_open_on",
 )
 
 config_setting(
@@ -51,327 +69,719 @@ config_setting(
 
 label_flag(
     name = "tool_ruff",
-    scope = "universal",
     build_setting_default = "@dx_tools//:ruff",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_pydoclint",
+    build_setting_default = "//core/quality/tools/python:pydoclint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_ty",
+    build_setting_default = "@dx_tools//:ty",
+    scope = "universal",
+)
+
+dx_unavailable_tool(
+    name = "off_tool",
+    message = "this quality tool is off in .dx/bazelrc; run dx generate after you turn it on",
+    tool = "off_tool",
 )
 
 label_flag(
     name = "tool_hlint",
-    scope = "universal",
     build_setting_default = "//haskell/private/tools/hlint/bin",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_weeder",
-    scope = "universal",
     build_setting_default = "//haskell/private/tools/weeder/bin",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_jet",
-    scope = "universal",
     build_setting_default = "//julia/private/tools/jet:jet",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_julialint",
-    scope = "universal",
     build_setting_default = "//julia/private/tools/lint:julialint",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_luals",
-    scope = "universal",
     build_setting_default = "//lua/private/tools:luals",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_nixfmt",
-    scope = "universal",
     build_setting_default = "//core/quality/tools/nixfmt/bin:nixfmt",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_ormolu",
-    scope = "universal",
     build_setting_default = "//haskell/private/tools/ormolu/bin",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_pkl",
-    scope = "universal",
     build_setting_default = "@dx_tools//:pkl",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_sorbet",
-    scope = "universal",
     build_setting_default = "//ruby/private/tools:sorbet",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_stylua",
-    scope = "universal",
     build_setting_default = "@dx_tools//:stylua",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_gersemi",
-    scope = "universal",
     build_setting_default = "@dx_tools//:gersemi",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_opa",
-    scope = "universal",
     build_setting_default = "@dx_tools//:opa",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_regal",
-    scope = "universal",
     build_setting_default = "@dx_tools//:regal",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_actionlint",
-    scope = "universal",
     build_setting_default = "@dx_tools//:actionlint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_buildifier",
+    build_setting_default = "@dx_tools//:buildifier",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_lychee",
+    build_setting_default = "@dx_tools//:lychee",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_markdown_check",
+    build_setting_default = "@dx_prebuilt//:quality_markdown",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_notebook_outputs",
+    build_setting_default = "@dx_prebuilt//:quality_notebook",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_shellcheck",
+    build_setting_default = "@dx_tools//:shellcheck",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_taplo",
+    build_setting_default = "@dx_tools//:taplo",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_tombi",
+    build_setting_default = "@dx_tools//:tombi",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_zizmor",
+    build_setting_default = "@dx_tools//:zizmor",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_hadolint",
-    scope = "universal",
     build_setting_default = "@dx_tools//:hadolint",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_container_structure_test",
-    scope = "universal",
     build_setting_default = "@dx_tools//:container_structure_test",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_trivy",
-    scope = "universal",
     build_setting_default = "@dx_tools//:trivy",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_helm",
-    scope = "universal",
     build_setting_default = "@dx_tools//:helm",
-)
-
-label_flag(
-    name = "tool_helmfmt",
     scope = "universal",
-    build_setting_default = "@dx_tools//:helmfmt",
 )
 
 label_flag(
     name = "tool_kubeconform",
-    scope = "universal",
     build_setting_default = "@dx_tools//:kubeconform",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_gofumpt",
+    build_setting_default = "@dx_prebuilt//:dx_gofumpt",
     scope = "universal",
-    build_setting_default = "@cc_mvdan_gofumpt//:gofumpt",
 )
 
 label_flag(
     name = "tool_modfmt",
+    build_setting_default = "@dx_prebuilt//:dx_modfmt",
     scope = "universal",
-    build_setting_default = "//go/private/tools/modfmt:dx_modfmt",
 )
 
 label_flag(
     name = "tool_govet",
+    build_setting_default = "@dx_prebuilt//:dx_govet",
     scope = "universal",
-    build_setting_default = "//go/private/tools/analysis/cmd/dx_govet",
 )
 
 label_flag(
     name = "tool_errcheck",
+    build_setting_default = "@dx_prebuilt//:dx_errcheck",
     scope = "universal",
-    build_setting_default = "//go/private/tools/analysis/cmd/dx_errcheck",
 )
 
 label_flag(
     name = "tool_staticcheck",
+    build_setting_default = "@dx_prebuilt//:dx_staticcheck",
     scope = "universal",
-    build_setting_default = "//go/private/tools/analysis/cmd/dx_staticcheck",
 )
 
 label_flag(
     name = "tool_gotype",
+    build_setting_default = "@dx_prebuilt//:dx_gotype",
     scope = "universal",
-    build_setting_default = "//go/private/tools/analysis/cmd/dx_gotype",
 )
 
 label_flag(
     name = "tool_capnp",
+    build_setting_default = "@dx_prebuilt//:capnp",
     scope = "universal",
-    build_setting_default = "@dx_capnproto//src/capnp:capnp_tool",
 )
 
 label_flag(
     name = "tool_flatc",
+    build_setting_default = "@dx_prebuilt//:flatc",
     scope = "universal",
-    build_setting_default = "@dx_flatbuffers//:flatc",
 )
 
 label_flag(
     name = "tool_thrift",
+    build_setting_default = "@dx_prebuilt//:thrift",
     scope = "universal",
-    build_setting_default = "@dx_thrift//:thrift_compiler",
 )
 
 label_flag(
     name = "tool_avro",
+    build_setting_default = "//java/private/quality/tools:avro_tools",
     scope = "universal",
-    build_setting_default = "//core/quality/tools/jvm:avro_tools",
 )
 
 label_flag(
     name = "tool_terraform",
-    scope = "universal",
     build_setting_default = "@dx_tools//:terraform",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_credo",
-    scope = "universal",
     build_setting_default = "//elixir/private/tools:credo",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_dialyzer",
-    scope = "universal",
     build_setting_default = "//erlang/private/tools:dialyzer",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_elvis",
-    scope = "universal",
     build_setting_default = "//erlang/private/tools:elvis",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_erlfmt",
-    scope = "universal",
     build_setting_default = "//erlang/private/tools:erlfmt",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_mix_format",
-    scope = "universal",
     build_setting_default = "//elixir/private/tools:mix_format",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_qmlformat",
-    scope = "universal",
     build_setting_default = ":no_qmlformat",
+    scope = "universal",
 )
 
 filegroup(name = "no_qmlformat")
 
 label_flag(
     name = "tool_qmllint",
-    scope = "universal",
     build_setting_default = ":no_qmllint",
+    scope = "universal",
 )
 
 filegroup(name = "no_qmllint")
 
 label_flag(
     name = "tool_swift_format",
-    scope = "universal",
     build_setting_default = ":no_swift_format",
+    scope = "universal",
 )
 
 filegroup(name = "no_swift_format")
 
 label_flag(
     name = "tool_swift_lint",
-    scope = "universal",
     build_setting_default = ":no_swift_lint",
+    scope = "universal",
 )
 
 filegroup(name = "no_swift_lint")
 
 label_flag(
     name = "tool_zig_ast_check",
-    scope = "universal",
     build_setting_default = ":no_zig_ast_check",
+    scope = "universal",
 )
 
 filegroup(name = "no_zig_ast_check")
 
 label_flag(
     name = "tool_zig_fmt",
-    scope = "universal",
     build_setting_default = ":no_zig_fmt",
+    scope = "universal",
 )
 
 filegroup(name = "no_zig_fmt")
 
 label_flag(
     name = "tool_dart",
-    scope = "universal",
     build_setting_default = ":no_dart",
+    scope = "universal",
 )
 
 filegroup(name = "no_dart")
 
 label_flag(
     name = "tool_phpcs",
-    scope = "universal",
     build_setting_default = "//php/private/tools:phpcs",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_phpstan",
-    scope = "universal",
     build_setting_default = "//php/private/tools:phpstan",
+    scope = "universal",
 )
 
 label_flag(
     name = "tool_perlcritic",
-    scope = "universal",
     build_setting_default = ":no_perlcritic",
+    scope = "universal",
 )
 
 filegroup(name = "no_perlcritic")
 
 label_flag(
     name = "tool_perltidy",
-    scope = "universal",
     build_setting_default = ":no_perltidy",
+    scope = "universal",
 )
 
 filegroup(name = "no_perltidy")
 
 label_flag(
     name = "tool_julia_format",
-    scope = "universal",
     build_setting_default = ":no_julia_format",
+    scope = "universal",
 )
 
 filegroup(name = "no_julia_format")
+
+label_flag(
+    name = "tool_ansible_lint",
+    build_setting_default = "@dx_prebuilt//:python_tool_ansible_lint_tool",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_bicep",
+    build_setting_default = "@dx_tools//:bicep",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_biome",
+    build_setting_default = "@dx_tools//:biome",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_buf",
+    build_setting_default = "@dx_tools//:buf",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_cfn_lint",
+    build_setting_default = "@dx_prebuilt//:python_tool_cfn_lint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_checkmake",
+    build_setting_default = "@dx_tools//:checkmake",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_chktex",
+    build_setting_default = "@dx_tools//:chktex",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_clang_format",
+    build_setting_default = "@llvm//tools:clang-format",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_cmakelint",
+    build_setting_default = "@dx_prebuilt//:python_tool_cmakelint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_csharpier",
+    build_setting_default = "//dotnet/private/quality/tools:csharpier",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_cue",
+    build_setting_default = "@dx_tools//:cue",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_deadnix",
+    build_setting_default = "//rust/private/quality/tools:deadnix_tool",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_detekt",
+    build_setting_default = "//java/private/quality/tools:detekt",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_djlint",
+    build_setting_default = "@dx_prebuilt//:python_tool_djlint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_docstrfmt",
+    build_setting_default = "@dx_prebuilt//:python_tool_docstrfmt",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_dscanner",
+    build_setting_default = "//d/private:dscanner",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_eslint",
+    build_setting_default = "//javascript/private/quality/bin:eslint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_fantomas",
+    build_setting_default = "//dotnet/private/quality/tools:fantomas",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_fortitude",
+    build_setting_default = "@dx_tools//:fortitude",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_fsharplint",
+    build_setting_default = "//dotnet/private/quality/tools/fsharplint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_google_java_format",
+    build_setting_default = "//java/private/quality/tools:google_java_format",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_gplint",
+    build_setting_default = "//javascript/private/quality/bin:gplint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_graphql_eslint",
+    build_setting_default = "//javascript/private/quality/bin:graphql_eslint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_jsonnet_lint",
+    build_setting_default = "@dx_tools//:jsonnet_lint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_jsonnetfmt",
+    build_setting_default = "@dx_tools//:jsonnetfmt",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_keep_sorted",
+    build_setting_default = "@dx_tools//:keep_sorted",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_ktfmt",
+    build_setting_default = "//java/private/quality/tools:ktfmt",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_latexindent",
+    build_setting_default = "@dx_tools//:latexindent",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_mbake",
+    build_setting_default = "@dx_prebuilt//:python_tool_mbake",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_pkl_lsp",
+    build_setting_default = "//java/private/quality/tools:pkl_lsp",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_pmd",
+    build_setting_default = "//java/private/quality/tools:pmd",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_prettier",
+    build_setting_default = "//javascript/private/quality/bin:prettier",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_psscriptanalyzer",
+    build_setting_default = "//powershell/private/quality:psscriptanalyzer_tool",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_redocly",
+    build_setting_default = "//javascript/private/quality/bin:redocly",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_remark",
+    build_setting_default = "//javascript/private/quality/bin:remark",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_rubocop",
+    build_setting_default = "//ruby/private/quality:rubocop",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_scalafix",
+    build_setting_default = "//java/private/quality/tools:scalafix",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_scalafmt",
+    build_setting_default = "@dx_tools//:scalafmt",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_selene",
+    build_setting_default = "//rust/private/quality/tools:selene_tool",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_shfmt",
+    build_setting_default = "@dx_tools//:shfmt",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_spotbugs",
+    build_setting_default = "//java/private/quality/tools:spotbugs",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_sqlfluff",
+    build_setting_default = "@dx_prebuilt//:python_tool_sqlfluff",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_stylelint",
+    build_setting_default = "//javascript/private/quality/bin:stylelint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_tflint",
+    build_setting_default = "@dx_tools//:tflint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_tinymist",
+    build_setting_default = "@dx_tools//:tinymist",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_topiary",
+    build_setting_default = "//rust/private/quality/tools:topiary_tool",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_typos",
+    build_setting_default = "@dx_tools//:typos",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_typstyle",
+    build_setting_default = "@dx_tools//:typstyle",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_vale",
+    build_setting_default = "@dx_tools//:vale",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_xml_check",
+    build_setting_default = "@dx_prebuilt//:quality_xml",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_yamlfmt",
+    build_setting_default = "@dx_tools//:yamlfmt",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_yamllint",
+    build_setting_default = "@dx_prebuilt//:python_tool_yamllint",
+    scope = "universal",
+)
+
+label_flag(
+    name = "tool_zanuda",
+    build_setting_default = "//ocaml/private/quality:zanuda_tool",
+    scope = "universal",
+)
 
 alias(
     name = "clippy_output_diagnostics",
     actual = "@rules_rust//rust/settings:clippy_output_diagnostics",
 )
 
-# Generated .dx/bazelrc only: the clippy tier renders its lint levels through this flag.
+alias(
+    name = "clippy_toml",
+    actual = "@rules_rust//rust/settings:clippy.toml",
+)
+
 alias(
     name = "clippy_flag",
     actual = "@rules_rust//rust/settings:clippy_flag",
+)
+
+alias(
+    name = "extra_rustc_flags",
+    actual = "@rules_rust//rust/settings:extra_rustc_flags",
+)
+
+alias(
+    name = "pipelined_compilation",
+    actual = "@rules_rust//rust/settings:pipelined_compilation",
 )
 
 alias(
@@ -406,20 +816,29 @@ workspace_policy_tests(name = "workspace_policy")
 
 tool_flag_scope_tests(name = "tool_flag_scope")
 
+runtime_reset_tests(name = "runtime_reset")
+
 test_suite(
     name = "all",
     tests = [
         ":exec_settings",
+        ":runtime_reset",
         ":settings",
         ":tool_flag_scope",
         ":workspace_policy",
     ],
 )
 
+exports_files(
+    ["runtime_reset.bzl"],
+    visibility = ["//cli/prebuilt:__pkg__"],
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "runtime_reset.bzl",
         "settings_tests.bzl",
         "subject.bzl",
     ],
@@ -428,6 +847,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

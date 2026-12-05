@@ -1,0 +1,12 @@
+producer //core/quality/testdata:matrix_toml_tombi_lint_fail
+capability LINT
+stages 1
+stage tombi classes=toml sources=matrix/toml_tombi_lint.toml
+completed_rounds 2
+convergence STABLE
+initial 2
+initial ERROR tombi discouraged/tables-out-of-order matrix/toml_tombi_lint.toml 0 0 fixable=true "defining tables out-of-order is discouraged"
+initial ERROR tombi discouraged/tables-out-of-order matrix/toml_tombi_lint.toml 16 16 fixable=true "defining tables out-of-order is discouraged"
+terminal 0
+replacements 1
+replacement matrix/toml_tombi_lint.toml 12 20 "a.c]\n\n[b"

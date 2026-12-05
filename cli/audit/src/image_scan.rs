@@ -1,60 +1,83 @@
-//! The trivy image scan `oci_deploy` and `dx security` share: arguments, the
-//! pinned database cache, the JSON report and the exception match.
-
 use dx_error::DxError;
 use std::ffi::OsString;
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::Deserialize;
 
-use crate::advisory::{AdvisoryPin, CODE_ADVISORY_REFRESH_FAILED, PIN_MAX_AGE_DAYS, TRIVY_FAMILY};
+use crate::advisory;
+use crate::advisory::{CACHE_REL, CODE_ADVISORY_REFRESH_FAILED, TRIVY_DIR};
 use crate::exception::RiskException;
+use crate::vuln;
+use core::time::Duration;
+use dx_atomic_fs::commit;
+use dx_atomic_fs::lease;
+use dx_config::conventions;
 
-const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(900);
+const FETCH_TIMEOUT: Duration = Duration::from_mins(15);
 const LOCK_NAME: &str = "trivy.lock";
-
+/// The severities.
 pub const SEVERITIES: [&str; 4] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
-/// The exception set that covers every image.
+/// The image set.
 pub const IMAGE_SET: &str = "oci";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The image finding type.
+#[non_exhaustive]
 pub struct ImageFinding {
-    pub id: String,
-    pub package: String,
-    pub installed: String,
+    /// The fixed.
     pub fixed: String,
+    /// The id.
+    pub id: String,
+    /// The installed.
+    pub installed: String,
+    /// The package.
+    pub package: String,
+    /// The severity.
     pub severity: String,
 }
 
 #[derive(Deserialize)]
 struct Report {
-    #[serde(rename = "Results", default)]
+    #[serde(rename = "Results", default, deserialize_with = "null_as_empty")]
     results: Vec<ReportResult>,
 }
 
 #[derive(Deserialize)]
 struct ReportResult {
-    #[serde(rename = "Vulnerabilities", default)]
+    #[serde(
+        rename = "Vulnerabilities",
+        default,
+        deserialize_with = "null_as_empty"
+    )]
     vulnerabilities: Vec<ReportVulnerability>,
 }
 
 #[derive(Deserialize)]
 struct ReportVulnerability {
-    #[serde(rename = "VulnerabilityID", default)]
-    id: String,
-    #[serde(rename = "PkgName", default)]
-    package: String,
-    #[serde(rename = "InstalledVersion", default)]
-    installed: String,
     #[serde(rename = "FixedVersion", default)]
     fixed: String,
+    #[serde(rename = "VulnerabilityID", default)]
+    id: String,
+    #[serde(rename = "InstalledVersion", default)]
+    installed: String,
+    #[serde(rename = "PkgName", default)]
+    package: String,
     #[serde(rename = "Severity", default)]
     severity: String,
 }
 
-/// The floor and every severity above it, as trivy wants them.
+fn null_as_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+/// Severity list.
+#[inline]
 pub fn severity_list(floor: &str) -> Result<String, DxError> {
     let at = SEVERITIES
         .iter()
@@ -64,9 +87,17 @@ pub fn severity_list(floor: &str) -> Result<String, DxError> {
                 "scan_severity '{floor}': want LOW, MEDIUM, HIGH or CRITICAL"
             ))
         })?;
-    Ok(SEVERITIES[at..].join(","))
+    Ok(SEVERITIES
+        .iter()
+        .skip(at)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(","))
 }
 
+#[must_use]
+/// Trivy args.
+#[inline]
 pub fn trivy_args(
     image: &Path,
     severities: &str,
@@ -86,25 +117,28 @@ pub fn trivy_args(
         "--skip-check-update",
         "--offline-scan",
         "--disable-telemetry",
+        "--skip-version-check",
         "--severity",
         severities,
     ]
     .iter()
     .map(OsString::from)
     .collect();
-    if let Some(cache) = cache {
+    if let Some(cache_dir) = cache {
         args.push("--cache-dir".into());
-        args.push(cache.into());
+        args.push(cache_dir.into());
     }
-    if let Some(output) = output {
+    if let Some(output_path) = output {
         args.push("--output".into());
-        args.push(output.into());
+        args.push(output_path.into());
     }
     args.push("--input".into());
     args.push(image.into());
     args
 }
 
+/// Parse report.
+#[inline]
 pub fn parse_report(json: &str) -> Result<Vec<ImageFinding>, DxError> {
     let report: Report = serde_json::from_str(json)
         .map_err(|error| DxError::failure(format!("trivy report: {error}")))?;
@@ -113,58 +147,93 @@ pub fn parse_report(json: &str) -> Result<Vec<ImageFinding>, DxError> {
         .into_iter()
         .flat_map(|result| result.vulnerabilities)
         .map(|found| ImageFinding {
-            id: found.id,
-            package: found.package,
-            installed: found.installed,
             fixed: found.fixed,
+            id: found.id,
+            installed: found.installed,
+            package: found.package,
             severity: found.severity,
         })
         .collect())
 }
 
-/// Whether `exception` covers `found` in the image built by `label`: set `oci`
-/// covers every image, a label pattern covers the images it matches. The
-/// advisory and package must match, and `versions` is `*` or the installed one.
+#[must_use]
+/// Covers.
+#[inline]
 pub fn covers(exception: &RiskException, label: Option<&str>, found: &ImageFinding) -> bool {
     let set_matches = exception.set == IMAGE_SET
-        || label.is_some_and(|label| dx_config::conventions::pattern_covers(&exception.set, label));
+        || label.is_some_and(|name| conventions::pattern_covers(&exception.set, name));
     set_matches
         && exception.advisory == found.id
         && exception.package == found.package
         && (exception.versions.trim() == "*"
-            || crate::vuln::version_affected(IMAGE_SET, &exception.versions, &found.installed))
+            || vuln::version_affected(IMAGE_SET, &exception.versions, &found.installed))
 }
 
-/// The trivy cache to scan with: `DX_TRIVY_CACHE`, else the one `.dx/pins` pins.
-/// A pinned cache that is missing is fetched, unless `offline`.
+#[must_use]
+/// Trivy download args.
+#[inline]
+pub fn trivy_download_args(cache: &Path) -> Vec<OsString> {
+    let mut args: Vec<OsString> = [
+        "image",
+        "--download-db-only",
+        "--no-progress",
+        "--quiet",
+        "--disable-telemetry",
+        "--skip-version-check",
+        "--cache-dir",
+    ]
+    .iter()
+    .map(OsString::from)
+    .collect();
+    args.push(cache.into());
+    args
+}
+
+/// Trivy cache.
+#[inline]
 pub fn trivy_cache(
     workspace: Option<&Path>,
     today: &str,
     offline: bool,
+    download: &dyn Fn(&Path) -> Result<(), DxError>,
 ) -> Result<Option<PathBuf>, DxError> {
-    if let Some(cache) = std::env::var_os("DX_TRIVY_CACHE") {
-        return Ok(Some(PathBuf::from(cache)));
-    }
     let Some(root) = workspace else {
         return Ok(None);
     };
-    let pins = std::fs::read_to_string(root.join(".dx/pins")).unwrap_or_default();
-    let Some(pin) = crate::advisory::find_pin(&pins, TRIVY_FAMILY) else {
-        return Ok(None);
-    };
-    if let Some(age) = pin.age_days(today)
-        && age > PIN_MAX_AGE_DAYS
-    {
-        eprintln!(
-            "image scan: advisory_pin_old: the trivy pin is from {} ({age} days old, over {PIN_MAX_AGE_DAYS}); refresh the advisory lines in .dx/pins",
-            pin.date
-        );
-    }
-    let cache = root.join(pin.trivy_cache_rel());
+    let parent = advisory::day_dir(root, today);
+    let cache = parent.join(TRIVY_DIR);
     if installed(&cache) {
         return Ok(Some(cache));
     }
-    fetch_trivy_pin(&pin, &cache, offline)?;
+    if offline {
+        let marker = format!("{TRIVY_DIR}/db/metadata.json");
+        return advisory::newest_day_with(root, &marker)
+            .map(|day| Some(day.join(TRIVY_DIR)))
+            .ok_or_else(|| {
+                DxError::infra(format!(
+                    "{CODE_ADVISORY_REFRESH_FAILED}: no trivy database under {} and --offline forbids downloading one; run once without --offline",
+                    root.join(CACHE_REL).display()
+                ))
+            });
+    }
+    fs::create_dir_all(&parent)
+        .map_err(|error| DxError::infra(format!("{}: {error}", parent.display())))?;
+    let lock = parent.join(LOCK_NAME);
+    let _lock = lease::acquire_exclusive_at(&lock, FETCH_TIMEOUT)
+        .map_err(|error| DxError::infra(format!("{}: {error}", lock.display())))?;
+    if installed(&cache) {
+        return Ok(Some(cache));
+    }
+    let swap = commit::TreeSwap {
+        current: cache.clone(),
+        retired: parent.join("trivy.prev"),
+        stage: parent.join("trivy.part"),
+    };
+    let result = install(&swap, download);
+    dx_atomic_fs::discard_dir(&swap.stage);
+    dx_atomic_fs::discard_dir(&swap.retired);
+    result?;
+    advisory::prune_other_days(root, today, TRIVY_DIR);
     Ok(Some(cache))
 }
 
@@ -172,85 +241,29 @@ fn installed(cache: &Path) -> bool {
     cache.join("db").join("metadata.json").is_file()
 }
 
-/// Installs the pinned archive into `cache` under the lock next to it, unless another run already did.
-fn fetch_trivy_pin(pin: &AdvisoryPin, cache: &Path, offline: bool) -> Result<(), DxError> {
-    let local = crate::advisory::file_url_path(&pin.url);
-    if offline && local.is_none() {
-        return Err(DxError::failure(format!(
-            "{CODE_ADVISORY_REFRESH_FAILED}: the pinned trivy database is not in {} and --offline forbids fetching it",
-            cache.display()
-        )));
-    }
-    let parent = cache
-        .parent()
-        .ok_or_else(|| DxError::infra("trivy cache has no parent"))?;
-    std::fs::create_dir_all(parent)
-        .map_err(|error| DxError::infra(format!("{}: {error}", parent.display())))?;
-    let lock = parent.join(LOCK_NAME);
-    let _lock = dx_atomic_fs::lease::acquire_exclusive_at(&lock, FETCH_TIMEOUT)
-        .map_err(|error| DxError::infra(format!("{}: {error}", lock.display())))?;
-    if installed(cache) {
-        return Ok(());
-    }
-    let id = std::process::id();
-    let archive = parent.join(format!("trivy.part{id}.tar.gz"));
-    let partial = parent.join(format!("trivy.part{id}"));
-    let result = install_trivy_pin(pin, local.as_deref(), &archive, &partial, cache);
-    let _ = std::fs::remove_file(&archive);
-    let _ = std::fs::remove_dir_all(&partial);
-    result
-}
-
-/// Downloads the pinned archive, checks its sha256, unpacks it into `partial` and moves that to `cache`.
-fn install_trivy_pin(
-    pin: &AdvisoryPin,
-    local: Option<&Path>,
-    archive: &Path,
-    partial: &Path,
-    cache: &Path,
+fn install(
+    swap: &commit::TreeSwap,
+    download: &dyn Fn(&Path) -> Result<(), DxError>,
 ) -> Result<(), DxError> {
-    let bytes = match local {
-        Some(path) => std::fs::read(path)
-            .map_err(|error| DxError::infra(format!("{}: {error}", path.display())))?,
-        None => {
-            let plan = crate::advisory_prep::fetch_many_plan(
-                &[(pin.url.clone(), archive.to_path_buf())],
-                crate::advisory_prep::DEFAULT_LIMITS,
-                1,
-            )
-            .map_err(|error| DxError::infra(error.to_string()))?;
-            dx_process::capture::run_checked(
-                Command::new(&plan.program).args(&plan.argv),
-                FETCH_TIMEOUT,
-            )
-            .map_err(|error| DxError::infra(format!("{}: {error}", pin.url)))?;
-            std::fs::read(archive)
-                .map_err(|error| DxError::infra(format!("{}: {error}", pin.url)))?
-        }
-    };
-    let actual = dx_digest::sha256_hex(&bytes);
-    if actual != pin.sha256 {
-        return Err(DxError::failure(format!(
-            "advisory_pin_mismatch: the trivy archive has sha256 {actual}, .dx/pins says {}",
-            pin.sha256
+    dx_atomic_fs::discard_dir(&swap.stage);
+    dx_atomic_fs::discard_dir(&swap.retired);
+    fs::create_dir_all(&swap.stage)
+        .map_err(|error| DxError::infra(format!("{}: {error}", swap.stage.display())))?;
+    download(&swap.stage)?;
+    if !installed(&swap.stage) {
+        return Err(DxError::infra(format!(
+            "{CODE_ADVISORY_REFRESH_FAILED}: the trivy database download left no db/metadata.json in {}",
+            swap.stage.display()
         )));
     }
-    let _ = std::fs::remove_dir_all(partial);
-    tar::Archive::new(flate2::read::GzDecoder::new(bytes.as_slice()))
-        .unpack(partial)
-        .map_err(|error| DxError::failure(format!("unpacking the trivy archive: {error}")))?;
-    match std::fs::remove_dir_all(cache) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(DxError::infra(format!("{}: {error}", cache.display()))),
-    }
-    std::fs::rename(partial, cache)
-        .map_err(|error| DxError::infra(format!("{}: {error}", cache.display())))
+    commit::publish_tree_swap(swap)
+        .map_err(|error| DxError::infra(format!("{}: {error}", swap.current.display())))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     const REPORT: &str = r#"{"Results":[{"Vulnerabilities":[
         {"VulnerabilityID":"CVE-2024-0001","PkgName":"openssl","InstalledVersion":"1.0","FixedVersion":"1.1","Severity":"HIGH"},
@@ -272,7 +285,7 @@ mod tests {
     #[test]
     fn severities_run_from_the_floor_up() {
         assert_eq!(severity_list("HIGH").as_deref(), Ok("HIGH,CRITICAL"));
-        assert!(severity_list("high").is_err());
+        drop(severity_list("high").unwrap_err());
     }
 
     #[test]
@@ -294,6 +307,7 @@ mod tests {
         let text: Vec<_> = args.iter().map(|arg| arg.to_string_lossy()).collect();
         assert!(text.contains(&"--offline-scan".into()));
         assert!(text.contains(&"--skip-db-update".into()));
+        assert!(text.contains(&"--skip-version-check".into()));
         assert!(text.windows(2).any(|pair| pair == ["--output", "r.json"]));
         assert_eq!(text[text.len() - 2..], ["--input", "l"]);
     }
@@ -312,154 +326,91 @@ mod tests {
         assert!(!covers(&exception("cargo", "*"), label, found));
     }
 
-    fn pinned_workspace(name: &str, tamper: bool) -> (PathBuf, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("dx-image-scan-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let src = dir.join("src");
-        std::fs::create_dir_all(src.join("db")).expect("cache dir");
-        std::fs::write(src.join("db").join("metadata.json"), "{}").expect("metadata");
-        let archive = dir.join("trivy.tar.gz");
-        let file = std::fs::File::create(&archive).expect("archive");
-        let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
-            file,
-            flate2::Compression::default(),
-        ));
-        builder.append_dir_all(".", &src).expect("pack");
-        builder.into_inner().expect("tar").finish().expect("gz");
-        let bytes = std::fs::read(&archive).expect("read");
-        let sha = if tamper {
-            "0".repeat(64)
-        } else {
-            dx_digest::sha256_hex(&bytes)
-        };
-        let url = crate::advisory::file_url(&archive).expect("url");
-        let workspace = dir.join("ws");
-        std::fs::create_dir_all(workspace.join(".dx")).expect("ws");
-        std::fs::write(
-            workspace.join(".dx/pins"),
-            format!("advisory trivy 2026-11-06 {sha} {url}\n"),
-        )
-        .expect("pins");
-        (dir, workspace)
+    fn fake_download(stage: &Path) -> Result<(), DxError> {
+        fs::create_dir_all(stage.join("db")).expect("db");
+        fs::write(stage.join("db/metadata.json"), "{}").expect("metadata");
+        Ok(())
+    }
+
+    fn never_download(_: &Path) -> Result<(), DxError> {
+        panic!("must not download")
     }
 
     #[test]
-    fn a_pinned_trivy_archive_is_unpacked_under_its_sha() {
-        let (dir, workspace) = pinned_workspace("pinned", false);
-        let cache = trivy_cache(Some(&workspace), "2026-11-06", false)
-            .expect("cache")
-            .expect("pinned");
-        assert!(cache.join("db").join("metadata.json").is_file());
-        assert!(cache.starts_with(workspace.join(".dx/local/advisory")));
-        assert!(cache.ends_with("trivy"));
-        let again = trivy_cache(Some(&workspace), "2026-11-06", true).expect("again");
-        assert_eq!(again, Some(cache));
-        std::fs::remove_dir_all(&dir).expect("cleanup");
-    }
-
-    fn partials(cache: &Path) -> Vec<String> {
-        std::fs::read_dir(cache.parent().expect("parent"))
-            .expect("read dir")
-            .map(|entry| {
-                entry
-                    .expect("entry")
-                    .file_name()
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .filter(|name| name.starts_with("trivy.part"))
-            .collect()
-    }
-
-    fn pinned_cache(workspace: &Path) -> PathBuf {
-        let pins = std::fs::read_to_string(workspace.join(".dx/pins")).expect("pins");
-        let pin = crate::advisory::find_pin(&pins, TRIVY_FAMILY).expect("pin");
-        workspace.join(pin.trivy_cache_rel())
-    }
-
-    #[test]
-    fn a_partial_cache_directory_is_replaced() {
-        let (dir, workspace) = pinned_workspace("heal", false);
-        let cache = pinned_cache(&workspace);
-        std::fs::create_dir_all(cache.join("db")).expect("partial cache");
-        std::fs::write(cache.join("db").join("trivy.db"), "half").expect("leftover");
-        let got = trivy_cache(Some(&workspace), "2026-11-06", false).expect("cache");
-        assert_eq!(got, Some(cache.clone()));
-        assert!(cache.join("db").join("metadata.json").is_file());
-        assert!(!cache.join("db").join("trivy.db").exists());
-        assert_eq!(partials(&cache), Vec::<String>::new());
-        std::fs::remove_dir_all(&dir).expect("cleanup");
-    }
-
-    #[test]
-    fn a_cache_installed_during_the_fetch_is_kept() {
-        let (dir, workspace) = pinned_workspace("raced", false);
-        let cache = pinned_cache(&workspace);
-        let pins = std::fs::read_to_string(workspace.join(".dx/pins")).expect("pins");
-        let pin = crate::advisory::find_pin(&pins, TRIVY_FAMILY).expect("pin");
-        let parent = cache.parent().expect("parent").to_path_buf();
-        std::fs::create_dir_all(&parent).expect("parent dir");
-        let held = dx_atomic_fs::lease::acquire_exclusive_at(
-            &parent.join(LOCK_NAME),
-            std::time::Duration::from_secs(10),
-        )
-        .expect("lock");
-        let result = std::thread::scope(|scope| {
-            let fetch = scope.spawn(|| fetch_trivy_pin(&pin, &cache, false));
-            std::fs::create_dir_all(cache.join("db")).expect("winner dir");
-            std::fs::write(cache.join("db").join("metadata.json"), "{\"winner\":1}")
-                .expect("winner");
-            drop(held);
-            fetch.join().expect("join")
-        });
-        assert_eq!(result, Ok(()));
-        let kept = std::fs::read_to_string(cache.join("db").join("metadata.json")).expect("kept");
-        assert_eq!(kept, "{\"winner\":1}");
-        assert_eq!(partials(&cache), Vec::<String>::new());
-        std::fs::remove_dir_all(&dir).expect("cleanup");
-    }
-
-    #[test]
-    fn a_changed_trivy_sha_is_a_mismatch() {
-        let (dir, workspace) = pinned_workspace("mismatch", true);
-        let error = trivy_cache(Some(&workspace), "2026-11-06", false).expect_err("mismatch");
-        assert!(error.message().contains("advisory_pin_mismatch"), "{error}");
+    fn the_trivy_database_is_downloaded_once_per_day() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        let first = trivy_cache(Some(root), "2026-11-05", false, &fake_download)
+            .expect("downloads")
+            .expect("cache");
+        assert_eq!(first, root.join(".dx/local/advisory/2026-11-05/trivy"));
+        let again = trivy_cache(Some(root), "2026-11-05", false, &never_download)
+            .expect("reuses")
+            .expect("cache");
+        assert_eq!(again, first);
+        let next = trivy_cache(Some(root), "2026-11-06", false, &fake_download)
+            .expect("downloads")
+            .expect("cache");
+        assert!(installed(&next));
+        assert!(!first.exists(), "the older day is pruned");
         assert!(
-            !workspace
-                .join(".dx/local/advisory")
-                .join("0".repeat(64))
-                .join("trivy")
+            !root
+                .join(".dx/local/advisory/2026-11-06/trivy.part")
                 .exists()
         );
-        std::fs::remove_dir_all(&dir).expect("cleanup");
     }
 
     #[test]
-    fn offline_never_fetches_a_remote_pin() {
-        let dir =
-            std::env::temp_dir().join(format!("dx-image-scan-offline-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join(".dx")).expect("dir");
-        std::fs::write(
-            dir.join(".dx/pins"),
-            format!(
-                "advisory trivy 2026-11-06 {} https://example.invalid/trivy.tar.gz\n",
-                "a".repeat(64)
-            ),
-        )
-        .expect("pins");
-        let error = trivy_cache(Some(&dir), "2026-11-06", true).expect_err("offline");
-        assert!(
-            error.message().starts_with("advisory_refresh_failed"),
-            "{error}"
+    fn offline_uses_the_newest_database_on_disk_or_fails() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        let error = trivy_cache(Some(root), "2026-11-06", true, &never_download)
+            .expect_err("nothing on disk");
+        assert!(error.to_string().contains("--offline"), "{error}");
+        trivy_cache(Some(root), "2026-11-01", false, &fake_download).expect("downloads");
+        let cache = trivy_cache(Some(root), "2026-11-06", true, &never_download)
+            .expect("offline")
+            .expect("cache");
+        assert_eq!(cache, root.join(".dx/local/advisory/2026-11-01/trivy"));
+    }
+
+    #[test]
+    fn a_download_without_a_database_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let error = trivy_cache(Some(dir.path()), "2026-11-06", false, &|_| Ok(()))
+            .expect_err("empty download");
+        assert!(error.to_string().contains("db/metadata.json"), "{error}");
+        assert!(!installed(
+            &dir.path().join(".dx/local/advisory/2026-11-06/trivy")
+        ));
+    }
+
+    #[test]
+    fn without_a_workspace_trivy_keeps_its_own_cache() {
+        assert_eq!(
+            trivy_cache(None, "2026-11-06", false, &never_download),
+            Ok(None)
         );
-        std::fs::remove_dir_all(&dir).expect("cleanup");
     }
 
     #[test]
-    fn without_a_pin_trivy_keeps_its_own_cache() {
-        let dir = std::env::temp_dir().join(format!("dx-image-scan-nopin-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
-        assert_eq!(trivy_cache(Some(&dir), "2026-11-06", false), Ok(None));
-        std::fs::remove_dir_all(&dir).expect("cleanup");
+    fn the_download_fetches_only_the_vulnerability_database() {
+        let args = trivy_download_args(Path::new("/c"));
+        assert_eq!(
+            args[..2],
+            [OsString::from("image"), "--download-db-only".into()]
+        );
+        assert_eq!(args.last(), Some(&OsString::from("/c")));
+    }
+
+    #[test]
+    fn report_with_null_lists_has_no_findings() {
+        for json in [
+            r#"{"Results":null}"#,
+            r#"{"Results":[{"Vulnerabilities":null}]}"#,
+            "{}",
+        ] {
+            assert_eq!(parse_report(json).expect(json), []);
+        }
     }
 }

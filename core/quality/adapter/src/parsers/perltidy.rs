@@ -1,17 +1,18 @@
+//! Parser for perltidy output.
+
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding, rewrite_format};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, rewrite_format};
 
 const TOOL: &str = "perltidy";
 
-/// Findings from one `perltidy --standard-output <file>` run.
+/// Parses perltidy.
 ///
-/// Exit 0 or 1 means perltidy formatted the file, so stdout is compared with the input and a
-/// difference is one finding. Exit 2 means the source did not parse: perltidy then echoes the
-/// input and describes the problem on stderr as `file:LINE: message`, which becomes one syntax
-/// finding at the first such line (line 1 when none parses). Any other exit, or empty output for
-/// non-empty input, is an error, never a clean file.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_perltidy(
     stdout: &[u8],
     stderr: &[u8],
@@ -23,12 +24,10 @@ pub fn parse_perltidy(
     let stderr = as_text(TOOL, stderr)?;
     match code {
         Some(2) => Ok(vec![syntax_finding(stderr, file)]),
-        Some(0) | Some(1) => {
-            rewrite_format(TOOL, stdout, Some(0), input, file, ColumnEncoding::Utf8)
-        }
+        Some(0 | 1) => rewrite_format(TOOL, stdout, Some(0), input, file, ColumnEncoding::Utf8),
         other => Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} (want 0, 1 or 2)", code_name(other)),
+            tool: TOOL,
         }),
     }
 }
@@ -89,8 +88,10 @@ mod tests {
 
     #[test]
     fn perltidy_is_clean_when_output_matches_input() {
-        assert!(run(TIDY, b"", 0, TIDY).expect("parsed").is_empty());
-        assert!(run(b"", b"", 0, b"").expect("parsed").is_empty());
+        let actual = run(TIDY, b"", 0, TIDY).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
+        let actual = run(b"", b"", 0, b"").expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
@@ -119,11 +120,11 @@ mod tests {
 
     #[test]
     fn perltidy_fails_closed_on_anything_it_does_not_know() {
-        assert!(run(TIDY, b"", 3, TIDY).is_err());
-        assert!(parse_perltidy(TIDY, b"", None, TIDY, FILE).is_err());
-        assert!(run(b"", b"", 0, UNTIDY).is_err());
-        assert!(run(TIDY, b"", 0, &[0xff]).is_err());
-        assert!(run(&[0xff], b"", 0, TIDY).is_err());
-        assert!(run(TIDY, &[0xff], 0, TIDY).is_err());
+        assert!(run(TIDY, b"", 3, TIDY).err().is_some());
+        assert!(parse_perltidy(TIDY, b"", None, TIDY, FILE).err().is_some());
+        assert!(run(b"", b"", 0, UNTIDY).err().is_some());
+        assert!(run(TIDY, b"", 0, &[0xff]).err().is_some());
+        assert!(run(&[0xff], b"", 0, TIDY).err().is_some());
+        assert!(run(TIDY, &[0xff], 0, TIDY).err().is_some());
     }
 }

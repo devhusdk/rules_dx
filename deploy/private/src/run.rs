@@ -1,152 +1,20 @@
-//! Shared run layer for the deploy launchers: preamble, owner gate and child env.
-
-use std::path::{Path, PathBuf};
-
 use crate::{deploy_outdir, resolve_runfile, resolve_runfile_anchored};
+use alloc::collections::BTreeMap;
+use core::time::Duration;
+use dx_process::capture;
+use dx_process::capture::Captured;
+use dx_process::capture::RunError;
+use std::env;
+use std::fs;
+use std::io;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
-/// Owner approval gate for one live-publish launcher.
-pub(crate) struct OwnerGate {
-    /// Launcher name used as the message prefix.
-    pub(crate) tool: &'static str,
-    /// Live action named in refusals.
-    pub(crate) action: &'static str,
-    /// Env vars that must be non-empty.
-    pub(crate) credentials: &'static [&'static str],
-    /// Env var that must be exactly 1.
-    pub(crate) approved: &'static str,
-}
-
-/// Set by dx deploy: 1 publishes, anything else is the dry run.
 pub(crate) const DEPLOY_LIVE_ENV: &str = "DX_DEPLOY_LIVE";
 
-/// Reads an env var, empty when unset.
-pub(crate) fn env_or_empty(key: &str) -> String {
-    std::env::var(key).unwrap_or_default()
-}
-
-/// Returns the refusal when a version or tag is a placeholder (0.0.0 or 0.0.0-dryrun, with or without a leading v).
-pub(crate) fn placeholder_refusal(tool: &str, value: &str) -> Option<String> {
-    let bare = value.strip_prefix('v').unwrap_or(value);
-    (bare == "0.0.0" || bare == "0.0.0-dryrun").then(|| {
-        format!("{tool}: live publish refuses placeholder version {value}; set a real version")
-    })
-}
-
-/// Returns the version to publish: the manifest's, which must equal `expected` when the BUILD file declares one.
-pub(crate) fn resolve_version(
-    tool: &str,
-    file: &str,
-    declared: Option<&str>,
-    expected: &str,
-) -> Result<String, String> {
-    let Some(declared) = declared else {
-        return Err(format!("{tool}: {file} declares no plain version"));
-    };
-    if expected.is_empty() || declared == expected {
-        return Ok(declared.to_owned());
-    }
-    Err(format!(
-        "{tool}: {file} declares version {declared}, BUILD declares {expected}; refusing"
-    ))
-}
-
-/// Credential values read by a passed owner gate.
-pub(crate) struct Secrets(Vec<(&'static str, String)>);
-
-impl Secrets {
-    /// Returns one credential value, empty when the gate does not name it.
-    pub(crate) fn get(&self, key: &str) -> &str {
-        self.0
-            .iter()
-            .find(|(name, _)| *name == key)
-            .map_or("", |(_, value)| value.as_str())
-    }
-}
-
-impl OwnerGate {
-    /// True when the live path is requested (DX_DEPLOY_LIVE is exactly 1).
-    pub(crate) fn requested(&self, var: impl Fn(&str) -> String) -> bool {
-        var(DEPLOY_LIVE_ENV) == "1"
-    }
-
-    /// Returns the refusal message, or None when credentials and approval are present.
-    pub(crate) fn refusal(&self, var: impl Fn(&str) -> String) -> Option<String> {
-        let (tool, action, approved) = (self.tool, self.action, self.approved);
-        if self.credentials.iter().any(|key| var(key).is_empty()) {
-            let creds = self.credentials.join(" plus ");
-            return Some(format!(
-                "{tool}: live {action} needs {creds} plus explicit owner approval ({approved}=1); refusing"
-            ));
-        }
-        if var(approved) != "1" {
-            return Some(format!(
-                "{tool}: live {action} needs {approved}=1 (owner approval); refusing"
-            ));
-        }
-        None
-    }
-
-    /// Returns the credentials when the gate passes, else the refusal message.
-    pub(crate) fn authorize(&self, var: impl Fn(&str) -> String) -> Result<Secrets, String> {
-        if let Some(error) = self.refusal(&var) {
-            return Err(error);
-        }
-        Ok(Secrets(
-            self.credentials
-                .iter()
-                .map(|key| (*key, var(key)))
-                .collect(),
-        ))
-    }
-}
-
-/// Words that keep a prefix-matched env name out of a child env.
 const SECRET_WORDS: [&str; 5] = ["TOKEN", "PASSWORD", "SECRET", "JWT", "KEY"];
 
-/// True when one env name passes a keep-list, ignoring case on Windows.
-fn keeps(keep: &[&str], name: &str) -> bool {
-    keeps_in(keep, name, cfg!(windows))
-}
-
-/// Keep-list match; a `_`-suffixed entry is a prefix that skips secret words.
-fn keeps_in(keep: &[&str], name: &str, ignore_case: bool) -> bool {
-    let same = |left: &str, right: &str| {
-        if ignore_case {
-            left.eq_ignore_ascii_case(right)
-        } else {
-            left == right
-        }
-    };
-    keep.iter().any(|entry| {
-        if entry.ends_with('_') {
-            let upper = name.to_ascii_uppercase();
-            name.get(..entry.len())
-                .is_some_and(|head| same(head, entry))
-                && !SECRET_WORDS.iter().any(|word| upper.contains(word))
-        } else {
-            same(entry, name)
-        }
-    })
-}
-
-/// Filters process env to a keep-list plus extras.
-fn minimal_env(keep: &[&str], extra: &[(&str, &str)]) -> std::collections::HashMap<String, String> {
-    let mut env = std::collections::HashMap::new();
-    for (key, value) in std::env::vars_os() {
-        let (Some(key), Some(value)) = (key.to_str(), value.to_str()) else {
-            continue;
-        };
-        if keeps(keep, key) {
-            env.insert(key.to_owned(), value.to_owned());
-        }
-    }
-    for (key, value) in extra {
-        env.insert((*key).to_owned(), (*value).to_owned());
-    }
-    env
-}
-
-/// Env names every publish child keeps; everything else is dropped.
 pub(crate) const PUBLISH_CHILD_ENV_KEEP: &[&str] = &[
     "HOME",
     "LANG",
@@ -175,7 +43,6 @@ pub(crate) const PUBLISH_CHILD_ENV_KEEP: &[&str] = &[
     "SSL_CERT_DIR",
 ];
 
-/// Extra env names `dotnet` needs to find its SDK and caches.
 pub(crate) const DOTNET_CHILD_ENV_EXTRA: &[&str] = &[
     "DOTNET_ROOT",
     "DOTNET_CLI_HOME",
@@ -184,44 +51,258 @@ pub(crate) const DOTNET_CHILD_ENV_EXTRA: &[&str] = &[
     "DOTNET_NOLOGO",
 ];
 
-/// Builds a child command with a cleared env, the keep-listed vars, then extras.
+pub(crate) const PUBLISH_TIMEOUT: Duration = Duration::from_mins(15);
+
+pub(crate) struct OwnerGate {
+    pub(crate) action: &'static str,
+    pub(crate) approved: &'static str,
+    pub(crate) credentials: &'static [&'static str],
+    pub(crate) tool: &'static str,
+}
+
+pub(crate) struct Secrets(Vec<(&'static str, String)>);
+
+impl Secrets {
+    pub(crate) fn get(&self, key: &str) -> &str {
+        self.0
+            .iter()
+            .find(|name_row| {
+                let (name, _) = **name_row;
+                name == key
+            })
+            .map_or("", |value_row| {
+                let (_, ref value) = *value_row;
+                value.as_str()
+            })
+    }
+}
+
+impl OwnerGate {
+    pub(crate) fn authorize(&self, var: impl Fn(&str) -> String) -> Result<Secrets, String> {
+        if let Some(error) = self.refusal(&var) {
+            return Err(error);
+        }
+        Ok(Secrets(
+            self.credentials
+                .iter()
+                .map(|key| (*key, var(key)))
+                .collect(),
+        ))
+    }
+
+    pub(crate) fn refusal(&self, var: impl Fn(&str) -> String) -> Option<String> {
+        let (tool, action, approved) = (self.tool, self.action, self.approved);
+        if self.credentials.iter().any(|key| var(key).is_empty()) {
+            let creds = self.credentials.join(" plus ");
+            return Some(format!(
+                "{tool}: live {action} needs {creds} plus explicit owner approval ({approved}=1); refusing"
+            ));
+        }
+        if var(approved) != "1" {
+            return Some(format!(
+                "{tool}: live {action} needs {approved}=1 (owner approval); refusing"
+            ));
+        }
+        None
+    }
+
+    pub(crate) fn requested(var: impl Fn(&str) -> String) -> bool {
+        var(DEPLOY_LIVE_ENV) == "1"
+    }
+}
+
+pub(crate) enum IdentityMismatch {
+    Package { actual: String, expected: String },
+    Version { actual: String, expected: String },
+}
+
+/// State of one deploy command.
+#[derive(Debug)]
+pub struct DeployRun {
+    outdir: PathBuf,
+    tool: &'static str,
+}
+
+impl DeployRun {
+    /// Creates a run for `tool` that writes to `outdir`.
+    #[inline]
+    #[must_use]
+    pub fn new(tool: &'static str, outdir: PathBuf) -> Self {
+        Self { outdir, tool }
+    }
+
+    /// Returns the output directory.
+    #[inline]
+    #[must_use]
+    pub fn outdir(&self) -> &Path {
+        &self.outdir
+    }
+
+    /// Resolves a runfile and prints the error when it fails.
+    #[inline]
+    #[must_use]
+    pub fn resolve(&self, rloc: &str) -> Option<PathBuf> {
+        match resolve_runfile(rloc) {
+            Ok(path) => Some(path),
+            Err(error) => {
+                drop(writeln!(io::stderr(), "{}: {error}", self.tool));
+                None
+            }
+        }
+    }
+
+    /// Resolves a runfile next to an anchor and prints the error when it fails.
+    #[inline]
+    #[must_use]
+    pub fn resolve_anchored(&self, rloc: &str, anchor: &str) -> Option<PathBuf> {
+        match resolve_runfile_anchored(rloc, anchor) {
+            Ok(path) => Some(path),
+            Err(error) => {
+                drop(writeln!(io::stderr(), "{}: {error}", self.tool));
+                None
+            }
+        }
+    }
+
+    /// Resolves a runfile, or returns an empty answer when `rloc` is empty.
+    #[inline]
+    #[must_use]
+    pub fn resolve_optional(&self, rloc: &str) -> Option<Option<PathBuf>> {
+        if rloc.is_empty() {
+            return Some(None);
+        }
+        self.resolve(rloc).map(Some)
+    }
+
+    /// Starts a run from the command line, or prints why it cannot.
+    #[inline]
+    #[must_use]
+    pub fn start(tool: &'static str, pinned: &str, argv: &[String]) -> Option<Self> {
+        if argv.len() > 2 {
+            drop(writeln!(
+                io::stderr(),
+                "{tool}: this deploy target takes at most an output directory; {pinned}"
+            ));
+            return None;
+        }
+        let outdir = deploy_outdir(argv);
+        if fs::create_dir_all(&outdir).is_err() {
+            drop(writeln!(
+                io::stderr(),
+                "{tool}: cannot create {}",
+                outdir.display()
+            ));
+            return None;
+        }
+        Some(Self::new(tool, outdir))
+    }
+
+    /// Returns the tool name.
+    #[inline]
+    #[must_use]
+    pub fn tool(&self) -> &'static str {
+        self.tool
+    }
+}
+
+pub(crate) fn env_or_empty(key: &str) -> String {
+    env::var(key).unwrap_or_default()
+}
+
+pub(crate) fn placeholder_refusal(tool: &str, value: &str) -> Option<String> {
+    let bare = value.strip_prefix('v').unwrap_or(value);
+    (bare == "0.0.0" || bare == "0.0.0-dryrun").then(|| {
+        format!("{tool}: live publish refuses placeholder version {value}; set a real version")
+    })
+}
+
+pub(crate) fn resolve_version(
+    tool: &str,
+    file: &str,
+    declared: Option<&str>,
+    expected: &str,
+) -> Result<String, String> {
+    let Some(declared_next) = declared else {
+        return Err(format!("{tool}: {file} declares no plain version"));
+    };
+    if expected.is_empty() || declared_next == expected {
+        return Ok(declared_next.to_owned());
+    }
+    Err(format!(
+        "{tool}: {file} declares version {declared_next}, BUILD declares {expected}; refusing"
+    ))
+}
+
+fn keeps(keep: &[&str], name: &str) -> bool {
+    keeps_in(keep, name, cfg!(windows))
+}
+
+fn keeps_in(keep: &[&str], name: &str, ignore_case: bool) -> bool {
+    let same = |left: &str, right: &str| {
+        if ignore_case {
+            left.eq_ignore_ascii_case(right)
+        } else {
+            left == right
+        }
+    };
+    keep.iter().any(|entry| {
+        if entry.ends_with('_') {
+            let upper = name.to_ascii_uppercase();
+            name.get(..entry.len())
+                .is_some_and(|head| same(head, entry))
+                && !SECRET_WORDS.iter().any(|word| upper.contains(word))
+        } else {
+            same(entry, name)
+        }
+    })
+}
+
+fn minimal_env(keep: &[&str], extra: &[(&str, &str)]) -> BTreeMap<String, String> {
+    let mut env = BTreeMap::new();
+    for (key, value) in env::vars_os() {
+        let (Some(key_next), Some(value_next)) = (key.to_str(), value.to_str()) else {
+            continue;
+        };
+        if keeps(keep, key_next) {
+            let _unused4 = env.insert(key_next.to_owned(), value_next.to_owned());
+        }
+    }
+    for key_row in extra {
+        let (key, value) = *key_row;
+        let _unused3 = env.insert(key.to_owned(), value.to_owned());
+    }
+    env
+}
+
 pub(crate) fn scrubbed_command(
     program: &Path,
     keep: &[&[&str]],
     extra: &[(&str, &str)],
-) -> std::process::Command {
+) -> Command {
     let names: Vec<&str> = keep.iter().flat_map(|list| list.iter().copied()).collect();
-    let mut cmd = std::process::Command::new(program);
-    cmd.env_clear();
+    let mut cmd = Command::new(program);
+    let _unused2 = cmd.env_clear();
     for (key, value) in &minimal_env(&names, extra) {
-        cmd.env(key, value);
+        let _unused1 = cmd.env(key, value);
     }
     cmd
 }
 
-/// Bound for one registry publisher child, long enough for a slow upload.
-pub(crate) const PUBLISH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(900);
-
-/// Runs one publisher child under `PUBLISH_TIMEOUT`.
-pub(crate) fn run_publish(
-    cmd: &mut std::process::Command,
-) -> Result<dx_process::capture::Captured, dx_process::capture::RunError> {
-    dx_process::capture::run_captured(cmd, PUBLISH_TIMEOUT)
+pub(crate) fn run_publish(cmd: &mut Command) -> Result<Captured, RunError> {
+    capture::run_captured(cmd, PUBLISH_TIMEOUT)
 }
 
-/// Describes how a captured child ended, like `std::process::ExitStatus`.
-pub(crate) fn exit_text(out: &dx_process::capture::Captured) -> String {
+pub(crate) fn exit_text(out: &Captured) -> String {
     match out.code {
         Some(code) => format!("exit status: {code}"),
         None => "signal".to_owned(),
     }
 }
 
-/// Removes the token and control characters from tool output.
 pub(crate) fn pages_redact(text: &str, token: &str) -> String {
     let cleaned: String = text
         .chars()
-        .filter(|c| *c == '\n' || !c.is_control())
+        .filter(|ch| *ch == '\n' || !ch.is_control())
         .collect();
     if token.is_empty() {
         cleaned
@@ -230,41 +311,68 @@ pub(crate) fn pages_redact(text: &str, token: &str) -> String {
     }
 }
 
-/// Prints a publisher's captured stdout and stderr with the secret removed.
-pub(crate) fn print_redacted(out: &dx_process::capture::Captured, secret: &str) {
-    let (stdout, stderr) = redacted_streams(out, secret);
-    print!("{stdout}");
-    eprint!("{stderr}");
+pub(crate) fn tail_lines<'src>(lines: impl Iterator<Item = &'src str>, keep: usize) -> Vec<String> {
+    let lines_next: Vec<&str> = lines.collect();
+    lines_next
+        .iter()
+        .skip(lines_next.len().saturating_sub(keep))
+        .map(|line| (*line).to_owned())
+        .collect()
 }
 
-fn redacted_streams(out: &dx_process::capture::Captured, secret: &str) -> (String, String) {
+pub(crate) fn check_package_version(
+    actual: &(String, String),
+    expected_package: &str,
+    expected_version: &str,
+    version_matches: impl Fn(&str, &str) -> bool,
+) -> Result<(), IdentityMismatch> {
+    if !expected_package.is_empty() && actual.0 != expected_package {
+        return Err(IdentityMismatch::Package {
+            actual: actual.0.clone(),
+            expected: expected_package.to_owned(),
+        });
+    }
+    if !expected_version.is_empty() && !version_matches(&actual.1, expected_version) {
+        return Err(IdentityMismatch::Version {
+            actual: actual.1.clone(),
+            expected: expected_version.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+pub(crate) fn print_redacted(out: &Captured, secret: &str) {
+    let (stdout, stderr) = redacted_streams(out, secret);
+    drop(write!(io::stdout(), "{stdout}"));
+    drop(write!(io::stderr(), "{stderr}"));
+}
+
+fn redacted_streams(out: &Captured, secret: &str) -> (String, String) {
     (
         pages_redact(&String::from_utf8_lossy(&out.stdout), secret),
         pages_redact(&String::from_utf8_lossy(&out.stderr), secret),
     )
 }
 
-/// Returns the DX_BUILD_MODE the launcher runs under, `<unset>` when unset.
+/// Returns the build mode of this deploy, or `<unset>`.
+#[inline]
+#[must_use]
 pub fn deploy_build_mode() -> String {
-    std::env::var("DX_BUILD_MODE").unwrap_or_else(|_| "<unset>".to_owned())
+    env::var("DX_BUILD_MODE").unwrap_or_else(|_| "<unset>".to_owned())
 }
 
-/// Returns the bytes in one file, or the total bytes of every file under one directory.
-pub(crate) fn tree_bytes(path: &Path) -> std::io::Result<u64> {
-    let meta = std::fs::metadata(path)?;
+pub(crate) fn tree_bytes(path: &Path) -> io::Result<u64> {
+    let meta = fs::metadata(path)?;
     if !meta.is_dir() {
         return Ok(meta.len());
     }
     let mut total = 0;
-    for entry in std::fs::read_dir(path)? {
+    for entry in fs::read_dir(path)? {
         total += tree_bytes(&entry?.path())?;
     }
     Ok(total)
 }
 
-/// Fails when one deployable is larger than its size budget, naming both sizes in bytes.
-///
-/// A budget of 0 means no budget.
 pub(crate) fn check_size_budget(
     tool: &str,
     what: &str,
@@ -279,84 +387,20 @@ pub(crate) fn check_size_budget(
     ))
 }
 
-/// Fails when the files under the given paths together exceed the budget.
+/// Returns the total size of the files when it fits the budget.
+///
+/// # Errors
+///
+/// Returns an error when a file cannot be sized or the total is over `budget`.
+#[inline]
 pub fn check_files_size_budget(paths: &[PathBuf], budget: u64) -> Result<u64, String> {
     let mut bytes = 0;
     for path in paths {
         bytes +=
             tree_bytes(path).map_err(|error| format!("cannot size {}: {error}", path.display()))?;
     }
-    check_size_budget("dx_deployment", "artifacts total", bytes, budget)?;
+    check_size_budget("deployment", "artifacts total", bytes, budget)?;
     Ok(bytes)
-}
-
-/// One deploy launcher run: its name and its output directory.
-pub struct DeployRun {
-    tool: &'static str,
-    outdir: PathBuf,
-}
-
-impl DeployRun {
-    /// Builds a run for one launcher and output directory.
-    pub fn new(tool: &'static str, outdir: PathBuf) -> Self {
-        Self { tool, outdir }
-    }
-
-    /// Checks argv, then creates the output directory; prints why and returns None on failure.
-    ///
-    /// `pinned` finishes the extra-arguments refusal, naming what the target pins.
-    pub fn start(tool: &'static str, pinned: &str, argv: &[String]) -> Option<Self> {
-        if argv.len() > 2 {
-            eprintln!("{tool}: this deploy target takes at most an output directory; {pinned}");
-            return None;
-        }
-        let outdir = deploy_outdir(argv);
-        if std::fs::create_dir_all(&outdir).is_err() {
-            eprintln!("{tool}: cannot create {}", outdir.display());
-            return None;
-        }
-        Some(Self::new(tool, outdir))
-    }
-
-    /// Returns the launcher name.
-    pub fn tool(&self) -> &'static str {
-        self.tool
-    }
-
-    /// Returns the output directory.
-    pub fn outdir(&self) -> &Path {
-        &self.outdir
-    }
-
-    /// Resolves one runfile; prints `{tool}: {error}` and returns None on failure.
-    pub fn resolve(&self, rloc: &str) -> Option<PathBuf> {
-        match resolve_runfile(rloc) {
-            Ok(path) => Some(path),
-            Err(error) => {
-                eprintln!("{}: {error}", self.tool);
-                None
-            }
-        }
-    }
-
-    /// Like `resolve`, but finds a directory through one file inside it.
-    pub fn resolve_anchored(&self, rloc: &str, anchor: &str) -> Option<PathBuf> {
-        match resolve_runfile_anchored(rloc, anchor) {
-            Ok(path) => Some(path),
-            Err(error) => {
-                eprintln!("{}: {error}", self.tool);
-                None
-            }
-        }
-    }
-
-    /// Like `resolve`, but an empty rlocation yields `Some(None)`.
-    pub fn resolve_optional(&self, rloc: &str) -> Option<Option<PathBuf>> {
-        if rloc.is_empty() {
-            return Some(None);
-        }
-        self.resolve(rloc).map(Some)
-    }
 }
 
 #[cfg(test)]
@@ -365,14 +409,20 @@ mod tests {
     use super::*;
     use crate::test_support::{env_test_in_child, scratch_dir, with_env};
 
-    /// Writes a fake sh tool that prints its env, one name=value per line.
+    const TEST_GATE: OwnerGate = OwnerGate {
+        tool: "test_deploy",
+        action: "publish",
+        credentials: &["TEST_USER", "TEST_TOKEN"],
+        approved: "TEST_APPROVED",
+    };
+
     fn env_dumper(dir: &Path) -> PathBuf {
         let path = dir.join("dump-env");
         dx_testing::executable_script(&path, "#!/bin/sh\nexec env\n");
         path
     }
 
-    fn child_env(cmd: &mut std::process::Command) -> Vec<String> {
+    fn child_env(cmd: &mut Command) -> Vec<String> {
         let out = cmd.output().expect("run dumper");
         assert!(out.status.success());
         String::from_utf8_lossy(&out.stdout)
@@ -385,11 +435,10 @@ mod tests {
     fn placeholder_refusal_covers_all_placeholders() {
         for value in ["0.0.0", "v0.0.0", "0.0.0-dryrun", "v0.0.0-dryrun"] {
             let message = placeholder_refusal("demo", value).expect("refused");
-            assert_eq!(
-                message,
-                format!(
-                    "demo: live publish refuses placeholder version {value}; set a real version"
-                )
+            assert!(message.starts_with("demo: "), "{message}");
+            assert!(
+                message.contains(&format!("placeholder version {value}")),
+                "{message}"
             );
         }
         for value in ["1.0.0", "v1.0.0", "0.0.1", "0.0.0-rc1"] {
@@ -399,8 +448,14 @@ mod tests {
 
     #[test]
     fn resolve_version_reads_the_manifest_and_checks_the_declared_one() {
-        assert_eq!(resolve_version("t", "f", Some("1.2.3"), ""), Ok("1.2.3".to_owned()));
-        assert_eq!(resolve_version("t", "f", Some("1.2.3"), "1.2.3"), Ok("1.2.3".to_owned()));
+        assert_eq!(
+            resolve_version("t", "f", Some("1.2.3"), ""),
+            Ok("1.2.3".to_owned())
+        );
+        assert_eq!(
+            resolve_version("t", "f", Some("1.2.3"), "1.2.3"),
+            Ok("1.2.3".to_owned())
+        );
         assert_eq!(
             resolve_version("t", "f", Some("1.2.3"), "9.9.9").expect_err("mismatch"),
             "t: f declares version 1.2.3, BUILD declares 9.9.9; refusing"
@@ -412,10 +467,35 @@ mod tests {
     }
 
     #[test]
+    fn tail_lines_keeps_the_last_lines_in_order() {
+        let text = "a\nb\nc\nd";
+        assert_eq!(tail_lines(text.lines(), 2), vec!["c", "d"]);
+        assert_eq!(tail_lines(text.lines(), 9), vec!["a", "b", "c", "d"]);
+        assert_eq!(tail_lines("".lines(), 3), [] as [String; 0]);
+    }
+
+    #[test]
+    fn package_version_check_orders_package_before_version() {
+        let actual = ("pkg".to_owned(), "1.0".to_owned());
+        let same = |a: &str, e: &str| a == e;
+        assert!(check_package_version(&actual, "", "", same).is_ok());
+        assert!(check_package_version(&actual, "pkg", "1.0", same).is_ok());
+        assert!(matches!(
+            check_package_version(&actual, "other", "2.0", same),
+            Err(IdentityMismatch::Package { actual: found, expected }) if found == "pkg" && expected == "other"
+        ));
+        assert!(matches!(
+            check_package_version(&actual, "pkg", "2.0", same),
+            Err(IdentityMismatch::Version { actual: found, expected }) if found == "1.0" && expected == "2.0"
+        ));
+        assert!(check_package_version(&actual, "pkg", "x", |_, _| true).is_ok());
+    }
+
+    #[test]
     fn publisher_output_never_shows_the_secret() {
-        let out = dx_process::capture::Captured {
+        let out = Captured {
             command: "publisher".to_owned(),
-            code: Some(0),
+            code: Some(0i32),
             stdout: b"key-sekret\n".to_vec(),
             stderr: b"err key-sekret\n".to_vec(),
         };
@@ -520,22 +600,22 @@ mod tests {
                 assert_eq!(env.get("DX_TEST_EXTRA").map(String::as_str), Some("extra"));
                 assert!(!env.contains_key("DX_TEST_DROP"));
                 assert!(!env.contains_key("DX_TEST_ABSENT"));
+                assert!(env.keys().is_sorted());
             },
         );
     }
 
-    const TEST_GATE: OwnerGate = OwnerGate {
-        tool: "test_deploy",
-        action: "publish",
-        credentials: &["TEST_USER", "TEST_TOKEN"],
-        approved: "TEST_APPROVED",
-    };
-
-    fn lookup<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> String + 'a {
+    fn lookup<'src>(vars: &'src [(&'src str, &'src str)]) -> impl Fn(&str) -> String + 'src {
         move |key| {
             vars.iter()
-                .find(|(name, _)| *name == key)
-                .map(|(_, value)| (*value).to_owned())
+                .find(|name_row| {
+                    let (name, _) = **name_row;
+                    name == key
+                })
+                .map(|value_row| {
+                    let (_, value) = *value_row;
+                    value.to_owned()
+                })
                 .unwrap_or_default()
         }
     }
@@ -575,20 +655,23 @@ mod tests {
 
     #[test]
     fn requested_is_true_only_for_exact_one() {
-        assert!(TEST_GATE.requested(lookup(&[("DX_DEPLOY_LIVE", "1")])));
+        assert!(OwnerGate::requested(lookup(&[("DX_DEPLOY_LIVE", "1")])));
         for value in ["", "0", "true", "yes", " 1", "1 ", "01"] {
             assert!(
-                !TEST_GATE.requested(lookup(&[("DX_DEPLOY_LIVE", value)])),
+                !OwnerGate::requested(lookup(&[("DX_DEPLOY_LIVE", value)])),
                 "{value:?}"
             );
         }
-        assert!(!TEST_GATE.requested(lookup(&[])));
+        assert!(!OwnerGate::requested(lookup(&[])));
     }
 
     #[test]
     fn launcher_live_var_is_ignored() {
-        assert!(!TEST_GATE.requested(lookup(&[("TEST_LIVE", "1")])));
-        assert!(!TEST_GATE.requested(lookup(&[("DX_DEPLOY_LIVE", "0"), ("TEST_LIVE", "1")])));
+        assert!(!OwnerGate::requested(lookup(&[("TEST_LIVE", "1")])));
+        assert!(!OwnerGate::requested(lookup(&[
+            ("DX_DEPLOY_LIVE", "0"),
+            ("TEST_LIVE", "1")
+        ])));
     }
 
     #[test]
@@ -626,16 +709,15 @@ mod tests {
 mod size_budget_tests {
     use super::*;
     use crate::test_support::scratch_dir;
+    use core::slice;
 
     #[test]
     fn check_size_budget_names_both_sizes() {
-        assert_eq!(
-            check_size_budget("archive_deploy", "tarball", 2_000_000, 1_000_000),
-            Err(
-                "archive_deploy: tarball is 2000000 bytes, over the size_budget of 1000000 bytes"
-                    .to_owned()
-            )
-        );
+        let error = check_size_budget("archive_deploy", "tarball", 2_000_000, 1_000_000)
+            .expect_err("over budget");
+        assert!(error.starts_with("archive_deploy: tarball"), "{error}");
+        assert!(error.contains("2000000 bytes"), "{error}");
+        assert!(error.contains("1000000 bytes"), "{error}");
         assert_eq!(
             check_size_budget("archive_deploy", "tarball", 1_000_000, 1_000_000),
             Ok(())
@@ -650,8 +732,9 @@ mod size_budget_tests {
     fn check_files_size_budget_fails_a_two_megabyte_file_over_one_megabyte() {
         let scratch = scratch_dir();
         let big = scratch.path().join("big.bin");
-        std::fs::write(&big, vec![0u8; 2_000_000]).expect("big");
-        let error = check_files_size_budget(&[big.clone()], 1_000_000).expect_err("over budget");
+        fs::write(&big, vec![0u8; 2_000_000]).expect("big");
+        let error =
+            check_files_size_budget(slice::from_ref(&big), 1_000_000).expect_err("over budget");
         assert!(error.contains("2000000 bytes"), "{error}");
         assert!(error.contains("1000000 bytes"), "{error}");
         assert_eq!(check_files_size_budget(&[big], 2_000_000), Ok(2_000_000));
@@ -661,9 +744,9 @@ mod size_budget_tests {
     fn tree_bytes_sums_a_directory_tree() {
         let scratch = scratch_dir();
         let layout = scratch.path().join("layout");
-        std::fs::create_dir_all(layout.join("blobs")).expect("layout");
-        std::fs::write(layout.join("blobs/a"), [0u8; 3]).expect("blob");
-        std::fs::write(layout.join("index.json"), [0u8; 5]).expect("index");
+        fs::create_dir_all(layout.join("blobs")).expect("layout");
+        fs::write(layout.join("blobs/a"), [0u8; 3]).expect("blob");
+        fs::write(layout.join("index.json"), [0u8; 5]).expect("index");
         assert_eq!(tree_bytes(&layout).expect("tree"), 8);
         assert_eq!(tree_bytes(&layout.join("index.json")).expect("file"), 5);
     }

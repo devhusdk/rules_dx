@@ -6,6 +6,7 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+# keep
 fsharp_library(
     name = "order_lib",
     srcs = [
@@ -13,15 +14,16 @@ fsharp_library(
         "Helper.fs",
         "Demo.fs",
     ],
-    deps = ["@paket.main//fsharp.core"],
+    deps = ["@nuget//fsharp.core"],
 )
 
+# keep
 fsharp_test(
     name = "order_test",
     srcs = ["OrderTest.fs"],
     deps = [
         ":order_lib",
-        "@paket.main//fsharp.core",
+        "@nuget//fsharp.core",
     ],
 )
 

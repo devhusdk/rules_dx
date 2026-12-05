@@ -1,17 +1,16 @@
-//! Converts the XML tree Doxygen writes for the public headers of a library into one validated DocIr shard.
+//! The extract crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+extern crate alloc;
 
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
+use core::mem;
+use documentation_ir::tool;
+use quick_xml::escape;
+use quick_xml::events::BytesStart;
 use std::fs;
+use std::path::Path;
 
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
@@ -21,37 +20,66 @@ use quick_xml::reader::Reader;
 
 const FORMAT: u64 = 1;
 
-/// The inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The options.
 pub struct Options {
-    pub xml: String,
-    pub srcs: String,
-    pub package: String,
+    /// The language.
     pub language: String,
+    /// The out.
     pub out: String,
+    /// The package.
+    pub package: String,
+    /// The srcs.
+    pub srcs: String,
+    /// The xml.
+    pub xml: String,
 }
 
-/// The usage line shown for a rejected invocation.
-pub fn usage() -> &'static str {
+#[must_use]
+/// Implements run process.
+#[inline]
+pub fn run_process(args: &[String]) -> i32 {
+    tool::run_process("cc_extract", usage(), parse, run, args)
+}
+
+#[must_use]
+/// Implements usage.
+#[inline]
+pub const fn usage() -> &'static str {
     "usage: cc_extract --xml DIR --srcs FILE --package NAME --language cc|cuda --out FILE"
 }
 
-/// Parses argv into inputs, or returns the rejection text.
+/// Implements parse.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Options, String> {
-    let mut flags = documentation_ir::tool::flags(
+    let mut flags = tool::flags(
         args,
         &["--xml", "--srcs", "--package", "--language", "--out"],
     )?;
+    let xml = flags.one("--xml")?;
+    let srcs = flags.one("--srcs")?;
+    let package = flags.one("--package")?;
+    let language = flags.one("--language")?;
+    let out = flags.one("--out")?;
     Ok(Options {
-        xml: flags.one("--xml")?,
-        srcs: flags.one("--srcs")?,
-        package: flags.one("--package")?,
-        language: flags.one("--language")?,
-        out: flags.one("--out")?,
+        language,
+        out,
+        package,
+        srcs,
+        xml,
     })
 }
 
-/// Reads, converts, validates and writes one shard, returning the failure text on error.
+/// Implements run.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn run(options: &Options) -> Result<(), String> {
     let mut documents = Vec::new();
     let entries = fs::read_dir(&options.xml)
@@ -65,7 +93,12 @@ pub fn run(options: &Options) -> Result<(), String> {
             .and_then(|n| n.to_str())
             .unwrap_or_default()
             .to_owned();
-        if !name.ends_with(".xml") || name == "index.xml" || name == "Doxyfile.xml" {
+        if !Path::new(&name)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("xml"))
+            || name == "index.xml"
+            || name == "Doxyfile.xml"
+        {
             continue;
         }
         let text = fs::read_to_string(&path)
@@ -77,17 +110,16 @@ pub fn run(options: &Options) -> Result<(), String> {
         .map_err(|error| format!("cannot read {}: {error}", options.srcs))?;
     let docs: Vec<&str> = documents.iter().map(|(_, text)| text.as_str()).collect();
     let shard = convert(&docs, &manifest, &options.package, &options.language)?;
-    documentation_ir::tool::write_shard(&options.out, &shard)
+    tool::write_shard(&options.out, &shard).map_err(String::from)
 }
 
 pub use documentation_ir::escape_segment;
 
-/// One XML element with its attributes and children.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Node {
-    name: String,
     attrs: Vec<(String, String)>,
     children: Vec<Child>,
+    name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,48 +129,47 @@ enum Child {
 }
 
 impl Node {
-    fn attr(&self, key: &str) -> &str {
-        self.attrs
-            .iter()
-            .find(|(k, _)| k == key)
-            .map_or("", |(_, v)| v.as_str())
-    }
-
-    fn nodes(&self) -> impl Iterator<Item = &Node> {
-        self.children.iter().filter_map(|child| match child {
-            Child::Node(node) => Some(node),
-            Child::Text(_) => None,
-        })
-    }
-
-    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Node> {
+    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Self> {
         self.nodes().filter(move |node| node.name == name)
     }
 
-    fn first(&self, name: &str) -> Option<&Node> {
+    fn attr(&self, key: &str) -> &str {
+        self.attrs
+            .iter()
+            .find(|&&(ref k, _)| k == key)
+            .map_or("", |&(_, ref v)| v.as_str())
+    }
+
+    fn first(&self, name: &str) -> Option<&Self> {
         self.nodes().find(|node| node.name == name)
     }
 
-    /// The plain text of this element, links and markup flattened.
+    fn nodes(&self) -> impl Iterator<Item = &Self> {
+        self.children.iter().filter_map(|child| match child {
+            &Child::Node(ref node) => Some(node),
+            &Child::Text(_) => None,
+        })
+    }
+
     fn text(&self) -> String {
         let mut out = String::new();
         for child in &self.children {
             match child {
-                Child::Text(text) => out.push_str(text),
-                Child::Node(node) => out.push_str(&node.text()),
+                &Child::Text(ref text) => out.push_str(text),
+                &Child::Node(ref node) => out.push_str(&node.text()),
             }
         }
         out
     }
 }
 
-fn element(start: &quick_xml::events::BytesStart) -> Result<Node, String> {
+fn element(start: &BytesStart<'_>) -> Result<Node, String> {
     let mut node = Node {
         name: String::from_utf8_lossy(start.local_name().as_ref()).into_owned(),
         ..Node::default()
     };
-    for attribute in start.attributes() {
-        let attribute = attribute.map_err(|error| format!("bad XML attribute: {error}"))?;
+    for raw in start.attributes() {
+        let attribute = raw.map_err(|error| format!("bad XML attribute: {error}"))?;
         let key = String::from_utf8_lossy(attribute.key.local_name().as_ref()).into_owned();
         let value = attribute
             .normalized_value(quick_xml::XmlVersion::Implicit1_0)
@@ -156,7 +187,7 @@ fn parse_xml(text: &str) -> Result<Node, String> {
     let push_text = |stack: &mut Vec<Node>, text: &str| {
         if let Some(top) = stack.last_mut() {
             match top.children.last_mut() {
-                Some(Child::Text(last)) => last.push_str(text),
+                Some(&mut Child::Text(ref mut last)) => last.push_str(text),
                 _ => top.children.push(Child::Text(text.to_owned())),
             }
         }
@@ -175,54 +206,53 @@ fn parse_xml(text: &str) -> Result<Node, String> {
                 }
             }
             Event::End(_) => {
-                let node = stack.pop().ok_or("Doxygen XML closes an unopened element")?;
+                let node = stack
+                    .pop()
+                    .ok_or("Doxygen XML closes an unopened element")?;
                 match stack.last_mut() {
                     Some(top) => top.children.push(Child::Node(node)),
                     None => root = Some(node),
                 }
             }
-            Event::Text(text) => {
-                let text = text
+            Event::Text(raw) => {
+                let content = raw
                     .xml10_content()
                     .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?;
-                push_text(&mut stack, &text);
+                push_text(&mut stack, &content);
             }
-            Event::CData(text) => {
-                let text = text
+            Event::CData(raw) => {
+                let content = raw
                     .decode()
                     .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?;
-                push_text(&mut stack, &text);
+                push_text(&mut stack, &content);
             }
             Event::GeneralRef(reference) => {
-                let resolved = match reference
+                let resolved = if let Some(ch) = reference
                     .resolve_char_ref()
                     .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?
                 {
-                    Some(ch) => ch.to_string(),
-                    None => {
-                        let name = reference
-                            .decode()
-                            .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?;
-                        quick_xml::escape::resolve_predefined_entity(&name)
-                            .ok_or_else(|| format!("Doxygen XML uses unknown entity &{name};"))?
-                            .to_owned()
-                    }
+                    ch.to_string()
+                } else {
+                    let name = reference
+                        .decode()
+                        .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?;
+                    escape::resolve_predefined_entity(&name)
+                        .ok_or_else(|| format!("Doxygen XML uses unknown entity &{name};"))?
+                        .to_owned()
                 };
                 push_text(&mut stack, &resolved);
             }
             Event::Eof => break,
-            _ => {}
+            Event::Comment(_) | Event::Decl(_) | Event::PI(_) | Event::DocType(_) => {}
         }
     }
     root.ok_or_else(|| "Doxygen XML has no root element".to_owned())
 }
 
-/// Squeezes runs of whitespace into single spaces.
 fn squeeze(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The pieces of one documentation block.
 #[derive(Default)]
 struct Described {
     markdown: String,
@@ -233,8 +263,8 @@ struct Described {
 fn inline(node: &Node, out: &mut String) {
     for child in &node.children {
         match child {
-            Child::Text(text) => out.push_str(text),
-            Child::Node(inner) => match inner.name.as_str() {
+            &Child::Text(ref text) => out.push_str(text),
+            &Child::Node(ref inner) => match inner.name.as_str() {
                 "computeroutput" => {
                     let mut code = String::new();
                     inline(inner, &mut code);
@@ -256,7 +286,7 @@ fn inline(node: &Node, out: &mut String) {
                 "ulink" => {
                     let mut label = String::new();
                     inline(inner, &mut label);
-                    out.push_str(&format!("[{}]({})", label.trim(), inner.attr("url")));
+                    write!(out, "[{}]({})", label.trim(), inner.attr("url")).unwrap_or_default();
                 }
                 "parameterlist" | "simplesect" | "itemizedlist" | "orderedlist"
                 | "programlisting" => {}
@@ -273,9 +303,9 @@ fn listing(node: &Node) -> String {
         for highlight in line.all("highlight") {
             for child in &highlight.children {
                 match child {
-                    Child::Text(t) => text.push_str(t),
-                    Child::Node(n) if n.name == "sp" => text.push(' '),
-                    Child::Node(n) => text.push_str(&n.text()),
+                    &Child::Text(ref t) => text.push_str(t),
+                    &Child::Node(ref n) if n.name == "sp" => text.push(' '),
+                    &Child::Node(ref n) => text.push_str(&n.text()),
                 }
             }
         }
@@ -287,9 +317,9 @@ fn listing(node: &Node) -> String {
 fn block(node: &Node, blocks: &mut Vec<String>, described: &mut Described) {
     let mut text = String::new();
     inline(node, &mut text);
-    let text = text.trim();
-    if !text.is_empty() {
-        blocks.push(text.lines().map(str::trim).collect::<Vec<_>>().join("\n"));
+    let trimmed = text.trim();
+    if !trimmed.is_empty() {
+        blocks.push(trimmed.lines().map(str::trim).collect::<Vec<_>>().join("\n"));
     }
     for child in node.nodes() {
         match child.name.as_str() {
@@ -305,9 +335,8 @@ fn block(node: &Node, blocks: &mut Vec<String>, described: &mut Described) {
                     for names in item.all("parameternamelist") {
                         for name in names.all("parametername") {
                             for one in name.text().split(',') {
-                                described
-                                    .params
-                                    .insert(one.trim().to_owned(), doc.clone());
+                                let _unused1 =
+                                    described.params.insert(one.trim().to_owned(), doc.clone());
                             }
                         }
                     }
@@ -319,18 +348,18 @@ fn block(node: &Node, blocks: &mut Vec<String>, described: &mut Described) {
                     "return" => described.returns = body,
                     "see" | "note" | "warning" | "attention" | "remark" | "pre" | "post"
                     | "since" | "version" | "author" | "date" | "copyright" | "invariant"
-                    | "par" | "rcs" | "user" | "todo" | "test" | "bug" | "deprecated" => {
-                        if !body.is_empty() {
-                            let label = match child.attr("kind") {
-                                "see" => "See also",
-                                "note" => "Note",
-                                "warning" => "Warning",
-                                "attention" => "Attention",
-                                "deprecated" => "Deprecated",
-                                other => other,
-                            };
-                            blocks.push(format!("**{label}:** {body}"));
-                        }
+                    | "par" | "rcs" | "user" | "todo" | "test" | "bug" | "deprecated"
+                        if !body.is_empty() =>
+                    {
+                        let label = match child.attr("kind") {
+                            "see" => "See also",
+                            "note" => "Note",
+                            "warning" => "Warning",
+                            "attention" => "Attention",
+                            "deprecated" => "Deprecated",
+                            other => other,
+                        };
+                        blocks.push(format!("**{label}:** {body}"));
                     }
                     _ => {}
                 }
@@ -387,13 +416,22 @@ fn describe(member: &Node) -> Described {
     described
 }
 
-/// Where each header Doxygen read lives in the workspace.
 struct Sources {
     by_path: BTreeMap<String, (String, bool)>,
 }
 
 impl Sources {
-    fn parse(manifest: &str) -> Result<Sources, String> {
+    fn find(&self, file: &str) -> Option<&(String, bool)> {
+        let relative = file.trim_start_matches("./");
+        self.by_path.get(relative).or_else(|| {
+            self.by_path
+                .iter()
+                .find(|&(exec, _)| exec.ends_with(&format!("/{relative}")))
+                .map(|(_, value)| value)
+        })
+    }
+
+    fn parse(manifest: &str) -> Result<Self, String> {
         let mut by_path = BTreeMap::new();
         for line in manifest.lines().filter(|l| !l.is_empty()) {
             let mut parts = line.split('\t');
@@ -402,23 +440,12 @@ impl Sources {
             else {
                 return Err(format!("bad srcs manifest line '{line}'"));
             };
-            by_path.insert(exec.to_owned(), (rel.to_owned(), generated == "1"));
+            let _unused2 = by_path.insert(exec.to_owned(), (rel.to_owned(), generated == "1"));
         }
-        Ok(Sources { by_path })
-    }
-
-    fn find(&self, file: &str) -> Option<&(String, bool)> {
-        let file = file.trim_start_matches("./");
-        self.by_path.get(file).or_else(|| {
-            self.by_path
-                .iter()
-                .find(|(exec, _)| exec.ends_with(&format!("/{file}")))
-                .map(|(_, value)| value)
-        })
+        Ok(Self { by_path })
     }
 }
 
-/// Splits a qualified C++ name at top-level `::`, keeping template arguments whole.
 fn segments(name: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut current = String::new();
@@ -426,14 +453,16 @@ fn segments(name: &str) -> Vec<String> {
     let bytes: Vec<char> = name.chars().collect();
     let mut index = 0;
     while index < bytes.len() {
-        let c = bytes[index];
+        let Some(&c) = bytes.get(index) else {
+            break;
+        };
         match c {
             '<' | '(' => depth += 1,
             '>' | ')' => depth = depth.saturating_sub(1),
             _ => {}
         }
         if depth == 0 && c == ':' && bytes.get(index + 1) == Some(&':') {
-            parts.push(std::mem::take(&mut current));
+            parts.push(mem::take(&mut current));
             index += 2;
             continue;
         }
@@ -460,10 +489,9 @@ fn extension(key: &str, value: &str) -> Extension {
     }
 }
 
-/// One symbol before ids are made unique.
 struct Draft {
-    path: Vec<String>,
     order: (u8, String, u64),
+    path: Vec<String>,
     symbol: Symbol,
 }
 
@@ -489,12 +517,12 @@ fn template_prefix(node: &Node) -> String {
 }
 
 struct Context<'a> {
-    sources: &'a Sources,
-    language: &'a str,
     config: String,
+    language: &'a str,
+    sources: &'a Sources,
 }
 
-fn location<'a>(node: &'a Node, context: &Context) -> Option<(String, u64, bool)> {
+fn location(node: &Node, context: &Context<'_>) -> Option<(String, u64, bool)> {
     let at = node.first("location")?;
     let file = if at.attr("declfile").is_empty() {
         at.attr("file")
@@ -506,14 +534,11 @@ fn location<'a>(node: &'a Node, context: &Context) -> Option<(String, u64, bool)
     } else {
         at.attr("declline")
     };
-    let (rel, generated) = context.sources.find(file)?;
-    Some((rel.clone(), line.parse().unwrap_or(0), *generated))
+    let &(ref rel, generated) = context.sources.find(file)?;
+    Some((rel.clone(), line.parse().unwrap_or(0), generated))
 }
 
-fn incomplete_extensions(
-    context: &Context,
-    undocumented: Vec<String>,
-) -> Vec<Extension> {
+fn incomplete_extensions(context: &Context<'_>, undocumented: &[String]) -> Vec<Extension> {
     let mut extensions = vec![extension(
         &format!("{}.config", context.language),
         &context.config,
@@ -527,12 +552,131 @@ fn incomplete_extensions(
     extensions
 }
 
+fn define_signature(member: &Node, name: &str, described: &Described) -> (String, Vec<Param>) {
+    let mut params = Vec::new();
+    let args: Vec<String> = member
+        .all("param")
+        .map(|p| squeeze(&p.first("defname").map(Node::text).unwrap_or_default()))
+        .collect();
+    let head = if member.all("param").next().is_some() {
+        format!("{name}({})", args.join(", "))
+    } else {
+        name.to_owned()
+    };
+    for arg in &args {
+        params.push(Param {
+            name: arg.clone(),
+            r#type: String::new(),
+            doc: described.params.get(arg).cloned().unwrap_or_default(),
+        });
+    }
+    let value = squeeze(&type_text(member.first("initializer")));
+    let signature = if value.is_empty() {
+        format!("#define {head}")
+    } else {
+        format!("#define {head} {value}")
+    };
+    (signature, params)
+}
+
+struct Callable {
+    head: String,
+    params: Vec<Param>,
+    returns: Option<Returns>,
+    undocumented: Vec<String>,
+}
+
+fn function_signature(member: &Node, name: &str, ty: &str, described: &Described) -> Callable {
+    let mut head = template_prefix(member);
+    let mut params = Vec::new();
+    let mut returns = None;
+    let mut undocumented = Vec::new();
+    if member.attr("static") == "yes" {
+        head.push_str("static ");
+    }
+    if member.attr("virt") != "non-virtual" {
+        head.push_str("virtual ");
+    }
+    if member.attr("explicit") == "yes" {
+        head.push_str("explicit ");
+    }
+    if !ty.is_empty() {
+        head.push_str(ty);
+        head.push(' ');
+    }
+    head.push_str(name);
+    head.push_str(&squeeze(&type_text(member.first("argsstring"))));
+    let mut missing = Vec::new();
+    for param in member.all("param") {
+        let pname = param
+            .first("declname")
+            .or_else(|| param.first("defname"))
+            .map(|n| squeeze(&n.text()))
+            .unwrap_or_default();
+        if pname.is_empty() {
+            continue;
+        }
+        let doc = described.params.get(&pname).cloned().unwrap_or_default();
+        if doc.is_empty() {
+            missing.push(pname.clone());
+        }
+        params.push(Param {
+            name: pname,
+            r#type: type_text(param.first("type")),
+            doc,
+        });
+    }
+    if !missing.is_empty() {
+        undocumented.push(format!("params={}", missing.join(",")));
+    }
+    let returns_value = !ty.is_empty() && ty != "void" && ty != "auto";
+    if returns_value {
+        if described.returns.is_empty() {
+            undocumented.push("return".to_owned());
+        }
+        returns = Some(Returns {
+            r#type: ty.to_owned(),
+            doc: described.returns.clone(),
+        });
+    }
+    Callable {
+        head,
+        params,
+        returns,
+        undocumented,
+    }
+}
+
+fn variable_signature(member: &Node, name: &str, ty: &str, in_class: bool) -> (SymbolKind, String) {
+    let constant = ty.contains("constexpr")
+        || (ty.starts_with("const ") && !ty.contains('*') && member.attr("static") != "no")
+        || (!in_class && ty.starts_with("const ") && !ty.contains('*'));
+    let mut head = template_prefix(member);
+    if member.attr("static") == "yes" {
+        head.push_str("static ");
+    }
+    write!(head, "{ty} {name}{}", type_text(member.first("argsstring"))).unwrap_or_default();
+    let init = type_text(member.first("initializer"));
+    if !init.is_empty() {
+        head.push(' ');
+        head.push_str(&init);
+    }
+    let kind = if constant {
+        SymbolKind::Constant
+    } else if in_class {
+        SymbolKind::Field
+    } else {
+        SymbolKind::Variable
+    };
+    (kind, head)
+}
+
 fn member_draft(
     member: &Node,
     compound_path: &[String],
     compound_id: &str,
     in_class: bool,
-    context: &Context,
+    context: &Context<'_>,
     prefix: &str,
 ) -> Option<Draft> {
     if member.attr("prot") != "public" {
@@ -554,110 +698,23 @@ fn member_draft(
     let mut returns = None;
     let (symbol_kind, signature) = match kind {
         "define" => {
-            let args: Vec<String> = member
-                .all("param")
-                .map(|p| squeeze(&p.first("defname").map(Node::text).unwrap_or_default()))
-                .collect();
-            let head = if member.all("param").next().is_some() {
-                format!("{name}({})", args.join(", "))
-            } else {
-                name.clone()
-            };
-            for arg in &args {
-                params.push(Param {
-                    name: arg.clone(),
-                    r#type: String::new(),
-                    doc: described.params.get(arg).cloned().unwrap_or_default(),
-                });
-            }
-            let value = squeeze(&type_text(member.first("initializer")));
-            let signature = if value.is_empty() {
-                format!("#define {head}")
-            } else {
-                format!("#define {head} {value}")
-            };
+            let (signature, defined) = define_signature(member, &name, &described);
+            params = defined;
             (SymbolKind::Macro, signature)
         }
         "function" => {
-            let mut head = template_prefix(member);
-            if member.attr("static") == "yes" {
-                head.push_str("static ");
-            }
-            if member.attr("virt") != "non-virtual" {
-                head.push_str("virtual ");
-            }
-            if member.attr("explicit") == "yes" {
-                head.push_str("explicit ");
-            }
-            if !ty.is_empty() {
-                head.push_str(&ty);
-                head.push(' ');
-            }
-            head.push_str(&name);
-            head.push_str(&squeeze(&type_text(member.first("argsstring"))));
-            let mut missing = Vec::new();
-            for param in member.all("param") {
-                let pname = param
-                    .first("declname")
-                    .or_else(|| param.first("defname"))
-                    .map(|n| squeeze(&n.text()))
-                    .unwrap_or_default();
-                if pname.is_empty() {
-                    continue;
-                }
-                let doc = described.params.get(&pname).cloned().unwrap_or_default();
-                if doc.is_empty() {
-                    missing.push(pname.clone());
-                }
-                params.push(Param {
-                    name: pname,
-                    r#type: type_text(param.first("type")),
-                    doc,
-                });
-            }
-            if !missing.is_empty() {
-                undocumented.push(format!("params={}", missing.join(",")));
-            }
-            let returns_value = !ty.is_empty() && ty != "void" && ty != "auto";
-            if returns_value {
-                if described.returns.is_empty() {
-                    undocumented.push("return".to_owned());
-                }
-                returns = Some(Returns {
-                    r#type: ty.clone(),
-                    doc: described.returns.clone(),
-                });
-            }
-            let kind = if in_class {
+            let callable = function_signature(member, &name, &ty, &described);
+            params = callable.params;
+            returns = callable.returns;
+            undocumented.extend(callable.undocumented);
+            let callable_kind = if in_class {
                 SymbolKind::Method
             } else {
                 SymbolKind::Function
             };
-            (kind, head)
+            (callable_kind, callable.head)
         }
-        "variable" => {
-            let constant = ty.contains("constexpr")
-                || (ty.starts_with("const ") && !ty.contains('*') && member.attr("static") != "no")
-                || (!in_class && ty.starts_with("const ") && !ty.contains('*'));
-            let mut head = template_prefix(member);
-            if member.attr("static") == "yes" {
-                head.push_str("static ");
-            }
-            head.push_str(&format!("{ty} {name}{}", type_text(member.first("argsstring"))));
-            let init = type_text(member.first("initializer"));
-            if !init.is_empty() {
-                head.push(' ');
-                head.push_str(&init);
-            }
-            let kind = if constant {
-                SymbolKind::Constant
-            } else if in_class {
-                SymbolKind::Field
-            } else {
-                SymbolKind::Variable
-            };
-            (kind, head)
-        }
+        "variable" => variable_signature(member, &name, &ty, in_class),
         "typedef" => {
             let definition = squeeze(&type_text(member.first("definition")));
             let args = type_text(member.first("argsstring"));
@@ -683,14 +740,14 @@ fn member_draft(
         _ => return None,
     };
     let mut path = compound_path.to_vec();
-    path.push(name.clone());
-    let mut extensions = incomplete_extensions(context, undocumented);
+    path.push(name);
+    let mut extensions = incomplete_extensions(context, &undocumented);
     extensions.sort_by(|a, b| a.key.cmp(&b.key));
     let owner_id = (!compound_path.is_empty() && !compound_id.is_empty())
         .then(|| format!("{prefix}{}", qualified(compound_path)));
     let symbol = Symbol {
         id: String::new(),
-        kind: symbol_kind as i32,
+        kind: i32::from(symbol_kind),
         signature_text: signature,
         doc_markdown: described.markdown,
         params,
@@ -700,7 +757,7 @@ fn member_draft(
             line,
             generated,
         }),
-        visibility: Visibility::Public as i32,
+        visibility: i32::from(Visibility::Public),
         relations: owner_id.map(|owner| Relations {
             member_of: vec![owner],
             implements: Vec::new(),
@@ -717,12 +774,16 @@ fn member_draft(
     })
 }
 
-fn enum_values(member: &Node, enum_path: &[String], context: &Context, prefix: &str) -> Vec<Draft> {
+fn enum_values(
+    member: &Node,
+    enum_path: &[String],
+    context: &Context<'_>,
+    prefix: &str,
+) -> Vec<Draft> {
     let Some((file, line, generated)) = location(member, context) else {
         return Vec::new();
     };
     let enum_id = format!("{prefix}{}", qualified(enum_path));
-    // Values of a plain enum are visible in the enclosing scope; Doxygen nests them under the enum for docs.
     member
         .all("enumvalue")
         .filter(|value| value.attr("prot") == "public" || value.attr("prot").is_empty())
@@ -741,77 +802,175 @@ fn enum_values(member: &Node, enum_path: &[String], context: &Context, prefix: &
             };
             let mut path = enum_path.to_vec();
             path.push(name);
+            let display_name = path.join("::");
+            let symbol = Symbol {
+                id: String::new(),
+                kind: i32::from(SymbolKind::EnumVariant),
+                signature_text: signature,
+                doc_markdown: described.markdown,
+                source: Some(SourceRef {
+                    file: file.clone(),
+                    line,
+                    generated,
+                }),
+                visibility: i32::from(Visibility::Public),
+                relations: Some(Relations {
+                    member_of: vec![enum_id.clone()],
+                    implements: Vec::new(),
+                    reexported_as: Vec::new(),
+                }),
+                extensions: incomplete_extensions(context, &undocumented),
+                display_name,
+                ..Symbol::default()
+            };
             Some(Draft {
                 order: (2, file.clone(), line),
-                symbol: Symbol {
-                    id: String::new(),
-                    kind: SymbolKind::EnumVariant as i32,
-                    signature_text: signature,
-                    doc_markdown: described.markdown,
-                    source: Some(SourceRef {
-                        file: file.clone(),
-                        line,
-                        generated,
-                    }),
-                    visibility: Visibility::Public as i32,
-                    relations: Some(Relations {
-                        member_of: vec![enum_id.clone()],
-                        implements: Vec::new(),
-                        reexported_as: Vec::new(),
-                    }),
-                    extensions: incomplete_extensions(context, undocumented),
-                    display_name: path.join("::"),
-                    ..Symbol::default()
-                },
                 path,
+                symbol,
             })
         })
         .collect()
 }
 
-/// Converts the Doxygen XML documents of one package into a validated IR shard.
-pub fn convert(
-    documents: &[&str],
-    manifest: &str,
-    package: &str,
-    language: &str,
-) -> Result<DocIr, String> {
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
-        return Err(format!("invalid package '{package}'"));
+fn class_draft(
+    compound: &Node,
+    path: &[String],
+    compound_names: &BTreeMap<String, Vec<String>>,
+    context: &Context<'_>,
+    prefix: &str,
+) -> Option<Draft> {
+    let kind = compound.attr("kind");
+    let (file, line, generated) = location(compound, context)?;
+    let described = describe(compound);
+    let mut undocumented = Vec::new();
+    if described.markdown.is_empty() {
+        undocumented.push("doc".to_owned());
     }
-    if language != "cc" && language != "cuda" {
-        return Err(format!("unknown language '{language}', expected cc or cuda"));
+    let mut implements: Vec<String> = compound
+        .all("basecompoundref")
+        .filter(|base| base.attr("prot") == "public")
+        .filter_map(|base| compound_names.get(base.attr("refid")))
+        .map(|base| format!("{prefix}{}", qualified(base)))
+        .collect();
+    implements.sort();
+    implements.dedup();
+    let (_, parent) = path.split_last()?;
+    let member_of = if parent.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!("{prefix}{}", qualified(parent))]
+    };
+    let relations = (!member_of.is_empty() || !implements.is_empty()).then_some(Relations {
+        member_of,
+        implements,
+        reexported_as: Vec::new(),
+    });
+    let head = format!("{}{} {}", template_prefix(compound), kind, path.join("::"));
+    Some(Draft {
+        order: (0, file.clone(), line),
+        path: path.to_vec(),
+        symbol: Symbol {
+            id: String::new(),
+            kind: i32::from(SymbolKind::Class),
+            signature_text: head,
+            doc_markdown: described.markdown,
+            source: Some(SourceRef {
+                file,
+                line,
+                generated,
+            }),
+            visibility: i32::from(Visibility::Public),
+            relations,
+            extensions: incomplete_extensions(context, &undocumented),
+            display_name: path.join("::"),
+            ..Symbol::default()
+        },
+    })
+}
+
+fn namespace_draft(
+    compound: &Node,
+    path: Vec<String>,
+    context: &Context<'_>,
+    prefix: &str,
+) -> Option<Draft> {
+    let described = describe(compound);
+    let mut undocumented = Vec::new();
+    if described.markdown.is_empty() {
+        undocumented.push("doc".to_owned());
     }
-    let sources = Sources::parse(manifest)?;
-    let prefix = format!("{language}:{package}:");
+    let (_, parent) = path.split_last()?;
+    let relations = (!parent.is_empty()).then(|| Relations {
+        member_of: vec![format!("{prefix}{}", qualified(parent))],
+        implements: Vec::new(),
+        reexported_as: Vec::new(),
+    });
+    let source = location(compound, context).map(|(file, line, generated)| SourceRef {
+        file,
+        line,
+        generated,
+    });
+    let display_name = path.join("::");
+    Some(Draft {
+        order: (
+            0,
+            source.as_ref().map(|s| s.file.clone()).unwrap_or_default(),
+            source.as_ref().map_or(0, |s| s.line),
+        ),
+        path,
+        symbol: Symbol {
+            id: String::new(),
+            kind: i32::from(SymbolKind::Module),
+            signature_text: format!("namespace {display_name}"),
+            doc_markdown: described.markdown,
+            source,
+            visibility: i32::from(Visibility::Public),
+            relations,
+            extensions: incomplete_extensions(context, &undocumented),
+            display_name,
+            ..Symbol::default()
+        },
+    })
+}
+
+fn parse_compounds(documents: &[&str]) -> Result<(String, Vec<Node>), String> {
     let mut version = String::new();
     let mut compounds: Vec<Node> = Vec::new();
     for text in documents {
         let root = parse_xml(text)?;
         if root.name != "doxygen" {
-            return Err(format!("Doxygen XML root is <{}>, want <doxygen>", root.name));
+            return Err(format!(
+                "Doxygen XML root is <{}>, want <doxygen>",
+                root.name
+            ));
         }
         if version.is_empty() {
-            version = root.attr("version").to_owned();
+            root.attr("version").clone_into(&mut version);
         }
         compounds.extend(root.all("compounddef").cloned());
     }
-    let context = Context {
-        sources: &sources,
-        language,
-        config: format!("doxygen={version};format={FORMAT}"),
-    };
+    Ok((version, compounds))
+}
 
-    let mut drafts: Vec<Draft> = Vec::new();
-    let mut seen_members: BTreeSet<String> = BTreeSet::new();
-    let compound_names: BTreeMap<String, Vec<String>> = compounds
+fn compound_names_of(compounds: &[Node]) -> BTreeMap<String, Vec<String>> {
+    compounds
         .iter()
         .filter_map(|c| {
             let name = c.first("compoundname")?.text();
             Some((c.attr("id").to_owned(), segments(&squeeze(&name))))
         })
-        .collect();
-    for compound in &compounds {
+        .collect()
+}
+
+fn compound_drafts(
+    compounds: &[Node],
+    compound_names: &BTreeMap<String, Vec<String>>,
+    context: &Context<'_>,
+    prefix: &str,
+) -> Vec<Draft> {
+    let mut drafts: Vec<Draft> = Vec::new();
+    let mut seen_members: BTreeSet<String> = BTreeSet::new();
+    for compound in compounds {
         let kind = compound.attr("kind");
         let path = compound_names
             .get(compound.attr("id"))
@@ -826,60 +985,14 @@ pub fn convert(
             continue;
         }
         let in_class = matches!(kind, "class" | "struct" | "union");
-        if matches!(kind, "class" | "struct" | "union") {
-            let Some((file, line, generated)) = location(compound, &context) else {
-                continue;
-            };
-            let described = describe(compound);
-            let mut undocumented = Vec::new();
-            if described.markdown.is_empty() {
-                undocumented.push("doc".to_owned());
-            }
-            let mut implements: Vec<String> = compound
-                .all("basecompoundref")
-                .filter(|base| base.attr("prot") == "public")
-                .filter_map(|base| compound_names.get(base.attr("refid")))
-                .map(|base| format!("{prefix}{}", qualified(base)))
-                .collect();
-            implements.sort();
-            implements.dedup();
-            let parent: Vec<String> = path[..path.len() - 1].to_vec();
-            let member_of = if parent.is_empty() {
-                Vec::new()
-            } else {
-                vec![format!("{prefix}{}", qualified(&parent))]
-            };
-            let relations = (!member_of.is_empty() || !implements.is_empty()).then_some(Relations {
-                member_of,
-                implements,
-                reexported_as: Vec::new(),
-            });
-            let head = format!(
-                "{}{} {}",
-                template_prefix(compound),
-                kind,
-                path.join("::")
-            );
-            drafts.push(Draft {
-                order: (0, file.clone(), line),
-                symbol: Symbol {
-                    id: String::new(),
-                    kind: SymbolKind::Class as i32,
-                    signature_text: head,
-                    doc_markdown: described.markdown,
-                    source: Some(SourceRef {
-                        file,
-                        line,
-                        generated,
-                    }),
-                    visibility: Visibility::Public as i32,
-                    relations,
-                    extensions: incomplete_extensions(&context, undocumented),
-                    display_name: path.join("::"),
-                    ..Symbol::default()
-                },
-                path: path.clone(),
-            });
+        if in_class {
+            drafts.extend(class_draft(
+                compound,
+                &path,
+                compound_names,
+                context,
+                prefix,
+            ));
         }
         let member_path: &[String] = if scoped { &path } else { &[] };
         for section in compound.all("sectiondef") {
@@ -889,74 +1002,75 @@ pub fn convert(
                 }
                 let compound_id = if scoped { compound.attr("id") } else { "" };
                 if let Some(draft) =
-                    member_draft(member, member_path, compound_id, in_class, &context, &prefix)
+                    member_draft(member, member_path, compound_id, in_class, context, prefix)
                 {
                     if member.attr("kind") == "enum" {
-                        drafts.extend(enum_values(member, &draft.path, &context, &prefix));
+                        drafts.extend(enum_values(member, &draft.path, context, prefix));
                     }
                     drafts.push(draft);
                 }
             }
         }
     }
+    drafts
+}
 
-    // Namespaces appear when something public lives in them.
+/// Implements convert.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn convert(
+    documents: &[&str],
+    manifest: &str,
+    package: &str,
+    language: &str,
+) -> Result<DocIr, String> {
+    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+        return Err(format!("invalid package '{package}'"));
+    }
+    if language != "cc" && language != "cuda" {
+        return Err(format!(
+            "unknown language '{language}', expected cc or cuda"
+        ));
+    }
+    let sources = Sources::parse(manifest)?;
+    let prefix = format!("{language}:{package}:");
+    let (version, compounds) = parse_compounds(documents)?;
+    let context = Context {
+        config: format!("doxygen={version};format={FORMAT}"),
+        language,
+        sources: &sources,
+    };
+
+    let compound_names = compound_names_of(&compounds);
+    let mut drafts = compound_drafts(&compounds, &compound_names, &context, &prefix);
+
     let mut namespaces: BTreeMap<Vec<String>, &Node> = BTreeMap::new();
     for compound in compounds.iter().filter(|c| c.attr("kind") == "namespace") {
         if let Some(path) = compound_names.get(compound.attr("id")) {
-            namespaces.insert(path.clone(), compound);
+            let _unused3 = namespaces.insert(path.clone(), compound);
         }
     }
     let mut used: BTreeSet<Vec<String>> = BTreeSet::new();
     for draft in &drafts {
-        let mut path = draft.path[..draft.path.len().saturating_sub(1)].to_vec();
+        let mut path = draft
+            .path
+            .split_last()
+            .map_or(&[][..], |(_, init)| init)
+            .to_vec();
         while !path.is_empty() {
             if namespaces.contains_key(&path) {
-                used.insert(path.clone());
+                let _unused4 = used.insert(path.clone());
             }
-            path.pop();
+            let _unused5 = path.pop();
         }
     }
     for path in used {
-        let Some(compound) = namespaces.get(&path) else {
-            continue;
-        };
-        let described = describe(compound);
-        let mut undocumented = Vec::new();
-        if described.markdown.is_empty() {
-            undocumented.push("doc".to_owned());
+        if let Some(compound) = namespaces.get(&path) {
+            drafts.extend(namespace_draft(compound, path, &context, &prefix));
         }
-        let parent: Vec<String> = path[..path.len() - 1].to_vec();
-        let relations = (!parent.is_empty()).then(|| Relations {
-            member_of: vec![format!("{prefix}{}", qualified(&parent))],
-            implements: Vec::new(),
-            reexported_as: Vec::new(),
-        });
-        let source = location(compound, &context).map(|(file, line, generated)| SourceRef {
-            file,
-            line,
-            generated,
-        });
-        drafts.push(Draft {
-            order: (
-                0,
-                source.as_ref().map(|s| s.file.clone()).unwrap_or_default(),
-                source.as_ref().map_or(0, |s| s.line),
-            ),
-            symbol: Symbol {
-                id: String::new(),
-                kind: SymbolKind::Module as i32,
-                signature_text: format!("namespace {}", path.join("::")),
-                doc_markdown: described.markdown,
-                source,
-                visibility: Visibility::Public as i32,
-                relations,
-                extensions: incomplete_extensions(&context, undocumented),
-                display_name: path.join("::"),
-                ..Symbol::default()
-            },
-            path,
-        });
     }
 
     if drafts.is_empty() {
@@ -965,7 +1079,6 @@ pub fn convert(
         ));
     }
     drafts.sort_by(|a, b| (&a.path, &a.order).cmp(&(&b.path, &b.order)));
-    // Overloads and a struct that shares its typedef name get "@N" suffixes in source order.
     let mut count: BTreeMap<String, usize> = BTreeMap::new();
     let mut symbols = Vec::new();
     for mut draft in drafts {

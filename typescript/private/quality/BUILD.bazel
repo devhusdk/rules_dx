@@ -1,17 +1,33 @@
+load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript/private:windows_tool.bzl", "js_build_tool")
+# gazelle:exclude tsc_gate.mjs
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
+    "tsc_gate.mjs",
     "tsc.bzl",
+    "tsc_gate.bzl",
     "tsc_report.bzl",
 ])
+
+js_binary(
+    name = "tsc_gate",
+    entry_point = "tsc_gate.mjs",
+)
+
+js_build_tool(
+    name = "tsc_gate_tool",
+    tool = ":tsc_gate",
+)
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "tsc.bzl",
+        "tsc_gate.bzl",
         "tsc_report.bzl",
     ],
     tags = ["corpus"],
@@ -21,7 +37,7 @@ filegroup(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
-        "BUILD.bazel",
-    ]),
+        "*.mjs",
+    ]) + ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
 )

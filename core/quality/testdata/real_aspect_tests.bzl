@@ -1,6 +1,8 @@
 """Real aspect evidence tests."""
 
-load("//core:defs.bzl", "starlark_test")
+load("//core/private/testing:defs.bzl", "starlark_test")
+
+visibility("private")
 
 EXPECTED_OBSERVATIONS = """subject //core/quality/testdata:fixture_real_cc_hinted_subject
 field dx_count=1
@@ -32,9 +34,19 @@ aspect_field field_count=4
 aspect_field has_subject=True
 aspect_field subject_label=//core/quality/testdata:fixture_real_delim_python_subject
 aspect_field transitive_count=0
+subject //core/quality/testdata:fixture_real_external_subject
+field dx_count=3
+field dx_results=fixture_real_external-real-format.pb,fixture_real_external-real-lint-text.pb,fixture_real_external-real-lint.pb
+field has_quality_sources=True
+field label=//core/quality/testdata:fixture_real_external
+aspect_field aspect_seen=True
+aspect_field field_count=4
+aspect_field has_subject=True
+aspect_field subject_label=//core/quality/testdata:fixture_real_external_subject
+aspect_field transitive_count=0
 subject //core/quality/testdata:fixture_real_graphql_subject
 field dx_count=2
-field dx_results=fixture_real_graphql-real-format-js.pb,fixture_real_graphql-real-lint-text.pb
+field dx_results=fixture_real_graphql-real-format-prettier.pb,fixture_real_graphql-real-lint-text.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_graphql
 aspect_field aspect_seen=True
@@ -44,7 +56,7 @@ aspect_field subject_label=//core/quality/testdata:fixture_real_graphql_subject
 aspect_field transitive_count=0
 subject //core/quality/testdata:fixture_real_html_subject
 field dx_count=2
-field dx_results=fixture_real_html-real-format-js.pb,fixture_real_html-real-lint-text.pb
+field dx_results=fixture_real_html-real-format-prettier.pb,fixture_real_html-real-lint-text.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_html
 aspect_field aspect_seen=True
@@ -64,7 +76,7 @@ aspect_field subject_label=//core/quality/testdata:fixture_real_java_hinted_subj
 aspect_field transitive_count=0
 subject //core/quality/testdata:fixture_real_javascript_subject
 field dx_count=3
-field dx_results=fixture_real_javascript-real-format.pb,fixture_real_javascript-real-lint-text.pb,fixture_real_javascript-real-lint.pb
+field dx_results=fixture_real_javascript-real-format-biome.pb,fixture_real_javascript-real-lint-biome.pb,fixture_real_javascript-real-lint-text.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_javascript
 aspect_field aspect_seen=True
@@ -84,7 +96,7 @@ aspect_field subject_label=//core/quality/testdata:fixture_real_json5_subject
 aspect_field transitive_count=0
 subject //core/quality/testdata:fixture_real_json_subject
 field dx_count=2
-field dx_results=fixture_real_json-real-format.pb,fixture_real_json-real-lint.pb
+field dx_results=fixture_real_json-real-format-biome.pb,fixture_real_json-real-lint-biome.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_json
 aspect_field aspect_seen=True
@@ -94,7 +106,7 @@ aspect_field subject_label=//core/quality/testdata:fixture_real_json_subject
 aspect_field transitive_count=0
 subject //core/quality/testdata:fixture_real_jsonc_subject
 field dx_count=2
-field dx_results=fixture_real_jsonc-real-format.pb,fixture_real_jsonc-real-lint.pb
+field dx_results=fixture_real_jsonc-real-format-biome.pb,fixture_real_jsonc-real-lint-biome.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_jsonc
 aspect_field aspect_seen=True
@@ -104,7 +116,7 @@ aspect_field subject_label=//core/quality/testdata:fixture_real_jsonc_subject
 aspect_field transitive_count=0
 subject //core/quality/testdata:fixture_real_jsx_subject
 field dx_count=3
-field dx_results=fixture_real_jsx-real-format.pb,fixture_real_jsx-real-lint-text.pb,fixture_real_jsx-real-lint.pb
+field dx_results=fixture_real_jsx-real-format-biome.pb,fixture_real_jsx-real-lint-biome.pb,fixture_real_jsx-real-lint-text.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_jsx
 aspect_field aspect_seen=True
@@ -114,7 +126,7 @@ aspect_field subject_label=//core/quality/testdata:fixture_real_jsx_subject
 aspect_field transitive_count=0
 subject //core/quality/testdata:fixture_real_kotlin_subject
 field dx_count=3
-field dx_results=fixture_real_kotlin-real-format-jvm.pb,fixture_real_kotlin-real-lint-jvm.pb,fixture_real_kotlin-real-lint-text.pb
+field dx_results=fixture_real_kotlin-real-format-kotlin.pb,fixture_real_kotlin-real-lint-kotlin.pb,fixture_real_kotlin-real-lint-text.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_kotlin
 aspect_field aspect_seen=True
@@ -304,7 +316,7 @@ aspect_field subject_label=//core/quality/testdata:fixture_real_toml_subject
 aspect_field transitive_count=0
 subject //core/quality/testdata:fixture_real_tsx_subject
 field dx_count=3
-field dx_results=fixture_real_tsx-real-format.pb,fixture_real_tsx-real-lint-text.pb,fixture_real_tsx-real-lint.pb
+field dx_results=fixture_real_tsx-real-format-biome.pb,fixture_real_tsx-real-lint-biome.pb,fixture_real_tsx-real-lint-text.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_tsx
 aspect_field aspect_seen=True
@@ -314,13 +326,23 @@ aspect_field subject_label=//core/quality/testdata:fixture_real_tsx_subject
 aspect_field transitive_count=0
 subject //core/quality/testdata:fixture_real_typescript_subject
 field dx_count=3
-field dx_results=fixture_real_typescript-real-format.pb,fixture_real_typescript-real-lint-text.pb,fixture_real_typescript-real-lint.pb
+field dx_results=fixture_real_typescript-real-format-biome.pb,fixture_real_typescript-real-lint-biome.pb,fixture_real_typescript-real-lint-text.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_typescript
 aspect_field aspect_seen=True
 aspect_field field_count=4
 aspect_field has_subject=True
 aspect_field subject_label=//core/quality/testdata:fixture_real_typescript_subject
+aspect_field transitive_count=0
+subject //core/quality/testdata:fixture_upstream_cc_sourceless_subject
+field dx_count=0
+field dx_results=(none)
+field has_quality_sources=False
+field label=//core/quality/testdata:fixture_upstream_cc_sourceless
+aspect_field aspect_seen=True
+aspect_field field_count=4
+aspect_field has_subject=True
+aspect_field subject_label=//core/quality/testdata:fixture_upstream_cc_sourceless_subject
 aspect_field transitive_count=0
 subject //core/quality/testdata:fixture_upstream_cc_subject
 field dx_count=2
@@ -370,199 +392,6 @@ def real_aspect_fixture_tests(name, subjects):
         subjects = subjects,
         expected_observations = EXPECTED_OBSERVATIONS,
     )
-
-EXPECTED_PROBE_OBSERVATIONS = """subject //core/quality/testdata:fixture_real_cc_probe_subject
-field format_shards=real_cc_format
-field label=//core/quality/testdata:fixture_real_cc
-field lint_shards=(none)
-field missing=(none)
-field typecheck_shards=(none)
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_real_cc_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:fixture_real_graphql_probe_subject
-field format_shards=real_js_format
-field label=//core/quality/testdata:fixture_real_graphql
-field lint_shards=(none)
-field missing=(none)
-field typecheck_shards=(none)
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_real_graphql_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:fixture_real_java_hinted_probe_subject
-field format_shards=real_jvm_format
-field label=//core/quality/testdata:fixture_real_java_hinted
-field lint_shards=real_jvm_lint
-field missing=(none)
-field typecheck_shards=(none)
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_real_java_hinted_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:fixture_real_mixed_probe_subject
-field format_shards=real_format,real_rust_format
-field label=//core/quality/testdata:fixture_real_mixed
-field lint_shards=real_lint,real_rust_lint
-field missing=(none)
-field typecheck_shards=real_rust_typecheck
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_real_mixed_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:fixture_real_no_format_probe_subject
-field format_shards=(none)
-field label=//core/quality/testdata:fixture_real_no_format
-field lint_shards=real_lint,real_rust_lint
-field missing=(none)
-field typecheck_shards=real_rust_typecheck
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_real_no_format_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:fixture_real_python_probe_subject
-field format_shards=real_python_format
-field label=//core/quality/testdata:fixture_real_python
-field lint_shards=real_python_lint
-field missing=(none)
-field typecheck_shards=real_python_typecheck
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_real_python_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:fixture_real_rust_probe_subject
-field format_shards=real_rust_format
-field label=//core/quality/testdata:fixture_real_rust
-field lint_shards=real_rust_lint
-field missing=(none)
-field typecheck_shards=real_rust_typecheck
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_real_rust_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:fixture_real_scala_probe_subject
-field format_shards=real_scala_format
-field label=//core/quality/testdata:fixture_real_scala
-field lint_shards=(none)
-field missing=(none)
-field typecheck_shards=(none)
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_real_scala_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:fixture_real_shell_probe_subject
-field format_shards=real_shell_format
-field label=//core/quality/testdata:fixture_real_shell
-field lint_shards=real_shell_lint
-field missing=(none)
-field typecheck_shards=(none)
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_real_shell_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:fixture_upstream_cc_probe_subject
-field format_shards=real_cc_format
-field label=//core/quality/testdata:fixture_upstream_cc
-field lint_shards=(none)
-field missing=(none)
-field typecheck_shards=(none)
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_upstream_cc_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:fixture_upstream_rust_probe_subject
-field format_shards=real_rust_format
-field label=//core/quality/testdata:fixture_upstream_rust
-field lint_shards=real_rust_lint
-field missing=(none)
-field typecheck_shards=real_rust_typecheck
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_upstream_rust_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:fixture_wrapped_cc_no_format_upstream_probe_subject
-field format_shards=(none)
-field label=//core/quality/testdata:fixture_wrapped_cc_no_format_upstream
-field lint_shards=(none)
-field missing=(none)
-field typecheck_shards=(none)
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_wrapped_cc_no_format_upstream_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:plain_probe_subject
-field format_shards=(none)
-field label=//core/quality/testdata:plain
-field lint_shards=(none)
-field missing=(none)
-field typecheck_shards=(none)
-aspect_field aspect_seen=True
-aspect_field field_count=5
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:plain_probe_subject
-aspect_field transitive_count=0"""
-
-def real_shard_probe_tests(name, subjects):
-    starlark_test(
-        name = name,
-        mode = "analysis",
-        subjects = subjects,
-        expected_observations = EXPECTED_PROBE_OBSERVATIONS,
-    )
-
-def real_family_probe_tests(name, subjects):
-    starlark_test(
-        name = name,
-        mode = "analysis",
-        subjects = subjects,
-        expected_observations = EXPECTED_FAMILY_PROBE_OBSERVATIONS,
-    )
-
-EXPECTED_FAMILY_PROBE_OBSERVATIONS = """subject //core/quality/testdata:fixture_real_family_probe_subject
-field format_equal=True
-field format_facade=real_cc_format,real_format,real_js_format,real_python_format,real_rust_format
-field format_families=real_cc_format,real_format,real_js_format,real_python_format,real_rust_format
-field label=//core/quality/testdata:fixture_real_family_probe
-field lint_equal=True
-field lint_facade=real_lint,real_python_lint,real_rust_lint,real_text_lint
-field lint_families=real_lint,real_python_lint,real_rust_lint,real_text_lint
-field typecheck_equal=True
-field typecheck_facade=real_python_typecheck,real_rust_typecheck
-field typecheck_families=real_python_typecheck,real_rust_typecheck
-aspect_field aspect_seen=True
-aspect_field field_count=10
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:fixture_real_family_probe_subject
-aspect_field transitive_count=0
-subject //core/quality/testdata:rust_test_crate_family_probe_subject
-field format_equal=True
-field format_facade=real_rust_format
-field format_families=real_rust_format
-field label=//core/quality/testdata:fake_format_test
-field lint_equal=True
-field lint_facade=(none)
-field lint_families=(none)
-field typecheck_equal=True
-field typecheck_facade=real_rust_typecheck
-field typecheck_families=real_rust_typecheck
-aspect_field aspect_seen=True
-aspect_field field_count=10
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/testdata:rust_test_crate_family_probe_subject
-aspect_field transitive_count=0"""
 
 EXPECTED_DOCS_OBSERVATIONS = """subject //core/quality/testdata:docs_astro_library_subject
 field docs_shard_count=1

@@ -26,10 +26,27 @@
   "entry_points": [
     "astro_library",
     "astro_build",
-    "astro_test"
+    "astro_test",
+    "astro_doc_shard"
   ],
   "quality": {
     "bzl": "javascript/private/quality:js.bzl",
+    "classes": [
+      "astro"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "prettier"
+      ],
+      "lint": [
+        "eslint",
+        "typos"
+      ],
+      "typecheck": [
+        "tsc"
+      ]
+    },
     "file_extensions": [
       ".astro"
     ]

@@ -1,6 +1,6 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_py//py:defs.bzl", "py_binary")
-load("//cc/private/toolchains:select.bzl", "cc_toolchain_test")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_test")
 load(":sdist_action_tests.bzl", "sdist_action_tests")
 
@@ -30,6 +30,7 @@ python_test(
 
 cc_toolchain_test(
     name = "geohash_msvc_test",
+    size = "small",
     compiler = "msvc",
     target_compatible_with = [
         "@platforms//os:windows",
@@ -40,6 +41,7 @@ cc_toolchain_test(
 
 cc_toolchain_test(
     name = "geohash_gcc_test",
+    size = "small",
     compiler = "gcc",
     target_compatible_with = [
         "@platforms//os:linux",

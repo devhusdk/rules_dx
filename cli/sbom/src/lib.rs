@@ -1,78 +1,91 @@
-//! The one SPDX 2.3 JSON data model shared by every dx SBOM writer and reader.
-//!
-//! Writers build documents through [`Document::new`] so the version, data license, document id
-//! and creation info come from one place. [`reference_errors`] checks the graph rules the JSON
-//! schema cannot express: element ids, dangling relationship ends, and the DESCRIBES root.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+extern crate alloc;
 
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::Path;
 
+/// Cyclonedx.
 pub mod cyclonedx;
 
-/// Counts the packages of one SPDX document, None when it is not readable JSON with a packages array.
-pub fn spdx_package_count(path: &std::path::Path) -> Option<usize> {
-    let bytes = std::fs::read(path).ok()?;
+/// Spdx package count.
+#[must_use]
+#[inline]
+pub fn spdx_package_count(path: &Path) -> Option<usize> {
+    let bytes = fs::read(path).ok()?;
     let doc = serde_json::from_slice::<serde_json::Value>(&bytes).ok()?;
     doc.get("packages")?.as_array().map(Vec::len)
 }
 
+/// SPDX VERSION.
 pub const SPDX_VERSION: &str = "SPDX-2.3";
 
+/// DATA LICENSE.
 pub const DATA_LICENSE: &str = "CC0-1.0";
 
+/// DOCUMENT ID.
 pub const DOCUMENT_ID: &str = "SPDXRef-DOCUMENT";
 
+/// SHA256.
 pub const SHA256: &str = "SHA256";
 
+/// NOASSERTION.
 pub const NOASSERTION: &str = "NOASSERTION";
 
+/// NONE.
 pub const NONE: &str = "NONE";
 
+/// DESCRIBES.
 pub const DESCRIBES: &str = "DESCRIBES";
 
+/// CONTAINS.
 pub const CONTAINS: &str = "CONTAINS";
 
-/// Fixed creation time, so the same inputs render the same bytes.
+/// CREATED.
 pub const CREATED: &str = "1970-01-01T00:00:00Z";
 
+/// `SpdxChecksum`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxChecksum {
+    /// Algorithm.
     pub algorithm: String,
+    /// Value.
     #[serde(rename = "checksumValue")]
     pub value: String,
 }
 
+/// `SpdxExternalRef`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxExternalRef {
+    /// Category.
     #[serde(rename = "referenceCategory")]
     pub category: String,
+    /// Ref type.
     #[serde(rename = "referenceType")]
     pub ref_type: String,
+    /// Locator.
     #[serde(rename = "referenceLocator")]
     pub locator: String,
 }
 
+/// `SpdxFile`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxFile {
+    /// Id.
     #[serde(rename = "SPDXID", default, skip_serializing_if = "String::is_empty")]
     pub id: String,
+    /// Name.
     #[serde(rename = "fileName", default)]
     pub name: String,
+    /// Checksums.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checksums: Vec<SpdxChecksum>,
 }
 
+/// `SpdxRelationship`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxRelationship {
     #[serde(
@@ -80,31 +93,40 @@ pub struct SpdxRelationship {
         default,
         skip_serializing_if = "String::is_empty"
     )]
+    /// From.
     pub from: String,
     #[serde(
         rename = "relationshipType",
         default,
         skip_serializing_if = "String::is_empty"
     )]
+    /// Rel type.
     pub rel_type: String,
     #[serde(
         rename = "relatedSpdxElement",
         default,
         skip_serializing_if = "String::is_empty"
     )]
+    /// To.
     pub to: String,
 }
 
+/// `SpdxCreationInfo`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxCreationInfo {
+    /// Created.
     pub created: String,
+    /// Creators.
     pub creators: Vec<String>,
 }
 
+/// `SpdxPackage`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxPackage {
+    /// Id.
     #[serde(rename = "SPDXID", default, skip_serializing_if = "String::is_empty")]
     pub id: String,
+    /// Name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
     #[serde(
@@ -112,27 +134,33 @@ pub struct SpdxPackage {
         rename = "versionInfo",
         skip_serializing_if = "String::is_empty"
     )]
+    /// Version.
     pub version: String,
     #[serde(
         default,
         rename = "licenseConcluded",
         skip_serializing_if = "String::is_empty"
     )]
+    /// License concluded.
     pub license_concluded: String,
     #[serde(
         default,
         rename = "licenseDeclared",
         skip_serializing_if = "String::is_empty"
     )]
+    /// License declared.
     pub license_declared: String,
     #[serde(
         default,
         rename = "copyrightText",
         skip_serializing_if = "String::is_empty"
     )]
+    /// Copyright.
     pub copyright: String,
+    /// Supplier.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub supplier: String,
+    /// Comment.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub comment: String,
     #[serde(
@@ -140,13 +168,16 @@ pub struct SpdxPackage {
         rename = "downloadLocation",
         skip_serializing_if = "String::is_empty"
     )]
+    /// Download location.
     pub download_location: String,
     #[serde(
         default,
         rename = "filesAnalyzed",
         skip_serializing_if = "Option::is_none"
     )]
+    /// Files analyzed.
     pub files_analyzed: Option<bool>,
+    /// Checksums.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checksums: Vec<SpdxChecksum>,
     #[serde(
@@ -154,17 +185,23 @@ pub struct SpdxPackage {
         rename = "externalRefs",
         skip_serializing_if = "Vec::is_empty"
     )]
+    /// External refs.
     pub external_refs: Vec<SpdxExternalRef>,
 }
 
+/// `SpdxDocument`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxDocument {
+    /// Version.
     #[serde(rename = "spdxVersion")]
     pub version: String,
+    /// Data license.
     #[serde(rename = "dataLicense")]
     pub data_license: String,
+    /// Id.
     #[serde(rename = "SPDXID", default, skip_serializing_if = "String::is_empty")]
     pub id: String,
+    /// Name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
     #[serde(
@@ -172,26 +209,33 @@ pub struct SpdxDocument {
         rename = "documentNamespace",
         skip_serializing_if = "String::is_empty"
     )]
+    /// Namespace.
     pub namespace: String,
     #[serde(
         default,
         rename = "creationInfo",
         skip_serializing_if = "Option::is_none"
     )]
+    /// Creation info.
     pub creation_info: Option<SpdxCreationInfo>,
+    /// Files.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<SpdxFile>,
+    /// Packages.
     #[serde(default)]
     pub packages: Vec<SpdxPackage>,
+    /// Relationships.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub relationships: Vec<SpdxRelationship>,
 }
 
-/// The document type every dx writer builds through [`SpdxDocument::new`].
+/// Document.
 pub type Document = SpdxDocument;
 
 impl SpdxDocument {
-    /// Returns an empty SPDX 2.3 document with version, data license, id and creation info set.
+    /// New.
+    #[must_use]
+    #[inline]
     pub fn new(name: &str, namespace: &str, creators: &[&str]) -> Self {
         Self {
             version: SPDX_VERSION.to_owned(),
@@ -211,7 +255,9 @@ impl SpdxDocument {
     }
 }
 
-/// `SPDXRef-DOCUMENT DESCRIBES <id>`: the document names `id` as one of its roots.
+/// Describes.
+#[must_use]
+#[inline]
 pub fn describes(id: &str) -> SpdxRelationship {
     SpdxRelationship {
         from: DOCUMENT_ID.to_owned(),
@@ -220,7 +266,9 @@ pub fn describes(id: &str) -> SpdxRelationship {
     }
 }
 
-/// `<from> CONTAINS <to>`.
+/// Contains.
+#[must_use]
+#[inline]
 pub fn contains(from: &str, to: &str) -> SpdxRelationship {
     SpdxRelationship {
         from: from.to_owned(),
@@ -229,6 +277,9 @@ pub fn contains(from: &str, to: &str) -> SpdxRelationship {
     }
 }
 
+/// Sha256 of.
+#[must_use]
+#[inline]
 pub fn sha256_of(checksums: &[SpdxChecksum]) -> Option<&str> {
     checksums
         .iter()
@@ -236,19 +287,43 @@ pub fn sha256_of(checksums: &[SpdxChecksum]) -> Option<&str> {
         .map(|checksum| checksum.value.as_str())
 }
 
+fn purl_path(locator: &str) -> Option<&str> {
+    let rest = locator.strip_prefix("pkg:")?;
+    let end = rest.find(['?', '#']).unwrap_or(rest.len());
+    rest.get(..end)
+}
+
+fn purl_parts(locator: &str) -> Option<(&str, Option<&str>)> {
+    let path = purl_path(locator)?.trim_start_matches('/');
+    let (kind, rest) = path.split_once('/')?;
+    if kind.is_empty() {
+        return None;
+    }
+    let (name_path, version) = match rest.rsplit_once('@') {
+        Some((head, version)) if !version.contains('/') => (head, Some(version)),
+        _ => (rest, None),
+    };
+    let name = name_path.rsplit('/').next().filter(|name| !name.is_empty())?;
+    Some((name, version.filter(|version| !version.is_empty())))
+}
+
+/// Purl name.
+#[must_use]
+#[inline]
 pub fn purl_name(locator: &str) -> Option<&str> {
-    let rest = locator.strip_prefix("pkg:")?;
-    let path = rest.split('@').next()?;
-    path.rsplit('/').next().filter(|name| !name.is_empty())
+    purl_parts(locator).map(|(name, _)| name)
 }
 
+/// Purl version.
+#[must_use]
+#[inline]
 pub fn purl_version(locator: &str) -> Option<&str> {
-    let rest = locator.strip_prefix("pkg:")?;
-    let (_, version) = rest.rsplit_once('@')?;
-    Some(version).filter(|version| !version.is_empty())
+    purl_parts(locator)?.1
 }
 
-/// Returns why `value` is not an SPDX license expression, or `None` when it is (or is a sentinel).
+/// License error.
+#[must_use]
+#[inline]
 pub fn license_error(field: &str, value: &str) -> Option<String> {
     if value.is_empty() || value == NOASSERTION || value == NONE {
         return None;
@@ -258,7 +333,9 @@ pub fn license_error(field: &str, value: &str) -> Option<String> {
         .map(|_| format!("sbom SPDX {field} '{value}' is not an SPDX license expression"))
 }
 
-/// True when `id` has the `SPDXRef-[A-Za-z0-9.-]+` shape SPDX 2.3 requires of element ids.
+/// Is element id.
+#[must_use]
+#[inline]
 pub fn is_element_id(id: &str) -> bool {
     id.strip_prefix("SPDXRef-").is_some_and(|rest| {
         !rest.is_empty()
@@ -268,9 +345,9 @@ pub fn is_element_id(id: &str) -> bool {
     })
 }
 
-/// Graph rules the SPDX 2.3 JSON schema does not check: every element id is well formed and
-/// unique, every relationship end is the document or a declared element, and the document
-/// DESCRIBES at least one element.
+/// Reference errors.
+#[must_use]
+#[inline]
 pub fn reference_errors(document: &SpdxDocument) -> Vec<String> {
     let mut errors = Vec::new();
     if document.id != DOCUMENT_ID {
@@ -298,10 +375,12 @@ pub fn reference_errors(document: &SpdxDocument) -> Vec<String> {
         }
     }
     let known = |id: &str| id == DOCUMENT_ID || declared.contains(id);
+    let sentinel = |id: &str| id == NONE || id == NOASSERTION;
     let mut describes_any = false;
     for relationship in &document.relationships {
-        for end in [&relationship.from, &relationship.to] {
-            if !known(end) {
+        let ends = [(&relationship.from, false), (&relationship.to, true)];
+        for (end, may_be_sentinel) in ends {
+            if !known(end) && !(may_be_sentinel && sentinel(end)) {
                 errors.push(format!(
                     "relationship {} {} {} names undeclared element '{end}'",
                     relationship.from, relationship.rel_type, relationship.to
@@ -310,7 +389,7 @@ pub fn reference_errors(document: &SpdxDocument) -> Vec<String> {
         }
         if relationship.rel_type == DESCRIBES {
             if relationship.from == DOCUMENT_ID && relationship.to != DOCUMENT_ID {
-                describes_any = true;
+                describes_any |= !sentinel(&relationship.to);
             } else {
                 errors.push(format!(
                     "DESCRIBES must run from {DOCUMENT_ID} to an element, got {} DESCRIBES {}",

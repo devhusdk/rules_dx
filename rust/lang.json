@@ -15,6 +15,15 @@
     "Cargo.lock"
   ],
   "setup": {
+    "cc_toolchains": true,
+    "flags": [
+      "build --@rules_dx//config:clippy_output_diagnostics=true",
+      "build --@rules_dx//config:rustc_output_diagnostics=true",
+      "build:windows --@rules_dx//config:toolchain_linker_preference=rust",
+      "build:linux --@rules_dx//config:pipelined_compilation=true",
+      "build:macos --@rules_dx//config:pipelined_compilation=true",
+      "build --@rules_dx//config:extra_rustc_flags=--deny=warnings"
+    ],
     "hubs": [
       {
         "ecosystem": "cargo",
@@ -29,6 +38,10 @@
       }
     ]
   },
+  "commands": {
+    "discover": "@rules_dx//rust/private/ide:discover",
+    "flycheck": "@rules_dx//rust/private/ide:flycheck"
+  },
   "tools": [
     "clippy",
     "rustc",
@@ -41,7 +54,9 @@
     "windows_arm64",
     "windows_x86_64"
   ],
-  "pins": [],
+  "pins": [
+    "pins.json"
+  ],
   "entry_points": [
     "rust_library",
     "rust_binary",
@@ -50,10 +65,28 @@
     "rust_proc_macro",
     "rust_shared_library",
     "rust_static_library",
-    "rust_fuzz_test"
+    "rust_fuzz_test",
+    "rust_build_script",
+    "rust_docs_site"
   ],
   "quality": {
     "bzl": "rust/private/quality:rust.bzl",
+    "classes": [
+      "rust"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "rustfmt"
+      ],
+      "lint": [
+        "clippy",
+        "typos"
+      ],
+      "typecheck": [
+        "rustc"
+      ]
+    },
     "file_extensions": [
       ".rs"
     ],
@@ -66,17 +99,6 @@
       ],
       "typecheck": [
         "real_rust_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_rust_format_probe_aspect"
-      ],
-      "lint": [
-        "real_rust_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_rust_typecheck_probe_aspect"
       ]
     }
   },

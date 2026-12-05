@@ -1,6 +1,6 @@
 # `dx status`
 
-Reports workspace health. Reads only; it downloads, installs and repairs nothing.
+Use `dx status` to see whether your workspace is healthy and what dx would fix. It only reads: it downloads, installs and repairs nothing.
 
 ```sh
 tools/dx status
@@ -9,17 +9,30 @@ tools/dx status --capabilities
 tools/dx --version
 ```
 
+## Usage
+
 ```text
 dx status [--capabilities] [--files] [--output text|json]
 ```
+
+## Flags
 
 | Flag | What it does |
 | --- | --- |
 | `--capabilities` | Adds one capability record per command and one for `workspace:tools`. |
 | `--files` | Adds one record per file `dx init` writes: its path, what dx owns (`whole`, `extends`, `keys`, `block`, `lines`, `pin` or `once`) and its state. |
-| `--output text\|json` | Sets the output format. |
+| `-o, --output text\|json` | Choose the output format. |
+| `--workspace <dir>` | Use this workspace directory. |
+| `-q, --quiet` | Hide summaries. |
+| `-v, --verbose` | Show more logs. |
+| `--color auto\|always\|never` | Set color output. |
+| `--build-slots <auto\|n\|off>` | Set build slots: `auto`, a count, or `off`. |
+| `--build-slots-wait <duration>` | Give up waiting for a build slot after this long. `0` fails at once. |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
 
-Scopes: none.
+## Scopes
+
+None. A scope is a usage error.
 
 ## Checks
 
@@ -42,7 +55,7 @@ Scopes: none.
 | `dx.toml` | `warn` when `dx.toml` does not parse or its tool configs cannot be bound. |
 | `workspace` | `warn` when dx cannot list the workspace root. |
 
-`ok` passes. `warn` does not fail. `error` fails; the hint is the fix.
+`ok` passes. `warn` does not fail. `error` fails, and its hint is the fix.
 
 ## Output
 
@@ -52,15 +65,13 @@ Text prints one line per check:
 toolchain: ok (available: rust 1.99.1 via rules_rust 0.75.0 declared in MODULE.bazel) hint: bazel build //...
 ```
 
-After the checks, text prints the tier (unless `dx.toml` fails to parse) and the bound root tool configs:
+After the checks, text prints the bound root tool configs:
 
 ```text
-tier: strict [source: dx.toml]
-tier python: standard [source: dx.toml]
 config ruff: ruff.toml
 ```
 
-`tier` is `standard` or `strict`. `source` is `dx.toml` when it sets `tier` and `default` otherwise. A detected, enabled family that sets its own `tier` in `dx.toml` adds a `tier <family>: ...` line. One `config <tool>: <root file>` line follows for each tool of a detected family whose root config file exists; `//.dx:<tool>` binds that file. One `tools <family> <capability>: <tool>, ...` line follows for each detected, enabled family and capability that has tools, after `skip_tools` and the `+`/`-` edits in `dx.toml`.
+One `config <tool>: <root file>` line follows for each tool of a detected family whose root config file exists; `//.dx:<tool>` binds that file. One `tools <family> <capability>: <tool>, ...` line follows for each detected, enabled family and capability that has tools, after `skip_tools` and the `+`/`-` edits in `dx.toml`.
 
 With `--capabilities`, text adds one `capability <name>` line per command.
 
@@ -68,7 +79,7 @@ With `--files`, text adds one `file <path> <owns> <state>` line per file `dx ini
 
 JSON streams `command_started`, one `status` event per check (`name`, `severity`, `detail`, `hint`), where `severity` is `info`, `warning` or `error`, then `command_finished`. With `--capabilities` it adds one `capability` event per command (`name`, `source`, `availability`, `detail`, `flags`, `outputs`, `reports`, `scope_policy`, `effect`, `passthrough`). `source` is `cli-grammar` or `workspace-record`. `availability` is `available`, `unavailable` or `unknown`.
 
-JSON adds a `tier` event (`tier`, `source`, and `family` for a per-family tier), one `config_file` event (`tool`, `file`, `role` `root`) per bound root config, and one `tools` event (`family`, `capability`, `tools`) per line above, before any `capability` events.
+JSON adds one `config_file` event (`tool`, `file`, `role` `root`) per bound root config, and one `tools` event (`family`, `capability`, `tools`) per line above, before any `capability` events.
 
 With `--files` JSON adds one `owned_file` event per file (`path`, `owns`, `state`).
 
@@ -80,7 +91,9 @@ dx: status_check_failed: failed checks: module, tools (see hint)
 
 `dx --version` prints the binary version and exits `0`.
 
-## Exit Codes
+`dx status` writes no reports.
+
+## Exit codes
 
 | Code | Meaning |
 | --- | --- |

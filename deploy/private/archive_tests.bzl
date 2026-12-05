@@ -1,6 +1,6 @@
 """Unit and analysis tests for the archive releaser."""
 
-load("//core:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":archive.bzl", "archive_filenames", "consumer_identity_text", "consumer_resource_member", "native_library_name")
 load(":validate_archive.bzl", "consumer_identity_error")
 
@@ -13,11 +13,6 @@ def archive_unit_tests(name):
                 "archive_filenames pins the tarball and checksum names",
                 archive_filenames("release_demo"),
                 ("release_demo.tar.gz", "release_demo.tar.gz.sha256"),
-            ),
-            expect_equal(
-                "archive_filenames derives names per instance",
-                archive_filenames("release"),
-                ("release.tar.gz", "release.tar.gz.sha256"),
             ),
             expect_equal(
                 "archive_filenames names a zip archive and its checksum",

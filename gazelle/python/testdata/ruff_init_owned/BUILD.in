@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:native_config.bzl", "ruff_config")
+load("@rules_dx//core:defs.bzl", "ruff_config")
 
 exports_files([
     "ruff.toml",
@@ -7,9 +7,6 @@ exports_files([
 ruff_config(
     name = "ruff_config",
     src = "ruff.toml",
-    data = [
-        ".dx/config/ruff/standard.toml",
-        ".dx/config/ruff/strict.toml",
-    ],
+    data = [".dx/config/ruff/config.toml"],
     visibility = ["//:__subpackages__"],
 )

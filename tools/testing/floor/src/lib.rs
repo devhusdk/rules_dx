@@ -1,45 +1,40 @@
-//! Floor checks for consumer `bazel_dep`s (#3747).
-//!
-//! A consumer that depends on rules_dx must resolve every `CONSUMER_BAZEL_DEPS` module at its
-//! floor, the oldest version rules_dx supports. This crate holds the pure pieces: the candidate
-//! overrides (`DX_CONSUMER_OVERRIDES`), the MODULE.bazel edits they imply, and the comparison of
-//! a `bazel mod graph --output=json --verbose` result against the floors.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+//! Checks that a consumer module graph resolves every dependency at its floor.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+extern crate alloc;
 
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::cmp::Ordering;
 
 use dx_module_bazel::{ModuleError, ModuleFile, compare_module_versions};
-use std::cmp::Ordering;
 
-/// The environment variable that carries candidate versions into floor runs.
+/// Environment variable that carries the version overrides.
 pub const OVERRIDES_ENV: &str = "DX_CONSUMER_OVERRIDES";
 
-/// The keyword that selects every table module at its tested version.
+/// Override value that selects every tested version.
 pub const TESTED_KEYWORD: &str = "tested";
 
-/// One module's floor and tested versions.
+/// Floor and tested versions of one module.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Pins {
+    /// The lowest supported version.
     pub floor: String,
+    /// The version the tests run against.
     pub tested: String,
 }
 
-/// `{module: {floor, tested}}`, as `//core/modules:consumer_deps_json` writes it.
+/// Pins keyed by module name.
 pub type Table = BTreeMap<String, Pins>;
 
-/// Module name to the version a run forces it to.
+/// Overridden versions keyed by module name.
 pub type Overrides = BTreeMap<String, String>;
 
-/// Parses the `{module: {floor, tested}}` JSON.
+/// Parses the JSON table of pins.
+///
+/// # Errors
+///
+/// Fails when the JSON is malformed or an entry lacks a string `floor` or `tested`.
+#[inline]
 pub fn parse_table(json: &str) -> Result<Table, String> {
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(|error| format!("table JSON: {error}"))?;
@@ -52,13 +47,13 @@ pub fn parse_table(json: &str) -> Result<Table, String> {
                 .map(str::to_owned)
                 .ok_or_else(|| format!("table entry {module:?} has no string {key:?}"))
         };
-        table.insert(
+        drop(table.insert(
             module.clone(),
             Pins {
                 floor: pin("floor")?,
                 tested: pin("tested")?,
             },
-        );
+        ));
     }
     Ok(table)
 }
@@ -70,9 +65,12 @@ fn safe(token: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))
 }
 
-/// Parses `module=version,...` without checking the modules against the table. The hermetic
-/// consumer suites use it: they have no table, and a module the consumer does not declare is
-/// left out of its `bazel_dep`s but still forced by the override.
+/// Parses `module=version` pairs without checking a table.
+///
+/// # Errors
+///
+/// Fails when an item is malformed, unsafe or names a module twice.
+#[inline]
 pub fn parse_pairs(spec: &str) -> Result<Overrides, String> {
     let mut overrides = Overrides::new();
     for item in spec
@@ -80,12 +78,12 @@ pub fn parse_pairs(spec: &str) -> Result<Overrides, String> {
         .map(str::trim)
         .filter(|item| !item.is_empty())
     {
-        let Some((module, version)) = item.split_once('=') else {
+        let Some((raw_module, raw_version)) = item.split_once('=') else {
             return Err(format!(
                 "{OVERRIDES_ENV} item {item:?} is not module=version"
             ));
         };
-        let (module, version) = (module.trim(), version.trim());
+        let (module, version) = (raw_module.trim(), raw_version.trim());
         if !safe(module) || !safe(version) {
             return Err(format!(
                 "{OVERRIDES_ENV} item {item:?} needs a module name and a version of letters, digits and . _ + -"
@@ -101,30 +99,32 @@ pub fn parse_pairs(spec: &str) -> Result<Overrides, String> {
     Ok(overrides)
 }
 
-/// Parses `DX_CONSUMER_OVERRIDES`: empty, the keyword `tested`, or `module=version,...`.
-pub fn parse_overrides(
-    spec: &str,
-    table: &Table,
-) -> Result<Overrides, String> {
-    let spec = spec.trim();
-    if spec.is_empty() {
+/// Parses an override spec, accepting `tested` or `module=version` pairs known to the table.
+///
+/// # Errors
+///
+/// Fails when an item is malformed, unsafe, unknown to the table or names a module twice.
+#[inline]
+pub fn parse_overrides(spec: &str, table: &Table) -> Result<Overrides, String> {
+    let trimmed = spec.trim();
+    if trimmed.is_empty() {
         return Ok(Overrides::new());
     }
-    if spec == TESTED_KEYWORD {
+    if trimmed == TESTED_KEYWORD {
         return Ok(table
             .iter()
             .map(|(module, pins)| (module.clone(), pins.tested.clone()))
             .collect());
     }
     let mut overrides = Overrides::new();
-    for item in spec.split(',') {
-        let item = item.trim();
-        let Some((module, version)) = item.split_once('=') else {
+    for raw_item in trimmed.split(',') {
+        let item = raw_item.trim();
+        let Some((raw_module, raw_version)) = item.split_once('=') else {
             return Err(format!(
                 "{OVERRIDES_ENV} item {item:?} is not module=version"
             ));
         };
-        let (module, version) = (module.trim(), version.trim());
+        let (module, version) = (raw_module.trim(), raw_version.trim());
         if !safe(module) || !safe(version) {
             return Err(format!(
                 "{OVERRIDES_ENV} item {item:?} needs a module name and a version of letters, digits and . _ + -"
@@ -145,22 +145,26 @@ pub fn parse_overrides(
     Ok(overrides)
 }
 
-/// `single_version_override` calls that force each module to its version.
+/// Renders one `single_version_override` call per override.
+#[inline]
+#[must_use]
 pub fn render_overrides(overrides: &Overrides) -> String {
-    let mut text = String::new();
-    for (module, version) in overrides {
-        text.push_str(&format!(
-            "single_version_override(\n    module_name = \"{module}\",\n    version = \"{version}\",\n)\n"
-        ));
-    }
-    text
+    overrides
+        .iter()
+        .map(|(module, version)| {
+            format!(
+                "single_version_override(\n    module_name = \"{module}\",\n    version = \"{version}\",\n)\n"
+            )
+        })
+        .collect()
 }
 
-/// Applies `overrides` to a consumer MODULE.bazel.
+/// Pins the direct deps in `module_bazel` and appends the override calls.
 ///
-/// Direct `bazel_dep`s of an overridden module are set to the override version, because
-/// `--check_direct_dependencies=error` rejects a direct dep that resolves to another version.
-/// The override calls are appended.
+/// # Errors
+///
+/// Fails when `module_bazel` does not parse or an edit is rejected.
+#[inline]
 pub fn apply_overrides(module_bazel: &str, overrides: &Overrides) -> Result<String, String> {
     let mut text = module_bazel.to_owned();
     for (module, version) in overrides {
@@ -177,7 +181,7 @@ pub fn apply_overrides(module_bazel: &str, overrides: &Overrides) -> Result<Stri
     Ok(text)
 }
 
-fn collect<'a>(node: &'a serde_json::Value, found: &mut Vec<&'a serde_json::Value>) {
+fn collect<'node>(node: &'node serde_json::Value, found: &mut Vec<&'node serde_json::Value>) {
     found.push(node);
     if let Some(children) = node
         .get("dependencies")
@@ -189,16 +193,10 @@ fn collect<'a>(node: &'a serde_json::Value, found: &mut Vec<&'a serde_json::Valu
     }
 }
 
-/// Every way the `bazel mod graph --output=json --verbose` result `graph` leaves a table
-/// module off its expected version; empty when the consumer resolves as intended.
-///
-/// The expected version is the override when one is given, else the floor. A module that resolves higher is named together with the modules that requested the
-/// version it resolved to, from the `resolvedRequestedBy` field.
-pub fn check_graph(
-    graph: &str,
-    table: &Table,
-    overrides: &Overrides,
-) -> Vec<String> {
+/// Returns one problem per module that does not resolve to its expected version.
+#[inline]
+#[must_use]
+pub fn check_graph(graph: &str, table: &Table, overrides: &Overrides) -> Vec<String> {
     let root: serde_json::Value = match serde_json::from_str(graph) {
         Ok(root) => root,
         Err(error) => return vec![format!("mod graph output is not JSON: {error}")],
@@ -215,12 +213,16 @@ pub fn check_graph(
             .filter(|node| node.get("name").and_then(serde_json::Value::as_str) == Some(module))
         {
             if let Some(version) = node.get("version").and_then(serde_json::Value::as_str) {
-                resolved.insert(version.to_owned());
+                resolved.extend([version.to_owned()]);
                 if let Some(by) = node
                     .get("resolvedRequestedBy")
                     .and_then(serde_json::Value::as_array)
                 {
-                    requesters.extend(by.iter().filter_map(|v| v.as_str()).map(str::to_owned));
+                    requesters.extend(
+                        by.iter()
+                            .filter_map(serde_json::Value::as_str)
+                            .map(str::to_owned),
+                    );
                 }
             }
         }
@@ -232,10 +234,12 @@ pub fn check_graph(
             problems.push(format!(
                 "{module} resolves to several versions {resolved:?}"
             ));
-        } else if version != expected {
+            continue;
+        }
+        if version != expected {
             let direction = match compare_module_versions(version, expected) {
                 Ordering::Greater => "above",
-                _ => "below",
+                Ordering::Less | Ordering::Equal => "below",
             };
             let by = if requesters.is_empty() {
                 "unknown modules".to_owned()

@@ -1,12 +1,13 @@
 # gazelle:ignore
 
+load("@rules_java//java:java_binary.bzl", "java_binary")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk_set", "android_check", "android_rust_apk", "android_sign")
 load("//cc:defs.bzl", "cc_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_static_library", "rust_test")
-load("@rules_java//java:java_binary.bzl", "java_binary")
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk_set", "android_check", "android_sign", "rust_android_apk")
+load("//tools/coverage:sh_test.bzl", "sh_test")
+load(":adapter_tests.bzl", "adapter_case")
 load(":starlark_platforms.bzl", "starlark_platforms")
 
 package(
@@ -37,7 +38,7 @@ cc_library(
     alwayslink = True,
 )
 
-rust_android_apk(
+android_rust_apk(
     name = "app_apk",
     testonly = True,
     app_id = "com.example.dxrustapk",
@@ -49,14 +50,14 @@ rust_android_apk(
     deps = [":app_jni"],
 )
 
-rust_android_apk(
+android_rust_apk(
     name = "arm_apk",
     testonly = True,
     app_id = "com.example.dxrustapk",
     assets = glob(["assets/**"]),
     assets_dir = "assets",
     permissions = ["android.permission.INTERNET"],
-    platforms = ["//android/platforms:arm64-v8a"],
+    platforms = ["//android:arm64-v8a"],
     resource_files = glob(["res/**"]),
     deps = [":app_jni"],
 )
@@ -96,7 +97,7 @@ genrule(
 android_check(
     name = "check_test_bundle_test",
     package = ":test_bundle.aab",
-    platforms = ["//android/platforms:x86_64"],
+    platforms = ["//android:x86_64"],
 )
 
 android_apk_set(
@@ -138,7 +139,7 @@ android_adb_log(
     serial = "emulator-5554",
 )
 
-rust_android_apk(
+android_rust_apk(
     name = "custom_apk",
     testonly = True,
     api_level = 33,
@@ -149,7 +150,7 @@ rust_android_apk(
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.VIBRATE",
     ],
-    platforms = ["//android/platforms:x86_64"],
+    platforms = ["//android:x86_64"],
     resource_files = glob(["res/**"]),
     version_code = 7,
     version_name = "2.3",
@@ -194,6 +195,7 @@ android_sign(
 android_check(
     name = "check_unsigned_test",
     package = ":unsigned.apk",
+    tags = ["row:android"],
 )
 
 android_check(
@@ -209,7 +211,7 @@ sh_test(
     name = "check_rejects_test",
     srcs = ["check_rejects.sh"],
     args = [
-        "$(rootpath //android/private/packaging/ops:android_ops)",
+        "$(rootpath //cli/runtime:dx_runtime)",
         "$(rootpath //android/private/packaging:bundletool)",
         "$(rootpath :unsigned.apk)",
         "$(rootpath :dummy.apk)",
@@ -222,8 +224,9 @@ sh_test(
         ":unsigned.apk",
         ":v2_only_fixture.apk",
         "//android/private/packaging:bundletool",
-        "//android/private/packaging/ops:android_ops",
+        "//cli/runtime:dx_runtime",
     ],
+    env = {"DX_RUNTIME_TOOL": "android_ops"},
 )
 
 sh_test(
@@ -231,7 +234,7 @@ sh_test(
     size = "small",
     srcs = ["check_aab_rejects.sh"],
     args = [
-        "$(rootpath //android/private/packaging/ops:android_ops)",
+        "$(rootpath //cli/runtime:dx_runtime)",
         "$(rootpath //android/private/packaging:bundletool)",
         "$(rootpath :dummy.apk)",
         "$(rootpath :unsigned.apk)",
@@ -240,16 +243,17 @@ sh_test(
         ":dummy.apk",
         ":unsigned.apk",
         "//android/private/packaging:bundletool",
-        "//android/private/packaging/ops:android_ops",
+        "//cli/runtime:dx_runtime",
     ],
+    env = {"DX_RUNTIME_TOOL": "android_ops"},
 )
 
 android_check(
     name = "check_app_aab_test",
     package = ":app_apk_aab_file",
     platforms = [
-        "//android/platforms:arm64-v8a",
-        "//android/platforms:x86_64",
+        "//android:arm64-v8a",
+        "//android:x86_64",
     ],
     resources = ["string/app_name"],
     target_compatible_with = [
@@ -263,15 +267,15 @@ android_check(
 starlark_platforms(
     name = "app_apk_aab_file_x86_64_flag",
     src = ":app_apk_aab_file",
-    platforms = ["//android/platforms:x86_64"],
+    platforms = ["//android:x86_64"],
 )
 
 android_check(
     name = "check_app_aab_starlark_flag_test",
     package = ":app_apk_aab_file_x86_64_flag",
     platforms = [
-        "//android/platforms:arm64-v8a",
-        "//android/platforms:x86_64",
+        "//android:arm64-v8a",
+        "//android:x86_64",
     ],
     target_compatible_with = [
         "@platforms//os:linux",
@@ -283,7 +287,7 @@ sh_test(
     name = "check_aab_missing_abi_test",
     srcs = ["check_aab_rejects_one.sh"],
     args = [
-        "$(rootpath //android/private/packaging/ops:android_ops)",
+        "$(rootpath //cli/runtime:dx_runtime)",
         "$(rootpath //android/private/packaging:bundletool)",
         "$(rootpath :custom_apk_aab_file)",
         "'packages no base/lib/arm64-v8a/'",
@@ -293,8 +297,9 @@ sh_test(
     data = [
         ":custom_apk_aab_file",
         "//android/private/packaging:bundletool",
-        "//android/private/packaging/ops:android_ops",
+        "//cli/runtime:dx_runtime",
     ],
+    env = {"DX_RUNTIME_TOOL": "android_ops"},
     target_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
@@ -305,7 +310,7 @@ sh_test(
     name = "check_aab_missing_resource_test",
     srcs = ["check_aab_rejects_one.sh"],
     args = [
-        "$(rootpath //android/private/packaging/ops:android_ops)",
+        "$(rootpath //cli/runtime:dx_runtime)",
         "$(rootpath //android/private/packaging:bundletool)",
         "$(rootpath :custom_apk_aab_file)",
         "'does not resolve resource string/missing'",
@@ -315,8 +320,9 @@ sh_test(
     data = [
         ":custom_apk_aab_file",
         "//android/private/packaging:bundletool",
-        "//android/private/packaging/ops:android_ops",
+        "//cli/runtime:dx_runtime",
     ],
+    env = {"DX_RUNTIME_TOOL": "android_ops"},
     target_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
@@ -393,6 +399,7 @@ sh_test(
         "@dx_android_sdk//:zipalign",
         "@rules_java//toolchains:current_java_runtime",
     ],
+    tags = ["row:android"],
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
 )
 
@@ -568,127 +575,57 @@ sh_test(
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
 )
 
-sh_test(
-    name = "install_test",
-    srcs = ["adapter_test.sh"],
-    args = [
-        "install",
-        "$(location :install_probe)",
-        "$(location :fake_adb.sh)",
-        "$(location :dummy.apk)",
-    ],
-    data = [
-        ":dummy.apk",
-        ":fake_adb.sh",
-        ":install_probe",
-    ],
-)
-
-sh_test(
-    name = "install_exit_test",
-    srcs = ["adapter_test.sh"],
-    args = [
-        "install",
-        "$(location :install_probe)",
-        "$(location :fake_adb.sh)",
-        "$(location :dummy.apk)",
-    ],
-    data = [
-        ":dummy.apk",
-        ":fake_adb.sh",
-        ":install_probe",
-    ],
-    env = {"ADB_EXIT": "3"},
-)
-
-sh_test(
-    name = "install_missing_test",
-    srcs = ["adapter_test.sh"],
-    args = [
-        "missing",
-        "$(location :install_probe)",
-        "$(location :fake_adb.sh)",
-        "$(location :dummy.apk)",
-    ],
-    data = [
-        ":dummy.apk",
-        ":fake_adb.sh",
-        ":install_probe",
-    ],
-)
-
-sh_test(
-    name = "start_test",
-    srcs = ["adapter_test.sh"],
-    args = [
-        "start",
-        "$(location :start)",
-        "$(location :fake_adb.sh)",
-    ],
-    data = [
-        ":fake_adb.sh",
-        ":start",
-    ],
-)
-
-sh_test(
-    name = "start_exit_test",
-    srcs = ["adapter_test.sh"],
-    args = [
-        "start",
-        "$(location :start)",
-        "$(location :fake_adb.sh)",
-    ],
-    data = [
-        ":fake_adb.sh",
-        ":start",
-    ],
-    env = {"ADB_EXIT": "5"},
-)
-
-sh_test(
-    name = "start_custom_test",
-    srcs = ["adapter_test.sh"],
-    args = [
-        "start",
-        "$(location :start_custom)",
-        "$(location :fake_adb.sh)",
-        "org.example.custom.dxrustapk",
-    ],
-    data = [
-        ":fake_adb.sh",
-        ":start_custom",
-    ],
-)
-
-sh_test(
-    name = "log_test",
-    srcs = ["adapter_test.sh"],
-    args = [
-        "log",
-        "$(location :log)",
-        "$(location :fake_adb.sh)",
-    ],
-    data = [
-        ":fake_adb.sh",
-        ":log",
-    ],
-)
-
-sh_test(
-    name = "log_exit_test",
-    srcs = ["adapter_test.sh"],
-    args = [
-        "log",
-        "$(location :log)",
-        "$(location :fake_adb.sh)",
-    ],
-    data = [
-        ":fake_adb.sh",
-        ":log",
-    ],
-    env = {"ADB_EXIT": "7"},
-)
+[
+    sh_test(
+        name = case.name,
+        size = "small",
+        srcs = ["adapter_test.sh"],
+        args = case.args,
+        data = case.data,
+        env = case.env,
+    )
+    for case in [
+        adapter_case(
+            "install_test",
+            "install",
+            ":install_probe",
+            apk = ":dummy.apk",
+        ),
+        adapter_case(
+            "install_exit_test",
+            "install",
+            ":install_probe",
+            adb_exit = "3",
+            apk = ":dummy.apk",
+        ),
+        adapter_case(
+            "install_missing_test",
+            "missing",
+            ":install_probe",
+            apk = ":dummy.apk",
+        ),
+        adapter_case("start_test", "start", ":start"),
+        adapter_case(
+            "start_exit_test",
+            "start",
+            ":start",
+            adb_exit = "5",
+        ),
+        adapter_case(
+            "start_custom_test",
+            "start",
+            ":start_custom",
+            extra = ["org.example.custom.dxrustapk"],
+        ),
+        adapter_case("log_test", "log", ":log"),
+        adapter_case(
+            "log_exit_test",
+            "log",
+            ":log",
+            adb_exit = "7",
+        ),
+    ]
+]
 
 sh_test(
     name = "device_check_test",
@@ -754,7 +691,7 @@ sh_test(
     size = "small",
     srcs = ["apk_set_rejects.sh"],
     args = [
-        "$(rootpath //android/private/packaging/ops:android_ops)",
+        "$(rootpath //cli/runtime:dx_runtime)",
         "$(rootpath //android/private/packaging:bundletool)",
         "$(rootpath :test_bundle.aab)",
         "$(rootpath :device_arm64.json)",
@@ -763,10 +700,11 @@ sh_test(
     data = [
         ":device_arm64.json",
         ":test_bundle.aab",
-        "//android/private/packaging/ops:android_ops",
         "//android/private/packaging:bundletool",
+        "//cli/runtime:dx_runtime",
         "@rules_android//tools/android:debug_keystore",
     ],
+    env = {"DX_RUNTIME_TOOL": "android_ops"},
 )
 
 real_source_target(
@@ -774,6 +712,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "adapter_tests.bzl",
         "starlark_platforms.bzl",
     ],
     tags = ["corpus"],
@@ -810,9 +749,4 @@ sh_test(
         "@platforms//cpu:x86_64",
     ],
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/docs/support_matrix:__pkg__"],
 )

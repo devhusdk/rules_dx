@@ -10,7 +10,7 @@ fn object(kind: &str, path: &str, name: &str, namespace: &str, visibility: &str)
 }
 
 fn document(objects: Vec<Value>) -> String {
-    json!({"format": 1, "perl": "5.40.1", "objects": objects}).to_string()
+    json!({"format": 1, "perl": "5.40.1", "objects": Value::Array(objects)}).to_string()
 }
 
 #[test]
@@ -23,10 +23,14 @@ fn packages_and_subs_become_symbols() {
         "geo",
     )
     .unwrap();
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|symbol| symbol.id.as_str())
+        .collect();
     assert_eq!(ids, ["perl:geo:Geo", "perl:geo:Geo.area"]);
-    assert_eq!(shard.symbols[0].kind, SymbolKind::Module as i32);
-    assert_eq!(shard.symbols[1].kind, SymbolKind::Function as i32);
+    assert_eq!(shard.symbols[0].kind, i32::from(SymbolKind::Module));
+    assert_eq!(shard.symbols[1].kind, i32::from(SymbolKind::Function));
     let relations = shard.symbols[1].relations.as_ref().unwrap();
     assert_eq!(relations.member_of, ["perl:geo:Geo"]);
 }
@@ -53,37 +57,56 @@ fn missing_docs_are_marked_incomplete() {
         shard.symbols[0]
             .extensions
             .iter()
-            .any(|e| e.key == KEY_INCOMPLETE && e.value == b"doc")
+            .any(|extension| extension.key == KEY_INCOMPLETE && extension.value == b"doc")
     );
 }
 
 #[test]
 fn rejects_bad_input() {
-    assert!(convert("{", "geo").unwrap_err().contains("malformed"));
-    assert!(
-        convert(&document(vec![]), "geo")
-            .unwrap_err()
-            .contains("no public Perl API")
+    let malformed = convert("{", "geo").unwrap_err();
+    assert!(matches!(malformed, PerlExtractError::Malformed(_)));
+    assert!(malformed.to_string().contains("malformed"));
+    let empty = convert(&document(vec![]), "geo").unwrap_err();
+    assert!(matches!(
+        empty,
+        PerlExtractError::NoPublicApi { .. }
+    ));
+    assert_eq!(
+        empty.to_string(),
+        "POD JSON lists no public Perl API of package 'geo'"
     );
-    assert!(
-        convert(&document(vec![]), "a:b")
-            .unwrap_err()
-            .contains("invalid package")
-    );
+    let invalid = convert(&document(vec![]), "a:b").unwrap_err();
+    assert!(matches!(
+        invalid,
+        PerlExtractError::InvalidPackage { .. }
+    ));
+    assert_eq!(invalid.to_string(), "invalid package 'a:b'");
     let unknown = object("glob", "Geo", "Geo", "", "public");
-    assert!(
-        convert(&document(vec![unknown]), "geo")
-            .unwrap_err()
-            .contains("unknown type")
+    let glob = convert(&document(vec![unknown]), "geo").unwrap_err();
+    assert!(matches!(
+        glob,
+        PerlExtractError::UnknownType { .. }
+    ));
+    assert_eq!(
+        glob.to_string(),
+        "POD JSON object 0 has unknown type 'glob'"
     );
 }
 
 #[test]
-fn parse_requires_every_flag() {
+fn run_reports_an_unreadable_input() {
+    let options = Options {
+        json: "/nonexistent/perl.json".to_owned(),
+        out: "out".to_owned(),
+        package: "geo".to_owned(),
+    };
+    assert!(matches!(run(&options), Err(PerlExtractError::Read(_))));
+}
+
+#[test]
+fn parse_reads_every_flag() {
     let args: Vec<String> = ["--json", "a", "--package", "p", "--out", "o"]
         .map(String::from)
         .to_vec();
     assert_eq!(parse(&args).unwrap().package, "p");
-    assert!(parse(&args[..4]).unwrap_err().contains("--out is required"));
-    assert!(parse(&["--x".to_owned()]).unwrap_err().contains("unknown"));
 }

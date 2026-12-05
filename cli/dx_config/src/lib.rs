@@ -1,24 +1,20 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-//! Loads and validates `dx.toml`, and holds the conventions `security.toml` and
-//! `license.toml` share with it.
-
+/// The dx.toml model and loader.
 pub mod config;
+/// Naming and pattern conventions for dx.toml values.
 pub mod conventions;
-mod curated_defaults_gen;
+mod curated_defaults_gen {
+    include!(env!("DX_CURATED_DEFAULTS_GEN"));
+}
+/// The JSON schema generated from the config types.
 pub mod schema;
+/// Tool and family selection from a loaded config.
 pub mod select;
 
 pub use config::{
-    CheckConfig, CommitsPolicy, DxConfig, FamilyConfig, LargeFiles, LoadProblem, Scope, Tier, load,
+    AffectedConfig, CheckConfig, CommitsPolicy, CoverageConfig, DxConfig, FamilyConfig, LargeFiles,
+    LoadProblem, Scope, load,
 };
 pub use curated_defaults_gen::CROSS_FAMILY_TOOLS;
 pub use select::{FamilySelection, Selection, SelectionProblem, effective};

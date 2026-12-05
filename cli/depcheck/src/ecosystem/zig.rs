@@ -1,69 +1,75 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the zig ecosystem.
+
+use alloc::collections::BTreeMap;
+use regex::Regex;
+use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
-/// Reads the `.dependencies` of a `build.zig.zon`. A dependency's `.hash` is its lock, so it
-/// lands in `sha256`; `.lazy = true` marks it optional. Path dependencies have no hash and are
-/// skipped.
+/// Parses the zig manifest at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_zig_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let text = strip_comments(&text);
-    let entry_re = regex::Regex::new(r#"\.(?:@"([^"]+)"|(\w+))\s*=\s*\.\{"#)
-        .map_err(DepcheckError::ManifestRegex)?;
-    let hash_re =
-        regex::Regex::new(r#"\.hash\s*=\s*"([^"]*)""#).map_err(DepcheckError::ManifestRegex)?;
-    let lazy_re =
-        regex::Regex::new(r"\.lazy\s*=\s*true\b").map_err(DepcheckError::ManifestRegex)?;
+    let raw = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = strip_comments(&raw);
+    let entry_re =
+        Regex::new(r#"\.(?:@"([^"]+)"|(\w+))\s*=\s*\.\{"#).map_err(DepcheckError::ManifestRegex)?;
+    let hash_re = Regex::new(r#"\.hash\s*=\s*"([^"]*)""#).map_err(DepcheckError::ManifestRegex)?;
+    let lazy_re = Regex::new(r"\.lazy\s*=\s*true\b").map_err(DepcheckError::ManifestRegex)?;
     let mut deps = BTreeMap::new();
     let Some(block) = dependencies_block(&text) else {
         return Ok(deps);
     };
-    let mut at = 0;
-    while let Some(caps) = entry_re.captures(&block[at..]) {
-        let whole = caps.get(0).map_or(0, |m| m.end());
-        let body_start = at + whole;
-        let body_end = body_start + matching_brace(&block[body_start..]);
-        let body = &block[body_start..body_end];
-        at = body_end;
+    let mut at = 0usize;
+    while let Some(caps) = block.get(at..).and_then(|tail| entry_re.captures(tail)) {
+        let whole = caps.get(0).map_or(0, |found| found.end());
+        let body_start = at.saturating_add(whole);
+        let rest = block.get(body_start..).unwrap_or_default();
+        let body_len = matching_brace(rest);
+        let body = rest.get(..body_len).unwrap_or(rest);
+        at = body_start.saturating_add(body_len);
         if body.contains(".path") {
             continue;
         }
         let name = caps
             .get(1)
             .or_else(|| caps.get(2))
-            .map_or("", |m| m.as_str())
+            .map_or("", |found| found.as_str())
             .to_owned();
-        deps.insert(
+        let _previous = deps.insert(
             name.clone(),
             DepInfo {
-                spec: "*".to_owned(),
                 category: "prod".to_owned(),
                 optional: lazy_re.is_match(body),
+                package: String::new(),
+                peer: false,
                 platform: false,
                 raw: name,
-                peer: false,
                 sha256: hash_re
                     .captures(body)
                     .map_or(String::new(), |hash| hash[1].to_owned()),
-                package: String::new(),
+                spec: "*".to_owned(),
             },
         );
     }
     Ok(deps)
 }
 
-/// Reads the fetched package hashes, one `<name> <hash>` per line. `#` starts a comment.
+/// Parses the zig lock file at `path` into package versions.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
+#[inline]
 pub fn parse_zig_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let mut hashes = BTreeMap::new();
-    for line in text.lines() {
-        let line = line.split('#').next().unwrap_or("").trim();
-        if let Some((name, hash)) = line.split_once(char::is_whitespace) {
-            hashes.insert(name.to_owned(), hash.trim().to_owned());
-        }
-    }
-    Ok(hashes)
+    Ok(super::lock_packages(path)?
+        .into_iter()
+        .filter_map(|(name, hash)| Some((name, hash?)))
+        .collect())
 }
 
 fn strip_comments(text: &str) -> String {
@@ -76,7 +82,7 @@ fn strip_comments(text: &str) -> String {
                     quoted = !quoted;
                 }
                 if !quoted && ch == '/' && prev == '/' {
-                    return &line[..at - 1];
+                    return line.get(..at.saturating_sub(1)).unwrap_or(line);
                 }
                 prev = ch;
             }
@@ -86,14 +92,13 @@ fn strip_comments(text: &str) -> String {
         .join("\n")
 }
 
-/// The text between the braces of `.dependencies = .{ ... }`.
 fn dependencies_block(text: &str) -> Option<&str> {
-    let re = regex::Regex::new(r"\.dependencies\s*=\s*\.\{").ok()?;
+    let re = Regex::new(r"\.dependencies\s*=\s*\.\{").ok()?;
     let start = re.find(text)?.end();
-    Some(&text[start..start + matching_brace(&text[start..])])
+    let rest = text.get(start..)?;
+    rest.get(..matching_brace(rest))
 }
 
-/// Offset of the `}` closing an already opened brace, or the text length when unclosed.
 fn matching_brace(text: &str) -> usize {
     let mut depth = 1usize;
     let mut quoted = false;
@@ -102,9 +107,9 @@ fn matching_brace(text: &str) -> usize {
         if ch == '"' && prev != '\\' {
             quoted = !quoted;
         } else if !quoted && ch == '{' {
-            depth += 1;
+            depth = depth.saturating_add(1);
         } else if !quoted && ch == '}' {
-            depth -= 1;
+            depth = depth.saturating_sub(1);
             if depth == 0 {
                 return at;
             }

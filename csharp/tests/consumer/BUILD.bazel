@@ -1,0 +1,16 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_library", "csharp_test")
+
+# dx: written once, yours to edit
+
+csharp_library(
+    name = "my_project",
+    srcs = ["Greet.cs"],
+    visibility = ["//visibility:public"],
+)
+
+csharp_test(
+    name = "greet_test",
+    size = "small",
+    srcs = ["GreetTest.cs"],
+    deps = [":my_project"],
+)

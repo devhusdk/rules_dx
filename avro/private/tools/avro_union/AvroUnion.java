@@ -13,29 +13,35 @@ import org.apache.avro.Schema;
 import org.apache.avro.SchemaParseException;
 import org.apache.avro.idl.IdlReader;
 
-/** Writes every named type of the given .avsc and .avdl files once, as one union schema; .avdl imports resolve from the working directory. */
+/**
+ * Writes every named type of the given .avsc and .avdl files once, as one union schema; .avdl
+ * imports resolve from the working directory.
+ */
 public final class AvroUnion {
+  private static final int MIN_ARGS = 2;
+
   private AvroUnion() {}
 
-  public static void main(String[] args) throws IOException {
-    if (args.length < 2) {
+  /** Writes the union schema. */
+  public static void main(final String[] args) throws IOException {
+    if (args.length < MIN_ARGS) {
       System.err.println("usage: AvroUnion <out.avsc> <in.avsc|in.avdl>...");
       System.exit(2);
     }
-    Map<String, Schema> known = new LinkedHashMap<>();
+    final Map<String, Schema> known = new LinkedHashMap<>();
     List<Path> pending = new ArrayList<>();
     for (int i = 1; i < args.length; i++) {
       pending.add(Paths.get(args[i]));
     }
     while (!pending.isEmpty()) {
-      List<Path> deferred = new ArrayList<>();
+      final List<Path> deferred = new ArrayList<>();
       SchemaParseException last = null;
-      for (Path in : pending) {
+      for (final Path input : pending) {
         try {
-          known.putAll(parse(in, known));
+          known.putAll(parse(input, known));
         } catch (SchemaParseException e) {
           last = e;
-          deferred.add(in);
+          deferred.add(input);
         }
       }
       if (deferred.size() == pending.size()) {
@@ -43,19 +49,22 @@ public final class AvroUnion {
       }
       pending = deferred;
     }
-    Schema union = Schema.createUnion(new ArrayList<>(known.values()));
+    final Schema union = Schema.createUnion(new ArrayList<>(known.values()));
     Files.writeString(Paths.get(args[0]), union.toString(), StandardCharsets.UTF_8);
   }
 
-  private static Map<String, Schema> parse(Path in, Map<String, Schema> known) throws IOException {
-    if (in.toString().endsWith(".avdl")) {
+  private static Map<String, Schema> parse(final Path input, final Map<String, Schema> known)
+      throws IOException {
+    if (input.toString().endsWith(".avdl")) {
       return new IdlReader()
-          .parse(Paths.get("").toAbsolutePath().toUri(), Files.readString(in, StandardCharsets.UTF_8))
+          .parse(
+              Paths.get("").toAbsolutePath().toUri(),
+              Files.readString(input, StandardCharsets.UTF_8))
           .getNamedSchemas();
     }
-    Schema.Parser parser = new Schema.Parser();
+    final Schema.Parser parser = new Schema.Parser();
     parser.addTypes(known.values());
-    parser.parse(in.toFile());
+    parser.parse(input.toFile());
     return parser.getTypes();
   }
 }

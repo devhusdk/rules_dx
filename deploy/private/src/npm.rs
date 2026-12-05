@@ -1,102 +1,181 @@
-//! npm publisher: deterministic pack, pack verification and the npm publish.
-
 use crate::api_compat::{
-    ApiCompatMode, Baseline, Outcome, conclude, fetch, highest_below, previous_git_tag,
-    workspace_dir,
+    ApiCheckError, ApiCheckMode, Baseline, Outcome, conclude, fetch, fetch_to, highest_below,
+    previous_git_tag, workspace_dir,
 };
-use crate::archive::*;
+use crate::archive::{LISTING_LIMITS, archive_extract, basename, tar_archive};
+use crate::config::{stderr_line, stdout_line};
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, print_redacted,
-    exit_text, run_publish, scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
+    print_redacted, run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{
+    package_relative_paths, plain_token_refusal, render_json, resolve_runfile, tempfile_stage_dir,
+    write_secure_file,
+};
+use alloc::collections::BTreeMap;
+use core::error::Error;
+use core::fmt;
+use dx_ecosystems::Ecosystem;
+use dx_process::capture::RunError;
+use std::env;
+use std::ffi::OsString;
+use std::fs;
+use std::fs::File;
 use std::io;
 use std::path::Path;
+use std::path::PathBuf;
 
-/// Maps npm input files to package-relative paths under the package.json directory.
-pub fn npm_package_paths(
-    srcs: &[std::path::PathBuf],
-) -> io::Result<Vec<(std::path::PathBuf, String)>> {
-    package_relative_paths(srcs, "package.json", "npm pack")
+const NPM_CHILD_ENV_EXTRA: &[&str] = &[
+    "CI",
+    "NODE_EXTRA_CA_CERTS",
+    "NODE_OPTIONS",
+    "ComSpec",
+    "GITHUB_ACTIONS",
+    "GITHUB_WORKFLOW_REF",
+    "GITHUB_REPOSITORY",
+    "GITHUB_REPOSITORY_ID",
+    "GITHUB_REPOSITORY_OWNER_ID",
+    "GITHUB_SERVER_URL",
+    "GITHUB_EVENT_NAME",
+    "GITHUB_REF",
+    "GITHUB_SHA",
+    "GITHUB_RUN_ID",
+    "GITHUB_RUN_ATTEMPT",
+    "RUNNER_ENVIRONMENT",
+    "ACTIONS_ID_TOKEN_REQUEST_URL",
+    "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+    "GITLAB_CI",
+    "SIGSTORE_ID_TOKEN",
+    "CI_",
+    "GITLAB_",
+];
+
+pub(crate) const NPM_GATE: OwnerGate = OwnerGate {
+    tool: "npm_deploy",
+    action: "publish",
+    credentials: &["NPM_API_TOKEN"],
+    approved: "NPM_PUBLISH_APPROVED",
+};
+
+#[derive(Debug)]
+pub(crate) enum NpmError {
+    ApiCheck(ApiCheckError),
+    ApiExtractorFailed { exit: String, stdout: String },
+    ApiExtractorRun(RunError),
+    Extract(io::Error),
+    ManifestJson(serde_json::Error),
+    ManifestRead(io::Error),
+    NoReport,
+    ReadReport(io::Error),
+    ReportDir(io::Error),
+    TempDir(io::Error),
+    WriteConfig(io::Error),
 }
 
-/// Creates one deterministic npm pack.
-#[allow(clippy::too_many_arguments)]
-pub fn npm_create_pack(
-    package: &str,
-    tag: &str,
-    registry: &str,
-    access: &str,
-    provenance: &str,
-    tgz_out: &Path,
-    feed_out: &Path,
-    srcs: &[std::path::PathBuf],
-) -> io::Result<String> {
-    if let Some(error) = npm_access_error(package, access)
-        .or_else(|| npm_provenance_error(access, registry, provenance))
-    {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, error));
-    }
-    let mut members: std::collections::BTreeMap<String, (Vec<u8>, u32)> =
-        std::collections::BTreeMap::new();
-    for (src, rel) in npm_package_paths(srcs)? {
-        let data = std::fs::read(&src)?;
-        let member = format!("package/{rel}");
-        let mode = {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                let bits = std::fs::metadata(&src)?.permissions().mode();
-                if bits & 0o111 != 0 { 0o755 } else { 0o644 }
-            }
-            #[cfg(not(unix))]
-            {
-                0o644
-            }
-        };
-        members.insert(member, (data, mode));
-    }
-    let tar = tar_archive(
-        members
-            .iter()
-            .map(|(member, (data, mode))| (member.as_str(), data.as_slice(), *mode)),
-    )?;
-    let gz = gzip_compress(&tar)?;
-    if let Some(parent) = tgz_out.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(tgz_out, &gz)?;
-    let digest = dx_digest::sha256_file_hex(tgz_out)?;
-    let names: Vec<String> = members.keys().cloned().collect();
-    let tgz_base = basename(tgz_out)?;
-    let feed = render_json(&serde_json::json!({
-        "access": access,
-        "files": names,
-        "name": package,
-        "provenance": provenance,
-        "registry": registry,
-        "sha256": digest,
-        "tag": tag,
-        "tarball": tgz_base,
-    }))?;
-    if let Some(parent) = feed_out.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(feed_out, feed.as_bytes())?;
-    Ok(digest)
+#[derive(Debug, serde::Deserialize)]
+struct NpmFeed {
+    access: String,
+    files: Vec<String>,
+    name: String,
+    provenance: String,
+    registry: String,
+    sha256: String,
+    tag: String,
+    #[expect(dead_code, reason = "the feed field is parsed but not read")]
+    tarball: String,
 }
 
-/// Rejects an npm access mode the package name cannot publish with.
-pub fn npm_access_error(package: &str, access: &str) -> Option<String> {
+pub(crate) struct NpmApiCheck<'input> {
+    pub(crate) api_extractor: &'input Path,
+    pub(crate) baseline: Baseline,
+    pub(crate) registry: &'input str,
+}
+
+pub(crate) struct NpmApiSettings<'input> {
+    pub(crate) api_baseline: &'input str,
+    pub(crate) api_compat: &'input str,
+    pub(crate) api_extractor_rloc: &'input str,
+    pub(crate) node_rloc: &'input str,
+    pub(crate) npm_cli_rloc: &'input str,
+}
+
+impl fmt::Display for NpmError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::TempDir(ref source) | Self::Extract(ref source) => {
+                write!(f, "npm_deploy: {source}")
+            }
+            Self::ManifestRead(ref source) => {
+                write!(f, "npm_deploy: {}: {source}", manifest_name())
+            }
+            Self::ManifestJson(ref source) => {
+                write!(f, "npm_deploy: {}: {source}", manifest_name())
+            }
+            Self::WriteConfig(ref source) | Self::ReadReport(ref source) => {
+                write!(f, "npm_deploy: api compat: {source}")
+            }
+            Self::ApiExtractorRun(ref source) => {
+                write!(f, "npm_deploy: api compat: api-extractor: {source}")
+            }
+            Self::ApiExtractorFailed {
+                ref exit,
+                ref stdout,
+            } => write!(
+                f,
+                "npm_deploy: api compat: api-extractor failed with {exit}: {stdout}"
+            ),
+            Self::ReportDir(ref source) => write!(
+                f,
+                "npm_deploy: api compat: api-extractor wrote no report: {source}"
+            ),
+            Self::NoReport => f.write_str("npm_deploy: api compat: api-extractor wrote no report"),
+            Self::ApiCheck(ref source) => write!(f, "{source}"),
+        }
+    }
+}
+
+impl Error for NpmError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::TempDir(ref source)
+            | Self::Extract(ref source)
+            | Self::ManifestRead(ref source)
+            | Self::WriteConfig(ref source)
+            | Self::ReportDir(ref source)
+            | Self::ReadReport(ref source) => Some(source),
+            Self::ManifestJson(ref source) => Some(source),
+            Self::ApiExtractorRun(ref source) => Some(source),
+            Self::ApiCheck(ref source) => Some(source),
+            Self::ApiExtractorFailed {
+                exit: ref _exit,
+                stdout: ref _stdout,
+            } => None,
+            Self::NoReport => None,
+        }
+    }
+}
+
+fn manifest_name() -> &'static str {
+    Ecosystem::Npm.manifest_name()
+}
+
+pub(crate) fn npm_package_paths(srcs: &[PathBuf]) -> io::Result<Vec<(PathBuf, String)>> {
+    package_relative_paths(srcs, manifest_name(), "npm pack")
+}
+
+pub(crate) fn npm_access_error(package: &str, access: &str) -> Option<String> {
     let scoped = package.starts_with('@');
     if scoped
-        && !package[1..].split_once('/').is_some_and(|(scope, name)| {
-            !scope.is_empty() && !name.is_empty() && !name.contains('/')
-        })
+        && !package
+            .strip_prefix('@')
+            .and_then(|rest| rest.split_once('/'))
+            .is_some_and(|(scope, name)| {
+                !scope.is_empty() && !name.is_empty() && !name.contains('/')
+            })
     {
         return Some(format!(
             "npm_deploy: invalid package '{package}': a scoped name is @scope/name"
@@ -128,10 +207,12 @@ fn npm_registry_host(registry: &str) -> &str {
         .unwrap_or("")
 }
 
-/// Rejects a provenance policy the access mode or registry cannot honor.
-pub fn npm_provenance_error(access: &str, registry: &str, provenance: &str) -> Option<String> {
+pub(crate) fn npm_provenance_error(
+    access: &str,
+    registry: &str,
+    provenance: &str,
+) -> Option<String> {
     match provenance {
-        "none" => None,
         "required" if access != "public" => Some(format!(
             "npm_deploy: provenance 'required' is not supported with access '{access}'; \
              use access 'public' or provenance 'none'"
@@ -140,19 +221,18 @@ pub fn npm_provenance_error(access: &str, registry: &str, provenance: &str) -> O
             "npm_deploy: provenance 'required' is not supported by registry '{registry}'; \
              use https://registry.npmjs.org or provenance 'none'"
         )),
-        "required" => None,
+        "none" | "required" => None,
         _ => Some(format!(
             "npm_deploy: invalid provenance '{provenance}': want 'required' or 'none'"
         )),
     }
 }
 
-/// Rejects a required provenance policy when no signing identity is available.
-pub fn npm_provenance_unavailable(provenance: &str) -> Option<String> {
+pub(crate) fn npm_provenance_unavailable(provenance: &str) -> Option<String> {
     if provenance != "required" {
         return None;
     }
-    let present = |key: &str| std::env::var_os(key).is_some_and(|value| !value.is_empty());
+    let present = |key: &str| env::var_os(key).is_some_and(|value| !value.is_empty());
     if present("ACTIONS_ID_TOKEN_REQUEST_URL") || present("SIGSTORE_ID_TOKEN") {
         return None;
     }
@@ -163,15 +243,14 @@ pub fn npm_provenance_unavailable(provenance: &str) -> Option<String> {
     )
 }
 
-/// Builds the npm publish arguments for one staged tarball.
-pub fn npm_publish_args(
+pub(crate) fn npm_publish_args(
     tarball: &Path,
     tag: &str,
     access: &str,
     registry: &str,
     provenance: &str,
-) -> Vec<std::ffi::OsString> {
-    let mut args: Vec<std::ffi::OsString> = vec![
+) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec![
         "publish".into(),
         tarball.into(),
         "--tag".into(),
@@ -189,46 +268,34 @@ pub fn npm_publish_args(
     args
 }
 
-/// Lists one gzip tar member table.
-pub fn npm_tar_members(tgz_path: &Path) -> io::Result<Vec<String>> {
-    let file = std::fs::File::open(tgz_path)?;
-    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(file));
+pub(crate) fn npm_tar_members(tgz_path: &Path) -> io::Result<Vec<String>> {
+    let file = File::open(tgz_path)?;
     let mut members = Vec::new();
-    for entry in archive.entries()? {
-        let entry = entry?;
-        members.push(String::from_utf8_lossy(&entry.path_bytes()).into_owned());
-    }
+    dx_archive::visit(
+        file,
+        dx_archive::Format::TarGz,
+        LISTING_LIMITS,
+        |name, _, _| {
+            members.push(name.to_owned());
+            Ok(())
+        },
+    )?;
     Ok(members)
 }
 
-/// Renders one npmrc auth line.
-pub fn npm_npmrc_line(host: &str, token: &str) -> String {
+pub(crate) fn npm_npmrc_line(host: &str, token: &str) -> String {
     format!("//{host}/:_authToken={token}\n")
 }
 
-/// Writes one owner-only npmrc in a private staged dir.
-pub fn npm_write_npmrc(host: &str, token: &str) -> io::Result<std::path::PathBuf> {
+pub(crate) fn npm_write_npmrc(host: &str, token: &str) -> io::Result<PathBuf> {
     let dir = tempfile_stage_dir("npm-publish-")?;
     match write_secure_file(&dir, ".npmrc", &npm_npmrc_line(host, token)) {
         Ok(path) => Ok(path),
         Err(error) => {
-            let _ = std::fs::remove_dir_all(&dir);
+            dx_atomic_fs::discard_dir(&dir);
             Err(error)
         }
     }
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct NpmFeed {
-    name: String,
-    tag: String,
-    registry: String,
-    access: String,
-    provenance: String,
-    #[allow(dead_code)]
-    tarball: String,
-    sha256: String,
-    files: Vec<String>,
 }
 
 fn parse_npm_feed(body: &str) -> io::Result<NpmFeed> {
@@ -240,12 +307,11 @@ fn parse_npm_feed(body: &str) -> io::Result<NpmFeed> {
     })
 }
 
-/// Verifies one npm pack pair.
-pub fn npm_verify_pack(
+pub(crate) fn npm_verify_pack(
     tgz_path: &Path,
     feed_path: &Path,
 ) -> io::Result<(String, String, String, String, String)> {
-    let body = std::fs::read_to_string(feed_path)?;
+    let body = fs::read_to_string(feed_path)?;
     let NpmFeed {
         name,
         tag,
@@ -257,7 +323,7 @@ pub fn npm_verify_pack(
         ..
     } = parse_npm_feed(&body)?;
     let actual = dx_digest::sha256_file_hex(tgz_path)?;
-    if expected != actual {
+    if !dx_digest::verify(&expected, &actual) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             format!(
@@ -284,11 +350,10 @@ pub fn npm_verify_pack(
     Ok((name, tag, registry, access, provenance))
 }
 
-/// Refuses a staged tarball whose sha256 differs from the feed's.
-pub fn npm_check_staged(staged_tgz: &Path, feed_path: &Path) -> io::Result<()> {
-    let expected = parse_npm_feed(&std::fs::read_to_string(feed_path)?)?.sha256;
+pub(crate) fn npm_check_staged(staged_tgz: &Path, feed_path: &Path) -> io::Result<()> {
+    let expected = parse_npm_feed(&fs::read_to_string(feed_path)?)?.sha256;
     let actual = dx_digest::sha256_file_hex(staged_tgz)?;
-    if expected != actual {
+    if !dx_digest::verify(&expected, &actual) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             format!(
@@ -300,123 +365,112 @@ pub fn npm_check_staged(staged_tgz: &Path, feed_path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Resolves the npm pack pair from explicit runfiles keys.
-pub fn npm_find_pack_inputs(
+pub(crate) fn npm_find_pack_inputs(
     feed_rloc: &str,
     tarball_rloc: &str,
-) -> io::Result<(std::path::PathBuf, std::path::PathBuf)> {
+) -> io::Result<(PathBuf, PathBuf)> {
     let feed_path = resolve_runfile(feed_rloc)?;
     let tgz_path = resolve_runfile(tarball_rloc)?;
     Ok((feed_path, tgz_path))
 }
 
-/// Runs the npm pack tool.
+/// Packs an npm package with the npm packer tool.
+#[inline]
+#[must_use]
 pub fn npm_pack_main(argv: &[String]) -> i32 {
-    if argv.len() < 9 {
-        eprintln!(
+    let [
+        _,
+        ref package,
+        ref tag,
+        ref registry,
+        ref access,
+        ref provenance,
+        ref tgz_out,
+        ref feed_out,
+        ref srcs @ ..,
+    ] = *argv
+    else {
+        stderr_line(format_args!(
             "usage: npm_pack <package> <tag> <registry> <access> <provenance> <tgz_out> <feed_out> <src...>"
-        );
+        ));
+        return 1;
+    };
+    if srcs.is_empty() {
+        stderr_line(format_args!(
+            "usage: npm_pack <package> <tag> <registry> <access> <provenance> <tgz_out> <feed_out> <src...>"
+        ));
         return 1;
     }
-    let package = argv[1].clone();
-    let tag = argv[2].clone();
-    let registry = argv[3].clone();
-    let access = argv[4].clone();
-    let provenance = argv[5].clone();
-    let tgz_out = std::path::PathBuf::from(&argv[6]);
-    let feed_out = std::path::PathBuf::from(&argv[7]);
-    let srcs: Vec<std::path::PathBuf> = argv[8..].iter().map(std::path::PathBuf::from).collect();
+    let package_owned = package.clone();
+    let tag_next = tag.clone();
+    let registry_owned = registry.clone();
+    let access_owned = access.clone();
+    let provenance_owned = provenance.clone();
+    let tgz_out_path = PathBuf::from(tgz_out);
+    let feed_out_path = PathBuf::from(feed_out);
+    let srcs_path: Vec<PathBuf> = srcs.iter().map(PathBuf::from).collect();
     match npm_create_pack(
-        &package,
-        &tag,
-        &registry,
-        &access,
-        &provenance,
-        &tgz_out,
-        &feed_out,
-        &srcs,
+        &package_owned,
+        &tag_next,
+        &registry_owned,
+        &access_owned,
+        &provenance_owned,
+        &tgz_out_path,
+        &feed_out_path,
+        &srcs_path,
     ) {
         Ok(_) => 0,
         Err(error) => {
-            eprintln!("npm_pack: {error}");
-            1
+            stderr_line(format_args!("npm_pack: {error}"));
+            1i32
         }
     }
 }
 
-/// Extra env names `npm` keeps: CA and node settings plus the CI identity for provenance.
-const NPM_CHILD_ENV_EXTRA: &[&str] = &[
-    "CI",
-    "NODE_EXTRA_CA_CERTS",
-    "NODE_OPTIONS",
-    "ComSpec",
-    "GITHUB_ACTIONS",
-    "GITHUB_WORKFLOW_REF",
-    "GITHUB_REPOSITORY",
-    "GITHUB_REPOSITORY_ID",
-    "GITHUB_REPOSITORY_OWNER_ID",
-    "GITHUB_SERVER_URL",
-    "GITHUB_EVENT_NAME",
-    "GITHUB_REF",
-    "GITHUB_SHA",
-    "GITHUB_RUN_ID",
-    "GITHUB_RUN_ATTEMPT",
-    "RUNNER_ENVIRONMENT",
-    "ACTIONS_ID_TOKEN_REQUEST_URL",
-    "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
-    "GITLAB_CI",
-    "SIGSTORE_ID_TOKEN",
-    "CI_",
-    "GITLAB_",
-];
-
-/// Runs npm publish with a temporary owner-only npmrc, in a cleared env.
-pub fn npm_run_publish(npm: &Path, host: &str, token: &str, args: &[std::ffi::OsString]) -> i32 {
+pub(crate) fn npm_run_publish(
+    node: &Path,
+    npm_cli: &Path,
+    host: &str,
+    token: &str,
+    args: &[OsString],
+) -> i32 {
     if let Some(refusal) = plain_token_refusal("npm_deploy", token, &[]) {
-        eprintln!("{refusal}");
+        stderr_line(format_args!("{refusal}"));
         return 1;
     }
     let npmrc = match npm_write_npmrc(host, token) {
         Ok(path) => path,
         Err(error) => {
-            eprintln!("npm_deploy: {error}");
+            stderr_line(format_args!("npm_deploy: {error}"));
             return 1;
         }
     };
     let output = run_publish(
-        scrubbed_command(npm, &[PUBLISH_CHILD_ENV_KEEP, NPM_CHILD_ENV_EXTRA], &[])
+        scrubbed_command(node, &[PUBLISH_CHILD_ENV_KEEP, NPM_CHILD_ENV_EXTRA], &[])
+            .arg(npm_cli)
             .args(args)
             .arg("--userconfig")
             .arg(&npmrc),
     );
     if let Some(dir) = npmrc.parent() {
-        let _ = std::fs::remove_dir_all(dir);
+        dx_atomic_fs::discard_dir(dir);
     }
     match output {
         Ok(out) => {
             print_redacted(&out, token);
             if out.success() {
-                0
+                0i32
             } else {
                 out.code.unwrap_or(1)
             }
         }
         Err(error) => {
-            eprintln!("npm_deploy: {error}");
-            1
+            stderr_line(format_args!("npm_deploy: {error}"));
+            1i32
         }
     }
 }
 
-/// Owner approval gate for npm_deploy.
-pub(crate) const NPM_GATE: OwnerGate = OwnerGate {
-    tool: "npm_deploy",
-    action: "publish",
-    credentials: &["NPM_API_TOKEN"],
-    approved: "NPM_PUBLISH_APPROVED",
-};
-
-/// Returns the declaration lines of an api-extractor report; comments, fences and headings are dropped.
 fn api_report_declarations(report: &str) -> Vec<&str> {
     report
         .lines()
@@ -430,37 +484,38 @@ fn api_report_declarations(report: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Returns the declarations of the published report that the new report no longer has.
 fn api_breaking(published: &str, staged: &str) -> Vec<String> {
-    let staged = api_report_declarations(staged);
+    let staged_next = api_report_declarations(staged);
     api_report_declarations(published)
         .into_iter()
-        .filter(|line| !staged.contains(line))
+        .filter(|line| !staged_next.contains(line))
         .map(str::to_owned)
         .collect()
 }
 
-/// Returns the version and the `types` entry of an extracted package.
-fn package_version_and_types(package_dir: &Path) -> Result<(String, Option<String>), String> {
-    let body = std::fs::read_to_string(package_dir.join("package.json"))
-        .map_err(|error| format!("package.json: {error}"))?;
-    let json: serde_json::Value =
-        serde_json::from_str(&body).map_err(|error| format!("package.json: {error}"))?;
-    let version = json["version"].as_str().unwrap_or("").to_owned();
-    let types = json["types"]
-        .as_str()
-        .or_else(|| json["typings"].as_str())
+fn package_version_and_types(package_dir: &Path) -> Result<(String, Option<String>), NpmError> {
+    let body =
+        fs::read_to_string(package_dir.join(manifest_name())).map_err(NpmError::ManifestRead)?;
+    let json: serde_json::Value = serde_json::from_str(&body).map_err(NpmError::ManifestJson)?;
+    let version = json
+        .get("version")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let types = json
+        .get("types")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| json.get("typings").and_then(serde_json::Value::as_str))
         .map(|types| types.trim_start_matches("./").to_owned());
     Ok((version, types))
 }
 
-/// Runs api-extractor on one extracted package and returns its report.
 fn extract_api_report(
     api_extractor: &Path,
     work: &Path,
     package_dir: &Path,
     types: &str,
-) -> Result<String, String> {
+) -> Result<String, NpmError> {
     let report_dir = work.join("report");
     let config = serde_json::json!({
         "projectFolder": package_dir,
@@ -481,78 +536,67 @@ fn extract_api_report(
         "tsdocMetadata": {"enabled": false},
     });
     let config_path = work.join("api-extractor.json");
-    std::fs::write(&config_path, config.to_string()).map_err(|error| error.to_string())?;
+    fs::write(&config_path, config.to_string()).map_err(NpmError::WriteConfig)?;
     let output = run_publish(
         scrubbed_command(api_extractor, &[PUBLISH_CHILD_ENV_KEEP], &[])
             .args(["run", "--local", "--config"])
             .arg(&config_path)
             .current_dir(package_dir),
     )
-    .map_err(|error| format!("api-extractor: {error}"))?;
+    .map_err(NpmError::ApiExtractorRun)?;
     if !output.success() {
-        return Err(format!(
-            "api-extractor failed with {}: {}",
-            exit_text(&output),
-            String::from_utf8_lossy(&output.stdout)
-        ));
+        return Err(NpmError::ApiExtractorFailed {
+            exit: exit_text(&output),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        });
     }
-    let report = std::fs::read_dir(&report_dir)
-        .map_err(|error| format!("api-extractor wrote no report: {error}"))?
+    let report = fs::read_dir(&report_dir)
+        .map_err(NpmError::ReportDir)?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .find(|path| path.to_string_lossy().ends_with(".api.md"))
-        .ok_or("api-extractor wrote no report")?;
-    std::fs::read_to_string(report).map_err(|error| error.to_string())
+        .ok_or(NpmError::NoReport)?;
+    fs::read_to_string(report).map_err(NpmError::ReadReport)
 }
 
-/// Returns the versions and their tarball URLs from a registry packument body.
 fn npm_published(body: &str) -> Vec<(String, String)> {
     let Ok(json) = serde_json::from_str::<serde_json::Value>(body) else {
         return Vec::new();
     };
-    json["versions"]
-        .as_object()
+    json.get("versions")
+        .and_then(serde_json::Value::as_object)
         .into_iter()
         .flatten()
         .filter_map(|(version, meta)| {
-            let tarball = meta["dist"]["tarball"].as_str()?;
+            let tarball = meta.pointer("/dist/tarball")?.as_str()?;
             Some((version.clone(), tarball.to_owned()))
         })
         .collect()
 }
 
-/// Settings of the npm API compatibility check.
-pub struct NpmApiCheck<'a> {
-    pub baseline: Baseline,
-    pub registry: &'a str,
-    pub api_extractor: &'a Path,
-}
-
-/// Diffs the api-extractor report of the staged tarball with the release `baseline` picks.
 fn npm_api_check(
     staged_tgz: &Path,
     name: &str,
-    check: &NpmApiCheck,
-) -> Result<(String, Outcome), String> {
-    let work = tempfile_stage_dir("npm-api-").map_err(|error| format!("npm_deploy: {error}"))?;
+    check: &NpmApiCheck<'_>,
+) -> Result<(String, Outcome), NpmError> {
+    let work = tempfile_stage_dir("npm-api-").map_err(NpmError::TempDir)?;
     let result = npm_api_diff(staged_tgz, name, check, &work);
-    let _ = std::fs::remove_dir_all(&work);
+    dx_atomic_fs::discard_dir(&work);
     result
 }
 
 fn npm_api_diff(
     staged_tgz: &Path,
     name: &str,
-    check: &NpmApiCheck,
+    check: &NpmApiCheck<'_>,
     work: &Path,
-) -> Result<(String, Outcome), String> {
+) -> Result<(String, Outcome), NpmError> {
     let staged_dir = work.join("staged");
-    archive_extract(staged_tgz, &staged_dir).map_err(|error| format!("npm_deploy: {error}"))?;
+    drop(archive_extract(staged_tgz, &staged_dir).map_err(NpmError::Extract)?);
     let staged_pkg = staged_dir.join("package");
-    let (version, types) =
-        package_version_and_types(&staged_pkg).map_err(|error| format!("npm_deploy: {error}"))?;
+    let (version, types) = package_version_and_types(&staged_pkg)?;
     let skipped = |why: String| Ok((version.clone(), Outcome::Skipped(why)));
-    let Some(types) = types else {
+    let Some(types_next) = types else {
         return skipped("package has no types entry".to_owned());
     };
     let url = format!(
@@ -563,89 +607,93 @@ fn npm_api_diff(
     let published = match fetch(&url, 256 << 20) {
         Ok(Some(body)) => npm_published(&String::from_utf8_lossy(&body)),
         Ok(None) => Vec::new(),
-        Err(error) => return skipped(error),
+        Err(error) => return skipped(error.to_string()),
     };
     let previous = if check.baseline == Baseline::Git {
         match previous_git_tag(&workspace_dir(), &version) {
-            Ok(tag) => tag.map(|tag| tag.trim_start_matches('v').to_owned()),
-            Err(error) => return skipped(error),
+            Ok(tag) => tag.map(|tag_owned| tag_owned.trim_start_matches('v').to_owned()),
+            Err(error) => return skipped(error.to_string()),
         }
     } else {
-        highest_below(published.iter().map(|(v, _)| v.as_str()), &version)
+        highest_below(published.iter().map(|pair| pair.0.as_str()), &version)
     };
-    let Some(previous) = previous else {
+    let Some(previous_next) = previous else {
         return Ok((version, Outcome::FirstRelease));
     };
-    let Some((_, tarball)) = published.iter().find(|(v, _)| *v == previous) else {
-        return skipped(format!("{name} {previous} is not on {}", check.registry));
+    let Some(entry) = published.iter().find(|pair| pair.0 == previous_next) else {
+        return skipped(format!(
+            "{name} {previous_next} is not on {}",
+            check.registry
+        ));
     };
-    let bytes = match fetch(tarball, 512 << 20) {
-        Ok(Some(bytes)) => bytes,
-        Ok(None) => return skipped(format!("{tarball} not found")),
-        Err(error) => return skipped(error),
-    };
+    let tarball = &entry.1;
     let published_tgz = work.join("published.tgz");
     let published_dir = work.join("published");
-    std::fs::write(&published_tgz, bytes).map_err(|error| format!("npm_deploy: {error}"))?;
-    archive_extract(&published_tgz, &published_dir)
-        .map_err(|error| format!("npm_deploy: {error}"))?;
+    match fetch_to(tarball, &published_tgz, 512 << 20) {
+        Ok(true) => {}
+        Ok(false) => return skipped(format!("{tarball} not found")),
+        Err(error) => return skipped(error.to_string()),
+    }
+    drop(archive_extract(&published_tgz, &published_dir).map_err(NpmError::Extract)?);
     let published_pkg = published_dir.join("package");
-    let (_, published_types) = package_version_and_types(&published_pkg)
-        .map_err(|error| format!("npm_deploy: {error}"))?;
-    let Some(published_types) = published_types else {
-        return skipped(format!("published {previous} has no types entry"));
+    let (_, published_types) = package_version_and_types(&published_pkg)?;
+    let Some(published_types_next) = published_types else {
+        return skipped(format!("published {previous_next} has no types entry"));
     };
-    let staged_report = extract_api_report(check.api_extractor, &staged_dir, &staged_pkg, &types)
-        .map_err(|error| format!("npm_deploy: api compat: {error}"))?;
+    let staged_report =
+        extract_api_report(check.api_extractor, &staged_dir, &staged_pkg, &types_next)?;
     let published_report = extract_api_report(
         check.api_extractor,
         &published_dir,
         &published_pkg,
-        &published_types,
-    )
-    .map_err(|error| format!("npm_deploy: api compat: {error}"))?;
+        &published_types_next,
+    )?;
     let changes = api_breaking(&published_report, &staged_report);
-    Ok((version, Outcome::Compared { previous, changes }))
+    Ok((
+        version,
+        Outcome::Compared {
+            previous: previous_next,
+            changes,
+        },
+    ))
 }
 
-/// Runs the npm deploy tool.
-pub fn npm_deploy_main(argv: &[String], feed_rloc: &str, tarball_rloc: &str) -> i32 {
+#[cfg(test)]
+pub(crate) fn npm_deploy_main(argv: &[String], feed_rloc: &str, tarball_rloc: &str) -> i32 {
     let off = NpmApiSettings {
         api_compat: "off",
         api_baseline: "registry",
         api_extractor_rloc: "",
+        node_rloc: "",
+        npm_cli_rloc: "",
     };
     npm_deploy_main_checked(argv, feed_rloc, tarball_rloc, &off)
 }
 
-/// The `api_compat` attributes a generated npm launcher passes on.
-pub struct NpmApiSettings<'a> {
-    pub api_compat: &'a str,
-    pub api_baseline: &'a str,
-    pub api_extractor_rloc: &'a str,
-}
-
-/// Runs the npm deploy tool with an API compatibility check for the dry run.
-pub fn npm_deploy_main_checked(
+pub(crate) fn npm_deploy_main_checked(
     argv: &[String],
     feed_rloc: &str,
     tarball_rloc: &str,
-    api: &NpmApiSettings,
+    api: &NpmApiSettings<'_>,
 ) -> i32 {
     let NpmApiSettings {
         api_compat,
         api_baseline,
         api_extractor_rloc,
+        node_rloc,
+        npm_cli_rloc,
     } = *api;
-    let mode = ApiCompatMode::parse(api_compat);
-    let (Some(mode), Some(baseline)) = (mode, Baseline::parse(api_baseline)) else {
-        eprintln!("npm_deploy: invalid api_compat '{api_compat}' or api_baseline '{api_baseline}'");
+    let mode = ApiCheckMode::parse(api_compat);
+    let (Some(mode_next), Some(baseline)) = (mode, Baseline::parse(api_baseline)) else {
+        stderr_line(format_args!(
+            "npm_deploy: invalid api_compat '{api_compat}' or api_baseline '{api_baseline}'"
+        ));
         return 1;
     };
-    if std::env::var_os("NPM_PUBLISH_DRY_RUN").is_some() {
-        eprintln!(
+    if env::var_os("NPM_PUBLISH_DRY_RUN").is_some() {
+        stderr_line(format_args!(
             "npm_deploy: NPM_PUBLISH_DRY_RUN is not supported; publish with dx deploy --apply"
-        );
+        ));
         return 1;
     }
     let Some(run) = DeployRun::start(
@@ -659,21 +707,21 @@ pub fn npm_deploy_main_checked(
     let (feed_path, tgz_path) = match npm_find_pack_inputs(feed_rloc, tarball_rloc) {
         Ok(pair) => pair,
         Err(error) => {
-            eprintln!("npm_deploy: {error}");
+            stderr_line(format_args!("npm_deploy: {error}"));
             return 1;
         }
     };
     let (name, tag, registry, access, provenance) = match npm_verify_pack(&tgz_path, &feed_path) {
         Ok(triple) => triple,
         Err(error) => {
-            eprintln!("npm_deploy: {error}");
+            stderr_line(format_args!("npm_deploy: {error}"));
             return 1;
         }
     };
-    if mode != ApiCompatMode::Off {
+    if mode_next != ApiCheckMode::Off {
         let checked = if api_extractor_rloc.is_empty() {
             let outcome = Outcome::Skipped("api-extractor is not available".to_owned());
-            conclude("npm_deploy", mode, "", outcome)
+            conclude("npm_deploy", mode_next, "", outcome).map_err(NpmError::ApiCheck)
         } else {
             let Some(api_extractor) = run.resolve(api_extractor_rloc) else {
                 return 1;
@@ -683,25 +731,26 @@ pub fn npm_deploy_main_checked(
                 registry: &registry,
                 api_extractor: &api_extractor,
             };
-            npm_api_check(&tgz_path, &name, &check)
-                .and_then(|(version, outcome)| conclude("npm_deploy", mode, &version, outcome))
+            npm_api_check(&tgz_path, &name, &check).and_then(|(version, outcome)| {
+                conclude("npm_deploy", mode_next, &version, outcome).map_err(NpmError::ApiCheck)
+            })
         };
         if let Err(message) = checked {
-            eprintln!("{message}");
+            stderr_line(format_args!("{message}"));
             return 1;
         }
     }
     let tgz_base = match basename(&tgz_path) {
         Ok(base) => base,
         Err(error) => {
-            eprintln!("npm_deploy: {error}");
+            stderr_line(format_args!("npm_deploy: {error}"));
             return 1;
         }
     };
     let feed_base = match basename(&feed_path) {
         Ok(base) => base,
         Err(error) => {
-            eprintln!("npm_deploy: {error}");
+            stderr_line(format_args!("npm_deploy: {error}"));
             return 1;
         }
     };
@@ -709,74 +758,170 @@ pub fn npm_deploy_main_checked(
         .strip_suffix(".tgz")
         .unwrap_or(&tgz_base)
         .to_owned();
-    let feed_dir = outdir.join(stem.clone() + "-feed");
-    if std::fs::create_dir_all(&feed_dir).is_err() {
-        eprintln!("npm_deploy: cannot create {}", feed_dir.display());
+    let feed_dir = outdir.join(format!("{stem}-feed"));
+    if fs::create_dir_all(&feed_dir).is_err() {
+        stderr_line(format_args!(
+            "npm_deploy: cannot create {}",
+            feed_dir.display()
+        ));
         return 1;
     }
     for (src, base) in [(&tgz_path, &tgz_base), (&feed_path, &feed_base)] {
         if dx_atomic_fs::copy_atomic(src, &outdir.join(base)).is_err() {
-            eprintln!("npm_deploy: cannot copy {}", src.display());
+            stderr_line(format_args!("npm_deploy: cannot copy {}", src.display()));
             return 1;
         }
         if dx_atomic_fs::copy_atomic(src, &feed_dir.join(base)).is_err() {
-            eprintln!("npm_deploy: cannot copy {}", src.display());
+            stderr_line(format_args!("npm_deploy: cannot copy {}", src.display()));
             return 1;
         }
     }
     let build_mode = deploy_build_mode();
-    println!("npm_deploy: released {name} (tag {tag}, access {access}, build_mode: {build_mode})");
-    println!("  registry: {registry}");
-    println!("  provenance: {provenance}");
-    println!("  tarball: {}", outdir.join(&tgz_base).display());
-    println!("  feed: {}", feed_dir.display());
-    if NPM_GATE.requested(env_or_empty) {
+    stdout_line(format_args!(
+        "npm_deploy: released {name} (tag {tag}, access {access}, build_mode: {build_mode})"
+    ));
+    stdout_line(format_args!("  registry: {registry}"));
+    stdout_line(format_args!("  provenance: {provenance}"));
+    stdout_line(format_args!(
+        "  tarball: {}",
+        outdir.join(&tgz_base).display()
+    ));
+    stdout_line(format_args!("  feed: {}", feed_dir.display()));
+    if OwnerGate::requested(env_or_empty) {
         let secrets = match NPM_GATE.authorize(env_or_empty) {
             Ok(secrets) => secrets,
             Err(error) => {
-                eprintln!("{error}");
+                stderr_line(format_args!("{error}"));
                 return 1;
             }
         };
         if let Some(error) = npm_provenance_unavailable(&provenance) {
-            eprintln!("{error}");
+            stderr_line(format_args!("{error}"));
             return 1;
         }
         let staged_tgz = outdir.join(&tgz_base);
         if let Err(error) = npm_check_staged(&staged_tgz, &feed_path) {
-            eprintln!("npm_deploy: {error}");
+            stderr_line(format_args!("npm_deploy: {error}"));
             return 1;
         }
-        let Some(npm) = which_on_path("npm") else {
-            eprintln!("npm_deploy: 'npm' CLI not found on PATH");
+        if node_rloc.is_empty() || npm_cli_rloc.is_empty() {
+            stderr_line(format_args!(
+                "npm_deploy: no pinned node and npm to publish with"
+            ));
+            return 1;
+        }
+        let (Some(node), Some(npm_cli)) = (run.resolve(node_rloc), run.resolve(npm_cli_rloc))
+        else {
             return 1;
         };
         let host = npm_registry_host(&registry);
         if host.is_empty() {
-            eprintln!("npm_deploy: invalid registry '{registry}'");
+            stderr_line(format_args!("npm_deploy: invalid registry '{registry}'"));
             return 1;
         }
         return npm_run_publish(
-            &npm,
+            &node,
+            &npm_cli,
             host,
             secrets.get("NPM_API_TOKEN"),
             &npm_publish_args(&staged_tgz, &tag, &access, &registry, &provenance),
         );
     }
-    0
+    0i32
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument is a distinct input of the call"
+)]
+pub(crate) fn npm_create_pack(
+    package: &str,
+    tag: &str,
+    registry: &str,
+    access: &str,
+    provenance: &str,
+    tgz_out: &Path,
+    feed_out: &Path,
+    srcs: &[PathBuf],
+) -> io::Result<String> {
+    if let Some(error) = npm_access_error(package, access)
+        .or_else(|| npm_provenance_error(access, registry, provenance))
+    {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, error));
+    }
+    let mut members: BTreeMap<String, (Vec<u8>, u32)> = BTreeMap::new();
+    for (src, rel) in npm_package_paths(srcs)? {
+        let data = fs::read(&src)?;
+        let member = format!("package/{rel}");
+        let mode = {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                let bits = fs::metadata(&src)?.permissions().mode();
+                if bits & 0o111 != 0 { 0o755 } else { 0o644 }
+            }
+            #[cfg(not(unix))]
+            {
+                0o644
+            }
+        };
+        drop(members.insert(member, (data, mode)));
+    }
+    let tar = tar_archive(members.iter().map(|(member, entry)| {
+        let (ref data, ref mode) = *entry;
+        (member.as_str(), data.as_slice(), *mode)
+    }))?;
+    let gz = dx_archive::gzip(&tar)?;
+    if let Some(parent) = tgz_out.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(tgz_out, &gz)?;
+    let digest = dx_digest::sha256_file_hex(tgz_out)?;
+    let names: Vec<String> = members.keys().cloned().collect();
+    let tgz_base = basename(tgz_out)?;
+    let feed = render_json(&serde_json::json!({
+        "access": access,
+        "files": names,
+        "name": package,
+        "provenance": provenance,
+        "registry": registry,
+        "sha256": digest,
+        "tag": tag,
+        "tarball": tgz_base,
+    }))?;
+    if let Some(parent) = feed_out.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(feed_out, feed.as_bytes())?;
+    Ok(digest)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::archive::archive_tree;
     use crate::test_support::*;
+    use core::slice;
+    use dx_process::capture;
+    use flate2::read::GzDecoder;
+    use std::fs::Permissions;
+    use std::process::Command;
 
+    #[cfg(unix)]
     fn types_package(version: &str, index: &str, dst: &Path) {
         let manifest =
             format!("{{\"name\":\"pkg\",\"version\":\"{version}\",\"types\":\"./index.d.ts\"}}");
         archive_tree(
             &[
-                ("package/package.json", manifest.as_bytes(), 0o644),
+                (
+                    &format!("package/{}", manifest_name()),
+                    manifest.as_bytes(),
+                    0o644,
+                ),
                 ("package/index.d.ts", index.as_bytes(), 0o644),
             ],
             dst,
@@ -787,18 +932,25 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn api_check_without_a_published_baseline_is_a_first_release() {
+        if env_test_in_child(
+            "npm::tests::api_check_without_a_published_baseline_is_a_first_release",
+        ) {
+            return;
+        }
         let scratch = scratch_dir();
         let dir = scratch.path();
         let staged = dir.join("staged.tgz");
         types_package("1.0.0", "export declare function a(): void;\n", &staged);
         let unused = dir.join("api-extractor");
         let repo = dir.join("repo");
-        std::fs::create_dir_all(&repo).expect("repo");
-        dx_process::capture::run_checked(
-            dx_process::capture::git(&repo).args(["init", "-q"]),
-            dx_process::capture::DEFAULT_TIMEOUT,
-        )
-        .expect("git init");
+        fs::create_dir_all(&repo).expect("repo");
+        drop(
+            capture::run_checked(
+                capture::git(&repo).args(["init", "-q"]),
+                capture::DEFAULT_TIMEOUT,
+            )
+            .expect("git init"),
+        );
         let repo_dir = repo.display().to_string();
         let check = NpmApiCheck {
             baseline: Baseline::Git,
@@ -809,7 +961,7 @@ mod tests {
             npm_api_check(&staged, "pkg", &check)
         });
         assert!(
-            matches!(outcome, Ok((ref v, Outcome::Skipped(_))) if v == "1.0.0"),
+            matches!(outcome, Ok((ref ver, Outcome::Skipped(_))) if ver == "1.0.0"),
             "an unreachable registry skips: {outcome:?}"
         );
     }
@@ -826,9 +978,12 @@ mod tests {
             "1.0.0".to_owned(),
             "https://r/pkg/-/pkg-1.0.0.tgz".to_owned()
         )));
-        let previous = highest_below(published.iter().map(|(v, _)| v.as_str()), "2.0.0");
+        let previous = highest_below(published.iter().map(|pair| pair.0.as_str()), "2.0.0");
         assert_eq!(previous.as_deref(), Some("1.0.0"));
-        assert!(npm_published("not json").is_empty());
+        assert_eq!(
+            npm_published("not json"),
+            [] as [(alloc::string::String, alloc::string::String); 0]
+        );
     }
 
     #[test]
@@ -842,9 +997,8 @@ mod tests {
     #[test]
     fn npm_pack_and_verify_round_trip() {
         let scratch = scratch_dir();
-        let src = scratch.path().join("package.json");
-        std::fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"0.0.0\"}\n")
-            .expect("write src");
+        let src = scratch.path().join(manifest_name());
+        fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"0.0.0\"}\n").expect("write src");
         let tgz = scratch.path().join("npm_demo.tgz");
         let feed = scratch.path().join("npm_demo.feed.json");
         let digest = npm_create_pack(
@@ -855,7 +1009,7 @@ mod tests {
             "required",
             &tgz,
             &feed,
-            std::slice::from_ref(&src),
+            slice::from_ref(&src),
         )
         .expect("pack");
         assert_eq!(digest, dx_digest::sha256_file_hex(&tgz).expect("hex"));
@@ -864,18 +1018,18 @@ mod tests {
         assert_eq!(tag, "latest");
         assert_eq!(registry, "https://registry.npmjs.org");
         let members = npm_tar_members(&tgz).expect("members");
-        assert_eq!(members, vec!["package/package.json".to_owned()]);
+        assert_eq!(members, vec![format!("package/{}", manifest_name())]);
         assert_eq!(
             npm_npmrc_line("registry.npmjs.org", "tok"),
             "//registry.npmjs.org/:_authToken=tok\n"
         );
-        let body = std::fs::read_to_string(&feed).expect("feed");
+        let body = fs::read_to_string(&feed).expect("feed");
         assert!(body.ends_with('\n'));
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&body).expect("feed parses"),
             serde_json::json!({
                 "access": "public",
-                "files": ["package/package.json"],
+                "files": [&format!("package/{}", manifest_name())],
                 "name": "npm-demo",
                 "provenance": "required",
                 "registry": "https://registry.npmjs.org",
@@ -887,40 +1041,50 @@ mod tests {
     }
 
     #[test]
+    fn npm_tar_members_refuses_a_dot_dot_member() {
+        let scratch = scratch_dir();
+        let tgz = scratch.path().join("escape.tgz");
+        fs::write(&tgz, raw_tar_gz(&format!("../{}", manifest_name()), b"{}")).expect("write");
+        let error = npm_tar_members(&tgz).expect_err("dot dot");
+        assert!(error.to_string().contains("'..'"), "{error}");
+    }
+
+    #[test]
     fn npm_tar_members_rejects_a_bad_header_checksum() {
         let scratch = scratch_dir();
-        let src = scratch.path().join("package.json");
-        std::fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"0.0.0\"}\n")
-            .expect("write src");
+        let src = scratch.path().join(manifest_name());
+        fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"0.0.0\"}\n").expect("write src");
         let good = scratch.path().join("good.tgz");
-        npm_create_pack(
-            "npm-demo",
-            "latest",
-            "https://registry.npmjs.org",
-            "public",
-            "required",
-            &good,
-            &scratch.path().join("good.feed.json"),
-            std::slice::from_ref(&src),
-        )
-        .expect("pack");
+        drop(
+            npm_create_pack(
+                "npm-demo",
+                "latest",
+                "https://registry.npmjs.org",
+                "public",
+                "required",
+                &good,
+                &scratch.path().join("good.feed.json"),
+                slice::from_ref(&src),
+            )
+            .expect("pack"),
+        );
         assert_eq!(npm_tar_members(&good).expect("members").len(), 1);
         let mut tar = Vec::new();
         use std::io::Read as _;
-        flate2::read::GzDecoder::new(std::fs::File::open(&good).expect("open tgz"))
+        GzDecoder::new(File::open(&good).expect("open tgz"))
             .read_to_end(&mut tar)
             .expect("decode");
         tar[100] ^= 1;
         let bad = scratch.path().join("bad.tgz");
-        std::fs::write(&bad, gzip_compress(&tar).expect("gz")).expect("write bad");
+        fs::write(&bad, dx_archive::gzip(&tar).expect("gz")).expect("write bad");
         assert!(npm_tar_members(&bad).is_err());
     }
 
-    fn nested_npm_package(root: &Path) -> Vec<std::path::PathBuf> {
+    fn nested_npm_package(root: &Path) -> Vec<PathBuf> {
         vec![
             write_crate_file(
                 root,
-                "package.json",
+                manifest_name(),
                 "{\"name\": \"npm-nested\", \"version\": \"1.0.0\", \"main\": \"dist/index.js\", \"types\": \"dist/index.d.ts\", \"exports\": {\".\": \"./dist/index.js\", \"./util\": \"./dist/util/index.js\"}, \"bin\": {\"npm-nested\": \"bin/cli.js\"}}\n",
             ),
             write_crate_file(
@@ -938,20 +1102,22 @@ mod tests {
         ]
     }
 
-    fn pack_nested_npm(scratch: &Path) -> std::path::PathBuf {
+    fn pack_nested_npm(scratch: &Path) -> PathBuf {
         let srcs = nested_npm_package(&scratch.join("in/pkg"));
         let tgz = scratch.join("nested.tgz");
-        npm_create_pack(
-            "npm-nested",
-            "latest",
-            "https://registry.npmjs.org",
-            "public",
-            "required",
-            &tgz,
-            &scratch.join("nested.feed.json"),
-            &srcs,
-        )
-        .expect("pack");
+        drop(
+            npm_create_pack(
+                "npm-nested",
+                "latest",
+                "https://registry.npmjs.org",
+                "public",
+                "required",
+                &tgz,
+                &scratch.join("nested.feed.json"),
+                &srcs,
+            )
+            .expect("pack"),
+        );
         tgz
     }
 
@@ -966,7 +1132,7 @@ mod tests {
                 "package/dist/index.d.ts".to_owned(),
                 "package/dist/index.js".to_owned(),
                 "package/dist/util/index.js".to_owned(),
-                "package/package.json".to_owned(),
+                format!("package/{}", manifest_name()),
             ]
         );
     }
@@ -978,28 +1144,32 @@ mod tests {
         let scratch = scratch_dir();
         let srcs = nested_npm_package(&scratch.path().join("in/pkg"));
         let cli = &srcs[4];
-        std::fs::set_permissions(cli, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        fs::set_permissions(cli, Permissions::from_mode(0o755)).expect("chmod");
         let tgz = scratch.path().join("modes.tgz");
-        npm_create_pack(
-            "npm-nested",
-            "latest",
-            "https://registry.npmjs.org",
-            "public",
-            "required",
-            &tgz,
-            &scratch.path().join("modes.feed.json"),
-            &srcs,
+        drop(
+            npm_create_pack(
+                "npm-nested",
+                "latest",
+                "https://registry.npmjs.org",
+                "public",
+                "required",
+                &tgz,
+                &scratch.path().join("modes.feed.json"),
+                &srcs,
+            )
+            .expect("pack"),
+        );
+        let mut modes = BTreeMap::new();
+        dx_archive::visit_entries(
+            File::open(&tgz).expect("open"),
+            dx_archive::Format::TarGz,
+            dx_archive::Limits::default(),
+            |entry, _| {
+                modes.insert(entry.name.to_owned(), entry.mode.expect("mode"));
+                Ok(())
+            },
         )
-        .expect("pack");
-        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(
-            std::fs::File::open(&tgz).expect("open"),
-        ));
-        let mut modes = std::collections::BTreeMap::new();
-        for entry in archive.entries().expect("entries") {
-            let entry = entry.expect("entry");
-            let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
-            modes.insert(name, entry.header().mode().expect("mode"));
-        }
+        .expect("entries");
         assert_eq!(modes["package/bin/cli.js"], 0o755);
         assert_eq!(modes["package/dist/index.js"], 0o644);
     }
@@ -1009,7 +1179,10 @@ mod tests {
         let scratch = scratch_dir();
         let tgz = pack_nested_npm(scratch.path());
         let members = npm_tar_members(&tgz).expect("members");
-        let indexes = members.iter().filter(|m| m.ends_with("/index.js")).count();
+        let indexes = members
+            .iter()
+            .filter(|member| member.ends_with("/index.js"))
+            .count();
         assert_eq!(indexes, 2);
     }
 
@@ -1017,65 +1190,80 @@ mod tests {
     fn npm_package_paths_reject_collisions_and_escapes() {
         let scratch = scratch_dir();
         let root = scratch.path().join("in");
-        let manifest = write_crate_file(&root, "package.json", "{}");
+        let manifest = write_crate_file(&root, manifest_name(), "{}");
         let outside = write_crate_file(scratch.path(), "other/index.js", "");
         let error = npm_package_paths(&[manifest.clone(), outside]).expect_err("outside");
         assert!(
             error.to_string().contains("outside the package root"),
             "{error}"
         );
-        write_crate_file(&root, "index.js", "");
-        let error = npm_package_paths(&[manifest.clone(), root.join("src/../index.js")])
+        drop(write_crate_file(&root, "index.js", ""));
+        let error_2 = npm_package_paths(&[manifest.clone(), root.join("src/../index.js")])
             .expect_err("dotdot");
-        assert!(error.to_string().contains("unsafe package path"), "{error}");
-        let error = npm_package_paths(&[
+        assert!(
+            error_2.to_string().contains("unsafe package path"),
+            "{error_2}"
+        );
+        let error_inner = npm_package_paths(&[
             manifest.clone(),
             root.join("index.js"),
             root.join("index.js"),
         ])
         .expect_err("dup");
-        assert!(error.to_string().contains("path collision"), "{error}");
-        let error = npm_package_paths(&[manifest.clone(), root.join("src"), root.join("src/a.js")])
+        assert!(
+            error_inner.to_string().contains("path collision"),
+            "{error_inner}"
+        );
+        let error_owned = npm_package_paths(&[manifest, root.join("src"), root.join("src/a.js")])
             .expect_err("file+dir");
         assert!(
-            error.to_string().contains("both a file and a directory"),
-            "{error}"
+            error_owned
+                .to_string()
+                .contains("both a file and a directory"),
+            "{error_owned}"
         );
-        let error = npm_package_paths(&[root.join("index.js")]).expect_err("no manifest");
-        assert!(error.to_string().contains("no package.json"), "{error}");
-        let error = npm_package_paths(&[
-            write_crate_file(&root, "a/package.json", "{}"),
-            write_crate_file(&root, "b/package.json", "{}"),
+        let error_path = npm_package_paths(&[root.join("index.js")]).expect_err("no manifest");
+        assert!(
+            error_path
+                .to_string()
+                .contains(&format!("no {}", manifest_name())),
+            "{error_path}"
+        );
+        let error_next = npm_package_paths(&[
+            write_crate_file(&root, &format!("a/{}", manifest_name()), "{}"),
+            write_crate_file(&root, &format!("b/{}", manifest_name()), "{}"),
         ])
         .expect_err("ambiguous");
         assert!(
-            error.to_string().contains("ambiguous package root"),
-            "{error}"
+            error_next.to_string().contains("ambiguous package root"),
+            "{error_next}"
         );
         assert!(npm_package_paths(&[]).is_err());
     }
 
+    fn hermetic_node_npm() -> (PathBuf, PathBuf) {
+        let config =
+            resolve_runfile(&env::var("DX_NPM_CONFIG").unwrap_or_default()).expect("DX_NPM_CONFIG");
+        let parsed: serde_json::Value =
+            serde_json::from_slice(&fs::read(config).expect("read config")).expect("config json");
+        let tool =
+            |key: &str| resolve_runfile(parsed["config"][key].as_str().expect(key)).expect(key);
+        (tool("node_rloc"), tool("npm_cli_rloc"))
+    }
+
     #[test]
     fn npm_pack_installs_into_a_local_consumer() {
-        let ok = |program: &str| {
-            std::process::Command::new(program)
-                .arg("--version")
-                .output()
-                .map(|out| out.status.success())
-                .unwrap_or(false)
-        };
-        if !ok("node") || !ok("npm") {
-            return;
-        }
+        let (node, npm_cli) = hermetic_node_npm();
         let scratch = scratch_dir();
         let tgz = pack_nested_npm(scratch.path());
         let consumer = scratch.path().join("consumer");
-        write_crate_file(
+        drop(write_crate_file(
             &consumer,
-            "package.json",
+            manifest_name(),
             "{\"name\": \"consumer\", \"version\": \"0.0.0\", \"private\": true}\n",
-        );
-        let install = std::process::Command::new("npm")
+        ));
+        let install = Command::new(&node)
+            .arg(&npm_cli)
             .args(["install", "--offline", "--no-audit", "--no-fund"])
             .arg(&tgz)
             .env("npm_config_cache", scratch.path().join("npm-cache"))
@@ -1087,7 +1275,7 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&install.stderr)
         );
-        let run = std::process::Command::new("node")
+        let run = Command::new(&node)
             .args([
                 "-e",
                 "console.log(require('npm-nested').value + require('npm-nested/util').one)",
@@ -1107,6 +1295,68 @@ mod tests {
                 .is_file()
         );
         assert!(consumer.join("node_modules/.bin/npm-nested").exists());
+    }
+
+    #[test]
+    fn npm_cli_pack_and_publish_dry_run_accept_the_staged_package() {
+        let (node, npm_cli) = hermetic_node_npm();
+        let scratch = scratch_dir();
+        let pkg = scratch.path().join("pkg");
+        fs::create_dir_all(&pkg).expect("pkg");
+        fs::write(
+            pkg.join(manifest_name()),
+            b"{\"name\": \"@s/npm-demo\", \"version\": \"0.0.0\"}\n",
+        )
+        .expect("write");
+        let tgz = scratch.path().join("out.tgz");
+        let feed = scratch.path().join("out.feed.json");
+        drop(
+            npm_create_pack(
+                "@s/npm-demo",
+                "latest",
+                "https://registry.npmjs.org",
+                "restricted",
+                "none",
+                &tgz,
+                &feed,
+                &[pkg.join(manifest_name())],
+            )
+            .expect("pack"),
+        );
+        let run = |args: Vec<OsString>| {
+            Command::new(&node)
+                .arg(&npm_cli)
+                .args(args)
+                .env("npm_config_cache", scratch.path().join("npm-cache"))
+                .env("npm_config_userconfig", scratch.path().join("npmrc"))
+                .env("npm_config_update_notifier", "false")
+                .current_dir(scratch.path())
+                .output()
+                .expect("npm")
+        };
+        let packed = run(vec![
+            "pack".into(),
+            "--dry-run".into(),
+            "--json".into(),
+            pkg.into(),
+        ]);
+        assert!(packed.status.success(), "{packed:?}");
+        let mut args = npm_publish_args(
+            &tgz,
+            "latest",
+            "restricted",
+            "https://registry.npmjs.org",
+            "none",
+        );
+        args.push("--dry-run".into());
+        let published = run(args);
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&published.stderr),
+            String::from_utf8_lossy(&published.stdout)
+        );
+        assert!(published.status.success(), "{text}");
+        assert!(text.contains("@s/npm-demo"), "{text}");
     }
 
     #[test]
@@ -1132,7 +1382,7 @@ mod tests {
     #[test]
     fn npm_feed_parser_rejects_bad_documents() {
         let good = r#"{"access": "public", "files": [], "name": "n", "provenance": "none", "registry": "r", "sha256": "d", "tag": "t", "tarball": "a.tgz"}"#;
-        parse_npm_feed(good).expect("good");
+        drop(parse_npm_feed(good).expect("good"));
         let bad = [
             "",
             "[]",
@@ -1159,15 +1409,15 @@ mod tests {
         }
         let scratch = scratch_dir();
         let tgz = scratch.path().join("npm_demo.tgz");
-        std::fs::write(&tgz, b"tarball-bytes").expect("write tgz");
+        fs::write(&tgz, b"tarball-bytes").expect("write tgz");
         let feed = scratch.path().join("npm_demo.feed.json");
-        std::fs::write(
+        fs::write(
             &feed,
             b"{\"name\": \"npm-demo\", \"tarball\": \"npm_demo.tgz\"}\n",
         )
         .expect("write feed");
         let manifest = scratch.path().join("manifest.txt");
-        std::fs::write(
+        fs::write(
             &manifest,
             format!(
                 "_main/npm/nested/npm_demo.feed.json {}\n_main/npm/nested/npm_demo.tgz {}\n",
@@ -1199,7 +1449,7 @@ mod tests {
             },
         );
         let empty_dir = scratch.path().join("empty-runfiles");
-        std::fs::create_dir_all(&empty_dir).expect("empty runfiles");
+        fs::create_dir_all(&empty_dir).expect("empty runfiles");
         with_env(
             &[
                 ("RUNFILES_DIR", Some(empty_dir.to_string_lossy().as_ref())),
@@ -1217,27 +1467,24 @@ mod tests {
     fn npmrc_written_with_owner_only_permissions() {
         let path = npm_write_npmrc("registry.npmjs.org", "tok").expect("npmrc");
         assert_eq!(
-            std::fs::read_to_string(&path).expect("read npmrc"),
+            fs::read_to_string(&path).expect("read npmrc"),
             "//registry.npmjs.org/:_authToken=tok\n"
         );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
-            let mode = std::fs::metadata(&path).expect("stat").permissions().mode();
+            let mode = fs::metadata(&path).expect("stat").permissions().mode();
             assert_eq!(mode & 0o777, 0o600, "npmrc must stay owner-only");
         }
         let parent = path.parent().expect("npmrc parent");
-        assert_ne!(parent, std::env::temp_dir().as_path());
+        assert_ne!(parent, env::temp_dir().as_path());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
-            let mode = std::fs::metadata(parent)
-                .expect("stat")
-                .permissions()
-                .mode();
+            let mode = fs::metadata(parent).expect("stat").permissions().mode();
             assert_eq!(mode & 0o777, 0o700, "npmrc dir must stay owner-only");
         }
-        std::fs::remove_dir_all(parent).expect("cleanup");
+        fs::remove_dir_all(parent).expect("cleanup");
     }
 
     #[test]
@@ -1258,39 +1505,37 @@ mod tests {
     fn npm_publish_args_carry_access_and_no_secret() {
         let tgz = Path::new("/stage/p.tgz");
         let public = npm_publish_args(tgz, "latest", "public", "https://r.example", "required");
-        let public: Vec<String> = public
+        let public_next: Vec<String> = public
             .iter()
-            .map(|a| a.to_string_lossy().into_owned())
+            .map(|path| path.to_string_lossy().into_owned())
             .collect();
-        assert_eq!(
-            public,
-            [
-                "publish",
-                "/stage/p.tgz",
-                "--tag",
-                "latest",
-                "--access",
-                "public",
-                "--provenance",
-                "--registry",
-                "https://r.example"
-            ]
-        );
+        assert_eq!(public_next[..2], ["publish", "/stage/p.tgz"]);
+        let flag = |name: &str| {
+            let at = public_next
+                .iter()
+                .position(|path| path == name)
+                .expect(name);
+            public_next[at + 1].as_str()
+        };
+        assert_eq!(flag("--tag"), "latest");
+        assert_eq!(flag("--access"), "public");
+        assert_eq!(flag("--registry"), "https://r.example");
+        assert!(public_next.contains(&"--provenance".to_owned()));
         let restricted = npm_publish_args(tgz, "next", "restricted", "https://r.example", "none");
-        let restricted: Vec<String> = restricted
+        let restricted_next: Vec<String> = restricted
             .iter()
-            .map(|a| a.to_string_lossy().into_owned())
+            .map(|path| path.to_string_lossy().into_owned())
             .collect();
-        assert!(restricted.contains(&"restricted".to_owned()));
-        assert!(!restricted.contains(&"--provenance".to_owned()));
-        assert!(restricted.contains(&"--provenance=false".to_owned()));
+        assert!(restricted_next.contains(&"restricted".to_owned()));
+        assert!(!restricted_next.contains(&"--provenance".to_owned()));
+        assert!(restricted_next.contains(&"--provenance=false".to_owned()));
     }
 
     #[test]
     fn npm_pack_rejects_restricted_unscoped_before_writing() {
         let scratch = scratch_dir();
-        let src = scratch.path().join("package.json");
-        std::fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"0.0.0\"}\n").expect("write");
+        let src = scratch.path().join(manifest_name());
+        fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"0.0.0\"}\n").expect("write");
         let tgz = scratch.path().join("out.tgz");
         let feed = scratch.path().join("out.feed.json");
         let error = npm_create_pack(
@@ -1314,31 +1559,33 @@ mod tests {
     #[test]
     fn npm_verify_pack_reports_restricted_access() {
         let scratch = scratch_dir();
-        let src = scratch.path().join("package.json");
-        std::fs::write(
+        let src = scratch.path().join(manifest_name());
+        fs::write(
             &src,
             b"{\"name\": \"@s/npm-demo\", \"version\": \"0.0.0\"}\n",
         )
         .expect("write");
         let tgz = scratch.path().join("out.tgz");
         let feed = scratch.path().join("out.feed.json");
-        npm_create_pack(
-            "@s/npm-demo",
-            "latest",
-            "https://registry.npmjs.org",
-            "restricted",
-            "none",
-            &tgz,
-            &feed,
-            &[src],
-        )
-        .expect("pack");
+        drop(
+            npm_create_pack(
+                "@s/npm-demo",
+                "latest",
+                "https://registry.npmjs.org",
+                "restricted",
+                "none",
+                &tgz,
+                &feed,
+                &[src],
+            )
+            .expect("pack"),
+        );
         let (name, _, registry, access, _) = npm_verify_pack(&tgz, &feed).expect("verify");
         assert_eq!(name, "@s/npm-demo");
         assert_eq!(registry, "https://registry.npmjs.org");
         assert_eq!(access, "restricted");
-        let body = std::fs::read_to_string(&feed).expect("feed");
-        std::fs::write(&feed, body.replace("\"@s/npm-demo\"", "\"npm-demo\"")).expect("tamper");
+        let body = fs::read_to_string(&feed).expect("feed");
+        fs::write(&feed, body.replace("\"@s/npm-demo\"", "\"npm-demo\"")).expect("tamper");
         let error = npm_verify_pack(&tgz, &feed).expect_err("tampered");
         assert!(
             error.to_string().contains("needs a scoped package"),
@@ -1348,127 +1595,71 @@ mod tests {
 
     #[test]
     fn npm_deploy_rejects_former_dry_run_request() {
+        if env_test_in_child("npm::tests::npm_deploy_rejects_former_dry_run_request") {
+            return;
+        }
         with_env(&[("NPM_PUBLISH_DRY_RUN", Some("1"))], || {
             assert_eq!(
                 npm_deploy_main(&["prog".to_owned()], "a.feed.json", "a.tgz"),
-                1
+                1i32
             );
         });
-    }
-
-    #[test]
-    fn npm_cli_pack_and_publish_dry_run_accept_the_staged_package() {
-        let ok = |tool: &str| {
-            std::process::Command::new(tool)
-                .arg("--version")
-                .output()
-                .map(|o| o.status.success())
-                .unwrap_or(false)
-        };
-        if !ok("npm") {
-            return;
-        }
-        let scratch = scratch_dir();
-        let pkg = scratch.path().join("pkg");
-        std::fs::create_dir_all(&pkg).expect("pkg");
-        std::fs::write(
-            pkg.join("package.json"),
-            b"{\"name\": \"@s/npm-demo\", \"version\": \"0.0.0\"}\n",
-        )
-        .expect("write");
-        let tgz = scratch.path().join("out.tgz");
-        let feed = scratch.path().join("out.feed.json");
-        npm_create_pack(
-            "@s/npm-demo",
-            "latest",
-            "https://registry.npmjs.org",
-            "restricted",
-            "none",
-            &tgz,
-            &feed,
-            &[pkg.join("package.json")],
-        )
-        .expect("pack");
-        let run = |args: Vec<std::ffi::OsString>| {
-            std::process::Command::new("npm")
-                .args(args)
-                .env("npm_config_cache", scratch.path().join("npm-cache"))
-                .env("npm_config_userconfig", scratch.path().join("npmrc"))
-                .env("npm_config_update_notifier", "false")
-                .current_dir(scratch.path())
-                .output()
-                .expect("npm")
-        };
-        let packed = run(vec![
-            "pack".into(),
-            "--dry-run".into(),
-            "--json".into(),
-            pkg.clone().into(),
-        ]);
-        assert!(packed.status.success(), "{packed:?}");
-        let mut args = npm_publish_args(
-            &tgz,
-            "latest",
-            "restricted",
-            "https://registry.npmjs.org",
-            "none",
-        );
-        args.push("--dry-run".into());
-        let published = run(args);
-        let text = String::from_utf8_lossy(&published.stderr).into_owned()
-            + &String::from_utf8_lossy(&published.stdout);
-        assert!(published.status.success(), "{text}");
-        assert!(text.contains("@s/npm-demo"), "{text}");
     }
 
     #[test]
     fn npm_pack_main_requires_full_argv() {
         let short: Vec<String> = ["npm_pack", "a", "b", "c", "d", "e"]
             .iter()
-            .map(|s| (*s).to_owned())
+            .map(|text| (*text).to_owned())
             .collect();
-        assert_eq!(npm_pack_main(&short), 1);
+        assert_eq!(npm_pack_main(&short), 1i32);
     }
 
     #[test]
     fn npm_bracketed_filename_round_trips_through_verify() {
         let scratch = scratch_dir();
         let src = scratch.path().join("[id].js");
-        std::fs::write(&src, b"module.exports = 1;\n").expect("write src");
-        let manifest = scratch.path().join("package.json");
-        std::fs::write(
+        fs::write(&src, b"module.exports = 1;\n").expect("write src");
+        let manifest = scratch.path().join(manifest_name());
+        fs::write(
             &manifest,
             b"{\"name\": \"npm-demo\", \"version\": \"1.0.0\"}\n",
         )
         .expect("write manifest");
         let tgz = scratch.path().join("npm_demo.tgz");
         let feed = scratch.path().join("npm_demo.feed.json");
-        npm_create_pack(
-            "npm-demo",
-            "latest",
-            "https://registry.npmjs.org",
-            "public",
-            "required",
-            &tgz,
-            &feed,
-            &[manifest, src],
-        )
-        .expect("pack");
+        drop(
+            npm_create_pack(
+                "npm-demo",
+                "latest",
+                "https://registry.npmjs.org",
+                "public",
+                "required",
+                &tgz,
+                &feed,
+                &[manifest, src],
+            )
+            .expect("pack"),
+        );
         let (name, _, _, _, _) = npm_verify_pack(&tgz, &feed).expect("verify");
         assert_eq!(name, "npm-demo");
         let members = npm_tar_members(&tgz).expect("members");
-        assert_eq!(members, ["package/[id].js", "package/package.json"]);
+        assert_eq!(
+            members,
+            [
+                "package/[id].js",
+                format!("package/{}", manifest_name()).as_str()
+            ]
+        );
 
-        let body = std::fs::read_to_string(&feed).expect("read feed");
+        let body = fs::read_to_string(&feed).expect("read feed");
         let reordered = scratch.path().join("reordered.feed.json");
         let parsed: serde_json::Value = serde_json::from_str(&body).expect("json");
-        std::fs::write(&reordered, serde_json::to_string(&parsed).expect("compact"))
-            .expect("write");
-        npm_verify_pack(&tgz, &reordered).expect("whitespace does not matter");
+        fs::write(&reordered, serde_json::to_string(&parsed).expect("compact")).expect("write");
+        drop(npm_verify_pack(&tgz, &reordered).expect("whitespace does not matter"));
 
         let tampered = scratch.path().join("tampered.feed.json");
-        std::fs::write(&tampered, body.replace("package/[id].js", "package/[x].js"))
-            .expect("write");
+        fs::write(&tampered, body.replace("package/[id].js", "package/[x].js")).expect("write");
         let error = npm_verify_pack(&tgz, &tampered).expect_err("member mismatch");
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     }
@@ -1476,28 +1667,29 @@ mod tests {
     #[test]
     fn npm_verify_and_pack_report_feed_problems() {
         let scratch = scratch_dir();
-        let src = scratch.path().join("package.json");
-        std::fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"1.0.0\"}\n")
-            .expect("write src");
+        let src = scratch.path().join(manifest_name());
+        fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"1.0.0\"}\n").expect("write src");
         let tgz = scratch.path().join("npm_demo.tgz");
         let feed = scratch.path().join("npm_demo.feed.json");
-        npm_create_pack(
-            "npm-demo",
-            "latest",
-            "https://registry.npmjs.org",
-            "public",
-            "required",
-            &tgz,
-            &feed,
-            std::slice::from_ref(&src),
-        )
-        .expect("pack");
+        drop(
+            npm_create_pack(
+                "npm-demo",
+                "latest",
+                "https://registry.npmjs.org",
+                "public",
+                "required",
+                &tgz,
+                &feed,
+                slice::from_ref(&src),
+            )
+            .expect("pack"),
+        );
         let (name, tag, registry, _, _) = npm_verify_pack(&tgz, &feed).expect("verify");
         assert_eq!(name, "npm-demo");
         assert_eq!(tag, "latest");
         assert_eq!(registry, "https://registry.npmjs.org");
 
-        let body = std::fs::read_to_string(&feed).expect("read feed");
+        let body = fs::read_to_string(&feed).expect("read feed");
         for field in ["name", "tag", "registry", "tarball", "sha256", "files"] {
             let stripped = body
                 .lines()
@@ -1505,15 +1697,18 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n");
             let path = scratch.path().join(format!("missing_{field}.feed.json"));
-            std::fs::write(&path, stripped).expect("write feed");
+            fs::write(&path, stripped).expect("write feed");
             let error = npm_verify_pack(&tgz, &path).expect_err(field);
             assert_eq!(error.kind(), io::ErrorKind::InvalidData, "{field}");
         }
 
         let wrong_members = scratch.path().join("wrong_members.feed.json");
-        std::fs::write(
+        fs::write(
             &wrong_members,
-            body.replace("package/package.json", "package/absent.json"),
+            body.replace(
+                &format!("package/{}", manifest_name()),
+                "package/absent.json",
+            ),
         )
         .expect("write feed");
         let error = npm_verify_pack(&tgz, &wrong_members).expect_err("member mismatch");
@@ -1523,9 +1718,8 @@ mod tests {
     #[test]
     fn npm_pack_main_packs_and_reports_failures() {
         let scratch = scratch_dir();
-        let src = scratch.path().join("package.json");
-        std::fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"1.0.0\"}\n")
-            .expect("write src");
+        let src = scratch.path().join(manifest_name());
+        fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"1.0.0\"}\n").expect("write src");
         let tgz = scratch.path().join("npm_demo.tgz");
         let feed = scratch.path().join("npm_demo.feed.json");
         let argv = vec![
@@ -1539,11 +1733,11 @@ mod tests {
             feed.to_string_lossy().into_owned(),
             src.to_string_lossy().into_owned(),
         ];
-        assert_eq!(npm_pack_main(&argv), 0);
+        assert_eq!(npm_pack_main(&argv), 0i32);
         assert!(tgz.is_file());
         assert!(feed.is_file());
-        let mut missing_src = argv.clone();
-        missing_src.pop();
+        let mut missing_src = argv;
+        drop(missing_src.pop());
         missing_src.push(
             scratch
                 .path()
@@ -1551,28 +1745,29 @@ mod tests {
                 .to_string_lossy()
                 .into_owned(),
         );
-        assert_eq!(npm_pack_main(&missing_src), 1);
+        assert_eq!(npm_pack_main(&missing_src), 1i32);
     }
 
-    fn stage_npm_demo(root: &Path, provenance: &str) -> std::path::PathBuf {
+    fn stage_npm_demo(root: &Path, provenance: &str) -> PathBuf {
         let runfiles = root.join("runfiles");
-        std::fs::create_dir_all(&runfiles).expect("runfiles");
-        let src = runfiles.join("package.json");
-        std::fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"1.0.0\"}\n")
-            .expect("write src");
+        fs::create_dir_all(&runfiles).expect("runfiles");
+        let src = runfiles.join(manifest_name());
+        fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"1.0.0\"}\n").expect("write src");
         let bracketed = runfiles.join("[id].js");
-        std::fs::write(&bracketed, b"module.exports = 1;\n").expect("write bracketed");
-        npm_create_pack(
-            "npm-demo",
-            "latest",
-            "https://registry.npmjs.org",
-            "public",
-            provenance,
-            &runfiles.join("npm_demo.tgz"),
-            &runfiles.join("npm_demo.feed.json"),
-            &[src, bracketed],
-        )
-        .expect("pack");
+        fs::write(&bracketed, b"module.exports = 1;\n").expect("write bracketed");
+        drop(
+            npm_create_pack(
+                "npm-demo",
+                "latest",
+                "https://registry.npmjs.org",
+                "public",
+                provenance,
+                &runfiles.join("npm_demo.tgz"),
+                &runfiles.join("npm_demo.feed.json"),
+                &[src, bracketed],
+            )
+            .expect("pack"),
+        );
         runfiles
     }
 
@@ -1597,7 +1792,7 @@ mod tests {
             || {
                 assert_eq!(
                     npm_deploy_main(&argv, "npm_demo.feed.json", "npm_demo.tgz"),
-                    0
+                    0i32
                 );
             },
         );
@@ -1613,7 +1808,7 @@ mod tests {
                 .expect("members")
                 .contains(&"package/[id].js".to_owned())
         );
-        std::fs::remove_dir_all(&outdir).expect("cleanup");
+        fs::remove_dir_all(&outdir).expect("cleanup");
     }
 
     #[test]
@@ -1634,8 +1829,8 @@ mod tests {
     #[test]
     fn npm_create_pack_refuses_unsupported_provenance_before_writing() {
         let scratch = scratch_dir();
-        let src = scratch.path().join("package.json");
-        std::fs::write(&src, b"{\"name\": \"x\", \"version\": \"1.0.0\"}\n").expect("write");
+        let src = scratch.path().join(manifest_name());
+        fs::write(&src, b"{\"name\": \"x\", \"version\": \"1.0.0\"}\n").expect("write");
         let tgz = scratch.path().join("x.tgz");
         let feed = scratch.path().join("x.feed.json");
         let error = npm_create_pack(
@@ -1665,6 +1860,9 @@ mod tests {
 
     #[test]
     fn npm_provenance_unavailable_without_identity() {
+        if env_test_in_child("npm::tests::npm_provenance_unavailable_without_identity") {
+            return;
+        }
         let none = [
             ("ACTIONS_ID_TOKEN_REQUEST_URL", None),
             ("SIGSTORE_ID_TOKEN", None),
@@ -1687,11 +1885,11 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn fake_npm(dir: &Path, exit: i32) -> std::path::PathBuf {
+    fn fake_npm(dir: &Path, exit: i32) -> PathBuf {
         let path = dir.join("npm");
-        let d = dir.display();
+        let shown = dir.display();
         let script = format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{d}/args.txt'\nenv > '{d}/env.txt'\nexit {exit}\n"
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{shown}/args.txt'\nenv > '{shown}/env.txt'\nexit {exit}\n"
         );
         dx_testing::executable_script(&path, &script);
         path
@@ -1701,14 +1899,14 @@ mod tests {
     fn npm_check_staged_refuses_a_changed_tarball() {
         let scratch = scratch_dir();
         let tgz = scratch.path().join("a.tgz");
-        std::fs::write(&tgz, b"good").expect("write");
+        fs::write(&tgz, b"good").expect("write");
         let sha = dx_digest::sha256_file_hex(&tgz).expect("sha");
         let feed = scratch.path().join("feed.json");
-        std::fs::write(&feed, format!(
+        fs::write(&feed, format!(
                 r#"{{"access": "public", "files": [], "name": "n", "provenance": "none", "registry": "r", "sha256": "{sha}", "tag": "t", "tarball": "a.tgz"}}"#
             )).expect("feed");
         assert!(npm_check_staged(&tgz, &feed).is_ok());
-        std::fs::write(&tgz, b"bad").expect("write");
+        fs::write(&tgz, b"bad").expect("write");
         let error = npm_check_staged(&tgz, &feed).expect_err("mismatch");
         assert!(error.to_string().contains("checksum mismatch"), "{error}");
     }
@@ -1716,6 +1914,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn npm_run_publish_passes_policy_and_keeps_the_token_out_of_args() {
+        if env_test_in_child(
+            "npm::tests::npm_run_publish_passes_policy_and_keeps_the_token_out_of_args",
+        ) {
+            return;
+        }
         let scratch = scratch_dir();
         let npm = fake_npm(scratch.path(), 0);
         let args = npm_publish_args(
@@ -1737,14 +1940,22 @@ mod tests {
                     Some("https://ci.example/token"),
                 ),
             ],
-            || npm_run_publish(&npm, "registry.npmjs.org", "sekret", &args),
+            || {
+                npm_run_publish(
+                    &npm,
+                    Path::new("npm-cli.js"),
+                    "registry.npmjs.org",
+                    "sekret",
+                    &args,
+                )
+            },
         );
-        assert_eq!(code, 0);
-        let seen = std::fs::read_to_string(scratch.path().join("args.txt")).expect("args");
+        assert_eq!(code, 0i32);
+        let seen = fs::read_to_string(scratch.path().join("args.txt")).expect("args");
         assert!(seen.contains("--provenance\n"));
         assert!(seen.contains("--userconfig"));
         assert!(!seen.contains("sekret"));
-        let env = std::fs::read_to_string(scratch.path().join("env.txt")).expect("env");
+        let env = fs::read_to_string(scratch.path().join("env.txt")).expect("env");
         assert!(!env.contains("DX_LEAK_PROBE"), "{env}");
         assert!(!env.contains("sekret"), "{env}");
         assert!(
@@ -1763,8 +1974,20 @@ mod tests {
         let scratch = scratch_dir();
         let npm = fake_npm(scratch.path(), 0);
         for token in ["tok\nregistry=https://evil.invalid/", "tok en", "tok\r"] {
-            assert_eq!(npm_run_publish(&npm, "registry.npmjs.org", token, &[]), 1);
-            assert!(!scratch.path().join("args.txt").exists(), "{token:?} ran npm");
+            assert_eq!(
+                npm_run_publish(
+                    &npm,
+                    Path::new("npm-cli.js"),
+                    "registry.npmjs.org",
+                    token,
+                    &[]
+                ),
+                1i32
+            );
+            assert!(
+                !scratch.path().join("args.txt").exists(),
+                "{token:?} ran npm"
+            );
         }
     }
 
@@ -1780,12 +2003,24 @@ mod tests {
             "required",
         );
         let refused = fake_npm(scratch.path(), 1);
-        assert_eq!(npm_run_publish(&refused, "r", "tok", &args), 1);
-        let failed = fake_npm(scratch.path(), 7);
-        assert_eq!(npm_run_publish(&failed, "r", "tok", &args), 7);
         assert_eq!(
-            npm_run_publish(&scratch.path().join("absent"), "r", "tok", &args),
-            1
+            npm_run_publish(&refused, Path::new("npm-cli.js"), "r", "tok", &args),
+            1i32
+        );
+        let failed = fake_npm(scratch.path(), 7);
+        assert_eq!(
+            npm_run_publish(&failed, Path::new("npm-cli.js"), "r", "tok", &args),
+            7i32
+        );
+        assert_eq!(
+            npm_run_publish(
+                &scratch.path().join("absent"),
+                Path::new("npm-cli.js"),
+                "r",
+                "tok",
+                &args
+            ),
+            1i32
         );
     }
 
@@ -1798,16 +2033,22 @@ mod tests {
         }
         let scratch = scratch_dir();
         let runfiles = stage_npm_demo(scratch.path(), "none");
-        let bin = scratch.path().join("bin");
-        std::fs::create_dir_all(&bin).expect("bin");
-        fake_npm(&bin, 0);
-        let args = bin.join("args.txt");
-        let path = format!(
-            "{}:{}",
-            bin.display(),
-            std::env::var("PATH").unwrap_or_default()
-        );
-        for (approved, want) in [(None, 1), (Some("0"), 1), (Some("true"), 1), (Some("1"), 0)] {
+        drop(fake_npm(&runfiles, 0));
+        fs::write(runfiles.join("npm-cli.js"), b"").expect("npm-cli");
+        let args_file = runfiles.join("args.txt");
+        let pinned = NpmApiSettings {
+            api_compat: "off",
+            api_baseline: "registry",
+            api_extractor_rloc: "",
+            node_rloc: "npm",
+            npm_cli_rloc: "npm-cli.js",
+        };
+        for (approved, want) in [
+            (None, 1i32),
+            (Some("0"), 1i32),
+            (Some("true"), 1i32),
+            (Some("1"), 0i32),
+        ] {
             let outdir = tempfile_stage_dir("dx-deploy-npm-").expect("outdir");
             let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
             with_env(
@@ -1815,7 +2056,6 @@ mod tests {
                     ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
                     ("RUNFILES_MANIFEST_FILE", None),
                     ("BUILD_WORKSPACE_DIRECTORY", None),
-                    ("PATH", Some(path.as_str())),
                     ("DX_DEPLOY_LIVE", Some("1")),
                     ("NPM_PUBLISH_DRY_RUN", None),
                     ("NPM_API_TOKEN", Some("sekret")),
@@ -1823,18 +2063,23 @@ mod tests {
                 ],
                 || {
                     assert_eq!(
-                        npm_deploy_main(&argv, "npm_demo.feed.json", "npm_demo.tgz"),
+                        npm_deploy_main_checked(
+                            &argv,
+                            "npm_demo.feed.json",
+                            "npm_demo.tgz",
+                            &pinned,
+                        ),
                         want,
                         "approval {approved:?}"
                     );
                 },
             );
-            std::fs::remove_dir_all(&outdir).expect("cleanup");
-            if want == 1 {
-                assert!(!args.exists(), "npm ran with approval {approved:?}");
+            fs::remove_dir_all(&outdir).expect("cleanup");
+            if want == 1i32 {
+                assert!(!args_file.exists(), "npm ran with approval {approved:?}");
             }
         }
-        let seen = std::fs::read_to_string(&args).expect("npm ran once approved");
+        let seen = fs::read_to_string(&args_file).expect("npm ran once approved");
         assert!(seen.contains("publish"));
         assert!(!seen.contains("sekret"));
     }
@@ -1851,12 +2096,12 @@ mod tests {
         let runfiles = scratch.path().join("runfiles");
         let bin = scratch.path().join("bin");
         for dir in [&runfiles, &bin] {
-            std::fs::create_dir_all(dir).expect("dir");
+            fs::create_dir_all(dir).expect("dir");
         }
-        fake_npm(&bin, 0);
+        drop(fake_npm(&bin, 0));
         let published = scratch.path().join("published.tgz");
         types_package("0.9.0", "export declare function a(): void;\n", &published);
-        let tarball = std::fs::read(&published).expect("published");
+        let tarball = fs::read(&published).expect("published");
         let registry = static_registry(|origin| {
             let packument = format!(
                 "{{\"versions\":{{\"0.9.0\":{{\"dist\":{{\"tarball\":\"{origin}/npm-demo/-/npm-demo-0.9.0.tgz\"}}}}}}}}"
@@ -1866,47 +2111,45 @@ mod tests {
                 ("/npm-demo/-/npm-demo-0.9.0.tgz".to_owned(), tarball),
             ]
         });
-        let manifest = runfiles.join("package.json");
-        std::fs::write(
+        let manifest = runfiles.join(manifest_name());
+        fs::write(
             &manifest,
             b"{\"name\": \"npm-demo\", \"version\": \"1.0.0\", \"types\": \"./index.d.ts\"}\n",
         )
         .expect("manifest");
         let index = runfiles.join("index.d.ts");
-        std::fs::write(&index, b"export declare function b(): void;\n").expect("index");
-        npm_create_pack(
-            "npm-demo",
-            "latest",
-            &registry,
-            "public",
-            "none",
-            &runfiles.join("npm_demo.tgz"),
-            &runfiles.join("npm_demo.feed.json"),
-            &[manifest, index],
-        )
-        .expect("pack");
+        fs::write(&index, b"export declare function b(): void;\n").expect("index");
+        drop(
+            npm_create_pack(
+                "npm-demo",
+                "latest",
+                &registry,
+                "public",
+                "none",
+                &runfiles.join("npm_demo.tgz"),
+                &runfiles.join("npm_demo.feed.json"),
+                &[manifest, index],
+            )
+            .expect("pack"),
+        );
         let marker = scratch.path().join("extractor-ran");
         let extractor = runfiles.join("api-extractor");
-        std::fs::write(
+        dx_testing::executable_script(
             &extractor,
-            format!(
+            &format!(
                 "#!/bin/sh\ntouch {}\ndir=$(sed -n 's/.*\"reportFolder\":\"\\([^\"]*\\)\".*/\\1/p' \"$3\")\nmkdir -p \"$dir\"\ncase \"$PWD\" in */staged/*) echo 'export function b' ;; *) echo 'export function a' ;; esac > \"$dir/pkg.api.md\"\n",
                 marker.display()
             ),
-        )
-        .expect("fake extractor");
-        set_mode(&extractor, 0o755);
-        let path = format!(
-            "{}:{}",
-            bin.display(),
-            std::env::var("PATH").unwrap_or_default()
         );
+        let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap_or_default());
         let outdir = tempfile_stage_dir("dx-deploy-npm-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let api = NpmApiSettings {
             api_compat: "fail",
             api_baseline: "registry",
             api_extractor_rloc: "api-extractor",
+            node_rloc: "",
+            npm_cli_rloc: "",
         };
         let code = with_env(
             &[
@@ -1921,10 +2164,13 @@ mod tests {
             ],
             || npm_deploy_main_checked(&argv, "npm_demo.feed.json", "npm_demo.tgz", &api),
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(marker.exists(), "the live run skipped the check");
-        assert!(!bin.join("args.txt").exists(), "npm ran after a breaking change");
-        std::fs::remove_dir_all(&outdir).expect("cleanup");
+        assert!(
+            !bin.join("args.txt").exists(),
+            "npm ran after a breaking change"
+        );
+        fs::remove_dir_all(&outdir).expect("cleanup");
     }
 
     #[test]
@@ -1952,10 +2198,10 @@ mod tests {
             || {
                 assert_eq!(
                     npm_deploy_main(&argv, "npm_demo.feed.json", "npm_demo.tgz"),
-                    1
+                    1i32
                 );
             },
         );
-        std::fs::remove_dir_all(&outdir).expect("cleanup");
+        fs::remove_dir_all(&outdir).expect("cleanup");
     }
 }

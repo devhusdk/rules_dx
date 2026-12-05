@@ -1,7 +1,7 @@
 """Public Android module extensions."""
 
-load("@rules_android//rules/android_sdk_repository:rule.bzl", _android_sdk_repository_extension = "android_sdk_repository_extension")
-load("//android/private/sdk:extensions.bzl", _android_sdk = "android_sdk")
+load("@rules_android//rules/android_sdk_repository:rule.bzl", _android_sdk_repository = "android_sdk_repository_extension")
+load("//android/private/sdk:extensions.bzl", _android = "android")
 
-android_sdk = _android_sdk
-android_sdk_repository_extension = _android_sdk_repository_extension
+android = _android
+android_sdk_repository = _android_sdk_repository

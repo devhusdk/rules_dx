@@ -11,30 +11,37 @@ import org.apache.avro.io.EncoderFactory;
 import org.apache.avro.specific.SpecificDatumReader;
 import org.apache.avro.specific.SpecificDatumWriter;
 
+/** Round-trips Avro records. */
 public final class RoundtripTest {
-  public static void main(String[] args) throws Exception {
-    Shape shape = Shape.newBuilder().setName("circle").setBase(new Base(7L)).build();
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    BinaryEncoder encoder = EncoderFactory.get().binaryEncoder(out, null);
+  private RoundtripTest() {}
+
+  /** Runs the round trip. */
+  public static void main(final String[] args) throws Exception {
+    final Shape shape = Shape.newBuilder().setName("circle").setBase(new Base(7L)).build();
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
+    final BinaryEncoder encoder = EncoderFactory.get().binaryEncoder(out, null);
     new SpecificDatumWriter<Shape>(Shape.class).write(shape, encoder);
     encoder.flush();
 
-    BinaryDecoder decoder = DecoderFactory.get().binaryDecoder(out.toByteArray(), null);
-    Shape read = new SpecificDatumReader<Shape>(Shape.class).read(null, decoder);
-    if (!"circle".equals(read.getName().toString()) || read.getBase().getId() != 7L) {
+    final BinaryDecoder decoder = DecoderFactory.get().binaryDecoder(out.toByteArray(), null);
+    final Shape read = new SpecificDatumReader<Shape>(Shape.class).read(null, decoder);
+    if (!read.getName().toString().equals("circle") || read.getBase().getId() != 7L) {
       throw new AssertionError("round trip mismatch");
     }
-    if (!"hi".equals(Ping.newBuilder().setNote("hi").build().getNote().toString())) {
+    if (!Ping.newBuilder().setNote("hi").build().getNote().toString().equals("hi")) {
       throw new AssertionError("avdl record mismatch");
     }
-    Ring ring = Ring.newBuilder().setCenter(new Point(3, -4)).setRadius(9).build();
-    ByteArrayOutputStream ringOut = new ByteArrayOutputStream();
-    BinaryEncoder ringEncoder = EncoderFactory.get().binaryEncoder(ringOut, null);
+    final Ring ring = Ring.newBuilder().setCenter(new Point(3, -4)).setRadius(9).build();
+    final ByteArrayOutputStream ringOut = new ByteArrayOutputStream();
+    final BinaryEncoder ringEncoder = EncoderFactory.get().binaryEncoder(ringOut, null);
     new SpecificDatumWriter<Ring>(Ring.class).write(ring, ringEncoder);
     ringEncoder.flush();
-    BinaryDecoder ringDecoder = DecoderFactory.get().binaryDecoder(ringOut.toByteArray(), null);
-    Ring ringRead = new SpecificDatumReader<Ring>(Ring.class).read(null, ringDecoder);
-    if (ringRead.getCenter().getX() != 3 || ringRead.getCenter().getY() != -4 || ringRead.getRadius() != 9) {
+    final BinaryDecoder ringDecoder =
+        DecoderFactory.get().binaryDecoder(ringOut.toByteArray(), null);
+    final Ring ringRead = new SpecificDatumReader<Ring>(Ring.class).read(null, ringDecoder);
+    if (ringRead.getCenter().getX() != 3
+        || ringRead.getCenter().getY() != -4
+        || ringRead.getRadius() != 9) {
       throw new AssertionError("avdl import mismatch");
     }
   }

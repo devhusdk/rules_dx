@@ -5,12 +5,13 @@ load("//core:fuzz_bench.bzl", "DEFAULT_SIZE", "merge_tags", "split_test_kwargs")
 load("//core:wrapper.bzl", "dx_upstream_tags")
 
 _JMH = [Label("@dx_jmh_core//jar"), Label("@dx_jmh_jopt_simple//jar"), Label("@dx_jmh_commons_math3//jar")]
-_GENERATOR = Label("//java/private/jmh:jmh_generate")
+_GENERATOR = Label("@dx_prebuilt//:jmh_generate")
+_RUNNER_SRC = Label("//java/private/jmh:JmhRunner.java")
 _PROCESSOR = [Label("@dx_jmh_generator_annprocess//jar")] + _JMH
 _TEST_KWARGS = ("size", "timeout", "args", "env", "flaky", "jvm_flags", "data", "visibility")
 
 def _split(tags, kwargs, library_kwargs):
-    """Returns (library, run, inner): the kwargs of <name>_bin, of the test, and of every private helper target."""
+    """Returns the library, run and inner kwargs."""
     library, run = split_test_kwargs(kwargs, _TEST_KWARGS)
     inner = {"tags": dx_upstream_tags(tags), "testonly": True, "visibility": ["//visibility:private"]}
     compatible = library.pop("target_compatible_with", None)
@@ -22,7 +23,7 @@ def _split(tags, kwargs, library_kwargs):
     return library, run, inner
 
 def jmh_bench(name, library, test, srcs, deps, tags, kwargs, library_kwargs = {}):
-    """Declares the JMH library, the runner and the dx-bench test. library is the java_library or kotlin_library macro, test is java_jmh_test."""
+    """Declares the JMH library, the runner and the dx-bench test."""
     library_kwargs, run, inner = _split(tags, kwargs, library_kwargs)
     processor = name + "_jmh_processor"
     _java_plugin(
@@ -40,10 +41,25 @@ def jmh_bench(name, library, test, srcs, deps, tags, kwargs, library_kwargs = {}
     )
     _runner_and_test(name, test, [name + "_bin"], tags, run, inner)
 
+def _jmh_runner_src_impl(ctx):
+    return [DefaultInfo(files = depset([ctx.file._src]))]
+
+_jmh_runner_src = rule(
+    implementation = _jmh_runner_src_impl,
+    doc = "Provides the JMH runner source.",
+    attrs = {
+        "_src": attr.label(default = _RUNNER_SRC, allow_single_file = [".java"]),
+    },
+)
+
 def _runner_and_test(name, test, runtime_deps, tags, run, inner):
+    _jmh_runner_src(
+        name = name + "_jmh_runner_src",
+        **inner
+    )
     _java_library(
         name = name + "_jmh_runner",
-        srcs = [Label("//java/private/jmh:JmhRunner.java")],
+        srcs = [name + "_jmh_runner_src"],
         deps = _JMH,
         **inner
     )
@@ -84,7 +100,7 @@ _jmh_generated = rule(
 )
 
 def jmh_bench_generated(name, library, test, srcs, deps, tags, kwargs, library_kwargs = {}):
-    """Like jmh_bench for languages whose compiler runs no Java annotation processors. The library compiles without the processor, JmhGenerate runs the JMH bytecode generator over its jar, and javac compiles the generated Java."""
+    """Like jmh_bench, but generates the JMH code from the compiled library jar."""
     library_kwargs, run, inner = _split(tags, kwargs, library_kwargs)
     library(
         name = name + "_bin",

@@ -1,74 +1,127 @@
 # Haskell
 
-Build, run and test Haskell with a pinned GHC 9.10.3. Nothing is installed on
-the host and nothing is fetched until a target needs it. rules_dx registers
-the toolchain, so there is no setup in `MODULE.bazel`.
+This directory helps you build, run and test Haskell code with rules_dx.
 
-## Rules
+Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
+builds, from `@rules_dx//haskell:defs.bzl`.
+`extensions.bzl` holds the module extension: the part you call from
+`MODULE.bazel` to set up toolchains and dependencies.
+The tests live in `tests/`. The [Haskell page](https://devhusdk.github.io/rules_dx/docs/languages/haskell.html) shows
+setup, every rule and the tools dx runs.
 
-Load the rules from `@rules_dx//haskell:defs.bzl`. They wrap
-[rules_haskell](https://github.com/tweag/rules_haskell) and take the same
-attributes.
+Run the Haskell tests from a rules_dx checkout:
 
-```python
-load("@rules_dx//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
-
-haskell_library(
-    name = "stock",
-    srcs = ["src/Stock.hs"],
-    deps = ["//haskell:base"],
-)
-
-haskell_test(
-    name = "stock_test",
-    srcs = ["test/StockTest.hs"],
-    deps = [
-        ":stock",
-        "//haskell:base",
-    ],
-)
-
-haskell_binary(
-    name = "stockctl",
-    srcs = ["src/Main.hs"],
-    deps = [
-        ":stock",
-        "//haskell:base",
-    ],
-)
+```sh
+tools/dx test //haskell/...
 ```
 
-| Rule | What it makes |
-| --- | --- |
-| `haskell_library` | Haskell package from `srcs` |
-| `haskell_binary` | Executable with a `Main` module, run with `bazel run` |
-| `haskell_test` | Test executable; a non-zero exit fails the test |
+## Dependencies
 
-- A warning fails the build: `-Werror` is added to `ghcopts`, which defaults to
-  `["-Wall"]`. Set `warnings_as_errors = False` on a target, or
-  `--@rules_dx//config:warnings_as_errors=false`, to turn it off.
-- Library `tags` reach the library; the generated upstream target is
-  `manual`, so `//...` builds only the library.
-- `//haskell:<package>` has the GHC boot packages: `array`,
-  `base`, `binary`, `bytestring`, `containers`, `deepseq`, `directory`,
-  `exceptions`, `filepath`, `ghc-prim`, `mtl`, `parsec`, `pretty`, `process`,
-  `stm`, `template-haskell`, `text`, `time`, `transformers` and `unix`.
-- A `cc_library` in `deps` is callable through `foreign import ccall`.
-- C compiling, linking and object merging run on the rules_dx C++ toolchain.
-  GHC reads no compiler, linker or preprocessor from the host.
+### Lock Hackage dependencies
 
-## Benchmarks
+You need a directory with `.cabal` files and a `cabal.project` that sets
+`index-state:`. Then:
 
-`haskell_bench` builds a `haskell_binary` from [tasty-bench](https://hackage.haskell.org/package/tasty-bench) benchmarks and adds a `dx-bench` test `<name>` that runs it with `--csv` and writes `dx-bench.json` for `dx bench`. Resolve `tasty-bench` through `haskell.lock` like any Hackage dependency, see [bench](tests/fixtures/bench/BUILD.bazel).
+1. Run `dx update --apply`. It runs the pinned cabal-install 3.18.2.0 and
+   writes `cabal.project.freeze` and `cabal.lock.json`. This step needs
+   network access to Hackage.
+2. Run `dx generate --apply`. With `cabal.lock.json` beside the root
+   `cabal.project`, it adds the `cabal.lock` stanza for the `@hackage` hub
+   to `MODULE.bazel`. A hub is one Bazel repository that holds a target for
+   every locked package.
+3. Depend on `@hackage//:<package>` for a library, or on
+   `@hackage//:<package>-exe-<name>` for an executable.
 
-There is no `haskell_fuzz_test`: Haskell has no maintained libFuzzer-style fuzz harness.
+`dx update` without `--apply` checks the lock. `dx security`, `dx license`
+and `dx update` read `cabal.project.freeze`.
 
-## Runtime libraries
+`cabal.lock.json` lists each package with its version, sdist sha256,
+`.cabal` revision and sha256, components and dependencies. A public
+sublibrary of another package is recorded as `lib:<sub>`. Depend on it as
+`<pkg>:<sub>`; the hub builds it as `<pkg>-lib-<sub>`.
 
-GHC and the programs it links load two shared libraries that are not in
-glibc. Both come from pinned Debian 10 `amd64` or `arm64` packages, one set
-per cell, and ship next to GHC with
-their license texts in `dx_closure/licenses`:
+rules_dx does not resolve `stack.yaml.lock`. `dx update` on a set whose only
+lock is `stack.yaml.lock` tells you to resolve it first.
+
+### How Hackage packages build
+
+Each Hackage package becomes one repository. Bazel fetches its sdist by the
+lock's sha256 and applies the pinned `.cabal` revision. Nothing is resolved
+at fetch time. Libraries build with `haskell_cabal_library` and executables
+with `haskell_cabal_binary`. Haddock is off for these packages.
+
+## Quality
+
+| Command | Tool | When it runs |
+| --- | --- | --- |
+| `dx format` | `ormolu` 0.9.0.0 | by default |
+| `dx lint` | `hlint` 3.10 | by default |
+| `dx typecheck` | `ghc -fno-code` | when a `haskell` family sets `typecheck = ["ghc"]` |
+
+The [quality commands page](../docs/cli/commands/quality.md) covers the
+flags and family setup.
+
+### Compiler warnings
+
+`haskell_library`, `haskell_binary` and `haskell_test` compile with the
+rules_dx warning set ahead of your `ghcopts`. Warnings are errors unless
+`warnings_as_errors = False`.
+
+The warning set passes `-Weverything` and turns off
+`-Wimplicit-prelude`, `-Wmissing-safe-haskell-mode`, `-Wunsafe`, `-Wsafe`,
+`-Wtrustworthy-safe`, `-Winferred-safe-imports`, `-Wmissed-specialisations`,
+`-Wall-missed-specialisations`, `-Wmissing-kind-signatures`,
+`-Wmissing-role-annotations`, `-Wprepositive-qualified-module`,
+`-Wmissing-local-signatures` and `-Wmonomorphism-restriction`.
+`-Wmissing-poly-kind-signatures` stays on. Binaries also turn off
+`-Wmissing-export-lists`.
+
+`dx lint` runs hlint with every hint
+group the pinned hlint ships except `codeworld`, `testing`, `monomorphic`,
+`partial-strict`, `dollar`, `use-lens` and `generalise-for-conciseness`, and
+bans the partial functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`,
+`read`, `error`, `undefined`, `foldl1`, `foldr1`, `maximum`, `minimum` and
+`genericIndex`, the unsafe and debug modules, and per-file `OPTIONS_GHC` flags.
+
+## Coverage
+
+Haskell tests write LCOV under `bazel coverage` and `dx coverage`. The test
+and its libraries compile with `-fhpc`, and rules_dx turns the `.tix` and
+`.mix` files that hpc writes into line coverage. You get line hits only, no
+branch or function coverage.
+
+## Bench and fuzz
+
+`haskell_bench` builds a `haskell_binary` from
+[tasty-bench](https://hackage.haskell.org/package/tasty-bench) benchmarks.
+It adds a `dx-bench` test named `<name>` that runs the binary with `--csv`
+and writes `dx-bench.json` for `dx bench`. Lock `tasty-bench` like any other
+Hackage dependency. The [bench fixture](https://github.com/devhusdk/rules_dx/blob/main/haskell/tests/fixtures/bench/BUILD.bazel) is
+a working example.
+
+There is no `haskell_fuzz_test`: Haskell has no maintained libFuzzer-style
+fuzz harness.
+
+## API docs
+
+`dx docs` documents every `haskell_library` in scope. Nothing needs to be
+installed.
+
+- `haddock --hoogle` from the pinned GHC writes the declarations and their
+  comments as Hoogle text.
+- `haskell_doc_shard` from `@rules_dx//haskell:defs.bzl` turns
+  that text into the API reference.
+- Test and binary targets are skipped.
+- A library that needs GHCi libraries, such as Template Haskell with C
+  dependencies, fails in haddock with haddock's own error.
+
+## Toolchain
+
+### Runtime libraries
+
+GHC and the programs it links load two shared libraries that are not part
+of glibc. Both come from pinned Debian 10 `amd64` or `arm64` packages and
+ship next to GHC, with their license texts in `dx_closure/licenses`:
 
 | Library | Package | License |
 | --- | --- | --- |
@@ -76,65 +129,33 @@ their license texts in `dx_closure/licenses`:
 | `libtinfo.so.6` | `libtinfo6` 6.1 | X11 |
 
 `haskell_binary` and `haskell_test` link GMP dynamically and carry
-`libgmp.so.10` in their runfiles. Ship it with a binary you distribute.
+`libgmp.so.10` in their runfiles, the files Bazel places beside a program
+when it runs. Ship `libgmp.so.10` with any binary you distribute.
 `//haskell:licenses` has the license texts.
 
 The host needs glibc 2.28 or newer.
 
-## Host locale
+### Locale
 
-GHC runs with `LANG=C.UTF-8` and loads that locale from the host. The
-toolchain ships no locale data, because glibc can reject locale files built
-by another glibc version. If the host has no `C.UTF-8` locale, GHC falls back
-to ASCII and can fail on non-ASCII text with `invalid byte sequence`. Check
-with `locale -a | grep -i c.utf`.
+GHC runs in the `C` locale, which every host has, so the build does not
+depend on host locale data. GHC reads source files as UTF-8 whatever the
+locale, so Unicode source, comments and identifiers compile. GHC prints
+its messages in ASCII. A path with non-ASCII characters fails under this
+locale.
 
-## API docs
+A program you run, such as a `haskell_test`, uses the locale of the
+environment that starts it, not the toolchain's.
 
-`dx docs` documents every `haskell_library` in scope with the `haddock` of the pinned GHC bindist: `haddock --hoogle` writes the declarations and their comments as Hoogle text, and `haskell_doc_shard` (`@rules_dx//tools/docs/haskell:defs.bzl`) turns them into the API reference. Nothing needs to be installed. Test and binary targets are skipped. A library that needs GHCi libraries (Template Haskell with C dependencies) fails in haddock with its own error.
+### Example
 
-## Formatting
-
-`dx format` runs `ormolu` 0.9.0.0 on Haskell sources by default. See the Haskell section of `docs/cli/commands/quality.md`. `dx typecheck` runs `ghc -fno-code` when a `haskell` family opts in with `typecheck = ["ghc"]`. `dx lint` runs `hlint` 3.10 by default.
-
-## Coverage
-
-Haskell tests write LCOV under `bazel coverage` and `dx coverage`. rules_haskell compiles the test and its libraries with `-fhpc`, and rules_dx converts the `.tix` and `.mix` files hpc writes into line coverage. Only the lines of each expression are reported, not branches or functions.
+[haskell_app](tests/fixtures/haskell_app/README.md) is a multi-package app
+with a pinned Hackage dependency, a generated module, a C foreign call and a
+string flag.
 
 ## Platforms
 
-See the [support matrix](../docs/support-matrix.md).
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. GHC
+9.10.3 has no Windows arm64 build.
 
-GHC 9.10.3 ships no Windows arm64 bindist.
-
-On other platforms Haskell targets fail toolchain resolution.
-
-## Resolving Hackage dependencies
-
-The toolchain pins cabal-install 3.18.2.0 next to GHC. `haskell_deps_resolve` (`bazel run`) runs it for a directory with a `.cabal` file and a `cabal.project` that sets `index-state:`. It writes `cabal.project.freeze` and `haskell_deps.json`, which lists each package with its version, sdist sha256, `.cabal` revision and sha256, components and dependencies. A public sublibrary of another package is recorded as `lib:<sub>` and depended on as `<pkg>:<sub>`, which the hub builds as `<pkg>-lib-<sub>`. Resolving needs network access to Hackage. `haskell_deps_resolve_test` reads the committed files only and fails when either is stale. With `stack_lock = "stack.yaml.lock"` (listed in `srcs`), `haskell_deps_resolve` pins every version named by the lock's sha256-checked snapshot and extra-deps, and writes the same two files; `dx security`, `dx license` and `dx update` read the resulting `cabal.project.freeze`. It does not run `stack`; `dx update` of a set whose only lock is `stack.yaml.lock` reports that the lock must be resolved first.
-
-```starlark
-load("@rules_dx//haskell:defs.bzl", "haskell_deps_resolve", "haskell_deps_resolve_test")
-
-haskell_deps_resolve(name = "resolve", srcs = ["cabal.project", "app.cabal"])
-
-haskell_deps_resolve_test(name = "resolve_test", srcs = ["cabal.project", "app.cabal"])
-```
-
-The resolve runs on Linux and macOS. It uses the host `cc` where the pinned GHC names none.
-
-## Building Hackage packages
-
-The `haskell.lock` tag turns a `haskell_deps.json` into a hub repository:
-
-```starlark
-haskell = use_extension("@rules_dx//haskell:extensions.bzl", "haskell")
-haskell.lock(name = "hackage", lock = "//third_party:haskell_deps.json")
-use_repo(haskell, "hackage")
-```
-
-Each Hackage package becomes one repository fetched from its sdist with the sidecar sha256 and the pinned `.cabal` revision, built with `haskell_cabal_library` and `haskell_cabal_binary`. Nothing is resolved at fetch time. The hub has `@hackage//:<package>` for libraries and `@hackage//:<package>-exe-<name>` for executables. Haddock is off for these packages.
-
-## Example
-
-See [haskell-app](tests/fixtures/haskell-app/README.md) for a multi-package app with a pinned Hackage dependency, a generated module, a C foreign call and a string flag.
+On other platforms, Haskell targets fail toolchain resolution: Bazel finds
+no Haskell toolchain for that platform.

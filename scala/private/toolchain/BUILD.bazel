@@ -1,45 +1,50 @@
 load("@rules_scala//scala:scala_toolchain.bzl", "scala_toolchain")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//:__subpackages__"])
+
+exports_files(["config_extension.bzl"])
 
 scala_toolchain(
     name = "semanticdb_impl",
+    dependency_mode = "transitive",
     dependency_tracking_method = "ast",
     enable_semanticdb = True,
+    enable_stats_file = False,
     scalacopts = [
         "-Wunused:imports,privates,locals,implicits",
-        "-Wconf:cat=unused:info",
+        "-P:semanticdb:text:on",
     ],
     semanticdb_bundle_in_jar = True,
+    strict_deps_mode = "off",
     unused_dependency_checker_mode = "warn",
     use_argument_file_in_runner = True,
-)
-
-toolchain(
-    name = "semanticdb",
-    target_settings = ["@rules_scala_config//:scala_version_2_13_18"],
-    toolchain = ":semanticdb_impl",
-    toolchain_type = "@rules_scala//scala:toolchain_type",
+    visibility = ["@dx_scala_toolchains//:__pkg__"],
 )
 
 scala_toolchain(
     name = "semanticdb_scala3_impl",
     enable_semanticdb = True,
+    enable_stats_file = False,
     scalacopts = ["-Wunused:all"],
     semanticdb_bundle_in_jar = True,
     use_argument_file_in_runner = True,
-)
-
-toolchain(
-    name = "semanticdb_scala3",
-    target_settings = ["@rules_scala_config//:scala_version_3_3_9"],
-    toolchain = ":semanticdb_scala3_impl",
-    toolchain_type = "@rules_scala//scala:toolchain_type",
+    visibility = ["@dx_scala_toolchains//:__pkg__"],
 )
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "config_extension.bzl",
+        "deps_extension.bzl",
+    ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

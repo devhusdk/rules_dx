@@ -1,0 +1,64 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_py//py:defs.bzl", "py_unittest_test")
+load("//core/quality:native_config.bzl", "ruff_config")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+exports_files(
+    glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "files",
+    srcs = glob(
+        ["**"],
+        exclude = [
+            "BUILD.bazel",
+            "*_test.py",
+        ],
+    ),
+    visibility = ["//visibility:public"],
+)
+
+ruff_config(
+    name = "config",
+    src = "config.toml",
+    visibility = ["//visibility:public"],
+)
+
+py_unittest_test(
+    name = "exclusions_test",
+    size = "small",
+    srcs = ["exclusions_test.py"],
+    data = ["config.toml"],
+    env = {"RUFF_TOML": "$(rootpath config.toml)"},
+)
+
+real_source_target(
+    name = "corpus_python",
+    python_srcs = ["exclusions_test.py"],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = [
+        "config.toml",
+    ],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

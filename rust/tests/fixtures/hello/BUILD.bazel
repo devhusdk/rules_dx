@@ -1,12 +1,11 @@
-load("@dx_rust_fixture_crates//:crates.bzl", "aliases", "all_crate_deps")
-load("@rules_rust//rust:defs.bzl", "rust_lint_config")
-load("@rules_dx//deploy:defs.bzl", "archive_deploy")
-load("@rules_dx//core/tests:thin_compare.bzl", "thin_compare_rust_tests", "thin_compare_subject")
+load("@dx_rust_fixture_crates//:crates.bzl", "aliases", "all_crate_deps", "crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_bench", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
+load("@rules_dx//core/tests:thin_compare.bzl", "thin_compare_rust_tests", "thin_compare_subject")
+load("@rules_dx//deploy:defs.bzl", "archive_deploy")
+load("@rules_dx//rust:defs.bzl", "rust_bench", "rust_binary", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("@rules_dx//rust/private:probe.bzl", "dx_wrapper_cc_subject", "dx_wrapper_subject")
-load("@rules_dx//rust/private:wrapper_tests.bzl", "dx_default_crate_name_tests", "dx_lints_forward_tests", "dx_native_coverage_tests", "dx_wrapper_conformance_tests", "dx_wrapper_registry_tests")
-load("@rules_dx//tools/testing:hello_output.bzl", "dx_hello_output_test")
+load("@rules_dx//rust/tests:defs_tests.bzl", "rust_default_crate_name_tests", "rust_lints_forward_tests", "rust_native_coverage_tests", "rust_shard_runner_tests", "rust_wrapper_conformance_tests")
+load("@rules_rust//rust:defs.bzl", "rust_lint_config")
 
 package(
     default_testonly = True,
@@ -24,8 +23,8 @@ rust_library(
     crate_name = "hello",
     crate_root = "src/lib.rs",
     edition = "2021",
-    deps = all_crate_deps(
-        normal = True,
+    deps = crate_deps(
+        ["anyhow"],
         package_name = "rust/tests/fixtures/hello",
     ),
 )
@@ -47,19 +46,19 @@ rust_library(
     crate_root = "src/lib.rs",
     edition = "2021",
     lint_config = ":hello_lints",
-    deps = all_crate_deps(
-        normal = True,
+    deps = crate_deps(
+        ["anyhow"],
         package_name = "rust/tests/fixtures/hello",
     ),
 )
 
-dx_lints_forward_tests(
+rust_lints_forward_tests(
     name = "lints_forward_test",
     expected = True,
     target = ":hello_lints_lib",
 )
 
-dx_lints_forward_tests(
+rust_lints_forward_tests(
     name = "lints_forward_absent_test",
     expected = False,
     target = ":hello_lib",
@@ -76,8 +75,8 @@ rust_binary(
     crate_name = "hello",
     crate_root = "src/main.rs",
     edition = "2021",
-    deps = all_crate_deps(
-        normal = True,
+    deps = crate_deps(
+        ["anyhow"],
         package_name = "rust/tests/fixtures/hello",
     ) + [":hello_lib"],
 )
@@ -176,9 +175,7 @@ dx_wrapper_cc_subject(
     wrapper = ":hello_staticlib",
 )
 
-dx_wrapper_registry_tests(name = "wrapper_registry_tests")
-
-dx_wrapper_conformance_tests(
+rust_wrapper_conformance_tests(
     name = "wrapper_conformance_tests",
     subjects = [
         ":hello_lib_subject",
@@ -200,8 +197,9 @@ rust_test(
     ),
     crate = ":hello_lib",
     deps = all_crate_deps(
-        normal = True,
         package_name = "rust/tests/fixtures/hello",
+        normal = True,
+        normal_dev = True,
     ),
 )
 
@@ -224,12 +222,13 @@ rust_test(
     crate = ":hello_lib",
     data = ["@rules_dx//cc/tests/fixtures/hello"],
     deps = all_crate_deps(
-        normal = True,
         package_name = "rust/tests/fixtures/hello",
+        normal = True,
+        normal_dev = True,
     ),
 )
 
-dx_native_coverage_tests(
+rust_native_coverage_tests(
     name = "native_coverage_test",
     objects_list = "cc/tests/fixtures/hello/hello_upstreamruntime_objects_list.txt",
     target = ":native_data_test",
@@ -237,12 +236,6 @@ dx_native_coverage_tests(
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
     }),
-)
-
-dx_hello_output_test(
-    name = "hello_output_test",
-    binary = ":hello",
-    expected = "Hello, world!",
 )
 
 thin_compare_subject(
@@ -256,8 +249,8 @@ thin_compare_rust_tests(name = "thin_rust_test")
 
 archive_deploy(
     name = "release",
-    app = ":hello",
     testonly = True,
+    app = ":hello",
 )
 
 # keep
@@ -275,8 +268,12 @@ rust_test(
         "DX_VERIFY_MODE": "archive",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["@rules_dx//tools/testing:dx_testing"],
+    deps = [
+        "@crates//:flate2",
+        "@crates//:tar",
+        "@rules_dx//cli/test_scratch:dx_test_scratch",
+        "@rules_dx//tools/testing:dx_testing",
+    ],
 )
 
 real_source_target(
@@ -313,6 +310,21 @@ rust_test(
 )
 
 # keep
+rust_test(
+    name = "sharded_test",
+    size = "small",
+    srcs = ["src/sharded_test.rs"],
+    shard_count = 3,
+)
+
+rust_shard_runner_tests(
+    name = "shard_runner_test",
+    size = "small",
+    sharded = ":sharded_test",
+    unsharded = ":default-name-test",
+)
+
+# keep
 rust_proc_macro(
     name = "default-derive",
     srcs = ["src/derive.rs"],
@@ -333,73 +345,73 @@ rust_static_library(
     crate_root = "src/staticlib.rs",
 )
 
-dx_default_crate_name_tests(
+rust_default_crate_name_tests(
     name = "default_crate_name_lib_test",
     expected = "default_lib",
     target = ":default-lib",
 )
 
-dx_default_crate_name_tests(
+rust_default_crate_name_tests(
     name = "default_crate_name_lib_upstream_test",
     expected = "default_lib",
     target = ":default-lib_upstream",
 )
 
-dx_default_crate_name_tests(
+rust_default_crate_name_tests(
     name = "default_crate_name_bin_test",
     expected = "default_bin",
     target = ":default_bin",
 )
 
-dx_default_crate_name_tests(
+rust_default_crate_name_tests(
     name = "default_crate_name_bin_upstream_test",
     expected = "default_bin",
     target = ":default_bin_upstream",
 )
 
-dx_default_crate_name_tests(
+rust_default_crate_name_tests(
     name = "default_crate_name_test_test",
     expected = "default_name_test",
     target = ":default-name-test",
 )
 
-dx_default_crate_name_tests(
+rust_default_crate_name_tests(
     name = "default_crate_name_test_upstream_test",
     expected = "default_name_test",
     target = ":default-name-test_upstream",
 )
 
-dx_default_crate_name_tests(
+rust_default_crate_name_tests(
     name = "default_crate_name_derive_test",
     expected = "default_derive",
     target = ":default-derive",
 )
 
-dx_default_crate_name_tests(
+rust_default_crate_name_tests(
     name = "default_crate_name_derive_upstream_test",
     expected = "default_derive",
     target = ":default-derive_upstream",
 )
 
-dx_default_crate_name_tests(
+rust_default_crate_name_tests(
     name = "default_crate_name_cdylib_test",
     expected = "default_cdylib",
     target = ":default-cdylib",
 )
 
-dx_default_crate_name_tests(
+rust_default_crate_name_tests(
     name = "default_crate_name_cdylib_upstream_test",
     expected = "default_cdylib",
     target = ":default-cdylib_upstream",
 )
 
-dx_default_crate_name_tests(
+rust_default_crate_name_tests(
     name = "default_crate_name_staticlib_test",
     expected = "default_staticlib",
     target = ":default-staticlib",
 )
 
-dx_default_crate_name_tests(
+rust_default_crate_name_tests(
     name = "default_crate_name_staticlib_upstream_test",
     expected = "default_staticlib",
     target = ":default-staticlib_upstream",

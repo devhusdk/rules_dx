@@ -1,13 +1,33 @@
 """Opt-in Android NDK and build-tools acquisition."""
 
+load("//core:cells.bzl", "unsupported_constraint")
+load("//core:host.bzl", "host_cell")
+load("//core:platform_key.bzl", "platform_constraints")
+load("//core:repo.bzl", "fetch_pinned")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core/private:pins_data.bzl", "DATA")
+
 ANDROID_NDK_REVISION = "27.0.12077973"
 
 ANDROID_NDK_RELEASE = "r27"
 
-# Directory name under lib/clang in the pinned NDK.
 ANDROID_NDK_CLANG_VERSION = "18"
 
-NDK_PREBUILT = "toolchains/llvm/prebuilt/linux-x86_64"
+NDK_PREBUILT = {
+    "linux_x86_64": "toolchains/llvm/prebuilt/linux-x86_64",
+    "macos_arm64": "toolchains/llvm/prebuilt/darwin-x86_64",
+    "macos_x86_64": "toolchains/llvm/prebuilt/darwin-x86_64",
+    "windows_arm64": "toolchains/llvm/prebuilt/windows-x86_64",
+    "windows_x86_64": "toolchains/llvm/prebuilt/windows-x86_64",
+}
+
+NDK_TOOL_SUFFIX = {
+    "linux_x86_64": "",
+    "macos_arm64": "",
+    "macos_x86_64": "",
+    "windows_arm64": ".exe",
+    "windows_x86_64": ".exe",
+}
 
 NDK_TRIPLES = ["aarch64-linux-android", "x86_64-linux-android"]
 
@@ -46,14 +66,48 @@ OPT_IN_PACKAGES = [
     "emulator",
 ]
 
+_PINS = DATA["dx_android"]["archives"]
+
 NDK_ARTIFACTS = {
     "linux_x86_64": struct(
         anchor = "source.properties",
         archive = "android-ndk-r27-linux.zip",
         directory = "android-ndk-r27",
         sha1 = "5e5cd517bdb98d7e0faf2c494a3041291e71bdcc",
-        sha256 = "2f17eb8bcbfdc40201c0b36e9a70826fcd2524ab7a2a235e2c71186c302da1dc",
+        sha256 = _PINS["android-ndk-r27-linux.zip"]["sha256"],
         size = 663957918,
+    ),
+    "macos_arm64": struct(
+        anchor = "source.properties",
+        archive = "android-ndk-r27-darwin.zip",
+        directory = "android-ndk-r27",
+        sha1 = "1a4a8c39c018430ff170657fc1673d895f5e4570",
+        sha256 = _PINS["android-ndk-r27-darwin.zip"]["sha256"],
+        size = 836135405,
+    ),
+    "macos_x86_64": struct(
+        anchor = "source.properties",
+        archive = "android-ndk-r27-darwin.zip",
+        directory = "android-ndk-r27",
+        sha1 = "1a4a8c39c018430ff170657fc1673d895f5e4570",
+        sha256 = _PINS["android-ndk-r27-darwin.zip"]["sha256"],
+        size = 836135405,
+    ),
+    "windows_arm64": struct(
+        anchor = "source.properties",
+        archive = "android-ndk-r27-windows.zip",
+        directory = "android-ndk-r27",
+        sha1 = "0ea2756e6815356831bda3af358cce4cdb6a981e",
+        sha256 = _PINS["android-ndk-r27-windows.zip"]["sha256"],
+        size = 781482169,
+    ),
+    "windows_x86_64": struct(
+        anchor = "source.properties",
+        archive = "android-ndk-r27-windows.zip",
+        directory = "android-ndk-r27",
+        sha1 = "0ea2756e6815356831bda3af358cce4cdb6a981e",
+        sha256 = _PINS["android-ndk-r27-windows.zip"]["sha256"],
+        size = 781482169,
     ),
 }
 
@@ -63,8 +117,24 @@ BUILD_TOOLS_ARTIFACTS = {
         archive = "build-tools_r35_linux.zip",
         directory = "android-15",
         sha1 = "2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc",
-        sha256 = "bd3a4966912eb8b30ed0d00b0cda6b6543b949d5ffe00bea54c04c81e1561d88",
+        sha256 = _PINS["build-tools_r35_linux.zip"]["sha256"],
         size = 61958799,
+    ),
+    "macos_arm64": struct(
+        anchor = "source.properties",
+        archive = "build-tools_r35_macosx.zip",
+        directory = "android-15",
+        sha1 = "93ab8ce91230e067b5add4bfa79919c52b27f072",
+        sha256 = _PINS["build-tools_r35_macosx.zip"]["sha256"],
+        size = 76857898,
+    ),
+    "windows_x86_64": struct(
+        anchor = "source.properties",
+        archive = "build-tools_r35_windows.zip",
+        directory = "android-15",
+        sha1 = "af059bb67cf7786f45ee0db85e2d24985df1b4b6",
+        sha256 = _PINS["build-tools_r35_windows.zip"]["sha256"],
+        size = 59878107,
     ),
 }
 
@@ -74,7 +144,7 @@ PLATFORM_ARTIFACTS = {
         archive = "platform-31_r01.zip",
         directory = "android-12",
         sha1 = "ca5bcaa565cb37e9d287051d6dd0e49a5426ec29",
-        sha256 = "1d69fe1d7f9788d82ff3a374faf4f6ccc9d1d372aa84a86b5bcfb517523b0b3f",
+        sha256 = _PINS["platform-31_r01.zip"]["sha256"],
         size = 56475526,
     ),
     32: struct(
@@ -82,7 +152,7 @@ PLATFORM_ARTIFACTS = {
         archive = "platform-32_r01.zip",
         directory = "android-12",
         sha1 = "afae86ed55d29733d50996ffed832f2d1bd75b9a",
-        sha256 = "01d8da1c900e70fcf5da39767d5444e39928935b1a5927055ce749fc348ca7ae",
+        sha256 = _PINS["platform-32_r01.zip"]["sha256"],
         size = 66108299,
     ),
     33: struct(
@@ -90,7 +160,7 @@ PLATFORM_ARTIFACTS = {
         archive = "platform-33-ext3_r03.zip",
         directory = "android-13",
         sha1 = "394bc86d8d3452aa4d419b67743025a6fb2cd9d0",
-        sha256 = "b32b10f787867987f03ae8e101d217e053a9065b7136379fb353b388379aed1d",
+        sha256 = _PINS["platform-33-ext3_r03.zip"]["sha256"],
         size = 67334237,
     ),
     34: struct(
@@ -98,7 +168,7 @@ PLATFORM_ARTIFACTS = {
         archive = "platform-34-ext7_r03.zip",
         directory = "android-34",
         sha1 = "1f2e9478d6a7601425ceaa553311dc43191f103d",
-        sha256 = "16fdb74c55e59ae3ef52def135aec713508467bd56d7dabcd8c9be31fa8b20f3",
+        sha256 = _PINS["platform-34-ext7_r03.zip"]["sha256"],
         size = 63180081,
     ),
 }
@@ -109,8 +179,24 @@ PLATFORM_TOOLS_ARTIFACTS = {
         archive = "platform-tools_r37.0.1-linux.zip",
         directory = "platform-tools",
         sha1 = "477254aa5f903c15cf51001717bdf347fb6b53e0",
-        sha256 = "d230f13842f60f782a8645f9c813f8f845bf36089ea7289f28c48f17979313f1",
+        sha256 = _PINS["platform-tools_r37.0.1-linux.zip"]["sha256"],
         size = 9054187,
+    ),
+    "macos_arm64": struct(
+        anchor = "adb",
+        archive = "platform-tools_r37.0.1-darwin.zip",
+        directory = "platform-tools",
+        sha1 = "6ae73f4de6452dc57e62ec02b68eed92a4c21661",
+        sha256 = _PINS["platform-tools_r37.0.1-darwin.zip"]["sha256"],
+        size = 16110554,
+    ),
+    "windows_x86_64": struct(
+        anchor = "adb.exe",
+        archive = "platform-tools_r37.0.1-win.zip",
+        directory = "platform-tools",
+        sha1 = "e03e78b1d80b396f1c3358e31251cb31740e1110",
+        sha256 = _PINS["platform-tools_r37.0.1-win.zip"]["sha256"],
+        size = 8044989,
     ),
 }
 
@@ -120,8 +206,32 @@ EMULATOR_ARTIFACTS = {
         archive = "emulator-linux_x64-16428233.zip",
         directory = "emulator",
         sha1 = "cd7362ea55dfb86a418958138dc396e74165dd01",
-        sha256 = "b08fc43d8608d2955f607f1b287beb525041e730086bdca3af152accac3af9c1",
+        sha256 = _PINS["emulator-linux_x64-16428233.zip"]["sha256"],
         size = 349654171,
+    ),
+    "macos_arm64": struct(
+        anchor = "emulator",
+        archive = "emulator-darwin_aarch64-16428233.zip",
+        directory = "emulator",
+        sha1 = "3af4fe44ce82b3d88ae5678a53735f27ad729c15",
+        sha256 = _PINS["emulator-darwin_aarch64-16428233.zip"]["sha256"],
+        size = 416112708,
+    ),
+    "macos_x86_64": struct(
+        anchor = "emulator",
+        archive = "emulator-darwin_x64-16428233.zip",
+        directory = "emulator",
+        sha1 = "0c08fc22f41f2e63976f5503d593f821ff11e30b",
+        sha256 = _PINS["emulator-darwin_x64-16428233.zip"]["sha256"],
+        size = 488731099,
+    ),
+    "windows_x86_64": struct(
+        anchor = "emulator.exe",
+        archive = "emulator-windows_x64-16428233.zip",
+        directory = "emulator",
+        sha1 = "488ed747e82de7e9bb5247becd1ac043c7e5e85d",
+        sha256 = _PINS["emulator-windows_x64-16428233.zip"]["sha256"],
+        size = 455342868,
     ),
 }
 
@@ -129,13 +239,34 @@ NDK_ARCHIVE_PREFIX = "android-ndk-" + ANDROID_NDK_RELEASE
 
 BUILD_TOOLS_ARCHIVE_PREFIX = "build-tools_r" + BUILD_TOOLS.split(".")[0]
 
-# Google joins build-tools archive names with "_" since r35.
 BUILD_TOOLS_ARCHIVE_SEPARATOR = "_"
 
 PLATFORM_TOOLS_ARCHIVE_PREFIX = "platform-tools_r" + PLATFORM_TOOLS
 
-PLATFORM_CONSTRAINTS = {
-    "linux_x86_64": ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+SDK_HOSTS = {
+    "linux_x86_64": "linux_x86_64",
+    "macos_arm64": "macos_arm64",
+    "macos_x86_64": "macos_arm64",
+    "windows_arm64": "windows_x86_64",
+    "windows_x86_64": "windows_x86_64",
+}
+
+PLATFORM_CONSTRAINTS = {host: platform_constraints(host) for host in SDK_HOSTS}
+
+SDK_UNSUPPORTED_HOSTS = {host: platform_constraints(host) for host in HOST_PLATFORMS if host not in SDK_HOSTS}
+
+_NO_SDK_HOST_COMPATIBLE_WITH = [str(Label("@platforms//:incompatible")), str(unsupported_constraint("android"))]
+
+BUILD_TOOLS_LIBS = {
+    "linux_x86_64": ["lib64/libc++.so", "lib64/libc++.so.1"],
+    "macos_arm64": ["lib64/libc++.dylib"],
+    "windows_x86_64": [],
+}
+
+PLATFORM_TOOLS_LIBS = {
+    "linux_x86_64": [],
+    "macos_arm64": [],
+    "windows_x86_64": ["AdbWinApi.dll", "AdbWinUsbApi.dll"],
 }
 
 HUB_NAME = "dx_android_sdk"
@@ -144,8 +275,6 @@ APP_SDK_HUB_NAME = "dx_androidsdk"
 
 APP_SDK_FILES_NAME = APP_SDK_HUB_NAME + "_files"
 
-# Targets of rules_android's SDK template the light @androidsdk hub forwards to
-# the files repo. Check this list against @androidsdk//: labels on upgrades.
 APP_SDK_FORWARDED = [
     "sdk",
     "sdk-%d",
@@ -212,8 +341,8 @@ def build_tools_repository_name(platform):
     return _BUILD_TOOLS_REPOSITORY_PREFIX + platform
 
 def build_tools_repositories():
-    """Returns the platform-keyed build-tools repository names."""
-    return {platform: build_tools_repository_name(platform) for platform in sorted(BUILD_TOOLS_ARTIFACTS.keys())}
+    """Returns the host-keyed build-tools repository names."""
+    return {host: build_tools_repository_name(SDK_HOSTS[host]) for host in sorted(SDK_HOSTS.keys())}
 
 def platform_repository_name():
     """Returns the repository name the requested platform is acquired into."""
@@ -222,6 +351,10 @@ def platform_repository_name():
 def platform_tools_repository_name(host):
     """Returns the repository name one host's platform-tools are acquired into."""
     return _PLATFORM_TOOLS_REPOSITORY_PREFIX + host
+
+def platform_tools_repositories():
+    """Returns the host-keyed platform-tools repository names."""
+    return {host: platform_tools_repository_name(SDK_HOSTS[host]) for host in sorted(SDK_HOSTS.keys())}
 
 def emulator_repository_name(host):
     """Returns the repository name one host's emulator is acquired into."""
@@ -240,7 +373,7 @@ def no_match_error():
 def build_tools_no_match_error():
     """Returns the diagnostic for a platform with no qualified build-tools."""
     return ("rules_dx: no pinned Android build-tools " + BUILD_TOOLS + " artifact for this " +
-            "platform; want one of " + ", ".join(sorted(BUILD_TOOLS_ARTIFACTS.keys())))
+            "platform; want one of " + ", ".join(sorted(SDK_HOSTS.keys())))
 
 def artifact_errors(artifacts = NDK_ARTIFACTS, prefix = NDK_ARCHIVE_PREFIX, hosted = True, separator = "-"):
     """Returns one error string per pinned artifact that is not ready to download."""
@@ -260,7 +393,7 @@ def artifact_errors(artifacts = NDK_ARTIFACTS, prefix = NDK_ARCHIVE_PREFIX, host
                 errors.append("artifact '" + platform + "' archive is '" + artifact.archive +
                               "', want one starting with '" + expected + "'")
         elif prefix != "":
-            expected = prefix + separator + _release_suffix(platform)
+            expected = prefix + separator + _release_suffix(platform, prefix)
             if artifact.archive != expected:
                 errors.append("artifact '" + platform + "' archive is '" + artifact.archive +
                               "', want the pinned '" + expected + "'")
@@ -272,11 +405,15 @@ def artifact_errors(artifacts = NDK_ARTIFACTS, prefix = NDK_ARCHIVE_PREFIX, host
             errors.append("artifact '" + platform + "' size is not positive")
     return errors
 
-def _release_suffix(platform):
+def _release_suffix(platform, prefix):
     """Returns the upstream file suffix for one qualified execution platform."""
     parts = platform.split("_", 1)
     if parts[0] == "linux":
         return "linux.zip"
+    if parts[0] == "macos":
+        return "macosx.zip" if prefix == BUILD_TOOLS_ARCHIVE_PREFIX else "darwin.zip"
+    if parts[0] == "windows" and prefix == PLATFORM_TOOLS_ARCHIVE_PREFIX:
+        return "win.zip"
     return parts[0] + ".zip"
 
 def url_for(artifact, mirror = ""):
@@ -298,44 +435,67 @@ def default_request():
         mirror = "",
     )
 
+def select_request(root_requests, other_requests, default):
+    """Returns struct(request, error): the root tag, else default plus every other module's extra_packages."""
+    if len(root_requests) > 1:
+        return struct(request = None, error = "android: configure the Android SDK once")
+    if len(root_requests) == 1:
+        return struct(request = root_requests[0], error = "")
+    packages = list(default.extra_packages)
+    for request in other_requests:
+        packages.extend([name for name in request.extra_packages if name not in packages])
+    merged = struct(
+        accept_licenses = default.accept_licenses,
+        api_level = default.api_level,
+        enabled = default.enabled,
+        extra_packages = packages,
+        mirror = default.mirror,
+    )
+    return struct(request = merged, error = "")
+
+def license_errors(request):
+    """Returns the error for each required license the request leaves unaccepted."""
+    missing = [name for name in REQUIRED_LICENSES if name not in request.accept_licenses]
+    if len(missing) == 0:
+        return []
+    quoted = ['"' + name + '"' for name in missing]
+    return [
+        "android: accept " + ", ".join(missing) + " before acquisition; " +
+        "add dx_licenses.accept(ids = [" + ", ".join(quoted) + "]) to the root MODULE.bazel",
+    ]
+
 def request_errors(request):
     """Returns one error string per rejected field of one acquisition request."""
     errors = []
     if not request.enabled:
         return errors
     if request.api_level != 0 and request.api_level < ANDROID_API_LEVEL:
-        errors.append("android_sdk: api_level " + str(request.api_level) + " is below " + str(ANDROID_API_LEVEL))
+        errors.append("android: api_level " + str(request.api_level) + " is below " + str(ANDROID_API_LEVEL))
     elif request.api_level != 0 and request.api_level not in PLATFORM_ARTIFACTS:
         levels = ", ".join([str(level) for level in sorted(PLATFORM_ARTIFACTS.keys())])
-        errors.append("android_sdk: api_level " + str(request.api_level) + " is not pinned; want one of " + levels)
+        errors.append("android: api_level " + str(request.api_level) + " is not pinned; want one of " + levels)
     seen = []
     for package in request.extra_packages:
         if package not in OPT_IN_PACKAGES:
-            errors.append("android_sdk: extra package '" + package + "' must be one of " + ", ".join(OPT_IN_PACKAGES))
+            errors.append("android: extra package '" + package + "' must be one of " + ", ".join(OPT_IN_PACKAGES))
         elif package in seen:
-            errors.append("android_sdk: extra package '" + package + "' is listed twice")
+            errors.append("android: extra package '" + package + "' is listed twice")
         seen.append(package)
-    missing = [name for name in REQUIRED_LICENSES if name not in request.accept_licenses]
-    if len(missing) > 0:
-        quoted = ['"' + name + '"' for name in missing]
-        errors.append(
-            "android_sdk: accept " + ", ".join(missing) + " before acquisition; " +
-            "add android_sdk.license(accept = [" + ", ".join(quoted) + "]) to the root MODULE.bazel",
-        )
+    errors.extend(license_errors(request))
     if request.mirror != "" and not request.mirror.startswith("https://"):
-        errors.append("android_sdk: mirror '" + request.mirror + "' must use https")
+        errors.append("android: mirror '" + request.mirror + "' must use https")
     return errors
 
 def sdk_level(request):
     """Returns the platform API level one request resolves to."""
     return request.api_level if request.api_level != 0 else DEFAULT_PLATFORM_LEVEL
 
-def app_sdk_layout(request):
-    """Returns the SDK directories rules_android's @androidsdk is assembled from."""
-    if not request.enabled:
+def app_sdk_layout(request, host):
+    """Returns the SDK directories rules_android's @androidsdk is assembled from on one host."""
+    if not request.enabled or host not in SDK_HOSTS:
         return []
     level = sdk_level(request)
-    host = "linux_x86_64"
+    host = SDK_HOSTS[host]
     return [
         struct(dest = "build-tools/" + BUILD_TOOLS, kind = "build-tools", artifact = BUILD_TOOLS_ARTIFACTS[host]),
         struct(dest = "platforms/android-%d" % level, kind = "platform", artifact = PLATFORM_ARTIFACTS[level]),
@@ -436,7 +596,7 @@ def package_repositories(request):
         "platform": {level: platform_repository_name()},
     }
     if "platform-tools" in request.extra_packages:
-        repos["platform_tools"] = {host: platform_tools_repository_name(host) for host in sorted(PLATFORM_TOOLS_ARTIFACTS.keys())}
+        repos["platform_tools"] = platform_tools_repositories()
     if "emulator" in request.extra_packages:
         repos["emulator"] = {host: emulator_repository_name(host) for host in sorted(EMULATOR_ARTIFACTS.keys())}
     return repos
@@ -456,6 +616,8 @@ def _hub_target(lines, name, repos, actual, error):
         lines.append("    actual = select({")
         for platform in sorted(repos.keys()):
             lines.append('        ":%s": "@%s//:%s",' % (platform, repos[platform], actual))
+        for platform in sorted(SDK_UNSUPPORTED_HOSTS.keys()):
+            lines.append('        ":%s": ":no_sdk_host",' % platform)
         lines.append("    }, no_match_error = \"%s\")," % error)
         lines.append('    visibility = ["//visibility:public"],')
         lines.append(")")
@@ -481,23 +643,30 @@ def _hub_alias(lines, name, label):
         lines.append('    visibility = ["//visibility:public"],')
         lines.append(")")
 
-def package_no_match_error(package):
+def package_no_match_error(package, hosts):
     """Returns the diagnostic for a platform with no pinned opt-in package."""
-    return "rules_dx: no pinned Android " + package + " artifact for this platform; want one of linux_x86_64"
+    return "rules_dx: no pinned Android " + package + " artifact for this platform; want one of " + ", ".join(sorted(hosts))
 
 def hub_build(ndk_repos, build_tools_repos, bundletool_repo, *, platform_repo = "", platform_tools_repos = {}, emulator_repos = {}):
     """Returns the hub BUILD file for one acquisition state."""
     if bundletool_repo == "":
         fail("rules_dx: hub_build needs the bundletool repository name")
     lines = []
-    for platform in sorted(PLATFORM_CONSTRAINTS.keys()):
+    constraints = PLATFORM_CONSTRAINTS | SDK_UNSUPPORTED_HOSTS
+    for platform in sorted(constraints.keys()):
         lines.append("config_setting(")
         lines.append('    name = "%s",' % platform)
         lines.append("    constraint_values = [")
-        for constraint in PLATFORM_CONSTRAINTS[platform]:
+        for constraint in constraints[platform]:
             lines.append('        "%s",' % constraint)
         lines.append("    ],")
         lines.append(")")
+    lines.append("")
+    lines.append("filegroup(")
+    lines.append('    name = "no_sdk_host",')
+    lines.append("    srcs = [],")
+    lines.append("    target_compatible_with = [%s]," % ", ".join(['"%s"' % label for label in _NO_SDK_HOST_COMPATIBLE_WITH]))
+    lines.append(")")
     lines.append("")
     _hub_target(lines, "ndk", ndk_repos, "ndk_anchor", no_match_error())
     lines.append("")
@@ -513,24 +682,41 @@ def hub_build(ndk_repos, build_tools_repos, bundletool_repo, *, platform_repo = 
     lines.append("")
     _hub_alias(lines, "android_jar", "@%s//:android_jar" % platform_repo if platform_repo != "" else "")
     lines.append("")
-    _hub_target(lines, "adb", platform_tools_repos, "adb", package_no_match_error("platform-tools"))
+    _hub_target(lines, "adb", platform_tools_repos, "adb", package_no_match_error("platform-tools", SDK_HOSTS.keys()))
     lines.append("")
-    _hub_target(lines, "emulator", emulator_repos, "emulator", package_no_match_error("emulator"))
+    _hub_target(lines, "emulator", emulator_repos, "emulator", package_no_match_error("emulator", EMULATOR_ARTIFACTS.keys()))
     return "\n".join(lines) + "\n"
 
-def ndk_toolchain_build(root):
-    """Returns the filegroups a cc toolchain needs from the NDK unpacked under root."""
-    prebuilt = root + "/" + NDK_PREBUILT
+NDK_RUNTIME_LIBS = {
+    "linux_x86_64": ["lib/libxml2.so.2"],
+    "macos_arm64": ["lib/libc++.dylib", "lib/libxml2.2.dylib"],
+    "macos_x86_64": ["lib/libc++.dylib", "lib/libxml2.2.dylib"],
+    "windows_arm64": ["bin/libwinpthread-1.dll", "bin/libxml2.dll"],
+    "windows_x86_64": ["bin/libwinpthread-1.dll", "bin/libxml2.dll"],
+}
+
+def ndk_toolchain_build(root, host):
+    """Returns the filegroups a cc toolchain needs from one host's NDK unpacked under root."""
+    prebuilt = root + "/" + NDK_PREBUILT[host]
+    suffix = NDK_TOOL_SUFFIX[host]
     lines = []
     for name, tool in [("clang", "clang"), ("ld_lld", "ld.lld"), ("llvm_ar", "llvm-ar"), ("llvm_readelf", "llvm-readelf"), ("llvm_strip", "llvm-strip")]:
         lines.extend([
             "filegroup(",
             '    name = "%s",' % name,
-            '    srcs = ["%s/bin/%s"],' % (prebuilt, tool),
+            '    srcs = ["%s/bin/%s%s"],' % (prebuilt, tool, suffix),
             '    visibility = ["//visibility:public"],',
             ")",
             "",
         ])
+    lines.extend([
+        "filegroup(",
+        '    name = "runtime_libs",',
+        "    srcs = [%s]," % ", ".join(['"%s/%s"' % (prebuilt, lib) for lib in NDK_RUNTIME_LIBS[host]]),
+        '    visibility = ["//visibility:public"],',
+        ")",
+        "",
+    ])
     lines.extend([
         "filegroup(",
         '    name = "compiler_files",',
@@ -556,8 +742,8 @@ def ndk_toolchain_build(root):
         ])
     return "\n".join(lines)
 
-def ndk_build(anchor):
-    """Returns the BUILD file exposing one acquired NDK anchor."""
+def ndk_build(anchor, host):
+    """Returns the BUILD file exposing one host's acquired NDK anchor."""
     return "\n".join([
         "filegroup(",
         '    name = "ndk",',
@@ -571,55 +757,35 @@ def ndk_build(anchor):
         '    visibility = ["//visibility:public"],',
         ")",
         "",
-        ndk_toolchain_build("extracted"),
+        ndk_toolchain_build("extracted", host),
     ])
 
-def build_tools_build(anchor):
-    """Returns the BUILD file exposing one acquired build-tools archive."""
-    return "\n".join([
+def _tool_lines(name, path, data):
+    """Returns one filegroup exposing a tool and the files it loads."""
+    lines = [
         "filegroup(",
-        '    name = "zipalign",',
-        '    srcs = ["extracted/zipalign"],',
-        "    data = [",
-        '        "extracted/lib64/libc++.so",',
-        '        "extracted/lib64/libc++.so.1",',
-        "    ],",
-        '    visibility = ["//visibility:public"],',
-        ")",
-        "",
-        "filegroup(",
-        '    name = "aapt",',
-        '    srcs = ["extracted/aapt"],',
-        "    data = [",
-        '        "extracted/lib64/libc++.so",',
-        '        "extracted/lib64/libc++.so.1",',
-        "    ],",
-        '    visibility = ["//visibility:public"],',
-        ")",
-        "",
-        "filegroup(",
-        '    name = "dexdump",',
-        '    srcs = ["extracted/dexdump"],',
-        "    data = [",
-        '        "extracted/lib64/libc++.so",',
-        '        "extracted/lib64/libc++.so.1",',
-        "    ],",
-        '    visibility = ["//visibility:public"],',
-        ")",
-        "",
-        "filegroup(",
-        '    name = "apksigner_jar",',
-        '    srcs = ["extracted/lib/apksigner.jar"],',
-        '    visibility = ["//visibility:public"],',
-        ")",
-        "",
-        "filegroup(",
-        '    name = "build_tools_anchor",',
-        '    srcs = ["extracted/%s"],' % anchor,
+        '    name = "%s",' % name,
+        '    srcs = ["extracted/%s"],' % path,
+    ]
+    if len(data) > 0:
+        lines.append("    data = [")
+        lines.extend(['        "extracted/%s",' % lib for lib in data])
+        lines.append("    ],")
+    lines.extend([
         '    visibility = ["//visibility:public"],',
         ")",
         "",
     ])
+    return lines
+
+def build_tools_build(anchor, host):
+    """Returns the BUILD file exposing one host's acquired build-tools archive."""
+    lines = []
+    for name in ["zipalign", "aapt", "dexdump"]:
+        lines.extend(_tool_lines(name, name + NDK_TOOL_SUFFIX[host], BUILD_TOOLS_LIBS[host]))
+    lines.extend(_tool_lines("apksigner_jar", "lib/apksigner.jar", []))
+    lines.extend(_tool_lines("build_tools_anchor", anchor, []))
+    return "\n".join(lines)
 
 def platform_build(anchor):
     """Returns the BUILD file exposing one acquired platform."""
@@ -638,29 +804,18 @@ def platform_build(anchor):
         "",
     ])
 
-def platform_tools_build(anchor):
-    """Returns the BUILD file exposing one acquired platform-tools archive."""
-    return "\n".join([
-        "filegroup(",
-        '    name = "adb",',
-        '    srcs = ["extracted/adb"],',
-        '    visibility = ["//visibility:public"],',
-        ")",
-        "",
-        "filegroup(",
-        '    name = "platform_tools_anchor",',
-        '    srcs = ["extracted/%s"],' % anchor,
-        '    visibility = ["//visibility:public"],',
-        ")",
-        "",
-    ])
+def platform_tools_build(anchor, host):
+    """Returns the BUILD file exposing one host's acquired platform-tools archive."""
+    lines = _tool_lines("adb", "adb" + NDK_TOOL_SUFFIX[host], PLATFORM_TOOLS_LIBS[host])
+    lines.extend(_tool_lines("platform_tools_anchor", anchor, []))
+    return "\n".join(lines)
 
-def emulator_build(anchor):
-    """Returns the BUILD file exposing one acquired emulator archive."""
+def emulator_build(anchor, host):
+    """Returns the BUILD file exposing one host's acquired emulator archive."""
     return "\n".join([
         "filegroup(",
         '    name = "emulator",',
-        '    srcs = ["extracted/emulator"],',
+        '    srcs = ["extracted/emulator%s"],' % NDK_TOOL_SUFFIX[host],
         '    data = glob(["extracted/**"]),',
         '    visibility = ["//visibility:public"],',
         ")",
@@ -675,27 +830,30 @@ def emulator_build(anchor):
 
 def _acquire(ctx, errors, build):
     """Downloads, verifies, and extracts one pinned archive."""
+    if ctx.attr.license_error != "":
+        fail(ctx.attr.license_error)
     if len(errors) > 0:
-        fail("android_sdk: " + "; ".join(errors))
-    ctx.download_and_extract(
-        url = ctx.attr.url,
+        fail("android: " + "; ".join(errors))
+    fetch_pinned(
+        ctx,
+        urls = ctx.attr.url,
         sha256 = ctx.attr.sha256,
         canonical_id = ctx.attr.canonical_id,
         output = "extracted",
         strip_prefix = ctx.attr.directory,
     )
     if not ctx.path("extracted/" + ctx.attr.anchor).exists:
-        fail("android_sdk: '" + ctx.attr.archive + "' holds no '" + ctx.attr.anchor + "'")
+        fail("android: '" + ctx.attr.archive + "' holds no '" + ctx.attr.anchor + "'")
     ctx.file("BUILD.bazel", build(ctx.attr.anchor))
     return ctx.repo_metadata(reproducible = True)
 
 def acquire_ndk(ctx):
     """Downloads, verifies, and extracts one pinned NDK archive."""
-    return _acquire(ctx, artifact_errors(), ndk_build)
+    return _acquire(ctx, artifact_errors(), lambda anchor: ndk_build(anchor, ctx.attr.host))
 
 def acquire_build_tools(ctx):
     """Downloads, verifies, and extracts one pinned build-tools archive."""
-    return _acquire(ctx, artifact_errors(BUILD_TOOLS_ARTIFACTS, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR), build_tools_build)
+    return _acquire(ctx, artifact_errors(BUILD_TOOLS_ARTIFACTS, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR), lambda anchor: build_tools_build(anchor, ctx.attr.host))
 
 def acquire_platform(ctx):
     """Downloads, verifies, and extracts one pinned platform archive."""
@@ -703,11 +861,11 @@ def acquire_platform(ctx):
 
 def acquire_platform_tools(ctx):
     """Downloads, verifies, and extracts one pinned platform-tools archive."""
-    return _acquire(ctx, artifact_errors(PLATFORM_TOOLS_ARTIFACTS, PLATFORM_TOOLS_ARCHIVE_PREFIX), platform_tools_build)
+    return _acquire(ctx, artifact_errors(PLATFORM_TOOLS_ARTIFACTS, PLATFORM_TOOLS_ARCHIVE_PREFIX), lambda anchor: platform_tools_build(anchor, ctx.attr.host))
 
 def acquire_emulator(ctx):
     """Downloads, verifies, and extracts one pinned emulator archive."""
-    return _acquire(ctx, artifact_errors(EMULATOR_ARTIFACTS, ""), emulator_build)
+    return _acquire(ctx, artifact_errors(EMULATOR_ARTIFACTS, ""), lambda anchor: emulator_build(anchor, ctx.attr.host))
 
 NDK_REPOSITORY_ATTRS = {
     "anchor": attr.string(
@@ -726,18 +884,31 @@ NDK_REPOSITORY_ATTRS = {
         doc = "Top-level directory stripped when extracting the archive.",
         mandatory = True,
     ),
+    "license_error": attr.string(doc = "Failure raised when the archive is fetched without its license accepted."),
     "sha256": attr.string(doc = "Expected SHA-256 of the downloaded archive.", mandatory = True),
     "url": attr.string(doc = "Download URL of the archive.", mandatory = True),
 }
 
 android_ndk_repo = repository_rule(
     implementation = acquire_ndk,
-    attrs = NDK_REPOSITORY_ATTRS,
+    attrs = NDK_REPOSITORY_ATTRS | {
+        "host": attr.string(
+            doc = "Execution platform the NDK archive is built for.",
+            mandatory = True,
+            values = sorted(NDK_ARTIFACTS.keys()),
+        ),
+    },
 )
 
 android_build_tools_repo = repository_rule(
     implementation = acquire_build_tools,
-    attrs = NDK_REPOSITORY_ATTRS,
+    attrs = NDK_REPOSITORY_ATTRS | {
+        "host": attr.string(
+            doc = "Host the build-tools archive is built for.",
+            mandatory = True,
+            values = sorted(BUILD_TOOLS_ARTIFACTS.keys()),
+        ),
+    },
 )
 
 android_platform_repo = repository_rule(
@@ -747,22 +918,37 @@ android_platform_repo = repository_rule(
 
 android_platform_tools_repo = repository_rule(
     implementation = acquire_platform_tools,
-    attrs = NDK_REPOSITORY_ATTRS,
+    attrs = NDK_REPOSITORY_ATTRS | {
+        "host": attr.string(
+            doc = "Host the platform-tools archive is built for.",
+            mandatory = True,
+            values = sorted(PLATFORM_TOOLS_ARTIFACTS.keys()),
+        ),
+    },
 )
 
 android_emulator_repo = repository_rule(
     implementation = acquire_emulator,
-    attrs = NDK_REPOSITORY_ATTRS,
+    attrs = NDK_REPOSITORY_ATTRS | {
+        "host": attr.string(
+            doc = "Host the emulator archive is built for.",
+            mandatory = True,
+            values = sorted(EMULATOR_ARTIFACTS.keys()),
+        ),
+    },
 )
 
 def _android_app_sdk_repo_impl(ctx):
-    linux_x86_64 = ctx.os.name == "linux" and ctx.os.arch in ["amd64", "x86_64"]
-    if len(ctx.attr.dirs) == 0 or not linux_x86_64:
+    dirs = json.decode(ctx.attr.host_dirs.get(host_cell(ctx), "{}"))
+    if len(dirs) == 0:
         ctx.template("BUILD.bazel", Label("@rules_android//rules/android_sdk_repository:empty.template.bzl"))
         return ctx.repo_metadata(reproducible = True)
-    for dest, fields in ctx.attr.dirs.items():
-        ctx.download_and_extract(
-            url = fields[0],
+    if ctx.attr.license_error != "":
+        fail(ctx.attr.license_error)
+    for dest, fields in dirs.items():
+        fetch_pinned(
+            ctx,
+            urls = fields[0],
             sha256 = fields[1],
             canonical_id = fields[2],
             output = dest,
@@ -777,17 +963,37 @@ def _android_app_sdk_repo_impl(ctx):
 android_app_sdk_repo = repository_rule(
     implementation = _android_app_sdk_repo_impl,
     attrs = {
-        "dirs": attr.string_list_dict(
-            doc = "Directory under the SDK root to [url, sha256, canonical_id, strip_prefix].",
+        "host_dirs": attr.string_dict(
+            doc = "Host cell to a JSON map of directory under the SDK root to [url, sha256, canonical_id, strip_prefix].",
         ),
+        "license_error": attr.string(doc = "Failure raised when the SDK is fetched without its license accepted."),
         "substitutions": attr.string_dict(doc = "Keys rules_android's SDK BUILD template takes."),
     },
 )
 
+_EMPTY_SDK_TARGET = """filegroup(
+    name = "sdk",
+    srcs = [":error_message"],
+)"""
+
+def unavailable_hub_build(empty_template, rule_bzl):
+    """Returns rules_android's empty SDK BUILD with :sdk as a ToolchainInfo target and an error stub per missing forwarded name."""
+    if empty_template.count(_EMPTY_SDK_TARGET) != 1:
+        fail("android: rules_android's empty SDK template no longer declares :sdk as a filegroup")
+    sdk = 'unavailable_android_sdk(name = "sdk")'
+    build = 'load("%s", "unavailable_android_sdk")\n\n' % rule_bzl + empty_template.replace(_EMPTY_SDK_TARGET, sdk)
+
+    stubs = [
+        'filegroup(\n    name = "%s",\n    srcs = [":error_message"],\n)\n' % name
+        for name in APP_SDK_FORWARDED
+        if "%d" not in name and 'name = "%s"' % name not in build
+    ]
+    return build + "".join(["\n" + stub for stub in stubs])
+
 def _android_app_sdk_hub_repo_impl(ctx):
-    linux_x86_64 = ctx.os.name == "linux" and ctx.os.arch in ["amd64", "x86_64"]
-    if ctx.attr.build == "" or not linux_x86_64:
-        ctx.template("BUILD.bazel", Label("@rules_android//rules/android_sdk_repository:empty.template.bzl"))
+    if ctx.attr.build == "" or host_cell(ctx) not in SDK_HOSTS:
+        empty = ctx.read(Label("@rules_android//rules/android_sdk_repository:empty.template.bzl"))
+        ctx.file("BUILD.bazel", unavailable_hub_build(empty, str(Label("//android/private/sdk:unavailable.bzl"))))
     else:
         ctx.file("BUILD.bazel", ctx.attr.build)
     return ctx.repo_metadata(reproducible = True)

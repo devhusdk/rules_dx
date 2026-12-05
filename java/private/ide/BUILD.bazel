@@ -1,7 +1,6 @@
-load("//core/modules:versions.bzl", "JAVA_MAJOR")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/ide:ide_tool.bzl", "ide_java_tool")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -9,15 +8,14 @@ exports_files(["BUILD.bazel"])
 
 ide_java_tool(name = "java_tool")
 
-ide_acquisition_test(
-    name = "ide_acquisition_test",
-    binary = ":java_tool",
-    expected = JAVA_MAJOR + ".",
-    version_args = ["-version"],
-)
-
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

@@ -1,0 +1,114 @@
+"""Line coverage for Python tests under `bazel coverage`: LCOV to the output file."""
+
+import atexit
+import os
+import sys
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from types import FrameType
+
+type _Hits = dict[str, dict[int, int]]
+type _Trace = Callable[[FrameType, str, object], _Trace | None]
+
+
+def _manifest(path: str) -> list[str]:
+    """Return the Python sources listed in the coverage manifest at path."""
+    return [
+        line.strip().replace("\\", "/")
+        for line in Path(path).read_text(encoding="utf-8").split("\n")
+        if line.strip().endswith(".py")
+    ]
+
+
+def _executable_lines(path: str) -> set[int]:
+    """Return the line numbers of path that hold executable code."""
+    top = compile(Path(path).read_bytes(), path, "exec")
+    lines = set()
+    pending = [top]
+    while pending:
+        code = pending.pop()
+        lines.update(
+            line for _, _, line in code.co_lines() if line is not None and line > 0
+        )
+        pending.extend(const for const in code.co_consts if hasattr(const, "co_lines"))
+    return lines
+
+
+def _owner_finder(sources: list[str]) -> Callable[[str], str]:
+    """Return a cached lookup from a filename to its manifest source, or empty."""
+    decided: dict[str, str] = {}
+
+    def owner(filename: str) -> str:
+        known = decided.get(filename)
+        if known is None:
+            normal = filename.replace("\\", "/")
+            known = next(
+                (s for s in sources if normal.endswith("/" + s) or normal == s), ""
+            )
+            decided[filename] = known
+        return known
+
+    return owner
+
+
+def _make_tracer(owner: Callable[[str], str], hits: _Hits) -> _Trace:
+    """Return a trace function counting line hits for files owned by the manifest."""
+
+    def local(frame: FrameType, event: str, _arg: object) -> _Trace | None:
+        if event == "line":
+            counts = hits[frame.f_code.co_filename]
+            counts[frame.f_lineno] = counts.get(frame.f_lineno, 0) + 1
+        return local
+
+    def tracer(frame: FrameType, _event: str, _arg: object) -> _Trace | None:
+        filename = frame.f_code.co_filename
+        if not filename.endswith(".py") or not owner(filename):
+            return None
+        counts = hits.setdefault(filename, {})
+        counts[frame.f_lineno] = counts.get(frame.f_lineno, 0) + 1
+        return local
+
+    return tracer
+
+
+def _make_writer(
+    owner: Callable[[str], str], hits: _Hits, output: str
+) -> Callable[[], None]:
+    """Return the exit hook that appends the LCOV records for hits to output."""
+
+    def write() -> None:
+        sys.settrace(None)
+        threading.settrace(None)
+        records = []
+        for filename, counts in sorted(hits.items()):
+            records.append("SF:" + owner(filename))
+            records.extend(
+                f"DA:{line},{counts.get(line, 0)}"
+                for line in sorted(_executable_lines(filename))
+            )
+            records.append("end_of_record")
+        with Path(output).open("a", encoding="utf-8") as handle:
+            handle.write("\n".join(records) + "\n")
+
+    return write
+
+
+def _install() -> None:
+    """Start tracing when the coverage environment is set up."""
+    manifest = os.environ.get("COVERAGE_MANIFEST", "")
+    output = os.environ.get("COVERAGE_OUTPUT_FILE", "")
+    if not manifest or not output or not Path(manifest).is_file():
+        return
+    sources = _manifest(manifest)
+    if not sources:
+        return
+    hits: _Hits = {}
+    owner = _owner_finder(sources)
+    tracer = _make_tracer(owner, hits)
+    atexit.register(_make_writer(owner, hits, output))
+    threading.settrace(tracer)
+    sys.settrace(tracer)
+
+
+_install()

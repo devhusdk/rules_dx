@@ -25,7 +25,7 @@ func (l *rustLang) inheritWorkspace(args language.GenerateArgs, manifestPath str
 		return err
 	}
 	if root == nil {
-		return fmt.Errorf("rust: %s: %s sets workspace = true but no parent Cargo.toml declares [workspace]", manifestPath, subject)
+		return fmt.Errorf("rust: %s: %s sets workspace = true but no parent %s declares [workspace]", manifestPath, subject, cargoManifestFile)
 	}
 	err = manifest.inheritWorkspaceDeps(args.Rel, rootRel, root)
 	if err == nil {
@@ -49,7 +49,7 @@ func (l *rustLang) resolveWorkspaceRoot(repoRoot, rel string, m *cargoManifest) 
 		return l.cargoManifestAt(repoRoot, dir)
 	}
 	if m.workspacePath != "" {
-		manifestPath := path.Join(rel, "Cargo.toml")
+		manifestPath := path.Join(rel, cargoManifestFile)
 		rootRel := path.Clean(path.Join(rel, m.workspacePath))
 		if rootRel == "." {
 			rootRel = ""
@@ -62,7 +62,7 @@ func (l *rustLang) resolveWorkspaceRoot(repoRoot, rel string, m *cargoManifest) 
 			return "", nil, err
 		}
 		if root == nil || !root.workspaceRoot {
-			return "", nil, fmt.Errorf("rust: %s: package.workspace points at %s which declares no [workspace]", manifestPath, path.Join(rootRel, "Cargo.toml"))
+			return "", nil, fmt.Errorf("rust: %s: package.workspace points at %s which declares no [workspace]", manifestPath, path.Join(rootRel, cargoManifestFile))
 		}
 		return rootRel, root, nil
 	}
@@ -90,12 +90,12 @@ func (l *rustLang) cargoManifestAt(repoRoot, rel string) (*cargoManifest, error)
 	if l.workspaceRoots == nil {
 		l.workspaceRoots = make(map[string]*cargoManifest)
 	}
-	content, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel), "Cargo.toml"))
+	content, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel), cargoManifestFile))
 	if err != nil {
 		l.workspaceRoots[rel] = nil
 		return nil, nil
 	}
-	m, err := parseCargoManifest(path.Join(rel, "Cargo.toml"), content)
+	m, err := parseCargoManifest(path.Join(rel, cargoManifestFile), content)
 	if err != nil {
 		return nil, err
 	}
@@ -111,8 +111,6 @@ func providerRelOf(rel, depPath string) string {
 	return providerRel
 }
 
-// resolveRenamedProviders records, for each renamed local path dep, the extern
-// crate name of the crate it points at. Only the consumer's maps are written.
 func (l *rustLang) resolveRenamedProviders(args language.GenerateArgs, m *cargoManifest) {
 	for _, depMap := range []map[string]cargoDependency{m.normalDeps, m.devDeps, m.buildDeps} {
 		for key, dep := range depMap {
@@ -146,13 +144,13 @@ func (l *rustLang) checkPathDepVersions(args language.GenerateArgs, manifestPath
 				continue
 			}
 			providerRel := providerRelOf(args.Rel, dep.depPath)
-			providerPath := path.Join(providerRel, "Cargo.toml")
+			providerPath := path.Join(providerRel, cargoManifestFile)
 			var provider *cargoManifest
 			if !escapesRepo(providerRel) {
 				provider, _ = l.cargoManifestAt(args.Config.RepoRoot, providerRel)
 			}
 			if provider == nil {
-				return fmt.Errorf("rust: path dependency %q points at %s without a readable Cargo.toml; fix the path", key, providerPath)
+				return fmt.Errorf("rust: path dependency %q points at %s without a readable %s; fix the path", key, providerPath, cargoManifestFile)
 			}
 			provided := provider.version
 			if provider.inheritVersion {
@@ -177,8 +175,8 @@ func (l *rustLang) checkPathDepVersions(args language.GenerateArgs, manifestPath
 }
 
 func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) language.GenerateResult {
-	manifestPath := path.Join(args.Rel, "Cargo.toml")
-	content, err := os.ReadFile(filepath.Join(args.Dir, "Cargo.toml"))
+	manifestPath := path.Join(args.Rel, cargoManifestFile)
+	content, err := os.ReadFile(filepath.Join(args.Dir, cargoManifestFile))
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
 		return language.GenerateResult{}
@@ -191,6 +189,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 	if manifest.virtual {
 		return l.finish(args, language.GenerateResult{})
 	}
+	manifest.applyHubLibNames(hubLibNames(args.Config.RepoRoot, args.Rel))
 	existsSet := make(map[string]bool, len(files))
 	for _, name := range files {
 		existsSet[name] = true
@@ -252,7 +251,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 			l.fail(common.InPackage(args.Rel), "rust: %s: target %s: %v", manifestPath, target.name, err)
 			continue
 		}
-		if setCargoAttrs(r, args.Rel, manifest, includeDev) {
+		used := importedCrates(imports, includeDev)
+		dropListedCrates(used, existingDeps(args.File, r.Kind(), r.AttrString("crate_root")), manifest)
+		if setCargoAttrs(r, args.Rel, manifest, includeDev, used) {
 			crateDeps = true
 		}
 		var resultImports targetImports
@@ -262,7 +263,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 			resultImports = localCargoImports(args.Config, manifest, imports, includeDev)
 		}
 		if dxKindFor(target) == binaryKind || dxKindFor(target) == benchmarkKind || target.kind == testKind {
-			resultImports.siblingLib = siblingLibName(manifest, target)
+			if lib := siblingLib(manifest); lib != nil && used[lib.crate()] {
+				resultImports.siblingLib = lib.name
+			}
 		}
 		if target.kind == testKind && !target.harness {
 			r.SetAttr("use_libtest_harness", false)
@@ -280,7 +283,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 				testName = common.UnitTestName(target.crate())
 			}
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
-			if setCargoAttrs(t, args.Rel, manifest, true) {
+			if setCargoAttrs(t, args.Rel, manifest, true, importedCrates(imports, true)) {
 				crateDeps = true
 			}
 			var testImports targetImports
@@ -317,8 +320,6 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 	return l.finish(args, result)
 }
 
-// loadCratesHub points the aliases and all_crate_deps calls at hub. Gazelle
-// then treats both symbols as loaded and adds no @crates load for them.
 func loadCratesHub(f *rule.File, hub string, crateDeps bool) {
 	name := "@" + hub + "//:crates.bzl"
 	var load *rule.Load
@@ -437,7 +438,6 @@ func claimSources(owners map[string]sourceOwner, owner string, shared bool, tree
 	return nil
 }
 
-// generatedClaims turns the generated rules of package rel into claimants for common.CheckClaims.
 func generatedClaims(c *config.Config, rel string, gen []*rule.Rule) []common.Claimant {
 	claimants := make([]common.Claimant, 0, len(gen))
 	for _, r := range gen {
@@ -453,10 +453,11 @@ func generatedClaims(c *config.Config, rel string, gen []*rule.Rule) []common.Cl
 type crateDepsCall struct {
 	call     cargoCallExpr
 	external bool
+	unused   bool
 }
 
 func (c crateDepsCall) BzlExpr() bzl.Expr {
-	if !c.external {
+	if !c.external || c.unused {
 		return &bzl.ListExpr{}
 	}
 	return c.call.BzlExpr()
@@ -464,16 +465,37 @@ func (c crateDepsCall) BzlExpr() bzl.Expr {
 
 func (c crateDepsCall) Merge(other bzl.Expr) bzl.Expr {
 	hand := unmanagedDepsLabels(other, nil)
+	selects := handSelects(other, nil)
 	if !c.external {
-		return rule.ExprFromValue(hand)
+		if len(selects) == 0 {
+			return rule.ExprFromValue(hand)
+		}
+		return depsConcatExpr{extra: hand, selects: selects, multiLine: multiLineList(other)}.BzlExpr()
 	}
-	if len(hand) > 0 {
-		return depsConcatExpr{base: c.BzlExpr(), extra: hand}.BzlExpr()
+	base := c.BzlExpr()
+	if c.unused {
+		base = handCrateDepsCall(other)
 	}
-	return c.BzlExpr()
+	multiLine := multiLineList(other)
+	if base == nil {
+		return depsConcatExpr{extra: hand, selects: selects, multiLine: multiLine}.BzlExpr()
+	}
+	if len(hand) > 0 || len(selects) > 0 {
+		return depsConcatExpr{base: base, extra: hand, selects: selects, multiLine: multiLine}.BzlExpr()
+	}
+	return base
 }
 
-// aliasesUnionExpr renders base | {label: name} for the aliases attribute.
+func multiLineList(e bzl.Expr) bool {
+	switch e := e.(type) {
+	case *bzl.ListExpr:
+		return e.ForceMultiLine
+	case *bzl.BinaryExpr:
+		return e.Op == "+" && (multiLineList(e.X) || multiLineList(e.Y))
+	}
+	return false
+}
+
 type aliasesUnionExpr struct {
 	base  bzl.Expr
 	extra map[string]string
@@ -498,11 +520,12 @@ func (c aliasesUnionExpr) BzlExpr() bzl.Expr {
 func (c aliasesUnionExpr) Merge(bzl.Expr) bzl.Expr { return c.BzlExpr() }
 
 type depsConcatExpr struct {
-	base    bzl.Expr
-	extra   []string
-	android []string
-	// platform maps a platform constraint to deps gated behind it.
-	platform map[string][]string
+	base      bzl.Expr
+	extra     []string
+	android   []string
+	platform  map[string][]string
+	selects   []bzl.Expr
+	multiLine bool
 }
 
 func (c depsConcatExpr) BzlExpr() bzl.Expr {
@@ -516,28 +539,23 @@ func (c depsConcatExpr) BzlExpr() bzl.Expr {
 			gates[k] = v
 		}
 	}
-	// Keys may be comma-joined constraint sets sharing one dep list.
-	if out == nil || len(c.extra) > 0 || len(gates) == 0 {
+	if len(c.extra) > 0 || (out == nil && len(gates) == 0 && len(c.selects) == 0) {
 		extra := make([]bzl.Expr, len(c.extra))
 		for i, dep := range c.extra {
 			extra[i] = &bzl.StringExpr{Value: dep}
 		}
-		list := &bzl.ListExpr{List: extra}
+		list := &bzl.ListExpr{List: extra, ForceMultiLine: c.multiLine}
 		if out == nil {
 			out = list
 		} else {
 			out = &bzl.BinaryExpr{X: out, Op: "+", Y: list}
 		}
 	}
-	if len(gates) == 0 {
-		return out
-	}
 	keys := make([]string, 0, len(gates))
 	for k := range gates {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	first := len(c.extra) == 0 && c.base == nil
 	for _, k := range keys {
 		items := make([]bzl.Expr, len(gates[k]))
 		for i, dep := range gates[k] {
@@ -548,15 +566,19 @@ func (c depsConcatExpr) BzlExpr() bzl.Expr {
 			entries = append(entries, &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: key}, Value: &bzl.ListExpr{List: items}})
 		}
 		entries = append(entries, &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: "//conditions:default"}, Value: &bzl.ListExpr{}})
-		sel := &bzl.CallExpr{X: &bzl.Ident{Name: "select"}, List: []bzl.Expr{&bzl.DictExpr{List: entries, ForceMultiLine: true}}}
-		if first {
-			out = sel
-			first = false
-			continue
-		}
-		out = &bzl.BinaryExpr{X: out, Op: "+", Y: sel}
+		out = plusExpr(out, &bzl.CallExpr{X: &bzl.Ident{Name: "select"}, List: []bzl.Expr{&bzl.DictExpr{List: entries, ForceMultiLine: true}}})
+	}
+	for _, sel := range c.selects {
+		out = plusExpr(out, sel)
 	}
 	return out
+}
+
+func plusExpr(x, y bzl.Expr) bzl.Expr {
+	if x == nil {
+		return y
+	}
+	return &bzl.BinaryExpr{X: x, Op: "+", Y: y}
 }
 
 func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
@@ -576,11 +598,50 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 	if base == nil {
 		base = handCrateDepsCall(other)
 	}
-	return depsConcatExpr{base: base, extra: unionStrings(c.extra, unmanagedDepsLabels(other, managed)), android: c.android, platform: c.platform}.BzlExpr()
+	return depsConcatExpr{base: base, extra: unionStrings(c.extra, unmanagedDepsLabels(other, managed)), android: c.android, platform: c.platform, selects: handSelects(other, managed), multiLine: multiLineList(other)}.BzlExpr()
 }
 
-// handCrateDepsCall returns the all_crate_deps(...) call a handwritten deps
-// expression adds to its labels, so merging does not drop it.
+func handSelects(other bzl.Expr, managed map[string]bool) []bzl.Expr {
+	var out []bzl.Expr
+	var walk func(e bzl.Expr)
+	walk = func(e bzl.Expr) {
+		switch e := e.(type) {
+		case *bzl.BinaryExpr:
+			if e.Op == "+" {
+				walk(e.X)
+				walk(e.Y)
+			}
+		case *bzl.CallExpr:
+			if id, ok := e.X.(*bzl.Ident); ok && id.Name == "select" && !selectNamesManaged(e, managed) {
+				out = append(out, e)
+			}
+		}
+	}
+	if other != nil {
+		walk(other)
+	}
+	return out
+}
+
+func selectNamesManaged(sel *bzl.CallExpr, managed map[string]bool) bool {
+	for _, arg := range sel.List {
+		dict, ok := arg.(*bzl.DictExpr)
+		if !ok {
+			continue
+		}
+		for _, kv := range dict.List {
+			if list, ok := kv.Value.(*bzl.ListExpr); ok {
+				for _, item := range list.List {
+					if s, ok := item.(*bzl.StringExpr); ok && managed[s.Value] {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
 func handCrateDepsCall(e bzl.Expr) bzl.Expr {
 	switch e := e.(type) {
 	case *bzl.CallExpr:
@@ -697,13 +758,8 @@ func hasUnitTests(tree map[string]*FileFacts) bool {
 	return false
 }
 
-// unitTestOfAttr is the private attribute naming the crate target a generated
-// unit test belongs to, whichever shape the test has.
 const unitTestOfAttr = "dx_unit_test_of"
 
-// excludesTestOnly reports whether a Cargo target's production rule leaves
-// out TestOnly files. Proc-macro, cdylib, staticlib and example targets keep
-// their test modules in srcs and a crate= unit test.
 func excludesTestOnly(target cargoTarget) bool {
 	switch target.kind {
 	case libraryKind:
@@ -723,8 +779,6 @@ func hasTestOnly(tree map[string]*FileFacts) bool {
 	return false
 }
 
-// crateRule builds a crate rule over tree. With excludeTestOnly, files that
-// rustc reads only under cfg(test) are left out of srcs.
 func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, pkg string, excludeTestOnly bool) *rule.Rule {
 	r := rule.NewRule(kind, name)
 	srcs := make([]string, 0, len(tree))
@@ -738,12 +792,12 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 	r.SetAttr("srcs", srcs)
 	r.SetAttr("crate_root", strings.TrimPrefix(root, strings.TrimSuffix(pkg, "/")+"/"))
 	r.SetAttr("crate_name", crateName)
+	if kind == testKind {
+		common.SizeSmall(r)
+	}
 	return r
 }
 
-// unitTestRule builds the unit test of the crate target of. A self-contained
-// test compiles every file of tree itself (the crate target left the TestOnly
-// files out); otherwise the test wraps the crate target through crate=.
 func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, pkg string, selfContained bool) *rule.Rule {
 	var t *rule.Rule
 	if selfContained {
@@ -751,6 +805,7 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 	} else {
 		t = rule.NewRule(testKind, name)
 		t.SetAttr("crate", ":"+of)
+		common.SizeSmall(t)
 	}
 	t.SetPrivateAttr(unitTestOfAttr, of)
 	return t
@@ -838,8 +893,6 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 	return result
 }
 
-// fileNames returns the names a file binds itself in any scope: modules,
-// enums, use aliases, extern crate aliases and the last segment of each use.
 func fileNames(facts *FileFacts) map[string]bool {
 	names := make(map[string]bool)
 	for _, module := range facts.Modules {
@@ -860,8 +913,6 @@ func fileNames(facts *FileFacts) map[string]bool {
 	return names
 }
 
-// pathRefCandidate reports whether root, the first segment of a qualified
-// path, may name an external crate.
 func pathRefCandidate(root string, names map[string]bool) bool {
 	if builtinRoot(root) || names[root] || primitiveTypes[root] {
 		return false
@@ -896,29 +947,69 @@ func addImport(sets [2]map[string]bool, root string, test bool) {
 	sets[index][root] = true
 }
 
-func mergeStale(file *rule.File, result language.GenerateResult) language.GenerateResult {
+func mergeStale(file *rule.File, rel string, files []string, result language.GenerateResult) language.GenerateResult {
 	desired := make(map[string]bool, len(result.Gen))
+	claimed := make(map[string]bool)
 	for _, r := range result.Gen {
 		desired[r.Kind()+"\x00"+r.Name()] = true
+		for _, src := range r.AttrStrings("srcs") {
+			claimed[path.Join(rel, src)] = true
+		}
 	}
-	stale := staleRules(file, desired)
+	unclaimed := make(map[string]bool, len(files))
+	for _, name := range files {
+		if !claimed[name] {
+			unclaimed[name] = true
+		}
+	}
+	stale := staleRules(file, desired, func(r *rule.Rule) bool {
+		for _, src := range r.AttrStrings("srcs") {
+			if unclaimed[path.Join(rel, src)] {
+				return true
+			}
+		}
+		return false
+	})
 	result.Empty = append(result.Empty, stale.Empty...)
 	return result
 }
 
-func staleRules(file *rule.File, desired map[string]bool) language.GenerateResult {
+func staleRules(file *rule.File, desired map[string]bool, keep func(*rule.Rule) bool) language.GenerateResult {
 	var result language.GenerateResult
 	if file == nil {
 		return result
+	}
+	byName := make(map[string]*rule.Rule, len(file.Rules))
+	for _, existing := range file.Rules {
+		byName[existing.Name()] = existing
+	}
+	var stays func(existing *rule.Rule, seen map[string]bool) bool
+	stays = func(existing *rule.Rule, seen map[string]bool) bool {
+		if _, owned := rustKinds[existing.Kind()]; !owned {
+			return true
+		}
+		if desired[existing.Kind()+"\x00"+existing.Name()] {
+			return false
+		}
+		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
+			return true
+		}
+		if hasHandwrittenAttr(existing) || keep(existing) {
+			return true
+		}
+		crate := existing.AttrString("crate")
+		if len(crate) < 2 || crate[0] != ':' || seen[existing.Name()] {
+			return false
+		}
+		seen[existing.Name()] = true
+		target := byName[crate[1:]]
+		return target != nil && stays(target, seen)
 	}
 	for _, existing := range file.Rules {
 		if _, owned := rustKinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
 			continue
 		}
-		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
-			continue
-		}
-		if hasHandwrittenAttr(existing) {
+		if stays(existing, map[string]bool{}) {
 			continue
 		}
 		empty := rule.NewRule(existing.Kind(), existing.Name())
@@ -927,25 +1018,72 @@ func staleRules(file *rule.File, desired map[string]bool) language.GenerateResul
 	return result
 }
 
-func siblingLibName(manifest *cargoManifest, bin cargoTarget) string {
-	for _, target := range manifest.targets {
+func siblingLib(manifest *cargoManifest) *cargoTarget {
+	for i, target := range manifest.targets {
 		if target.kind == libraryKind && target.flavor == "" {
-			return target.name
+			return &manifest.targets[i]
 		}
 	}
-	for _, target := range manifest.targets {
+	for i, target := range manifest.targets {
 		if target.kind == libraryKind {
-			return target.name
+			return &manifest.targets[i]
 		}
 	}
-	return ""
+	return nil
 }
 
-// hasHandwrittenAttr reports whether r sets attributes the generator never
-// writes, so the rule is handwritten and must not be removed as stale.
+func existingDeps(file *rule.File, kind, root string) bzl.Expr {
+	if file == nil {
+		return nil
+	}
+	for _, r := range file.Rules {
+		if r.Kind() == kind && effectiveCrateRoot(r) == root {
+			return r.Attr("deps")
+		}
+	}
+	return nil
+}
+
+func dropListedCrates(used map[string]bool, deps bzl.Expr, manifest *cargoManifest) {
+	listed := make(map[string]bool)
+	for _, dep := range unmanagedDepsLabels(deps, nil) {
+		if i := strings.LastIndex(dep, ":"); strings.HasPrefix(dep, "@") && i >= 0 {
+			listed[dep[i+1:]] = true
+		}
+	}
+	for name := range used {
+		dep, ok := manifest.normalDeps[name]
+		if !ok || !dep.external {
+			dep, ok = manifest.devDeps[name]
+		}
+		if ok && dep.external && (listed[name] || listed[dep.label]) {
+			delete(used, name)
+		}
+	}
+}
+
+func importedCrates(imports targetImports, test bool) map[string]bool {
+	used := make(map[string]bool)
+	names := [][]string{imports.production, imports.pathRefs}
+	if test {
+		names = append(names, imports.test, imports.pathRefsTest)
+	}
+	for _, list := range names {
+		for _, name := range list {
+			used[name] = true
+		}
+	}
+	return used
+}
+
 func hasHandwrittenAttr(r *rule.Rule) bool {
 	for _, attr := range []string{"env", "rustc_env", "data", "compile_data", "rustc_flags", "args"} {
 		if r.Attr(attr) != nil {
+			return true
+		}
+	}
+	for _, src := range r.AttrStrings("srcs") {
+		if strings.HasPrefix(src, ":") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") {
 			return true
 		}
 	}

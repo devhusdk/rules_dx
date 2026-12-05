@@ -1,3 +1,4 @@
+Upstream: periareon/rules_julia#71, periareon/rules_julia#72
 --- a/src/ExceptionUnwrapping.jl
 +++ b/src/ExceptionUnwrapping.jl
 @@ -1,11 +1,5 @@

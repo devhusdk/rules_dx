@@ -1,74 +1,24 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
-
-rust_binary(
-    name = "split",
-    srcs = ["src/bin_split.rs"],
-    aliases = aliases(
-        package_name = "deploy/private/dx_symbols",
-        normal = True,
-    ),
-    crate_name = "split",
-    crate_root = "src/bin_split.rs",
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_symbols",
-        normal = True,
-    ) + [
-        ":dx_symbols",
-        "//cli/process:dx_process",
-    ],
-)
-
-rust_binary(
-    name = "dsym",
-    srcs = ["src/bin_dsym.rs"],
-    aliases = aliases(
-        package_name = "deploy/private/dx_symbols",
-        normal = True,
-    ),
-    crate_name = "dsym",
-    crate_root = "src/bin_dsym.rs",
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_symbols",
-        normal = True,
-    ) + [
-        ":dx_symbols",
-        "//cli/process:dx_process",
-    ],
-)
-
-rust_binary(
-    name = "pdb",
-    srcs = ["src/bin_pdb.rs"],
-    aliases = aliases(
-        package_name = "deploy/private/dx_symbols",
-        normal = True,
-    ),
-    crate_name = "pdb",
-    crate_root = "src/bin_pdb.rs",
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_symbols",
-        normal = True,
-    ) + [":dx_symbols"],
-)
 
 rust_test(
     name = "dsym_test",
     srcs = ["dsym_test.rs"],
     data = [
-        ":dsym",
         "//deploy/private/symbols/fixture:known.c",
         "//deploy/private/symbols/fixture:known_dsym",
         "//deploy/private/symbols/fixture:known_dsym_symbols",
+        "@dx_prebuilt//dx:symbols_dsym",
         "@llvm//tools:dsymutil",
         "@llvm//tools:llvm-nm",
         "@llvm//tools:llvm-symbolizer",
     ],
     env = {
-        "DX_DSYM": "$(rootpath :dsym)",
+        "DX": "$(rootpath @dx_prebuilt//dx:symbols_dsym)",
         "DX_DSYMUTIL": "$(rootpath @llvm//tools:dsymutil)",
         "DX_KNOWN_BINARY": "$(rootpath //deploy/private/symbols/fixture:known_dsym)",
         "DX_KNOWN_DSYM_SYMBOLS": "$(rootpaths //deploy/private/symbols/fixture:known_dsym_symbols)",
@@ -89,20 +39,20 @@ rust_test(
     name = "pdb_test",
     srcs = ["pdb_test.rs"],
     data = [
-        ":pdb",
         "//deploy/private/symbols/fixture:known.c",
         "//deploy/private/symbols/fixture:known_pdb",
         "//deploy/private/symbols/fixture:known_pdb_symbols",
         "//deploy/private/symbols/fixture:other_pdb_symbols",
+        "@dx_prebuilt//dx:symbols_pdb",
         "@llvm//tools:llvm-symbolizer",
     ],
     env = {
+        "DX": "$(rootpath @dx_prebuilt//dx:symbols_pdb)",
         "DX_KNOWN_BINARY": "$(rootpath //deploy/private/symbols/fixture:known_pdb)",
         "DX_KNOWN_PDB_SYMBOLS": "$(rootpaths //deploy/private/symbols/fixture:known_pdb_symbols)",
         "DX_KNOWN_SOURCE": "$(rootpath //deploy/private/symbols/fixture:known.c)",
         "DX_LLVM_SYMBOLIZER": "$(rootpath @llvm//tools:llvm-symbolizer)",
         "DX_OTHER_PDB_SYMBOLS": "$(rootpaths //deploy/private/symbols/fixture:other_pdb_symbols)",
-        "DX_PDB": "$(rootpath :pdb)",
     },
     tags = ["no-coverage"],
     target_compatible_with = ["@platforms//os:windows"],
@@ -117,18 +67,19 @@ rust_test(
     name = "symbols_test",
     srcs = ["symbols_test.rs"],
     data = [
-        ":split",
         "//deploy/private/symbols/fixture:known",
         "//deploy/private/symbols/fixture:known.c",
         "//deploy/private/symbols/fixture:known_split",
         "//deploy/private/symbols/fixture:known_symbols",
         "//deploy/private/symbols/fixture:no_build_id",
         "//deploy/private/symbols/fixture:other_symbols",
+        "@dx_prebuilt//dx:symbols_split",
         "@llvm//tools:llvm-nm",
         "@llvm//tools:llvm-objcopy",
         "@llvm//tools:llvm-symbolizer",
     ],
     env = {
+        "DX": "$(rootpath @dx_prebuilt//dx:symbols_split)",
         "DX_KNOWN_BINARY": "$(rootpath //deploy/private/symbols/fixture:known)",
         "DX_KNOWN_SYMBOLS": "$(rootpaths //deploy/private/symbols/fixture:known_symbols)",
         "DX_KNOWN_SOURCE": "$(rootpath //deploy/private/symbols/fixture:known.c)",
@@ -138,7 +89,6 @@ rust_test(
         "DX_LLVM_SYMBOLIZER": "$(rootpath @llvm//tools:llvm-symbolizer)",
         "DX_NO_BUILD_ID": "$(rootpath //deploy/private/symbols/fixture:no_build_id)",
         "DX_OTHER_SYMBOLS": "$(rootpaths //deploy/private/symbols/fixture:other_symbols)",
-        "DX_SPLIT": "$(rootpath :split)",
     },
     tags = ["no-coverage"],
     target_compatible_with = ["@platforms//os:linux"],
@@ -163,7 +113,11 @@ real_source_target(
 
 rust_library(
     name = "dx_symbols",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/cli.rs",
+        "src/entry.rs",
+        "src/lib.rs",
+    ],
     aliases = aliases(
         package_name = "deploy/private/dx_symbols",
         normal = True,
@@ -173,13 +127,32 @@ rust_library(
     deps = all_crate_deps(
         package_name = "deploy/private/dx_symbols",
         normal = True,
-    ),
+    ) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+        "//cli/process:dx_process",
+    ],
 )
+
+[rust_binary(
+    name = name,
+    srcs = ["src/bin_{}.rs".format(name)],
+    crate_name = name,
+    crate_root = "src/bin_{}.rs".format(name),
+    visibility = ["//visibility:public"],
+    deps = [":dx_symbols"],
+) for name in [
+    "symbols_dsym",
+    "symbols_pdb",
+    "symbols_split",
+]]
 
 rust_test(
     name = "dx_symbols_test",
     size = "small",
     srcs = [
+        "src/cli.rs",
+        "src/entry.rs",
         "src/lib.rs",
         "src/tests.rs",
     ],
@@ -195,7 +168,12 @@ rust_test(
         package_name = "deploy/private/dx_symbols",
         normal = True,
         normal_dev = True,
-    ),
+    ) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+        "//cli/process:dx_process",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
 )
 
 exports_files(
@@ -205,10 +183,15 @@ exports_files(
 
 exports_files(
     [
-        "src/bin_dsym.rs",
-        "src/bin_pdb.rs",
-        "src/bin_split.rs",
+        "src/cli.rs",
+        "src/entry.rs",
         "src/lib.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

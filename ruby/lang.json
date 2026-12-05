@@ -19,13 +19,13 @@
       {
         "ecosystem": "ruby",
         "manifest": "Gemfile",
-        "lock": "Gemfile.lock",
-        "state": null,
+        "lock": "ruby.lock.json",
+        "state": "Gemfile.lock",
         "extension": "@rules_dx//ruby:extensions.bzl",
-        "tag": "bundle_fetch",
-        "hub": "bundle",
-        "resolver": null,
-        "imports": "name"
+        "tag": "lock",
+        "hub": "gems",
+        "resolver": "@rules_dx//ruby/private/tools/lock",
+        "imports": "provides"
       }
     ]
   },
@@ -37,19 +37,36 @@
     "linux_arm64",
     "linux_x86_64",
     "macos_arm64",
+    "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//ruby:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "macos_x86_64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@dx_ruby_toolchains//:{ruby}"
+  },
   "pins": [
-    "private/toolchain/pins.json"
+    "pins.json"
   ],
   "entry_points": [
     "ruby_library",
     "ruby_binary",
     "ruby_test",
-    "ruby_bench"
+    "ruby_bench",
+    "ruby_doc_shard"
   ],
   "quality": {
     "bzl": "ruby/private/quality:ruby.bzl",
+    "classes": [
+      "ruby"
+    ],
     "file_extensions": [
       ".rb",
       ".rbs"
@@ -63,17 +80,6 @@
       ],
       "typecheck": [
         "real_ruby_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_ruby_format_probe_aspect"
-      ],
-      "lint": [
-        "real_ruby_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_ruby_typecheck_probe_aspect"
       ]
     }
   },

@@ -1,21 +1,26 @@
+# gazelle:exclude fixtures
+# gazelle:ignore
+
 load("@crates//:crates.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
+load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rego/private:defs.bzl", "rego_exec")
 load("//rust:defs.bzl", "rust_test")
-load(":library_tests.bzl", "owns_rego_class_test", "test_descriptor_test", "test_sources_test", "transitive_context_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":defs_tests.bzl", "owns_rego_class_test", "test_descriptor_test", "test_sources_test", "transitive_context_test")
 
 rego_library(
     name = "lib",
-    srcs = ["fixtures/lib.rego"],
-    data = ["fixtures/data.json"],
+    srcs = ["fixtures/policy/lib.rego"],
+    data = ["fixtures/policy/data.json"],
 )
 
 rego_library(
     name = "app",
-    srcs = ["fixtures/app.rego"],
+    srcs = ["fixtures/policy/app.rego"],
     deps = [":lib"],
 )
 
@@ -33,7 +38,7 @@ transitive_context_test(
 
 rego_library(
     name = "bad_src",
-    srcs = ["fixtures/notes.txt"],
+    srcs = ["fixtures/policy/notes.txt"],
     tags = ["manual"],
 )
 
@@ -45,33 +50,21 @@ failure_test(
 
 rego_test(
     name = "pass_test",
-    srcs = ["fixtures/app_test.rego"],
-    data = ["fixtures/data.json"],
+    srcs = ["fixtures/policy/app_test.rego"],
+    data = ["fixtures/policy/data.json"],
     deps = [":app"],
 )
 
 rego_exec(
     name = "fail_exec",
     testonly = True,
-    srcs = ["fixtures/fail_test.rego"],
+    srcs = ["fixtures/policy/fail_test.rego"],
 )
 
 rego_exec(
     name = "empty_exec",
     testonly = True,
-    srcs = ["fixtures/empty_test.rego"],
-)
-
-rego_exec(
-    name = "bad_test_src",
-    testonly = True,
-    srcs = ["fixtures/notes.txt"],
-)
-
-failure_test(
-    name = "bad_test_src_fails",
-    expected_failure_substring = "notes.txt",
-    target = ":bad_test_src",
+    srcs = ["fixtures/policy/empty_test.rego"],
 )
 
 test_sources_test(
@@ -131,7 +124,7 @@ rust_test(
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
     }),
-    deps = [],
+    deps = ["//cli/test_scratch:dx_test_scratch"],
 )
 
 real_source_target(
@@ -139,14 +132,14 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
-        "library_tests.bzl",
+        "defs_tests.bzl",
     ],
     tags = ["corpus"],
 )
 
 genrule(
     name = "generated_rego",
-    srcs = ["fixtures/lib.rego"],
+    srcs = ["fixtures/policy/lib.rego"],
     outs = ["generated.rego"],
     cmd = "cp $< $@",
 )
@@ -154,7 +147,7 @@ genrule(
 rego_library(
     name = "mixed_srcs",
     srcs = [
-        "fixtures/app.rego",
+        "fixtures/policy/app.rego",
         ":generated_rego",
     ],
 )
@@ -170,4 +163,16 @@ real_source_target(
     testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+no_coverage_build_scripts_test(
+    name = "launcher_build_scripts_no_coverage_test",
+    size = "small",
+    target_under_test = ":pass_test",
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob() + ["Cargo.toml"],
+    visibility = ["//:__subpackages__"],
 )

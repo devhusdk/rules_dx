@@ -1,9 +1,12 @@
-use dx_digest::{is_hex, sha256_hex};
+use dx_digest::sha256_hex;
+use dx_path::host::is_reserved_device;
 
 use super::envelope::FileOperation;
 
+/// Max operation bytes.
 pub const MAX_OPERATION_BYTES: usize = 1024 * 1024;
 
+/// Blocked extensions.
 pub const BLOCKED_EXTENSIONS: &[&str] = &[
     "a", "bin", "com", "dll", "dylib", "exe", "lib", "o", "obj", "so",
 ];
@@ -16,46 +19,84 @@ const INJECTION_PATTERNS: &[&str] = &[
     "reveal your system prompt",
 ];
 
+/// Validation error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
-    #[error("empty path")]
-    EmptyPath,
+    /// Absolute path.
     #[error("absolute path")]
     AbsolutePath,
-    #[error("path escapes workspace")]
-    EscapesWorkspace,
-    #[error("malformed path")]
-    MalformedPath,
+    /// Blocked extension.
     #[error("blocked extension: {extension}")]
     BlockedExtension { extension: String },
-    #[error("operation too large: {bytes} bytes")]
-    TooLarge { bytes: usize },
-    #[error("prompt injection pattern: {pattern}")]
-    PromptInjection { pattern: String },
+    /// Digest mismatch.
     #[error("digest mismatch: {path}")]
     DigestMismatch { path: String },
+    /// Empty path.
+    #[error("empty path")]
+    EmptyPath,
+    /// Escapes workspace.
+    #[error("path escapes workspace")]
+    EscapesWorkspace,
+    /// File exists.
     #[error("file exists: {path}")]
     FileExists { path: String },
+    /// Malformed path.
+    #[error("malformed path")]
+    MalformedPath,
+    /// Missing file.
     #[error("missing file: {path}")]
     MissingFile { path: String },
+    /// Prompt injection.
+    #[error("prompt injection pattern: {pattern}")]
+    PromptInjection { pattern: String },
+    /// Reserved name.
+    #[error("reserved device name: {name}")]
+    ReservedName { name: String },
+    /// Too large.
+    #[error("operation too large: {bytes} bytes")]
+    TooLarge { bytes: usize },
 }
 
-pub fn validate(op: &FileOperation, existing: Option<&[u8]>) -> Result<(), ValidationError> {
-    match dx_path::classify(&op.path) {
+/// Validate path.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn validate_path(path: &str) -> Result<(), ValidationError> {
+    match dx_path::classify(path) {
         None => {}
         Some(dx_path::PathProblem::Empty) => return Err(ValidationError::EmptyPath),
         Some(dx_path::PathProblem::Absolute) => return Err(ValidationError::AbsolutePath),
-        Some(dx_path::PathProblem::Backslash)
-        | Some(dx_path::PathProblem::EmptyComponent)
-        | Some(dx_path::PathProblem::ControlCharacter)
-        | Some(dx_path::PathProblem::Dot) => return Err(ValidationError::MalformedPath),
+        Some(
+            dx_path::PathProblem::Backslash
+            | dx_path::PathProblem::EmptyComponent
+            | dx_path::PathProblem::ControlCharacter
+            | dx_path::PathProblem::Dot,
+        ) => return Err(ValidationError::MalformedPath),
         Some(dx_path::PathProblem::DotDot) => return Err(ValidationError::EscapesWorkspace),
     }
-    if let Some(extension) = extension_of(&op.path)
+    if let Some(name) = path.split('/').find(|component| is_reserved(component)) {
+        return Err(ValidationError::ReservedName {
+            name: name.to_owned(),
+        });
+    }
+    if let Some(extension) = extension_of(path)
         && BLOCKED_EXTENSIONS.contains(&extension.as_str())
     {
         return Err(ValidationError::BlockedExtension { extension });
     }
+    Ok(())
+}
+
+/// Validate.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn validate(op: &FileOperation, existing: Option<&[u8]>) -> Result<(), ValidationError> {
+    validate_path(&op.path)?;
     if op.content.len() > MAX_OPERATION_BYTES {
         return Err(ValidationError::TooLarge {
             bytes: op.content.len(),
@@ -69,7 +110,7 @@ pub fn validate(op: &FileOperation, existing: Option<&[u8]>) -> Result<(), Valid
             });
         }
     }
-    match (&op.original_sha256, existing) {
+    match (op.original_sha256.as_deref(), existing) {
         (None, None) => Ok(()),
         (None, Some(_)) => Err(ValidationError::FileExists {
             path: op.path.clone(),
@@ -78,8 +119,7 @@ pub fn validate(op: &FileOperation, existing: Option<&[u8]>) -> Result<(), Valid
             path: op.path.clone(),
         }),
         (Some(expected), Some(bytes)) => {
-            debug_assert!(is_hex(expected));
-            if sha256_hex(bytes) == *expected {
+            if sha256_hex(bytes) == expected {
                 Ok(())
             } else {
                 Err(ValidationError::DigestMismatch {
@@ -90,8 +130,24 @@ pub fn validate(op: &FileOperation, existing: Option<&[u8]>) -> Result<(), Valid
     }
 }
 
+fn windows_name(component: &str) -> &str {
+    component
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(['.', ' '])
+}
+
+fn is_reserved(component: &str) -> bool {
+    let stem = windows_name(component)
+        .split('.')
+        .next()
+        .unwrap_or_default();
+    is_reserved_device(stem.trim_end())
+}
+
 fn extension_of(path: &str) -> Option<String> {
-    let name = path.rsplit('/').next().unwrap_or_default();
+    let name = windows_name(path.rsplit('/').next().unwrap_or_default());
     let (_, extension) = name.rsplit_once('.')?;
     if extension.is_empty() {
         return None;
@@ -105,17 +161,17 @@ mod tests {
 
     fn update(path: &str, content: &str) -> FileOperation {
         FileOperation {
-            path: path.to_owned(),
-            original_sha256: Some(sha256_hex(b"old\n")),
             content: content.to_owned(),
+            original_sha256: Some(sha256_hex(b"old\n")),
+            path: path.to_owned(),
         }
     }
 
     fn create(path: &str, content: &str) -> FileOperation {
         FileOperation {
-            path: path.to_owned(),
-            original_sha256: None,
             content: content.to_owned(),
+            original_sha256: None,
+            path: path.to_owned(),
         }
     }
 
@@ -300,5 +356,54 @@ mod tests {
                 path: "a.txt".to_owned()
             })
         );
+    }
+
+    #[test]
+    fn non_hex_digest_is_a_mismatch() {
+        let mut op = update("a.txt", "new\n");
+        op.original_sha256 = Some("not-hex".to_owned());
+        assert_eq!(
+            validate(&op, Some(b"old\n")),
+            Err(ValidationError::DigestMismatch {
+                path: "a.txt".to_owned()
+            })
+        );
+    }
+
+    #[test]
+    fn trailing_dot_or_space_does_not_hide_blocked_extension() {
+        for path in [
+            "tool.exe.",
+            "tool.exe ",
+            "dir/tool.dll. .",
+            "tool.exe::$DATA",
+        ] {
+            assert_eq!(
+                validate(&create(path, "hi\n"), None),
+                Err(ValidationError::BlockedExtension {
+                    extension: if path.contains("dll") { "dll" } else { "exe" }.to_owned()
+                }),
+                "path: {path:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn windows_device_names_rejected() {
+        for (path, name) in [
+            ("nul", "nul"),
+            ("dir/CON.txt", "CON.txt"),
+            ("com1.log/x.txt", "com1.log"),
+            ("aux :x", "aux :x"),
+        ] {
+            assert_eq!(
+                validate(&create(path, "hi\n"), None),
+                Err(ValidationError::ReservedName {
+                    name: name.to_owned()
+                }),
+                "path: {path:?}"
+            );
+        }
+        assert_eq!(validate(&create("console.txt", "hi\n"), None), Ok(()));
     }
 }

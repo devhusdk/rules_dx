@@ -1,38 +1,50 @@
-use crate::vuln::{LockedPackage, normalize_pypi_name};
+use crate::locks;
+use crate::vuln::LockedPackage;
+use dx_ecosystems::pep503_name;
 use dx_error::DxError;
+use toml::de;
 
 const PYPI_HOST: &str = "pypi.org";
 
-pub const UV_SET: &str = "uv";
+pub(crate) const UV_SET: &str = "uv";
 
-pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Source {
+    Git,
+    Member,
+    Other,
+    Pypi,
+}
+
+/// Parse uv lock.
+#[inline]
+pub fn parse_uv_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let root: toml::Table = text
         .parse()
-        .map_err(|error: toml::de::Error| DxError::failure(format!("invalid uv.lock: {error}")))?;
+        .map_err(|error: de::Error| DxError::failure(format!("invalid lock: {error}")))?;
     if root
         .get("version")
         .and_then(toml::Value::as_integer)
         .is_none()
     {
-        return Err(DxError::failure("invalid uv.lock: missing version"));
+        return Err(DxError::failure("invalid lock: missing version"));
     }
     let Some(packages) = root.get("package").and_then(toml::Value::as_array) else {
-        return Err(DxError::failure("invalid uv.lock: missing [[package]]"));
+        return Err(DxError::failure("invalid lock: missing [[package]]"));
     };
     let members = workspace_members(&root);
     let mut out = Vec::new();
     for entry in packages {
         let Some(table) = entry.as_table() else {
-            return Err(DxError::failure(
-                "invalid uv.lock: [[package]] is not a table",
-            ));
+            return Err(DxError::failure("invalid lock: [[package]] is not a table"));
         };
         let name = table
             .get("name")
             .and_then(toml::Value::as_str)
             .map(str::trim)
             .filter(|name| !name.is_empty())
-            .ok_or_else(|| DxError::failure("invalid uv.lock: package without a name"))?
+            .ok_or_else(|| DxError::failure("invalid lock: package without a name"))?
             .to_owned();
         let version = table
             .get("version")
@@ -44,7 +56,7 @@ pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             .get("source")
             .and_then(toml::Value::as_table)
             .ok_or_else(|| {
-                DxError::failure(format!("invalid uv.lock: package {name} has no source"))
+                DxError::failure(format!("invalid lock: package {name} has no source"))
             })?;
         let kind = classify(source, &name, &members)?;
         let (is_git, is_private) = match kind {
@@ -59,17 +71,9 @@ pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             ..LockedPackage::new(UV_SET, name, version)
         });
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
     Ok(out)
-}
-
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum Source {
-    Pypi,
-    Git,
-    Member,
-    Other,
 }
 
 fn workspace_members(root: &toml::Table) -> Vec<String> {
@@ -81,7 +85,7 @@ fn workspace_members(root: &toml::Table) -> Vec<String> {
             members
                 .iter()
                 .filter_map(toml::Value::as_str)
-                .map(normalize_pypi_name)
+                .map(pep503_name)
                 .collect()
         })
         .unwrap_or_default()
@@ -91,7 +95,7 @@ fn classify(source: &toml::Table, name: &str, members: &[String]) -> Result<Sour
     if let Some(registry) = source.get("registry") {
         let Some(url) = registry.as_str() else {
             return Err(DxError::failure(format!(
-                "invalid uv.lock: package {name} has a bad registry"
+                "invalid lock: package {name} has a bad registry"
             )));
         };
         return Ok(if is_pypi(url) {
@@ -105,7 +109,7 @@ fn classify(source: &toml::Table, name: &str, members: &[String]) -> Result<Sour
     }
     for key in ["virtual", "editable"] {
         if let Some(path) = source.get(key).and_then(toml::Value::as_str) {
-            let member = path == "." || members.contains(&normalize_pypi_name(name));
+            let member = path == "." || members.contains(&pep503_name(name));
             return Ok(if member {
                 Source::Member
             } else {
@@ -119,16 +123,14 @@ fn classify(source: &toml::Table, name: &str, members: &[String]) -> Result<Sour
         }
     }
     Err(DxError::failure(format!(
-        "invalid uv.lock: package {name} has an unknown source"
+        "invalid lock: package {name} has an unknown source"
     )))
 }
 
 fn is_pypi(url: &str) -> bool {
-    url::Url::parse(url)
-        .map(|parsed| {
-            parsed.scheme() == "https"
-                && parsed.host_str() == Some(PYPI_HOST)
-                && parsed.path().trim_end_matches('/') == "/simple"
-        })
-        .unwrap_or(false)
+    url::Url::parse(url).is_ok_and(|parsed| {
+        parsed.scheme() == "https"
+            && parsed.host_str() == Some(PYPI_HOST)
+            && parsed.path().trim_end_matches('/') == "/simple"
+    })
 }

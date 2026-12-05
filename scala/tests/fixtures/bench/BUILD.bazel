@@ -1,6 +1,6 @@
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//java/private:jmh_tests.bzl", "jmh_compile_flag_test", "jmh_inner_attr_test")
+load("@rules_dx//java/tests:jmh_tests.bzl", "jmh_compile_flag_test", "jmh_inner_attr_test")
 load("@rules_dx//scala:defs.bzl", "scala_bench")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -65,6 +65,7 @@ jmh_inner_attr_test(
         "_jmh_lib",
         "_jmh_resources",
         "_jmh_runner",
+        "_jmh_runner_src",
     ],
     tags = ["bench-inner"],
     target_compatible_with = ["@platforms//:incompatible"],

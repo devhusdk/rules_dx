@@ -3,26 +3,34 @@ use crate::validation::{Edit, OutputError, check_edits, check_path, parse_digest
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The change kind.
 pub enum ChangeKind {
-    Modify,
+    /// The create case.
     Create,
+    /// The modify case.
+    Modify,
 }
 
 impl ChangeKind {
-    fn name(self) -> &'static str {
+    const fn name(self) -> &'static str {
         match self {
-            ChangeKind::Modify => "modify",
-            ChangeKind::Create => "create",
+            Self::Modify => "modify",
+            Self::Create => "create",
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The change event.
 pub struct ChangeEvent {
-    pub path: String,
-    pub kind: ChangeKind,
-    pub source_digest: Option<String>,
+    /// The edits.
     pub edits: Vec<Edit>,
+    /// The kind.
+    pub kind: ChangeKind,
+    /// The path.
+    pub path: String,
+    /// The source digest.
+    pub source_digest: Option<String>,
 }
 
 fn check_change(change: &ChangeEvent) -> Result<(), OutputError> {
@@ -33,20 +41,24 @@ fn check_change(change: &ChangeEvent) -> Result<(), OutputError> {
             let digest = change
                 .source_digest
                 .as_deref()
-                .ok_or(OutputError::BadDigest {
+                .ok_or(OutputError::EmptyField {
                     field: "source_digest",
-                    value: String::new(),
                 })?;
-            parse_digest("source_digest", digest)?;
+            let _unused1 = parse_digest("source_digest", digest)?;
         }
         ChangeKind::Create => {
-            if change.source_digest.is_some() {
-                return Err(OutputError::BadDigest {
-                    field: "source_digest",
-                    value: change.source_digest.clone().unwrap_or_default(),
+            if let Some(digest) = change.source_digest.as_ref() {
+                return Err(OutputError::BadValue {
+                    field: "create source_digest",
+                    value: digest.clone(),
                 });
             }
-            if change.edits.len() != 1 || change.edits[0].start != 0 || change.edits[0].end != 0 {
+            let single_insertion = change.edits.len() == 1
+                && change
+                    .edits
+                    .first()
+                    .is_some_and(|edit| edit.start == 0 && edit.end == 0);
+            if !single_insertion {
                 return Err(OutputError::BadEdit {
                     index: 0,
                     reason: "create holds exactly one 0..0 insertion",
@@ -57,31 +69,32 @@ fn check_change(change: &ChangeEvent) -> Result<(), OutputError> {
     Ok(())
 }
 
-/// What happened to one proposed file change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The change effect.
 pub enum ChangeEffect {
-    Proposed,
+    /// The applied case.
     Applied,
+    /// The proposed case.
+    Proposed,
+    /// The refused case.
     Refused,
 }
 
 impl ChangeEffect {
-    fn name(self) -> &'static str {
+    const fn name(self) -> &'static str {
         match self {
-            ChangeEffect::Proposed => "proposed",
-            ChangeEffect::Applied => "applied",
-            ChangeEffect::Refused => "refused",
+            Self::Proposed => "proposed",
+            Self::Applied => "applied",
+            Self::Refused => "refused",
         }
     }
 }
 
 fn check_effect(path: &str, effect: ChangeEffect, reason: Option<&str>) -> Result<(), OutputError> {
     match (effect, reason) {
-        (ChangeEffect::Refused, None) | (ChangeEffect::Refused, Some("")) => {
-            Err(OutputError::MissingReason {
-                path: path.to_owned(),
-            })
-        }
+        (ChangeEffect::Refused, None | Some("")) => Err(OutputError::MissingReason {
+            path: path.to_owned(),
+        }),
         (ChangeEffect::Proposed | ChangeEffect::Applied, Some(_)) => {
             Err(OutputError::UnexpectedReason {
                 path: path.to_owned(),
@@ -91,7 +104,12 @@ fn check_effect(path: &str, effect: ChangeEffect, reason: Option<&str>) -> Resul
     }
 }
 
-/// Validates one change record before building it.
+/// Implements change event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn change_event(
     change: &ChangeEvent,
     effect: ChangeEffect,
@@ -103,25 +121,22 @@ pub fn change_event(
     Ok(change_value(change, effect, reason, include_edits))
 }
 
-/// Builds the record for a change whose producer already validated it.
+#[must_use]
+/// Implements change value.
+#[inline]
 pub fn change_value(
     change: &ChangeEvent,
     effect: ChangeEffect,
     reason: Option<&str>,
     include_edits: bool,
 ) -> Value {
-    let mut map = record(
-        &change.path,
-        change.kind,
-        change.edits.len() as u64,
-        effect,
-        reason,
-    );
+    let edit_count = u64::try_from(change.edits.len()).unwrap_or(u64::MAX);
+    let mut map = record(&change.path, change.kind, edit_count, effect, reason);
     if include_edits {
-        if let Some(digest) = &change.source_digest {
-            map.insert("source_digest".to_owned(), Value::String(digest.clone()));
+        if let Some(digest) = change.source_digest.as_ref() {
+            let _unused2 = map.insert("source_digest".to_owned(), Value::String(digest.clone()));
         }
-        map.insert(
+        let _unused3 = map.insert(
             "edits".to_owned(),
             Value::Array(
                 change
@@ -141,7 +156,9 @@ pub fn change_value(
     Value::Object(map)
 }
 
-/// Builds a refused change that has no single edit set.
+#[must_use]
+/// Implements refusal value.
+#[inline]
 pub fn refusal_value(path: &str, kind: ChangeKind, reason: &str) -> Value {
     Value::Object(record(path, kind, 0, ChangeEffect::Refused, Some(reason)))
 }
@@ -154,12 +171,12 @@ fn record(
     reason: Option<&str>,
 ) -> serde_json::Map<String, Value> {
     let mut map = base("change");
-    map.insert("path".to_owned(), Value::String(path.to_owned()));
-    map.insert("kind".to_owned(), Value::String(kind.name().to_owned()));
-    map.insert("edit_count".to_owned(), Value::from(edit_count));
-    map.insert("effect".to_owned(), Value::String(effect.name().to_owned()));
+    let _unused4 = map.insert("path".to_owned(), Value::String(path.to_owned()));
+    let _unused5 = map.insert("kind".to_owned(), Value::String(kind.name().to_owned()));
+    let _unused6 = map.insert("edit_count".to_owned(), Value::from(edit_count));
+    let _unused7 = map.insert("effect".to_owned(), Value::String(effect.name().to_owned()));
     if let Some(reason) = reason {
-        map.insert("reason".to_owned(), Value::String(reason.to_owned()));
+        let _unused8 = map.insert("reason".to_owned(), Value::String(reason.to_owned()));
     }
     map
 }
@@ -173,48 +190,51 @@ mod tests {
 
     fn modify() -> ChangeEvent {
         ChangeEvent {
-            path: "src/app.py".to_owned(),
-            kind: ChangeKind::Modify,
-            source_digest: Some(DIGEST.to_owned()),
             edits: vec![
                 Edit {
-                    start: 0,
                     end: 3,
                     replacement: "b".to_owned(),
+                    start: 0,
                 },
                 Edit {
-                    start: 18,
                     end: 24,
                     replacement: String::new(),
+                    start: 18,
                 },
             ],
+            kind: ChangeKind::Modify,
+            path: "src/app.py".to_owned(),
+            source_digest: Some(DIGEST.to_owned()),
         }
     }
 
     fn create() -> ChangeEvent {
         ChangeEvent {
-            path: "new/package/BUILD.bazel".to_owned(),
-            kind: ChangeKind::Create,
-            source_digest: None,
             edits: vec![Edit {
-                start: 0,
                 end: 0,
                 replacement: "py_library(\n)\n".to_owned(),
+                start: 0,
             }],
+            kind: ChangeKind::Create,
+            path: "new/package/BUILD.bazel".to_owned(),
+            source_digest: None,
         }
     }
 
     #[test]
     fn change_shapes_validated() {
         let change = modify();
-        change_event(&change, ChangeEffect::Proposed, None, false).expect("change");
-        let mut no_digest = change.clone();
+        let _unused9 = change_event(&change, ChangeEffect::Proposed, None, false).expect("change");
+        let mut no_digest = change;
         no_digest.source_digest = None;
-        assert!(change_event(&no_digest, ChangeEffect::Proposed, None, false).is_err());
-        change_event(&create(), ChangeEffect::Applied, None, false).expect("create");
+        let _error1 = change_event(&no_digest, ChangeEffect::Proposed, None, false)
+            .expect_err("expected an error");
+        let _unused10 =
+            change_event(&create(), ChangeEffect::Applied, None, false).expect("create");
         let mut create_digest = create();
         create_digest.source_digest = Some(DIGEST.to_owned());
-        assert!(change_event(&create_digest, ChangeEffect::Proposed, None, false).is_err());
+        let _error2 = change_event(&create_digest, ChangeEffect::Proposed, None, false)
+            .expect_err("expected an error");
     }
 
     #[test]
@@ -232,7 +252,7 @@ mod tests {
         );
         assert_eq!(event["path"], Value::from("src/app.py"));
         assert_eq!(event["kind"], Value::from("modify"));
-        assert_eq!(event["edit_count"], Value::from(2));
+        assert_eq!(event["edit_count"], Value::from(2u64));
         assert_eq!(event["effect"], Value::from("proposed"));
         let created = change_value(&create(), ChangeEffect::Applied, None, false);
         assert_eq!(created["kind"], Value::from("create"));
@@ -244,10 +264,10 @@ mod tests {
     fn include_edits_adds_the_full_payload() {
         let event = change_event(&modify(), ChangeEffect::Applied, None, true).expect("modify");
         assert_eq!(event["source_digest"], Value::from(DIGEST));
-        assert_eq!(event["edits"][0]["start_byte"], Value::from(0));
+        assert_eq!(event["edits"][0]["start_byte"], Value::from(0u64));
         assert_eq!(event["edits"][0]["replacement"], Value::from("b"));
-        assert_eq!(event["edits"][1]["end_byte"], Value::from(24));
-        assert_eq!(event["edit_count"], Value::from(2));
+        assert_eq!(event["edits"][1]["end_byte"], Value::from(24u64));
+        assert_eq!(event["edit_count"], Value::from(2u64));
         let created = change_value(&create(), ChangeEffect::Proposed, None, true);
         assert!(created.get("source_digest").is_none());
         assert_eq!(
@@ -290,23 +310,48 @@ mod tests {
     #[test]
     fn refusals_without_edits() {
         let event = refusal_value("a.py", ChangeKind::Modify, "conflicting_candidates");
-        assert_eq!(event["edit_count"], Value::from(0));
+        assert_eq!(event["edit_count"], Value::from(0u64));
         assert_eq!(event["effect"], Value::from("refused"));
         assert_eq!(event["reason"], Value::from("conflicting_candidates"));
+    }
+
+    #[test]
+    fn digest_errors_say_missing_or_unexpected() {
+        let mut no_digest = modify();
+        no_digest.source_digest = None;
+        assert_eq!(
+            change_event(&no_digest, ChangeEffect::Proposed, None, false)
+                .expect_err("modify needs a digest"),
+            OutputError::EmptyField {
+                field: "source_digest"
+            }
+        );
+        let mut create_digest = create();
+        create_digest.source_digest = Some(DIGEST.to_owned());
+        assert_eq!(
+            change_event(&create_digest, ChangeEffect::Proposed, None, false)
+                .expect_err("create takes no digest"),
+            OutputError::BadValue {
+                field: "create source_digest",
+                value: DIGEST.to_owned(),
+            }
+        );
     }
 
     #[test]
     fn create_shape_violations_fail() {
         let mut two_edits = create();
         two_edits.edits.push(Edit {
-            start: 0,
             end: 0,
             replacement: "b".to_owned(),
+            start: 0,
         });
-        assert!(change_event(&two_edits, ChangeEffect::Proposed, None, false).is_err());
+        let _error3 = change_event(&two_edits, ChangeEffect::Proposed, None, false)
+            .expect_err("expected an error");
         let mut shifted = create();
         shifted.edits[0].start = 3;
         shifted.edits[0].end = 3;
-        assert!(change_event(&shifted, ChangeEffect::Proposed, None, false).is_err());
+        let _error4 = change_event(&shifted, ChangeEffect::Proposed, None, false)
+            .expect_err("expected an error");
     }
 }

@@ -1,30 +1,16 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! Depcheck.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use clap::{Parser, Subcommand};
-use std::ffi::OsString;
-use std::path::PathBuf;
-
 use dx_ecosystems::Language;
 use dx_error::DxError;
-
-// LCOV_EXCL_START - reason: clap schema, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
-#[derive(Parser)]
-#[command(name = "depcheck")]
-struct Cli {
-    #[command(subcommand)]
-    cmd: Command,
-}
+use std::env;
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::process::ExitCode;
 
 #[derive(Subcommand)]
-#[allow(clippy::large_enum_variant)]
+#[expect(clippy::large_enum_variant, reason = "clap parses one command per run")]
 enum Command {
     Consistency {
         #[arg(long, value_parser = dx_depcheck::language_named)]
@@ -33,14 +19,6 @@ enum Command {
         manifest: PathBuf,
         #[arg(long)]
         lock: PathBuf,
-    },
-    Usage {
-        #[arg(long, value_parser = dx_depcheck::language_named)]
-        ecosystem: Language,
-        #[arg(long)]
-        manifest: PathBuf,
-        #[arg(long)]
-        sources: PathBuf,
     },
     Locks {
         #[arg(long)]
@@ -72,8 +50,25 @@ enum Command {
         #[arg(long)]
         ruby_lock: PathBuf,
     },
+    Usage {
+        #[arg(long, value_parser = dx_depcheck::language_named)]
+        ecosystem: Language,
+        #[arg(long)]
+        manifest: PathBuf,
+        #[arg(long)]
+        sources: PathBuf,
+    },
 }
-// LCOV_EXCL_STOP - reason: end clap schema, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+
+// LCOV_EXCL_START - reason: clap schema, issue: 1055
+#[derive(Parser)]
+#[command(name = "depcheck")]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Command,
+}
+
+// LCOV_EXCL_STOP - reason: end clap schema, issue: 1055
 
 fn emit(out: &str, err: &str) {
     if !out.is_empty() {
@@ -81,6 +76,14 @@ fn emit(out: &str, err: &str) {
     }
     if !err.is_empty() {
         eprint!("{err}");
+    }
+}
+
+// LCOV_EXCL_START - reason: process shim, issue: 1055
+fn main() -> ExitCode {
+    match run_from(env::args_os()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => error.into(),
     }
 }
 
@@ -157,19 +160,14 @@ where
     }
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
-fn main() -> std::process::ExitCode {
-    match run_from(std::env::args_os()) {
-        Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(error) => error.into(),
-    }
-}
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_ecosystems::Ecosystem;
     use dx_error::ErrorKind;
+    use std::fs;
 
     const ECOSYSTEMS: [&str; 26] = [
         "rust",
@@ -200,36 +198,33 @@ mod tests {
         "ocaml",
     ];
 
-    fn lock_args(name: &str) -> Vec<String> {
-        let mut args = vec!["depcheck".to_owned(), "locks".to_owned()];
-        for flag in [
-            "cargo-manifest",
-            "cargo-lock",
-            "uv-manifest",
-            "uv-lock",
-            "pnpm-manifest",
-            "pnpm-lock",
-            "go-manifest",
-            "go-lock",
-            "maven-artifacts",
-            "maven-lock",
-            "paket-manifest",
-            "paket-lock",
-            "ruby-manifest",
-            "ruby-lock",
-        ] {
-            args.push(format!("--{flag}"));
-            args.push(format!("/nonexistent/{name}"));
-        }
-        args
-    }
-
     #[test]
-    fn every_documented_ecosystem_name_round_trips() {
-        for name in ECOSYSTEMS {
-            let eco = Language::parse(name).unwrap_or_else(|| panic!("{name} must parse"));
-            assert_eq!(eco.name(), name);
-        }
+    fn a_consistent_pair_prints_the_ok_line_and_exits_zero() {
+        let dir = tempfile::tempdir().expect("scratch");
+        let manifest = dir.path().join(Ecosystem::Cargo.manifest_name());
+        fs::write(
+            &manifest,
+            "[package]\nname = \"hello\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
+             [dependencies]\nanyhow = \"1\"\n",
+        )
+        .expect("manifest");
+        let lock = dir.path().join(Ecosystem::Cargo.lockfiles()[0].as_str());
+        fs::write(
+            &lock,
+            "version = 4\n\n[[package]]\nname = \"hello\"\nversion = \"0.0.0\"\n\n\
+             [[package]]\nname = \"anyhow\"\nversion = \"1.0.0\"\n\
+             source = \"registry+https://github.com/rust-lang/crates.io-index\"\n\
+             checksum = \"fixture\"\n",
+        )
+        .expect("lock");
+        let result = run_from([
+            "depcheck".to_owned(),
+            "consistency".to_owned(),
+            format!("--manifest={}", manifest.display()),
+            format!("--lock={}", lock.display()),
+            "--ecosystem=rust".to_owned(),
+        ]);
+        assert_eq!(result, Ok(()));
     }
 
     #[test]
@@ -258,48 +253,54 @@ mod tests {
     #[test]
     fn consistency_dispatch_reports_a_missing_manifest_instead_of_a_usage_error() {
         let err = run_from([
-            "depcheck",
-            "consistency",
-            "--ecosystem=rust",
-            "--manifest=/nonexistent/Cargo.toml",
-            "--lock=/nonexistent/Cargo.lock",
+            "depcheck".to_owned(),
+            "consistency".to_owned(),
+            "--ecosystem=rust".to_owned(),
+            format!(
+                "--manifest=/nonexistent/{}",
+                Ecosystem::Cargo.manifest_name()
+            ),
+            format!("--lock=/nonexistent/{}", Ecosystem::Cargo.lockfiles()[0]),
         ])
         .expect_err("missing manifest");
         assert_eq!(err.kind(), ErrorKind::Usage);
     }
 
     #[test]
-    fn locks_dispatch_reports_the_first_unreadable_lock() {
-        let err = run_from(lock_args("missing")).expect_err("missing locks");
-        assert_eq!(err.kind(), ErrorKind::Usage);
+    fn every_documented_ecosystem_name_round_trips() {
+        for name in ECOSYSTEMS {
+            let eco = Language::parse(name).unwrap_or_else(|| panic!("{name} must parse"));
+            assert_eq!(eco.name(), name);
+        }
+    }
+
+    fn lock_args(name: &str) -> Vec<String> {
+        let mut args = vec!["depcheck".to_owned(), "locks".to_owned()];
+        for flag in [
+            "cargo-manifest",
+            "cargo-lock",
+            "uv-manifest",
+            "uv-lock",
+            "pnpm-manifest",
+            "pnpm-lock",
+            "go-manifest",
+            "go-lock",
+            "maven-artifacts",
+            "maven-lock",
+            "paket-manifest",
+            "paket-lock",
+            "ruby-manifest",
+            "ruby-lock",
+        ] {
+            args.push(format!("--{flag}"));
+            args.push(format!("/nonexistent/{name}"));
+        }
+        args
     }
 
     #[test]
-    fn a_consistent_pair_prints_the_ok_line_and_exits_zero() {
-        let dir = tempfile::tempdir().expect("scratch");
-        let manifest = dir.path().join("Cargo.toml");
-        std::fs::write(
-            &manifest,
-            "[package]\nname = \"hello\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n\
-             [dependencies]\nanyhow = \"1\"\n",
-        )
-        .expect("manifest");
-        let lock = dir.path().join("Cargo.lock");
-        std::fs::write(
-            &lock,
-            "version = 4\n\n[[package]]\nname = \"hello\"\nversion = \"0.0.0\"\n\n\
-             [[package]]\nname = \"anyhow\"\nversion = \"1.0.0\"\n\
-             source = \"registry+https://github.com/rust-lang/crates.io-index\"\n\
-             checksum = \"fixture\"\n",
-        )
-        .expect("lock");
-        let result = run_from([
-            "depcheck".to_owned(),
-            "consistency".to_owned(),
-            format!("--manifest={}", manifest.display()),
-            format!("--lock={}", lock.display()),
-            "--ecosystem=rust".to_owned(),
-        ]);
-        assert_eq!(result, Ok(()));
+    fn locks_dispatch_reports_the_first_unreadable_lock() {
+        let err = run_from(lock_args("missing")).expect_err("missing locks");
+        assert_eq!(err.kind(), ErrorKind::Usage);
     }
 }

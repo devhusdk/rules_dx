@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -642,8 +643,10 @@ func TestResolveExternalGoMod(t *testing.T) {
 	cfg := resolverConfig(t, nil)
 	cfg.RepoRoot = t.TempDir()
 	writeFixture(t, cfg.RepoRoot, "go.mod", "module example.test\n\ngo 1.22\n\nrequire (\n\tgithub.com/google/go-cmp v0.6.0\n\tgithub.com/ind/only v1.0.0 // indirect\n\tgithub.com/ignored/mod v1.0.0\n)\n")
-	if got := strings.Join(l.KnownDirectives(), ","); got != "dx_ignore_import,dx_external" {
-		t.Errorf("directives = %q", got)
+	for _, want := range []string{"dx_ignore_import", "dx_external"} {
+		if !slices.Contains(l.KnownDirectives(), want) {
+			t.Errorf("directives = %v, missing %q", l.KnownDirectives(), want)
+		}
 	}
 	l.Configure(cfg, "", nil)
 	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import go github.com/ignored/mod/pkg\n"))

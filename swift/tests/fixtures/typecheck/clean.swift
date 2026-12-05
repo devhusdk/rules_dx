@@ -1,3 +1,4 @@
+/// Declares `answer`.
 public func answer() -> Int {
-    return 42
+  42
 }

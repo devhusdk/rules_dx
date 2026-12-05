@@ -1,8 +1,8 @@
-load("//javascript:defs.bzl", "javascript_web_app", "javascript_web_bundle")
-load("//core:failure_test.bzl", "failure_test")
 load("//cli/web_server:server.bzl", "javascript_web_server", "javascript_web_server_launcher")
-load("//python:defs.bzl", "python_binary")
+load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript:defs.bzl", "javascript_web_app", "javascript_web_bundle")
+load("//python:defs.bzl", "python_binary")
 load("//rust:defs.bzl", "rust_test")
 load("//rust/tests/fixtures/wasm_bindgen:js_parity.bzl", "synthetic_bindgen")
 
@@ -82,7 +82,10 @@ rust_test(
     name = "web_app_test",
     srcs = ["src/web_app_test.rs"],
     data = [":app"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_test(
@@ -113,7 +116,10 @@ rust_test(
         "DX_WEB_SERVE": "$(rootpath :serve)",
         "DX_WEB_SERVE_ISOLATED": "$(rootpath :serve_isolated)",
     },
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_test(
@@ -122,10 +128,8 @@ rust_test(
     data = [
         ":bundle",
         ":serve",
-        ":stub_bundler",
     ],
     env = {
-        "DX_STUB_BUNDLER": "$(rootpath :stub_bundler)",
         "DX_WEB_SERVE": "$(rootpath :serve)",
     },
     deps = ["//tools/testing:dx_testing"],
@@ -146,12 +150,11 @@ rust_test(
     },
     tags = [
         "no-coverage",
-        "no-remote-exec",
         "resources:cpu:2",
         "resources:memory:2048",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/site/browser:dx_site_browser",
         "//tools/testing:dx_testing",
     ],

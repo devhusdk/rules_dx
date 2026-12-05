@@ -1,0 +1,402 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core/modules:langs.bzl", "LANGS")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing/consumer:fixtures.bzl", "CONSUMER_FIXTURES")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load(":bzl_srcs.bzl", "bzl_srcs")
+load(":public_builds.bzl", "public_builds", "public_bzl")
+
+package(default_visibility = VIS_TOOLS)
+
+_DEPS = [
+    "//cli/dx_config",
+    "//cli/families:dx_families",
+    "//cli/module_bazel:dx_module_bazel",
+    "//cli/output:dx_output",
+    "//cli/plan:dx_plan",
+    "//rust:prost",
+    "//tools/api/stardoc:stardoc_output_proto_rs",
+    "@crates//:serde",
+    "@crates//:serde_json",
+]
+
+_SNAPSHOT_SRCS = [
+    "//config:BUILD.bazel",
+]
+
+_LANG_BUILDS = ["//%s:BUILD.bazel" % lang for lang in sorted(LANGS)]
+
+_COMMAND_BUILDS = [
+    "//:BUILD.bazel",
+    "//deploy:BUILD.bazel",
+    "//dx:BUILD.bazel",
+    "//dx/launch:BUILD.bazel",
+]
+
+_BUILDS_ENV = {
+    "DX_API_COMMAND_BUILDS": " ".join(["$(rootpath %s)" % build for build in _COMMAND_BUILDS]),
+    "DX_API_LANG_BUILDS": " ".join(["$(rootpath %s)" % build for build in _LANG_BUILDS]),
+    "DX_API_PACKAGE_BUILDS": "$(rootpaths :public_builds)",
+}
+
+_STARLARK_SRCS = [
+    "//android:defs.bzl",
+    "//android:extensions.bzl",
+    "//ansible:defs.bzl",
+    "//ansible:extensions.bzl",
+    "//api_spec:defs.bzl",
+    "//api_spec:proto.bzl",
+    "//appimage:defs.bzl",
+    "//appimage:extensions.bzl",
+    "//apple:defs.bzl",
+    "//apple:extensions.bzl",
+    "//asciidoc:defs.bzl",
+    "//astro:defs.bzl",
+    "//avro:defs.bzl",
+    "//avro:extensions.bzl",
+    "//bicep:defs.bzl",
+    "//bicep:extensions.bzl",
+    "//capnproto:defs.bzl",
+    "//cc:defs.bzl",
+    "//cc:extensions.bzl",
+    "//cloudformation:defs.bzl",
+    "//cmake:defs.bzl",
+    "//core:defs.bzl",
+    "//core:extensions.bzl",
+    "//csharp:defs.bzl",
+    "//csharp:extensions.bzl",
+    "//csharp:proto.bzl",
+    "//cuda:defs.bzl",
+    "//cuda:extensions.bzl",
+    "//d:defs.bzl",
+    "//d:extensions.bzl",
+    "//dart:defs.bzl",
+    "//dart:extensions.bzl",
+    "//deploy:defs.bzl",
+    "//dockerfile:defs.bzl",
+    "//dotnet:defs.bzl",
+    "//dotnet:extensions.bzl",
+    "//elixir:defs.bzl",
+    "//elixir:extensions.bzl",
+    "//erlang:defs.bzl",
+    "//erlang:extensions.bzl",
+    "//flatbuffers:defs.bzl",
+    "//flutter:defs.bzl",
+    "//flutter:extensions.bzl",
+    "//fortran:defs.bzl",
+    "//fortran:extensions.bzl",
+    "//fsharp:defs.bzl",
+    "//go:defs.bzl",
+    "//go:extensions.bzl",
+    "//haskell:defs.bzl",
+    "//haskell:extensions.bzl",
+    "//helm:defs.bzl",
+    "//java:defs.bzl",
+    "//java:extensions.bzl",
+    "//javascript:defs.bzl",
+    "//javascript:extensions.bzl",
+    "//julia:defs.bzl",
+    "//julia:extensions.bzl",
+    "//kotlin:defs.bzl",
+    "//kubernetes:defs.bzl",
+    "//lua:defs.bzl",
+    "//lua:extensions.bzl",
+    "//make:defs.bzl",
+    "//mdx:defs.bzl",
+    "//msix:defs.bzl",
+    "//msix:extensions.bzl",
+    "//ocaml:defs.bzl",
+    "//ocaml:extensions.bzl",
+    "//perl:defs.bzl",
+    "//perl:extensions.bzl",
+    "//php:defs.bzl",
+    "//php:extensions.bzl",
+    "//platforms:defs.bzl",
+    "//platforms:extensions.bzl",
+    "//powershell:defs.bzl",
+    "//powershell:extensions.bzl",
+    "//python:defs.bzl",
+    "//python:extensions.bzl",
+    "//python:grpc.bzl",
+    "//qt:defs.bzl",
+    "//qt:extensions.bzl",
+    "//rego:defs.bzl",
+    "//rst:defs.bzl",
+    "//ruby:defs.bzl",
+    "//ruby:extensions.bzl",
+    "//rust:defs.bzl",
+    "//rust:extensions.bzl",
+    "//scala:defs.bzl",
+    "//scala:extensions.bzl",
+    "//sql:defs.bzl",
+    "//svelte:defs.bzl",
+    "//swift:defs.bzl",
+    "//swift:extensions.bzl",
+    "//terraform:defs.bzl",
+    "//terraform:extensions.bzl",
+    "//thrift:defs.bzl",
+    "//typescript:defs.bzl",
+    "//typescript:extensions.bzl",
+    "//typescript:proto.bzl",
+    "//vue:defs.bzl",
+    "//zig:defs.bzl",
+    "//zig:extensions.bzl",
+]
+
+_NOT_EXTRACTED = []
+
+_UPSTREAM_BZL = [
+    "@apple_support//configs:platforms",
+    "@apple_support//lib:apple_support",
+    "@aspect_rules_jest//jest:defs",
+    "@aspect_rules_js//npm:extensions",
+    "@aspect_rules_ts//ts:repositories",
+    "@aspect_rules_ts//ts:defs",
+    "@bazel_skylib//rules:copy_file",
+    "@bazel_skylib//rules:run_binary",
+    "@dx_platforms//:host.bzl",
+    "@dx_windows_support//windows:extensions",
+    "@gazelle//:extensions",
+    "@llvm//platforms:common",
+    "@rules_android//android:bzl",
+    "@rules_android//rules:bzl",
+    "@rules_apple//apple:apple",
+    "@rules_apple//apple:ios",
+    "@rules_apple//apple:macos",
+    "@rules_apple//apple:versioning",
+    "@rules_cuda//cuda:bzl_srcs",
+    "@rules_d//d:defs",
+    "@rules_dart//dart:defs",
+    "@rules_dart//dart:providers",
+    "@rules_dart//dart:utils",
+    "@rules_dart//dart/ext:registry",
+    "@rules_dart//dart:repositories",
+    "@rules_dart//dart/pub:extensions",
+    "@rules_dart//dart/pub:pub_lock_package",
+    "@rules_dart//dart/pub:yaml_parser",
+    "@rules_dotnet//dotnet:defs",
+    "@rules_elixir//:dx_bzl_srcs",
+    "@rules_flutter//flutter:android",
+    "@rules_flutter//flutter:defs",
+    "@rules_flutter//flutter:extensions",
+    "@rules_flutter//flutter:ios",
+    "@rules_flutter//flutter:providers",
+    "@rules_flutter//flutter:web",
+    "@rules_flutter//flutter/pub:extensions",
+    "@rules_erlang//:dx_bzl_srcs",
+    "@rules_dotnet//dotnet:extensions",
+    "@rules_fortran//fortran:defs",
+    "@rules_go//go:def",
+    "@rules_haskell//haskell:haskell",
+    "@rules_java//java/private:proto_support",
+    "@rules_java//java:rules",
+    "@rules_jvm_external//:extensions.bzl",
+    "@rules_jvm_external//:implementation",
+    "@rules_julia//julia:defs_bzl",
+    "@rules_kotlin//kotlin/internal:internal",
+    "@rules_kotlin//kotlin:kotlin",
+    "@rules_oci//oci:defs",
+    "@rules_perl//perl:defs_bzl",
+    "@rules_perl//perl:platforms_bzl",
+    "@rules_pkg//pkg:rules_pkg_lib",
+    "@rules_powershell//powershell:defs_bzl",
+    "@rules_ocaml//:dx_bzl_srcs",
+    "@rules_py//py:defs",
+    "@rules_py//py/private/interpreter:repository",
+    "@rules_py//uv:extensions",
+    "@rules_ruby//ruby:defs",
+    "@rules_ruby//ruby:deps",
+    "@rules_rust//cargo:bzl_lib",
+    "@rules_rust//crate_universe:bzl_lib",
+    "@rules_rust_wasm_bindgen//:bzl_lib",
+    "@rules_scala//scala:dx_bzl_srcs",
+    "@rules_scala//scala/private:dx_bzl_srcs",
+    "@rules_scala//scala/private/toolchain_deps:dx_bzl_srcs",
+    "@rules_scala//specs2:dx_bzl_srcs",
+    "@rules_scala_config//:dx_bzl_srcs",
+    "@rules_shell//shell:rules_bzl",
+    "@rules_swift//mixed_language:mixed_language_library",
+    "@rules_swift//swift:extensions",
+    "@rules_zig//zig:defs",
+]
+
+_STARLARK_DOCS = {
+    "doc_" + src.removeprefix("//").removesuffix(".bzl").replace(":", "_"): src
+    for src in _STARLARK_SRCS
+}
+
+bzl_srcs(
+    name = "repo_bzl",
+    srcs = [
+        "//:module_srcs",
+        "//ansible/private:bzl_srcs",
+        "//ansible/private/lock:bzl_srcs",
+        "//asciidoc/private:bzl_srcs",
+        "//astro/private:bzl_srcs",
+        "//cloudformation/private:bzl_srcs",
+        "//cmake/private:bzl_srcs",
+        "//dockerfile/private:bzl_srcs",
+        "//fsharp/private:bzl_srcs",
+        "//kubernetes/private:bzl_srcs",
+        "//make/private:bzl_srcs",
+        "//mdx/private:bzl_srcs",
+        "//rst/private:bzl_srcs",
+        "//svelte/private:bzl_srcs",
+        "//vue/private:bzl_srcs",
+    ],
+)
+
+[
+    starlark_doc_extract(
+        name = name,
+        src = src,
+        render_main_repo_name = True,
+        deps = [
+            ":repo_bzl",
+            "@bazel_tools//tools:bzl_srcs",
+        ] + _UPSTREAM_BZL,
+    )
+    for name, src in _STARLARK_DOCS.items()
+]
+
+public_builds(
+    name = "public_builds",
+    srcs = ["//:module_srcs"],
+)
+
+public_bzl(
+    name = "public_bzl",
+    srcs = ["//:module_srcs"],
+)
+
+filegroup(
+    name = "starlark_docs",
+    srcs = [":%s.binaryproto" % name for name in _STARLARK_DOCS],
+)
+
+_FORWARDS_SUBPACKAGES = {
+    "apple": [
+        "desk",
+        "phone",
+    ],
+    "haskell": ["src"],
+    "ocaml": [
+        "src",
+        "test",
+    ],
+}
+
+_FORWARDS_PACKAGES = [
+    package
+    for lang in CONSUMER_FIXTURES
+    for package in ["%s/tests/consumer" % lang] + ["%s/tests/consumer/%s" % (lang, sub) for sub in _FORWARDS_SUBPACKAGES.get(lang, [])]
+]
+
+_FORWARDS_SCOPES = ["@dx_api_fixtures//%s:dx_api_forwards_scope" % package for package in _FORWARDS_PACKAGES]
+
+genquery(
+    name = "forwards_query",
+    expression = "attr(generator_function, '.', deps(%s, 1))" % " + ".join(_FORWARDS_SCOPES),
+    opts = [
+        "--output=streamed_jsonproto",
+        "--proto:default_values=false",
+        "--proto:rule_inputs_and_outputs=false",
+    ],
+    scope = _FORWARDS_SCOPES,
+)
+
+rust_binary(
+    name = "update",
+    srcs = [
+        "forwards.rs",
+        "page.rs",
+        "snapshot.rs",
+        "update.rs",
+    ],
+    compile_data = _SNAPSHOT_SRCS,
+    crate_name = "update",
+    crate_root = "update.rs",
+    data = [
+        ":forwards_query",
+        ":public_builds",
+        ":starlark_docs",
+    ] + _LANG_BUILDS + _COMMAND_BUILDS,
+    env = _BUILDS_ENV | {
+        "DX_API_FORWARDS_QUERY": "$(rlocationpath :forwards_query)",
+        "DX_API_STARLARK": "$(rlocationpaths :starlark_docs)",
+    },
+    deps = _DEPS + ["@rules_rust//rust/runfiles"],
+)
+
+_PAGE_ENV = _BUILDS_ENV | {
+    "DX_API_FORWARDS_QUERY": "$(rlocationpath :forwards_query)",
+    "DX_API_STARLARK": "$(rlocationpaths :starlark_docs)",
+}
+
+genrule(
+    name = "surface_page",
+    srcs = [
+        ":forwards_query",
+        ":public_builds",
+        ":starlark_docs",
+    ] + _LANG_BUILDS + _COMMAND_BUILDS,
+    outs = ["surface_page.md"],
+    cmd = " ".join(['%s="%s"' % item for item in _PAGE_ENV.items()]) + " $(execpath :update) --page $@",
+    tools = [":update"],
+    visibility = ["//docs:__pkg__"],
+)
+
+rust_test(
+    name = "update_test",
+    size = "small",
+    crate = ":update",
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "api_test",
+    size = "small",
+    srcs = [
+        "api_test.rs",
+        "forwards.rs",
+        "snapshot.rs",
+    ],
+    compile_data = _SNAPSHOT_SRCS,
+    crate_name = "api_test",
+    crate_root = "api_test.rs",
+    data = [
+        ":forwards_query",
+        ":public_builds",
+        ":public_bzl",
+        ":starlark_docs",
+        "//api:forwards.json",
+        "//api:snapshot",
+    ] + _LANG_BUILDS + _COMMAND_BUILDS,
+    env = _BUILDS_ENV | {
+        "DX_API_FORWARDS": "$(rlocationpath //api:forwards.json)",
+        "DX_API_FORWARDS_QUERY": "$(rlocationpath :forwards_query)",
+        "DX_API_EXTRACTED": " ".join(_STARLARK_SRCS),
+        "DX_API_NOT_EXTRACTED": " ".join(_NOT_EXTRACTED),
+        "DX_API_PUBLIC_BZL": "$(rootpaths :public_bzl)",
+        "DX_API_STARLARK": "$(rlocationpaths :starlark_docs)",
+        "DX_API_SNAPSHOT": "$(rlocationpaths //api:snapshot)",
+    },
+    deps = _DEPS + ["//tools/testing:dx_testing"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "bzl_srcs.bzl",
+        "public_builds.bzl",
+    ],
+    tags = ["corpus"],
+)

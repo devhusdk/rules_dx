@@ -2,14 +2,12 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 exports_files(["pins.json"])
 
-# Rust runtime, built from the pinned flatbuffers archive.
 alias(
     name = "runtime_rust",
     actual = "@dx_flatbuffers_rust//:flatbuffers",
     visibility = ["//visibility:public"],
 )
 
-# Java runtime, built from the pinned flatbuffers archive (Maven lags the flatc version).
 alias(
     name = "runtime_java",
     actual = "@dx_flatbuffers_java//:flatbuffers",
@@ -26,6 +24,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "defs.bzl",
     ],
     tags = ["corpus"],
 )
@@ -34,3 +33,19 @@ exports_files([
     "defs.bzl",
     "lang.json",
 ])
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + [
+        "BUILD.bazel",
+        "pins.json",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tools/api:__pkg__"],
+)

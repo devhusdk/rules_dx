@@ -255,29 +255,36 @@ function Test-SignedPackage([string]$Label, [string]$Path, $Identity, $Certifica
 }
 
 function Start-TimestampServer([int]$Status) {
-    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
-    $listener.Start()
-    $port = $listener.LocalEndpoint.Port
-    $listener.Stop()
-    $http = [System.Net.HttpListener]::new()
-    $http.Prefixes.Add("http://127.0.0.1:$port/")
+    $http = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
     $http.Start()
+    $port = $http.LocalEndpoint.Port
     $job = Start-ThreadJob -ArgumentList $http, $Status -ScriptBlock {
         param($Http, $Status)
         $served = 0
-        while ($Http.IsListening) {
-            $pending = $Http.GetContextAsync()
+        while ($true) {
             try {
-                if (-not $pending.Wait(60000)) {
-                    break
-                }
+                $client = $Http.AcceptTcpClient()
             } catch {
                 break
             }
-            $context = $pending.Result
             $served++
-            $context.Response.StatusCode = $Status
-            $context.Response.Close()
+            try {
+                $stream = $client.GetStream()
+                $stream.ReadTimeout = 5000
+                $request = ""
+                $buffer = New-Object byte[] 4096
+                while (-not $request.Contains("`r`n`r`n")) {
+                    $read = $stream.Read($buffer, 0, $buffer.Length)
+                    if ($read -le 0) { break }
+                    $request += [System.Text.Encoding]::ASCII.GetString($buffer, 0, $read)
+                }
+                $reply = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $Status Dx`r`nContent-Length: 0`r`nConnection: close`r`n`r`n")
+                $stream.Write($reply, 0, $reply.Length)
+                $stream.Flush()
+            } catch {
+            } finally {
+                $client.Close()
+            }
         }
         $served
     }
@@ -286,7 +293,9 @@ function Start-TimestampServer([int]$Status) {
 
 function Stop-TimestampServer($Server) {
     $Server.Http.Stop()
-    $served = Receive-Job -Job $Server.Job -Wait -AutoRemoveJob
+    $null = Wait-Job -Job $Server.Job
+    $served = Receive-Job -Job $Server.Job
+    Remove-Job -Job $Server.Job
     return [int]($served | Select-Object -Last 1)
 }
 
@@ -458,10 +467,7 @@ foreach ($case in @(@{ Label = "rejected timestamp"; Status = 500 }, @{ Label = 
     Assert-That ($served -ge 1) "$($case.Label): the server got no request"
 }
 
-$closed = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
-$closed.Start()
-$closedUrl = "http://127.0.0.1:$($closed.LocalEndpoint.Port)/"
-$closed.Stop()
+$closedUrl = "http://127.0.0.1:1/"
 Assert-Refused "unreachable timestamp" (Invoke-Sign @("-Pfx", $good, "-Out", $rejected, "-Timestamp", $closedUrl)) 4 "timestamp server $closedUrl rejected" $rejected
 $timestamp = Start-TimestampServer 200
 $result = Invoke-Sign @("-Pfx", $server, "-Out", $rejected, "-Timestamp", $timestamp.Url)

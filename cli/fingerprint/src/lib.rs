@@ -1,22 +1,19 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! The fingerprint crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+/// The finding module.
 pub mod finding;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+/// The fingerprint error.
 pub enum FingerprintError {
     #[error("fingerprint JSON serializes: {detail}")]
+    /// The json.
     Json { detail: String },
 }
 
 impl From<serde_json::Error> for FingerprintError {
+    #[inline]
     fn from(error: serde_json::Error) -> Self {
         Self::Json {
             detail: error.to_string(),
@@ -24,10 +21,22 @@ impl From<serde_json::Error> for FingerprintError {
     }
 }
 
-pub fn to_json<T: serde::Serialize>(view: &T) -> Result<String, FingerprintError> {
+/// Implements to json.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn to_json<T>(view: &T) -> Result<String, FingerprintError>
+where
+    T: serde::Serialize,
+{
     serde_json::to_string(view).map_err(FingerprintError::from)
 }
 
+#[must_use]
+/// Implements ensure ascii.
+#[inline]
 pub fn ensure_ascii(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -46,9 +55,17 @@ pub fn ensure_ascii(text: &str) -> String {
     out
 }
 
+/// Implements to json ascii pretty.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn to_json_ascii_pretty(value: &serde_json::Value) -> Result<String, FingerprintError> {
     let pretty = serde_json::to_string_pretty(value).map_err(FingerprintError::from)?;
-    Ok(ensure_ascii(&pretty) + "\n")
+    let mut out = ensure_ascii(&pretty);
+    out.push('\n');
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -90,7 +107,7 @@ mod tests {
     fn json_error_is_typed_with_display() {
         use std::collections::HashMap;
         let mut bad: HashMap<Vec<u8>, String> = HashMap::new();
-        bad.insert(vec![0xff], "x".to_owned());
+        let _unused1 = bad.insert(vec![0xff], "x".to_owned());
         let err = to_json(&bad).expect_err("non-string keys must fail");
         assert!(err.to_string().contains("fingerprint JSON serializes"));
     }

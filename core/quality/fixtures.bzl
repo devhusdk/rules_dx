@@ -1,6 +1,12 @@
 """Source fixtures for real aspects."""
 
-load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "dockerfile_name_error", "named_source_class_error")
+load("//core/modules:langs.bzl", "LANGS")
+load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
+load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "named_source_class_error")
+
+visibility("public")
+
+_GO_MOD = LOCK_REGISTRY["go"]["manifest"]
 
 def markdown_sibling_error(what, siblings, markdown_srcs):
     """Returns the validation error for markdown_siblings, or "" when valid."""
@@ -10,23 +16,14 @@ def markdown_sibling_error(what, siblings, markdown_srcs):
                 "never sources")
     return ""
 
-# File class to the extensions its `<class>_srcs` attribute accepts.
-FIXTURE_EXTENSIONS = {
-    "ansible": [".yaml", ".yml"],
-    "asciidoc": [".adoc", ".asciidoc", ".asc"],
-    "bicep": [".bicep", ".bicepparam"],
+_CLASS_EXTENSIONS = {
     "c": [".c", ".h"],
-    "cloudformation": [".yaml", ".yml", ".json", ".template"],
-    "cmake": True,
     "cpp": [".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"],
     "cue": [".cue"],
-    "dockerfile": True,
     "go_module": [".mod"],
     "graphql": [".graphql", ".gql"],
-    "haskell": [".hs"],
     "html": [".html", ".htm"],
     "html_template": [".html", ".htm", ".jinja", ".jinja2", ".j2", ".njk", ".hbs", ".tmpl", ".gohtml"],
-    "java": [".java"],
     "javascript": [".js", ".mjs", ".cjs"],
     "json": [".json"],
     "json5": [".json5"],
@@ -34,11 +31,7 @@ FIXTURE_EXTENSIONS = {
     "jsonnet": [".jsonnet", ".libsonnet"],
     "jsx": [".jsx"],
     "jupyter": [".ipynb"],
-    "kotlin": [".kt", ".kts"],
-    "kubernetes": [".yaml", ".yml", ".json"],
     "latex": [".tex", ".sty", ".cls"],
-    "lua": [".lua"],
-    "make": True,
     "markdown": [".md"],
     "nix": [".nix"],
     "objc": [".m"],
@@ -46,10 +39,7 @@ FIXTURE_EXTENSIONS = {
     "pkl": [".pkl"],
     "python": [".py"],
     "python_stub": [".pyi"],
-    "rego": [".rego"],
     "rst": [".rst", ".rest"],
-    "rust": [".rs"],
-    "scala": [".scala"],
     "shell": [".sh"],
     "starlark": [".bzl", ".bazel"],
     "terraform": [".tf", ".tfvars", ".hcl"],
@@ -61,7 +51,6 @@ FIXTURE_EXTENSIONS = {
     "yaml": [".yaml", ".yml"],
 }
 
-# File classes with no `<class>_srcs` attribute.
 FIXTURE_EXEMPT_CLASSES = [
     "api_spec",
     "api_spec_ref",
@@ -103,6 +92,12 @@ FIXTURE_EXEMPT_CLASSES = [
     "zig",
 ]
 
+FIXTURE_EXTENSIONS = dict(_CLASS_EXTENSIONS, **{
+    lang: True if "file_names" in row["quality"] else row["quality"]["file_extensions"]
+    for lang, row in LANGS.items()
+    if lang in KNOWN_SEMANTIC_FILE_CLASSES and lang not in FIXTURE_EXEMPT_CLASSES and lang not in _CLASS_EXTENSIONS
+})
+
 def fixture_class_error():
     """Returns the error for a taxonomy class with neither a source attribute nor an exemption, or "" when covered."""
     for class_id in KNOWN_SEMANTIC_FILE_CLASSES:
@@ -122,12 +117,10 @@ def _real_source_target_impl(ctx):
     for class_id in FIXTURE_EXTENSIONS:
         files = getattr(ctx.files, class_id + "_srcs")
         for source in files:
-            if class_id == "dockerfile":
-                error = dockerfile_name_error(source.basename)
-            elif class_id in ["make", "cmake"]:
+            if class_id in NAMED_SOURCE_CLASSES:
                 error = named_source_class_error(class_id, source.basename)
-            elif class_id == "go_module" and source.basename != "go.mod":
-                error = "'%s' is not a go_module file name; accepted names: go.mod" % source.basename
+            elif class_id == "go_module" and source.basename != _GO_MOD:
+                error = "'%s' is not a go_module file name; accepted names: %s" % (source.basename, _GO_MOD)
             else:
                 error = ""
             if error != "":
@@ -149,7 +142,6 @@ def _real_source_target_impl(ctx):
     ]
     converters = {}
     if len(ctx.files.rst_srcs) > 0 and ctx.attr.rst2html:
-        # Mirrors rst_library: the owner carries the Vale converter.
         converters["rst2html"] = ctx.attr.rst2html[DefaultInfo].files_to_run
     if len(ctx.files.asciidoc_srcs) > 0 and ctx.attr.asciidoctor:
         converters["asciidoctor"] = ctx.attr.asciidoctor[DefaultInfo].files_to_run

@@ -1,21 +1,19 @@
-//! The directory `dx init <dir>` starts or adopts, and the files a fresh one gets.
-
+use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 
-use super::AdoptError;
+use dx_path::host::is_reserved_device;
+use dx_path::state::DX_DIR;
+
+use super::{AdoptError, DX_VERSION};
 use crate::Ownership;
 use crate::scaffold::{FileKind, ScaffoldFile, with_header};
 
-/// The module name `dx init` uses for the current directory.
+/// Default init module.
 pub const DEFAULT_INIT_MODULE: &str = "my_project";
 
-/// The Bazel version a fresh workspace pins in `.bazelversion`.
-pub const FRESH_BAZEL_VERSION: &str = dx_preset::PRESET_BAZEL_VERSION;
-
-const RESERVED_STEMS: &[&str] = &[
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-];
+/// Fresh bazel version.
+pub const FRESH_BAZEL_VERSION: &str = dx_preset::PRESET_BAZEL_PIN;
 
 fn segment_reason(segment: &str) -> Option<String> {
     if segment.is_empty() || segment == "." || segment == ".." {
@@ -33,11 +31,7 @@ fn segment_reason(segment: &str) -> Option<String> {
     if segment.ends_with(' ') || segment.ends_with('.') {
         return Some("directory segments never end with a space or '.'".to_owned());
     }
-    let stem = segment.split('.').next().unwrap_or(segment);
-    if RESERVED_STEMS
-        .iter()
-        .any(|reserved| stem.eq_ignore_ascii_case(reserved))
-    {
+    if is_reserved_device(segment) {
         return Some(format!(
             "directory segment {segment:?} is a reserved device name"
         ));
@@ -45,9 +39,12 @@ fn segment_reason(segment: &str) -> Option<String> {
     None
 }
 
-/// The `/`-separated directory `dx init <dir>` works in, or `""` for the current one.
+/// Validate init dir.
 ///
-/// The directory stays inside the current directory: no absolute paths, `..`, or `\`.
+/// # Errors
+///
+/// Returns an error when the directory is not a safe relative path.
+#[inline]
 pub fn validate_init_dir(dir: &str) -> Result<String, AdoptError> {
     if dir.is_empty() || dir == "." {
         return Ok(String::new());
@@ -62,63 +59,71 @@ pub fn validate_init_dir(dir: &str) -> Result<String, AdoptError> {
         ));
     }
     let bytes = dir.as_bytes();
-    if dir.starts_with('/')
-        || (bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic())
-    {
+    if dir.starts_with('/') || matches!(bytes, &[first, b':', ..] if first.is_ascii_alphabetic()) {
         return Err(refused(
             "directories stay inside the current directory (no absolute paths)",
         ));
     }
-    let dir = dir.strip_prefix("./").unwrap_or(dir);
-    let dir = dir.strip_suffix('/').unwrap_or(dir);
-    if dir.is_empty() {
+    let unprefixed = dir.strip_prefix("./").unwrap_or(dir);
+    let trimmed = unprefixed.strip_suffix('/').unwrap_or(unprefixed);
+    if trimmed.is_empty() {
         return Ok(String::new());
     }
-    for segment in dir.split('/') {
+    for segment in trimmed.split('/') {
         if let Some(reason) = segment_reason(segment) {
             return Err(refused(&reason));
         }
     }
-    Ok(dir.to_owned())
+    Ok(trimmed.to_owned())
 }
 
-/// The module name for `dir`: its last segment folded to `[a-z0-9._-]`, or
-/// [`DEFAULT_INIT_MODULE`] for the current directory.
+/// Init dir module.
+#[must_use]
+#[inline]
 pub fn init_dir_module(dir: &str) -> String {
     let Some(stem) = dir.rsplit('/').next().filter(|stem| !stem.is_empty()) else {
         return DEFAULT_INIT_MODULE.to_owned();
     };
     let mut folded = String::with_capacity(stem.len());
     let mut gap = true;
-    for c in stem.to_lowercase().chars() {
-        if c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' {
-            folded.push(c);
-            gap = true;
-        } else if gap {
-            folded.push('_');
-            gap = false;
+    for ch in stem.to_lowercase().chars() {
+        let keep = ch.is_ascii_alphanumeric() || ch == '.' || ch == '-' || ch == '_';
+        match (keep, gap) {
+            (true, _) => {
+                folded.push(ch);
+                gap = true;
+            }
+            (false, true) => {
+                folded.push('_');
+                gap = false;
+            }
+            (false, false) => {}
         }
     }
-    folded.trim_matches(['-', '_', '.']).to_owned()
+    folded
+        .trim_start_matches(|ch: char| !ch.is_ascii_lowercase())
+        .trim_end_matches(['-', '_', '.'])
+        .to_owned()
 }
 
-/// Whether `root` is missing or holds nothing but `.git`, repository files and the files a
-/// fresh init writes itself: a workspace to start, not adopt. A run cut short after
-/// `MODULE.bazel` stays fresh.
+/// Is fresh dir.
+#[must_use]
+#[inline]
 pub fn is_fresh_dir(root: &Path) -> bool {
     fresh_blocker(root).is_none()
 }
 
-/// The first entry in `root` that makes it an existing tree rather than a fresh workspace, with
-/// a trailing `/` for a directory. `None` when `root` is fresh.
+/// Fresh blocker.
+#[must_use]
+#[inline]
 pub fn fresh_blocker(root: &Path) -> Option<String> {
-    match std::fs::read_dir(root) {
+    match fs::read_dir(root) {
         Ok(entries) => entries
             .filter_map(Result::ok)
             .filter_map(|entry| {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 let blocks = match name.as_str() {
-                    ".git" | ".bazelversion" | dx_path::state::DX_DIR => false,
+                    ".git" | ".bazelversion" | DX_DIR => false,
                     "MODULE.bazel" => !is_fresh_module(&entry.path()),
                     _ => !is_repo_file(&name),
                 };
@@ -131,12 +136,11 @@ pub fn fresh_blocker(root: &Path) -> Option<String> {
                 })
             })
             .min(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(_) => Some(".".to_owned()),
     }
 }
 
-/// Files GitHub or an editor adds when a repository is created; they do not make a tree an adopt.
 fn is_repo_file(name: &str) -> bool {
     name.starts_with("README")
         || name.starts_with("LICENSE")
@@ -146,9 +150,8 @@ fn is_repo_file(name: &str) -> bool {
         )
 }
 
-/// Whether the file is exactly the `MODULE.bazel` a fresh init writes.
 fn is_fresh_module(path: &Path) -> bool {
-    let Ok(text) = std::fs::read_to_string(path) else {
+    let Ok(text) = fs::read_to_string(path) else {
         return false;
     };
     let header = with_header(Ownership::Lines, "MODULE.bazel", "");
@@ -161,29 +164,31 @@ fn is_fresh_module(path: &Path) -> bool {
     else {
         return false;
     };
-    plan_fresh_files(module)[0].content == text
+    plan_fresh_files(module)
+        .first()
+        .is_some_and(|file| file.content == text)
 }
 
-/// The files only a fresh workspace gets: a `MODULE.bazel` that depends on rules_dx and
-/// a `.bazelversion`. Language rules come from rules_dx once sources appear.
+/// Plan fresh files.
+#[must_use]
+#[inline]
 pub fn plan_fresh_files(module: &str) -> Vec<ScaffoldFile> {
     vec![
         ScaffoldFile {
-            path: "MODULE.bazel".to_owned(),
             content: with_header(
                 Ownership::Lines,
                 "MODULE.bazel",
                 &format!(
-                    "module(name = \"{module}\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n",
-                    super::DX_VERSION
+                    "module(name = \"{module}\")\n\nbazel_dep(name = \"rules_dx\", version = \"{DX_VERSION}\")\n"
                 ),
             ),
             kind: FileKind::WriteOnce,
+            path: "MODULE.bazel".to_owned(),
         },
         ScaffoldFile {
-            path: ".bazelversion".to_owned(),
             content: format!("{FRESH_BAZEL_VERSION}\n"),
             kind: FileKind::WriteOnce,
+            path: ".bazelversion".to_owned(),
         },
     ]
 }
@@ -241,6 +246,21 @@ mod tests {
     }
 
     #[test]
+    fn reserved_device_segments_match_the_host_list() {
+        for reserved in ["com\u{b9}", "teams/LPT\u{b3}.log", "nul .x", "Con"] {
+            let error = validate_init_dir(reserved).expect_err(reserved);
+            assert!(
+                error.to_string().contains("is a reserved device name"),
+                "{error}"
+            );
+        }
+        assert_eq!(
+            validate_init_dir("console").expect("not a device"),
+            "console"
+        );
+    }
+
+    #[test]
     fn module_name_folds_the_last_segment() {
         assert_eq!(init_dir_module("demo"), "demo");
         assert_eq!(init_dir_module("teams/My App"), "my_app");
@@ -249,13 +269,20 @@ mod tests {
     }
 
     #[test]
+    fn module_name_starts_with_a_letter() {
+        assert_eq!(init_dir_module("2024-app"), "app");
+        assert_eq!(init_dir_module("teams/1st.try"), "st.try");
+        assert_eq!(init_dir_module("123"), "");
+    }
+
+    #[test]
     fn fresh_means_missing_or_only_git() {
-        let scratch = dx_test_scratch::scratch("dx-init-fresh-");
+        let scratch = dx_test_scratch::scratch("dx-init-fresh-").unwrap();
         let root = scratch.path().join("ws");
         assert!(is_fresh_dir(&root));
-        std::fs::create_dir_all(root.join(".git")).expect("git");
+        fs::create_dir_all(root.join(".git")).expect("git");
         assert!(is_fresh_dir(&root));
-        std::fs::create_dir(root.join("src")).expect("src");
+        fs::create_dir_all(root.join("src")).expect("src");
         assert!(!is_fresh_dir(&root));
         assert_eq!(fresh_blocker(&root).as_deref(), Some("src/"));
         scratch.close().expect("cleanup");
@@ -263,7 +290,7 @@ mod tests {
 
     #[test]
     fn repository_files_do_not_make_a_directory_an_adopt() {
-        let scratch = dx_test_scratch::scratch("dx-init-repo-files-");
+        let scratch = dx_test_scratch::scratch("dx-init-repo-files-").unwrap();
         let root = scratch.path();
         for name in [
             "README.md",
@@ -272,11 +299,11 @@ mod tests {
             ".gitattributes",
             ".editorconfig",
         ] {
-            std::fs::write(root.join(name), "x\n").expect(name);
+            fs::write(root.join(name), "x\n").expect(name);
         }
-        std::fs::create_dir(root.join(".github")).expect("github");
+        fs::create_dir_all(root.join(".github")).expect("github");
         assert!(is_fresh_dir(root));
-        std::fs::write(root.join("notes.txt"), "mine\n").expect("notes");
+        fs::write(root.join("notes.txt"), "mine\n").expect("notes");
         assert!(!is_fresh_dir(root));
         assert_eq!(fresh_blocker(root).as_deref(), Some("notes.txt"));
         scratch.close().expect("cleanup");
@@ -284,14 +311,14 @@ mod tests {
 
     #[test]
     fn fresh_survives_an_interrupted_init_but_not_an_edited_module() {
-        let scratch = dx_test_scratch::scratch("dx-init-interrupted-");
+        let scratch = dx_test_scratch::scratch("dx-init-interrupted-").unwrap();
         let root = scratch.path();
         let module = plan_fresh_files("demo")[0].content.clone();
-        std::fs::write(root.join("MODULE.bazel"), &module).expect("module");
+        fs::write(root.join("MODULE.bazel"), &module).expect("module");
         assert!(is_fresh_dir(root));
-        std::fs::write(root.join(".bazelversion"), "9.0.0\n").expect("version");
+        fs::write(root.join(".bazelversion"), "9.0.0\n").expect("version");
         assert!(is_fresh_dir(root));
-        std::fs::write(root.join("MODULE.bazel"), format!("{module}# mine\n")).expect("edit");
+        fs::write(root.join("MODULE.bazel"), format!("{module}# mine\n")).expect("edit");
         assert!(!is_fresh_dir(root));
         scratch.close().expect("cleanup");
     }
@@ -303,8 +330,7 @@ mod tests {
         assert_eq!(module.path, "MODULE.bazel");
         assert!(!module.content.contains("include("));
         assert!(module.content.contains(&format!(
-            "bazel_dep(name = \"rules_dx\", version = \"{}\")",
-            super::super::DX_VERSION
+            "bazel_dep(name = \"rules_dx\", version = \"{DX_VERSION}\")"
         )));
         assert!(
             module

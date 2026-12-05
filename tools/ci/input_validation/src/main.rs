@@ -1,17 +1,9 @@
-//! `input_validation_bin` validates the consumer workflow inputs and writes them to `GITHUB_OUTPUT`.
-//! With the `deployables` argument it validates the release workflow list instead.
+//! The crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
-
-use std::io::Write;
+use std::env;
+use std::fs::OpenOptions;
+use std::io::Write as _;
 use std::process::ExitCode;
 
 fn fail(message: &str) -> ExitCode {
@@ -20,10 +12,9 @@ fn fail(message: &str) -> ExitCode {
 }
 
 fn get(name: &str) -> String {
-    std::env::var(name).unwrap_or_default()
+    env::var(name).unwrap_or_default()
 }
 
-/// `input_validation_bin deployables` checks `DX_DEPLOYABLES` and prints one label per line.
 fn deployables() -> ExitCode {
     match input_validation::validate_deployables(&get(input_validation::DEPLOYABLES_ENV)) {
         Ok(labels) => {
@@ -37,7 +28,7 @@ fn deployables() -> ExitCode {
 }
 
 fn main() -> ExitCode {
-    if std::env::args().nth(1).as_deref() == Some("deployables") {
+    if env::args().nth(1).as_deref() == Some("deployables") {
         return deployables();
     }
     let validated = match input_validation::validate(get) {
@@ -64,7 +55,7 @@ fn main() -> ExitCode {
             }
         })
         .collect();
-    let written = std::fs::OpenOptions::new()
+    let written = OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)

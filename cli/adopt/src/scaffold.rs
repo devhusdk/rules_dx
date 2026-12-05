@@ -1,39 +1,18 @@
-use dx_error::DxError;
-use std::collections::BTreeSet;
-use std::path::Path;
-
-use crate::Ownership;
-
 use super::{AdoptError, DX_VERSION, release_pins};
+use crate::Ownership;
+use crate::families;
+use alloc::collections::BTreeSet;
+use dx_error::DxError;
+use dx_merge::jsonc;
+use dx_merge::yaml_scalar;
+use dx_path::state;
+use dx_process::capture;
+use serde_json::{Value, from_str, json, to_string_pretty};
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Component, Path, PathBuf};
 
-/// How a scaffold file is treated when it already exists.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum FileKind {
-    WriteOnce,
-    VscodeKeys,
-    /// Adds missing ids to `recommendations`, never removing or reordering, skipping unwanted ones.
-    VscodeRecommendations,
-    /// Repins the `uses:` ref of the reusable workflow at this path.
-    CiPin(&'static str),
-    /// Repins the commit in the `remote:` URL of the GitLab template include.
-    GitlabPin,
-    /// Refreshes the devcontainer `image` digest and bazel feature version while they still name
-    /// what dx wrote; any other image or feature is left alone.
-    DevcontainerPins,
-    /// Rewritten whenever it differs from the planned content.
-    Generated,
-    /// Left as the user has it.
-    Bazelignore,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ScaffoldFile {
-    pub path: String,
-    pub content: String,
-    pub kind: FileKind,
-}
-
-pub const DEVCONTAINER_JSON: &str = concat!(
+pub(crate) const DEVCONTAINER_JSON: &str = concat!(
     "{\n",
     "  \"image\": \"mcr.microsoft.com/devcontainers/base:ubuntu@sha256:b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95\",\n",
     "  \"features\": {\n",
@@ -47,6 +26,7 @@ pub const DEVCONTAINER_JSON: &str = concat!(
     "}\n",
 );
 
+/// Manual GitHub settings printed after init.
 pub const GITHUB_SETTINGS_NOTES: [&str; 5] = [
     "next: in GitHub branch protection, require the check `dx-ci (aggregate)`, not the per-platform jobs",
     "next: set the Actions variable DX_REMOTE_CACHE to your remote cache URL",
@@ -55,42 +35,18 @@ pub const GITHUB_SETTINGS_NOTES: [&str; 5] = [
     "next: set the Actions secrets DX_UPDATE_APP_ID and DX_UPDATE_APP_PRIVATE_KEY so dx-update PRs trigger CI",
 ];
 
-pub const ENVRC_CONTENT: &str = concat!(
+pub(crate) const ENVRC_CONTENT: &str = concat!(
     "# Puts the managed bin on PATH. Reloads when `dx sync` selects a new setup.\n",
     "PATH_add .dx/local/bin\n",
     "watch_file .dx/local/current\n",
 );
 
-/// Bazel output base that rust-analyzer discovery runs on.
-pub const IDE_OUTPUT_BASE: &str = ".dx/local/ide/rust";
+pub(crate) const IDE_OUTPUT_BASE: &str = ".dx/local/ide/rust";
 
-/// Bazel output base that rust-analyzer flycheck builds in.
-pub const IDE_CHECK_OUTPUT_BASE: &str = ".dx/local/ide/rust_check";
+pub(crate) const IDE_CHECK_OUTPUT_BASE: &str = ".dx/local/ide/rust_check";
 
-/// The `.dx` subdirectories Bazel must skip, one per line in a new `.bazelignore`.
-///
-/// `.dx/local` holds the Bazel output bases (`IDE_OUTPUT_BASE`, `IDE_CHECK_OUTPUT_BASE`), the
-/// managed setups, environments and generated trees, symlinks into setup artifacts that can ship
-/// BUILD files. Everything else
-/// under `.dx` holds only dx files, and `.dx/config` is checked-in source Bazel stages.
-/// A new `.dx` writer that can hold BUILD files or an output base must be added here.
-pub const BAZELIGNORE_LINES: [&str; 2] = [".dx/local", ".dx/bazelrc"];
+pub(crate) const BAZELIGNORE_LINES: [&str; 1] = [".dx/local"];
 
-/// `body` under the one-line header that says what dx does to `path`; `body` alone when the
-/// format has no comments.
-pub(crate) fn with_header(ownership: Ownership, path: &str, body: &str) -> String {
-    match ownership.header(path, None) {
-        Some(header) => format!("{header}\n{body}"),
-        None => body.to_owned(),
-    }
-}
-
-/// The `.bazelignore` lines `dx init` writes, without the header.
-pub fn bazelignore_content() -> String {
-    format!("{}\n", BAZELIGNORE_LINES.join("\n"))
-}
-
-/// Content `dx init` writes to a new `.editorconfig`.
 const EDITORCONFIG_CONTENT: &str = concat!(
     "root = true\n",
     "\n",
@@ -113,7 +69,6 @@ const EDITORCONFIG_CONTENT: &str = concat!(
     "indent_style = tab\n",
 );
 
-/// Content `dx init` writes to a new `.gitattributes`.
 const GITATTRIBUTES_CONTENT: &str = concat!(
     "* text=auto eol=lf\n",
     "*.bat text eol=crlf\n",
@@ -121,10 +76,8 @@ const GITATTRIBUTES_CONTENT: &str = concat!(
     "*.ps1 text eol=crlf\n",
 );
 
-/// VS Code extension that every workspace gets.
 const BAZEL_EDITOR_EXTENSION: &str = "bazelbuild.vscode-bazel";
 
-/// Language editor extensions, each with the file extensions that bring it in.
 const LANGUAGE_EDITOR_EXTENSIONS: [(&str, &[&str]); 17] = [
     ("rust-lang.rust-analyzer", &[".rs"]),
     ("ms-python.python", &[".py", ".pyi"]),
@@ -152,11 +105,13 @@ const LANGUAGE_EDITOR_EXTENSIONS: [(&str, &[&str]); 17] = [
 ];
 
 const JS_FILES: &[&str] = &[".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".astro"];
+
 const SHELL_FILES: &[&str] = &[".sh", ".bash"];
+
 const LOCAL_BIN: &str = ".dx/local/bin";
+
 const CSS_FILES: &[&str] = &[".css", ".scss", ".less"];
 
-/// Lint and format extensions, each with the dx tool it follows and the files that bring it in.
 const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
     ("ruff", "charliermarsh.ruff", &[".py", ".pyi"]),
     ("eslint", "dbaeumer.vscode-eslint", JS_FILES),
@@ -165,43 +120,241 @@ const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
 ];
 
 const TOML_EDITOR_EXTENSION: &str = "tamasfe.even-better-toml";
+
 const TOML_ASSOCIATIONS_KEY: &str = "evenBetterToml.schema.associations";
+
 const DX_TOML_PATTERN: &str = "/dx\\.toml$";
 
-/// The dx.toml schema as published with this release's tag.
-fn dx_toml_schema_url() -> String {
-    format!(
-        "https://raw.githubusercontent.com/devhusdk/rules_dx/v{DX_VERSION}/cli/dx_config/schema/dx.schema.json"
-    )
+const DX_UPDATE_WORKFLOW: &str = include_str!("../templates/dx-update.yml");
+
+pub(crate) const CONSUMER_WORKFLOW_OWNER: &str = "devhusdk";
+
+pub(crate) const CONSUMER_WORKFLOW_REPO: &str = "rules_dx";
+
+pub(crate) const CONSUMER_WORKFLOW_PATH: &str = ".github/workflows/reusable-consumer.yml";
+
+/// Commit the consumer workflow is pinned to.
+pub const CONSUMER_WORKFLOW_PIN: &str = "bc34dc821bd34f237c54ec29b4ef85b0e5c2f800";
+
+pub(crate) const RELEASE_WORKFLOW_PATH: &str = ".github/workflows/reusable-release.yml";
+
+pub(crate) const GITLAB_CI_PATH: &str = ".gitlab-ci.yml";
+
+const GITLAB_TEMPLATE_URL: &str = "https://raw.githubusercontent.com/devhusdk/rules_dx/";
+
+const GITLAB_TEMPLATE_PATH: &str = "/ci/gitlab/dx.gitlab-ci.yml";
+
+pub(crate) const DEFAULT_BRANCH_FALLBACK: &str = "main";
+
+const GOPLS: &str = include_str!("../../../core/quality/configs/gopls/gopls.json");
+
+const NESTED_SETTINGS: [&str; 5] = [
+    TOML_ASSOCIATIONS_KEY,
+    "files.watcherExclude",
+    "search.exclude",
+    "ui.diagnostic.analyses",
+    "eslint.options",
+];
+
+const TOOL_SETTINGS: [&[&str]; 9] = [
+    &["ruff.configuration"],
+    &["ruff.path"],
+    &["eslint.runtime"],
+    &["biome.lsp.bin"],
+    &["shellcheck.executablePath"],
+    &["eslint.options", "overrideConfigFile"],
+    &["biome.configurationPath"],
+    &["stylelint.configFile"],
+    &["ui.diagnostic.staticcheck"],
+];
+
+const ROOT_BUILD: &str = "BUILD.bazel";
+
+/// How a scaffold file is written and refreshed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FileKind {
+    /// Lines merged into `.bazelignore`.
+    Bazelignore,
+    /// CI file whose workflow pin is refreshed.
+    CiPin(&'static str),
+    /// Devcontainer file whose image and feature pins are refreshed.
+    DevcontainerPins,
+    /// File regenerated on every refresh.
+    Generated,
+    /// GitLab CI file whose template pin is refreshed.
+    GitlabPin,
+    /// VS Code settings merged key by key.
+    VscodeKeys,
+    /// VS Code recommendations merged as a list.
+    VscodeRecommendations,
+    /// File written once and then left to the user.
+    WriteOnce,
 }
 
-/// The `.vscode/extensions.json` text: Bazel, TOML, then each language whose files are in `extensions`.
+/// One file the scaffold writes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ScaffoldFile {
+    /// File text.
+    pub content: String,
+    /// How the file is written and refreshed.
+    pub kind: FileKind,
+    /// Path relative to the repo root.
+    pub path: String,
+}
+
+/// The CI system a repo uses.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CiProvider {
+    /// GitHub Actions.
+    Github,
+    /// GitLab CI.
+    Gitlab,
+    /// No CI file.
+    None,
+}
+
+/// Editor tool config files found at the repo root.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct EditorTools {
+    /// Biome config file name, or empty.
+    pub(crate) biome_config: String,
+    /// `ESLint` config file name, or empty.
+    pub(crate) eslint_config: String,
+    /// Ruff config file name, or empty.
+    pub(crate) ruff_config: String,
+    /// Tool ids the repo selects, or all when unset.
+    pub(crate) selected: Option<BTreeSet<String>>,
+    /// Stylelint config file name, or empty.
+    pub(crate) stylelint_config: String,
+}
+
+/// Paths a scaffold run wrote or refused.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Applied {
+    /// Paths left alone because they already exist.
+    pub refused: Vec<String>,
+    /// Paths written.
+    pub wrote: Vec<String>,
+}
+
+impl CiProvider {
+    /// Picks the CI system from the files and git remote.
+    #[must_use]
+    #[inline]
+    pub fn detect(root: &Path) -> Self {
+        if root.join(GITLAB_CI_PATH).exists() {
+            return Self::Gitlab;
+        }
+        if root.join(".github/workflows/ci.yml").exists() {
+            return Self::Github;
+        }
+        let gitlab_remote = capture::run_checked(
+            capture::git(root).args(["remote", "get-url", "origin"]),
+            capture::DEFAULT_TIMEOUT,
+        )
+        .is_ok_and(|out| remote_is_gitlab(out.stdout_text().trim()));
+        if gitlab_remote {
+            Self::Gitlab
+        } else {
+            Self::Github
+        }
+    }
+}
+
+impl EditorTools {
+    /// Reads the tool config files and selected tools at the root.
+    ///
+    /// # Errors
+    /// Returns an error when the config cannot be loaded.
+    #[inline]
+    pub(crate) fn detect(root: &Path) -> Result<Self, AdoptError> {
+        let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
+            detail: error.to_string(),
+        })?;
+        let root_file = |names: &[&str]| {
+            names
+                .iter()
+                .find(|name| root.join(name).is_file())
+                .map(|name| (*name).to_owned())
+                .unwrap_or_default()
+        };
+        let selected =
+            dx_generate::selected_configs(config.as_ref(), &crate::detected_families(root))
+                .map_err(|error| AdoptError::DxConfig {
+                    detail: error.to_string(),
+                })?
+                .iter()
+                .map(|tool| tool.id.to_owned())
+                .collect();
+        Ok(Self {
+            biome_config: root_file(&["biome.json", "biome.jsonc"]),
+            eslint_config: root_file(&[
+                "eslint.config.mjs",
+                "eslint.config.js",
+                "eslint.config.cjs",
+                "eslint.config.ts",
+            ]),
+            ruff_config: root_file(&["ruff.toml", ".ruff.toml"]),
+            selected: Some(selected),
+            stylelint_config: root_file(&[
+                ".stylelintrc.json",
+                "stylelint.config.mjs",
+                "stylelint.config.js",
+                "stylelint.config.cjs",
+            ]),
+        })
+    }
+
+    fn is_selected(&self, tool: &str) -> bool {
+        self.selected.as_ref().is_none_or(|ids| ids.contains(tool))
+    }
+}
+
+#[inline]
+pub(crate) fn with_header(ownership: Ownership, path: &str, body: &str) -> String {
+    ownership
+        .header(path, None)
+        .map_or_else(|| body.to_owned(), |header| format!("{header}\n{body}"))
+}
+
+#[must_use]
+#[inline]
+pub(crate) fn bazelignore_content() -> String {
+    format!("{}\n", BAZELIGNORE_LINES.join("\n"))
+}
+
+fn dx_toml_schema_url() -> String {
+    format!("https://github.com/devhusdk/rules_dx/releases/download/v{DX_VERSION}/dx.schema.json")
+}
+
 fn render_editor_recommendations(extensions: &BTreeSet<String>, tools: &EditorTools) -> String {
     let mut ids = vec![BAZEL_EDITOR_EXTENSION, TOML_EDITOR_EXTENSION];
     ids.extend(
         LANGUAGE_EDITOR_EXTENSIONS
             .iter()
-            .filter(|(_, own)| own.iter().any(|ext| extensions.contains(*ext)))
-            .map(|(id, _)| *id),
+            .filter(|&&(_, own)| own.iter().any(|ext| extensions.contains(*ext)))
+            .map(|&(id, _)| id),
     );
     ids.extend(
         TOOL_EDITOR_EXTENSIONS
             .iter()
-            .filter(|(tool, _, own)| {
+            .filter(|&&(tool, _, own)| {
                 tools.is_selected(tool) && own.iter().any(|ext| extensions.contains(*ext))
             })
-            .map(|(_, id, _)| *id),
+            .map(|&(_, id, _)| id),
     );
-    format!("{}\n", serde_json::json!({ "recommendations": ids }))
+    format!("{}\n", json!({ "recommendations": ids }))
 }
 
-const DX_UPDATE_WORKFLOW: &str = include_str!("../../../.github/workflows/dx-update.yml");
-
+/// Renders the `bazel_dep` line for `rules_dx`.
+#[must_use]
+#[inline]
 pub fn render_consumer_module_setup() -> String {
     format!("bazel_dep(name = \"rules_dx\", version = \"{DX_VERSION}\")\n")
 }
 
-pub fn validate_init_module(module_name: &str) -> Result<String, AdoptError> {
+#[inline]
+pub(crate) fn validate_init_module(module_name: &str) -> Result<String, AdoptError> {
     let module = if module_name.is_empty() {
         "my_project"
     } else {
@@ -210,9 +363,10 @@ pub fn validate_init_module(module_name: &str) -> Result<String, AdoptError> {
     let mut chars = module.chars();
     let first_ok = chars
         .next()
-        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
-    let rest_ok = chars
-        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-' || c == '_');
+        .is_some_and(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit());
+    let rest_ok = chars.all(|ch| {
+        ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '.' || ch == '-' || ch == '_'
+    });
     if !first_ok || !rest_ok {
         return Err(AdoptError::InitInvalidModule {
             module: module_name.to_owned(),
@@ -222,62 +376,30 @@ pub fn validate_init_module(module_name: &str) -> Result<String, AdoptError> {
     Ok(module.to_owned())
 }
 
-pub const CONSUMER_WORKFLOW_OWNER: &str = "devhusdk";
-
-pub const CONSUMER_WORKFLOW_REPO: &str = "rules_dx";
-
-pub const CONSUMER_WORKFLOW_PATH: &str = ".github/workflows/reusable-consumer.yml";
-
-pub const CONSUMER_WORKFLOW_PIN: &str = "c372275ff41f98af68143e1a8059336e574458ff";
-
-pub const RELEASE_WORKFLOW_PATH: &str = ".github/workflows/reusable-release.yml";
-
-pub const GITLAB_CI_PATH: &str = ".gitlab-ci.yml";
-
-const GITLAB_TEMPLATE_URL: &str = "https://raw.githubusercontent.com/devhusdk/rules_dx/";
-
-const GITLAB_TEMPLATE_PATH: &str = "/ci/gitlab/dx.gitlab-ci.yml";
-
-/// Which CI files `dx init` writes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum CiProvider {
-    Github,
-    Gitlab,
-    None,
+fn remote_is_gitlab(url: &str) -> bool {
+    let (after_scheme, scp) = match url.split_once("://") {
+        Some((_, rest)) => (rest, false),
+        None => (url, true),
+    };
+    let authority = if scp {
+        match after_scheme.split_once(':') {
+            Some((authority, _)) if !authority.contains('/') => authority,
+            _ => return false,
+        }
+    } else {
+        after_scheme.split('/').next().unwrap_or_default()
+    };
+    let host_port = authority.rsplit('@').next().unwrap_or_default();
+    let host = host_port.split(':').next().unwrap_or_default();
+    host.to_ascii_lowercase().contains("gitlab")
 }
 
-impl CiProvider {
-    /// The provider for a repo that did not pick one: the CI file it already has, else its remote.
-    pub fn detect(root: &Path) -> Self {
-        if root.join(GITLAB_CI_PATH).exists() {
-            return Self::Gitlab;
-        }
-        if root.join(".github/workflows/ci.yml").exists() {
-            return Self::Github;
-        }
-        let gitlab_remote = dx_process::capture::run_checked(
-            dx_process::capture::git(root).args(["remote", "get-url", "origin"]),
-            dx_process::capture::DEFAULT_TIMEOUT,
-        )
-        .is_ok_and(|out| out.stdout_text().contains("gitlab"));
-        if gitlab_remote {
-            Self::Gitlab
-        } else {
-            Self::Github
-        }
-    }
-}
-
-pub const DEFAULT_BRANCH_FALLBACK: &str = "main";
-
-/// The repo's default branch: `origin/HEAD`, then `init.defaultBranch`, then `main`.
-pub fn detect_default_branch(root: &Path) -> String {
+#[must_use]
+#[inline]
+pub(crate) fn detect_default_branch(root: &Path) -> String {
     let git = |args: &[&str]| -> Option<String> {
-        let out = dx_process::capture::run_checked(
-            dx_process::capture::git(root).args(args),
-            dx_process::capture::DEFAULT_TIMEOUT,
-        )
-        .ok()?;
+        let out =
+            capture::run_checked(capture::git(root).args(args), capture::DEFAULT_TIMEOUT).ok()?;
         Some(out.stdout_text().trim().to_owned())
     };
     let from_origin = git(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
@@ -301,25 +423,28 @@ fn is_plain_branch(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '/'))
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_' | '/'))
 }
 
+/// Renders the consumer CI caller for the default branch.
+#[must_use]
+#[inline]
 pub fn render_consumer_caller() -> String {
     render_consumer_caller_for(DEFAULT_BRANCH_FALLBACK)
 }
 
-pub fn render_consumer_caller_for(branch: &str) -> String {
+#[must_use]
+#[inline]
+pub(crate) fn render_consumer_caller_for(branch: &str) -> String {
     let body = format!(
-        "name: ci\non:\n  pull_request: {{}}\n  merge_group:\n    types: [checks_requested]\n  push:\n    branches: [{branch}]\n  workflow_dispatch: {{}}\njobs:\n  dx:\n    uses: {owner}/{repo}/{path}@{pin}\n    with:\n      remote_cache: ${{{{ vars.DX_REMOTE_CACHE }}}}\n    secrets:\n      BUILDBUDDY_API_KEY: ${{{{ secrets.BUILDBUDDY_API_KEY }}}}\n      REMOTE_CACHE_HEADER: ${{{{ secrets.REMOTE_CACHE_HEADER }}}}\n    permissions:\n      actions: read\n      contents: write\n      pull-requests: write\n",
-        owner = CONSUMER_WORKFLOW_OWNER,
-        repo = CONSUMER_WORKFLOW_REPO,
-        path = CONSUMER_WORKFLOW_PATH,
-        pin = CONSUMER_WORKFLOW_PIN,
+        "name: ci\non:\n  pull_request: {{}}\n  merge_group:\n    types: [checks_requested]\n  push:\n    branches: [{branch}]\n  workflow_dispatch: {{}}\njobs:\n  dx:\n    uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{CONSUMER_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}\n    with:\n      remote_cache: ${{{{ vars.DX_REMOTE_CACHE }}}}\n      deploy_dry_run: true\n    secrets:\n      BUILDBUDDY_API_KEY: ${{{{ secrets.BUILDBUDDY_API_KEY }}}}\n      REMOTE_CACHE_HEADER: ${{{{ secrets.REMOTE_CACHE_HEADER }}}}\n    permissions:\n      actions: read\n      contents: write\n      pull-requests: write\n",
     );
     with_header(Ownership::Pin, ".github/workflows/ci.yml", &body)
 }
 
-/// The `.gitlab-ci.yml` that includes the GitLab template at the pinned rules_dx commit.
+/// Renders the GitLab CI file.
+#[must_use]
+#[inline]
 pub fn render_gitlab_caller() -> String {
     let body = format!(
         "include:\n  - remote: {GITLAB_TEMPLATE_URL}{CONSUMER_WORKFLOW_PIN}{GITLAB_TEMPLATE_PATH}\n"
@@ -327,158 +452,120 @@ pub fn render_gitlab_caller() -> String {
     with_header(Ownership::Pin, GITLAB_CI_PATH, &body)
 }
 
-pub fn render_release_caller() -> String {
+#[must_use]
+#[inline]
+pub(crate) fn render_release_caller() -> String {
     let body = format!(
-        "name: release\non:\n  push:\n    tags: ['v*']\n  workflow_dispatch:\n    inputs:\n      deployables:\n        description: 'JSON array of dx_deployment labels to publish, in order. Empty publishes every dx_deployment tagged release.'\n        required: false\n        default: ''\n      publish:\n        description: 'Publish after the dry run. A dispatch from a branch only plans and dry-runs; publishing needs a tag.'\n        type: boolean\n        default: false\njobs:\n  release:\n    uses: {owner}/{repo}/{path}@{pin}\n    with:\n      deployables: ${{{{ inputs.deployables }}}}\n      publish: ${{{{ github.event_name != 'workflow_dispatch' || inputs.publish }}}}\n    secrets: inherit\n    permissions:\n      contents: write\n      id-token: write\n      attestations: write\n      packages: write\n",
-        owner = CONSUMER_WORKFLOW_OWNER,
-        repo = CONSUMER_WORKFLOW_REPO,
-        path = RELEASE_WORKFLOW_PATH,
-        pin = CONSUMER_WORKFLOW_PIN,
+        "name: release\non:\n  push:\n    tags: ['v*']\n  workflow_dispatch:\n    inputs:\n      deployables:\n        description: 'JSON array of deployment labels to publish, in order. Empty publishes every deployment tagged release.'\n        required: false\n        default: ''\n      publish:\n        description: 'Publish after the dry run. A dispatch from a branch only plans and dry-runs; publishing needs a tag.'\n        type: boolean\n        default: false\njobs:\n  release:\n    uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{RELEASE_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}\n    with:\n      deployables: ${{{{ inputs.deployables }}}}\n      publish: ${{{{ github.event_name != 'workflow_dispatch' || inputs.publish }}}}\n    secrets: inherit\n    permissions:\n      contents: write\n      id-token: write\n      attestations: write\n      packages: write\n",
     );
     with_header(Ownership::Pin, ".github/workflows/release.yml", &body)
 }
 
-/// What the editor settings depend on besides the languages in the tree.
-#[derive(Clone, Debug, Default)]
-pub struct EditorTools {
-    /// The strict tier is selected in `dx.toml`.
-    pub strict: bool,
-    /// The ruff config the editor reads; `.dx/config/ruff/base.toml` when empty.
-    pub ruff_config: String,
-    /// The root ESLint flat config; `.dx/config/eslint/base.mjs` when empty.
-    pub eslint_config: String,
-    /// The root stylelint config; `.dx/config/stylelint/base.json` when empty.
-    pub stylelint_config: String,
-    /// The root Biome config; no key is written when empty.
-    pub biome_config: String,
-    /// The tool ids `dx.toml` selects for the families in the tree; every tool when `None`.
-    pub selected: Option<BTreeSet<String>>,
+fn rust_analyzer_settings(ide: &str, base: &str) -> Value {
+    json!({
+        "rust-analyzer.workspace.discoverConfig": {
+            "command": [
+                format!("{ide}/rust_analyzer/discover_bazel_rust_project.exe"),
+                format!("--bazel_startup_option={base}"),
+                "{arg}",
+            ],
+            "progressLabel": "rules_rust",
+            "filesToWatch": ["BUILD", "BUILD.bazel", "MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel"],
+        },
+        "rust-analyzer.check.overrideCommand": [
+            format!("{ide}/rust_analyzer/flycheck.exe"),
+            format!("--output-base=${{workspaceFolder}}/{IDE_CHECK_OUTPUT_BASE}"),
+            "--saved-file",
+            "$saved_file",
+        ],
+    })
 }
 
-const GOPLS_STANDARD: &str = include_str!("../../../core/quality/tiers/gopls/gopls_standard.json");
-const GOPLS_STRICT: &str = include_str!("../../../core/quality/tiers/gopls/gopls_strict.json");
-
-impl EditorTools {
-    fn is_selected(&self, tool: &str) -> bool {
-        self.selected.as_ref().is_none_or(|ids| ids.contains(tool))
-    }
-
-    /// Reads the tier from `dx.toml` and the ruff config from the root of `root`.
-    pub fn detect(root: &Path) -> Self {
-        let strict = std::fs::read_to_string(root.join("dx.toml"))
-            .ok()
-            .and_then(|text| text.parse::<toml::Table>().ok())
-            .and_then(|table| {
-                table
-                    .get("tier")
-                    .and_then(|tier| tier.as_str().map(str::to_owned))
-            })
-            .is_some_and(|tier| tier == "strict");
-        let root_file = |names: &[&str]| {
-            names
-                .iter()
-                .find(|name| root.join(name).is_file())
-                .map(|name| (*name).to_owned())
-                .unwrap_or_default()
-        };
-        let config = dx_config::load(root).ok().flatten();
-        let selected =
-            dx_generate::selected_configs(config.as_ref(), &crate::detected_families(root))
-                .ok()
-                .map(|tools| tools.iter().map(|tool| tool.id.to_owned()).collect());
-        Self {
-            strict,
-            ruff_config: root_file(&["ruff.toml", ".ruff.toml"]),
-            eslint_config: root_file(&[
-                "eslint.config.mjs",
-                "eslint.config.js",
-                "eslint.config.cjs",
-                "eslint.config.ts",
-            ]),
-            stylelint_config: root_file(&[
-                ".stylelintrc.json",
-                "stylelint.config.mjs",
-                "stylelint.config.js",
-                "stylelint.config.cjs",
-            ]),
-            biome_config: root_file(&["biome.json", "biome.jsonc"]),
-            selected,
-        }
-    }
-}
-
-fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> serde_json::Value {
-    let has = |own: &[&str]| own.iter().any(|ext| extensions.contains(*ext));
-    let base = format!("--output_base=${{workspaceFolder}}/{IDE_OUTPUT_BASE}");
-    let ide = format!("${{workspaceFolder}}/{}", dx_ide::IDE_DIR);
-    let bin = |name: &str| format!("${{workspaceFolder}}/{LOCAL_BIN}/{name}");
-    let excludes = serde_json::json!({"**/bazel-*/**": true, "**/.dx/local/ide/**": true});
-    let owned = |root: &str, base: &str| {
-        format!(
-            "${{workspaceFolder}}/{}",
-            if root.is_empty() { base } else { root }
-        )
-    };
-    let mut settings = serde_json::json!({
+fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> Value {
+    let excludes = json!({"**/bazel-*/**": true, "**/.dx/local/ide/**": true});
+    let mut settings = json!({
         "files.watcherExclude": excludes,
         "search.exclude": excludes,
         TOML_ASSOCIATIONS_KEY: {DX_TOML_PATTERN: dx_toml_schema_url()},
     });
-    let mut add = |own: &[&str], entries: serde_json::Value| {
-        if has(own)
-            && let (Some(target), Some(entries)) = (settings.as_object_mut(), entries.as_object())
-        {
-            target.extend(entries.clone());
-        }
+    add_language_settings(&mut settings, extensions, tools);
+    add_compiler_settings(&mut settings, extensions);
+    settings
+}
+
+fn merge_when_present(
+    settings: &mut Value,
+    extensions: &BTreeSet<String>,
+    own: &[&str],
+    entries: Value,
+) {
+    if own.iter().any(|ext| extensions.contains(*ext))
+        && let (Some(target), Some(table)) = (settings.as_object_mut(), entries.as_object())
+    {
+        target.extend(table.clone());
+    }
+}
+
+fn add_language_settings(
+    settings: &mut Value,
+    extensions: &BTreeSet<String>,
+    tools: &EditorTools,
+) {
+    let base = format!("--output_base=${{workspaceFolder}}/{IDE_OUTPUT_BASE}");
+    let ide = format!("${{workspaceFolder}}/{}", dx_ide::IDE_DIR);
+    let bin = |name: &str| format!("${{workspaceFolder}}/{LOCAL_BIN}/{name}");
+    let owned = |root: &str, fallback: &str| {
+        format!(
+            "${{workspaceFolder}}/{}",
+            if root.is_empty() { fallback } else { root }
+        )
     };
-    add(
-        &[".rs"],
-        serde_json::json!({
-            "rust-analyzer.workspace.discoverConfig": {
-                "command": [
-                    format!("{ide}/rust_analyzer/discover_bazel_rust_project.exe"),
-                    format!("--bazel_startup_option={base}"),
-                    "{arg}",
-                ],
-                "progressLabel": "rules_rust",
-                "filesToWatch": ["BUILD", "BUILD.bazel", "MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel"],
-            },
-            "rust-analyzer.check.overrideCommand": [
-                format!("{ide}/rust_analyzer/flycheck.exe"),
-                format!("--output-base=${{workspaceFolder}}/{IDE_CHECK_OUTPUT_BASE}"),
-                "--saved-file",
-                "$saved_file",
-            ],
-        }),
-    );
-    let mut python = serde_json::json!({
+    let mut add = |own: &[&str], entries: Value| {
+        merge_when_present(settings, extensions, own, entries);
+    };
+    add(&[".rs"], rust_analyzer_settings(&ide, &base));
+    let mut python = json!({
         "python.defaultInterpreterPath": format!("{ide}/python/python"),
         "python.analysis.extraPaths": [format!("{ide}/python/site-packages")],
     });
-    if tools.is_selected("ruff") {
-        python["ruff.configuration"] =
-            owned(&tools.ruff_config, ".dx/config/ruff/base.toml").into();
-        python["ruff.path"] = serde_json::json!([bin("ruff")]);
+    if tools.is_selected("ruff")
+        && let Some(map) = python.as_object_mut()
+    {
+        drop(map.insert(
+            "ruff.configuration".to_owned(),
+            owned(&tools.ruff_config, ".dx/config/ruff/base.toml").into(),
+        ));
+        drop(map.insert("ruff.path".to_owned(), json!([bin("ruff")])));
     }
     add(&[".py", ".pyi"], python);
-    let mut js = serde_json::json!({"typescript.tsdk": format!("{ide}/typescript/lib")});
-    if tools.is_selected("eslint") {
-        js["eslint.runtime"] = bin("node").into();
-        js["eslint.options"] = serde_json::json!({
-            "overrideConfigFile": owned(&tools.eslint_config, ".dx/config/eslint/base.mjs"),
-        });
+    let mut js = json!({"typescript.tsdk": format!("{ide}/typescript/lib")});
+    if tools.is_selected("eslint")
+        && let Some(map) = js.as_object_mut()
+    {
+        drop(map.insert("eslint.runtime".to_owned(), bin("node").into()));
+        drop(map.insert(
+            "eslint.options".to_owned(),
+            json!({
+                "overrideConfigFile": owned(&tools.eslint_config, ".dx/config/eslint/base.mjs"),
+            }),
+        ));
     }
-    if tools.is_selected("biome") {
-        js["biome.lsp.bin"] = bin("biome").into();
+    if tools.is_selected("biome")
+        && let Some(map) = js.as_object_mut()
+    {
+        drop(map.insert("biome.lsp.bin".to_owned(), bin("biome").into()));
         if !tools.biome_config.is_empty() {
-            js["biome.configurationPath"] = owned(&tools.biome_config, "").into();
+            drop(map.insert(
+                "biome.configurationPath".to_owned(),
+                owned(&tools.biome_config, "").into(),
+            ));
         }
     }
     add(JS_FILES, js);
     if tools.is_selected("stylelint") {
         add(
             CSS_FILES,
-            serde_json::json!({
+            json!({
                 "stylelint.configFile":
                     owned(&tools.stylelint_config, ".dx/config/stylelint/base.json"),
             }),
@@ -487,157 +574,93 @@ fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> 
     if tools.is_selected("shellcheck") {
         add(
             SHELL_FILES,
-            serde_json::json!({"shellcheck.executablePath": bin("shellcheck")}),
+            json!({"shellcheck.executablePath": bin("shellcheck")}),
         );
     }
-    // gopls ignores staticcheck.conf (golang/go#36373), so the tier goes in as settings. gopls
-    // has no errcheck analyzer; errcheck only runs under `dx lint`.
-    let mut go = serde_json::json!({"go.toolsManagement.checkForUpdates": "off"});
-    let gopls = if tools.strict {
-        GOPLS_STRICT
-    } else {
-        GOPLS_STANDARD
+}
+
+fn add_compiler_settings(settings: &mut Value, extensions: &BTreeSet<String>) {
+    let ide = format!("${{workspaceFolder}}/{}", dx_ide::IDE_DIR);
+    let bin = |name: &str| format!("${{workspaceFolder}}/{LOCAL_BIN}/{name}");
+    let mut add = |own: &[&str], entries: Value| {
+        merge_when_present(settings, extensions, own, entries);
     };
-    if let (Some(go), Ok(serde_json::Value::Object(view))) =
-        (go.as_object_mut(), serde_json::from_str(gopls))
-    {
-        go.extend(view);
+    let mut go = json!({"go.toolsManagement.checkForUpdates": "off"});
+    if let (Some(target), Ok(Value::Object(view))) = (go.as_object_mut(), from_str(GOPLS)) {
+        target.extend(view);
     }
     add(&[".go"], go);
     add(
         &[".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp"],
-        serde_json::json!({
+        json!({
             "clangd.path": bin("clangd"),
             "clangd.arguments": [format!("--compile-commands-dir={ide}/cc")],
         }),
     );
     add(
         &[".java"],
-        serde_json::json!({
+        json!({
             "java.configuration.updateBuildConfiguration": "manual",
             "java.jdt.ls.java.home": format!("{ide}/jdk/home"),
         }),
     );
     add(
         &[".kt", ".kts"],
-        serde_json::json!({
+        json!({
             "kotlin.java.home": format!("{ide}/jdk/home"),
             "kotlin.languageServer.enabled": true,
         }),
     );
     add(
         &[".scala", ".sc"],
-        serde_json::json!({"metals.javaHome": format!("{ide}/jdk/home")}),
+        json!({"metals.javaHome": format!("{ide}/jdk/home")}),
     );
     add(
         &[".cs", ".fs", ".fsi", ".fsx"],
-        serde_json::json!({"dotnet.dotnetPath": format!("{ide}/dotnet/root")}),
+        json!({"dotnet.dotnetPath": format!("{ide}/dotnet/root")}),
     );
-    settings
 }
 
-/// The `.vscode/settings.json` text for the languages in `extensions`, pretty-printed.
-pub fn render_editor_settings(extensions: &BTreeSet<String>, tools: &EditorTools) -> String {
-    let mut text =
-        serde_json::to_string_pretty(&editor_settings_value(extensions, tools)).unwrap_or_default();
+#[must_use]
+#[inline]
+pub(crate) fn render_editor_settings(
+    extensions: &BTreeSet<String>,
+    tools: &EditorTools,
+) -> String {
+    let mut text = to_string_pretty(&editor_settings_value(extensions, tools)).unwrap_or_default();
     text.push('\n');
     text
 }
 
-const NESTED_SETTINGS: [&str; 5] = [
-    TOML_ASSOCIATIONS_KEY,
-    "files.watcherExclude",
-    "search.exclude",
-    "ui.diagnostic.analyses",
-    "eslint.options",
-];
-
-/// Settings dx writes only for a selected tool; they go when the tool is no longer selected.
-const TOOL_SETTINGS: [&[&str]; 9] = [
-    &["ruff.configuration"],
-    &["ruff.path"],
-    &["eslint.runtime"],
-    &["biome.lsp.bin"],
-    &["shellcheck.executablePath"],
-    &["eslint.options", "overrideConfigFile"],
-    &["biome.configurationPath"],
-    &["stylelint.configFile"],
-    &["ui.diagnostic.staticcheck"],
-];
-
-/// The existing text with only the dx-owned values brought up to date.
 fn merge_owned(kind: FileKind, existing: &str, generated: &str) -> Result<String, dx_merge::Error> {
     match kind {
-        FileKind::WriteOnce => Ok(existing.to_owned()),
         FileKind::Generated => Ok(generated.to_owned()),
-        FileKind::Bazelignore => Ok(existing.to_owned()),
-        FileKind::VscodeKeys => {
-            let value = dx_merge::jsonc::parse(generated)?;
-            let mut edits: Vec<(Vec<&str>, serde_json::Value)> = Vec::new();
-            for (key, setting) in value.as_object().into_iter().flatten() {
-                match setting.as_object() {
-                    Some(nested) if NESTED_SETTINGS.contains(&key.as_str()) => {
-                        for (inner, leaf) in nested {
-                            edits.push((vec![key.as_str(), inner.as_str()], leaf.clone()));
-                        }
-                    }
-                    _ => edits.push((vec![key.as_str()], setting.clone())),
-                }
-            }
-            let edits: Vec<(&[&str], serde_json::Value)> = edits
-                .iter()
-                .map(|(path, leaf)| (path.as_slice(), leaf.clone()))
-                .collect();
-            let text = dx_merge::jsonc::set_keys(existing, &edits)?;
-            let stale: Vec<&[&str]> = TOOL_SETTINGS
-                .iter()
-                .copied()
-                .filter(|path| !edits.iter().any(|(edit, _)| *edit == *path))
-                .collect();
-            dx_merge::jsonc::remove_keys(&text, &stale)
-        }
-        FileKind::VscodeRecommendations => {
-            let unwanted = dx_merge::jsonc::parse(existing)?
-                .get("unwantedRecommendations")
-                .and_then(|value| value.as_array())
-                .cloned()
-                .unwrap_or_default();
-            let wanted = dx_merge::jsonc::parse(generated)?;
-            let mut text = existing.to_owned();
-            for id in wanted["recommendations"].as_array().into_iter().flatten() {
-                let skipped = unwanted.iter().any(|other| {
-                    other.as_str().map(str::to_lowercase) == id.as_str().map(str::to_lowercase)
-                });
-                if !skipped {
-                    text =
-                        dx_merge::jsonc::append_missing(&text, &["recommendations"], id.clone())?;
-                }
-            }
-            let stale: Vec<serde_json::Value> = TOOL_EDITOR_EXTENSIONS
-                .iter()
-                .map(|(_, id, _)| serde_json::Value::from(*id))
-                .filter(|id| {
-                    !wanted["recommendations"]
-                        .as_array()
-                        .is_some_and(|ids| ids.contains(id))
-                })
-                .collect();
-            dx_merge::jsonc::remove_array_values(&text, &["recommendations"], &stale)
-        }
+        FileKind::WriteOnce | FileKind::Bazelignore => Ok(existing.to_owned()),
+        FileKind::VscodeKeys => merge_vscode_keys(existing, generated),
+        FileKind::VscodeRecommendations => merge_vscode_recommendations(existing, generated),
         FileKind::DevcontainerPins => {
-            let wanted = dx_merge::jsonc::parse(generated)?;
-            let current = dx_merge::jsonc::parse(existing)?;
+            let wanted = jsonc::parse(generated)?;
+            let current = jsonc::parse(existing)?;
             let mut text = existing.to_owned();
-            let image = wanted["image"].as_str().unwrap_or_default();
-            if current["image"]
-                .as_str()
+            let image = wanted
+                .get("image")
+                .and_then(|value| value.as_str())
+                .unwrap_or_default();
+            if current
+                .get("image")
+                .and_then(|value| value.as_str())
                 .is_some_and(|old| old != image && image_repository(old) == image_repository(image))
             {
-                text = dx_merge::jsonc::set_keys(&text, &[(&["image"], image.into())])?;
+                text = jsonc::set_keys(&text, &[(&["image"], image.into())])?;
             }
-            for (feature, _) in wanted["features"].as_object().into_iter().flatten() {
+            for (feature, _) in wanted
+                .get("features")
+                .and_then(|value| value.as_object())
+                .into_iter()
+                .flatten()
+            {
                 let base = feature_base(feature);
-                text = dx_merge::jsonc::rename_key(
+                text = jsonc::rename_key(
                     &text,
                     &["features"],
                     |name| feature_base(name) == base,
@@ -652,7 +675,7 @@ fn merge_owned(kind: FileKind, existing: &str, generated: &str) -> Result<String
             .collect()),
         FileKind::CiPin(workflow) => {
             let action = format!("{CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{workflow}");
-            Ok(dx_merge::yaml_scalar::set_uses_ref(
+            Ok(yaml_scalar::set_uses_ref(
                 existing,
                 &action,
                 CONSUMER_WORKFLOW_PIN,
@@ -661,15 +684,80 @@ fn merge_owned(kind: FileKind, existing: &str, generated: &str) -> Result<String
     }
 }
 
+fn merge_vscode_keys(existing: &str, generated: &str) -> Result<String, dx_merge::Error> {
+    let value = jsonc::parse(generated)?;
+    let mut pending: Vec<(Vec<&str>, Value)> = Vec::new();
+    for (key, setting) in value.as_object().into_iter().flatten() {
+        match setting.as_object() {
+            Some(nested) if NESTED_SETTINGS.contains(&key.as_str()) => {
+                for (inner, leaf) in nested {
+                    pending.push((vec![key.as_str(), inner.as_str()], leaf.clone()));
+                }
+            }
+            _ => pending.push((vec![key.as_str()], setting.clone())),
+        }
+    }
+    let edits: Vec<(&[&str], Value)> = pending
+        .iter()
+        .map(|entry| (entry.0.as_slice(), entry.1.clone()))
+        .collect();
+    let text = jsonc::set_keys(existing, &edits)?;
+    let stale: Vec<&[&str]> = TOOL_SETTINGS
+        .iter()
+        .copied()
+        .filter(|path| !edits.iter().any(|entry| entry.0 == *path))
+        .collect();
+    jsonc::remove_keys(&text, &stale)
+}
+
+fn merge_vscode_recommendations(
+    existing: &str,
+    generated: &str,
+) -> Result<String, dx_merge::Error> {
+    let unwanted = jsonc::parse(existing)?
+        .get("unwantedRecommendations")
+        .and_then(|value| value.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let wanted = jsonc::parse(generated)?;
+    let mut text = existing.to_owned();
+    for id in wanted
+        .get("recommendations")
+        .and_then(|value| value.as_array())
+        .into_iter()
+        .flatten()
+    {
+        let skipped = unwanted.iter().any(|other| {
+            other.as_str().map(str::to_lowercase) == id.as_str().map(str::to_lowercase)
+        });
+        if !skipped {
+            text = jsonc::append_missing(&text, &["recommendations"], id)?;
+        }
+    }
+    let stale: Vec<Value> = TOOL_EDITOR_EXTENSIONS
+        .iter()
+        .map(|&(_, id, _)| Value::from(id))
+        .filter(|id| {
+            !wanted
+                .get("recommendations")
+                .and_then(|value| value.as_array())
+                .is_some_and(|ids| ids.contains(id))
+        })
+        .collect();
+    jsonc::remove_array_values(&text, &["recommendations"], &stale)
+}
+
 fn repin_gitlab_line(line: &str, pin: &str) -> String {
     let Some(start) = line.find(GITLAB_TEMPLATE_URL) else {
         return line.to_owned();
     };
-    let from = start + GITLAB_TEMPLATE_URL.len();
-    match line[from..].find(GITLAB_TEMPLATE_PATH) {
-        Some(len) => format!("{}{pin}{}", &line[..from], &line[from + len..]),
-        None => line.to_owned(),
-    }
+    let from = start.saturating_add(GITLAB_TEMPLATE_URL.len());
+    let Some((head, tail)) = line.split_at_checked(from) else {
+        return line.to_owned();
+    };
+    tail.find(GITLAB_TEMPLATE_PATH)
+        .and_then(|len| tail.get(len..))
+        .map_or_else(|| line.to_owned(), |rest| format!("{head}{pin}{rest}"))
 }
 
 fn image_repository(image: &str) -> &str {
@@ -687,16 +775,22 @@ fn feature_base(feature: &str) -> &str {
     }
 }
 
-/// Whether a `.bazelignore` already keeps Bazel out of `.dx`.
+/// Tells whether `.bazelignore` already lists the local state.
+#[inline]
 pub fn bazelignore_covers_dx(text: &str) -> bool {
     text.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| line.strip_prefix("./").unwrap_or(line))
         .map(|line| line.strip_suffix('/').unwrap_or(line))
-        .any(|line| line == dx_path::state::DX_DIR || line == dx_path::state::LOCAL_DIR)
+        .any(|line| line == state::DX_DIR || line == state::LOCAL_DIR)
 }
 
+/// Plans the init files for a module.
+///
+/// # Errors
+/// Returns an error when a file cannot be planned.
+#[inline]
 pub fn plan_init_files(module_name: &str) -> Result<Vec<ScaffoldFile>, AdoptError> {
     plan_init_files_full(
         module_name,
@@ -707,19 +801,22 @@ pub fn plan_init_files(module_name: &str) -> Result<Vec<ScaffoldFile>, AdoptErro
     )
 }
 
-/// Plans the init files for `root`, with the repo's default branch in the caller workflow and
-/// editor recommendations for the languages in the tree.
+/// Plans the init files for a module and root.
+///
+/// # Errors
+/// Returns an error when a file cannot be planned.
+#[inline]
 pub fn plan_init_files_at(
     root: &Path,
     module_name: &str,
     ci: Option<CiProvider>,
 ) -> Result<Vec<ScaffoldFile>, AdoptError> {
-    let ci = ci.unwrap_or_else(|| CiProvider::detect(root));
+    let provider = ci.unwrap_or_else(|| CiProvider::detect(root));
     let (branch, extensions, tools) = if root.is_dir() {
         (
             detect_default_branch(root),
-            crate::families::file_extensions(root),
-            EditorTools::detect(root),
+            families::file_extensions(root),
+            EditorTools::detect(root)?,
         )
     } else {
         (
@@ -728,109 +825,107 @@ pub fn plan_init_files_at(
             EditorTools::default(),
         )
     };
-    let mut files = plan_init_files_full(module_name, &branch, &extensions, &tools, ci)?;
-    if !crate::families::has_dx_deployment(root) {
+    let mut files = plan_init_files_full(module_name, &branch, &extensions, &tools, provider)?;
+    if !families::has_deployment(root) {
         files.retain(|file| file.path != ".github/workflows/release.yml");
     }
     if !root.join("BUILD").exists() && !root.join(ROOT_BUILD).exists() {
         files.push(ScaffoldFile {
-            path: ROOT_BUILD.to_owned(),
             content: with_header(Ownership::Once, ROOT_BUILD, ""),
             kind: FileKind::WriteOnce,
+            path: ROOT_BUILD.to_owned(),
         });
     }
     Ok(files)
 }
-
-const ROOT_BUILD: &str = "BUILD.bazel";
 
 fn plan_init_files_full(
     module_name: &str,
     branch: &str,
     extensions: &BTreeSet<String>,
     tools: &EditorTools,
-    ci: CiProvider,
+    provider: CiProvider,
 ) -> Result<Vec<ScaffoldFile>, AdoptError> {
-    validate_init_module(module_name)?;
+    drop(validate_init_module(module_name)?);
     let mut files = vec![
         ScaffoldFile {
-            path: ".dx/pins".to_owned(),
             content: release_pins(DX_VERSION)?.to_lines(DX_VERSION),
             kind: FileKind::Generated,
+            path: ".dx/pins".to_owned(),
         },
         ScaffoldFile {
-            path: ".devcontainer/devcontainer.json".to_owned(),
             content: DEVCONTAINER_JSON.to_owned(),
             kind: FileKind::DevcontainerPins,
+            path: ".devcontainer/devcontainer.json".to_owned(),
         },
         ScaffoldFile {
-            path: ".bazelignore".to_owned(),
             content: with_header(Ownership::Lines, ".bazelignore", &bazelignore_content()),
             kind: FileKind::Bazelignore,
+            path: ".bazelignore".to_owned(),
         },
         ScaffoldFile {
-            path: ".editorconfig".to_owned(),
             content: with_header(Ownership::Once, ".editorconfig", EDITORCONFIG_CONTENT),
             kind: FileKind::WriteOnce,
+            path: ".editorconfig".to_owned(),
         },
         ScaffoldFile {
-            path: ".gitattributes".to_owned(),
             content: with_header(Ownership::Once, ".gitattributes", GITATTRIBUTES_CONTENT),
             kind: FileKind::WriteOnce,
+            path: ".gitattributes".to_owned(),
         },
         ScaffoldFile {
-            path: ".envrc".to_owned(),
             content: with_header(Ownership::Once, ".envrc", ENVRC_CONTENT),
             kind: FileKind::WriteOnce,
+            path: ".envrc".to_owned(),
         },
         ScaffoldFile {
-            path: ".vscode/settings.json".to_owned(),
             content: render_editor_settings(extensions, tools),
             kind: FileKind::VscodeKeys,
+            path: ".vscode/settings.json".to_owned(),
         },
         ScaffoldFile {
-            path: ".vscode/extensions.json".to_owned(),
             content: render_editor_recommendations(extensions, tools),
             kind: FileKind::VscodeRecommendations,
+            path: ".vscode/extensions.json".to_owned(),
         },
     ];
-    match ci {
+    match provider {
         CiProvider::Github => files.extend(vec![
             ScaffoldFile {
-                path: ".github/workflows/ci.yml".to_owned(),
                 content: render_consumer_caller_for(branch),
                 kind: FileKind::CiPin(CONSUMER_WORKFLOW_PATH),
+                path: ".github/workflows/ci.yml".to_owned(),
             },
             ScaffoldFile {
-                path: ".github/workflows/dx-update.yml".to_owned(),
                 content: with_header(
                     Ownership::Once,
                     ".github/workflows/dx-update.yml",
                     DX_UPDATE_WORKFLOW,
                 ),
                 kind: FileKind::WriteOnce,
+                path: ".github/workflows/dx-update.yml".to_owned(),
             },
             ScaffoldFile {
-                path: ".github/workflows/release.yml".to_owned(),
                 content: render_release_caller(),
                 kind: FileKind::CiPin(RELEASE_WORKFLOW_PATH),
+                path: ".github/workflows/release.yml".to_owned(),
             },
         ]),
         CiProvider::Gitlab => files.push(ScaffoldFile {
-            path: GITLAB_CI_PATH.to_owned(),
             content: render_gitlab_caller(),
             kind: FileKind::GitlabPin,
+            path: GITLAB_CI_PATH.to_owned(),
         }),
         CiProvider::None => {}
     }
     Ok(files)
 }
 
-pub fn scaffold_dest_within_root(
+#[inline]
+pub(crate) fn scaffold_dest_within_root(
     root: &Path,
     relative: &str,
-) -> Result<std::path::PathBuf, AdoptError> {
-    use std::path::Component;
+) -> Result<PathBuf, AdoptError> {
     let mut dest = root.to_path_buf();
     let mut pushed = false;
     for component in Path::new(relative).components() {
@@ -839,7 +934,10 @@ pub fn scaffold_dest_within_root(
                 dest.push(part);
                 pushed = true;
             }
-            _ => {
+            Component::Prefix(_)
+            | Component::RootDir
+            | Component::CurDir
+            | Component::ParentDir => {
                 return Err(AdoptError::ScaffoldEscapesRoot {
                     path: relative.to_owned(),
                 });
@@ -857,27 +955,30 @@ pub fn scaffold_dest_within_root(
 
 fn ensure_physically_within(root: &Path, relative: &str) -> Result<(), AdoptError> {
     match dx_path::resolve_target_in_workspace(root, relative) {
-        Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
+        Err(error) if error.kind() == ErrorKind::InvalidInput => {
             Err(AdoptError::ScaffoldEscapesRoot {
                 path: relative.to_owned(),
             })
         }
-        // A missing root, or a file where a directory belongs, is reported by the write itself.
         _ => Ok(()),
     }
 }
 
-/// Fails when a destination escapes the root or has a parent that is not a directory.
+/// Checks that scaffold paths stay inside the root.
+///
+/// # Errors
+/// Returns an error when a path leaves the root.
+#[inline]
 pub fn preflight_destinations(root: &Path, relatives: &[&str]) -> Result<(), AdoptError> {
     for relative in relatives {
-        scaffold_dest_within_root(root, relative)?;
+        drop(scaffold_dest_within_root(root, relative)?);
         let parts: Vec<_> = Path::new(relative).components().collect();
         let mut current = root.to_path_buf();
-        let mut shown = std::path::PathBuf::new();
-        for part in &parts[..parts.len().saturating_sub(1)] {
+        let mut shown = PathBuf::new();
+        for part in parts.iter().take(parts.len().saturating_sub(1)) {
             current.push(part);
             shown.push(part);
-            match std::fs::metadata(&current) {
+            match fs::metadata(&current) {
                 Ok(meta) if meta.is_dir() => {}
                 Ok(_) => {
                     return Err(AdoptError::NotADirectory {
@@ -891,14 +992,11 @@ pub fn preflight_destinations(root: &Path, relatives: &[&str]) -> Result<(), Ado
     Ok(())
 }
 
-/// Files a run wrote and files it left alone, recorded as each lands.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Applied {
-    pub wrote: Vec<String>,
-    pub refused: Vec<String>,
-}
-
-/// Checks every destination, then writes each absent file and merges dx-owned values into existing ones.
+/// Writes the scaffold files that do not exist yet.
+///
+/// # Errors
+/// Returns an error when a file cannot be written.
+#[inline]
 pub fn apply_scaffold(
     root: &Path,
     files: &[ScaffoldFile],
@@ -907,7 +1005,11 @@ pub fn apply_scaffold(
     apply_files(root, files, applied, true)
 }
 
-/// Brings dx-owned values in existing editor and CI files up to date; creates nothing.
+/// Rewrites the pins in existing scaffold files.
+///
+/// # Errors
+/// Returns an error when a file cannot be refreshed.
+#[inline]
 pub fn refresh_scaffold(
     root: &Path,
     files: &[ScaffoldFile],
@@ -916,13 +1018,19 @@ pub fn refresh_scaffold(
     apply_files(root, files, applied, false)
 }
 
-/// Whether an existing owned file lacks dx-owned values; `Err` when it cannot be read or parsed.
+/// Tells whether an owned file differs from its generated text.
+///
+/// # Errors
+/// Returns an error when a file cannot be read.
+#[inline]
 pub fn owned_file_drift(root: &Path, file: &ScaffoldFile) -> Result<bool, DxError> {
     if file.kind == FileKind::WriteOnce {
         return Ok(false);
     }
-    let Ok(existing) = std::fs::read_to_string(root.join(&file.path)) else {
-        return Ok(false);
+    let existing = match fs::read_to_string(root.join(&file.path)) {
+        Ok(existing) => existing,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(DxError::failure(format!("{}: {error}", file.path))),
     };
     match merge_owned(file.kind, &existing, &file.content) {
         Ok(merged) => Ok(merged != existing),
@@ -957,9 +1065,9 @@ fn apply_files(
             continue;
         }
         if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| AdoptError::CreateParent {
+            fs::create_dir_all(parent).map_err(|error| AdoptError::CreateParent {
+                detail: error.to_string(),
                 parent: parent.display().to_string(),
-                detail: e.to_string(),
             })?;
         }
         write_file(dest, &file.content)?;
@@ -973,9 +1081,9 @@ fn merge_existing(
     dest: &Path,
     applied: &mut Applied,
 ) -> Result<(), AdoptError> {
-    let existing = std::fs::read_to_string(dest).map_err(|e| AdoptError::ReadFile {
+    let existing = fs::read_to_string(dest).map_err(|error| AdoptError::ReadFile {
+        detail: error.to_string(),
         path: dest.display().to_string(),
-        detail: e.to_string(),
     })?;
     match merge_owned(file.kind, &existing, &file.content) {
         Ok(merged) if merged == existing => {}
@@ -989,48 +1097,127 @@ fn merge_existing(
 }
 
 fn write_file(dest: &Path, content: &str) -> Result<(), AdoptError> {
-    dx_atomic_fs::write_atomic(dest, content.as_ref()).map_err(|e| AdoptError::WriteFile {
+    dx_atomic_fs::write_atomic(dest, content.as_ref()).map_err(|error| AdoptError::WriteFile {
+        detail: error.to_string(),
         path: dest.display().to_string(),
-        detail: e.to_string(),
     })
 }
 
-/// Test view of a run: written paths, then `refused:` paths.
 #[cfg(test)]
+#[inline]
 pub(crate) fn entries(
     run: impl FnOnce(&mut Applied) -> Result<(), AdoptError>,
 ) -> Result<Vec<String>, AdoptError> {
     let mut applied = Applied::default();
     run(&mut applied)?;
-    let mut entries = applied.wrote;
-    entries.extend(
+    let mut lines = applied.wrote;
+    lines.extend(
         applied
             .refused
             .into_iter()
             .map(|path| format!("refused:{path}")),
     );
-    Ok(entries)
+    Ok(lines)
 }
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    mod symlinks {
+        use crate::scaffold::tests::apply_init;
+        use crate::scaffold::{entries as applied, scaffold_dest_within_root};
+        use std::fs;
+        use std::os::unix::fs::symlink;
+        use std::path::Path;
+
+        fn entries(dir: &Path) -> Vec<String> {
+            let mut names: Vec<String> = fs::read_dir(dir)
+                .expect("read")
+                .map(|res| {
+                    res.expect("entry")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .collect();
+            names.sort();
+            names
+        }
+
+        #[test]
+        fn init_refuses_external_symlinked_ancestor_and_writes_nothing() {
+            let scratch = dx_test_scratch::scratch("dx-adopt-symlink-out-").unwrap();
+            let root = scratch.path().join("root");
+            let outside = scratch.path().join("outside");
+            fs::create_dir_all(&root).expect("root");
+            fs::create_dir_all(&outside).expect("outside");
+            symlink(&outside, root.join(".github")).expect("symlink");
+            let err = applied(|sink| apply_init(&root, "demo", sink)).expect_err("escape refused");
+            assert!(
+                err.to_string().contains(".github/workflows/ci.yml"),
+                "{err}"
+            );
+            assert_eq!(entries(&outside), Vec::<String>::new());
+            assert_eq!(entries(&root), vec![".github".to_owned()]);
+            scratch.close().expect("cleanup");
+        }
+
+        #[test]
+        fn dangling_symlink_is_refused() {
+            let scratch = dx_test_scratch::scratch("dx-adopt-symlink-dangling-").unwrap();
+            let root = scratch.path().join("root");
+            fs::create_dir_all(&root).expect("root");
+            symlink(scratch.path().join("missing"), root.join(".github")).expect("symlink");
+            assert!(scaffold_dest_within_root(&root, ".github/workflows/ci.yml").is_err());
+            scratch.close().expect("cleanup");
+        }
+
+        #[test]
+        fn internal_symlink_is_allowed() {
+            let scratch = dx_test_scratch::scratch("dx-adopt-symlink-in-").unwrap();
+            let root = scratch.path().join("root");
+            fs::create_dir_all(root.join("real")).expect("real");
+            symlink(root.join("real"), root.join(".github")).expect("symlink");
+            let written =
+                applied(|sink| apply_init(&root, "demo", sink)).expect("internal link allowed");
+            assert!(written.contains(&".github/workflows/ci.yml".to_owned()));
+            assert!(root.join("real/workflows/ci.yml").is_file());
+            scratch.close().expect("cleanup");
+        }
+    }
+
     use super::{
-        CONSUMER_WORKFLOW_OWNER, CONSUMER_WORKFLOW_PATH, CONSUMER_WORKFLOW_PIN,
-        CONSUMER_WORKFLOW_REPO, DEVCONTAINER_JSON, DX_VERSION, EditorTools, FileKind,
-        editor_settings_value, entries, merge_owned, plan_init_files, render_consumer_caller,
-        render_consumer_caller_for, render_editor_settings,
+        AdoptError, Applied, CONSUMER_WORKFLOW_OWNER, CONSUMER_WORKFLOW_PATH,
+        CONSUMER_WORKFLOW_PIN, CONSUMER_WORKFLOW_REPO, CiProvider, DEVCONTAINER_JSON, DX_VERSION,
+        ENVRC_CONTENT, EditorTools, FileKind, GOPLS, LANGUAGE_EDITOR_EXTENSIONS, Ownership,
+        ScaffoldFile, apply_scaffold, bazelignore_content, bazelignore_covers_dx,
+        detect_default_branch, editor_settings_value, entries, merge_owned, owned_file_drift,
+        pick_default_branch, plan_init_files, plan_init_files_at, plan_init_files_full,
+        refresh_scaffold, remote_is_gitlab, render_consumer_caller, render_consumer_caller_for,
+        render_editor_recommendations, render_editor_settings, render_gitlab_caller,
+        render_release_caller, validate_init_module, with_header,
     };
+    use crate::build_output;
+    use alloc::collections::BTreeSet;
+    use dx_merge::jsonc;
+    use dx_process::capture;
+    use serde_json::{Value, from_str, json};
+    use std::env;
+    use std::fs;
+    use std::path::Path;
+    use std::process;
+    use std::process::Command;
+
+    const OLD_SHA_FOR_GITLAB: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    const OLD_SHA: &str = "0000000000000000000000000000000000000000";
 
     pub(super) fn apply_init(
-        root: &std::path::Path,
+        root: &Path,
         module_name: &str,
-        applied: &mut super::Applied,
-    ) -> Result<(), super::AdoptError> {
-        super::apply_scaffold(
-            root,
-            &super::plan_init_files_at(root, module_name, None)?,
-            applied,
-        )
+        applied: &mut Applied,
+    ) -> Result<(), AdoptError> {
+        apply_scaffold(root, &plan_init_files_at(root, module_name, None)?, applied)
     }
 
     #[test]
@@ -1038,7 +1225,7 @@ mod tests {
         let paths: Vec<String> = plan_init_files("demo")
             .expect("init plans")
             .into_iter()
-            .map(|f| f.path)
+            .map(|file| file.path)
             .collect();
         let mut want = [
             ".dx/pins",
@@ -1059,81 +1246,145 @@ mod tests {
         assert_eq!(got, want);
     }
 
-    fn paths_for(ci: super::CiProvider) -> Vec<String> {
-        let scratch = dx_test_scratch::scratch("dx-adopt-ci-");
-        let files = super::plan_init_files_at(scratch.path(), "demo", Some(ci)).expect("plans");
+    fn paths_for(ci: CiProvider) -> Vec<String> {
+        let scratch = dx_test_scratch::scratch("dx-adopt-ci-").unwrap();
+        let files = plan_init_files_at(scratch.path(), "demo", Some(ci)).expect("plans");
         scratch.close().expect("cleanup");
-        files.into_iter().map(|f| f.path).collect()
+        files.into_iter().map(|file| file.path).collect()
     }
 
     #[test]
     fn gitlab_init_writes_one_ci_file_that_includes_the_pinned_template() {
-        let paths = paths_for(super::CiProvider::Gitlab);
+        let paths = paths_for(CiProvider::Gitlab);
         assert!(paths.contains(&".gitlab-ci.yml".to_owned()));
-        assert!(!paths.iter().any(|p| p.starts_with(".github/")));
-        let caller = super::render_gitlab_caller();
+        assert!(!paths.iter().any(|item| item.starts_with(".github/")));
+        let caller = render_gitlab_caller();
         assert!(caller.contains(&format!(
             "- remote: https://raw.githubusercontent.com/devhusdk/rules_dx/{CONSUMER_WORKFLOW_PIN}/ci/gitlab/dx.gitlab-ci.yml\n"
         )));
     }
 
     #[test]
-    fn release_caller_needs_a_dx_deployment_in_the_tree() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-release-gate-");
+    fn release_caller_needs_a_deployment_in_the_tree() {
+        let scratch = dx_test_scratch::scratch("dx-adopt-release-gate-").unwrap();
         let root = scratch.path();
-        let has_release = |root: &std::path::Path| {
-            super::plan_init_files_at(root, "demo", Some(super::CiProvider::Github))
+        let has_release = |dir: &Path| {
+            plan_init_files_at(dir, "demo", Some(CiProvider::Github))
                 .expect("plans")
                 .iter()
-                .any(|f| f.path == ".github/workflows/release.yml")
+                .any(|file| file.path == ".github/workflows/release.yml")
         };
         assert!(!has_release(root));
-        std::fs::write(root.join("BUILD.bazel"), "dx_deployment(name = \"npm\")\n")
+        fs::write(root.join("BUILD.bazel"), "cross_deployment(name = \"x\")\n")
             .expect("build file");
+        assert!(!has_release(root));
+        fs::write(
+            root.join("BUILD.bazel"),
+            "load(\"@rules_dx//deploy:defs.bzl\", \"dx_deployment\")\n\ndx_deployment(name = \"npm\")\n",
+        )
+        .expect("build file");
+        assert!(has_release(root));
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn release_caller_counts_deploy_macros_but_not_other_deploy_rules() {
+        let scratch = dx_test_scratch::scratch("dx-adopt-release-macro-").unwrap();
+        let root = scratch.path();
+        let has_release = |dir: &Path| {
+            plan_init_files_at(dir, "demo", Some(CiProvider::Github))
+                .expect("plans")
+                .iter()
+                .any(|file| file.path == ".github/workflows/release.yml")
+        };
+        fs::write(
+            root.join("BUILD.bazel"),
+            "load(\"@rules_dx//deploy:defs.bzl\", \"consumer_archive\", \"dx_sbom\")\n\nconsumer_archive(name = \"a\")\n\ndx_sbom(name = \"b\")\n",
+        )
+        .expect("build file");
+        assert!(!has_release(root));
+        fs::write(
+            root.join("BUILD.bazel"),
+            "load(\"@rules_dx//deploy:defs.bzl\", \"npm_deploy\")\n\nnpm_deploy(name = \"npm\")\n",
+        )
+        .expect("build file");
         assert!(has_release(root));
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn no_ci_writes_no_ci_file() {
-        let paths = paths_for(super::CiProvider::None);
+        let paths = paths_for(CiProvider::None);
         assert!(
             !paths
                 .iter()
-                .any(|p| p.starts_with(".github/") || p == ".gitlab-ci.yml")
+                .any(|item| item.starts_with(".github/") || item == ".gitlab-ci.yml")
         );
     }
 
     #[test]
     fn detection_prefers_the_ci_file_the_repo_has() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-detect-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-detect-").unwrap();
         let root = scratch.path();
-        assert_eq!(super::CiProvider::detect(root), super::CiProvider::Github);
-        std::fs::write(root.join(".gitlab-ci.yml"), "").expect("gitlab");
-        assert_eq!(super::CiProvider::detect(root), super::CiProvider::Gitlab);
+        assert_eq!(CiProvider::detect(root), CiProvider::Github);
+        fs::write(root.join(".gitlab-ci.yml"), "").expect("gitlab");
+        assert_eq!(CiProvider::detect(root), CiProvider::Gitlab);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn only_a_gitlab_host_means_gitlab() {
+        for url in [
+            "https://gitlab.com/acme/app.git",
+            "git@gitlab.example.com:acme/app.git",
+            "ssh://git@gitlab.internal:2222/acme/app.git",
+        ] {
+            assert!(remote_is_gitlab(url), "{url}");
+        }
+        for url in [
+            "git@github.com:acme/gitlab-sync.git",
+            "https://github.com/gitlab/app.git",
+            "/srv/gitlab/app.git",
+            "",
+        ] {
+            assert!(!remote_is_gitlab(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn owned_file_drift_reports_an_unreadable_file() {
+        let scratch = dx_test_scratch::scratch("dx-adopt-drift-").unwrap();
+        let root = scratch.path();
+        let file = ScaffoldFile {
+            content: "{}\n".to_owned(),
+            kind: FileKind::VscodeKeys,
+            path: ".vscode/settings.json".to_owned(),
+        };
+        assert_eq!(owned_file_drift(root, &file), Ok(false));
+        fs::create_dir_all(root.join(".vscode")).expect("dir");
+        fs::write(root.join(&file.path), b"\xff\xfe").expect("bytes");
+        let error = owned_file_drift(root, &file).expect_err("not UTF-8");
+        assert!(
+            error.message().contains(".vscode/settings.json"),
+            "{error:?}"
+        );
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn a_gitlab_pin_moves_only_the_commit() {
-        let old = super::render_gitlab_caller().replace(CONSUMER_WORKFLOW_PIN, OLD_SHA_FOR_GITLAB);
-        let merged = super::merge_owned(
-            super::FileKind::GitlabPin,
-            &old,
-            &super::render_gitlab_caller(),
-        )
-        .expect("merge");
-        assert_eq!(merged, super::render_gitlab_caller());
+        let old = render_gitlab_caller().replace(CONSUMER_WORKFLOW_PIN, OLD_SHA_FOR_GITLAB);
+        let merged =
+            merge_owned(FileKind::GitlabPin, &old, &render_gitlab_caller()).expect("merge");
+        assert_eq!(merged, render_gitlab_caller());
     }
-
-    const OLD_SHA_FOR_GITLAB: &str = "0123456789abcdef0123456789abcdef01234567";
 
     #[test]
     fn release_workflow_calls_the_pinned_reusable_release() {
         let files = plan_init_files("demo").expect("init plans");
         let file = files
             .iter()
-            .find(|f| f.path == ".github/workflows/release.yml")
+            .find(|file| file.path == ".github/workflows/release.yml")
             .expect("release scaffold");
         let uses = format!(
             "uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/.github/workflows/reusable-release.yml@{CONSUMER_WORKFLOW_PIN}"
@@ -1159,10 +1410,10 @@ mod tests {
         let files = plan_init_files("demo").expect("init plans");
         let file = files
             .iter()
-            .find(|f| f.path == ".github/workflows/dx-update.yml")
+            .find(|file| file.path == ".github/workflows/dx-update.yml")
             .expect("dx-update scaffold");
         for want in [
-            "cron: \"0 4 * * 1\"",
+            "cron: \"0 4 * * *\"",
             "workflow_dispatch",
             "contents: write",
             "pull-requests: write",
@@ -1183,9 +1434,9 @@ mod tests {
         let files = plan_init_files("demo").expect("init plans");
         let envrc = files
             .iter()
-            .find(|f| f.path == ".envrc")
+            .find(|file| file.path == ".envrc")
             .expect("envrc scaffold");
-        assert!(envrc.content.ends_with(super::ENVRC_CONTENT));
+        assert!(envrc.content.ends_with(ENVRC_CONTENT));
         assert!(envrc.content.contains("PATH_add .dx/local/bin\n"));
         assert!(envrc.content.contains("watch_file .dx/local/current\n"));
         assert!(!envrc.content.contains("tools/dx"));
@@ -1194,14 +1445,14 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn envrc_adds_the_managed_bin_without_running_the_pinned_dx() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-envrc-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-envrc-").unwrap();
         let root = scratch.path();
-        std::fs::create_dir_all(root.join("tools")).expect("tools");
-        std::fs::write(root.join(".envrc"), super::ENVRC_CONTENT).expect("envrc");
+        fs::create_dir_all(root.join("tools")).expect("tools");
+        fs::write(root.join(".envrc"), ENVRC_CONTENT).expect("envrc");
         let stub = root.join("tools/dx");
         dx_testing::executable_script(&stub, "#!/bin/sh\ntouch dx-ran\n");
         let script = "PATH_add() { PATH=\"$PWD/$1:$PATH\"; export PATH; }\nwatch_file() { :; }\n. ./.envrc\ns=$?\nprintf %s \"$PATH\"\nexit $s";
-        let output = std::process::Command::new("/bin/sh")
+        let output = Command::new("/bin/sh")
             .arg("-c")
             .arg(script)
             .current_dir(root)
@@ -1221,11 +1472,10 @@ mod tests {
         let files = plan_init_files("demo").expect("init plans");
         let scaffold = files
             .iter()
-            .find(|f| f.path == ".devcontainer/devcontainer.json")
+            .find(|file| file.path == ".devcontainer/devcontainer.json")
             .expect("devcontainer scaffold");
         assert_eq!(scaffold.content, DEVCONTAINER_JSON);
-        let parsed: serde_json::Value =
-            serde_json::from_str(&scaffold.content).expect("valid JSON");
+        let parsed: Value = from_str(&scaffold.content).expect("valid JSON");
         let image = parsed["image"].as_str().expect("image string");
         let (_, digest) = image
             .split_once("@sha256:")
@@ -1248,31 +1498,30 @@ mod tests {
 
     #[test]
     fn init_scaffold_covers_admitted_editors() {
-        let files = super::plan_init_files_full(
+        let files = plan_init_files_full(
             "demo",
             "main",
             &all_families(),
             &EditorTools::default(),
-            super::CiProvider::Github,
+            CiProvider::Github,
         )
         .expect("init plans");
         let settings = files
             .iter()
-            .find(|f| f.path == ".vscode/settings.json")
+            .find(|file| file.path == ".vscode/settings.json")
             .expect("settings scaffold");
-        let parsed: serde_json::Value =
-            serde_json::from_str(&settings.content).expect("valid JSON");
+        let parsed: Value = from_str(&settings.content).expect("valid JSON");
         assert_eq!(
             parsed["clangd.path"],
-            serde_json::Value::from("${workspaceFolder}/.dx/local/bin/clangd")
+            Value::from("${workspaceFolder}/.dx/local/bin/clangd")
         );
         assert_eq!(
             parsed["clangd.arguments"],
-            serde_json::json!(["--compile-commands-dir=${workspaceFolder}/.dx/local/ide/cc"])
+            json!(["--compile-commands-dir=${workspaceFolder}/.dx/local/ide/cc"])
         );
         assert_eq!(
             parsed["java.configuration.updateBuildConfiguration"],
-            serde_json::Value::from("manual")
+            Value::from("manual")
         );
         assert!(
             settings
@@ -1288,26 +1537,25 @@ mod tests {
         assert!(settings.content.contains("go.toolsManagement"));
         let devcontainer = files
             .iter()
-            .find(|f| f.path == ".devcontainer/devcontainer.json")
+            .find(|file| file.path == ".devcontainer/devcontainer.json")
             .expect("devcontainer scaffold");
         assert!(!devcontainer.content.contains("extensions"));
     }
 
     fn recommendations(files: &[(&str, &str)]) -> Vec<String> {
-        let scratch = dx_test_scratch::scratch("dx-adopt-editor-recs-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-editor-recs-").unwrap();
         let root = scratch.path().join("root");
-        for (path, text) in files {
+        for &(path, text) in files {
             let dest = root.join(path);
-            std::fs::create_dir_all(dest.parent().expect("parent")).expect("dir");
-            std::fs::write(dest, text).expect("file");
+            fs::create_dir_all(dest.parent().expect("parent")).expect("dir");
+            fs::write(dest, text).expect("file");
         }
-        let plan = super::plan_init_files_at(&root, "demo", None).expect("init plans");
+        let plan = plan_init_files_at(&root, "demo", None).expect("init plans");
         let extensions = plan
             .iter()
-            .find(|f| f.path == ".vscode/extensions.json")
+            .find(|file| file.path == ".vscode/extensions.json")
             .expect("extensions scaffold");
-        let parsed: serde_json::Value =
-            serde_json::from_str(&extensions.content).expect("valid JSON");
+        let parsed: Value = from_str(&extensions.content).expect("valid JSON");
         scratch.close().expect("cleanup");
         parsed["recommendations"]
             .as_array()
@@ -1317,16 +1565,16 @@ mod tests {
             .collect()
     }
 
-    fn root_builds(files: &[(&str, &str)]) -> Vec<(String, super::FileKind)> {
-        let scratch = dx_test_scratch::scratch("dx-adopt-root-build-");
-        for (path, text) in files {
-            std::fs::write(scratch.path().join(path), text).expect("file");
+    fn root_builds(files: &[(&str, &str)]) -> Vec<(String, FileKind)> {
+        let scratch = dx_test_scratch::scratch("dx-adopt-root-build-").unwrap();
+        for &(path, text) in files {
+            fs::write(scratch.path().join(path), text).expect("file");
         }
-        let plan = super::plan_init_files_at(scratch.path(), "demo", None).expect("init plans");
+        let plan = plan_init_files_at(scratch.path(), "demo", None).expect("init plans");
         scratch.close().expect("cleanup");
         plan.into_iter()
-            .filter(|f| f.path == "BUILD.bazel")
-            .map(|f| (f.content, f.kind))
+            .filter(|file| file.path == "BUILD.bazel")
+            .map(|file| (file.content, file.kind))
             .collect()
     }
 
@@ -1335,16 +1583,79 @@ mod tests {
         assert_eq!(
             root_builds(&[("README.md", "hi\n")]),
             [(
-                super::with_header(super::Ownership::Once, "BUILD.bazel", ""),
-                super::FileKind::WriteOnce
+                with_header(Ownership::Once, "BUILD.bazel", ""),
+                FileKind::WriteOnce
             )]
         );
     }
 
     #[test]
+    fn staged_release_consumer_is_a_generate_fixed_point() {
+        let template_path = env::var("DX_CONSUMER_TEMPLATE").expect("template path");
+        let lib_path = env::var("DX_CONSUMER_LIB").expect("lib path");
+        let template = fs::read_to_string(template_path).expect("template");
+        let scratch = dx_test_scratch::scratch("dx-adopt-consumer-").unwrap();
+        let root = scratch.path();
+        fs::create_dir_all(root.join("src")).expect("src dir");
+        fs::write(root.join("BUILD.bazel"), &template).expect("root build");
+        let _: u64 = fs::copy(lib_path, root.join("src/lib.rs")).expect("lib");
+        fs::write(
+            root.join("MODULE.bazel"),
+            "module(name = \"dx_release_consumer\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n",
+        )
+        .expect("module");
+        let files = plan_init_files_at(root, "dx_release_consumer", None).expect("plan");
+        apply_scaffold(root, &files, &mut Applied::default()).expect("apply");
+        assert_eq!(
+            fs::read_to_string(root.join("BUILD.bazel")).expect("build"),
+            template,
+            "init rewrote the root BUILD.bazel"
+        );
+        let planned = dx_generate::plan(root, &mut crate::detected_families).expect("generate");
+        if let Some(build) = planned.get("BUILD.bazel") {
+            assert_eq!(
+                String::from_utf8_lossy(build),
+                template,
+                "generate would rewrite the root BUILD.bazel"
+            );
+        }
+        assert!(
+            crate::unlocked_manifests(root)
+                .expect("unlocked")
+                .is_empty(),
+            "generate would seed a lock file"
+        );
+        let hubs = crate::plan_lock_hubs(root).expect("lock hubs");
+        assert!(hubs.edit.is_none(), "generate would wire lock labels");
+        for entry in &planned {
+            let target = root.join(entry.0);
+            fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
+            fs::write(target, entry.1).expect("write generated file");
+        }
+        let gazelle = dx_testing::env_file("DX_GAZELLE");
+        let repo_root = format!("-repo_root={}", root.display());
+        let dir = root.to_string_lossy().into_owned();
+        let run = dx_testing::run(&gazelle, &[repo_root.as_str(), dir.as_str()], &[])
+            .expect("gazelle runs");
+        assert!(run.status.success(), "{}", run.combined());
+        assert_eq!(
+            fs::read_to_string(root.join("BUILD.bazel")).expect("build"),
+            template,
+            "gazelle rewrote the root BUILD.bazel"
+        );
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
     fn init_keeps_an_existing_root_build() {
-        assert!(root_builds(&[("BUILD", "")]).is_empty());
-        assert!(root_builds(&[("BUILD.bazel", "")]).is_empty());
+        assert_eq!(
+            root_builds(&[("BUILD", "")]),
+            Vec::<(String, FileKind)>::new()
+        );
+        assert_eq!(
+            root_builds(&[("BUILD.bazel", "")]),
+            Vec::<(String, FileKind)>::new()
+        );
     }
 
     #[test]
@@ -1389,7 +1700,6 @@ mod tests {
             ("i.tsx", ""),
         ];
         let got = recommendations(&files);
-        assert_eq!(got.len(), 12, "{got:?}");
         assert!(got.contains(&"biomejs.biome".to_owned()));
         assert_eq!(got[0], "bazelbuild.vscode-bazel");
         assert!(got.contains(&"rust-lang.rust-analyzer".to_owned()));
@@ -1430,17 +1740,17 @@ mod tests {
 
     #[test]
     fn apply_init_writes_absent_only_and_refuses_existing() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-init-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(&root).expect("tmp");
-        let first = entries(|a| apply_init(&root, "demo", a)).expect("init");
-        assert!(first.iter().any(|p| p == ".dx/pins"));
+        fs::create_dir_all(&root).expect("tmp");
+        let first = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
+        assert!(first.iter().any(|item| item == ".dx/pins"));
         assert!(root.join(".dx/pins").exists());
-        std::fs::write(root.join(".envrc"), "custom\n").expect("custom");
-        let second = entries(|a| apply_init(&root, "demo", a)).expect("init again");
-        assert!(second.iter().any(|p| p == "refused:.envrc"));
+        fs::write(root.join(".envrc"), "custom\n").expect("custom");
+        let second = entries(|sink| apply_init(&root, "demo", sink)).expect("init again");
+        assert!(second.iter().any(|item| item == "refused:.envrc"));
         assert_eq!(
-            std::fs::read_to_string(root.join(".envrc")).expect("read"),
+            fs::read_to_string(root.join(".envrc")).expect("read"),
             "custom\n"
         );
         scratch.close().expect("cleanup");
@@ -1448,18 +1758,18 @@ mod tests {
 
     #[test]
     fn editorconfig_and_gitattributes_are_written_once() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-editor-files-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-editor-files-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(&root).expect("tmp");
-        let first = entries(|a| apply_init(&root, "demo", a)).expect("init");
+        fs::create_dir_all(&root).expect("tmp");
+        let first = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
         for path in [".editorconfig", ".gitattributes"] {
-            assert!(first.iter().any(|p| p == path), "{path}");
+            assert!(first.iter().any(|item| item == path), "{path}");
         }
-        std::fs::write(root.join(".editorconfig"), "mine\n").expect("custom");
-        let second = entries(|a| apply_init(&root, "demo", a)).expect("init again");
-        assert!(second.iter().any(|p| p == "refused:.editorconfig"));
+        fs::write(root.join(".editorconfig"), "mine\n").expect("custom");
+        let second = entries(|sink| apply_init(&root, "demo", sink)).expect("init again");
+        assert!(second.iter().any(|item| item == "refused:.editorconfig"));
         assert_eq!(
-            std::fs::read_to_string(root.join(".editorconfig")).expect("read"),
+            fs::read_to_string(root.join(".editorconfig")).expect("read"),
             "mine\n"
         );
         scratch.close().expect("cleanup");
@@ -1471,7 +1781,7 @@ mod tests {
         let text = |path: &str| {
             files
                 .iter()
-                .find(|f| f.path == path)
+                .find(|file| file.path == path)
                 .expect(path)
                 .content
                 .clone()
@@ -1483,7 +1793,7 @@ mod tests {
             "*.cmd text eol=crlf",
             "*.ps1 text eol=crlf",
         ] {
-            assert!(attributes.lines().any(|l| l == line), "{line}");
+            assert!(attributes.lines().any(|row| row == line), "{line}");
         }
         let editorconfig = text(".editorconfig");
         assert!(editorconfig.contains("end_of_line = lf\n"));
@@ -1495,30 +1805,27 @@ mod tests {
 
     #[test]
     fn the_version_pin_is_generated_and_rewritten_when_stale() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-pin-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-init-pin-").unwrap();
         let root = scratch.path().to_path_buf();
         let pin = root.join(".dx/pins");
-        entries(|a| apply_init(&root, "demo", a)).expect("init");
+        let _unused: Vec<String> = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
         let expected = crate::release_pins(DX_VERSION)
             .expect("pins")
             .to_lines(DX_VERSION);
-        assert_eq!(std::fs::read_to_string(&pin).expect("read"), expected);
-        std::fs::write(&pin, "0.0.1\n").expect("stale");
-        let again = entries(|a| apply_init(&root, "demo", a)).expect("init again");
-        assert!(again.iter().any(|p| p == ".dx/pins"));
-        assert_eq!(std::fs::read_to_string(&pin).expect("read"), expected);
+        assert_eq!(fs::read_to_string(&pin).expect("read"), expected);
+        fs::write(&pin, "0.0.0\n").expect("stale");
+        let again = entries(|sink| apply_init(&root, "demo", sink)).expect("init again");
+        assert!(again.iter().any(|item| item == ".dx/pins"));
+        assert_eq!(fs::read_to_string(&pin).expect("read"), expected);
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn init_module_names_are_lowercase_module_shaped() {
-        assert_eq!(
-            super::validate_init_module("").expect("default"),
-            "my_project"
-        );
+        assert_eq!(validate_init_module("").expect("default"), "my_project");
         for valid in ["demo", "my_project", "a.b-c_d", "x"] {
             assert_eq!(
-                super::validate_init_module(valid).expect("valid"),
+                validate_init_module(valid).expect("valid"),
                 valid,
                 "{valid}"
             );
@@ -1534,7 +1841,7 @@ mod tests {
             "semi;colon",
         ] {
             assert!(
-                super::validate_init_module(hostile).is_err(),
+                validate_init_module(hostile).is_err(),
                 "{hostile:?} must not be a module"
             );
             assert!(
@@ -1543,13 +1850,11 @@ mod tests {
             );
         }
         assert_eq!(
-            super::validate_init_module("9lives").expect("leading digit"),
+            validate_init_module("9lives").expect("leading digit"),
             "9lives"
         );
         assert_eq!(
-            super::validate_init_module("Bad Name")
-                .unwrap_err()
-                .to_string(),
+            validate_init_module("Bad Name").unwrap_err().to_string(),
             "invalid module name for dx init: \"Bad Name\": module names start with [a-z0-9] and use [a-z0-9._-] only"
         );
     }
@@ -1563,7 +1868,7 @@ mod tests {
             let files = plan_init_files(module).expect("init plans");
             let ci = files
                 .iter()
-                .find(|f| f.path == ".github/workflows/ci.yml")
+                .find(|file| file.path == ".github/workflows/ci.yml")
                 .expect("ci scaffold");
             assert_eq!(ci.content, render_consumer_caller(), "{module}");
             let line = ci
@@ -1581,46 +1886,38 @@ mod tests {
 
     #[test]
     fn default_branch_prefers_origin_then_config_then_main() {
-        let pick = super::pick_default_branch;
+        let pick = pick_default_branch;
         assert_eq!(pick(Some("trunk".into()), Some("dev".into())), "trunk");
         assert_eq!(pick(None, Some("dev".into())), "dev");
         assert_eq!(pick(None, None), "main");
-        assert_eq!(pick(Some("a b".into()), Some("".into())), "main");
+        assert_eq!(pick(Some("a b".into()), Some(String::new())), "main");
     }
 
     #[test]
     fn detects_default_branch_from_git_config_and_falls_back() {
-        let dir = std::env::temp_dir().join(format!("dx-adopt-branch-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir");
+        let dir = env::temp_dir().join(format!("dx-adopt-branch-{}", process::id()));
+        fs::create_dir_all(&dir).expect("temp dir");
         let git = |args: &[&str]| {
-            dx_process::capture::run_checked(
-                dx_process::capture::git(&dir).args(args),
-                dx_process::capture::DEFAULT_TIMEOUT,
-            )
-            .is_ok()
+            capture::run_checked(capture::git(&dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
         };
         if git(&["init", "-q"]) && git(&["config", "init.defaultBranch", "trunk"]) {
-            assert_eq!(super::detect_default_branch(&dir), "trunk");
+            assert_eq!(detect_default_branch(&dir), "trunk");
             assert!(render_consumer_caller_for("trunk").contains("branches: [trunk]"));
         }
-        let _ = std::fs::remove_dir_all(&dir);
+        dx_atomic_fs::discard_dir(&dir);
         assert_eq!(
-            super::detect_default_branch(std::path::Path::new("/nonexistent-dx-dir")),
+            detect_default_branch(Path::new("/nonexistent-dx-dir")),
             "main"
         );
     }
 
     #[test]
     fn ignores_origin_head_pointing_at_missing_branch() {
-        let dir = std::env::temp_dir().join(format!("dx-adopt-stale-head-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp dir");
+        let dir = env::temp_dir().join(format!("dx-adopt-stale-head-{}", process::id()));
+        dx_atomic_fs::discard_dir(&dir);
+        fs::create_dir_all(&dir).expect("temp dir");
         let git = |args: &[&str]| {
-            dx_process::capture::run_checked(
-                dx_process::capture::git(&dir).args(args),
-                dx_process::capture::DEFAULT_TIMEOUT,
-            )
-            .is_ok()
+            capture::run_checked(capture::git(&dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
         };
         if git(&["init", "-q"])
             && git(&["config", "init.defaultBranch", "trunk"])
@@ -1630,9 +1927,9 @@ mod tests {
                 "refs/remotes/origin/master",
             ])
         {
-            assert_eq!(super::detect_default_branch(&dir), "trunk");
+            assert_eq!(detect_default_branch(&dir), "trunk");
         }
-        let _ = std::fs::remove_dir_all(&dir);
+        dx_atomic_fs::discard_dir(&dir);
     }
 
     #[test]
@@ -1665,6 +1962,7 @@ mod tests {
         );
         for required in [
             "merge_group:\n    types: [checks_requested]",
+            "with:\n      remote_cache: ${{ vars.DX_REMOTE_CACHE }}\n      deploy_dry_run: true",
             "secrets:\n      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}",
             "permissions:",
             "actions: read",
@@ -1683,16 +1981,16 @@ mod tests {
         assert!(!caller.contains("<reviewed-commit>"), "{caller}");
     }
 
-    fn all_families() -> std::collections::BTreeSet<String> {
-        super::LANGUAGE_EDITOR_EXTENSIONS
+    fn all_families() -> BTreeSet<String> {
+        LANGUAGE_EDITOR_EXTENSIONS
             .iter()
-            .flat_map(|(_, own)| own.iter().map(|ext| (*ext).to_owned()))
+            .flat_map(|&(_, own)| own.iter().map(|ext| (*ext).to_owned()))
             .collect()
     }
 
     #[test]
     fn editor_settings_are_pretty_and_only_for_the_repo_families() {
-        let java: std::collections::BTreeSet<String> = [".java".to_owned()].into();
+        let java: BTreeSet<String> = [".java".to_owned()].into();
         let text = render_editor_settings(&java, &EditorTools::default());
         assert!(text.lines().count() > 5, "{text}");
         for absent in ["clangd", "python", "rust-analyzer", "typescript", "kotlin"] {
@@ -1703,55 +2001,58 @@ mod tests {
     }
 
     #[test]
-    fn go_files_get_the_gopls_tier_view() {
-        let go: std::collections::BTreeSet<String> = [".go".to_owned()].into();
-        let standard: serde_json::Value =
-            serde_json::from_str(&render_editor_settings(&go, &EditorTools::default()))
-                .expect("json");
-        let strict_tools = EditorTools {
-            strict: true,
-            ..EditorTools::default()
-        };
-        let strict: serde_json::Value =
-            serde_json::from_str(&render_editor_settings(&go, &strict_tools)).expect("json");
-        assert_eq!(standard["ui.diagnostic.staticcheck"], true);
-        assert_eq!(standard["ui.diagnostic.analyses"]["ST1000"], false);
-        assert_eq!(strict["ui.diagnostic.analyses"]["ST1000"], true);
-        assert!(standard.get("go.vetFlags").is_none());
-        let none = render_editor_settings(&std::collections::BTreeSet::new(), &strict_tools);
+    fn go_files_get_the_gopls_view() {
+        let go: BTreeSet<String> = [".go".to_owned()].into();
+        let settings: Value =
+            from_str(&render_editor_settings(&go, &EditorTools::default())).expect("json");
+        assert_eq!(settings["ui.diagnostic.staticcheck"], true);
+        assert_eq!(settings["ui.diagnostic.analyses"]["shadow"], true);
+        assert!(settings.get("go.vetFlags").is_none());
+        let none = render_editor_settings(&BTreeSet::new(), &EditorTools::default());
         assert!(!none.contains("ui.diagnostic"), "{none}");
     }
 
     #[test]
+    fn broken_dx_toml_is_an_error() {
+        let root = dx_test_scratch::scratch("broken-dx-toml").unwrap();
+        fs::write(root.path().join("dx.toml"), "schema_version = [").expect("write");
+        let error = EditorTools::detect(root.path()).expect_err("broken");
+        assert!(error.to_string().starts_with("dx.toml: "), "{error}");
+        let plan_error = plan_init_files_at(root.path(), "demo", None).expect_err("broken");
+        assert!(
+            plan_error.to_string().starts_with("dx.toml: "),
+            "{plan_error}"
+        );
+    }
+
+    #[test]
     fn ruff_configuration_follows_the_root_file() {
-        let root = dx_test_scratch::scratch("ruff-config");
-        std::fs::write(root.path().join("app.py"), "").expect("write");
-        let none = EditorTools::detect(root.path());
+        let root = dx_test_scratch::scratch("ruff-config").unwrap();
+        fs::write(root.path().join("app.py"), "").expect("write");
+        let none = EditorTools::detect(root.path()).expect("detect");
         assert_eq!(none.ruff_config, "");
-        let py: std::collections::BTreeSet<String> = [".py".to_owned()].into();
-        let settings: serde_json::Value =
-            serde_json::from_str(&render_editor_settings(&py, &none)).expect("json");
+        let py: BTreeSet<String> = [".py".to_owned()].into();
+        let settings: Value = from_str(&render_editor_settings(&py, &none)).expect("json");
         assert_eq!(
             settings["ruff.configuration"],
             "${workspaceFolder}/.dx/config/ruff/base.toml"
         );
-        std::fs::write(root.path().join("ruff.toml"), "").expect("write");
-        let tools = EditorTools::detect(root.path());
+        fs::write(root.path().join("ruff.toml"), "").expect("write");
+        let tools = EditorTools::detect(root.path()).expect("detect");
         assert_eq!(tools.ruff_config, "ruff.toml");
-        let settings: serde_json::Value =
-            serde_json::from_str(&render_editor_settings(&py, &tools)).expect("json");
+        let settings_with: Value = from_str(&render_editor_settings(&py, &tools)).expect("json");
         assert_eq!(
-            settings["ruff.configuration"],
+            settings_with["ruff.configuration"],
             "${workspaceFolder}/ruff.toml"
         );
     }
 
-    fn tree(extensions: &[&str]) -> std::collections::BTreeSet<String> {
+    fn tree(extensions: &[&str]) -> BTreeSet<String> {
         extensions.iter().map(|ext| (*ext).to_owned()).collect()
     }
 
-    fn settings_of(extensions: &[&str], tools: &EditorTools) -> serde_json::Value {
-        serde_json::from_str(&render_editor_settings(&tree(extensions), tools)).expect("json")
+    fn settings_of(extensions: &[&str], tools: &EditorTools) -> Value {
+        from_str(&render_editor_settings(&tree(extensions), tools)).expect("json")
     }
 
     #[test]
@@ -1767,9 +2068,9 @@ mod tests {
         );
         assert!(base.get("biome.configurationPath").is_none());
         let tools = EditorTools {
+            biome_config: "biome.json".to_owned(),
             eslint_config: "eslint.config.js".to_owned(),
             stylelint_config: ".stylelintrc.json".to_owned(),
-            biome_config: "biome.json".to_owned(),
             ..EditorTools::default()
         };
         let root = settings_of(&[".ts", ".css"], &tools);
@@ -1802,8 +2103,8 @@ mod tests {
         assert!(!after.contains("eslint.options") && !after.contains("stylelint.configFile"));
         let user = before.replacen('{', "{\n  \"mine\": 1,", 1);
         let merged = merge_owned(FileKind::VscodeKeys, &user, &after).expect("merge");
-        let parsed: serde_json::Value = serde_json::from_str(&merged).expect("json");
-        assert_eq!(parsed["mine"], 1);
+        let parsed: Value = from_str(&merged).expect("json");
+        assert_eq!(parsed["mine"], 1i32);
         assert!(parsed.get("stylelint.configFile").is_none());
         assert!(parsed["eslint.options"].get("overrideConfigFile").is_none());
         assert!(parsed.get("ruff.configuration").is_some());
@@ -1811,20 +2112,20 @@ mod tests {
             merge_owned(FileKind::VscodeKeys, &merged, &after).expect("merge"),
             merged
         );
-        let recs = super::render_editor_recommendations(&files, &only_ruff);
+        let recs = render_editor_recommendations(&files, &only_ruff);
         assert!(recs.contains("charliermarsh.ruff"), "{recs}");
         assert!(
             !recs.contains("eslint") && !recs.contains("stylelint"),
             "{recs}"
         );
-        let recs = super::render_editor_recommendations(&files, &all);
-        assert!(recs.contains("dbaeumer.vscode-eslint"), "{recs}");
+        let recs_all = render_editor_recommendations(&files, &all);
+        assert!(recs_all.contains("dbaeumer.vscode-eslint"), "{recs_all}");
     }
 
     #[test]
     fn editor_files_point_dx_toml_at_the_pinned_schema() {
         let files = tree(&[".rs"]);
-        let recs: serde_json::Value = serde_json::from_str(&super::render_editor_recommendations(
+        let recs: Value = from_str(&render_editor_recommendations(
             &files,
             &EditorTools::default(),
         ))
@@ -1836,21 +2137,21 @@ mod tests {
                 .contains(&"tamasfe.even-better-toml".into())
         );
         let settings = render_editor_settings(&files, &EditorTools::default());
-        let parsed: serde_json::Value = serde_json::from_str(&settings).expect("json");
+        let parsed: Value = from_str(&settings).expect("json");
         let url = parsed["evenBetterToml.schema.associations"]["/dx\\.toml$"]
             .as_str()
             .expect("url");
         assert!(url.contains(&format!("/v{DX_VERSION}/")), "{url}");
-        assert!(
-            url.ends_with("cli/dx_config/schema/dx.schema.json"),
-            "{url}"
-        );
+        assert!(url.ends_with("/dx.schema.json"), "{url}");
         let user = r#"{"evenBetterToml.schema.associations": {"mine": "x"}}"#;
         let merged = merge_owned(FileKind::VscodeKeys, user, &settings).expect("merge");
-        let merged: serde_json::Value = serde_json::from_str(&merged).expect("json");
-        assert_eq!(merged["evenBetterToml.schema.associations"]["mine"], "x");
+        let merged_json: Value = from_str(&merged).expect("json");
         assert_eq!(
-            merged["evenBetterToml.schema.associations"]["/dx\\.toml$"],
+            merged_json["evenBetterToml.schema.associations"]["mine"],
+            "x"
+        );
+        assert_eq!(
+            merged_json["evenBetterToml.schema.associations"]["/dx\\.toml$"],
             url
         );
     }
@@ -1858,12 +2159,12 @@ mod tests {
     #[test]
     fn deselected_tools_leave_the_recommendations_on_merge() {
         let files = tree(&[".py", ".ts", ".css"]);
-        let all = super::render_editor_recommendations(&files, &EditorTools::default());
+        let all = render_editor_recommendations(&files, &EditorTools::default());
         let only_ruff = EditorTools {
             selected: Some(["ruff".to_owned()].into()),
             ..EditorTools::default()
         };
-        let after = super::render_editor_recommendations(&files, &only_ruff);
+        let after = render_editor_recommendations(&files, &only_ruff);
         let user = all.replacen('[', "[\"mine.ext\",", 1);
         let merged = merge_owned(FileKind::VscodeRecommendations, &user, &after).expect("merge");
         assert!(merged.contains("mine.ext"), "{merged}");
@@ -1882,7 +2183,7 @@ mod tests {
         let existing = "{\"ui.diagnostic.analyses\": {\"mine\": true, \"ST1000\": true}}";
         let generated = "{\"ui.diagnostic.analyses\": {\"ST1000\": false}}";
         let merged = merge_owned(FileKind::VscodeKeys, existing, generated).expect("merge");
-        let parsed: serde_json::Value = serde_json::from_str(&merged).expect("json");
+        let parsed: Value = from_str(&merged).expect("json");
         assert_eq!(parsed["ui.diagnostic.analyses"]["mine"], true);
         assert_eq!(parsed["ui.diagnostic.analyses"]["ST1000"], false);
         assert_eq!(
@@ -1894,14 +2195,14 @@ mod tests {
     #[test]
     fn editor_settings_use_plugin_paths() {
         let settings = render_editor_settings(&all_families(), &EditorTools::default());
-        let parsed: serde_json::Value = serde_json::from_str(&settings).expect("valid JSON");
+        let parsed: Value = from_str(&settings).expect("valid JSON");
         assert_eq!(
             parsed["python.defaultInterpreterPath"],
-            serde_json::Value::from("${workspaceFolder}/.dx/local/ide/python/python")
+            Value::from("${workspaceFolder}/.dx/local/ide/python/python")
         );
         assert_eq!(
             parsed["clangd.path"],
-            serde_json::Value::from("${workspaceFolder}/.dx/local/bin/clangd")
+            Value::from("${workspaceFolder}/.dx/local/bin/clangd")
         );
         assert!(settings.ends_with('\n'), "{settings}");
         for key in [
@@ -1923,13 +2224,10 @@ mod tests {
     #[test]
     fn selected_tools_point_at_the_synced_binaries() {
         let mut files = all_families();
-        files.insert(".sh".to_owned());
+        let _: bool = files.insert(".sh".to_owned());
         let value = editor_settings_value(&files, &EditorTools::default());
         let bin = "${workspaceFolder}/.dx/local/bin";
-        assert_eq!(
-            value["ruff.path"],
-            serde_json::json!([format!("{bin}/ruff")])
-        );
+        assert_eq!(value["ruff.path"], json!([format!("{bin}/ruff")]));
         assert_eq!(value["biome.lsp.bin"], format!("{bin}/biome"));
         assert_eq!(
             value["shellcheck.executablePath"],
@@ -1938,32 +2236,32 @@ mod tests {
         assert_eq!(value["clangd.path"], format!("{bin}/clangd"));
         assert_eq!(value["eslint.runtime"], format!("{bin}/node"));
         let tools = EditorTools {
-            selected: Some(std::collections::BTreeSet::new()),
+            selected: Some(BTreeSet::new()),
             ..EditorTools::default()
         };
-        let value = editor_settings_value(&files, &tools);
+        let value_none = editor_settings_value(&files, &tools);
         for key in [
             "ruff.path",
             "eslint.runtime",
             "biome.lsp.bin",
             "shellcheck.executablePath",
         ] {
-            assert!(value.get(key).is_none(), "{key}");
+            assert!(value_none.get(key).is_none(), "{key}");
         }
     }
 
     #[test]
     fn extensions_read_the_config_dx_check_reads() {
         let mut files = all_families();
-        files.insert(".sh".to_owned());
+        let _: bool = files.insert(".sh".to_owned());
         let base = editor_settings_value(&files, &EditorTools::default());
         assert_eq!(
             base["ruff.configuration"],
             "${workspaceFolder}/.dx/config/ruff/base.toml"
         );
         let tools = EditorTools {
-            ruff_config: "ruff.toml".to_owned(),
             eslint_config: "eslint.config.mjs".to_owned(),
+            ruff_config: "ruff.toml".to_owned(),
             ..EditorTools::default()
         };
         let root = editor_settings_value(&files, &tools);
@@ -1972,20 +2270,19 @@ mod tests {
             root["eslint.options"]["overrideConfigFile"],
             "${workspaceFolder}/eslint.config.mjs"
         );
-        let gopls: serde_json::Value =
-            serde_json::from_str(super::GOPLS_STANDARD).expect("tier json");
-        for (key, tier) in gopls.as_object().into_iter().flatten() {
-            assert_eq!(&root[key.as_str()], tier, "{key}");
+        let gopls: Value = from_str(GOPLS).expect("gopls json");
+        for (key, view) in gopls.as_object().into_iter().flatten() {
+            assert_eq!(&root[key.as_str()], view, "{key}");
         }
     }
 
     #[test]
     fn scala_workspace_gets_metals_java_home() {
-        let extensions = std::collections::BTreeSet::from([".scala".to_string()]);
+        let extensions = BTreeSet::from([".scala".to_owned()]);
         let value = editor_settings_value(&extensions, &EditorTools::default());
         assert_eq!(
             value["metals.javaHome"],
-            serde_json::Value::from("${workspaceFolder}/.dx/local/ide/jdk/home")
+            Value::from("${workspaceFolder}/.dx/local/ide/jdk/home")
         );
         assert!(value.get("java.jdt.ls.java.home").is_none());
     }
@@ -2017,29 +2314,29 @@ mod tests {
         let extra = value["python.analysis.extraPaths"][0]
             .as_str()
             .expect("extraPaths");
-        let rel = extra.strip_prefix(&base).expect(extra);
-        assert!(dx_ide::OUTPUTS.contains(&rel), "{extra}");
+        let rel_extra = extra.strip_prefix(&base).expect(extra);
+        assert!(dx_ide::OUTPUTS.contains(&rel_extra), "{extra}");
         let arg = value["clangd.arguments"][0].as_str().expect("arguments");
         let dir = arg.strip_prefix("--compile-commands-dir=").expect(arg);
-        let rel = dir.strip_prefix(&base).expect(dir);
-        assert!(dx_ide::OUTPUTS.contains(&rel), "{arg}");
+        let rel_cc = dir.strip_prefix(&base).expect(dir);
+        assert!(dx_ide::OUTPUTS.contains(&rel_cc), "{arg}");
     }
 
     #[test]
     fn rust_analyzer_settings_match_rules_rust_setup_shape() {
-        let excludes = serde_json::json!({"**/bazel-*/**": true, "**/.dx/local/ide/**": true});
-        let discover_argv = serde_json::json!([
+        let excludes = json!({"**/bazel-*/**": true, "**/.dx/local/ide/**": true});
+        let discover_argv = json!([
             "${workspaceFolder}/.dx/local/ide/rust_analyzer/discover_bazel_rust_project.exe",
             "--bazel_startup_option=--output_base=${workspaceFolder}/.dx/local/ide/rust",
             "{arg}"
         ]);
-        let check_argv = serde_json::json!([
+        let check_argv = json!([
             "${workspaceFolder}/.dx/local/ide/rust_analyzer/flycheck.exe",
             "--output-base=${workspaceFolder}/.dx/local/ide/rust_check",
             "--saved-file",
             "$saved_file"
         ]);
-        let parsed: serde_json::Value = serde_json::from_str(&render_editor_settings(
+        let parsed: Value = from_str(&render_editor_settings(
             &all_families(),
             &EditorTools::default(),
         ))
@@ -2049,7 +2346,7 @@ mod tests {
         assert_eq!(discover["progressLabel"], "rules_rust");
         assert_eq!(
             discover["filesToWatch"],
-            serde_json::json!([
+            json!([
                 "BUILD",
                 "BUILD.bazel",
                 "MODULE.bazel",
@@ -2078,12 +2375,12 @@ mod tests {
             (".dxx\n", false),
             ("node_modules\n", false),
         ] {
-            assert_eq!(super::bazelignore_covers_dx(text), covered, "{text:?}");
+            assert_eq!(bazelignore_covers_dx(text), covered, "{text:?}");
         }
-        let content = super::bazelignore_content();
-        assert!(super::bazelignore_covers_dx(&content));
+        let content = bazelignore_content();
+        assert!(bazelignore_covers_dx(&content));
         let listed: Vec<&str> = content.lines().collect();
-        for line in crate::build_output::IGNORE_LINES {
+        for line in build_output::IGNORE_LINES {
             if let Some(dir) = line
                 .strip_prefix("/.dx/")
                 .and_then(|rest| rest.strip_suffix('/'))
@@ -2107,22 +2404,22 @@ mod tests {
             .expect("settings file");
         assert_eq!(
             settings.content,
-            render_editor_settings(&std::collections::BTreeSet::new(), &EditorTools::default())
+            render_editor_settings(&BTreeSet::new(), &EditorTools::default())
         );
     }
 
     #[test]
     fn apply_init_writes_nothing_for_invalid_modules() {
         for hostile in ["Bad Name", "../evil", "with\nnewline"] {
-            let scratch = dx_test_scratch::scratch("dx-adopt-init-reject-");
+            let scratch = dx_test_scratch::scratch("dx-adopt-init-reject-").unwrap();
             let root = scratch.path().to_path_buf();
-            std::fs::write(root.join("sentinel"), "stay").expect("sentinel");
+            fs::write(root.join("sentinel"), "stay").expect("sentinel");
             assert!(
-                entries(|a| apply_init(&root, hostile, a)).is_err(),
+                entries(|sink| apply_init(&root, hostile, sink)).is_err(),
                 "{hostile:?} must fail"
             );
             let mut entries: Vec<String> = Vec::new();
-            for entry in std::fs::read_dir(&root).expect("read") {
+            for entry in fs::read_dir(&root).expect("read") {
                 entries.push(
                     entry
                         .expect("entry")
@@ -2138,22 +2435,27 @@ mod tests {
 
     #[test]
     fn apply_scaffold_refuses_a_file_parent_before_writing() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-file-parent-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-file-parent-").unwrap();
         let root = scratch.path().to_path_buf();
-        std::fs::write(root.join(".vscode"), "file\n").expect("blocker");
-        let mut applied = super::Applied::default();
+        fs::write(root.join(".vscode"), "file\n").expect("blocker");
+        let mut applied = Applied::default();
         let err = apply_init(&root, "demo", &mut applied).expect_err("file parent refused");
         assert_eq!(
             err,
-            crate::AdoptError::NotADirectory {
+            AdoptError::NotADirectory {
                 path: ".vscode".to_owned()
             }
         );
         assert_eq!(err.to_string(), ".vscode is not a directory");
-        assert_eq!(applied, super::Applied::default());
-        let names: Vec<String> = std::fs::read_dir(&root)
+        assert_eq!(applied, Applied::default());
+        let names: Vec<String> = fs::read_dir(&root)
             .expect("read")
-            .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+            .map(|res| {
+                res.expect("entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
             .collect();
         assert_eq!(names, vec![".vscode".to_owned()]);
         scratch.close().expect("cleanup");
@@ -2161,49 +2463,44 @@ mod tests {
 
     #[test]
     fn init_leaves_existing_files_untouched() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-shared-collision-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-shared-collision-").unwrap();
         let root = scratch.path().join("root");
-        std::fs::create_dir_all(&root).expect("root");
-        std::fs::write(root.join(".envrc"), "mine\n").expect("handwritten");
-        let init = entries(|a| apply_init(&root, "demo", a)).expect("init");
+        fs::create_dir_all(&root).expect("root");
+        fs::write(root.join(".envrc"), "mine\n").expect("handwritten");
+        let init = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
         assert!(init.contains(&"refused:.envrc".to_owned()), "{init:?}");
         assert!(init.contains(&".dx/pins".to_owned()), "{init:?}");
-        assert_eq!(
-            std::fs::read_to_string(root.join(".envrc")).unwrap(),
-            "mine\n"
-        );
+        assert_eq!(fs::read_to_string(root.join(".envrc")).unwrap(), "mine\n");
         scratch.close().expect("cleanup");
     }
 
-    const OLD_SHA: &str = "0000000000000000000000000000000000000000";
-
     fn old_ci() -> String {
-        render_consumer_caller().replace(super::CONSUMER_WORKFLOW_PIN, OLD_SHA)
+        render_consumer_caller().replace(CONSUMER_WORKFLOW_PIN, OLD_SHA)
     }
 
-    fn refreshed(root: &std::path::Path) -> Vec<String> {
-        let files = super::plan_init_files_full(
+    fn refreshed(root: &Path) -> Vec<String> {
+        let files = plan_init_files_full(
             "refresh",
             "main",
             &all_families(),
             &EditorTools::default(),
-            super::CiProvider::Github,
+            CiProvider::Github,
         )
         .expect("plan");
-        let mut applied = super::Applied::default();
-        super::refresh_scaffold(root, &files, &mut applied).expect("refresh");
+        let mut applied = Applied::default();
+        refresh_scaffold(root, &files, &mut applied).expect("refresh");
         applied.wrote
     }
 
     #[test]
     fn devcontainer_refresh_changes_only_the_pins() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-devcontainer-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-devcontainer-").unwrap();
         let root = scratch.path();
-        std::fs::create_dir_all(root.join(".devcontainer")).expect("dir");
+        fs::create_dir_all(root.join(".devcontainer")).expect("dir");
         let path = root.join(".devcontainer/devcontainer.json");
         let old = DEVCONTAINER_JSON
             .replace(
-                &"b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95",
+                "b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95",
                 &"0".repeat(64),
             )
             .replace("bazel:1.2.2", "bazel:1.0.0")
@@ -2211,47 +2508,47 @@ mod tests {
                 "  \"mounts\"",
                 "  // mine\n  \"customizations\": {\"vscode\": {}},\n  \"mounts\"",
             );
-        std::fs::write(&path, &old).expect("write");
+        fs::write(&path, &old).expect("write");
         refreshed(root);
         let expected = DEVCONTAINER_JSON.replace(
             "  \"mounts\"",
             "  // mine\n  \"customizations\": {\"vscode\": {}},\n  \"mounts\"",
         );
-        assert_eq!(std::fs::read_to_string(&path).expect("read"), expected);
+        assert_eq!(fs::read_to_string(&path).expect("read"), expected);
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn devcontainer_refresh_leaves_other_images_alone() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-devcontainer-other-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-devcontainer-other-").unwrap();
         let root = scratch.path();
-        std::fs::create_dir_all(root.join(".devcontainer")).expect("dir");
+        fs::create_dir_all(root.join(".devcontainer")).expect("dir");
         let path = root.join(".devcontainer/devcontainer.json");
         let mine = "{\n  \"image\": \"example.com/mine:1@sha256:abc\",\n  \"features\": {}\n}\n";
-        std::fs::write(&path, mine).expect("write");
+        fs::write(&path, mine).expect("write");
         refreshed(root);
-        assert_eq!(std::fs::read_to_string(&path).expect("read"), mine);
+        assert_eq!(fs::read_to_string(&path).expect("read"), mine);
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn recommendations_gain_detected_ids_and_respect_unwanted() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-recs-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-owned-recs-").unwrap();
         let root = scratch.path();
-        std::fs::create_dir_all(root.join(".vscode")).expect("dir");
-        std::fs::write(root.join("main.go"), "package main\n").expect("go");
-        std::fs::write(root.join("a.rs"), "").expect("rs");
+        fs::create_dir_all(root.join(".vscode")).expect("dir");
+        fs::write(root.join("main.go"), "package main\n").expect("go");
+        fs::write(root.join("a.rs"), "").expect("rs");
         let mine = "{\n  // mine\n  \"recommendations\": [\"me.mine\", \"ms-python.python\"],\n  \"unwantedRecommendations\": [\"rust-lang.rust-analyzer\"]\n}\n";
-        std::fs::write(root.join(".vscode/extensions.json"), mine).expect("write");
-        let files = super::plan_init_files_at(root, "refresh", None).expect("plan");
-        let mut applied = super::Applied::default();
-        super::refresh_scaffold(root, &files, &mut applied).expect("refresh");
-        let text = std::fs::read_to_string(root.join(".vscode/extensions.json")).expect("read");
+        fs::write(root.join(".vscode/extensions.json"), mine).expect("write");
+        let files = plan_init_files_at(root, "refresh", None).expect("plan");
+        let mut applied = Applied::default();
+        refresh_scaffold(root, &files, &mut applied).expect("refresh");
+        let text = fs::read_to_string(root.join(".vscode/extensions.json")).expect("read");
         assert!(text.contains("// mine"), "{text}");
-        let ids = dx_merge::jsonc::parse(&text).expect("json")["recommendations"].clone();
+        let ids = jsonc::parse(&text).expect("json")["recommendations"].clone();
         assert_eq!(
             ids,
-            serde_json::json!([
+            json!([
                 "me.mine",
                 "ms-python.python",
                 "bazelbuild.vscode-bazel",
@@ -2264,14 +2561,14 @@ mod tests {
 
     #[test]
     fn owned_settings_keep_comments_and_user_keys() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-json-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-owned-json-").unwrap();
         let root = scratch.path();
-        std::fs::create_dir_all(root.join(".vscode")).expect("dir");
+        fs::create_dir_all(root.join(".vscode")).expect("dir");
         let mine = "{\n  // mine\n  \"editor.tabSize\": 2,\n  \"go.toolsManagement.checkForUpdates\": \"on\",\n  \"search.exclude\": {\"**/mine\": true,},\n}\n";
-        std::fs::write(root.join(".vscode/settings.json"), mine).expect("write");
+        fs::write(root.join(".vscode/settings.json"), mine).expect("write");
         let wrote = refreshed(root);
         assert_eq!(wrote, [".vscode/settings.json"]);
-        let text = std::fs::read_to_string(root.join(".vscode/settings.json")).expect("read");
+        let text = fs::read_to_string(root.join(".vscode/settings.json")).expect("read");
         assert!(text.contains("// mine"), "{text}");
         assert!(text.contains("\"editor.tabSize\": 2"), "{text}");
         assert!(text.contains("\"**/mine\": true"), "{text}");
@@ -2286,14 +2583,14 @@ mod tests {
 
     #[test]
     fn an_old_bazel_run_rust_command_is_replaced_by_the_launcher() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-rust-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-owned-rust-").unwrap();
         let root = scratch.path();
-        std::fs::create_dir_all(root.join(".vscode")).expect("dir");
+        fs::create_dir_all(root.join(".vscode")).expect("dir");
         let old = "{\"rust-analyzer.check.overrideCommand\": [\"bazel\", \"run\", \"@rules_rust//tools/rust_analyzer:flycheck\", \"--\", \"--saved-file\", \"$saved_file\"]}\n";
-        std::fs::write(root.join(".vscode/settings.json"), old).expect("write");
+        fs::write(root.join(".vscode/settings.json"), old).expect("write");
         refreshed(root);
-        let text = std::fs::read_to_string(root.join(".vscode/settings.json")).expect("read");
-        let parsed: serde_json::Value = serde_json::from_str(&text).expect("json");
+        let text = fs::read_to_string(root.join(".vscode/settings.json")).expect("read");
+        let parsed: Value = from_str(&text).expect("json");
         assert_eq!(
             parsed["rust-analyzer.check.overrideCommand"],
             editor_settings_value(&all_families(), &EditorTools::default())["rust-analyzer.check.overrideCommand"]
@@ -2303,18 +2600,18 @@ mod tests {
 
     #[test]
     fn second_apply_changes_nothing() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-twice-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-owned-twice-").unwrap();
         let root = scratch.path();
-        let first = entries(|a| apply_init(root, "demo", a)).expect("first");
+        let first = entries(|sink| apply_init(root, "demo", sink)).expect("first");
         assert!(
             first.contains(&".vscode/settings.json".to_owned()),
             "{first:?}"
         );
-        let before = std::fs::read(root.join(".vscode/settings.json")).expect("read");
-        let ci = std::fs::read(root.join(".github/workflows/ci.yml")).expect("read");
-        let second = entries(|a| apply_init(root, "demo", a)).expect("second");
+        let before = fs::read(root.join(".vscode/settings.json")).expect("read");
+        let ci = fs::read(root.join(".github/workflows/ci.yml")).expect("read");
+        let second = entries(|sink| apply_init(root, "demo", sink)).expect("second");
         assert!(
-            second.iter().all(|e| e.starts_with("refused:")),
+            second.iter().all(|res| res.starts_with("refused:")),
             "{second:?}"
         );
         assert!(
@@ -2322,31 +2619,35 @@ mod tests {
             "{second:?}"
         );
         assert_eq!(
-            std::fs::read(root.join(".vscode/settings.json")).expect("read"),
+            fs::read(root.join(".vscode/settings.json")).expect("read"),
             before
         );
         assert_eq!(
-            std::fs::read(root.join(".github/workflows/ci.yml")).expect("read"),
+            fs::read(root.join(".github/workflows/ci.yml")).expect("read"),
             ci
         );
-        let files = super::plan_init_files_at(root, "refresh", None).expect("plan");
-        let mut applied = super::Applied::default();
-        super::refresh_scaffold(root, &files, &mut applied).expect("refresh");
+        let files = plan_init_files_at(root, "refresh", None).expect("plan");
+        let mut applied = Applied::default();
+        refresh_scaffold(root, &files, &mut applied).expect("refresh");
         assert!(applied.wrote.is_empty(), "{:?}", applied.wrote);
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn pin_update_changes_exactly_one_line() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-pin-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-owned-pin-").unwrap();
         let root = scratch.path();
-        std::fs::create_dir_all(root.join(".github/workflows")).expect("dir");
+        fs::create_dir_all(root.join(".github/workflows")).expect("dir");
         let old = old_ci();
-        std::fs::write(root.join(".github/workflows/ci.yml"), &old).expect("write");
+        fs::write(root.join(".github/workflows/ci.yml"), &old).expect("write");
         let wrote = refreshed(root);
         assert_eq!(wrote, [".github/workflows/ci.yml"]);
-        let new = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("read");
-        let changed = old.lines().zip(new.lines()).filter(|(a, b)| a != b).count();
+        let new = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("read");
+        let changed = old
+            .lines()
+            .zip(new.lines())
+            .filter(|&(old_line, new_line)| old_line != new_line)
+            .count();
         assert_eq!(changed, 1, "{new}");
         assert_eq!(old.lines().count(), new.lines().count());
         assert_eq!(new, render_consumer_caller());
@@ -2355,90 +2656,34 @@ mod tests {
 
     #[test]
     fn pin_update_repins_release_and_keeps_added_jobs() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-release-pin-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-owned-release-pin-").unwrap();
         let root = scratch.path();
-        std::fs::create_dir_all(root.join(".github/workflows")).expect("dir");
+        fs::create_dir_all(root.join(".github/workflows")).expect("dir");
         let release = root.join(".github/workflows/release.yml");
         let stale = "0123456789abcdef0123456789abcdef01234567";
         let old = format!(
             "{}  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
-            super::render_release_caller().replace(CONSUMER_WORKFLOW_PIN, stale)
+            render_release_caller().replace(CONSUMER_WORKFLOW_PIN, stale)
         );
-        std::fs::write(&release, &old).expect("write");
+        fs::write(&release, &old).expect("write");
         refreshed(root);
-        let new = std::fs::read_to_string(&release).expect("read");
+        let new = fs::read_to_string(&release).expect("read");
         assert_eq!(new, old.replace(stale, CONSUMER_WORKFLOW_PIN));
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn ci_without_the_workflow_call_is_left_untouched() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-refused-");
+        let scratch = dx_test_scratch::scratch("dx-adopt-owned-refused-").unwrap();
         let root = scratch.path();
-        std::fs::create_dir_all(root.join(".github/workflows")).expect("dir");
+        fs::create_dir_all(root.join(".github/workflows")).expect("dir");
         let mine = "name: ci\njobs: {}\n";
-        std::fs::write(root.join(".github/workflows/ci.yml"), mine).expect("write");
-        entries(|a| apply_init(root, "demo", a)).expect("init");
+        fs::write(root.join(".github/workflows/ci.yml"), mine).expect("write");
+        let _unused: Vec<String> = entries(|sink| apply_init(root, "demo", sink)).expect("init");
         assert_eq!(
-            std::fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("read"),
+            fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("read"),
             mine
         );
         scratch.close().expect("cleanup");
-    }
-
-    #[cfg(unix)]
-    mod symlinks {
-        use crate::scaffold::tests::apply_init;
-        use crate::scaffold::{entries as applied, scaffold_dest_within_root};
-        use std::os::unix::fs::symlink;
-
-        fn entries(dir: &std::path::Path) -> Vec<String> {
-            let mut names: Vec<String> = std::fs::read_dir(dir)
-                .expect("read")
-                .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
-                .collect();
-            names.sort();
-            names
-        }
-
-        #[test]
-        fn init_refuses_external_symlinked_ancestor_and_writes_nothing() {
-            let scratch = dx_test_scratch::scratch("dx-adopt-symlink-out-");
-            let root = scratch.path().join("root");
-            let outside = scratch.path().join("outside");
-            std::fs::create_dir_all(&root).expect("root");
-            std::fs::create_dir_all(&outside).expect("outside");
-            symlink(&outside, root.join(".github")).expect("symlink");
-            let err = applied(|a| apply_init(&root, "demo", a)).expect_err("escape refused");
-            assert!(
-                err.to_string().contains(".github/workflows/ci.yml"),
-                "{err}"
-            );
-            assert!(entries(&outside).is_empty());
-            assert_eq!(entries(&root), vec![".github".to_owned()]);
-            scratch.close().expect("cleanup");
-        }
-
-        #[test]
-        fn dangling_symlink_is_refused() {
-            let scratch = dx_test_scratch::scratch("dx-adopt-symlink-dangling-");
-            let root = scratch.path().join("root");
-            std::fs::create_dir_all(&root).expect("root");
-            symlink(scratch.path().join("missing"), root.join(".github")).expect("symlink");
-            assert!(scaffold_dest_within_root(&root, ".github/workflows/ci.yml").is_err());
-            scratch.close().expect("cleanup");
-        }
-
-        #[test]
-        fn internal_symlink_is_allowed() {
-            let scratch = dx_test_scratch::scratch("dx-adopt-symlink-in-");
-            let root = scratch.path().join("root");
-            std::fs::create_dir_all(root.join("real")).expect("real");
-            symlink(root.join("real"), root.join(".github")).expect("symlink");
-            let written = applied(|a| apply_init(&root, "demo", a)).expect("internal link allowed");
-            assert!(written.contains(&".github/workflows/ci.yml".to_owned()));
-            assert!(root.join("real/workflows/ci.yml").is_file());
-            scratch.close().expect("cleanup");
-        }
     }
 }

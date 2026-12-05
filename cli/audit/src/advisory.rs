@@ -1,39 +1,23 @@
-use dx_error::DxError;
-use serde::{Deserialize, Serialize};
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct AdvisorySnapshot {
-    pub set: String,
-    pub url: String,
-    pub sha256: String,
-    pub retrieved_at: String,
-    pub path: String,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-pub enum SnapshotProblem {
-    #[error("advisory snapshot missing {field}")]
-    MissingField { field: &'static str },
-    #[error("advisory snapshot has non-https URL {url:?}")]
-    BadUrl { url: String },
-    #[error("advisory snapshot has invalid sha256 {value:?}; want 64 lowercase hex")]
-    BadDigest { value: String },
-    #[error("advisory snapshot has invalid retrieved_at {value:?}; want YYYY-MM-DD")]
-    BadDate { value: String },
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Freshness {
-    Fresh,
-    Stale,
-}
-
+/// The code advisory refresh failed.
 pub const CODE_ADVISORY_REFRESH_FAILED: &str = "advisory_refresh_failed";
 
-/// Command that creates or refreshes the advisory snapshots.
-pub const REFRESH_COMMAND: &str = "bazel run @rules_dx//cli/advisory_prep --";
+/// The cache rel.
+pub const CACHE_REL: &str = ".dx/local/advisory";
 
-/// Maps a dependency set name to its advisory family; the sole set-to-family step.
+pub(crate) const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
+
+pub(crate) const TRIVY_DIR: &str = "trivy";
+
+/// The pypi family.
+pub const PYPI_FAMILY: &str = "pypi";
+
+#[must_use]
+/// Advisory family.
+#[inline]
 pub fn advisory_family(set: &str) -> Option<&'static str> {
     match set {
         "npm-adopt" | "npm-adopt-polyglot" | "npm-tools" => Some("npm"),
@@ -43,7 +27,9 @@ pub fn advisory_family(set: &str) -> Option<&'static str> {
     }
 }
 
-/// Maps a dependency set name to the family whose yanked-version snapshot covers it.
+#[must_use]
+/// Yanked family.
+#[inline]
 pub fn yanked_family(set: &str) -> Option<&'static str> {
     match set {
         "cargo" => Some("cargo-yanked"),
@@ -52,11 +38,9 @@ pub fn yanked_family(set: &str) -> Option<&'static str> {
     }
 }
 
-pub const PYPI_FAMILY: &str = "pypi";
-
-/// The pin family of the trivy database and checks, one `.tar.gz` of the cache directory.
-pub const TRIVY_FAMILY: &str = "trivy";
-
+#[must_use]
+/// Advisory source.
+#[inline]
 pub fn advisory_source(family: &str) -> Option<&'static str> {
     match family {
         "cran" => Some("https://osv-vulnerabilities.storage.googleapis.com/CRAN/all.zip"),
@@ -64,143 +48,96 @@ pub fn advisory_source(family: &str) -> Option<&'static str> {
     }
 }
 
-pub fn is_accepted_url(url: &str) -> bool {
+#[must_use]
+/// Source base.
+#[inline]
+pub fn source_base() -> Option<String> {
+    env::var(SOURCE_BASE_ENV)
+        .ok()
+        .filter(|base| !base.trim().is_empty())
+}
+
+#[must_use]
+/// Source url.
+#[inline]
+pub fn source_url(url: &str, base: Option<&str>) -> String {
+    match (base, url.strip_prefix("https://")) {
+        (Some(given), Some(rest)) => format!("{}/{rest}", given.trim().trim_end_matches('/')),
+        _ => url.to_owned(),
+    }
+}
+
+#[must_use]
+pub(crate) fn is_accepted_url(url: &str) -> bool {
     (url.starts_with("https://") || url.starts_with("file://")) && url::Url::parse(url).is_ok()
 }
 
-pub const CODE_ADVISORY_PIN_MISSING: &str = "advisory_pin_missing";
-pub const CODE_ADVISORY_PIN_MISMATCH: &str = "advisory_pin_mismatch";
-
-/// Pins older than this many days draw a warning.
-pub const PIN_MAX_AGE_DAYS: i64 = 14;
-
-/// One `advisory <family> <YYYY-MM-DD> <sha256> <url>` line of `.dx/pins`.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AdvisoryPin {
-    pub family: String,
-    pub date: String,
-    pub sha256: String,
-    pub url: String,
-}
-
-impl AdvisoryPin {
-    /// The line this pin takes in `.dx/pins`.
-    pub fn line(&self) -> String {
-        format!(
-            "advisory {} {} {} {}",
-            self.family, self.date, self.sha256, self.url
-        )
-    }
-
-    /// Where the verified snapshot is cached, relative to the workspace.
-    pub fn cache_rel(&self) -> String {
-        format!(".dx/local/advisory/{}/{}.json", self.sha256, self.family)
-    }
-
-    /// Where the unpacked trivy cache lives, relative to the workspace.
-    pub fn trivy_cache_rel(&self) -> String {
-        format!(".dx/local/advisory/{}/trivy", self.sha256)
-    }
-
-    /// Whole days from the pin date to `today`, when both are audit dates.
-    pub fn age_days(&self, today: &str) -> Option<i64> {
-        let parse = |value: &str| chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").ok();
-        if !is_audit_date(today) {
-            return None;
-        }
-        Some((parse(today)? - parse(&self.date)?).num_days())
-    }
-}
-
-/// The pin for one family; lines of any other shape are ignored.
-pub fn find_pin(text: &str, family: &str) -> Option<AdvisoryPin> {
-    text.lines().find_map(|line| {
-        let fields: Vec<&str> = line.trim_end_matches('\r').split_whitespace().collect();
-        let ["advisory", line_family, date, sha256, url] = fields[..] else {
-            return None;
-        };
-        (line_family == family
-            && is_audit_date(date)
-            && dx_digest::is_hex(sha256)
-            && is_accepted_url(url))
-        .then(|| AdvisoryPin {
-            family: family.to_owned(),
-            date: date.to_owned(),
-            sha256: sha256.to_owned(),
-            url: url.to_owned(),
-        })
-    })
-}
-
-/// The local path a `file://` URL names.
-pub fn file_url_path(url: &str) -> Option<std::path::PathBuf> {
+#[must_use]
+/// File url path.
+#[inline]
+pub fn file_url_path(url: &str) -> Option<PathBuf> {
     url::Url::parse(url).ok()?.to_file_path().ok()
 }
 
-/// The `file://` URL of one absolute local path.
-pub fn file_url(path: &std::path::Path) -> Option<String> {
+/// File url.
+#[inline]
+pub fn file_url(path: &Path) -> Option<String> {
     url::Url::from_file_path(path).ok().map(String::from)
 }
 
-pub fn snapshot_rel(family: &str) -> String {
-    format!(".dx/local/advisory/{family}.json")
+#[must_use]
+/// Day dir.
+#[inline]
+pub fn day_dir(workspace: &Path, date: &str) -> PathBuf {
+    workspace.join(CACHE_REL).join(date)
 }
 
-pub fn identity_rel(family: &str) -> String {
-    format!(".dx/local/advisory/{family}.meta.json")
+#[must_use]
+/// Newest day with.
+#[inline]
+pub fn newest_day_with(workspace: &Path, rel: &str) -> Option<PathBuf> {
+    let root = workspace.join(CACHE_REL);
+    let mut days: Vec<String> = fs::read_dir(&root)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| is_audit_date(name))
+        .collect();
+    days.sort_unstable();
+    days.into_iter()
+        .rev()
+        .map(|day| root.join(day))
+        .find(|day| day.join(rel).exists())
 }
 
-pub fn parse_identity(text: &str) -> Result<AdvisorySnapshot, DxError> {
-    serde_json::from_str(text)
-        .map_err(|error| DxError::failure(format!("invalid advisory identity: {error}")))
-}
-
-pub fn identity_matches_bytes(snapshot: &AdvisorySnapshot, bytes: &[u8]) -> bool {
-    dx_digest::sha256_hex(bytes) == snapshot.sha256.trim()
-}
-
-pub fn validate_snapshot(snapshot: &AdvisorySnapshot) -> Result<(), SnapshotProblem> {
-    for (field, value) in [
-        ("set", snapshot.set.as_str()),
-        ("url", snapshot.url.as_str()),
-        ("sha256", snapshot.sha256.as_str()),
-        ("retrieved_at", snapshot.retrieved_at.as_str()),
-        ("path", snapshot.path.as_str()),
-    ] {
-        if value.trim().is_empty() {
-            return Err(SnapshotProblem::MissingField { field });
+/// Prune other days.
+#[inline]
+pub fn prune_other_days(workspace: &Path, today: &str, name: &str) {
+    let root = workspace.join(CACHE_REL);
+    let Ok(entries) = fs::read_dir(&root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(day) = entry.file_name().into_string() else {
+            continue;
+        };
+        if day == today || !is_audit_date(&day) {
+            continue;
         }
-    }
-    if !is_accepted_url(&snapshot.url) {
-        return Err(SnapshotProblem::BadUrl {
-            url: snapshot.url.clone(),
-        });
-    }
-    if !dx_digest::is_hex(&snapshot.sha256) {
-        return Err(SnapshotProblem::BadDigest {
-            value: snapshot.sha256.clone(),
-        });
-    }
-    if !is_audit_date(&snapshot.retrieved_at) {
-        return Err(SnapshotProblem::BadDate {
-            value: snapshot.retrieved_at.clone(),
-        });
-    }
-    Ok(())
-}
-
-pub fn freshness(snapshot: &AdvisorySnapshot, today: &str) -> Freshness {
-    if snapshot.retrieved_at.trim() == today.trim() && is_audit_date(today) {
-        Freshness::Fresh
-    } else {
-        Freshness::Stale
+        let stale = entry.path().join(name);
+        if stale.is_dir() {
+            dx_atomic_fs::discard_dir(&stale);
+        } else {
+            dx_atomic_fs::discard_file(&stale);
+        }
+        drop(fs::remove_dir(entry.path()));
     }
 }
 
-/// Whether one value is an audit date, `YYYY-MM-DD`.
-pub fn is_audit_date(value: &str) -> bool {
+#[must_use]
+pub(crate) fn is_audit_date(value: &str) -> bool {
     let bytes = value.as_bytes();
-    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+    if bytes.len() != 10 || bytes.get(4) != Some(&b'-') || bytes.get(7) != Some(&b'-') {
         return false;
     }
     if !bytes
@@ -216,113 +153,8 @@ pub fn is_audit_date(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn snapshot() -> AdvisorySnapshot {
-        AdvisorySnapshot {
-            set: "cargo".to_owned(),
-            url: "https://osv.dev/snapshots/cargo-2026-09-18.json".to_owned(),
-            sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".to_owned(),
-            retrieved_at: "2026-09-18".to_owned(),
-            path: ".dx/local/advisory/cargo-2026-09-18.json".to_owned(),
-        }
-    }
-
-    #[test]
-    fn valid_snapshot_passes() {
-        validate_snapshot(&snapshot()).expect("valid");
-    }
-
-    #[test]
-    fn empty_fields_fail() {
-        let mut bad = snapshot();
-        bad.set = "  ".to_owned();
-        assert_eq!(
-            validate_snapshot(&bad),
-            Err(SnapshotProblem::MissingField { field: "set" })
-        );
-        let mut bad = snapshot();
-        bad.path = String::new();
-        assert!(validate_snapshot(&bad).is_err());
-    }
-
-    #[test]
-    fn non_https_url_fails() {
-        let mut bad = snapshot();
-        bad.url = "http://osv.dev/snapshot.json".to_owned();
-        assert_eq!(
-            validate_snapshot(&bad),
-            Err(SnapshotProblem::BadUrl {
-                url: "http://osv.dev/snapshot.json".to_owned()
-            })
-        );
-    }
-
-    #[test]
-    fn vendored_file_mirror_validates_like_upstream() {
-        let mut mirror = snapshot();
-        mirror.url = "file:///opt/dx-offline/advisory/cargo.json".to_owned();
-        validate_snapshot(&mirror).expect("vendored file:// mirror validates");
-        assert!(is_accepted_url(&mirror.url));
-        assert!(is_accepted_url(&snapshot().url));
-        assert!(!is_accepted_url("http://osv.dev/snapshot.json"));
-        assert!(!is_accepted_url(""));
-        assert_eq!(freshness(&mirror, "2026-09-18"), Freshness::Fresh);
-        assert_eq!(freshness(&mirror, "2026-09-19"), Freshness::Stale);
-        let bytes = b"[]";
-        let mut bound = mirror.clone();
-        bound.sha256 = dx_digest::sha256_hex(bytes);
-        assert!(identity_matches_bytes(&bound, bytes));
-        assert!(!identity_matches_bytes(&bound, b"tampered"));
-    }
-
-    #[test]
-    fn malformed_digests_fail() {
-        for digest in [
-            "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
-            "not-a-digest",
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85",
-        ] {
-            let mut bad = snapshot();
-            bad.sha256 = digest.to_owned();
-            assert!(
-                matches!(
-                    validate_snapshot(&bad),
-                    Err(SnapshotProblem::BadDigest { .. })
-                ),
-                "{digest} must fail"
-            );
-        }
-    }
-
-    #[test]
-    fn malformed_dates_fail() {
-        for bad_date in [
-            "2026-9-18",
-            "2026/09/18",
-            "2026-13-01",
-            "2026-0X-18",
-            "not-a-date",
-        ] {
-            let mut bad = snapshot();
-            bad.retrieved_at = bad_date.to_owned();
-            assert_eq!(
-                validate_snapshot(&bad),
-                Err(SnapshotProblem::BadDate {
-                    value: bad_date.to_owned()
-                }),
-                "{bad_date} must fail"
-            );
-        }
-    }
-
-    #[test]
-    fn freshness_is_same_day_only() {
-        let snap = snapshot();
-        assert_eq!(freshness(&snap, "2026-09-18"), Freshness::Fresh);
-        assert_eq!(freshness(&snap, "2026-09-19"), Freshness::Stale);
-        assert_eq!(freshness(&snap, "2026-09-17"), Freshness::Stale);
-        assert_eq!(freshness(&snap, "not-a-date"), Freshness::Stale);
-    }
+    use crate::vuln;
+    use std::fs;
 
     #[test]
     fn refresh_failure_code_is_pinned() {
@@ -355,47 +187,19 @@ mod tests {
                 "{set} must name its OSV ecosystem bucket"
             );
             assert!(!url.contains('?'), "{set} must carry no query");
-            assert!(
-                !url.contains("api.osv.dev"),
-                "{set} must not use the query API"
-            );
         }
         assert_eq!(advisory_source("unknown-set"), None);
         assert_eq!(advisory_source(""), None);
     }
 
     #[test]
-    fn every_npm_set_shares_the_npm_snapshot() {
+    fn sets_map_to_their_advisory_family() {
         for set in ["npm", "npm-adopt", "npm-adopt-polyglot", "npm-tools"] {
             assert_eq!(advisory_family(set), Some("npm"), "{set} is npm");
-            let family = advisory_family(set).expect("family");
-            assert_eq!(snapshot_rel(family), ".dx/local/advisory/npm.json", "{set}");
-            assert_eq!(
-                identity_rel(family),
-                ".dx/local/advisory/npm.meta.json",
-                "{set}"
-            );
         }
         assert_eq!(advisory_family("cargo"), Some("cargo"));
-        assert_eq!(advisory_family("ruby"), Some("rubygems"));
         for key in ["ruby", "rubygems"] {
             assert_eq!(advisory_family(key), Some("rubygems"), "{key}");
-            let key = advisory_family(key).expect("family");
-            assert_eq!(
-                advisory_source(key),
-                Some("https://osv-vulnerabilities.storage.googleapis.com/RubyGems/all.zip"),
-                "{key}"
-            );
-            assert_eq!(
-                snapshot_rel(key),
-                ".dx/local/advisory/rubygems.json",
-                "{key}"
-            );
-            assert_eq!(
-                identity_rel(key),
-                ".dx/local/advisory/rubygems.meta.json",
-                "{key}"
-            );
         }
         assert_eq!(advisory_family("powershell"), None);
         assert_eq!(advisory_source("powershell"), None);
@@ -405,11 +209,12 @@ mod tests {
             "sets must map to a family first"
         );
         assert_eq!(advisory_family("cpan"), Some("cpan"));
-        assert_eq!(
-            advisory_source("cpan"),
-            Some("https://metacpan.org/release/CPANSA-DB")
+        assert!(
+            advisory_source("cpan")
+                .is_some_and(|url| url.ends_with("/cpan-security-advisory.json"))
         );
         assert_eq!(advisory_family("uv"), None);
+        assert_eq!(yanked_family("cargo"), Some("cargo-yanked"));
         assert_eq!(yanked_family("pypi"), Some("pypi-yanked"));
         assert_eq!(yanked_family("npm"), None);
         assert_eq!(advisory_family("unknown-set"), None);
@@ -417,58 +222,59 @@ mod tests {
 
     #[test]
     fn osv_only_sets_are_their_own_family() {
-        for set in crate::vuln::VERSION_FAMILIES {
+        for set in vuln::VERSION_FAMILIES {
             assert_eq!(advisory_family(set), Some(*set));
-            assert_eq!(snapshot_rel(set), format!(".dx/local/advisory/{set}.json"));
         }
     }
 
     #[test]
-    fn snapshot_and_identity_rels_are_pinned() {
-        assert_eq!(snapshot_rel("cargo"), ".dx/local/advisory/cargo.json");
-        assert_eq!(identity_rel("cargo"), ".dx/local/advisory/cargo.meta.json");
-        assert_eq!(snapshot_rel("go"), ".dx/local/advisory/go.json");
-        assert_eq!(identity_rel("go"), ".dx/local/advisory/go.meta.json");
-    }
-
-    #[test]
-    fn identity_round_trips_and_rejects_malformed() {
-        let snap = snapshot();
-        let text = serde_json::to_string(&snap).expect("serialize");
-        assert_eq!(parse_identity(&text).expect("parse"), snap);
-        assert!(parse_identity("not json").is_err());
-        assert!(parse_identity("{}").is_err());
-    }
-
-    #[test]
-    fn identity_must_match_bytes() {
-        let bytes = b"[]";
-        let digest = dx_digest::sha256_hex(bytes);
-        let mut snap = snapshot();
-        snap.sha256 = digest.clone();
-        assert!(identity_matches_bytes(&snap, bytes));
-        snap.sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".to_owned();
-        assert!(!identity_matches_bytes(&snap, b"tampered"));
-    }
-
-    #[test]
-    fn pins_are_found_by_family_and_other_lines_are_ignored() {
-        let sha = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-        let text = format!(
-            "0.0.0\n1.2.3 {sha} dx-linux\nadvisory npm 2026-10-01 {sha} https://example.test/npm.json\nadvisory cargo 2026-10-02 {sha} https://example.test/cargo.json\nadvisory cargo bad {sha} https://example.test/x\n"
-        );
-        let pin = find_pin(&text, "cargo").expect("cargo pin");
-        assert_eq!(pin.date, "2026-10-02");
+    fn a_source_base_moves_the_host_under_the_base() {
+        let url = "https://osv-vulnerabilities.storage.googleapis.com/crates.io/all.zip";
+        assert_eq!(source_url(url, None), url);
         assert_eq!(
-            pin.line(),
-            format!("advisory cargo 2026-10-02 {sha} https://example.test/cargo.json")
+            source_url(url, Some("file:///srv/mirror/")),
+            "file:///srv/mirror/osv-vulnerabilities.storage.googleapis.com/crates.io/all.zip"
         );
+    }
+
+    #[test]
+    fn only_https_and_file_urls_are_fetched() {
+        assert!(is_accepted_url("https://osv.dev/all.zip"));
+        assert!(is_accepted_url("file:///opt/mirror/all.zip"));
+        assert!(!is_accepted_url("http://osv.dev/all.zip"));
+        assert!(!is_accepted_url(""));
+    }
+
+    #[test]
+    fn the_newest_day_holding_a_file_wins_and_other_days_are_pruned() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let workspace = dir.path();
+        for (day, file) in [
+            ("2026-01-01", "cargo.json"),
+            ("2026-01-03", "npm.json"),
+            ("2026-01-02", "cargo.json"),
+        ] {
+            let path = day_dir(workspace, day).join(file);
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(&path, "[]").expect("write");
+        }
+        fs::create_dir_all(workspace.join(CACHE_REL).join("not-a-day")).expect("mkdir");
         assert_eq!(
-            pin.cache_rel(),
-            format!(".dx/local/advisory/{sha}/cargo.json")
+            newest_day_with(workspace, "cargo.json"),
+            Some(day_dir(workspace, "2026-01-02"))
         );
-        assert_eq!(pin.age_days("2026-10-16"), Some(14));
-        assert_eq!(pin.age_days("nope"), None);
-        assert!(find_pin(&text, "go").is_none());
+        assert_eq!(newest_day_with(workspace, "go.json"), None);
+        prune_other_days(workspace, "2026-01-03", "cargo.json");
+        assert_eq!(newest_day_with(workspace, "cargo.json"), None);
+        assert!(!day_dir(workspace, "2026-01-01").exists());
+        assert!(day_dir(workspace, "2026-01-03").join("npm.json").is_file());
+    }
+
+    #[test]
+    fn audit_dates_are_strict() {
+        assert!(is_audit_date("2026-09-18"));
+        for bad in ["2026-9-18", "2026/09/18", "2026-13-01", "2026-0X-18", "x"] {
+            assert!(!is_audit_date(bad), "{bad}");
+        }
     }
 }

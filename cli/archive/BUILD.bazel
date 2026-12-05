@@ -1,6 +1,7 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -22,7 +23,10 @@ exports_files([
 
 rust_library(
     name = "dx_archive",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/write.rs",
+    ],
     aliases = aliases(
         package_name = "cli/dx_archive",
         normal = True,
@@ -35,12 +39,29 @@ rust_library(
     ),
 )
 
+rust_library(
+    name = "dx_archive_testing",
+    testonly = True,
+    srcs = ["src/testing.rs"],
+    aliases = aliases(
+        package_name = "cli/dx_archive",
+        normal = True,
+    ),
+    crate_name = "dx_archive_testing",
+    crate_root = "src/testing.rs",
+    deps = all_crate_deps(
+        package_name = "cli/dx_archive",
+        normal = True,
+    ),
+)
+
 rust_test(
     name = "dx_archive_test",
     size = "small",
     srcs = [
         "src/lib.rs",
         "src/tests.rs",
+        "src/write.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_archive",
@@ -54,10 +75,16 @@ rust_test(
         package_name = "cli/dx_archive",
         normal = True,
         normal_dev = True,
-    ),
+    ) + ["//cli/digest:dx_digest"],
 )
 
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

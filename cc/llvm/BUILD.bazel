@@ -1,0 +1,25 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+exports_files(["runtimes_prebuilt.json"])
+
+write_source_files(
+    name = "update_index",
+    files = {"runtimes_prebuilt.json": "//cli/prebuilt:generated/runtimes_prebuilt.json"},
+    visibility = ["//cli/prebuilt:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "runtimes_prebuilt.json",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

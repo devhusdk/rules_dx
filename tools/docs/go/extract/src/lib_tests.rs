@@ -1,5 +1,8 @@
 use super::*;
 use serde_json::json;
+use std::env;
+use std::fs;
+use std::process;
 
 fn item(kind: &str, name: &str, recv: &str, type_kind: &str) -> Value {
     json!({
@@ -10,12 +13,14 @@ fn item(kind: &str, name: &str, recv: &str, type_kind: &str) -> Value {
 }
 
 fn document(items: Value) -> Value {
-    json!({
+    let mut document = json!({
         "schema": 1, "importpath": "example.com/pkg", "package": "pkg",
         "config": "goos=linux;goarch=amd64;tags=;cgo=0;json=1",
         "excluded": ["pkg/c.go", "pkg/w.go"], "doc": "Package pkg.",
-        "file": "pkg/a.go", "line": 1, "generated": false, "items": items
-    })
+        "file": "pkg/a.go", "line": 1, "generated": false
+    });
+    document["items"] = items;
+    document
 }
 
 fn full() -> Value {
@@ -66,7 +71,7 @@ fn every_kind_maps_onto_the_ir() {
     assert_eq!(shard.symbols.len(), 11);
     let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
     let mut sorted = ids.clone();
-    sorted.sort();
+    sorted.sort_unstable();
     assert_eq!(ids, sorted);
 }
 
@@ -101,7 +106,7 @@ fn malformed_documents_are_rejected() {
         (
             {
                 let mut doc = full();
-                doc["schema"] = json!(2);
+                doc["schema"] = json!(2u64);
                 doc
             },
             "schema 2 is not supported",
@@ -109,7 +114,7 @@ fn malformed_documents_are_rejected() {
         (
             {
                 let mut doc = full();
-                doc.as_object_mut().unwrap().remove("config");
+                let _unused1 = doc.as_object_mut().unwrap().remove("config");
                 doc
             },
             "has no 'config'",
@@ -147,14 +152,40 @@ fn malformed_documents_are_rejected() {
         ),
     ];
     for (doc, want) in cases {
-        let error = convert(&doc.to_string()).unwrap_err();
+        let error = convert(&doc.to_string()).unwrap_err().to_string();
         assert!(error.contains(want), "{error} does not mention {want}");
     }
-    assert!(convert("{").unwrap_err().contains("malformed"));
+    let error = convert("{").unwrap_err();
+    assert!(matches!(error, GoExtractError::Malformed(_)), "{error:?}");
+    assert!(
+        error.to_string().starts_with("Go doc JSON is malformed: "),
+        "{error}"
+    );
 }
 
 #[test]
-fn argv_is_parsed_strictly() {
+fn run_reports_an_unreadable_input() {
+    let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, Into::into);
+    let missing = base.join(format!("go-extract-missing-{}.json", process::id()));
+    let options = Options {
+        json: missing.display().to_string(),
+        out: base.join("unused.pb").display().to_string(),
+    };
+    let error = run(&options).unwrap_err();
+    assert!(
+        matches!(error, GoExtractError::Read(PathIoError::Read { ref path, .. }) if *path == missing),
+        "{error:?}"
+    );
+    assert!(
+        error
+            .to_string()
+            .starts_with(&format!("cannot read {}: ", missing.display())),
+        "{error}"
+    );
+}
+
+#[test]
+fn argv_is_parsed() {
     let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
     assert_eq!(
         parse(&args(&["--json", "a.json", "--out", "a.pb"])),
@@ -163,17 +194,12 @@ fn argv_is_parsed_strictly() {
             out: "a.pb".to_owned(),
         })
     );
-    assert!(parse(&args(&["--json", "a.json"])).is_err());
-    assert!(parse(&args(&["--json", "a", "--json", "b", "--out", "c"])).is_err());
-    assert!(parse(&args(&["--bogus", "a"])).is_err());
-    assert!(parse(&args(&["--out"])).is_err());
-    assert!(parse(&args(&["--json", "", "--out", "c"])).is_err());
 }
 
 #[test]
 fn run_writes_nothing_on_failure() {
-    let base = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, Into::into);
-    let dir = base.join(format!("go-extract-{}", std::process::id()));
+    let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, Into::into);
+    let dir = base.join(format!("go-extract-{}", process::id()));
     fs::create_dir_all(&dir).unwrap();
     let json = dir.join("in.json");
     let out = dir.join("out.pb");

@@ -1,3 +1,4 @@
+Upstream: periareon/rules_julia#70
 --- a/Project.toml
 +++ b/Project.toml
 @@ -9,7 +9,6 @@

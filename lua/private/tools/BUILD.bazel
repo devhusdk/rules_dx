@@ -1,16 +1,21 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load(":luals.bzl", "luals_tool")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["luals.bzl"])
 
+filegroup(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "luals.bzl",
+    ],
+)
+
 luals_tool(
     name = "luals",
-    binary = select({
-        "@platforms//os:windows": "@dx_luals//:bin/lua-language-server.exe",
-        "//conditions:default": "@dx_luals//:bin/lua-language-server",
-    }),
+    binary = "@dx_luals//:binary",
     tree = "@dx_luals//:tree",
 )
 

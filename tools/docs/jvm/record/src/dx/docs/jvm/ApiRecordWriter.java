@@ -8,6 +8,9 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * Writes the "jvm api v1" JSON that {@code jvm_convert} reads, for every JVM doc adapter.
@@ -30,11 +33,15 @@ import java.util.List;
 public final class ApiRecordWriter {
   /** One documented parameter. */
   public static final class Param {
+    /** The parameter name. */
     public final String name;
+    /** The erased type as written in the signature. */
     public final String type;
+    /** The parameter's doc, or empty. */
     public final String doc;
 
-    public Param(String name, String type, String doc) {
+    /** Creates a documented parameter. */
+    public Param(final String name, final String type, final String doc) {
       this.name = name;
       this.type = type;
       this.doc = doc;
@@ -43,10 +50,13 @@ public final class ApiRecordWriter {
 
   /** The documented return value. */
   public static final class Returns {
+    /** The return type as written in the signature. */
     public final String type;
+    /** The return value's doc, or empty. */
     public final String doc;
 
-    public Returns(String type, String doc) {
+    /** Creates a documented return value. */
+    public Returns(final String type, final String doc) {
       this.type = type;
       this.doc = doc;
     }
@@ -56,31 +66,44 @@ public final class ApiRecordWriter {
    * One public symbol. {@code overload}, {@code returns} and {@code memberOf} are null when absent.
    */
   public static final class Symbol {
+    /** The qualified name. */
     public final String qualified;
+    /** The erased parameter types, or null. */
     public final List<String> overload;
+    /** The kind, such as class or method. */
     public final String kind;
+    /** The signature as written in the source. */
     public final String signature;
+    /** The Markdown doc. */
     public final String doc;
+    /** The documented parameters, or null. */
     public final List<Param> params;
+    /** The documented return value, or null. */
     public final Returns returns;
+    /** The source file path. */
     public final String file;
+    /** The one-based source line. */
     public final int line;
+    /** The qualified owner, or null. */
     public final String memberOf;
+    /** The supertypes this type implements. */
     public final List<String> implementsTypes;
+    /** The erased receiver type, or null. */
     public final String receiver;
 
+    /** Creates a symbol without a receiver. */
     public Symbol(
-        String qualified,
-        List<String> overload,
-        String kind,
-        String signature,
-        String doc,
-        List<Param> params,
-        Returns returns,
-        String file,
-        int line,
-        String memberOf,
-        List<String> implementsTypes) {
+        final String qualified,
+        final List<String> overload,
+        final String kind,
+        final String signature,
+        final String doc,
+        final List<Param> params,
+        final Returns returns,
+        final String file,
+        final int line,
+        final String memberOf,
+        final List<String> implementsTypes) {
       this(
           qualified,
           overload,
@@ -98,18 +121,18 @@ public final class ApiRecordWriter {
 
     /** As above, with the erased receiver type of a Kotlin extension property, or null. */
     public Symbol(
-        String qualified,
-        List<String> overload,
-        String kind,
-        String signature,
-        String doc,
-        List<Param> params,
-        Returns returns,
-        String file,
-        int line,
-        String memberOf,
-        List<String> implementsTypes,
-        String receiver) {
+        final String qualified,
+        final List<String> overload,
+        final String kind,
+        final String signature,
+        final String doc,
+        final List<Param> params,
+        final Returns returns,
+        final String file,
+        final int line,
+        final String memberOf,
+        final List<String> implementsTypes,
+        final String receiver) {
       this.qualified = qualified;
       this.overload = overload;
       this.kind = kind;
@@ -123,20 +146,67 @@ public final class ApiRecordWriter {
       this.implementsTypes = implementsTypes;
       this.receiver = receiver;
     }
+
+    /** A symbol whose absent parts are empty optionals, for callers that never write null. */
+    public static Symbol ofOptionals(
+        final String qualified,
+        final Optional<List<String>> overload,
+        final String kind,
+        final String signature,
+        final String doc,
+        final Optional<List<Param>> params,
+        final Optional<Returns> returns,
+        final String file,
+        final int line,
+        final Optional<String> memberOf,
+        final List<String> implementsTypes) {
+      return new Symbol(
+          qualified,
+          overload.orElse(null),
+          kind,
+          signature,
+          doc,
+          params.orElse(null),
+          returns.orElse(null),
+          file,
+          line,
+          memberOf.orElse(null),
+          implementsTypes);
+    }
   }
+
+  private static final Map<Character, String> NAMED_ESCAPES =
+      Map.of(
+          '"',
+          "\\\"",
+          '\\',
+          "\\\\",
+          '\n',
+          "\\n",
+          '\r',
+          "\\r",
+          '\t',
+          "\\t",
+          '\b',
+          "\\b",
+          '\f',
+          "\\f");
 
   private ApiRecordWriter() {}
 
   /** Renders one document with its symbols in a stable order. */
   public static String render(
-      String language, String tool, String toolVersion, List<Symbol> symbols) {
-    List<Symbol> sorted = new ArrayList<>(symbols);
+      final String language,
+      final String tool,
+      final String toolVersion,
+      final List<Symbol> symbols) {
+    final List<Symbol> sorted = new ArrayList<>(symbols);
     sorted.sort(
         Comparator.comparing((Symbol symbol) -> symbol.qualified)
             .thenComparing((Symbol symbol) -> key(symbol.overload))
             .thenComparing((Symbol symbol) -> symbol.kind)
             .thenComparing((Symbol symbol) -> symbol.receiver == null ? "" : symbol.receiver));
-    StringBuilder out = new StringBuilder();
+    final StringBuilder out = new StringBuilder();
     out.append("{\"format\":1,\"language\":");
     quote(out, language);
     out.append(",\"tool\":");
@@ -156,9 +226,13 @@ public final class ApiRecordWriter {
 
   /** Writes the document to a temporary sibling and renames it into place on success. */
   public static void write(
-      Path out, String language, String tool, String toolVersion, List<Symbol> symbols)
+      final Path out,
+      final String language,
+      final String tool,
+      final String toolVersion,
+      final List<Symbol> symbols)
       throws IOException {
-    Path temp = out.resolveSibling(out.getFileName() + ".tmp");
+    final Path temp = out.resolveSibling(out.getFileName() + ".tmp");
     try {
       Files.writeString(temp, render(language, tool, toolVersion, symbols), StandardCharsets.UTF_8);
       Files.move(temp, out, StandardCopyOption.REPLACE_EXISTING);
@@ -167,11 +241,11 @@ public final class ApiRecordWriter {
     }
   }
 
-  private static String key(List<String> overload) {
+  private static String key(final List<String> overload) {
     return overload == null ? "" : "(" + String.join(",", overload) + ")";
   }
 
-  private static void symbol(StringBuilder out, Symbol symbol) {
+  private static void symbol(final StringBuilder out, final Symbol symbol) {
     out.append("{\"qualified\":");
     quote(out, symbol.qualified);
     if (symbol.overload != null) {
@@ -189,29 +263,10 @@ public final class ApiRecordWriter {
     out.append(",\"doc\":");
     quote(out, symbol.doc);
     if (symbol.params != null && !symbol.params.isEmpty()) {
-      out.append(",\"params\":[");
-      boolean first = true;
-      for (Param param : symbol.params) {
-        if (!first) {
-          out.append(',');
-        }
-        first = false;
-        out.append("{\"name\":");
-        quote(out, param.name);
-        out.append(",\"type\":");
-        quote(out, param.type);
-        out.append(",\"doc\":");
-        quote(out, param.doc);
-        out.append('}');
-      }
-      out.append(']');
+      writeParams(out, symbol.params);
     }
     if (symbol.returns != null) {
-      out.append(",\"returns\":{\"type\":");
-      quote(out, symbol.returns.type);
-      out.append(",\"doc\":");
-      quote(out, symbol.returns.doc);
-      out.append('}');
+      writeReturns(out, symbol.returns);
     }
     out.append(",\"file\":");
     quote(out, symbol.file);
@@ -227,7 +282,34 @@ public final class ApiRecordWriter {
     out.append('}');
   }
 
-  private static void strings(StringBuilder out, List<String> values) {
+  private static void writeParams(final StringBuilder out, final List<Param> params) {
+    out.append(",\"params\":[");
+    boolean first = true;
+    for (final Param param : params) {
+      if (!first) {
+        out.append(',');
+      }
+      first = false;
+      out.append("{\"name\":");
+      quote(out, param.name);
+      out.append(",\"type\":");
+      quote(out, param.type);
+      out.append(",\"doc\":");
+      quote(out, param.doc);
+      out.append('}');
+    }
+    out.append(']');
+  }
+
+  private static void writeReturns(final StringBuilder out, final Returns returns) {
+    out.append(",\"returns\":{\"type\":");
+    quote(out, returns.type);
+    out.append(",\"doc\":");
+    quote(out, returns.doc);
+    out.append('}');
+  }
+
+  private static void strings(final StringBuilder out, final List<String> values) {
     out.append('[');
     for (int index = 0; index < values.size(); index++) {
       if (index > 0) {
@@ -238,26 +320,15 @@ public final class ApiRecordWriter {
     out.append(']');
   }
 
-  private static void quote(StringBuilder out, String text) {
+  private static void quote(final StringBuilder out, final String text) {
     out.append('"');
     for (int index = 0; index < text.length(); index++) {
-      char ch = text.charAt(index);
-      if (ch == '"') {
-        out.append("\\\"");
-      } else if (ch == '\\') {
-        out.append("\\\\");
-      } else if (ch == '\n') {
-        out.append("\\n");
-      } else if (ch == '\r') {
-        out.append("\\r");
-      } else if (ch == '\t') {
-        out.append("\\t");
-      } else if (ch == '\b') {
-        out.append("\\b");
-      } else if (ch == '\f') {
-        out.append("\\f");
+      final char ch = text.charAt(index);
+      final String named = NAMED_ESCAPES.get(ch);
+      if (named != null) {
+        out.append(named);
       } else if (ch < 0x20 || ch == 0x7f || lone(text, index)) {
-        out.append(String.format("\\u%04x", (int) ch));
+        out.append(String.format(Locale.ROOT, "\\u%04x", (int) ch));
       } else {
         out.append(ch);
       }
@@ -265,8 +336,8 @@ public final class ApiRecordWriter {
     out.append('"');
   }
 
-  private static boolean lone(String text, int index) {
-    char ch = text.charAt(index);
+  private static boolean lone(final String text, final int index) {
+    final char ch = text.charAt(index);
     if (Character.isHighSurrogate(ch)) {
       return index + 1 >= text.length() || !Character.isLowSurrogate(text.charAt(index + 1));
     }

@@ -18,8 +18,9 @@ import org.openjdk.jmh.runner.options.TimeValue;
 public final class JmhRunner {
   private JmhRunner() {}
 
-  public static void main(String[] args) throws IOException, RunnerException {
-    Options options =
+  /** Runs the benchmarks and writes the results. */
+  public static void main(final String[] args) throws IOException, RunnerException {
+    final Options options =
         new OptionsBuilder()
             .forks(0)
             .warmupIterations(1)
@@ -27,17 +28,17 @@ public final class JmhRunner {
             .measurementIterations(3)
             .measurementTime(TimeValue.milliseconds(200))
             .build();
-    Collection<RunResult> results = new Runner(options).run();
-    String outputs = System.getenv("TEST_UNDECLARED_OUTPUTS_DIR");
-    Path dir = Paths.get(outputs == null ? "." : outputs);
+    final Collection<RunResult> results = new Runner(options).run();
+    final String outputs = System.getenv("TEST_UNDECLARED_OUTPUTS_DIR");
+    final Path dir = Paths.get(outputs == null ? "." : outputs);
     Files.createDirectories(dir);
     Files.writeString(dir.resolve("dx-bench.json"), toJson(results), StandardCharsets.UTF_8);
   }
 
-  static String toJson(Collection<RunResult> results) {
-    StringBuilder json = new StringBuilder("{\"schema\":\"dx-bench/v1\",\"results\":[");
+  static String toJson(final Collection<RunResult> results) {
+    final StringBuilder json = new StringBuilder("{\"schema\":\"dx-bench/v1\",\"results\":[");
     boolean first = true;
-    for (RunResult result : results) {
+    for (final RunResult result : results) {
       if (!first) {
         json.append(',');
       }
@@ -53,7 +54,12 @@ public final class JmhRunner {
     return json.append("]}").toString();
   }
 
-  static String row(String name, String unit, double mean, double stddev, long iterations) {
+  static String row(
+      final String name,
+      final String unit,
+      final double mean,
+      final double stddev,
+      final long iterations) {
     return String.format(
         Locale.ROOT,
         "{\"name\":\"%s\",\"unit\":\"%s\",\"mean\":%s,\"stddev\":%s,\"iterations\":%d}",
@@ -64,11 +70,11 @@ public final class JmhRunner {
         iterations);
   }
 
-  private static String number(double value) {
+  private static String number(final double value) {
     return Double.isFinite(value) ? Double.toString(value) : "0.0";
   }
 
-  private static String escape(String text) {
+  private static String escape(final String text) {
     return text.replace("\\", "\\\\").replace("\"", "\\\"");
   }
 }

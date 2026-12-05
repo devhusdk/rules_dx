@@ -1,5 +1,13 @@
-use super::{DiffExit, FileFinding, ParseError, diff_format};
+//! Parser for gofumpt output.
 
+use super::common::{DiffExit, FileFinding, ParseError, diff_format};
+
+/// Parses gofumpt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_gofumpt(
     stdout: &[u8],
     code: Option<i32>,
@@ -18,33 +26,42 @@ mod tests {
     fn gofumpt_reports_diff_files_on_exit_one() {
         let findings = parse_gofumpt(
             DIRTY.as_bytes(),
-            Some(1),
+            Some(1i32),
             &["go/tests/fixtures/gofumpt/Sample.go"],
         )
         .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "go/tests/fixtures/gofumpt/Sample.go");
         assert_eq!(findings[0].finding.message, "file is not formatted");
-        let clean =
-            parse_gofumpt(b"", Some(0), &["go/tests/fixtures/gofumpt/Sample.go"]).expect("parsed");
-        assert!(clean.is_empty());
+        let clean = parse_gofumpt(b"", Some(0i32), &["go/tests/fixtures/gofumpt/Sample.go"])
+            .expect("parsed");
+        assert!(clean.is_empty(), "{clean:?}");
         assert!(
             parse_gofumpt(
                 DIRTY.as_bytes(),
-                Some(0),
+                Some(0i32),
                 &["go/tests/fixtures/gofumpt/Sample.go"]
             )
-            .is_err()
+            .err()
+            .is_some()
         );
-        assert!(parse_gofumpt(DIRTY.as_bytes(), Some(1), &["other.go"]).is_err());
-        assert!(parse_gofumpt(&[0xff], Some(1), &["x"]).is_err());
+        assert!(
+            parse_gofumpt(DIRTY.as_bytes(), Some(1i32), &["other.go"])
+                .err()
+                .is_some()
+        );
+        assert!(parse_gofumpt(&[0xff], Some(1i32), &["x"]).err().is_some());
     }
 
     #[test]
     fn gofumpt_syntax_error_is_never_clean() {
         let files = ["go/tests/fixtures/gofumpt/Sample.go"];
-        assert!(parse_gofumpt(b"", Some(2), &files).is_err());
-        assert!(parse_gofumpt(b"", Some(1), &files).is_err());
-        assert!(parse_gofumpt(DIRTY.as_bytes(), Some(2), &files).is_err());
+        assert!(parse_gofumpt(b"", Some(2i32), &files).err().is_some());
+        assert!(parse_gofumpt(b"", Some(1i32), &files).err().is_some());
+        assert!(
+            parse_gofumpt(DIRTY.as_bytes(), Some(2i32), &files)
+                .err()
+                .is_some()
+        );
     }
 }

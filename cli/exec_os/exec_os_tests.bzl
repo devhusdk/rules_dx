@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load(":defs.bzl", "ExecOsInfo")
 
+visibility("private")
+
 def _windows_impl(ctx):
     env = analysistest.begin(ctx)
     asserts.true(env, analysistest.target_under_test(env)[ExecOsInfo].windows)
@@ -23,11 +25,7 @@ _default_test = analysistest.make(
 )
 
 def exec_os_tests(name):
-    """Declares the exec_os analysis tests.
-
-    Args:
-        name: Name of the test suite.
-    """
+    """Declares the exec_os analysis tests."""
     tests = [name + "_windows", name + "_default"]
     _windows_test(name = tests[0], size = "small", target_under_test = ":exec_os")
     _default_test(name = tests[1], size = "small", target_under_test = ":exec_os")

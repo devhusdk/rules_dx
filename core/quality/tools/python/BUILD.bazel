@@ -1,12 +1,14 @@
 load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:public"])
 
 exports_files(
     [
         "ansible_lint_main.py",
+        "ansible_windows.py",
         "cfn_lint_main.py",
         "cmakelint_main.py",
         "djlint_main.py",
@@ -29,7 +31,7 @@ py_binary(
     ],
     dep_group = "dx-python-tools",
     main = "pydoclint_main.py",
-    deps = ["@pypi//pydoclint"],
+    deps = ["@dx_quality_pypi//pydoclint"],
 )
 
 py_binary(
@@ -41,7 +43,7 @@ py_binary(
     dep_group = "dx-python-tools",
     main = "rst2html_main.py",
     visibility = ["//visibility:public"],
-    deps = ["@pypi//docutils"],
+    deps = ["@dx_quality_pypi//docutils"],
 )
 
 py_unittest_test(
@@ -52,7 +54,7 @@ py_unittest_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
-    deps = ["@pypi//docutils"],
+    deps = ["@dx_quality_pypi//docutils"],
 )
 
 py_binary(
@@ -64,7 +66,7 @@ py_binary(
     dep_group = "dx-python-tools",
     main = "djlint_main.py",
     package_collisions = "ignore",
-    deps = ["@pypi//djlint"],
+    deps = ["@dx_quality_pypi//djlint"],
 )
 
 py_binary(
@@ -76,7 +78,7 @@ py_binary(
     dep_group = "dx-docstrfmt",
     main = "docstrfmt_main.py",
     package_collisions = "ignore",
-    deps = ["@pypi//docstrfmt"],
+    deps = ["@dx_quality_pypi//docstrfmt"],
 )
 
 py_binary(
@@ -87,7 +89,32 @@ py_binary(
     ],
     dep_group = "dx-python-tools",
     main = "mbake_main.py",
-    deps = ["@pypi//mbake"],
+    deps = ["@dx_quality_pypi//mbake"],
+)
+
+py_binary(
+    name = "pypi_attestations",
+    srcs = [
+        "pypi_attestations_main.py",
+        "tool_bootstrap.py",
+    ],
+    dep_group = "dx-pypi-attestations",
+    main = "pypi_attestations_main.py",
+    deps = ["@dx_quality_pypi//pypi_attestations"],
+)
+
+alias(
+    name = "pypi_attestations_tool",
+    actual = select({
+        ":windows_arm64": ":pypi_attestations_unsupported",
+        "//conditions:default": ":pypi_attestations",
+    }),
+    visibility = ["//deploy/private:__pkg__"],
+)
+
+dx_unavailable_tool(
+    name = "pypi_attestations_unsupported",
+    tool = "pypi_attestations",
 )
 
 py_binary(
@@ -98,7 +125,7 @@ py_binary(
     ],
     dep_group = "dx-python-tools",
     main = "yamllint_main.py",
-    deps = ["@pypi//yamllint"],
+    deps = ["@dx_quality_pypi//yamllint"],
 )
 
 py_binary(
@@ -110,7 +137,7 @@ py_binary(
     dep_group = "dx-python-tools",
     main = "check_jsonschema_main.py",
     visibility = ["//visibility:public"],
-    deps = ["@pypi//check_jsonschema"],
+    deps = ["@dx_quality_pypi//check_jsonschema"],
 )
 
 py_unittest_test(
@@ -121,7 +148,7 @@ py_unittest_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
-    deps = ["@pypi//check_jsonschema"],
+    deps = ["@dx_quality_pypi//check_jsonschema"],
 )
 
 py_binary(
@@ -132,7 +159,7 @@ py_binary(
     ],
     dep_group = "dx-python-tools",
     main = "cfn_lint_main.py",
-    deps = ["@pypi//cfn_lint"],
+    deps = ["@dx_quality_pypi//cfn_lint"],
 )
 
 py_binary(
@@ -143,7 +170,7 @@ py_binary(
     ],
     dep_group = "dx-python-tools",
     main = "cmakelint_main.py",
-    deps = ["@pypi//cmakelint"],
+    deps = ["@dx_quality_pypi//cmakelint"],
 )
 
 py_unittest_test(
@@ -153,8 +180,11 @@ py_unittest_test(
         "cmakelint_main_test.py",
         "tool_bootstrap.py",
     ],
-    dep_group = "dx-python-tools",
-    deps = ["@pypi//cmakelint"],
+    dep_group = "dx-python-tools-test",
+    deps = [
+        "@dx_quality_pypi//cmakelint",
+        "@dx_quality_pypi//pytest",
+    ],
 )
 
 py_binary(
@@ -165,7 +195,7 @@ py_binary(
     ],
     dep_group = "dx-sqlfluff",
     main = "sqlfluff_main.py",
-    deps = ["@pypi//sqlfluff"],
+    deps = ["@dx_quality_pypi//sqlfluff"],
 )
 
 py_binary(
@@ -177,20 +207,21 @@ py_binary(
     dep_group = "dx-python-tools",
     main = "openapi_python_client_main.py",
     visibility = ["//api_spec/private:__pkg__"],
-    deps = ["@pypi//openapi_python_client"],
+    deps = ["@dx_quality_pypi//openapi_python_client"],
 )
 
 py_binary(
     name = "ansible_lint",
     srcs = [
         "ansible_lint_main.py",
+        "ansible_windows.py",
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
     main = "ansible_lint_main.py",
     deps = [
-        "@pypi//ansible_core",
-        "@pypi//ansible_lint",
+        "@dx_quality_pypi//ansible_core",
+        "@dx_quality_pypi//ansible_lint",
     ],
 )
 
@@ -202,9 +233,6 @@ config_setting(
     ],
 )
 
-# cryptography has no win_arm64 wheel and its sdist needs maturin, Rust and
-# OpenSSL. Remove this alias once a wheel ships or an OpenSSL-backed sdist
-# override exists.
 alias(
     name = "ansible_lint_tool",
     actual = select({
@@ -223,8 +251,11 @@ py_unittest_test(
     srcs = [
         "ansible_lint_main.py",
         "ansible_lint_main_test.py",
+        "ansible_windows.py",
         "tool_bootstrap.py",
     ],
+    dep_group = "dx-python-tools-test",
+    deps = ["@dx_quality_pypi//pytest"],
 )
 
 py_binary(
@@ -241,7 +272,7 @@ py_binary(
         "//tools/docs:__pkg__",
         "//tools/docs/fortran:__subpackages__",
     ],
-    deps = ["@pypi//ford"],
+    deps = ["@dx_quality_pypi//ford"],
 )
 
 py_binary(
@@ -258,7 +289,7 @@ py_binary(
         "//tools/docs:__pkg__",
         "//tools/docs/python:__subpackages__",
     ],
-    deps = ["@pypi//griffelib"],
+    deps = ["@dx_quality_pypi//griffelib"],
 )
 
 py_unittest_test(
@@ -268,8 +299,11 @@ py_unittest_test(
         "griffe_dump_test.py",
         "tool_bootstrap.py",
     ],
-    dep_group = "dx-python-tools",
-    deps = ["@pypi//griffelib"],
+    dep_group = "dx-python-tools-test",
+    deps = [
+        "@dx_quality_pypi//griffelib",
+        "@dx_quality_pypi//pytest",
+    ],
 )
 
 py_binary(
@@ -282,7 +316,7 @@ py_binary(
     imports = ["."],
     main = "griffe_check.py",
     visibility = ["//deploy/private:__pkg__"],
-    deps = ["@pypi//griffelib"],
+    deps = ["@dx_quality_pypi//griffelib"],
 )
 
 py_unittest_test(
@@ -293,7 +327,7 @@ py_unittest_test(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
-    deps = ["@pypi//griffelib"],
+    deps = ["@dx_quality_pypi//griffelib"],
 )
 
 py_unittest_test(
@@ -302,11 +336,16 @@ py_unittest_test(
         "tool_bootstrap.py",
         "tool_bootstrap_test.py",
     ],
+    dep_group = "dx-python-tools-test",
+    deps = ["@dx_quality_pypi//pytest"],
 )
 
 real_source_target(
     name = "corpus_python",
-    python_srcs = glob(["*.py"]),
+    python_srcs = glob(
+        ["*.py"],
+        exclude = ["*_test.py"],
+    ),
     tags = ["corpus"],
 )
 
@@ -322,4 +361,10 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["pyproject.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

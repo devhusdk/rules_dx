@@ -1,7 +1,8 @@
 # gazelle:ignore
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//rust:defs.bzl", "rust_static_library")
-load("//apple:defs.bzl", "APPLE_HOSTS", "apple_ios_xcframework")
+load("//apple:defs.bzl", "apple_ios_xcframework")
+load("//apple/private/ios:cell.bzl", "APPLE_HOSTS")
 
 _MACOS_ARM64 = [
     "@platforms//os:macos",
@@ -26,6 +27,7 @@ apple_ios_xcframework(
     platforms = [
         "@apple_support//platforms:ios_arm64",
         "@apple_support//platforms:ios_sim_arm64",
+        "@apple_support//platforms:ios_x86_64",
     ],
     resources = ["rates.txt"],
     tags = ["manual"],

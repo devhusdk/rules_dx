@@ -2,7 +2,7 @@
 
 load("//core/quality:compile_check.bzl", "CompileCheckInfo", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_make_probe_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
 HIE_REL = "weeder.hie"
 
@@ -55,6 +55,10 @@ SHARD_SPECS = {
     },
 }
 
+HOOK_ORDER = []
+
+HOOKS = {}
+
 def _weeder_hook(target, ctx, resolved, _capability, _what, _shared):
     if CompileCheckInfo not in target or target[CompileCheckInfo].tool != "ghc":
         return without(resolved, "weeder")
@@ -71,22 +75,10 @@ _CFG = real_config(
     context_hooks = {"ghc": compile_check_hook("ghc"), "weeder": _weeder_hook},
 )
 
+MEMBER = real_member(_CFG)
+
 real_haskell_format_aspect = real_make_aspect(_CFG, "real_haskell_format")
 
 real_haskell_lint_aspect = real_make_aspect(_CFG, "real_haskell_lint")
 
 real_haskell_typecheck_aspect = real_make_aspect(_CFG, "real_haskell_typecheck")
-
-HaskellShardProbeInfo = provider(
-    doc = "Shard names the haskell shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-real_haskell_format_probe_aspect = real_make_probe_aspect(_CFG, "format", "haskell", HaskellShardProbeInfo)
-
-real_haskell_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "haskell", HaskellShardProbeInfo)
-
-real_haskell_typecheck_probe_aspect = real_make_probe_aspect(_CFG, "typecheck", "haskell", HaskellShardProbeInfo)

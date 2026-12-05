@@ -1,10 +1,17 @@
+//! The `dx` launcher: finds, downloads and runs the pinned `dx` release.
+#![forbid(unsafe_code)]
+#![deny(
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::print_stderr,
+    clippy::print_stdout,
+    clippy::string_slice
+)]
 #![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
+    windows,
+    expect(
+        clippy::disallowed_methods,
+        reason = "runs local tools that exit on their own"
     )
 )]
 

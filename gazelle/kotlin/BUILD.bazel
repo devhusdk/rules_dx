@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -65,16 +66,17 @@ java_binary(
 
 rust_test(
     name = "compile_test",
+    size = "medium",
     srcs = ["//tools/testing:gazelle_compile_test.rs"],
     data = [
         "testdata/compile_external/WORKSPACE",
         ":generation_testdata",
         ":kotlinc",
-        "@dx_gazelle//:gazelle",
         "@com_github_jetbrains_kotlin//:annotations",
         "@com_github_jetbrains_kotlin//:kotlin-reflect",
         "@com_github_jetbrains_kotlin//:kotlin-stdlib",
         "@com_github_jetbrains_kotlin//:kotlinx-coroutines-core-jvm",
+        "@dx_gazelle//:gazelle",
     ],
     env = {
         "DX_CLASSPATH": " ".join([
@@ -93,7 +95,10 @@ rust_test(
         "DX_UNRESOLVED_HINT": "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
     },
     tags = ["no-coverage"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 go_test(
@@ -133,3 +138,8 @@ real_source_target(
     visibility = ["//tools/ci:__pkg__"],
 )
 
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

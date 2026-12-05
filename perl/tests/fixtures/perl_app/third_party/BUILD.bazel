@@ -1,0 +1,23 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(
+    [
+        "BUILD.bazel",
+        "cpanfile",
+        "cpanfile.snapshot",
+        "cpan.lock.json",
+    ],
+    visibility = [
+        "//perl/tests/conformance:__pkg__",
+        "@rules_dx//tools/testing/hermetic:__pkg__",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

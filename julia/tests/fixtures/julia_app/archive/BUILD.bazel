@@ -1,0 +1,38 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//julia:defs.bzl", "julia_library", "julia_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(glob([
+    "*.jl",
+    "src/*.jl",
+]))
+
+# keep
+julia_library(
+    name = "Archive",
+    srcs = ["src/Archive.jl"],
+    data = ["Project.toml"],
+    deps = ["@julia_app_deps//:Bzip2_jll"],
+)
+
+julia_test(
+    name = "archive_test",
+    size = "medium",
+    srcs = ["archive_test.jl"],
+    deps = [":Archive"],
+)
+
+# keep
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    testonly = True,
+    tags = ["corpus"],
+    toml_srcs = ["Project.toml"],
+)

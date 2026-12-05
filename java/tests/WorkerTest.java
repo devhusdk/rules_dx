@@ -1,0 +1,105 @@
+package dx.quality.worker;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/** Self-checking test for {@link Worker}; exits non-zero on the first failed expectation. */
+public final class WorkerTest {
+  private WorkerTest() {}
+
+  /** Runs the program. */
+  public static void main(final String[] args) throws IOException {
+    final Path dir = Files.createTempDirectory("worker_test");
+    closeFailureDropsTheCachedLoader(dir);
+    final Path first = dir.resolve("first.json");
+    final Path second = dir.resolve("second.json");
+    // Bazel may pretty-print a request over several lines; the second is on one line.
+    final String requests =
+        "{\n  \"arguments\": [\"output="
+            + json(first)
+            + "\", \"source=a \\\"b\\\"\\u00e9\"],\n  \"requestId\": 0\n}\n"
+            + "{\"arguments\":[\"output="
+            + json(second)
+            + "\",\"fail\"],\"inputs\":[{\"path\":\"x\",\"digest\":\"YQ==\"}],\"requestId\":0}\n";
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
+    Worker.serve(
+        "worker_test",
+        new ByteArrayInputStream(requests.getBytes(StandardCharsets.UTF_8)),
+        out,
+        WorkerTest::check);
+    final String[] responses = out.toString(StandardCharsets.UTF_8).split("\n");
+    expect(responses.length == 2, "two responses", out.toString(StandardCharsets.UTF_8));
+
+    final Map<?, ?> response = (Map<?, ?>) Json.read(new java.io.StringReader(responses[0]));
+    expect(
+        Long.valueOf(0).equals(response.get("exitCode")), "first request succeeds", responses[0]);
+    expect(
+        ("printed" + System.lineSeparator()).equals(response.get("output")),
+        "stdout goes to the response",
+        responses[0]);
+    expect(
+        Objects.equals(Files.readString(first), "source=a \"b\"\u00e9"),
+        "log written to output=",
+        Files.readString(first));
+
+    final Map<?, ?> failed = (Map<?, ?>) Json.read(new java.io.StringReader(responses[1]));
+    expect(Long.valueOf(1).equals(failed.get("exitCode")), "check failure is exit 1", responses[1]);
+    expect(
+        String.valueOf(failed.get("output")).contains("worker_test: java.io.IOException: boom"),
+        "failure is reported",
+        responses[1]);
+    expect(!Files.exists(second), "no log on failure", second.toString());
+    System.out.println("ok");
+  }
+
+  private static String check(final List<String> request) throws IOException {
+    if (request.contains("fail")) {
+      throw new IOException("boom");
+    }
+    System.out.println("printed");
+    return String.join("\n", request);
+  }
+
+  // The loader is closed by CompilerLoader, which is what this test exercises.
+  @SuppressWarnings("PMD.CloseResource")
+  private static void closeFailureDropsTheCachedLoader(final Path dir) throws IOException {
+    final Path one = Files.write(dir.resolve("one.jar"), new byte[] {1});
+    final Path two = Files.write(dir.resolve("two.jar"), new byte[] {2, 2});
+    final List<String> first = List.of(one.toString());
+    final List<String> second = List.of(two.toString());
+    final java.net.URLClassLoader dead =
+        new java.net.URLClassLoader(new java.net.URL[0]) {
+          @Override
+          public void close() throws IOException {
+            throw new IOException("close failed");
+          }
+        };
+    final ClassLoader cached = CompilerLoader.get(first, (urls, parent) -> dead);
+    expect(cached.equals(dead), "the loader is cached", "");
+    try {
+      CompilerLoader.get(second);
+      expect(false, "the failed close is reported", "");
+    } catch (IOException expected) {
+      expect(Objects.equals(expected.getMessage(), "close failed"), "the close error surfaces", "");
+    }
+    final ClassLoader fresh = CompilerLoader.get(first);
+    expect(!fresh.equals(dead), "a loader whose close failed is not served again", "");
+  }
+
+  private static String json(final Path path) {
+    return path.toString().replace("\\", "\\\\");
+  }
+
+  private static void expect(final boolean condition, final String what, final String detail) {
+    if (!condition) {
+      throw new AssertionError(what + ": " + detail);
+    }
+  }
+}

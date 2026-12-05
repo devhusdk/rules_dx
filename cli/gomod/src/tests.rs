@@ -81,8 +81,8 @@ fn mod_keeps_a_url_scheme_inside_a_replace_path() {
 fn mod_reports_directives_that_are_not_requirements_separately() {
     let text = "module example.com/root\n\ngo 1.24.12\n\ntoolchain go1.24.12\n\nignore ./vendor\n\nexclude example.com/bad v1.0.0\n\nexclude (\n\texample.com/worse v9.9.9\n)\n\nretract v1.0.0-bad\n\nretract [v1.1.0, v1.2.0]\n";
     let file = parse_mod(text).expect("parses");
-    assert!(file.require.is_empty());
-    assert!(file.replace.is_empty());
+    assert_eq!(file.require, Vec::<GoRequirement>::new());
+    assert_eq!(file.replace, Vec::<GoReplacement>::new());
 }
 
 #[test]
@@ -150,12 +150,17 @@ fn mod_ignores_comments_that_belong_to_other_directives() {
 fn sum_keeps_the_highest_hashed_version() {
     let text =
         "# header\n\nx v0.9.0/go.mod h1:a\nsolo-token\nx v1.0.0 h1:b\nx v1.0.0/go.mod h1:c\n";
-    let packages = parse_sum(text);
+    let packages = parse_sum(text).unwrap();
     assert_eq!(packages.len(), 1);
     assert_eq!(packages["x"], "v1.0.0");
-    assert!(parse_sum("").is_empty());
-    let pick =
-        |a: &str, b: &str| parse_sum(&format!("m {a} h1:x\nm {b} h1:y\nm {a} h1:x\n"))["m"].clone();
+    assert!(parse_sum("").unwrap().is_empty());
+    let pick = |first: &str, second: &str| {
+        parse_sum(&format!(
+            "m {first} h1:x\nm {second} h1:y\nm {first} h1:x\n"
+        ))
+        .unwrap()["m"]
+            .clone()
+    };
     assert_eq!(pick("v1.9.0", "v1.10.0"), "v1.10.0");
     assert_eq!(pick("v1.10.0", "v1.9.0"), "v1.10.0");
     assert_eq!(pick("v1.0.0-rc.1", "v1.0.0"), "v1.0.0");
@@ -178,7 +183,7 @@ fn sum_keeps_the_highest_hashed_version() {
 #[test]
 fn sum_falls_back_to_go_mod_only_versions() {
     let text = "a v1.0.0/go.mod h1:a\na v1.2.0/go.mod h1:b\nb v1.0.0 h1:c\nb v3.0.0/go.mod h1:d\n";
-    let packages = parse_sum(text);
+    let packages = parse_sum(text).unwrap();
     assert_eq!(packages["a"], "v1.2.0");
     assert_eq!(packages["b"], "v1.0.0");
 }
@@ -238,13 +243,13 @@ fn set_edits_block_entries_and_keeps_markers_order_and_other_directives() {
 #[test]
 fn set_handles_quoted_paths_and_versions_and_crlf() {
     let text = "module example.com/app\r\nrequire \"example.com/pkg\" \"v1.0.0\" // x\r\nrequire (\r\n\t`example.com/b` v1.0.0\r\n)\r\n";
-    let out = set(text, "example.com/pkg").expect("edit");
+    let quoted = set(text, "example.com/pkg").expect("edit");
     assert!(
-        out.contains("\"example.com/pkg\" \"v1.2.0\" // x\r\n"),
-        "{out}"
+        quoted.contains("\"example.com/pkg\" \"v1.2.0\" // x\r\n"),
+        "{quoted}"
     );
-    let out = set(text, "example.com/b").expect("edit");
-    assert!(out.contains("`example.com/b` v1.2.0\r\n"), "{out}");
+    let raw = set(text, "example.com/b").expect("edit");
+    assert!(raw.contains("`example.com/b` v1.2.0\r\n"), "{raw}");
 }
 
 #[test]
@@ -279,11 +284,11 @@ fn set_rejects_malformed_files_and_versions() {
     ));
 }
 
-fn target_for<'a>(
-    file: &'a GoModFile,
+fn target_for<'file>(
+    file: &'file GoModFile,
     module: &str,
     version: &str,
-) -> Option<&'a GoReplacementTarget> {
+) -> Option<&'file GoReplacementTarget> {
     file.replacement_for(module, version)
         .map(|replacement| &replacement.target)
 }
@@ -342,10 +347,10 @@ fn duplicate_replacements_for_one_module_version_are_errors() {
             .contains("multiple replacements")
     );
     let exact = "module a\nreplace (\n\texample.com/lib v1.0.0 => ../one\n\texample.com/lib v1.0.0 => ../two\n)\n";
-    assert!(parse_mod(exact).is_err());
+    parse_mod(exact).expect_err("rejects");
     let mixed =
         "module a\nreplace example.com/lib v1.0.0 => ../one\nreplace example.com/lib => ../two\n";
-    assert!(parse_mod(mixed).is_ok());
+    parse_mod(mixed).expect("parses");
 }
 
 #[test]
@@ -401,8 +406,6 @@ fn insert_require_rejects_declared_and_malformed_input() {
 
 #[test]
 fn edits_change_only_the_target_entry_as_gomod_parser_reads_it() {
-    // Cross-check: what `gomod-parser` reads back from an edited file differs from the
-    // original only in the edited entry.
     let inputs = [
         "module m\nrequire \"example.com/a\" v1.0.0 // indirect\nrequire example.com/b v1.0.0\n",
         "module m\nrequire (\n\texample.com/a v1.0.0// indirect\n\texample.com/b v1.0.0 // pinned\n)\n",
@@ -425,13 +428,17 @@ fn edits_change_only_the_target_entry_as_gomod_parser_reads_it() {
             }
         }
         let inserted = insert_require(text, "example.com/new", "v1.2.3").expect("insert");
-        let after = parse_mod(&inserted).expect("reparses");
-        assert_eq!(after.require.len(), before.require.len() + 1, "{text:?}");
+        let reinserted = parse_mod(&inserted).expect("reparses");
+        assert_eq!(
+            reinserted.require.len(),
+            before.require.len() + 1,
+            "{text:?}"
+        );
         for old in &before.require {
-            let kept = after
+            let kept = reinserted
                 .require
                 .iter()
-                .find(|r| r.module == old.module)
+                .find(|req| req.module == old.module)
                 .unwrap();
             assert_eq!(
                 (&kept.version, &kept.marker, kept.indirect),

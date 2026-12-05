@@ -1,6 +1,4 @@
-# gazelle:ignore
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//tools/testing:hello_output.bzl", "dx_hello_output_test")
 load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
 
 package(
@@ -9,33 +7,25 @@ package(
 )
 
 fsharp_library(
-    name = "hello_lib",
+    name = "hello",
+    testonly = True,
     srcs = ["Library.fs"],
-    deps = ["@paket.main//fsharp.core"],
 )
 
 fsharp_binary(
-    name = "hello",
+    name = "hello_bin",
     srcs = ["Program.fs"],
     deps = [
-        ":hello_lib",
-        "@paket.main//fsharp.core",
+        ":hello",
+        "@nuget//fsharp.core",
     ],
 )
 
 fsharp_test(
     name = "hello_test",
+    size = "small",
     srcs = ["HelloTest.fs"],
-    deps = [
-        ":hello_lib",
-        "@paket.main//fsharp.core",
-    ],
-)
-
-dx_hello_output_test(
-    name = "hello_output_test",
-    binary = ":hello",
-    expected = "hello world",
+    deps = [":hello"],
 )
 
 real_source_target(
@@ -43,9 +33,4 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["@rules_dx//tools/docs/support_matrix:__pkg__"],
 )

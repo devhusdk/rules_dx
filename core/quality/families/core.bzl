@@ -1,8 +1,10 @@
 """Core real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "default_files_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//core/quality:sources.bzl", "QualityToolsInfo")
+
+visibility("public")
 
 TOOLS = {
     "actionlint": {
@@ -12,58 +14,64 @@ TOOLS = {
         "shard": "core",
     },
     "biome": {
-        "attr": attr.label(default = "@dx_tools//:biome", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_biome", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
-        "shard": "core",
+        "shard": "biome",
     },
     "buildifier": {
-        "attr": attr.label(default = "@dx_tools//:buildifier", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_buildifier", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
         "shard": "core",
     },
     "docstrfmt": {
-        "attr": attr.label(default = "@dx_prebuilt//:python_tool_docstrfmt", cfg = "exec", executable = True),
+        "attr": attr.label(default = "//config:tool_docstrfmt", cfg = "exec", executable = True),
         "capabilities": ["format"],
         "kind": "executable",
         "resources": "light",
         "runfiles_env": True,
-        "shard": "core",
+        "shard": "docstrfmt",
     },
     "lychee": {
-        "attr": attr.label(default = "@dx_tools//:lychee", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_lychee", allow_single_file = True, cfg = "exec"),
         "capabilities": ["lint"],
         "kind": "file",
         "resources": "light",
         "shard": "core",
     },
     "markdown_check": {
-        "attr": attr.label(default = "@dx_prebuilt//:quality_markdown", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_markdown_check", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
         "shard": "core",
     },
     "notebook_outputs": {
-        "attr": attr.label(default = "@dx_prebuilt//:quality_notebook", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_notebook_outputs", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
         "shard": "core",
     },
     "taplo": {
-        "attr": attr.label(default = "@dx_tools//:taplo", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_taplo", allow_single_file = True, cfg = "exec"),
+        "kind": "file",
+        "resources": "light",
+        "shard": "core",
+    },
+    "tombi": {
+        "attr": attr.label(default = "//config:tool_tombi", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
         "shard": "core",
     },
     "vale": {
-        "attr": attr.label(default = "@dx_tools//:vale", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_vale", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
-        "shard": "core",
+        "shard": "vale",
     },
     "zizmor": {
-        "attr": attr.label(default = "@dx_tools//:zizmor", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_zizmor", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
         "shard": "core",
@@ -71,15 +79,29 @@ TOOLS = {
 }
 
 _ACTIONLINT_ATTRS = {
-    "_actionlint_shellcheck": attr.label(default = "@dx_tools//:shellcheck", allow_single_file = True, cfg = "exec", doc = "The pinned shellcheck actionlint runs on run: blocks."),
+    "_actionlint_shellcheck": attr.label(default = "//config:tool_shellcheck", allow_single_file = True, cfg = "exec", doc = "The pinned shellcheck actionlint runs on run: blocks."),
 }
 
 SHARD_SPECS = {
+    "real_biome_format": {
+        "capability": "format",
+        "doc": "Biome real format aspect.",
+        "shard": "biome",
+    },
+    "real_biome_lint": {
+        "capability": "lint",
+        "doc": "Biome real lint aspect.",
+        "shard": "biome",
+    },
+    "real_docstrfmt_format": {
+        "capability": "format",
+        "doc": "docstrfmt real format aspect.",
+        "shard": "docstrfmt",
+    },
     "real_format": {
         "capability": "format",
         "doc": "Registers the exact-input real format pipeline action in dx_results.",
         "shard": "core",
-        "shared_attrs": True,
         "suffix": "",
     },
     "real_lint": {
@@ -87,15 +109,18 @@ SHARD_SPECS = {
         "doc": "Registers the exact-input real lint pipeline action in dx_results.",
         "extra_attrs": _ACTIONLINT_ATTRS,
         "shard": "core",
-        "shared_attrs": True,
         "suffix": "",
     },
     "real_typecheck": {
         "capability": "typecheck",
         "doc": "Registers the exact-input real typecheck pipeline action in dx_results.",
         "shard": "core",
-        "shared_attrs": True,
         "suffix": "",
+    },
+    "real_vale_lint": {
+        "capability": "lint",
+        "doc": "Vale real lint aspect.",
+        "shard": "vale",
     },
 }
 
@@ -125,7 +150,7 @@ def _vale_hook(target, _ctx, resolved, _capability, what, _shared):
                     converters.append(converter)
     return real_context(
         inputs = [converter.executable for (_, converter) in converters],
-        run_tools = [converter for (_, converter) in converters],
+        run_tools = converters,
         options = {"path_tools": [(name, converter.executable) for (name, converter) in converters]},
     )
 
@@ -150,8 +175,28 @@ _CFG = real_config(
     context_hooks = HOOKS,
 )
 
+def _group_member(group):
+    """Returns the member that runs the shards of one shard group."""
+    return real_member(_CFG, [name for name in SHARD_SPECS if SHARD_SPECS[name]["shard"] == group])
+
+MEMBER = _group_member("core")
+
+BIOME_MEMBER = _group_member("biome")
+
+DOCSTRFMT_MEMBER = _group_member("docstrfmt")
+
+VALE_MEMBER = _group_member("vale")
+
 real_lint_aspect = real_make_aspect(_CFG, "real_lint")
 
 real_format_aspect = real_make_aspect(_CFG, "real_format")
 
 real_typecheck_aspect = real_make_aspect(_CFG, "real_typecheck")
+
+real_biome_format_aspect = real_make_aspect(_CFG, "real_biome_format")
+
+real_biome_lint_aspect = real_make_aspect(_CFG, "real_biome_lint")
+
+real_docstrfmt_format_aspect = real_make_aspect(_CFG, "real_docstrfmt_format")
+
+real_vale_lint_aspect = real_make_aspect(_CFG, "real_vale_lint")

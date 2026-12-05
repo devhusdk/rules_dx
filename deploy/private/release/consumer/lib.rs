@@ -2,8 +2,10 @@
 //! extracted dx.
 
 /// Adds two numbers.
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+#[must_use]
+#[inline]
+pub const fn add(left: u64, right: u64) -> u64 {
+    left.saturating_add(right)
 }
 
 #[cfg(test)]

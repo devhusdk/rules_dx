@@ -1,16 +1,18 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":defs_tests.bzl", "capnp_library_tests")
+load(":defs.bzl", "capnproto_std_stage")
 
-package(default_visibility = ["//capnproto:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
+package(default_visibility = [
+    "//:__pkg__",
+    "//capnproto:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files([
     "codegen.bzl",
     "defs.bzl",
-    "defs_tests.bzl",
     "providers.bzl",
+    "root.BUILD.bazel",
 ])
-
-capnp_library_tests(name = "capnp_library_tests")
 
 real_source_target(
     name = "corpus_starlark",
@@ -18,8 +20,26 @@ real_source_target(
         "BUILD.bazel",
         "codegen.bzl",
         "defs.bzl",
-        "defs_tests.bzl",
         "providers.bzl",
+        "java.BUILD.bazel",
+        "root.BUILD.bazel",
+        "rust.BUILD.bazel",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob(["*.bzl"]) + [
+        "BUILD.bazel",
+        "java.BUILD.bazel",
+        "root.BUILD.bazel",
+        "rust.BUILD.bazel",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+capnproto_std_stage(
+    name = "std_stage",
+    srcs = ["//capnproto:std"],
 )

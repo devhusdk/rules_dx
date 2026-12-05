@@ -1,32 +1,37 @@
-load("@rules_dx//python:defs.bzl", "python_binary", "python_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_test")
 
 python_binary(
     name = "languages_bin",
-    srcs = ["languages.py"],
-    data = ["//tools/docs/support_matrix:facts"],
-    main = "languages.py",
-    visibility = ["//visibility:public"],
-)
-
-python_test(
-    name = "languages_test",
+    testonly = True,
     srcs = ["languages.py"],
     data = [
         "//tools/docs/support_matrix:facts",
+        "@dx_consumer_fixtures//:consumer.json",
         "@dx_test_tags_sources//:files.json",
         "@dx_test_tags_sources//:sources.json",
     ],
-    env = {
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
     main = "languages.py",
+    visibility = ["//docs:__pkg__"],
+)
+
+python_test(
+    name = "languages_links_test",
+    size = "small",
+    srcs = [
+        "languages.py",
+        "languages_links_test.py",
+    ],
+    imports = ["."],
+    main = "languages_links_test.py",
     runner = "plain",
 )
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "pages.bzl",
+    ],
     tags = ["corpus"],
 )

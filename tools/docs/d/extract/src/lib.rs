@@ -1,139 +1,306 @@
-//! Converts the JSON of `ldc2 -D -X` into one validated DocIr shard.
-//!
-//! The compiler JSON carries the ddoc comment, kind, protection and position of every
-//! declaration, but only mangled types. The signature text is therefore cut from the source
-//! at the declaration line, and the ddoc `Params:`, `Returns:` and `Examples:` sections fill in
-//! the parameter docs, the return doc and the examples.
+//! Converts LDC compiler JSON into a documentation IR shard.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
+use alloc::fmt::{self, Write as _};
+use core::error::Error;
+use core::mem;
+use std::path::Path;
 
 use documentation_ir::proto::{
     DocIr, Extension, Param, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
+use documentation_ir::tool::{
+    FlagError, PathIoError, Source, SourcesError, WriteShardError, parse_sources, path_io,
+};
 use serde_json::Value;
-use std::collections::BTreeMap;
-use std::fs;
 
-const LANGUAGE: &str = "d";
 const KEY_CONFIG: &str = "d.config";
+const LANGUAGE: &str = "d";
 
-/// One source file of the library: where the compiler read it, and where it lives in the repository.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Source {
-    pub exec_path: String,
-    pub rel: String,
-    pub generated: bool,
+/// Why a D extraction failed.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum DExtractError {
+    /// The IR validator rejected the shard.
+    InvalidIr(documentation_ir::Error),
+    /// The compiler JSON does not parse.
+    Malformed(serde_json::Error),
+    /// A module has no name.
+    NoModuleName {
+        /// The module's source file.
+        file: String,
+    },
+    /// The compiler JSON is not an array.
+    NotArray,
+    /// A module's file is missing from the sources manifest.
+    NotInManifest {
+        /// The module's source file.
+        file: String,
+    },
+    /// An input file could not be read.
+    Read(PathIoError),
+    /// The sources manifest is invalid.
+    Sources(SourcesError),
+    /// The shard could not be written.
+    Write(WriteShardError),
 }
 
-/// The inputs of one conversion.
+/// Parsed command-line flags.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Options {
+    /// Path of the compiler JSON input.
     pub api: String,
-    pub sources: String,
-    pub out: String,
-    pub package: String,
+    /// Extra configuration text recorded in the shard.
     pub config: String,
+    /// Path of the shard output.
+    pub out: String,
+    /// Package the modules belong to.
+    pub package: String,
+    /// Path of the sources manifest.
+    pub sources: String,
 }
 
-/// The usage line shown for a rejected invocation.
-pub fn usage() -> &'static str {
-    "usage: d_extract --api FILE --sources FILE --out FILE --package NAME [--config TEXT]"
+/// Doc-comment sections of one declaration.
+#[derive(Debug, Default)]
+#[non_exhaustive]
+pub struct Sections {
+    /// Example code blocks.
+    pub examples: Vec<String>,
+    /// Parameter docs by name.
+    pub params: BTreeMap<String, String>,
+    /// Return value docs.
+    pub returns: Option<String>,
+    /// Summary text before any heading.
+    pub summary: String,
 }
 
-/// Parses argv into inputs, or returns the rejection text.
-pub fn parse(args: &[String]) -> Result<Options, String> {
+impl fmt::Display for DExtractError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::InvalidIr(ref error) => {
+                f.write_str("invalid IR: ")?;
+                fmt::Debug::fmt(error, f)
+            }
+            Self::Malformed(ref error) => write!(f, "bad JSON: {error}"),
+            Self::NoModuleName { ref file } => write!(f, "module in '{file}' has no name"),
+            Self::NotArray => f.write_str("compiler JSON is not an array"),
+            Self::NotInManifest { ref file } => {
+                write!(f, "module file '{file}' is not in the srcs manifest")
+            }
+            Self::Read(ref error) => error.fmt(f),
+            Self::Sources(ref error) => error.fmt(f),
+            Self::Write(ref error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for DExtractError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Malformed(ref error) => Some(error),
+            Self::Read(ref error) => Some(error),
+            Self::Sources(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::InvalidIr(_)
+            | Self::NoModuleName { .. }
+            | Self::NotArray
+            | Self::NotInManifest { .. } => None,
+        }
+    }
+}
+
+impl Sections {
+    /// Splits a doc comment into summary, params, returns and examples.
+    #[inline]
+    #[must_use]
+    pub fn parse(comment: &str) -> Self {
+        let normalized = comment.replace("\r\n", "\n");
+        let mut sections = Self::default();
+        let mut mode = "";
+        let mut summary: Vec<&str> = Vec::new();
+        let mut returns: Vec<&str> = Vec::new();
+        let mut example: Vec<&str> = Vec::new();
+        let mut last_param: Option<String> = None;
+        for line in normalized.lines() {
+            if let Some(rest) = line.trim().strip_prefix("Returns:")
+                && !rest.trim().is_empty()
+            {
+                mode = "returns";
+                returns.push(rest.trim());
+                continue;
+            }
+            let heading = line.trim().strip_suffix(':').map(str::trim);
+            match heading {
+                Some("Params") => {
+                    mode = "params";
+                    continue;
+                }
+                Some("Returns") => {
+                    mode = "returns";
+                    continue;
+                }
+                Some("Examples" | "Example") => {
+                    mode = "examples";
+                    continue;
+                }
+                _ => {}
+            }
+            match mode {
+                "params" => {
+                    if let Some((name, doc)) = line.split_once(" = ")
+                        && !name.trim().is_empty()
+                        && !name.trim().contains(char::is_whitespace)
+                    {
+                        last_param = Some(name.trim().to_owned());
+                        let _previous: Option<String> = sections
+                            .params
+                            .insert(name.trim().to_owned(), doc.trim().to_owned());
+                        continue;
+                    }
+                    if let Some(name) = last_param.as_ref()
+                        && let Some(doc) = sections.params.get_mut(name)
+                        && !line.trim().is_empty()
+                    {
+                        doc.push(' ');
+                        doc.push_str(line.trim());
+                    }
+                }
+                "returns" => returns.push(line),
+                "examples" => example.push(line),
+                _ => summary.push(line),
+            }
+        }
+        summary.join("\n").trim().clone_into(&mut sections.summary);
+        let returns_text = returns.join("\n").trim().to_owned();
+        if !returns_text.is_empty() {
+            sections.returns = Some(returns_text);
+        }
+        let example_text = example.join("\n").trim().to_owned();
+        if !example_text.is_empty() {
+            sections.examples.push(format!("```d\n{example_text}\n```"));
+        }
+        sections
+    }
+}
+
+/// Parses the command-line flags.
+///
+/// # Errors
+///
+/// Returns a [`FlagError`] when a flag is missing or unknown.
+#[inline]
+pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(
         args,
         &["--api", "--sources", "--out", "--package", "--config"],
     )?;
+    let api = flags.one("--api")?;
+    let sources = flags.one("--sources")?;
+    let out = flags.one("--out")?;
+    let package = flags.one("--package")?;
+    let config = flags.optional("--config")?.unwrap_or_default();
     Ok(Options {
-        api: flags.one("--api")?,
-        sources: flags.one("--sources")?,
-        out: flags.one("--out")?,
-        package: flags.one("--package")?,
-        config: flags.optional("--config")?.unwrap_or_default(),
+        api,
+        config,
+        out,
+        package,
+        sources,
     })
 }
 
-/// Parses a srcs manifest of `exec_path<TAB>rel<TAB>generated` lines.
-pub fn parse_sources(text: &str) -> Result<Vec<Source>, String> {
-    text.lines()
-        .filter(|line| !line.is_empty())
-        .map(|line| {
-            let parts: Vec<&str> = line.split('\t').collect();
-            match parts.as_slice() {
-                [exec_path, rel, generated] => Ok(Source {
-                    exec_path: (*exec_path).to_owned(),
-                    rel: (*rel).to_owned(),
-                    generated: *generated == "1",
-                }),
-                _ => Err(format!("bad srcs manifest line '{line}'")),
-            }
-        })
-        .collect()
-}
-
-/// Reads, converts, validates and writes one shard. Nothing is written on error.
-pub fn run(options: &Options) -> Result<(), String> {
-    let read = |path: &str| {
-        fs::read_to_string(path).map_err(|error| format!("cannot read {path}: {error}"))
-    };
+/// Reads the inputs, converts them and writes the shard.
+///
+/// # Errors
+///
+/// Returns a [`DExtractError`] when reading, converting or writing fails.
+#[inline]
+pub fn run(options: &Options) -> Result<(), DExtractError> {
+    let read = |path: &str| path_io::read_to_string(Path::new(path)).map_err(DExtractError::Read);
     let json = read(&options.api)?;
-    let sources = parse_sources(&read(&options.sources)?)?;
+    let sources = parse_sources(&read(&options.sources)?).map_err(DExtractError::Sources)?;
     let mut texts = BTreeMap::new();
     for source in &sources {
-        texts.insert(source.exec_path.clone(), read(&source.exec_path)?);
+        let _previous: Option<String> =
+            texts.insert(source.exec_path.clone(), read(&source.exec_path)?);
     }
     let shard = convert(&json, &sources, &texts, &options.package, &options.config)?;
-    documentation_ir::tool::write_shard(&options.out, &shard)
+    documentation_ir::tool::write_shard(&options.out, &shard).map_err(DExtractError::Write)
 }
 
-struct Context<'a> {
-    package: &'a str,
+/// Runs the extractor and returns the process exit code.
+#[inline]
+#[must_use]
+pub fn run_process(args: &[String]) -> i32 {
+    documentation_ir::tool::run_process("d_extract", usage(), parse, run, args)
+}
+
+/// The usage line.
+#[inline]
+#[must_use]
+pub const fn usage() -> &'static str {
+    "usage: d_extract --api FILE --sources FILE --out FILE --package NAME [--config TEXT]"
+}
+
+struct Context<'ctx> {
     config: String,
-    sources: &'a [Source],
-    texts: &'a BTreeMap<String, String>,
+    package: &'ctx str,
+    sources: &'ctx [Source],
+    texts: &'ctx BTreeMap<String, String>,
 }
 
-/// Converts the compiler JSON into a validated IR shard. `texts` maps each exec path to its text.
+/// Converts compiler JSON into a validated shard for `package`.
+///
+/// # Errors
+///
+/// Returns a [`DExtractError`] when the JSON is malformed or a module is
+/// unnamed or missing from the manifest.
+#[inline]
 pub fn convert(
     json: &str,
     sources: &[Source],
     texts: &BTreeMap<String, String>,
     package: &str,
     config: &str,
-) -> Result<DocIr, String> {
-    let root: Value = serde_json::from_str(json).map_err(|error| format!("bad JSON: {error}"))?;
-    let modules = root
-        .as_array()
-        .ok_or_else(|| "compiler JSON is not an array".to_owned())?;
+) -> Result<DocIr, DExtractError> {
+    let root: Value = serde_json::from_str(json).map_err(DExtractError::Malformed)?;
+    let modules = root.as_array().ok_or(DExtractError::NotArray)?;
     let mut text = format!("ldc-json=1;package={package}");
     if !config.is_empty() {
-        text.push_str(&format!(";config={config}"));
+        write!(text, ";config={config}").unwrap_or_default();
     }
     let context = Context {
-        package,
         config: text,
+        package,
         sources,
         texts,
     };
     let mut symbols = Vec::new();
-    for module in modules.iter().filter(|m| text_of(m, "kind") == "module") {
+    for module in modules
+        .iter()
+        .filter(|node| text_of(node, "kind") == "module")
+    {
         let file = text_of(module, "file");
-        let Some(source) = sources.iter().find(|s| s.exec_path == file) else {
-            return Err(format!("module file '{file}' is not in the srcs manifest"));
+        let Some(source) = sources.iter().find(|candidate| candidate.exec_path == file) else {
+            return Err(DExtractError::NotInManifest {
+                file: file.to_owned(),
+            });
         };
         let name = text_of(module, "name");
         if name.is_empty() {
-            return Err(format!("module in '{file}' has no name"));
+            return Err(DExtractError::NoModuleName {
+                file: file.to_owned(),
+            });
         }
         let id = qualified("", name);
         symbols.push(symbol(
@@ -142,30 +309,30 @@ pub fn convert(
             source,
             &id,
             SymbolKind::Module,
-            name.to_owned(),
+            name,
         ));
         members(&context, module, source, &id, false, &mut symbols);
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     for symbol in &mut symbols {
         let count = seen.entry(symbol.id.clone()).or_insert(0);
-        *count += 1;
+        *count = count.saturating_add(1);
         if *count > 1 {
             symbol.id = format!("{}@{}", symbol.id, count);
         }
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),
         symbols,
     };
-    documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
+    documentation_ir::validate_shard(&shard).map_err(DExtractError::InvalidIr)?;
     Ok(shard)
 }
 
-fn text_of<'a>(value: &'a Value, key: &str) -> &'a str {
+fn text_of<'val>(value: &'val Value, key: &str) -> &'val str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
@@ -231,17 +398,12 @@ fn members(
             kind,
             SymbolKind::Class | SymbolKind::Interface | SymbolKind::Enum
         );
-        out.push(symbol(
-            context,
-            child,
-            source,
-            &id,
-            kind,
-            name.to_owned(),
-        ));
+        out.push(symbol(context, child, source, &id, kind, name));
         if aggregate {
             members(context, child, source, &id, true, out);
-        } else if text_of(child, "kind") == "template" {
+            continue;
+        }
+        if text_of(child, "kind") == "template" {
             for inner in child
                 .get("members")
                 .and_then(Value::as_array)
@@ -261,9 +423,9 @@ fn template_kind(template: &Value) -> SymbolKind {
         .and_then(Value::as_array)
         .and_then(|all| {
             all.iter()
-                .find(|m| text_of(m, "name") == text_of(template, "name"))
+                .find(|member| text_of(member, "name") == text_of(template, "name"))
         });
-    match inner.map(|m| text_of(m, "kind")) {
+    match inner.map(|member| text_of(member, "kind")) {
         Some("function") => SymbolKind::Function,
         Some("class" | "struct" | "union") => SymbolKind::Class,
         Some("interface") => SymbolKind::Interface,
@@ -277,31 +439,48 @@ fn symbol(
     source: &Source,
     id: &str,
     kind: SymbolKind,
-    name: String,
+    name: &str,
 ) -> Symbol {
     let line = node.get("line").and_then(Value::as_u64).unwrap_or(1).max(1);
     let text = context
         .sources
         .iter()
-        .find(|s| s.exec_path == source.exec_path)
-        .and_then(|s| context.texts.get(&s.exec_path))
+        .find(|candidate| candidate.exec_path == source.exec_path)
+        .and_then(|candidate| context.texts.get(&candidate.exec_path))
         .map_or("", String::as_str);
-    let comment = text_of(node, "comment");
-    let docs = Sections::parse(comment);
+    let docs = Sections::parse(text_of(node, "comment"));
     let signature = match kind {
         SymbolKind::Module => format!("module {name};"),
-        SymbolKind::EnumVariant => match node.get("value").and_then(Value::as_str) {
-            Some(value) => format!("{name} = {value}"),
-            None => name.clone(),
-        },
-        _ => declaration(text, line as usize),
+        SymbolKind::EnumVariant => node
+            .get("value")
+            .and_then(Value::as_str)
+            .map_or_else(|| name.to_owned(), |value| format!("{name} = {value}")),
+        SymbolKind::Unspecified
+        | SymbolKind::Class
+        | SymbolKind::Interface
+        | SymbolKind::Function
+        | SymbolKind::Method
+        | SymbolKind::Field
+        | SymbolKind::Property
+        | SymbolKind::Constant
+        | SymbolKind::Enum
+        | SymbolKind::TypeAlias
+        | SymbolKind::Macro
+        | SymbolKind::Variable
+        | SymbolKind::Component
+        | SymbolKind::Event
+        | SymbolKind::Slot => declaration(text, usize::try_from(line).unwrap_or(usize::MAX)),
     };
     let params = parameter_names(node)
         .into_iter()
-        .map(|param| Param {
-            r#type: parameter_type(&signature, &param),
-            doc: docs.params.get(&param).cloned().unwrap_or_default(),
-            name: param,
+        .map(|param| {
+            let r#type = parameter_type(&signature, &param);
+            let doc = docs.params.get(&param).cloned().unwrap_or_default();
+            Param {
+                name: param,
+                r#type,
+                doc,
+            }
         })
         .collect();
     let returns = docs.returns.clone().map(|doc| Returns {
@@ -310,7 +489,7 @@ fn symbol(
     });
     Symbol {
         id: format!("{LANGUAGE}:{}:{id}", context.package),
-        kind: kind as i32,
+        kind: i32::from(kind),
         signature_text: signature,
         doc_markdown: docs.summary,
         params,
@@ -321,7 +500,7 @@ fn symbol(
             line,
             generated: source.generated,
         }),
-        visibility: Visibility::Public as i32,
+        visibility: i32::from(Visibility::Public),
         relations: None,
         extensions: vec![Extension {
             key: KEY_CONFIG.to_owned(),
@@ -344,7 +523,9 @@ fn parameter_names(node: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The declaration text from `line` to the first `{`, `;` or `=>` outside parentheses.
+/// Joins the declaration starting at `line` into one whitespace-normalized string.
+#[inline]
+#[must_use]
 pub fn declaration(text: &str, line: usize) -> String {
     let mut out = String::new();
     let mut depth = 0usize;
@@ -352,11 +533,11 @@ pub fn declaration(text: &str, line: usize) -> String {
     'lines: for source_line in text.lines().skip(line.saturating_sub(1)).take(16) {
         for ch in source_line.chars() {
             match ch {
-                '(' | '[' => depth += 1,
+                '(' | '[' => depth = depth.saturating_add(1),
                 ')' | ']' => depth = depth.saturating_sub(1),
                 '{' | ';' if depth == 0 => break 'lines,
                 '>' if depth == 0 && previous == '=' => {
-                    out.pop();
+                    let _popped: Option<char> = out.pop();
                     break 'lines;
                 }
                 _ => {}
@@ -369,21 +550,20 @@ pub fn declaration(text: &str, line: usize) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The type of one parameter, read from the first parenthesis group of the signature.
 fn parameter_type(signature: &str, name: &str) -> String {
-    let Some(start) = signature.find('(') else {
+    let Some((_, inside)) = signature.split_once('(') else {
         return String::new();
     };
     let mut depth = 0usize;
     let mut current = String::new();
     let mut parts: Vec<String> = Vec::new();
-    for ch in signature[start + 1..].chars() {
+    for ch in inside.chars() {
         match ch {
-            '(' | '[' => depth += 1,
+            '(' | '[' => depth = depth.saturating_add(1),
             ')' | ']' if depth == 0 => break,
-            ')' | ']' => depth -= 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
             ',' if depth == 0 => {
-                parts.push(std::mem::take(&mut current));
+                parts.push(mem::take(&mut current));
                 continue;
             }
             _ => {}
@@ -400,85 +580,6 @@ fn parameter_type(signature: &str, name: &str) -> String {
         }
     }
     String::new()
-}
-
-/// The parts of one ddoc comment.
-#[derive(Debug, Default)]
-pub struct Sections {
-    pub summary: String,
-    pub params: BTreeMap<String, String>,
-    pub returns: Option<String>,
-    pub examples: Vec<String>,
-}
-
-impl Sections {
-    /// Splits a ddoc comment at its `Params:`, `Returns:` and `Examples:` headings.
-    pub fn parse(comment: &str) -> Sections {
-        let comment = comment.replace("\r\n", "\n");
-        let mut sections = Sections::default();
-        let mut mode = "";
-        let mut summary: Vec<&str> = Vec::new();
-        let mut returns: Vec<&str> = Vec::new();
-        let mut example: Vec<&str> = Vec::new();
-        let mut last_param: Option<String> = None;
-        for line in comment.lines() {
-            if let Some(rest) = line.trim().strip_prefix("Returns:")
-                && !rest.trim().is_empty()
-            {
-                mode = "returns";
-                returns.push(rest.trim());
-                continue;
-            }
-            let heading = line.trim().strip_suffix(':').map(str::trim);
-            match heading {
-                Some("Params") => {
-                    mode = "params";
-                    continue;
-                }
-                Some("Returns") => {
-                    mode = "returns";
-                    continue;
-                }
-                Some("Examples" | "Example") => {
-                    mode = "examples";
-                    continue;
-                }
-                _ => {}
-            }
-            match mode {
-                "params" => {
-                    if let Some((name, doc)) = line.split_once(" = ")
-                        && !name.trim().is_empty()
-                        && !name.trim().contains(char::is_whitespace)
-                    {
-                        last_param = Some(name.trim().to_owned());
-                        sections
-                            .params
-                            .insert(name.trim().to_owned(), doc.trim().to_owned());
-                    } else if let Some(name) = &last_param
-                        && let Some(doc) = sections.params.get_mut(name)
-                        && !line.trim().is_empty()
-                    {
-                        doc.push(' ');
-                        doc.push_str(line.trim());
-                    }
-                }
-                "returns" => returns.push(line),
-                "examples" => example.push(line),
-                _ => summary.push(line),
-            }
-        }
-        sections.summary = summary.join("\n").trim().to_owned();
-        let returns = returns.join("\n").trim().to_owned();
-        if !returns.is_empty() {
-            sections.returns = Some(returns);
-        }
-        let example = example.join("\n").trim().to_owned();
-        if !example.is_empty() {
-            sections.examples.push(format!("```d\n{example}\n```"));
-        }
-        sections
-    }
 }
 
 #[cfg(test)]

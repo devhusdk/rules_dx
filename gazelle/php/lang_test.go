@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -79,7 +78,7 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 func TestGenerateKeepsAutoloadFilesOutOfSrcs(t *testing.T) {
 	root := t.TempDir()
 	writeFixture(t, root, map[string]string{
-		"pkg/BUILD.bazel": "php_library(name = \"pkg\", srcs = [], autoload_files = [\"src/functions.php\"])\n",
+		"pkg/BUILD.bazel":       "php_library(name = \"pkg\", srcs = [], autoload_files = [\"src/functions.php\"])\n",
 		"pkg/src/A.php":         "<?php\nclass A {}\n",
 		"pkg/src/functions.php": "<?php\nnamespace N;\nfunction f() { new Dep(); }\n",
 	})
@@ -146,37 +145,43 @@ func TestGenerateRejectsDuplicateTestNames(t *testing.T) {
 	}
 }
 
-func TestGenerateReportsUnreadableSourceTrees(t *testing.T) {
-	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("directory permissions are not enforced here")
+func generateFailing(t *testing.T, root, locked string) {
+	t.Helper()
+	lang := NewLanguage().(*phpLang)
+	result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"})
+	if !lang.Failed() {
+		t.Fatal("unreadable directory was dropped without an error")
 	}
-	for _, c := range []struct{ file, locked string }{
-		{"src/Models/A.php", "src/Models"},
-		{"tests/Unit/XTest.php", "tests/Unit"},
-		{"test/Unit/XTest.php", "test/Unit"},
-	} {
-		t.Run(c.locked, func(t *testing.T) {
-			root := t.TempDir()
-			writeFixture(t, root, map[string]string{"pkg/" + c.file: "<?php\n"})
-			dir := filepath.Join(root, "pkg", filepath.FromSlash(c.locked))
-			if err := os.Chmod(dir, 0); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if msg := strings.Join(lang.Errors(), "\n"); !strings.Contains(msg, "pkg") || !strings.Contains(msg, locked) {
+		t.Errorf("error %q does not name the package and %s", msg, locked)
+	}
+	if len(result.Gen) != 0 {
+		t.Errorf("generated %d rules for a failed walk, want none", len(result.Gen))
+	}
+}
 
-			lang := NewLanguage().(*phpLang)
-			result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"})
-			if !lang.Failed() {
-				t.Fatal("unreadable directory was dropped without an error")
-			}
-			if msg := strings.Join(lang.Errors(), "\n"); !strings.Contains(msg, "pkg") || !strings.Contains(msg, c.locked) {
-				t.Errorf("error %q does not name the package and %s", msg, c.locked)
-			}
-			if len(result.Gen) != 0 {
-				t.Errorf("generated %d rules for a failed walk, want none", len(result.Gen))
-			}
+func TestGenerateReportsSourceTreesThatCannotBeRead(t *testing.T) {
+	for _, locked := range []string{"src", "tests", "test"} {
+		t.Run(locked, func(t *testing.T) {
+			root := t.TempDir()
+			writeFixture(t, root, map[string]string{"pkg/" + locked: "not a directory\n"})
+			generateFailing(t, root, locked)
 		})
 	}
+}
+
+func TestGenerateReportsNestedSourceTreesWithoutPermission(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, map[string]string{"pkg/src/Models/A.php": "<?php\n"})
+	dir := filepath.Join(root, "pkg", "src", "Models")
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if _, err := os.ReadDir(dir); err == nil {
+		t.Skip("directory permissions are not enforced for this user")
+	}
+	generateFailing(t, root, "src/Models")
 }
 
 func TestGenerateAllowsMissingSourceTrees(t *testing.T) {
@@ -197,7 +202,7 @@ func TestGenerateAllowsMissingSourceTrees(t *testing.T) {
 func TestImportsIndexDeclaredNames(t *testing.T) {
 	root := t.TempDir()
 	writeFixture(t, root, map[string]string{
-		"pkg/src/Thing.php":  "<?php\nnamespace Acme;\nclass Thing {}\ninterface Face {}\n",
+		"pkg/src/Thing.php": "<?php\nnamespace Acme;\nclass Thing {}\ninterface Face {}\n",
 		"pkg/functions.php": "<?php\nnamespace Acme;\nfunction helper() {}\n",
 	})
 	lib := rule.NewRule(LibraryKind, "pkg")
@@ -250,10 +255,116 @@ func TestResolveDoesNotTreatNamespacedNamesAsBuiltins(t *testing.T) {
 	}
 }
 
+func TestResolveMapsRunfilesClassToRulesDx(t *testing.T) {
+	lang, r := resolveImports(t, []string{"Bazel\\Runfiles\\Runfiles"})
+	if lang.Failed() {
+		t.Fatalf("runfiles import was reported: %v", lang.Errors())
+	}
+	if deps := r.AttrStrings("deps"); len(deps) != 1 || deps[0] != "@rules_dx//php:runfiles" {
+		t.Errorf("deps = %v, want [@rules_dx//php:runfiles]", deps)
+	}
+}
+
 func TestResolveReportsVendorImportWithHint(t *testing.T) {
 	lang, _ := resolveImports(t, []string{"Vendor\\Lib\\Thing"})
 	errs := lang.Errors()
 	if len(errs) != 1 || !strings.Contains(errs[0], "Vendor\\Lib\\Thing") || !strings.Contains(errs[0], "gazelle:resolve") {
 		t.Errorf("errors = %v, want one unresolved Vendor\\Lib\\Thing with a resolve hint", errs)
+	}
+}
+
+func TestGenerateKeepsHandwrittenTestsWithoutSources(t *testing.T) {
+	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`php_test(name = "bench_report_test", srcs = ["bench.php"])`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	writeFixture(t, root, map[string]string{"pkg/bench.php": "x\n"})
+	result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file, RegularFiles: []string{"bench.php"}})
+	if len(result.Empty) != 0 {
+		t.Errorf("empty = %v, want none", result.Empty)
+	}
+}
+
+func TestGenerateKeepsLibrariesWithLabelSources(t *testing.T) {
+	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`php_library(name = "runfiles", srcs = ["//pkg/private:Runfiles.php"])`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	writeFixture(t, root, map[string]string{"pkg/BUILD.bazel": "\n"})
+	result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file})
+	if len(result.Empty) != 0 {
+		t.Errorf("empty = %v, want none", result.Empty)
+	}
+}
+
+func TestGenerateSkipsSourcesOfHandwrittenRules(t *testing.T) {
+	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`php_bench(name = "sum_bench", srcs = ["SumBench.php"])`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	writeFixture(t, root, map[string]string{"pkg/SumBench.php": "<?php\n"})
+	result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file, RegularFiles: []string{"SumBench.php"}})
+	if len(result.Gen) != 0 {
+		t.Errorf("generated %v, want none", result.Gen)
+	}
+}
+
+func TestGenerateKeepsHandwrittenLibrarySplit(t *testing.T) {
+	file, err := rule.LoadData("BUILD.bazel", "pkg/hello", []byte(`
+php_library(name = "format", srcs = ["src/Hello/Format/Upper.php"])
+php_library(name = "greeter", srcs = ["src/Hello/Greeter.php"], deps = [":format"])
+php_binary(name = "hello", main = "bin/hello.php", deps = [":greeter"])
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	writeFixture(t, root, map[string]string{
+		"pkg/hello/src/Hello/Format/Upper.php": "<?php\nnamespace Hello\\Format;\nclass Upper {}\n",
+		"pkg/hello/src/Hello/Greeter.php":      "<?php\nnamespace Hello;\nuse Hello\\Format\\Upper;\nclass Greeter {}\n",
+		"pkg/hello/bin/hello.php":              "<?php\nnew Hello\\Greeter();\n",
+	})
+	lang := NewLanguage().(*phpLang)
+	result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg/hello"), Rel: "pkg/hello", File: file})
+	if errs := lang.Errors(); len(errs) != 0 {
+		t.Fatalf("errors = %v, want none", errs)
+	}
+	var got []string
+	for _, r := range result.Gen {
+		got = append(got, r.Kind()+" "+r.Name()+" "+strings.Join(r.AttrStrings("srcs"), ","))
+	}
+	want := []string{
+		"php_library format src/Hello/Format/Upper.php",
+		"php_library greeter src/Hello/Greeter.php",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("generated %v, want %v", got, want)
+	}
+	if len(result.Imports) != 2 {
+		t.Fatalf("imports = %v, want two sets", result.Imports)
+	}
+	if names, _ := common.UnwrapImportSet(result.Imports[1]); !reflect.DeepEqual(names, []string{`Hello\Format\Upper`}) {
+		t.Errorf("imports = %v, want greeter importing Hello\\Format\\Upper", result.Imports)
+	}
+}
+
+func TestGenerateKeepsEmptySrcsLibrary(t *testing.T) {
+	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`
+php_library(name = "pkg", srcs = ["src/Keep.php"])
+php_library(name = "factory_deprecations", srcs = [], deps = [":pkg"])
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	writeFixture(t, root, map[string]string{"pkg/src/Keep.php": "<?php\nclass Keep {}\n"})
+	result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file})
+	for _, r := range result.Empty {
+		if r.Name() == "factory_deprecations" {
+			t.Errorf("empty lists factory_deprecations, want it kept")
+		}
 	}
 }

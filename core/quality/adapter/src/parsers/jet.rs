@@ -1,16 +1,17 @@
+//! Parser for jet output.
+
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::{FileFinding, ParseError, as_text, finding};
+use super::common::{FileFinding, ParseError, as_text, finding};
 
 const TOOL: &str = "jet";
 
-/// Findings from the JSON-lines report the pinned `jet.jl` driver writes.
+/// Parses jet.
 ///
-/// Each line is `{"v":1,"kind":..,"message":..,"frames":[{"file":..,"line":..}]}` with the
-/// frames ordered from the analysis entry to the error point. A finding lands on the
-/// deepest frame inside an owned file; a report with no owned frame is dropped. The rule
-/// is `jet/<kind>` and the severity is error. `files` holds the owned paths as the run
-/// spells them.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_jet(report: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(TOOL, report)?;
     let mut findings: Vec<FileFinding> = Vec::new();
@@ -123,26 +124,37 @@ mod tests {
 
     #[test]
     fn jet_empty_reports_have_no_findings() {
-        assert!(parse_jet(b"", &["/s/a.jl"]).expect("empty").is_empty());
-        assert!(
-            parse_jet(REPORT.as_bytes(), &["/s/other.jl"])
-                .expect("other")
-                .is_empty()
-        );
+        let empty = parse_jet(b"", &["/s/a.jl"]).expect("empty");
+        assert!(empty.is_empty(), "{empty:?}");
+        let other = parse_jet(REPORT.as_bytes(), &["/s/other.jl"]).expect("other");
+        assert!(other.is_empty(), "{other:?}");
     }
 
     #[test]
     fn jet_malformed_reports_fail_the_run() {
-        assert!(parse_jet(b"not json", &[]).is_err());
-        assert!(parse_jet(br#"{"v":2,"kind":"k","message":"m","frames":[]}"#, &[]).is_err());
-        assert!(parse_jet(br#"{"v":1,"message":"m","frames":[]}"#, &[]).is_err());
-        assert!(parse_jet(br#"{"v":1,"kind":"k","message":"m"}"#, &[]).is_err());
+        assert!(parse_jet(b"not json", &[]).err().is_some());
+        assert!(
+            parse_jet(br#"{"v":2,"kind":"k","message":"m","frames":[]}"#, &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jet(br#"{"v":1,"message":"m","frames":[]}"#, &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_jet(br#"{"v":1,"kind":"k","message":"m"}"#, &[])
+                .err()
+                .is_some()
+        );
         assert!(
             parse_jet(
                 br#"{"v":1,"kind":"k","message":"m","frames":[{"file":"/s/a.jl"}]}"#,
                 &["/s/a.jl"]
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 }

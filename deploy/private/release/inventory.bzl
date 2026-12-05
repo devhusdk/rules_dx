@@ -1,9 +1,7 @@
-"""Lists the third-party crates one Rust binary ships, with their license texts.
-
-For rules_dx's own release archives. Not a consumer API.
-"""
+"""Lists the third-party crates one Rust binary ships, with their license texts."""
 
 load("@rules_rust//rust:defs.bzl", "rust_common")
+load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//deploy/private:native_runtime.bzl", "NativeRuntimeInfo")
 
 ShippedCratesInfo = provider(
@@ -30,7 +28,7 @@ def license_text_name(basename):
     return False
 
 def license_text_member(name, crate = ""):
-    """Returns whether a crate file path is a license text: LICENSE* at the root, a file in LICENSES/, or a listed bundled text."""
+    """Returns whether a crate file path is a license text: LICENSE* at the root."""
     if name in _BUNDLED_TEXTS.get(crate, []):
         return True
     if "/" not in name:
@@ -77,7 +75,7 @@ def _shipped_crates_aspect_impl(target, ctx):
         manifests = [
             f
             for f in getattr(ctx.rule.files, "compile_data", [])
-            if f.owner.package == "" and f.owner.name == "Cargo.toml"
+            if f.owner.package == "" and f.owner.name == LOCK_REGISTRY["cargo"]["manifest"]
         ]
         direct.append(struct(
             crate = crate,
@@ -117,6 +115,11 @@ def _shipped_inventory_impl(ctx):
         inputs.extend(c.texts)
         texts.append(ctx.actions.declare_file(inventory_text_path(ctx.label.name, c.crate, c.version)))
     document = {"crates": records, "schema": INVENTORY_SCHEMA}
+    fetched = {}
+    for f in ctx.files.inventory_texts:
+        fetched[f.basename] = f.path
+        inputs.append(f)
+    document["inventory_texts"] = fetched
     runtime_records = []
     runtime_inputs = []
     for target in ctx.attr.runtimes:
@@ -177,6 +180,11 @@ _shipped_inventory = rule(
             doc = "native_runtime targets the archive ships next to the app.",
             providers = [NativeRuntimeInfo],
         ),
+        "inventory_texts": attr.label_list(
+            doc = "Fetched license.toml [[inventory]] texts, each named by its sha256, read for crates that ship no license text.",
+            allow_files = True,
+            default = [Label("@dx_inventory_texts//:texts")],
+        ),
         "_licenses": attr.label(default = Label("//:license.toml"), allow_single_file = True),
         "_lock": attr.label(default = Label("//:cargo-bazel-lock.json"), allow_single_file = True),
         "_tool": attr.label(
@@ -188,7 +196,7 @@ _shipped_inventory = rule(
 )
 
 def shipped_inventory(name, app, runtimes = [], **kwargs):
-    """Declares `name` (the NOTICE manifest) and `name_texts` (the per-crate texts) for one Rust binary."""
+    """Declares the NOTICE manifest and texts for one Rust binary."""
     _shipped_inventory(name = name, app = app, runtimes = runtimes, **kwargs)
     if runtimes:
         native.filegroup(

@@ -15,6 +15,7 @@ def add(first: int, second: int) -> int:
     -------
     int
         The sum.
+
     """
     return first + second
 

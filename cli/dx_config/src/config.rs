@@ -6,46 +6,50 @@ use serde::Deserialize;
 
 use crate::conventions::{self, ConventionProblem};
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum Tier {
-    #[default]
-    Standard,
-    Strict,
-}
-
-impl Tier {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Tier::Standard => "standard",
-            Tier::Strict => "strict",
-        }
-    }
-}
-
-/// The optional root file for tier, tool selection and scope.
+/// The optional root file for tool selection and scope.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DxConfig {
-    pub schema_version: u32,
-    /// The tier for every family that does not set its own.
+    /// The branch or ref comparison and test selection settings.
     #[serde(default)]
-    pub tier: Option<Tier>,
-    /// Tools dropped from every family, for example `["typos"]`.
+    pub affected: AffectedConfig,
+    /// Commit checks run by `dx check --affected`.
     #[serde(default)]
-    pub skip_tools: Vec<String>,
+    pub check: CheckConfig,
+    /// Coverage minimums to enforce.
+    #[serde(default)]
+    pub coverage: CoverageConfig,
     /// Per-family overrides, keyed by family id.
     #[serde(default)]
     pub families: BTreeMap<String, FamilyConfig>,
-    #[serde(default)]
-    pub scope: Scope,
+    /// Oversized files a change may keep.
     #[serde(default)]
     pub large_files: LargeFiles,
+    /// Bazel targets dx leaves out.
     #[serde(default)]
-    pub check: CheckConfig,
+    pub scope: Scope,
+    /// The version of the dx.toml format.
+    pub schema_version: u32,
+    /// Tools dropped from every family.
+    #[serde(default)]
+    pub skip_tools: Vec<String>,
 }
 
-/// Oversized files a change may keep. Lock files are always allowed.
+/// Coverage minimums to enforce.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CoverageConfig {
+    /// Minimum percent of eligible lines covered.
+    #[serde(default)]
+    #[schemars(range(max = 100))]
+    pub min: Option<u32>,
+    /// Minimum percent of added lines covered.
+    #[serde(default)]
+    #[schemars(range(max = 100))]
+    pub min_changed_lines: Option<u32>,
+}
+
+/// Oversized files a change may keep.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LargeFiles {
@@ -58,11 +62,24 @@ pub struct LargeFiles {
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckConfig {
-    /// Lint the commit subjects since the merge base. Off when left out.
+    /// Lint the commit subjects since the merge base.
     #[serde(default)]
     pub commits: Option<CommitsPolicy>,
 }
 
+/// How `--affected` finds the changes to select from.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AffectedConfig {
+    /// The branch or ref whose merge base with `HEAD` `--affected` compares against.
+    #[serde(default)]
+    pub base: Option<String>,
+    /// The test target to run when the changes select every target.
+    #[serde(default)]
+    pub whole_repo_tests: Option<String>,
+}
+
+/// Which commit subjects `dx check --affected` lints.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CommitsPolicy {
@@ -70,27 +87,28 @@ pub enum CommitsPolicy {
     Conventional,
 }
 
-/// Changes the curated tools of one family. A capability left out keeps the curated tools.
-/// A list replaces them, unless every entry starts with `+` or `-`: then it adds or removes
-/// those tools, as in `lint = ["+yamllint", "-typos"]`.
+/// Changes the curated tools of one family; a list replaces them, or adds and removes with `+` and `-`.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FamilyConfig {
-    #[serde(default)]
-    pub tier: Option<Tier>,
-    #[serde(default)]
-    pub lint: Option<Vec<String>>,
-    #[serde(default)]
-    pub format: Option<Vec<String>>,
-    #[serde(default)]
-    pub typecheck: Option<Vec<String>>,
+    /// Tools the audit phase runs.
     #[serde(default)]
     pub audit: Option<Vec<String>>,
     /// Turns the whole family off.
     #[serde(default)]
     pub disabled: bool,
+    /// Tools the format phase runs.
+    #[serde(default)]
+    pub format: Option<Vec<String>>,
+    /// Tools the lint phase runs.
+    #[serde(default)]
+    pub lint: Option<Vec<String>>,
+    /// Tools the typecheck phase runs.
+    #[serde(default)]
+    pub typecheck: Option<Vec<String>>,
 }
 
+/// The Bazel targets a workspace check leaves out.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Scope {
@@ -99,42 +117,47 @@ pub struct Scope {
     pub exclude: Vec<String>,
 }
 
+/// Why dx.toml could not be loaded or validated.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum LoadProblem {
-    #[error("cannot read {path}: {message}")]
-    Read { path: String, message: String },
-    #[error("invalid TOML: {message}")]
-    InvalidToml { message: String },
-    #[error("`paths` is not supported yet")]
-    PathsNotSupported,
     #[error("{0}")]
     Convention(#[from] ConventionProblem),
     #[error("{message}")]
     Invalid { message: String },
+    #[error("invalid TOML: {message}")]
+    InvalidToml { message: String },
+    #[error("`paths` is not supported yet")]
+    PathsNotSupported,
+    #[error("cannot read {path}: {message}")]
+    Read { message: String, path: String },
 }
 
-/// Reads `dx.toml` in `workspace`. A missing file is `None`, which means the standard tier.
+/// Reads dx.toml from the workspace root, or returns None when the file is absent.
 pub fn load(workspace: &Path) -> Result<Option<DxConfig>, LoadProblem> {
     let path = workspace.join("dx.toml");
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error)
+            if error.kind() == std::io::ErrorKind::NotFound
+                && std::fs::symlink_metadata(&path).is_err() =>
+        {
+            return Ok(None);
+        }
         Err(error) => {
             return Err(LoadProblem::Read {
-                path: path.display().to_string(),
                 message: error.to_string(),
+                path: path.display().to_string(),
             });
         }
     };
     parse(&text).map(Some)
 }
 
-/// Prefixes `message` with `dx.toml:<line>:<column>:` when the error has a position.
 fn located(text: &str, error: &toml::de::Error, message: String) -> String {
     let Some(span) = error.span() else {
         return message;
     };
-    let before = &text[..span.start.min(text.len())];
+    let before = text.get(..span.start).unwrap_or(text);
     let line = before.matches('\n').count() + 1;
     let column = before
         .rsplit('\n')
@@ -144,7 +167,7 @@ fn located(text: &str, error: &toml::de::Error, message: String) -> String {
     format!("dx.toml:{line}:{column}: {message}")
 }
 
-/// Parses and validates the text of a `dx.toml`.
+/// Parses dx.toml text and checks its values.
 pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
     let table: toml::Table =
         text.parse()
@@ -159,6 +182,16 @@ pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
         toml::from_str(text).map_err(|error: toml::de::Error| LoadProblem::Invalid {
             message: located(text, &error, error.message().to_owned()),
         })?;
+    for (key, percent) in [
+        ("min", config.coverage.min),
+        ("min_changed_lines", config.coverage.min_changed_lines),
+    ] {
+        if let Some(over) = percent.filter(|value| *value > 100) {
+            return Err(LoadProblem::Invalid {
+                message: format!("[coverage] {key} = {over} is not a whole percent from 0 to 100"),
+            });
+        }
+    }
     for pattern in &config.scope.exclude {
         if !conventions::is_valid_pattern(pattern) {
             return Err(ConventionProblem::BadPattern {

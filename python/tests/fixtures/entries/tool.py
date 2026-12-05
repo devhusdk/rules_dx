@@ -1,6 +1,8 @@
 """Binary whose main comes from the target name."""
 
+import sys
+
 import tool_util
 
 if __name__ == "__main__":
-    print(tool_util.greeting())
+    sys.stdout.write(tool_util.greeting() + "\n")

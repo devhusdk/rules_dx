@@ -1,4 +1,8 @@
-use super::*;
+use super::resolver::resolver;
+use super::{
+    BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Run, Selection, UvClosure, bazel,
+    opam_argv, opam_env,
+};
 
 pub(super) fn plan(
     workspace: &Path,
@@ -9,9 +13,9 @@ pub(super) fn plan(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => Ok(BackendPlan::Noop),
-        Selection::Packages(packages) => {
+        Selection::Packages(ref packages) => {
             if offline {
                 return Err(BackendError::OfflineRequired {
                     set: set.name.clone(),
@@ -22,7 +26,11 @@ pub(super) fn plan(
                     set: set.name.clone(),
                 });
             }
-            let Some(manifest) = set.manifests.first().and_then(|m| m.rsplit('/').next()) else {
+            let Some(manifest) = set
+                .manifests
+                .first()
+                .and_then(|map_value| map_value.rsplit('/').next())
+            else {
                 return Err(BackendError::Unsupported {
                     set: set.name.clone(),
                     reason: "the set has no .opam file",
@@ -33,11 +41,24 @@ pub(super) fn plan(
             Ok(BackendPlan::Sequence(vec![
                 Run {
                     argv: opam_argv(workspace, set, head, &upgrade)?,
-                    env: opam_env(),
+                    env: opam_env(set)?,
                 },
                 Run {
                     argv: opam_argv(workspace, set, head, &["lock", manifest])?,
-                    env: opam_env(),
+                    env: opam_env(set)?,
+                },
+                Run {
+                    argv: bazel(
+                        head,
+                        "run",
+                        &[
+                            resolver(set)?,
+                            "--",
+                            "--dir",
+                            &workspace.join(&set.dir).to_string_lossy(),
+                        ],
+                    ),
+                    env: Vec::new(),
                 },
             ]))
         }
@@ -52,7 +73,7 @@ pub(super) fn check(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => {
             if offline {
                 return Err(BackendError::OfflineRequired {
@@ -73,7 +94,7 @@ pub(super) fn check(
                         ".",
                     ],
                 )?,
-                env: opam_env(),
+                env: opam_env(set)?,
             })
         }
         Selection::Packages(_) => Err(BackendError::Unsupported {

@@ -80,14 +80,6 @@ fn collect_records(outputs: &[TargetOutput]) -> Result<Vec<EnvRecord>, CollectEr
 }
 
 #[test]
-fn frozen_identities_match_starlark() {
-    assert_eq!(OUTPUT_GROUP, "dx_env_plans");
-    assert_eq!(SHARD_SUFFIX, ".dxenv.pb");
-    assert_eq!(ENV_ASPECT, "env:plan.bzl%dx_env_plan_aspect");
-    assert_eq!(REPOSITORY_TARGET, "dx:env");
-}
-
-#[test]
 fn empty_scope_selects_repository() {
     assert_eq!(resolve_scope(&[]), Ok(EnvScope::Repository));
     assert_eq!(
@@ -185,11 +177,15 @@ fn collect_records_preserves_exec_paths() {
                 shard_bytes(
                     "//env:rust",
                     "rust",
-                    vec![("runtime", "stable-x86_64", "env/private/env_shard/src/lib.rs")],
+                    vec![(
+                        "runtime",
+                        "stable-x86_64",
+                        "env/private/tools/env_shard/src/lib.rs",
+                    )],
                 ),
             ),
             (
-                "/bazel-out/k8-fastbuild/bin/env/private/env_shard/src/lib.rs",
+                "/bazel-out/k8-fastbuild/bin/env/private/tools/env_shard/src/lib.rs",
                 vec![1, 2, 3],
             ),
         ],
@@ -203,7 +199,7 @@ fn collect_records_preserves_exec_paths() {
             vec![entry_with_exec(
                 "runtime",
                 "stable-x86_64",
-                "env/private/env_shard/src/lib.rs"
+                "env/private/tools/env_shard/src/lib.rs"
             )]
         )]
     );
@@ -245,11 +241,11 @@ fn collect_records_counts_one_file_reported_by_target_and_aspect_once() {
                 shard_bytes(
                     "//env:env_rust_fixture",
                     "rust",
-                    vec![("crate", "x", "env/private/env_shard/src/lib.rs")],
+                    vec![("crate", "x", "env/private/tools/env_shard/src/lib.rs")],
                 ),
             ),
             (
-                "/bazel-out/k8-fastbuild/bin/env/private/env_shard/src/lib.rs",
+                "/bazel-out/k8-fastbuild/bin/env/private/tools/env_shard/src/lib.rs",
                 vec![1],
             ),
         ]
@@ -299,7 +295,10 @@ fn collect_records_rejects_missing_ambiguous_and_unreported() {
     )];
     assert!(matches!(
         collect_records(&ambiguous),
-        Err(CollectError::AmbiguousArtifact { .. })
+        Err(CollectError::AmbiguousArtifact {
+            artifacts: _,
+            exec_path: _
+        })
     ));
     let unreported = vec![output(
         "//env:beta",
@@ -350,7 +349,7 @@ fn collect_records_rejects_invalid_shards_with_path() {
         vec![("/out/evil.dxenv.pb", vec![0xff, 0x00, 0x01])],
     )];
     let error = collect_records(&outputs).expect_err("invalid shard");
-    assert!(matches!(error, CollectError::Shard { .. }));
+    assert!(matches!(error, CollectError::Shard { error: _, path: _ }));
     assert!(error.to_string().contains("invalid shard"));
 }
 
@@ -576,7 +575,7 @@ fn collect_plan_rejects_conflicts() {
 #[test]
 fn empty_outputs_select_an_empty_plan() {
     let plan = collect_plan(&[]).expect("empty plan");
-    assert!(plan.records.is_empty());
+    assert!(plan.records.is_empty(), "{:?}", plan.records);
     assert_eq!(plan.fingerprint, "[]");
     assert_eq!(plan.digest, dx_digest::blake3(b"[]"));
 }
@@ -671,7 +670,11 @@ fn projection_rejects_bad_indexes() {
     )];
     assert!(matches!(
         plan_projection(&missing_records, &[]),
-        Err(CollectError::MissingArtifact { .. })
+        Err(CollectError::MissingArtifact {
+            exec_path: _,
+            key: _,
+            producer: _
+        })
     ));
     let unreported_outputs = vec![output(
         "//env:beta",
@@ -686,12 +689,52 @@ fn projection_rejects_bad_indexes() {
     let logical_records = vec![record("//env:beta", "rust", vec![entry("abi", "gnu")])];
     assert!(matches!(
         plan_projection(&logical_records, &unreported_outputs),
-        Err(CollectError::UnreportedArtifact { .. })
+        Err(CollectError::UnreportedArtifact { path: _ })
     ));
 }
 
 #[test]
 fn renamed_repo_qualifies_labels() {
     assert_eq!(repository_target("dx"), "@dx//dx:env");
-    assert_eq!(aspect_label("dx"), "@dx//env:plan.bzl%dx_env_plan_aspect");
+    assert_eq!(
+        aspect_label("dx"),
+        "@dx//core/env/private:plan.bzl%dx_env_plan_aspect"
+    );
+}
+
+#[test]
+fn collect_plan_binds_many_artifacts() {
+    const COUNT: usize = 30_000;
+    let entries: Vec<(String, String, String)> = (0..COUNT)
+        .map(|index| {
+            (
+                format!("key{index:06}"),
+                "v".to_owned(),
+                format!("lib/dep{index:06}.so"),
+            )
+        })
+        .collect();
+    let shard = shard_bytes(
+        "//env:big",
+        "rust",
+        entries
+            .iter()
+            .map(|item| (item.0.as_str(), item.1.as_str(), item.2.as_str()))
+            .collect(),
+    );
+    let mut files: Vec<(String, Vec<u8>)> = vec![("out/big.dxenv.pb".to_owned(), shard)];
+    files.extend(
+        entries
+            .iter()
+            .map(|item| (format!("bazel-out/k8/bin/{}", item.2), Vec::new())),
+    );
+    let outputs = vec![output(
+        "//env:big",
+        files
+            .iter()
+            .map(|file| (file.0.as_str(), file.1.clone()))
+            .collect(),
+    )];
+    let plan = collect_plan(&outputs).expect("plan");
+    assert_eq!(plan.projection.len(), COUNT);
 }

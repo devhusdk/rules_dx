@@ -1,0 +1,22 @@
+load("@rules_powershell//powershell:defs.bzl", "pwsh_library")
+
+pwsh_library(
+    name = "PSScriptAnalyzer",
+    srcs = [
+        "PSScriptAnalyzer/PSScriptAnalyzer.psd1",
+        "PSScriptAnalyzer/PSScriptAnalyzer.psm1",
+    ],
+    data = glob(
+        ["PSScriptAnalyzer/**"],
+        exclude = [
+            "PSScriptAnalyzer/PSScriptAnalyzer.psd1",
+            "PSScriptAnalyzer/PSScriptAnalyzer.psm1",
+            "PSScriptAnalyzer/_rels/**",
+            "PSScriptAnalyzer/package/**",
+            "PSScriptAnalyzer/[Content_Types].xml",
+            "PSScriptAnalyzer/%5BContent_Types%5D.xml",
+            "PSScriptAnalyzer/.signature.p7s",
+        ],
+    ),
+    visibility = ["//visibility:public"],
+)

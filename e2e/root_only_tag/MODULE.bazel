@@ -1,0 +1,13 @@
+module(name = "root_only_tag")
+
+bazel_dep(name = "rules_dx")
+bazel_dep(name = "mid", version = "0.0.0")
+include("//third_party/rules_dx:rules_dx.MODULE.bazel")
+local_path_override(
+    module_name = "rules_dx",
+    path = "../..",
+)
+local_path_override(
+    module_name = "mid",
+    path = "mid",
+)

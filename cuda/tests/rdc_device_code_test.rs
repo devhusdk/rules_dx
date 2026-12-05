@@ -1,43 +1,33 @@
-use dx_testing::fatbin::{self, Entry, Kind, sorted};
+//! Checks the rdc fixture is device-linked.
 
-fn expected() -> Vec<Entry> {
-    vec![
-        Entry {
-            kind: Kind::Elf,
-            arch: 89,
-        },
-        Entry {
-            kind: Kind::Elf,
-            arch: 120,
-        },
-    ]
-}
+#[cfg(test)]
+mod tests {
+    use dx_testing_image::fatbin::{self, Entry, Kind};
 
-#[test]
-fn archives_hold_relocatable_sass_for_each_sm() {
-    let archives = std::env::var("DX_CUDA_ARCHIVES").unwrap();
-    let mut checked = 0;
-    for path in archives
-        .split_whitespace()
-        .filter(|p| p.ends_with(".a") || p.ends_with(".lib"))
-    {
-        let entries = fatbin::device_code(&dx_testing::read_runfile(path)).unwrap();
-        assert_eq!(sorted(entries), sorted(expected()), "{path}");
-        checked += 1;
+    fn expected() -> Vec<Entry> {
+        vec![
+            Entry {
+                arch: 89,
+                kind: Kind::Elf,
+            },
+            Entry {
+                arch: 120,
+                kind: Kind::Elf,
+            },
+        ]
     }
-    assert!(checked > 0, "no static archive in {archives}");
-}
 
-#[test]
-fn binary_is_device_linked() {
-    let binary = dx_testing::read_runfile(&std::env::var("DX_CUDA_BINARY").unwrap());
-    assert_eq!(
-        sorted(fatbin::device_code(&binary).unwrap()),
-        sorted(expected())
-    );
-    // PE files carry no symbol names for the linked-binary registration.
-    assert!(
-        cfg!(windows) || dx_testing::contains_bytes(&binary, b"__cudaRegisterLinkedBinary"),
-        "binary has no device-link registration"
-    );
+    #[test]
+    fn archives_hold_relocatable_sass_for_each_sm() {
+        fatbin::assert_archives_hold(&expected(), &[".a", ".lib"]);
+    }
+
+    #[test]
+    fn binary_is_device_linked() {
+        let binary = fatbin::binary_with_device_code(&expected());
+        assert!(
+            cfg!(windows) || dx_testing::contains_bytes(&binary, b"__cudaRegisterLinkedBinary"),
+            "binary has no device-link registration"
+        );
+    }
 }

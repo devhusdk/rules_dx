@@ -2,6 +2,8 @@
 
 load("//core/quality/artifacts:acquire.bzl", "ACQUIRE_ATTRS", "acquire_tool")
 
+visibility("public")
+
 _HOST_UTILITIES = ["chmod", "python3", "sha256sum", "shasum"]
 
 def _fixture_repo_impl(ctx):

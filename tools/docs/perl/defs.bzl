@@ -1,6 +1,9 @@
 """Perl API reference shards read from POD and package declarations by the pinned perl."""
 
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "repo_relative")
+load("//core:rlocation.bzl", "repo_relative_path")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+
+visibility(["//..."])
 
 _PERL_TOOLCHAIN = "@rules_perl//perl:exec_toolchain_type"
 
@@ -21,20 +24,7 @@ _direct_srcs_aspect = aspect(
 )
 
 def perl_shard_action(ctx, own, package, stem, driver, extract_tool):
-    """Runs the POD driver on the pinned perl and the extractor for one Perl library.
-
-    Args:
-      ctx: The rule or aspect context; it must carry the rules_perl exec toolchain.
-      own: The .pm and .pl files the library lists in its own srcs.
-      package: Package segment of the shard's symbol ids.
-      stem: Output name prefix, relative to the target's package.
-      driver: The pod_dump.pl file.
-      extract_tool: The DocIr extractor executable.
-
-    Returns:
-      A struct with the DocIr `shard`, the `pod_json` and the `manifest`, or None
-      when the platform has no pinned perl.
-    """
+    """Runs the POD driver on the pinned perl and the extractor for one Perl library."""
     toolchain = ctx.toolchains[_PERL_TOOLCHAIN]
     if toolchain == None:
         return None
@@ -43,10 +33,7 @@ def perl_shard_action(ctx, own, package, stem, driver, extract_tool):
     if not own:
         fail("perl_doc_shard " + str(ctx.label) + ": lib lists no .pm or .pl srcs")
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join([
-        f.path + "\t" + repo_relative(f.short_path) + "\t" + ("0" if f.is_source else "1") + "\n"
-        for f in own
-    ]))
+    ctx.actions.write(manifest, "".join([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in own]))
     pod_json = ctx.actions.declare_file(stem + ".pod.json")
     args = ctx.actions.args()
     args.add_all(runtime.perlopt)
@@ -67,6 +54,7 @@ def perl_shard_action(ctx, own, package, stem, driver, extract_tool):
     )
     shard = ctx.actions.declare_file(stem + ".ir.pb")
     extract = ctx.actions.args()
+    extract.add("perl_extract")
     extract.add("--json", pod_json)
     extract.add("--package", package)
     extract.add("--out", shard)
@@ -86,7 +74,7 @@ def _perl_doc_shard_impl(ctx):
     package = ctx.attr.package or lib.label.name
     action = perl_shard_action(ctx, lib[_PerlDirectSrcsInfo].srcs, package, ctx.label.name, ctx.file._driver, ctx.executable._extract)
     if action == None:
-        fail("perl_doc_shard " + str(ctx.label) + ": no pinned perl for this execution platform (rules_perl ships none for windows_arm64)")
+        fail("perl_doc_shard " + str(ctx.label) + ": no pinned perl for this execution platform")
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(
@@ -112,7 +100,7 @@ docs_perl_shard = rule(
         ),
         "_extract": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/perl/extract:perl_extract"),
+            default = Label("@dx_prebuilt//dx:perl_extract"),
             executable = True,
         ),
     },
@@ -121,14 +109,7 @@ docs_perl_shard = rule(
 )
 
 def perl_doc_shard(name, lib, package = "", **kwargs):
-    """Declares the DocIr shard of one Perl library.
-
-    Args:
-      name: Name of the shard target.
-      lib: The documented perl_library.
-      package: Package segment of every symbol id; defaults to the name of lib.
-      **kwargs: Common attributes such as tags and visibility.
-    """
+    """Declares the DocIr shard of one Perl library."""
     docs_perl_shard(
         name = name,
         lib = lib,

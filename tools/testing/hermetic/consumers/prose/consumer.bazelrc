@@ -1,3 +1,4 @@
-build --aspects=@my_dx//core/quality:families/core.bzl%real_lint_aspect,@my_dx//core/quality:families/core.bzl%real_format_aspect,@my_dx//core/quality:families/typst.bzl%real_typst_format_aspect,@my_dx//core/quality:families/latex.bzl%real_latex_format_aspect,@my_dx//core/quality:families/latex.bzl%real_latex_lint_aspect
+build --aspects=@my_dx//core/quality:bundles.bzl%lint,@my_dx//core/quality:bundles.bzl%format
+build --repo_env=DX_QUALITY_SET=core,docstrfmt,latex,typst,vale
 build --output_groups=+dx_results
 build --keep_going

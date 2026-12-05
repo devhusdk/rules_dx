@@ -1,4 +1,5 @@
-load("//haskell:defs.bzl", "HASKELL_COMPATIBLE_WITH", "haskell_library")
+load("//haskell:defs.bzl", "haskell_library")
+load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//core/quality:policy.bzl", "quality_family")
 
 package(default_visibility = [
@@ -24,7 +25,7 @@ haskell_library(
     srcs = ["Clean.hs"],
     ghcopts = ["-Wall"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//:base"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
 haskell_library(
@@ -32,26 +33,28 @@ haskell_library(
     srcs = ["Dirty.hs"],
     ghcopts = ["-Wall"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//:base"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
+    warnings_as_errors = False,
 )
 
 haskell_library(
     name = "redundant",
     srcs = ["Redundant.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//:base"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
+    warnings_as_errors = False,
 )
 
 haskell_library(
     name = "weeds",
     srcs = ["Weeds.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//:base"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
 haskell_library(
     name = "rooted",
-    srcs = ["Rooted.hs"],
+    srcs = ["Main.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//:base"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )

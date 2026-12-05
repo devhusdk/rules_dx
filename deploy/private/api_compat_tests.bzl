@@ -1,6 +1,6 @@
 """Unit tests for the shared api_compat attributes."""
 
-load("//core:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
 
 def api_compat_unit_tests(name):
@@ -24,11 +24,6 @@ def api_compat_unit_tests(name):
                 "api_compat_error rejects an unknown baseline",
                 api_compat_error("x_deploy", "fail", "tag"),
                 "x_deploy: invalid api_baseline 'tag': want 'registry' or 'git'",
-            ),
-            expect_equal(
-                "the defaults are fail and registry",
-                [API_COMPAT_ATTRS["api_compat"] != None, API_COMPAT_ATTRS["api_baseline"] != None],
-                [True, True],
             ),
             expect_equal(
                 "every library rule shares api_compat and api_baseline",

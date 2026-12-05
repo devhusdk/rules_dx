@@ -1,6 +1,9 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 
-package(default_visibility = ["//dockerfile:__subpackages__", "//tools/ci:__pkg__"])
+package(default_visibility = [
+    "//dockerfile:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files(["defs.bzl"])
 
@@ -11,4 +14,10 @@ real_source_target(
         "defs.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "bzl_srcs",
+    srcs = glob(["*.bzl"]),
+    visibility = ["//tools/api:__pkg__"],
 )

@@ -1,7 +1,10 @@
+use core::time::Duration;
+use dx_process::capture;
+use std::collections::HashSet;
 use std::ffi::OsStr;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use dx_process::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, Exit, run_command_until,
@@ -9,39 +12,39 @@ use dx_process::lifecycle::{
 
 use super::WorktreeError;
 
-/// Bound for slot-changing git runs such as checkouts of large trees.
-const WRITE_TIMEOUT: Duration = Duration::from_secs(1800);
+const WRITE_TIMEOUT: Duration = Duration::from_mins(30);
 
-/// Bound for the per-slot status reads. A timeout keeps the slot.
 const READ_TIMEOUT: Duration = Duration::from_secs(120);
 
 fn base(cwd: &Path) -> Command {
-    let mut command = dx_process::capture::git_isolated(cwd);
-    command
+    let mut command = capture::git_isolated(cwd);
+    let _unused1 = command
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0");
     command
 }
 
 fn command(cwd: &Path) -> Command {
-    // Tests must not see the developer's global hooks, `insteadOf` or signing config.
     #[cfg(test)]
     {
-        static SANDBOX: std::sync::OnceLock<dx_test_scratch::TempDir> = std::sync::OnceLock::new();
-        let sandbox = SANDBOX.get_or_init(|| dx_test_scratch::scratch("worktree-git"));
+        use std::sync::OnceLock;
+        static SANDBOX: OnceLock<dx_test_scratch::TempDir> = OnceLock::new();
+        let sandbox = SANDBOX.get_or_init(|| dx_test_scratch::scratch("worktree-git").unwrap());
         let mut command = base(cwd);
-        dx_test_scratch::isolate_git(&mut command, sandbox.path());
+        let _unused2 = dx_test_scratch::isolate_git(&mut command, sandbox.path());
         command
     }
     #[cfg(not(test))]
     base(cwd)
 }
 
-/// Runs git and returns stdout, or the failure with its stderr.
-pub(super) fn run<S: AsRef<OsStr>>(cwd: &Path, args: &[S]) -> Result<String, WorktreeError> {
+pub(super) fn run<S>(cwd: &Path, args: &[S]) -> Result<String, WorktreeError>
+where
+    S: AsRef<OsStr>,
+{
     let mut cmd = command(cwd);
-    cmd.args(args);
-    let output = dx_process::capture::run_captured(&mut cmd, WRITE_TIMEOUT)
+    let _unused3 = cmd.args(args);
+    let output = capture::run_captured(&mut cmd, WRITE_TIMEOUT)
         .map_err(|error| WorktreeError::git(args, &error.to_string()))?;
     if output.success() {
         return Ok(output.stdout_text());
@@ -49,19 +52,19 @@ pub(super) fn run<S: AsRef<OsStr>>(cwd: &Path, args: &[S]) -> Result<String, Wor
     Err(WorktreeError::git(args, &output.stderr_text()))
 }
 
-/// Like `run`, for reads only: stops the child once `stop` returns a signal
-/// and bounds it by `timeout`. A stop is `WorktreeError::stopped`; a timeout
-/// is a git failure, never a result.
-pub(super) fn run_until<S: AsRef<OsStr>>(
+pub(super) fn run_until<S>(
     cwd: &Path,
     args: &[S],
     timeout: Duration,
     stop: &dyn Fn() -> Option<i32>,
-) -> Result<String, WorktreeError> {
+) -> Result<String, WorktreeError>
+where
+    S: AsRef<OsStr>,
+{
     let mut cmd = command(cwd);
-    cmd.args(args);
+    let _unused4 = cmd.args(args);
     let capture = CapturePolicy {
-        max_bytes: 64 << 20,
+        max_bytes: 64 << 20_u32,
     };
     let outcome = run_command_until(
         &mut cmd,
@@ -90,27 +93,24 @@ pub(super) fn run_until<S: AsRef<OsStr>>(
     }
 }
 
-/// Runs git and returns trimmed stdout.
 pub(super) fn line(cwd: &Path, args: &[&str]) -> Result<String, WorktreeError> {
     run(cwd, args).map(|text| text.trim().to_owned())
 }
 
-/// Reports whether git exits zero.
 pub(super) fn succeeds(cwd: &Path, args: &[&str]) -> bool {
     let mut cmd = command(cwd);
-    cmd.args(args);
-    dx_process::capture::run_captured(&mut cmd, WRITE_TIMEOUT).is_ok_and(|output| output.success())
+    let _unused5 = cmd.args(args);
+    capture::run_captured(&mut cmd, WRITE_TIMEOUT).is_ok_and(|output| output.success())
 }
 
-/// Runs git with data on stdin and returns stdout. A zero or one exit is a result.
 pub(super) fn run_with_input(
     cwd: &Path,
     args: &[&str],
     input: &[u8],
 ) -> Result<String, WorktreeError> {
     let mut cmd = command(cwd);
-    cmd.args(args);
-    let output = dx_process::capture::run_captured_with_input(&mut cmd, Some(input), WRITE_TIMEOUT)
+    let _unused6 = cmd.args(args);
+    let output = capture::run_captured_with_input(&mut cmd, Some(input), WRITE_TIMEOUT)
         .map_err(|error| WorktreeError::git(args, &error.to_string()))?;
     if output.success() || output.code == Some(1) {
         return Ok(output.stdout_text());
@@ -118,17 +118,15 @@ pub(super) fn run_with_input(
     Err(WorktreeError::git(args, &output.stderr_text()))
 }
 
-/// One entry of `git worktree list --porcelain`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Checkout {
-    pub(super) path: PathBuf,
-    pub(super) branch: Option<String>,
-    pub(super) detached: bool,
-    pub(super) locked: bool,
-    pub(super) bare: bool,
+    pub bare: bool,
+    pub branch: Option<String>,
+    pub detached: bool,
+    pub locked: bool,
+    pub path: PathBuf,
 }
 
-/// Parses `git worktree list --porcelain` output.
 pub(super) fn parse_checkouts(text: &str) -> Vec<Checkout> {
     let mut found = Vec::new();
     let mut current: Option<Checkout> = None;
@@ -138,11 +136,11 @@ pub(super) fn parse_checkouts(text: &str) -> Vec<Checkout> {
                 found.push(done);
             }
             current = Some(Checkout {
-                path: PathBuf::from(path),
+                bare: false,
                 branch: None,
                 detached: false,
                 locked: false,
-                bare: false,
+                path: PathBuf::from(path),
             });
         } else if let Some(entry) = current.as_mut() {
             if let Some(name) = line.strip_prefix("branch ") {
@@ -162,7 +160,6 @@ pub(super) fn parse_checkouts(text: &str) -> Vec<Checkout> {
     found
 }
 
-/// Every checkout of the repository, main checkout first.
 pub(super) fn checkouts(cwd: &Path) -> Result<Vec<Checkout>, WorktreeError> {
     Ok(parse_checkouts(&run(
         cwd,
@@ -170,10 +167,9 @@ pub(super) fn checkouts(cwd: &Path) -> Result<Vec<Checkout>, WorktreeError> {
     )?))
 }
 
-/// The `core.worktree` checkout recorded in a common git directory.
 pub(super) fn common_worktree(common: &Path) -> Option<PathBuf> {
-    let config = common.join("config");
-    let config = config.to_str()?;
+    let config_path = common.join("config");
+    let config = config_path.to_str()?;
     let value = line(
         common,
         &["config", "--file", config, "--get", "core.worktree"],
@@ -185,7 +181,6 @@ pub(super) fn common_worktree(common: &Path) -> Option<PathBuf> {
     Some(super::host::resolved(&common.join(value)))
 }
 
-/// Whether the checkout has changes git would commit or untracked files.
 pub(super) fn dirty(
     checkout: &Path,
     stop: &dyn Fn() -> Option<i32>,
@@ -196,17 +191,23 @@ pub(super) fn dirty(
         READ_TIMEOUT,
         stop,
     )?;
-    Ok(status.lines().any(|line| !bazel_link(checkout, line, "?? ")))
+    Ok(status
+        .lines()
+        .any(|line| !bazel_link(checkout, line, "?? ")))
 }
 
-/// Whether the checkout has any change, untracked file or ignored file besides `bazel-*` links.
 pub(super) fn holds_files(
     checkout: &Path,
     stop: &dyn Fn() -> Option<i32>,
 ) -> Result<bool, WorktreeError> {
     let status = run_until(
         checkout,
-        &["status", "--porcelain", "--ignored", "--untracked-files=normal"],
+        &[
+            "status",
+            "--porcelain",
+            "--ignored",
+            "--untracked-files=normal",
+        ],
         READ_TIMEOUT,
         stop,
     )?;
@@ -215,31 +216,36 @@ pub(super) fn holds_files(
         .any(|line| !bazel_link(checkout, line, "?? ") && !bazel_link(checkout, line, "!! ")))
 }
 
-/// Whether a porcelain status line names a Bazel convenience link.
 fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {
-    let Some(name) = line.strip_prefix(prefix) else {
+    let Some(entry) = line.strip_prefix(prefix) else {
         return false;
     };
-    let name = name.trim_end_matches('/');
+    let name = entry.trim_end_matches('/');
     if !name.starts_with("bazel-") {
         return false;
     }
-    let workspace = checkout.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let workspace = checkout
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
     name == "bazel-bin"
         || name == "bazel-out"
         || name == "bazel-testlogs"
         || name == format!("bazel-{workspace}")
-        || std::fs::symlink_metadata(checkout.join(name))
-            .is_ok_and(|meta| meta.file_type().is_symlink())
+        || fs::symlink_metadata(checkout.join(name)).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
-/// Whether a rebase, merge, cherry-pick, revert or bisect is in progress in the checkout.
 pub(super) fn operation_in_progress(
     checkout: &Path,
     stop: &dyn Fn() -> Option<i32>,
 ) -> Result<bool, WorktreeError> {
-    let dir = run_until(checkout, &["rev-parse", "--absolute-git-dir"], READ_TIMEOUT, stop)?;
-    let dir = PathBuf::from(dir.trim());
+    let text = run_until(
+        checkout,
+        &["rev-parse", "--absolute-git-dir"],
+        READ_TIMEOUT,
+        stop,
+    )?;
+    let dir = PathBuf::from(text.trim());
     Ok([
         "rebase-merge",
         "rebase-apply",
@@ -253,7 +259,6 @@ pub(super) fn operation_in_progress(
     .any(|name| dir.join(name).exists()))
 }
 
-/// How many commits on HEAD are on no remote.
 pub(super) fn unpushed(
     checkout: &Path,
     stop: &dyn Fn() -> Option<i32>,
@@ -265,17 +270,16 @@ pub(super) fn unpushed(
         stop,
     )?;
     let args = ["rev-list", "--count", "HEAD", "--not", "--remotes"];
-    text.trim()
-        .parse()
-        .map_err(|_| WorktreeError::git(&args, &format!("unreadable commit count {text:?}")))
+    text.trim().parse().map_err(|error| {
+        WorktreeError::git(&args, &format!("unreadable commit count {text:?}: {error}"))
+    })
 }
 
-/// Branches on origin named `stem` or `stem-*`, read from the remote itself.
 pub(super) fn remote_heads(
     repo: &Path,
     stem: &str,
     stop: &dyn Fn() -> Option<i32>,
-) -> Result<std::collections::HashSet<String>, WorktreeError> {
+) -> Result<HashSet<String>, WorktreeError> {
     let exact = format!("refs/heads/{stem}");
     let suffixed = format!("refs/heads/{stem}-*");
     let text = run_until(
@@ -292,14 +296,12 @@ pub(super) fn remote_heads(
         .collect())
 }
 
-/// The branch the checkout has switched to, if any.
 pub(super) fn current_branch(checkout: &Path) -> Option<String> {
     line(checkout, &["symbolic-ref", "--quiet", "--short", "HEAD"])
         .ok()
         .filter(|name| !name.is_empty())
 }
 
-/// The remote-tracking ref of the default branch, such as `origin/main`.
 pub(super) fn default_base(repo: &Path) -> Result<String, WorktreeError> {
     if let Ok(name) = line(
         repo,
@@ -325,7 +327,6 @@ pub(super) fn default_base(repo: &Path) -> Result<String, WorktreeError> {
     ))
 }
 
-/// Whether the ref resolves to an object.
 pub(super) fn ref_exists(repo: &Path, name: &str) -> bool {
     succeeds(
         repo,
@@ -338,9 +339,6 @@ pub(super) fn ref_exists(repo: &Path, name: &str) -> bool {
     )
 }
 
-/// Whether local branch `name` is strictly behind `base`: its tip is an
-/// ancestor of `base` but not equal to it, so it holds no unmerged work and
-/// would start an agent on an old commit.
 pub(super) fn branch_behind(repo: &Path, name: &str, base: &str) -> bool {
     let tip = line(
         repo,
@@ -361,14 +359,13 @@ pub(super) fn branch_behind(repo: &Path, name: &str, base: &str) -> bool {
         ],
     );
     match (tip, head) {
-        (Ok(tip), Ok(head)) if tip != head => {
-            succeeds(repo, &["merge-base", "--is-ancestor", &tip, &head])
+        (Ok(tip_rev), Ok(head_rev)) if tip_rev != head_rev => {
+            succeeds(repo, &["merge-base", "--is-ancestor", &tip_rev, &head_rev])
         }
         _ => false,
     }
 }
 
-/// Whether a local branch with this name exists.
 pub(super) fn branch_exists(repo: &Path, branch: &str) -> bool {
     succeeds(
         repo,
@@ -381,7 +378,6 @@ pub(super) fn branch_exists(repo: &Path, branch: &str) -> bool {
     )
 }
 
-/// The blob id of `MODULE.bazel.lock` at a ref, if it has one.
 pub(super) fn lock_digest(repo: &Path, reference: &str) -> Option<String> {
     line(
         repo,
@@ -396,7 +392,6 @@ pub(super) fn lock_digest(repo: &Path, reference: &str) -> Option<String> {
     .filter(|id| !id.is_empty())
 }
 
-/// The checkout's own git directory, such as `<repo>/.git/worktrees/<name>`.
 pub(super) fn admin_dir(checkout: &Path) -> Option<PathBuf> {
     line(checkout, &["rev-parse", "--absolute-git-dir"])
         .ok()
@@ -404,12 +399,10 @@ pub(super) fn admin_dir(checkout: &Path) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Whether `rev` is reachable from `base`.
 pub(super) fn is_ancestor(repo: &Path, rev: &str, base: &str) -> bool {
     succeeds(repo, &["merge-base", "--is-ancestor", rev, base])
 }
 
-/// Whether the branch tracks origin/<branch>.
 pub(super) fn tracks_own_remote(repo: &Path, branch: &str) -> bool {
     line(
         repo,
@@ -422,7 +415,6 @@ pub(super) fn tracks_own_remote(repo: &Path, branch: &str) -> bool {
     .is_ok_and(|text| text == format!("refs/remotes/origin/{branch}"))
 }
 
-/// Whether the branch tracks a remote branch that no longer exists.
 pub(super) fn upstream_gone(repo: &Path, branch: &str) -> bool {
     line(
         repo,

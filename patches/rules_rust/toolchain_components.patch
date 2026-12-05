@@ -1,0 +1,2958 @@
+Upstream: bazelbuild/rules_rust#4354, bazelbuild/rules_rust#4397
+diff --git a/cargo/private/cargo_bootstrap.bzl b/cargo/private/cargo_bootstrap.bzl
+--- a/cargo/private/cargo_bootstrap.bzl
++++ b/cargo/private/cargo_bootstrap.bzl
+@@ -294,7 +294,7 @@ cargo_bootstrap_repository = repository_rule(
+                 "`{system}` (eg. 'darwin'), `{channel}` (eg. 'stable'), and `{tool}` (eg. 'rustc.exe') will be " +
+                 "replaced in the string if present."
+             ),
+-            default = "@rust_{system}_{arch}__{triple}__{channel}_tools//:bin/{tool}",
++            default = "@rust_{system}_{arch}__{channel}__cargo//:bin/{tool}",
+         ),
+         "rust_toolchain_rustc_template": attr.string(
+             doc = (
+@@ -303,7 +303,7 @@ cargo_bootstrap_repository = repository_rule(
+                 "`{system}` (eg. 'darwin'), `{channel}` (eg. 'stable'), and `{tool}` (eg. 'rustc.exe') will be " +
+                 "replaced in the string if present."
+             ),
+-            default = "@rust_{system}_{arch}__{triple}__{channel}_tools//:bin/{tool}",
++            default = "@rust_{system}_{arch}__{channel}__rustc//:bin/{tool}",
+         ),
+         "srcs": attr.label_list(
+             doc = "Source files of the crate to build. Passing source files here can be used to trigger rebuilds when changes are made",
+diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
+--- a/cargo/private/cargo_build_script.bzl
++++ b/cargo/private/cargo_build_script.bzl
+@@ -477,7 +477,6 @@ def _cargo_build_script_impl(ctx):
+         "NUM_JOBS": "1",
+         "OPT_LEVEL": compilation_mode_opt_level,
+         "RUSTC": toolchain.rustc.path,
+-        "RUSTDOC": toolchain.rust_doc.path,
+         "TARGET": toolchain.target_flag_value,
+         # OUT_DIR is set by the runner itself, rather than on the action.
+     })
+diff --git a/crate_universe/private/crates_repository.bzl b/crate_universe/private/crates_repository.bzl
+--- a/crate_universe/private/crates_repository.bzl
++++ b/crate_universe/private/crates_repository.bzl
+@@ -359,7 +359,7 @@ CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crate_index bazel sync --only=crate_i
+                 "`{system}` (eg. 'darwin'), `{cfg}` (eg. 'exec'), `{channel}` (eg. 'stable'), and `{tool}` (eg. " +
+                 "'rustc.exe') will be replaced in the string if present."
+             ),
+-            default = "@rust_{system}_{arch}__{triple}__{channel}_tools//:bin/{tool}",
++            default = "@rust_{system}_{arch}__{channel}__cargo//:bin/{tool}",
+         ),
+         "rust_toolchain_rustc_template": attr.string(
+             doc = (
+@@ -368,7 +368,7 @@ CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crate_index bazel sync --only=crate_i
+                 "`{system}` (eg. 'darwin'), `{cfg}` (eg. 'exec'), `{channel}` (eg. 'stable'), and `{tool}` (eg. " +
+                 "'cargo.exe') will be replaced in the string if present."
+             ),
+-            default = "@rust_{system}_{arch}__{triple}__{channel}_tools//:bin/{tool}",
++            default = "@rust_{system}_{arch}__{channel}__rustc//:bin/{tool}",
+         ),
+         "rust_version": attr.string(
+             doc = "The version of Rust the currently registered toolchain is using. Eg. `1.56.0`, or `nightly/2021-09-08`",
+diff --git a/rust/clippy/BUILD.bazel b/rust/clippy/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/rust/clippy/BUILD.bazel
+@@ -0,0 +1,5 @@
++package(default_visibility = ["//visibility:public"])
++
++toolchain_type(
++    name = "toolchain_type",
++)
+diff --git a/rust/clippy_toolchain.bzl b/rust/clippy_toolchain.bzl
+new file mode 100644
+--- /dev/null
++++ b/rust/clippy_toolchain.bzl
+@@ -0,0 +1,12 @@
++"""# clippy_toolchain.bzl"""
++
++load(
++    "//rust/private:clippy_toolchain.bzl",
++    _clippy_toolchain = "clippy_toolchain",
++    _clippy_toolchain_alias = "clippy_toolchain_alias",
++    _find_clippy = "find_clippy",
++)
++
++clippy_toolchain = _clippy_toolchain
++clippy_toolchain_alias = _clippy_toolchain_alias
++find_clippy = _find_clippy
+diff --git a/rust/extensions.bzl b/rust/extensions.bzl
+--- a/rust/extensions.bzl
++++ b/rust/extensions.bzl
+@@ -78,7 +78,6 @@ def _rust_impl(module_ctx):
+                 "name": repository_set.name,
+                 "netrc": repository_set.netrc if repository_set.netrc else None,
+                 "opt_level": {repository_set.target_triple: repository_set.opt_level} if repository_set.opt_level else None,
+-                "rustfmt_version": repository_set.rustfmt_version,
+                 "sha256s": repository_set.sha256s,
+                 "strip_level": {repository_set.target_triple: repository_set.strip_level} if repository_set.strip_level else None,
+                 "target_settings": [str(v) for v in repository_set.target_settings],
+@@ -338,6 +337,9 @@ def _rust_host_tools_impl(module_ctx):
+         for host_tools in mod.tags.host_tools:
+             attrs = {key: getattr(host_tools, key) for key in dir(host_tools)}
+ 
++            # rustfmt is not a host tool; `rustfmt_toolchain` has its own repository.
++            attrs.pop("rustfmt_version")
++
+             # Label attrs must be stringified for the repository rule.
+             for label_attr in ("allocator_library", "global_allocator_library"):
+                 if label_attr in attrs:
+diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
+--- a/rust/private/clippy.bzl
++++ b/rust/private/clippy.bzl
+@@ -16,6 +16,7 @@
+ 
+ load("@bazel_skylib//lib:structs.bzl", "structs")
+ load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
++load("//rust/private:clippy_toolchain.bzl", "clippy_toolchain_from_driver", "find_clippy")
+ load("//rust/private:common.bzl", "rust_common")
+ load(
+     "//rust/private:lint_test.bzl",
+@@ -109,12 +110,33 @@ def get_clippy_ready_crate_info(target, aspect_ctx = None):
+     else:
+         return None
+ 
+-def rust_clippy_action(ctx, clippy_executable, process_wrapper, crate_info, config, output = None, success_marker = None, cap_at_warnings = False, extra_clippy_flags = [], error_format = None, clippy_diagnostics_file = None):
++def rust_clippy_action(
++        ctx,
++        clippy_executable = None,
++        process_wrapper = None,
++        crate_info = None,
++        config = None,
++        output = None,
++        success_marker = None,
++        cap_at_warnings = False,
++        extra_clippy_flags = [],
++        error_format = None,
++        clippy_diagnostics_file = None,
++        rust_toolchain = None,
++        clippy_toolchain = None):
+     """Run clippy with the specified parameters.
+ 
++    Clippy comes from `clippy_executable` when set, run from the `rust_toolchain`'s
++    sysroot as before `@rules_rust//rust/clippy:toolchain_type` existed. Otherwise
++    it comes from `clippy_toolchain`, and failing that from the toolchains the
++    caller resolved, through `find_clippy`. Callers which set neither must list
++    `config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False)`
++    in their `toolchains`.
++
+     Args:
+         ctx (ctx): The aspect's context object. This function should not read ctx.attr, but it might read ctx.rule.attr
+-        clippy_executable (File): The clippy executable to run
++        clippy_executable (File, optional): A `clippy-driver` to run instead of the one of the resolved
++            `clippy_toolchain`. It is the only input added for Clippy, so it must find `librustc_driver` itself.
+         process_wrapper (File): An executable process wrapper that can run clippy, usually @rules_rust//utils/process_wrapper
+         crate_info (CrateInfo): The source crate information
+         config (File): The clippy configuration file. Reference: https://doc.rust-lang.org/clippy/configuration.html#configuring-clippy
+@@ -124,11 +146,28 @@ def rust_clippy_action(ctx, clippy_executable, process_wrapper, crate_info, conf
+         extra_clippy_flags (List[str]): A list of extra options to pass to clippy. If not set, every warnings will be turned into errors
+         error_format (str): Which error format to use. Must be acceptable by rustc: https://doc.rust-lang.org/beta/rustc/command-line-arguments.html#--error-format-control-how-errors-are-produced
+         clippy_diagnostics_file (File): File to output diagnostics to. If None, no diagnostics will be written
++        rust_toolchain (ToolchainInfo, optional): The `rust_toolchain` to compile the crate against. Defaults to
++            the one the caller resolved, through `find_toolchain`.
++        clippy_toolchain (ToolchainInfo, optional): The `clippy_toolchain` to run, as returned by `find_clippy`: its
++            `clippy_driver` runs with its `sysroot_anchor` as `--sysroot` and its `all_files` as inputs.
++            Ignored when `clippy_executable` is set.
+ 
+     Returns:
+         None
+     """
+-    toolchain = find_toolchain(ctx)
++    for name, value in (("process_wrapper", process_wrapper), ("crate_info", crate_info), ("config", config)):
++        if value == None:
++            fail("rust_clippy_action: `{}` is required".format(name))
++
++    if rust_toolchain == None:
++        rust_toolchain = find_toolchain(ctx)
++    if clippy_executable:
++        clippy_toolchain = clippy_toolchain_from_driver(ctx, rust_toolchain, clippy_executable)
++    elif clippy_toolchain == None:
++        clippy_toolchain = find_clippy(ctx, rust_toolchain)
++        if not clippy_toolchain:
++            fail("{}: no `clippy_toolchain` is registered for the current platform and the `rust_toolchain` has no `clippy_driver`".format(ctx.label))
++
+     cc_toolchain, feature_configuration = find_cc_toolchain(ctx)
+ 
+     dep_info, build_info, _ = collect_deps(
+@@ -155,7 +194,7 @@ def rust_clippy_action(ctx, clippy_executable, process_wrapper, crate_info, conf
+         ctx.rule.files,
+         # Clippy doesn't need to invoke transitive linking, therefore doesn't need linkstamps.
+         depset([]),
+-        toolchain,
++        rust_toolchain,
+         cc_toolchain,
+         feature_configuration,
+         crate_info,
+@@ -163,6 +202,7 @@ def rust_clippy_action(ctx, clippy_executable, process_wrapper, crate_info, conf
+         build_info,
+         lint_files,
+         metadata_only = True,
++        sysroot_files = clippy_toolchain.all_files,
+     )
+ 
+     if clippy_diagnostics_file:
+@@ -175,8 +215,10 @@ def rust_clippy_action(ctx, clippy_executable, process_wrapper, crate_info, conf
+         ctx = ctx,
+         attr = ctx.rule.attr,
+         file = ctx.file,
+-        toolchain = toolchain,
+-        tool_file = clippy_executable,
++        toolchain = rust_toolchain,
++        tool_file = clippy_toolchain.clippy_driver,
++        sysroot_anchor = clippy_toolchain.sysroot_anchor,
++        tool_flags = clippy_toolchain.extra_clippy_flags,
+         cc_toolchain = cc_toolchain,
+         feature_configuration = feature_configuration,
+         crate_info = crate_info,
+@@ -239,7 +281,7 @@ def rust_clippy_action(ctx, clippy_executable, process_wrapper, crate_info, conf
+         inputs = compile_inputs,
+         outputs = outputs + [x for x in [clippy_diagnostics_file] if x],
+         env = env,
+-        tools = [clippy_executable],
++        tools = [clippy_toolchain.clippy_driver],
+         arguments = args.all,
+         mnemonic = "Clippy",
+         progress_message = "Clippy %{label}",
+@@ -258,7 +300,10 @@ def _clippy_aspect_impl(target, ctx):
+     if not crate_info:
+         return [ClippyInfo(output = depset([]))]
+ 
+-    toolchain = find_toolchain(ctx)
++    rust_toolchain = find_toolchain(ctx)
++    clippy_toolchain = find_clippy(ctx, rust_toolchain)
++    if not clippy_toolchain:
++        fail("{}: no `clippy_toolchain` is registered for the current platform and the `rust_toolchain` has no `clippy_driver`".format(ctx.label))
+ 
+     # For remote execution purposes, the clippy_out file must be a sibling of crate_info.output
+     # or rustc may fail to create intermediate output files because the directory does not exist.
+@@ -289,7 +334,8 @@ def _clippy_aspect_impl(target, ctx):
+     # Run clippy using the extracted function
+     rust_clippy_action(
+         ctx = ctx,
+-        clippy_executable = toolchain.clippy_driver,
++        rust_toolchain = rust_toolchain,
++        clippy_toolchain = clippy_toolchain,
+         process_wrapper = ctx.executable._process_wrapper,
+         crate_info = crate_info,
+         config = ctx.file._config,
+@@ -372,6 +418,7 @@ rust_clippy_aspect = aspect(
+     ],
+     toolchains = [
+         str(Label("//rust:toolchain_type")),
++        config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
+     ] + use_cc_toolchain(mandatory = False),
+     implementation = _clippy_aspect_impl,
+     doc = """\
+diff --git a/rust/private/clippy_toolchain.bzl b/rust/private/clippy_toolchain.bzl
+new file mode 100644
+--- /dev/null
++++ b/rust/private/clippy_toolchain.bzl
+@@ -0,0 +1,262 @@
++"""The `clippy_toolchain` rule and helpers for rules which run Clippy."""
++
++load("//rust/private:common.bzl", "rust_common")
++load("//rust/private:lint_test.bzl", "rlocationpath")
++load("//rust/private:sysroot.bzl", "companion_rust_toolchain", "companion_rust_toolchain_attrs", "derive_sysroot", "expand_toolchain_flags")
++
++def _clippy_toolchain_impl(ctx):
++    # `clippy-driver` is a rustc driver: it loads `librustc_driver` from
++    # `../lib` relative to itself. The toolchain derives a sysroot of its own
++    # from the one of its `rust_toolchain`, mirroring it and adding its
++    # binaries to `bin/`. Actions which run Clippy use this sysroot alone.
++    # See `//rust/private:sysroot.bzl`.
++    rust_toolchain = companion_rust_toolchain(ctx, "clippy")
++    bins = [ctx.file.clippy_driver]
++    if ctx.file.cargo_clippy:
++        bins.append(ctx.file.cargo_clippy)
++    sysroot = derive_sysroot(
++        ctx = ctx,
++        name = ctx.label.name,
++        base_path = rust_toolchain.sysroot,
++        base_files = rust_toolchain.sysroot_files,
++        bins = bins,
++    )
++    clippy_driver = sysroot.bins[ctx.file.clippy_driver.basename]
++    cargo_clippy = sysroot.bins[ctx.file.cargo_clippy.basename] if ctx.file.cargo_clippy else None
++    rustc = sysroot.mirrored["bin/" + rust_toolchain.rustc.basename]
++
++    make_variables = {
++        "CLIPPY_DRIVER": clippy_driver.path,
++        "CLIPPY_DRIVER_RLOCATIONPATH": rlocationpath(clippy_driver, ctx.workspace_name),
++    }
++    if cargo_clippy:
++        make_variables.update({
++            "CARGO_CLIPPY": cargo_clippy.path,
++            "CARGO_CLIPPY_RLOCATIONPATH": rlocationpath(cargo_clippy, ctx.workspace_name),
++        })
++    make_variable_info = platform_common.TemplateVariableInfo(make_variables)
++
++    toolchain = platform_common.ToolchainInfo(
++        clippy_driver = clippy_driver,
++        cargo_clippy = cargo_clippy,
++        # The `rustc` of this sysroot, for actions which run both from it.
++        rustc = rustc,
++        extra_clippy_flags = expand_toolchain_flags(ctx = ctx, attr_name = "extra_clippy_flags", rust_toolchain = rust_toolchain, make_variables = make_variables),
++        sysroot = sysroot.path,
++        sysroot_anchor = sysroot.anchor,
++        sysroot_short_path = sysroot.short_path,
++        # The sysroot this one was derived from, so consumers can check that
++        # the `rust_toolchain` they resolved is the same one.
++        rust_sysroot_anchor = rust_toolchain.sysroot_anchor,
++        all_files = sysroot.files,
++        make_variables = make_variable_info,
++        version = rust_toolchain.version,
++        iso_date = rust_toolchain.iso_date,
++        channel = rust_toolchain.channel,
++    )
++
++    return [
++        toolchain,
++        make_variable_info,
++    ]
++
++clippy_toolchain = rule(
++    doc = """\
++A toolchain providing [Clippy](https://doc.rust-lang.org/clippy/).
++
++`rust_clippy_aspect`, `rust_clippy` and `rust_clippy_test` resolve
++`@rules_rust//rust/clippy:toolchain_type` and run the `clippy-driver` it
++provides.
++
++The toolchain derives its sysroot from the one of its `rust_toolchain`: the
++same `rustc`, libraries and standard library, plus `bin/clippy-driver` and
++`bin/cargo-clippy`. `clippy-driver` is a rustc driver which loads
++`librustc_driver` from beside itself, so actions running Clippy use the derived
++sysroot, and that sysroot is complete even where symlinks are materialized as
++copies.
++
++`clippy-driver` must come from the same Rust release as `rustc`. The `rust`
++module extension declares one `clippy_toolchain` in the repository of every
++`rust_toolchain` it registers, bound to it through `rust_toolchain`, and
++registers the two together. A `clippy_toolchain` which leaves `rust_toolchain`
++unset derives from the `rust_toolchain` resolved for
++`@rules_rust//rust:toolchain_type` instead and states its release through
++`version`, `iso_date` and `channel`, which the resolved toolchain must agree
++with; the two ways exclude each other. Either way the toolchain advertises
++the `version`, `iso_date` and `channel` of the `rust_toolchain` it derives
++from. A rule which runs Clippy resolves both toolchain types and `find_clippy`
++checks that the `clippy_toolchain` derives from the `rust_toolchain` the rule
++resolved. When it does not, as when a
++`rust_toolchain` is registered on its own ahead of the generated ones, the
++rule falls back to the deprecated `clippy_driver` and `cargo_clippy` of that
++`rust_toolchain`, or fails when they are unset. Those attributes are
++deprecated in favor of this rule and are consulted only in that case or when
++no `clippy_toolchain` is registered at all.
++
++`$(CLIPPY_DRIVER)`, `$(CLIPPY_DRIVER_RLOCATIONPATH)` and, when `cargo_clippy`
++is set, `$(CARGO_CLIPPY)` and `$(CARGO_CLIPPY_RLOCATIONPATH)` are available as
++Make variables to targets which list
++`@rules_rust//rust/toolchain:current_clippy_toolchain`, a
++`clippy_toolchain_alias`, in `toolchains`.
++""",
++    implementation = _clippy_toolchain_impl,
++    attrs = dict({
++        "cargo_clippy": attr.label(
++            doc = "The `cargo-clippy` binary. Can be a direct source or a filegroup containing one item.",
++            allow_single_file = True,
++            cfg = "exec",
++        ),
++        "clippy_driver": attr.label(
++            doc = "The `clippy-driver` binary. Can be a direct source or a filegroup containing one item.",
++            allow_single_file = True,
++            cfg = "exec",
++            mandatory = True,
++        ),
++        "extra_clippy_flags": attr.string_list(
++            doc = (
++                "Extra flags to pass to `clippy-driver`. They follow the `rust_toolchain`'s `extra_rustc_flags` " +
++                "and precede the lints of the target and the flags of the command line. Subject to Make variable " +
++                "expansion with respect to the `rust_toolchain`'s variables (`RUST_SYSROOT`, `RUSTC`, ...) and " +
++                "`CLIPPY_DRIVER`."
++            ),
++        ),
++    }, **companion_rust_toolchain_attrs("clippy")),
++    toolchains = [
++        config_common.toolchain_type(rust_common.toolchain_type, mandatory = False),
++    ],
++)
++
++def _clippy_toolchain_alias_impl(ctx):
++    # Resolved as a rule running Clippy would, so that the alias stands in
++    # for the deprecated `rust_toolchain.clippy_driver` wherever `find_clippy`
++    # falls back to it.
++    toolchain = find_clippy(ctx, ctx.toolchains[rust_common.toolchain_type])
++    if not toolchain:
++        if ctx.attr.mandatory:
++            fail("{}: no `clippy_toolchain` is registered for the current platform".format(ctx.label))
++        return []
++
++    return [
++        toolchain,
++        toolchain.make_variables,
++        # A `genrule` sees only the `files` of its `tools`, and this rule is
++        # not executable so its runfiles are never used. The whole sysroot has
++        # to be in `files`.
++        DefaultInfo(
++            files = toolchain.all_files,
++            runfiles = ctx.runfiles(transitive_files = toolchain.all_files),
++        ),
++    ]
++
++clippy_toolchain_alias = rule(
++    doc = """\
++A target standing in for the `clippy_toolchain` resolved for the current platform.
++
++The alias forwards the toolchain's providers, its Make variables
++(`$(CLIPPY_DRIVER)`, `$(CARGO_CLIPPY)`, ...) and its files: the sysroot
++`clippy-driver` runs from, so that it runs from a `genrule`'s `tools` on any
++executor. `@rules_rust//rust/toolchain:current_clippy_toolchain` is the alias
++`rules_rust` declares.
++
++This follows `cc_toolchain_alias` from `rules_cc`.
++""",
++    implementation = _clippy_toolchain_alias_impl,
++    attrs = {
++        "mandatory": attr.bool(
++            doc = "Whether to fail when no toolchain is registered. When `False`, the target provides nothing instead.",
++            default = True,
++        ),
++    },
++    toolchains = [
++        config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
++        config_common.toolchain_type(rust_common.toolchain_type, mandatory = False),
++    ],
++)
++
++def find_clippy(ctx, rust_toolchain):
++    """The `clippy_toolchain` a rule should run Clippy from.
++
++    The registered `clippy_toolchain` is preferred when its sysroot derives
++    from the `rust_toolchain` the rule resolved. When it derives from another
++    one, or none is registered, an equivalent toolchain is made from the
++    deprecated `clippy_driver` and `cargo_clippy` of the `rust_toolchain`,
++    running from that toolchain's sysroot, which is how rules found Clippy
++    before `@rules_rust//rust/clippy:toolchain_type` existed. A
++    `clippy_toolchain` of another `rust_toolchain` with nothing to fall back
++    to is an error: its `clippy-driver` would load that other `rustc`'s
++    libraries.
++
++    Args:
++        ctx (ctx): The rule context. The rule must list
++            `config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False)`
++            in `toolchains`.
++        rust_toolchain (ToolchainInfo): The resolved `rust_toolchain`, or `None`.
++
++    Returns:
++        ToolchainInfo: A `clippy_toolchain`, or `None` when neither toolchain provides Clippy.
++    """
++    clippy_toolchain = ctx.toolchains[rust_common.clippy_toolchain_type]
++    deprecated_driver = rust_toolchain.clippy_driver if rust_toolchain else None
++
++    # Compared by path: a `rust_toolchain` reached through the companion's
++    # `rust_toolchain` attribute and through toolchain resolution are two
++    # configured targets sharing one sysroot, and `File`s of each differ.
++    if clippy_toolchain and rust_toolchain and clippy_toolchain.rust_sysroot_anchor.path != rust_toolchain.sysroot_anchor.path:
++        if not deprecated_driver:
++            fail((
++                "{}: the registered `clippy_toolchain` derives from the `rust_toolchain` sysroot {} but the " +
++                "`rust_toolchain` resolved for this target is {}, and that `rust_toolchain` sets no " +
++                "`clippy_driver` to fall back to. Register a `clippy_toolchain` whose `rust_toolchain` is " +
++                "the one in use, alongside it and with the same constraints and target settings."
++            ).format(ctx.label, clippy_toolchain.rust_sysroot_anchor.dirname, rust_toolchain.sysroot))
++        clippy_toolchain = None
++    if clippy_toolchain:
++        return clippy_toolchain
++
++    if not deprecated_driver:
++        return None
++    return clippy_toolchain_from_driver(ctx, rust_toolchain, deprecated_driver, rust_toolchain.cargo_clippy)
++
++def clippy_toolchain_from_driver(ctx, rust_toolchain, clippy_driver, cargo_clippy = None):
++    """A `clippy_toolchain` equivalent for a `clippy-driver` which runs from the `rust_toolchain`'s sysroot.
++
++    This is how rules ran Clippy before `@rules_rust//rust/clippy:toolchain_type`
++    existed: the driver is the only extra input, and it must find
++    `librustc_driver` on its own, as the deprecated `clippy_driver` of
++    `rust_toolchain` does by living in that toolchain's sysroot.
++
++    Args:
++        ctx (ctx): The rule context.
++        rust_toolchain (ToolchainInfo): The resolved `rust_toolchain`.
++        clippy_driver (File): The `clippy-driver` to run.
++        cargo_clippy (File, optional): A `cargo-clippy` to go with it.
++
++    Returns:
++        ToolchainInfo: A `clippy_toolchain`.
++    """
++    make_variables = {
++        "CLIPPY_DRIVER": clippy_driver.path,
++        "CLIPPY_DRIVER_RLOCATIONPATH": rlocationpath(clippy_driver, ctx.workspace_name),
++    }
++    if cargo_clippy:
++        make_variables.update({
++            "CARGO_CLIPPY": cargo_clippy.path,
++            "CARGO_CLIPPY_RLOCATIONPATH": rlocationpath(cargo_clippy, ctx.workspace_name),
++        })
++    return platform_common.ToolchainInfo(
++        clippy_driver = clippy_driver,
++        cargo_clippy = cargo_clippy,
++        rustc = rust_toolchain.rustc,
++        extra_clippy_flags = [],
++        sysroot = rust_toolchain.sysroot,
++        sysroot_anchor = rust_toolchain.sysroot_anchor,
++        sysroot_short_path = rust_toolchain.sysroot_short_path,
++        rust_sysroot_anchor = rust_toolchain.sysroot_anchor,
++        # As for a derived sysroot, `all_files` is the whole tree the driver
++        # runs from, here the `rust_toolchain`'s, plus the tools.
++        all_files = depset([f for f in [clippy_driver, cargo_clippy] if f], transitive = [rust_toolchain.sysroot_files]),
++        make_variables = platform_common.TemplateVariableInfo(make_variables),
++        version = rust_toolchain.version,
++        iso_date = rust_toolchain.iso_date,
++        channel = rust_toolchain.channel,
++    )
+diff --git a/rust/private/common.bzl b/rust/private/common.bzl
+--- a/rust/private/common.bzl
++++ b/rust/private/common.bzl
+@@ -109,6 +109,8 @@ rust_common = struct(
+     # and `ctx.toolchains[rust_common.cargo_toolchain_type]`.
+     toolchain_type = Label("//rust:toolchain_type"),
+     cargo_toolchain_type = Label("//cargo:toolchain_type"),
++    clippy_toolchain_type = Label("//rust/clippy:toolchain_type"),
++    rustdoc_toolchain_type = Label("//rust/rustdoc:toolchain_type"),
+     rust_analyzer_toolchain_type = Label("//rust/rust_analyzer:toolchain_type"),
+     rustfmt_toolchain_type = Label("//rust/rustfmt:toolchain_type"),
+ )
+diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
+--- a/rust/private/repositories.bzl
++++ b/rust/private/repositories.bzl
+@@ -8,9 +8,11 @@ load("//rust/private:nightly_versions.bzl", "NIGHTLY_VERSION_TRANSITIONS")
+ load(
+     "//rust/private:repository_utils.bzl",
+     "BUILD_for_cargo_toolchain",
++    "BUILD_for_clippy_toolchain",
+     "BUILD_for_rust_analyzer_proc_macro_srv",
+     "BUILD_for_rust_analyzer_toolchain",
+     "BUILD_for_rust_toolchain",
++    "BUILD_for_rustdoc_toolchain",
+     "BUILD_for_rustfmt_toolchain",
+     "BUILD_for_toolchain",
+     "DEFAULT_EXTRA_TARGET_TRIPLES",
+@@ -53,10 +55,58 @@ _COMPACT_WINDOWS_NAMES = True
+ # The toolchains declared next to every `rust_toolchain` in its tools
+ # repository, keyed by the name of their target there and in the proxy
+ # repository. They come from the same Rust release as `rustc` and must stay
+-# with it, so they are registered with the same constraints and target
+-# settings as the `rust_toolchain` they accompany and resolve in lockstep.
++# with it (`rustdoc` and `clippy-driver` are rustc drivers which must match
++# `rustc` exactly), so they are registered with the same constraints and
++# target settings as the `rust_toolchain` they accompany and resolve in
++# lockstep.
+ COMPANION_TOOLCHAIN_TYPES = {
+     "cargo_toolchain": "@rules_rust//cargo:toolchain_type",
++    "clippy_toolchain": "@rules_rust//rust/clippy:toolchain_type",
++    "rustdoc_toolchain": "@rules_rust//rust/rustdoc:toolchain_type",
++}
++
++# The archives of a Rust release a toolchain is assembled from, grouped by the
++# repository `rust_repository_set` downloads them into. The compiler
++# repository is a complete toolchain for its own platform, as a rustup
++# installation is: the compiler, the tools which run beside it and the
++# standard library of the execution platform, so that `rustc` run without
++# `--sysroot` finds `std` from its real location. It is shared by every target
++# triple of the execution platform; the standard library of another target
++# triple is fetched into a repository of its own; Cargo and Clippy are fetched
++# only once a `cargo_toolchain` or `clippy_toolchain` is analyzed, which
++# happens only for targets which run them. rustfmt is not part of a
++# toolchain: `rustfmt_toolchain` has a repository of its own, with the
++# compiler its build requires.
++#
++# The names are those of the archives on the static file server
++# (`rust-std-1.99.1-x86_64-unknown-linux-gnu.tar.gz`), hyphens included.
++# Listing a component lets a repository hold it; each is downloaded only when
++# the release and the attributes call for it. `rustc-dev` comes only with
++# `dev_components`, `rust-mingw` only for a `*-pc-windows-gnu` execution
++# platform, `llvm-tools` only from the releases which ship it.
++COMPONENT = struct(
++    cargo = "cargo",
++    clippy = "clippy",
++    llvm_tools = "llvm-tools",
++    rust_mingw = "rust-mingw",
++    rust_std = "rust-std",
++    rustc = "rustc",
++    rustc_dev = "rustc-dev",
++)
++
++COMPILER_COMPONENTS = [COMPONENT.rustc, COMPONENT.llvm_tools, COMPONENT.rust_mingw, COMPONENT.rust_std, COMPONENT.rustc_dev]
++CARGO_COMPONENTS = [COMPONENT.cargo]
++CLIPPY_COMPONENTS = [COMPONENT.clippy]
++TARGET_COMPONENTS = [COMPONENT.rust_std, COMPONENT.rustc_dev]
++ALL_COMPONENTS = COMPILER_COMPONENTS + CARGO_COMPONENTS + CLIPPY_COMPONENTS
++
++# The repositories shared by the target triples of a toolchain, by the
++# component which names them (`<name>__rustc`, ...) and the components they
++# download.
++_SHARED_REPOSITORIES = {
++    COMPONENT.cargo: CARGO_COMPONENTS,
++    COMPONENT.clippy: CLIPPY_COMPONENTS,
++    COMPONENT.rustc: COMPILER_COMPONENTS,
+ }
+ 
+ def _companion_toolchain_labels(tools_repo_name):
+@@ -210,7 +260,6 @@ def rust_register_toolchains(
+             allocator_library = allocator_library,
+             global_allocator_library = global_allocator_library,
+             dlltool = dlltool,
+-            rustfmt_version = rustfmt_version,
+             extra_rustc_flags = extra_rustc_flags,
+             extra_exec_rustc_flags = extra_exec_rustc_flags,
+             opt_level = opt_level_by_triple,
+@@ -311,6 +360,40 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
+     "auth_patterns": attr.string_list(
+         doc = "A list of patterns to match against urls for which the auth object should be used.",
+     ),
++    "cargo_anchor": attr.label(
++        doc = (
++            "A label to any file in the repository holding the `cargo` component when it is not in " +
++            "`components`. The `cargo_toolchain` declared here takes Cargo from there, so that repository " +
++            "is fetched only when a target runs Cargo."
++        ),
++    ),
++    "clippy_anchor": attr.label(
++        doc = (
++            "A label to any file in the repository holding the `clippy` component when it is not in " +
++            "`components`. The `clippy_toolchain` declared here takes Clippy from there, so that " +
++            "repository is fetched only when a target runs Clippy."
++        ),
++    ),
++    "components": attr.string_list(
++        doc = (
++            "The archives of the release to download into this repository, among `rustc`, `llvm-tools`, " +
++            "`rust-mingw`, `cargo`, `clippy`, `rust-std` and `rustc-dev`. Each is downloaded only " +
++            "where the release and the attributes call for it (`rustc-dev` needs `dev_components`, " +
++            "`rust-mingw` a `*-pc-windows-gnu` platform, ...). The toolchains declared here (see `declare_toolchains`) " +
++            "take the components not downloaded from `rustc_anchor`, `std_anchor`, " +
++            "`cargo_anchor` and `clippy_anchor`. The default downloads everything into one " +
++            "self-contained repository."
++        ),
++        default = ALL_COMPONENTS,
++    ),
++    "declare_toolchains": attr.bool(
++        doc = (
++            "Whether to declare the `rust_toolchain` for `target_triple` and the `cargo_toolchain`, " +
++            "`clippy_toolchain` and `rustdoc_toolchain` accompanying it. A repository which only holds " +
++            "components for the toolchains of other repositories leaves this unset."
++        ),
++        default = True,
++    ),
+     "dev_components": attr.bool(
+         doc = "Whether to download the rustc-dev components (defaults to False). Requires version to be \"nightly\".",
+         default = False,
+@@ -343,12 +426,25 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
+     "opt_level": attr.string_dict(
+         doc = "Rustc optimization levels. For more details see the documentation for `rust_toolchain.opt_level`.",
+     ),
+-    "rustfmt_version": attr.string(
+-        doc = "The version of the tool among \"nightly\", \"beta\", or an exact version.",
++    "rustc_anchor": attr.label(
++        doc = (
++            "A label to any file in the repository holding the `rustc` component (and `llvm-tools` and " +
++            "`rust-mingw`) when it is not in `components`. The `rust_toolchain` declared here takes the " +
++            "compiler, its libraries and its tools from there, so one download serves every target triple. " +
++            "A repository holding `clippy` without `rustc` links that repository's libraries beside " +
++            "`clippy-driver`, which loads them relative to its own location."
++        ),
+     ),
+     "sha256s": attr.string_dict(
+         doc = "A dict associating tool subdirectories to sha256 hashes. See [rust_register_toolchains](#rust_register_toolchains) for more details.",
+     ),
++    "std_anchor": attr.label(
++        doc = (
++            "A label to any file in the repository holding the `rust-std` component for `target_triple` " +
++            "when it is not in `components`: the compiler repository, when the target triple is the " +
++            "execution platform's."
++        ),
++    ),
+     "strip_level": attr.string_dict(
+         doc = "Rustc strip levels. For more details see the documentation for `rust_toolchain.strip_level`.",
+     ),
+@@ -407,9 +503,56 @@ def _resolve_nightly_version(iso_date):
+             break
+     return result
+ 
++def _repository_root(ctx, anchor):
++    """The root directory of the repository a label points into.
++
++    Args:
++        ctx (repository_ctx): The repository's context.
++        anchor (Label): A label to any file in the other repository.
++
++    Returns:
++        path: The repository's root. Resolving it fetches that repository.
++    """
++    root = ctx.path(anchor)
++    for _ in [segment for segment in anchor.package.split("/") + anchor.name.split("/") if segment]:
++        root = root.dirname
++    return root
++
++def _link_compiler_libraries(ctx, compiler_root, exec_triple):
++    """Link the libraries of the compiler repository at `compiler_root` beside the binaries of this one.
++
++    `lib/` is linked whole, or entry by entry where the repository has a
++    `lib/` of its own. On Windows the DLLs live beside the executables, so
++    those of the compiler's `bin/` are linked into `bin/` as well.
++    `repository_ctx.symlink` makes junctions for directories there and, where
++    symbolic links are not enabled, copies files.
++
++    Args:
++        ctx (repository_ctx): The repository's context.
++        compiler_root (path): The root of the compiler repository.
++        exec_triple (struct): The triple the tools run on.
++    """
++    lib = ctx.path("lib")
++    if lib.exists:
++        for entry in compiler_root.get_child("lib").readdir():
++            if not lib.get_child(entry.basename).exists:
++                ctx.symlink(entry, "lib/" + entry.basename)
++    else:
++        ctx.symlink(compiler_root.get_child("lib"), "lib")
++
++    if exec_triple.system == "windows":
++        for entry in compiler_root.get_child("bin").readdir():
++            if entry.basename.endswith(".dll") and not ctx.path("bin/" + entry.basename).exists:
++                ctx.symlink(entry, "bin/" + entry.basename)
++
+ def _rust_toolchain_tools_repository_impl(ctx):
+     """The implementation of the rust toolchain tools repository rule."""
+     sha256s = dict(ctx.attr.sha256s)
++    components = ctx.attr.components
++    for component in components:
++        if component not in ALL_COMPONENTS:
++            fail("{}: unknown component `{}` in `components`. Expected any of {}".format(ctx.name, component, ALL_COMPONENTS))
++
+     iso_date = None
+     version = ctx.attr.version
+     version_array = version.split("/")
+@@ -431,63 +574,82 @@ def _rust_toolchain_tools_repository_impl(ctx):
+             toolchain_version = resolved
+ 
+     exec_triple = triple(ctx.attr.exec_triple)
++    target_triple = triple(ctx.attr.target_triple)
+     include_linker = True
+ 
+     # rust-objcopy is only available in Rust 1.84.0+
+     include_objcopy = _include_rust_objcopy(version, iso_date)
++    include_llvm_tools = _include_llvm_tools(version, iso_date)
+ 
+-    rustc_content, rustc_sha256 = load_rust_compiler(
+-        ctx = ctx,
+-        iso_date = iso_date,
+-        target_triple = exec_triple,
+-        version = version,
+-        include_linker = include_linker,
+-        include_objcopy = include_objcopy,
+-    )
+-    clippy_content, clippy_sha256 = load_clippy(
+-        ctx = ctx,
+-        iso_date = iso_date,
+-        target_triple = exec_triple,
+-        version = version,
+-    )
+-    cargo_content, cargo_sha256 = load_cargo(
+-        ctx = ctx,
+-        iso_date = iso_date,
+-        target_triple = exec_triple,
+-        version = version,
+-    )
++    # Where the components this repository leaves out are found: another
++    # repository when its anchor is given, else nowhere, and the targets
++    # needing them are not declared.
++    rustc_anchor = None if COMPONENT.rustc in components else ctx.attr.rustc_anchor
++    std_anchor = None if COMPONENT.rust_std in components else ctx.attr.std_anchor
++    cargo_anchor = None if COMPONENT.cargo in components else ctx.attr.cargo_anchor
++    clippy_anchor = None if COMPONENT.clippy in components else ctx.attr.clippy_anchor
++    has_rustc = COMPONENT.rustc in components or bool(rustc_anchor)
++    has_std = COMPONENT.rust_std in components or bool(std_anchor)
++    has_cargo = COMPONENT.cargo in components or bool(cargo_anchor)
++    has_clippy = COMPONENT.clippy in components or bool(clippy_anchor)
++
++    def tool_label(repository, target):
++        """The label of `target` in `repository` (a `Label` in it), or in this repository when `None`."""
++        if repository:
++            # A `Label` only knows the canonical name of its repository, which
++            # a generated BUILD file may use as any other label.
++            return "@@{}//:{}".format(repository.repo_name, target)  # buildifier: disable=canonical-repository
++        return "//:{}".format(target)
++
++    # A rustc driver loads `librustc_driver` relative to its own real path
++    # (see `//rust/private:sysroot.bzl`), so a repository holding Clippy
++    # without the compiler links the compiler repository's libraries beside
++    # `clippy-driver`, as a rustup toolchain has them. Resolving a path in
++    # another repository may restart this rule, so it happens before any
++    # download.
++    compiler_root = None
++    if COMPONENT.clippy in components and COMPONENT.rustc not in components:
++        if not rustc_anchor:
++            fail("{}: `clippy` without `rustc` in `components` needs `rustc_anchor`, whose libraries `clippy-driver` loads".format(ctx.name))
++        compiler_root = _repository_root(ctx, rustc_anchor)
++
++    build_components = []
++
++    if COMPONENT.rustc in components:
++        rustc_content, rustc_sha256 = load_rust_compiler(
++            ctx = ctx,
++            iso_date = iso_date,
++            target_triple = exec_triple,
++            version = version,
++            include_linker = include_linker,
++            include_objcopy = include_objcopy,
++        )
++        build_components.append(rustc_content)
++        sha256s.update(rustc_sha256)
+ 
+-    build_components = [
+-        rustc_content,
+-        clippy_content,
+-        cargo_content,
+-    ]
+-    sha256s.update(rustc_sha256 | clippy_sha256 | cargo_sha256)
++    if COMPONENT.clippy in components:
++        clippy_content, clippy_sha256 = load_clippy(
++            ctx = ctx,
++            iso_date = iso_date,
++            target_triple = exec_triple,
++            version = version,
++        )
++        build_components.append(clippy_content)
++        sha256s.update(clippy_sha256)
++        if compiler_root:
++            _link_compiler_libraries(ctx, compiler_root, exec_triple)
+ 
+-    # Not all target triples are expected to have dev components
+-    if ctx.attr.rustfmt_version:
+-        rustfmt_version = ctx.attr.rustfmt_version
+-        rustfmt_iso_date = None
+-        if rustfmt_version in ("nightly", "beta"):
+-            if iso_date:
+-                rustfmt_iso_date = iso_date
+-            else:
+-                fail("`rustfmt_version` does not include an iso_date. The following repository should either set `iso_date` or update `rustfmt_version` to include an iso_date suffix: {}".format(
+-                    ctx.name,
+-                ))
+-        elif rustfmt_version.startswith(("nightly", "beta")):
+-            rustfmt_version, _, rustfmt_iso_date = rustfmt_version.partition("/")
+-        rustfmt_content, rustfmt_sha256 = load_rustfmt(
++    if COMPONENT.cargo in components:
++        cargo_content, cargo_sha256 = load_cargo(
+             ctx = ctx,
+-            target_triple = triple(ctx.attr.exec_triple),
+-            version = rustfmt_version,
+-            iso_date = rustfmt_iso_date,
++            iso_date = iso_date,
++            target_triple = exec_triple,
++            version = version,
+         )
+-        build_components.append(rustfmt_content)
+-        sha256s.update(rustfmt_sha256)
++        build_components.append(cargo_content)
++        sha256s.update(cargo_sha256)
+ 
+-    include_llvm_tools = _include_llvm_tools(version, iso_date)
+-    if include_llvm_tools:
++    if include_llvm_tools and COMPONENT.llvm_tools in components:
+         llvm_tools_content, llvm_tools_sha256 = load_llvm_tools(
+             ctx = ctx,
+             target_triple = exec_triple,
+@@ -497,18 +659,20 @@ def _rust_toolchain_tools_repository_impl(ctx):
+         build_components.append(llvm_tools_content)
+         sha256s.update(llvm_tools_sha256)
+ 
+-    target_triple = triple(ctx.attr.target_triple)
+-    rust_stdlib_content, rust_stdlib_sha256 = load_rust_stdlib(
+-        ctx = ctx,
+-        target_triple = target_triple,
+-        version = version,
+-        iso_date = iso_date,
+-    )
+-    build_components.append(rust_stdlib_content)
+-    sha256s.update(rust_stdlib_sha256)
++    if COMPONENT.rust_std in components:
++        rust_stdlib_content, rust_stdlib_sha256 = load_rust_stdlib(
++            ctx = ctx,
++            target_triple = target_triple,
++            version = version,
++            iso_date = iso_date,
++        )
++        build_components.append(rust_stdlib_content)
++        sha256s.update(rust_stdlib_sha256)
+ 
++    # `rust-mingw` carries the `dlltool` of a `*-pc-windows-gnu` execution
++    # platform, used by toolchains for a `*-pc-windows-gnu` target.
+     dlltool = ctx.attr.dlltool
+-    if not dlltool and _is_windows_gnu(exec_triple) and _is_windows_gnu(target_triple):
++    if not dlltool and COMPONENT.rust_mingw in components and _is_windows_gnu(exec_triple) and _is_windows_gnu(target_triple):
+         rust_mingw_content, rust_mingw_sha256 = load_rust_mingw(
+             ctx = ctx,
+             target_triple = exec_triple,
+@@ -517,45 +681,11 @@ def _rust_toolchain_tools_repository_impl(ctx):
+         )
+         build_components.append(rust_mingw_content)
+         sha256s.update(rust_mingw_sha256)
+-        dlltool = "//:rust_mingw_dlltool"
+-
+-    stdlib_linkflags = None
+-    if "BAZEL_RUST_STDLIB_LINKFLAGS" in ctx.os.environ:
+-        stdlib_linkflags = ctx.os.environ["BAZEL_RUST_STDLIB_LINKFLAGS"].split(":")
+-
+-    build_components.append(BUILD_for_rust_toolchain(
+-        name = "rust_toolchain",
+-        exec_triple = exec_triple,
+-        allocator_library = ctx.attr.allocator_library,
+-        global_allocator_library = ctx.attr.global_allocator_library,
+-        dlltool = dlltool,
+-        target_triple = target_triple,
+-        stdlib_linkflags = stdlib_linkflags,
+-        default_edition = ctx.attr.edition,
+-        include_rustfmt = not (not ctx.attr.rustfmt_version),
+-        include_llvm_tools = include_llvm_tools,
+-        include_linker = include_linker,
+-        include_objcopy = include_objcopy,
+-        extra_rustc_flags = ctx.attr.extra_rustc_flags,
+-        extra_exec_rustc_flags = ctx.attr.extra_exec_rustc_flags,
+-        opt_level = ctx.attr.opt_level if ctx.attr.opt_level else None,
+-        strip_level = ctx.attr.strip_level if ctx.attr.strip_level else None,
+-        version = toolchain_version,
+-        channel = channel,
+-        iso_date = iso_date,
+-    ))
+-
+-    # Cargo accompanies the `rust_toolchain` from the same release.
+-    build_components.append(BUILD_for_cargo_toolchain(
+-        name = "cargo_toolchain",
+-        cargo = "//:cargo",
+-        version = toolchain_version,
+-        channel = channel,
+-        iso_date = iso_date,
+-    ))
++    if not dlltool and _is_windows_gnu(exec_triple) and _is_windows_gnu(target_triple) and (COMPONENT.rust_mingw in components or rustc_anchor):
++        dlltool = tool_label(rustc_anchor, "rust_mingw_dlltool")
+ 
+     # Not all target triples are expected to have dev components
+-    if ctx.attr.dev_components:
++    if COMPONENT.rustc_dev in components and ctx.attr.dev_components:
+         rustc_dev_sha256 = load_rustc_dev_nightly(
+             ctx = ctx,
+             target_triple = target_triple,
+@@ -564,6 +694,69 @@ def _rust_toolchain_tools_repository_impl(ctx):
+         )
+         sha256s.update(rustc_dev_sha256)
+ 
++    # One `rust_toolchain` for `target_triple`, with the companions from the
++    # same release beside it.
++    if ctx.attr.declare_toolchains:
++        if not has_rustc or not has_std:
++            fail((
++                "{}: a `rust_toolchain` needs `rustc` and `rust-std`, each either in `components` or " +
++                "named by `rustc_anchor` and `std_anchor`. Set `declare_toolchains = False` for " +
++                "a repository which only holds components."
++            ).format(ctx.name))
++
++        stdlib_linkflags = None
++        if "BAZEL_RUST_STDLIB_LINKFLAGS" in ctx.os.environ:
++            stdlib_linkflags = ctx.os.environ["BAZEL_RUST_STDLIB_LINKFLAGS"].split(":")
++
++        build_components.append(BUILD_for_rust_toolchain(
++            name = "rust_toolchain",
++            exec_triple = exec_triple,
++            allocator_library = ctx.attr.allocator_library,
++            global_allocator_library = ctx.attr.global_allocator_library,
++            dlltool = dlltool,
++            target_triple = target_triple,
++            stdlib_linkflags = stdlib_linkflags,
++            default_edition = ctx.attr.edition,
++            tools_repository = rustc_anchor.repo_name if rustc_anchor else None,
++            std_repository = std_anchor.repo_name if std_anchor else None,
++            include_llvm_tools = include_llvm_tools,
++            include_linker = include_linker,
++            include_objcopy = include_objcopy,
++            extra_rustc_flags = ctx.attr.extra_rustc_flags,
++            extra_exec_rustc_flags = ctx.attr.extra_exec_rustc_flags,
++            opt_level = ctx.attr.opt_level if ctx.attr.opt_level else None,
++            strip_level = ctx.attr.strip_level if ctx.attr.strip_level else None,
++            version = toolchain_version,
++            channel = channel,
++            iso_date = iso_date,
++        ))
++
++        # The companions accompany the `rust_toolchain` from the same release.
++        # Cargo states the release itself; Clippy and rustdoc take theirs from
++        # the `rust_toolchain` they derive their sysroot from.
++        if has_cargo:
++            build_components.append(BUILD_for_cargo_toolchain(
++                name = "cargo_toolchain",
++                cargo = tool_label(cargo_anchor, "cargo"),
++                version = toolchain_version,
++                channel = channel,
++                iso_date = iso_date,
++            ))
++
++        if has_clippy:
++            build_components.append(BUILD_for_clippy_toolchain(
++                name = "clippy_toolchain",
++                clippy_driver = tool_label(clippy_anchor, "clippy_driver_bin"),
++                cargo_clippy = tool_label(clippy_anchor, "cargo_clippy_bin"),
++                rust_toolchain = "//:rust_toolchain",
++            ))
++
++        build_components.append(BUILD_for_rustdoc_toolchain(
++            name = "rustdoc_toolchain",
++            rustdoc = tool_label(rustc_anchor, "rustdoc"),
++            rust_toolchain = "//:rust_toolchain",
++        ))
++
+     ctx.file("WORKSPACE.bazel", """workspace(name = "{}")""".format(
+         ctx.name,
+     ))
+@@ -589,8 +782,17 @@ def _rust_toolchain_tools_repository_impl(ctx):
+ 
+ rust_toolchain_tools_repository = repository_rule(
+     doc = (
+-        "Composes a single workspace containing the toolchain components for compiling on a given " +
+-        "platform to a series of target platforms.\n" +
++        "Composes a workspace containing components of a Rust release for compiling on a given " +
++        "platform to a target platform, and the toolchains assembled from them.\n" +
++        "\n" +
++        "By default every component is downloaded into the one repository. `components` narrows " +
++        "that down so a release can be spread over several repositories which are fetched " +
++        "independently: `rust_repository_set` downloads the compiler, with the standard library of " +
++        "its own platform, once per execution platform, the standard library of every other target " +
++        "triple into a repository of its own, and Cargo and Clippy into repositories which only " +
++        "targets running them fetch. A repository with `declare_toolchains` declares the " +
++        "`rust_toolchain` and its companions, naming the others through `rustc_anchor`, " +
++        "`std_anchor`, `cargo_anchor` and `clippy_anchor`.\n" +
+         "\n" +
+         "A given instance of this rule should be accompanied by a toolchain_repository_proxy " +
+         "invocation to declare its toolchains to Bazel; the indirection allows separating toolchain " +
+@@ -666,6 +868,83 @@ toolchain_repository_proxy = repository_rule(
+     implementation = _toolchain_repository_proxy_impl,
+ )
+ 
++def _shared_tool_repositories(
++        *,
++        name,
++        exec_triple,
++        version,
++        dlltool,
++        dev_components,
++        aliases,
++        compact_windows_names,
++        **kwargs):
++    """Declare the repositories every target triple of a toolchain shares.
++
++    They are `<name>__rustc`, holding the compiler, the tools which run beside
++    it and the standard library of the execution platform, `<name>__cargo` and
++    `<name>__clippy`. None declares toolchains; the repositories of the target
++    triples do, pointing here.
++
++    Args:
++        name (str): The prefix of the repository names.
++        exec_triple (str): The Rust-style triple the tools run on.
++        version (str): The version of the release, as passed to `rust_toolchain_tools_repository`.
++        dlltool (str): A `dlltool` label which replaces the one of `rust-mingw`, or `None`.
++        dev_components (bool): Whether to download `rustc-dev` for the execution platform.
++        aliases (dict[str, str]): Replacement repository names, keyed by the names declared here.
++            Entries used are removed.
++        compact_windows_names (bool): Whether to hash the names of repositories for Windows
++            execution platforms, to avoid MAX_PATH issues.
++        **kwargs: Download settings for `rust_toolchain_tools_repository` (`sha256s`, `urls`, `auth`, ...).
++
++    Returns:
++        dict[str, str]: A label at the root of each repository, keyed by `rustc`, `cargo` and `clippy`.
++    """
++    names = {}
++    for suffix in _SHARED_REPOSITORIES:
++        repository_name = "{}__{}".format(name, suffix)
++        if repository_name in aliases:
++            repository_name = aliases.pop(repository_name)
++        elif compact_windows_names and "windows" in exec_triple:
++            repository_name = "rw-{}".format(abs(hash(repository_name)))
++        names[suffix] = repository_name
++    repositories = {suffix: "@{}//:BUILD.bazel".format(repository_name) for suffix, repository_name in names.items()}
++
++    for suffix, components in _SHARED_REPOSITORIES.items():
++        is_compiler = suffix == COMPONENT.rustc
++        rust_toolchain_tools_repository(
++            name = names[suffix],
++            exec_triple = exec_triple,
++            target_triple = exec_triple,
++            version = version,
++            components = components,
++            declare_toolchains = False,
++            dlltool = dlltool if is_compiler else None,
++            dev_components = dev_components if is_compiler else False,
++            # Clippy links the compiler's libraries beside `clippy-driver`.
++            rustc_anchor = None if is_compiler else repositories[COMPONENT.rustc],
++            **kwargs
++        )
++    return repositories
++
++def _target_components(exec_triple, target_triple, shared):
++    """What a target triple's repository downloads and where its standard library is.
++
++    The execution platform's own standard library lives in the compiler
++    repository; every other target triple fetches its own.
++
++    Args:
++        exec_triple (str): The Rust-style triple the tools run on.
++        target_triple (str): The Rust-style triple the toolchain builds for.
++        shared (dict[str, str]): The shared repositories, from `_shared_tool_repositories`.
++
++    Returns:
++        dict: `components` and `std_anchor` for `rust_toolchain_tools_repository`.
++    """
++    if target_triple == exec_triple:
++        return {"components": [], "std_anchor": shared[COMPONENT.rustc]}
++    return {"components": TARGET_COMPONENTS, "std_anchor": None}
++
+ # N.B. A "proxy repository" is needed to allow for registering the toolchain (with constraints)
+ # without actually downloading the toolchain.
+ def rust_toolchain_repository(
+@@ -680,7 +959,6 @@ def rust_toolchain_repository(
+         allocator_library = None,
+         global_allocator_library = None,
+         dlltool = None,
+-        rustfmt_version = None,
+         edition = None,
+         dev_components = False,
+         extra_rustc_flags = None,
+@@ -695,6 +973,11 @@ def rust_toolchain_repository(
+     """Assembles a remote repository for the given toolchain params, produces a proxy repository \
+     to contain the toolchain declaration, and registers the toolchains.
+ 
++    The release is spread over `<name>__rustc` (the compiler, the tools beside it and the
++    standard library of the execution platform), `<name>__cargo`, `<name>__clippy` and
++    `<name>_tools` (the standard library of another target triple and the toolchain
++    declarations), so that Cargo and Clippy are only fetched by targets running them.
++
+     Args:
+         name (str): The name of the generated repository
+         version (str): The version of the tool among "nightly", "beta", or an exact version.
+@@ -707,8 +990,6 @@ def rust_toolchain_repository(
+         allocator_library (str, optional): Target that provides allocator functions when rust_library targets are embedded in a cc_binary.
+         global_allocator_library (str, optional): Target that provides allocator functions when a global allocator is used with cc_common.link.
+         dlltool (str, optional): Target that provides the `dlltool` binary used to generate import libraries. Defaults to the `dlltool.exe` shipped in `rust-mingw` when both the exec and target triples are `*-pc-windows-gnu`. See `rust_toolchain.dlltool`.
+-        rustfmt_version (str, optional):  The version of rustfmt to be associated with the
+-            toolchain.
+         edition (str, optional): The rust edition to be used by default (2015, 2018, or 2021). If absent, every rule is required to specify its `edition` attribute.
+         dev_components (bool, optional): Whether to download the rustc-dev components.
+             Requires version to be "nightly". Defaults to False.
+@@ -739,6 +1020,21 @@ def rust_toolchain_repository(
+ 
+     tools_repo_name = "{}_tools".format(name)
+ 
++    shared = _shared_tool_repositories(
++        name = name,
++        exec_triple = exec_triple,
++        version = version,
++        dlltool = dlltool,
++        dev_components = dev_components,
++        aliases = {},
++        compact_windows_names = False,
++        sha256s = sha256s,
++        urls = urls,
++        auth = auth,
++        netrc = netrc,
++        auth_patterns = auth_patterns,
++    )
++
+     rust_toolchain_tools_repository(
+         name = tools_repo_name,
+         exec_triple = exec_triple,
+@@ -747,7 +1043,6 @@ def rust_toolchain_repository(
+         dlltool = dlltool,
+         target_triple = target_triple,
+         version = version,
+-        rustfmt_version = rustfmt_version,
+         edition = edition,
+         dev_components = dev_components,
+         extra_rustc_flags = extra_rustc_flags,
+@@ -759,6 +1054,10 @@ def rust_toolchain_repository(
+         auth = auth,
+         netrc = netrc,
+         auth_patterns = auth_patterns,
++        rustc_anchor = shared[COMPONENT.rustc],
++        cargo_anchor = shared[COMPONENT.cargo],
++        clippy_anchor = shared[COMPONENT.clippy],
++        **_target_components(exec_triple, target_triple, shared)
+     )
+ 
+     channel_target_settings = ["@rules_rust//rust/toolchain/channel:{}".format(channel)] if channel else []
+@@ -1084,7 +1383,6 @@ def rust_repository_set(
+         global_allocator_library = None,
+         dlltool = None,
+         extra_target_triples = {},
+-        rustfmt_version = None,
+         edition = None,
+         dev_components = False,
+         extra_rustc_flags = None,
+@@ -1103,6 +1401,12 @@ def rust_repository_set(
+     """Assembles a remote repository for the given toolchain params, produces a proxy repository \
+     to contain the toolchain declaration.
+ 
++    Per channel in `versions`, the release is spread over `<name>__<channel>__rustc` (the compiler,
++    the tools beside it and the standard library of the execution platform, shared by every target
++    triple), `<name>__<channel>__cargo` and `<name>__<channel>__clippy` (fetched only by targets
++    running Cargo or Clippy), and one `<name>__<target_triple>__<channel>_tools` per target triple
++    holding the toolchain declarations and, for another target triple, its standard library.
++
+     Args:
+         name (str): The name of the generated repository
+         versions (list, optional): A list of toolchain versions to download. This parameter only accepts one versions
+@@ -1115,8 +1419,6 @@ def rust_repository_set(
+         dlltool (str, optional): Target that provides the `dlltool` binary used to generate import libraries. Defaults to the `dlltool.exe` shipped in `rust-mingw` when both the exec and target triples are `*-pc-windows-gnu`. See `rust_toolchain.dlltool`.
+         extra_target_triples (list or map, optional): Additional rust-style targets that this set of
+             toolchains should support. If a map, values should be (optional) target_compatible_with lists for that particular target triple.
+-        rustfmt_version (str, optional):  The version of rustfmt to be associated with the
+-            toolchain.
+         edition (str, optional): The rust edition to be used by default (2015, 2018, or 2021). If absent, every rule is
+             required to specify its `edition` attribute.
+         dev_components (bool, optional): Whether to download the rustc-dev components.
+@@ -1144,6 +1446,7 @@ def rust_repository_set(
+     """
+ 
+     all_toolchain_details = {}
++    shared_by_channel = {}
+     for toolchain in _get_toolchain_repositories(
+         name = name,
+         exec_triple = exec_triple,
+@@ -1153,6 +1456,25 @@ def rust_repository_set(
+         aliases = aliases,
+         compact_windows_names = compact_windows_names,
+     ):
++        # The compiler, Cargo and Clippy of a release are the same for every
++        # target triple: `<name>__<channel>__rustc` and friends, declared once.
++        if toolchain.channel.name not in shared_by_channel:
++            shared_by_channel[toolchain.channel.name] = _shared_tool_repositories(
++                name = "{}__{}".format(name, toolchain.channel.name),
++                exec_triple = exec_triple,
++                version = toolchain.channel.version,
++                dlltool = dlltool,
++                dev_components = dev_components,
++                aliases = aliases,
++                compact_windows_names = compact_windows_names,
++                sha256s = sha256s,
++                urls = urls,
++                auth = auth,
++                netrc = netrc,
++                auth_patterns = auth_patterns,
++            )
++        shared = shared_by_channel[toolchain.channel.name]
++
+         toolchain_extra_exec_rustc_flags = _get_flags_for_triple(
+             "extra_exec_rustc_flags",
+             extra_exec_rustc_flags,
+@@ -1176,7 +1498,6 @@ def rust_repository_set(
+             dlltool = dlltool,
+             target_triple = toolchain.target_triple,
+             version = toolchain.channel.version,
+-            rustfmt_version = rustfmt_version,
+             edition = edition,
+             dev_components = dev_components,
+             extra_rustc_flags = toolchain_extra_rustc_flags,
+@@ -1188,6 +1509,10 @@ def rust_repository_set(
+             auth = auth,
+             netrc = netrc,
+             auth_patterns = auth_patterns,
++            rustc_anchor = shared[COMPONENT.rustc],
++            cargo_anchor = shared[COMPONENT.cargo],
++            clippy_anchor = shared[COMPONENT.clippy],
++            **_target_components(exec_triple, toolchain.target_triple, shared)
+         )
+ 
+         channel_target_settings = ["@rules_rust//rust/toolchain/channel:{}".format(toolchain.channel.name)]
+diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.bzl
+--- a/rust/private/repository_utils.bzl
++++ b/rust/private/repository_utils.bzl
+@@ -364,21 +364,16 @@ load("@rules_rust//rust:toolchain.bzl", "rust_toolchain")
+ 
+ rust_toolchain(
+     name = "{toolchain_name}",
+-    rust_doc = "//:rustdoc",
+-    rust_std = "//:rust_std-{target_triple}",
+-    rustc = "//:rustc",
++    rust_std = "{rust_std_label}",
++    rustc = "{rustc_label}",
+     linker = {linker_label},
+     linker_preference = {linker_preference},
+     linker_type = {linker_type},
+     rust_objcopy = {rust_objcopy_label},
+-    rustfmt = {rustfmt_label},
+-    cargo = "//:cargo",
+-    clippy_driver = "//:clippy_driver_bin",
+-    cargo_clippy = "//:cargo_clippy_bin",
+     llvm_cov = {llvm_cov_label},
+     llvm_profdata = {llvm_profdata_label},
+     llvm_lib = {llvm_lib_label},
+-    rustc_lib = "//:rustc_lib",
++    rustc_lib = "{rustc_lib_label}",
+     allocator_library = {allocator_library},
+     global_allocator_library = {global_allocator_library},
+     dlltool = {dlltool},
+@@ -412,7 +407,6 @@ def BUILD_for_rust_toolchain(
+         global_allocator_library = None,
+         dlltool = None,
+         default_edition = "",
+-        include_rustfmt = False,
+         include_llvm_tools = False,
+         include_linker = False,
+         include_objcopy = False,
+@@ -420,7 +414,9 @@ def BUILD_for_rust_toolchain(
+         extra_rustc_flags = None,
+         extra_exec_rustc_flags = None,
+         opt_level = None,
+-        strip_level = None):
++        strip_level = None,
++        tools_repository = None,
++        std_repository = None):
+     """Emits a toolchain declaration to match an existing compiler and stdlib.
+ 
+     Args:
+@@ -436,7 +432,6 @@ def BUILD_for_rust_toolchain(
+                                                   by the `allocator_library` target.
+         dlltool (str, optional): Target that provides the `dlltool` binary.
+         default_edition (str): Default Rust edition.
+-        include_rustfmt (bool): Whether rustfmt is present in the toolchain.
+         include_llvm_tools (bool): Whether llvm-tools are present in the toolchain.
+         include_linker (bool): Whether a linker is available in the toolchain.
+         include_objcopy (bool): Whether rust-objcopy is available in the toolchain.
+@@ -447,10 +442,18 @@ def BUILD_for_rust_toolchain(
+         extra_exec_rustc_flags (list, optional): Extra flags to pass to rustc in exec configuration.
+         opt_level (dict, optional): Optimization level config for this toolchain.
+         strip_level (dict, optional): Strip level config for this toolchain.
++        tools_repository (str, optional): The canonical name of the repository holding the compiler, its
++            libraries and the tools beside it (`llvm-tools`), when it is not the repository this
++            declaration is written to.
++        std_repository (str, optional): The canonical name of the repository holding the standard library
++            for `target_triple`, when it is not the repository this declaration is written to.
+ 
+     Returns:
+         str: A rendered template of a `rust_toolchain` declaration
+     """
++    tools = "@@{}//:".format(tools_repository) if tools_repository else "//:"  # buildifier: disable=canonical-repository
++    std = "@@{}//:".format(std_repository) if std_repository else "//:"  # buildifier: disable=canonical-repository
++
+     if stdlib_linkflags == None:
+         stdlib_linkflags = ", ".join([
+             '"%s"' % x
+@@ -460,16 +463,13 @@ def BUILD_for_rust_toolchain(
+             )
+         ])
+ 
+-    rustfmt_label = None
+-    if include_rustfmt:
+-        rustfmt_label = "//:rustfmt_bin"
+     llvm_cov_label = None
+     llvm_profdata_label = None
+     llvm_lib_label = None
+     if include_llvm_tools:
+-        llvm_cov_label = "//:llvm_cov_bin"
+-        llvm_profdata_label = "//:llvm_profdata_bin"
+-        llvm_lib_label = "//:llvm_lib"
++        llvm_cov_label = tools + "llvm_cov_bin"
++        llvm_profdata_label = tools + "llvm_profdata_bin"
++        llvm_lib_label = tools + "llvm_lib"
+     allocator_library_label = None
+     if allocator_library:
+         allocator_library_label = allocator_library
+@@ -480,12 +480,12 @@ def BUILD_for_rust_toolchain(
+     linker_label = None
+     linker_type = None
+     if include_linker:
+-        linker_label = "//:rust-lld"
++        linker_label = tools + "rust-lld"
+         linker_type = "direct"
+ 
+     rust_objcopy_label = None
+     if include_objcopy:
+-        rust_objcopy_label = "//:rust-objcopy"
++        rust_objcopy_label = tools + "rust-objcopy"
+ 
+     linker_preference = None
+     if exec_triple.system == "windows" and target_triple.system != "windows":
+@@ -493,6 +493,9 @@ def BUILD_for_rust_toolchain(
+ 
+     return _build_file_for_rust_toolchain_template.format(
+         toolchain_name = name,
++        rust_std_label = std + "rust_std-" + target_triple.str,
++        rustc_label = tools + "rustc",
++        rustc_lib_label = tools + "rustc_lib",
+         binary_ext = system_to_binary_ext(target_triple.system),
+         staticlib_ext = system_to_staticlib_ext(target_triple.system, target_triple.abi),
+         dylib_ext = system_to_dylib_ext(target_triple.system),
+@@ -503,7 +506,6 @@ def BUILD_for_rust_toolchain(
+         default_edition = default_edition,
+         exec_triple = exec_triple.str,
+         target_triple = target_triple.str,
+-        rustfmt_label = repr(rustfmt_label),
+         llvm_cov_label = repr(llvm_cov_label),
+         llvm_profdata_label = repr(llvm_profdata_label),
+         llvm_lib_label = repr(llvm_lib_label),
+@@ -520,6 +522,65 @@ def BUILD_for_rust_toolchain(
+         iso_date = repr(iso_date),
+     )
+ 
++_build_file_for_clippy_toolchain_template = """\
++load("@rules_rust//rust:clippy_toolchain.bzl", "clippy_toolchain")
++
++clippy_toolchain(
++    name = "{name}",
++    clippy_driver = "{clippy_driver}",
++    cargo_clippy = {cargo_clippy},
++    rust_toolchain = "{rust_toolchain}",
++    visibility = ["//visibility:public"],
++)
++"""
++
++def BUILD_for_clippy_toolchain(name, clippy_driver, rust_toolchain, cargo_clippy = None):
++    """Emits a `clippy_toolchain` target.
++
++    Args:
++        name (str): The name of the toolchain target.
++        clippy_driver (str): The label of the `clippy-driver` binary.
++        rust_toolchain (str): The label of the `rust_toolchain` from the same release, which the toolchain takes its release from.
++        cargo_clippy (str, optional): The label of the `cargo-clippy` binary.
++
++    Returns:
++        str: The contents of a BUILD file
++    """
++    return _build_file_for_clippy_toolchain_template.format(
++        name = name,
++        clippy_driver = clippy_driver,
++        cargo_clippy = repr(cargo_clippy),
++        rust_toolchain = rust_toolchain,
++    )
++
++_build_file_for_rustdoc_toolchain_template = """\
++load("@rules_rust//rust:rustdoc_toolchain.bzl", "rustdoc_toolchain")
++
++rustdoc_toolchain(
++    name = "{name}",
++    rustdoc = "{rustdoc}",
++    rust_toolchain = "{rust_toolchain}",
++    visibility = ["//visibility:public"],
++)
++"""
++
++def BUILD_for_rustdoc_toolchain(name, rustdoc, rust_toolchain):
++    """Emits a `rustdoc_toolchain` target.
++
++    Args:
++        name (str): The name of the toolchain target.
++        rustdoc (str): The label of the `rustdoc` binary.
++        rust_toolchain (str): The label of the `rust_toolchain` from the same release, which the toolchain takes its release from.
++
++    Returns:
++        str: The contents of a BUILD file
++    """
++    return _build_file_for_rustdoc_toolchain_template.format(
++        name = name,
++        rustdoc = rustdoc,
++        rust_toolchain = rust_toolchain,
++    )
++
+ _build_file_for_toolchain_template = """\
+ toolchain(
+     name = "{name}",
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -753,7 +753,8 @@ def collect_inputs(
+         metadata_only = False,
+         experimental_use_cc_common_link = False,
+         include_linker_inputs = False,
+-        include_link_flags = True):
++        include_link_flags = True,
++        sysroot_files = None):
+     """Gather's the inputs and required input information for a rustc action
+ 
+     Args:
+@@ -778,6 +779,9 @@ def collect_inputs(
+             rust binaries.
+         include_linker_inputs (bool, optional): Whether to include linker inputs in transitive dependencies.
+         include_link_flags (bool, optional): Whether to include flags like `-l` that instruct the linker to search for a library.
++        sysroot_files (depset, optional): The sysroot the action runs from, in place of the `rust_toolchain`'s:
++            the `all_files` of a `rustdoc_toolchain` or `clippy_toolchain`, which mirror the `rust_toolchain`'s
++            tree. The toolchain's `support_files` are added either way, so the action depends on one sysroot.
+ 
+     Returns:
+         tuple: A tuple: A tuple of the following items:
+@@ -862,6 +866,11 @@ def collect_inputs(
+     else:
+         runtime_libs = cc_toolchain.static_runtime_lib(feature_configuration = feature_configuration)
+ 
++    if sysroot_files == None:
++        toolchain_files = [toolchain.all_files]
++    else:
++        toolchain_files = [sysroot_files, toolchain.support_files]
++
+     nolinkstamp_compile_inputs = depset(
+         nolinkstamp_compile_direct_inputs +
+         ([] if experimental_use_cc_common_link else libs_from_linker_inputs),
+@@ -870,8 +879,7 @@ def collect_inputs(
+             transitive_crate_outputs,
+             crate_info.compile_data,
+             dep_info.transitive_proc_macro_data,
+-            toolchain.all_files,
+-        ] + ([] if experimental_use_cc_common_link else [
++        ] + toolchain_files + ([] if experimental_use_cc_common_link else [
+             runtime_libs,
+             linker_depset,
+         ]),
+@@ -1044,6 +1052,8 @@ def construct_arguments(
+         build_flags_files,
+         tool_file = None,
+         tool_path = None,
++        sysroot_anchor = None,
++        tool_flags = [],
+         emit = ["dep-info", "link"],
+         force_all_deps_direct = False,
+         add_flags_for_binary = False,
+@@ -1114,6 +1124,11 @@ def construct_arguments(
+             added to the `Args` as a `File` so that Bazel's path mapping
+             (`--experimental_output_paths=strip`) can rewrite its location.
+             Falls back to `tool_path` (a plain string) when `None`.
++        sysroot_anchor (File, optional): The anchor of the sysroot to pass as `--sysroot`, when the tool runs
++            from a companion toolchain's sysroot rather than the `rust_toolchain`'s. Defaults to the latter.
++        tool_flags (list, optional): Flags of the tool's own toolchain, such as
++            `rustdoc_toolchain.extra_rustdoc_flags`, added after the `rust_toolchain`'s `extra_rustc_flags`
++            and before `rust_flags`, so that targets and the command line can override them.
+         emit (list): Values for the --emit flag to rustc.
+         force_all_deps_direct (bool, optional): Whether to pass the transitive rlibs with --extern
+             to the commandline as opposed to -L.
+@@ -1560,7 +1575,7 @@ def construct_arguments(
+     # path mapping can rewrite it.
+     if toolchain._toolchain_generated_sysroot:
+         rustc_flags.add_all(
+-            [toolchain.sysroot_anchor],
++            [sysroot_anchor or toolchain.sysroot_anchor],
+             map_each = _get_dirname,
+             format_each = "--sysroot=%s",
+         )
+@@ -1595,6 +1610,7 @@ def construct_arguments(
+         if require_explicit_unstable_features:
+             process_wrapper_flags.add("--require-explicit-unstable-features", "true")
+     rustc_flags.add_all(extra_rustc_flags, map_each = map_flag)
++    rustc_flags.add_all(tool_flags, map_each = map_flag)
+ 
+     if is_no_std(ctx, toolchain, crate_info.is_test):
+         rustc_flags.add('--cfg=feature="no_std"')
+diff --git a/rust/private/rustdoc.bzl b/rust/private/rustdoc.bzl
+--- a/rust/private/rustdoc.bzl
++++ b/rust/private/rustdoc.bzl
+@@ -19,6 +19,7 @@ load("//rust/private:common.bzl", "rust_common")
+ load("//rust/private:pic_utils.bzl", "should_use_pic")
+ load("//rust/private:providers.bzl", "LintsInfo")
+ load("//rust/private:rustc.bzl", "collect_deps", "collect_inputs", "construct_arguments")
++load("//rust/private:rustdoc_toolchain.bzl", "find_rustdoc")
+ load(
+     "//rust/private:utils.bzl",
+     "dedent",
+@@ -72,7 +73,8 @@ def _rustdoc_crate_info(crate_info, output):
+ 
+ def rustdoc_compile_action(
+         ctx,
+-        toolchain,
++        rust_toolchain,
++        rustdoc_toolchain,
+         crate_info,
+         lints_info = None,
+         output = None,
+@@ -83,7 +85,9 @@ def rustdoc_compile_action(
+ 
+     Args:
+         ctx (ctx): The rule's context object.
+-        toolchain (rust_toolchain): The currently configured `rust_toolchain`.
++        rust_toolchain (ToolchainInfo): The `rust_toolchain` to compile against.
++        rustdoc_toolchain (ToolchainInfo): The `rustdoc_toolchain` to run, as returned by `find_rustdoc`: its
++            `rustdoc` runs with its `sysroot_anchor` as `--sysroot` and its `all_files` as inputs.
+         crate_info (CrateInfo): The provider of the crate passed to a rustdoc rule.
+         lints_info (LintsInfo, optional): The LintsInfo provider of the crate passed to the rustdoc rule.
+         output (File, optional): An optional output a `rustdoc` action is intended to produce.
+@@ -128,7 +132,7 @@ def rustdoc_compile_action(
+         file = ctx.file,
+         files = ctx.files,
+         linkstamps = depset([]),
+-        toolchain = toolchain,
++        toolchain = rust_toolchain,
+         cc_toolchain = cc_toolchain,
+         feature_configuration = feature_configuration,
+         crate_info = crate_info,
+@@ -136,6 +140,7 @@ def rustdoc_compile_action(
+         build_info = build_info,
+         lint_files = lint_files,
+         force_depend_on_objects = force_depend_on_objects,
++        sysroot_files = rustdoc_toolchain.all_files,
+         include_linker_inputs = is_test or force_depend_on_objects,
+         include_link_flags = False,
+     )
+@@ -160,9 +165,9 @@ def rustdoc_compile_action(
+             feature_configuration = feature_configuration,
+             crate_type = crate_info.type,
+             compilation_mode = compilation_mode,
+-            toolchain = toolchain,
++            toolchain = rust_toolchain,
+         )
+-        for_windows = toolchain.target_abi == "msvc"
++        for_windows = rust_toolchain.target_abi == "msvc"
+         get_lib_name = get_lib_name_for_windows if for_windows else get_lib_name_default
+         for dep in dep_info.transitive_noncrates.to_list():
+             for lib in dep.libraries:
+@@ -176,7 +181,7 @@ def rustdoc_compile_action(
+                 else:
+                     rustdoc_flags.append("-Clink-arg=%s" % arg)
+ 
+-        # The cc_toolchain's runtime libs (libc++ / libunwind on any toolchain
++        # The cc_toolchain's runtime libs (libc++ / libunwind on any rust_toolchain
+         # enabling `static_link_cpp_runtimes`) are NOT part of
+         # transitive_noncrates: Bazel injects them into C++ link actions, and
+         # rustdoc never runs one -- it drives the link itself.
+@@ -207,8 +212,10 @@ def rustdoc_compile_action(
+         ctx = ctx,
+         attr = ctx.attr,
+         file = ctx.file,
+-        toolchain = toolchain,
+-        tool_path = toolchain.rust_doc.short_path if is_test else toolchain.rust_doc.path,
++        toolchain = rust_toolchain,
++        tool_path = rustdoc_toolchain.rustdoc.short_path if is_test else rustdoc_toolchain.rustdoc.path,
++        sysroot_anchor = rustdoc_toolchain.sysroot_anchor,
++        tool_flags = rustdoc_toolchain.extra_rustdoc_flags,
+         cc_toolchain = cc_toolchain,
+         feature_configuration = feature_configuration,
+         crate_info = rustdoc_crate_info,
+@@ -233,7 +240,7 @@ def rustdoc_compile_action(
+     # a part of runfiles.
+     if is_test:
+         if "SYSROOT" in env:
+-            env.update({"SYSROOT": "${{pwd}}/{}".format(toolchain.sysroot_short_path)})
++            env.update({"SYSROOT": "${{pwd}}/{}".format(rustdoc_toolchain.sysroot_short_path)})
+         if "OUT_DIR" in env:
+             env.update({"OUT_DIR": "${{pwd}}/{}".format(build_info.out_dir.short_path)})
+ 
+@@ -246,7 +253,7 @@ def rustdoc_compile_action(
+         env = env,
+         arguments = args.all,
+         supports_path_mapping = args.supports_path_mapping,
+-        tools = [toolchain.rust_doc],
++        tools = [rustdoc_toolchain.rustdoc],
+         static_runtime_libs = static_runtime_libs,
+     )
+ 
+@@ -316,9 +323,15 @@ def _rust_doc_impl(ctx):
+ 
+     rustdoc_flags.add_all(ctx.attr.rustdoc_flags)
+ 
++    rust_toolchain = find_toolchain(ctx)
++    rustdoc_toolchain = find_rustdoc(ctx, rust_toolchain)
++    if not rustdoc_toolchain:
++        fail("{}: no `rustdoc_toolchain` is registered for the current platform and the `rust_toolchain` has no `rust_doc`".format(ctx.label))
++
+     action = rustdoc_compile_action(
+         ctx = ctx,
+-        toolchain = find_toolchain(ctx),
++        rust_toolchain = rust_toolchain,
++        rustdoc_toolchain = rustdoc_toolchain,
+         crate_info = crate_info,
+         lints_info = lints_info,
+         output = output_dir,
+@@ -465,5 +478,6 @@ rust_doc = rule(
+     },
+     toolchains = [
+         str(Label("//rust:toolchain_type")),
++        config_common.toolchain_type(rust_common.rustdoc_toolchain_type, mandatory = False),
+     ] + use_cc_toolchain(mandatory = False),
+ )
+diff --git a/rust/private/rustdoc_test.bzl b/rust/private/rustdoc_test.bzl
+--- a/rust/private/rustdoc_test.bzl
++++ b/rust/private/rustdoc_test.bzl
+@@ -19,6 +19,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+ load("//rust/private:common.bzl", "rust_common")
+ load("//rust/private:providers.bzl", "CrateInfo")
+ load("//rust/private:rustdoc.bzl", "rustdoc_compile_action")
++load("//rust/private:rustdoc_toolchain.bzl", "find_rustdoc")
+ load("//rust/private:utils.bzl", "dedent", "find_toolchain", "transform_deps")
+ 
+ def _construct_writer_arguments(ctx, test_runner, opt_test_params, action):
+@@ -109,7 +110,7 @@ def _rlocationpath(file, workspace_name):
+         return file.short_path.removeprefix("../")
+     return "{}/{}".format(workspace_name, file.short_path)
+ 
+-def _compiled_rust_doc_test_impl(ctx, toolchain, crate_info):
++def _compiled_rust_doc_test_impl(ctx, toolchain, rustdoc_toolchain, crate_info):
+     """Implementation for rust_doc_test using pre-compiled doc test binaries.
+ 
+     Compiles doc tests during the build phase using `rustdoc --test --no-run`
+@@ -118,6 +119,7 @@ def _compiled_rust_doc_test_impl(ctx, toolchain, crate_info):
+     Args:
+         ctx (ctx): The rule's context object
+         toolchain: The rust toolchain
++        rustdoc_toolchain: The rustdoc toolchain to run, as returned by `find_rustdoc`
+         crate_info (CrateInfo): The crate info for doc test compilation
+ 
+     Returns:
+@@ -140,7 +142,8 @@ def _compiled_rust_doc_test_impl(ctx, toolchain, crate_info):
+ 
+     action = rustdoc_compile_action(
+         ctx = ctx,
+-        toolchain = toolchain,
++        rust_toolchain = toolchain,
++        rustdoc_toolchain = rustdoc_toolchain,
+         crate_info = crate_info,
+         rustdoc_flags = rustdoc_flags,
+         is_test = False,
+@@ -208,12 +211,13 @@ def _compiled_rust_doc_test_impl(ctx, toolchain, crate_info):
+         ),
+     ]
+ 
+-def _legacy_rust_doc_test_impl(ctx, toolchain, crate_info):
++def _legacy_rust_doc_test_impl(ctx, toolchain, rustdoc_toolchain, crate_info):
+     """Existing implementation for rust_doc_test using a generated test runner script.
+ 
+     Args:
+         ctx (ctx): The rule's context object
+         toolchain: The rust toolchain
++        rustdoc_toolchain: The rustdoc toolchain to run, as returned by `find_rustdoc`
+         crate_info (CrateInfo): The crate info for doc test compilation
+ 
+     Returns:
+@@ -249,7 +253,8 @@ def _legacy_rust_doc_test_impl(ctx, toolchain, crate_info):
+ 
+     action = rustdoc_compile_action(
+         ctx = ctx,
+-        toolchain = toolchain,
++        rust_toolchain = toolchain,
++        rustdoc_toolchain = rustdoc_toolchain,
+         crate_info = crate_info,
+         rustdoc_flags = rustdoc_flags,
+         is_test = True,
+@@ -294,6 +299,9 @@ def _rust_doc_test_impl(ctx):
+         list: A list containing a DefaultInfo provider
+     """
+     toolchain = find_toolchain(ctx)
++    rustdoc_toolchain = find_rustdoc(ctx, toolchain)
++    if not rustdoc_toolchain:
++        fail("{}: no `rustdoc_toolchain` is registered for the current platform and the `rust_toolchain` has no `rust_doc`".format(ctx.label))
+     crate_info = _create_crate_info(ctx)
+ 
+     use_compiled_doctest = (
+@@ -302,11 +310,11 @@ def _rust_doc_test_impl(ctx):
+     )
+ 
+     if use_compiled_doctest:
+-        return _compiled_rust_doc_test_impl(ctx, toolchain, crate_info)
++        return _compiled_rust_doc_test_impl(ctx, toolchain, rustdoc_toolchain, crate_info)
+     else:
+         if toolchain.exec_triple.str != toolchain.target_triple.str:
+             fail("Cross-built doctests require experimental_compile_rustdoc_tests and a nightly compiler; legacy doctests execute their compiler during the test.")
+-        return _legacy_rust_doc_test_impl(ctx, toolchain, crate_info)
++        return _legacy_rust_doc_test_impl(ctx, toolchain, rustdoc_toolchain, crate_info)
+ 
+ rust_doc_test = rule(
+     implementation = _rust_doc_test_impl,
+@@ -380,6 +388,7 @@ rust_doc_test = rule(
+     fragments = ["cpp"],
+     toolchains = [
+         str(Label("//rust:toolchain_type")),
++        config_common.toolchain_type(rust_common.rustdoc_toolchain_type, mandatory = False),
+     ] + use_cc_toolchain(mandatory = False),
+     doc = dedent("""\
+         Runs Rust documentation tests.
+diff --git a/rust/private/rustdoc_toolchain.bzl b/rust/private/rustdoc_toolchain.bzl
+new file mode 100644
+--- /dev/null
++++ b/rust/private/rustdoc_toolchain.bzl
+@@ -0,0 +1,238 @@
++"""The `rustdoc_toolchain` rule and helpers for rules which run rustdoc."""
++
++load("//rust/private:common.bzl", "rust_common")
++load("//rust/private:lint_test.bzl", "rlocationpath")
++load("//rust/private:sysroot.bzl", "companion_rust_toolchain", "companion_rust_toolchain_attrs", "derive_sysroot", "expand_toolchain_flags")
++
++def _rustdoc_toolchain_impl(ctx):
++    # `rustdoc` is a rustc driver: it loads `librustc_driver` from `../lib`
++    # relative to itself, and to build doctests it runs the `rustc` it finds
++    # beside itself, never one named through `--sysroot`. The toolchain
++    # therefore derives a sysroot of its own from the one of its
++    # `rust_toolchain`, mirroring it and adding `bin/rustdoc`. Actions which
++    # run `rustdoc` use this sysroot alone. See `//rust/private:sysroot.bzl`.
++    rust_toolchain = companion_rust_toolchain(ctx, "rustdoc")
++    sysroot = derive_sysroot(
++        ctx = ctx,
++        name = ctx.label.name,
++        base_path = rust_toolchain.sysroot,
++        base_files = rust_toolchain.sysroot_files,
++        bins = [ctx.file.rustdoc],
++    )
++    rustdoc = sysroot.bins[ctx.file.rustdoc.basename]
++    rustc = sysroot.mirrored["bin/" + rust_toolchain.rustc.basename]
++
++    make_variables = {
++        "RUSTDOC": rustdoc.path,
++        "RUSTDOC_RLOCATIONPATH": rlocationpath(rustdoc, ctx.workspace_name),
++    }
++    make_variable_info = platform_common.TemplateVariableInfo(make_variables)
++
++    toolchain = platform_common.ToolchainInfo(
++        rustdoc = rustdoc,
++        # The `rustc` of this sysroot, for actions which run both from it.
++        rustc = rustc,
++        extra_rustdoc_flags = expand_toolchain_flags(ctx = ctx, attr_name = "extra_rustdoc_flags", rust_toolchain = rust_toolchain, make_variables = make_variables),
++        sysroot = sysroot.path,
++        sysroot_anchor = sysroot.anchor,
++        sysroot_short_path = sysroot.short_path,
++        # The sysroot this one was derived from, so consumers can check that
++        # the `rust_toolchain` they resolved is the same one.
++        rust_sysroot_anchor = rust_toolchain.sysroot_anchor,
++        all_files = sysroot.files,
++        make_variables = make_variable_info,
++        version = rust_toolchain.version,
++        iso_date = rust_toolchain.iso_date,
++        channel = rust_toolchain.channel,
++    )
++
++    return [
++        toolchain,
++        make_variable_info,
++    ]
++
++rustdoc_toolchain = rule(
++    doc = """\
++A toolchain providing [rustdoc](https://doc.rust-lang.org/rustdoc/).
++
++`rust_doc` and `rust_doc_test` resolve `@rules_rust//rust/rustdoc:toolchain_type`
++and run the `rustdoc` it provides. Build scripts do not see it by default; a
++`cargo_build_script` which needs `rustdoc` lists
++`@rules_rust//rust/toolchain:current_rustdoc_toolchain` in `toolchains` and sets
++`RUSTDOC` to `$(RUSTDOC)` in `build_script_env`.
++
++The toolchain derives its sysroot from the one of its `rust_toolchain`: the
++same `rustc`, libraries and standard library, plus `bin/rustdoc`. `rustdoc` is
++a rustc driver which loads `librustc_driver` from beside itself and builds
++doctests with the `rustc` beside itself, so actions running `rustdoc` use the
++derived sysroot, and that sysroot is complete even where symlinks are
++materialized as copies.
++
++`rustdoc` must come from the same Rust release as `rustc`. The `rust` module
++extension declares one `rustdoc_toolchain` in the repository of every
++`rust_toolchain` it registers, bound to it through `rust_toolchain`, and
++registers the two together. A `rustdoc_toolchain` which leaves
++`rust_toolchain` unset derives from the `rust_toolchain` resolved for
++`@rules_rust//rust:toolchain_type` instead and states its release through
++`version`, `iso_date` and `channel`, which the resolved toolchain must agree
++with; the two ways exclude each other. Either way the toolchain advertises
++the `version`, `iso_date` and `channel` of the `rust_toolchain` it derives
++from. A rule which runs `rustdoc` resolves both toolchain types and
++`find_rustdoc` checks that the `rustdoc_toolchain` derives from the
++`rust_toolchain` the rule resolved. When it does not, as when a
++`rust_toolchain` is registered on its own ahead of the generated ones, the
++rule falls back to the deprecated `rust_doc` of that `rust_toolchain`, or
++fails when it is unset. That attribute is deprecated in favor of this rule and
++is consulted only in that case or when no `rustdoc_toolchain` is registered at
++all.
++
++`$(RUSTDOC)` and `$(RUSTDOC_RLOCATIONPATH)` are available as Make variables to
++targets which list `@rules_rust//rust/toolchain:current_rustdoc_toolchain`, a
++`rustdoc_toolchain_alias`, in `toolchains`.
++""",
++    implementation = _rustdoc_toolchain_impl,
++    attrs = dict({
++        "extra_rustdoc_flags": attr.string_list(
++            doc = (
++                "Extra flags to pass to `rustdoc`. They follow the `rust_toolchain`'s `extra_rustc_flags` and " +
++                "precede the flags of the target and the command line. Subject to Make variable expansion with " +
++                "respect to the `rust_toolchain`'s variables (`RUST_SYSROOT`, `RUSTC`, ...) and `RUSTDOC`."
++            ),
++        ),
++        "rustdoc": attr.label(
++            doc = "The `rustdoc` binary. Can be a direct source or a filegroup containing one item.",
++            allow_single_file = True,
++            cfg = "exec",
++            mandatory = True,
++        ),
++    }, **companion_rust_toolchain_attrs("rustdoc")),
++    toolchains = [
++        config_common.toolchain_type(rust_common.toolchain_type, mandatory = False),
++    ],
++)
++
++def _rustdoc_toolchain_alias_impl(ctx):
++    # Resolved as a rule running rustdoc would, so that the alias stands in
++    # for the deprecated `rust_toolchain.rust_doc` wherever `find_rustdoc`
++    # falls back to it.
++    toolchain = find_rustdoc(ctx, ctx.toolchains[rust_common.toolchain_type])
++    if not toolchain:
++        if ctx.attr.mandatory:
++            fail("{}: no `rustdoc_toolchain` is registered for the current platform".format(ctx.label))
++        return []
++
++    return [
++        toolchain,
++        toolchain.make_variables,
++        # A `genrule` sees only the `files` of its `tools`, and this rule is
++        # not executable so its runfiles are never used. The whole sysroot has
++        # to be in `files`.
++        DefaultInfo(
++            files = toolchain.all_files,
++            runfiles = ctx.runfiles(transitive_files = toolchain.all_files),
++        ),
++    ]
++
++rustdoc_toolchain_alias = rule(
++    doc = """\
++A target standing in for the `rustdoc_toolchain` resolved for the current platform.
++
++The alias forwards the toolchain's providers, its Make variables (`$(RUSTDOC)`,
++`$(RUSTDOC_RLOCATIONPATH)`) and its files: the sysroot `rustdoc` runs from, so
++that it runs from a `genrule`'s `tools` on any executor.
++`@rules_rust//rust/toolchain:current_rustdoc_toolchain` is the alias
++`rules_rust` declares.
++
++This follows `cc_toolchain_alias` from `rules_cc`.
++""",
++    implementation = _rustdoc_toolchain_alias_impl,
++    attrs = {
++        "mandatory": attr.bool(
++            doc = "Whether to fail when no toolchain is registered. When `False`, the target provides nothing instead.",
++            default = True,
++        ),
++    },
++    toolchains = [
++        config_common.toolchain_type(rust_common.rustdoc_toolchain_type, mandatory = False),
++        config_common.toolchain_type(rust_common.toolchain_type, mandatory = False),
++    ],
++)
++
++def find_rustdoc(ctx, rust_toolchain):
++    """The `rustdoc_toolchain` a rule should run rustdoc from.
++
++    The registered `rustdoc_toolchain` is preferred when its sysroot derives
++    from the `rust_toolchain` the rule resolved. When it derives from another
++    one, or none is registered, an equivalent toolchain is made from the
++    deprecated `rust_doc` of the `rust_toolchain`, running from that
++    toolchain's sysroot, which is how rules found rustdoc before
++    `@rules_rust//rust/rustdoc:toolchain_type` existed. A `rustdoc_toolchain`
++    of another `rust_toolchain` with nothing to fall back to is an error: its
++    `rustdoc` would load that other `rustc`'s libraries.
++
++    Args:
++        ctx (ctx): The rule context. The rule must list
++            `config_common.toolchain_type(rust_common.rustdoc_toolchain_type, mandatory = False)`
++            in `toolchains`.
++        rust_toolchain (ToolchainInfo): The resolved `rust_toolchain`, or `None`.
++
++    Returns:
++        ToolchainInfo: A `rustdoc_toolchain`, or `None` when neither toolchain provides rustdoc.
++    """
++    rustdoc_toolchain = ctx.toolchains[rust_common.rustdoc_toolchain_type]
++    deprecated_rustdoc = rust_toolchain.rust_doc if rust_toolchain else None
++
++    # Compared by path: a `rust_toolchain` reached through the companion's
++    # `rust_toolchain` attribute and through toolchain resolution are two
++    # configured targets sharing one sysroot, and `File`s of each differ.
++    if rustdoc_toolchain and rust_toolchain and rustdoc_toolchain.rust_sysroot_anchor.path != rust_toolchain.sysroot_anchor.path:
++        if not deprecated_rustdoc:
++            fail((
++                "{}: the registered `rustdoc_toolchain` derives from the `rust_toolchain` sysroot {} but the " +
++                "`rust_toolchain` resolved for this target is {}, and that `rust_toolchain` sets no " +
++                "`rust_doc` to fall back to. Register a `rustdoc_toolchain` whose `rust_toolchain` is " +
++                "the one in use, alongside it and with the same constraints and target settings."
++            ).format(ctx.label, rustdoc_toolchain.rust_sysroot_anchor.dirname, rust_toolchain.sysroot))
++        rustdoc_toolchain = None
++    if rustdoc_toolchain:
++        return rustdoc_toolchain
++
++    if not deprecated_rustdoc:
++        return None
++    return rustdoc_toolchain_from_binary(ctx, rust_toolchain, deprecated_rustdoc)
++
++def rustdoc_toolchain_from_binary(ctx, rust_toolchain, rustdoc):
++    """A `rustdoc_toolchain` equivalent for a `rustdoc` which runs from the `rust_toolchain`'s sysroot.
++
++    This is how rules ran rustdoc before `@rules_rust//rust/rustdoc:toolchain_type`
++    existed: the binary is the only extra input, and it must find
++    `librustc_driver` and `rustc` on its own, as the deprecated `rust_doc` of
++    `rust_toolchain` does by living in that toolchain's sysroot.
++
++    Args:
++        ctx (ctx): The rule context.
++        rust_toolchain (ToolchainInfo): The resolved `rust_toolchain`.
++        rustdoc (File): The `rustdoc` to run.
++
++    Returns:
++        ToolchainInfo: A `rustdoc_toolchain`.
++    """
++    return platform_common.ToolchainInfo(
++        rustdoc = rustdoc,
++        rustc = rust_toolchain.rustc,
++        extra_rustdoc_flags = [],
++        sysroot = rust_toolchain.sysroot,
++        sysroot_anchor = rust_toolchain.sysroot_anchor,
++        sysroot_short_path = rust_toolchain.sysroot_short_path,
++        rust_sysroot_anchor = rust_toolchain.sysroot_anchor,
++        # As for a derived sysroot, `all_files` is the whole tree `rustdoc`
++        # runs from, here the `rust_toolchain`'s, plus the tool.
++        all_files = depset([rustdoc], transitive = [rust_toolchain.sysroot_files]),
++        make_variables = platform_common.TemplateVariableInfo({
++            "RUSTDOC": rustdoc.path,
++            "RUSTDOC_RLOCATIONPATH": rlocationpath(rustdoc, ctx.workspace_name),
++        }),
++        version = rust_toolchain.version,
++        iso_date = rust_toolchain.iso_date,
++        channel = rust_toolchain.channel,
++    )
+diff --git a/rust/private/sysroot.bzl b/rust/private/sysroot.bzl
+new file mode 100644
+--- /dev/null
++++ b/rust/private/sysroot.bzl
+@@ -0,0 +1,397 @@
++"""Helpers for laying out Rust tools in a generated sysroot.
++
++A sysroot is the directory tree a Rust distribution installs into: `bin/` for
++the tools, `lib/` for the compiler's own shared libraries and
++`lib/rustlib/<triple>/{lib,bin}` for each target's standard library and
++self-contained tools. rustup toolchains, the `rust-installer` tarballs and
++rustc's own build all use this layout, and rustc finds most of what it needs
++by walking it from one of two roots. The references below point at the
++rust-lang/rust `1.99.1` tag, with the function name given alongside so it can
++be found again once the lines have moved.
++
++rustc derives the following from its own location:
++
++* `librustc_driver` is found by the dynamic loader through the rpath that
++  bootstrap writes into every distributed binary, `$ORIGIN/../lib`
++  (`@loader_path/../lib` on macOS). `configure_linker` has the long story on
++  why `-C rpath` is not used for this:
++  https://github.com/rust-lang/rust/blob/1.99.1/src/bootstrap/src/core/builder/cargo.rs#L292-L346
++  On Windows there is no rpath and `rustc_driver.dll` is installed beside the
++  executables in `bin/`, see `rustc_libdir`:
++  https://github.com/rust-lang/rust/blob/1.99.1/src/bootstrap/src/core/builder/mod.rs#L1330-L1335
++  The loader expands `$ORIGIN` from the executable's real path (glibc reads
++  `/proc/self/exe`, dyld the path it opened), so a symlink to a binary only
++  loads libraries beside the binary itself, never beside the symlink. The
++  generated trees below are symlinks wherever Bazel keeps them as such, so
++  every binary they point at must have the libraries beside its real file.
++  `rust_toolchain_tools_repository` sees to that for the repositories it
++  lays out: a repository holding Clippy without the compiler links the
++  compiler's `lib/` beside it.
++  Either way `bin/<tool>` needs the compiler libraries at a fixed relative
++  path.
++
++* The default sysroot comes from `default_sysroot`:
++  https://github.com/rust-lang/rust/blob/1.99.1/compiler/rustc_session/src/filesearch.rs#L277-L346
++  It tries `argv[0]` first: when that is a symlink and `../../lib/rustlib`
++  exists beside it, that directory is the sysroot (rust-lang/rust#79253).
++  Otherwise it canonicalizes the path `librustc_driver` was loaded from
++  (`current_dll_path`,
++  https://github.com/rust-lang/rust/blob/1.99.1/compiler/rustc_session/src/filesearch.rs#L265-L275)
++  and strips `lib/` or `lib/rustlib/<host>/lib/` from it. `rustc --print
++  sysroot` shows the result
++  (https://doc.rust-lang.org/rustc/command-line-arguments.html#option-print).
++
++* `--sysroot` does not replace that default, it adds a second root. `Sysroot`
++  keeps both and `all_paths()` yields the explicit one first, then the
++  default:
++  https://github.com/rust-lang/rust/blob/1.99.1/compiler/rustc_session/src/config.rs#L1383-L1402
++  (https://doc.rust-lang.org/rustc/command-line-arguments.html#option-sysroot).
++
++Under those roots rustc looks for:
++
++* The standard library and every other target library in
++  `<root>/lib/rustlib/<triple>/lib`, see `make_target_lib_path`:
++  https://github.com/rust-lang/rust/blob/1.99.1/compiler/rustc_session/src/filesearch.rs#L136-L139
++  The same directory's `self-contained/` holds the CRT objects and libraries
++  used by `-C link-self-contained`, see `get_object_file_path`:
++  https://github.com/rust-lang/rust/blob/1.99.1/compiler/rustc_codegen_ssa/src/back/link.rs#L2067-L2080
++
++* Codegen backends in `<root>/lib/rustlib/<host>/codegen-backends`, tried for
++  each root in turn by `get_codegen_sysroot`:
++  https://github.com/rust-lang/rust/blob/1.99.1/compiler/rustc_interface/src/util.rs#L506-L545
++
++* Self-contained linkers and LLVM tools in `<root>/lib/rustlib/<host>/bin`,
++  see `make_target_bin_path`:
++  https://github.com/rust-lang/rust/blob/1.99.1/compiler/rustc_session/src/filesearch.rs#L141-L147
++  This is where `rust-lld`, the `gcc-ld/` wrappers and `rust-objcopy` live.
++  `get_tools_search_paths` lists that directory for every root (note the
++  host triple, not the target's):
++  https://github.com/rust-lang/rust/blob/1.99.1/compiler/rustc_session/src/session.rs#L671-L686
++  and `link.rs` passes each one's `gcc-ld` to `cc` with `-B` when the
++  self-contained linker is in use:
++  https://github.com/rust-lang/rust/blob/1.99.1/compiler/rustc_codegen_ssa/src/back/link.rs#L4109-L4127
++  (https://doc.rust-lang.org/rustc/codegen-options/index.html#link-self-contained).
++
++* The compiler rustdoc runs doctests with. `rustc_path` joins
++  `RUSTC_INSTALL_BINDIR` (`bin`, baked in by bootstrap) onto
++  `sysroot.default` only:
++  https://github.com/rust-lang/rust/blob/1.99.1/compiler/rustc_interface/src/util.rs#L492-L504
++  and rustdoc unwraps the result with `.expect("found rustc")` unless
++  `--test-builder` was passed:
++  https://github.com/rust-lang/rust/blob/1.99.1/src/librustdoc/doctest.rs#L656-L659
++  The explicit `--sysroot` is never consulted here, so `rustdoc` needs
++  `rustc` in its own `bin/`.
++
++For more background see the rustc dev guide
++(https://rustc-dev-guide.rust-lang.org/building/bootstrapping/what-bootstrapping-does.html#what-is-a-sysroot),
++rustup's notes on toolchains
++(https://rust-lang.github.io/rustup/concepts/toolchains.html) and the
++installer that produces the tarballs
++(https://github.com/rust-lang/rust-installer).
++
++The trees built here are made of `ctx.actions.symlink(target_file = ...)`
++outputs (https://bazel.build/rules/lib/builtins/actions#symlink). Locally
++those are ordinary symlinks. `bin/rustc` is one, so the generated tree is the
++default sysroot as soon as it holds `lib/rustlib`, and when it does not,
++`current_dll_path` resolves into the downloaded distribution and that becomes
++the default root instead. Either way an incomplete tree works locally, by
++accident. Remote executors receive these artifacts as regular files at the
++symlink's path with no trace of where they came from (unlike
++`declare_symlink` outputs, which Bazel transfers verbatim:
++https://bazel.build/rules/lib/builtins/actions#declare_symlink), so there the
++generated tree is the only layout that exists and it has to be complete.
++`//test/unit/companion_toolchains` checks exactly that: it copies a generated
++sysroot with every symlink dereferenced and runs the tools from the copy,
++including for a sysroot built from a hand-crafted distribution of relative
++symlinks under a nested package root.
++
++`rust_toolchain` has generated its sysroot this way since #1119, passed it
++as `--sysroot` since #2223 and done so by default since #2277. Companion
++toolchains derive theirs from it with `derive_sysroot`.
++"""
++
++load("//rust/private:common.bzl", "rust_common")
++
++def companion_rust_toolchain_attrs(tool):
++    """The attributes tying a companion toolchain to a `rust_toolchain`.
++
++    Args:
++        tool (str): The tool the companion provides, for the documentation.
++
++    Returns:
++        dict[str, attr]: `rust_toolchain`, `version`, `iso_date` and `channel`.
++    """
++    return {
++        "channel": attr.string(
++            doc = "The Rust release channel `{}` comes from (`stable`, `nightly`, or `beta`), as in `rust_toolchain.channel`.".format(tool),
++            default = "",
++        ),
++        "iso_date": attr.string(
++            doc = "The ISO date of the nightly or beta release `{}` comes from, as in `rust_toolchain.iso_date`. Empty for stable releases.".format(tool),
++            default = "",
++        ),
++        "rust_toolchain": attr.label(
++            doc = (
++                "The `rust_toolchain` whose sysroot this toolchain derives its own from, normally the one " +
++                "declared beside it over the same release. Exclusive with `version`, `iso_date` and `channel`: " +
++                "when unset the `rust_toolchain` resolved for `@rules_rust//rust:toolchain_type` is used " +
++                "instead and `version` is required, so that the resolved toolchain can be checked to come " +
++                "from the same release."
++            ),
++            providers = [platform_common.ToolchainInfo],
++        ),
++        "version": attr.string(
++            doc = (
++                "The version of the Rust release `{tool}` comes from (e.g. `1.94.1`), as in " +
++                "`rust_toolchain.version`. Required when `rust_toolchain` is unset, and not allowed with it. " +
++                "The resolved `rust_toolchain` must agree on `version`, `iso_date` and `channel` wherever " +
++                "both state them."
++            ).format(tool = tool),
++            default = "",
++        ),
++    }
++
++def companion_rust_toolchain(ctx, tool):
++    """The `rust_toolchain` a companion toolchain derives its sysroot from.
++
++    It is the one named by `rust_toolchain`, else the one resolved for
++    `@rules_rust//rust:toolchain_type`, which `version` is required for and
++    must agree with `version`, `iso_date` and `channel` wherever both state
++    them: `tool` would otherwise load the libraries of a `rustc` it was not
++    built with. The two ways exclude each other, so the toolchain has one
++    source of truth for its release, and advertises that `rust_toolchain`'s
++    `version`, `iso_date` and `channel` in either case.
++
++    Args:
++        ctx (ctx): The rule context of a companion toolchain rule, with the
++            attributes of `companion_rust_toolchain_attrs` and
++            `@rules_rust//rust:toolchain_type` among its optional toolchains.
++        tool (str): The tool the companion provides, for diagnostics.
++
++    Returns:
++        ToolchainInfo: The `rust_toolchain`.
++    """
++    release_fields = ("version", "iso_date", "channel")
++    if ctx.attr.rust_toolchain:
++        stated = [field for field in release_fields if getattr(ctx.attr, field)]
++        if stated:
++            fail((
++                "{}: `rust_toolchain` and {} are exclusive. A `{}_toolchain` which names its " +
++                "`rust_toolchain` takes its release from it; state `version`, `iso_date` and `channel` " +
++                "only for one which leaves `rust_toolchain` unset."
++            ).format(ctx.label, ", ".join(["`{}`".format(field) for field in stated]), tool))
++        return ctx.attr.rust_toolchain[platform_common.ToolchainInfo]
++
++    if not ctx.attr.version:
++        fail((
++            "{}: a `{}_toolchain` must name the `rust_toolchain` it accompanies through `rust_toolchain`, " +
++            "or state its release through `version` (and `channel` and `iso_date` where they apply) so " +
++            "that the `rust_toolchain` resolved for `@rules_rust//rust:toolchain_type` can be checked " +
++            "against it."
++        ).format(ctx.label, tool))
++    rust_toolchain = ctx.toolchains[rust_common.toolchain_type]
++    if not rust_toolchain:
++        fail("{}: no `rust_toolchain` is registered for the current platform".format(ctx.label))
++    for field in release_fields:
++        stated = getattr(ctx.attr, field)
++        actual = getattr(rust_toolchain, field, "")
++        if stated and actual and stated != actual:
++            fail((
++                "{}: this `{tool}_toolchain` ({field} {stated}) and the `rust_toolchain` it derives its " +
++                "sysroot from ({field} {actual}) come from different Rust releases. `{tool}` loads the " +
++                "libraries of the `rustc` it was released with; pair it with a `rust_toolchain` of that release."
++            ).format(ctx.label, tool = tool, field = field, stated = stated, actual = actual))
++    return rust_toolchain
++
++def distribution_relative_path(file, target):
++    """The path of a distribution file relative to the distribution's root.
++
++    The root is the package of the target that lists the file. The generated
++    repositories and most hand-written toolchains declare their `filegroup`s
++    at the distribution root, and a distribution kept in a sub-directory
++    declares them in a `BUILD` file there. A file outside that package keeps
++    its path relative to the package it is declared in, and a file from the
++    main repository with neither falls back to its workspace-relative path.
++    Source and generated files are treated alike since the path is taken from
++    `short_path` rather than the output-root-prefixed `path`.
++
++    Args:
++        file (File): A file of the distribution.
++        target (Target): The target which lists `file`.
++
++    Returns:
++        str: The path to recreate the file at inside a generated sysroot.
++    """
++    path = file.short_path
++    if path.startswith("../"):
++        # `../<repository>/<path within the repository>`
++        path = path.split("/", 2)[-1]
++
++    for package in (target.label.package, file.owner.package if file.owner else ""):
++        if package and path.startswith(package + "/"):
++            return path[len(package) + 1:]
++    return path
++
++def symlink_sysroot_tree(*, ctx, name, target, target_files = None, declared = None):
++    """Generate a set of symlinks to files from another target.
++
++    Each file is recreated at its `distribution_relative_path`, so the tree
++    keeps the `bin/`, `lib/` and `lib/rustlib/<triple>` structure of the
++    distribution whatever repository or package the files came from.
++
++    Components of a distribution overlap. `rustc_lib` and `rust_std` both list
++    `lib/rustlib/<triple>/lib/libstd-*.so`, for instance. When two components
++    name the same `File` Bazel merges the identical symlink actions. When a
++    hand-crafted toolchain reaches the same path through different files the
++    first component to claim the path keeps it, which is what `declared`
++    tracks.
++
++    Args:
++        ctx (ctx): The toolchain's context object.
++        name (str): The name of the sysroot directory (typically `ctx.label.name`).
++        target (Target): A target owning files to symlink.
++        target_files (depset): An optional depset to use in place of `target.files`.
++        declared (dict): Relative paths already placed in the tree, updated in place.
++            Pass the same dict to every call for one sysroot.
++
++    Returns:
++        depset[File]: A depset of the generated symlink files.
++    """
++    tree_files = []
++    if target_files == None:
++        target_files = target.files
++    if declared == None:
++        declared = {}
++    for file in target_files.to_list():
++        file_path = distribution_relative_path(file, target)
++        if file_path in declared:
++            continue
++        declared[file_path] = file
++        symlink = ctx.actions.declare_file("{}/{}".format(name, file_path))
++
++        ctx.actions.symlink(
++            output = symlink,
++            target_file = file,
++        )
++
++        tree_files.append(symlink)
++
++    return depset(tree_files)
++
++def symlink_sysroot_bin(*, ctx, name, directory, target):
++    """Create an executable symlink to a target file.
++
++    Args:
++        ctx (ctx): The rule's context object.
++        name (str): A common name for the output directory.
++        directory (str): The directory under `name` to put the file in.
++        target (File): A File object to symlink to.
++
++    Returns:
++        File: A newly generated symlink file.
++    """
++    symlink = ctx.actions.declare_file("{}/{}/{}".format(
++        name,
++        directory,
++        target.basename,
++    ))
++
++    ctx.actions.symlink(
++        output = symlink,
++        target_file = target,
++        is_executable = True,
++    )
++
++    return symlink
++
++def derive_sysroot(*, ctx, name, base_path, base_files, bins):
++    """Lay out a sysroot under `name` that mirrors another one and adds tools to its `bin/`.
++
++    Companion toolchains such as `rustdoc_toolchain` derive their sysroot from
++    the one the resolved `rust_toolchain` generated. Every file of the base
++    sysroot is symlinked at the same relative path, so `rustc`, its libraries
++    and the standard library are all there, and the companion's own binaries
++    join `bin/`. A tool run from the derived tree finds `librustc_driver` in
++    `../lib` and `rustc` beside itself, and the tree can be passed as
++    `--sysroot`. Where symlinks stay symlinks, a tool loads its libraries from
++    its real location rather than from the tree (see the module docs), so a
++    binary must come from a repository laid out like a distribution.
++
++    Args:
++        ctx (ctx): The toolchain's context object.
++        name (str): The name of the sysroot directory (typically `ctx.label.name`).
++        base_path (str): The path of the base sysroot (`rust_toolchain`'s `sysroot`).
++        base_files (depset[File]): The files of the base sysroot, all under `base_path`.
++        bins (list[File]): Binaries to place in `bin/`, replacing base entries of the same name.
++
++    Returns:
++        struct: `anchor`, a `File` at the root of the tree; `path` and
++            `short_path` of the tree; `files`, a `depset` of everything in
++            it; `bins`, a dict of the added binaries by basename; and
++            `mirrored`, a dict of the entries taken over from the base
++            sysroot by their path relative to the tree, such as `bin/rustc`.
++    """
++    prefix = base_path + "/"
++    added = {}
++    for binary in bins:
++        added[binary.basename] = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = binary)
++    replaced = {"bin/" + basename: True for basename in added}
++
++    files = list(added.values())
++    mirrored = {}
++    for file in base_files.to_list():
++        if not file.path.startswith(prefix):
++            fail("{} is not inside the sysroot {}".format(file.path, base_path))
++        relative = file.path[len(prefix):]
++        if relative in replaced or relative == "rust.sysroot":
++            continue
++        symlink = ctx.actions.declare_file("{}/{}".format(name, relative))
++        ctx.actions.symlink(
++            output = symlink,
++            target_file = file,
++            is_executable = relative.startswith("bin/") or "/bin/" in relative,
++        )
++        files.append(symlink)
++        mirrored[relative] = symlink
++
++    anchor = ctx.actions.declare_file("{}/rust.sysroot".format(name))
++    ctx.actions.write(
++        output = anchor,
++        content = "\n".join(["derived from: {}".format(base_path)] + [
++            "{}: {}".format(basename, binary.path)
++            for basename, binary in added.items()
++        ]),
++    )
++    files.append(anchor)
++
++    short_path, _, _ = anchor.short_path.rpartition("/")
++    return struct(
++        anchor = anchor,
++        path = anchor.dirname,
++        short_path = short_path,
++        files = depset(files),
++        bins = added,
++        mirrored = mirrored,
++    )
++
++def expand_toolchain_flags(*, ctx, attr_name, rust_toolchain, make_variables):
++    """Expand Make variables in a companion toolchain's flag attribute.
++
++    Both the `rust_toolchain`'s variables (`RUST_SYSROOT`, `RUSTC`, ...) and
++    the companion's own are available.
++
++    Args:
++        ctx (ctx): The companion toolchain's context.
++        attr_name (str): The name of the string list attribute to expand.
++        rust_toolchain (ToolchainInfo): The resolved `rust_toolchain`.
++        make_variables (dict): The companion's own Make variables.
++
++    Returns:
++        list[str]: The expanded flags.
++    """
++    variables = dict(rust_toolchain.make_variables.variables)
++    variables.update(make_variables)
++    return [
++        ctx.expand_make_variables(attr_name, flag, variables) if "$" in flag else flag
++        for flag in getattr(ctx.attr, attr_name)
++    ]
+diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
+--- a/rust/private/toolchain.bzl
++++ b/rust/private/toolchain.bzl
+@@ -15,6 +15,7 @@ load(
+     "make_libstd_and_allocator_ccinfo",
+ )
+ load("//rust/private:semver.bzl", "semver")
++load("//rust/private:sysroot.bzl", "symlink_sysroot_bin", "symlink_sysroot_tree")
+ load(
+     "//rust/private:utils.bzl",
+     "deduplicate",
+@@ -131,74 +132,11 @@ def _resolve_link_std_dylib(ctx):
+            enabled and \
+            ctx.attr.rust_std[rust_common.stdlib_info].std_dylib != None
+ 
+-def _symlink_sysroot_tree(ctx, name, target, target_files = None):
+-    """Generate a set of symlinks to files from another target
+-
+-    Args:
+-        ctx (ctx): The toolchain's context object
+-        name (str): The name of the sysroot directory (typically `ctx.label.name`)
+-        target (Target): A target owning files to symlink
+-        target_files (depset): An optional depset to use in place of `target.files`.
+-
+-    Returns:
+-        depset[File]: A depset of the generated symlink files
+-    """
+-    tree_files = []
+-    if target_files == None:
+-        target_files = target.files
+-    for file in target_files.to_list():
+-        # Parse the path to the file relative to the workspace root so a
+-        # symlink matching this path can be created within the sysroot.
+-
+-        # The code blow attempts to parse any workspace names out of the
+-        # path. For local targets, this code is a noop.
+-        if target.label.workspace_root:
+-            file_path = file.path.split(target.label.workspace_root, 1)[-1]
+-        else:
+-            file_path = file.path
+-
+-        symlink = ctx.actions.declare_file("{}/{}".format(name, file_path.lstrip("/")))
+-
+-        ctx.actions.symlink(
+-            output = symlink,
+-            target_file = file,
+-        )
+-
+-        tree_files.append(symlink)
+-
+-    return depset(tree_files)
+-
+-def _symlink_sysroot_bin(ctx, name, directory, target):
+-    """Crete a symlink to a target file.
+-
+-    Args:
+-        ctx (ctx): The rule's context object
+-        name (str): A common name for the output directory
+-        directory (str): The directory under `name` to put the file in
+-        target (File): A File object to symlink to
+-
+-    Returns:
+-        File: A newly generated symlink file
+-    """
+-    symlink = ctx.actions.declare_file("{}/{}/{}".format(
+-        name,
+-        directory,
+-        target.basename,
+-    ))
+-
+-    ctx.actions.symlink(
+-        output = symlink,
+-        target_file = target,
+-        is_executable = True,
+-    )
+-
+-    return symlink
+-
+ def _generate_sysroot(
+         ctx,
+         rustc,
+-        rustdoc,
+         rustc_lib,
++        rustdoc = None,
+         cargo = None,
+         clippy = None,
+         cargo_clippy = None,
+@@ -212,8 +150,8 @@ def _generate_sysroot(
+     Args:
+         ctx (ctx): A context object from a `rust_toolchain` rule.
+         rustc (File): The path to a `rustc` executable.
+-        rustdoc (File): The path to a `rustdoc` executable.
+         rustc_lib (Target): A collection of Files containing dependencies of `rustc`.
++        rustdoc (File, optional): The path to a `rustdoc` executable.
+         cargo (File, optional): The path to a `cargo` executable.
+         cargo_clippy (File, optional): The path to a `cargo-clippy` executable.
+         clippy (File, optional): The path to a `clippy-driver` executable.
+@@ -232,42 +170,48 @@ def _generate_sysroot(
+     direct_files = []
+     transitive_file_sets = []
+ 
++    # Relative paths placed in the tree so far, so that overlapping
++    # components (see `symlink_sysroot_tree`) do not claim a path twice.
++    declared = {}
++
+     # Rustc
+-    sysroot_rustc = _symlink_sysroot_bin(ctx, name, "bin", rustc)
++    sysroot_rustc = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustc)
+     direct_files.append(sysroot_rustc)
+ 
+     # Rustc dependencies
+     sysroot_rustc_lib = None
+     if rustc_lib:
+-        sysroot_rustc_lib = _symlink_sysroot_tree(ctx, name, rustc_lib)
++        sysroot_rustc_lib = symlink_sysroot_tree(ctx = ctx, name = name, target = rustc_lib, declared = declared)
+         transitive_file_sets.extend([sysroot_rustc_lib])
+ 
+     # Rustdoc
+-    sysroot_rustdoc = _symlink_sysroot_bin(ctx, name, "bin", rustdoc)
+-    direct_files.append(sysroot_rustdoc)
++    sysroot_rustdoc = None
++    if rustdoc:
++        sysroot_rustdoc = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustdoc)
++        direct_files.append(sysroot_rustdoc)
+ 
+     # Clippy
+     sysroot_clippy = None
+     if clippy:
+-        sysroot_clippy = _symlink_sysroot_bin(ctx, name, "bin", clippy)
++        sysroot_clippy = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = clippy)
+         direct_files.append(sysroot_clippy)
+ 
+     # Cargo
+     sysroot_cargo = None
+     if cargo:
+-        sysroot_cargo = _symlink_sysroot_bin(ctx, name, "bin", cargo)
++        sysroot_cargo = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = cargo)
+         direct_files.append(sysroot_cargo)
+ 
+     # Cargo-clippy
+     sysroot_cargo_clippy = None
+     if cargo_clippy:
+-        sysroot_cargo_clippy = _symlink_sysroot_bin(ctx, name, "bin", cargo_clippy)
++        sysroot_cargo_clippy = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = cargo_clippy)
+         direct_files.append(sysroot_cargo_clippy)
+ 
+     # Rustfmt
+     sysroot_rustfmt = None
+     if rustfmt:
+-        sysroot_rustfmt = _symlink_sysroot_bin(ctx, name, "bin", rustfmt)
++        sysroot_rustfmt = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustfmt)
+         direct_files.append(sysroot_rustfmt)
+ 
+     # Linker
+@@ -289,8 +233,8 @@ def _generate_sysroot(
+             idx = linker_bin.dirname.find("/lib/rustlib/")
+             dest = linker_bin.dirname[idx + 1:]
+ 
+-        sysroot_linker = _symlink_sysroot_bin(ctx, name, dest, linker_bin)
+-        sysroot_linker_files = _symlink_sysroot_tree(ctx, name, linker, linker[DefaultInfo].default_runfiles.files)
++        sysroot_linker = symlink_sysroot_bin(ctx = ctx, name = name, directory = dest, target = linker_bin)
++        sysroot_linker_files = symlink_sysroot_tree(ctx = ctx, name = name, target = linker, target_files = linker[DefaultInfo].default_runfiles.files, declared = declared)
+         direct_files.append(sysroot_linker)
+         transitive_file_sets.append(sysroot_linker_files)
+ 
+@@ -303,23 +247,24 @@ def _generate_sysroot(
+         if "/lib/rustlib/" in rust_objcopy.dirname:
+             idx = rust_objcopy.dirname.find("/lib/rustlib/")
+             dest = rust_objcopy.dirname[idx + 1:]
+-        sysroot_rust_objcopy = _symlink_sysroot_bin(ctx, name, dest, rust_objcopy)
++        sysroot_rust_objcopy = symlink_sysroot_bin(ctx = ctx, name = name, directory = dest, target = rust_objcopy)
+         direct_files.append(sysroot_rust_objcopy)
+ 
+     # Llvm tools
+     sysroot_llvm_tools = None
+     if llvm_tools:
+-        sysroot_llvm_tools = _symlink_sysroot_tree(ctx, name, llvm_tools)
++        sysroot_llvm_tools = symlink_sysroot_tree(ctx = ctx, name = name, target = llvm_tools, declared = declared)
+         transitive_file_sets.extend([sysroot_llvm_tools])
+ 
+     # Rust standard library
+     sysroot_rust_std = None
++    extra_file_sets = []
+     if rust_std:
+-        sysroot_rust_std = _symlink_sysroot_tree(ctx, name, rust_std)
++        sysroot_rust_std = symlink_sysroot_tree(ctx = ctx, name = name, target = rust_std, declared = declared)
+         transitive_file_sets.extend([sysroot_rust_std])
+ 
+         # Made available to support $(location) expansion in stdlib_linkflags and extra_rustc_flags.
+-        transitive_file_sets.append(depset(ctx.files.rust_std))
++        extra_file_sets.append(depset(ctx.files.rust_std))
+ 
+     # Declare a file in the root of the sysroot to make locating the sysroot easy
+     sysroot_anchor = ctx.actions.declare_file("{}/rust.sysroot".format(name))
+@@ -339,11 +284,20 @@ def _generate_sysroot(
+         ]),
+     )
+ 
+-    # Create a depset of all sysroot files (symlinks and their real paths)
+-    all_files = depset(direct_files, transitive = transitive_file_sets)
++    # The files of the sysroot tree itself. Companion toolchains derive their
++    # own sysroot from these, so nothing outside the tree belongs here.
++    tree_files = depset(direct_files + [sysroot_anchor], transitive = transitive_file_sets)
++
++    # Files referenced from outside the tree, by `$(location)` expansions in
++    # `stdlib_linkflags` and `extra_rustc_flags`.
++    extra_files = depset(transitive = extra_file_sets)
++
++    all_files = depset(transitive = [tree_files, extra_files])
+ 
+     return struct(
+         all_files = all_files,
++        extra_files = extra_files,
++        tree_files = tree_files,
+         cargo = sysroot_cargo,
+         cargo_clippy = sysroot_cargo_clippy,
+         clippy = sysroot_clippy,
+@@ -453,17 +407,23 @@ def _rust_toolchain_impl(ctx):
+     # Variables for make variable expansion
+     make_variables = {
+         "RUSTC": sysroot.rustc.path,
+-        "RUSTDOC": sysroot.rustdoc.path,
+         "RUST_DEFAULT_EDITION": ctx.attr.default_edition or "",
+         "RUST_SYSROOT": sysroot_path,
+         "RUST_SYSROOT_SHORT": sysroot_short_path,
+     }
+ 
++    # Tools which also have a toolchain of their own keep their Make
++    # variables here for as long as `rust_toolchain` has their attributes.
+     if sysroot.cargo:
+         make_variables.update({
+             "CARGO": sysroot.cargo.path,
+         })
+ 
++    if sysroot.rustdoc:
++        make_variables.update({
++            "RUSTDOC": sysroot.rustdoc.path,
++        })
++
+     if sysroot.rustfmt:
+         make_variables.update({
+             "RUSTFMT": sysroot.rustfmt.path,
+@@ -582,19 +542,25 @@ def _rust_toolchain_impl(ctx):
+             link_std_dylib,
+         )
+ 
+-    # Include C++ toolchain files to ensure tools like 'ar' are available for cross-compilation
+-    all_files_depsets = [sysroot.all_files]
++    # The files an action needs besides the sysroot tree: the standard
++    # library's own files (for `$(location)` expansions in the toolchain's
++    # flags), the C++ toolchain (so tools like `ar` are available for
++    # cross-compilation) and `dlltool`. An action which runs a companion
++    # toolchain's tool swaps that toolchain's sysroot in for this one's and
++    # adds these files, so it depends on one sysroot only.
++    support_files_depsets = [sysroot.extra_files]
+     if cc_toolchain and cc_toolchain.all_files:
+-        all_files_depsets.append(cc_toolchain.all_files)
++        support_files_depsets.append(cc_toolchain.all_files)
+     if ctx.file.dlltool:
+-        all_files_depsets.append(depset([ctx.file.dlltool]))
++        support_files_depsets.append(depset([ctx.file.dlltool]))
+ 
+     # rustc runs the wrapper; `linker` stays in the sysroot, which rustc puts on its PATH.
+     linker = sysroot.linker
+     linker_wrapper = ctx.attr._linker_wrapper[DefaultInfo].files
+     if linker_wrapper.to_list():
+         linker = linker_wrapper.to_list()[0]
+-        all_files_depsets.append(linker_wrapper)
++        support_files_depsets.append(linker_wrapper)
++    support_files = depset(transitive = support_files_depsets)
+ 
+     # Parse the version string once so downstream rules can branch on the
+     # semver components without re-parsing. `None` for empty or non-semver
+@@ -602,7 +568,8 @@ def _rust_toolchain_impl(ctx):
+     version_semver = semver(ctx.attr.version) if _is_semver_string(ctx.attr.version) else None
+ 
+     toolchain = platform_common.ToolchainInfo(
+-        all_files = depset(transitive = all_files_depsets),
++        all_files = depset(transitive = [sysroot.tree_files, support_files]),
++        support_files = support_files,
+         binary_ext = ctx.attr.binary_ext,
+         cargo = sysroot.cargo,
+         channel = ctx.attr.channel,
+@@ -646,6 +613,7 @@ def _rust_toolchain_impl(ctx):
+         per_crate_rustc_flags = ctx.attr.per_crate_rustc_flags,
+         sysroot = sysroot_path,
+         sysroot_anchor = sysroot.sysroot_anchor,
++        sysroot_files = sysroot.tree_files,
+         sysroot_short_path = sysroot_short_path,
+         target_arch = target_arch,
+         target_flag_value = target_json if target_json else target_triple.str,
+@@ -703,7 +671,12 @@ rust_toolchain = rule(
+             cfg = "exec",
+         ),
+         "cargo_clippy": attr.label(
+-            doc = "The location of the `cargo_clippy` binary. Can be a direct source or a filegroup containing one item.",
++            doc = (
++                "The location of the `cargo_clippy` binary. Can be a direct source or a filegroup containing one item. " +
++                "**Deprecated**: register a [`clippy_toolchain`](#clippy_toolchain) for " +
++                "`@rules_rust//rust/clippy:toolchain_type` instead. Rules which run Clippy use that toolchain " +
++                "when one is registered and fall back to this attribute when none is."
++            ),
+             allow_single_file = True,
+             cfg = "exec",
+         ),
+@@ -712,7 +685,12 @@ rust_toolchain = rule(
+             default = "",
+         ),
+         "clippy_driver": attr.label(
+-            doc = "The location of the `clippy-driver` binary. Can be a direct source or a filegroup containing one item.",
++            doc = (
++                "The location of the `clippy-driver` binary. Can be a direct source or a filegroup containing one item. " +
++                "**Deprecated**: register a [`clippy_toolchain`](#clippy_toolchain) for " +
++                "`@rules_rust//rust/clippy:toolchain_type` instead. Rules which run Clippy use that toolchain " +
++                "when one is registered and fall back to this attribute when none is."
++            ),
+             allow_single_file = True,
+             cfg = "exec",
+         ),
+@@ -857,10 +835,14 @@ rust_toolchain = rule(
+                    "Rust features must be explicitly opted in to using `-Zallow-features=...`."),
+         ),
+         "rust_doc": attr.label(
+-            doc = "The location of the `rustdoc` binary. Can be a direct source or a filegroup containing one item.",
++            doc = (
++                "The location of the `rustdoc` binary. Can be a direct source or a filegroup containing one item. " +
++                "**Deprecated**: register a [`rustdoc_toolchain`](#rustdoc_toolchain) for " +
++                "`@rules_rust//rust/rustdoc:toolchain_type` instead. Rules which run rustdoc use that toolchain " +
++                "when one is registered and fall back to this attribute when none is."
++            ),
+             allow_single_file = True,
+             cfg = "exec",
+-            mandatory = True,
+         ),
+         "rust_objcopy": attr.label(
+             doc = "The location of the `rust-objcopy` binary. Can be a direct source or a filegroup containing one item.",
+@@ -1008,7 +990,6 @@ rust_toolchain(
+     binary_ext = "",
+     dylib_ext = ".so",
+     exec_triple = "cpuX-unknown-linux-gnu",
+-    rust_doc = "@rust_cpuX//:rustdoc",
+     rust_std = "@rust_cpuX//:rust_std",
+     rustc = "@rust_cpuX//:rustc",
+     rustc_lib = "@rust_cpuX//:rustc_lib",
+@@ -1034,6 +1015,12 @@ toolchain(
+ Then, either add the label of the toolchain rule to `register_toolchains` in the WORKSPACE, or pass \
+ it to the `"--extra_toolchains"` flag for Bazel, and it will be used.
+ 
++The toolchain carries what every Rust compile action needs: `rustc`, its libraries and the \
++standard library. Companion tools have toolchains of their own, registered alongside it for the \
++same platforms: [`rustdoc_toolchain`](#rustdoc_toolchain), [`clippy_toolchain`](#clippy_toolchain), \
++[`rustfmt_toolchain`](#rustfmt_toolchain) and [`cargo_toolchain`](#cargo_toolchain). Keeping them \
++out of `rust_toolchain` keeps their binaries out of the inputs of every compile action.
++
+ To use a platform-specific linker, you can use a `select()` in the `linker` attribute:
+ 
+ ```python
+diff --git a/rust/private/toolchain_utils.bzl b/rust/private/toolchain_utils.bzl
+--- a/rust/private/toolchain_utils.bzl
++++ b/rust/private/toolchain_utils.bzl
+@@ -2,7 +2,9 @@
+ 
+ # buildifier: disable=bzl-visibility
+ load("//cargo/private:cargo_toolchain.bzl", "find_cargo")
++load("//rust/private:clippy_toolchain.bzl", "find_clippy")
+ load("//rust/private:common.bzl", "rust_common")
++load("//rust/private:rustdoc_toolchain.bzl", "find_rustdoc")
+ 
+ def _toolchain_files_impl(ctx):
+     toolchain = ctx.toolchains[str(Label("//rust:toolchain_type"))]
+@@ -21,24 +23,19 @@ def _toolchain_files_impl(ctx):
+             transitive_files = depset(transitive = [cargo.files, toolchain.rustc_lib]),
+         )
+     elif ctx.attr.tool == "cargo-clippy":
+-        files = depset([toolchain.cargo_clippy])
+-        runfiles = ctx.runfiles(
+-            files = [
+-                toolchain.cargo_clippy,
+-                toolchain.clippy_driver,
+-                toolchain.rustc,
+-            ],
+-            transitive_files = toolchain.rustc_lib,
+-        )
++        clippy_toolchain = find_clippy(ctx, toolchain)
++        if not clippy_toolchain or not clippy_toolchain.cargo_clippy:
++            fail("{}: neither the registered `clippy_toolchain` nor the `rust_toolchain` provides `cargo-clippy`".format(ctx.label))
++        files = depset([clippy_toolchain.cargo_clippy])
++
++        # The sysroot the tool runs from holds `rustc` and its libraries too.
++        runfiles = ctx.runfiles(transitive_files = clippy_toolchain.all_files)
+     elif ctx.attr.tool == "clippy":
+-        files = depset([toolchain.clippy_driver])
+-        runfiles = ctx.runfiles(
+-            files = [
+-                toolchain.clippy_driver,
+-                toolchain.rustc,
+-            ],
+-            transitive_files = toolchain.rustc_lib,
+-        )
++        clippy_toolchain = find_clippy(ctx, toolchain)
++        if not clippy_toolchain:
++            fail("{}: neither the registered `clippy_toolchain` nor the `rust_toolchain` provides `clippy-driver`".format(ctx.label))
++        files = depset([clippy_toolchain.clippy_driver])
++        runfiles = ctx.runfiles(transitive_files = clippy_toolchain.all_files)
+     elif ctx.attr.tool == "rustc":
+         files = depset([toolchain.rustc])
+         runfiles = ctx.runfiles(
+@@ -46,11 +43,11 @@ def _toolchain_files_impl(ctx):
+             transitive_files = toolchain.rustc_lib,
+         )
+     elif ctx.attr.tool == "rustdoc":
+-        files = depset([toolchain.rust_doc])
+-        runfiles = ctx.runfiles(
+-            files = [toolchain.rust_doc],
+-            transitive_files = toolchain.rustc_lib,
+-        )
++        rustdoc_toolchain = find_rustdoc(ctx, toolchain)
++        if not rustdoc_toolchain:
++            fail("{}: neither the registered `rustdoc_toolchain` nor the `rust_toolchain` provides `rustdoc`".format(ctx.label))
++        files = depset([rustdoc_toolchain.rustdoc])
++        runfiles = ctx.runfiles(transitive_files = rustdoc_toolchain.all_files)
+     elif ctx.attr.tool == "rustfmt":
+         files = depset([toolchain.rustfmt])
+         runfiles = ctx.runfiles(
+@@ -70,7 +67,11 @@ def _toolchain_files_impl(ctx):
+     )]
+ 
+ toolchain_files = rule(
+-    doc = "A rule for fetching files from a rust toolchain for the exec platform.",
++    doc = (
++        "A rule for fetching files from a rust toolchain for the exec platform. " +
++        "`clippy`, `cargo-clippy` and `rustdoc` come from the registered `clippy_toolchain` " +
++        "and `rustdoc_toolchain` when there is one, and from the `rust_toolchain` otherwise."
++    ),
+     implementation = _toolchain_files_impl,
+     attrs = {
+         "tool": attr.string(
+@@ -93,6 +94,8 @@ toolchain_files = rule(
+     toolchains = [
+         str(Label("//rust:toolchain_type")),
+         config_common.toolchain_type(rust_common.cargo_toolchain_type, mandatory = False),
++        config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
++        config_common.toolchain_type(rust_common.rustdoc_toolchain_type, mandatory = False),
+     ],
+ )
+ 
+@@ -116,7 +119,7 @@ rust_toolchain_alias = rule(
+ A target standing in for the `rust_toolchain` resolved for the current platform.
+ 
+ The alias forwards the toolchain's providers, its Make variables (`$(RUSTC)`,
+-`$(RUSTDOC)`, ...) and its files, so that targets which run the Rust tools
++`$(RUST_SYSROOT)`, ...) and its files, so that targets which run the Rust tools
+ directly, such as `genrule`s, can depend on whichever toolchain Bazel selects
+ instead of naming one. `@rules_rust//rust/toolchain:current_rust_toolchain`
+ is the alias `rules_rust` declares.
+diff --git a/rust/rustdoc/BUILD.bazel b/rust/rustdoc/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/rust/rustdoc/BUILD.bazel
+@@ -0,0 +1,5 @@
++package(default_visibility = ["//visibility:public"])
++
++toolchain_type(
++    name = "toolchain_type",
++)
+diff --git a/rust/rustdoc_toolchain.bzl b/rust/rustdoc_toolchain.bzl
+new file mode 100644
+--- /dev/null
++++ b/rust/rustdoc_toolchain.bzl
+@@ -0,0 +1,12 @@
++"""# rustdoc_toolchain.bzl"""
++
++load(
++    "//rust/private:rustdoc_toolchain.bzl",
++    _find_rustdoc = "find_rustdoc",
++    _rustdoc_toolchain = "rustdoc_toolchain",
++    _rustdoc_toolchain_alias = "rustdoc_toolchain_alias",
++)
++
++rustdoc_toolchain = _rustdoc_toolchain
++rustdoc_toolchain_alias = _rustdoc_toolchain_alias
++find_rustdoc = _find_rustdoc
+diff --git a/rust/toolchain/BUILD.bazel b/rust/toolchain/BUILD.bazel
+--- a/rust/toolchain/BUILD.bazel
++++ b/rust/toolchain/BUILD.bazel
+@@ -1,4 +1,6 @@
++load("//rust/private:clippy_toolchain.bzl", "clippy_toolchain_alias")
+ load("//rust/private:rust_analyzer.bzl", "rust_analyzer_toolchain_alias")
++load("//rust/private:rustdoc_toolchain.bzl", "rustdoc_toolchain_alias")
+ load("//rust/private:rustfmt.bzl", "rustfmt_toolchain_alias")
+ load("//rust/private:toolchain_utils.bzl", "rust_toolchain_alias", "toolchain_files", "toolchain_files_for_target")
+ 
+@@ -42,6 +44,16 @@ rustfmt_toolchain_alias(
+     name = "current_rustfmt_toolchain",
+ )
+ 
++clippy_toolchain_alias(
++    name = "current_clippy_toolchain",
++    tags = ["manual"],
++)
++
++rustdoc_toolchain_alias(
++    name = "current_rustdoc_toolchain",
++    tags = ["manual"],
++)
++
+ rust_analyzer_toolchain_alias(
+     name = "current_rust_analyzer_toolchain",
+     tags = ["manual"],
+diff --git a/rust/toolchain.bzl b/rust/toolchain.bzl
+--- a/rust/toolchain.bzl
++++ b/rust/toolchain.bzl
+@@ -12,6 +12,10 @@ load(
+     "//rust/private:rustfmt.bzl",
+     "rustfmt_toolchain_alias",
+ )
++load(
++    ":clippy_toolchain.bzl",
++    _clippy_toolchain = "clippy_toolchain",
++)
+ load(
+     ":rust_analyzer_toolchain.bzl",
+     _rust_analyzer_toolchain = "rust_analyzer_toolchain",
+@@ -24,6 +28,10 @@ load(
+     ":rust_toolchain.bzl",
+     _rust_toolchain = "rust_toolchain",
+ )
++load(
++    ":rustdoc_toolchain.bzl",
++    _rustdoc_toolchain = "rustdoc_toolchain",
++)
+ load(
+     ":rustfmt_toolchain.bzl",
+     _rustfmt_toolchain = "rustfmt_toolchain",
+@@ -33,6 +41,8 @@ rust_toolchain = _rust_toolchain
+ rust_stdlib_filegroup = _rust_stdlib_filegroup
+ rust_analyzer_toolchain = _rust_analyzer_toolchain
+ rustfmt_toolchain = _rustfmt_toolchain
++clippy_toolchain = _clippy_toolchain
++rustdoc_toolchain = _rustdoc_toolchain
+ 
+ def current_rust_analyzer_toolchain(name, **kwargs):
+     """Deprecated: use `rust_analyzer_toolchain_alias`.

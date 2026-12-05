@@ -1,3 +1,4 @@
+// Package gotype type-checks one Go package and reports the errors as JSON.
 package gotype
 
 import (
@@ -13,24 +14,25 @@ import (
 	"go/token"
 	"go/types"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
 type config struct {
-	ImportPath  string
-	GoFiles     []string
-	OwnedFiles  []string
 	ImportMap   map[string]string
 	PackageFile map[string]string
 	Standard    map[string]bool
+	ImportPath  string
 	GoVersion   string
 	GOOS        string
 	GOARCH      string
+	StdlibDir   string
+	GoFiles     []string
+	OwnedFiles  []string
 	Tags        []string
 	Cgo         bool
-	StdlibDir   string
 }
 
 type diagnostic struct {
@@ -108,7 +110,10 @@ func newResolver(fset *token.FileSet, cfg *config) *resolver {
 		}
 		return os.Open(file)
 	}
-	inner := importer.ForCompiler(fset, "gc", lookup).(types.ImporterFrom)
+	inner, ok := importer.ForCompiler(fset, "gc", lookup).(types.ImporterFrom)
+	if !ok {
+		panic("gc importer does not implement types.ImporterFrom")
+	}
 	return &resolver{cfg: cfg, inner: inner, override: map[string]*types.Package{}}
 }
 
@@ -186,8 +191,8 @@ func check(cfg *config) result {
 	}
 	var typed []diagnostic
 	collect := func(err error) {
-		terr, ok := err.(types.Error)
-		if !ok {
+		var terr types.Error
+		if !errors.As(err, &terr) {
 			typed = append(typed, diagnostic{Posn: "-:1:1", Message: err.Error()})
 			return
 		}
@@ -205,15 +210,20 @@ func check(cfg *config) result {
 		Importer:    res,
 		Sizes:       types.SizesFor("gc", cfg.GOARCH),
 	}
-	var pkg *types.Package
+	typecheck := func(path string, files []*ast.File) *types.Package {
+		pkg, err := conf.Check(path, fset, files, nil)
+		if err != nil && len(typed) == 0 {
+			collect(err)
+		}
+		return pkg
+	}
 	if len(internal) > 0 || len(external) == 0 {
-		pkg, _ = conf.Check(cfg.ImportPath, fset, internal, nil)
-		if pkg != nil {
+		if pkg := typecheck(cfg.ImportPath, internal); pkg != nil {
 			res.override[cfg.ImportPath] = pkg
 		}
 	}
 	if len(external) > 0 {
-		_, _ = conf.Check(cfg.ImportPath+"_test", fset, external, nil)
+		typecheck(cfg.ImportPath+"_test", external)
 	}
 	if len(res.missing) > 0 {
 		return result{failure: res.missing[0]}
@@ -230,7 +240,7 @@ func run(configPath, outPath string) error {
 		return err
 	}
 	var cfg config
-	if err := json.Unmarshal(raw, &cfg); err != nil {
+	if err = json.Unmarshal(raw, &cfg); err != nil {
 		return fmt.Errorf("parse config: %w", err)
 	}
 	if cfg.ImportPath == "" {
@@ -256,11 +266,11 @@ func Main(args []string, stderr io.Writer) int {
 		return 2
 	}
 	if flags.NArg() != 1 {
-		fmt.Fprintln(stderr, "usage: gotype [-out FILE] CONFIG")
+		log.New(stderr, "", 0).Println("usage: gotype [-out FILE] CONFIG")
 		return 2
 	}
 	if err := run(flags.Arg(0), *out); err != nil {
-		fmt.Fprintln(stderr, "gotype:", err)
+		log.New(stderr, "", 0).Println("gotype:", err)
 		return 1
 	}
 	return 0

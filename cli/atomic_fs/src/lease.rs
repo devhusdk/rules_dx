@@ -1,61 +1,78 @@
-//! OS-held shared generation-use leases under one managed root.
-
+use core::time::Duration;
+use dx_path::state;
+#[cfg(test)]
+use std::env;
+use std::fs;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+#[cfg(test)]
+use std::process;
+use std::thread;
+use std::time;
 
-/// Directory inside a managed root that holds generation lease files.
-pub const LEASES_DIR_NAME: &str = dx_path::state::LEASES;
+/// Leases directory name.
+pub const LEASES_DIR_NAME: &str = state::LEASES;
 
-/// Suffix of every generation lease file.
+/// Lease file suffix.
 pub const LEASE_FILE_SUFFIX: &str = ".lock";
 
-/// Which managed generation family one lease protects.
+/// Generation use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum GenerationUse {
+    /// Environment.
     Environment,
+    /// Generated.
     Generated,
 }
 
 impl GenerationUse {
-    /// Generation directory this use protects.
+    /// Directory name.
+    #[must_use]
+    #[inline]
     pub const fn dir_name(self) -> &'static str {
         match self {
-            GenerationUse::Environment => dx_path::state::ENVIRONMENTS,
-            GenerationUse::Generated => dx_path::state::GENERATED,
+            Self::Environment => state::ENVIRONMENTS,
+            Self::Generated => state::GENERATED,
         }
     }
 
-    /// Parses the `kind` half of a `kind:hex` lease entry.
-    pub fn parse(kind: &str) -> Option<GenerationUse> {
-        [GenerationUse::Environment, GenerationUse::Generated]
+    /// Parse.
+    #[must_use]
+    #[inline]
+    pub fn parse(kind: &str) -> Option<Self> {
+        [Self::Environment, Self::Generated]
             .into_iter()
             .find(|candidate| candidate.dir_name() == kind)
     }
 }
 
-/// A held shared generation-use lease; dropping releases it.
+/// Shared lease.
 #[derive(Debug)]
 pub struct SharedLease {
     file: File,
 }
 
 impl SharedLease {
-    /// Hands the locked file to a caller that keeps the raw handle.
+    /// Into file.
+    #[must_use]
+    #[inline]
     pub fn into_file(self) -> File {
         self.file
     }
 }
 
-/// A held exclusive generation lease; dropping releases it.
+/// Exclusive lease.
 #[derive(Debug)]
 pub struct ExclusiveLease {
     file: File,
 }
 
 impl ExclusiveLease {
-    /// Hands the locked file to a caller that keeps the raw handle.
+    /// Into file.
+    #[must_use]
+    #[inline]
     pub fn into_file(self) -> File {
         self.file
     }
@@ -68,7 +85,12 @@ fn valid_hex(hex: &str) -> bool {
             .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
 }
 
-/// Names the lease file for one generation; rejects malformed identity.
+/// Lease path.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn lease_path(root: &Path, kind: GenerationUse, hex: &str) -> io::Result<PathBuf> {
     if !valid_hex(hex) {
         return Err(io::Error::new(
@@ -82,19 +104,24 @@ pub fn lease_path(root: &Path, kind: GenerationUse, hex: &str) -> io::Result<Pat
         .join(format!("{hex}{LEASE_FILE_SUFFIX}")))
 }
 
-fn open_lease_file(path: &Path) -> io::Result<File> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    } // LCOV_EXCL_LINE - reason: lease paths always carry a parent, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
-    OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path)
+fn with_path(path: &Path, error: &io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("{}: {error}", path.display()))
 }
 
-/// Holds a shared lease, waiting up to `timeout` for exclusive holders.
+fn open_lease_file(path: &Path) -> io::Result<File> {
+    open_lock_file(path, true)
+}
+
+fn busy(path: &Path) -> io::Error {
+    with_path(path, &io::Error::from(io::ErrorKind::WouldBlock))
+}
+
+/// Acquire shared.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn acquire_shared(
     root: &Path,
     kind: GenerationUse,
@@ -104,25 +131,35 @@ pub fn acquire_shared(
     acquire_shared_at(&lease_path(root, kind, hex)?, timeout)
 }
 
-/// Holds a shared lease on the file at `path`, waiting up to `timeout` for exclusive holders.
+/// Acquire shared at.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn acquire_shared_at(path: &Path, timeout: Duration) -> io::Result<SharedLease> {
     let file = open_lease_file(path)?;
-    let start = std::time::Instant::now();
+    let start = time::Instant::now();
     loop {
         match file.try_lock_shared() {
             Ok(()) => return Ok(SharedLease { file }),
-            Err(std::fs::TryLockError::WouldBlock) => {
+            Err(fs::TryLockError::WouldBlock) => {
                 if start.elapsed() >= timeout {
-                    return Err(io::Error::from(io::ErrorKind::WouldBlock));
+                    return Err(busy(path));
                 }
-                std::thread::sleep(super::LOCK_POLL);
+                thread::sleep(super::LOCK_POLL);
             }
-            Err(std::fs::TryLockError::Error(other)) => return Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+            Err(fs::TryLockError::Error(other)) => return Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381
         }
     }
 }
 
-/// Holds the exclusive lease when no shared holder exists.
+/// Try acquire exclusive.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn try_acquire_exclusive(
     root: &Path,
     kind: GenerationUse,
@@ -132,54 +169,75 @@ pub fn try_acquire_exclusive(
     let file = open_lease_file(&path)?;
     match file.try_lock() {
         Ok(()) => Ok(Some(ExclusiveLease { file })),
-        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-        Err(std::fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381
     }
 }
 
 fn open_lock_file(path: &Path, create: bool) -> io::Result<File> {
     if create && let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    } // LCOV_EXCL_LINE - reason: lease paths always carry a parent, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+        fs::create_dir_all(parent).map_err(|error| with_path(parent, &error))?;
+    } // LCOV_EXCL_LINE - reason: lease paths always carry a parent, issue: 1381
     OpenOptions::new()
         .read(true)
         .write(true)
         .create(create)
         .truncate(false)
         .open(path)
+        .map_err(|error| with_path(path, &error))
 }
 
-/// Locks the file at `path` exclusively without waiting; `None` means another holder has it.
+/// Try lock file.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn try_lock_file(path: &Path, create: bool) -> io::Result<Option<File>> {
     let file = open_lock_file(path, create)?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
-        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-        Err(std::fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381
     }
 }
 
-/// Locks the file at `path` shared without waiting; `None` means an exclusive holder has it.
+/// Try lock file shared.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn try_lock_file_shared(path: &Path, create: bool) -> io::Result<Option<File>> {
     let file = open_lock_file(path, create)?;
     match file.try_lock_shared() {
         Ok(()) => Ok(Some(file)),
-        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-        Err(std::fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381, policy: docs/cli/commands/build-test-coverage.md
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 1381
     }
 }
 
-/// Holds the exclusive lease file at `path`, waiting up to `timeout`.
+/// Acquire exclusive at.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn acquire_exclusive_at(path: &Path, timeout: Duration) -> io::Result<ExclusiveLease> {
     let file = open_lease_file(path)?;
     match super::lock_exclusive(&file, timeout) {
         Ok(()) => Ok(ExclusiveLease { file }),
-        Err(std::fs::TryLockError::WouldBlock) => Err(io::Error::from(io::ErrorKind::WouldBlock)),
-        Err(std::fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 2040, policy: docs/cli/commands/build-test-coverage.md
+        Err(fs::TryLockError::WouldBlock) => Err(busy(path)),
+        Err(fs::TryLockError::Error(other)) => Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 2040
     }
 }
 
-/// Reports whether a live shared holder blocks exclusive acquisition.
+/// Shared held.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn shared_held(root: &Path, kind: GenerationUse, hex: &str) -> io::Result<bool> {
     Ok(try_acquire_exclusive(root, kind, hex)?.is_none())
 }
@@ -191,8 +249,33 @@ mod tests {
     const HEX_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const HEX_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-    fn root(scratch: &std::path::Path) -> PathBuf {
-        dx_path::state::local_dir(scratch)
+    const RELEASE: Duration = Duration::from_secs(30);
+
+    fn root(scratch: &Path) -> PathBuf {
+        state::local_dir(scratch)
+    }
+
+    #[test]
+    fn lease_errors_name_the_path() {
+        let scratch = dx_test_scratch::scratch("dx-lease-context-").unwrap();
+        let _holding = dx_testing::holding();
+        let path = scratch.path().join("one.busy");
+        let held = acquire_exclusive_at(&path, Duration::ZERO).expect("free");
+        for error in [
+            acquire_shared_at(&path, Duration::ZERO).expect_err("busy"),
+            acquire_exclusive_at(&path, Duration::ZERO).expect_err("busy"),
+        ] {
+            assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
+            assert!(error.to_string().contains("one.busy"), "{error}");
+        }
+        drop(held);
+        let blocked = scratch.path().join("one.busy").join("sub").join("x.lock");
+        let error = try_lock_file(&blocked, true).expect_err("under a file");
+        assert!(error.to_string().contains("one.busy"), "{error}");
+        let missing = try_lock_file(&scratch.path().join("none.lock"), false).expect_err("missing");
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
+        assert!(missing.to_string().contains("none.lock"), "{missing}");
+        scratch.close().expect("cleanup");
     }
 
     #[test]
@@ -213,9 +296,9 @@ mod tests {
                 .join("environments")
                 .join(format!("{HEX_A}.lock"))
         );
-        let path = lease_path(&base, GenerationUse::Generated, HEX_B).expect("path");
+        let generated = lease_path(&base, GenerationUse::Generated, HEX_B).expect("path");
         assert_eq!(
-            path,
+            generated,
             base.join("leases")
                 .join("generated")
                 .join(format!("{HEX_B}.lock"))
@@ -226,7 +309,7 @@ mod tests {
             &"A".repeat(64),
             &"g".repeat(64),
             "../escape",
-            &HEX_A[..63],
+            HEX_A.get(..63).expect("string slice within bounds"),
         ] {
             assert!(
                 lease_path(&base, GenerationUse::Environment, bad).is_err(),
@@ -237,7 +320,7 @@ mod tests {
 
     #[test]
     fn shared_blocks_exclusive_until_released() {
-        let scratch = dx_test_scratch::scratch("dx-lease-contention-");
+        let scratch = dx_test_scratch::scratch("dx-lease-contention-").unwrap();
         let _holding = dx_testing::holding();
         let root = root(scratch.path());
         let shared = acquire_shared(
@@ -258,16 +341,16 @@ mod tests {
             "exclusive acquisition reports the holder instead of waiting"
         );
         drop(shared);
-        eventually("releasing the shared lease frees the generation", || {
-            try_acquire_exclusive(&root, GenerationUse::Environment, HEX_A)
-                .expect("probe after release")
-        });
+        free(
+            &lease_path(&root, GenerationUse::Environment, HEX_A).expect("path"),
+            "releasing the shared lease frees the generation",
+        );
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn a_locked_path_reports_its_holder() {
-        let scratch = dx_test_scratch::scratch("dx-lease-path-");
+        let scratch = dx_test_scratch::scratch("dx-lease-path-").unwrap();
         let _holding = dx_testing::holding();
         let path = scratch.path().join("sub").join("one.lock");
         assert!(
@@ -277,15 +360,13 @@ mod tests {
         let held = try_lock_file(&path, true).expect("lock").expect("free");
         assert!(try_lock_file(&path, false).expect("probe").is_none());
         drop(held);
-        eventually("release of the held path", || {
-            try_lock_file(&path, false).expect("probe")
-        });
+        free(&path, "release of the held path");
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn a_shared_file_lock_blocks_only_exclusive() {
-        let scratch = dx_test_scratch::scratch("dx-lease-shared-file-");
+        let scratch = dx_test_scratch::scratch("dx-lease-shared-file-").unwrap();
         let _holding = dx_testing::holding();
         let path = scratch.path().join("sub").join("reserve.lock");
         let first = try_lock_file_shared(&path, true)
@@ -298,20 +379,20 @@ mod tests {
         drop(first);
         assert!(try_lock_file(&path, false).expect("probe").is_none());
         drop(second);
-        let exclusive = eventually("release of both shared holders", || {
-            try_lock_file(&path, false).expect("probe")
-        });
+        let exclusive = dx_test_wait::locked(&path, RELEASE)
+            .unwrap_or_else(|error| panic!("release of both shared holders: {error}"));
         assert!(try_lock_file_shared(&path, false).expect("probe").is_none());
         drop(exclusive);
-        eventually("release of the exclusive holder", || {
-            try_lock_file_shared(&path, false).expect("probe")
-        });
+        drop(
+            dx_test_wait::locked_shared(&path, RELEASE)
+                .unwrap_or_else(|error| panic!("release of the exclusive holder: {error}")),
+        );
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn a_shared_lease_at_a_path_blocks_exclusive_and_times_out_behind_it() {
-        let scratch = dx_test_scratch::scratch("dx-lease-shared-at-");
+        let scratch = dx_test_scratch::scratch("dx-lease-shared-at-").unwrap();
         let _holding = dx_testing::holding();
         let path = scratch.path().join("sub").join("one.busy");
         let shared = acquire_shared_at(&path, Duration::ZERO).expect("shared");
@@ -325,13 +406,13 @@ mod tests {
             .expect_err("an exclusive holder blocks shared");
         assert_eq!(waited.kind(), io::ErrorKind::WouldBlock);
         drop(exclusive);
-        acquire_shared_at(&path, Duration::from_secs(10)).expect("free after release");
+        drop(acquire_shared_at(&path, Duration::from_secs(10)).expect("free after release"));
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn exclusive_lease_at_a_path_excludes_a_second_holder_until_dropped() {
-        let scratch = dx_test_scratch::scratch("dx-lease-at-");
+        let scratch = dx_test_scratch::scratch("dx-lease-at-").unwrap();
         let _holding = dx_testing::holding();
         let path = scratch.path().join("nested").join("pool.lock");
         let first = acquire_exclusive_at(&path, Duration::from_millis(100)).expect("first");
@@ -341,14 +422,12 @@ mod tests {
             Err(io::ErrorKind::WouldBlock)
         );
         drop(first);
-        eventually("release of the first holder", || {
-            acquire_exclusive_at(&path, Duration::from_millis(100)).ok()
-        });
+        free(&path, "release of the first holder");
     }
 
     #[test]
     fn exclusive_is_available_when_idle() {
-        let scratch = dx_test_scratch::scratch("dx-lease-idle-");
+        let scratch = dx_test_scratch::scratch("dx-lease-idle-").unwrap();
         let _holding = dx_testing::holding();
         let root = root(scratch.path());
         assert!(
@@ -371,7 +450,7 @@ mod tests {
 
     #[test]
     fn shared_handoff_keeps_the_generation_locked() {
-        let scratch = dx_test_scratch::scratch("dx-lease-shared-handoff-");
+        let scratch = dx_test_scratch::scratch("dx-lease-shared-handoff-").unwrap();
         let _holding = dx_testing::holding();
         let root = root(scratch.path());
         let shared = acquire_shared(
@@ -387,65 +466,43 @@ mod tests {
             "a handed-off shared handle keeps the generation locked"
         );
         drop(file);
-        eventually(
+        free(
+            &lease_path(&root, GenerationUse::Environment, HEX_A).expect("path"),
             "the generation frees once the handed-off handle drops",
-            || {
-                (!shared_held(&root, GenerationUse::Environment, HEX_A).expect("final probe"))
-                    .then_some(())
-            },
         );
         scratch.close().expect("cleanup");
     }
 
-    fn spawn_child(test: &str, root: &Path, mode: &str) -> std::process::Child {
-        std::process::Command::new(std::env::current_exe().expect("test binary"))
+    fn spawn_child(test: &str, root: &Path, mode: &str) -> process::Child {
+        process::Command::new(env::current_exe().expect("test binary"))
             .arg(format!("lease::tests::{test}"))
             .arg("--exact")
             .env("DX_LEASE_CHILD", mode)
             .env("DX_LEASE_ROOT", root)
+            .stdin(process::Stdio::piped())
             .spawn()
             .expect("spawn lease child")
     }
 
     fn wait_for(path: &Path, what: &str) {
-        let start = std::time::Instant::now();
-        while !path.exists() {
-            // LCOV_EXCL_START - reason: test timeout, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-            if start.elapsed() > Duration::from_secs(30) {
-                panic!("timed out waiting for {what}");
-            }
-            // LCOV_EXCL_STOP - reason: end test timeout, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-            std::thread::sleep(Duration::from_millis(25));
-        }
+        dx_test_wait::path_appears(path, RELEASE).unwrap_or_else(|error| panic!("{what}: {error}"));
     }
 
-    fn eventually<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
-        let start = std::time::Instant::now();
-        loop {
-            if let Some(value) = probe() {
-                return value;
-            } // LCOV_EXCL_LINE - reason: the probe succeeds on the first poll, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-            // LCOV_EXCL_START - reason: test timeout, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-            if start.elapsed() > Duration::from_secs(30) {
-                panic!("timed out waiting for {what}");
-            }
-            std::thread::sleep(Duration::from_millis(25));
-            // LCOV_EXCL_STOP - reason: end test timeout, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        }
+    fn free(path: &Path, what: &str) {
+        dx_test_wait::lock_free(path, RELEASE).unwrap_or_else(|error| panic!("{what}: {error}"));
     }
 
     fn child_main(root: &Path, mode: &str) {
         let ready = root.join("child-ready");
-        let release = root.join("child-release");
         match mode {
             "die" => {
-                // LCOV_EXCL_START - reason: runs only in the spawned child, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+                // LCOV_EXCL_START - reason: runs only in the spawned child, issue: 8104
                 let _held = acquire_shared(root, GenerationUse::Generated, HEX_B, Duration::ZERO)
                     .expect("child acquires");
-                std::fs::write(&ready, b"ready").expect("signal ready");
-                wait_for(&release, "release");
+                fs::write(&ready, b"ready").expect("signal ready");
+                drop(io::Read::read_to_end(&mut io::stdin(), &mut Vec::new()));
             }
-            // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104
             "contend" => {
                 let verdict = match acquire_shared(
                     root,
@@ -458,29 +515,29 @@ mod tests {
                         "acquired"
                     }
                     Err(error) if error.kind() == io::ErrorKind::WouldBlock => "blocked",
-                    Err(error) => panic!("contention probe wants WouldBlock, got {error:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+                    Err(error) => panic!("contention probe wants WouldBlock, got {error:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
                 };
-                std::fs::write(root.join("child-verdict"), verdict).expect("signal verdict");
+                fs::write(root.join("child-verdict"), verdict).expect("signal verdict");
             }
-            other => panic!("unknown child mode {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+            other => panic!("unknown child mode {other:?}"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
     }
 
     #[test]
     fn killed_holder_releases_the_generation() {
-        // LCOV_EXCL_START - reason: runs only in the spawned child, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: runs only in the spawned child, issue: 8104
         if let Some(mode) =
-            std::env::var_os("DX_LEASE_CHILD").and_then(|mode| mode.to_str().map(str::to_owned))
+            env::var_os("DX_LEASE_CHILD").and_then(|mode| mode.to_str().map(str::to_owned))
         {
-            let root = std::env::var_os("DX_LEASE_ROOT")
+            let root = env::var_os("DX_LEASE_ROOT")
                 .map(PathBuf::from)
                 .expect("child root");
             child_main(&root, &mode);
             return;
         }
-        // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104
         let _spawning = dx_testing::spawning();
-        let scratch = dx_test_scratch::scratch("dx-lease-crash-");
+        let scratch = dx_test_scratch::scratch("dx-lease-crash-").unwrap();
         let root = root(scratch.path());
         let mut child = spawn_child("killed_holder_releases_the_generation", &root, "die");
         wait_for(&root.join("child-ready"), "child ready");
@@ -491,28 +548,28 @@ mod tests {
         child.kill().expect("kill the holder");
         let status = child.wait().expect("reap the holder");
         assert!(!status.success(), "the holder dies abnormally");
-        eventually("a killed holder must release its lease", || {
-            (!shared_held(&root, GenerationUse::Generated, HEX_B).expect("release probe"))
-                .then_some(())
-        });
+        free(
+            &lease_path(&root, GenerationUse::Generated, HEX_B).expect("path"),
+            "a killed holder must release its lease",
+        );
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn shared_acquire_fails_closed_while_cleanup_holds_exclusive() {
-        // LCOV_EXCL_START - reason: runs only in the spawned child, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_START - reason: runs only in the spawned child, issue: 8104
         if let Some(mode) =
-            std::env::var_os("DX_LEASE_CHILD").and_then(|mode| mode.to_str().map(str::to_owned))
+            env::var_os("DX_LEASE_CHILD").and_then(|mode| mode.to_str().map(str::to_owned))
         {
-            let root = std::env::var_os("DX_LEASE_ROOT")
+            let root = env::var_os("DX_LEASE_ROOT")
                 .map(PathBuf::from)
                 .expect("child root");
             child_main(&root, &mode);
             return;
         }
-        // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
+        // LCOV_EXCL_STOP - reason: end runs only in the spawned child, issue: 8104
         let _spawning = dx_testing::spawning();
-        let scratch = dx_test_scratch::scratch("dx-lease-contend-");
+        let scratch = dx_test_scratch::scratch("dx-lease-contend-").unwrap();
         let root = root(scratch.path());
         let exclusive = try_acquire_exclusive(&root, GenerationUse::Generated, HEX_B)
             .expect("probe the idle generation")
@@ -526,26 +583,29 @@ mod tests {
         let status = blocked.wait().expect("reap the contender");
         assert!(status.success(), "the contender exits cleanly");
         assert_eq!(
-            std::fs::read_to_string(root.join("child-verdict")).expect("read the verdict"),
+            fs::read_to_string(root.join("child-verdict")).expect("read the verdict"),
             "blocked",
             "a shared acquire during an exclusive cleanup hold fails instead of waiting forever"
         );
         drop(exclusive);
-        eventually("release of the exclusive cleanup hold", || {
-            (!shared_held(&root, GenerationUse::Generated, HEX_B).expect("release probe"))
-                .then_some(())
-        });
-        std::fs::remove_file(root.join("child-verdict")).expect("reset the verdict");
+        free(
+            &lease_path(&root, GenerationUse::Generated, HEX_B).expect("path"),
+            "release of the exclusive cleanup hold",
+        );
+        fs::remove_file(root.join("child-verdict")).expect("reset the verdict");
         let mut admitted = spawn_child(
             "shared_acquire_fails_closed_while_cleanup_holds_exclusive",
             &root,
             "contend",
         );
         wait_for(&root.join("child-verdict"), "admission verdict");
-        let status = admitted.wait().expect("reap the admitted child");
-        assert!(status.success(), "the admitted child exits cleanly");
+        let admitted_status = admitted.wait().expect("reap the admitted child");
+        assert!(
+            admitted_status.success(),
+            "the admitted child exits cleanly"
+        );
         assert_eq!(
-            std::fs::read_to_string(root.join("child-verdict")).expect("read the verdict"),
+            fs::read_to_string(root.join("child-verdict")).expect("read the verdict"),
             "acquired",
             "releasing the exclusive hold admits shared acquirers again"
         );

@@ -12,8 +12,27 @@
     "Project.toml"
   ],
   "lockfiles": [
-    "Manifest.toml"
+    "Manifest.bazel.json"
   ],
+  "setup": {
+    "cc_toolchains": true,
+    "hubs": [
+      {
+        "ecosystem": "julia",
+        "manifest": "Project.toml",
+        "lock": "Manifest.bazel.json",
+        "state": "Manifest.toml",
+        "extension": "@rules_dx//julia:extensions.bzl",
+        "tag": "from_manifest",
+        "hub": "julia",
+        "resolver": null,
+        "imports": "name"
+      }
+    ]
+  },
+  "commands": {
+    "pkg_update": "@rules_dx//julia/private/tools:pkg_update"
+  },
   "tools": [
     "julia_format",
     "julialint"
@@ -24,16 +43,34 @@
     "macos_arm64",
     "windows_x86_64"
   ],
-  "pins": [],
+  "unsupported": {
+    "windows_arm64": "julialang.org and rules_julia 0.8.0 ship no Windows arm64 Julia build"
+  },
+  "pins": [
+    "pins.json"
+  ],
   "entry_points": [
     "julia_library",
     "julia_binary",
     "julia_test",
     "julia_standalone_binary",
-    "julia_bench"
+    "julia_bench",
+    "julia_doc_shard"
   ],
   "quality": {
     "bzl": "julia/private/quality:julia.bzl",
+    "classes": [
+      "julia"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "julialint",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".jl"
     ],
@@ -46,17 +83,6 @@
       ],
       "typecheck": [
         "real_julia_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_julia_format_probe_aspect"
-      ],
-      "lint": [
-        "real_julia_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_julia_typecheck_probe_aspect"
       ]
     }
   },

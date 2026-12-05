@@ -1,45 +1,19 @@
-//! A loopback HTTP/1.1 server for tests that need a fake package index or
-//! static file host.
-
-use std::io::{Read, Write};
+use alloc::sync::Arc;
+use std::io::Result as IoResult;
+use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
+use std::thread;
 
-/// Request targets (path plus query) seen by a server, in arrival order.
+/// Request log.
 pub type RequestLog = Arc<Mutex<Vec<String>>>;
 
-/// A successful response: content type and body.
+/// Reply.
 pub struct Reply {
-    pub content_type: &'static str,
+    /// Body.
     pub body: Vec<u8>,
-}
-
-/// Starts a server on an ephemeral loopback port. `respond` maps a request
-/// target to a [`Reply`], or `None` for a 404. Returns the base URL and the
-/// request log.
-pub fn serve<F>(respond: F) -> std::io::Result<(String, RequestLog)>
-where
-    F: Fn(&str) -> Option<Reply> + Send + Sync + 'static,
-{
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let port = listener.local_addr()?.port();
-    let log: RequestLog = Arc::new(Mutex::new(Vec::new()));
-    let seen = Arc::clone(&log);
-    let respond = Arc::new(respond);
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { continue };
-            let seen = Arc::clone(&seen);
-            let respond = Arc::clone(&respond);
-            std::thread::spawn(move || answer(stream, &seen, &*respond));
-        }
-    });
-    Ok((format!("http://127.0.0.1:{port}"), log))
-}
-
-/// Snapshot of the request targets seen so far.
-pub fn requests(log: &RequestLog) -> Vec<String> {
-    log.lock().map(|log| log.clone()).unwrap_or_default()
+    /// Str.
+    pub content_type: &'static str,
 }
 
 fn answer(mut stream: TcpStream, seen: &RequestLog, respond: &dyn Fn(&str) -> Option<Reply>) {
@@ -47,7 +21,7 @@ fn answer(mut stream: TcpStream, seen: &RequestLog, respond: &dyn Fn(&str) -> Op
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
         match stream.read(&mut byte) {
-            Ok(1) => head.push(byte[0]),
+            Ok(1) => head.extend(byte),
             _ => break,
         }
     }
@@ -66,8 +40,40 @@ fn answer(mut stream: TcpStream, seen: &RequestLog, respond: &dyn Fn(&str) -> Op
         "HTTP/1.1 {status}\r\nContent-Length: {}\r\nContent-Type: {kind}\r\nConnection: close\r\n\r\n",
         body.len()
     );
-    let _ = stream.write_all(header.as_bytes());
+    drop(stream.write_all(header.as_bytes()));
     if method != "HEAD" {
-        let _ = stream.write_all(&body);
+        drop(stream.write_all(&body));
     }
+}
+
+/// Requests.
+#[inline]
+pub fn requests(log: &RequestLog) -> Vec<String> {
+    log.lock().map(|entries| entries.clone()).unwrap_or_default()
+}
+
+/// Serve.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn serve<F>(respond: F) -> IoResult<(String, RequestLog)>
+where
+    F: Fn(&str) -> Option<Reply> + Send + Sync + 'static,
+{
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let port = listener.local_addr()?.port();
+    let log: RequestLog = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&log);
+    let respond_all = Arc::new(respond);
+    thread::spawn(move || {
+        for accepted in listener.incoming() {
+            let Ok(stream) = accepted else { continue };
+            let seen_here = Arc::clone(&seen);
+            let respond_here = Arc::clone(&respond_all);
+            thread::spawn(move || answer(stream, &seen_here, &*respond_here));
+        }
+    });
+    Ok((format!("http://127.0.0.1:{port}"), log))
 }

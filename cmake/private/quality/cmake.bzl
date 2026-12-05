@@ -1,10 +1,10 @@
 """Cmake real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
 TOOLS = {
     "cmakelint": {
-        "attr": attr.label(default = "@dx_prebuilt//:python_tool_cmakelint", cfg = "exec", executable = True),
+        "attr": attr.label(default = "//config:tool_cmakelint", cfg = "exec", executable = True),
         "kind": "executable",
         "resources": "light",
         "runfiles_env": True,
@@ -31,10 +31,16 @@ SHARD_SPECS = {
     },
 }
 
+HOOK_ORDER = []
+
+HOOKS = {}
+
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_cmake_format_aspect = real_make_aspect(_CFG, "real_cmake_format")
 

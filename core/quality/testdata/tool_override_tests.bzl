@@ -2,9 +2,10 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:canonical.bzl", "strip_canonical")
-load("//core:defs.bzl", "DxSubjectInfo")
-load("//perl:defs.bzl", "PERL_COMPATIBLE_WITH")
-load("//dart/private:dart_config.bzl", "DxDartConfigInfo")
+load("//core:failure_test.bzl", "failure_test")
+load("//core/private/testing:providers.bzl", "DxSubjectInfo")
+load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "single_target")
+load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load(
     "//core/quality/testdata:all_languages.bzl",
     "real_cc_format_aspect",
@@ -18,22 +19,27 @@ load(
     "real_julia_format_aspect",
     "real_julia_typecheck_aspect",
     "real_lua_typecheck_aspect",
-    "real_php_lint_aspect",
     "real_perl_format_aspect",
     "real_perl_lint_aspect",
+    "real_php_lint_aspect",
     "real_php_typecheck_aspect",
     "real_python_format_aspect",
     "real_python_lint_aspect",
     "real_ruby_typecheck_aspect",
-    "real_typecheck_aspect",
     "real_zig_format_aspect",
     "real_zig_lint_aspect",
 )
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
+load("//dart/private:dart_config.bzl", "DartConfigInfo")
+load("//perl/private:defs.bzl", "PERL_COMPATIBLE_WITH")
+
+visibility("private")
 
 _TOOL_FLAG = "//config:tool_ruff"
 _ALTERNATE_SHORT = "core/quality/testdata/alternate_ruff_bin"
+_PYTHON_TOOL_FLAGS = ["//config:tool_pydoclint", "//config:tool_ruff", "//config:tool_ty"]
+_PYTHON_TOOLS_OFF = {str(Label(flag)): str(Label("//config:off_tool")) for flag in _PYTHON_TOOL_FLAGS}
+_PYTHON_OFF_SETTINGS = dict(_PYTHON_TOOLS_OFF, **{str(Label("//config:workspace")): str(Label("//config:default_workspace_policy"))})
 TOOL_OVERRIDE_CONFIGS = ["ruff_alternate", "ruff_empty", "ruff_pair", "ruff_policy", "shared", "tool_overrides"]
 
 _override_subject = config_subject_rule([], [DxSubjectInfo])
@@ -386,10 +392,17 @@ elixir_subject = rule(
     },
 )
 
+def _stem(path):
+    """Returns the executable file name without a Windows .exe or .bat suffix."""
+    name = path.split("/")[-1]
+    for suffix in (".exe", ".bat"):
+        if name.endswith(suffix):
+            return name[:-len(suffix)]
+    return name
+
 def _subject_under_test(env):
     """Unwraps the possibly transitioned target under test."""
-    dep = env.ctx.attr.target_under_test
-    return dep[0] if type(dep) == "list" else dep
+    return single_target(env.ctx.attr.target_under_test)
 
 def _default_impl(ctx):
     """Asserts the managed ruff stays selected without the override flag."""
@@ -409,42 +422,6 @@ def _selected_impl(ctx):
     return analysistest.end(env)
 
 _tool_override_selected_test = analysistest.make(_selected_impl)
-
-def _rejected_impl(ctx):
-    """Asserts the expected override rejection diagnostic."""
-    env = analysistest.begin(ctx)
-    asserts.expect_failure(env, ctx.attr.expected_failure_substring)
-    return analysistest.end(env)
-
-_tool_override_rejects_pair_test = analysistest.make(
-    _rejected_impl,
-    expect_failure = True,
-    attrs = {"expected_failure_substring": attr.string(mandatory = True)},
-)
-
-_tool_override_rejects_empty_test = analysistest.make(
-    _rejected_impl,
-    expect_failure = True,
-    attrs = {"expected_failure_substring": attr.string(mandatory = True)},
-)
-
-_tool_override_rejects_policy_test = analysistest.make(
-    _rejected_impl,
-    expect_failure = True,
-    attrs = {"expected_failure_substring": attr.string(mandatory = True)},
-)
-
-_qmlformat_unset_test = analysistest.make(
-    _rejected_impl,
-    expect_failure = True,
-    attrs = {"expected_failure_substring": attr.string(mandatory = True)},
-)
-
-_qmllint_unset_test = analysistest.make(
-    _rejected_impl,
-    expect_failure = True,
-    attrs = {"expected_failure_substring": attr.string(mandatory = True)},
-)
 
 def _perl_lint_subject_impl(ctx):
     """Exposes the resolved perlcritic binary and the lint results beside the real aspect."""
@@ -474,7 +451,7 @@ def _perlcritic_default_impl(ctx):
     env = analysistest.begin(ctx)
     fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.equals(env, "", fields["perlcritic"])
-    asserts.true(env, fields["wrapper"].endswith("/perlcritic") or fields["wrapper"].endswith("/perlcritic.exe"), "want perlcritic, got " + fields["wrapper"])
+    asserts.true(env, _stem(fields["wrapper"]) == "perlcritic", "want perlcritic, got " + fields["wrapper"])
     asserts.true(env, fields["results"] != "", "want a lint stage result for the D target")
     return analysistest.end(env)
 
@@ -484,7 +461,7 @@ def _perlcritic_wired_impl(ctx):
     """Asserts the flag wires perlcritic and a lint stage result."""
     env = analysistest.begin(ctx)
     fields = _subject_under_test(env)[DxSubjectInfo].fields
-    asserts.true(env, fields["perlcritic"].endswith("/perlcritic") or fields["perlcritic"].endswith("/perlcritic.exe"), "want perlcritic, got " + fields["perlcritic"])
+    asserts.true(env, _stem(fields["perlcritic"]) == "perlcritic", "want perlcritic, got " + fields["perlcritic"])
     asserts.true(env, fields["results"] != "", "want a lint stage result for the D target")
     return analysistest.end(env)
 
@@ -514,7 +491,7 @@ def _perltidy_default_impl(ctx):
     env = analysistest.begin(ctx)
     fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.equals(env, "", fields["perltidy"])
-    asserts.true(env, fields["wrapper"].endswith("bin_perltidy") or fields["wrapper"].endswith("bin_perltidy.exe"), "want perltidy, got " + fields["wrapper"])
+    asserts.true(env, _stem(fields["wrapper"]).endswith("bin_perltidy"), "want perltidy, got " + fields["wrapper"])
     asserts.true(env, fields["results"] != "", "want a format stage result for the Perl target")
     return analysistest.end(env)
 
@@ -524,7 +501,7 @@ def _perltidy_wired_impl(ctx):
     """Asserts the flag wires perltidy and a format stage result."""
     env = analysistest.begin(ctx)
     fields = _subject_under_test(env)[DxSubjectInfo].fields
-    asserts.true(env, fields["perltidy"].endswith("/perltidy") or fields["perltidy"].endswith("/perltidy.exe") or fields["perltidy"].endswith("bin_perltidy"), "want perltidy, got " + fields["perltidy"])
+    asserts.true(env, _stem(fields["perltidy"]).endswith("perltidy"), "want perltidy, got " + fields["perltidy"])
     asserts.true(env, fields["results"] != "", "want a format stage result for the Perl target")
     return analysistest.end(env)
 
@@ -630,7 +607,7 @@ def _dart_default_impl(ctx):
     env = analysistest.begin(ctx)
     fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.equals(env, "", fields["dart"])
-    asserts.equals(env, "dart", fields["wrapper"].split("/")[-1])
+    asserts.equals(env, "dart", _stem(fields["wrapper"]))
     asserts.true(env, fields["results"] != "", "want a format stage result for the dart target")
     return analysistest.end(env)
 
@@ -640,7 +617,7 @@ def _dart_wired_impl(ctx):
     """Asserts the flag wires the dart binary and a format stage result."""
     env = analysistest.begin(ctx)
     fields = _subject_under_test(env)[DxSubjectInfo].fields
-    asserts.equals(env, "dart", fields["dart"].split("/")[-1])
+    asserts.equals(env, "dart", _stem(fields["dart"]))
     asserts.true(env, fields["results"] != "", "want a format stage result for the dart target")
     return analysistest.end(env)
 
@@ -705,7 +682,7 @@ def _erlfmt_wired_impl(ctx):
     """Asserts the flag wires the erlfmt escript and a format stage result."""
     env = analysistest.begin(ctx)
     fields = _subject_under_test(env)[DxSubjectInfo].fields
-    asserts.true(env, fields["erlfmt"].endswith("/erlfmt"), "want the erlfmt escript, got " + fields["erlfmt"])
+    asserts.true(env, _stem(fields["erlfmt"]) == "erlfmt", "want the erlfmt escript, got " + fields["erlfmt"])
     asserts.true(env, fields["results"] != "", "want a format stage result for the erlang target")
     return analysistest.end(env)
 
@@ -755,7 +732,7 @@ def _credo_wired_impl(ctx):
     """Asserts the flag wires the credo launcher and a lint stage result."""
     env = analysistest.begin(ctx)
     fields = _subject_under_test(env)[DxSubjectInfo].fields
-    asserts.true(env, fields["credo"].endswith("/credo"), "want the credo launcher, got " + fields["credo"])
+    asserts.true(env, _stem(fields["credo"]) == "credo", "want the credo launcher, got " + fields["credo"])
     asserts.true(env, fields["results"] != "", "want a lint stage result for the elixir target")
     return analysistest.end(env)
 
@@ -784,7 +761,7 @@ def _elvis_wired_impl(ctx):
     """Asserts the flag wires the elvis escript and a lint stage result."""
     env = analysistest.begin(ctx)
     fields = _subject_under_test(env)[DxSubjectInfo].fields
-    asserts.true(env, fields["elvis"].endswith("/elvis"), "want the elvis escript, got " + fields["elvis"])
+    asserts.true(env, _stem(fields["elvis"]) == "elvis", "want the elvis escript, got " + fields["elvis"])
     asserts.true(env, fields["results"] != "", "want a lint stage result for the erlang target")
     return analysistest.end(env)
 
@@ -813,7 +790,7 @@ def _mix_format_wired_impl(ctx):
     """Asserts the flag wires the mix format launcher and a format stage result."""
     env = analysistest.begin(ctx)
     fields = _subject_under_test(env)[DxSubjectInfo].fields
-    asserts.true(env, fields["mix_format"].endswith("/mix_format"), "want the mix format launcher, got " + fields["mix_format"])
+    asserts.true(env, _stem(fields["mix_format"]) == "mix_format", "want the mix format launcher, got " + fields["mix_format"])
     asserts.true(env, fields["results"] != "", "want a format stage result for the elixir target")
     return analysistest.end(env)
 
@@ -840,10 +817,10 @@ def mix_format_flag_tests(name, subject):
 
 def qmllint_flag_tests(name, subject):
     """Instantiates the missing qmllint flag proof."""
-    _qmllint_unset_test(
+    failure_test(
         name = name + "_unset_test",
         size = "small",
-        target_under_test = _subject(name + "_unset_test_subject", subject, "shared"),
+        target = _subject(name + "_unset_test_subject", subject, "shared"),
         expected_failure_substring = "--@rules_dx//config:tool_qmllint",
     )
     return [
@@ -852,10 +829,10 @@ def qmllint_flag_tests(name, subject):
 
 def qmlformat_flag_tests(name, subject):
     """Instantiates the missing qmlformat flag proof."""
-    _qmlformat_unset_test(
+    failure_test(
         name = name + "_unset_test",
         size = "small",
-        target_under_test = _subject(name + "_unset_test_subject", subject, "shared"),
+        target = _subject(name + "_unset_test_subject", subject, "shared"),
         expected_failure_substring = "--@rules_dx//config:tool_qmlformat",
     )
     return [
@@ -874,22 +851,22 @@ def tool_override_tests(name, subject):
         size = "small",
         target_under_test = _subject(name + "_selected_test_subject", subject, "ruff_alternate"),
     )
-    _tool_override_rejects_pair_test(
+    failure_test(
         name = name + "_rejects_pair_test",
         size = "small",
-        target_under_test = _subject(name + "_rejects_pair_test_subject", subject, "ruff_pair"),
+        target = _subject(name + "_rejects_pair_test_subject", subject, "ruff_pair"),
         expected_failure_substring = "two_ruffs' must produce a single file",
     )
-    _tool_override_rejects_empty_test(
+    failure_test(
         name = name + "_rejects_empty_test",
         size = "small",
-        target_under_test = _subject(name + "_rejects_empty_test_subject", subject, "ruff_empty"),
+        target = _subject(name + "_rejects_empty_test_subject", subject, "ruff_empty"),
         expected_failure_substring = "no_ruff' must produce a single file",
     )
-    _tool_override_rejects_policy_test(
+    failure_test(
         name = name + "_rejects_policy_test",
         size = "small",
-        target_under_test = _subject(name + "_rejects_policy_test_subject", subject, "ruff_policy"),
+        target = _subject(name + "_rejects_policy_test_subject", subject, "ruff_policy"),
         expected_failure_substring = "fixture_policy' must produce a single file",
     )
     return [
@@ -899,6 +876,44 @@ def tool_override_tests(name, subject):
         ":" + name + "_rejects_empty_test",
         ":" + name + "_rejects_policy_test",
     ]
+
+def _off_flag_impl(ctx):
+    """Asserts a tool flag set off resolves to the one-file unavailable stub."""
+    env = analysistest.begin(ctx)
+    tool = analysistest.target_under_test(env)
+    asserts.true(env, DxUnavailableToolInfo in tool, "want DxUnavailableToolInfo")
+    asserts.equals(env, 1, len(tool[DefaultInfo].files.to_list()))
+    asserts.true(env, tool[DefaultInfo].files_to_run.executable != None, "want an executable")
+    return analysistest.end(env)
+
+_off_flag_test = analysistest.make(_off_flag_impl, config_settings = _PYTHON_TOOLS_OFF)
+
+def _python_off_impl(ctx):
+    """Asserts the python aspects analyze with every python tool flag set off."""
+    env = analysistest.begin(ctx)
+    ruff = _subject_under_test(env)[DxSubjectInfo].fields["ruff"]
+    asserts.true(env, ruff.split("/")[-1] in ["off_tool", "off_tool.exe"], "want the off tool, got " + ruff)
+    return analysistest.end(env)
+
+_python_off_test = analysistest.make(_python_off_impl, config_settings = _PYTHON_OFF_SETTINGS)
+
+def python_off_tests(name, subject):
+    """Instantiates the proofs that the python tool flags accept the off tool."""
+    _python_off_test(
+        name = name + "_aspects_test",
+        size = "small",
+        target_under_test = subject,
+    )
+    tests = [":" + name + "_aspects_test"]
+    for flag in _PYTHON_TOOL_FLAGS:
+        test_name = name + "_" + flag.split(":")[-1] + "_test"
+        _off_flag_test(
+            name = test_name,
+            size = "small",
+            target_under_test = flag,
+        )
+        tests.append(":" + test_name)
+    return tests
 
 def _dialyzer_wired_impl(ctx):
     """Asserts the flag wires a typecheck stage result for the erlang target."""
@@ -1092,7 +1107,7 @@ def sorbet_flag_tests(name, subject):
 def _dart_config_deps_impl(ctx):
     """Asserts a dart_config carries the lints package and its recommended.yaml."""
     env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[DxDartConfigInfo]
+    info = analysistest.target_under_test(env)[DartConfigInfo]
     names = [pkg.package_name for pkg in info.packages.to_list()]
     asserts.true(env, "lints" in names, "want lints in the config packages, got %s" % names)
     paths = [f.path for f in info.resources.to_list()]
@@ -1106,6 +1121,7 @@ def tool_override_suite(name):
     tests = []
     for macro, test_name, subject in [
         (tool_override_tests, "tool_override", ":tool_override_default_subject"),
+        (python_off_tests, "python_off", ":tool_override_default_subject"),
         (qmlformat_flag_tests, "qmlformat_flag", ":qml_subject"),
         (erlfmt_flag_tests, "erlfmt_flag", ":erlang_subject"),
         (elvis_flag_tests, "elvis_flag", ":erlang_lint_subject"),
@@ -1130,7 +1146,7 @@ def tool_override_suite(name):
     dart_config_deps_test(
         name = "dart_config_deps",
         size = "small",
-        target_under_test = ":dart_lints_config",
+        target_under_test = "//core/quality/tests/testdata:dart_lints_config",
     )
     tests.append(":dart_config_deps")
     native.test_suite(name = name, tests = tests)

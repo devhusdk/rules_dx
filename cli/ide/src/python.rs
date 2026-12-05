@@ -2,18 +2,28 @@ use dx_error::DxError;
 use std::path::{Path, PathBuf};
 
 use crate::{Ctx, Plugin, link};
+use std::fs;
 
-const HUB: &str = "@pypi";
 const SITE_PACKAGES: &str = "site-packages";
 const OUTPUT_GROUP: &str = "install_dir";
 
-pub const PLUGIN: Plugin = Plugin {
+pub(crate) const PLUGIN: Plugin = Plugin {
     name: "python",
     extensions: &["py"],
-    labels: &["python/private/ide:python_tool"],
+    commands: &[("python", "python_tool")],
     outputs: &["python", SITE_PACKAGES],
     write,
 };
+
+fn hub_name() -> &'static str {
+    dx_families::hub("uv").map_or_else(Default::default, |hub| hub.hub.as_str())
+}
+
+pub(crate) fn lock_name() -> &'static str {
+    dx_families::hub("uv")
+        .and_then(|hub| hub.lock.as_deref())
+        .unwrap_or_default()
+}
 
 fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
     let interpreter = ctx
@@ -30,14 +40,13 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
     write_site_packages(ctx)
 }
 
-/// Links every top-level entry of the locked wheels into `site-packages`, so the editor can import them.
 fn write_site_packages(ctx: &Ctx<'_>) -> Result<(), DxError> {
     let target = ctx.dir.join(SITE_PACKAGES);
-    let _ = std::fs::remove_dir_all(&target);
-    std::fs::create_dir_all(&target).map_err(|error| {
+    dx_atomic_fs::discard_dir(&target);
+    fs::create_dir_all(&target).map_err(|error| {
         DxError::from_io(format!("creating {}: {error}", target.display()), &error)
     })?;
-    let labels = locked_labels(&ctx.workspace.join("uv.lock"));
+    let labels = locked_labels(&ctx.workspace.join(lock_name()));
     if labels.is_empty() {
         return Ok(());
     }
@@ -55,7 +64,7 @@ fn write_site_packages(ctx: &Ctx<'_>) -> Result<(), DxError> {
 }
 
 fn locked_labels(lock: &Path) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(lock) else {
+    let Ok(text) = fs::read_to_string(lock) else {
         return Vec::new();
     };
     let mut names = Vec::new();
@@ -77,18 +86,19 @@ fn locked_labels(lock: &Path) -> Vec<String> {
     }
     names.sort();
     names.dedup();
+    let hub = hub_name();
     names
         .into_iter()
-        .map(|name| format!("{HUB}//{name}"))
+        .map(|package| format!("@{hub}//{package}"))
         .collect()
 }
 
 fn normalize(name: &str) -> String {
-    name.to_lowercase().replace(['-', '.'], "_")
+    dx_ecosystems::pep503_name(name).replace('-', "_")
 }
 
 fn site_packages_dirs(install: &Path) -> Vec<PathBuf> {
-    let Ok(libs) = std::fs::read_dir(install.join("lib")) else {
+    let Ok(libs) = fs::read_dir(install.join("lib")) else {
         return Vec::new();
     };
     libs.flatten()
@@ -99,13 +109,13 @@ fn site_packages_dirs(install: &Path) -> Vec<PathBuf> {
 
 fn link_entries(site: &Path, target: &Path) -> Result<(), DxError> {
     let entries =
-        std::fs::read_dir(site).map_err(|error| DxError::from_io(error.to_string(), &error))?;
+        fs::read_dir(site).map_err(|error| DxError::from_io(error.to_string(), &error))?;
     for entry in entries.flatten() {
         let name = entry.file_name();
         if target.join(&name).symlink_metadata().is_ok() {
             continue;
         }
-        link(target, &name.to_string_lossy(), &entry.path())
+        link(target, &name, &entry.path())
             .map_err(|error| DxError::from_io(error.to_string(), &error))?;
     }
     Ok(())
@@ -114,19 +124,24 @@ fn link_entries(site: &Path, target: &Path) -> Result<(), DxError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn locked_labels_skip_the_workspace_projects() {
-        let scratch = dx_test_scratch::scratch("dx-ide-lock-");
-        let lock = scratch.path().join("uv.lock");
-        std::fs::write(
+        let scratch = dx_test_scratch::scratch("dx-ide-lock-").unwrap();
+        let lock = scratch.path().join(lock_name());
+        fs::write(
             &lock,
             "version = 1\n\n[[package]]\nname = \"app\"\nversion = \"0.1\"\nsource = { editable = \".\" }\n\n[[package]]\nname = \"Typing-Extensions\"\nversion = \"4\"\nsource = { registry = \"https://pypi.org/simple\" }\n\n[[package]]\nname = \"requests\"\nversion = \"2\"\nsource = { registry = \"https://mirror.example/pypi-virtual/simple\" }\n\n[[package]]\nname = \"lib\"\nversion = \"0.1\"\nsource = { virtual = \"libs/lib\" }\n",
         )
         .expect("lock");
+        let hub = hub_name();
         assert_eq!(
             locked_labels(&lock),
-            ["@pypi//requests", "@pypi//typing_extensions"]
+            [
+                format!("@{hub}//requests"),
+                format!("@{hub}//typing_extensions")
+            ]
         );
         scratch.close().expect("cleanup");
     }

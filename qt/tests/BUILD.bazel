@@ -2,13 +2,18 @@
 
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_transition_filegroup")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
-load("//cc/private/toolchains:select.bzl", "cc_toolchain_binary", "cc_toolchain_test")
-load("//qt/private/sdk:pins.bzl", "QT_VERSION")
-load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_frameworks", "qt_qml_module", "qt_rust_library")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_test")
+load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_frameworks", "qt_qml_module", "qt_rust_library")
+load("//qt/private:defs.bzl", "QT_SOURCE_SPECS", "qt_os_supplied_libraries")
+load("//qt/private/toolchain:pins.bzl", "QT_VERSION")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:child_runfiles.bzl", "child_runfiles")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":rules_tests.bzl", "qt_rules_tests")
+load(":toolchain_tests.bzl", "qt_metadata_tests")
 
 _MACOS_ARM64 = [
     "@platforms//os:macos",
@@ -44,13 +49,13 @@ qt_frameworks(
 cc_binary(
     name = "probe",
     srcs = ["probe.cc"],
-    local_defines = ["DX_QT_PINNED_VERSION=\"" + QT_VERSION + "\""],
     copts = select({
         "@platforms//os:windows": [],
         "//conditions:default": ["-fPIC"],
     }),
     data = ["@dx_qt//:qml_imports"],
     linkstatic = False,
+    local_defines = ['DX_QT_PINNED_VERSION=\\"' + QT_VERSION + '\\"'],
     tags = ["manual"],
     deps = [
         ":probe_qt_frameworks",
@@ -115,7 +120,7 @@ alias(
 alias(
     name = "needs_native",
     actual = select({
-        "@platforms//os:windows": "//qt/private/sdk:windows_x86_64.bzl",
+        "@platforms//os:windows": "//qt/private/toolchain:windows.bzl",
         "//conditions:default": "@dx_qt//:needs",
     }),
     tags = ["manual"],
@@ -148,7 +153,7 @@ _QT_FONTS = select({
 _WINDOWS_CHILDREN = [":" + name + "_child" for name in _WINDOWS_CHILD_TOOLS]
 
 _VCRUNTIME = select({
-    "@platforms//os:windows": ["//cc/private/toolchains:msvc_vcruntime"],
+    "@platforms//os:windows": ["//cc/private/toolchain:msvc_vcruntime"],
     "//conditions:default": [],
 })
 
@@ -158,7 +163,7 @@ _QT_TEST_ENV = {
     "DX_QMLFORMAT": "$(rootpath @dx_qt//:qmlformat)",
     "DX_QMLLINT": "$(rootpath @dx_qt//:qmllint)",
     "DX_QMLTYPEREGISTRAR": "$(rootpath @dx_qt//:qmltyperegistrar)",
-    "DX_QT_FORM": "$(rootpath fixtures/dialog.ui)",
+    "DX_QT_FORM": "$(rootpath fixtures/widgets/dialog.ui)",
     "DX_QT_GUI": "$(rootpath :gui_check_native)",
     "DX_QT_LICENSES": "$(rootpaths @dx_qt//:licenses)",
     "DX_QT_NEEDS": "$(rootpath :needs_native)",
@@ -176,13 +181,15 @@ rust_test(
     name = "qt_test",
     srcs = ["qt_test.rs"],
     data = [
-        "fixtures/dialog.ui",
+        "fixtures/widgets/dialog.ui",
         ":gui_check_native",
         ":needs_native",
         ":probe_native",
         "@dx_qt//:licenses",
         "@dx_qt//:moc",
         "@dx_qt//:platforms",
+        "@dx_qt//:plugins_imageformats",
+        "@dx_qt//:plugins_tls",
         "@dx_qt//:qml_imports",
         "@dx_qt//:qmlformat",
         "@dx_qt//:qmllint",
@@ -198,6 +205,9 @@ rust_test(
     }) + select({
         "@dx_qt//:windows_x86_64": [":console_fixture_windows_x86_64"],
         "//conditions:default": [],
+    }) + select({
+        "@platforms//os:macos": ["@dx_qt//:display_cocoa"],
+        "//conditions:default": [],
     }),
     env = select({
         "@platforms//os:macos": _QT_TEST_ENV,
@@ -205,12 +215,12 @@ rust_test(
             _QT_TEST_ENV,
             DX_QT_CONSOLE_FIXTURE = "$(rootpath :console_fixture_windows_x86_64)",
             DX_QT_FONTS = "$(rootpaths @dx_qt//:fonts)",
-            DX_QT_VCRUNTIME = "$(rootpaths //cc/private/toolchains:msvc_vcruntime)",
+            DX_QT_VCRUNTIME = "$(rootpaths //cc/private/toolchain:msvc_vcruntime)",
         ),
         "@platforms//os:windows": dict(
             _QT_TEST_ENV,
             DX_QT_FONTS = "$(rootpaths @dx_qt//:fonts)",
-            DX_QT_VCRUNTIME = "$(rootpaths //cc/private/toolchains:msvc_vcruntime)",
+            DX_QT_VCRUNTIME = "$(rootpaths //cc/private/toolchain:msvc_vcruntime)",
         ),
         "//conditions:default": dict(
             _QT_TEST_ENV,
@@ -219,7 +229,7 @@ rust_test(
     }),
     tags = [
         "block-network",
-        "no-remote-exec",
+        "row:qt",
     ],
     target_compatible_with = select({
         "@dx_qt//:linux_arm64": [],
@@ -229,6 +239,40 @@ rust_test(
         "@dx_qt//:windows_x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "needs_test",
+    size = "small",
+    srcs = ["needs_test.rs"],
+    data = [
+        ":needs_native",
+        "@dx_qt//:display_wayland",
+        "@dx_qt//:display_xcb",
+        "@dx_qt//:platforms",
+        "@dx_qt//:plugins_imageformats",
+        "@dx_qt//:plugins_platformthemes",
+        "@dx_qt//:plugins_tls",
+        "@dx_qt//:qml_imports",
+        "@dx_qt//:qtqml_qmldir",
+        "@dx_qt//:runtime",
+    ],
+    env = {
+        "DX_QT_NEEDS": "$(rootpath :needs_native)",
+        "DX_QT_QMLDIR_PATH": "$(rootpath @dx_qt//:qtqml_qmldir)",
+    },
+    tags = [
+        "block-network",
+    ],
+    target_compatible_with = select({
+        "@dx_qt//:linux_arm64": [],
+        "@dx_qt//:linux_x86_64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -236,7 +280,7 @@ qt_cc_library(
     name = "gui",
     testonly = True,
     srcs = ["gui_test.cc"],
-    forms = ["fixtures/dialog.ui"],
+    forms = ["fixtures/widgets/dialog.ui"],
     moc_hdrs = ["gui_test.h"],
     modules = [
         "quick",
@@ -257,10 +301,10 @@ qt_cc_test(
 
 cc_toolchain_test(
     name = "qt_test_msvc",
+    size = "small",
     compiler = "msvc",
     tags = [
         "block-network",
-        "no-remote-exec",
     ],
     target_compatible_with = ["@platforms//os:windows"],
     test = ":qt_test",
@@ -268,8 +312,8 @@ cc_toolchain_test(
 
 cc_toolchain_test(
     name = "gui_test_msvc",
+    size = "small",
     compiler = "msvc",
-    tags = ["no-remote-exec"],
     target_compatible_with = ["@platforms//os:windows"],
     test = ":gui_test",
 )
@@ -278,7 +322,7 @@ qt_cc_binary(
     name = "gui_check",
     testonly = True,
     srcs = ["gui_test.cc"],
-    forms = ["fixtures/dialog.ui"],
+    forms = ["fixtures/widgets/dialog.ui"],
     moc_hdrs = ["gui_test.h"],
     modules = [
         "quick",
@@ -350,7 +394,7 @@ alias(
 qt_cc_binary(
     name = "console_fixture",
     testonly = True,
-    srcs = ["fixtures/console_app.cc"],
+    srcs = ["fixtures/widgets/console_app.cc"],
     modules = [
         "core",
         "gui",
@@ -368,25 +412,31 @@ cc_toolchain_binary(
     target_compatible_with = _WINDOWS_X86_64,
 )
 
+cc_library(
+    name = "plain",
+    srcs = ["plain.cc"],
+    tags = ["manual"],
+)
+
 qt_cc_library(
     name = "selected",
-    srcs = ["fixtures/selected.cc"],
+    srcs = ["fixtures/widgets/selected.cc"],
     copts = select({
         "//conditions:default": ["-DDX_QT_SELECTED=1"],
     }),
-    moc_hdrs = ["fixtures/ticker.h"],
+    moc_hdrs = ["fixtures/widgets/ticker.h"],
     tags = ["manual"],
 )
 
 qt_cc_library(
     name = "form",
-    forms = ["fixtures/dialog.ui"],
+    forms = ["fixtures/widgets/dialog.ui"],
     tags = ["manual"],
 )
 
 qt_qml_module(
     name = "bad_uri",
-    qml_srcs = ["fixtures/Thing.qml"],
+    qml_srcs = ["fixtures/widgets/Thing.qml"],
     tags = ["manual"],
     uri = "1Bad",
 )
@@ -394,45 +444,45 @@ qt_qml_module(
 qt_qml_module(
     name = "bad_depends",
     qml_depends = ["QtQml.2Models"],
-    qml_srcs = ["fixtures/Thing.qml"],
+    qml_srcs = ["fixtures/widgets/Thing.qml"],
     tags = ["manual"],
     uri = "Depends",
 )
 
 qt_qml_module(
     name = "foreign",
-    moc_hdrs = ["//qt/tests/other:shared.h"],
+    moc_hdrs = ["//qt/tests/fixtures/other:shared.h"],
     tags = ["manual"],
     uri = "Foreign",
 )
 
 qt_rust_library(
     name = "rust_foreign",
-    bridges = ["//qt/tests/other:bridge.rs"],
+    bridges = ["//qt/tests/fixtures/other:bridge.rs"],
     tags = ["manual"],
     uri = "Foreign.Rust",
 )
 
 qt_cc_binary(
     name = "plain_app",
-    srcs = ["fixtures/app.cc"],
+    srcs = ["fixtures/widgets/app.cc"],
 )
 
 qt_cc_test(
     name = "plain_test",
-    srcs = ["fixtures/app.cc"],
+    srcs = ["fixtures/widgets/app.cc"],
 )
 
 qt_cc_library(
     name = "translated",
     tags = ["manual"],
-    translations = ["fixtures/de.ts"],
+    translations = ["fixtures/widgets/de.ts"],
 )
 
 qt_cc_library(
     name = "translated_other",
     tags = ["manual"],
-    translations = ["fixtures/i18n/de.ts"],
+    translations = ["fixtures/widgets/i18n/de.ts"],
 )
 
 qt_cc_library(
@@ -448,28 +498,28 @@ qt_cc_library(
     name = "twin_translations",
     tags = ["manual"],
     translations = [
-        "fixtures/de.ts",
-        "fixtures/i18n/de.ts",
+        "fixtures/widgets/de.ts",
+        "fixtures/widgets/i18n/de.ts",
     ],
 )
 
 qt_bundle(
     name = "bundle_bad_license",
-    binary = "//qt/tests/fixtures/qt-tasks/app:tasks",
+    binary = "//qt/tests/fixtures/qt_tasks/app:tasks",
     licenses = ["probe.cc"],
     tags = ["manual"],
 )
 
 qt_bundle(
     name = "bundle_unknown_module",
-    binary = "//qt/tests/fixtures/qt-tasks/app:tasks",
+    binary = "//qt/tests/fixtures/qt_tasks/app:tasks",
     qml_modules = ["Tasks.Missing"],
     tags = ["manual"],
 )
 
 cc_library(
     name = "framework_fixture",
-    additional_linker_inputs = ["fixtures/QtFake.framework/Versions/A/QtFake"],
+    additional_linker_inputs = ["fixtures/framework/QtFake.framework/Versions/A/QtFake"],
     tags = ["manual"],
 )
 
@@ -479,26 +529,59 @@ qt_frameworks(
     deps = [":framework_fixture"],
 )
 
+qt_metadata_tests(
+    name = "metadata",
+    size = "small",
+)
+
 qt_rules_tests(name = "rules_test")
+
+rust_test(
+    name = "tool_dylibs_test",
+    size = "small",
+    srcs = ["tool_dylibs_test.rs"],
+    data = [
+        "@dx_qt//:lrelease",
+        "@dx_qt//:moc",
+        "@dx_qt//:qmlformat",
+        "@dx_qt//:qmllint",
+        "@dx_qt//:qmltyperegistrar",
+        "@dx_qt//:rcc",
+        "@dx_qt//:uic",
+        "@llvm//tools:llvm-otool",
+    ],
+    env = {"LLVM_OTOOL": "$(rlocationpath @llvm//tools:llvm-otool)"},
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+starlark_test(
+    name = "hub_load_test",
+    size = "small",
+    expected_observations = """subject +qt+dx_qt//:linux_x86_64
+aspect_field aspect_seen=True
+aspect_field field_count=0
+aspect_field has_subject=False
+aspect_field subject_label=+qt+dx_qt//:linux_x86_64
+aspect_field transitive_count=0
+""",
+    mode = "analysis",
+    subjects = ["@dx_qt//:linux_x86_64"],
+)
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "rules_tests.bzl",
+        "toolchain_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
 )
 
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/docs/support_matrix:__pkg__"],
-)
-
 qt_cc_test(
     name = "plugin_path_test",
-    srcs = ["fixtures/plugin_path.cc"],
+    srcs = ["fixtures/widgets/plugin_path.cc"],
     plugins = ["imageformats"],
 )
 
@@ -506,9 +589,9 @@ qt_cc_test(
     platform_transition_filegroup(
         name = "consumer_archives_" + cell,
         srcs = [
-            "//qt/tests/fixtures/qt-rust/app:ledger_release_archive",
-            "//qt/tests/fixtures/qt-tasks/app:board_release_archive",
-            "//qt/tests/fixtures/qt-tasks/app:tasks_release_archive",
+            "//qt/tests/fixtures/qt_rust/app:ledger_release_archive",
+            "//qt/tests/fixtures/qt_tasks/app:board_release_archive",
+            "//qt/tests/fixtures/qt_tasks/app:tasks_release_archive",
         ],
         tags = ["manual"],
         target_platform = "//qt:" + cell,
@@ -534,8 +617,12 @@ qt_cc_test(
         } | {
             "DX_QT_RUNTIME_RECORD": "msvc_vcruntime * app_local" if os == "windows" else ("os_runtime_" + cell + " " + glibc + " os_supplied" if glibc else ""),
         } | ({"DX_QT_TASKS_RECORD": "runtime_runtime " + QT_VERSION + " os_supplied"} if os != "windows" else {}),
-        target_compatible_with = ["@platforms//os:" + os, "@platforms//cpu:" + cpu],
+        target_compatible_with = [
+            "@platforms//os:" + os,
+            "@platforms//cpu:" + cpu,
+        ],
         deps = [
+            "//cli/test_scratch:dx_test_scratch",
             "//deploy/private:dx_deploy_tools",
             "//tools/testing:dx_testing",
         ],
@@ -548,3 +635,50 @@ qt_cc_test(
         ("windows_arm64", "windows", "arm64", "", "Qt6Core.dll"),
     ]
 ]
+
+real_source_target(
+    name = "corpus_toml",
+    testonly = True,
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob() + ["Cargo.toml"],
+    visibility = ["//:__subpackages__"],
+)
+
+dx_wrapper_contract_tests(
+    name = "wrapper_contract_tests",
+    size = "small",
+    extra_checks = [
+        expect_equal(
+            "qt rules own c, cpp and qml sources",
+            [file_class for file_class, _ in QT_SOURCE_SPECS],
+            [
+                "c",
+                "cpp",
+                "qml",
+            ],
+        ),
+        expect_equal(
+            "os supplied libraries skip Qt and ICU",
+            qt_os_supplied_libraries({
+                "libQt6Gui.so.6": [
+                    "libGL.so.1",
+                    "libQt6Core.so.6",
+                    "libicuuc.so.73",
+                    "libfreetype.so.6",
+                ],
+                "libGL.so.1": ["libX11.so.6"],
+            }),
+            [
+                "libGL.so.1",
+                "libX11.so.6",
+                "libfreetype.so.6",
+            ],
+        ),
+    ],
+    file_classes = [file_class for file_class, _ in QT_SOURCE_SPECS],
+)

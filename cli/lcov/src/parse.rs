@@ -1,33 +1,54 @@
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 
 use super::LcovError;
+use lcov::Record;
+use lcov::record::ParseRecordError;
 
-/// Line hits plus retained branch records for one source file.
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
+/// The file hits type.
 pub struct FileHits {
-    pub lines: BTreeMap<u32, u64>,
-    pub branches: BTreeMap<(u32, u32, u32), Option<u64>>,
+    /// The branch data field.
     pub branch_data: bool,
+    /// The branches field.
+    pub branches: BTreeMap<(u32, u32, u32), Option<u64>>,
+    /// The lines field.
+    pub lines: BTreeMap<u32, u64>,
+}
+
+impl FileHits {
+    /// Merge.
+    #[inline]
+    pub fn merge(&mut self, other: Self) {
+        for (line, count) in other.lines {
+            let cell = self.lines.entry(line).or_insert(0);
+            *cell = (*cell).max(count);
+        }
+        for (id, taken) in other.branches {
+            let cell = self.branches.entry(id).or_insert(None);
+            *cell = union_taken(*cell, taken);
+        }
+        self.branch_data = self.branch_data || other.branch_data;
+    }
 }
 
 fn union_taken(held: Option<u64>, next: Option<u64>) -> Option<u64> {
     match (held, next) {
         (Some(current), Some(seen)) => Some(current.max(seen)),
         (Some(current), None) => Some(current),
-        (None, next) => next,
+        (None, taken) => taken,
     }
 }
 
 fn check_branch_summary(
-    current: &Option<String>,
+    current: Option<&str>,
     declared: Option<u32>,
     recorded: usize,
 ) -> Result<(), LcovError> {
     match (current, declared) {
-        (Some(path), Some(declared)) if declared as usize != recorded => {
+        (Some(path), Some(expected)) if usize::try_from(expected) != Ok(recorded) => {
             Err(LcovError::BranchSummaryMismatch {
-                path: path.clone(),
-                declared,
+                path: path.to_owned(),
+                declared: expected,
                 recorded,
             })
         }
@@ -35,6 +56,51 @@ fn check_branch_summary(
     }
 }
 
+fn record_error(line: &str, current: Option<&str>, err: &ParseRecordError) -> Option<LcovError> {
+    let kind = line.split_once(':').map_or("", |(key, _)| key);
+    if kind != "DA" && kind != "BRDA" {
+        return None;
+    }
+    let Some(path) = current.map(str::to_owned) else {
+        return Some(if kind == "DA" {
+            LcovError::DaOutsideSf {
+                line: line.to_owned(),
+            }
+        } else {
+            LcovError::BranchOutsideSf {
+                line: line.to_owned(),
+            }
+        });
+    };
+    if kind == "BRDA" {
+        return Some(LcovError::MalformedBranch {
+            path,
+            line: line.to_owned(),
+        });
+    }
+    Some(match *err {
+        ParseRecordError::ParseIntError("line", _) | ParseRecordError::FieldNotFound("line") => {
+            LcovError::MalformedLineNumber {
+                path,
+                line: line.to_owned(),
+            }
+        }
+        ParseRecordError::FieldNotFound(_)
+        | ParseRecordError::TooManyFields
+        | ParseRecordError::ParseIntError(..)
+        | ParseRecordError::UnknownRecord => LcovError::MalformedHitCount {
+            path,
+            line: line.to_owned(),
+        },
+    })
+}
+
+/// Parse lcov.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError> {
     let mut files: BTreeMap<String, FileHits> = BTreeMap::new();
     let mut current: Option<String> = None;
@@ -46,7 +112,7 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
             continue;
         }
         if line == "end_of_record" {
-            check_branch_summary(&current, branch_declared, branch_recorded)?;
+            check_branch_summary(current.as_deref(), branch_declared, branch_recorded)?;
             current = None;
             branch_recorded = 0;
             branch_declared = None;
@@ -55,8 +121,8 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
         if !line.contains(':') {
             continue;
         }
-        match line.parse::<lcov::Record>() {
-            Ok(lcov::Record::SourceFile { path }) => {
+        match line.parse::<Record>() {
+            Ok(Record::SourceFile { path }) => {
                 let path_str = path.to_string_lossy().into_owned();
                 if path_str.is_empty() {
                     return Err(LcovError::EmptySfPath);
@@ -66,18 +132,18 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
                 branch_declared = None;
                 files.entry(path_str).or_default();
             }
-            Ok(lcov::Record::LineData {
+            Ok(Record::LineData {
                 line: lineno,
                 count: hits,
                 ..
             }) => {
                 let path = current.clone().ok_or_else(|| LcovError::DaOutsideSf {
-                    line: line.to_string(),
+                    line: line.to_owned(),
                 })?;
                 if lineno == 0 {
                     return Err(LcovError::MalformedLineNumber {
-                        path: path.clone(),
-                        line: line.to_string(),
+                        path,
+                        line: line.to_owned(),
                     });
                 }
                 let slot = files
@@ -90,22 +156,19 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
                     *slot = hits;
                 }
             }
-            Ok(lcov::Record::EndOfRecord) => {
-                continue;
-            }
-            Ok(lcov::Record::BranchData {
+            Ok(Record::BranchData {
                 line: lineno,
                 block,
                 branch,
                 taken,
             }) => {
                 let path = current.clone().ok_or_else(|| LcovError::BranchOutsideSf {
-                    line: line.to_string(),
+                    line: line.to_owned(),
                 })?;
                 if lineno == 0 {
                     return Err(LcovError::MalformedBranch {
                         path,
-                        line: line.to_string(),
+                        line: line.to_owned(),
                     });
                 }
                 let slot = files.entry(path).or_default();
@@ -114,57 +177,23 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
                 *cell = union_taken(*cell, taken);
                 branch_recorded += 1;
             }
-            Ok(lcov::Record::BranchesFound { found }) => {
+            Ok(Record::BranchesFound { found }) => {
                 let path = current.clone().ok_or_else(|| LcovError::BranchOutsideSf {
-                    line: line.to_string(),
+                    line: line.to_owned(),
                 })?;
                 files.entry(path).or_default().branch_data = true;
                 branch_declared = Some(found);
             }
-            Ok(lcov::Record::BranchesHit { .. }) => {
+            Ok(Record::BranchesHit { .. }) => {
                 let path = current.clone().ok_or_else(|| LcovError::BranchOutsideSf {
-                    line: line.to_string(),
+                    line: line.to_owned(),
                 })?;
                 files.entry(path).or_default().branch_data = true;
             }
             Ok(_) => {}
             Err(err) => {
-                let kind = line.split_once(':').map(|(k, _)| k).unwrap_or("");
-                if kind != "DA" && kind != "BRDA" {
-                    continue;
-                }
-                if current.is_none() {
-                    if kind == "DA" {
-                        return Err(LcovError::DaOutsideSf {
-                            line: line.to_string(),
-                        });
-                    }
-                    return Err(LcovError::BranchOutsideSf {
-                        line: line.to_string(),
-                    });
-                }
-                if kind == "BRDA" {
-                    let path = current.clone().unwrap_or_default();
-                    return Err(LcovError::MalformedBranch {
-                        path,
-                        line: line.to_string(),
-                    });
-                }
-                let path = current.clone().unwrap_or_default();
-                match err {
-                    lcov::record::ParseRecordError::ParseIntError("line", _)
-                    | lcov::record::ParseRecordError::FieldNotFound("line") => {
-                        return Err(LcovError::MalformedLineNumber {
-                            path,
-                            line: line.to_string(),
-                        });
-                    }
-                    _ => {
-                        return Err(LcovError::MalformedHitCount {
-                            path,
-                            line: line.to_string(),
-                        });
-                    }
+                if let Some(error) = record_error(line, current.as_deref(), &err) {
+                    return Err(error);
                 }
             }
         }
@@ -172,28 +201,29 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
     Ok(files)
 }
 
+/// Merge lcov reports.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn merge_lcov_reports(documents: &[String]) -> Result<BTreeMap<String, FileHits>, LcovError> {
     let mut merged: BTreeMap<String, FileHits> = BTreeMap::new();
     for document in documents {
         let parsed = parse_lcov(document)?;
         for (path, hits) in parsed {
-            let slot = merged.entry(path).or_default();
-            for (line, count) in hits.lines {
-                let cell = slot.lines.entry(line).or_insert(0);
-                if count > *cell {
-                    *cell = count;
-                }
-            }
-            for (id, taken) in hits.branches {
-                let cell = slot.branches.entry(id).or_insert(None);
-                *cell = union_taken(*cell, taken);
-            }
-            slot.branch_data = slot.branch_data || hits.branch_data;
+            merged.entry(path).or_default().merge(hits);
         }
     }
     Ok(merged)
 }
 
+/// Validate lcov report.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
     let mut sections = 0u64;
     let mut open = false;
@@ -209,7 +239,7 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
             if !open {
                 return Err(LcovError::EndOfRecordOutsideSf);
             }
-            check_branch_summary(&current, branch_declared, branch_recorded)?;
+            check_branch_summary(current.as_deref(), branch_declared, branch_recorded)?;
             open = false;
             current = None;
             branch_recorded = 0;
@@ -219,8 +249,8 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
         if !line.contains(':') {
             continue;
         }
-        match line.parse::<lcov::Record>() {
-            Ok(lcov::Record::SourceFile { path }) => {
+        match line.parse::<Record>() {
+            Ok(Record::SourceFile { path }) => {
                 let path_str = path.to_string_lossy().into_owned();
                 if path_str.is_empty() {
                     return Err(LcovError::EmptySfPath);
@@ -234,93 +264,14 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
                 branch_recorded = 0;
                 branch_declared = None;
             }
-            Ok(lcov::Record::LineData { line: lineno, .. }) => {
-                if !open {
-                    return Err(LcovError::DaOutsideSf {
-                        line: line.to_string(),
-                    });
-                }
-                let path = current.clone().unwrap_or_default();
-                if lineno == 0 {
-                    return Err(LcovError::MalformedLineNumber {
-                        path,
-                        line: line.to_string(),
-                    });
-                }
-            }
-            Ok(lcov::Record::BranchData { line: lineno, .. }) => {
-                if !open {
-                    return Err(LcovError::BranchOutsideSf {
-                        line: line.to_string(),
-                    });
-                }
-                let path = current.clone().unwrap_or_default();
-                if lineno == 0 {
-                    return Err(LcovError::MalformedBranch {
-                        path,
-                        line: line.to_string(),
-                    });
-                }
-                branch_recorded += 1;
-            }
-            Ok(lcov::Record::BranchesFound { found }) => {
-                if !open {
-                    return Err(LcovError::BranchOutsideSf {
-                        line: line.to_string(),
-                    });
-                }
-                branch_declared = Some(found);
-            }
-            Ok(lcov::Record::BranchesHit { .. }) => {
-                if !open {
-                    return Err(LcovError::BranchOutsideSf {
-                        line: line.to_string(),
-                    });
-                }
-            }
-            Ok(lcov::Record::EndOfRecord) => {
-                continue;
-            }
-            Ok(_) => {}
-            Err(err) => {
-                let kind = line.split_once(':').map(|(k, _)| k).unwrap_or("");
-                if kind != "DA" && kind != "BRDA" {
-                    continue;
-                }
-                if !open {
-                    if kind == "DA" {
-                        return Err(LcovError::DaOutsideSf {
-                            line: line.to_string(),
-                        });
-                    }
-                    return Err(LcovError::BranchOutsideSf {
-                        line: line.to_string(),
-                    });
-                }
-                if kind == "BRDA" {
-                    let path = current.clone().unwrap_or_default();
-                    return Err(LcovError::MalformedBranch {
-                        path,
-                        line: line.to_string(),
-                    });
-                }
-                let path = current.clone().unwrap_or_default();
-                match err {
-                    lcov::record::ParseRecordError::ParseIntError("line", _)
-                    | lcov::record::ParseRecordError::FieldNotFound("line") => {
-                        return Err(LcovError::MalformedLineNumber {
-                            path,
-                            line: line.to_string(),
-                        });
-                    }
-                    _ => {
-                        return Err(LcovError::MalformedHitCount {
-                            path,
-                            line: line.to_string(),
-                        });
-                    }
-                }
-            }
+            parsed => validate_record(
+                parsed,
+                line,
+                open,
+                current.as_deref(),
+                &mut branch_recorded,
+                &mut branch_declared,
+            )?,
         }
     }
     if sections == 0 {
@@ -330,6 +281,66 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
         return Err(LcovError::SfWithoutEndOfRecord);
     }
     Ok(())
+}
+
+fn validate_record(
+    parsed: Result<Record, ParseRecordError>,
+    line: &str,
+    open: bool,
+    current: Option<&str>,
+    branch_recorded: &mut usize,
+    branch_declared: &mut Option<u32>,
+) -> Result<(), LcovError> {
+    match parsed {
+        Ok(Record::LineData { line: lineno, .. }) => {
+            if !open {
+                return Err(LcovError::DaOutsideSf {
+                    line: line.to_owned(),
+                });
+            }
+            if lineno == 0 {
+                return Err(LcovError::MalformedLineNumber {
+                    path: current.unwrap_or_default().to_owned(),
+                    line: line.to_owned(),
+                });
+            }
+            Ok(())
+        }
+        Ok(Record::BranchData { line: lineno, .. }) => {
+            if !open {
+                return Err(LcovError::BranchOutsideSf {
+                    line: line.to_owned(),
+                });
+            }
+            if lineno == 0 {
+                return Err(LcovError::MalformedBranch {
+                    path: current.unwrap_or_default().to_owned(),
+                    line: line.to_owned(),
+                });
+            }
+            *branch_recorded += 1;
+            Ok(())
+        }
+        Ok(Record::BranchesFound { found }) => {
+            if !open {
+                return Err(LcovError::BranchOutsideSf {
+                    line: line.to_owned(),
+                });
+            }
+            *branch_declared = Some(found);
+            Ok(())
+        }
+        Ok(Record::BranchesHit { .. }) => {
+            if !open {
+                return Err(LcovError::BranchOutsideSf {
+                    line: line.to_owned(),
+                });
+            }
+            Ok(())
+        }
+        Ok(_) => Ok(()),
+        Err(err) => record_error(line, current, &err).map_or(Ok(()), Err),
+    }
 }
 
 #[cfg(test)]
@@ -371,19 +382,19 @@ mod tests {
 
     #[test]
     fn rejects_malformed_da_numbers() {
-        assert!(parse_lcov("SF:a.rs\nDA:x,1\nend_of_record\n").is_err());
-        assert!(parse_lcov("SF:a.rs\nDA:1,x\nend_of_record\n").is_err());
-        assert!(parse_lcov("SF:a.rs\nDA:1\nend_of_record\n").is_err());
+        drop(parse_lcov("SF:a.rs\nDA:x,1\nend_of_record\n").expect_err("expected an error"));
+        drop(parse_lcov("SF:a.rs\nDA:1,x\nend_of_record\n").expect_err("expected an error"));
+        drop(parse_lcov("SF:a.rs\nDA:1\nend_of_record\n").expect_err("expected an error"));
     }
 
     #[test]
     fn rejects_zero_line_number() {
-        assert!(parse_lcov("SF:a.rs\nDA:0,1\nend_of_record\n").is_err());
+        drop(parse_lcov("SF:a.rs\nDA:0,1\nend_of_record\n").expect_err("expected an error"));
     }
 
     #[test]
     fn rejects_empty_sf_path() {
-        assert!(parse_lcov("SF:\nDA:1,1\nend_of_record\n").is_err());
+        drop(parse_lcov("SF:\nDA:1,1\nend_of_record\n").expect_err("expected an error"));
     }
 
     #[test]
@@ -422,20 +433,22 @@ mod tests {
     fn rejects_branch_records_outside_sf() {
         let err = parse_lcov("BRDA:1,0,0,1\nend_of_record\n").unwrap_err();
         assert!(err.to_string().contains("outside any SF"), "{err}");
-        assert!(parse_lcov("BRDA:x,0,0,1\nend_of_record\n").is_err());
-        assert!(parse_lcov("BRF:1\nend_of_record\n").is_err());
-        assert!(parse_lcov("BRH:1\nend_of_record\n").is_err());
+        drop(parse_lcov("BRDA:x,0,0,1\nend_of_record\n").expect_err("expected an error"));
+        drop(parse_lcov("BRF:1\nend_of_record\n").expect_err("expected an error"));
+        drop(parse_lcov("BRH:1\nend_of_record\n").expect_err("expected an error"));
     }
 
     #[test]
     fn rejects_malformed_branch_records() {
-        assert!(parse_lcov("SF:a.rs\nBRDA:x,0,0,1\nend_of_record\n").is_err());
-        assert!(parse_lcov("SF:a.rs\nBRDA:1,x,0,1\nend_of_record\n").is_err());
-        assert!(parse_lcov("SF:a.rs\nBRDA:1,0,x,1\nend_of_record\n").is_err());
-        assert!(parse_lcov("SF:a.rs\nBRDA:1,0,0,x\nend_of_record\n").is_err());
-        assert!(parse_lcov("SF:a.rs\nBRDA:1,0,0\nend_of_record\n").is_err());
-        assert!(parse_lcov("SF:a.rs\nBRDA:1,0,0,1,2\nend_of_record\n").is_err());
-        assert!(parse_lcov("SF:a.rs\nBRDA:0,0,0,1\nend_of_record\n").is_err());
+        drop(parse_lcov("SF:a.rs\nBRDA:x,0,0,1\nend_of_record\n").expect_err("expected an error"));
+        drop(parse_lcov("SF:a.rs\nBRDA:1,x,0,1\nend_of_record\n").expect_err("expected an error"));
+        drop(parse_lcov("SF:a.rs\nBRDA:1,0,x,1\nend_of_record\n").expect_err("expected an error"));
+        drop(parse_lcov("SF:a.rs\nBRDA:1,0,0,x\nend_of_record\n").expect_err("expected an error"));
+        drop(parse_lcov("SF:a.rs\nBRDA:1,0,0\nend_of_record\n").expect_err("expected an error"));
+        drop(
+            parse_lcov("SF:a.rs\nBRDA:1,0,0,1,2\nend_of_record\n").expect_err("expected an error"),
+        );
+        drop(parse_lcov("SF:a.rs\nBRDA:0,0,0,1\nend_of_record\n").expect_err("expected an error"));
         let err = parse_lcov("SF:a.rs\nBRDA:1,0,0,x\nend_of_record\n").unwrap_err();
         assert!(err.to_string().contains("malformed LCOV BRDA"), "{err}");
     }
@@ -444,7 +457,10 @@ mod tests {
     fn rejects_branch_summary_mismatch() {
         let err = parse_lcov("SF:a.rs\nDA:1,1\nBRDA:2,0,0,1\nBRF:2\nend_of_record\n").unwrap_err();
         assert!(err.to_string().contains("declares 2"), "{err}");
-        assert!(parse_lcov("SF:a.rs\nDA:1,1\nBRDA:2,0,0,1\nBRF:0\nend_of_record\n").is_err());
+        drop(
+            parse_lcov("SF:a.rs\nDA:1,1\nBRDA:2,0,0,1\nBRF:0\nend_of_record\n")
+                .expect_err("expected an error"),
+        );
     }
 
     #[test]
@@ -471,12 +487,12 @@ mod tests {
 
     #[test]
     fn strict_validator_requires_closed_sections() {
-        assert!(validate_lcov_report("SF:/a.rs\nDA:1,1\nend_of_record\n").is_ok());
-        assert!(validate_lcov_report("").is_err());
-        assert!(validate_lcov_report("SF:/a.rs\nDA:1,1\n").is_err());
-        assert!(validate_lcov_report("SF:/a.rs\nSF:/b.rs\n").is_err());
-        assert!(validate_lcov_report("end_of_record\n").is_err());
-        assert!(validate_lcov_report("DA:1,1\nend_of_record\n").is_err());
+        validate_lcov_report("SF:/a.rs\nDA:1,1\nend_of_record\n").expect("expected success");
+        drop(validate_lcov_report("").expect_err("expected an error"));
+        drop(validate_lcov_report("SF:/a.rs\nDA:1,1\n").expect_err("expected an error"));
+        drop(validate_lcov_report("SF:/a.rs\nSF:/b.rs\n").expect_err("expected an error"));
+        drop(validate_lcov_report("end_of_record\n").expect_err("expected an error"));
+        drop(validate_lcov_report("DA:1,1\nend_of_record\n").expect_err("expected an error"));
     }
 
     #[test]
@@ -490,7 +506,7 @@ mod tests {
         assert_eq!(merged["a.rs"].lines[&2], 1);
         assert_eq!(merged["a.rs"].lines[&3], 0);
         assert!(merge_lcov_reports(&[]).unwrap().is_empty());
-        assert!(merge_lcov_reports(&["DA:1,1\n".to_owned()]).is_err());
+        drop(merge_lcov_reports(&["DA:1,1\n".to_owned()]).expect_err("expected an error"));
     }
 
     #[test]
@@ -508,8 +524,8 @@ mod tests {
 
     #[test]
     fn rejects_malformed_da_outside_sf() {
-        assert!(parse_lcov("DA:x,1\nend_of_record\n").is_err());
-        assert!(validate_lcov_report("DA:x,1\nend_of_record\n").is_err());
+        drop(parse_lcov("DA:x,1\nend_of_record\n").expect_err("expected an error"));
+        drop(validate_lcov_report("DA:x,1\nend_of_record\n").expect_err("expected an error"));
     }
 
     #[test]
@@ -528,14 +544,27 @@ mod tests {
 
     #[test]
     fn validator_covers_empty_and_malformed_branches() {
-        assert!(validate_lcov_report("SF:/a.rs\n\nDA:1,1\nend_of_record\n").is_ok());
-        assert!(validate_lcov_report("SF:\nDA:1,1\nend_of_record\n").is_err());
-        assert!(validate_lcov_report("SF:/a.rs\nDA:0,1\nend_of_record\n").is_err());
-        assert!(validate_lcov_report("SF:/a.rs\nDA:x,1\nend_of_record\n").is_err());
-        assert!(validate_lcov_report("SF:/a.rs\nDA:1,x\nend_of_record\n").is_err());
-        assert!(validate_lcov_report("SF:/a.rs\nDA:1\nend_of_record\n").is_err());
-        assert!(validate_lcov_report("SF:/a.rs\nFOO:bad:bad\nDA:1,1\nend_of_record\n").is_ok());
-        assert!(validate_lcov_report("SF:/a.rs\nFN:1,main\nDA:1,1\nend_of_record\n").is_ok());
+        validate_lcov_report("SF:/a.rs\n\nDA:1,1\nend_of_record\n").expect("expected success");
+        drop(validate_lcov_report("SF:\nDA:1,1\nend_of_record\n").expect_err("expected an error"));
+        drop(
+            validate_lcov_report("SF:/a.rs\nDA:0,1\nend_of_record\n")
+                .expect_err("expected an error"),
+        );
+        drop(
+            validate_lcov_report("SF:/a.rs\nDA:x,1\nend_of_record\n")
+                .expect_err("expected an error"),
+        );
+        drop(
+            validate_lcov_report("SF:/a.rs\nDA:1,x\nend_of_record\n")
+                .expect_err("expected an error"),
+        );
+        drop(
+            validate_lcov_report("SF:/a.rs\nDA:1\nend_of_record\n").expect_err("expected an error"),
+        );
+        validate_lcov_report("SF:/a.rs\nFOO:bad:bad\nDA:1,1\nend_of_record\n")
+            .expect("expected success");
+        validate_lcov_report("SF:/a.rs\nFN:1,main\nDA:1,1\nend_of_record\n")
+            .expect("expected success");
         assert!(
             validate_lcov_report("SF:/a.rs\nDA:1,1\nend_of_record:trailing\nend_of_record\n")
                 .is_ok()
@@ -570,16 +599,25 @@ mod tests {
 
     #[test]
     fn validator_rejects_branch_records_outside_sf() {
-        assert!(validate_lcov_report("BRDA:1,0,0,1\nend_of_record\n").is_err());
-        assert!(validate_lcov_report("BRDA:x,0,0,1\nend_of_record\n").is_err());
-        assert!(validate_lcov_report("BRF:1\nend_of_record\n").is_err());
-        assert!(validate_lcov_report("BRH:1\nend_of_record\n").is_err());
+        drop(validate_lcov_report("BRDA:1,0,0,1\nend_of_record\n").expect_err("expected an error"));
+        drop(validate_lcov_report("BRDA:x,0,0,1\nend_of_record\n").expect_err("expected an error"));
+        drop(validate_lcov_report("BRF:1\nend_of_record\n").expect_err("expected an error"));
+        drop(validate_lcov_report("BRH:1\nend_of_record\n").expect_err("expected an error"));
     }
 
     #[test]
     fn validator_rejects_malformed_branch_records() {
-        assert!(validate_lcov_report("SF:/a.rs\nBRDA:x,0,0,1\nend_of_record\n").is_err());
-        assert!(validate_lcov_report("SF:/a.rs\nBRDA:1,0,0,x\nend_of_record\n").is_err());
-        assert!(validate_lcov_report("SF:/a.rs\nBRDA:0,0,0,1\nend_of_record\n").is_err());
+        drop(
+            validate_lcov_report("SF:/a.rs\nBRDA:x,0,0,1\nend_of_record\n")
+                .expect_err("expected an error"),
+        );
+        drop(
+            validate_lcov_report("SF:/a.rs\nBRDA:1,0,0,x\nend_of_record\n")
+                .expect_err("expected an error"),
+        );
+        drop(
+            validate_lcov_report("SF:/a.rs\nBRDA:0,0,0,1\nend_of_record\n")
+                .expect_err("expected an error"),
+        );
     }
 }

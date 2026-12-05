@@ -1,13 +1,13 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load(":sorbet.bzl", "sorbet_tool")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["sorbet.bzl"])
 
 sorbet_tool(
     name = "sorbet",
-    binary = "@dx_sorbet//:libexec/sorbet",
+    binary = "@dx_sorbet//:binary",
 )
 
 real_source_target(

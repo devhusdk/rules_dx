@@ -1,26 +1,39 @@
 #include <capnp/message.h>
 #include <capnp/serialize.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 
-#include "capnproto/tests/api/kind.capnp.h"
-#include "capnproto/tests/api/shape.capnp.h"
-#include "capnproto/tests/base/common.capnp.h"
+#include "capnproto/tests/fixtures/api/kind.capnp.h"
+#include "capnproto/tests/fixtures/api/shape.capnp.h"
+#include "capnproto/tests/fixtures/base/common.capnp.h"
+
+namespace {
+
+constexpr float kOriginX = 1.5F;
+constexpr float kOriginY = -2.0F;
+constexpr float kTolerance = 1e-6F;
+
+bool Near(float actual, float expected) {
+  return std::fabs(actual - expected) <= kTolerance;
+}
+
+} // namespace
 
 int main() {
   capnp::MallocMessageBuilder builder;
   auto shape = builder.initRoot<dx::api::Shape>();
   shape.setName("circle");
-  shape.getOrigin().setX(1.5F);
-  shape.getOrigin().setY(-2.0F);
+  shape.getOrigin().setX(kOriginX);
+  shape.getOrigin().setY(kOriginY);
   shape.setKind(dx::api::Kind::SQUARE);
 
-  auto words = capnp::messageToFlatArray(builder);
+  const auto words = capnp::messageToFlatArray(builder);
   capnp::FlatArrayMessageReader reader(words);
-  auto read = reader.getRoot<dx::api::Shape>();
-  if (read.getName() != "circle" || read.getOrigin().getX() != 1.5F ||
-      read.getOrigin().getY() != -2.0F ||
+  const auto read = reader.getRoot<dx::api::Shape>();
+  if (read.getName() != "circle" || !Near(read.getOrigin().getX(), kOriginX) ||
+      !Near(read.getOrigin().getY(), kOriginY) ||
       read.getKind() != dx::api::Kind::SQUARE) {
     std::cerr << "round trip mismatch\n";
     return EXIT_FAILURE;

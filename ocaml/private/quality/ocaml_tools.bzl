@@ -10,14 +10,13 @@ TOOLS = [
     tool(
         id = "topiary",
         adapters = {"format": ["ocaml"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "format",
                 classes = ["ocaml"],
                 family = "ocaml",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
                 transport = "single",
             ),
         ],
@@ -25,7 +24,7 @@ TOOLS = [
     tool(
         id = "zanuda",
         adapters = {"lint": ["ocaml"]},
-        config = config(suffixes = [".txt"], tier_active = True, tier_base = False),
+        config = config(suffixes = [".txt"], ships_config = True, binds_base = False),
         support = [
             row(
                 capability = "lint",
@@ -36,8 +35,8 @@ TOOLS = [
                 platforms = ["linux_arm64", "linux_x86_64", "macos_arm64"],
                 transport = "single",
                 unsupported = {
-                    "windows_arm64": "zanuda has no Windows build",
-                    "windows_x86_64": "zanuda has no Windows build",
+                    "windows_arm64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
+                    "windows_x86_64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
                 },
             ),
         ],

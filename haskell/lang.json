@@ -14,6 +14,22 @@
   "lockfiles": [
     "cabal.project.freeze"
   ],
+  "setup": {
+    "cc_toolchains": true,
+    "hubs": [
+      {
+        "ecosystem": "cabal",
+        "manifest": "cabal.project",
+        "lock": "cabal.lock.json",
+        "state": "cabal.project.freeze",
+        "extension": "@rules_dx//haskell:extensions.bzl",
+        "tag": "lock",
+        "hub": "hackage",
+        "resolver": "@rules_dx//haskell/private/tools/lock",
+        "imports": "name"
+      }
+    ]
+  },
   "tools": [
     "hlint",
     "ormolu",
@@ -22,20 +38,68 @@
   "platforms": [
     "linux_arm64",
     "linux_x86_64",
-    "macos_arm64"
+    "macos_arm64",
+    "windows_x86_64"
   ],
+  "unsupported": {
+    "windows_arm64": "GHC 9.10.3 ships no Windows arm64 bindist"
+  },
+  "toolchains": {
+    "type": "@rules_dx//haskell:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@dx_haskell_toolchains__{platform}//:toolchain-impl",
+    "side": "both",
+    "target_settings": [
+      "@rules_dx//config:toolchains_on"
+    ],
+    "libc": ["musl"],
+    "cross": [
+      ["linux_arm64", "linux_x86_64"],
+      ["linux_x86_64", "linux_arm64"],
+      ["macos_arm64", "linux_arm64"]
+    ],
+    "extra": [
+      {
+        "name": "cc",
+        "type": "@bazel_tools//tools/cpp:toolchain_type",
+        "target": "@dx_haskell_toolchains__{platform}//:cc-compiler-mingw64",
+        "side": "both",
+        "platforms": ["windows_x86_64"],
+        "target_settings": [
+          "@rules_dx//config:toolchains_on",
+          "@rules_dx//haskell/private/toolchain:ghc_mingw_enabled"
+        ]
+      }
+    ]
+  },
   "pins": [
-    "private/toolchain/pins.bzl",
-    "private/toolchain/pins.json"
+    "pins.json"
   ],
   "entry_points": [
     "haskell_library",
     "haskell_binary",
     "haskell_test",
-    "haskell_bench"
+    "haskell_bench",
+    "haskell_doc_shard"
   ],
   "quality": {
     "bzl": "haskell/private/quality:haskell.bzl",
+    "classes": [
+      "haskell"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".hs"
     ],
@@ -48,17 +112,6 @@
       ],
       "typecheck": [
         "real_haskell_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_haskell_format_probe_aspect"
-      ],
-      "lint": [
-        "real_haskell_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_haskell_typecheck_probe_aspect"
       ]
     }
   },

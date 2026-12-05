@@ -1,8 +1,9 @@
 load("@crates//:crates.bzl", "aliases")
-load("//deploy/private:github.bzl", "github_deploy")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//deploy/private:github.bzl", "github_deploy")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:child_runfiles.bzl", "child_runfiles")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(
     default_testonly = True,
@@ -35,6 +36,7 @@ child_runfiles(
 
 rust_test(
     name = "deploy_runfiles_test",
+    size = "small",
     testonly = True,
     srcs = ["deploy_runfiles_test.rs"],
     aliases = aliases(
@@ -66,9 +68,9 @@ rust_test(
         "DX_NOTICE": "$(rootpath @consumer_archive_repo//:NOTICE.txt)",
         "DX_TARBALL": "$(rootpath //deploy/private:release_demo_archive)",
     },
-    tags = ["no-remote-exec"],
     deps = [
         "//cli/path:dx_path",
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
 )
@@ -85,4 +87,11 @@ real_source_target(
     testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    testonly = False,
+    srcs = module_srcs_glob() + ["Cargo.toml"],
+    visibility = ["//:__subpackages__"],
 )

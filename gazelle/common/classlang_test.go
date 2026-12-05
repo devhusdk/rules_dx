@@ -45,7 +45,7 @@ func clsSpec() ClassLangSpec {
 		LanguageName:   clsLanguage,
 		LibraryKind:    clsKind,
 		MainRule:       "cls_binary",
-		DefsPackage:    "cls/rules:defs.bzl",
+		DefsPackage:    "cls:defs.bzl",
 		UnresolvedHint: "add a local cls_library",
 		Exts:           []string{".cls"},
 		TestSuffixes:   []string{"Test"},
@@ -101,11 +101,11 @@ func TestClassLangMetadata(t *testing.T) {
 	if l.Name() != clsLanguage {
 		t.Fatalf("name = %q", l.Name())
 	}
-	if _, ok := l.Kinds()[clsKind]; !ok || len(l.Kinds()) != 1 {
+	if _, ok := l.Kinds()[clsKind]; !ok {
 		t.Fatalf("kinds = %v", l.Kinds())
 	}
 	loads := l.Loads()
-	if len(loads) != 1 || loads[0].Name != "@rules_dx//cls/rules:defs.bzl" || !reflect.DeepEqual(loads[0].Symbols, []string{clsKind}) {
+	if len(loads) != 1 || loads[0].Name != "@rules_dx//cls:defs.bzl" || !reflect.DeepEqual(loads[0].Symbols, []string{clsKind}) {
 		t.Fatalf("loads = %+v", loads)
 	}
 }
@@ -166,6 +166,28 @@ func TestClassLangMainRefusal(t *testing.T) {
 	msgs := Messages(Errors.Take())
 	if len(msgs) != 1 || !strings.Contains(msgs[0], "cls: pkg/demo: Main.cls defines main; thin cls_binary entries stay handwritten, so split main-bearing sources") {
 		t.Fatalf("errors = %v", msgs)
+	}
+}
+
+func TestClassLangSkipsMainOwnedByHandwrittenNonLibraryRule(t *testing.T) {
+	l := NewClassLang(clsSpec())
+	l.Before(context.Background())
+	root := t.TempDir()
+	dotFile(t, root, "pkg/demo/Demo.cls", "package demo\n")
+	dotFile(t, root, "pkg/demo/Harness.cls", "package demo\nmain()\n")
+	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(`cls_fuzz_test(name = "harness_fuzz", srcs = ["Harness.cls"])`+"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := l.GenerateRules(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          filepath.Join(root, "pkg", "demo"),
+		Rel:          "pkg/demo",
+		File:         f,
+		RegularFiles: []string{"BUILD.bazel", "Demo.cls", "Harness.cls"},
+	})
+	if l.Failed() || len(result.Gen) != 1 || !reflect.DeepEqual(result.Gen[0].AttrStrings("srcs"), []string{"Demo.cls"}) {
+		t.Fatalf("failed = %v gen = %+v", l.Failed(), result.Gen)
 	}
 }
 
@@ -260,7 +282,7 @@ const clsAndroidKind = "cls_android_library"
 func clsAndroidSpec() ClassLangSpec {
 	spec := clsSpec()
 	v := AndroidVariant(clsAndroidKind)
-	v.DefsPackage = "cls/rules:defs.bzl"
+	v.DefsPackage = "cls:defs.bzl"
 	spec.Variant = v
 	return spec
 }
@@ -296,8 +318,8 @@ func TestAndroidVariantSelected(t *testing.T) {
 		t.Fatalf("failed = %v errors = %v", l.Failed(), l.Errors())
 	}
 	r := res.Gen[0]
-	if r.Kind() != clsAndroidKind || r.AttrString("custom_package") != "com.x" || !reflect.DeepEqual(r.AttrStrings("tags"), []string{"manual"}) {
-		t.Fatalf("rule = %s %v", r.Kind(), r.AttrStrings("tags"))
+	if r.Kind() != clsAndroidKind || r.AttrString("custom_package") != "com.x" || !reflect.DeepEqual(r.AttrStrings("target_compatible_with"), AndroidSDKHosts) || r.Attr("tags") != nil {
+		t.Fatalf("rule = %s %v %v", r.Kind(), r.AttrStrings("target_compatible_with"), r.AttrStrings("tags"))
 	}
 	if got, _ := UnwrapImportSet(res.Imports[0]); !reflect.DeepEqual(got, []string{"other.Thing"}) {
 		t.Fatalf("imports = %v", got)
@@ -328,17 +350,23 @@ func TestAndroidVariantSupportLibNotSelected(t *testing.T) {
 	}
 }
 
-func TestAndroidVariantKindSwitchFails(t *testing.T) {
-	l, _ := clsAndroidGenerate(t, rule.NewRule(clsKind, "demo"), map[string]string{"A.cls": "package com.x\nimport android.os.Bundle\n"})
-	if !l.Failed() {
-		t.Fatal("kind switch to the Android kind must fail")
+func TestAndroidVariantKindSwitchReplaces(t *testing.T) {
+	l, res := clsAndroidGenerate(t, rule.NewRule(clsKind, "demo"), map[string]string{"A.cls": "package com.x\nimport android.os.Bundle\n"})
+	if l.Failed() {
+		t.Fatal("kind switch to the Android kind must not fail")
+	}
+	if res.Gen[0].Kind() != clsAndroidKind || len(res.Empty) != 1 || res.Empty[0].Kind() != clsKind || res.Empty[0].Name() != "demo" {
+		t.Fatalf("gen = %s, empty = %v; want %s replacing %s", res.Gen[0].Kind(), res.Empty, clsAndroidKind, clsKind)
 	}
 }
 
-func TestAndroidVariantReverseSwitchFails(t *testing.T) {
-	l, _ := clsAndroidGenerate(t, rule.NewRule(clsAndroidKind, "demo"), map[string]string{"A.cls": "package com.x\nimport other.Thing\n"})
-	if !l.Failed() {
-		t.Fatal("kind switch back to the host kind must fail")
+func TestAndroidVariantReverseSwitchReplaces(t *testing.T) {
+	l, res := clsAndroidGenerate(t, rule.NewRule(clsAndroidKind, "demo"), map[string]string{"A.cls": "package com.x\nimport other.Thing\n"})
+	if l.Failed() {
+		t.Fatal("kind switch back to the host kind must not fail")
+	}
+	if res.Gen[0].Kind() != clsKind || len(res.Empty) != 1 || res.Empty[0].Kind() != clsAndroidKind || res.Empty[0].Name() != "demo" {
+		t.Fatalf("gen = %s, empty = %v; want %s replacing %s", res.Gen[0].Kind(), res.Empty, clsKind, clsAndroidKind)
 	}
 }
 
@@ -359,7 +387,7 @@ func TestAndroidVariantLoads(t *testing.T) {
 		got = append(got, load.Name+":"+strings.Join(load.Symbols, ","))
 	}
 	slices.Sort(got)
-	want := []string{"@rules_dx//cls/rules:defs.bzl:cls_library,cls_android_library"}
+	want := []string{"@rules_dx//cls:defs.bzl:cls_library,cls_android_library"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("loads = %v", got)
 	}

@@ -1,0 +1,7 @@
+load("@rules_dx//helm:defs.bzl", "helm_library")
+
+helm_library(
+    name = "helm",
+    srcs = ["Chart.yaml"],
+    visibility = ["//visibility:public"],
+)

@@ -1,14 +1,16 @@
 """Component API reference shards built from the pinned component metadata tools."""
 
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
-load("//core/modules:versions.bzl", "ASTRO_COMPILER_VERSION", "MDX_VERSION", "SVELTE2TSX_VERSION", "SVELTE_VERSION", "TYPESCRIPT_VERSION", "VUE_COMPONENT_META_VERSION")
+load("//core/modules:versions.bzl", "ASTRO_COMPILER_VERSION", "MDX_VERSION", "SVELTE2TSX_VERSION", "SVELTE_VERSION", "TYPESCRIPT_API_VERSION", "VUE_COMPONENT_META_VERSION")
 load("//tools/docs/components:shard.bzl", "component_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
-_VUE_COMPONENT_META = Label("//javascript/private/quality/bin:vue_component_meta")
-_MDX_COMPONENT_META = Label("//javascript/private/quality/bin:mdx_component_meta")
-_SVELTE_COMPONENT_META = Label("//javascript/private/quality/bin:svelte_component_meta")
-_ASTRO_COMPONENT_META = Label("//javascript/private/quality/bin:astro_component_meta")
+visibility(["//..."])
+
+_VUE_COMPONENT_META = Label("//javascript/private/quality/bin:vue_component_meta_tool")
+_MDX_COMPONENT_META = Label("//javascript/private/quality/bin:mdx_component_meta_tool")
+_SVELTE_COMPONENT_META = Label("//javascript/private/quality/bin:svelte_component_meta_tool")
+_ASTRO_COMPONENT_META = Label("//javascript/private/quality/bin:astro_component_meta_tool")
 _META_SCHEMA = "dx-component-meta/1"
 
 def _component_doc_shard_impl(ctx):
@@ -27,7 +29,7 @@ component_doc_shard = rule(
         "source_prefix": attr.string(doc = "Repo-relative directory of the project."),
         "_extract": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/components/extract:component_extract"),
+            default = Label("@dx_prebuilt//dx:component_extract"),
             executable = True,
         ),
     },
@@ -35,16 +37,7 @@ component_doc_shard = rule(
 )
 
 def vue_doc_shard(name, srcs, tsconfig, entry_points, package, node_modules, package_json = None, deps = [], **kwargs):
-    """Declares a component metadata run over one Vue project and its DocIr shard.
-
-    The metadata comes from the pinned `vue-component-meta`, run through an isolated
-    launcher: `vueCompilerOptions.plugins` (also inherited ones) is rejected, and no
-    Vite config or other consumer JavaScript runs. Only the consumer's `vue` package
-    is read from `node_modules`, for its type declarations. Entry points are `.vue`
-    files whose default export is the component. Symbol ids are
-    `vue:<package>:<Component>` plus `.prop_`, `.event_`, `.slot_` and `.exposed_`
-    members.
-    """
+    """Declares a component metadata run over one Vue project and its DocIr shard."""
     where = "vue_doc_shard " + native.package_name() + ":" + name
     if len(entry_points) == 0:
         fail(where + ": need at least one entry point")
@@ -72,19 +65,12 @@ def vue_doc_shard(name, srcs, tsconfig, entry_points, package, node_modules, pac
         language = "vue",
         package = package,
         source_prefix = native.package_name(),
-        config = "tsconfig=" + tsconfig + ";entry=" + ",".join(entry_points) + ";meta-json=" + _META_SCHEMA + ";vue-component-meta=" + VUE_COMPONENT_META_VERSION + ";typescript=" + TYPESCRIPT_VERSION,
+        config = "tsconfig=" + tsconfig + ";entry=" + ",".join(entry_points) + ";meta-json=" + _META_SCHEMA + ";vue-component-meta=" + VUE_COMPONENT_META_VERSION + ";typescript=" + TYPESCRIPT_API_VERSION,
         **kwargs
     )
 
 def svelte_doc_shard(name, srcs, tsconfig, entry_points, package, node_modules, package_json = None, deps = [], **kwargs):
-    """Declares a component metadata run over one Svelte project and its DocIr shard.
-
-    The metadata comes from the pinned `svelte2tsx` and the TypeScript checker, run
-    through an isolated launcher: `svelte.config.js` and other consumer JavaScript never
-    run. Only the consumer's `svelte` package is read from `node_modules`, for its type
-    declarations. Entry points are `.svelte` files using `$props()`. Symbol ids are
-    `svelte:<package>:<Component>` plus `.prop_` and `.slot_` members.
-    """
+    """Declares a component metadata run over one Svelte project and its DocIr shard."""
     where = "svelte_doc_shard " + native.package_name() + ":" + name
     if len(entry_points) == 0:
         fail(where + ": need at least one entry point")
@@ -112,19 +98,12 @@ def svelte_doc_shard(name, srcs, tsconfig, entry_points, package, node_modules, 
         language = "svelte",
         package = package,
         source_prefix = native.package_name(),
-        config = "tsconfig=" + tsconfig + ";entry=" + ",".join(entry_points) + ";meta-json=" + _META_SCHEMA + ";svelte2tsx=" + SVELTE2TSX_VERSION + ";svelte=" + SVELTE_VERSION + ";typescript=" + TYPESCRIPT_VERSION,
+        config = "tsconfig=" + tsconfig + ";entry=" + ",".join(entry_points) + ";meta-json=" + _META_SCHEMA + ";svelte2tsx=" + SVELTE2TSX_VERSION + ";svelte=" + SVELTE_VERSION + ";typescript=" + TYPESCRIPT_API_VERSION,
         **kwargs
     )
 
 def astro_doc_shard(name, srcs, tsconfig, entry_points, package, node_modules, package_json = None, deps = [], **kwargs):
-    """Declares a component metadata run over one Astro project and its DocIr shard.
-
-    The metadata comes from the pinned `@astrojs/compiler` and the TypeScript checker,
-    run through an isolated launcher: `astro.config.*` and other consumer JavaScript never
-    run. Only the consumer's `astro` package is read from `node_modules`, for its type
-    declarations. Entry points are `.astro` files. Symbol ids are
-    `astro:<package>:<Component>` plus `.prop_` and `.slot_` members.
-    """
+    """Declares a component metadata run over one Astro project and its DocIr shard."""
     where = "astro_doc_shard " + native.package_name() + ":" + name
     if len(entry_points) == 0:
         fail(where + ": need at least one entry point")
@@ -152,18 +131,12 @@ def astro_doc_shard(name, srcs, tsconfig, entry_points, package, node_modules, p
         language = "astro",
         package = package,
         source_prefix = native.package_name(),
-        config = "tsconfig=" + tsconfig + ";entry=" + ",".join(entry_points) + ";meta-json=" + _META_SCHEMA + ";astro-compiler=" + ASTRO_COMPILER_VERSION + ";typescript=" + TYPESCRIPT_VERSION,
+        config = "tsconfig=" + tsconfig + ";entry=" + ",".join(entry_points) + ";meta-json=" + _META_SCHEMA + ";astro-compiler=" + ASTRO_COMPILER_VERSION + ";typescript=" + TYPESCRIPT_API_VERSION,
         **kwargs
     )
 
 def mdx_doc_shard(name, srcs, tsconfig, entry_points, package, deps = [], **kwargs):
-    """Declares a component metadata run over one MDX project and its DocIr shard.
-
-    MDX files are compiled and parsed with the pinned `@mdx-js/mdx`, never run. ESM
-    exports are typed by the TypeScript checker. Props are the `props.<name>` reads in
-    expressions. Symbol ids are `mdx:<package>:<Name>` plus `.prop_` and `.exposed_`
-    members. Put type packages the exports import in `deps`.
-    """
+    """Declares a component metadata run over one MDX project and its DocIr shard."""
     where = "mdx_doc_shard " + native.package_name() + ":" + name
     if len(entry_points) == 0:
         fail(where + ": need at least one entry point")
@@ -191,6 +164,6 @@ def mdx_doc_shard(name, srcs, tsconfig, entry_points, package, deps = [], **kwar
         language = "mdx",
         package = package,
         source_prefix = native.package_name(),
-        config = "tsconfig=" + tsconfig + ";entry=" + ",".join(entry_points) + ";meta-json=" + _META_SCHEMA + ";mdx=" + MDX_VERSION + ";typescript=" + TYPESCRIPT_VERSION,
+        config = "tsconfig=" + tsconfig + ";entry=" + ",".join(entry_points) + ";meta-json=" + _META_SCHEMA + ";mdx=" + MDX_VERSION + ";typescript=" + TYPESCRIPT_API_VERSION,
         **kwargs
     )

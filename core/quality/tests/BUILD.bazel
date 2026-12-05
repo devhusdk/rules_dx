@@ -1,6 +1,7 @@
 load("@crates//:crates.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 _LINUX = select({
     "@platforms//cpu:arm64": ["@platforms//os:linux"],
@@ -15,6 +16,7 @@ _LINUX_X86_64 = [
 
 rust_test(
     name = "qt_adapter_test",
+    size = "small",
     testonly = True,
     srcs = ["qt_adapter_test.rs"],
     aliases = aliases(
@@ -27,7 +29,6 @@ rust_test(
     data = [
         "//core/quality/tests/fixtures/qmlformat:Sample.qml",
         "//core/quality/tests/fixtures/qmllint:Sample.qml",
-        "//core/quality/tests/fixtures/qmllint:check_dirty.json",
         "@dx_qt//:qmlformat",
         "@dx_qt//:qmllint",
     ],
@@ -36,7 +37,6 @@ rust_test(
         "DX_QMLFORMAT_FIXTURE": "$(rootpath //core/quality/tests/fixtures/qmlformat:Sample.qml)",
         "DX_QMLLINT": "$(rootpath @dx_qt//:qmllint)",
         "DX_QMLLINT_FIXTURE": "$(rootpath //core/quality/tests/fixtures/qmllint:Sample.qml)",
-        "DX_QMLLINT_FIXTURE_DIRTY": "$(rootpath //core/quality/tests/fixtures/qmllint:check_dirty.json)",
     },
     tags = ["block-network"],
     target_compatible_with = _LINUX,
@@ -49,6 +49,7 @@ rust_test(
 
 rust_test(
     name = "column_units_test",
+    size = "small",
     testonly = True,
     srcs = ["column_units_test.rs"],
     aliases = aliases(
@@ -59,12 +60,12 @@ rust_test(
     crate_name = "column_units_test",
     crate_root = "column_units_test.rs",
     data = [
+        "//java/private/quality/tools:pmd",
         "//javascript/private/quality/bin:eslint",
-        "//core/quality/tools/jvm:pmd",
     ],
     env = {
         "DX_ESLINT": "$(rootpath //javascript/private/quality/bin:eslint)",
-        "DX_PMD": "$(rootpath //core/quality/tools/jvm:pmd)",
+        "DX_PMD": "$(rootpath //java/private/quality/tools:pmd)",
     },
     tags = ["block-network"],
     target_compatible_with = _LINUX_X86_64,
@@ -83,38 +84,15 @@ real_source_target(
     visibility = ["//tools/ci:__pkg__"],
 )
 
-rust_test(
-    name = "powershell_gallery_lock_test",
-    testonly = True,
-    srcs = ["powershell_gallery_lock_test.rs"],
-    aliases = aliases(
-        package_name = "core/quality/quality_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "powershell_gallery_lock_test",
-    crate_root = "powershell_gallery_lock_test.rs",
-    data = [
-        "//:MODULE.bazel",
-        "//third_party/powershell:PSGallery.lock.json",
-        "//third_party/powershell:PSGallery.requirements.psd1",
-    ],
-    env = {
-        "DX_GALLERY_REQUIREMENTS": "$(rootpath //third_party/powershell:PSGallery.requirements.psd1)",
-        "DX_GALLERY_LOCK": "$(rootpath //third_party/powershell:PSGallery.lock.json)",
-        "DX_MODULE_BAZEL": "$(rootpath //:MODULE.bazel)",
-    },
-    deps = ["//tools/testing:dx_testing"],
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/docs/support_matrix:__pkg__"],
-)
-
 real_source_target(
     name = "corpus_toml",
     testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob() + ["Cargo.toml"],
+    visibility = ["//:__subpackages__"],
 )

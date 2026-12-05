@@ -1,7 +1,7 @@
 """Unit and analysis tests for the Cloudflare Pages publisher."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":cloudflare.bzl", "cloudflare_pages_intent")
 load(":validate_cloudflare.bzl", "cloudflare_pages_error")
 
@@ -13,7 +13,6 @@ def _site_dir_impl(ctx):
     for src in ctx.files.srcs:
         rel = src.short_path.removeprefix(ctx.attr.strip + "/")
         commands.append("mkdir -p $(dirname {out}/{rel}) && cp {src} {out}/{rel}".format(out = out.path, rel = rel, src = src.path))
-    # run_shell: The commands create directories and copy files into one tree.
     ctx.actions.run_shell(
         outputs = [out],
         inputs = ctx.files.srcs,

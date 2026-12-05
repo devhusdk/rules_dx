@@ -1,0 +1,267 @@
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+package(default_visibility = ["//apple:__subpackages__"])
+
+# keep
+rust_library(
+    name = "ops",
+    srcs = [
+        "src/app_check.rs",
+        "src/codesign.rs",
+        "src/export.rs",
+        "src/lib.rs",
+        "src/library_check.rs",
+        "src/notarize.rs",
+        "src/run_macos.rs",
+        "src/signing.rs",
+        "src/simctl.rs",
+        "src/swift.rs",
+        "src/test_sim.rs",
+        "src/util.rs",
+        "src/xcframework_check.rs",
+        "src/xcode.rs",
+    ],
+    crate_name = "dx_apple_ops",
+    crate_root = "src/lib.rs",
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    visibility = [
+        "//apple:__subpackages__",
+        "//cli/cli:__pkg__",
+        "//cli/runtime:__pkg__",
+        "//flutter/tests/fixtures/flutter_app:__pkg__",
+    ],
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+        "@crates//:libc",
+        "@crates//:serde_json",
+        "@crates//:tempfile",
+    ],
+)
+
+rust_binary(
+    name = "apple_ops",
+    srcs = ["src/main.rs"],
+    crate_root = "src/main.rs",
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [":ops"],
+)
+
+dx_subcommand(
+    name = "create_test_simulator",
+    subcommand = "apple_ops",
+    subcommand_args = ["create-test-simulator"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+dx_subcommand(
+    name = "delete_test_simulator",
+    subcommand = "apple_ops",
+    subcommand_args = ["delete-test-simulator"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+# keep
+rust_test(
+    name = "app_check_test",
+    size = "small",
+    srcs = [
+        "app_check_test.rs",
+        "fake.rs",
+    ],
+    crate_root = "app_check_test.rs",
+    deps = [
+        ":ops",
+        "//cli/archive:dx_archive_testing",
+        "//cli/digest:dx_digest",
+        "//cli/test_scratch:dx_test_scratch",
+        "@crates//:serde_json",
+    ],
+)
+
+# keep
+rust_test(
+    name = "codesign_test",
+    size = "small",
+    srcs = [
+        "codesign_test.rs",
+        "fake.rs",
+    ],
+    crate_root = "codesign_test.rs",
+    deps = [
+        ":ops",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+# keep
+rust_test(
+    name = "export_test",
+    size = "small",
+    srcs = [
+        "export_test.rs",
+        "fake.rs",
+    ],
+    crate_root = "export_test.rs",
+    deps = [
+        ":ops",
+        "//cli/archive:dx_archive",
+        "//cli/archive:dx_archive_testing",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+# keep
+rust_test(
+    name = "library_check_test",
+    size = "small",
+    srcs = [
+        "fake.rs",
+        "library_check_test.rs",
+    ],
+    crate_root = "library_check_test.rs",
+    deps = [
+        ":ops",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+# keep
+rust_test(
+    name = "notarize_test",
+    size = "small",
+    srcs = [
+        "fake.rs",
+        "notarize_test.rs",
+    ],
+    crate_root = "notarize_test.rs",
+    deps = [
+        ":ops",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+# keep
+rust_test(
+    name = "run_macos_test",
+    size = "small",
+    srcs = [
+        "fake.rs",
+        "run_macos_test.rs",
+    ],
+    crate_root = "run_macos_test.rs",
+    deps = [
+        ":ops",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+# keep
+rust_test(
+    name = "simctl_test",
+    size = "small",
+    srcs = [
+        "fake.rs",
+        "simctl_test.rs",
+    ],
+    crate_root = "simctl_test.rs",
+    deps = [
+        ":ops",
+        "//cli/archive:dx_archive",
+        "//cli/archive:dx_archive_testing",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+# keep
+rust_test(
+    name = "swift_test",
+    size = "small",
+    srcs = [
+        "fake.rs",
+        "swift_test.rs",
+    ],
+    crate_root = "swift_test.rs",
+    deps = [":ops"],
+)
+
+# keep
+rust_test(
+    name = "test_sim_test",
+    size = "small",
+    srcs = [
+        "fake.rs",
+        "test_sim_test.rs",
+    ],
+    crate_root = "test_sim_test.rs",
+    deps = [":ops"],
+)
+
+# keep
+rust_test(
+    name = "xcode_test",
+    size = "small",
+    srcs = [
+        "fake.rs",
+        "xcode_test.rs",
+    ],
+    crate_root = "xcode_test.rs",
+    deps = [
+        ":ops",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+exports_files(
+    [
+        "src/app_check.rs",
+        "src/lib.rs",
+        "src/xcframework_check.rs",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+# keep
+rust_test(
+    name = "xcframework_check_test",
+    size = "small",
+    srcs = [
+        "fake.rs",
+        "xcframework_check_test.rs",
+    ],
+    crate_root = "xcframework_check_test.rs",
+    deps = [
+        ":ops",
+        "//cli/archive:dx_archive_testing",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

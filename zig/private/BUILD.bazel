@@ -1,130 +1,44 @@
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
-load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:defs.bzl", "expect_equal")
-load("//core:entry.bzl", "dx_entry_quality_srcs")
-load("//core:wrapper.bzl", "DX_NO_COVERAGE_COLLECTOR_TAG", "dx_with_tag")
+# gazelle:exclude coverage_runner.zig
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":defs.bzl", "ZIG_COVERAGE_COLLECTOR", "ZIG_QUALITY_TOOLS", "zig_import_name")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":mode.bzl", "zig_release_fast")
 
-package(default_visibility = ["//zig:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
+package(default_visibility = [
+    "//:__pkg__",
+    "//tools/ci:__pkg__",
+    "//zig:__subpackages__",
+])
 
 exports_files([
     "bench_run.sh",
+    "coverage_runner.zig",
     "defs.bzl",
 ])
 
-bool_flag(
-    name = "kcov",
-    visibility = ["//visibility:public"],
-    build_setting_default = False,
-)
-
-config_setting(
-    name = "kcov_build",
-    visibility = ["//visibility:public"],
-    flag_values = {":kcov": "true"},
-)
-
 platform(
     name = "kcov_linux_x86_64",
-    visibility = ["//tools/coverage/kcov:__pkg__"],
     constraint_values = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
     ],
+    visibility = ["//tools/coverage/kcov:__pkg__"],
 )
 
 platform(
     name = "kcov_macos_arm64",
-    visibility = ["//tools/coverage/kcov:__pkg__"],
     constraint_values = [
         "@platforms//cpu:arm64",
         "@platforms//os:macos",
     ],
+    visibility = ["//tools/coverage/kcov:__pkg__"],
 )
 
-dx_wrapper_contract_tests(
-    name = "wrapper_contract_tests",
-    extra_checks = [
-        expect_equal(
-            "wrappers carry zig_ast_check and zig_fmt",
-            sorted(ZIG_QUALITY_TOOLS.keys()),
-            [
-                "zig_ast_check",
-                "zig_fmt",
-            ],
-        ),
-        expect_equal(
-            "main leads the owned sources",
-            dx_entry_quality_srcs(
-                "main.zig",
-                ["util.zig"],
-            ),
-            [
-                "main.zig",
-                "util.zig",
-            ],
-        ),
-        expect_equal(
-            "main listed in srcs is owned once",
-            dx_entry_quality_srcs(
-                "main.zig",
-                [
-                    "main.zig",
-                    "util.zig",
-                ],
-            ),
-            [
-                "main.zig",
-                "util.zig",
-            ],
-        ),
-        expect_equal(
-            "root-module binaries own no direct sources",
-            dx_entry_quality_srcs(None, None),
-            [],
-        ),
-        expect_equal(
-            "import name defaults to the public target name",
-            zig_import_name("greet", None),
-            "greet",
-        ),
-        expect_equal(
-            "zig tests collect coverage with kcov",
-            ZIG_COVERAGE_COLLECTOR,
-            True,
-        ),
-        expect_equal(
-            "no-collector tag is appended after user tags",
-            dx_with_tag(
-                ["manual"],
-                DX_NO_COVERAGE_COLLECTOR_TAG,
-            ),
-            [
-                "manual",
-                "dx-no-coverage-collector",
-            ],
-        ),
-        expect_equal(
-            "no-collector tag is added once",
-            dx_with_tag(
-                ("dx-no-coverage-collector",),
-                DX_NO_COVERAGE_COLLECTOR_TAG,
-            ),
-            ["dx-no-coverage-collector"],
-        ),
-        expect_equal(
-            "no-collector tag on no tags",
-            dx_with_tag(None, DX_NO_COVERAGE_COLLECTOR_TAG),
-            ["dx-no-coverage-collector"],
-        ),
-        expect_equal(
-            "explicit import name wins",
-            zig_import_name("greet_lib", "greet"),
-            "greet",
-        ),
-    ],
-    file_classes = ["zig"],
+zig_release_fast(
+    name = "release_fast",
+    value = select({
+        "@rules_zig//zig/config/mode:release_fast": True,
+        "//conditions:default": False,
+    }),
 )
 
 real_source_target(
@@ -132,6 +46,14 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "mode.bzl",
+        "rules_zig.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

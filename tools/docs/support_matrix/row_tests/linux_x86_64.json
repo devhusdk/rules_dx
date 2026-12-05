@@ -1,0 +1,114 @@
+{
+  "//android/tests/fixtures/rust_apk:check_unsigned_test": [],
+  "//android/tests/fixtures/rust_apk:sign_test": [],
+  "//appimage/tests:appimage_test": [
+    "block-network"
+  ],
+  "//cc/tests/fixtures/hello:hello_test": [],
+  "//cc/tests:gcc_asan_test": [
+    "no-coverage"
+  ],
+  "//cc/tests:gcc_hello_c_test": [],
+  "//cc/tests:gcc_hello_lib_test": [],
+  "//cc/tests:gcc_hello_test": [],
+  "//cc/tests:gcc_shared_test": [],
+  "//cc/tests:gcc_ubsan_test": [
+    "no-coverage"
+  ],
+  "//cmake/tests:bad_name_fails": [],
+  "//cmake/tests:owns_cmake_class_test": [],
+  "//dockerfile/tests:bad_name_fails": [],
+  "//dockerfile/tests:owns_dockerfile_class_test": [],
+  "//make/tests:bad_name_fails": [],
+  "//make/tests:owns_make_class_test": [],
+  "//msix/tests:pack_test": [
+    "block-network"
+  ],
+  "//python/tests:python_init_adopt_test": [],
+  "//qt/tests:qt_test": [
+    "block-network"
+  ],
+  "//rust/tests/fixtures/wasi_guest:wasi_guest_analysis_test": [],
+  "//rust/tests/fixtures/wasi_guest:wasi_guest_test": [
+    "dx-no-coverage-collector"
+  ],
+  "//rust/tests:wasi_run_unit_test": [],
+  "//swift/tests/fixtures/hello:xctest": [],
+  "//tools/testing/consumer:android_consumer_test": [],
+  "//tools/testing/consumer:astro_consumer_test": [],
+  "//tools/testing/consumer:cc_consumer_test": [],
+  "//tools/testing/consumer:csharp_consumer_test": [],
+  "//tools/testing/consumer:cuda_consumer_test": [],
+  "//tools/testing/consumer:d_consumer_test": [],
+  "//tools/testing/consumer:dart_consumer_test": [],
+  "//tools/testing/consumer:elixir_consumer_test": [],
+  "//tools/testing/consumer:erlang_consumer_test": [],
+  "//tools/testing/consumer:fortran_consumer_test": [],
+  "//tools/testing/consumer:fsharp_consumer_test": [],
+  "//tools/testing/consumer:go_consumer_test": [],
+  "//tools/testing/consumer:haskell_consumer_test": [],
+  "//tools/testing/consumer:java_consumer_test": [],
+  "//tools/testing/consumer:javascript_consumer_test": [],
+  "//tools/testing/consumer:julia_consumer_test": [],
+  "//tools/testing/consumer:lua_consumer_test": [],
+  "//tools/testing/consumer:mdx_consumer_test": [],
+  "//tools/testing/consumer:ocaml_consumer_test": [],
+  "//tools/testing/consumer:perl_consumer_test": [],
+  "//tools/testing/consumer:php_consumer_test": [],
+  "//tools/testing/consumer:powershell_consumer_test": [],
+  "//tools/testing/consumer:python_consumer_test": [],
+  "//tools/testing/consumer:ruby_consumer_test": [],
+  "//tools/testing/consumer:rust_consumer_test": [],
+  "//tools/testing/consumer:svelte_consumer_test": [],
+  "//tools/testing/consumer:typescript_consumer_test": [],
+  "//tools/testing/consumer:vue_consumer_test": [],
+  "//tools/testing/consumer:zig_consumer_test": [],
+  "//tools/testing/hermetic:appimage": [
+    "hermetic-golden"
+  ],
+  "//tools/testing/hermetic:cpp_rust": [
+    "exclusive",
+    "hermetic-consumer",
+    "hermetic-qualification",
+    "manual",
+    "no-cache",
+    "no-coverage",
+    "no-remote",
+    "no-sandbox",
+    "requires-network",
+    "resources:nested_bazel:1"
+  ],
+  "//tools/testing/hermetic:dart": [
+    "hermetic-golden"
+  ],
+  "//tools/testing/hermetic:flutter": [
+    "hermetic-golden"
+  ],
+  "//tools/testing/hermetic:lua": [
+    "hermetic-golden"
+  ],
+  "//tools/testing/hermetic:msix": [
+    "hermetic-golden"
+  ],
+  "//tools/testing/hermetic:ocaml": [
+    "hermetic-golden"
+  ],
+  "//tools/testing/hermetic:perl": [
+    "hermetic-golden"
+  ],
+  "//tools/testing/hermetic:qt_rust": [
+    "hermetic-golden"
+  ],
+  "//tools/testing/hermetic:qt_tasks": [
+    "hermetic-golden"
+  ],
+  "//tools/testing/hermetic:rust_wasi": [
+    "hermetic-golden"
+  ],
+  "//tools/testing/hermetic:scala_scalafix": [
+    "hermetic-golden"
+  ],
+  "//tools/testing/hermetic:zig": [
+    "hermetic-golden"
+  ]
+}

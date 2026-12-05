@@ -2,41 +2,57 @@ use crate::secrets::{
     CONFIG_FLAG, EXIT_CODE_FLAG, IGNORE_PATH_FLAG, REDACT_FLAG, REPORT_FORMAT_FLAG,
     REPORT_PATH_FLAG, SARIF_FORMAT,
 };
+use std::path::Path;
 
-pub const SECRETS_SUBCOMMAND: &str = "detect";
+pub(crate) const SECRETS_SUBCOMMAND: &str = "detect";
 
-pub const NO_GIT_FLAG: &str = "--no-git";
+pub(crate) const NO_GIT_FLAG: &str = "--no-git";
 
-pub const SOURCE_FLAG: &str = "--source";
+pub(crate) const SOURCE_FLAG: &str = "--source";
 
-pub const WORKSPACE_SOURCE: &str = ".";
+pub(crate) const WORKSPACE_SOURCE: &str = ".";
 
-pub const SECRETS_ERROR_EXIT: &str = "2";
+pub(crate) const SECRETS_ERROR_EXIT: &str = "2";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The backend plan type.
 pub struct BackendPlan {
+    /// The argv.
     pub argv: Vec<String>,
+    /// The env.
     pub env: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// The backend error enum.
+#[non_exhaustive]
 pub enum BackendError {
     #[error("audit backend needs an explicit report destination")]
+    /// The missing report path variant.
     MissingReportPath,
+    #[error("audit backend needs an explicit temp directory for the hermetic environment")]
+    /// The missing temp dir variant.
+    MissingTempDir,
     #[error("audit backend needs an explicit hermetic gitleaks binary path")]
+    /// The missing tool variant.
     MissingTool,
     #[error("audit backend needs an absolute gitleaks binary path, got {tool:?}")]
-    NonAbsoluteTool { tool: String },
-    #[error("audit backend needs an explicit temp directory for the hermetic environment")]
-    MissingTempDir,
+    /// The non absolute tool variant.
+    NonAbsoluteTool {
+        /// The tool.
+        tool: String,
+    },
 }
 
 impl From<BackendError> for dx_error::DxError {
+    #[inline]
     fn from(error: BackendError) -> Self {
         Self::failure(error.to_string())
     }
 }
 
+/// Plan secrets.
+#[inline]
 pub fn plan_secrets(
     tool: &str,
     report_path: &str,
@@ -44,11 +60,11 @@ pub fn plan_secrets(
     temp_dir: &str,
     offline: bool,
 ) -> Result<BackendPlan, BackendError> {
-    let _ = offline;
+    let _: bool = offline;
     if tool.trim().is_empty() {
         return Err(BackendError::MissingTool);
     }
-    if !std::path::Path::new(tool).is_absolute() {
+    if !Path::new(tool).is_absolute() {
         return Err(BackendError::NonAbsoluteTool {
             tool: tool.to_owned(),
         });
@@ -73,15 +89,15 @@ pub fn plan_secrets(
         EXIT_CODE_FLAG.to_owned(),
         SECRETS_ERROR_EXIT.to_owned(),
     ];
-    if let Some(config) = config
-        && !config.trim().is_empty()
+    if let Some(config_path) = config
+        && !config_path.trim().is_empty()
     {
         argv.push(CONFIG_FLAG.to_owned());
-        argv.push(config.to_owned());
+        argv.push(config_path.to_owned());
     }
     argv.push(IGNORE_PATH_FLAG.to_owned());
     argv.push(
-        std::path::Path::new(temp_dir)
+        Path::new(temp_dir)
             .join("no-gitleaksignore")
             .to_string_lossy()
             .into_owned(),
@@ -92,44 +108,10 @@ pub fn plan_secrets(
     })
 }
 
-pub fn vuln_locks(set: &str) -> &'static [&'static str] {
-    match set {
-        "cargo" => &["cc/private/context/Cargo.lock"],
-        "npm" => &["pnpm-lock.yaml", "package-lock.json", "yarn.lock"],
-        "npm-adopt" => &["javascript/tests/fixtures/adopt-js-ts/pnpm-lock.yaml"],
-        "npm-adopt-polyglot" => &["examples/adopt-polyglot/pnpm-lock.yaml"],
-        "npm-tools" => &["javascript/private/quality/pnpm-lock.yaml"],
-        "maven" => &["third_party/jvm/maven_install.json"],
-        "nuget" => &["third_party/dotnet/paket.lock"],
-        "powershell" => &["third_party/powershell/PSGallery.lock.json"],
-        "go" => &["third_party/go/go.mod"],
-        "ruby" | "rubygems" => &[
-            "third_party/ruby/Gemfile.lock",
-            "ruby/tests/fixtures/adopt-ruby/Gemfile.lock",
-        ],
-        _ => &[],
-    }
-}
-
-pub fn is_empty_set(set: &str) -> bool {
-    vuln_locks(set).is_empty()
-}
-
-pub fn sets_without_coverage<'a>(sets: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
-    let mut out: Vec<&'a str> = Vec::new();
-    for set in sets {
-        if is_empty_set(set) && !out.contains(&set) {
-            out.push(set);
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The pinned gitleaks path, spelled the way this host spells an absolute one.
     fn hermetic_gitleaks() -> String {
         if cfg!(windows) {
             r"C:\hermetic\gitleaks.exe".to_owned()
@@ -226,76 +208,6 @@ mod tests {
             vec![("TMPDIR".to_owned(), "/tmp/dx-run".to_owned())]
         );
         assert!(!plan.env.iter().any(|(key, _)| key == "PATH"));
-    }
-
-    #[test]
-    fn vuln_locks_pin_per_set_coverage() {
-        assert_eq!(vuln_locks("cargo"), &["cc/private/context/Cargo.lock"]);
-        assert_eq!(
-            vuln_locks("npm"),
-            &["pnpm-lock.yaml", "package-lock.json", "yarn.lock"]
-        );
-        assert_eq!(
-            vuln_locks("npm-adopt"),
-            &["javascript/tests/fixtures/adopt-js-ts/pnpm-lock.yaml"]
-        );
-        assert_eq!(
-            vuln_locks("npm-adopt-polyglot"),
-            &["examples/adopt-polyglot/pnpm-lock.yaml"]
-        );
-        assert_eq!(
-            vuln_locks("npm-tools"),
-            &["javascript/private/quality/pnpm-lock.yaml"]
-        );
-        assert_eq!(vuln_locks("maven"), &["third_party/jvm/maven_install.json"]);
-        assert_eq!(vuln_locks("nuget"), &["third_party/dotnet/paket.lock"]);
-        assert_eq!(vuln_locks("go"), &["third_party/go/go.mod"]);
-        assert_eq!(
-            vuln_locks("powershell"),
-            &["third_party/powershell/PSGallery.lock.json"]
-        );
-        assert_eq!(
-            vuln_locks("ruby"),
-            &[
-                "third_party/ruby/Gemfile.lock",
-                "ruby/tests/fixtures/adopt-ruby/Gemfile.lock",
-            ]
-        );
-        assert!(!is_empty_set("ruby"));
-        assert_eq!(
-            vuln_locks("rubygems"),
-            vuln_locks("ruby"),
-            "the family name resolves to the same locks as its set"
-        );
-        assert!(!is_empty_set("go"));
-        assert!(!is_empty_set("cargo"));
-        assert!(!is_empty_set("npm-adopt"));
-        assert!(is_empty_set("unknown-set"));
-    }
-
-    #[test]
-    fn sets_without_coverage_names_each_gap_once() {
-        assert_eq!(
-            sets_without_coverage(["uv", "cargo", "uv", "npm-adopt", "npm"]),
-            vec!["uv"]
-        );
-        assert!(sets_without_coverage(["cargo", "npm", "maven", "nuget", "go"]).is_empty());
-        assert!(
-            sets_without_coverage([
-                "cargo",
-                "npm",
-                "npm-adopt",
-                "npm-adopt-polyglot",
-                "npm-tools",
-                "maven",
-                "nuget",
-                "powershell",
-                "go",
-                "ruby"
-            ])
-            .is_empty()
-        );
-        assert_eq!(sets_without_coverage(["unknown-set"]), vec!["unknown-set"]);
     }
 
     #[test]

@@ -1,144 +1,3 @@
-use std::path::Path;
-
-use dx_codegen::quote_label;
-use dx_plan::resolve::{QueryFailure, QueryRunner, ResolveError, SelectionContext};
-
-pub(crate) const SUPPORTED_CASE_KINDS: [&str; 2] = ["rust_test", "_rust_forward_test"];
-
-pub(crate) fn last_test_filter(options: &[String]) -> Option<String> {
-    let mut found = None;
-    let mut index = 0;
-    while index < options.len() {
-        let arg = &options[index];
-        if let Some(value) = arg.strip_prefix("--test_filter=") {
-            found = Some(value.to_owned());
-        } else if arg == "--test_filter" {
-            found = options.get(index + 1).cloned();
-            index += 1;
-        }
-        index += 1;
-    }
-    found.filter(|value| !value.is_empty())
-}
-
-pub(crate) fn tests_expression(targets: &[String]) -> Option<String> {
-    let mut include = Vec::new();
-    let mut exclude = Vec::new();
-    for target in targets {
-        match target.strip_prefix('-') {
-            Some(negative) => exclude.push(quote_label(negative)),
-            None => include.push(quote_label(target)),
-        }
-    }
-    if include.is_empty() {
-        return None;
-    }
-    let mut expr = include.join(" + ");
-    for negative in exclude {
-        expr.push_str(" - ");
-        expr.push_str(&negative);
-    }
-    Some(format!("tests({expr})"))
-}
-
-pub(crate) fn rust_filter_args(
-    options: &[String],
-    targets: &[String],
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    selection: &SelectionContext,
-) -> Result<Vec<String>, ResolveError> {
-    let Some(filter) = last_test_filter(options) else {
-        return Ok(Vec::new());
-    };
-    let Some(expr) = tests_expression(targets) else {
-        return Ok(Vec::new());
-    };
-    let argv = selection
-        .unconfigured_view()
-        .selection_argv("query", &["--output=label_kind".to_owned()], &expr)
-        .map_err(|error| {
-            ResolveError::query(
-                &expr,
-                QueryFailure::Prepare {
-                    detail: error.to_string(),
-                },
-            )
-        })?;
-    let label = format!("bazel query {expr}");
-    let result = ResolveError::run(runner, &argv, workspace, &label)?;
-    let kinds = parse_label_kind(&result.stdout).unwrap_or_default();
-    let is_rust = |kind: &str| SUPPORTED_CASE_KINDS.contains(&kind);
-    if kinds.is_empty() || !kinds.iter().all(|(kind, _)| is_rust(kind)) {
-        return Ok(Vec::new());
-    }
-    let rust_labels: Vec<String> = kinds.into_iter().map(|(_, label)| label).collect();
-    if !without_libtest_harness(&rust_labels, workspace, runner, selection)?.is_empty() {
-        return Ok(Vec::new());
-    }
-    Ok(vec![format!("--test_arg={filter}")])
-}
-
-/// Returns the targets among `labels` and their `upstream` tests that set
-/// `use_libtest_harness = False`. Such binaries do not parse libtest filters.
-pub(crate) fn without_libtest_harness(
-    labels: &[String],
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    selection: &SelectionContext,
-) -> Result<Vec<String>, ResolveError> {
-    if labels.is_empty() {
-        return Ok(Vec::new());
-    }
-    let set = dx_plan::resolve::set_expression(labels);
-    let expr = format!("attr(use_libtest_harness, 0, {set} + labels(upstream, {set}))");
-    let argv = selection
-        .unconfigured_view()
-        .selection_argv("query", &["--output=label".to_owned()], &expr)
-        .map_err(|error| {
-            ResolveError::query(
-                &expr,
-                dx_plan::resolve::QueryFailure::Prepare {
-                    detail: error.to_string(),
-                },
-            )
-        })?;
-    let label = format!("bazel query {expr}");
-    let result = ResolveError::run(runner, &argv, workspace, &label)?;
-    Ok(String::from_utf8_lossy(&result.stdout)
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect())
-}
-
-pub(crate) fn parse_label_kind(stdout: &[u8]) -> Result<Vec<(String, String)>, dx_error::DxError> {
-    let text = std::str::from_utf8(stdout)
-        .map_err(|_| dx_error::DxError::failure("query output is not UTF-8"))?;
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let mut parts = line.split_whitespace();
-        match (parts.next(), parts.next(), parts.next()) {
-            (Some(kind), Some(rule), Some(label)) if rule == "rule" && label.starts_with("//") => {
-                pairs.push((kind.to_owned(), label.to_owned()));
-            }
-            _ => {
-                return Err(dx_error::DxError::failure(format!(
-                    "query returned a malformed test observation: {line}"
-                )));
-            }
-        }
-    }
-    pairs.sort_by(|left, right| left.1.cmp(&right.1).then(left.0.cmp(&right.0)));
-    pairs.dedup_by(|left, right| left.1 == right.1);
-    Ok(pairs)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,24 +32,166 @@ mod tests {
     }
 
     #[test]
-    fn parse_label_kind_reads_sorted_deduped_pairs() {
-        let got =
-            parse_label_kind(b"py_test rule //b:two\nrust_test rule //a:one\n\n").expect("parse");
-        assert_eq!(
-            got,
-            vec![
-                ("rust_test".to_owned(), "//a:one".to_owned()),
-                ("py_test".to_owned(), "//b:two".to_owned()),
-            ]
-        );
+    fn a_select_with_any_false_branch_turns_the_harness_off() {
+        let rule = |attribute: Value| {
+            format!(
+                "{}\n",
+                serde_json::json!({"rule": {"name": "//a:t", "ruleClass": "rust_test", "attribute": [attribute]}})
+            )
+        };
+        let selected = |branches: [bool; 2]| {
+            let entries: Vec<_> = branches
+                .iter()
+                .map(|value| serde_json::json!({"label": "//c", "booleanValue": value}))
+                .collect();
+            rule(
+                serde_json::json!({"name": "use_libtest_harness", "selectorList": {"elements": [{"entries": entries}]}}),
+            )
+        };
+        let plain = rule(serde_json::json!({"name": "use_libtest_harness", "booleanValue": true}));
+        let harness_off = |stdout: &str| parse_rules(stdout.as_bytes())[0].harness_off;
+        assert!(harness_off(&selected([true, false])));
+        assert!(!harness_off(&selected([true, true])));
+        assert!(!harness_off(&plain));
     }
+}
 
-    #[test]
-    fn parse_label_kind_rejects_malformed_rows() {
-        let err = parse_label_kind(b"not a kind line\n").expect_err("malformed");
-        assert!(
-            err.message().contains("malformed test observation"),
-            "{err}"
-        );
+use dx_codegen::quote_label;
+use dx_plan::resolve::{QueryFailure, QueryRunner, ResolveError, SelectionContext};
+use serde_json::Value;
+use std::collections::HashSet;
+use std::path::Path;
+
+pub(crate) const SUPPORTED_CASE_KINDS: [&str; 2] = ["rust_test", "_rust_forward_test"];
+const RULE_ATTRS: &str = "--proto:output_rule_attrs=upstream,use_libtest_harness";
+
+struct QueriedRule {
+    harness_off: bool,
+    kind: String,
+    name: String,
+    upstream: Option<String>,
+}
+
+pub(crate) fn last_test_filter(options: &[String]) -> Option<String> {
+    let mut found = None;
+    let mut index = 0;
+    while let Some(arg) = options.get(index) {
+        if let Some(value) = arg.strip_prefix("--test_filter=") {
+            found = Some(value.to_owned());
+        } else if arg == "--test_filter" {
+            found = options.get(index.saturating_add(1)).cloned();
+            index = index.saturating_add(1);
+        }
+        index = index.saturating_add(1);
     }
+    found.filter(|value| !value.is_empty())
+}
+
+pub(crate) fn tests_expression(targets: &[String]) -> Option<String> {
+    let mut include = Vec::new();
+    let mut exclude = Vec::new();
+    for target in targets {
+        match target.strip_prefix('-') {
+            Some(negative) => exclude.push(quote_label(negative)),
+            None => include.push(quote_label(target)),
+        }
+    }
+    if include.is_empty() {
+        return None;
+    }
+    let mut expr = include.join(" + ");
+    for negative in exclude {
+        expr.push_str(" - ");
+        expr.push_str(&negative);
+    }
+    Some(format!("tests({expr})"))
+}
+
+pub(crate) fn rust_filter_args(
+    options: &[String],
+    targets: &[String],
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    selection: &SelectionContext,
+) -> Result<Vec<String>, ResolveError> {
+    let Some(filter) = last_test_filter(options) else {
+        return Ok(Vec::new());
+    };
+    let Some(tests) = tests_expression(targets) else {
+        return Ok(Vec::new());
+    };
+    let expr = format!("{tests} + labels(upstream, {tests})");
+    let argv = selection
+        .unconfigured_view()
+        .selection_argv(
+            "query",
+            &[
+                "--output=streamed_jsonproto".to_owned(),
+                RULE_ATTRS.to_owned(),
+                "--noproto:rule_inputs_and_outputs".to_owned(),
+                "--noproto:locations".to_owned(),
+                "--noproto:instantiation_stack".to_owned(),
+            ],
+            &expr,
+        )
+        .map_err(|error| {
+            ResolveError::query(
+                &expr,
+                QueryFailure::Prepare {
+                    detail: error.to_string(),
+                },
+            )
+        })?;
+    let label = format!("bazel query {expr}");
+    let result = ResolveError::run(runner, &argv, workspace, &label)?;
+    let rules = parse_rules(&result.stdout);
+    let upstreams: HashSet<&str> = rules
+        .iter()
+        .filter_map(|rule| rule.upstream.as_deref())
+        .collect();
+    let mut kinds = rules
+        .iter()
+        .filter(|rule| !upstreams.contains(rule.name.as_str()))
+        .map(|rule| rule.kind.as_str())
+        .peekable();
+    let all_rust = kinds.peek().is_some() && kinds.all(|kind| SUPPORTED_CASE_KINDS.contains(&kind));
+    let harness_off = rules.iter().any(|rule| rule.harness_off);
+    if !all_rust || harness_off {
+        return Ok(Vec::new());
+    }
+    Ok(vec![format!("--test_arg={filter}")])
+}
+
+fn has_false_branch(value: &Value) -> bool {
+    match *value {
+        Value::Object(ref fields) => fields.iter().any(|(key, inner)| {
+            (key == "booleanValue" && inner.as_bool() == Some(false)) || has_false_branch(inner)
+        }),
+        Value::Array(ref items) => items.iter().any(has_false_branch),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
+    }
+}
+
+fn parse_rules(stdout: &[u8]) -> Vec<QueriedRule> {
+    String::from_utf8_lossy(stdout)
+        .lines()
+        .filter_map(|line| {
+            let target: Value = serde_json::from_str(line).ok()?;
+            let rule = target.get("rule")?;
+            let attribute = |wanted: &str| {
+                rule.get("attribute")?
+                    .as_array()?
+                    .iter()
+                    .find(|candidate| candidate.get("name").and_then(Value::as_str) == Some(wanted))
+            };
+            Some(QueriedRule {
+                harness_off: attribute("use_libtest_harness").is_some_and(has_false_branch),
+                kind: rule.get("ruleClass")?.as_str()?.to_owned(),
+                name: rule.get("name")?.as_str()?.to_owned(),
+                upstream: attribute("upstream")
+                    .and_then(|found| found.get("stringValue")?.as_str())
+                    .map(str::to_owned),
+            })
+        })
+        .collect()
 }

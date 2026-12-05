@@ -1,0 +1,238 @@
+Upstream: bazelbuild/rules_rust#4488
+diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
+--- a/rust/private/repositories.bzl
++++ b/rust/private/repositories.bzl
+@@ -74,7 +74,8 @@ COMPANION_TOOLCHAIN_TYPES = {
+ # triple of the execution platform; the standard library of another target
+ # triple is fetched into a repository of its own; Cargo and Clippy are fetched
+ # only once a `cargo_toolchain` or `clippy_toolchain` is analyzed, which
+-# happens only for targets which run them. rustfmt is not part of a
++# happens only for targets which run them, and llvm-tools only under
++# `bazel coverage`. rustfmt is not part of a
+ # toolchain: `rustfmt_toolchain` has a repository of its own, with the
+ # compiler its build requires.
+ #
+@@ -94,11 +95,12 @@ COMPONENT = struct(
+     rustc_dev = "rustc-dev",
+ )
+ 
+-COMPILER_COMPONENTS = [COMPONENT.rustc, COMPONENT.llvm_tools, COMPONENT.rust_mingw, COMPONENT.rust_std, COMPONENT.rustc_dev]
++COMPILER_COMPONENTS = [COMPONENT.rustc, COMPONENT.rust_mingw, COMPONENT.rust_std, COMPONENT.rustc_dev]
++LLVM_TOOLS_COMPONENTS = [COMPONENT.llvm_tools]
+ CARGO_COMPONENTS = [COMPONENT.cargo]
+ CLIPPY_COMPONENTS = [COMPONENT.clippy]
+ TARGET_COMPONENTS = [COMPONENT.rust_std, COMPONENT.rustc_dev]
+-ALL_COMPONENTS = COMPILER_COMPONENTS + CARGO_COMPONENTS + CLIPPY_COMPONENTS
++ALL_COMPONENTS = COMPILER_COMPONENTS + LLVM_TOOLS_COMPONENTS + CARGO_COMPONENTS + CLIPPY_COMPONENTS
+ 
+ # The repositories shared by the target triples of a toolchain, by the
+ # component which names them (`<name>__rustc`, ...) and the components they
+@@ -106,6 +108,7 @@ ALL_COMPONENTS = COMPILER_COMPONENTS + CARGO_COMPONENTS + CLIPPY_COMPONENTS
+ _SHARED_REPOSITORIES = {
+     COMPONENT.cargo: CARGO_COMPONENTS,
+     COMPONENT.clippy: CLIPPY_COMPONENTS,
++    COMPONENT.llvm_tools: LLVM_TOOLS_COMPONENTS,
+     COMPONENT.rustc: COMPILER_COMPONENTS,
+ }
+ 
+@@ -381,7 +384,7 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
+             "where the release and the attributes call for it (`rustc-dev` needs `dev_components`, " +
+             "`rust-mingw` a `*-pc-windows-gnu` platform, ...). The toolchains declared here (see `declare_toolchains`) " +
+             "take the components not downloaded from `rustc_anchor`, `std_anchor`, " +
+-            "`cargo_anchor` and `clippy_anchor`. The default downloads everything into one " +
++            "`cargo_anchor`, `clippy_anchor` and `llvm_tools_anchor`. The default downloads everything into one " +
+             "self-contained repository."
+         ),
+         default = ALL_COMPONENTS,
+@@ -420,6 +423,13 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
+     "global_allocator_library": attr.string(
+         doc = "Target that provides allocator functions when a global allocator is used with [`cc_common.link`](https://bazel.build/rules/lib/toplevel/cc_common#link).",
+     ),
++    "llvm_tools_anchor": attr.label(
++        doc = (
++            "A label to any file in the repository holding the `llvm-tools` component when it is not in " +
++            "`components`. The `rust_toolchain` declared here takes `llvm-cov`, `llvm-profdata` and their " +
++            "libraries from there under `bazel coverage` only, so other builds do not fetch that repository."
++        ),
++    ),
+     "netrc": attr.string(
+         doc = ".netrc file to use for authentication; mirrors the eponymous attribute from http_archive",
+     ),
+@@ -428,7 +438,7 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
+     ),
+     "rustc_anchor": attr.label(
+         doc = (
+-            "A label to any file in the repository holding the `rustc` component (and `llvm-tools` and " +
++            "A label to any file in the repository holding the `rustc` component (and " +
+             "`rust-mingw`) when it is not in `components`. The `rust_toolchain` declared here takes the " +
+             "compiler, its libraries and its tools from there, so one download serves every target triple. " +
+             "A repository holding `clippy` without `rustc` links that repository's libraries beside " +
+@@ -588,6 +598,7 @@ def _rust_toolchain_tools_repository_impl(ctx):
+     std_anchor = None if COMPONENT.rust_std in components else ctx.attr.std_anchor
+     cargo_anchor = None if COMPONENT.cargo in components else ctx.attr.cargo_anchor
+     clippy_anchor = None if COMPONENT.clippy in components else ctx.attr.clippy_anchor
++    llvm_tools_anchor = None if COMPONENT.llvm_tools in components else ctx.attr.llvm_tools_anchor
+     has_rustc = COMPONENT.rustc in components or bool(rustc_anchor)
+     has_std = COMPONENT.rust_std in components or bool(std_anchor)
+     has_cargo = COMPONENT.cargo in components or bool(cargo_anchor)
+@@ -719,7 +730,8 @@ def _rust_toolchain_tools_repository_impl(ctx):
+             default_edition = ctx.attr.edition,
+             tools_repository = rustc_anchor.repo_name if rustc_anchor else None,
+             std_repository = std_anchor.repo_name if std_anchor else None,
+-            include_llvm_tools = include_llvm_tools,
++            llvm_tools_repository = llvm_tools_anchor.repo_name if llvm_tools_anchor else None,
++            include_llvm_tools = include_llvm_tools and (COMPONENT.llvm_tools in components or bool(llvm_tools_anchor)),
+             include_linker = include_linker,
+             include_objcopy = include_objcopy,
+             extra_rustc_flags = ctx.attr.extra_rustc_flags,
+@@ -792,7 +804,7 @@ rust_toolchain_tools_repository = repository_rule(
+         "triple into a repository of its own, and Cargo and Clippy into repositories which only " +
+         "targets running them fetch. A repository with `declare_toolchains` declares the " +
+         "`rust_toolchain` and its companions, naming the others through `rustc_anchor`, " +
+-        "`std_anchor`, `cargo_anchor` and `clippy_anchor`.\n" +
++        "`std_anchor`, `cargo_anchor`, `clippy_anchor` and `llvm_tools_anchor`.\n" +
+         "\n" +
+         "A given instance of this rule should be accompanied by a toolchain_repository_proxy " +
+         "invocation to declare its toolchains to Bazel; the indirection allows separating toolchain " +
+@@ -881,9 +893,9 @@ def _shared_tool_repositories(
+     """Declare the repositories every target triple of a toolchain shares.
+ 
+     They are `<name>__rustc`, holding the compiler, the tools which run beside
+-    it and the standard library of the execution platform, `<name>__cargo` and
+-    `<name>__clippy`. None declares toolchains; the repositories of the target
+-    triples do, pointing here.
++    it and the standard library of the execution platform, `<name>__llvm-tools`,
++    `<name>__cargo` and `<name>__clippy`. None declares toolchains; the
++    repositories of the target triples do, pointing here.
+ 
+     Args:
+         name (str): The prefix of the repository names.
+@@ -898,7 +910,7 @@ def _shared_tool_repositories(
+         **kwargs: Download settings for `rust_toolchain_tools_repository` (`sha256s`, `urls`, `auth`, ...).
+ 
+     Returns:
+-        dict[str, str]: A label at the root of each repository, keyed by `rustc`, `cargo` and `clippy`.
++        dict[str, str]: A label at the root of each repository, keyed by `rustc`, `llvm-tools`, `cargo` and `clippy`.
+     """
+     names = {}
+     for suffix in _SHARED_REPOSITORIES:
+@@ -974,9 +986,10 @@ def rust_toolchain_repository(
+     to contain the toolchain declaration, and registers the toolchains.
+ 
+     The release is spread over `<name>__rustc` (the compiler, the tools beside it and the
+-    standard library of the execution platform), `<name>__cargo`, `<name>__clippy` and
+-    `<name>_tools` (the standard library of another target triple and the toolchain
+-    declarations), so that Cargo and Clippy are only fetched by targets running them.
++    standard library of the execution platform), `<name>__llvm-tools`, `<name>__cargo`,
++    `<name>__clippy` and `<name>_tools` (the standard library of another target triple and
++    the toolchain declarations), so that Cargo and Clippy are only fetched by targets running
++    them, and llvm-tools only under `bazel coverage`.
+ 
+     Args:
+         name (str): The name of the generated repository
+@@ -1057,6 +1070,7 @@ def rust_toolchain_repository(
+         rustc_anchor = shared[COMPONENT.rustc],
+         cargo_anchor = shared[COMPONENT.cargo],
+         clippy_anchor = shared[COMPONENT.clippy],
++        llvm_tools_anchor = shared[COMPONENT.llvm_tools],
+         **_target_components(exec_triple, target_triple, shared)
+     )
+ 
+@@ -1512,6 +1526,7 @@ def rust_repository_set(
+             rustc_anchor = shared[COMPONENT.rustc],
+             cargo_anchor = shared[COMPONENT.cargo],
+             clippy_anchor = shared[COMPONENT.clippy],
++            llvm_tools_anchor = shared[COMPONENT.llvm_tools],
+             **_target_components(exec_triple, toolchain.target_triple, shared)
+         )
+ 
+diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.bzl
+--- a/rust/private/repository_utils.bzl
++++ b/rust/private/repository_utils.bzl
+@@ -396,6 +396,12 @@ rust_toolchain(
+ )
+ """
+ 
++def _when_collecting_coverage(label):
++    """A `select` taking `label` only under `bazel coverage`, so other builds do not fetch its repository."""
++    if not label:
++        return repr(None)
++    return 'select({{"@rules_rust//rust/toolchain:collect_code_coverage": "{}", "//conditions:default": None}})'.format(label)
++
+ def BUILD_for_rust_toolchain(
+         name,
+         exec_triple,
+@@ -416,7 +422,8 @@ def BUILD_for_rust_toolchain(
+         opt_level = None,
+         strip_level = None,
+         tools_repository = None,
+-        std_repository = None):
++        std_repository = None,
++        llvm_tools_repository = None):
+     """Emits a toolchain declaration to match an existing compiler and stdlib.
+ 
+     Args:
+@@ -443,16 +450,18 @@ def BUILD_for_rust_toolchain(
+         opt_level (dict, optional): Optimization level config for this toolchain.
+         strip_level (dict, optional): Strip level config for this toolchain.
+         tools_repository (str, optional): The canonical name of the repository holding the compiler, its
+-            libraries and the tools beside it (`llvm-tools`), when it is not the repository this
+-            declaration is written to.
++            libraries and the tools beside it, when it is not the repository this declaration is written to.
+         std_repository (str, optional): The canonical name of the repository holding the standard library
+             for `target_triple`, when it is not the repository this declaration is written to.
++        llvm_tools_repository (str, optional): The canonical name of the repository holding `llvm-tools`,
++            when it is not the repository this declaration is written to.
+ 
+     Returns:
+         str: A rendered template of a `rust_toolchain` declaration
+     """
+     tools = "@@{}//:".format(tools_repository) if tools_repository else "//:"  # buildifier: disable=canonical-repository
+     std = "@@{}//:".format(std_repository) if std_repository else "//:"  # buildifier: disable=canonical-repository
++    llvm_tools = "@@{}//:".format(llvm_tools_repository) if llvm_tools_repository else "//:"  # buildifier: disable=canonical-repository
+ 
+     if stdlib_linkflags == None:
+         stdlib_linkflags = ", ".join([
+@@ -467,9 +476,9 @@ def BUILD_for_rust_toolchain(
+     llvm_profdata_label = None
+     llvm_lib_label = None
+     if include_llvm_tools:
+-        llvm_cov_label = tools + "llvm_cov_bin"
+-        llvm_profdata_label = tools + "llvm_profdata_bin"
+-        llvm_lib_label = tools + "llvm_lib"
++        llvm_cov_label = llvm_tools + "llvm_cov_bin"
++        llvm_profdata_label = llvm_tools + "llvm_profdata_bin"
++        llvm_lib_label = llvm_tools + "llvm_lib"
+     allocator_library_label = None
+     if allocator_library:
+         allocator_library_label = allocator_library
+@@ -506,9 +515,9 @@ def BUILD_for_rust_toolchain(
+         default_edition = default_edition,
+         exec_triple = exec_triple.str,
+         target_triple = target_triple.str,
+-        llvm_cov_label = repr(llvm_cov_label),
+-        llvm_profdata_label = repr(llvm_profdata_label),
+-        llvm_lib_label = repr(llvm_lib_label),
++        llvm_cov_label = _when_collecting_coverage(llvm_cov_label),
++        llvm_profdata_label = _when_collecting_coverage(llvm_profdata_label),
++        llvm_lib_label = _when_collecting_coverage(llvm_lib_label),
+         linker_label = repr(linker_label),
+         linker_preference = repr(linker_preference),
+         linker_type = repr(linker_type),
+diff --git a/rust/toolchain/BUILD.bazel b/rust/toolchain/BUILD.bazel
+--- a/rust/toolchain/BUILD.bazel
++++ b/rust/toolchain/BUILD.bazel
+@@ -6,6 +6,13 @@ load("//rust/private:toolchain_utils.bzl", "rust_toolchain_alias", "toolchain_fi
+ 
+ package(default_visibility = ["//visibility:public"])
+ 
++# Generated `rust_toolchain`s take llvm-tools only under `bazel coverage`, so
++# other builds never fetch them.
++config_setting(
++    name = "collect_code_coverage",
++    values = {"collect_code_coverage": "true"},
++)
++
+ toolchain_files(
+     name = "current_clippy_files",
+     tool = "clippy",

@@ -1,85 +1,88 @@
+//! Path and argument helpers shared by the collectors.
+
 use std::path::{Path, PathBuf};
 
 const RUNTIME_OBJECTS_SUFFIX: &str = "runtime_objects_list.txt";
 
-pub fn runtime_object_lists(manifest: &str) -> Vec<String> {
-    manifest
-        .lines()
-        .map(str::trim)
-        .filter(|line| line.ends_with(RUNTIME_OBJECTS_SUFFIX))
-        .map(str::to_string)
-        .collect()
-}
-
-pub fn object_lines(list: &str) -> Vec<String> {
-    list.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::to_string)
-        .collect()
-}
-
-pub fn resolve(root: &Path, path: &str) -> PathBuf {
-    let p = Path::new(path);
-    if p.is_absolute() {
-        p.to_path_buf()
-    } else {
-        root.join(p)
-    }
-}
-
-/// Where a report the test itself wrote to COVERAGE_OUTPUT_FILE is kept so the merger still sees it.
-pub fn preserved_report(output: &Path, coverage_dir: &Path) -> Option<PathBuf> {
-    if output.starts_with(coverage_dir) {
-        return None;
-    }
-    Some(coverage_dir.join("test_report.dat"))
-}
-
-pub fn export_args(profdata: &Path, root: &Path, objects: &[PathBuf]) -> Vec<String> {
+pub(crate) fn export_args(profdata: &Path, root: &Path, objects: &[PathBuf]) -> Vec<String> {
     let mut args = vec![
-        "export".to_string(),
-        "-format=lcov".to_string(),
-        "-instr-profile".to_string(),
+        "export".to_owned(),
+        "-format=lcov".to_owned(),
+        "-instr-profile".to_owned(),
         profdata.display().to_string(),
-        "-ignore-filename-regex=.*external/.+".to_string(),
+        "-ignore-filename-regex=.*external/.+".to_owned(),
         format!("-path-equivalence=.,{}", root.display()),
     ];
-    for (i, object) in objects.iter().enumerate() {
-        if i > 0 {
-            args.push("-object".to_string());
+    for (index, object) in objects.iter().enumerate() {
+        if index > 0 {
+            args.push("-object".to_owned());
         }
         args.push(object.display().to_string());
     }
     args
 }
 
-/// Makes every SF: path relative to the execroot with forward slashes, as the
-/// coverage manifest spells it. llvm-cov on Windows writes backslashes.
-pub fn rewrite_paths(report: &str, root: &Path) -> String {
-    let root = root.display().to_string().replace('\\', "/");
+pub(crate) fn object_lines(list: &str) -> Vec<String> {
+    list.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+pub(crate) fn preserved_report(output: &Path, coverage_dir: &Path) -> Option<PathBuf> {
+    if output.starts_with(coverage_dir) {
+        return None;
+    }
+    Some(coverage_dir.join("test_report.dat"))
+}
+
+pub(crate) fn resolve(root: &Path, path: &str) -> PathBuf {
+    let candidate = Path::new(path);
+    if candidate.is_absolute() {
+        candidate.to_path_buf()
+    } else {
+        root.join(candidate)
+    }
+}
+
+#[must_use]
+pub(crate) fn rewrite_paths(report: &str, root: &Path) -> String {
+    let prefix = root.display().to_string().replace('\\', "/");
     report
         .split_inclusive('\n')
-        .map(|line| match line.strip_prefix("SF:") {
-            Some(path) => {
-                let end = &path[path.trim_end().len()..];
-                format!("SF:{}{end}", source_path(path.trim_end(), &root))
-            }
-            None => line.to_string(),
+        .map(|line| {
+            line.strip_prefix("SF:").map_or_else(
+                || line.to_owned(),
+                |path| {
+                    let trimmed = path.trim_end();
+                    let end = path.get(trimmed.len()..).unwrap_or_default();
+                    format!("SF:{}{end}", source_path(trimmed, &prefix))
+                },
+            )
         })
         .collect()
 }
 
+pub(crate) fn runtime_object_lists(manifest: &str) -> Vec<String> {
+    manifest
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.ends_with(RUNTIME_OBJECTS_SUFFIX))
+        .map(str::to_owned)
+        .collect()
+}
+
 fn source_path(path: &str, root: &str) -> String {
-    let path = path.replace('\\', "/");
-    let path = path.strip_prefix("/proc/self/cwd/").unwrap_or(&path);
-    let path = match path.get(..root.len()) {
-        Some(prefix) if !root.is_empty() && prefix.eq_ignore_ascii_case(root) => {
-            path[root.len()..].trim_start_matches('/')
+    let slashed = path.replace('\\', "/");
+    let relative = slashed.strip_prefix("/proc/self/cwd/").unwrap_or(&slashed);
+    let unrooted = match relative.split_at_checked(root.len()) {
+        Some((prefix, rest)) if !root.is_empty() && prefix.eq_ignore_ascii_case(root) => {
+            rest.trim_start_matches('/')
         }
-        _ => path,
+        _ => relative,
     };
-    path.strip_prefix("./").unwrap_or(path).to_string()
+    unrooted.strip_prefix("./").unwrap_or(unrooted).to_owned()
 }
 
 #[cfg(test)]
@@ -88,11 +91,11 @@ mod tests {
 
     #[test]
     fn keeps_only_runtime_object_lists_from_manifest() {
-        let manifest = "cc/tests/fixtures/c-app/cli/cli.c\nbazel-out/k8/bin/cc/tests/fixtures/c-app/cli/cli_upstreamruntime_objects_list.txt\n\nbazel-out/k8/bin/x.gcno\n";
+        let manifest = "cc/tests/fixtures/c_app/cli/cli.c\nbazel-out/k8/bin/cc/tests/fixtures/c_app/cli/cli_upstreamruntime_objects_list.txt\n\nbazel-out/k8/bin/x.gcno\n";
         assert_eq!(
             runtime_object_lists(manifest),
             vec![
-                "bazel-out/k8/bin/cc/tests/fixtures/c-app/cli/cli_upstreamruntime_objects_list.txt"
+                "bazel-out/k8/bin/cc/tests/fixtures/c_app/cli/cli_upstreamruntime_objects_list.txt"
             ]
         );
     }
@@ -139,7 +142,7 @@ mod tests {
             args[args.len() - 5..],
             ["a", "-object", "b", "-object", "c"].map(String::from)
         );
-        assert!(args.contains(&"-path-equivalence=.,/r".to_string()));
+        assert!(args.contains(&"-path-equivalence=.,/r".to_owned()));
         assert_eq!(
             args[..4],
             ["export", "-format=lcov", "-instr-profile", "p.profdata"].map(String::from)
@@ -158,7 +161,7 @@ mod tests {
             .filter(|arg| arg.starts_with("-ignore-filename-regex="))
             .collect();
         assert_eq!(ignores, vec!["-ignore-filename-regex=.*external/.+"]);
-        assert!(args.contains(&"-path-equivalence=.,/tmp/ws".to_string()));
+        assert!(args.contains(&"-path-equivalence=.,/tmp/ws".to_owned()));
     }
 
     #[test]

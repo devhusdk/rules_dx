@@ -9,7 +9,7 @@ extern "C" {
 #endif
 
 int dx_openssl_version(void);
-int dx_openssl_digest(const char *input, char out_hex[65]);
+int dx_openssl_digest(const char *input, char *out_hex);
 
 #ifdef __cplusplus
 }

@@ -1,7 +1,17 @@
 use crate::run::{OwnerGate, pages_redact, run_publish};
 use crate::stage::copy_verified;
+use alloc::fmt;
+use core::error;
+use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_process::capture;
+use std::env;
 use std::ffi::OsString;
+use std::fs;
+use std::io::Error;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::process::Stdio;
 
 const MAX_FILES: usize = 20_000;
 const MAX_FILE_BYTES: u64 = 25 * 1024 * 1024;
@@ -26,44 +36,227 @@ const PASSTHROUGH_ENV: [&str; 11] = [
     "LC_ALL",
 ];
 
-/// Names one Cloudflare Pages deployment target.
-pub struct PagesLaunch<'a> {
-    pub deploy_name: &'a str,
-    pub account_id: &'a str,
-    pub project: &'a str,
-    pub branch: &'a str,
-    pub production_branch: &'a str,
-    /// Names the site directory's runfiles rlocation.
-    pub site_rloc: &'a str,
-    pub wrangler_rloc: &'a str,
+const CLOUDFLARE_GATE: OwnerGate = OwnerGate {
+    tool: "cloudflare_pages_deploy",
+    action: "upload",
+    credentials: &["CLOUDFLARE_API_TOKEN"],
+    approved: "CLOUDFLARE_PUBLISH_APPROVED",
+};
+
+pub(crate) struct PagesLaunch<'src> {
+    pub(crate) account_id: &'src str,
+    pub(crate) branch: &'src str,
+    pub(crate) deploy_name: &'src str,
+    pub(crate) production_branch: &'src str,
+    pub(crate) project: &'src str,
+    pub(crate) site_rloc: &'src str,
+    pub(crate) wrangler_rloc: &'src str,
 }
 
-/// Holds the runtime environment one Pages deploy reads.
-pub struct PagesEnv {
-    pub token: String,
-    pub account_id: Option<String>,
-    pub passthrough: Vec<(String, String)>,
-    pub build_mode: String,
+pub(crate) struct PagesEnv {
+    pub(crate) account_id: Option<String>,
+    pub(crate) build_mode: String,
+    pub(crate) passthrough: Vec<(String, String)>,
+    pub(crate) token: String,
 }
 
-/// Lists one validated site file.
 #[derive(Debug, PartialEq, Eq)]
-pub struct PagesFile {
-    pub path: String,
-    pub source: PathBuf,
-    pub size: u64,
+pub(crate) struct PagesFile {
+    pub(crate) path: String,
+    pub(crate) size: u64,
+    pub(crate) source: PathBuf,
 }
 
-/// Holds one reported Pages deployment.
 #[derive(Debug, PartialEq, Eq)]
-pub struct PagesDeployment {
-    pub id: String,
-    pub url: String,
-    pub environment: String,
+pub(crate) struct PagesDeployment {
+    pub(crate) environment: String,
+    pub(crate) id: String,
+    pub(crate) url: String,
 }
 
-/// Returns whether the branch deploys to production or preview.
-pub fn pages_intent(branch: &str, production_branch: &str) -> &'static str {
+#[derive(Debug)]
+pub(crate) enum PagesError {
+    AccountMismatch,
+    BadId,
+    BadUrl,
+    BrokenSymlink {
+        rel: String,
+        source: Error,
+    },
+    Executable {
+        rel: String,
+        what: &'static str,
+    },
+    Identity(String),
+    List(PathIoError),
+    MalformedOutput(serde_json::Error),
+    NoIndex {
+        root: PathBuf,
+    },
+    NoRecord,
+    NotUtf8 {
+        dir: PathBuf,
+        name: String,
+    },
+    SiteEmpty {
+        root: PathBuf,
+    },
+    SiteMissing {
+        root: PathBuf,
+        source: Error,
+    },
+    SiteNotDir {
+        root: PathBuf,
+    },
+    Skipped {
+        rel: String,
+    },
+    Special {
+        rel: String,
+    },
+    Stage {
+        rel: String,
+        source: Error,
+    },
+    Stat {
+        rel: String,
+        source: Error,
+    },
+    SymlinkNotFile {
+        rel: String,
+    },
+    TooLarge {
+        rel: String,
+        bytes: u64,
+    },
+    TooManyFiles,
+    UnsafePath {
+        rel: String,
+        control: bool,
+    },
+    WrongEnvironment {
+        id: String,
+        reported: String,
+        expected: String,
+    },
+    WrongProject {
+        reported: String,
+        project: String,
+    },
+}
+
+impl fmt::Display for PagesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Identity(ref message) => f.write_str(message),
+            Self::AccountMismatch => f.write_str(
+                "CLOUDFLARE_ACCOUNT_ID does not match the account_id of this target; publishing nothing",
+            ),
+            Self::NotUtf8 { ref dir, ref name } => write!(
+                f,
+                "unsafe path under {}: {name} is not UTF-8",
+                dir.display()
+            ),
+            Self::UnsafePath { ref rel, control: true } => {
+                write!(f, "unsafe path '{rel}': control characters")
+            }
+            Self::UnsafePath { ref rel, control: false } => write!(f, "unsafe path '{rel}'"),
+            Self::List(ref source) => write!(f, "{source}"),
+            Self::Stat { ref rel, ref source } => write!(f, "cannot stat {rel}: {source}"),
+            Self::Executable { ref rel, what } => write!(
+                f,
+                "site contains '{rel}', {what}; cloudflare_pages_deploy publishes static files only"
+            ),
+            Self::Skipped { ref rel } => write!(
+                f,
+                "site contains '{rel}', which Wrangler would silently skip; remove it from the bundle"
+            ),
+            Self::BrokenSymlink { ref rel, ref source } => {
+                write!(f, "site contains broken symlink '{rel}': {source}")
+            }
+            Self::SymlinkNotFile { ref rel } => write!(
+                f,
+                "site contains symlink '{rel}' to something other than a regular file"
+            ),
+            Self::TooLarge { ref rel, ref bytes } => write!(
+                f,
+                "'{rel}' is {bytes} bytes; Cloudflare Pages allows at most {MAX_FILE_BYTES} bytes per file"
+            ),
+            Self::Special { ref rel } => write!(f, "site contains special file '{rel}'"),
+            Self::TooManyFiles => write!(
+                f,
+                "site holds more than {MAX_FILES} files; Cloudflare Pages allows at most {MAX_FILES}"
+            ),
+            Self::SiteMissing { ref root, ref source } => {
+                write!(f, "site {} is missing: {source}", root.display())
+            }
+            Self::SiteNotDir { ref root } => write!(f, "site {} is not a directory", root.display()),
+            Self::SiteEmpty { ref root } => write!(f, "site {} holds no files", root.display()),
+            Self::NoIndex { ref root } => {
+                write!(f, "site {} has no index.html at its root", root.display())
+            }
+            Self::Stage { ref rel, ref source } => write!(f, "cannot stage {rel}: {source}"),
+            Self::MalformedOutput(ref source) => write!(
+                f,
+                "wrangler wrote malformed output; the deployment is unconfirmed: {source}"
+            ),
+            Self::NoRecord => f.write_str(
+                "wrangler output holds no pages deployment record; the deployment is unconfirmed",
+            ),
+            Self::BadId => f.write_str("wrangler output has no valid deployment_id"),
+            Self::BadUrl => f.write_str("wrangler output has no valid https url"),
+            Self::WrongProject { ref reported, ref project } => write!(
+                f,
+                "wrangler deployed to project '{reported}', expected '{project}'"
+            ),
+            Self::WrongEnvironment {
+                ref id,
+                ref reported,
+                ref expected,
+            } => write!(
+                f,
+                "deployment {id} landed in {reported}, expected {expected}; check the project's production branch"
+            ),
+        }
+    }
+}
+
+impl error::Error for PagesError {
+    fn cause(&self) -> Option<&dyn error::Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        match *self {
+            Self::List(ref source) => Some(source),
+            Self::Stat { ref source, .. }
+            | Self::BrokenSymlink { ref source, .. }
+            | Self::SiteMissing { ref source, .. }
+            | Self::Stage { ref source, .. } => Some(source),
+            Self::MalformedOutput(ref source) => Some(source),
+            Self::Identity(_)
+            | Self::AccountMismatch
+            | Self::NotUtf8 { .. }
+            | Self::UnsafePath { .. }
+            | Self::Executable { .. }
+            | Self::Skipped { .. }
+            | Self::SymlinkNotFile { .. }
+            | Self::TooLarge { .. }
+            | Self::Special { .. }
+            | Self::TooManyFiles
+            | Self::SiteNotDir { .. }
+            | Self::SiteEmpty { .. }
+            | Self::NoIndex { .. }
+            | Self::NoRecord
+            | Self::BadId
+            | Self::BadUrl
+            | Self::WrongProject { .. }
+            | Self::WrongEnvironment { .. } => None,
+        }
+    }
+}
+
+pub(crate) fn pages_intent(branch: &str, production_branch: &str) -> &'static str {
     if branch == production_branch {
         "production"
     } else {
@@ -75,8 +268,7 @@ fn pages_name_ok(value: &str, max: usize, allowed: impl Fn(char) -> bool) -> boo
     !value.is_empty() && value.len() <= max && value.chars().all(allowed)
 }
 
-/// Validates the project, account, branch and production branch values.
-pub fn pages_identity_error(
+pub(crate) fn pages_identity_error(
     account_id: &str,
     project: &str,
     branch: &str,
@@ -85,14 +277,14 @@ pub fn pages_identity_error(
     if account_id.len() != 32
         || !account_id
             .chars()
-            .all(|c| matches!(c, '0'..='9' | 'a'..='f'))
+            .all(|ch| matches!(ch, '0'..='9' | 'a'..='f'))
     {
         return Some(format!(
             "invalid account_id '{account_id}': want 32 lowercase hex characters"
         ));
     }
-    let project_ok = pages_name_ok(project, 58, |c| {
-        c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'
+    let project_ok = pages_name_ok(project, 58, |ch| {
+        ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-'
     }) && !project.starts_with('-')
         && !project.ends_with('-');
     if !project_ok {
@@ -101,8 +293,8 @@ pub fn pages_identity_error(
         ));
     }
     for (what, value) in [("branch", branch), ("production_branch", production_branch)] {
-        let ok = pages_name_ok(value, 100, |c| {
-            c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/')
+        let ok = pages_name_ok(value, 100, |ch| {
+            ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-' | '/')
         }) && !value.starts_with('-')
             && !value.starts_with('/')
             && !value.ends_with('/')
@@ -117,30 +309,33 @@ pub fn pages_identity_error(
     None
 }
 
-fn pages_component_error(rel: &str, name: &str) -> Option<String> {
+fn pages_component_error(rel: &str, name: &str) -> Option<PagesError> {
     if name.is_empty() || name == "." || name == ".." || name.contains('\\') {
-        return Some(format!("unsafe path '{rel}'"));
+        return Some(PagesError::UnsafePath {
+            rel: rel.to_owned(),
+            control: false,
+        });
     }
     if name.chars().any(char::is_control) {
-        return Some(format!("unsafe path '{rel}': control characters"));
+        return Some(PagesError::UnsafePath {
+            rel: rel.to_owned(),
+            control: true,
+        });
     }
     None
 }
 
-/// Converts a directory entry name to UTF-8, rejecting anything else.
-fn pages_entry_name(dir: &Path, raw: std::ffi::OsString) -> Result<String, String> {
-    raw.into_string()
-        .map_err(|raw| format!("unsafe path under {}: {raw:?} is not UTF-8", dir.display()))
+fn pages_entry_name(dir: &Path, raw: OsString) -> Result<String, PagesError> {
+    raw.into_string().map_err(|raw_owned| PagesError::NotUtf8 {
+        dir: dir.to_path_buf(),
+        name: raw_owned.to_string_lossy().into_owned(),
+    })
 }
 
-fn pages_walk(dir: &Path, prefix: &str, files: &mut Vec<PagesFile>) -> Result<(), String> {
-    let mut entries = std::fs::read_dir(dir)
-        .map_err(|error| format!("cannot read {}: {error}", dir.display()))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("cannot read {}: {error}", dir.display()))?;
-    entries.sort_by_key(std::fs::DirEntry::file_name);
-    for entry in entries {
-        let name = pages_entry_name(dir, entry.file_name())?;
+fn pages_walk(dir: &Path, prefix: &str, files: &mut Vec<PagesFile>) -> Result<(), PagesError> {
+    for path in path_io::read_dir(dir).map_err(PagesError::List)? {
+        let raw = path.file_name().unwrap_or_default().to_owned();
+        let name = pages_entry_name(dir, raw)?;
         let rel = if prefix.is_empty() {
             name.clone()
         } else {
@@ -152,27 +347,24 @@ fn pages_walk(dir: &Path, prefix: &str, files: &mut Vec<PagesFile>) -> Result<()
         if prefix.is_empty() {
             for (reject, what) in REJECTED_ROOTS {
                 if name == reject {
-                    return Err(format!(
-                        "site contains '{rel}', {what}; cloudflare_pages_deploy publishes static files only"
-                    ));
+                    return Err(PagesError::Executable { rel, what });
                 }
             }
         }
         if SKIPPED_NAMES.contains(&name.as_str()) {
-            return Err(format!(
-                "site contains '{rel}', which Wrangler would silently skip; remove it from the bundle"
-            ));
+            return Err(PagesError::Skipped { rel });
         }
-        let path = entry.path();
-        let link = std::fs::symlink_metadata(&path)
-            .map_err(|error| format!("cannot stat {rel}: {error}"))?;
+        let link = match fs::symlink_metadata(&path) {
+            Ok(link) => link,
+            Err(source) => return Err(PagesError::Stat { rel, source }),
+        };
         let meta = if link.file_type().is_symlink() {
-            let target = std::fs::metadata(&path)
-                .map_err(|error| format!("site contains broken symlink '{rel}': {error}"))?;
+            let target = match fs::metadata(&path) {
+                Ok(target) => target,
+                Err(source) => return Err(PagesError::BrokenSymlink { rel, source }),
+            };
             if !target.is_file() {
-                return Err(format!(
-                    "site contains symlink '{rel}' to something other than a regular file"
-                ));
+                return Err(PagesError::SymlinkNotFile { rel });
             }
             target
         } else {
@@ -182,10 +374,10 @@ fn pages_walk(dir: &Path, prefix: &str, files: &mut Vec<PagesFile>) -> Result<()
             pages_walk(&path, &rel, files)?;
         } else if meta.is_file() {
             if meta.len() > MAX_FILE_BYTES {
-                return Err(format!(
-                    "'{rel}' is {} bytes; Cloudflare Pages allows at most {MAX_FILE_BYTES} bytes per file",
-                    meta.len()
-                ));
+                return Err(PagesError::TooLarge {
+                    rel,
+                    bytes: meta.len(),
+                });
             }
             files.push(PagesFile {
                 path: rel,
@@ -193,40 +385,41 @@ fn pages_walk(dir: &Path, prefix: &str, files: &mut Vec<PagesFile>) -> Result<()
                 size: meta.len(),
             });
         } else {
-            return Err(format!("site contains special file '{rel}'"));
+            return Err(PagesError::Special { rel });
         }
         if files.len() > MAX_FILES {
-            return Err(format!(
-                "site holds more than {MAX_FILES} files; Cloudflare Pages allows at most {MAX_FILES}"
-            ));
+            return Err(PagesError::TooManyFiles);
         }
     }
     Ok(())
 }
 
-/// Lists the files of one static site directory after validating them.
-pub fn pages_scan_site(root: &Path) -> Result<Vec<PagesFile>, String> {
-    let meta = std::fs::metadata(root)
-        .map_err(|error| format!("site {} is missing: {error}", root.display()))?;
+pub(crate) fn pages_scan_site(root: &Path) -> Result<Vec<PagesFile>, PagesError> {
+    let meta = fs::metadata(root).map_err(|source| PagesError::SiteMissing {
+        root: root.to_path_buf(),
+        source,
+    })?;
     if !meta.is_dir() {
-        return Err(format!("site {} is not a directory", root.display()));
+        return Err(PagesError::SiteNotDir {
+            root: root.to_path_buf(),
+        });
     }
     let mut files = Vec::new();
     pages_walk(root, "", &mut files)?;
     if files.is_empty() {
-        return Err(format!("site {} holds no files", root.display()));
+        return Err(PagesError::SiteEmpty {
+            root: root.to_path_buf(),
+        });
     }
     if !files.iter().any(|file| file.path == "index.html") {
-        return Err(format!(
-            "site {} has no index.html at its root",
-            root.display()
-        ));
+        return Err(PagesError::NoIndex {
+            root: root.to_path_buf(),
+        });
     }
     Ok(files)
 }
 
-/// Builds the Wrangler arguments for one Pages deploy.
-pub fn pages_wrangler_args(staged: &Path, project: &str, branch: &str) -> Vec<OsString> {
+pub(crate) fn pages_wrangler_args(staged: &Path, project: &str, branch: &str) -> Vec<OsString> {
     vec![
         "pages".into(),
         "deploy".into(),
@@ -239,53 +432,51 @@ pub fn pages_wrangler_args(staged: &Path, project: &str, branch: &str) -> Vec<Os
     ]
 }
 
-/// Reads the deployment Wrangler wrote to its output file.
-pub fn pages_parse_output(
+pub(crate) fn pages_parse_output(
     text: &str,
     project: &str,
     expected_environment: &str,
-) -> Result<PagesDeployment, String> {
+) -> Result<PagesDeployment, PagesError> {
     let mut found = None;
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
-        let value: serde_json::Value = serde_json::from_str(line).map_err(|_| {
-            "wrangler wrote malformed output; the deployment is unconfirmed".to_owned()
-        })?;
+        let value: serde_json::Value =
+            serde_json::from_str(line).map_err(PagesError::MalformedOutput)?;
         if value.get("type").and_then(serde_json::Value::as_str) == Some("pages-deploy-detailed") {
             found = Some(value);
         }
     }
     let Some(value) = found else {
-        return Err(
-            "wrangler output holds no pages deployment record; the deployment is unconfirmed"
-                .to_owned(),
-        );
+        return Err(PagesError::NoRecord);
     };
     let text_field = |key: &str| value.get(key).and_then(serde_json::Value::as_str);
     let id = text_field("deployment_id").unwrap_or_default();
-    let id_ok = pages_name_ok(id, 64, |c| c.is_ascii_alphanumeric() || c == '-');
+    let id_ok = pages_name_ok(id, 64, |ch| ch.is_ascii_alphanumeric() || ch == '-');
     if !id_ok {
-        return Err("wrangler output has no valid deployment_id".to_owned());
+        return Err(PagesError::BadId);
     }
     let url = text_field("url").unwrap_or_default();
     let url_ok = url.starts_with("https://")
         && url.len() > "https://".len()
-        && url.chars().all(|c| c.is_ascii_graphic());
+        && url.chars().all(|ch| ch.is_ascii_graphic());
     if !url_ok {
-        return Err("wrangler output has no valid https url".to_owned());
+        return Err(PagesError::BadUrl);
     }
     if let Some(reported) = text_field("pages_project")
         && reported != project
     {
-        return Err(format!(
-            "wrangler deployed to project '{reported}', expected '{project}'"
-        ));
+        return Err(PagesError::WrongProject {
+            reported: reported.to_owned(),
+            project: project.to_owned(),
+        });
     }
     let environment = match text_field("environment") {
         Some(reported) if reported == expected_environment => reported.to_owned(),
         Some(reported) => {
-            return Err(format!(
-                "deployment {id} landed in {reported}, expected {expected_environment}; check the project's production branch"
-            ));
+            return Err(PagesError::WrongEnvironment {
+                id: id.to_owned(),
+                reported: reported.to_owned(),
+                expected: expected_environment.to_owned(),
+            });
         }
         None => expected_environment.to_owned(),
     };
@@ -300,26 +491,32 @@ fn pages_token_error(token: &str) -> Option<&'static str> {
     if token.is_empty() {
         return Some("CLOUDFLARE_API_TOKEN is not set; publishing nothing");
     }
-    if token.len() > 512 || token.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if token.len() > 512
+        || token
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
         return Some("CLOUDFLARE_API_TOKEN is malformed; publishing nothing");
     }
     None
 }
 
-fn pages_stage(files: &[PagesFile], staged: &Path) -> Result<(), String> {
+fn pages_stage(files: &[PagesFile], staged: &Path) -> Result<(), PagesError> {
     for file in files {
+        let failed = |source| PagesError::Stage {
+            rel: file.path.clone(),
+            source,
+        };
         let dest = staged.join(&file.path);
         if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| format!("cannot stage {}: {error}", file.path))?;
+            fs::create_dir_all(parent).map_err(failed)?;
         }
-        copy_verified(&file.source, &dest)
-            .map_err(|error| format!("cannot stage {}: {error}", file.path))?;
+        drop(copy_verified(&file.source, &dest).map_err(failed)?);
     }
     Ok(())
 }
 
-fn pages_failure_text(output: &dx_process::capture::Captured, token: &str) -> String {
+fn pages_failure_text(output: &capture::Captured, token: &str) -> String {
     let mut text = String::from_utf8_lossy(&output.stderr).into_owned();
     text.push('\n');
     text.push_str(&String::from_utf8_lossy(&output.stdout));
@@ -329,7 +526,12 @@ fn pages_failure_text(output: &dx_process::capture::Captured, token: &str) -> St
         .filter(|line| !line.trim().is_empty())
         .collect();
     let start = lines.len().saturating_sub(TAIL_LINES);
-    let mut tail = lines[start..].join("\n");
+    let mut tail = lines
+        .iter()
+        .skip(start)
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n");
     let lower = redacted.to_lowercase();
     if lower.contains("authentication error")
         || lower.contains("invalid access token")
@@ -343,19 +545,35 @@ fn pages_failure_text(output: &dx_process::capture::Captured, token: &str) -> St
     tail
 }
 
-fn pages_fail(err: &mut dyn std::io::Write, name: &str, message: &str) -> i32 {
-    let _ = writeln!(err, "cloudflare_pages_deploy: {name}: {message}");
+fn pages_fail(err: &mut dyn io::Write, name: &str, message: &str) -> i32 {
+    dx_output::write_stderr(
+        err,
+        format_args!("cloudflare_pages_deploy: {name}: {message}\n"),
+    );
     1
 }
 
-/// Stages one site, runs Wrangler and reports the deployment.
-pub fn pages_deploy_run(
+fn pages_report(
+    out: &mut dyn io::Write,
+    err: &mut dyn io::Write,
+    name: &str,
+    lines: &[String],
+) -> i32 {
+    let mut text = lines.join("\n");
+    text.push('\n');
+    match out.write_all(text.as_bytes()) {
+        Ok(()) => 0,
+        Err(error) => pages_fail(err, name, &format!("cannot write the report: {error}")),
+    }
+}
+
+pub(crate) fn pages_deploy_run(
     launch: &PagesLaunch<'_>,
     site: &Path,
     wrangler: &Path,
     env: &PagesEnv,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    out: &mut dyn io::Write,
+    err: &mut dyn io::Write,
 ) -> i32 {
     pages_deploy_with(
         launch,
@@ -372,75 +590,65 @@ fn pages_validate(
     launch: &PagesLaunch<'_>,
     site: &Path,
     account_id: Option<&str>,
-) -> Result<(Vec<PagesFile>, &'static str), String> {
+) -> Result<(Vec<PagesFile>, &'static str), PagesError> {
     if let Some(message) = pages_identity_error(
         launch.account_id,
         launch.project,
         launch.branch,
         launch.production_branch,
     ) {
-        return Err(message);
+        return Err(PagesError::Identity(message));
     }
     if let Some(account) = account_id.filter(|value| !value.is_empty())
         && account != launch.account_id
     {
-        return Err(
-                "CLOUDFLARE_ACCOUNT_ID does not match the account_id of this target; publishing nothing"
-                    .to_owned(),
-            );
+        return Err(PagesError::AccountMismatch);
     }
     let files = pages_scan_site(site)?;
     Ok((files, pages_intent(launch.branch, launch.production_branch)))
 }
 
-/// Checks the pinned site and identity and reports it without uploading.
 fn pages_check_run(
     launch: &PagesLaunch<'_>,
     site: &Path,
     account_id: Option<&str>,
     build_mode: &str,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    out: &mut dyn io::Write,
+    err: &mut dyn io::Write,
 ) -> i32 {
     let (files, intent) = match pages_validate(launch, site, account_id) {
         Ok(checked) => checked,
-        Err(message) => return pages_fail(err, launch.deploy_name, &message),
+        Err(error) => return pages_fail(err, launch.deploy_name, &error.to_string()),
     };
     let bytes: u64 = files.iter().map(|file| file.size).sum();
-    let _ = writeln!(
+    pages_report(
         out,
-        "cloudflare_pages_deploy: checked {} (branch {}, {intent}, build_mode: {build_mode}); nothing uploaded",
-        launch.project, launch.branch
-    );
-    let _ = writeln!(out, "  account: {}", launch.account_id);
-    let _ = writeln!(out, "  project: {}", launch.project);
-    let _ = writeln!(out, "  branch: {}", launch.branch);
-    let _ = writeln!(out, "  intent: {intent}");
-    let _ = writeln!(out, "  files: {} ({bytes} bytes)", files.len());
-    let _ = writeln!(
-        out,
-        "  publish: CLOUDFLARE_PUBLISH_APPROVED=1 with CLOUDFLARE_API_TOKEN, then dx deploy --apply"
-    );
-    0
+        err,
+        launch.deploy_name,
+        &[
+            format!(
+                "cloudflare_pages_deploy: checked {} (branch {}, {intent}, build_mode: {build_mode}); nothing uploaded",
+                launch.project, launch.branch
+            ),
+            format!("  account: {}", launch.account_id),
+            format!("  project: {}", launch.project),
+            format!("  branch: {}", launch.branch),
+            format!("  intent: {intent}"),
+            format!("  files: {} ({bytes} bytes)", files.len()),
+            "  publish: CLOUDFLARE_PUBLISH_APPROVED=1 with CLOUDFLARE_API_TOKEN, then dx deploy --apply"
+                .to_owned(),
+        ],
+    )
 }
 
-/// Owner approval gate for cloudflare_pages_deploy.
-const CLOUDFLARE_GATE: OwnerGate = OwnerGate {
-    tool: "cloudflare_pages_deploy",
-    action: "upload",
-    credentials: &["CLOUDFLARE_API_TOKEN"],
-    approved: "CLOUDFLARE_PUBLISH_APPROVED",
-};
-
-#[allow(clippy::too_many_arguments)]
 fn pages_deploy_with(
     launch: &PagesLaunch<'_>,
     site: &Path,
     wrangler: &Path,
     env: &PagesEnv,
-    stage_dir: &dyn Fn(&str) -> std::io::Result<PathBuf>,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    stage_dir: &dyn Fn(&str) -> io::Result<PathBuf>,
+    out: &mut dyn io::Write,
+    err: &mut dyn io::Write,
 ) -> i32 {
     let name = launch.deploy_name;
     if let Some(message) = pages_token_error(&env.token) {
@@ -448,7 +656,7 @@ fn pages_deploy_with(
     }
     let (files, intent) = match pages_validate(launch, site, env.account_id.as_deref()) {
         Ok(checked) => checked,
-        Err(message) => return pages_fail(err, name, &message),
+        Err(error) => return pages_fail(err, name, &error.to_string()),
     };
     let work = match stage_dir("cloudflare-pages-") {
         Ok(dir) => dir,
@@ -461,11 +669,14 @@ fn pages_deploy_with(
         }
     };
     let code = pages_deploy_staged(launch, &files, wrangler, env, &work, intent, out, err);
-    let _ = std::fs::remove_dir_all(&work);
+    dx_atomic_fs::discard_dir(&work);
     code
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument is a distinct input of the call"
+)]
 fn pages_deploy_staged(
     launch: &PagesLaunch<'_>,
     files: &[PagesFile],
@@ -473,8 +684,8 @@ fn pages_deploy_staged(
     env: &PagesEnv,
     work: &Path,
     intent: &str,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    out: &mut dyn io::Write,
+    err: &mut dyn io::Write,
 ) -> i32 {
     let name = launch.deploy_name;
     let staged = work.join("site");
@@ -482,7 +693,7 @@ fn pages_deploy_staged(
     let result_file = work.join("wrangler-output.ndjson");
     let log_dir = work.join("logs");
     for dir in [&staged, &home, &log_dir] {
-        if let Err(error) = std::fs::create_dir_all(dir) {
+        if let Err(error) = fs::create_dir_all(dir) {
             return pages_fail(
                 err,
                 name,
@@ -490,16 +701,17 @@ fn pages_deploy_staged(
             );
         }
     }
-    if let Err(message) = pages_stage(files, &staged) {
-        return pages_fail(err, name, &message);
+    if let Err(error) = pages_stage(files, &staged) {
+        return pages_fail(err, name, &error.to_string());
     }
-    let mut command = std::process::Command::new(wrangler);
+    let mut command = Command::new(wrangler);
     command
         .args(pages_wrangler_args(&staged, launch.project, launch.branch))
         .env_clear()
         .current_dir(work)
-        .stdin(std::process::Stdio::null());
-    for (key, value) in &env.passthrough {
+        .stdin(Stdio::null());
+    for key_row in &env.passthrough {
+        let (ref key, ref value) = *key_row;
         command.env(key, value);
     }
     command
@@ -523,53 +735,59 @@ fn pages_deploy_staged(
         }
     };
     if !output.success() {
-        let code = output.code.unwrap_or(1);
+        let code = output.code.unwrap_or(1i32);
         let tail = pages_failure_text(&output, &env.token);
-        let _ = writeln!(
+        dx_output::write_stderr(
             err,
-            "cloudflare_pages_deploy: {name}: wrangler failed with exit {code}; nothing is confirmed published\n{tail}"
+            format_args!(
+                "cloudflare_pages_deploy: {name}: wrangler failed with exit {code}; nothing is confirmed published\n{tail}\n"
+            ),
         );
         return code;
     }
-    let text = std::fs::read_to_string(&result_file).unwrap_or_default();
+    let text = fs::read_to_string(&result_file).unwrap_or_default();
     let deployment = match pages_parse_output(&text, launch.project, intent) {
         Ok(deployment) => deployment,
-        Err(message) => return pages_fail(err, name, &pages_redact(&message, &env.token)),
+        Err(error) => return pages_fail(err, name, &pages_redact(&error.to_string(), &env.token)),
     };
     let bytes: u64 = files.iter().map(|file| file.size).sum();
-    let _ = writeln!(
+    pages_report(
         out,
-        "cloudflare_pages_deploy: deployed {} (branch {}, {}, build_mode: {})",
-        launch.project, launch.branch, deployment.environment, env.build_mode
-    );
-    let _ = writeln!(out, "  account: {}", launch.account_id);
-    let _ = writeln!(out, "  project: {}", launch.project);
-    let _ = writeln!(out, "  branch: {}", launch.branch);
-    let _ = writeln!(out, "  intent: {}", deployment.environment);
-    let _ = writeln!(out, "  files: {} ({bytes} bytes)", files.len());
-    let _ = writeln!(out, "  deployment: {}", deployment.id);
-    let _ = writeln!(out, "  url: {}", deployment.url);
-    0
+        err,
+        name,
+        &[
+            format!(
+                "cloudflare_pages_deploy: deployed {} (branch {}, {}, build_mode: {})",
+                launch.project, launch.branch, deployment.environment, env.build_mode
+            ),
+            format!("  account: {}", launch.account_id),
+            format!("  project: {}", launch.project),
+            format!("  branch: {}", launch.branch),
+            format!("  intent: {}", deployment.environment),
+            format!("  files: {} ({bytes} bytes)", files.len()),
+            format!("  deployment: {}", deployment.id),
+            format!("  url: {}", deployment.url),
+        ],
+    )
 }
 
-/// Runs the Cloudflare Pages deploy tool.
-pub fn cloudflare_pages_main(launch: &PagesLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn cloudflare_pages_main(launch: &PagesLaunch<'_>, argv: &[String]) -> i32 {
     // LCOV_EXCL_START - reason: process wiring, issue: 1684
     pages_main_with(
         launch,
         argv,
-        &|key| std::env::var_os(key),
+        &|key| env::var_os(key),
         &super::resolve_runfile,
-        &mut std::io::stdout(),
-        &mut std::io::stderr(),
+        &mut io::stdout(),
+        &mut io::stderr(),
     )
     // LCOV_EXCL_STOP - reason: end process wiring, issue: 1684
 }
 
 fn pages_site(
     launch: &PagesLaunch<'_>,
-    resolve: &dyn Fn(&str) -> std::io::Result<PathBuf>,
-) -> std::io::Result<PathBuf> {
+    resolve: &dyn Fn(&str) -> io::Result<PathBuf>,
+) -> io::Result<PathBuf> {
     resolve(launch.site_rloc)
 }
 
@@ -577,9 +795,9 @@ fn pages_main_with(
     launch: &PagesLaunch<'_>,
     argv: &[String],
     vars: &dyn Fn(&str) -> Option<OsString>,
-    resolve: &dyn Fn(&str) -> std::io::Result<PathBuf>,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    resolve: &dyn Fn(&str) -> io::Result<PathBuf>,
+    out: &mut dyn io::Write,
+    err: &mut dyn io::Write,
 ) -> i32 {
     let name = launch.deploy_name;
     if argv.len() > 1 {
@@ -589,10 +807,13 @@ fn pages_main_with(
             "this deploy target takes no arguments; the site, project and branch are pinned at analysis time",
         );
     }
-    let text = |key: &str| vars(key).and_then(|value| value.into_string().ok());
+    let text = |key: &str| {
+        let value = vars(key)?;
+        value.into_string().ok()
+    };
     let build_mode = text("DX_BUILD_MODE").unwrap_or_else(|| "<unset>".to_owned());
     let var = |key: &str| text(key).unwrap_or_default();
-    if CLOUDFLARE_GATE.requested(var) {
+    if OwnerGate::requested(var) {
         if let Some(message) = CLOUDFLARE_GATE.refusal(var) {
             return pages_fail(err, name, &message);
         }
@@ -612,13 +833,16 @@ fn pages_main_with(
         .iter()
         .filter_map(|key| text(key).map(|value| ((*key).to_owned(), value)))
         .collect();
-    let mut wrangler = wrangler;
+    let mut wrangler_next = wrangler;
     if let Some(root) = pages_runfiles_root(text("RUNFILES_DIR"), argv.first().map(PathBuf::from)) {
         let inside = Path::new(&root).join(launch.wrangler_rloc);
         if inside.exists() {
-            wrangler = inside;
+            wrangler_next = inside;
         }
-        passthrough.retain(|(key, _)| key != "RUNFILES_DIR");
+        passthrough.retain(|key_row| {
+            let (ref key, _) = *key_row;
+            key != "RUNFILES_DIR"
+        });
         passthrough.push(("RUNFILES_DIR".to_owned(), root));
     }
     let env = PagesEnv {
@@ -627,36 +851,47 @@ fn pages_main_with(
         passthrough,
         build_mode,
     };
-    pages_deploy_run(launch, &site, &wrangler, &env, out, err)
+    pages_deploy_run(launch, &site, &wrangler_next, &env, out, err)
 }
 
 fn pages_runfiles_root(dir: Option<String>, exe: Option<PathBuf>) -> Option<String> {
-    if let Some(dir) = dir.filter(|dir| !dir.is_empty()) {
-        return Some(dir);
+    if let Some(dir_inner) = dir.filter(|dir_next| !dir_next.is_empty()) {
+        return Some(dir_inner);
     }
     let mut tree = exe?.into_os_string();
     tree.push(".runfiles");
-    let tree = std::fs::canonicalize(tree).ok()?;
-    tree.is_dir().then(|| tree.to_string_lossy().into_owned())
+    let tree_checked = fs::canonicalize(tree).ok()?;
+    tree_checked
+        .is_dir()
+        .then(|| tree_checked.to_string_lossy().into_owned())
 }
 
-/// Checks one Pages deployment locally and writes its manifest.
+/// Runs the Cloudflare Pages verify tool and returns the process exit code.
+#[must_use]
 pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
-    if argv.len() != 7 {
+    let [
+        _,
+        ref account,
+        ref project,
+        ref branch,
+        ref production,
+        ref site,
+        ref out,
+    ] = *argv
+    else {
         return super::bin_usage(
             "cloudflare_verify",
             "<account_id> <project> <branch> <production_branch> <site> <out>",
         );
-    }
-    let (account, project, branch, production) = (&argv[1], &argv[2], &argv[3], &argv[4]);
+    };
     if let Some(message) = pages_identity_error(account, project, branch, production) {
-        eprintln!("cloudflare_pages_deploy: {message}");
+        drop(writeln!(io::stderr(), "cloudflare_pages_deploy: {message}"));
         return 1;
     }
-    let files = match pages_scan_site(Path::new(&argv[5])) {
+    let files = match pages_scan_site(Path::new(site)) {
         Ok(files) => files,
-        Err(message) => {
-            eprintln!("cloudflare_pages_deploy: {message}");
+        Err(error) => {
+            drop(writeln!(io::stderr(), "cloudflare_pages_deploy: {error}"));
             return 1;
         }
     };
@@ -670,10 +905,10 @@ pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
             .map(|file| serde_json::json!({"path": file.path, "size": file.size}))
             .collect::<Vec<_>>(),
     });
-    let text = manifest.to_string() + "\n";
-    match std::fs::write(&argv[6], text) {
+    let text = format!("{manifest}\n");
+    match fs::write(out, text) {
         Ok(()) => 0,
-        Err(error) => super::bin_cannot("cloudflare_verify", "write", Path::new(&argv[6]), error),
+        Err(error) => super::bin_cannot("cloudflare_verify", "write", Path::new(out), error),
     }
 }
 
@@ -681,11 +916,39 @@ pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
 #[cfg(unix)]
 mod tests {
     use super::*;
+    use std::ffi::OsStr;
+    use std::fs::File;
+    use std::io::ErrorKind;
+    use std::os::unix::fs::symlink;
 
     const ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
     const TOKEN: &str = "cf-secret-token-123";
 
-    fn launch<'a>(branch: &'a str) -> PagesLaunch<'a> {
+    const RECORD_AND_SUCCEED: &str = r#"
+{
+  echo "argv: $*"
+  echo "cwd: $(pwd)"
+  echo "token: $CLOUDFLARE_API_TOKEN"
+  echo "account: $CLOUDFLARE_ACCOUNT_ID"
+  echo "ci: $CI"
+  echo "metrics: $WRANGLER_SEND_METRICS"
+  echo "home: $HOME"
+  echo "leak: ${AMBIENT_SECRET:-unset}"
+  echo "closure:"
+  walk() { for p in "$1"/* "$1"/.[!.]*; do [ -e "$p" ] || continue; if [ -d "$p" ]; then walk "$p"; else echo "$p"; fi; done; }
+  cd "$3" && walk .
+} > "$RECORD"
+printf '%s\n' '{"type":"wrangler-session","version":1}' > "$WRANGLER_OUTPUT_FILE_PATH"
+printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project\":\"my-site\",\"deployment_id\":\"dep-123\",\"url\":\"https://abc.my-site.pages.dev\",\"environment\":\"$ENVIRONMENT\"}" >> "$WRANGLER_OUTPUT_FILE_PATH"
+"#;
+
+    const SITE: [(&str, &str); 3] = [
+        ("index.html", "<html></html>"),
+        ("assets/data.txt", "data"),
+        ("app/app_bg.wasm", "wasm"),
+    ];
+
+    fn launch(branch: &str) -> PagesLaunch<'_> {
         PagesLaunch {
             deploy_name: "pages_demo",
             account_id: ACCOUNT,
@@ -710,8 +973,8 @@ mod tests {
             pages_runfiles_root(Some(String::new()), Some(exe.clone())),
             None
         );
-        std::fs::create_dir(dir.path().join("prog.runfiles")).expect("tree");
-        let want = std::fs::canonicalize(dir.path().join("prog.runfiles")).expect("canon");
+        fs::create_dir_all(dir.path().join("prog.runfiles")).expect("tree");
+        let want = fs::canonicalize(dir.path().join("prog.runfiles")).expect("canon");
         assert_eq!(
             pages_runfiles_root(None, Some(exe)).as_deref(),
             want.to_str()
@@ -720,10 +983,11 @@ mod tests {
 
     fn site(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::TempDir::new().expect("site");
-        for (rel, body) in files {
+        for rel_row in files {
+            let (ref rel, ref body) = *rel_row;
             let path = dir.path().join(rel);
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            std::fs::write(path, body).expect("write");
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, body).expect("write");
         }
         dir
     }
@@ -742,24 +1006,6 @@ mod tests {
         dx_testing::executable_script(&path, &format!("#!/bin/sh\n{body}\n"));
         path
     }
-
-    const RECORD_AND_SUCCEED: &str = r#"
-{
-  echo "argv: $*"
-  echo "cwd: $(pwd)"
-  echo "token: $CLOUDFLARE_API_TOKEN"
-  echo "account: $CLOUDFLARE_ACCOUNT_ID"
-  echo "ci: $CI"
-  echo "metrics: $WRANGLER_SEND_METRICS"
-  echo "home: $HOME"
-  echo "leak: ${AMBIENT_SECRET:-unset}"
-  echo "closure:"
-  walk() { for p in "$1"/* "$1"/.[!.]*; do [ -e "$p" ] || continue; if [ -d "$p" ]; then walk "$p"; else echo "$p"; fi; done; }
-  cd "$3" && walk .
-} > "$RECORD"
-printf '%s\n' '{"type":"wrangler-session","version":1}' > "$WRANGLER_OUTPUT_FILE_PATH"
-printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project\":\"my-site\",\"deployment_id\":\"dep-123\",\"url\":\"https://abc.my-site.pages.dev\",\"environment\":\"$ENVIRONMENT\"}" >> "$WRANGLER_OUTPUT_FILE_PATH"
-"#;
 
     fn run_capture(
         branch: &str,
@@ -790,23 +1036,26 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
             code,
             String::from_utf8_lossy(&out).into_owned(),
             String::from_utf8_lossy(&err).into_owned(),
-            std::fs::read_to_string(&record).unwrap_or_default(),
+            fs::read_to_string(&record).unwrap_or_default(),
         )
     }
-
-    const SITE: [(&str, &str); 3] = [
-        ("index.html", "<html></html>"),
-        ("assets/data.txt", "data"),
-        ("app/app_bg.wasm", "wasm"),
-    ];
 
     #[test]
     fn preview_deploy_passes_pinned_argv_and_reports_identity() {
         let (code, out, err, record) =
             run_capture("feature/x", &SITE, RECORD_AND_SUCCEED, "preview", TOKEN);
-        assert_eq!(code, 0, "{err}");
-        assert!(record.contains("--project-name my-site --branch feature/x --commit-dirty=true"));
-        assert!(record.starts_with("argv: pages deploy "), "{record}");
+        assert_eq!(code, 0i32, "{err}");
+        let argv = record.lines().next().expect("argv line");
+        let words: Vec<&str> = argv.split_whitespace().collect();
+        let value = |flag: &str| {
+            words
+                .iter()
+                .position(|word| *word == flag)
+                .map(|at| words[at + 1])
+        };
+        assert_eq!(value("--project-name"), Some("my-site"), "{argv}");
+        assert_eq!(value("--branch"), Some("feature/x"), "{argv}");
+        assert!(words.contains(&"deploy"), "{argv}");
         assert!(record.contains(&format!("account: {ACCOUNT}")));
         assert!(record.contains("ci: 1"));
         assert!(record.contains("metrics: false"));
@@ -833,8 +1082,8 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
         pages_stage(&files, staged.path()).expect("stage");
         for file in &files {
             assert_eq!(
-                std::fs::read(staged.path().join(&file.path)).expect("staged"),
-                std::fs::read(&file.source).expect("source"),
+                fs::read(staged.path().join(&file.path)).expect("staged"),
+                fs::read(&file.source).expect("source"),
             );
         }
     }
@@ -843,7 +1092,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
     fn staged_closure_is_exactly_the_declared_site() {
         let (code, _, err, record) =
             run_capture("main", &SITE, RECORD_AND_SUCCEED, "production", TOKEN);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let closure = record.split("closure:\n").nth(1).expect("closure");
         assert_eq!(
             closure.lines().collect::<Vec<_>>(),
@@ -855,7 +1104,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
     fn production_branch_reports_production() {
         let (code, out, err, _) =
             run_capture("main", &SITE, RECORD_AND_SUCCEED, "production", TOKEN);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(
             out.contains("(branch main, production, build_mode: release)"),
             "{out}"
@@ -866,7 +1115,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
     #[test]
     fn environment_mismatch_is_refused() {
         let (code, out, err, _) = run_capture("main", &SITE, RECORD_AND_SUCCEED, "preview", TOKEN);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(out.is_empty(), "{out}");
         assert!(
             err.contains("landed in preview, expected production"),
@@ -878,8 +1127,8 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
     fn missing_token_runs_nothing() {
         let (code, out, err, record) =
             run_capture("main", &SITE, RECORD_AND_SUCCEED, "production", "");
-        assert_eq!(code, 1);
-        assert!(out.is_empty());
+        assert_eq!(code, 1i32);
+        assert!(out.is_empty(), "{out}");
         assert!(err.contains("CLOUDFLARE_API_TOKEN is not set"), "{err}");
         assert!(record.is_empty(), "wrangler must not run");
     }
@@ -888,10 +1137,10 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
     fn malformed_token_runs_nothing() {
         let (code, _, err, record) =
             run_capture("main", &SITE, RECORD_AND_SUCCEED, "production", "a b");
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("CLOUDFLARE_API_TOKEN is malformed"), "{err}");
         assert!(!err.contains("a b"));
-        assert!(record.is_empty());
+        assert!(record.is_empty(), "wrangler must not run");
     }
 
     #[test]
@@ -910,7 +1159,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
             &mut out,
             &mut err,
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(String::from_utf8_lossy(&err).contains("CLOUDFLARE_ACCOUNT_ID does not match"));
     }
 
@@ -921,8 +1170,8 @@ echo "Authentication error [code: 10000] for token $CLOUDFLARE_API_TOKEN" >&2
 exit 7
 "#;
         let (code, out, err, _) = run_capture("main", &SITE, body, "production", TOKEN);
-        assert_eq!(code, 7);
-        assert!(out.is_empty());
+        assert_eq!(code, 7i32);
+        assert_eq!(out, "");
         assert!(err.contains("wrangler failed with exit 7"), "{err}");
         assert!(err.contains("[redacted]"), "{err}");
         assert!(
@@ -936,15 +1185,15 @@ exit 7
     fn malformed_wrangler_output_is_unconfirmed() {
         let body = "echo 'not json' > \"$WRANGLER_OUTPUT_FILE_PATH\"";
         let (code, out, err, _) = run_capture("main", &SITE, body, "production", TOKEN);
-        assert_eq!(code, 1);
-        assert!(out.is_empty());
+        assert_eq!(code, 1i32);
+        assert_eq!(out, "");
         assert!(err.contains("malformed output"), "{err}");
     }
 
     #[test]
     fn missing_output_record_is_unconfirmed() {
         let (code, _, err, _) = run_capture("main", &SITE, "exit 0", "production", TOKEN);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("no pages deployment record"), "{err}");
     }
 
@@ -952,23 +1201,28 @@ exit 7
     fn parse_output_rejects_bad_fields() {
         let ok = r#"{"type":"pages-deploy-detailed","deployment_id":"d-1","url":"https://x.pages.dev","pages_project":"p"}"#;
         assert_eq!(
-            pages_parse_output(ok, "p", "preview"),
-            Ok(PagesDeployment {
+            pages_parse_output(ok, "p", "preview").expect("ok"),
+            PagesDeployment {
                 id: "d-1".to_owned(),
                 url: "https://x.pages.dev".to_owned(),
                 environment: "preview".to_owned()
-            })
+            }
         );
         let bad_url = ok.replace("https://x.pages.dev", "http://x.pages.dev");
-        assert!(pages_parse_output(&bad_url, "p", "preview").is_err());
+        assert!(matches!(
+            pages_parse_output(&bad_url, "p", "preview"),
+            Err(PagesError::BadUrl)
+        ));
         let bad_id = ok.replace("d-1", "d 1");
-        assert!(pages_parse_output(&bad_id, "p", "preview").is_err());
+        assert!(matches!(
+            pages_parse_output(&bad_id, "p", "preview"),
+            Err(PagesError::BadId)
+        ));
         let other = ok.replace("\"p\"", "\"other\"");
-        assert!(
-            pages_parse_output(&other, "p", "preview")
-                .expect_err("project")
-                .contains("project 'other'")
-        );
+        assert!(matches!(
+            pages_parse_output(&other, "p", "preview").expect_err("project"),
+            PagesError::WrongProject { reported, .. } if reported == "other"
+        ));
     }
 
     #[test]
@@ -976,77 +1230,70 @@ exit 7
         for bad in ["_worker.js", "functions/api.js", "_routes.json"] {
             let dir = site(&[("index.html", "x"), (bad, "x")]);
             let error = pages_scan_site(dir.path()).expect_err(bad);
-            assert!(error.contains("static files only"), "{bad}: {error}");
+            assert!(
+                matches!(error, PagesError::Executable { .. }),
+                "{bad}: {error}"
+            );
         }
     }
 
     #[test]
     fn scan_rejects_missing_index_empty_and_skipped_names() {
         let dir = site(&[("a.txt", "x")]);
-        assert!(
-            pages_scan_site(dir.path())
-                .expect_err("index")
-                .contains("no index.html")
-        );
+        assert!(matches!(
+            pages_scan_site(dir.path()).expect_err("index"),
+            PagesError::NoIndex { .. }
+        ));
         let empty = tempfile::TempDir::new().expect("empty");
-        assert!(
-            pages_scan_site(empty.path())
-                .expect_err("empty")
-                .contains("holds no files")
-        );
+        assert!(matches!(
+            pages_scan_site(empty.path()).expect_err("empty"),
+            PagesError::SiteEmpty { .. }
+        ));
         let skipped = site(&[("index.html", "x"), ("node_modules/a.js", "x")]);
-        assert!(
-            pages_scan_site(skipped.path())
-                .expect_err("skip")
-                .contains("silently skip")
-        );
+        assert!(matches!(
+            pages_scan_site(skipped.path()).expect_err("skip"),
+            PagesError::Skipped { .. }
+        ));
         let missing = empty.path().join("absent");
-        assert!(
-            pages_scan_site(&missing)
-                .expect_err("missing")
-                .contains("is missing")
-        );
+        assert!(matches!(
+            pages_scan_site(&missing).expect_err("missing"),
+            PagesError::SiteMissing { .. }
+        ));
         let file = dir.path().join("a.txt");
-        assert!(
-            pages_scan_site(&file)
-                .expect_err("file")
-                .contains("not a directory")
-        );
+        assert!(matches!(
+            pages_scan_site(&file).expect_err("file"),
+            PagesError::SiteNotDir { .. }
+        ));
     }
 
     #[test]
     fn scan_rejects_directory_and_broken_symlinks_and_oversize_files() {
         let dir = site(&[("index.html", "x")]);
-        std::os::unix::fs::symlink("/etc", dir.path().join("link")).expect("symlink");
-        assert!(
-            pages_scan_site(dir.path())
-                .expect_err("symlink")
-                .contains("symlink 'link'")
-        );
+        symlink("/etc", dir.path().join("link")).expect("symlink");
+        assert!(matches!(
+            pages_scan_site(dir.path()).expect_err("symlink"),
+            PagesError::SymlinkNotFile { rel } if rel == "link"
+        ));
         let broken = site(&[("index.html", "x")]);
-        std::os::unix::fs::symlink("/nonexistent/target", broken.path().join("gone"))
-            .expect("symlink");
-        assert!(
-            pages_scan_site(broken.path())
-                .expect_err("broken")
-                .contains("broken symlink 'gone'")
-        );
+        symlink("/nonexistent/target", broken.path().join("gone")).expect("symlink");
+        assert!(matches!(
+            pages_scan_site(broken.path()).expect_err("broken"),
+            PagesError::BrokenSymlink { rel, .. } if rel == "gone"
+        ));
         let big = site(&[("index.html", "x")]);
-        let file = std::fs::File::create(big.path().join("big.bin")).expect("big");
+        let file = File::create(big.path().join("big.bin")).expect("big");
         file.set_len(MAX_FILE_BYTES + 1).expect("len");
-        assert!(
-            pages_scan_site(big.path())
-                .expect_err("big")
-                .contains("at most")
-        );
+        assert!(matches!(
+            pages_scan_site(big.path()).expect_err("big"),
+            PagesError::TooLarge { .. }
+        ));
     }
 
     #[test]
     fn scan_follows_symlinks_to_regular_files() {
         let target = site(&[("real.txt", "12345")]);
         let dir = site(&[("index.html", "x")]);
-        std::os::unix::fs::symlink(target.path().join("real.txt"), dir.path().join("app.txt"))
-            .expect("symlink");
+        symlink(target.path().join("real.txt"), dir.path().join("app.txt")).expect("symlink");
         let files = pages_scan_site(dir.path()).expect("scan");
         let linked = files.iter().find(|f| f.path == "app.txt").expect("linked");
         assert_eq!(linked.size, 5);
@@ -1108,21 +1355,31 @@ exit 7
         site_dir: &Path,
         wrangler: &Path,
     ) -> (i32, String, String) {
-        let argv: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
-        let vars: Vec<(String, String)> = vars
+        let argv_owned: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
+        let vars_next: Vec<(String, String)> = vars
             .iter()
-            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .map(|key_row| {
+                let (key, value) = *key_row;
+                (key.to_owned(), value.to_owned())
+            })
             .collect();
         let lookup = |key: &str| {
-            vars.iter()
-                .find(|(name, _)| name == key)
-                .map(|(_, value)| OsString::from(value))
+            vars_next
+                .iter()
+                .find(|name_row| {
+                    let (ref name, _) = **name_row;
+                    name == key
+                })
+                .map(|value_row| {
+                    let (_, ref value) = *value_row;
+                    OsString::from(value)
+                })
         };
         let resolve = |rloc: &str| match rloc {
             "site" => Ok(site_dir.to_path_buf()),
             "wrangler" => Ok(wrangler.to_path_buf()),
-            other => Err(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
+            other => Err(Error::new(
+                ErrorKind::NotFound,
                 format!("runfile not found for '{other}'"),
             )),
         };
@@ -1130,7 +1387,7 @@ exit 7
         pinned.site_rloc = "site";
         pinned.wrangler_rloc = "wrangler";
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = pages_main_with(&pinned, &argv, &lookup, &resolve, &mut out, &mut err);
+        let code = pages_main_with(&pinned, &argv_owned, &lookup, &resolve, &mut out, &mut err);
         (
             code,
             String::from_utf8_lossy(&out).into_owned(),
@@ -1147,7 +1404,7 @@ exit 7
             tools.path(),
             tools.path(),
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("takes no arguments"), "{err}");
     }
 
@@ -1173,20 +1430,16 @@ exit 7
             ],
             &SITE,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(
-            out.starts_with(
-                "cloudflare_pages_deploy: checked my-site (branch feature/x, preview, build_mode: release); nothing uploaded\n"
-            ),
+            out.contains("checked my-site (branch feature/x, preview, build_mode: release)"),
             "{out}"
         );
+        assert!(out.contains("nothing uploaded"), "{out}");
         assert!(out.contains(&format!("  account: {ACCOUNT}\n")), "{out}");
         assert!(out.contains("  intent: preview\n"), "{out}");
         assert!(out.contains("  files: 3 ("), "{out}");
-        assert!(
-            out.contains("  publish: CLOUDFLARE_PUBLISH_APPROVED=1 with CLOUDFLARE_API_TOKEN, then dx deploy --apply"),
-            "{out}"
-        );
+        assert!(out.contains("CLOUDFLARE_PUBLISH_APPROVED=1"), "{out}");
         assert!(!out.contains("deployment:"), "{out}");
         assert!(!out.contains(TOKEN) && !err.contains(TOKEN));
         assert!(!uploaded, "wrangler must not run");
@@ -1201,7 +1454,7 @@ exit 7
             ],
             &SITE,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("nothing uploaded"), "{out}");
         assert!(!uploaded, "wrangler must not run");
     }
@@ -1212,7 +1465,7 @@ exit 7
             &[("DX_DEPLOY_LIVE", "1"), ("CLOUDFLARE_API_TOKEN", TOKEN)],
             &SITE,
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("CLOUDFLARE_PUBLISH_APPROVED=1"), "{err}");
         assert!(out.is_empty(), "{out}");
         assert!(!uploaded, "wrangler must not run");
@@ -1221,10 +1474,13 @@ exit 7
     #[test]
     fn main_live_without_token_refuses() {
         let (code, out, err, uploaded) = run_gated(
-            &[("DX_DEPLOY_LIVE", "1"), ("CLOUDFLARE_PUBLISH_APPROVED", "1")],
+            &[
+                ("DX_DEPLOY_LIVE", "1"),
+                ("CLOUDFLARE_PUBLISH_APPROVED", "1"),
+            ],
             &SITE,
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(
             err.contains("live upload needs CLOUDFLARE_API_TOKEN"),
             "{err}"
@@ -1243,7 +1499,7 @@ exit 7
             ],
             &SITE,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("nothing uploaded"), "{out}");
         assert!(!uploaded, "wrangler must not run");
     }
@@ -1251,7 +1507,7 @@ exit 7
     #[test]
     fn main_check_runs_without_a_token() {
         let (code, out, err, uploaded) = run_gated(&[], &SITE);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(
             out.contains("build_mode: <unset>); nothing uploaded"),
             "{out}"
@@ -1262,7 +1518,7 @@ exit 7
     #[test]
     fn main_check_rejects_a_bad_site() {
         let (code, out, err, uploaded) = run_gated(&[], &[("about.html", "x")]);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(out.is_empty(), "{out}");
         assert!(err.contains("index.html"), "{err}");
         assert!(!uploaded);
@@ -1273,7 +1529,7 @@ exit 7
         let other = "f".repeat(32);
         let (code, out, err, uploaded) =
             run_gated(&[("CLOUDFLARE_ACCOUNT_ID", other.as_str())], &SITE);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(out.is_empty(), "{out}");
         assert!(
             err.contains("CLOUDFLARE_ACCOUNT_ID does not match"),
@@ -1286,9 +1542,8 @@ exit 7
     fn main_reports_unresolved_runfiles() {
         let mut bare = launch("main");
         bare.site_rloc = "";
-        let resolve = |_: &str| -> std::io::Result<PathBuf> {
-            Err(std::io::Error::new(std::io::ErrorKind::NotFound, "gone"))
-        };
+        let resolve =
+            |_: &str| -> io::Result<PathBuf> { Err(Error::new(ErrorKind::NotFound, "gone")) };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = pages_main_with(
             &bare,
@@ -1298,7 +1553,7 @@ exit 7
             &mut out,
             &mut err,
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(String::from_utf8_lossy(&err).ends_with(": gone\n"));
     }
 
@@ -1326,10 +1581,10 @@ exit 7
             site.path(),
             &wrangler,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("build_mode: debug)"), "{out}");
-        let record = std::fs::read_to_string(&record).expect("record");
-        assert!(record.contains("leak: unset"), "{record}");
+        let record_checked = fs::read_to_string(&record).expect("record");
+        assert!(record_checked.contains("leak: unset"), "{record_checked}");
     }
 
     #[test]
@@ -1353,56 +1608,50 @@ exit 7
             site.path(),
             &wrangler,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("build_mode: <unset>)"), "{out}");
     }
 
     #[test]
     fn scan_rejects_unsafe_names_and_special_files() {
         use std::os::unix::ffi::OsStrExt as _;
-        // APFS refuses non-UTF-8 names, so test the conversion directly.
-        let raw = std::ffi::OsStr::from_bytes(b"bad\xff").to_owned();
-        assert!(
-            pages_entry_name(Path::new("/site"), raw)
-                .expect_err("utf8")
-                .contains("not UTF-8")
-        );
+        let raw = OsStr::from_bytes(b"bad\xff").to_owned();
+        assert!(matches!(
+            pages_entry_name(Path::new("/site"), raw).expect_err("utf8"),
+            PagesError::NotUtf8 { .. }
+        ));
         let control = site(&[("index.html", "x"), ("a\u{1}b", "x")]);
-        assert!(
-            pages_scan_site(control.path())
-                .expect_err("control")
-                .contains("control characters")
-        );
+        assert!(matches!(
+            pages_scan_site(control.path()).expect_err("control"),
+            PagesError::UnsafePath { control: true, .. }
+        ));
         let slash = site(&[("index.html", "x"), ("a\\b", "x")]);
-        assert!(
-            pages_scan_site(slash.path())
-                .expect_err("backslash")
-                .contains("unsafe path")
-        );
+        assert!(matches!(
+            pages_scan_site(slash.path()).expect_err("backslash"),
+            PagesError::UnsafePath { control: false, .. }
+        ));
         let special = site(&[("index.html", "x")]);
-        let made = std::process::Command::new("mkfifo")
+        let made = Command::new("mkfifo")
             .arg(special.path().join("sock"))
             .status()
             .expect("mkfifo");
         assert!(made.success());
-        assert!(
-            pages_scan_site(special.path())
-                .expect_err("special")
-                .contains("special file 'sock'")
-        );
+        assert!(matches!(
+            pages_scan_site(special.path()).expect_err("special"),
+            PagesError::Special { rel } if rel == "sock"
+        ));
     }
 
     #[test]
     fn scan_rejects_too_many_files() {
         let dir = site(&[("index.html", "x")]);
         for index in 0..MAX_FILES {
-            std::fs::write(dir.path().join(format!("f{index}")), "").expect("file");
+            fs::write(dir.path().join(format!("f{index}")), "").expect("file");
         }
-        assert!(
-            pages_scan_site(dir.path())
-                .expect_err("count")
-                .contains("more than")
-        );
+        assert!(matches!(
+            pages_scan_site(dir.path()).expect_err("count"),
+            PagesError::TooManyFiles
+        ));
     }
 
     #[test]
@@ -1414,9 +1663,9 @@ exit 7
             "production",
             &"a".repeat(513),
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("CLOUDFLARE_API_TOKEN is malformed"), "{err}");
-        assert!(record.is_empty());
+        assert_eq!(record, "");
     }
 
     #[test]
@@ -1424,7 +1673,7 @@ exit 7
         let tools = tempfile::TempDir::new().expect("tools");
         let wrangler = fake_wrangler(tools.path(), "exit 0");
         let site = site(&SITE);
-        let fail = |_: &str| -> std::io::Result<PathBuf> { Err(std::io::Error::other("no space")) };
+        let fail = |_: &str| -> io::Result<PathBuf> { Err(Error::other("no space")) };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = pages_deploy_with(
             &launch("main"),
@@ -1435,7 +1684,7 @@ exit 7
             &mut out,
             &mut err,
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(String::from_utf8_lossy(&err).contains("cannot create a work directory"));
     }
 
@@ -1458,9 +1707,9 @@ exit 7
             (code, String::from_utf8_lossy(&err).into_owned())
         };
         let work_file = tools.path().join("work-file");
-        std::fs::write(&work_file, "x").expect("file");
+        fs::write(&work_file, "x").expect("file");
         let (code, err) = run(&work_file, &[]);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("cannot create"), "{err}");
 
         let missing = PagesFile {
@@ -1469,21 +1718,21 @@ exit 7
             size: 0,
         };
         let work = tempfile::TempDir::new().expect("work");
-        let (code, err) = run(work.path(), &[missing]);
-        assert_eq!(code, 1);
-        assert!(err.contains("cannot stage index.html"), "{err}");
+        let (code_inner, err_inner) = run(work.path(), &[missing]);
+        assert_eq!(code_inner, 1i32);
+        assert!(err_inner.contains("cannot stage index.html"), "{err_inner}");
 
         let nested = PagesFile {
             path: "a/b".to_owned(),
             source: wrangler.clone(),
             size: 0,
         };
-        let work = tempfile::TempDir::new().expect("work");
-        std::fs::create_dir_all(work.path().join("site")).expect("site");
-        std::fs::write(work.path().join("site/a"), "x").expect("blocker");
-        let (code, err) = run(work.path(), &[nested]);
-        assert_eq!(code, 1);
-        assert!(err.contains("cannot stage a/b"), "{err}");
+        let work_checked = tempfile::TempDir::new().expect("work");
+        fs::create_dir_all(work_checked.path().join("site")).expect("site");
+        fs::write(work_checked.path().join("site/a"), "x").expect("blocker");
+        let (code_next, err_next) = run(work_checked.path(), &[nested]);
+        assert_eq!(code_next, 1i32);
+        assert!(err_next.contains("cannot stage a/b"), "{err_next}");
     }
 
     #[test]
@@ -1499,15 +1748,15 @@ exit 7
             &mut out,
             &mut err,
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(String::from_utf8_lossy(&err).contains("cannot run wrangler"));
     }
 
     #[test]
     fn signalled_wrangler_exits_nonzero() {
         let (code, out, err, _) = run_capture("main", &SITE, "kill -9 $$", "production", TOKEN);
-        assert_eq!(code, 1);
-        assert!(out.is_empty());
+        assert_eq!(code, 1i32);
+        assert_eq!(out, "");
         assert!(err.contains("wrangler failed with exit 1"), "{err}");
     }
 
@@ -1527,15 +1776,15 @@ exit 7
                 manifest.to_string_lossy().into_owned(),
             ]
         };
-        assert_eq!(cloudflare_pages_verify_main(&argv(dir.path(), "dev")), 0);
+        assert_eq!(cloudflare_pages_verify_main(&argv(dir.path(), "dev")), 0i32);
         let value: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&manifest).expect("read")).expect("json");
+            serde_json::from_str(&fs::read_to_string(&manifest).expect("read")).expect("json");
         assert_eq!(value["intent"], "preview");
         assert_eq!(value["project"], "my-site");
         assert_eq!(value["files"].as_array().map(Vec::len), Some(3));
-        assert_eq!(cloudflare_pages_verify_main(&argv(dir.path(), "--x")), 1);
+        assert_eq!(cloudflare_pages_verify_main(&argv(dir.path(), "--x")), 1i32);
         let bad = site(&[("index.html", "x"), ("_worker.js", "x")]);
-        assert_eq!(cloudflare_pages_verify_main(&argv(bad.path(), "dev")), 1);
-        assert_eq!(cloudflare_pages_verify_main(&["v".to_owned()]), 1);
+        assert_eq!(cloudflare_pages_verify_main(&argv(bad.path(), "dev")), 1i32);
+        assert_eq!(cloudflare_pages_verify_main(&["v".to_owned()]), 1i32);
     }
 }

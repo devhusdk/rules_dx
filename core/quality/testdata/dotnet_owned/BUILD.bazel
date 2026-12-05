@@ -8,11 +8,9 @@ package(default_visibility = [
 
 quality_family(
     name = "csharp_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["audit"],
     family_id = "csharp",
+    format = ["csharpier"],
     lint = ["roslyn"],
 )
 
@@ -34,4 +32,12 @@ csharp_library(
     testonly = True,
     srcs = ["Clean.cs"],
     out = "Clean",
+)
+
+csharp_library(
+    name = "unformatted",
+    testonly = True,
+    srcs = ["Unformatted.cs"],
+    out = "Unformatted",
+    tags = ["manual"],
 )

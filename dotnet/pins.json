@@ -1,5 +1,30 @@
 {
   "archives": {
+    "csharpier": {
+      "sha256": "87089e1284137004f2299219ec241258034f06ffa9112860e9c0d75391087b15",
+      "type": "zip",
+      "urls": [
+        "https://api.nuget.org/v3-flatcontainer/csharpier/1.3.0/csharpier.1.3.0.nupkg"
+      ],
+      "version": "1.3.0"
+    },
+    "dx_paket": {
+      "path": "paket.nupkg",
+      "sha256": "d0820de913117826fb6b34a6bab3a71a0085d07b4f4f49589f114366caa8aff8",
+      "type": "file",
+      "urls": [
+        "https://api.nuget.org/v3-flatcontainer/paket/10.0.0-alpha011/paket.10.0.0-alpha011.nupkg"
+      ],
+      "version": "10.0.0-alpha011"
+    },
+    "fantomas": {
+      "sha256": "193c41974c98ca57bc79769626e47e11fbecbbb47a1c15b2a0b28802ba721310",
+      "type": "zip",
+      "urls": [
+        "https://api.nuget.org/v3-flatcontainer/fantomas/8.1.1/fantomas.8.1.1.nupkg"
+      ],
+      "version": "8.1.1"
+    },
     "libfuzzer_dotnet": {
       "sha256": "c7e8281f29072c9a067d703aeeaaf8aa6b7b063cba2d3bd67cb8d85a48fa7c94",
       "strip_prefix": "libfuzzer-dotnet-bd39d4e88d715ab460a929943645be2a186cde52",
@@ -9,12 +34,12 @@
       "version": "bd39d4e88d715ab460a929943645be2a186cde52"
     },
     "rules_dotnet": {
-      "sha256": "ce35dad18db31cd68323b568dc09c689cc6d75ec16eba1510ccd128bb5f1264e",
-      "strip_prefix": "rules_dotnet-0.22.2",
+      "sha256": "aff55abade9f0327149075fbfd0c477c86f7e65a0e087b1dd2797445ecfb4b05",
+      "strip_prefix": "rules_dotnet-0.23.0",
       "urls": [
-        "https://github.com/bazel-contrib/rules_dotnet/releases/download/v0.22.2/rules_dotnet-v0.22.2.tar.gz"
+        "https://github.com/bazel-contrib/rules_dotnet/releases/download/v0.23.0/rules_dotnet-v0.23.0.tar.gz"
       ],
-      "version": "0.22.2"
+      "version": "0.23.0"
     }
   }
 }

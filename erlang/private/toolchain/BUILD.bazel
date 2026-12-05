@@ -1,50 +1,49 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core:cells.bzl", "unsupported_value")
+load("//core:cells.bzl", "cell_settings", "cells_compatible_with")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":cells.bzl", "otp_cell_settings", "otp_compatible_with")
-load(":cells_tests.bzl", "erlang_cell_tests")
-load(":metadata_tests.bzl", "erlang_metadata_tests")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":pins.bzl", "CELLS")
 
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
-    "pins.json",
-    "cells.bzl",
-    "cells_tests.bzl",
-    "metadata_tests.bzl",
     "otp.bzl",
     "pins.bzl",
     "repos.bzl",
     "extensions.bzl",
 ])
 
-otp_cell_settings(name = "cell")
-
-unsupported_value("unsupported")
-
-erlang_cell_tests(name = "cells")
-
-erlang_metadata_tests(name = "metadata")
+cell_settings(
+    name = "cell",
+    cells = CELLS,
+)
 
 build_test(
     name = "otp_windows_arm64",
-    target_compatible_with = otp_compatible_with(["windows_arm64"]),
-    targets = ["@dx_otp_windows_arm64//:otp"],
+    target_compatible_with = cells_compatible_with(
+        CELLS,
+        "//erlang/private/toolchain",
+        ["windows_arm64"],
+        "erlang",
+    ),
+    targets = ["@dx_erlang_toolchains__windows_arm64//:otp"],
 )
 
 build_test(
     name = "otp_windows_x86_64",
-    target_compatible_with = otp_compatible_with(["windows_x86_64"]),
-    targets = ["@dx_otp_windows_x86_64//:otp"],
+    target_compatible_with = cells_compatible_with(
+        CELLS,
+        "//erlang/private/toolchain",
+        ["windows_x86_64"],
+        "erlang",
+    ),
+    targets = ["@dx_erlang_toolchains__windows_x86_64//:otp"],
 )
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "cells.bzl",
-        "cells_tests.bzl",
-        "metadata_tests.bzl",
         "otp.bzl",
         "pins.bzl",
         "repos.bzl",
@@ -55,6 +54,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

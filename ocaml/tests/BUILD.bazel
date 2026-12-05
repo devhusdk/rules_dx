@@ -1,10 +1,496 @@
-# gazelle:ignore
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core:rlocation.bzl", "runfiles_path")
+load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_test_forward_kwargs", "dx_test_upstream_kwargs")
+load("//core/private/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
+load("//core/private/testing:host_placeholder.bzl", "host_placeholder_test")
+load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources", "toolchain_choice")
+load("//ocaml/private:dune.bzl", "sdk_root", "xcode_env")
+load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
+load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "warning_opts")
+load("//rust:defs.bzl", "rust_test")
+load(":quality_tests.bzl", "ocaml_tools_tests")
+load(":toolchain_tests.bzl", "ocaml_metadata_tests")
+
+exports_files(["defs_tests.bzl"])
+
+ocaml_tools_tests(
+    name = "pins_test",
+    size = "small",
+)
+
+ocaml_metadata_tests(
+    name = "metadata",
+    size = "small",
+)
 
 test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
-        "//ocaml/tests/fixtures/dune-lib:greet_dune_native_test",
-        "//ocaml/tests/fixtures/dune-lib:greet_dune_run_test",
+        "//ocaml/tests/fixtures/dune_lib:greet_dune_native_test",
+        "//ocaml/tests/fixtures/dune_lib:greet_dune_run_test",
+        "//ocaml/tests/fixtures/native:checksum_c_test",
+        "//ocaml/tests/fixtures/native:example_checksum_test",
+        "//ocaml/tests/fixtures/native:example_ledger_test",
+        "//ocaml/tests/fixtures/native:example_lexer_test",
+        "//ocaml/tests/fixtures/native:greet_test",
+        "//ocaml/tests/fixtures/native:native_coverage_test",
+        "//ocaml/tests/fixtures/native:native_test",
+        "//ocaml/tests/fixtures/native:stub_test",
+        "//ocaml/tests/fixtures/negative:declared_dep_is_a_compile_input_test",
+        "//ocaml/tests/fixtures/negative:native_link_passes_static_stub_test",
+        "//ocaml/tests/fixtures/negative:native_link_uses_hermetic_c_tools_test",
+        "//ocaml/tests/fixtures/negative:undeclared_dep_is_not_a_compile_input_test",
+        "//ocaml/tests/fixtures/runtime:app_test",
+        "//ocaml/tests/fixtures/runtime:cmt_info_test",
+        "//ocaml/tests/fixtures/runtime:greet_coverage_files_test",
+        "//ocaml/tests/fixtures/runtime:greet_coverage_filter_test",
+        "//ocaml/tests/fixtures/runtime:greet_test",
     ],
+)
+
+rust_test(
+    name = "collect_test",
+    size = "small",
+    srcs = ["collect_test.rs"],
+    data = [
+        "//ocaml/private/coverage:collect",
+        "//ocaml/private/coverage:collect_test_upstream",
+    ],
+    env = {
+        "DX_COLLECT": "$(rootpath //ocaml/private/coverage:collect)",
+        "DX_COLLECT_UPSTREAM": "$(rlocationpath //ocaml/private/coverage:collect_test_upstream)",
+    },
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "zanuda_test",
+    size = "small",
+    srcs = ["zanuda_test.rs"],
+    data = [
+        "//core/quality/configs/zanuda:config.txt",
+        "//ocaml/private/quality:clean_cmts",
+        "//ocaml/private/quality:dirty_cmts",
+        "//ocaml/private/quality:zanuda",
+        "@dx_ocaml_toolchains//:stdlib_cmi",
+        "@dx_ocaml_toolchains//:stdlib_cmis",
+    ],
+    env = {
+        "CLEAN_LIST": "$(rootpath //ocaml/private/quality:clean_cmts)",
+        "DIRTY_LIST": "$(rootpath //ocaml/private/quality:dirty_cmts)",
+        "STDLIB_CMI": "$(rootpath @dx_ocaml_toolchains//:stdlib_cmi)",
+        "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda)",
+        "ZANUDA_CONFIG": "$(rootpath //core/quality/configs/zanuda:config.txt)",
+    },
+    tags = ["no-coverage"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+config_setting(
+    name = "linux_arm64_exec",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+config_setting(
+    name = "linux_x86_64_exec",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+config_setting(
+    name = "macos_arm64_exec",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+alias(
+    name = "ocamlc",
+    testonly = True,
+    actual = select({
+        ":linux_arm64_exec": "@dx_ocaml_toolchains__linux_arm64//:bin/ocamlc.opt",
+        ":linux_x86_64_exec": "@dx_ocaml_toolchains__linux_x86_64//:bin/ocamlc.opt",
+        ":macos_arm64_exec": "@dx_ocaml_toolchains__macos_arm64//:bin/ocamlc.opt",
+        "//conditions:default": ":ocamlc_unsupported",
+    }),
+)
+
+host_placeholder_test(
+    name = "ocamlc_placeholder",
+    placeholder = "ocamlc_unsupported",
+    tool = ":ocamlc",
+)
+
+filegroup(
+    name = "ocamlc_unsupported",
+    testonly = True,
+)
+
+write_file(
+    name = "warning_opts_json",
+    out = "warning_opts.json",
+    content = [json.encode(WARNING_OPTS)],
+)
+
+rust_test(
+    name = "ocaml_warnings_test",
+    size = "small",
+    srcs = ["ocaml_warnings_test.rs"],
+    crate_name = "ocaml_warnings_test",
+    crate_root = "ocaml_warnings_test.rs",
+    data = [
+        ":ocamlc",
+        ":warning_opts_json",
+        "@dx_ocaml_toolchains//:stdlib_cmi",
+        "@dx_ocaml_toolchains//:stdlib_cmis",
+    ],
+    env = {
+        "OCAMLC": "$(rootpath :ocamlc)",
+        "STDLIB_CMI": "$(rootpath @dx_ocaml_toolchains//:stdlib_cmi)",
+        "WARNING_OPTS": "$(rootpath :warning_opts_json)",
+    },
+    tags = ["no-coverage"],
+    target_compatible_with = OCAML_COMPATIBLE_WITH,
+    deps = [
+        "//tools/testing:dx_testing",
+        "@crates//:serde_json",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "toolchain_tests.bzl",
+        "defs_tests.bzl",
+        "quality_tests.bzl",
+    ],
+    tags = ["corpus"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+dx_wrapper_contract_tests(
+    name = "wrapper_contract_tests",
+    size = "small",
+    extra_checks = [
+        expect_equal(
+            "coverage instruments a hand-written module with a select",
+            type(ocaml_coverage_kwargs({}, "a.ml", "p")["ppx"]),
+            "select",
+        ),
+        expect_equal(
+            "coverage leaves a module with its own ppx alone",
+            ocaml_coverage_kwargs(
+                {"ppx": "//x:y"},
+                "a.ml",
+                "p",
+            ),
+            {"ppx": "//x:y"},
+        ),
+        expect_equal(
+            "coverage_ppx keeps the module's ppx and adds only the file name, runtime and unused-open waiver",
+            sorted(ocaml_coverage_kwargs(
+                {"ppx": "//x:y"},
+                "a.ml",
+                "p",
+                True,
+            ).keys()),
+            [
+                "deps",
+                "opts",
+                "ppx",
+                "ppx_args",
+            ],
+        ),
+        expect_equal(
+            "coverage_ppx keeps the module's own ppx",
+            ocaml_coverage_kwargs(
+                {"ppx": "//x:y"},
+                "a.ml",
+                "p",
+                True,
+            )["ppx"],
+            "//x:y",
+        ),
+        expect_equal(
+            "coverage skips a generated struct",
+            ocaml_coverage_kwargs({}, ":lexer", "p"),
+            {},
+        ),
+        expect_equal(
+            "the native default builds bytecode",
+            toolchain_choice("ocamlopt.opt", "vm"),
+            "ocamlc.opt",
+        ),
+        expect_equal(
+            "an explicit toolchain is kept",
+            toolchain_choice("ocamlc.byte", "vm"),
+            "ocamlc.byte",
+        ),
+        expect_equal(
+            "the sys emitter builds native",
+            toolchain_choice("ocamlopt.opt", "sys"),
+            "ocamlopt.opt",
+        ),
+        expect_equal(
+            "the sys emitter replaces the bytecode default",
+            toolchain_choice("ocamlc.opt", "sys"),
+            "ocamlopt.opt",
+        ),
+        expect_equal(
+            "owned sources are .ml and .mli files",
+            owned_sources("a.ml", ":sig", None, "b.mli"),
+            [
+                "a.ml",
+                "b.mli",
+            ],
+        ),
+        expect_equal(
+            "tags pass through so typecheck covers OCaml",
+            ocaml_with_defaults({"tags": ["x"]}).get("tags"),
+            ["x"],
+        ),
+        expect_equal(
+            "the guard stays with a user list",
+            type(ocaml_with_defaults({"target_compatible_with": ["//x:y"]})["target_compatible_with"]),
+            "select",
+        ),
+        expect_equal(
+            "the guard stays with an empty list",
+            type(ocaml_with_defaults({"target_compatible_with": []})["target_compatible_with"]),
+            "select",
+        ),
+        expect_equal(
+            "binaries link without a runtime only for the vm emitter",
+            type(ocaml_link_kwargs({"opts": ["-g"]})["opts"]),
+            "select",
+        ),
+        expect_equal(
+            "binaries without opts get the emitter select",
+            type(ocaml_link_kwargs({})["opts"]),
+            "select",
+        ),
+        expect_equal(
+            "binaries keep the vm linkage",
+            ocaml_link_kwargs({})["vm_linkage"],
+            "dynamic",
+        ),
+        expect_equal(
+            "configurable opts stay a select",
+            type(ocaml_link_kwargs({"opts": select({"//conditions:default": ["-g"]})})["opts"]),
+            "select",
+        ),
+        expect_equal(
+            "test attributes stay on the forwarder",
+            ocaml_test_upstream_kwargs({
+                "main": ":m",
+                "size": "small",
+            }),
+            {"main": ":m"},
+        ),
+        expect_equal(
+            "testonly is set by ocaml_test, not passed upstream",
+            ocaml_test_upstream_kwargs({
+                "main": ":m",
+                "testonly": True,
+            }),
+            {"main": ":m"},
+        ),
+        expect_equal(
+            "env and env_inherit leave the upstream binary",
+            ocaml_test_upstream_kwargs(dx_test_upstream_kwargs({
+                "env": {"K": "1"},
+                "env_inherit": ["TZ"],
+            })),
+            {
+                "tags": [DX_UPSTREAM_TAG],
+                "visibility": ["//visibility:private"],
+            },
+        ),
+        expect_equal(
+            "env and env_inherit reach the test forwarder",
+            dx_test_forward_kwargs({
+                "env": {"K": "1"},
+                "env_inherit": ["TZ"],
+            }),
+            {
+                "size": "small",
+                "env": {"K": "1"},
+                "env_inherit": ["TZ"],
+            },
+        ),
+        expect_equal(
+            "a .mli sig keeps the target module name",
+            ocaml_default_module_name("m", "m.mli"),
+            "m",
+        ),
+        expect_equal(
+            "a signature target sets the module name",
+            ocaml_default_module_name("m", ":m_sig"),
+            None,
+        ),
+        expect_equal(
+            "a configurable sig leaves the module name upstream",
+            ocaml_default_module_name(
+                "m",
+                select({"//conditions:default": "m.mli"}),
+            ),
+            None,
+        ),
+        expect_equal(
+            "a Label sig leaves the module name upstream",
+            ocaml_default_module_name(
+                "m",
+                label_string("//ocaml/private:m.mli"),
+            ),
+            None,
+        ),
+        expect_equal(
+            "modules get -bin-annot",
+            bin_annot_opts(None),
+            ["-bin-annot"],
+        ),
+        expect_equal(
+            "-bin-annot is appended once",
+            bin_annot_opts([
+                "-g",
+                "-bin-annot",
+            ]),
+            [
+                "-g",
+                "-bin-annot",
+            ],
+        ),
+        expect_equal(
+            "-no-bin-annot opts out",
+            bin_annot_opts(["-no-bin-annot"]),
+            ["-no-bin-annot"],
+        ),
+        expect_equal(
+            "every warning becomes an error",
+            WARNINGS_AS_ERRORS_OPTS,
+            [
+                "-warn-error",
+                "+a",
+            ],
+        ),
+        expect_equal(
+            "modules get the default warnings",
+            warning_opts(bin_annot_opts(None)),
+            ["-bin-annot"] + WARNING_OPTS,
+        ),
+        expect_equal(
+            "a target's own -w replaces the default warnings",
+            warning_opts([
+                "-w",
+                "-27",
+            ]),
+            [
+                "-w",
+                "-27",
+            ],
+        ),
+        expect_equal(
+            "a struct and sig expose both",
+            cmt_entries(
+                [
+                    fake_file(basename = "m.ml"),
+                    fake_file(basename = "m.mli"),
+                ],
+                [fake_file(basename = "m.cmt")],
+                [fake_file(basename = "m.cmti")],
+            )[0].cmti,
+            fake_file(basename = "m.cmti"),
+        ),
+        expect_equal(
+            "the struct maps to its cmt",
+            cmt_entries(
+                [
+                    fake_file(basename = "m.ml"),
+                    fake_file(basename = "m.mli"),
+                ],
+                [fake_file(basename = "m.cmt")],
+                [fake_file(basename = "m.cmti")],
+            )[0].source,
+            fake_file(basename = "m.ml"),
+        ),
+        expect_equal(
+            "the opt-out exposes nothing",
+            cmt_entries(
+                [fake_file(basename = "m.ml")],
+                [],
+                [],
+            ),
+            [],
+        ),
+        expect_equal(
+            "a signature alone maps to its cmti",
+            cmt_entries(
+                [fake_file(basename = "s.mli")],
+                [],
+                [fake_file(basename = "s.cmti")],
+            )[0].signature,
+            fake_file(basename = "s.mli"),
+        ),
+        expect_equal(
+            "main repo runfiles",
+            runfiles_path("_main", "pkg/app.bc"),
+            "_main/pkg/app.bc",
+        ),
+        expect_equal(
+            "external runfiles",
+            runfiles_path("_main", "../repo/bin/ocamlrun"),
+            "repo/bin/ocamlrun",
+        ),
+        expect_equal(
+            "the SDK root is the sysroot directory artifact",
+            sdk_root([fake_file(
+                basename = "sysroot",
+                path = "external/llvm++osx+macos_sdk/sysroot",
+            )]),
+            "external/llvm++osx+macos_sdk/sysroot",
+        ),
+        expect_equal(
+            "the SDK root is the sysroot component of a file under it",
+            sdk_root([fake_file(
+                basename = "a.h",
+                path = "x/sysroot/usr/include/a.h",
+            )]),
+            "x/sysroot",
+        ),
+        expect_equal(
+            "an Xcode link env names the SDK",
+            xcode_env({
+                "APPLE_SDK_PLATFORM": "MacOSX",
+                "XCODE_VERSION_OVERRIDE": "16.4",
+            }),
+            True,
+        ),
+        expect_equal(
+            "a Command Line Tools link env names the SDK",
+            xcode_env({"SDKROOT": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"}),
+            True,
+        ),
+        expect_equal(
+            "an empty link env names no SDK",
+            xcode_env({}),
+            False,
+        ),
+        expect_equal(
+            "launcher runs bytecode on ocamlrun",
+            launcher_descriptor("r", "b"),
+            "program=r\npath=b\n",
+        ),
+    ],
+    file_classes = ["ocaml"],
 )

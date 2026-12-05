@@ -1,15 +1,9 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+extern crate alloc;
 
 use proto::{
-    FileResult, GenerationManifest, IgnoredImport, Mode, Modification, Scope, file_result,
+    AncestorOwned, FileResult, GenerationManifest, IgnoredImport, Mode, Modification, Scope,
+    file_result,
 };
 pub use result_proto::dx::generation::v1 as proto;
 
@@ -43,8 +37,8 @@ pub enum Error {
     DuplicateFile { path: String },
     #[error("missing change for {path:?}")]
     MissingChange { path: String },
-    #[error("invalid UTF-8 at {at}")]
-    InvalidUtf8 { at: String },
+    #[error("invalid UTF-8 at {at}: {reason}")]
+    InvalidUtf8 { at: String, reason: String },
     #[error("invalid digest length for {path:?}: found {found} bytes, want {len}", len = DIGEST_LEN)]
     BadDigestLen { path: String, found: usize },
     #[error("digest mismatch for {path:?}: original digest does not match content")]
@@ -57,8 +51,12 @@ pub enum Error {
     EditOutOfBounds { path: String, index: usize },
     #[error("edit not on UTF-8 boundary at {path:?}[{index}]")]
     EditNotUtf8Boundary { path: String, index: usize },
-    #[error("invalid UTF-8 replacement at {path:?}[{index}]")]
-    InvalidUtf8Replacement { path: String, index: usize },
+    #[error("invalid UTF-8 replacement at {path:?}[{index}]: {reason}")]
+    InvalidUtf8Replacement {
+        path: String,
+        index: usize,
+        reason: String,
+    },
     #[error("no-op edit at {path:?}[{index}]: replacement is identical")]
     NoopEdit { path: String, index: usize },
     #[error("unordered edit at {path:?}[{index}]: edits must be ordered and non-overlapping")]
@@ -83,6 +81,14 @@ pub enum Error {
     IgnoredOrder { index: usize },
     #[error("duplicate ignored import at index {index}")]
     DuplicateIgnoredImport { index: usize },
+    #[error("empty package at ancestor_owned[{index}]: want a non-empty package")]
+    EmptyAncestorPackage { index: usize },
+    #[error("empty rule at ancestor_owned[{index}]: want a non-empty rule")]
+    EmptyAncestorRule { index: usize },
+    #[error("unordered ancestor_owned at index {index}")]
+    AncestorOrder { index: usize },
+    #[error("duplicate ancestor_owned at index {index}")]
+    DuplicateAncestor { index: usize },
     #[error("empty language at error[{index}]: want a non-empty language")]
     EmptyErrorLanguage { index: usize },
     #[error("empty message at error[{index}]: want a non-empty message")]
@@ -97,6 +103,7 @@ pub enum Error {
     CompleteScopeWithErrors { index: usize },
 }
 
+#[must_use]
 pub fn digest(bytes: &[u8]) -> [u8; DIGEST_LEN] {
     dx_digest::blake3(bytes)
 }
@@ -126,7 +133,7 @@ fn validate_scopes(scopes: &[Scope]) -> Result<(), Error> {
     if scopes.is_empty() {
         return Err(Error::EmptyScopes);
     }
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = alloc::collections::BTreeSet::new();
     for (index, scope) in scopes.iter().enumerate() {
         if scope.value.is_empty() {
             return Err(Error::EmptyScope { index });
@@ -166,8 +173,9 @@ fn modification_text<'a>(
     modification: &'a Modification,
 ) -> Result<ModificationText<'a>, Error> {
     let original =
-        str::from_utf8(&modification.original_content).map_err(|_| Error::InvalidUtf8 {
+        str::from_utf8(&modification.original_content).map_err(|error| Error::InvalidUtf8 {
             at: path.to_owned(),
+            reason: error.to_string(),
         })?;
     if modification.original_digest.len() != DIGEST_LEN {
         return Err(Error::BadDigestLen {
@@ -186,9 +194,10 @@ fn modification_text<'a>(
         });
     }
 
-    let mut previous_end = 0_u64;
+    let mut previous_end = 0u64;
     let mut previous_start = None;
     let mut edits = Vec::with_capacity(modification.edits.len());
+    let mut ranges = Vec::with_capacity(modification.edits.len());
     for (index, edit) in modification.edits.iter().enumerate() {
         if edit.start_byte > edit.end_byte {
             return Err(Error::InvertedEdit {
@@ -196,14 +205,16 @@ fn modification_text<'a>(
                 index,
             });
         }
-        if edit.end_byte > original.len() as u64 {
+        let bounds = usize::try_from(edit.start_byte)
+            .ok()
+            .zip(usize::try_from(edit.end_byte).ok())
+            .filter(|&(_, end)| end <= original.len());
+        let Some((start, end)) = bounds else {
             return Err(Error::EditOutOfBounds {
                 path: path.to_owned(),
                 index,
             });
-        }
-        let start = edit.start_byte as usize;
-        let end = edit.end_byte as usize;
+        };
         if !original.is_char_boundary(start) || !original.is_char_boundary(end) {
             return Err(Error::EditNotUtf8Boundary {
                 path: path.to_owned(),
@@ -211,11 +222,12 @@ fn modification_text<'a>(
             });
         }
         let text =
-            str::from_utf8(&edit.replacement).map_err(|_| Error::InvalidUtf8Replacement {
+            str::from_utf8(&edit.replacement).map_err(|error| Error::InvalidUtf8Replacement {
                 path: path.to_owned(),
                 index,
+                reason: error.to_string(),
             })?;
-        if &original.as_bytes()[start..end] == edit.replacement.as_slice() {
+        if original.as_bytes().get(start..end) == Some(edit.replacement.as_slice()) {
             return Err(Error::NoopEdit {
                 path: path.to_owned(),
                 index,
@@ -231,6 +243,7 @@ fn modification_text<'a>(
         }
         previous_start = Some(edit.start_byte);
         previous_end = edit.end_byte;
+        ranges.push((start, end));
         edits.push(Replacement {
             start_byte: edit.start_byte,
             end_byte: edit.end_byte,
@@ -246,12 +259,12 @@ fn modification_text<'a>(
             .sum::<usize>();
     let mut candidate = String::with_capacity(capacity);
     let mut cursor = 0;
-    for (edit, replacement) in modification.edits.iter().zip(&edits) {
-        candidate.push_str(&original[cursor..edit.start_byte as usize]);
+    for ((start, end), replacement) in ranges.into_iter().zip(&edits) {
+        candidate.push_str(original.get(cursor..start).unwrap_or_default());
         candidate.push_str(replacement.text);
-        cursor = edit.end_byte as usize;
+        cursor = end;
     }
-    candidate.push_str(&original[cursor..]);
+    candidate.push_str(original.get(cursor..).unwrap_or_default());
     if candidate == original {
         return Err(Error::UnchangedCandidate {
             path: path.to_owned(),
@@ -265,14 +278,16 @@ fn modification_text<'a>(
     })
 }
 
+/// Returns the UTF-8 text of a file result.
 pub fn file_text(file: &FileResult) -> Result<FileText<'_>, Error> {
     let change = file.change.as_ref().ok_or_else(|| Error::MissingChange {
         path: file.path.clone(),
     })?;
     match change {
         file_result::Change::CreateContent(content) => Ok(FileText::Created {
-            content: str::from_utf8(content).map_err(|_| Error::InvalidUtf8 {
+            content: str::from_utf8(content).map_err(|error| Error::InvalidUtf8 {
                 at: file.path.clone(),
+                reason: error.to_string(),
             })?,
         }),
         file_result::Change::Modification(modification) => Ok(FileText::Modified(
@@ -281,6 +296,7 @@ pub fn file_text(file: &FileResult) -> Result<FileText<'_>, Error> {
     }
 }
 
+/// Returns the candidate bytes of a file result.
 pub fn candidate(file: &FileResult) -> Result<Vec<u8>, Error> {
     Ok(match file_text(file)? {
         FileText::Created { content } => content.as_bytes().to_vec(),
@@ -397,10 +413,38 @@ fn validate_errors(manifest: &GenerationManifest) -> Result<(), Error> {
     Ok(())
 }
 
+fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
+    let mut previous: Option<(&str, &str)> = None;
+    for (index, item) in items.iter().enumerate() {
+        if item.package.is_empty() {
+            return Err(Error::EmptyAncestorPackage { index });
+        }
+        check_path(&format!("ancestor_owned[{index}]"), &item.package)?;
+        if item.rule.is_empty() {
+            return Err(Error::EmptyAncestorRule { index });
+        }
+        let key = (item.package.as_str(), item.rule.as_str());
+        match dx_path::proto_validate::check_sorted_next(previous.as_ref(), &key) {
+            Ok(()) => {}
+            Err(dx_path::proto_validate::OrderViolation::Duplicate) => {
+                return Err(Error::DuplicateAncestor { index });
+            }
+            Err(dx_path::proto_validate::OrderViolation::Unsorted) => {
+                return Err(Error::AncestorOrder { index });
+            }
+        }
+        previous = Some(key);
+    }
+    Ok(())
+}
+
+/// Checks a generation manifest for internal consistency.
 pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
-    let mode = Mode::try_from(manifest.mode).map_err(|_| Error::InvalidMode {
-        found: manifest.mode,
-    })?;
+    let mode = Mode::try_from(manifest.mode)
+        .ok()
+        .ok_or(Error::InvalidMode {
+            found: manifest.mode,
+        })?;
     if mode == Mode::Unspecified {
         return Err(Error::InvalidMode {
             found: manifest.mode,
@@ -415,7 +459,7 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
             }
         }
     }
-    let mut files = std::collections::BTreeSet::new();
+    let mut files = alloc::collections::BTreeSet::new();
     for file in &manifest.files {
         validate_file(file, mode, manifest.scopes.len())?;
         dx_path::proto_validate::check_unique_insert(&mut files, &file.path, |existing| {
@@ -424,13 +468,16 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
             }
         })?;
     }
-    validate_ignored(&manifest.ignored_imports, manifest.scopes.len())
+    validate_ignored(&manifest.ignored_imports, manifest.scopes.len())?;
+    validate_ancestor_owned(&manifest.ancestor_owned)
 }
 
+/// Validates a generation manifest and encodes it.
 pub fn encode_validated(manifest: &GenerationManifest) -> Result<Vec<u8>, Error> {
     dx_path::proto_validate::encode_with_validation(manifest, validate)
 }
 
+/// Decodes a generation manifest and validates it.
 pub fn decode_validated(bytes: &[u8]) -> Result<GenerationManifest, Error> {
     dx_path::proto_validate::decode_with_validation(bytes, validate, Error::Decode)
 }
@@ -477,6 +524,7 @@ mod tests {
                 scope_index: 0,
             }],
             errors: Vec::new(),
+            ancestor_owned: Vec::new(),
         }
     }
 
@@ -543,6 +591,37 @@ mod tests {
     }
 
     #[test]
+    fn ancestor_owned_validated() {
+        let item = |package: &str, rule: &str| AncestorOwned {
+            package: package.into(),
+            rule: rule.into(),
+        };
+        assert_error(
+            sample(Mode::Check),
+            |m| m.ancestor_owned = vec![item("", "//:r")],
+            Error::EmptyAncestorPackage { index: 0 },
+        );
+        assert_error(
+            sample(Mode::Check),
+            |m| m.ancestor_owned = vec![item("a", "")],
+            Error::EmptyAncestorRule { index: 0 },
+        );
+        assert_error(
+            sample(Mode::Check),
+            |m| m.ancestor_owned = vec![item("b", "//:r"), item("a", "//:r")],
+            Error::AncestorOrder { index: 1 },
+        );
+        assert_error(
+            sample(Mode::Check),
+            |m| m.ancestor_owned = vec![item("a", "//:r"), item("a", "//:r")],
+            Error::DuplicateAncestor { index: 1 },
+        );
+        let mut ok = sample(Mode::Check);
+        ok.ancestor_owned = vec![item("a", "//:r"), item("b", "//:r")];
+        assert_eq!(validate(&ok), Ok(()));
+    }
+
+    #[test]
     fn errors_sorted_unique() {
         assert_error(
             failed(Mode::Default),
@@ -577,7 +656,13 @@ mod tests {
             m.errors[1].package = Some("/abs".into());
             m
         });
-        assert!(matches!(result, Err(Error::BadPath { .. })), "{result:?}");
+        assert!(
+            matches!(
+                result,
+                Err(Error::BadPath { .. })
+            ),
+            "{result:?}"
+        );
         let mut m = failed(Mode::Default);
         m.errors[1].package = Some(String::new());
         assert_eq!(validate(&m), Ok(()));
@@ -654,7 +739,10 @@ mod tests {
         ] {
             let mut manifest = sample(Mode::Check);
             manifest.files[0].path = path.into();
-            assert!(matches!(validate(&manifest), Err(Error::BadPath { .. })));
+            assert!(matches!(
+                validate(&manifest),
+                Err(Error::BadPath { .. })
+            ));
         }
         assert_error(
             sample(Mode::Check),
@@ -822,7 +910,7 @@ mod tests {
 
         let cases: Vec<(Box<dyn Fn(&mut Modification)>, Error)> = vec![
             (
-                Box::new(|m| m.original_digest.pop().map(drop).unwrap_or(())),
+                Box::new(|m| m.original_digest.pop().map_or((), drop)),
                 Error::BadDigestLen {
                     path: "pkg/BUILD.bazel".into(),
                     found: 31,
@@ -869,6 +957,10 @@ mod tests {
                 Error::InvalidUtf8Replacement {
                     path: "pkg/BUILD.bazel".into(),
                     index: 0,
+                    reason: String::from_utf8(vec![0xff])
+                        .expect_err("0xff is not UTF-8")
+                        .utf8_error()
+                        .to_string(),
                 },
             ),
             (
@@ -888,7 +980,7 @@ mod tests {
 
     #[test]
     fn utf8_order_overlap_and_candidate_rules() {
-        let mut split = modification("éx".as_bytes());
+        let mut split = modification("\u{e9}x".as_bytes());
         split.edits[0].end_byte = 1;
         assert!(matches!(
             validate(&sample_with(Mode::Check, split)),

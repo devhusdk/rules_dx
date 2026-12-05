@@ -13,6 +13,9 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
+var npmManifestFile = common.ManifestName("npm")
+var npmLockFile = common.LockName("npm")
+
 const (
 	languageName    = "javascript"
 	libraryKind     = "javascript_library"
@@ -23,10 +26,11 @@ const (
 	packageKind     = "npm_package"
 	packageJSONName = "package_json"
 	packageName     = "pkg"
-	linkDefs        = "@npm//:defs.bzl"
 	rootNodeModules = "//:node_modules"
 	rootPackageJSON = "//:package_json"
 )
+
+var linkDefs = "@" + common.HubName("npm") + "//:defs.bzl"
 
 var javascriptKinds = map[string]rule.KindInfo{
 	libraryKind: libraryKindInfo(),
@@ -34,6 +38,7 @@ var javascriptKinds = map[string]rule.KindInfo{
 	binaryKind:  binaryKindInfo(),
 	linkKind:    {},
 	jsLibraryKind: {
+		NonEmptyAttrs:  map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{"srcs": true},
 	},
 	packageKind: {
@@ -117,15 +122,15 @@ const npmHubKey = "javascript:npm_hub"
 
 func configureExt(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
 	common.ConfigureTSPathsExt(c, rel, f, rep)
-	if !fileExists(filepath.Join(c.RepoRoot, filepath.FromSlash(rel), "pnpm-lock.yaml")) {
+	if !fileExists(filepath.Join(c.RepoRoot, filepath.FromSlash(rel), npmLockFile)) {
 		return
 	}
 	ours := c.Exts[npmHubKey] == true
 	if _, set := c.KindMap[linkKind]; set && !ours {
 		return
 	}
-	hub := common.NpmHub(c.RepoRoot, path.Join(rel, "pnpm-lock.yaml"))
-	if hub == "npm" {
+	hub := common.NpmHub(c.RepoRoot, path.Join(rel, npmLockFile))
+	if hub == common.HubName("npm") {
 		if ours {
 			delete(c.KindMap, linkKind)
 			c.Exts[npmHubKey] = false
@@ -158,19 +163,18 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	sort.Strings(sources)
 	var result language.GenerateResult
 	member := args.Config != nil && common.IsPnpmWorkspaceMember(args.Config.RepoRoot, args.Rel)
-	if fileExists(filepath.Join(args.Dir, "pnpm-lock.yaml")) || member {
+	if fileExists(filepath.Join(args.Dir, npmLockFile)) || member {
 		link := rule.NewRule(linkKind, "node_modules")
 		result.Gen = append(result.Gen, link)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	if args.Rel == "" && fileExists(filepath.Join(args.Dir, "package.json")) {
-		pj := rule.NewRule(jsLibraryKind, packageJSONName)
-		pj.SetAttr("srcs", []string{"package.json"})
+	if args.Rel == "" && fileExists(filepath.Join(args.Dir, npmManifestFile)) {
+		pj := rule.NewRule(libraryKind, packageJSONName)
+		pj.SetAttr("srcs", []string{npmManifestFile})
 		pj.SetAttr("visibility", []string{"//visibility:public"})
 		result.Gen = append(result.Gen, pj)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	// TypeScript writes the package target when the package has TS sources.
 	member = member && !hasTypeScript(args.RegularFiles)
 	if len(sources) == 0 {
 		if member {
@@ -225,6 +229,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 
 	plain := common.CustomRunnerTests(args.File, args.OtherGen, testKind, "jest")
 	hasRootPackageJSON := rootPackageJSONExists(args.Config.RepoRoot)
+	esm := common.IsESMPackage(args.Config.RepoRoot, args.Rel)
+	jestConfig := common.JestConfig(args.Config.RepoRoot, args.Rel)
 	var libraries []string
 	for _, p := range plans {
 		if p.test {
@@ -240,6 +246,12 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			r.SetAttr("node_modules", rootNodeModules)
 			if hasRootPackageJSON {
 				r.SetAttr("package_json", rootPackageJSON)
+			}
+			if esm {
+				r.SetAttr("node_options", []string{"--experimental-vm-modules"})
+			}
+			if jestConfig != "" {
+				r.SetAttr("config", jestConfig)
 			}
 			result.Gen = append(result.Gen, r)
 			result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
@@ -269,10 +281,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	return mergeStale(args.File, result)
 }
 
-// addPackage adds the npm_package a pnpm workspace link resolves to.
 func addPackage(result language.GenerateResult, libraries []string) language.GenerateResult {
 	pkg := rule.NewRule(packageKind, packageName)
-	pkg.SetAttr("srcs", append([]string{"package.json"}, libraries...))
+	pkg.SetAttr("srcs", append([]string{npmManifestFile}, libraries...))
 	pkg.SetAttr("visibility", []string{"//visibility:public"})
 	result.Gen = append(result.Gen, pkg)
 	result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
@@ -291,7 +302,6 @@ func hasTypeScript(files []string) bool {
 	return false
 }
 
-// servesEntry reports whether a binary runs entry.
 func servesEntry(entry string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool { return r.AttrString("main") == entry }
 }
@@ -302,7 +312,7 @@ func mergeStale(file *rule.File, result language.GenerateResult) language.Genera
 		case linkKind:
 			return false
 		case jsLibraryKind:
-			return r.Name() == packageJSONName
+			return file.Pkg == "" && r.Name() == packageJSONName
 		case packageKind:
 			return r.Name() == packageName
 		case testKind:
@@ -314,9 +324,8 @@ func mergeStale(file *rule.File, result language.GenerateResult) language.Genera
 	})
 }
 
-// rootPackageJSONExists reports whether the repo root has a package.json file.
 func rootPackageJSONExists(repoRoot string) bool {
-	return fileExists(filepath.Join(repoRoot, "package.json"))
+	return fileExists(filepath.Join(repoRoot, npmManifestFile))
 }
 
 func fileExists(name string) bool {

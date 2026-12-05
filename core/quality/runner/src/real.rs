@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
+use quality_adapter::parsers::common::ParseError;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -6,43 +7,37 @@ use std::path::{Path, PathBuf};
 use quality_adapter::commands::{self, Invocation};
 use quality_adapter::exec::{self, ChildOutput, MirrorFile, Scratch};
 use quality_adapter::launch;
-use quality_adapter::parsers::ParseError;
 
 use crate::RunnerError;
 
-pub use tools_gen::REAL_TOOLS;
+pub(crate) use quality_real_tools::REAL_TOOLS;
 
-/// Bicep reads the nearest `bicepconfig.json` upward from each file; one at the scratch root
-/// (the bound config) stops the search before it reaches the host.
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
-/// Home of the Bicep child: its module cache is `$HOME/.bicep`, so it starts empty and no `br:`
-/// reference resolves from the host.
 const BICEP_HOME_REL: &str = "dx-bicep/home";
 const PKL_LSP_HOME_REL: &str = ".dx-pkl-lsp/home";
-const HELMFMT_HOME_REL: &str = "dx-helmfmt/home";
-/// The request env key naming the provider mirror roots, joined with `|`.
+const BUF_CACHE_REL: &str = "dx-buf/cache";
+const TOMBI_CACHE_REL: &str = "dx-tombi/cache";
+const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
+const LATEXINDENT_HOME_REL: &str = "dx-latexindent/home";
+const LATEXINDENT_PAR_DIR: &str = "dx-latexindent-par";
 const TERRAFORM_PLUGIN_DIRS_ENV: &str = "DX_TERRAFORM_PLUGIN_DIRS";
 const TERRAFORM_EMPTY_MIRROR_REL: &str = "dx-terraform/empty-mirror";
 const TERRAFORM_CLI_CONFIG_REL: &str = "dx-terraform/cli.tfrc";
-/// Empty plugin home: tflint never downloads or finds a provider ruleset.
 const TFLINT_PLUGIN_DIR_REL: &str = "dx-tflint-plugins";
-/// Scratch dir holding one launcher shim per `path_tools` helper; the child's whole `PATH`.
 const PATH_TOOLS_DIR_REL: &str = "dx-path-tools";
-const DEADNIX_STANDARD: &str = include_str!("../../tiers/deadnix/standard.txt");
-const ZANUDA_STANDARD: &str = include_str!("../../tiers/zanuda/standard.txt");
-const ZANUDA_STRICT: &str = include_str!("../../tiers/zanuda/strict.txt");
-const JULIALINT_STANDARD: &str = include_str!("../../tiers/julialint/standard.toml");
+const DEADNIX_SHIPPED: &str = include_str!("../../configs/deadnix/config.txt");
+const ZANUDA_SHIPPED: &str = include_str!("../../configs/zanuda/config.txt");
+const JULIALINT_SHIPPED: &str = include_str!("../../configs/julialint/config.toml");
 
-/// The non-empty lines of the bound tier file, or of the standard tier when none is bound.
-fn tier_lines(
+fn config_lines(
     tool_id: &str,
     config: Option<&Path>,
-    standard: &str,
+    shipped: &str,
 ) -> Result<Vec<String>, RunnerError> {
     let text = match config {
         Some(path) => std::fs::read_to_string(path)
             .map_err(|err| execution(tool_id, format!("read {}: {err}", path.display())))?,
-        None => standard.to_owned(),
+        None => shipped.to_owned(),
     };
     Ok(text
         .lines()
@@ -53,47 +48,56 @@ fn tier_lines(
 }
 
 const CUE_STATE_REL: &str = ".dx-cue-state";
-/// The std file name selene resolves `std = "lua53+lua54"` against.
 const SELENE_STD_FILE: &str = "lua54.yml";
 const SELENE_STD_BYTES: &[u8] = include_bytes!("../../../../lua/private/quality/lua54.yml");
 
-pub struct RealTool {
-    pub binary: PathBuf,
-    pub extra_env: Vec<(String, String)>,
-    pub config_rel: Option<String>,
-    pub edition: Option<String>,
-    pub dialect: Option<String>,
+pub(crate) struct RealTool {
     pub args: Vec<String>,
+    pub binary: PathBuf,
+    pub config_rel: Option<String>,
+    pub dialect: Option<String>,
+    pub edition: Option<String>,
+    pub extra_env: Vec<(String, String)>,
+    pub path_tools: Vec<PathTool>,
+    pub search_paths: Vec<PathBuf>,
     pub tool_files: Vec<(String, Vec<u8>)>,
     pub upstream_diagnostics: Vec<PathBuf>,
-    pub search_paths: Vec<PathBuf>,
-    /// Helper executables placed on the child's `PATH` as shims: `(name, binary)`.
-    pub path_tools: Vec<(String, PathBuf)>,
 }
 
-pub type SpawnFn = fn(&[OsString], &Path, &[(OsString, OsString)]) -> io::Result<ChildOutput>;
+fn yamlfmt_document_start(tool: &RealTool) -> bool {
+    tool.args.iter().any(|arg| arg == "document_start")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathTool {
+    pub args: Vec<String>,
+    pub binary: PathBuf,
+    pub name: String,
+}
+
+pub(crate) type SpawnFn =
+    fn(&[OsString], &Path, &[(OsString, OsString)]) -> io::Result<ChildOutput>;
 
 type StagedPair = (String, PathBuf);
 
 struct StagedScratch {
-    scratch: Scratch,
     pairs: Vec<StagedPair>,
-    sibling_pairs: Vec<StagedPair>,
     resolve_pairs: Vec<StagedPair>,
+    scratch: Scratch,
+    sibling_pairs: Vec<StagedPair>,
 }
 
-pub struct RealBackend {
-    tools: BTreeMap<String, RealTool>,
-    scratch_parent: PathBuf,
-    spawn: SpawnFn,
+pub(crate) struct RealBackend {
     argv_limit: fn(&OsStr) -> Option<usize>,
+    last_stderr: core::cell::RefCell<Vec<u8>>,
+    scratch_parent: PathBuf,
     shard: String,
-    /// `dx <quality> --unsafe`: fixers also apply what their tool marks unsafe.
+    spawn: SpawnFn,
+    tools: BTreeMap<String, RealTool>,
     unsafe_fixes: bool,
-    last_stderr: std::cell::RefCell<Vec<u8>>,
 }
 
-pub fn real_spawn(
+pub(crate) fn real_spawn(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -101,12 +105,6 @@ pub fn real_spawn(
     exec::spawn(argv, cwd, env)
 }
 
-/// The invocation with its binary spelled as an absolute path.
-///
-/// A tool reads its own runfiles from `argv[0]`, and the runner starts every tool in a
-/// scratch directory it has just created. A relative binary therefore names its runfiles
-/// relative to that scratch directory, where nothing was ever built. Windows leans on this
-/// hardest: a batch launcher resolves `%~f0` against the working directory it was handed.
 fn absolute_argv(argv: &[OsString]) -> Vec<OsString> {
     let mut out = argv.to_vec();
     if let Some(first) = out.first_mut() {
@@ -120,43 +118,33 @@ fn absolute_argv(argv: &[OsString]) -> Vec<OsString> {
     out
 }
 
-/// The runfiles manifest that sits beside a tool.
-///
-/// A launcher that guesses its own manifest can land on an unrelated runfiles tree, so
-/// name the file that describes this tool. Which of the two names Bazel wrote depends on
-/// whether the executable carries a suffix, so take whichever one is there.
-///
-/// `RUNFILES_DIR` is never rewritten: pointing it at the runner's own tree would break
-/// every tool whose runfiles the runner does not carry.
-fn own_runfiles_manifest(binary: &Path) -> Vec<(OsString, OsString)> {
+fn own_runfiles_env(binary: &Path) -> Vec<(OsString, OsString)> {
     let path = if binary.is_absolute() {
         binary.to_owned()
     } else {
         std::env::current_dir().unwrap_or_default().join(binary)
     };
+    if dx_path::manifest_beside(&path).is_none()
+        && let Some(tree) = dx_path::runfiles_dir_beside(&path)
+    {
+        return vec![(OsString::from("RUNFILES_DIR"), tree.into_os_string())];
+    }
     vec![(
         OsString::from("RUNFILES_MANIFEST_FILE"),
-        dx_path::manifest_for(&path)
-            .to_string_lossy()
-            .into_owned()
-            .into(),
+        dx_path::manifest_for(&path).into_os_string(),
     )]
 }
 
-/// Launchers that read the manifest beside their own binary on every platform.
 const ALWAYS_OWN_MANIFEST: &[&str] = &["pydoclint", "rst2html"];
 
-/// Whether a launcher finds its runfiles beside its real path, not beside a symlink to it.
 fn resolves_launcher(tool_id: &str) -> bool {
-    matches!(tool_id, "psscriptanalyzer" | "julia_format")
+    tool_id == "psscriptanalyzer"
 }
 
-/// Whether a tool's launcher reads the runfiles manifest beside its own binary.
 fn reads_own_manifest(tool_id: &str) -> bool {
     ALWAYS_OWN_MANIFEST.contains(&tool_id)
 }
 
-/// Names the manifest beside one resolved JavaScript launcher when it exists.
 fn javascript_manifest(binary: &Path) -> Option<(OsString, OsString)> {
     dx_path::manifest_beside(binary).map(|manifest| {
         (
@@ -166,10 +154,9 @@ fn javascript_manifest(binary: &Path) -> Option<(OsString, OsString)> {
     })
 }
 
-/// The runfiles env one launcher needs, keyed by the tool the launcher belongs to.
 fn launcher_env(tool_id: &str, binary: &Path) -> Vec<(OsString, OsString)> {
     if reads_own_manifest(tool_id) {
-        return own_runfiles_manifest(binary);
+        return own_runfiles_env(binary);
     }
     if launch::policy_for(tool_id) == launch::RunfilesPolicy::OwnManifest {
         return javascript_manifest(binary).into_iter().collect();
@@ -177,30 +164,34 @@ fn launcher_env(tool_id: &str, binary: &Path) -> Vec<(OsString, OsString)> {
     Vec::new()
 }
 
-/// A `/bin/sh` shim that sets the launcher's env, then execs its absolute path.
-fn unix_shim(binary: &str, env: &[(String, String)]) -> String {
-    fn quote(text: &str) -> String {
-        format!("'{}'", text.replace('\'', "'\\''"))
-    }
-    let mut out = String::from("#!/bin/sh\n");
-    for (key, value) in env {
+const UNIX_WRAPPER_SHEBANG: &str = "#!/bin/sh\n";
+
+fn unix_wrapper(binary: &str, args: &[String], env: &[(String, String)]) -> String {
+    use dx_process_core::shell::quote;
+    let mut out = String::from(UNIX_WRAPPER_SHEBANG);
+    for &(ref key, ref value) in env {
         out.push_str(&format!("{key}={}\nexport {key}\n", quote(value)));
     }
-    // The child PATH is only the shim dir; launchers that start with
-    // `#!/usr/bin/env bash` need the system default search path back.
     out.push_str("unset PATH\n");
-    out.push_str(&format!("exec {} \"$@\"\n", quote(binary)));
+    out.push_str(&format!("exec {}", quote(binary)));
+    for arg in args {
+        out.push_str(&format!(" {}", quote(arg)));
+    }
+    out.push_str(" \"$@\"\n");
     out
 }
 
-/// A `.cmd` shim with CRLF endings. Characters `cmd.exe` would reinterpret are refused.
-fn windows_shim(binary: &str, env: &[(String, String)]) -> Result<String, String> {
+fn windows_wrapper(
+    binary: &str,
+    args: &[String],
+    env: &[(String, String)],
+) -> Result<String, String> {
     let bad = |text: &str| {
         text.chars()
             .any(|c| matches!(c, '%' | '"' | '^' | '!' | '\n' | '\r'))
     };
     let mut out = String::from("@echo off\r\n");
-    for (key, value) in env {
+    for &(ref key, ref value) in env {
         if bad(key) || bad(value) {
             return Err(format!("unsafe character in {key} value"));
         }
@@ -210,35 +201,43 @@ fn windows_shim(binary: &str, env: &[(String, String)]) -> Result<String, String
         return Err("unsafe character in launcher path".to_owned());
     }
     out.push_str("set \"PATH=\"\r\n");
-    out.push_str(&format!("\"{binary}\" %*\r\n"));
+    out.push_str(&format!("\"{binary}\""));
+    for arg in args {
+        if bad(arg) || arg.is_empty() || arg.contains([' ', '\t']) {
+            return Err(format!("unsafe wrapper argument {arg:?}"));
+        }
+        out.push_str(&format!(" {arg}"));
+    }
+    out.push_str(" %*\r\n");
     Ok(out)
 }
 
-fn write_path_shim(
+fn write_path_wrapper(
     dir: &Path,
-    name: &str,
-    binary: &Path,
+    tool: &PathTool,
     env: &[(OsString, OsString)],
 ) -> Result<(), String> {
-    let env: Vec<(String, String)> = env
+    let name = tool.name.as_str();
+    let vars: Vec<(String, String)> = env
         .iter()
-        .map(|(key, value)| {
+        .map(|&(ref key, ref value)| {
             (
                 key.to_string_lossy().into_owned(),
                 value.to_string_lossy().into_owned(),
             )
         })
         .collect();
-    let binary = binary.to_string_lossy();
+    let binary = tool.binary.to_string_lossy();
     if cfg!(windows) {
-        let body = windows_shim(&binary, &env)?;
+        let body = windows_wrapper(&binary, &tool.args, &vars)?;
         std::fs::write(dir.join(format!("{name}.cmd")), body).map_err(|err| err.to_string())
     } else {
         let path = dir.join(name);
-        std::fs::write(&path, unix_shim(&binary, &env)).map_err(|err| err.to_string())?;
+        std::fs::write(&path, unix_wrapper(&binary, &tool.args, &vars))
+            .map_err(|err| err.to_string())?;
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
+            use std::os::unix::fs::PermissionsExt as _;
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
                 .map_err(|err| err.to_string())?;
         }
@@ -261,46 +260,49 @@ fn dependency_failure(
 ) -> RunnerError {
     let mut names: Vec<String> = resolve_pairs
         .iter()
-        .filter(|(_, absolute)| {
+        .filter(|&&(_, ref absolute)| {
             reported
                 .iter()
                 .any(|r| r.as_str() == absolute.to_string_lossy())
         })
-        .map(|(workspace, _)| workspace.clone())
+        .map(|&(ref workspace, _)| workspace.clone())
         .collect();
     names.sort();
     names.dedup();
     execution(tool_id, format!("{what}: {}", names.join(", ")))
 }
 
-fn missing_tier_base(tool_id: &str) -> RunnerError {
+fn missing_base(tool_id: &str) -> RunnerError {
     execution(
         tool_id,
         format!(
-            "invariant: {tool_id} reached the runner with no bound config; a tier base should be bound (dx bug)"
+            "invariant: {tool_id} reached the runner with no bound config; the shipped config should be bound (dx bug)"
         ),
     )
 }
 
 fn parsed<T>(tool_id: &str, result: Result<T, ParseError>) -> Result<T, RunnerError> {
     result.map_err(|err| match err {
-        // An incomplete analysis means the tool could not do its job, not that
-        // its output was malformed.
         ParseError::Incomplete { .. } => execution(tool_id, err.to_string()),
-        other => RunnerError::ToolOutput {
+        other @ (ParseError::Json { .. }
+        | ParseError::Shape { .. }
+        | ParseError::UnknownFile { .. }
+        | ParseError::ValeConfig { .. }) => RunnerError::ToolOutput {
             tool_id: tool_id.to_owned(),
             detail: other.to_string(),
         },
     })
 }
 
-/// Adds the last lines of a tool's stderr to its failure.
 fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {
     let text = String::from_utf8_lossy(stderr);
     let lines: Vec<&str> = text.trim().lines().collect();
-    let tail = lines[lines.len().saturating_sub(20)..].join("\n");
+    let tail = lines
+        .get(lines.len().saturating_sub(20)..)
+        .unwrap_or_default()
+        .join("\n");
     let already = matches!(&err,
-        RunnerError::ToolOutput { detail, .. } | RunnerError::ToolExecution { detail, .. }
+        &RunnerError::ToolOutput { ref detail, .. } | &RunnerError::ToolExecution { ref detail, .. }
         if detail.contains(&tail));
     if tail.is_empty() || already {
         return err;
@@ -314,7 +316,17 @@ fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {
             tool_id,
             detail: format!("{detail}: {tail}"),
         },
-        other => other,
+        other @ (RunnerError::EmptyProducer
+        | RunnerError::UnknownCapability { .. }
+        | RunnerError::EmptyStages
+        | RunnerError::EmptyToolId { .. }
+        | RunnerError::UnknownTool { .. }
+        | RunnerError::EmptyClassIds { .. }
+        | RunnerError::EmptyStageSources { .. }
+        | RunnerError::DuplicateFile { .. }
+        | RunnerError::InvalidUtf8 { .. }
+        | RunnerError::MissingFile { .. }
+        | RunnerError::UnplaceableFinding { .. }) => other,
     }
 }
 
@@ -325,8 +337,8 @@ fn reanchor(
 ) -> Result<PathBuf, RunnerError> {
     pairs
         .iter()
-        .find(|(known, _)| known == workspace)
-        .map(|(_, absolute)| absolute.clone())
+        .find(|&&(ref known, _)| known == workspace)
+        .map(|&(_, ref absolute)| absolute.clone())
         .ok_or_else(|| RunnerError::UnplaceableFinding {
             tool_id: tool_id.to_owned(),
             detail: format!("finding names unstaged file: {workspace}"),
@@ -351,24 +363,14 @@ fn cleaned<T>(tool_id: &str, scratch: Scratch, value: T) -> Result<T, RunnerErro
     Ok(value)
 }
 
-fn hint_dir<'a>(config_rel: Option<&'a str>, cwd_rel: &'a str) -> Option<&'a str> {
+fn hint_dir<'text>(config_rel: Option<&'text str>, cwd_rel: &'text str) -> Option<&'text str> {
     config_rel.map(|_| cwd_rel)
 }
 
-/// Free-form Fortran: fortitude and ffmt both misread fixed-form `.f` and `.F` sources.
 fn fortran_free_form(path: &Path) -> bool {
     !path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("f"))
-}
-
-/// What ffmt formats safely. It rewrites fixed-form `.F` as free-form, which corrupts the file,
-/// and exits 2 on `.f08` and `.F08`. Both the check and the fix path use this one filter.
-fn ffmt_accepts(path: &Path) -> bool {
-    fortran_free_form(path)
-        && !path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("f08"))
 }
 
 fn parent_rel(rel: &str) -> String {
@@ -380,36 +382,15 @@ fn parent_rel(rel: &str) -> String {
 }
 
 impl RealBackend {
-    pub fn new(tools: BTreeMap<String, RealTool>, scratch_parent: PathBuf) -> Self {
-        Self {
-            tools,
-            scratch_parent,
-            spawn: real_spawn,
-            argv_limit: commands::native_argv_limit,
-            shard: String::new(),
-            unsafe_fixes: false,
-            last_stderr: std::cell::RefCell::new(Vec::new()),
+    pub(crate) fn located(&self, err: RunnerError) -> RunnerError {
+        let (&RunnerError::ToolExecution {
+            ref tool_id,
+            ref detail,
         }
-    }
-
-    /// Lets the fixers apply the fixes their tool marks unsafe.
-    #[must_use]
-    pub fn with_unsafe_fixes(mut self, unsafe_fixes: bool) -> Self {
-        self.unsafe_fixes = unsafe_fixes;
-        self
-    }
-
-    /// Names the shard that runs this backend, for error messages.
-    #[must_use]
-    pub fn with_shard(mut self, shard: &str) -> Self {
-        self.shard = shard.to_owned();
-        self
-    }
-
-    /// Adds the shard, the tool's config and the stderr tail to a tool failure.
-    pub fn located(&self, err: RunnerError) -> RunnerError {
-        let (RunnerError::ToolExecution { tool_id, detail }
-        | RunnerError::ToolOutput { tool_id, detail }) = &err
+        | &RunnerError::ToolOutput {
+            ref tool_id,
+            ref detail,
+        }) = &err
         else {
             return err;
         };
@@ -424,30 +405,45 @@ impl RealBackend {
         {
             place.push(format!("config {config}"));
         }
-        let mut detail = detail.clone();
+        let mut text = detail.clone();
         if !place.is_empty() {
-            detail = format!("{detail} ({})", place.join(", "));
+            text = format!("{text} ({})", place.join(", "));
         }
-        let err = match err {
-            RunnerError::ToolExecution { tool_id, .. } => {
-                RunnerError::ToolExecution { tool_id, detail }
-            }
-            RunnerError::ToolOutput { tool_id, .. } => RunnerError::ToolOutput { tool_id, detail },
-            other => other,
+        let mapped = match err {
+            RunnerError::ToolExecution { tool_id, .. } => RunnerError::ToolExecution {
+                tool_id,
+                detail: text,
+            },
+            RunnerError::ToolOutput { tool_id, .. } => RunnerError::ToolOutput {
+                tool_id,
+                detail: text,
+            },
+            other @ (RunnerError::EmptyProducer
+            | RunnerError::UnknownCapability { .. }
+            | RunnerError::EmptyStages
+            | RunnerError::EmptyToolId { .. }
+            | RunnerError::UnknownTool { .. }
+            | RunnerError::EmptyClassIds { .. }
+            | RunnerError::EmptyStageSources { .. }
+            | RunnerError::DuplicateFile { .. }
+            | RunnerError::InvalidUtf8 { .. }
+            | RunnerError::MissingFile { .. }
+            | RunnerError::UnplaceableFinding { .. }) => other,
         };
-        with_stderr(err, &self.last_stderr.borrow())
+        with_stderr(mapped, &self.last_stderr.borrow())
     }
 
-    pub fn supports(&self, tool_id: &str) -> bool {
-        self.tools.contains_key(tool_id)
-    }
-
-    fn tool(&self, tool_id: &str) -> Result<&RealTool, RunnerError> {
-        self.tools
-            .get(tool_id)
-            .ok_or_else(|| RunnerError::UnknownTool {
-                tool_id: tool_id.to_owned(),
-            })
+    #[must_use]
+    pub(crate) fn new(tools: BTreeMap<String, RealTool>, scratch_parent: PathBuf) -> Self {
+        Self {
+            argv_limit: commands::native_argv_limit,
+            last_stderr: core::cell::RefCell::new(Vec::new()),
+            scratch_parent,
+            shard: String::new(),
+            spawn: real_spawn,
+            tools,
+            unsafe_fixes: false,
+        }
     }
 
     fn run(
@@ -459,187 +455,20 @@ impl RealBackend {
     ) -> Result<ChildOutput, RunnerError> {
         self.last_stderr.borrow_mut().clear();
         let cwd = scratch.root().join(&invocation.cwd_rel);
-        let extra: Vec<(OsString, OsString)> = tool
-            .extra_env
-            .iter()
-            .map(|(key, value)| (OsString::from(key), OsString::from(value)))
-            .collect();
-        let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
-        let mut env = exec::hermetic_env(scratch.root(), &extra, &ambient);
-        env.extend(launcher_env(tool_id, &tool.binary));
-        if !tool.path_tools.is_empty() {
-            let dir = scratch.root().join(PATH_TOOLS_DIR_REL);
-            std::fs::create_dir_all(&dir)
-                .map_err(|err| execution(tool_id, format!("path tools dir: {err}")))?;
-            for (name, binary) in &tool.path_tools {
-                let shim_env = launcher_env(name, binary);
-                write_path_shim(&dir, name, binary, &shim_env)
-                    .map_err(|err| execution(tool_id, format!("path tool {name}: {err}")))?;
-            }
-            env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
-            env.push((OsString::from("PATH"), dir.into_os_string()));
-        }
-        if tool_id == "terraform" {
-            // Terraform reads no user CLI config, plugin cache or extra args: the environment
-            // is built from scratch, and the mirror list is the runner's input, not terraform's.
-            env.retain(|(key, _)| {
-                let key = key.to_string_lossy();
-                key != TERRAFORM_PLUGIN_DIRS_ENV
-                    && key != "TF_DATA_DIR"
-                    && key != "TF_PLUGIN_CACHE_DIR"
-                    && !key.starts_with("TF_CLI_ARGS")
-                    && key != "TF_CLI_CONFIG_FILE"
-            });
-            let config = scratch.root().join(TERRAFORM_CLI_CONFIG_REL);
-            if let Some(parent) = config.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|err| execution(tool_id, format!("terraform state dir: {err}")))?;
-            }
-            std::fs::write(&config, b"")
-                .map_err(|err| execution(tool_id, format!("terraform cli config: {err}")))?;
-            env.push((
-                OsString::from("TF_CLI_CONFIG_FILE"),
-                config.into_os_string(),
-            ));
-            env.push((OsString::from("TF_IN_AUTOMATION"), OsString::from("1")));
-            env.push((OsString::from("CHECKPOINT_DISABLE"), OsString::from("1")));
-        }
-        if tool_id == "tflint" {
-            let plugins = scratch.root().join(TFLINT_PLUGIN_DIR_REL);
-            std::fs::create_dir_all(&plugins)
-                .map_err(|err| execution(tool_id, format!("plugin dir: {err}")))?;
-            env.retain(|(key, _)| key != "TFLINT_CONFIG_FILE");
-            env.push((
-                OsString::from("TFLINT_PLUGIN_DIR"),
-                plugins.into_os_string(),
-            ));
-            env.push((OsString::from("TFLINT_LOG"), OsString::new()));
-        }
+        let mut env = base_env(tool_id, tool, scratch)?;
         let socket_dir = if cfg!(unix) && (tool_id == "terraform" || tool_id == "tflint") {
             let short = short_socket_dir()
                 .map_err(|err| execution(tool_id, format!("socket dir: {err}")))?;
-            for (key, value) in &mut env {
+            for &mut (ref key, ref mut value) in &mut env {
                 if key == "TMPDIR" || key == "TEMP" || key == "TMP" {
-                    *value = short.path().as_os_str().to_owned();
+                    short.path().as_os_str().clone_into(value);
                 }
             }
             Some(short)
         } else {
             None
         };
-        let bicep_argv0 = invocation.argv.first().map(Path::new);
-        let runs_bicep = tool_id == "bicep"
-            || tool
-                .path_tools
-                .iter()
-                .any(|(name, binary)| name == "bicep" && bicep_argv0 == Some(binary.as_path()));
-        if runs_bicep {
-            let home = scratch.root().join(BICEP_HOME_REL);
-            std::fs::create_dir_all(&home)
-                .map_err(|err| execution(tool_id, format!("bicep home: {err}")))?;
-            env.retain(|(key, _)| {
-                !["HOME", "USERPROFILE", "DOTNET_BUNDLE_EXTRACT_BASE_DIR"]
-                    .iter()
-                    .any(|name| key.to_string_lossy().eq_ignore_ascii_case(name))
-            });
-            env.push((OsString::from("HOME"), home.clone().into_os_string()));
-            env.push((OsString::from("USERPROFILE"), home.clone().into_os_string()));
-            env.push((
-                OsString::from("DOTNET_BUNDLE_EXTRACT_BASE_DIR"),
-                home.join("extract").into_os_string(),
-            ));
-            for (key, value) in [
-                ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"),
-                ("DOTNET_NOLOGO", "1"),
-                ("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1"),
-            ] {
-                env.push((OsString::from(key), OsString::from(value)));
-            }
-        }
-        if tool_id == "helmfmt" {
-            let home = scratch.root().join(HELMFMT_HOME_REL);
-            std::fs::create_dir_all(&home)
-                .map_err(|err| execution(tool_id, format!("helmfmt home: {err}")))?;
-            for name in ["HOME", "USERPROFILE"] {
-                env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case(name));
-                env.push((OsString::from(name), home.clone().into_os_string()));
-            }
-        }
-        if tool_id == "pkl_lsp" {
-            // The JVM on Windows reads its profile directories from the environment, which the
-            // hermetic launch leaves empty. Point them at the scratch home the server writes to.
-            let home = scratch.root().join(PKL_LSP_HOME_REL);
-            for name in ["USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
-                env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case(name));
-                env.push((OsString::from(name), home.clone().into_os_string()));
-            }
-            if let Some(root) = std::env::var_os("SystemRoot") {
-                env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
-                env.push((
-                    OsString::from("PATH"),
-                    Path::new(&root).join("System32").into_os_string(),
-                ));
-            }
-        }
-        if tool_id == "dialyzer" {
-            // The Windows erlexec stops with "No PATH variable (!)" when PATH is unset.
-            if let Some(root) = std::env::var_os("SystemRoot") {
-                env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
-                env.push((
-                    OsString::from("PATH"),
-                    Path::new(&root).join("System32").into_os_string(),
-                ));
-            }
-        }
-        if tool_id == "zanuda" {
-            // zanuda type checks against the compiler's standard library. The request names it
-            // relative to the execution root, like the binary, so resolve it against the cwd.
-            let cwd = std::env::current_dir().unwrap_or_default();
-            for (key, value) in &mut env {
-                if key == "OCAMLLIB" && Path::new(value.as_os_str()).is_relative() {
-                    *value = cwd.join(&*value).into_os_string();
-                }
-            }
-        }
-        if tool_id == "typstyle" || tool_id == "prettier" {
-            env.push((OsString::from("NO_COLOR"), OsString::from("1")));
-        }
-        if tool_id == "docstrfmt" {
-            env.push((OsString::from("PYTHONUTF8"), OsString::from("1")));
-        }
-        if tool_id == "mbake" {
-            // rich and typer emit ANSI codes unless told otherwise, and rich wraps a long line
-            // at 80 columns when stdout is not a terminal, which splits a path from its message.
-            env.push((OsString::from("NO_COLOR"), OsString::from("1")));
-            env.push((OsString::from("TERM"), OsString::from("dumb")));
-            env.push((OsString::from("COLUMNS"), OsString::from("100000")));
-        }
-        if tool_id == "cue" {
-            // HOME is unset; module loads need a cache and config dir, kept in the scratch.
-            let state = scratch.root().join(CUE_STATE_REL);
-            env.push((
-                OsString::from("CUE_CACHE_DIR"),
-                state.join("cache").into_os_string(),
-            ));
-            env.push((
-                OsString::from("CUE_CONFIG_DIR"),
-                state.join("config").into_os_string(),
-            ));
-        }
-        if tool_id == "dart" {
-            // The host HOME stays unset (dart format needs none); analytics stay off.
-            env.push((
-                OsString::from("DART_SUPPRESS_ANALYTICS"),
-                OsString::from("true"),
-            ));
-        }
-        if tool_id == "redocly" {
-            env.push((OsString::from("REDOCLY_TELEMETRY"), OsString::from("off")));
-            env.push((
-                OsString::from("REDOCLY_SUPPRESS_UPDATE_NOTICE"),
-                OsString::from("true"),
-            ));
-        }
+        tool_specific_env(tool_id, tool, invocation, scratch, &mut env)?;
         let argv = spawn_argv(tool_id, invocation);
         if let Some(max) = argv.first().and_then(|program| (self.argv_limit)(program)) {
             let units = commands::argv_cost(&argv).1 + 2 * argv.len();
@@ -652,16 +481,276 @@ impl RealBackend {
                 ));
             }
         }
-        let out = (self.spawn)(&argv, &cwd, &env)
+        let spawned = (self.spawn)(&argv, &cwd, &env)
             .map_err(|err| execution(tool_id, format!("spawn: {err}")));
         drop(socket_dir);
-        let out = out?;
+        let out = spawned?;
         self.last_stderr.borrow_mut().clone_from(&out.stderr);
         Ok(out)
     }
+
+    pub(crate) fn supports(&self, tool_id: &str) -> bool {
+        self.tools.contains_key(tool_id)
+    }
+
+    fn tool(&self, tool_id: &str) -> Result<&RealTool, RunnerError> {
+        self.tools
+            .get(tool_id)
+            .ok_or_else(|| RunnerError::UnknownTool {
+                tool_id: tool_id.to_owned(),
+            })
+    }
+
+    #[must_use]
+    pub(crate) fn with_shard(mut self, shard: &str) -> Self {
+        shard.clone_into(&mut self.shard);
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn with_unsafe_fixes(mut self, unsafe_fixes: bool) -> Self {
+        self.unsafe_fixes = unsafe_fixes;
+        self
+    }
 }
 
-/// A short-named temp directory, removed on drop, for tools that bind unix sockets there.
+fn base_env(
+    tool_id: &str,
+    tool: &RealTool,
+    scratch: &Scratch,
+) -> Result<Vec<(OsString, OsString)>, RunnerError> {
+    let extra: Vec<(OsString, OsString)> = tool
+        .extra_env
+        .iter()
+        .map(|&(ref key, ref value)| (OsString::from(key), OsString::from(value)))
+        .collect();
+    let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
+    let mut env = exec::hermetic_env(scratch.root(), &extra, &ambient);
+    env.extend(launcher_env(tool_id, &tool.binary));
+    if !tool.path_tools.is_empty() {
+        let dir = scratch.root().join(PATH_TOOLS_DIR_REL);
+        std::fs::create_dir_all(&dir)
+            .map_err(|err| execution(tool_id, format!("path tools dir: {err}")))?;
+        for helper in &tool.path_tools {
+            let wrapper_env = launcher_env(&helper.name, &helper.binary);
+            write_path_wrapper(&dir, helper, &wrapper_env)
+                .map_err(|err| execution(tool_id, format!("path tool {}: {err}", helper.name)))?;
+        }
+        env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
+        env.push((OsString::from("PATH"), dir.into_os_string()));
+    }
+    if tool_id == "terraform" {
+        env.retain(|&(ref key, _)| {
+            let name = key.to_string_lossy();
+            name != TERRAFORM_PLUGIN_DIRS_ENV
+                && name != "TF_DATA_DIR"
+                && name != "TF_PLUGIN_CACHE_DIR"
+                && !name.starts_with("TF_CLI_ARGS")
+                && name != "TF_CLI_CONFIG_FILE"
+        });
+        let config = scratch.root().join(TERRAFORM_CLI_CONFIG_REL);
+        if let Some(parent) = config.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|err| execution(tool_id, format!("terraform state dir: {err}")))?;
+        }
+        std::fs::write(&config, b"")
+            .map_err(|err| execution(tool_id, format!("terraform cli config: {err}")))?;
+        env.push((
+            OsString::from("TF_CLI_CONFIG_FILE"),
+            config.into_os_string(),
+        ));
+        env.push((OsString::from("TF_IN_AUTOMATION"), OsString::from("1")));
+        env.push((OsString::from("CHECKPOINT_DISABLE"), OsString::from("1")));
+    }
+    if tool_id == "tflint" {
+        let plugins = scratch.root().join(TFLINT_PLUGIN_DIR_REL);
+        std::fs::create_dir_all(&plugins)
+            .map_err(|err| execution(tool_id, format!("plugin dir: {err}")))?;
+        env.retain(|&(ref key, _)| key != "TFLINT_CONFIG_FILE");
+        env.push((
+            OsString::from("TFLINT_PLUGIN_DIR"),
+            plugins.into_os_string(),
+        ));
+        env.push((OsString::from("TFLINT_LOG"), OsString::new()));
+    }
+    Ok(env)
+}
+
+fn tool_specific_env(
+    tool_id: &str,
+    tool: &RealTool,
+    invocation: &Invocation,
+    scratch: &Scratch,
+    env: &mut Vec<(OsString, OsString)>,
+) -> Result<(), RunnerError> {
+    let bicep_argv0 = invocation.argv.first().map(Path::new);
+    let runs_bicep = tool_id == "bicep"
+        || tool
+            .path_tools
+            .iter()
+            .any(|helper| helper.name == "bicep" && bicep_argv0 == Some(helper.binary.as_path()));
+    if runs_bicep {
+        let home = scratch.root().join(BICEP_HOME_REL);
+        std::fs::create_dir_all(&home)
+            .map_err(|err| execution(tool_id, format!("bicep home: {err}")))?;
+        env.retain(|&(ref key, _)| {
+            !["HOME", "USERPROFILE", "DOTNET_BUNDLE_EXTRACT_BASE_DIR"]
+                .iter()
+                .any(|name| key.to_string_lossy().eq_ignore_ascii_case(name))
+        });
+        env.push((OsString::from("HOME"), home.clone().into_os_string()));
+        env.push((OsString::from("USERPROFILE"), home.clone().into_os_string()));
+        env.push((
+            OsString::from("DOTNET_BUNDLE_EXTRACT_BASE_DIR"),
+            home.join("extract").into_os_string(),
+        ));
+        for (key, value) in [
+            ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"),
+            ("DOTNET_NOLOGO", "1"),
+            ("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1"),
+        ] {
+            env.push((OsString::from(key), OsString::from(value)));
+        }
+    }
+    if tool_id == "buf" {
+        let cache = scratch.root().join(BUF_CACHE_REL);
+        std::fs::create_dir_all(&cache)
+            .map_err(|err| execution(tool_id, format!("buf cache: {err}")))?;
+        env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("BUF_CACHE_DIR"));
+        env.push((OsString::from("BUF_CACHE_DIR"), cache.into_os_string()));
+    }
+    if tool_id == "latexindent" {
+        let home = scratch.root().join(LATEXINDENT_HOME_REL);
+        std::fs::create_dir_all(&home)
+            .map_err(|err| execution(tool_id, format!("latexindent home: {err}")))?;
+        for name in ["HOME", "USERPROFILE"] {
+            env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case(name));
+            env.push((OsString::from(name), home.clone().into_os_string()));
+        }
+        if cfg!(windows) {
+            env.push((OsString::from("LC_ALL"), OsString::from("C")));
+            env.push((
+                OsString::from("PAR_GLOBAL_TEMP"),
+                latexindent_par_dir(tool_id, scratch)?.into_os_string(),
+            ));
+        }
+    }
+    if tool_id == "chktex" {
+        env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("TEXMFCNF"));
+        env.push((
+            OsString::from("TEXMFCNF"),
+            chktex_texmfcnf(tool_id, &tool.binary)?.into_os_string(),
+        ));
+    }
+    tool_quirk_env(tool_id, scratch, env);
+    Ok(())
+}
+
+fn chktex_texmfcnf(tool_id: &str, binary: &Path) -> Result<PathBuf, RunnerError> {
+    let absolute = if binary.is_absolute() {
+        binary.to_owned()
+    } else {
+        std::env::current_dir()
+            .map_err(|err| execution(tool_id, format!("current dir: {err}")))?
+            .join(binary)
+    };
+    let root = absolute.ancestors().nth(3).ok_or_else(|| {
+        execution(
+            tool_id,
+            format!("{} is not in a TeX Live bin dir", absolute.display()),
+        )
+    })?;
+    Ok(root.join("texmf-dist").join("web2c"))
+}
+
+fn latexindent_par_dir(tool_id: &str, scratch: &Scratch) -> Result<PathBuf, RunnerError> {
+    let parent = scratch
+        .root()
+        .parent()
+        .ok_or_else(|| execution(tool_id, "scratch has no parent".to_owned()))?;
+    let dir = parent.join(LATEXINDENT_PAR_DIR);
+    std::fs::create_dir_all(&dir)
+        .map_err(|err| execution(tool_id, format!("latexindent par dir: {err}")))?;
+    Ok(dir)
+}
+
+fn tool_quirk_env(tool_id: &str, scratch: &Scratch, env: &mut Vec<(OsString, OsString)>) {
+    if tool_id == "pkl_lsp" {
+        let home = scratch.root().join(PKL_LSP_HOME_REL);
+        for name in ["USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
+            env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case(name));
+            env.push((OsString::from(name), home.clone().into_os_string()));
+        }
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
+            env.push((
+                OsString::from("PATH"),
+                Path::new(&root).join("System32").into_os_string(),
+            ));
+        }
+    }
+    if tool_id == "dialyzer" {
+        // The Windows erlexec stops with "No PATH variable (!)" when PATH is unset.
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
+            env.push((
+                OsString::from("PATH"),
+                Path::new(&root).join("System32").into_os_string(),
+            ));
+        }
+    }
+    if tool_id == "zanuda" {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        for &mut (ref key, ref mut value) in &mut *env {
+            if key == "OCAMLLIB" && Path::new(value.as_os_str()).is_relative() {
+                *value = cwd.join(&*value).into_os_string();
+            }
+        }
+    }
+    if tool_id == "typstyle" || tool_id == "prettier" {
+        env.push((OsString::from("NO_COLOR"), OsString::from("1")));
+    }
+    if tool_id == "tombi" {
+        env.push((OsString::from("NO_COLOR"), OsString::from("1")));
+        env.push((
+            OsString::from("TOMBI_CACHE_HOME"),
+            scratch.root().join(TOMBI_CACHE_REL).into_os_string(),
+        ));
+    }
+    if tool_id == "docstrfmt" {
+        env.push((OsString::from("PYTHONUTF8"), OsString::from("1")));
+    }
+    if tool_id == "mbake" {
+        env.push((OsString::from("NO_COLOR"), OsString::from("1")));
+        env.push((OsString::from("TERM"), OsString::from("dumb")));
+        env.push((OsString::from("COLUMNS"), OsString::from("100000")));
+    }
+    if tool_id == "cue" {
+        let state = scratch.root().join(CUE_STATE_REL);
+        env.push((
+            OsString::from("CUE_CACHE_DIR"),
+            state.join("cache").into_os_string(),
+        ));
+        env.push((
+            OsString::from("CUE_CONFIG_DIR"),
+            state.join("config").into_os_string(),
+        ));
+    }
+    if tool_id == "dart" {
+        env.push((
+            OsString::from("DART_SUPPRESS_ANALYTICS"),
+            OsString::from("true"),
+        ));
+    }
+    if tool_id == "redocly" {
+        env.push((OsString::from("REDOCLY_TELEMETRY"), OsString::from("off")));
+        env.push((
+            OsString::from("REDOCLY_SUPPRESS_UPDATE_NOTICE"),
+            OsString::from("true"),
+        ));
+    }
+}
+
 struct SocketDir(PathBuf);
 
 impl SocketDir {
@@ -672,19 +761,23 @@ impl SocketDir {
 
 impl Drop for SocketDir {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        dx_atomic_fs::discard_dir(&self.0);
     }
 }
 
+#[expect(
+    clippy::create_dir,
+    reason = "a fresh socket dir must not already exist"
+)]
 fn short_socket_dir() -> io::Result<SocketDir> {
-    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static NEXT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
     let base = if Path::new("/tmp").is_dir() {
         PathBuf::from("/tmp")
     } else {
         std::env::temp_dir()
     };
     loop {
-        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let n = NEXT.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
         let dir = base.join(format!("dxtfl-{}-{n}", std::process::id()));
         match std::fs::create_dir(&dir) {
             Ok(()) => return Ok(SocketDir(dir)),
@@ -694,7 +787,6 @@ fn short_socket_dir() -> io::Result<SocketDir> {
     }
 }
 
-/// The argv a tool is spawned with: an absolute binary, resolved for launchers that need it.
 fn spawn_argv(tool_id: &str, invocation: &Invocation) -> Vec<OsString> {
     let mut argv = absolute_argv(&invocation.argv);
     if resolves_launcher(tool_id)
@@ -704,6 +796,12 @@ fn spawn_argv(tool_id: &str, invocation: &Invocation) -> Vec<OsString> {
         *first = real.into_os_string();
     }
     argv
+}
+
+fn has_extension<P: AsRef<Path>>(path: P, extension: &str) -> bool {
+    path.as_ref()
+        .extension()
+        .is_some_and(|found| found == extension)
 }
 
 mod bicep;
@@ -725,13 +823,12 @@ mod scripting;
 mod single_run;
 mod sqlfluff;
 mod staging;
-mod tools_gen;
 mod web;
 mod weeder;
 
+pub(crate) use pipeline::run_real_pipeline_with_resolve;
 #[cfg(test)]
-pub use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
-pub use pipeline::run_real_pipeline_with_resolve;
+pub(crate) use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
 
 #[path = "real_fix.rs"]
 mod real_fix;
@@ -758,29 +855,28 @@ mod real_weeder;
 #[cfg(test)]
 mod tests {
     use super::{
-        ALWAYS_OWN_MANIFEST, REAL_TOOLS, absolute_argv, javascript_manifest, own_runfiles_manifest,
-        parsed, reads_own_manifest, resolves_launcher, spawn_argv,
+        ALWAYS_OWN_MANIFEST, REAL_TOOLS, absolute_argv, javascript_manifest, launcher_env,
+        own_runfiles_env, parsed, reads_own_manifest, resolves_launcher, spawn_argv,
     };
     use crate::RunnerError;
     use quality_adapter::launch::{RunfilesPolicy, policy_for};
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
-    fn out() -> PathBuf {
-        std::env::temp_dir().join("out")
+    fn out(scratch: &dx_test_scratch::TempDir) -> PathBuf {
+        scratch.path().join("out")
     }
 
-    use quality_adapter::parsers::ParseError;
+    use quality_adapter::parsers::common::ParseError;
 
-    /// An incomplete analysis is an execution failure for every tool, never "invalid tool output".
     #[test]
     fn incomplete_analysis_is_a_tool_execution_failure() {
         for tool in ["buf", "fantomas", "roslyn", "sarif"] {
             let err = parsed::<()>(
                 tool,
                 Err(ParseError::Incomplete {
-                    tool: "tool",
                     detail: "import failed".to_owned(),
+                    tool: "tool",
                 }),
             )
             .expect_err("incomplete fails");
@@ -794,14 +890,13 @@ mod tests {
         }
     }
 
-    /// Other parse errors stay malformed-output failures.
     #[test]
     fn other_parse_errors_stay_tool_output_failures() {
         let err = parsed::<()>(
             "taplo",
             Err(ParseError::Json {
-                tool: "taplo",
                 detail: "bad".to_owned(),
+                tool: "taplo",
             }),
         )
         .expect_err("json fails");
@@ -837,11 +932,15 @@ mod tests {
 
     #[test]
     fn an_output_error_carries_the_tool_stderr_tail() {
+        use core::fmt::Write as _;
         let error = || RunnerError::ToolOutput {
             tool_id: "fsharplint".to_owned(),
             detail: "exit 1 (want 0)".to_owned(),
         };
-        let stderr: String = (1..=25).map(|n| format!("line {n}\n")).collect();
+        let stderr = (1_i32..=25_i32).fold(String::new(), |mut text, n| {
+            writeln!(text, "line {n}").unwrap();
+            text
+        });
         let RunnerError::ToolOutput { detail, .. } = super::with_stderr(error(), stderr.as_bytes())
         else {
             panic!("kind changed");
@@ -854,7 +953,6 @@ mod tests {
         );
     }
 
-    /// A tool starts in a scratch directory, so its own name is not enough to find runfiles.
     #[test]
     fn a_tool_is_always_given_its_binary_as_an_absolute_path() {
         let relative = [
@@ -864,12 +962,12 @@ mod tests {
         let absolute = absolute_argv(&relative);
         assert!(Path::new(&absolute[0]).is_absolute());
         assert_eq!(absolute[1], relative[1]);
-        let already = [out().join("bin").join("tool").into_os_string()];
+        let scratch = dx_test_scratch::scratch("real-out").unwrap();
+        let already = [out(&scratch).join("bin").join("tool").into_os_string()];
         assert_eq!(absolute_argv(&already)[0], already[0]);
-        assert!(absolute_argv(&[]).is_empty());
+        assert_eq!(absolute_argv(&[]), [] as [OsString; 0]);
     }
 
-    /// The planned spawn carries the absolute binary the guard and the batches measure.
     #[test]
     fn spawn_argv_makes_the_binary_absolute() {
         let invocation = quality_adapter::commands::Invocation {
@@ -885,11 +983,11 @@ mod tests {
         assert_eq!(argv[1], invocation.argv[1]);
     }
 
-    /// The manifest sits beside the tool that reads it.
     #[test]
     fn the_manifest_sits_beside_the_binary() {
-        let binary = out().join("bin").join("pydoclint");
-        let env = own_runfiles_manifest(&binary);
+        let scratch = dx_test_scratch::scratch("real-out").unwrap();
+        let binary = out(&scratch).join("bin").join("pydoclint");
+        let env = own_runfiles_env(&binary);
         assert_eq!(
             env,
             vec![(
@@ -899,12 +997,12 @@ mod tests {
         );
     }
 
-    /// Neither manifest is on disk yet, so the executable's own name is the answer.
     #[test]
     fn a_windows_launcher_keeps_its_own_suffix() {
+        let scratch = dx_test_scratch::scratch("real-out").unwrap();
         for name in ["prettier_/prettier.bat", "prettier.exe"] {
-            let binary = out().join("bin").join(name);
-            let env = own_runfiles_manifest(&binary);
+            let binary = out(&scratch).join("bin").join(name);
+            let env = own_runfiles_env(&binary);
             assert_eq!(
                 env,
                 vec![(
@@ -915,7 +1013,36 @@ mod tests {
         }
     }
 
-    /// A suffix Bazel dropped from the executable still names the manifest.
+    #[test]
+    fn a_launcher_without_a_manifest_gets_its_runfiles_tree() {
+        let scratch = dx_test_scratch::scratch("real-out").unwrap();
+        let binary = out(&scratch).join("bin").join("rst2html");
+        let tree = out(&scratch).join("bin").join("rst2html.runfiles");
+        std::fs::create_dir_all(tree.join("_main")).expect("runfiles tree");
+        let env = launcher_env("rst2html", &binary);
+        assert_eq!(
+            env,
+            vec![(OsString::from("RUNFILES_DIR"), tree.into_os_string())]
+        );
+    }
+
+    #[test]
+    fn a_manifest_wins_over_the_tree() {
+        let scratch = dx_test_scratch::scratch("real-out").unwrap();
+        let binary = out(&scratch).join("bin").join("rst2html");
+        std::fs::create_dir_all(out(&scratch).join("bin").join("rst2html.runfiles"))
+            .expect("runfiles tree");
+        let manifest = format!("{}.runfiles_manifest", binary.display());
+        std::fs::write(&manifest, "").expect("wrote manifest");
+        assert_eq!(
+            launcher_env("rst2html", &binary),
+            vec![(
+                OsString::from("RUNFILES_MANIFEST_FILE"),
+                OsString::from(manifest)
+            )]
+        );
+    }
+
     #[test]
     fn a_manifest_named_without_the_suffix_is_taken_when_it_exists() {
         let dir = tempfile::TempDir::new().expect("tempdir");
@@ -923,7 +1050,7 @@ mod tests {
         let named = format!("{}.runfiles_manifest", bare.display());
         std::fs::write(&named, "").expect("wrote manifest");
         assert_eq!(
-            own_runfiles_manifest(&dir.path().join("prettier.bat")),
+            own_runfiles_env(&dir.path().join("prettier.bat")),
             vec![(
                 OsString::from("RUNFILES_MANIFEST_FILE"),
                 OsString::from(named)
@@ -931,70 +1058,111 @@ mod tests {
         );
     }
 
-    /// The Python launchers read wheels from the manifest on every platform.
     #[test]
     fn python_tools_read_their_own_manifest_everywhere() {
-        for tool_id in ["pydoclint"] {
+        {
+            let tool_id = "pydoclint";
             assert!(reads_own_manifest(tool_id), "{tool_id}");
         }
     }
 
     #[test]
     fn unix_shims_export_env_then_exec_the_quoted_launcher() {
-        let body = super::unix_shim(
+        let body = super::unix_wrapper(
             "/w/it's/bin",
+            &[],
             &[("RUNFILES_MANIFEST_FILE".to_owned(), "/w/m".to_owned())],
         );
         assert_eq!(
-            body,
-            "#!/bin/sh\nRUNFILES_MANIFEST_FILE='/w/m'\nexport RUNFILES_MANIFEST_FILE\nunset PATH\nexec '/w/it'\\''s/bin' \"$@\"\n"
+            body.strip_prefix(super::UNIX_WRAPPER_SHEBANG),
+            Some(
+                "RUNFILES_MANIFEST_FILE='/w/m'\nexport RUNFILES_MANIFEST_FILE\nunset PATH\nexec '/w/it'\\''s/bin' \"$@\"\n"
+            )
+        );
+    }
+
+    #[test]
+    fn unix_shims_pass_quoted_leading_args_before_the_callers() {
+        let body = super::unix_wrapper("/w/dx", &["buf_diff".to_owned(), "a b".to_owned()], &[]);
+        assert_eq!(
+            body.strip_prefix(super::UNIX_WRAPPER_SHEBANG),
+            Some("unset PATH\nexec '/w/dx' 'buf_diff' 'a b' \"$@\"\n")
         );
     }
 
     #[test]
     fn windows_shims_use_crlf_and_refuse_cmd_metacharacters() {
-        let body = super::windows_shim("C:\\t\\bin.bat", &[("K".to_owned(), "V".to_owned())])
-            .expect("shim");
+        let body =
+            super::windows_wrapper("C:\\t\\bin.bat", &[], &[("K".to_owned(), "V".to_owned())])
+                .expect("wrapper");
         assert_eq!(
             body,
             "@echo off\r\nset \"K=V\"\r\nset \"PATH=\"\r\n\"C:\\t\\bin.bat\" %*\r\n"
         );
         for bad in ["a%b", "a\"b", "a^b", "a!b", "a\nb"] {
-            assert!(super::windows_shim(bad, &[]).is_err(), "{bad}");
+            assert!(super::windows_wrapper(bad, &[], &[]).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn windows_shims_pass_leading_args_and_refuse_ones_cmd_would_split() {
+        let body =
+            super::windows_wrapper("C:\\dx.exe", &["buf_diff".to_owned()], &[]).expect("wrapper");
+        assert_eq!(
+            body,
+            "@echo off\r\nset \"PATH=\"\r\n\"C:\\dx.exe\" buf_diff %*\r\n"
+        );
+        for bad in ["a b", "", "a%b", "a\tb"] {
+            assert!(
+                super::windows_wrapper("C:\\dx.exe", &[bad.to_owned()], &[]).is_err(),
+                "{bad:?}"
+            );
         }
     }
 
     #[cfg(unix)]
     #[test]
-    fn a_path_shim_runs_the_launcher_with_its_env() {
-        use std::os::unix::fs::PermissionsExt;
+    fn a_path_wrapper_runs_the_launcher_with_its_env() {
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().expect("dir");
         let launcher = dir.path().join("fake");
         std::fs::write(&launcher, "#!/bin/sh\necho \"$1:$K\"\n").expect("write");
         std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).expect("mode");
-        super::write_path_shim(
-            dir.path(),
-            "rst2html",
-            &launcher,
-            &[(OsString::from("K"), OsString::from("v"))],
-        )
-        .expect("shim");
+        let helper = |name: &str, args: &[&str]| super::PathTool {
+            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+            binary: launcher.clone(),
+            name: name.to_owned(),
+        };
+        let env = [(OsString::from("K"), OsString::from("v"))];
+        super::write_path_wrapper(dir.path(), &helper("rst2html", &[]), &env).expect("wrapper");
         let out = std::process::Command::new(dir.path().join("rst2html"))
             .arg("arg")
             .output()
             .expect("run");
         assert_eq!(String::from_utf8_lossy(&out.stdout), "arg:v\n");
+        super::write_path_wrapper(dir.path(), &helper("diff", &["buf_diff"]), &env)
+            .expect("wrapper");
+        let diff_out = std::process::Command::new(dir.path().join("diff"))
+            .arg("arg")
+            .output()
+            .expect("run");
+        assert_eq!(String::from_utf8_lossy(&diff_out.stdout), "buf_diff:v\n");
     }
 
     #[cfg(unix)]
     #[test]
-    fn a_path_shim_lets_env_shebang_launchers_find_their_interpreter() {
-        use std::os::unix::fs::PermissionsExt;
+    fn a_path_wrapper_lets_env_shebang_launchers_find_their_interpreter() {
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().expect("dir");
         let launcher = dir.path().join("fake");
         std::fs::write(&launcher, "#!/usr/bin/env sh\necho ok\n").expect("write");
         std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).expect("mode");
-        super::write_path_shim(dir.path(), "tool", &launcher, &[]).expect("shim");
+        let helper = super::PathTool {
+            args: Vec::new(),
+            binary: launcher,
+            name: "tool".to_owned(),
+        };
+        super::write_path_wrapper(dir.path(), &helper, &[]).expect("wrapper");
         let body = std::fs::read_to_string(dir.path().join("tool")).expect("read");
         assert!(body.contains("unset PATH\n"), "{body}");
         let out = std::process::Command::new(dir.path().join("tool"))
@@ -1004,14 +1172,18 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&out.stdout), "ok\n");
     }
 
-    /// The PowerShell launcher runs from its real path.
     #[test]
     fn the_powershell_launcher_is_resolved_through_symlinks() {
         assert!(resolves_launcher("psscriptanalyzer"));
         assert!(!resolves_launcher("buildifier"));
     }
 
-    /// The resolved JavaScript launch names its own runfiles on every platform.
+    #[test]
+    fn julia_launchers_keep_their_symlink_path() {
+        assert!(!resolves_launcher("julia_format"));
+        assert!(!resolves_launcher("julialint"));
+    }
+
     #[test]
     fn javascript_tools_resolve_to_their_own_manifest() {
         for tool_id in [
@@ -1031,7 +1203,6 @@ mod tests {
         }
     }
 
-    /// A manifest beside the launcher is named, and an absent one is inherited.
     #[test]
     fn a_javascript_manifest_is_taken_only_when_it_exists() {
         let dir = tempfile::TempDir::new().expect("tempdir");
@@ -1048,7 +1219,6 @@ mod tests {
         );
     }
 
-    /// A tool sits in one list, because the two reasons do not overlap.
     #[test]
     fn one_tool_has_one_reason_to_read_its_manifest() {
         for tool_id in ALWAYS_OWN_MANIFEST {
@@ -1067,7 +1237,6 @@ mod tests {
         }
     }
 
-    /// A tool whose launcher finds its own tree is left alone.
     #[test]
     fn a_tool_that_finds_its_own_tree_is_left_alone() {
         for tool_id in ["buildifier", "biome"] {

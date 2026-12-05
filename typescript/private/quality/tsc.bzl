@@ -4,6 +4,7 @@ load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("@aspect_rules_ts//ts/private:options.bzl", "OptionsInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
+load("//core/quality:sources.bzl", "forwarded_upstream")
 
 TscInfo = provider(
     doc = "Output of one non-failing tsc run over a TypeScript project.",
@@ -11,7 +12,7 @@ TscInfo = provider(
         "inputs": "depset of File: what the ts_project's tsc action reads, empty for js_library.",
         "logs": "list of File: tsc diagnostics (`--pretty false`) of each checker, cwd-relative to the bin directory.",
         "statuses": "list of File: tsc exit code of each checker, in the order of logs.",
-        "tsconfig": "File: the bin copy of the ts_project's tsconfig, None for js_library.",
+        "tsconfig": "str: bin-relative path of the bin copy of the ts_project's tsconfig, None for js_library.",
     },
 )
 
@@ -19,14 +20,11 @@ _RULES_TS = "aspect_rules_ts 3.10.1"
 
 _VERBOSE_FLAGS = ["--listFiles", "--listEmittedFiles", "--traceResolution", "--diagnostics", "--extendedDiagnostics"]
 
-def _bin_relative(ctx, file):
+def bin_relative(ctx, file):
     prefix = ctx.bin_dir.path + "/"
     if not file.path.startswith(prefix):
         fail("tsc: " + file.path + " is not under " + prefix)
     return file.path[len(prefix):]
-
-def _first(value):
-    return value[0] if type(value) == "list" else value
 
 def _is_ts_project(attrs):
     return hasattr(attrs, "tsc") and hasattr(attrs, "_options") and hasattr(attrs, "tsconfig")
@@ -82,7 +80,7 @@ def _tsc_js_run(ctx, target, name, framework, files, base, up):
         "include": [],
     }))
     args = ctx.actions.args()
-    args.add("--project", _bin_relative(ctx, tsconfig))
+    args.add("--project", bin_relative(ctx, tsconfig))
     args.add("--pretty", "false")
     npm = [target[JsInfo].npm_sources] if framework != None and framework != "mdx" else []
     js_binary_lib.run_binary_action(
@@ -90,12 +88,12 @@ def _tsc_js_run(ctx, target, name, framework, files, base, up):
         mnemonic = "TscDiagnostics",
         progress_message = "tsc diagnostics (js) %{label}",
         executable = _launcher(ctx, framework),
-        inputs = depset([tsconfig, defaults, base] + extra, transitive = [target[JsInfo].sources, target[JsInfo].transitive_sources] + npm),
+        inputs = depset([tsconfig, defaults, base] + extra, transitive = [target[JsInfo].sources, target[JsInfo].transitive_sources, target[JsInfo].types] + npm),
         outputs = [stdout, status],
         arguments = [args],
         env = {
-            "JS_BINARY__STDOUT_OUTPUT_FILE": _bin_relative(ctx, stdout),
-            "JS_BINARY__EXIT_CODE_OUTPUT_FILE": _bin_relative(ctx, status),
+            "JS_BINARY__STDOUT_OUTPUT_FILE": bin_relative(ctx, stdout),
+            "JS_BINARY__EXIT_CODE_OUTPUT_FILE": bin_relative(ctx, status),
         },
         resource_set = dx_heavy_resources,
     )
@@ -106,14 +104,14 @@ def _tsc_js_impl(target, ctx):
     sources = [f for f in target[JsInfo].sources.to_list() if f.extension in _JS_EXTENSIONS + tuple(_FRAMEWORKS)]
     if len(sources) == 0:
         return []
-    base = _project_tsconfig(target) or ctx.file._tier_tsconfig
+    base = _project_tsconfig(target) or ctx.file._default_tsconfig
 
     depth = len(ctx.bin_dir.path.split("/")) + len(target.label.package.split("/")) + 1
     if target.label.package == "":
         depth = len(ctx.bin_dir.path.split("/")) + 1
     up = "../" * depth
 
-    declarations = [f for f in target[JsInfo].sources.to_list() if f.path.endswith(".d.ts")]
+    declarations = [f for f in target[JsInfo].types.to_list() if f.path.endswith(".d.ts")]
     present = [fw for fw in _FRAMEWORKS if any([f.extension == fw for f in sources])]
     plain = [f for f in sources if f.extension in _JS_EXTENSIONS] + declarations
     outputs = []
@@ -130,30 +128,22 @@ def _tsc_impl(target, ctx):
     if ctx.rule.kind == "js_library" and JsInfo in target:
         return _tsc_js_impl(target, ctx)
     if not _is_ts_project(attrs):
-        if not hasattr(attrs, "upstream"):
-            return []
-        upstream = _first(attrs.upstream)
-        if TscInfo not in upstream:
+        upstream = forwarded_upstream(attrs, TscInfo)
+        if upstream == None:
             return []
         return [upstream[TscInfo]]
     if OutputGroupInfo not in target or not hasattr(target[OutputGroupInfo], "_action_inputs"):
         fail("tsc: " + str(target.label) + " exposes no _action_inputs output group; the dx tsc aspect needs " + _RULES_TS)
     inputs = target[OutputGroupInfo]._action_inputs
-    tsconfig_short = ctx.rule.file.tsconfig.short_path
-    tsconfig = None
-    for f in inputs.to_list():
-        if f.short_path == tsconfig_short and not f.is_source:
-            tsconfig = f
-            break
-    if tsconfig == None:
-        fail("tsc: " + str(target.label) + " has no bin copy of " + tsconfig_short + " in _action_inputs; the dx tsc aspect needs " + _RULES_TS)
+    tsconfig = ctx.rule.file.tsconfig
+    tsconfig_path = tsconfig.path if tsconfig.is_source else bin_relative(ctx, tsconfig)
 
     stdout = ctx.actions.declare_file("dx_tsc/%s.stdout" % target.label.name)
     status = ctx.actions.declare_file("dx_tsc/%s.exit" % target.label.name)
     args = ctx.actions.args()
     args.add_all([a for a in attrs._options[OptionsInfo].args if a not in _VERBOSE_FLAGS])
     args.add_all(attrs.args)
-    args.add("--project", _bin_relative(ctx, tsconfig))
+    args.add("--project", tsconfig_path)
     args.add("--noEmit")
     args.add("--pretty", "false")
     js_binary_lib.run_binary_action(
@@ -165,12 +155,12 @@ def _tsc_impl(target, ctx):
         outputs = [stdout, status],
         arguments = [args],
         env = {
-            "JS_BINARY__STDOUT_OUTPUT_FILE": _bin_relative(ctx, stdout),
-            "JS_BINARY__EXIT_CODE_OUTPUT_FILE": _bin_relative(ctx, status),
+            "JS_BINARY__STDOUT_OUTPUT_FILE": bin_relative(ctx, stdout),
+            "JS_BINARY__EXIT_CODE_OUTPUT_FILE": bin_relative(ctx, status),
         },
         resource_set = dx_heavy_resources,
     )
-    return [TscInfo(logs = [stdout], statuses = [status], inputs = inputs, tsconfig = tsconfig)]
+    return [TscInfo(logs = [stdout], statuses = [status], inputs = inputs, tsconfig = tsconfig_path)]
 
 tsc_aspect = aspect(
     implementation = _tsc_impl,
@@ -178,31 +168,31 @@ tsc_aspect = aspect(
     attr_aspects = ["upstream"],
     attrs = {
         "_astro_tsc": attr.label(
-            default = "//javascript/private/quality/bin:astro_tsc",
+            default = "//javascript/private/quality/bin:astro_tsc_tool",
             executable = True,
             cfg = "exec",
         ),
+        "_default_tsconfig": attr.label(
+            default = "//core/quality/configs/tsconfig:config.json",
+            allow_single_file = True,
+        ),
         "_mdx_tsc": attr.label(
-            default = "//javascript/private/quality/bin:mdx_tsc",
+            default = "//javascript/private/quality/bin:mdx_tsc_tool",
             executable = True,
             cfg = "exec",
         ),
         "_svelte_tsc": attr.label(
-            default = "//javascript/private/quality/bin:svelte_tsc",
+            default = "//javascript/private/quality/bin:svelte_tsc_tool",
             executable = True,
             cfg = "exec",
         ),
-        "_tier_tsconfig": attr.label(
-            default = "//core/quality/tiers/tsconfig:standard.json",
-            allow_single_file = True,
-        ),
         "_tsc": attr.label(
-            default = "@npm_typescript//:tsc",
+            default = "//typescript/private:tsc",
             executable = True,
             cfg = "exec",
         ),
         "_vue_tsc": attr.label(
-            default = "//javascript/private/quality/bin:vue_tsc",
+            default = "//javascript/private/quality/bin:vue_tsc_tool",
             executable = True,
             cfg = "exec",
         ),

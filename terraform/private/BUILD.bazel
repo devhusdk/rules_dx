@@ -1,6 +1,9 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 
-package(default_visibility = ["//terraform:__subpackages__", "//tools/ci:__pkg__"])
+package(default_visibility = [
+    "//terraform:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files(["defs.bzl"])
 
@@ -9,7 +12,16 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "extensions.bzl",
         "providers.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
 )

@@ -2,8 +2,6 @@
 
 load(
     "//swift/private:defs.bzl",
-    _SWIFT_WINDOWS_RUNTIME_DLLS = "SWIFT_WINDOWS_RUNTIME_DLLS",
-    _SWIFT_WINDOWS_RUNTIME_PATH = "SWIFT_WINDOWS_RUNTIME_PATH",
     _swift_bench = "swift_bench",
     _swift_binary = "swift_binary",
     _swift_fuzz_test = "swift_fuzz_test",
@@ -12,9 +10,8 @@ load(
     _swift_library_group = "swift_library_group",
     _swift_test = "swift_test",
 )
+load("//tools/docs/swift:defs.bzl", _swift_doc_shard = "swift_doc_shard")
 
-SWIFT_WINDOWS_RUNTIME_DLLS = _SWIFT_WINDOWS_RUNTIME_DLLS
-SWIFT_WINDOWS_RUNTIME_PATH = _SWIFT_WINDOWS_RUNTIME_PATH
 swift_bench = _swift_bench
 swift_binary = _swift_binary
 swift_fuzz_test = _swift_fuzz_test
@@ -22,3 +19,4 @@ swift_interop_hint = _swift_interop_hint
 swift_library = _swift_library
 swift_library_group = _swift_library_group
 swift_test = _swift_test
+swift_doc_shard = _swift_doc_shard

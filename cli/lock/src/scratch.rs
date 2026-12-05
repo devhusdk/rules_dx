@@ -1,17 +1,16 @@
-//! The scratch directory a resolver runs in.
-
+use core::time::Duration;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::Error;
+use dx_process::capture;
+use std::ffi::OsStr;
+use std::fs;
+use std::io;
 
-/// A directory that holds a copy of the set and the resolver's home, cache and config; removed on drop.
-pub struct Scratch {
-    root: tempfile::TempDir,
-    set: PathBuf,
-}
+/// Resolver timeout.
+pub const RESOLVER_TIMEOUT: Duration = Duration::from_mins(30);
 
-/// The scratch directories and the variables that point a program at each.
 const DIRS: [(&str, &[&str]); 4] = [
     ("home", &["HOME", "USERPROFILE"]),
     ("cache", &["XDG_CACHE_HOME", "LOCALAPPDATA"]),
@@ -19,43 +18,91 @@ const DIRS: [(&str, &[&str]); 4] = [
     ("tmp", &["TMPDIR", "TEMP", "TMP"]),
 ];
 
+/// Scratch.
+#[derive(Debug)]
+pub struct Scratch {
+    root: tempfile::TempDir,
+    set: PathBuf,
+}
+
 impl Scratch {
-    /// Makes the scratch directories.
+    /// Command.
+    #[must_use]
+    #[inline]
+    pub fn command<P>(&self, program: P) -> Command
+    where
+        P: AsRef<OsStr>,
+    {
+        let mut command = Command::new(program);
+        let mut configured = command.env_clear().env("PATH", "").current_dir(&self.set);
+        for (dir, variables) in DIRS {
+            for variable in variables {
+                configured = configured.env(variable, self.root.path().join(dir));
+            }
+        }
+        command
+    }
+
+    /// Home.
+    #[must_use]
+    #[inline]
+    pub fn home(&self) -> PathBuf {
+        self.root.path().join("home")
+    }
+    /// New.
+    #[inline]
     ///
     /// # Errors
-    /// Fails when a directory cannot be made.
+    ///
+    /// Returns an error when the operation fails.
     pub fn new() -> Result<Self, Error> {
-        let failed = |error: std::io::Error| Error::new(format!("scratch directory: {error}"));
-        let root = tempfile::Builder::new().prefix("dx-lock-").tempdir().map_err(failed)?;
+        let failed = |error: io::Error| Error::new(format!("scratch directory: {error}"));
+        let root = tempfile::Builder::new()
+            .prefix("dx-lock-")
+            .tempdir()
+            .map_err(failed)?;
         let set = root.path().join("set");
-        std::fs::create_dir(&set).map_err(failed)?;
+        fs::create_dir_all(&set).map_err(failed)?;
         for (dir, _) in DIRS {
-            std::fs::create_dir(root.path().join(dir)).map_err(failed)?;
+            fs::create_dir_all(root.path().join(dir)).map_err(failed)?;
         }
         Ok(Self { root, set })
     }
 
-    /// The directory that holds the manifest and state files.
+    /// Run.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    pub fn run(command: &mut Command, timeout: Duration) -> Result<Vec<u8>, Error> {
+        let captured = capture::run_captured(command, timeout)
+            .map_err(|error| Error::new(error.to_string()))?;
+        if captured.success() {
+            return Ok(captured.stdout);
+        }
+        let status = captured
+            .code
+            .map_or_else(|| "a signal".to_owned(), |code| format!("exit {code}"));
+        Err(Error::new(format!(
+            "{} failed with {status}:\n{}{}",
+            captured.command,
+            captured.stdout_text(),
+            captured.stderr_text()
+        )))
+    }
+
+    /// Set.
     #[must_use]
+    #[inline]
     pub fn set(&self) -> &Path {
         &self.set
     }
 
-    /// The scratch temporary directory.
+    /// Tmp.
     #[must_use]
+    #[inline]
     pub fn tmp(&self) -> PathBuf {
         self.root.path().join("tmp")
-    }
-
-    /// A command that runs `program` in the set directory with an empty `PATH` and no host environment.
-    pub fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
-        let mut command = Command::new(program);
-        command.env_clear().env("PATH", "").current_dir(&self.set);
-        for (dir, variables) in DIRS {
-            for variable in variables {
-                command.env(variable, self.root.path().join(dir));
-            }
-        }
-        command
     }
 }

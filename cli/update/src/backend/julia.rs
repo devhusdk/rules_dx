@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Run, Selection, UvClosure, bazel,
+    dependency_sets, julia_env, lang_command, set_dir,
+};
 
 pub(super) fn plan(
     workspace: &Path,
@@ -9,47 +12,42 @@ pub(super) fn plan(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
-    match request {
-        request => {
-            if offline {
-                return Err(BackendError::OfflineRequired {
-                    set: set.name.clone(),
-                });
-            }
-            if frozen {
-                return Err(BackendError::FrozenLocked {
-                    set: set.name.clone(),
-                });
-            }
-            let Some(resolve) =
-                dependency_sets::julia_target_label(workspace, set, "julia_pkg_resolve")
-            else {
-                return Err(BackendError::Unsupported {
-                    set: set.name.clone(),
-                    reason: "add a julia_pkg_resolve next to Manifest.bazel.json; it keeps Manifest.bazel.json in step with Manifest.toml",
-                });
-            };
-            let dir = set_dir(workspace, set)?;
-            let mut update = vec![
-                "@rules_dx//julia/private/tools:pkg_update",
-                "--",
-                dir.as_str(),
-            ];
-            if let Selection::Packages(packages) = request {
-                update.extend(packages.iter().map(String::as_str));
-            }
-            Ok(BackendPlan::Sequence(vec![
-                Run {
-                    argv: bazel(head, "run", &update),
-                    env: julia_env(),
-                },
-                Run {
-                    argv: bazel(head, "run", &[resolve.as_str()]),
-                    env: julia_env(),
-                },
-            ]))
-        }
+    if offline {
+        return Err(BackendError::OfflineRequired {
+            set: set.name.clone(),
+        });
     }
+    if frozen {
+        return Err(BackendError::FrozenLocked {
+            set: set.name.clone(),
+        });
+    }
+    let Some(resolve) = dependency_sets::julia_target_label(workspace, set, "julia_pkg_resolve")
+    else {
+        return Err(BackendError::Unsupported {
+            set: set.name.clone(),
+            reason: "add a julia_pkg_resolve next to the lock JSON; it keeps the lock JSON in step with the Pkg manifest",
+        });
+    };
+    let dir = set_dir(workspace, set)?;
+    let mut update = vec![
+        lang_command(set, "julia", "pkg_update")?,
+        "--",
+        dir.as_str(),
+    ];
+    if let Selection::Packages(ref packages) = *request {
+        update.extend(packages.iter().map(String::as_str));
+    }
+    Ok(BackendPlan::Sequence(vec![
+        Run {
+            argv: bazel(head, "run", &update),
+            env: julia_env(set)?,
+        },
+        Run {
+            argv: bazel(head, "run", &[resolve.as_str()]),
+            env: julia_env(set)?,
+        },
+    ]))
 }
 
 pub(super) fn check(
@@ -60,7 +58,7 @@ pub(super) fn check(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => {
             if offline {
                 return Err(BackendError::OfflineRequired {
@@ -72,7 +70,7 @@ pub(super) fn check(
             else {
                 return Err(BackendError::Unsupported {
                     set: set.name.clone(),
-                    reason: "add a julia_pkg_resolve_test next to Manifest.bazel.json; dx checks the set by running it",
+                    reason: "add a julia_pkg_resolve_test next to the lock JSON; dx checks the set by running it",
                 });
             };
             Ok(CheckPlan::Run {
@@ -82,7 +80,7 @@ pub(super) fn check(
         }
         Selection::Packages(_) => Err(BackendError::Unsupported {
             set: set.name.clone(),
-            reason: "julia_pkg_resolve_test checks the whole Manifest.toml; select the set without a package",
+            reason: "julia_pkg_resolve_test checks the whole Pkg manifest; select the set without a package",
         }),
     }
 }

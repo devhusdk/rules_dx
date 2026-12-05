@@ -4,14 +4,14 @@ load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_libra
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc:objc_library.bzl", _objc_library = "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//cc/private/toolchains:bindings.bzl", "cc_compiler_identity")
+load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition", "dx_msvc_crt_validate")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_append_flags", "dx_executable_forward_rule", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
+load("//tools/coverage:sh_test.bzl", "sh_test")
 
 _DX_CC_LIBRARY_PROVIDES = [
     CcInfo,
@@ -22,35 +22,34 @@ _DX_CC_LIBRARY_PROVIDES = [
 
 _DX_CC_SOURCE_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")]
 
+_CC = dx_language_spec(what = "cc_*", quality_specs = _DX_CC_SOURCE_SPECS, allow_files = True)
+
 _cc_library_forward = dx_library_forward_rule(
-    provides = _DX_CC_LIBRARY_PROVIDES,
-    required_providers = [(CcInfo, "CcInfo")],
-    quality_specs = _DX_CC_SOURCE_SPECS,
-    what = "cc_*",
-    allow_files = True,
-    upstream_providers = [[CcInfo]],
-    extra_attrs = {
-        "hdrs": attr.label_list(
-            doc = "Header files exported to dependent targets.",
-            allow_files = True,
-        ),
-    },
-    extra_quality_attrs = ["hdrs"],
+    _CC,
+    dx_forward_spec(
+        provides = _DX_CC_LIBRARY_PROVIDES,
+        required_providers = [(CcInfo, "CcInfo")],
+        upstream_providers = [[CcInfo]],
+        extra_attrs = {
+            "hdrs": attr.label_list(
+                doc = "Header files exported to dependent targets.",
+                allow_files = True,
+            ),
+        },
+        extra_quality_attrs = ["hdrs"],
+    ),
 )
 
 _cc_binary_forward = dx_executable_forward_rule(
-    kind = "executable",
-    provides = DX_EXEC_PROVIDES,
-    required_providers = [],
-    quality_specs = _DX_CC_SOURCE_SPECS,
-    what = "cc_*",
-    allow_files = True,
-    upstream_providers = [[CcInfo]],
-    optional_providers = [CcInfo],
-    runtime = "besteffort",
-    upstream_aspects = [dx_msvc_crt_aspect],
-    validate = dx_msvc_crt_validate,
-    cfg = dx_msvc_crt_reset_transition,
+    _CC,
+    "executable",
+    dx_forward_spec(
+        upstream_providers = [[CcInfo]],
+        optional_providers = [CcInfo],
+        upstream_aspects = [dx_msvc_crt_aspect],
+        validate = dx_msvc_crt_validate,
+        cfg = dx_msvc_crt_reset_transition,
+    ),
 )
 
 _LLVM_COVERAGE_FEATURES = ["llvm_coverage_map_format", "-gcc_coverage_map_format"]
@@ -58,8 +57,10 @@ _LLVM_COVERAGE_FEATURES = ["llvm_coverage_map_format", "-gcc_coverage_map_format
 _COMPILER_FLAG = str(Label("//cc:compiler"))
 
 def cc_coverage_features(features, collect_code_coverage, compiler = ""):
-    """Returns the features a cc_test builds with: LLVM coverage maps only under coverage and an LLVM or unset compiler."""
+    """Returns the features a cc_test builds with: LLVM coverage maps only under coverage."""
     if not collect_code_coverage:
+        return features
+    if "-coverage" in features or "-llvm_coverage_map_format" in features:
         return features
     if compiler and cc_compiler_identity(compiler, "").coverage != "llvm":
         return features
@@ -95,7 +96,7 @@ def cc_coverage_unsupported(compiler):
     return "cc_test coverage needs an LLVM compiler (clang or clang-cl); the toolchain compiler is '%s'. Run without --collect_code_coverage or select an LLVM toolchain." % compiler
 
 def cc_coverage_mismatch(compiler, llvm_maps):
-    """Returns why a known non-LLVM compiler cannot use the LLVM coverage features the transition added, or an empty string."""
+    """Returns why a known non-LLVM compiler cannot use the LLVM coverage features the transition added."""
     if not llvm_maps or not compiler:
         return ""
     identity = cc_compiler_identity(compiler, "")
@@ -126,25 +127,128 @@ def _cc_test_coverage(ctx, upstream):
 
 CC_COVERAGE_TRANSITION = _cc_coverage_transition
 
+CC_TEST_COVERAGE_ATTRS = dx_lcov_merger_attr() | dx_native_coverage_attrs()
+CC_TEST_COVERAGE_TOOLCHAINS = dx_native_coverage_toolchains()
+
 _cc_forward_test = dx_executable_forward_rule(
-    kind = "test",
-    provides = DX_EXEC_PROVIDES,
-    required_providers = [],
-    quality_specs = _DX_CC_SOURCE_SPECS,
-    what = "cc_*",
-    allow_files = True,
-    upstream_providers = [[CcInfo]],
-    extra_attrs = dx_lcov_merger_attr() | dx_native_coverage_attrs() | {
-        "_coverage_probe": attr.label(default = "//cc/private:coverage_probe", cfg = _cc_coverage_transition),
-    },
-    optional_providers = [CcInfo],
-    upstream_cfg = _cc_coverage_transition,
-    coverage_providers = _cc_test_coverage,
-    toolchains = dx_native_coverage_toolchains(),
+    _CC,
+    "test",
+    dx_forward_spec(
+        upstream_providers = [[CcInfo]],
+        extra_attrs = CC_TEST_COVERAGE_ATTRS | {
+            "_coverage_probe": attr.label(default = "//cc/private:coverage_probe", cfg = _cc_coverage_transition),
+        },
+        optional_providers = [CcInfo],
+        upstream_cfg = _cc_coverage_transition,
+        coverage_providers = _cc_test_coverage,
+        toolchains = CC_TEST_COVERAGE_TOOLCHAINS,
+        runtime = "mandatory",
+    ),
 )
+
+_CC_WARNINGS = select({
+    Label("@rules_cc//cc/compiler:clang-cl"): ["/W4"],
+    Label("@rules_cc//cc/compiler:msvc-cl"): ["/W4"],
+    "//conditions:default": ["-Wall", "-Wextra"],
+})
+
+_GNU_COMMON_WARNINGS = [
+    "-Wpedantic",
+    "-Wshadow",
+    "-Wconversion",
+    "-Wsign-conversion",
+    "-Wcast-align",
+    "-Wcast-qual",
+    "-Wdouble-promotion",
+    "-Wfloat-equal",
+    "-Wformat=2",
+    "-Wimplicit-fallthrough",
+    "-Wmissing-declarations",
+    "-Wpointer-arith",
+    "-Wredundant-decls",
+    "-Wundef",
+    "-Wvla",
+    "-Wwrite-strings",
+]
+
+_CLANG_WARNINGS = _GNU_COMMON_WARNINGS + [
+    "-Wcomma",
+    "-Wconditional-uninitialized",
+    "-Wextra-semi",
+    "-Wmissing-variable-declarations",
+    "-Wnewline-eof",
+    "-Wnull-dereference",
+    "-Wthread-safety",
+    "-Wunreachable-code",
+    "-Wunused-exception-parameter",
+]
+
+_GCC_WARNINGS = _GNU_COMMON_WARNINGS + [
+    "-Wduplicated-branches",
+    "-Wduplicated-cond",
+    "-Wlogical-op",
+    "-Wnull-dereference",
+]
+
+_GNU_CXX_WARNINGS = [
+    "-Wnon-virtual-dtor",
+    "-Wold-style-cast",
+    "-Woverloaded-virtual",
+    "-Wsuggest-override",
+    "-Wzero-as-null-pointer-constant",
+]
+
+_GCC_CXX_WARNINGS = _GNU_CXX_WARNINGS + [
+    "-Wextra-semi",
+    "-Wuseless-cast",
+]
+
+_GNU_C_WARNINGS = [
+    "-Wbad-function-cast",
+    "-Wmissing-prototypes",
+    "-Wnested-externs",
+    "-Wold-style-definition",
+    "-Wstrict-prototypes",
+]
+
+_MSVC_WARNINGS = [
+    "/permissive-",
+    "/Wall",
+    "/external:W0",
+    "/external:anglebrackets",
+    "/external:env:INCLUDE",
+    "/wd4514",
+    "/wd4668",
+    "/wd4710",
+    "/wd4711",
+    "/wd4820",
+    "/wd5045",
+]
+
+def _clang_cl(flags):
+    return ["/clang:" + flag for flag in flags]
+
+CC_STRICT_WARNINGS = {
+    "clang": struct(both = _CLANG_WARNINGS, cxx = _GNU_CXX_WARNINGS, c = _GNU_C_WARNINGS),
+    "clang-cl": struct(both = _clang_cl(_CLANG_WARNINGS), cxx = _clang_cl(_GNU_CXX_WARNINGS), c = _clang_cl(_GNU_C_WARNINGS)),
+    "gcc": struct(both = _GCC_WARNINGS, cxx = _GCC_CXX_WARNINGS, c = _GNU_C_WARNINGS),
+    "mingw-gcc": struct(both = _GCC_WARNINGS, cxx = _GCC_CXX_WARNINGS, c = _GNU_C_WARNINGS),
+    "msvc-cl": struct(both = _MSVC_WARNINGS, cxx = [], c = []),
+}
+
+def _strict_select(language):
+    conditions = {Label("@rules_cc//cc/compiler:" + compiler): getattr(flags, language) for compiler, flags in CC_STRICT_WARNINGS.items()}
+    return select(conditions | {"//conditions:default": []})
+
+_STRICT_EXTRA_WARNINGS = _strict_select("both")
+_STRICT_CXX_WARNINGS = _strict_select("cxx")
+_STRICT_C_WARNINGS = _strict_select("c")
 
 def _cc_warnings_as_errors(kwargs):
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
+    rest["copts"] = _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + (rest.get("copts") or [])
+    rest["cxxopts"] = _STRICT_CXX_WARNINGS + (rest.get("cxxopts") or [])
+    rest["conlyopts"] = _STRICT_C_WARNINGS + (rest.get("conlyopts") or [])
     return dx_append_flags(rest, "features", flag)
 
 _PARAM_FILE_ATTRS = ["textual_hdrs", "includes", "copts", "conlyopts", "cxxopts", "defines", "local_defines"]
@@ -161,28 +265,24 @@ def cc_param_file_features(kwargs, srcs, hdrs):
     return []
 
 def _cc_kwargs(kwargs, srcs, hdrs = None):
-    kwargs = _cc_warnings_as_errors(kwargs)
     features = cc_param_file_features(kwargs, srcs, hdrs)
+    kwargs = _cc_warnings_as_errors(kwargs)
     return dx_append_flags(kwargs, "features", features) if features else kwargs
 
 def cc_library(name, srcs = None, hdrs = None, visibility = None, **kwargs):
-    """Minimal wrapper over cc_library. On macOS it builds no dylib unless linkstatic is set."""
+    """Minimal wrapper over cc_library."""
     kwargs = _cc_kwargs(kwargs, srcs, hdrs)
-    if "linkstatic" not in kwargs:
-        kwargs["linkstatic"] = select({
-            Label("@platforms//os:macos"): True,
-            "//conditions:default": False,
-        })
     effective_srcs = srcs if srcs != None else []
     effective_hdrs = hdrs if hdrs != None else []
     dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, hdrs = effective_hdrs, extra_forward_kwargs = {"hdrs": effective_hdrs}, **kwargs)
 
-def objc_library(name, visibility = None, **kwargs):
+def cc_objc_library(name, visibility = None, **kwargs):
     """The upstream objc_library under the caller's name, so rules_apple and rules_swift see it unchanged."""
-    _objc_library(name = name, visibility = visibility, **kwargs)
+    rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
+    _objc_library(name = name, visibility = visibility, **dx_append_flags(rest, "features", flag))
 
 def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over cc_binary. Linux adds -Wl,--build-id=sha1. Warnings are errors unless warnings_as_errors is False."""
+    """Minimal wrapper over cc_binary."""
     kwargs = _cc_kwargs(kwargs, srcs)
     linkopts = kwargs.pop("linkopts", None) or []
     build_id = select({
@@ -192,7 +292,7 @@ def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
     dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, linkopts = build_id + linkopts, **kwargs)
 
 def cc_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over cc_test. linkstatic defaults to true on macOS and Windows, else false. Under GCC, ASAN_OPTIONS=verify_asan_link_order=0 unless env sets it. Warnings are errors unless warnings_as_errors is False."""
+    """Minimal wrapper over cc_test."""
     kwargs = _cc_kwargs(kwargs, srcs)
     caller_env = kwargs.pop("env", None) or {}
     gcc_env = select({
@@ -201,21 +301,32 @@ def cc_test(name, *, srcs = None, visibility = None, **kwargs):
     })
     if "linkstatic" not in kwargs:
         kwargs["linkstatic"] = select({
-            Label("@platforms//os:macos"): True,
             Label("@platforms//os:windows"): True,
             "//conditions:default": False,
         })
     dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, env = gcc_env | caller_env, **kwargs)
 
+_cc_driver_lib = dx_private_dep_rule(
+    Label("//cc/private:fuzz_driver"),
+    _DX_CC_LIBRARY_PROVIDES + [OutputGroupInfo],
+    "Provides the driver cc_fuzz_test links when libFuzzer is not linked.",
+)
+
 def cc_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
-    """A libFuzzer binary with AddressSanitizer, or on Windows linked to a standalone driver, plus a `<name>_run` runner for `dx fuzz`."""
+    """A libFuzzer binary with AddressSanitizer."""
     flags = select({
-        Label("@platforms//os:windows"): [],
-        "//conditions:default": ["-fsanitize=fuzzer,address"],
-    })
-    driver = select({
-        Label("@platforms//os:windows"): [Label("//cc/private:fuzz_driver")],
+        Label("@llvm//config:fuzzer_enabled"): ["-fsanitize=fuzzer,address"],
         "//conditions:default": [],
+    })
+    _cc_driver_lib(
+        name = name + "_fuzz_driver",
+        testonly = True,
+        tags = dx_upstream_tags(tags),
+        visibility = ["//visibility:private"],
+    )
+    driver = select({
+        Label("@llvm//config:fuzzer_enabled"): [],
+        "//conditions:default": [":" + name + "_fuzz_driver"],
     })
     dx_fuzz_test(name, cc_binary, {"srcs": srcs, "deps": driver, "copts": flags + (copts or []), "linkopts": flags + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
 

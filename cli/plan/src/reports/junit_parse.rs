@@ -1,8 +1,9 @@
 use super::ReportError;
 use super::junit_types::{JunitCase, JunitMessage};
+use alloc::borrow::Cow;
 use quick_xml::events::BytesStart;
 use quick_xml::events::attributes::Attribute;
-use std::borrow::Cow;
+use core::str;
 
 fn junit_error(detail: impl Into<String>) -> ReportError {
     ReportError::InvalidJunit {
@@ -10,6 +11,12 @@ fn junit_error(detail: impl Into<String>) -> ReportError {
     }
 }
 
+/// Parse test xml.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse_test_xml(
     bytes: &[u8],
     shard: u32,
@@ -36,10 +43,10 @@ pub fn parse_test_xml(
                     ..
                 } => {
                     let note = JunitMessage {
-                        message: message.as_ref().map(|m| m.as_str().to_owned()),
+                        message: message.as_ref().map(|item| item.as_str().to_owned()),
                         text: description
                             .as_ref()
-                            .map(|d| d.as_str().to_owned())
+                            .map(|item| item.as_str().to_owned())
                             .unwrap_or_default(),
                     };
                     match kind {
@@ -55,32 +62,38 @@ pub fn parse_test_xml(
                     None,
                     None,
                     Some(JunitMessage {
-                        message: message.as_ref().map(|m| m.as_str().to_owned()),
+                        message: message.as_ref().map(|item| item.as_str().to_owned()),
                         text: description
                             .as_ref()
-                            .map(|d| d.as_str().to_owned())
+                            .map(|item| item.as_str().to_owned())
                             .unwrap_or_default(),
                     }),
                 ),
             };
             cases.push(JunitCase {
-                name: case.name.as_str().to_owned(),
-                classname: case.classname.as_ref().map(|c| c.as_str().to_owned()),
-                time: case.time.map(|d| d.as_secs_f64()).unwrap_or(0.0),
-                failure,
-                error,
-                skipped,
-                system_out: case.system_out.as_ref().map(|s| s.as_str().to_owned()),
-                system_err: case.system_err.as_ref().map(|s| s.as_str().to_owned()),
-                shard,
                 attempt,
-                run: 0,
+                classname: case.classname.as_ref().map(|ch| ch.as_str().to_owned()),
                 configuration: None,
-                file: case.extra.get("file").map(|f| f.as_str().to_owned()),
+                error,
+                failure,
+                file: case.extra.get("file").map(|item| item.as_str().to_owned()),
                 line: case
                     .extra
                     .get("line")
-                    .and_then(|l| l.as_str().trim().parse().ok()),
+                    .and_then(|item| item.as_str().trim().parse().ok()),
+                name: case.name.as_str().to_owned(),
+                run: 0,
+                shard,
+                skipped,
+                system_err: case
+                    .system_err
+                    .as_ref()
+                    .map(|text_value| text_value.as_str().to_owned()),
+                system_out: case
+                    .system_out
+                    .as_ref()
+                    .map(|text_value| text_value.as_str().to_owned()),
+                time: case.time.map_or(0.0, |item| item.as_secs_f64()),
             });
         }
     }
@@ -96,7 +109,7 @@ fn deserialize_report(text: &str) -> Result<quick_junit::Report, ReportError> {
                     "<testsuites><testsuite name=\"dx\">{normalized}</testsuite></testsuites>"
                 );
                 quick_junit::Report::deserialize_from_str(&wrapped)
-                    .map_err(|e| junit_error(format!("malformed test XML: {e}")))
+                    .map_err(|err| junit_error(format!("malformed test XML: {err}")))
             } else {
                 Ok(report)
             }
@@ -107,7 +120,7 @@ fn deserialize_report(text: &str) -> Result<quick_junit::Report, ReportError> {
                 let inner = strip_leading_decl(&normalized);
                 let wrapped = format!("<testsuites>{inner}</testsuites>");
                 quick_junit::Report::deserialize_from_str(&wrapped)
-                    .map_err(|e| junit_error(format!("malformed test XML: {e}")))
+                    .map_err(|err| junit_error(format!("malformed test XML: {err}")))
             } else {
                 Err(junit_error(format!("malformed test XML: {first}")))
             }
@@ -115,59 +128,70 @@ fn deserialize_report(text: &str) -> Result<quick_junit::Report, ReportError> {
     }
 }
 
-/// Replaces numeric character references such as `&#xA;` with their characters, which quick_junit rejects.
 fn decode_numeric_references(text: &str) -> Cow<'_, str> {
     if !text.contains("&#") {
         return Cow::Borrowed(text);
     }
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(start) = rest.find("&#") {
-        out.push_str(&rest[..start]);
-        let tail = &rest[start + 2..];
-        let decoded = tail.find(';').filter(|end| *end <= 8).and_then(|end| {
-            let digits = &tail[..end];
-            let code = match digits.strip_prefix(['x', 'X']) {
-                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-                None => digits.parse::<u32>().ok()?,
-            };
-            let c =
-                char::from_u32(code).filter(|c| matches!(c, '\t' | '\n' | '\r') || *c >= ' ')?;
-            Some((c, end))
-        });
-        match decoded {
-            Some((c, end)) => {
-                match c {
-                    '&' => out.push_str("&amp;"),
-                    '<' => out.push_str("&lt;"),
-                    '>' => out.push_str("&gt;"),
-                    '"' => out.push_str("&quot;"),
-                    '\'' => out.push_str("&apos;"),
-                    _ => out.push(c),
-                }
-                rest = &tail[end + 1..];
+    while let Some((before, tail)) = rest.split_once("<![CDATA[") {
+        decode_markup(&mut out, before);
+        out.push_str("<![CDATA[");
+        let (cdata, after) = tail.split_once("]]>").unwrap_or((tail, ""));
+        out.push_str(cdata);
+        if tail.len() > cdata.len() {
+            out.push_str("]]>");
+        }
+        rest = after;
+    }
+    decode_markup(&mut out, rest);
+    Cow::Owned(out)
+}
+
+fn decode_markup(out: &mut String, text: &str) {
+    let mut rest = text;
+    while let Some((before, tail)) = rest.split_once("&#") {
+        out.push_str(before);
+        let decoded = tail
+            .split_once(';')
+            .filter(|(digits, _)| digits.len() <= 8)
+            .and_then(|(digits, after)| {
+                let code = match digits.strip_prefix(['x', 'X']) {
+                    Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                    None => digits.parse::<u32>().ok()?,
+                };
+                let ch = char::from_u32(code)
+                    .filter(|ch| matches!(ch, '\t' | '\n' | '\r') || *ch >= ' ')?;
+                Some((ch, after))
+            });
+        if let Some((ch, after)) = decoded {
+            match ch {
+                '&' => out.push_str("&amp;"),
+                '<' => out.push_str("&lt;"),
+                '>' => out.push_str("&gt;"),
+                '"' => out.push_str("&quot;"),
+                '\'' => out.push_str("&apos;"),
+                _ => out.push(ch),
             }
-            None => {
-                out.push_str("&#");
-                rest = tail;
-            }
+            rest = after;
+        } else {
+            out.push_str("&#");
+            rest = tail;
         }
     }
     out.push_str(rest);
-    Cow::Owned(out)
 }
 
 fn strip_leading_decl(text: &str) -> &str {
     let trimmed = text.trim_start();
     if trimmed.starts_with("<?xml")
-        && let Some(end) = trimmed.find("?>")
+        && let Some((_, after)) = trimmed.split_once("?>")
     {
-        return trimmed[end + 2..].trim_start();
+        return after.trim_start();
     }
     text
 }
 
-/// Drops `timestamp` attributes, clamps negative `time` values and names unnamed suites, failing open on bad XML.
 fn normalize_document(text: &str) -> String {
     use quick_xml::events::Event;
     use quick_xml::reader::Reader;
@@ -193,7 +217,7 @@ fn normalize_document(text: &str) -> String {
     loop {
         match reader.read_event() {
             Ok(Event::Eof) => break,
-            Ok(Event::Start(e)) => match rewrite_attributes(&e) {
+            Ok(Event::Start(err)) => match rewrite_attributes(&err) {
                 Ok(Some(elem)) => {
                     changed = true;
                     if writer.write_event(Event::Start(elem)).is_err() {
@@ -201,13 +225,13 @@ fn normalize_document(text: &str) -> String {
                     }
                 }
                 Ok(None) => {
-                    if writer.write_event(Event::Start(e)).is_err() {
+                    if writer.write_event(Event::Start(err)).is_err() {
                         return text.to_owned();
                     }
                 }
                 Err(()) => return text.to_owned(),
             },
-            Ok(Event::Empty(e)) => match rewrite_attributes(&e) {
+            Ok(Event::Empty(err)) => match rewrite_attributes(&err) {
                 Ok(Some(elem)) => {
                     changed = true;
                     if writer.write_event(Event::Empty(elem)).is_err() {
@@ -215,7 +239,7 @@ fn normalize_document(text: &str) -> String {
                     }
                 }
                 Ok(None) => {
-                    if writer.write_event(Event::Empty(e)).is_err() {
+                    if writer.write_event(Event::Empty(err)).is_err() {
                         return text.to_owned();
                     }
                 }
@@ -237,13 +261,12 @@ fn normalize_document(text: &str) -> String {
     String::from_utf8(bytes).unwrap_or_else(|_| text.to_owned())
 }
 
-/// Rebuilds a tag without `timestamp`, with negative `time` clamped and a missing suite name set.
-fn rewrite_attributes<'a>(e: &'a BytesStart<'_>) -> Result<Option<BytesStart<'static>>, ()> {
+fn rewrite_attributes<'a>(err: &'a BytesStart<'_>) -> Result<Option<BytesStart<'static>>, ()> {
     let mut kept: Vec<Attribute<'a>> = Vec::new();
     let mut changed = false;
     let mut named = false;
-    for attr in e.attributes() {
-        let Attribute { key, value } = attr.map_err(|_| ())?;
+    for attr in err.attributes() {
+        let Attribute { key, value } = attr.map_err(drop)?;
         named |= key.as_ref() == b"name";
         if key.as_ref() == b"timestamp" {
             changed = true;
@@ -260,12 +283,12 @@ fn rewrite_attributes<'a>(e: &'a BytesStart<'_>) -> Result<Option<BytesStart<'st
             });
         }
     }
-    let unnamed_suite = e.name().as_ref() == b"testsuite" && !named;
+    let unnamed_suite = err.name().as_ref() == b"testsuite" && !named;
     if !changed && !unnamed_suite {
         return Ok(None);
     }
-    let name = e.name();
-    let name = std::str::from_utf8(name.as_ref()).map_err(|_| ())?;
+    let name = err.name();
+    let name = core::str::from_utf8(name.as_ref()).map_err(drop)?;
     let mut elem = BytesStart::new(name).into_owned();
     for attr in kept {
         elem.push_attribute(attr);
@@ -276,19 +299,17 @@ fn rewrite_attributes<'a>(e: &'a BytesStart<'_>) -> Result<Option<BytesStart<'st
     Ok(Some(elem))
 }
 
-/// Attribute values keep their raw escaping, so only the quote that delimits them needs care.
 fn escape_inner_quotes(value: Cow<'_, [u8]>) -> Cow<'_, [u8]> {
     if !value.contains(&b'"') {
         return value;
     }
     let mut out = Vec::with_capacity(value.len());
-    let mut rest = value.as_ref();
-    while let Some(at) = rest.iter().position(|b| *b == b'"') {
-        out.extend_from_slice(&rest[..at]);
-        out.extend_from_slice(b"&quot;");
-        rest = &rest[at + 1..];
+    for (index, part) in value.split(|right| *right == b'"').enumerate() {
+        if index > 0 {
+            out.extend_from_slice(b"&quot;");
+        }
+        out.extend_from_slice(part);
     }
-    out.extend_from_slice(rest);
     Cow::Owned(out)
 }
 
@@ -653,6 +674,16 @@ mod tests {
         assert_eq!(
             normalize_document(r#"<testsuite name="s"><testcase name="a"/></testsuite>"#),
             r#"<testsuite name="s"><testcase name="a"/></testsuite>"#
+        );
+    }
+
+    #[test]
+    fn numeric_references_in_cdata_stay_literal() {
+        let xml = "<testsuite name=\"s\"><testcase name=\"a\"><failure><![CDATA[x &#60; y]]></failure></testcase></testsuite>";
+        let cases = parse_test_xml(xml.as_bytes(), 0, 0).expect("cdata");
+        assert_eq!(
+            cases[0].failure.as_ref().expect("failure").text,
+            "x &#60; y"
         );
     }
 }

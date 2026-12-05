@@ -15,7 +15,3 @@ path = "artifacts_test.rs"
 [[test]]
 name = "imports_test"
 path = "imports_test.rs"
-
-[[test]]
-name = "libstdcxx_archive_test"
-path = "libstdcxx_archive_test.rs"

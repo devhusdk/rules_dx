@@ -1,13 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::iter;
 
 use serde_json::Value;
 
-/// Rule ID to setting, read from the rule keys of a tool's base.
-pub type RuleSettings = BTreeMap<String, String>;
+pub(crate) type RuleSettings = BTreeMap<String, String>;
 
-/// The rule settings under `keys` in a base of format `ext` (`toml`, `json` or `yaml`).
-/// None when the text does not parse or the format has no extractor.
-pub fn rule_settings(ext: &str, keys: &[&str], text: &str) -> Option<RuleSettings> {
+pub(crate) fn rule_settings(ext: &str, keys: &[&str], text: &str) -> Option<RuleSettings> {
     let root = match ext {
         "toml" => serde_json::to_value(text.parse::<toml::Table>().ok()?).ok()?,
         "json" => serde_json::from_str(text).ok()?,
@@ -31,10 +29,9 @@ pub fn rule_settings(ext: &str, keys: &[&str], text: &str) -> Option<RuleSetting
 }
 
 fn scalar(value: &Value) -> String {
-    match value {
-        Value::String(text) => text.clone(),
-        other => other.to_string(),
-    }
+    value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned)
 }
 
 fn collect(
@@ -43,43 +40,38 @@ fn collect(
     label: &str,
     found: &mut BTreeMap<String, BTreeSet<String>>,
 ) {
-    match value {
-        Value::Object(map) => {
-            for (key, child) in map {
-                path.push(key.clone());
-                collect(child, path, label, found);
-                path.pop();
-            }
+    if let Some(map) = value.as_object() {
+        for (key, child) in map {
+            path.push(key.clone());
+            collect(child, path, label, found);
+            drop(path.pop());
         }
-        Value::Array(items) => {
-            let setting = std::iter::once(label).chain(path.iter().map(String::as_str));
-            let setting = setting.collect::<Vec<_>>().join(" ");
-            for item in items {
-                found
-                    .entry(scalar(item))
-                    .or_default()
-                    .insert(setting.clone());
-            }
-        }
-        scalar_value if !path.is_empty() => {
-            found
-                .entry(path.join("/"))
+    } else if let Some(items) = value.as_array() {
+        let words = iter::once(label).chain(path.iter().map(String::as_str));
+        let setting = words.collect::<Vec<_>>().join(" ");
+        for item in items {
+            let _is_new = found
+                .entry(scalar(item))
                 .or_default()
-                .insert(scalar(scalar_value));
+                .insert(setting.clone());
         }
-        _ => {}
+    } else if !path.is_empty() {
+        let _is_new = found
+            .entry(path.join("/"))
+            .or_default()
+            .insert(scalar(value));
     }
 }
 
-fn yaml_scalar(text: &str) -> Value {
-    let text = text.trim();
-    let quoted = text.len() >= 2
-        && (text.starts_with('"') && text.ends_with('"')
-            || text.starts_with('\'') && text.ends_with('\''));
-    Value::String(if quoted { &text[1..text.len() - 1] } else { text }.to_owned())
+fn yaml_scalar(raw: &str) -> Value {
+    let text = raw.trim();
+    let unquoted = ['"', '\'']
+        .iter()
+        .find_map(|quote| text.strip_prefix(*quote)?.strip_suffix(*quote))
+        .unwrap_or(text);
+    Value::String(unquoted.to_owned())
 }
 
-/// Nested `key: value` mappings of a yaml file; lists and flow values stay plain text.
 fn yaml_value(text: &str) -> Value {
     let lines: Vec<(usize, &str)> = text
         .lines()
@@ -103,8 +95,7 @@ fn yaml_block(lines: &[(usize, &str)], at: &mut usize, indent: usize) -> Value {
         let Some((key, rest)) = line.split_once(':') else {
             continue;
         };
-        let key = yaml_scalar(key);
-        let key = scalar(&key);
+        let name = scalar(&yaml_scalar(key));
         let child = if rest.trim().is_empty() {
             match lines.get(*at) {
                 Some(&(next, _)) if next > depth => yaml_block(lines, at, next),
@@ -113,7 +104,7 @@ fn yaml_block(lines: &[(usize, &str)], at: &mut usize, indent: usize) -> Value {
         } else {
             yaml_scalar(rest)
         };
-        map.insert(key, child);
+        drop(map.insert(name, child));
     }
     Value::Object(map)
 }
@@ -125,34 +116,63 @@ fn disabled(setting: &str) -> bool {
     )
 }
 
-/// The `N rules enabled, M disabled, K changed` line and one indented line per rule,
-/// or nothing when no rule differs.
-pub fn rule_report(tool: &str, old: &RuleSettings, new: &RuleSettings) -> Vec<String> {
+fn fold_options(settings: &RuleSettings, other: &RuleSettings) -> RuleSettings {
+    let mut folded = RuleSettings::new();
+    let mut options: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for (key, setting) in settings {
+        let split = key
+            .match_indices('/')
+            .filter_map(|(at, _)| key.split_at_checked(at))
+            .find(|&(parent, _)| other.contains_key(parent) && !settings.contains_key(parent));
+        match split {
+            Some((parent, option)) => options.entry(parent).or_default().push(format!(
+                "{}={setting}",
+                option.strip_prefix('/').unwrap_or(option)
+            )),
+            None => {
+                drop(folded.insert(key.clone(), setting.clone()));
+            }
+        }
+    }
+    for (parent, option_list) in options {
+        drop(folded.insert(parent.to_owned(), option_list.join(", ")));
+    }
+    folded
+}
+
+pub(crate) fn rule_report(
+    tool: &str,
+    before_all: &RuleSettings,
+    after_all: &RuleSettings,
+) -> Vec<String> {
+    let old = &fold_options(before_all, after_all);
+    let new = &fold_options(after_all, before_all);
     let mut lines = Vec::new();
-    let (mut enabled, mut off, mut changed) = (0, 0, 0);
-    for rule in old.keys().chain(new.keys()).collect::<BTreeSet<_>>() {
+    let (mut enabled, mut off, mut changed) = (0u32, 0u32, 0u32);
+    let rules = old.keys().chain(new.keys()).collect::<BTreeSet<_>>();
+    for rule in rules {
         match (old.get(rule), new.get(rule)) {
             (None, Some(after)) if !disabled(after) => {
-                enabled += 1;
+                enabled = enabled.saturating_add(1);
                 lines.push(format!("  + {rule} ({after})"));
             }
             (None, Some(after)) => {
-                off += 1;
+                off = off.saturating_add(1);
                 lines.push(format!("  - {rule} ({after})"));
             }
             (Some(before), None) if !disabled(before) => {
-                off += 1;
+                off = off.saturating_add(1);
                 lines.push(format!("  - {rule} (removed)"));
             }
             (Some(before), Some(after)) if before != after => {
                 if disabled(before) && !disabled(after) {
-                    enabled += 1;
+                    enabled = enabled.saturating_add(1);
                     lines.push(format!("  + {rule} ({after})"));
                 } else if disabled(after) && !disabled(before) {
-                    off += 1;
+                    off = off.saturating_add(1);
                     lines.push(format!("  - {rule} ({after})"));
                 } else {
-                    changed += 1;
+                    changed = changed.saturating_add(1);
                     lines.push(format!("  ~ {rule}: {before} -> {after}"));
                 }
             }
@@ -176,7 +196,7 @@ mod tests {
     fn settings(entries: &[(&str, &str)]) -> RuleSettings {
         entries
             .iter()
-            .map(|(rule, setting)| ((*rule).to_owned(), (*setting).to_owned()))
+            .map(|&(rule, setting)| (rule.to_owned(), setting.to_owned()))
             .collect()
     }
 
@@ -237,6 +257,36 @@ mod tests {
                 "  + d (error)",
             ]
         );
-        assert!(rule_report("biome", &old, &old).is_empty());
+        assert_eq!(rule_report("biome", &old, &old), Vec::<String>::new());
+    }
+
+    #[test]
+    fn report_shows_a_rule_that_gains_options_as_changed() {
+        let old_text = "rules:\n  anchors: enable\n  truthy: disable\n";
+        let new_text = "rules:\n  anchors:\n    forbid-undeclared-aliases: true\n    forbid-unused-anchors: true\n  truthy: disable\n";
+        let old = rule_settings("yaml", &["rules"], old_text).unwrap_or_default();
+        let new = rule_settings("yaml", &["rules"], new_text).unwrap_or_default();
+        let expected = [
+            "yamllint: 0 rules enabled, 0 disabled, 1 changed",
+            "  ~ anchors: enable -> forbid-undeclared-aliases=true, forbid-unused-anchors=true",
+        ];
+        assert_eq!(rule_report("yamllint", &old, &new), expected);
+        assert_eq!(
+            rule_report("yamllint", &new, &old),
+            [
+                "yamllint: 0 rules enabled, 0 disabled, 1 changed",
+                "  ~ anchors: forbid-undeclared-aliases=true, forbid-unused-anchors=true -> enable",
+            ]
+        );
+
+        let before = settings(&[("a11y/noX", "error")]);
+        let after = settings(&[("a11y/noX/level", "error"), ("a11y/noX/options/max", "2")]);
+        assert_eq!(
+            rule_report("biome", &before, &after),
+            [
+                "biome: 0 rules enabled, 0 disabled, 1 changed",
+                "  ~ a11y/noX: error -> level=error, options/max=2",
+            ]
+        );
     }
 }

@@ -3,9 +3,18 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("//core:canonical.bzl", "strip_canonical")
-load("//core:defs.bzl", "DxSubjectInfo")
+load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//rust/private/toolchains:bindings.bzl", "RUST_TOOLCHAIN_TYPE")
+load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
+
+_CARGO_TOOLCHAIN_TYPE = "@rules_rust//cargo:toolchain_type"
+
+_TOOLS = {
+    "cargo": _CARGO_TOOLCHAIN_TYPE,
+    "clippy_driver": CLIPPY_TOOLCHAIN_TYPE,
+    "rustc": RUST_TOOLCHAIN_TYPE,
+    "rustfmt": RUSTFMT_TOOLCHAIN_TYPE,
+}
 
 def _label_text(label):
     return strip_canonical(str(label))
@@ -21,8 +30,28 @@ def _render_direct_sources(info):
         return "(none)"
     return ";".join(parts)
 
-def _toolchain_file(toolchain, name):
-    info = getattr(toolchain, name, None)
+# Canonical name of the module that loads this file: "" as the root module, "rules_dx" as a dependency.
+_DX_MODULE = Label("//rust:extensions.bzl").repo_name.removesuffix("+")
+
+def _pinned(file):
+    """Returns whether file comes from a repo that rules_rust's extensions or the rules_dx rust_toolchains extension created.
+
+    Extension repos are named `+<extension>+<repo>` for the root module and `<module>++<extension>+<repo>` for a dependency, so the decision reads the owner's repo name fields, not its path.
+    """
+    parts = file.owner.repo_name.split("+")
+    if len(parts) == 4 and parts[1] == "":
+        module, extension = parts[0], parts[2]
+    elif len(parts) == 3:
+        module, extension = parts[0], parts[1]
+    else:
+        return False
+    return module == "rules_rust" or (module == _DX_MODULE and extension == "rust_toolchains")
+
+def _tool(ctx, name):
+    return getattr(ctx.toolchains[_TOOLS[name]], name, None)
+
+def _toolchain_file(ctx, name):
+    info = _tool(ctx, name)
     if info == None:
         return "(none)"
     return _without_executable_suffix(info.basename)
@@ -34,19 +63,29 @@ def _without_executable_suffix(name):
             return name[:-len(suffix)]
     return name
 
+def _dep_keys(crate):
+    """Returns the dependency crates by label, so a crate reached in two configurations counts once, then the count of other dependencies."""
+    owners = {}
+    others = 0
+    for dep in crate.deps.to_list():
+        if dep.crate_info:
+            owners[_label_text(dep.crate_info.owner)] = True
+        else:
+            others += 1
+    return sorted(owners.keys()) + [str(others)]
+
 def _wrapper_fields(ctx, crate, ucrate):
     wrapper = ctx.attr.wrapper
     upstream = ctx.attr.upstream
     crate_srcs = sorted([f.path for f in crate.srcs.to_list()])
     ucrate_srcs = sorted([f.path for f in ucrate.srcs.to_list()])
 
-    toolchain = ctx.toolchains[RUST_TOOLCHAIN_TYPE]
-    tool_paths = [getattr(toolchain, name, None) for name in ["rustc", "cargo", "rustfmt", "clippy_driver"]]
-    pinned = [t != None and "rules_rust" in t.path for t in tool_paths]
+    tool_paths = [_tool(ctx, name) for name in ["rustc", "cargo", "rustfmt", "clippy_driver"]]
+    pinned = [t != None and _pinned(t) for t in tool_paths]
 
     return {
-        "cargo_tool": _toolchain_file(toolchain, "cargo"),
-        "clippy_tool": _toolchain_file(toolchain, "clippy_driver"),
+        "cargo_tool": _toolchain_file(ctx, "cargo"),
+        "clippy_tool": _toolchain_file(ctx, "clippy_driver"),
         "crate_edition": crate.edition,
         "crate_is_test": str(crate.is_test),
         "crate_name": crate.name,
@@ -55,14 +94,14 @@ def _wrapper_fields(ctx, crate, ucrate):
         "crate_srcs": ",".join(_sorted_basenames(crate.srcs.to_list())),
         "crate_type": crate.type,
         "direct_sources": _render_direct_sources(wrapper[QualitySourcesInfo]),
-        "preserved_deps": str(len(crate.deps.to_list()) == len(ucrate.deps.to_list())),
+        "preserved_deps": str(_dep_keys(crate) == _dep_keys(ucrate)),
         "preserved_edition": str(crate.edition == ucrate.edition),
         "preserved_name": str(crate.name == ucrate.name),
         "preserved_root": str(crate.root.path == ucrate.root.path),
         "preserved_srcs": str(crate_srcs == ucrate_srcs),
         "preserved_type": str(crate.type == ucrate.type),
-        "rustc_tool": _toolchain_file(toolchain, "rustc"),
-        "rustfmt_tool": _toolchain_file(toolchain, "rustfmt"),
+        "rustc_tool": _toolchain_file(ctx, "rustc"),
+        "rustfmt_tool": _toolchain_file(ctx, "rustfmt"),
         "tools_pinned": str(len(pinned) == 4 and all(pinned)),
         "upstream": _label_text(upstream.label),
         "upstream_has_instrumented_files": str(InstrumentedFilesInfo in upstream),
@@ -98,7 +137,7 @@ dx_wrapper_subject = rule(
             mandatory = True,
         ),
     },
-    toolchains = [RUST_TOOLCHAIN_TYPE],
+    toolchains = _TOOLS.values(),
 )
 
 def _wrapper_cc_subject_impl(ctx):
@@ -128,5 +167,5 @@ dx_wrapper_cc_subject = rule(
             providers = [[_rust_common.test_crate_info]],
         ),
     },
-    toolchains = [RUST_TOOLCHAIN_TYPE],
+    toolchains = _TOOLS.values(),
 )

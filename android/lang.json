@@ -6,14 +6,53 @@
   "ecosystems": [],
   "manifests": [],
   "lockfiles": [],
+  "setup": {
+    "cc_toolchains": true,
+    "licenses": [
+      {
+        "id": "android-sdk-license",
+        "platforms": [
+          "linux_x86_64",
+          "macos_arm64",
+          "windows_arm64",
+          "windows_x86_64"
+        ]
+      }
+    ]
+  },
   "tools": [],
-  "platforms": [],
-  "pins": [],
+  "platforms": [
+    "linux_x86_64",
+    "macos_arm64",
+    "windows_arm64",
+    "windows_x86_64"
+  ],
+  "unsupported": {
+    "linux_arm64": "Google ships no Linux arm64 Android build-tools, platform-tools or NDK"
+  },
+  "quality": {
+    "bzl": "android/private/quality:android_sdk.bzl",
+    "file_extensions": [],
+    "licenses": [
+      "android-sdk-license"
+    ],
+    "aspects": {
+      "lint": [
+        "android_sdk_aspect"
+      ],
+      "typecheck": [
+        "android_sdk_aspect"
+      ]
+    }
+  },
+  "pins": [
+    "pins.json"
+  ],
   "entry_points": [
-    "java_android_library",
-    "kotlin_android_library",
+    "android_java_library",
+    "android_kotlin_library",
     "android_native_library",
-    "rust_android_apk",
+    "android_rust_apk",
     "android_apk_set",
     "android_check",
     "android_sign",

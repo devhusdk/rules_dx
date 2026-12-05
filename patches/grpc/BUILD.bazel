@@ -1,0 +1,38 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":include_tests.bzl", "grpc_include_tests")
+
+exports_files([
+    "no_checked_in_upb_includes.patch",
+    "register_toolchains_dev.patch",
+    "upb_reflection_cc.patch",
+])
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "include_tests.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+filegroup(
+    name = "patches",
+    srcs = glob(
+        ["*.patch"],
+        allow_empty = True,
+    ),
+    visibility = ["//:__subpackages__"],
+)
+
+grpc_include_tests(
+    name = "include_test",
+    target = "@grpc//:grpc++",
+)

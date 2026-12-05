@@ -1,33 +1,58 @@
-//! One path as a `file://` URI, and the local path one names.
-
 use std::path::{Path, PathBuf};
 
 use url::Url;
 
-const VERBATIM_PREFIX: &str = r"\\?\";
-const VERBATIM_UNC_PREFIX: &str = r"\\?\UNC\";
+use crate::verbatim::without_verbatim;
 
-/// Why a path and a file URI could not be spelled for each other.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+/// Uri error.
 pub enum UriError {
-    #[error("path {path:?} is not absolute: a file URI names an absolute path")]
-    NotAbsolute { path: String },
-    #[error("path {path:?} has no file URI that reads back as the same path")]
-    NotEncodable { path: String },
-    #[error("{uri:?} is not a URI")]
-    Malformed { uri: String },
+    #[error("{uri:?} is not a URI: {reason}")]
+    /// The malformed case.
+    Malformed {
+        /// The reason.
+        reason: String,
+        /// The uri.
+        uri: String,
+    },
     #[error("{uri:?} is not a file URI")]
-    NotAFileUri { uri: String },
-    #[error("file URI {uri:?} carries a query or fragment: it does not name one path")]
-    NotOnePath { uri: String },
+    /// The not afile uri case.
+    NotAFileUri {
+        /// The uri.
+        uri: String,
+    },
+    #[error("path {path:?} is not absolute: a file URI names an absolute path")]
+    /// The not absolute case.
+    NotAbsolute {
+        /// The path.
+        path: String,
+    },
+    #[error("path {path:?} has no file URI that reads back as the same path")]
+    /// The not encodable case.
+    NotEncodable {
+        /// The path.
+        path: String,
+    },
     #[error("file URI {uri:?} does not name a local path")]
-    NotLocalPath { uri: String },
+    /// The not local path case.
+    NotLocalPath {
+        /// The uri.
+        uri: String,
+    },
+    #[error("file URI {uri:?} carries a query or fragment: it does not name one path")]
+    /// The not one path case.
+    NotOnePath {
+        /// The uri.
+        uri: String,
+    },
 }
 
-/// Returns one absolute path as a `file://` URI.
+/// Uri.
 ///
-/// A relative path has no file URI; read one with `native` or `posix` instead.
-/// A path a `file://` URI would not read back as the same path has none either.
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn uri(path: &Path) -> Result<String, UriError> {
     if !path.is_absolute() {
         return Err(UriError::NotAbsolute {
@@ -44,23 +69,15 @@ pub fn uri(path: &Path) -> Result<String, UriError> {
     }
 }
 
-/// Returns one path without its verbatim prefix.
-pub fn without_verbatim(path: &Path) -> PathBuf {
-    let Some(text) = path.to_str() else {
-        return path.to_path_buf();
-    };
-    if let Some(share) = text.strip_prefix(VERBATIM_UNC_PREFIX) {
-        PathBuf::from(format!(r"\\{share}"))
-    } else if let Some(rest) = text.strip_prefix(VERBATIM_PREFIX) {
-        PathBuf::from(rest)
-    } else {
-        path.to_path_buf()
-    }
-}
-
-/// Returns the local path one `file://` URI names.
+/// Uri to path.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
-    let parsed = Url::parse(uri).map_err(|_| UriError::Malformed {
+    let parsed = Url::parse(uri).map_err(|error| UriError::Malformed {
+        reason: error.to_string(),
         uri: uri.to_owned(),
     })?;
     if parsed.scheme() != "file" {
@@ -76,6 +93,15 @@ pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
             uri: uri.to_owned(),
         });
     }
+    let escaped_separator = parsed.path().split('/').any(|part| {
+        let upper = part.to_ascii_uppercase();
+        upper.contains("%2F") || (cfg!(windows) && upper.contains("%5C")) || upper.contains("%00")
+    });
+    if escaped_separator {
+        return Err(UriError::NotLocalPath {
+            uri: uri.to_owned(),
+        });
+    }
     parsed.to_file_path().map_err(|()| UriError::NotLocalPath {
         uri: uri.to_owned(),
     })
@@ -84,25 +110,23 @@ pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::OsStr;
+    use std::fs;
 
-    /// A file URI for one path this host spells absolutely.
     fn uri_of(text: &str) -> String {
         uri(Path::new(text)).expect("absolute")
     }
 
-    /// A directory this host spells absolutely, with forward slashes for URIs.
     #[cfg(windows)]
     fn root() -> (&'static str, &'static str) {
         (r"C:\tmp", "/C:/tmp")
     }
 
-    /// A directory this host spells absolutely, with forward slashes for URIs.
     #[cfg(not(windows))]
     fn root() -> (&'static str, &'static str) {
         ("/tmp", "/tmp")
     }
 
-    /// Filenames a temp directory holds on this host, with the URI each one spells as.
     #[cfg(windows)]
     fn escapes() -> &'static [(&'static str, &'static str)] {
         &[
@@ -112,7 +136,6 @@ mod tests {
         ]
     }
 
-    /// Filenames a temp directory holds on this host, with the URI each one spells as.
     #[cfg(not(windows))]
     fn escapes() -> &'static [(&'static str, &'static str)] {
         &[
@@ -120,7 +143,8 @@ mod tests {
             ("a%20b.pb", "a%2520b.pb"),
             ("a#b.pb", "a%23b.pb"),
             ("a?b.pb", "a%3Fb.pb"),
-            ("täst.pb", "t%C3%A4st.pb"),
+            ("a\\b.pb", "a%5Cb.pb"),
+            ("t\u{e4}st.pb", "t%C3%A4st.pb"),
         ]
     }
 
@@ -146,39 +170,14 @@ mod tests {
             ("/tmp/a%20b.py", "file:///tmp/a%2520b.py"),
             ("/tmp/a#b.py", "file:///tmp/a%23b.py"),
             ("/tmp/a?b.py", "file:///tmp/a%3Fb.py"),
-            ("/tmp/täst.py", "file:///tmp/t%C3%A4st.py"),
-            ("/tmp/日本.py", "file:///tmp/%E6%97%A5%E6%9C%AC.py"),
+            ("/tmp/t\u{e4}st.py", "file:///tmp/t%C3%A4st.py"),
+            (
+                "/tmp/\u{65e5}\u{672c}.py",
+                "file:///tmp/%E6%97%A5%E6%9C%AC.py",
+            ),
         ] {
             assert_eq!(uri_of(path), want, "path: {path:?}");
         }
-    }
-
-    #[test]
-    fn without_verbatim_drops_the_prefix_whatever_the_host() {
-        for (path, want) in [
-            (r"\\?\UNC\srv\share\a.py", r"\\srv\share\a.py"),
-            (r"\\?\C:\tmp\a.py", r"C:\tmp\a.py"),
-            (r"C:\tmp\a.py", r"C:\tmp\a.py"),
-        ] {
-            assert_eq!(without_verbatim(Path::new(path)), PathBuf::from(want));
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn without_verbatim_keeps_a_path_that_is_not_text() {
-        use std::os::unix::ffi::OsStrExt;
-        let path = Path::new(std::ffi::OsStr::from_bytes(b"/tmp/\xff"));
-        assert_eq!(without_verbatim(path), path);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn without_verbatim_keeps_a_path_that_is_not_text() {
-        use std::os::windows::ffi::OsStringExt;
-        let text = std::ffi::OsString::from_wide(&[0xD800]);
-        let path = Path::new(&text);
-        assert_eq!(without_verbatim(path), path);
     }
 
     #[test]
@@ -252,7 +251,7 @@ mod tests {
             ("file:///tmp/a%2520b.py", "/tmp/a%20b.py"),
             ("file:///tmp/a%23b.py", "/tmp/a#b.py"),
             ("file:///tmp/a%3Fb.py", "/tmp/a?b.py"),
-            ("file:///tmp/t%C3%A4st.py", "/tmp/täst.py"),
+            ("file:///tmp/t%C3%A4st.py", "/tmp/t\u{e4}st.py"),
             ("file://localhost/tmp/a.py", "/tmp/a.py"),
             ("file:///C:/tmp/a.py", "/C:/tmp/a.py"),
         ] {
@@ -270,7 +269,8 @@ mod tests {
             assert_eq!(
                 uri_to_path(uri).expect_err(uri),
                 UriError::Malformed {
-                    uri: uri.to_owned()
+                    reason: url::ParseError::RelativeUrlWithoutBase.to_string(),
+                    uri: uri.to_owned(),
                 },
                 "uri: {uri:?}"
             );
@@ -339,9 +339,10 @@ mod tests {
             ),
             (
                 UriError::Malformed {
+                    reason: url::ParseError::RelativeUrlWithoutBase.to_string(),
                     uri: "x".to_owned(),
                 },
-                "\"x\" is not a URI",
+                "\"x\" is not a URI: relative URL without a base",
             ),
             (
                 UriError::NotAFileUri {
@@ -365,16 +366,40 @@ mod tests {
         let dir = tempfile::TempDir::new().expect("scratch");
         for (name, escaped) in escapes() {
             let path = dir.path().join(name);
-            std::fs::write(&path, name.as_bytes()).expect("write");
+            fs::write(&path, name.as_bytes()).expect("write");
             let uri = uri(&path).expect("absolute");
             assert!(uri.ends_with(&format!("/{escaped}")), "uri: {uri}");
             let round_tripped = uri_to_path(&uri).expect("local");
             assert_eq!(round_tripped, path, "name: {name:?}");
             assert_eq!(
-                std::fs::read(&round_tripped).expect("read"),
+                fs::read(&round_tripped).expect("read"),
                 name.as_bytes(),
                 "name: {name:?}"
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn uri_to_path_refuses_an_escaped_separator_or_nul() {
+        for uri in ["file:///tmp/a%2Fb", "file:///tmp/a%00b"] {
+            assert_eq!(
+                uri_to_path(uri).expect_err(uri),
+                UriError::NotLocalPath {
+                    uri: uri.to_owned()
+                },
+                "{uri}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn uri_round_trips_a_path_that_is_not_text() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let path = Path::new(OsStr::from_bytes(b"/srv/\xff.pb"));
+        let spelled = uri(path).expect("absolute");
+        assert_eq!(spelled, "file:///srv/%FF.pb");
+        assert_eq!(uri_to_path(&spelled).expect("local"), path);
     }
 }

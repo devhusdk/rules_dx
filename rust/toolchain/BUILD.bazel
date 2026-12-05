@@ -1,0 +1,53 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+toolchain_type(
+    name = "rust",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "cargo",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "clippy",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "rustdoc",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "rustfmt",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "rust_analyzer",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "prost",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "wasm_bindgen",
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

@@ -3,11 +3,18 @@ use std::path::Path;
 use dx_process::Scope;
 
 use super::{
-    PackageCache, QueryRunner, ResolveError, ResolvedScope, RuleGraph, SelectionContext,
-    classify_generate_scopes, classify_scopes, exclude, owners_in_graph, tests_for_owners,
+    GraphCache, PackageCache, QueryFailure, QueryRunner, ResolveError, ResolvedScope, RuleGraph,
+    SelectionContext, classify_generate_scopes, classify_scopes, exclude, owners_in_graph,
+    query::run_query_file, tests_for_owners,
 };
+use dx_path::state::TEST_SUPPORT;
 
-/// Expands `scopes` into Bazel targets, leaving out the `dx.toml` excludes.
+/// Resolve.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn resolve(
     scopes: &[String],
     workspace: &Path,
@@ -19,8 +26,12 @@ pub fn resolve(
     exclude::apply(resolved, &excludes, scopes)
 }
 
-/// Like [`resolve`], but files and directories map to their package directory
-/// without a Bazel query, so new files and packages without a BUILD file work.
+/// Resolve for generate.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn resolve_for_generate(
     scopes: &[String],
     workspace: &Path,
@@ -36,7 +47,12 @@ pub fn resolve_for_generate(
     exclude::apply(resolved, &excludes, scopes)
 }
 
-/// Like [`resolve`], but files map to the tests that depend on their owners.
+/// Resolve for test with selection.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn resolve_for_test_with_selection(
     scopes: &[String],
     workspace: &Path,
@@ -47,6 +63,58 @@ pub fn resolve_for_test_with_selection(
     let excludes = exclude::load(workspace)?;
     let resolved = expand_for_test(scopes, workspace, runner, startup_options, selection)?;
     exclude::apply(resolved, &excludes, scopes)
+}
+
+fn test_support_cache(
+    expression: &str,
+    workspace: &Path,
+    selection: &SelectionContext,
+) -> Option<GraphCache> {
+    let mut key = selection
+        .selection_query_file_argv("query", &[], Path::new("<query-file>"))
+        .ok()?;
+    key.push(expression.to_owned());
+    Some(GraphCache::new(workspace, TEST_SUPPORT, &key))
+}
+
+/// Exclude test support.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn exclude_test_support(
+    mut resolved: ResolvedScope,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    selection: &SelectionContext,
+) -> Result<ResolvedScope, ResolveError> {
+    let Some(expression) = exclude::test_support_query(&resolved) else {
+        return Ok(resolved);
+    };
+    let label = "testonly support targets";
+    let cache = test_support_cache(&expression, workspace, selection);
+    let support = run_query_file(
+        &expression,
+        label,
+        workspace,
+        runner,
+        cache.as_ref(),
+        |file| {
+            selection
+                .selection_query_file_argv("query", &[], file)
+                .map_err(|error| {
+                    ResolveError::query(
+                        label,
+                        QueryFailure::Prepare {
+                            detail: error.to_string(),
+                        },
+                    )
+                })
+        },
+    )?;
+    resolved.excluded.extend(support);
+    Ok(resolved)
 }
 
 fn whole_repo() -> ResolvedScope {
@@ -125,7 +193,7 @@ fn expand_for_test(
     }
     let graph = RuleGraph::load(workspace, runner, startup_options)?;
     let file_owners = owners_in_graph(&classified.files, &graph)?;
-    let tests = tests_for_owners(&file_owners, &graph, workspace, runner, selection)?;
+    let tests = tests_for_owners(&file_owners, &graph, selection)?;
     let mut targets = classified.labels;
     targets.extend(classified.patterns);
     targets.extend(tests);
@@ -138,42 +206,96 @@ fn expand_for_test(
 mod tests {
     use super::*;
     use crate::resolve::{FakeQuery, NeverQuery, QueryResult};
+    use core::cell::RefCell;
     use dx_test_scratch::write;
-    use dx_testing::cli::{graph_rule, graph_stdout, strings};
-    use std::cell::RefCell;
+    use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout, strings};
+    use std::fs;
+    use std::io;
 
-    #[test]
-    fn generate_scope_maps_new_files_and_dirs_without_a_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-generate-scope-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "svc/new.py", "x = 1\n");
-        write(&workspace, "top.py", "x = 1\n");
-        write(&workspace, "fresh/deep/a.txt", "x");
-        let got = resolve_for_generate(&strings(&["svc/new.py"]), &workspace).expect("file");
-        assert_eq!(got.targets, strings(&["//svc/..."]));
-        let got = resolve_for_generate(&strings(&["top.py"]), &workspace).expect("root file");
-        assert_eq!(got.targets, strings(&["//..."]));
-        let got = resolve_for_generate(&strings(&["fresh", "//other/..."]), &workspace)
-            .expect("dir and label");
-        assert_eq!(got.targets, strings(&["//fresh/...", "//other/..."]));
-        let err = resolve_for_generate(&strings(&["missing.py"]), &workspace).unwrap_err();
-        assert!(matches!(err, ResolveError::PathNotFound { .. }), "{err:?}");
+    struct Routed {
+        expressions: RefCell<Vec<String>>,
+    }
+
+    impl QueryRunner for Routed {
+        fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+            None
+        }
+        fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+            None
+        }
+        fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            self.run_query(argv, cwd)
+        }
+        fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            let expression = match argv
+                .iter()
+                .find_map(|arg| arg.strip_prefix("--query_file="))
+            {
+                Some(path) => fs::read_to_string(path)?,
+                None => argv.last().cloned().unwrap_or_default(),
+            };
+            self.expressions.borrow_mut().push(expression.clone());
+            let (code, stdout) =
+                if expression.contains("rdeps(//...") || expression.contains("@@android") {
+                    (7i32, String::new())
+                } else if expression == "kind('rule', //...)" {
+                    (
+                        0i32,
+                        graph_stdout(&[
+                            graph_rule("//pkg:lib", &["//pkg:a.py", "//pkg:b.py"], &[]),
+                            graph_rule_of_kind("//pkg:unit", "py_test", &["//pkg:lib"], &[]),
+                            graph_rule_of_kind(
+                                "//pkg:e2e",
+                                "sh_test",
+                                &["//pkg:lib", "@@android+sdk//:core"],
+                                &[],
+                            ),
+                        ]),
+                    )
+                } else {
+                    (2i32, String::new())
+                };
+            Ok(QueryResult {
+                code: Some(code),
+                stdout: stdout.into_bytes(),
+                stderr: b"ERROR: no such package '@@android+sdk//'\n".to_vec(),
+            })
+        }
     }
 
     #[test]
-    fn test_scope_maps_files_to_tests_and_keeps_patterns() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-");
+    fn generate_scope_maps_new_files_and_dirs_without_a_query() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-generate-scope-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[
-                graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
-                graph_rule("//pkg:unit", &["//pkg:lib"], &[]),
-            ])),
-            FakeQuery::ok("//pkg:unit\n"),
-        ]);
-        write(&workspace, "other/BUILD.bazel", "");
+        write(&workspace, "svc/new.py", "x = 1\n").unwrap();
+        write(&workspace, "top.py", "x = 1\n").unwrap();
+        write(&workspace, "fresh/deep/a.txt", "x").unwrap();
+        let got = resolve_for_generate(&strings(&["svc/new.py"]), &workspace).expect("file");
+        assert_eq!(got.targets, strings(&["//svc:all"]));
+        let got_second =
+            resolve_for_generate(&strings(&["top.py"]), &workspace).expect("root file");
+        assert_eq!(got_second.targets, strings(&["//:all"]));
+        let got_third = resolve_for_generate(&strings(&["fresh", "//other/..."]), &workspace)
+            .expect("dir and label");
+        assert_eq!(got_third.targets, strings(&["//fresh/...", "//other/..."]));
+        let err = resolve_for_generate(&strings(&["missing.py"]), &workspace).unwrap_err();
+        assert!(
+            matches!(err, ResolveError::PathNotFound { scope: ref _scope }),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn scope_maps_files_to_tests_and_keeps_patterns() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
+            graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
+            graph_rule_of_kind("//pkg:unit", "py_test", &["//pkg:lib"], &[]),
+        ]))]);
+        write(&workspace, "other/BUILD.bazel", "").unwrap();
         let got = resolve_for_test_with_selection(
             &strings(&["pkg/a.py", "//other/..."]),
             &workspace,
@@ -187,16 +309,20 @@ mod tests {
             strings(&["//other/...", "//pkg:unit"]),
             "owners are replaced by mapped tests"
         );
-        assert_eq!(query.calls().len(), 2, "one graph query plus one mapping");
+        assert_eq!(
+            query.calls().len(),
+            1,
+            "the graph query maps files to tests"
+        );
     }
 
     #[test]
-    fn test_scope_with_orphan_file_reports_no_owner() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-orphan-");
+    fn scope_with_orphan_file_reports_no_owner() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-orphan-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        write(&workspace, "pkg/orphan.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[graph_rule(
             "//pkg:lib",
             &["//pkg:a.py"],
@@ -220,48 +346,6 @@ mod tests {
         assert_eq!(query.calls().len(), 1);
     }
 
-    struct Routed {
-        expressions: RefCell<Vec<String>>,
-    }
-
-    impl QueryRunner for Routed {
-        fn run_query(&self, argv: &[String], _cwd: &Path) -> std::io::Result<QueryResult> {
-            let expression = match argv
-                .iter()
-                .find_map(|arg| arg.strip_prefix("--query_file="))
-            {
-                Some(path) => std::fs::read_to_string(path)?,
-                None => argv.last().cloned().unwrap_or_default(),
-            };
-            self.expressions.borrow_mut().push(expression.clone());
-            let (code, stdout) =
-                if expression.contains("rdeps(//...") || expression.contains("@@android") {
-                    (7, String::new())
-                } else if expression == "kind('rule', //...)" {
-                    (
-                        0,
-                        graph_stdout(&[
-                            graph_rule("//pkg:lib", &["//pkg:a.py", "//pkg:b.py"], &[]),
-                            graph_rule("//pkg:unit", &["//pkg:lib"], &[]),
-                            graph_rule("//pkg:e2e", &["//pkg:lib", "@@android+sdk//:core"], &[]),
-                        ]),
-                    )
-                } else if expression.starts_with("tests(") {
-                    (0, "//pkg:e2e\n//pkg:unit\n".to_owned())
-                } else {
-                    (
-                        0,
-                        "//pkg:lib (abc)\n//pkg:e2e (abc)\n//pkg:unit (abc)\n".to_owned(),
-                    )
-                };
-            Ok(QueryResult {
-                code: Some(code),
-                stdout: stdout.into_bytes(),
-                stderr: b"ERROR: no such package '@@android+sdk//'\n".to_vec(),
-            })
-        }
-    }
-
     fn selections() -> [SelectionContext; 2] {
         [
             SelectionContext::unconfigured(&[]),
@@ -271,39 +355,35 @@ mod tests {
 
     #[test]
     fn file_scopes_never_query_rdeps_over_the_workspace() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-no-rdeps-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-no-rdeps-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         for selection in selections() {
             let query = Routed {
                 expressions: RefCell::new(Vec::new()),
             };
-            resolve_for_test_with_selection(
-                &strings(&["pkg/a.py"]),
-                &workspace,
-                &query,
-                &[],
-                &selection,
-            )
-            .expect("resolve");
+            drop(
+                resolve_for_test_with_selection(
+                    &strings(&["pkg/a.py"]),
+                    &workspace,
+                    &query,
+                    &[],
+                    &selection,
+                )
+                .expect("resolve"),
+            );
             let expressions = query.expressions.borrow();
-            assert_eq!(expressions[0], "kind('rule', //...)");
-            for expression in &expressions[1..] {
-                assert!(!expression.contains("rdeps(//"), "{expression}");
-                assert!(!expression.contains("//..."), "{expression}");
-            }
-            let expected = if selection.configured() { 3 } else { 2 };
-            assert_eq!(expressions.len(), expected, "{expressions:?}");
+            assert_eq!(*expressions, ["kind('rule', //...)"]);
         }
     }
 
     #[test]
     fn an_unloadable_external_repo_does_not_fail_a_file_scope() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-external-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-external-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         for selection in selections() {
             let query = Routed {
                 expressions: RefCell::new(Vec::new()),
@@ -323,11 +403,11 @@ mod tests {
 
     #[test]
     fn file_scopes_resolve_owners_without_loading_external_repos() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-file-scope-external-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-file-scope-external-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        write(&workspace, "pkg/b.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/b.py", "x = 1\n").unwrap();
         let query = Routed {
             expressions: RefCell::new(Vec::new()),
         };
@@ -342,11 +422,11 @@ mod tests {
     }
 
     #[test]
-    fn test_scope_without_files_matches_plain_resolve() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-labels-");
+    fn scope_without_files_matches_plain_resolve() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-labels-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
-        write(&workspace, "b/BUILD.bazel", "");
+        write(&workspace, "b/BUILD.bazel", "").unwrap();
         let got = resolve_for_test_with_selection(
             &strings(&["//a:one", "//b/..."]),
             &workspace,
@@ -360,10 +440,10 @@ mod tests {
     }
 
     #[test]
-    fn test_scope_dir_only_resolves_without_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-dir-");
+    fn scope_dir_only_resolves_without_query() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-dir-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join("app")).expect("dir");
+        fs::create_dir_all(workspace.join("app")).expect("dir");
         let query = NeverQuery;
         let got = resolve_for_test_with_selection(
             &strings(&["app"]),
@@ -374,5 +454,65 @@ mod tests {
         )
         .expect("dir");
         assert_eq!(got.targets, strings(&["//app/..."]));
+    }
+
+    #[test]
+    fn support_targets_join_the_negative_patterns() {
+        let query = FakeQuery::new(vec![FakeQuery::ok(
+            "//pkg:fixture_bin\n//pkg:support_lib\n",
+        )]);
+        let resolved = ResolvedScope {
+            excluded: strings(&["//third_party/..."]),
+            ..owners(strings(&["//...", "//pkg:named_lib"]))
+        };
+        let selection = SelectionContext::unconfigured_with_options(
+            &strings(&["--override_repository=foo=/x", "--config=ci"]),
+            &[],
+        );
+        let got =
+            exclude_test_support(resolved, Path::new("/w"), &query, &selection).expect("query");
+        assert_eq!(
+            got.excluded,
+            strings(&[
+                "//third_party/...",
+                "//pkg:fixture_bin",
+                "//pkg:support_lib"
+            ])
+        );
+        assert_eq!(got.targets, strings(&["//...", "//pkg:named_lib"]));
+        assert_eq!(
+            exclude::bazel_labels(&got),
+            strings(&[
+                "//...",
+                "//pkg:named_lib",
+                "-//third_party/...",
+                "-//pkg:fixture_bin",
+                "-//pkg:support_lib",
+            ])
+        );
+        let calls = query.calls();
+        let argv = &calls[0].0;
+        assert!(
+            argv.contains(&"--override_repository=foo=/x".to_owned()),
+            "{argv:?}"
+        );
+        assert!(!argv.contains(&"--config=ci".to_owned()), "{argv:?}");
+        assert!(
+            query.expressions()[0].contains("except set(\"//pkg:named_lib\")"),
+            "{argv:?}"
+        );
+    }
+
+    #[test]
+    fn named_labels_skip_the_test_support_query() {
+        let resolved = labels(strings(&["//pkg:unit", "//pkg:fixture_bin"]));
+        let got = exclude_test_support(
+            resolved.clone(),
+            Path::new("/w"),
+            &NeverQuery,
+            &SelectionContext::unconfigured(&[]),
+        )
+        .expect("no query");
+        assert_eq!(got, resolved);
     }
 }

@@ -10,7 +10,7 @@ TOOLS = [
             suffixes = [".cmakelintrc"],
             files = [".cmakelintrc"],
             ext = "cmakelintrc",
-            tier_active = True,
+            ships_config = True,
         ),
         severity = severity(default = "warning"),
         support = [
@@ -19,7 +19,6 @@ TOOLS = [
                 classes = ["cmake"],
                 family = "cmake",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
             ),
         ],
     ),
@@ -30,7 +29,7 @@ TOOLS = [
             suffixes = [".gersemirc", ".yaml", ".yml"],
             files = [".gersemirc"],
             ext = "yaml",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -38,7 +37,6 @@ TOOLS = [
                 classes = ["cmake"],
                 family = "cmake",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),

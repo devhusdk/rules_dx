@@ -1,14 +1,14 @@
-//! Lists direct Julia packages whose newest General registry release is newer than the one locked.
-
 use dx_error::DxError;
 
-use super::{Candidate, Fetch, Findings, LookupError, release_cmp, wanted};
-use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
+use core::cmp::Ordering;
+use toml_edit::Item;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://raw.githubusercontent.com/JuliaRegistries/General/master";
 
-/// Checks each `[deps]` package of the Project.toml files, as locked in the Manifest.toml files.
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     projects: &[String],
@@ -18,52 +18,24 @@ pub fn outdated(
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let mut found = Findings::default();
     let direct = direct_deps(projects);
-    let mut locked: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for text in manifests {
-        for (name, version) in locked_versions(text) {
-            if direct.contains(&name) {
-                let versions = locked.entry(name).or_default();
-                if !versions.contains(&version) {
-                    versions.push(version);
-                }
-            }
-        }
-    }
-    for (name, versions) in locked {
-        if !wanted(only, &name) {
-            continue;
-        }
+    let declared = manifests
+        .iter()
+        .flat_map(|text| locked_versions(text))
+        .filter(|entry| direct.contains(&entry.0));
+    compare_declared(set, declared, only, release_cmp, |name| {
         let first = name.chars().next().unwrap_or('_');
         let url = format!("{base}/{first}/{name}/Versions.toml");
-        let latest = match fetch.get(&url).and_then(|body| newest(&body, prereleases)) {
-            Ok(latest) => latest,
-            Err(reason) => {
-                found.errors.push(LookupError {
-                    set: set.to_owned(),
-                    package: name,
-                    reason: reason.to_string(),
-                });
-                continue;
-            }
-        };
-        for current in versions {
-            if release_cmp(&latest, &current) == Ordering::Greater {
-                found.candidates.push(Candidate {
-                    set: set.to_owned(),
-                    package: name.clone(),
-                    current,
-                    latest: latest.clone(),
-                    published: None,
-                    prerelease: latest.contains('-'),
-                    repo: None,
-                    tags: None,
-                });
-            }
-        }
-    }
-    found
+        let latest = fetch
+            .get(&url)
+            .and_then(|body| newest(&body, prereleases))?;
+        Ok(Some(Latest {
+            prerelease: latest.contains('-'),
+            published: None,
+            repo: None,
+            version: latest,
+        }))
+    })
 }
 
 fn direct_deps(projects: &[String]) -> Vec<String> {
@@ -72,28 +44,27 @@ fn direct_deps(projects: &[String]) -> Vec<String> {
         let Ok(doc) = text.parse::<toml_edit::DocumentMut>() else {
             continue;
         };
-        if let Some(deps) = doc.get("deps").and_then(toml_edit::Item::as_table_like) {
+        if let Some(deps) = doc.get("deps").and_then(Item::as_table_like) {
             names.extend(deps.iter().map(|(name, _)| name.to_owned()));
         }
     }
     names
 }
 
-/// Reads `(name, version)` of every versioned `[[deps.Name]]` entry, without build metadata.
 fn locked_versions(manifest: &str) -> Vec<(String, String)> {
     let Ok(doc) = manifest.parse::<toml_edit::DocumentMut>() else {
         return Vec::new();
     };
-    let Some(deps) = doc.get("deps").and_then(toml_edit::Item::as_table_like) else {
+    let Some(deps) = doc.get("deps").and_then(Item::as_table_like) else {
         return Vec::new();
     };
     let mut out = Vec::new();
     for (name, entries) in deps.iter() {
-        let Some(entries) = entries.as_array_of_tables() else {
+        let Some(tables) = entries.as_array_of_tables() else {
             continue;
         };
-        for entry in entries {
-            if let Some(version) = entry.get("version").and_then(toml_edit::Item::as_str) {
+        for entry in tables {
+            if let Some(version) = entry.get("version").and_then(Item::as_str) {
                 out.push((name.to_owned(), strip_build(version)));
             }
         }
@@ -101,26 +72,22 @@ fn locked_versions(manifest: &str) -> Vec<(String, String)> {
     out
 }
 
-/// The newest version of a registry `Versions.toml`, skipping yanked ones.
 fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
     let doc: toml_edit::DocumentMut = body
         .parse()
-        .map_err(|e| DxError::failure(format!("invalid Versions.toml: {e}")))?;
+        .map_err(|error| DxError::failure(format!("invalid Versions.toml: {error}")))?;
     let mut best: Option<String> = None;
     for (version, entry) in doc.iter() {
-        let yanked = entry
-            .get("yanked")
-            .and_then(toml_edit::Item::as_bool)
-            .unwrap_or(false);
-        let version = strip_build(version);
-        if yanked || (!prereleases && version.contains('-')) {
+        let yanked = entry.get("yanked").and_then(Item::as_bool).unwrap_or(false);
+        let bare_version = strip_build(version);
+        if yanked || (!prereleases && bare_version.contains('-')) {
             continue;
         }
         if best
             .as_deref()
-            .is_none_or(|top| release_cmp(&version, top) == Ordering::Greater)
+            .is_none_or(|top| release_cmp(&bare_version, top) == Ordering::Greater)
         {
-            best = Some(version);
+            best = Some(bare_version);
         }
     }
     best.ok_or_else(|| DxError::failure("no usable version"))
@@ -133,6 +100,8 @@ fn strip_build(version: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discover::Candidate;
+    use crate::discover::LookupError;
 
     const PROJECT: &str = "name = \"app\"\n\n[deps]\nOrderedCollections = \"bac558e1\"\nPreferences = \"21216c6a\"\nJSON = \"682c06a0\"\nDates = \"ade2ca70\"\n";
     const MANIFEST: &str = r#"manifest_format = "2.0"
@@ -189,16 +158,16 @@ version = "0.1.0"
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
             .collect();
         assert_eq!(listed, [("OrderedCollections", "1.6.0", "1.8.1")]);
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
     fn prereleases_need_the_flag() {
         let only = ["Preferences".to_owned()];
-        assert!(run(&only, false).candidates.is_empty());
+        assert_eq!(run(&only, false).candidates, Vec::<Candidate>::new());
         let found = run(&only, true);
         assert_eq!(found.candidates[0].latest, "1.6.0-DEV");
         assert!(found.candidates[0].prerelease);
@@ -215,7 +184,7 @@ version = "0.1.0"
             DEFAULT_BASE,
             &|_: &str| Err(DxError::failure("offline")),
         );
-        assert!(found.candidates.is_empty());
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
         assert_eq!(found.errors[0].package, "JSON");
     }
 }

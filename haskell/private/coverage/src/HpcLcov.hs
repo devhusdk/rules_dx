@@ -18,7 +18,7 @@ main = do
   args <- getArgs
   case args of
     output : tixPath : mixDirs@(_ : _) -> do
-      Tix modules <- readTix tixPath >>= maybe (die ("cannot read " ++ tixPath)) pure
+      Tix modules <- readTix tixPath >>= maybe (die ("cannot read " <> tixPath)) pure
       files <- mapM (moduleHits mixDirs) modules
       writeFile output (render (Map.unionsWith (Map.unionWith max) files))
     _ -> die "usage: hpc-lcov OUTPUT TIX MIXDIR..."
@@ -34,6 +34,6 @@ render files = concatMap record (Map.toList files)
   where
     record (source, hits) =
       unlines $
-        ["TN:", "SF:" ++ source]
-          ++ [concat ["DA:", show line, ",", show count] | (line, count) <- Map.toList hits]
-          ++ ["LF:" ++ show (Map.size hits), "LH:" ++ show (Map.size (Map.filter (> 0) hits)), "end_of_record"]
+        ["TN:", "SF:" <> source]
+          <> [concat ["DA:", show line, ",", show count] | (line, count) <- Map.toList hits]
+          <> ["LF:" <> show (Map.size hits), "LH:" <> show (Map.size (Map.filter (> 0) hits)), "end_of_record"]

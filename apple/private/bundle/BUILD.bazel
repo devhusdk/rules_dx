@@ -1,11 +1,10 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
-    "cell_tests.bzl",
     "defs.bzl",
-    "library_check.sh",
+    "pins.bzl",
     "validate.bzl",
 ])
 
@@ -13,8 +12,8 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "cell_tests.bzl",
         "defs.bzl",
+        "pins.bzl",
         "validate.bzl",
     ],
     tags = ["corpus"],
@@ -24,7 +23,6 @@ filegroup(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
-        "BUILD.bazel",
-    ]),
+    ]) + ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
 )

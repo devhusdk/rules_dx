@@ -1,0 +1,23 @@
+[package]
+license = "Apache-2.0"
+name = "swift_lock"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "swift_lock"
+path = "src/resolve.rs"
+
+[[test]]
+name = "resolve_test"
+path = "resolve_test.rs"
+
+[[test]]
+name = "subcommand_test"
+path = "subcommand_test.rs"
+
+[dependencies]
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

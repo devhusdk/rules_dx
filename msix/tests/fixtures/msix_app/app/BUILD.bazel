@@ -1,0 +1,54 @@
+# gazelle:exclude main.c
+# gazelle:resolve cc greet.h //msix/tests/fixtures/msix_app/greet:greet
+load("//cc:defs.bzl", "cc_binary")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//msix:defs.bzl", "msix_package", "msix_sign")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "NOTICE.txt",
+    "greeting.txt",
+    "logo.png",
+    "main.c",
+])
+
+cc_binary(
+    name = "dxmsix",
+    testonly = True,
+    srcs = ["main.c"],
+    dynamic_deps = ["//msix/tests/fixtures/msix_app/greet:greet_dll"],
+    features = [
+        "-runtime_library_search_directories",
+        "-runtime_library_search_directories_workaround",
+    ],
+    target_compatible_with = ["@platforms//os:windows"],
+    deps = ["//msix/tests/fixtures/msix_app/greet"],
+)
+
+msix_package(
+    name = "app",
+    testonly = True,
+    alias = "dxmsix.exe",
+    binary = ":dxmsix",
+    data = ["greeting.txt"],
+    display_name = "dx MSIX example",
+    identity_name = "DxMsix.Example",
+    logo = "logo.png",
+    notice = ["NOTICE.txt"],
+    publisher = "CN=DxMsixExample, O=Dx",
+    version = "1.2.3.0",
+)
+
+msix_sign(
+    name = "app_sign",
+    testonly = True,
+    package = ":app",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

@@ -5,6 +5,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "extensions.bzl",
+        "defs.bzl",
     ],
     tags = ["corpus"],
 )
@@ -14,3 +15,16 @@ exports_files([
     "extensions.bzl",
     "lang.json",
 ])
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tools/api:__pkg__"],
+)

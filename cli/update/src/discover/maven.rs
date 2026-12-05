@@ -1,19 +1,17 @@
-//! Lists Maven artifacts whose newest release on Maven Central is newer than the declared version.
-
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, Overridden, wanted};
+use alloc::collections::BTreeMap;
 use dx_module_bazel::ModuleFile;
 use mvn_version::ComparableVersion;
-use std::collections::BTreeMap;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://repo1.maven.org/maven2";
 
 const PRERELEASE: [&str; 6] = ["snapshot", "alpha", "beta", "rc", "cr", "preview"];
 
-/// Checks each literal coordinate of the `maven.install` named `set` against the repository at `base`.
-/// `resolved` maps `group:artifact` to the version the lock holds; that version is the current one,
-/// and a coordinate that asked for another is reported as overridden.
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     module: &ModuleFile,
@@ -28,9 +26,9 @@ pub fn outdated(
         Ok(artifacts) => artifacts,
         Err(error) => {
             found.errors.push(LookupError {
-                set: set.to_owned(),
                 package: "maven.install".to_owned(),
                 reason: error.to_string(),
+                set: set.to_owned(),
             });
             return found;
         }
@@ -40,45 +38,49 @@ pub fn outdated(
         if !(3..=5).contains(&parts.len()) {
             continue;
         }
-        let package = format!("{}:{}", parts[0], parts[1]);
+        let (Some(group), Some(artifact_id), Some(&requested)) =
+            (parts.first(), parts.get(1), parts.last())
+        else {
+            continue;
+        };
+        let package = format!("{group}:{artifact_id}");
         if !wanted(only, &package) {
             continue;
         }
-        let requested = parts[parts.len() - 1];
         let current = resolved.get(&package).map_or(requested, String::as_str);
         if current != requested {
             found.overridden.push(Overridden {
-                set: set.to_owned(),
                 package: package.clone(),
                 requested: requested.to_owned(),
                 resolved: current.to_owned(),
+                set: set.to_owned(),
             });
         }
         let url = format!(
             "{base}/{}/{}/maven-metadata.xml",
-            parts[0].replace('.', "/"),
-            parts[1]
+            group.replace('.', "/"),
+            artifact_id
         );
         match fetch.get(&url).and_then(|body| newest(&body, prereleases)) {
             Ok(latest) => {
                 if ComparableVersion::new(&latest) > ComparableVersion::new(current) {
                     let prerelease = !is_release(&latest);
                     found.candidates.push(Candidate {
-                        set: set.to_owned(),
-                        package,
                         current: current.to_owned(),
                         latest,
-                        published: None,
+                        package,
                         prerelease,
+                        published: None,
                         repo: None,
+                        set: set.to_owned(),
                         tags: None,
                     });
                 }
             }
             Err(reason) => found.errors.push(LookupError {
-                set: set.to_owned(),
                 package,
                 reason: reason.to_string(),
+                set: set.to_owned(),
             }),
         }
     }
@@ -90,7 +92,10 @@ fn is_release(version: &str) -> bool {
         PRERELEASE.iter().any(|word| token.starts_with(word))
             || token == "milestone"
             || token.starts_with("milestone")
-            || (token.starts_with('m') && token[1..].starts_with(|c: char| c.is_ascii_digit()))
+            || (token.starts_with('m')
+                && token
+                    .strip_prefix('m')
+                    .is_some_and(|tail| tail.starts_with(|ch: char| ch.is_ascii_digit())))
     })
 }
 
@@ -103,7 +108,11 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
     versions
         .split("<version>")
         .skip(1)
-        .filter_map(|chunk| chunk.split_once("</version>").map(|(v, _)| v.trim()))
+        .filter_map(|chunk| {
+            chunk
+                .split_once("</version>")
+                .map(|(value, _)| value.trim())
+        })
         .filter(|version| !version.is_empty() && (prereleases || is_release(version)))
         .max_by_key(|version| ComparableVersion::new(version))
         .map(str::to_owned)
@@ -113,13 +122,14 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::RefCell;
 
     const MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(artifacts = [\"junit:junit:4.12\", \"org.apache.commons:commons-lang3:3.12.0\", \"com.x:fresh:1.0\", \"com.x:gone:1.0\", \"bad:coordinate\", \"g:a:jar:sources:1.0\"])\n";
 
     fn metadata(versions: &[&str]) -> String {
         let list: String = versions
             .iter()
-            .map(|v| format!("<version>{v}</version>"))
+            .map(|value| format!("<version>{value}</version>"))
             .collect();
         format!(
             "<metadata><versioning><latest>zzz</latest><versions>{list}</versions></versioning></metadata>"
@@ -182,38 +192,51 @@ mod tests {
     fn the_newest_release_is_listed() {
         let found = run(&[]);
         assert_eq!(
-            found.candidates.iter().find(|c| c.package == "junit:junit"),
+            found
+                .candidates
+                .iter()
+                .find(|cand| cand.package == "junit:junit"),
             Some(&Candidate {
-                set: "maven".into(),
-                package: "junit:junit".into(),
                 current: "4.12".into(),
                 latest: "4.13.2".into(),
-                published: None,
+                package: "junit:junit".into(),
                 prerelease: false,
+                published: None,
                 repo: None,
+                set: "maven".into(),
                 tags: None,
             })
         );
         let lang = found
             .candidates
             .iter()
-            .find(|c| c.package.contains("lang3"));
-        assert_eq!(lang.map(|c| c.latest.as_str()), Some("3.13.0"));
+            .find(|cand| cand.package.contains("lang3"));
+        assert_eq!(lang.map(|cand| cand.latest.as_str()), Some("3.13.0"));
     }
 
     #[test]
     fn prereleases_and_current_artifacts_are_not_listed() {
         let found = run(&[]);
-        assert!(!found.candidates.iter().any(|c| c.package == "com.x:fresh"));
+        assert!(
+            !found
+                .candidates
+                .iter()
+                .any(|cand| cand.package == "com.x:fresh")
+        );
     }
 
     #[test]
     fn short_coordinates_are_skipped_and_long_ones_use_the_last_part() {
         let found = run(&[]);
-        assert!(!found.candidates.iter().any(|c| c.package.contains("bad")));
-        let long = found.candidates.iter().find(|c| c.package == "g:a");
-        assert_eq!(long.map(|c| c.current.as_str()), Some("1.0"));
-        assert_eq!(long.map(|c| c.latest.as_str()), Some("2.0"));
+        assert!(
+            !found
+                .candidates
+                .iter()
+                .any(|cand| cand.package.contains("bad"))
+        );
+        let long = found.candidates.iter().find(|cand| cand.package == "g:a");
+        assert_eq!(long.map(|cand| cand.current.as_str()), Some("1.0"));
+        assert_eq!(long.map(|cand| cand.latest.as_str()), Some("2.0"));
     }
 
     #[test]
@@ -227,14 +250,14 @@ mod tests {
     fn the_package_filter_limits_lookups() {
         let found = run(&["junit:junit".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
     fn the_group_becomes_a_path() {
         let module = ModuleFile::parse(MODULE).expect("parse");
-        let seen = std::cell::RefCell::new(Vec::new());
-        outdated(
+        let seen = RefCell::new(Vec::new());
+        drop(outdated(
             "maven",
             &module,
             &BTreeMap::new(),
@@ -245,7 +268,7 @@ mod tests {
                 seen.borrow_mut().push(url.to_owned());
                 Err(DxError::failure("HTTP 404"))
             },
-        );
+        ));
         assert_eq!(
             seen.into_inner(),
             ["https://m/org/apache/commons/commons-lang3/maven-metadata.xml"]
@@ -287,17 +310,22 @@ mod tests {
             DEFAULT_BASE,
             &repo,
         );
-        assert!(!found.candidates.iter().any(|c| c.package == "junit:junit"));
+        assert!(
+            !found
+                .candidates
+                .iter()
+                .any(|cand| cand.package == "junit:junit")
+        );
         assert_eq!(
             found.overridden,
             [Overridden {
-                set: "maven".into(),
                 package: "junit:junit".into(),
                 requested: "4.12".into(),
                 resolved: "4.13.2".into(),
+                set: "maven".into(),
             }]
         );
-        let long = found.candidates.iter().find(|c| c.package == "g:a");
-        assert_eq!(long.map(|c| c.current.as_str()), Some("1.0"));
+        let long = found.candidates.iter().find(|cand| cand.package == "g:a");
+        assert_eq!(long.map(|cand| cand.current.as_str()), Some("1.0"));
     }
 }

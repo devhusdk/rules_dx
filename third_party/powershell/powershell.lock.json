@@ -1,0 +1,26 @@
+{
+  "ecosystem": "powershell",
+  "inputs": {
+    "PSGallery.requirements.psd1": "86ee54628181cb66e24f76e131bedf662d598e0ef72fa5248f16d21deb5f3dc6"
+  },
+  "packages": [
+    {
+      "archives": [
+        {
+          "sha256": "4a27904c6814a5fbe4758f8e49861f6a1994aee77b71165a5c43c0371ba6c580",
+          "type": "zip",
+          "urls": [
+            "https://www.powershellgallery.com/api/v2/package/Pester/5.7.1"
+          ]
+        }
+      ],
+      "deps": [],
+      "name": "Pester",
+      "provides": [
+        "Pester"
+      ],
+      "version": "5.7.1"
+    }
+  ],
+  "schema": 1
+}

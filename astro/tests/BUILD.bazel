@@ -1,11 +1,34 @@
 # gazelle:ignore
 
+load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+
+dx_wrapper_contract_tests(
+    name = "wrapper_contract_tests",
+    size = "small",
+    known_gaps = {"test": {
+        "upstream_instrumented": "False",
+        "wrapper_instrumented": "False",
+    }},
+    file_classes = ["astro"],
+    wrappers = {
+        "library": "//astro/tests/conformance:conformance",
+        "test": "//astro/tests/conformance:wrapper_test",
+    },
+)
+
 test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
-        "//astro/tests/fixtures/hello:coverage_test",
-        "//astro/tests/fixtures/hello:hello_aggregate_test",
-        "//astro/tests/fixtures/hello:hello_test",
+        "//astro/tests/fixtures/app:app_build_test",
+        "//astro/tests/fixtures/app:site_island_test",
+        "//astro/tests/fixtures/app:site_static_test",
+        "//astro/tests/fixtures/app_config:config_file_test",
+        "//astro/tests/fixtures/typecheck:bad_exit_test",
+        "//astro/tests/fixtures/typecheck:bad_stdout_test",
+        "//astro/tests/fixtures/typecheck:broken_exit_test",
+        "//astro/tests/fixtures/typecheck:broken_stdout_test",
+        "//astro/tests/fixtures/typecheck:clean_exit_test",
+        "//astro/tests/fixtures/typecheck:clean_stdout_test",
     ],
 )

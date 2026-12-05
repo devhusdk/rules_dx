@@ -1,76 +1,152 @@
 # Elixir
 
-Build and test Elixir with a pinned Elixir 1.20.5 on the pinned OTP 29.1.2
-runtime. Nothing is installed on the host and nothing is fetched until a
-target needs it. `rules_dx` registers the toolchain.
+This directory helps you build, run and test Elixir code with rules_dx.
 
-## Start
+Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
+builds, from `@rules_dx//elixir:defs.bzl`.
+`extensions.bzl` holds the module extension: the part you call from
+`MODULE.bazel` to set up toolchains and dependencies.
+The tests live in `tests/`. The [Elixir page](https://devhusdk.github.io/rules_dx/docs/languages/elixir.html) shows
+setup, every rule and the tools dx runs.
+
+Run the Elixir tests from a rules_dx checkout:
 
 ```sh
-bazel run @rules_dx//:dx -- init --apply demo
-cd demo
+tools/dx test //elixir/...
 ```
 
-Add sources, then run `bazel run @rules_dx//:dx -- generate`. The language is
-wired when its sources appear. See `tests/fixtures/elixir-app` for a working app.
+## Dependencies
 
-## Rules
+### Hex packages from a lock
 
-Load the rules from `@rules_dx//elixir:defs.bzl`. They wrap
-[rules_elixir](https://github.com/bazelverse/rules_elixir) and take the same
-attributes.
+This is the usual way to get Hex packages. With `mix.exs` and a `mix.lock`
+or `rebar.lock` in the set:
+
+1. Run `dx update --apply`. It writes `hex.lock.json`.
+2. Run `dx generate --apply`. It adds the `hex.lock` stanza for the `@hex`
+   hub to `MODULE.bazel`. A hub is one Bazel repository that holds a target
+   for every locked package.
+3. Depend on a package as `@hex//jason`.
+
+The hub holds one `elixir_app` per locked package. Packages from
+`rebar.lock` get no dependencies. An entry that is not from `hexpm`, such as
+a `:git` or `:path` dependency, fails with a message that names it.
+
+### One Hex package by hand
+
+To pin a single package yourself, declare it once in `MODULE.bazel` with its
+version and the tarball sha256. Nothing runs `mix deps.get`, and no Hex or
+Mix home is read.
 
 ```python
-load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test", "escript_archive", "escript_headers")
+hex_package = use_repo_rule("@rules_dx//elixir:repositories.bzl", "hex_package")
 
-elixir_app(
-    name = "erlang_app",
-    app_name = "stock",
-    app_version = "1.0.0",
-    app_module = "Stock.Application",
-    app_env = "[{max_units, 60}]",
-    deps = ["//catalog:erlang_app"],
-)
-
-elixir_test(
-    name = "ledger_test",
-    srcs = [
-        "test/ledger_test.exs",
-        "test/test_helper.exs",
-    ],
-    deps = [":erlang_app"],
-)
-
-escript_archive(
-    name = "stockctl",
-    app = ":erlang_app",
-    headers = escript_headers("Stockctl"),
+hex_package(
+    name = "jason",
+    build_file = "//third_party:jason.BUILD.bazel",
+    package = "jason",
+    sha256 = "c5eb0cab91f094599f94d55bc63409236a8ec69a21a67814529e8d5f6cc90b3b",
+    version = "1.4.4",
 )
 ```
 
-| Rule | What it makes |
-| --- | --- |
-| `elixir_app` | OTP application from `lib/**/*.ex`, compiled with `--warnings-as-errors` |
-| `elixir_test` | ExUnit test; `test_helper.exs` in `srcs` runs first |
-| `escript_archive` | Escript with the app and its deps, runnable with `bazel run` |
+Your build file declares the package as an `elixir_app` with
+`visibility = ["//visibility:public"]`. Depend on that target, for example
+`@jason//:jason` when the build file names it `jason`. A wrong sha256 fails
+the fetch.
 
-- `elixir_app` is named `erlang_app` unless you pass `name`.
-- `elixir_app(nifs = [...])` takes `erlang_nif` targets, places them in `priv/`, and forwards `ErlangNifInfo`.
-- `testonly = True` marks the app and everything it builds test-only.
-- `tags` reach the app and every target it builds; the generated targets are
-  `manual`, so `//...` builds only the app.
-- `app_module` names the Elixir module that starts the application.
-- `elixirc_opts` is kept and `--warnings-as-errors` is added. Set
-  `warnings_as_errors = False` on a target, or
-  `--@rules_dx//config:warnings_as_errors=false`, to turn it off.
-- `escript_headers("Mod")` starts `Mod.main/1` with UTF-8 file names and
-  stdio.
-- An `escript_archive` fails at analysis time when a bundled app ships a NIF; a NIF cannot load from an escript archive.
-- A test that runs no tests fails.
+### Adopt a Mix project
 
-## Benchmarks
+1. Add `bazel_dep(name = "rules_dx", version = "...")` to `MODULE.bazel`.
+2. Run `bazel run @rules_dx//dx/launch:dx -- generate --apply`.
+3. Run `bazel test //...`.
 
-`elixir_bench` is an `elixir_test` for `dx bench`. Benchee 1.5.1 comes with rules_dx. Call `DxBench.run/2` once in the test with a map of names to funs. It runs Benchee without formatters and writes `dx-bench.json`, one row per job in ns.
+Each directory with a `mix.exs` gets:
+
+- one `elixir_app` from `lib/**/*.ex`;
+- one `elixir_test` from `test/**/*_test.exs` and `test/test_helper.exs`.
+
+An umbrella root gets no rule. A module used in code resolves to the
+`elixir_app` that defines it, or to the locked Hex package named after it:
+`Jason` is `jason`, `Phoenix.LiveView` is `phoenix_live_view`. Modules that
+ship with Elixir need no dependency.
+
+What `dx generate` reads and skips:
+
+- From `mix.exs` it reads only `app:`, `version:` and `mod:`. They fill
+  `app_name`, `app_version` and `app_module` when the rule has none.
+- It does not read `config/*.exs`. Put runtime settings in `app_env`.
+- It compiles only `lib/`. `test/support` is not compiled.
+- An existing `elixir_app` with the same `app_name` keeps its name and other
+  attributes. It must have a `name`.
+- It does not find Erlang dependencies such as `:jsx`. Add them to `deps`
+  with a `# keep` comment.
+- It leaves directories without a `mix.exs` as you wrote them.
+- `deps/` and `_build/` next to a `mix.exs` get no rules, so a checkout
+  after `mix deps.get` generates cleanly. It does not read a custom
+  `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
+
+## Quality
+
+### Formatting
+
+`dx format` checks Elixir sources with `mix format` from the pinned Elixir.
+Select `mix_format` in an `elixir` family in `dx.toml`:
+
+```toml
+[families.elixir]
+format = ["mix_format"]
+```
+
+```sh
+dx format
+dx format --apply
+```
+
+To use another `mix format` binary, pass its label to
+`--@rules_dx//config:tool_mix_format`.
+
+### Linting
+
+`dx lint` runs Credo 1.7.19 on the pinned Elixir. Select `credo` in the
+`lint` list of an `elixir` family.
+
+- Each finding is a warning named `credo/<Category.Check>`.
+- A file Credo cannot parse is an error named `credo/syntax`.
+- The default checks are Credo's own non-strict checks. Bind a
+  `credo_config` to change them. `requires` and `plugins` are not
+  supported.
+- The compiler still checks types and warnings.
+
+To use another Credo binary, pass its label to
+`--@rules_dx//config:tool_credo`.
+
+### Type checking
+
+`dx typecheck` runs the pinned OTP dialyzer on the compiled `.beam` files of
+each `elixir_app`. Select `dialyzer` in the `typecheck` list of an `elixir`
+family. Dialyzer checks code against its `@spec` contracts, which the
+compiler does not.
+
+- Bazel builds the Elixir PLT from the pinned `elixir` and `logger`
+  applications.
+- Each finding is a warning named `dialyzer/<rule>`.
+- Silence one with `@dialyzer {:nowarn_function, name: arity}`.
+
+To use another dialyzer, pass its label to
+`--@rules_dx//config:tool_dialyzer`. Erlang uses the same flag.
+
+## Coverage
+
+Under `dx coverage`, `elixir_test` writes LCOV. The apps in the test's
+`deps` that live in your workspace are cover-compiled, and their line hits
+are written when the VM exits. Apps from other repositories are not counted.
+Tag a test `no-coverage` to skip it.
+
+## Bench and fuzz
+
+`elixir_bench` is an `elixir_test` that `dx bench` runs. rules_dx brings
+Benchee 1.5.1.
 
 ```python
 load("@rules_dx//elixir:defs.bzl", "elixir_bench")
@@ -84,131 +160,24 @@ elixir_bench(
 )
 ```
 
-The target is tagged `dx-bench`. Benchee has no coverage-guided fuzzer on the BEAM, so there is no `elixir_fuzz_test`.
+In the test, call `DxBench.run/2` once with a map of names to funs. It runs
+Benchee without formatters and writes `dx-bench.json`, one row per job in
+ns. The target is tagged `dx-bench`.
 
-## Hex packages
-
-Declare each Hex package once, pinned to a version and the tarball digest.
-Nothing runs `mix deps.get` and no Hex or Mix home is read.
-
-```python
-hex_package = use_repo_rule("@rules_dx//elixir:extensions.bzl", "hex_package")
-
-hex_package(
-    name = "jason",
-    build_file = "//third_party:jason.BUILD.bazel",
-    package = "jason",
-    sha256 = "c5eb0cab91f094599f94d55bc63409236a8ec69a21a67814529e8d5f6cc90b3b",
-    version = "1.4.4",
-)
-```
-
-The build file declares the package as an `elixir_app` with
-`visibility = ["//visibility:public"]`. Depend on it as
-`@jason//:erlang_app`. A wrong digest fails the fetch.
-
-### From mix.lock
-
-The `mix` tag reads a `mix.lock` and declares one `hex_package` per entry,
-named `<name>_<package>`, with the last checksum as `sha256`. The hub repo
-`<name>` has one alias per package.
-
-```python
-elixir = use_extension("@rules_dx//elixir:extensions.bzl", "elixir")
-elixir.lock(name = "hex_deps", lock = "//:mix.lock")
-use_repo(elixir, "hex_deps")
-```
-
-Depend on `@hex_deps//:jason`. Each package is an `elixir_app` with its
-required Hex dependencies; optional ones are skipped. An entry that is not
-from `hexpm` (`:git`, `:path`) fails with a message naming it. Erlang
-`rebar.lock` is not read yet.
-
-## Adopt a Mix project
-
-rules_dx is not released yet. Install starts with the first BCR release.
-
-1. Add `bazel_dep(name = "rules_dx", version = "...")` to `MODULE.bazel`.
-2. Run `bazel run @rules_dx//:dx -- generate --apply`.
-3. Add the `elixir.lock` tag for your `mix.lock` (see above).
-4. For each Hex package, add
-   `# gazelle:resolve elixir <TopModule> @<hub>//:<package>` to the root
-   `BUILD.bazel`, for example `# gazelle:resolve elixir Jason @hex_deps//:jason`.
-   The line covers every module under `Jason`. Run `dx generate --apply` again.
-5. Run `bazel test //...`.
-
-Each directory with a `mix.exs` gets one `elixir_app` from `lib/**/*.ex` and
-one `elixir_test` from `test/**/*_test.exs` and `test/test_helper.exs`. An
-umbrella root gets no rule. A module named in code resolves to the
-`elixir_app` that defines it. Modules that ship with Elixir need no dependency.
-
-- `mix.exs` is read only for `app:`, `version:` and `mod:`. They fill
-  `app_name`, `app_version` and `app_module` when the rule lacks them.
-- `mix.lock` and `config/*.exs` are not read. Put runtime settings in
-  `app_env`.
-- Only `lib/` is compiled. `test/support` is not.
-- An existing `elixir_app` with the same `app_name` keeps its name and other
-  attributes. It must have a `name`.
-- Erlang dependencies such as `:jsx` are not detected. Add them to `deps`
-  with a `# keep` comment.
-- Directories without a `mix.exs` are left as written.
-- `deps/` and `_build/` next to a `mix.exs` get no rules, so a checkout after
-  `mix deps.get` generates cleanly. A custom `deps_path` or `build_path` is
-  not read. Add `# gazelle:exclude <dir>` for it.
-
-## Formatting
-
-`dx format` checks Elixir sources with `mix format` from the pinned Elixir.
-Select `mix_format` in an `elixir` family. The tool flag overrides the pinned binary:
-
-```sh
-dx format -- --@rules_dx//config:tool_mix_format=@rules_dx//elixir/private/tools:mix_format
-dx format --apply -- --@rules_dx//config:tool_mix_format=@rules_dx//elixir/private/tools:mix_format
-```
-
-## Linting
-
-`dx lint` runs Credo 1.7.19 on the pinned Elixir. Select `credo` in the `lint`
-list of an `elixir` family. The tool flag overrides the pinned binary:
-
-```sh
-dx lint -- --@rules_dx//config:tool_credo=@rules_dx//elixir/private/tools:credo
-```
-
-Findings are warnings named `credo/<Category.Check>`. A file Credo cannot parse
-is an error named `credo/syntax`. The defaults are Credo's own non-strict
-checks. Bind a `credo_config` to change them; `requires` and `plugins` are not
-supported. The compiler is still the type and warning check.
-
-## Type checking
-
-`dx typecheck` runs the OTP 29.1.2 dialyzer on the compiled beams of each
-`elixir_app`. Select `dialyzer` in the `typecheck` list of an `elixir` family
-The tool flag, shared with Erlang, overrides the pinned binary:
-
-```sh
-dx typecheck -- --@rules_dx//config:tool_dialyzer=@rules_dx//erlang/private/tools:dialyzer
-```
-
-Dialyzer checks code against its `@spec` contracts, which the compiler's own
-type checker does not. The Elixir PLT is built by Bazel from the pinned Elixir
-`elixir` and `logger` applications. Findings are warnings named
-`dialyzer/<rule>`. Silence one with `@dialyzer {:nowarn_function, name: arity}`.
-See `docs/cli/commands/quality.md`.
-
-## Platforms
-
-See the [support matrix](../docs/support-matrix.md).
-
-Dialyzer does not run on Windows.
-
-On other platforms Elixir targets fail toolchain resolution.
-
-## Coverage
-
-`elixir_test` writes LCOV under `dx coverage`. A script cover-compiles the workspace apps in the test's `deps` and writes their line hits when the VM exits. Apps from other repositories are not counted. Tag a test `no-coverage` to skip it.
+There is no `elixir_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 
 ## API docs
 
-`dx docs` documents an `elixir_app` with `elixir_doc_shard(name, app, package)` from
-`@rules_dx//tools/docs/elixir:defs.bzl`. It reads each module's docs chunk with `Code.fetch_docs/1` on the pinned Elixir and writes a DocIr shard. Modules marked `@moduledoc false` and functions marked `@doc false` are left out. Windows execution platforms are not covered.
+`dx docs` documents an `elixir_app` with `elixir_doc_shard(name, app, package)`
+from `@rules_dx//elixir:defs.bzl`. It reads each module's docs
+with `Code.fetch_docs/1` on the pinned Elixir and writes a DocIr shard.
+
+- Modules marked `@moduledoc false` and functions marked `@doc false` are
+  left out.
+- It does not run on Windows execution platforms.
+
+## Platforms
+
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On other
+platforms, Elixir targets fail toolchain resolution: Bazel finds no Elixir
+toolchain for that platform.

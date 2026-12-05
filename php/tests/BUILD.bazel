@@ -1,0 +1,250 @@
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
+load("//php/private:php.bzl", "autoloader_suffix", "env_flag", "ini_flags", "launcher_descriptor", "lit", "rf", "rf_prefixed", "runfiles_path")
+load("//php/private/coverage:coverage.bzl", "coverage_descriptor")
+load("//php/private/quality:corpus.bzl", "php_corpus")
+load(":checks.bzl", "expect_contains", "expect_equal", "label_string", "php_checks_test")
+load(":hub_tests.bzl", "php_hub_tests")
+load(":toolchain_tests.bzl", "php_metadata_tests", "php_version_test")
+
+package(default_visibility = ["//visibility:private"])
+
+_BINARY = [
+    lit("-d"),
+    rf_prefixed("auto_prepend_file=", "_main/t.php/vendor/autoload.php"),
+    rf("_main/t.php/app/main.php"),
+]
+
+_TEST = [
+    rf("phpunit/phpunit.phar"),
+    lit("--bootstrap"),
+    rf("_main/t.php/vendor/autoload.php"),
+    lit("--no-configuration"),
+    lit("--fail-on-empty-test-suite"),
+    lit("--do-not-cache-test-index"),
+    env_flag("--log-junit", "XML_OUTPUT_FILE"),
+]
+
+php_checks_test(
+    name = "wrapper_contract_tests",
+    size = "small",
+    checks = [
+        expect_equal(
+            "main leads the owned sources",
+            dx_entry_quality_srcs(
+                "main.php",
+                ["src/A.php"],
+            ),
+            [
+                "main.php",
+                "src/A.php",
+            ],
+        ),
+        expect_equal(
+            "main listed in srcs is owned once",
+            dx_entry_quality_srcs(
+                "main.php",
+                [
+                    "main.php",
+                    "src/A.php",
+                ],
+            ),
+            [
+                "main.php",
+                "src/A.php",
+            ],
+        ),
+        expect_equal(
+            "autoload files are owned once",
+            dx_entry_quality_srcs(
+                None,
+                ["a.php"],
+                [
+                    "a.php",
+                    "f.php",
+                ],
+            ),
+            [
+                "a.php",
+                "f.php",
+            ],
+        ),
+        expect_equal(
+            "no main and no srcs owns nothing",
+            dx_entry_quality_srcs(None, None),
+            [],
+        ),
+        expect_equal(
+            "main defaults to the target name with .php",
+            dx_infer_main(
+                "php_binary",
+                "hello",
+                None,
+                [
+                    "src/A.php",
+                    "hello.php",
+                ],
+                dx_main_candidates("hello", ".php"),
+            ),
+            "hello.php",
+        ),
+        expect_equal(
+            "the only src is main when no name matches",
+            dx_infer_main(
+                "php_binary",
+                "hello",
+                None,
+                ["run.php"],
+                dx_main_candidates("hello", ".php"),
+            ),
+            "run.php",
+        ),
+        expect_equal(
+            "suffixes are identifiers",
+            autoloader_suffix(label_string("//app/cli:hello-world")),
+            "Dx_main_app_cli_hello_world",
+        ),
+        expect_equal(
+            "root-package suffixes keep the empty package",
+            autoloader_suffix(label_string("//:hello")),
+            "Dx_main__hello",
+        ),
+        expect_equal(
+            "ini flags sort by key",
+            ini_flags({
+                "z": "1",
+                "a": "b=c",
+            }),
+            [
+                "-d",
+                "a=b=c",
+                "-d",
+                "z=1",
+            ],
+        ),
+        expect_equal(
+            "workspace runfiles",
+            runfiles_path(
+                "_main",
+                "app/x.php",
+            ),
+            "_main/app/x.php",
+        ),
+        expect_equal(
+            "external runfiles",
+            runfiles_path(
+                "_main",
+                "../dep+/x.php",
+            ),
+            "dep+/x.php",
+        ),
+        expect_contains(
+            "the coverage descriptor runs the coverage runner",
+            coverage_descriptor(
+                "_main/cli/runtime/dx_runtime",
+                "_main/t.php",
+                "pcov+/pcov.so",
+                "php+/php",
+                {"a": "b c"},
+                _TEST,
+            ),
+            "program=_main/cli/runtime/dx_runtime\nenv=DX_RUNTIME_TOOL\tphp_coverage\n",
+        ),
+        expect_contains(
+            "the coverage descriptor lists the tree, pcov and php",
+            coverage_descriptor(
+                "_main/cli/runtime/dx_runtime",
+                "_main/t.php",
+                "pcov+/pcov.so",
+                "php+/php",
+                {"a": "b c"},
+                _TEST,
+            ),
+            "path=_main/t.php\npath=pcov+/pcov.so\npath=php+/php\n",
+        ),
+        expect_contains(
+            "the coverage descriptor passes the ini flags",
+            coverage_descriptor(
+                "_main/cli/runtime/dx_runtime",
+                "_main/t.php",
+                "pcov+/pcov.so",
+                "php+/php",
+                {"a": "b c"},
+                _TEST,
+            ),
+            "arg=-d\narg=a=b c\n",
+        ),
+        expect_contains(
+            "the launcher descriptor names the program",
+            launcher_descriptor(
+                "php+/php",
+                {
+                    "z": "1",
+                    "a": "b c",
+                },
+                _BINARY,
+            ),
+            "program=php+/php\n",
+        ),
+        expect_contains(
+            "the launcher descriptor passes ini flags sorted by key",
+            launcher_descriptor(
+                "php+/php",
+                {
+                    "z": "1",
+                    "a": "b c",
+                },
+                _BINARY,
+            ),
+            "arg=-d\narg=a=b c\narg=-d\narg=z=1\n",
+        ),
+        expect_contains(
+            "the launcher descriptor carries the prefixed autoload flag and main",
+            launcher_descriptor("php+/php", {}, _BINARY),
+            "prefixed=auto_prepend_file=\t_main/t.php/vendor/autoload.php\npath=_main/t.php/app/main.php\n",
+        ),
+        expect_contains(
+            "the descriptor keeps the junit variable",
+            launcher_descriptor("p", {}, _TEST),
+            "env_flag=--log-junit\tXML_OUTPUT_FILE\n",
+        ),
+    ],
+)
+
+php_hub_tests(
+    name = "hub",
+    size = "small",
+)
+
+php_metadata_tests(
+    name = "metadata",
+    size = "small",
+)
+
+php_version_test(
+    name = "version_test",
+    size = "small",
+)
+
+php_corpus(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "checks.bzl",
+        "coverage_tests.bzl",
+        "hub_tests.bzl",
+        "toolchain_tests.bzl",
+    ],
+    tags = ["corpus"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+test_suite(
+    name = "fixture_tests",
+    testonly = True,
+    tests = [
+        "//php/tests/fixtures/runfiles:core_coverage_test",
+        "//php/tests/fixtures/runfiles:forward_coverage_test",
+        "//php/tests/fixtures/runfiles:runfiles_test",
+    ],
+)

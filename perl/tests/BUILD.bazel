@@ -1,0 +1,66 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
+load(":defs_tests.bzl", "perl_wrapper_contract_tests")
+load(":resolution_tests.bzl", "perl_resolution_tests")
+
+package(default_visibility = ["//visibility:private"])
+
+exports_files(["defs_tests.bzl"])
+
+perl_wrapper_contract_tests(name = "wrapper_contract_tests")
+
+perl_resolution_tests(
+    name = "resolution_tests",
+    size = "small",
+)
+
+rust_test(
+    name = "perlcritic_smoke_test",
+    size = "small",
+    srcs = ["perlcritic_smoke_test.rs"],
+    data = [
+        "//core/quality/configs/perlcritic:config.perlcriticrc",
+        "//perl/private/tools:critic/testdata/clean.pl",
+        "//perl/private/tools:critic/testdata/dirty.pl",
+        "//perl/private/tools:perlcritic",
+    ],
+    env = {
+        "CLEAN": "$(rootpath //perl/private/tools:critic/testdata/clean.pl)",
+        "DIRTY": "$(rootpath //perl/private/tools:critic/testdata/dirty.pl)",
+        "PERLCRITIC": "$(rootpath //perl/private/tools:perlcritic)",
+        "PERLCRITIC_CONFIG": "$(rootpath //core/quality/configs/perlcritic:config.perlcriticrc)",
+    },
+    tags = ["no-coverage"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "resolution_tests.bzl",
+    ],
+    tags = ["corpus"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+test_suite(
+    name = "fixture_tests",
+    testonly = True,
+    tests = [
+        "//perl/tests/fixtures/bench:bench_report_test",
+        "//perl/tests/fixtures/bench:sum_bench",
+        "//perl/tests/fixtures/bench:sum_bench_default_size",
+        "//perl/tests/fixtures/coverage:coverage_probe_test",
+        "//perl/tests/fixtures/negative:declared_module_is_a_runfile_test",
+        "//perl/tests/fixtures/negative:dependency_without_perl_info_fails_test",
+        "//perl/tests/fixtures/negative:undeclared_module_is_not_a_runfile_test",
+        "//perl/tests/fixtures/runtime:launcher_test",
+        "//perl/tests/fixtures/runtime:probe_test",
+    ],
+)
+
+foreign_repos_tests(name = "foreign_repos")

@@ -1,5 +1,7 @@
 """canonical helpers."""
 
+visibility("public")
+
 def is_canonical(text):
     """Returns whether text starts with the canonical repository marker."""
     return text.startswith("@@")  # buildifier: disable=canonical-repository

@@ -1,24 +1,24 @@
+//! Parser for dialyzer output.
+
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding};
 
 const TOOL: &str = "dialyzer";
 
-/// Findings from `dialyzer --no_indentation --error_location column`, on exit 0 (clean) or 2 (warnings).
+/// Parses dialyzer.
 ///
-/// Dialyzer prints every warning to stdout as `file:line:column: message`, followed by indented
-/// continuation lines, then the `Unknown functions:` and `Unknown types:` blocks. `files` holds the
-/// owned workspace-relative source paths. Dialyzer names a file as the beam recorded it (absolute
-/// in a sandbox, relative to the execroot, or a bare basename for `+deterministic` Erlang beams),
-/// so a reported path is resolved to the owned path it ends with; a warning in a file nothing owned
-/// matches belongs to a dependency and is dropped. Exit 1 is dialyzer failing to analyse.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_dialyzer(
     stdout: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let out = as_text(TOOL, stdout)?;
-    if !matches!(code, Some(0 | 2)) {
+    if !matches!(code, Some(0i32 | 2i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {}: {}", code_name(code), failure(out)),
@@ -43,16 +43,16 @@ pub fn parse_dialyzer(
             open = false;
             if unknown.is_none()
                 && let Some((file, row, column, message)) = header(line)
-                && let Some(file) = resolve(&owned, file)
+                && let Some(owned_file) = resolve(&owned, file)
             {
                 open = true;
-                findings.push(located_finding(file, row, column, message));
+                findings.push(located_finding(owned_file, row, column, message));
             }
             continue;
         }
         if let Some(rule) = unknown {
             if let Some((name, file, row, column)) = reference(line.trim())
-                && let Some(file) = resolve(&owned, file)
+                && let Some(owned_file) = resolve(&owned, file)
             {
                 let what = if rule == "unknown_type" {
                     "type"
@@ -61,7 +61,7 @@ pub fn parse_dialyzer(
                 };
                 findings.push(finding(
                     TOOL,
-                    file,
+                    owned_file,
                     rule.to_owned(),
                     format!("Unknown {what} {name}"),
                     ToolSeverity::Warning,
@@ -93,10 +93,7 @@ pub fn parse_dialyzer(
     Ok(findings)
 }
 
-/// The owned path a reported file name stands for: the longest owned path the report ends with at
-/// a `/` boundary, else the first owned path (in sorted order) that ends with the report, which is
-/// how a bare basename resolves.
-pub(super) fn resolve<'a>(owned: &[&'a str], reported: &str) -> Option<&'a str> {
+pub(super) fn resolve<'input>(owned: &[&'input str], reported: &str) -> Option<&'input str> {
     let ends_with_path = |whole: &str, tail: &str| {
         whole == tail
             || whole
@@ -116,7 +113,6 @@ pub(super) fn resolve<'a>(owned: &[&'a str], reported: &str) -> Option<&'a str> 
         })
 }
 
-/// The run's own account of why it failed, without the banner and the log cache tail.
 fn failure(out: &str) -> String {
     let text = out
         .lines()
@@ -132,27 +128,25 @@ fn failure(out: &str) -> String {
     }
 }
 
-/// `file:line:column: message` or `file:line: message`, as (file, line, column, message).
 fn header(line: &str) -> Option<(&str, u64, u64, &str)> {
     let (file, rest) = line.split_once(':')?;
     if file.is_empty() || file.contains(char::is_whitespace) {
         return None;
     }
-    let (row, rest) = rest.split_once(':')?;
-    let row: u64 = row.parse().ok()?;
-    if let Some((column, message)) = rest.split_once(": ")
-        && let Ok(column) = column.parse::<u64>()
+    let (row_text, after_row) = rest.split_once(':')?;
+    let row: u64 = row_text.parse().ok()?;
+    if let Some((column_text, message)) = after_row.split_once(": ")
+        && let Ok(column) = column_text.parse::<u64>()
     {
         return Some((file, row, column.max(1), message.trim()));
     }
-    let message = rest.strip_prefix(' ')?;
+    let message = after_row.strip_prefix(' ')?;
     Some((file, row, 1, message.trim()))
 }
 
-/// `m:f/a (file:line:column)` from an unknown-function or unknown-type block.
 fn reference(line: &str) -> Option<(&str, &str, u64, u64)> {
-    let (name, place) = line.split_once(" (")?;
-    let place = place.strip_suffix(')')?;
+    let (name, inside) = line.split_once(" (")?;
+    let place = inside.strip_suffix(')')?;
     let mut parts = place.rsplitn(3, ':');
     let last = parts.next()?.parse::<u64>().ok()?;
     let middle = parts.next()?;
@@ -174,7 +168,6 @@ fn located_finding(file: &str, row: u64, column: u64, message: &str) -> FileFind
     )
 }
 
-/// The rule a dialyzer warning belongs to, from the wording of its first line.
 fn rule_for(message: &str) -> &'static str {
     if message.contains("no local return") || message.contains("will never return") {
         "no_return"
@@ -202,7 +195,7 @@ mod tests {
 
     #[test]
     fn dialyzer_reports_owned_warnings_with_rules_and_continuations() {
-        let found = parse_dialyzer(WARNINGS.as_bytes(), Some(2), &["bad.erl"]).expect("parsed");
+        let found = parse_dialyzer(WARNINGS.as_bytes(), Some(2i32), &["bad.erl"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
             .map(|f| {
@@ -235,8 +228,8 @@ mod tests {
 
     #[test]
     fn dialyzer_reports_unknown_types() {
-        let out = "  Proceeding with analysis...\nUnknown types:\n  foo:t/0 (nd.erl:3:14)\n done in 0m0.05s\n";
-        let found = parse_dialyzer(out.as_bytes(), Some(2), &["nd.erl"]).expect("parsed");
+        let out = "  Proceeding with analysis...\nUnknown types:\n  foo:t/0 (and.erl:3:14)\n done in 0m0.05s\n";
+        let found = parse_dialyzer(out.as_bytes(), Some(2i32), &["and.erl"]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.rule_id, "unknown_type");
         assert_eq!(found[0].finding.start.column, 14);
@@ -245,7 +238,7 @@ mod tests {
     #[test]
     fn dialyzer_reads_line_only_locations_and_call_rules() {
         let out = "a.erl:7: The call lists:map(1,2) breaks the contract (fun(),[any()]) -> [any()]\na.erl:8:3: Expression produces a value of type x, but this value is unmatched\n";
-        let found = parse_dialyzer(out.as_bytes(), Some(2), &["a.erl"]).expect("parsed");
+        let found = parse_dialyzer(out.as_bytes(), Some(2i32), &["a.erl"]).expect("parsed");
         assert_eq!(found[0].finding.rule_id, "call");
         assert_eq!(found[0].finding.start.column, 1);
         assert_eq!(found[1].finding.rule_id, "unmatched_return");
@@ -254,27 +247,24 @@ mod tests {
     #[test]
     fn dialyzer_clean_run_has_no_findings() {
         let out = "  Proceeding with analysis...\n done in 0m0.03s\ndone (passed successfully)\n";
-        assert!(
-            parse_dialyzer(out.as_bytes(), Some(0), &["a.erl"])
-                .expect("clean")
-                .is_empty()
-        );
+        let actual = parse_dialyzer(out.as_bytes(), Some(0i32), &["a.erl"]).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn dialyzer_failure_names_the_beam() {
         let out = "  Proceeding with analysis...\ndialyzer: Analysis failed with error:\nCould not scan the following file(s):\n  Could not get Core Erlang code for: /s/nd.beam\n\nLast messages in the log cache:\n  Reading files and computing callgraph... \n";
-        let err = parse_dialyzer(out.as_bytes(), Some(1), &["nd.erl"]).expect_err("failed");
+        let err = parse_dialyzer(out.as_bytes(), Some(1i32), &["and.erl"]).expect_err("failed");
         assert!(err.to_string().contains("/s/nd.beam"), "{err}");
         assert!(!err.to_string().contains("log cache"), "{err}");
-        assert!(parse_dialyzer(b"", None, &[]).is_err());
+        assert!(parse_dialyzer(b"", None, &[]).err().is_some());
     }
 
     #[test]
     fn dialyzer_resolves_reported_paths_to_owned_sources() {
         let out = "/b/execroot/pkg/lib/b/worker.ex:3:2: Function f/0 has no local return\npkg/lib/a/worker.ex:4:1: Function g/0 has no local return\n/b/execroot/dep/lib/worker.ex:9:1: Function x/0 has no local return\nUnknown functions:\n  'Elixir.Foo':bar/1 (/b/execroot/pkg/lib/a/worker.ex:7:5)\n  'Elixir.Baz':q/0 (/b/external/dep/lib/other.ex:1:1)\n";
         let owned = ["pkg/lib/b/worker.ex", "pkg/lib/a/worker.ex"];
-        let found = parse_dialyzer(out.as_bytes(), Some(2), &owned).expect("parsed");
+        let found = parse_dialyzer(out.as_bytes(), Some(2i32), &owned).expect("parsed");
         let seen: Vec<_> = found
             .iter()
             .map(|f| (f.file.as_str(), f.finding.start.line))
@@ -297,7 +287,7 @@ mod tests {
     fn dialyzer_bare_basenames_resolve_to_the_first_owned_path() {
         let out = "bad.erl:3:2: Function f/0 has no local return\ndep.erl:9:1: Function x/0 has no local return\n";
         let owned = ["z/bad.erl", "a/bad.erl"];
-        let found = parse_dialyzer(out.as_bytes(), Some(2), &owned).expect("parsed");
+        let found = parse_dialyzer(out.as_bytes(), Some(2i32), &owned).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "a/bad.erl");
     }

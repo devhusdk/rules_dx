@@ -1,11 +1,11 @@
 """Runs the dx_gotype driver over one rules_go package and records its report."""
 
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_go//go:def.bzl", "GoArchive", "GoInfo")
 load("@rules_go//go/private:providers.bzl", "GoStdLib")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
+load("//core/quality:sources.bzl", "single_target")
+load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs")
 
 GO_TOOLCHAIN_TYPE = "@rules_go//go:toolchain"
 
@@ -42,9 +42,6 @@ def go_lang_version(sdk_version):
     if len(parts) < 2 or not parts[0].isdigit() or minor == "":
         fail("gofumpt: cannot derive -lang from Go SDK version '" + sdk_version + "'")
     return "go" + parts[0] + "." + minor
-
-def _first(value):
-    return value[0] if type(value) == "list" else value
 
 def _install_suffix(mode):
     suffix = mode.goos + "_" + mode.goarch
@@ -85,28 +82,24 @@ def _bound_config(target, ctx, tool):
 
 def _tool_arguments(target, ctx, tool):
     """Returns the driver arguments and extra inputs for one tool."""
-    profile = ctx.attr._config_profile[BuildSettingInfo].value
     info = _bound_config(target, ctx, tool)
     if tool == "staticcheck":
         if info != None:
             return (["-config", info.config.path], info.closure)
     elif tool == "govet" or tool == "errcheck":
-        args = ["-profile=" + profile]
         if info != None:
-            args.append(("-exclude=" if tool == "errcheck" else "-config=") + info.config.path)
-            return (args, info.closure)
-        return (args, depset())
+            return ([("-exclude=" if tool == "errcheck" else "-config=") + info.config.path], info.closure)
     return [], depset()
 
 def _go_analysis_impl(target, ctx):
     attrs = ctx.rule.attr
     if hasattr(attrs, "upstream"):
-        upstream = _first(attrs.upstream)
+        upstream = single_target(attrs.upstream)
         if GoAnalysisInfo not in upstream:
             return []
         info = upstream[GoAnalysisInfo]
         return [info, OutputGroupInfo(**{"dx_" + tool: depset([report]) for tool, report in info.reports.items()})]
-    if GoArchive not in target:
+    if GoArchive not in target or not hasattr(ctx.rule.files, "srcs"):
         return []
     archive = target[GoArchive]
     (sources, importpath) = _package_sources(target, ctx)
@@ -118,20 +111,33 @@ def _go_analysis_impl(target, ctx):
     package_file = {}
     import_map = {}
     exports = []
+    own = []
     for dep in archive.direct:
         if is_test and dep.data.label == own_label:
+            own.append(dep.data)
             continue
-        for data in dep.transitive.to_list():
-            if not data.importmap or data.export_file == None:
-                continue
-            package_file[data.importmap] = data.export_file.path
-            exports.append(data.export_file)
-            if data.importpath and data.importpath != data.importmap:
-                import_map[data.importpath] = data.importmap
-    stdlib = ctx.attr._go_stdlib[GoStdLib]
+
+        data = dep.data
+        if not data.importmap or data.export_file == None:
+            continue
+        package_file[data.importmap] = data.export_file.path
+        exports.append(data.export_file)
+        if data.importpath and data.importpath != data.importmap:
+            import_map[data.importpath] = data.importmap
+    for data in own:
+        if not data.importmap or data.export_file == None or data.importpath == importpath + "_test":
+            continue
+        package_file[data.importmap] = data.export_file.path
+        exports.append(data.export_file)
+        if data.importpath and data.importpath != data.importmap:
+            import_map[data.importpath] = data.importmap
+    stdlib = ctx.rule.attr._go_context_data[GoStdLib]
     toolchain = ctx.toolchains[GO_TOOLCHAIN_TYPE]
+    cgo_dirs = [data.cgo_out_dir for data in own if data.importpath == importpath] if is_test else [archive.data.cgo_out_dir]
+    cgo_go_srcs = None if mode.pure or not cgo_dirs else cgo_dirs[0]
     config = {
         "Cgo": not mode.pure,
+        "CgoGoSrcs": cgo_go_srcs.path if cgo_go_srcs else "",
         "GOARCH": mode.goarch,
         "GOOS": mode.goos,
         "GoFiles": [f.path for f in sources],
@@ -154,7 +160,7 @@ def _go_analysis_impl(target, ctx):
             progress_message = tool + " %{label}",
             executable = getattr(ctx.attr, _DRIVERS[tool]).files_to_run,
             arguments = ["-out", report.path, config_file.path] + extra_args,
-            inputs = depset(sources + [config_file], transitive = [depset(exports), stdlib.libs, extra_inputs]),
+            inputs = depset(sources + [config_file] + ([cgo_go_srcs] if cgo_go_srcs else []), transitive = [depset(exports), stdlib.libs, extra_inputs]),
             outputs = [report],
             resource_set = dx_heavy_resources,
             toolchain = None,
@@ -164,15 +170,13 @@ def _go_analysis_impl(target, ctx):
 
 go_analysis_aspect = aspect(
     implementation = _go_analysis_impl,
-    doc = "Runs the dx Go analysis drivers once per rules_go package against the compiled export data of its dependencies.",
+    doc = "Runs the dx Go analysis drivers once per rules_go package against the compiled export data of its direct dependencies.",
     attr_aspects = ["upstream"],
     attrs = {
-        "_go_stdlib": attr.label(default = "@rules_go//:stdlib"),
         "_policy": attr.label(
             default = "//config:workspace",
             providers = [QualityPolicyInfo],
         ),
-        "_config_profile": attr.label(default = "//config:config_profile"),
         "_errcheck": attr.label(
             default = "//config:tool_errcheck",
             cfg = "exec",

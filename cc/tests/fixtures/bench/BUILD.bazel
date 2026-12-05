@@ -1,6 +1,6 @@
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//cc:defs.bzl", "cc_bench")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(
     default_testonly = True,
@@ -14,9 +14,17 @@ cc_bench(
 
 sh_test(
     name = "parse_bench_run_test",
-    srcs = ["run_test.sh"],
-    args = ["$(rootpath :parse_bench_bin)"],
+    srcs = ["//tools/testing:bench_output_test.sh"],
+    args = [
+        "$(rootpath //tools/testing:bench_json_check)",
+        "'BM_Parse ns'",
+        "--",
+        "$(rootpath //cc/private:bench_run.sh)",
+        "$(rootpath :parse_bench_bin)",
+        "--benchmark_min_time=10x",
+    ],
     data = [
+        "//tools/testing:bench_json_check",
         ":parse_bench_bin",
         "//cc/private:bench_run.sh",
     ],
@@ -38,7 +46,7 @@ dx_runner_attr_test(
     expected = {
         "args": ["$(rootpath :sized_bench_bin)", "--benchmark_min_time=1x"],
         "size": "large",
-        "tags": ["dx-bench", "extra"],
+        "tags": ["dx-bench", "extra", "resources:cpu:2", "resources:memory:2048"],
         "timeout": "long",
     },
     runner = "sized_bench",

@@ -1,0 +1,11 @@
+Upstream: aspect-build/rules_py#1711
+--- a/py/private/pytest_main.py
++++ b/py/private/pytest_main.py
+@@ -70,6 +70,7 @@
+         # Avoid loading of the plugin "cacheprovider".
+         "-p",
+         "no:cacheprovider",
++        f"--rootdir={runfiles_root}",
+     ]
+ 
+     # Ignore the legacy external/ symlink tree that Bazel may create

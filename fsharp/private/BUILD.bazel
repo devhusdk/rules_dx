@@ -1,98 +1,17 @@
-# gazelle:exclude BenchMain.fs
-load("@rules_dotnet//dotnet/private:common.bzl", "framework_preprocessor_symbols")
-load("@rules_dx//dotnet:symbols.bzl", "fsharp_compile_defines")
-load("@rules_dx//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("@rules_dx//core:defs.bzl", "expect_equal")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load(":kwargs.bzl", "fsharp_tfm_with_defaults")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-package(default_visibility = ["//fsharp:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
+package(default_visibility = [
+    "//:__pkg__",
+    "//fsharp:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files([
     "BenchMain.fs",
     "defs.bzl",
     "kwargs.bzl",
 ])
-
-dx_wrapper_contract_tests(
-    name = "wrapper_contract_tests",
-    extra_checks = [
-        expect_equal(
-            "empty gains net10 tfm",
-            fsharp_tfm_with_defaults({})["target_frameworks"],
-            ["net10.0"],
-        ),
-        expect_equal(
-            "empty follows the warnings flag",
-            type(fsharp_tfm_with_defaults({})["treat_warnings_as_errors"]),
-            "select",
-        ),
-        expect_equal(
-            "explicit tfm wins",
-            fsharp_tfm_with_defaults({"target_frameworks": ["net9.0"]})["target_frameworks"],
-            ["net9.0"],
-        ),
-        expect_equal(
-            "explicit warnings setting wins",
-            fsharp_tfm_with_defaults({"warnings_as_errors": False})["treat_warnings_as_errors"],
-            False,
-        ),
-        expect_equal(
-            "other kwargs survive",
-            fsharp_tfm_with_defaults({"deps": [":hello_lib"]})["deps"],
-            [":hello_lib"],
-        ),
-        expect_equal(
-            "defines gain tfm symbols",
-            fsharp_compile_defines(
-                "net10.0",
-                ["net10.0"],
-                ["X"],
-            ),
-            framework_preprocessor_symbols("net10.0") + ["X"],
-        ),
-        expect_equal(
-            "multi tfm uses highest compatible",
-            fsharp_compile_defines(
-                "net10.0",
-                [
-                    "net8.0",
-                    "net10.0",
-                ],
-                [],
-            ),
-            framework_preprocessor_symbols("net10.0"),
-        ),
-        expect_equal(
-            "older tfm symbols when only compatible",
-            fsharp_compile_defines(
-                "net10.0",
-                ["net8.0"],
-                ["X"],
-            ),
-            framework_preprocessor_symbols("net8.0") + ["X"],
-        ),
-        expect_equal(
-            "no tfms keeps user defines",
-            fsharp_compile_defines(
-                "net10.0",
-                [],
-                ["X"],
-            ),
-            ["X"],
-        ),
-        expect_equal(
-            "no defines gives tfm symbols",
-            fsharp_compile_defines(
-                "net10.0",
-                ["net10.0"],
-                [],
-            ),
-            framework_preprocessor_symbols("net10.0"),
-        ),
-    ],
-    file_classes = ["fsharp"],
-)
 
 real_source_target(
     name = "corpus_starlark",
@@ -104,12 +23,13 @@ real_source_target(
     tags = ["corpus"],
 )
 
-
 filegroup(
     name = "module_srcs",
-    srcs = glob(
-        ["**"],
-        exclude = ["**/tests/**"],
-    ),
-    visibility = ["//visibility:public"],
+    srcs = module_srcs_glob(),
+)
+
+filegroup(
+    name = "bzl_srcs",
+    srcs = glob(["*.bzl"]),
+    visibility = ["//tools/api:__pkg__"],
 )

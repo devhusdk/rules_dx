@@ -1,24 +1,19 @@
 """Hermetic Erlang/OTP acquisition and toolchain registration."""
 
-load("//elixir/private:hex.bzl", "hex_extract")
 load("//core:deb_closure.bzl", "deb_closure")
-load("//core:toolchain.bzl", "toolchain_target")
+load("//core:repo.bzl", "fetch_pinned")
+load("//core:toolchain.bzl", "cell_repo")
 load(
     ":pins.bzl",
     "CELLS",
     "DROPPED_APPLICATIONS",
     "DROPPED_APPLICATION_DIRS",
     "DROPPED_PATHS",
-    "ELVIS_CORE_VERSION",
-    "ELVIS_VERSION",
-    "ERLFMT_VERSION",
     "ERTS_VERSION",
-    "GETOPT_VERSION",
-    "KATANA_CODE_VERSION",
     "OTP_RELEASE",
     "OTP_VERSION",
-    "RUNTIME_MIRROR",
     "WINDOWS_DROPPED_PATHS",
+    "runtime_urls",
 )
 
 HUB_NAME = "dx_erlang_toolchains"
@@ -30,34 +25,6 @@ VERSION_FILE = "DX_OTP_VERSION"
 BIN_TOOLS = ["ct_run", "dialyzer", "erl_call", "erlc", "escript", "typer"]
 
 BOOT_FILES = ["no_dot_erlang.boot", "start_clean.boot", "start_sasl.boot"]
-
-_CELL_PREFIX = "dx_otp_"
-
-ROOT_BUILD = """load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
-
-package(default_visibility = ["//visibility:public"])
-
-config_setting(
-    name = "debug_build",
-    values = {"compilation_mode": "dbg"},
-)
-
-string_flag(name = "erlang_home", build_setting_default = "")
-
-string_flag(name = "erlang_version", build_setting_default = "")
-
-string_flag(name = "ct_logdir", build_setting_default = "")
-
-string_flag(name = "ct_test_windows_logdir_drive_letter", build_setting_default = "b")
-
-exports_files(["LICENSE", "LICENSE-APACHE2", "LICENSE-MPL-RabbitMQ"])
-"""
-
-PRIVATE_BUILD = """config_setting(
-    name = "private_stamp_detect",
-    values = {"stamp": "1"},
-)
-"""
 
 _OTP_BUILD = """load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_dx//erlang/private/toolchain:otp.bzl", "dx_otp")
@@ -73,7 +40,7 @@ dx_otp(
 )
 
 erlang_toolchain(
-    name = "erlang",
+    name = "toolchain",
     otp = ":otp",
 )
 
@@ -116,99 +83,6 @@ def nif_compatible_cases(cells):
     cases["//conditions:default"] = ["@platforms//:incompatible"]
     return cases
 
-_GETOPT_BUILD = """load("@rules_erlang//:erlang_app.bzl", "erlang_app")
-
-package(default_visibility = ["//visibility:public"])
-
-erlang_app(
-    app_name = "getopt",
-    app_version = "{version}",
-)
-"""
-
-_ERLFMT_BUILD = """load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_escript_archive")
-load("@rules_erlang//:erlang_app.bzl", "erlang_app")
-load("@rules_erlang//:erlang_xrl_yrl.bzl", "erlang_xrl_yrl")
-
-package(default_visibility = ["//visibility:public"])
-
-erlang_xrl_yrl(
-    name = "parser",
-    srcs = ["src/erlfmt_parse.yrl"],
-    outs = ["src/erlfmt_parse.erl"],
-)
-
-erlang_app(
-    app_name = "erlfmt",
-    app_version = "{version}",
-    extra_srcs = ["src/erlfmt_parse.erl"],
-    target_compatible_with = ERLANG_COMPATIBLE_WITH,
-    deps = ["@dx_erlang_getopt//:erlang_app"],
-)
-
-erlang_escript_archive(
-    name = "erlfmt",
-    app = ":erlang_app",
-    target_compatible_with = ERLANG_COMPATIBLE_WITH,
-    headers = [
-        "shebang",
-        "{{emu_args, \\"+sbtu +A0 -noinput -noshell -mode minimal -escript main erlfmt\\"}}",
-    ],
-)
-"""
-
-_KATANA_CODE_BUILD = """load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
-load("@rules_erlang//:erlang_app.bzl", "erlang_app")
-
-package(default_visibility = ["//visibility:public"])
-
-erlang_app(
-    app_name = "katana_code",
-    app_version = "{version}",
-    target_compatible_with = ERLANG_COMPATIBLE_WITH,
-)
-"""
-
-_ELVIS_CORE_BUILD = """load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
-load("@rules_erlang//:erlang_app.bzl", "erlang_app")
-
-package(default_visibility = ["//visibility:public"])
-
-erlang_app(
-    app_name = "elvis_core",
-    app_version = "{version}",
-    extra_apps = ["syntax_tools"],
-    target_compatible_with = ERLANG_COMPATIBLE_WITH,
-    deps = ["@dx_katana_code//:erlang_app"],
-)
-"""
-
-_ELVIS_BUILD = """load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_escript_archive")
-load("@rules_erlang//:erlang_app.bzl", "erlang_app")
-
-package(default_visibility = ["//visibility:public"])
-
-erlang_app(
-    app_name = "elvis",
-    app_version = "{version}",
-    target_compatible_with = ERLANG_COMPATIBLE_WITH,
-    deps = [
-        "@dx_elvis_core//:erlang_app",
-        "@dx_erlang_getopt//:erlang_app",
-    ],
-)
-
-erlang_escript_archive(
-    name = "elvis",
-    app = ":erlang_app",
-    target_compatible_with = ERLANG_COMPATIBLE_WITH,
-    headers = [
-        "shebang",
-        "{{emu_args, \\"+sbtu +A0 -noinput -noshell -mode minimal -escript main elvis\\"}}",
-    ],
-)
-"""
-
 HEX_BUILD = """load("@rules_erlang//:erlang_app.bzl", "erlang_app")
 
 package(default_visibility = ["//visibility:public"])
@@ -220,24 +94,9 @@ erlang_app(
 )
 """
 
-_REBAR_ALIAS = """alias(
-    name = "{package}",
-    actual = "@{repo}//:erlang_app",
-    visibility = ["//visibility:public"],
-)
-"""
-
-TOOL_BUILDS = {
-    "dx_elvis": _ELVIS_BUILD.format(version = ELVIS_VERSION),
-    "dx_elvis_core": _ELVIS_CORE_BUILD.format(version = ELVIS_CORE_VERSION),
-    "dx_erlang_getopt": _GETOPT_BUILD.format(version = GETOPT_VERSION),
-    "dx_erlfmt": _ERLFMT_BUILD.format(version = ERLFMT_VERSION),
-    "dx_katana_code": _KATANA_CODE_BUILD.format(version = KATANA_CODE_VERSION),
-}
-
 def cell_repository_name(cell):
     """Returns the repository name one qualified cell is acquired into."""
-    return _CELL_PREFIX + cell
+    return cell_repo(HUB_NAME, cell)
 
 RESTORE_VARIABLE = "DX_ERL_LOADER_RESTORE"
 
@@ -298,11 +157,7 @@ def _prune(rctx, windows):
 
 def _otp_repo_impl(rctx):
     cell = CELLS[rctx.attr.cell]
-    rctx.download_and_extract(
-        url = cell.otp_urls,
-        sha256 = cell.otp_sha256,
-        stripPrefix = cell.strip_prefix,
-    )
+    fetch_pinned(rctx, urls = cell.otp_urls, sha256 = cell.otp_sha256, canonical_id = " ".join(cell.otp_urls), strip_prefix = cell.strip_prefix)
     if rctx.read("releases/" + OTP_RELEASE + "/OTP_VERSION").strip() != OTP_VERSION:
         fail("OTP archive is not release " + OTP_VERSION)
     windows = is_windows_cell(cell)
@@ -318,7 +173,7 @@ def _otp_repo_impl(rctx):
     else:
         _install(rctx, CLOSURE_DIR if cell.runtime else None)
     if cell.runtime:
-        deb_closure(rctx, RUNTIME_MIRROR, cell.runtime, CLOSURE_DIR)
+        deb_closure(rctx, runtime_urls, cell.runtime, CLOSURE_DIR)
     rctx.file(VERSION_FILE, OTP_VERSION + "\n")
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", _OTP_BUILD.format(
@@ -338,72 +193,11 @@ otp_repo = repository_rule(
 )
 
 def hub_build():
-    """Returns the hub BUILD file: one Erlang toolchain per qualified cell and the erl_nif alias."""
-    content = ['load("@rules_cc//cc:defs.bzl", "cc_library")\n\npackage(default_visibility = ["//visibility:public"])\n']
-    for cell in sorted(CELLS.keys()):
-        content.append(toolchain_target(
-            name = cell,
-            exec_compatible_with = CELLS[cell].exec_compatible_with,
-            target_compatible_with = CELLS[cell].exec_compatible_with,
-            toolchain = "@{}//:erlang".format(cell_repository_name(cell)),
-            toolchain_type = str(Label("@rules_erlang//tools:toolchain_type")),
-        ))
-    content.append(_HUB_NIF.format(
-        compatible = repr(nif_compatible_cases(CELLS.keys())),
-        deps = repr(nif_header_cases(CELLS.keys())),
-    ))
-    return "\n".join(content)
-
-def rebar_requirements(metadata):
-    """Returns the requirements of a Hex metadata.config as dicts with name and optional."""
-    start = metadata.find('{<<"requirements">>,')
-    if start < 0:
-        return []
-    section = metadata[start:]
-    end = section.find('\n{<<"', 1)
-    if end >= 0:
-        section = section[:end]
-    requirements = []
-    for chunk in section.split("[{<<\"app\">>,")[1:]:
-        name = chunk.split('{<<"name">>,<<"', 1)[1].split('"', 1)[0]
-        requirements.append({"name": name, "optional": "{<<\"optional\">>,true}" in chunk})
-    return requirements
-
-def rebar_build(package, version, requirements, locked, prefix):
-    """Returns the BUILD file of one rebar.lock package: it links the locked packages its metadata requires."""
-    deps = []
-    for requirement in requirements:
-        name = requirement["name"]
-        if name in locked:
-            deps.append("@{}_{}//:erlang_app".format(prefix, name))
-        elif not requirement["optional"]:
-            fail("hex package {} {} requires {}, which rebar.lock does not lock".format(package, version, name))
-    return HEX_BUILD.format(app = package, version = version, deps = repr(deps))
-
-def _rebar_package_impl(rctx):
-    metadata = hex_extract(rctx, rctx.attr.package, rctx.attr.version, rctx.attr.sha256)
-    rctx.file("REPO.bazel", "")
-    rctx.file("BUILD.bazel", rebar_build(
-        rctx.attr.package,
-        rctx.attr.version,
-        rebar_requirements(metadata),
-        rctx.attr.locked,
-        rctx.attr.prefix,
-    ))
-    return rctx.repo_metadata(reproducible = True)
-
-rebar_package = repository_rule(
-    implementation = _rebar_package_impl,
-    doc = "Fetches one rebar.lock package and links the locked packages its Hex metadata requires.",
-    attrs = {
-        "locked": attr.string_list(mandatory = True, doc = "Package names in the rebar.lock."),
-        "package": attr.string(mandatory = True, doc = "Hex package name."),
-        "prefix": attr.string(mandatory = True, doc = "Name of the erlang.rebar hub."),
-        "sha256": attr.string(mandatory = True, doc = "Digest of the release tarball."),
-        "version": attr.string(mandatory = True, doc = "Exact release version."),
-    },
-)
-
-def rebar_hub_build(packages, prefix):
-    """Returns the hub BUILD file with one erlang_app alias per rebar.lock package."""
-    return "\n".join([_REBAR_ALIAS.format(package = p["package"], repo = prefix + "_" + p["package"]) for p in packages])
+    """Returns the hub BUILD file: the erl_nif library of the target cell."""
+    return "\n".join([
+        'load("@rules_cc//cc:defs.bzl", "cc_library")\n\npackage(default_visibility = ["//visibility:public"])\n',
+        _HUB_NIF.format(
+            compatible = repr(nif_compatible_cases(CELLS.keys())),
+            deps = repr(nif_header_cases(CELLS.keys())),
+        ),
+    ])

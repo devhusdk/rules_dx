@@ -1,0 +1,15 @@
+Upstream: none (rules_dx only: ProtoInfo comes from @rules_dx//core/proto, the same provider the patched protobuf exports)
+
+diff --git a/cc/private/rules_impl/cc_shared_library.bzl b/cc/private/rules_impl/cc_shared_library.bzl
+index 8566333..a9c5ca9 100644
+--- a/cc/private/rules_impl/cc_shared_library.bzl
++++ b/cc/private/rules_impl/cc_shared_library.bzl
+@@ -14,7 +14,7 @@
+ 
+ """Implementation of cc_shared_library"""
+ 
+-load("@com_google_protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
++load("@@//core/proto:proto_info.bzl", "ProtoInfo")
+ load("//cc:use_cc_toolchain.bzl", "use_cc_toolchain")
+ load("//cc/common:cc_info.bzl", "CcInfo")
+ load("//cc/common:cc_shared_library_hint_info.bzl", "CcSharedLibraryHintInfo")

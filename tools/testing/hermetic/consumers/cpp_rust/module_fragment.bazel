@@ -1,61 +1,54 @@
+bazel_dep(name = "bazel_lib", version = "3.8.0")
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "googletest", version = "1.18.0")
 bazel_dep(name = "platforms", version = "1.1.0")
-bazel_dep(name = "rules_cc", version = "0.2.28")
-bazel_dep(name = "rules_shell", version = "0.8.0")
+bazel_dep(name = "rules_cc", version = "0.2.29")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+
+dx_licenses = use_extension("@my_dx//core:extensions.bzl", "dx_licenses")
+dx_licenses.accept(ids = ["visual-studio-build-tools"])
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 http_archive(
     name = "c_app_cjson",
-    build_file = "//cc/tests/fixtures/c-app/store:cjson.build",
-    sha256 = "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5",
-    strip_prefix = "cJSON-1.7.18",
-    urls = ["https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz"],
+    build_file = "//cc/tests/fixtures/c_app/store:cjson.build",
+    sha256 = "7fa616e3046edfa7a28a32d5f9eacfd23f92900fe1f8ccd988c1662f30454562",
+    strip_prefix = "cJSON-1.7.19",
+    urls = ["https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.19.tar.gz"],
 )
 
 http_archive(
     name = "cpp_app_fmt",
-    build_file = "//cc/tests/fixtures/cpp-app/core:fmt.build",
-    sha256 = "ea7de4299689e12b6dddd392f9896f08fb0777ac7168897a244a6d6085043fea",
-    strip_prefix = "fmt-12.1.0",
-    urls = ["https://github.com/fmtlib/fmt/archive/refs/tags/12.1.0.tar.gz"],
+    build_file = "//cc/tests/fixtures/cpp_app/core:fmt.build",
+    sha256 = "449374d74f31b67796dece454d59b93e6f1538efcce0e9ac78000c98142c139e",
+    strip_prefix = "fmt-12.2.1",
+    urls = ["https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz"],
 )
 
-bazel_dep(name = "rules_jvm_external", version = "7.2")
-
-# Refresh maven_install.json: bazel run //tools/testing/hermetic:cpp_rust_maven_pin
-maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
-maven.install(
-    artifacts = [
-        "com.google.code.gson:gson:2.14.0",
-        "com.google.guava:guava:32.0.1-jre",
-        "junit:junit:4.13.2",
+cargo = use_extension("@my_dx//rust:extensions.bzl", "cargo")
+cargo.annotation(
+    build_script_env = {
+        "CFLAGS": "$(DX_BS_CFLAGS)",
+        "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
+        "HOST_AR": "$(DX_BS_HOST_AR)",
+        "HOST_CC": "$(DX_BS_HOST_CC)",
+        "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
+        "HOST_CXX": "$(DX_BS_HOST_CXX)",
+        "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
+        "TARGET_AR": "$(DX_BS_TARGET_AR)",
+        "TARGET_CC": "$(DX_BS_TARGET_CC)",
+        "TARGET_CXX": "$(DX_BS_TARGET_CXX)",
+    },
+    build_script_toolchains = ["@my_dx//rust:build_script_cc_env"],
+    crate = "*",
+)
+cargo.from_cargo(
+    name = "crates",
+    cargo_lockfile = "//:Cargo.lock",
+    manifests = [
+        "//:Cargo.toml",
+        "//rust/tests/fixtures/cc-rs:Cargo.toml",
     ],
-    fail_if_repin_required = True,
-    known_contributing_modules = ["protobuf"],
-    lock_file = "//:maven_install.json",
-    repositories = [
-        "https://maven-central.storage-download.googleapis.com/maven2",
-        "https://repo1.maven.org/maven2",
-    ],
 )
-use_repo(maven, "maven")
-
-bazel_dep(name = "aspect_rules_js", version = "3.6.0")
-bazel_dep(name = "aspect_rules_ts", version = "3.10.1")
-bazel_dep(name = "aspect_rules_jest", version = "0.26.0")
-
-typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript")
-typescript.deps(
-    integrity = "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==",
-    version = "5.9.3",
-)
-use_repo(typescript, "npm_typescript")
-
-npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
-npm.npm_translate_lock(
-    name = "npm_consumer_app",
-    npmrc = "//:.npmrc",
-    pnpm_lock = "//javascript/tests/fixtures/node-app:pnpm-lock.yaml",
-)
-use_repo(npm, "npm_consumer_app")
+use_repo(cargo, "crates")

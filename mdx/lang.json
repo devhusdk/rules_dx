@@ -28,10 +28,28 @@
   "entry_points": [
     "mdx_library",
     "mdx_build",
-    "mdx_test"
+    "mdx_test",
+    "mdx_doc_shard"
   ],
   "quality": {
     "bzl": "javascript/private/quality:js.bzl",
+    "classes": [
+      "mdx"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "remark"
+      ],
+      "lint": [
+        "eslint",
+        "lychee",
+        "typos"
+      ],
+      "typecheck": [
+        "tsc"
+      ]
+    },
     "file_extensions": [
       ".mdx"
     ]

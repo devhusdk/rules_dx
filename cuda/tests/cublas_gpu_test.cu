@@ -1,8 +1,8 @@
 #include <cstdint>
 #include <vector>
 
-#include "cuda/private/testing/gpu_test.h"
 #include "cuda/tests/fixtures/cublas/cublas_saxpy.h"
+#include "dx/gpu_check.h"
 
 namespace {
 
@@ -23,12 +23,11 @@ bool Cublas(const char* name, int n, float a, uint32_t seed) {
   }
   std::vector<float> want = y;
   std::vector<float> got = y;
-  // The reference is the fixture's own kernel; the CPU loop is the fallback without a device.
-  if (dx_cublas_kernel_gpu(n, a, x.data(), want.data()) != 0) {
+  if (dx_cublas_kernel_gpu(n, x.data(), want.data(), a) != 0) {
     want = y;
-    dx_cublas_saxpy_cpu(n, a, x.data(), want.data());
+    dx_cublas_saxpy_cpu(n, x.data(), want.data(), a);
   }
-  if (dx_cublas_saxpy_gpu(n, a, x.data(), got.data()) != 0) {
+  if (dx_cublas_saxpy_gpu(n, x.data(), got.data(), a) != 0) {
     return dx_gpu_check(name, want.data(), nullptr, n, kAbsTol, kRelTol);
   }
   return dx_gpu_check(name, want.data(), got.data(), n, kAbsTol, kRelTol);

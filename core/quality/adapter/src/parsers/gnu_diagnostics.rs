@@ -1,54 +1,47 @@
-//! Shared reader for GNU-style compiler diagnostics (`file:line:col: severity: message`).
-//!
-//! Compiler-specific parsers supply the severity table and the encoding of the
-//! columns. Lines that are not diagnostic headers (source excerpts, carets,
-//! notes, flang `because:` lines) are skipped.
+//! Parser for gnu diagnostics output.
 
-use super::{FileFinding, ParseError, as_text, finding, require_findings};
+use super::common::{FileFinding, ParseError, as_text, finding, require_findings};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-/// What a compiler-specific parser does with one severity word.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Disposition {
     Report(ToolSeverity),
-    /// Continuation lines such as `note:` that belong to an earlier header.
     Skip,
 }
 
 pub(super) struct Dialect {
-    pub tool: &'static str,
+    pub bracket_rule: bool,
     pub encoding: ColumnEncoding,
     pub severity: fn(&str) -> Option<Disposition>,
-    /// Splits a trailing `[-Wflag]` style rule id off the message.
-    pub bracket_rule: bool,
+    pub tool: &'static str,
 }
 
-struct Header<'a> {
-    file: &'a str,
-    line: u64,
+struct Header<'input> {
     column: u64,
-    severity: &'a str,
-    message: &'a str,
+    file: &'input str,
+    line: u64,
+    message: &'input str,
+    severity: &'input str,
 }
 
 fn header(line: &str) -> Option<Header<'_>> {
     let skip = if dx_path::drive_rooted(line) { 2 } else { 0 };
     let mut from = skip;
-    while let Some(at) = line[from..].find(':') {
+    while let Some(at) = line.get(from..).and_then(|tail| tail.find(':')) {
         let colon = from + at;
         from = colon + 1;
-        let rest = &line[colon + 1..];
-        let (line_text, rest) = rest.split_once(':')?;
+        let after_colon = line.get(colon + 1..)?;
+        let (line_text, after_line) = after_colon.split_once(':')?;
         let Ok(line_no) = line_text.parse::<u64>() else {
             continue;
         };
-        let (column, rest) = match rest.split_once(':') {
+        let (column, after_column) = match after_line.split_once(':') {
             Some((col, after)) if col.parse::<u64>().is_ok() => (col.parse().ok()?, after),
-            _ => (1, rest),
+            _ => (1, after_line),
         };
-        let rest = rest.strip_prefix(' ')?;
-        let (severity, message) = rest.split_once(':')?;
+        let spaced = after_column.strip_prefix(' ')?;
+        let (severity, message) = spaced.split_once(':')?;
         if severity.is_empty()
             || !severity
                 .chars()
@@ -59,20 +52,16 @@ fn header(line: &str) -> Option<Header<'_>> {
             continue;
         }
         return Some(Header {
-            file: &line[..colon],
-            line: line_no,
             column,
-            severity,
+            file: line.get(..colon)?,
+            line: line_no,
             message: message.trim(),
+            severity,
         });
     }
     None
 }
 
-/// Reads every diagnostic header. `files` are the checked sources. A warning in
-/// a file outside them is dropped, since a dependency's warnings are not this
-/// target's. An error in such a file is a failure naming the file, so a broken
-/// dependency can never look clean.
 pub(super) fn read(
     dialect: &Dialect,
     output: &[u8],
@@ -100,17 +89,18 @@ pub(super) fn read(
         let Some(file) = owned else {
             if severity == ToolSeverity::Error {
                 return Err(ParseError::UnknownFile {
-                    tool,
                     path: name.to_owned(),
+                    tool,
                 });
             }
             continue;
         };
-        let (message, rule_id) = match head.message.rfind(" [") {
-            Some(start) if dialect.bracket_rule && head.message.ends_with(']') => (
-                head.message[..start].trim_end(),
-                head.message[start + 2..head.message.len() - 1].to_owned(),
-            ),
+        let bracketed = head.message.strip_suffix(']').and_then(|inner| {
+            let start = inner.rfind(" [")?;
+            inner.get(..start).zip(inner.get(start + 2..))
+        });
+        let (message, rule_id) = match bracketed {
+            Some((text, rule)) if dialect.bracket_rule => (text.trim_end(), rule.to_owned()),
             _ => (head.message, String::new()),
         };
         findings.push(finding(
@@ -127,8 +117,7 @@ pub(super) fn read(
         ));
     }
     require_findings(tool, &findings, code)?;
-    // A failed compile must report an error; warnings alone cannot explain it.
-    if code != Some(0)
+    if code != Some(0i32)
         && !findings
             .iter()
             .any(|f| f.finding.severity == ToolSeverity::Error)
@@ -157,10 +146,10 @@ mod tests {
     }
 
     const DIALECT: Dialect = Dialect {
-        tool: "gnu",
+        bracket_rule: true,
         encoding: ColumnEncoding::Utf8,
         severity: word,
-        bracket_rule: true,
+        tool: "gnu",
     };
 
     fn run(text: &str, code: i32) -> Result<Vec<FileFinding>, ParseError> {
@@ -220,9 +209,9 @@ mod tests {
             ..DIALECT
         };
         let text = "src/a.c:1:1: warning: unused [-Wunused]\n";
-        let found = read(&plain, text.as_bytes(), Some(0), &[FILE]).expect("parsed");
-        assert_eq!(found[0].finding.rule_id, "");
-        assert_eq!(found[0].finding.message, "unused [-Wunused]");
+        let found_plain = read(&plain, text.as_bytes(), Some(0i32), &[FILE]).expect("parsed");
+        assert_eq!(found_plain[0].finding.rule_id, "");
+        assert_eq!(found_plain[0].finding.message, "unused [-Wunused]");
     }
 
     #[test]
@@ -239,16 +228,20 @@ mod tests {
         let text = "dep/b.c:1:1: warning: noise\nsrc/a.c:1:1: error: bad\n";
         assert_eq!(run(text, 1).expect("parsed").len(), 1);
         let dep = "dep/b.c:1:1: error: broken\n";
-        assert!(matches!(run(dep, 1), Err(ParseError::UnknownFile { .. })));
+        assert!(matches!(
+            run(dep, 1),
+            Err(ParseError::UnknownFile { .. })
+        ));
     }
 
     #[test]
     fn read_fails_closed() {
-        assert!(run("", 0).expect("clean").is_empty());
-        assert!(run("", 1).is_err());
-        assert!(read(&DIALECT, b"", None, &[FILE]).is_err());
-        assert!(run("src/a.c:1:1: warning: odd\n", 1).is_err());
-        assert!(run("src/a.c:1:1: error: \n", 1).is_err());
-        assert!(read(&DIALECT, &[0xff], Some(1), &[FILE]).is_err());
+        let actual = run("", 0).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
+        assert!(run("", 1).err().is_some());
+        assert!(read(&DIALECT, b"", None, &[FILE]).err().is_some());
+        assert!(run("src/a.c:1:1: warning: odd\n", 1).err().is_some());
+        assert!(run("src/a.c:1:1: error: \n", 1).err().is_some());
+        assert!(read(&DIALECT, &[0xff], Some(1i32), &[FILE]).err().is_some());
     }
 }

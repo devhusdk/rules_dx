@@ -3,19 +3,27 @@
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", "rust_static_library")
-load("//apple/private/bundle:defs.bzl", "archives", "check_cell", "display", "resolved_xcode")
+load("//apple/private/bundle:defs.bzl", "EXTRA_TOOLCHAINS_SETTING", "archives", "check_cell", "display", "resolved_xcode", _apple_extra_toolchains = "apple_extra_toolchains")
 load("//apple/private/provisioning:defs.bzl", _deployment_floor = "deployment_floor")
 load("//apple/private/provisioning:validate.bzl", _version_below = "provisioning_version_below")
+load("//core:platform.bzl", "platforms_transition")
+load("//core/quality:sources.bzl", "single_target")
 load(":cell.bzl", "APPLE_HOSTS", "CELL_ATTRS", "MACH_O_PLATFORMS", "ios_platform", "target_cell")
-load(":validate.bzl", _DEVICE_ENV = "DEVICE_ENV", "IOS_PLATFORMS", "ios_config_errors", "ios_sdk_for", "ios_triple_for")
+load(":validate.bzl", "IOS_PLATFORMS", "ios_config_errors", "ios_sdk_for", "ios_triple_for", _DEVICE_ENV = "DEVICE_ENV")
 
 DEVICE_ENV = _DEVICE_ENV
+
+apple_extra_toolchains = _apple_extra_toolchains
 
 SIMULATOR_ENV = "simulator"
 
 _PLATFORMS = IOS_PLATFORMS
 
-_PLATFORMS_SETTING = "//command_line_option:platforms"
+_ALIASES = {
+    "device/arm64": Label("//apple:ios_arm64"),
+    "simulator/arm64": Label("//apple:ios_sim_arm64"),
+    "simulator/x86_64": Label("//apple:ios_x86_64"),
+}
 
 _PLATFORM_TYPE_SETTING = "//command_line_option:apple_platform_type"
 
@@ -23,11 +31,13 @@ _MINIMUM_OS_SETTING = "//command_line_option:ios_minimum_os"
 
 _XCODE_SETTING = "//command_line_option:xcode_version"
 
+_EXTRA_TOOLCHAINS_SETTING = EXTRA_TOOLCHAINS_SETTING
+
 CELL_SETTINGS = [
-    _PLATFORMS_SETTING,
     _PLATFORM_TYPE_SETTING,
     _MINIMUM_OS_SETTING,
     _XCODE_SETTING,
+    _EXTRA_TOOLCHAINS_SETTING,
 ]
 
 def ios_platforms():
@@ -37,10 +47,11 @@ def ios_platforms():
 def platform_slice(platform):
     """Returns the environment/arch name of an iOS platform Label, or an empty string."""
     for key, label in _PLATFORMS.items():
-        if label == platform:
+        if label == platform or platform == _ALIASES[key]:
             return key
     return ""
 
+# buildifier: disable=unnamed-macro
 def ios_slice(platform):
     """Returns the environment/arch name of a platform label given to a macro, or an empty string."""
     if platform == None:
@@ -67,17 +78,25 @@ def platform_for(environment, arch):
     """Returns the apple_support platform Label for one cell, or None."""
     return _PLATFORMS.get(environment + "/" + arch)
 
-def cell_settings(settings, environment, arch, deployment, xcode):
-    """Returns the build settings that build one cell, unchanged on an iOS platform."""
-    unchanged = {key: settings[key] for key in CELL_SETTINGS}
+def cell_platforms(environment, arch, current):
+    """Returns the platforms one cell builds for, or [] to keep current, an iOS platform or an invalid cell."""
     platform = platform_for(environment, arch)
     if platform == None:
-        return unchanged
-    current = settings[_PLATFORMS_SETTING]
+        return []
     if len(current) > 0 and _label(current[0]) in _PLATFORMS.values():
+        return []
+    return [str(platform)]
+
+def cell_settings(settings, environment, arch, deployment, xcode, platforms):
+    """Returns the build settings beside the platforms that build one cell, unchanged on an iOS platform."""
+    unchanged = {key: settings[key] for key in CELL_SETTINGS}
+    if platform_for(environment, arch) == None:
         return unchanged
+    toolchains = apple_extra_toolchains(settings[_EXTRA_TOOLCHAINS_SETTING])
+    if not platforms:
+        return dict(unchanged, **{_EXTRA_TOOLCHAINS_SETTING: toolchains})
     changed = dict(unchanged)
-    changed[_PLATFORMS_SETTING] = [platform]
+    changed[_EXTRA_TOOLCHAINS_SETTING] = toolchains
     changed[_PLATFORM_TYPE_SETTING] = "ios"
     changed[_MINIMUM_OS_SETTING] = deployment if deployment != "" else _deployment_floor(ios_sdk_for(environment))
     if xcode != "":
@@ -277,17 +296,15 @@ ios_lib_cell = rule(
     fragments = ["apple"],
 )
 
-def _cell_transition_impl(settings, attr):
-    return cell_settings(settings, attr.environment, attr.arch, attr.deployment, attr.xcode_version)
-
-_cell_transition = transition(
-    implementation = _cell_transition_impl,
+ios_cell_transition = platforms_transition(
+    implementation = lambda settings, attr, platforms: cell_settings(settings, attr.environment, attr.arch, attr.deployment, attr.xcode_version, platforms),
     inputs = CELL_SETTINGS,
     outputs = CELL_SETTINGS,
+    platforms = lambda attr, current: cell_platforms(attr.environment, attr.arch, current),
 )
 
 def _ios_lib_impl(ctx):
-    cell = ctx.attr.cell[0] if type(ctx.attr.cell) == "list" else ctx.attr.cell
+    cell = single_target(ctx.attr.cell)
     return [
         cell[CcInfo],
         cell[DefaultInfo],
@@ -304,7 +321,7 @@ ios_lib = rule(
         ),
         "cell": attr.label(
             doc = "The ios_lib_cell that checks the archive.",
-            cfg = _cell_transition,
+            cfg = ios_cell_transition,
             mandatory = True,
             providers = [CcInfo, AppleIosLibInfo],
         ),
@@ -315,6 +332,9 @@ ios_lib = rule(
         "environment": attr.string(
             doc = "iOS library environment, either device or simulator.",
             mandatory = True,
+        ),
+        "selection": attr.label(
+            doc = "The selection rule that validates the platform and options.",
         ),
         "xcode_version": attr.string(
             doc = "Xcode version selected for the cell build, or empty when unset.",
@@ -399,6 +419,7 @@ def apple_ios_lib(
         cell = ":" + name + "_cell",
         deployment = deployment,
         environment = environment,
+        selection = ":" + name + "_selection",
         xcode_version = xcode_version,
         tags = tags,
         testonly = testonly,

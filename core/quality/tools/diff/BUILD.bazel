@@ -1,20 +1,23 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
 
+# keep
 rust_library(
     name = "diff_lib",
     srcs = ["src/lib.rs"],
     crate_name = "unified_diff",
     crate_root = "src/lib.rs",
+    visibility = ["//cli/cli:__pkg__"],
     deps = ["@crates//:similar"],
 )
 
 rust_binary(
-    name = "diff",
+    name = "buf_diff",
     srcs = ["src/main.rs"],
-    crate_name = "diff",
+    crate_name = "buf_diff",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
     deps = [":diff_lib"],
@@ -30,4 +33,17 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+exports_files(
+    [
+        "src/lib.rs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

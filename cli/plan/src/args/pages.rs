@@ -1,70 +1,103 @@
 use super::command::Command;
+use dx_adopt::defaults::ENV_DEFAULTS;
 
-/// The page under `docs/cli/commands/` that documents `dx` itself.
+/// Root page.
 pub const ROOT_PAGE: &str = "README.md";
 
-/// The page under `docs/cli/commands/` that documents each command.
-pub const PAGES: [(Command, &str); 25] = [
-    (Command::Security, "audit-update.md"),
-    (Command::License, "audit-update.md"),
-    (Command::Lint, "quality.md"),
-    (Command::Typecheck, "quality.md"),
-    (Command::Format, "quality.md"),
-    (Command::Generate, "generate.md"),
-    (Command::Build, "build-test-coverage.md"),
-    (Command::Test, "build-test-coverage.md"),
-    (Command::Coverage, "build-test-coverage.md"),
-    (Command::Bench, "bench.md"),
-    (Command::Run, "build-test-coverage.md"),
-    (Command::Deploy, "build-test-coverage.md"),
-    (Command::Check, "check.md"),
-    (Command::Clean, "clean.md"),
-    (Command::Update, "audit-update.md"),
-    (Command::Sync, "sync.md"),
-    (Command::Init, "init.md"),
-    (Command::Upgrade, "upgrade.md"),
-    (Command::Status, "status.md"),
-    (Command::Watch, "watch.md"),
-    (Command::Completion, "completion.md"),
-    (Command::Docs, "docs.md"),
-    (Command::Worktree, "worktree.md"),
-    (Command::Fuzz, "fuzz.md"),
-    (Command::Config, "config.md"),
-];
-
-/// One flag `--help` lists: its long name, or its short one when it has no long name, and its other spellings.
+/// Help flag.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct HelpFlag {
-    pub name: String,
+    /// Aliases.
     pub aliases: Vec<String>,
+    /// Defaults.
+    pub defaults: Vec<String>,
+    /// Name.
+    pub name: String,
+    /// Values.
+    pub values: Vec<String>,
 }
 
-/// What `--help` says about `dx` (an empty path), one command or one subcommand, and the page that documents it.
+/// Help positional.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HelpPositional {
+    /// Defaults.
+    pub defaults: Vec<String>,
+    /// Multiple.
+    pub multiple: bool,
+    /// Name.
+    pub name: String,
+    /// Required.
+    pub required: bool,
+    /// Values.
+    pub values: Vec<String>,
+}
+
+/// Help env.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HelpEnv {
+    /// Default for.
+    pub default_for: Option<String>,
+    /// Name.
+    pub name: String,
+    /// Shape.
+    pub shape: String,
+}
+
+/// Help surface.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpSurface {
-    pub path: Vec<String>,
-    pub page: Option<&'static str>,
-    pub flags: Vec<HelpFlag>,
+    /// Exit codes.
     pub exit_codes: Vec<String>,
+    /// Flags.
+    pub flags: Vec<HelpFlag>,
+    /// Str.
+    pub page: Option<&'static str>,
+    /// Path.
+    pub path: Vec<String>,
+    /// Positionals.
+    pub positionals: Vec<HelpPositional>,
 }
 
 impl Command {
-    /// The page under `docs/cli/commands/` that documents this command.
-    pub fn page(self) -> &'static str {
-        let entry = &PAGES[self as usize];
-        debug_assert_eq!(entry.0, self);
-        entry.1
+    /// Page.
+    #[must_use]
+    #[inline]
+    pub const fn page(self) -> &'static str {
+        match self {
+            Self::Security | Self::License | Self::Update => "audit-update.md",
+            Self::Lint | Self::Typecheck | Self::Format => "quality.md",
+            Self::Generate => "generate.md",
+            Self::Build | Self::Test | Self::Coverage | Self::Run => "build-test-coverage.md",
+            Self::Bench => "bench.md",
+            Self::Deploy => "deploy.md",
+            Self::Check => "check.md",
+            Self::Clean => "clean.md",
+            Self::Sync => "sync.md",
+            Self::Init => "init.md",
+            Self::Upgrade => "upgrade.md",
+            Self::Status => "status.md",
+            Self::Watch => "watch.md",
+            Self::Completion => "completion.md",
+            Self::Docs => "docs.md",
+            Self::Worktree => "worktree.md",
+            Self::Fuzz => "fuzz.md",
+            Self::Config => "config.md",
+            Self::Fetch => "fetch.md",
+            Self::Lock => "lock.md",
+        }
     }
 }
 
-/// The numbers on the `Exit codes:` line of one rendered help text.
+/// Exit codes in.
+#[must_use]
+#[inline]
 pub fn exit_codes_in(help: &str) -> Vec<String> {
     let mut codes = Vec::new();
     for line in help.lines() {
         let Some(rest) = line.trim_start().strip_prefix("Exit codes:") else {
             continue;
         };
-        for word in rest.split(|c: char| !c.is_ascii_digit()) {
+        for word in rest.split(|ch: char| !ch.is_ascii_digit()) {
             if !word.is_empty() && !codes.iter().any(|code| code == word) {
                 codes.push(word.to_owned());
             }
@@ -87,16 +120,80 @@ fn visible_flags(command: &clap::Command) -> Vec<HelpFlag> {
             for alias in arg.get_all_short_aliases().unwrap_or_default() {
                 spellings.push(format!("-{alias}"));
             }
-            let mut spellings = spellings.into_iter();
-            spellings.next().map(|name| HelpFlag {
+            let mut spellings_second = spellings.into_iter();
+            spellings_second.next().map(|name| HelpFlag {
                 name,
-                aliases: spellings.collect(),
+                aliases: spellings_second.collect(),
+                values: accepted_values(arg),
+                defaults: default_values(arg),
             })
         })
         .collect();
     flags.sort();
     flags.dedup();
     flags
+}
+
+fn accepted_values(arg: &clap::Arg) -> Vec<String> {
+    if !arg.get_action().takes_values() {
+        return Vec::new();
+    }
+    arg.get_possible_values()
+        .iter()
+        .filter(|value| !value.is_hide_set())
+        .map(|value| value.get_name().to_owned())
+        .collect()
+}
+
+fn default_values(arg: &clap::Arg) -> Vec<String> {
+    if !arg.get_action().takes_values() {
+        return Vec::new();
+    }
+    arg.get_default_values()
+        .iter()
+        .map(|value| value.to_string_lossy().into_owned())
+        .collect()
+}
+
+fn visible_positionals(command: &clap::Command) -> Vec<HelpPositional> {
+    command
+        .get_positionals()
+        .filter(|arg| !arg.is_hide_set())
+        .map(|arg| HelpPositional {
+            name: arg
+                .get_value_names()
+                .and_then(|names| names.first())
+                .map_or_else(
+                    || arg.get_id().as_str().to_ascii_uppercase(),
+                    ToString::to_string,
+                ),
+            required: arg.is_required_set(),
+            multiple: arg
+                .get_num_args()
+                .is_some_and(|range| range.max_values() > 1),
+            values: accepted_values(arg),
+            defaults: default_values(arg),
+        })
+        .collect()
+}
+
+/// Help environment.
+#[must_use]
+#[inline]
+pub fn help_environment() -> Vec<HelpEnv> {
+    let defaults = ENV_DEFAULTS.into_iter().map(|(name, flag, shape)| HelpEnv {
+        name: name.to_owned(),
+        shape: shape.to_owned(),
+        default_for: Some(flag.to_owned()),
+    });
+    let others = super::help::OTHER_ENV
+        .into_iter()
+        .map(|(name, shape, _)| HelpEnv {
+            name: name.to_owned(),
+            shape: shape.to_owned(),
+            default_for: None,
+        });
+    defaults.chain(others).collect()
 }
 
 fn collect(
@@ -120,13 +217,16 @@ fn collect(
             path: sub_path.clone(),
             page: sub_page,
             flags: visible_flags(sub),
+            positionals: visible_positionals(sub),
             exit_codes: exit_codes_in(&sub.clone().render_long_help().to_string()),
         });
         collect(sub, &sub_path, sub_page, out);
     }
 }
 
-/// `dx` itself, then every command and subcommand the grammar knows.
+/// Help surface.
+#[must_use]
+#[inline]
 pub fn help_surface() -> Vec<HelpSurface> {
     let mut root = super::grammar::cli_command();
     root.build();
@@ -134,6 +234,7 @@ pub fn help_surface() -> Vec<HelpSurface> {
         path: Vec::new(),
         page: Some(ROOT_PAGE),
         flags: visible_flags(&root),
+        positionals: visible_positionals(&root),
         exit_codes: Vec::new(),
     }];
     collect(&root, &[], None, &mut out);
@@ -142,13 +243,10 @@ pub fn help_surface() -> Vec<HelpSurface> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, PAGES, ROOT_PAGE, exit_codes_in, help_surface};
+    use super::{Command, ROOT_PAGE, exit_codes_in, help_environment, help_surface};
 
     #[test]
-    fn the_page_table_covers_every_command_in_order() {
-        use clap::ValueEnum;
-        let commands: Vec<Command> = PAGES.iter().map(|entry| entry.0).collect();
-        assert_eq!(commands, Command::value_variants());
+    fn every_command_names_its_page() {
         assert_eq!(Command::Coverage.page(), "build-test-coverage.md");
         assert_eq!(Command::License.page(), "audit-update.md");
     }
@@ -157,7 +255,29 @@ mod tests {
     fn exit_codes_are_read_from_the_exit_codes_line_only() {
         let help = "Usage: dx watch\n  --jobs 4\nExit codes: 2 usage errors; 1 failures; 141 when stdout closes; 2 again.\n";
         assert_eq!(exit_codes_in(help), ["2", "1", "141"]);
-        assert!(exit_codes_in("Usage: dx 7\n").is_empty());
+        assert_eq!(exit_codes_in("Usage: dx 7\n"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_environment_matches_the_top_help() {
+        let help = super::super::help::render_top_help();
+        let environment = help_environment();
+        for env in &environment {
+            assert!(
+                help.contains(&format!("  {}=<{}>", env.name, env.shape)),
+                "{env:?} not in top help"
+            );
+        }
+        assert!(
+            environment.iter().any(
+                |env| env.name == "DX_OUTPUT" && env.default_for.as_deref() == Some("--output")
+            )
+        );
+        assert!(
+            environment
+                .iter()
+                .any(|env| env.name == "NO_COLOR" && env.default_for.is_none())
+        );
     }
 
     #[test]
@@ -169,20 +289,37 @@ mod tests {
                 .find(|entry| entry.path == path)
                 .unwrap_or_else(|| panic!("no entry for {path:?}"))
         };
-        let flag = |entry: &super::HelpSurface, name: &str| entry.flags.iter().find(|flag| flag.name == name).cloned();
+        let flag = |entry: &super::HelpSurface, name: &str| {
+            entry.flags.iter().find(|flag| flag.name == name).cloned()
+        };
         let root = find(&[]);
         assert_eq!(root.page, Some(ROOT_PAGE));
         assert!(flag(root, "--version").is_some(), "{root:?}");
         let test = find(&["test"]);
         assert_eq!(test.page, Some("build-test-coverage.md"));
         assert!(flag(test, "--affected").is_some(), "{test:?}");
-        assert!(flag(test, "--output").is_some_and(|output| output.aliases == ["-o"]), "{test:?}");
-        assert!(flag(test, "--help").is_none() && flag(test, "-o").is_none(), "{test:?}");
+        assert!(
+            flag(test, "--output")
+                .is_some_and(|output| output.aliases == ["-o"] && output.values == ["text", "json"]),
+            "{test:?}"
+        );
+        assert!(
+            flag(test, "--affected").is_some_and(|affected| affected.values.is_empty()),
+            "{test:?}"
+        );
+        assert!(
+            flag(test, "--help").is_none() && flag(test, "-o").is_none(),
+            "{test:?}"
+        );
         assert_eq!(test.exit_codes, ["0", "2", "1"]);
         for entry in surface.iter().filter(|entry| entry.path.len() > 1) {
-            assert_eq!(entry.page, find(&[entry.path[0].as_str()]).page, "{entry:?}");
+            assert_eq!(
+                entry.page,
+                find(&[entry.path[0].as_str()]).page,
+                "{entry:?}"
+            );
         }
-        for command in PAGES.iter().map(|entry| entry.0) {
+        for &command in <Command as clap::ValueEnum>::value_variants() {
             assert_eq!(find(&[command.name()]).page, Some(command.page()));
         }
     }

@@ -8,6 +8,23 @@
   "semver": false,
   "manifests": [],
   "lockfiles": [],
+  "setup": {
+    "cc_toolchains": true,
+    "licenses": [
+      {
+        "id": "visual-studio-build-tools",
+        "platforms": [
+          "windows_arm64",
+          "windows_x86_64"
+        ]
+      }
+    ]
+  },
+  "commands": {
+    "clangd": "@rules_dx//cc/private/tools/context:clangd",
+    "identity": "@rules_dx//cc/private/tools/context:identity",
+    "identity_exec": "@rules_dx//cc/private/tools/context:identity_exec"
+  },
   "tools": [
     "clang_format",
     "clang_syntax",
@@ -21,19 +38,34 @@
     "windows_x86_64"
   ],
   "pins": [
-    "private/toolchains/pins.bzl"
+    "pins.json"
   ],
   "entry_points": [
-    "cc_coverage_settings",
     "cc_library",
-    "objc_library",
+    "cc_objc_library",
     "cc_binary",
     "cc_test",
     "cc_fuzz_test",
-    "cc_bench"
+    "cc_bench",
+    "cc_doc_shard"
   ],
   "quality": {
-    "bzl": "core/quality:families/cc.bzl",
+    "bzl": "cc/private/quality:cc.bzl",
+    "classes": [
+      "c",
+      "cpp"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "clang_format"
+      ],
+      "lint": [
+        "clang_tidy",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".c",
       ".cc",
@@ -59,17 +91,6 @@
       ],
       "typecheck": [
         "real_cc_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_cc_format_probe_aspect"
-      ],
-      "lint": [
-        "real_cc_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_cc_typecheck_probe_aspect"
       ]
     }
   },

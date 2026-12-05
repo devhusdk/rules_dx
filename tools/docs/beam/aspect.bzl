@@ -1,8 +1,8 @@
 """Elixir and Erlang documentation shard aspect."""
 
 load("@rules_erlang//:erlang_app_info.bzl", "ErlangAppInfo")
-load("//tools/docs/beam:shard.bzl", "ELIXIR_DUMP_TOOL", "ELIXIR_TOOLCHAIN", "ESCRIPT_TOOL", "OTP_TOOLCHAIN")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
+load("//tools/docs/beam:shard.bzl", "ELIXIR_DUMP_TOOL", "ELIXIR_TOOLCHAIN", "ESCRIPT_TOOL", "OTP_TOOLCHAIN")
 load("//tools/docs/elixir:defs.bzl", "elixir_shard_action")
 load("//tools/docs/erlang:defs.bzl", "erlang_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
@@ -31,10 +31,11 @@ def _real_beam_docs_aspect_impl(target, ctx):
 real_beam_docs_aspect = aspect(
     implementation = _real_beam_docs_aspect_impl,
     doc = "Puts the Elixir or Erlang docs shard of an app in dx_results and dx_docs_shards.",
+    required_providers = [ErlangAppInfo],
     attrs = {
         "_beam_extract": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/beam/extract:beam_extract"),
+            default = Label("@dx_prebuilt//dx:beam_extract"),
             executable = True,
         ),
         "_elixir_dump": attr.label(

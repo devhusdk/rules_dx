@@ -1,16 +1,16 @@
 use super::{
     Advisory, LockedPackage, REASON_GIT, REASON_PRIVATE, REASON_VERSION_SYNTAX, Unassessed,
     VersionScope, VulnFinding, canonical_severity, family_assess, go_assess, is_version_family,
-    maven_assess, normalize_level, normalize_pypi_name, nuget_assess, pypi_assess, ruby_assess,
-    split_gem_lock_version,
+    maven_assess, normalize_level, nuget_assess, pypi_assess, ruby_assess, split_gem_lock_version,
 };
+use crate::exception;
 use crate::exception::{
     ExceptionProblem, FindingRef, RiskException, cargo_assess, check_expiry, npm_assess,
     validate_exception,
 };
 
-/// The single dispatch table from a lock set to its version matcher.
-pub fn version_assess(set: &str, scope: &str, version: &str) -> VersionScope {
+#[must_use]
+pub(crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionScope {
     match set {
         "cargo" => cargo_assess(scope, version),
         "npm" => npm_assess(scope, version),
@@ -34,27 +34,48 @@ pub fn version_assess(set: &str, scope: &str, version: &str) -> VersionScope {
     }
 }
 
-/// The scope that matches exactly `version` in the given lock set, as written by `--accept`.
+#[must_use]
+/// Exact scope.
+#[inline]
 pub fn exact_scope(set: &str, version: &str) -> String {
-    let version = version.trim();
+    let version_trimmed = version.trim();
     match set {
-        "nuget" | "maven" => version.to_owned(),
-        "cargo" | "go" => format!("={}", version.split('+').next().unwrap_or(version)),
-        "npm" | "ruby" | "uv" | "cpan" => format!("={version}"),
-        family if is_version_family(family) => format!("={version}"),
-        _ => version.to_owned(),
+        "nuget" | "maven" => version_trimmed.to_owned(),
+        "cargo" | "go" => format!(
+            "={}",
+            version_trimmed.split('+').next().unwrap_or(version_trimmed)
+        ),
+        "npm" | "ruby" | "uv" | "cpan" => format!("={version_trimmed}"),
+        family if is_version_family(family) => format!("={version_trimmed}"),
+        _ => version_trimmed.to_owned(),
     }
 }
 
-pub fn version_affected(set: &str, scope: &str, version: &str) -> bool {
+#[must_use]
+pub(crate) fn version_affected(set: &str, scope: &str, version: &str) -> bool {
     version_assess(set, scope, version) == VersionScope::Affected
 }
 
+#[must_use]
+/// Fixes advisory.
+#[inline]
+pub fn fixes_advisory(advisories: &[Advisory], package: &str, current: &str, latest: &str) -> bool {
+    advisories.iter().any(|advisory| {
+        !advisory.id.trim().is_empty()
+            && same_package(&advisory.set, &advisory.package, package)
+            && version_affected(&advisory.set, &advisory.versions, current)
+            && !version_affected(&advisory.set, &advisory.versions, latest)
+    })
+}
+
+#[must_use]
+/// Package identity.
+#[inline]
 pub fn package_identity(set: &str, name: &str) -> String {
     if is_nuget_set(set) {
         name.trim().to_lowercase()
     } else if set == "uv" {
-        normalize_pypi_name(name)
+        dx_ecosystems::pep503_name(name)
     } else {
         name.to_owned()
     }
@@ -64,13 +85,17 @@ fn is_nuget_set(set: &str) -> bool {
     set == "nuget" || set.starts_with("nuget-")
 }
 
-pub fn same_package(set: &str, left: &str, right: &str) -> bool {
+#[must_use]
+pub(crate) fn same_package(set: &str, left: &str, right: &str) -> bool {
     if (is_nuget_set(set) || set == "uv") && (left.trim().is_empty() || right.trim().is_empty()) {
         return false;
     }
     package_identity(set, left) == package_identity(set, right)
 }
 
+#[must_use]
+/// Match packages.
+#[inline]
 pub fn match_packages(
     packages: &[LockedPackage],
     advisories: &[Advisory],
@@ -81,16 +106,16 @@ pub fn match_packages(
         if package.is_git {
             unassessed.push(Unassessed {
                 package: package.name.clone(),
-                set: package.set.clone(),
                 reason: REASON_GIT,
+                set: package.set.clone(),
             });
             continue;
         }
         if package.is_private {
             unassessed.push(Unassessed {
                 package: package.name.clone(),
-                set: package.set.clone(),
                 reason: REASON_PRIVATE,
+                set: package.set.clone(),
             });
             continue;
         }
@@ -117,8 +142,8 @@ pub fn match_packages(
                 VersionScope::Incomplete => {
                     unassessed.push(Unassessed {
                         package: package.name.clone(),
-                        set: package.set.clone(),
                         reason: REASON_VERSION_SYNTAX,
+                        set: package.set.clone(),
                     });
                     continue;
                 }
@@ -127,26 +152,34 @@ pub fn match_packages(
             let severity = canonical_severity(&advisory.severity);
             findings.push(VulnFinding {
                 advisory: advisory.id.clone(),
-                package: package.name.clone(),
-                version: match &package.platform {
-                    Some(platform) => format!("{}-{platform}", package.version),
-                    None => package.version.clone(),
-                },
-                set: package.set.clone(),
-                level: normalize_level(&severity),
-                severity,
                 fixed: advisory.fixed.clone(),
                 kind: advisory.kind,
+                level: normalize_level(&severity),
+                package: package.name.clone(),
+                set: package.set.clone(),
+                severity,
+                version: match package.platform {
+                    Some(ref platform) => format!("{}-{platform}", package.version),
+                    None => package.version.clone(),
+                },
             });
         }
     }
-    findings
-        .sort_by(|a, b| (&a.set, &a.package, &a.advisory).cmp(&(&b.set, &b.package, &b.advisory)));
-    unassessed.sort_by(|a, b| (&a.set, &a.package).cmp(&(&b.set, &b.package)));
+    findings.sort_by(|left, right| {
+        (&left.set, &left.package, &left.advisory).cmp(&(
+            &right.set,
+            &right.package,
+            &right.advisory,
+        ))
+    });
+    unassessed.sort_by(|left, right| (&left.set, &left.package).cmp(&(&right.set, &right.package)));
     unassessed.dedup();
     (findings, unassessed)
 }
 
+#[must_use]
+/// Apply exceptions.
+#[inline]
 pub fn apply_exceptions(
     findings: &[VulnFinding],
     exceptions: &[RiskException],
@@ -171,7 +204,7 @@ pub fn apply_exceptions(
     for exception in valid {
         let mut canonical = exception.clone();
         canonical.package = package_identity(&exception.set, &exception.package);
-        match crate::exception::check_applies(&canonical, &finding_refs) {
+        match exception::check_applies(&canonical, &finding_refs) {
             Ok(()) => active.push(exception),
             Err(problem) => problems.push(problem),
         }

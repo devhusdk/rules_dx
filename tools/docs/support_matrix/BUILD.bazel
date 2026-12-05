@@ -1,7 +1,7 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
-load("//python:defs.bzl", "python_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":facts.bzl", "support_matrix_facts")
 load(":facts_tests.bzl", "support_matrix_facts_tests")
@@ -9,17 +9,25 @@ load(":languages.bzl", "support_matrix_inputs")
 
 package(default_visibility = VIS_TOOLS)
 
-support_matrix_facts(name = "facts")
+support_matrix_facts(
+    name = "facts",
+    testonly = True,
+    manifest = "//tools/testing/conformance:manifest",
+)
 
 support_matrix_facts_tests(name = "facts_test")
 
 filegroup(
     name = "inputs",
+    testonly = True,
     srcs = [
+        "consumer_labels.json",
+        "row_labels.json",
         ":facts",
         "//.github:workflows/ci.yml",
-        "//cli/cli:src/exec/unsupported.json",
-    ] + support_matrix_inputs(),
+        "//cli/exec_reports:src/unsupported.json",
+        "//tools/ci/input_validation:hosts.txt",
+    ] + glob(["row_tests/*.json"]) + support_matrix_inputs(),
 )
 
 rust_library(
@@ -28,7 +36,6 @@ rust_library(
         "src/lib.rs",
         "src/render.rs",
         "src/runfiles_source.rs",
-        "src/starlark.rs",
         "src/workflows.rs",
     ],
     aliases = aliases(
@@ -41,6 +48,7 @@ rust_library(
         package_name = "tools/docs/support_matrix",
         normal = True,
     ) + [
+        "//cli/atomic_fs:dx_atomic_fs",
         "@crates//:serde",
         "@crates//:serde_json",
         "@crates//:yaml_serde",
@@ -50,6 +58,7 @@ rust_library(
 
 rust_test(
     name = "support_matrix_test",
+    size = "small",
     aliases = aliases(
         package_name = "tools/docs/support_matrix",
         normal = True,
@@ -65,6 +74,7 @@ rust_test(
 
 rust_test(
     name = "generate_test",
+    size = "small",
     srcs = ["src/generate_test.rs"],
     aliases = aliases(
         package_name = "tools/docs/support_matrix",
@@ -73,22 +83,22 @@ rust_test(
     ),
     crate_name = "generate_test",
     crate_root = "src/generate_test.rs",
-    data = [
-        ":inputs",
-        "//docs:support-matrix.md",
-    ],
+    data = [":inputs"],
     deps = all_crate_deps(
         package_name = "tools/docs/support_matrix",
         normal = True,
         normal_dev = True,
     ) + [
         ":support_matrix",
+        "@crates//:serde",
+        "@crates//:serde_json",
         "@rules_rust//rust/runfiles",
     ],
 )
 
 rust_binary(
     name = "update",
+    testonly = True,
     srcs = ["src/main.rs"],
     aliases = aliases(
         package_name = "tools/docs/support_matrix",
@@ -101,22 +111,32 @@ rust_binary(
     deps = all_crate_deps(
         package_name = "tools/docs/support_matrix",
         normal = True,
-    ) + [":support_matrix"],
+    ) + [
+        ":support_matrix",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
 )
 
-python_test(
-    name = "macro_rows_test",
-    srcs = ["macro_rows.py"],
-    data = [
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:sources.json",
+rust_binary(
+    name = "row_tests",
+    testonly = True,
+    srcs = ["src/row_tests.rs"],
+    aliases = aliases(
+        package_name = "tools/docs/support_matrix",
+        normal = True,
+    ),
+    crate_name = "row_tests",
+    crate_root = "src/row_tests.rs",
+    deps = all_crate_deps(
+        package_name = "tools/docs/support_matrix",
+        normal = True,
+    ) + [
+        ":support_matrix",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "@crates//:serde_json",
     ],
-    env = {
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
-    main = "macro_rows.py",
-    runner = "plain",
 )
 
 real_source_target(
@@ -141,5 +161,14 @@ exports_files(
         "src/lib.rs",
         "src/main.rs",
     ],
-    visibility = ["//core/quality:__pkg__"],
+    visibility = [
+        "//core/quality:__pkg__",
+        "//tools/ci:__pkg__",
+    ],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

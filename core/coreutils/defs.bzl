@@ -5,17 +5,23 @@ COREUTILS_TOOLCHAIN_TYPE = Label("//core/coreutils:toolchain_type")
 COREUTILS_APPLETS = [
     "basename",
     "cat",
+    "chmod",
     "cp",
+    "cut",
     "dirname",
     "env",
     "head",
     "ln",
+    "ls",
     "mkdir",
     "mktemp",
     "mv",
     "readlink",
     "realpath",
     "rm",
+    "rmdir",
+    "sha256sum",
+    "sleep",
     "sort",
     "tail",
     "touch",
@@ -55,6 +61,20 @@ def coreutils(ctx):
     """Returns the resolved coreutils: `binary`, `files` to add as inputs, and `path` for PATH."""
     return ctx.toolchains[COREUTILS_TOOLCHAIN_TYPE].coreutils
 
+def coreutils_copy(ctx, src, out, mnemonic):
+    """Copies src to out as a real file with the pinned `cp` applet; the rule must list `COREUTILS_TOOLCHAIN_TYPE`."""
+    tools = coreutils(ctx)
+    ctx.actions.run(
+        mnemonic = mnemonic,
+        executable = tools.path + "/" + applet_file_name("cp", tools.binary.basename),
+        arguments = [src.path, out.path],
+        inputs = [src],
+        tools = tools.files,
+        outputs = [out],
+        env = {"PATH": tools.path},
+        progress_message = "Copying %{output}",
+    )
+
 def _coreutils_applet_test_impl(ctx):
     tools = coreutils(ctx)
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
@@ -71,5 +91,26 @@ def _coreutils_applet_test_impl(ctx):
 coreutils_applet_probe = rule(
     implementation = _coreutils_applet_test_impl,
     doc = "Runs the pinned `touch` applet by name with only the applet directory on PATH.",
+    toolchains = [COREUTILS_TOOLCHAIN_TYPE],
+)
+
+def _coreutils_applets_impl(ctx):
+    tools = coreutils(ctx)
+    applets = [
+        f
+        for f in tools.files.to_list()
+        if f != tools.binary and (not ctx.attr.applets or f.basename.removesuffix(".exe") in ctx.attr.applets)
+    ]
+    return [DefaultInfo(
+        files = depset(applets),
+        runfiles = ctx.runfiles(transitive_files = tools.files),
+    )]
+
+coreutils_applets = rule(
+    implementation = _coreutils_applets_impl,
+    doc = "The applet links of the resolved coreutils, with the multicall binary in runfiles.",
+    attrs = {
+        "applets": attr.string_list(doc = "The applets to return; empty returns every applet."),
+    },
     toolchains = [COREUTILS_TOOLCHAIN_TYPE],
 )

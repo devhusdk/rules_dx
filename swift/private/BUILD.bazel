@@ -1,18 +1,16 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 
-package(default_visibility = ["//swift:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
+package(default_visibility = [
+    "//:__pkg__",
+    "//swift:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files([
     "defs.bzl",
     "providers.bzl",
+    "swift_format.BUILD.bazel",
 ])
-
-config_setting(
-    name = "coverage_linux",
-    visibility = ["//visibility:public"],
-    constraint_values = ["@platforms//os:linux"],
-    values = {"collect_code_coverage": "true"},
-)
 
 real_source_target(
     name = "corpus_starlark",
@@ -20,7 +18,18 @@ real_source_target(
         "BUILD.bazel",
         "defs.bzl",
         "providers.bzl",
-        "tests.bzl",
+        "swift_format.BUILD.bazel",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + [
+        "BUILD.bazel",
+        "swift_format.BUILD.bazel",
+    ],
+    visibility = ["//:__subpackages__"],
 )

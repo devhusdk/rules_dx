@@ -1,95 +1,90 @@
+use core::fmt;
+use core::num::NonZeroUsize;
+use core::time::Duration;
+
+/// Dx output env.
 pub const DX_OUTPUT_ENV: &str = "DX_OUTPUT";
+/// Dx build slots env.
 pub const DX_BUILD_SLOTS_ENV: &str = "DX_BUILD_SLOTS";
+/// Dx build slots wait env.
 pub const DX_BUILD_SLOTS_WAIT_ENV: &str = "DX_BUILD_SLOTS_WAIT";
 
-/// Environment variables that mark a process started by a coding agent.
-pub const AGENT_ENVS: [&str; 9] = [
-    "CLAUDECODE",
-    "CODEX_THREAD_ID",
-    "CURSOR_AGENT",
-    "GEMINI_CLI",
-    "AI_AGENT",
-    "AGENT",
-    "GOOSE_TERMINAL",
-    "OPENCODE",
-    "AMP_CURRENT_THREAD_ID",
-];
-
-/// Whether any agent marker is set to a non-empty value.
-pub fn is_agent(get: &dyn Fn(&str) -> Option<String>) -> bool {
-    AGENT_ENVS
-        .iter()
-        .any(|name| env_string(get, name).is_some())
-}
-
-/// Environment defaults, the flag each one defaults, and the value shape.
+/// Env defaults.
 pub const ENV_DEFAULTS: [(&str, &str, &str); 3] = [
     (DX_OUTPUT_ENV, "--output", "mode"),
     (DX_BUILD_SLOTS_ENV, "--build-slots", "auto|n|off"),
     (DX_BUILD_SLOTS_WAIT_ENV, "--build-slots-wait", "duration"),
 ];
 
-/// Read a slot wait: seconds, or a count with an `s`, `m` or `h` suffix. `0` means do not wait.
-pub fn parse_wait(value: &str) -> Option<std::time::Duration> {
-    let value = value.trim().to_ascii_lowercase();
-    let (digits, unit) = match value.chars().last()? {
-        's' => (&value[..value.len() - 1], 1),
-        'm' => (&value[..value.len() - 1], 60),
-        'h' => (&value[..value.len() - 1], 3600),
-        _ => (value.as_str(), 1),
-    };
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let seconds: u64 = digits.parse().ok()?;
-    seconds
-        .checked_mul(unit)
-        .map(std::time::Duration::from_secs)
-}
-
-/// The largest explicit slot count; each take walks every index up to it.
+/// Max build slots.
 pub const MAX_BUILD_SLOTS: usize = 1024;
 
-/// How many build slots this dx process sizes its gate with.
+/// Build slots.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum BuildSlots {
-    /// Size from host memory. The default inside a `dx worktree` slot.
+    /// Auto.
     #[default]
     Auto,
-    /// Exactly this many slots, with no memory-based clamp and no remote extras.
-    Count(std::num::NonZeroUsize),
-    /// Take no slot and pass no `--local_resources`.
+    /// Count.
+    Count(NonZeroUsize),
+    /// Off.
     Off,
 }
 
 impl BuildSlots {
-    /// Read `auto`, `off`, or a count from 1 to `MAX_BUILD_SLOTS`; case and surrounding space are ignored.
-    pub fn parse(value: &str) -> Option<Self> {
-        let value = value.trim().to_ascii_lowercase();
-        match value.as_str() {
-            "auto" => Some(BuildSlots::Auto),
-            "off" => Some(BuildSlots::Off),
-            digits if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => digits
-                .parse::<usize>()
-                .ok()
-                .filter(|count| *count <= MAX_BUILD_SLOTS)
-                .and_then(std::num::NonZeroUsize::new)
-                .map(BuildSlots::Count),
+    /// Parse.
+    #[inline]
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let lowered = text.trim().to_ascii_lowercase();
+        match lowered.as_str() {
+            "auto" => Some(Self::Auto),
+            "off" => Some(Self::Off),
+            digits if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) => {
+                digits
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|count| *count <= MAX_BUILD_SLOTS)
+                    .and_then(NonZeroUsize::new)
+                    .map(Self::Count)
+            }
             _ => None,
         }
     }
 }
 
-impl std::fmt::Display for BuildSlots {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            BuildSlots::Auto => f.write_str("auto"),
-            BuildSlots::Count(count) => write!(f, "{count}"),
-            BuildSlots::Off => f.write_str("off"),
+impl fmt::Display for BuildSlots {
+    #[inline]
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Auto => formatter.write_str("auto"),
+            Self::Count(count) => write!(formatter, "{count}"),
+            Self::Off => formatter.write_str("off"),
         }
     }
 }
 
+/// Parse wait.
+#[inline]
+#[must_use]
+pub fn parse_wait(value: &str) -> Option<Duration> {
+    let lowered = value.trim().to_ascii_lowercase();
+    let (digits, unit) = match lowered.chars().last()? {
+        's' => (lowered.strip_suffix('s')?, 1),
+        'm' => (lowered.strip_suffix('m')?, 60),
+        'h' => (lowered.strip_suffix('h')?, 3600),
+        _ => (lowered.as_str(), 1),
+    };
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let seconds: u64 = digits.parse().ok()?;
+    seconds.checked_mul(unit).map(Duration::from_secs)
+}
+
+/// Env string.
+#[inline]
+#[must_use]
 pub fn env_string(get: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
     get(name).filter(|value| !value.is_empty())
 }
@@ -102,8 +97,8 @@ mod tests {
         move |name| {
             pairs
                 .iter()
-                .find(|(key, _)| *key == name)
-                .map(|(_, value)| (*value).to_owned())
+                .find(|&&(key, _)| key == name)
+                .map(|&(_, value)| value.to_owned())
         }
     }
 
@@ -117,7 +112,6 @@ mod tests {
 
     #[test]
     fn wait_parse_reads_seconds_and_suffixes() {
-        use std::time::Duration;
         assert_eq!(parse_wait("0"), Some(Duration::ZERO));
         assert_eq!(parse_wait("90"), Some(Duration::from_secs(90)));
         assert_eq!(parse_wait(" 30S "), Some(Duration::from_secs(30)));
@@ -130,13 +124,13 @@ mod tests {
 
     #[test]
     fn build_slots_parse_accepts_only_auto_off_and_counts() {
-        let count = |n: usize| BuildSlots::Count(std::num::NonZeroUsize::new(n).expect("n"));
+        let counted = |count: usize| BuildSlots::Count(NonZeroUsize::new(count).expect("count"));
         for (text, want) in [
             ("auto", Some(BuildSlots::Auto)),
             ("AUTO", Some(BuildSlots::Auto)),
             (" off ", Some(BuildSlots::Off)),
-            ("2", Some(count(2))),
-            ("1024", Some(count(1024))),
+            ("2", Some(counted(2))),
+            ("1024", Some(counted(1024))),
             ("0", None),
             ("-1", None),
             ("+2", None),
@@ -147,7 +141,7 @@ mod tests {
         ] {
             assert_eq!(BuildSlots::parse(text), want, "{text:?}");
         }
-        for setting in [BuildSlots::Auto, BuildSlots::Off, count(7)] {
+        for setting in [BuildSlots::Auto, BuildSlots::Off, counted(7)] {
             assert_eq!(BuildSlots::parse(&setting.to_string()), Some(setting));
         }
     }

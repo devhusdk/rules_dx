@@ -6,9 +6,30 @@
   "ecosystems": [],
   "manifests": [],
   "lockfiles": [],
+  "setup": {
+    "cc_toolchains": true,
+    "licenses": [
+      {
+        "id": "apple-xcode-license",
+        "platforms": [
+          "macos_arm64"
+        ]
+      }
+    ]
+  },
   "tools": [],
-  "platforms": [],
-  "pins": [],
+  "platforms": [
+    "macos_arm64"
+  ],
+  "unsupported": {
+    "linux_arm64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS",
+    "linux_x86_64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS",
+    "windows_arm64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS",
+    "windows_x86_64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS"
+  },
+  "pins": [
+    "pins.json"
+  ],
   "entry_points": [
     "apple_ios_app",
     "apple_ios_app_test",
@@ -18,10 +39,9 @@
     "apple_macos_app",
     "apple_macos_sign",
     "apple_macos_notarize",
-    "apple_provisioning",
-    "apple_toolchain_probe",
     "apple_simulator_boot",
     "apple_simulator_install",
-    "apple_simulator_launch"
+    "apple_simulator_launch",
+    "apple_dynamic_xcframework_import"
   ]
 }

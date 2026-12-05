@@ -1,20 +1,21 @@
-use super::{FileFinding, ParseError, finding, lines};
+//! Parser for fsc output.
+
+use super::common::code_name;
+use super::common::{FileFinding, ParseError, finding, lines};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "fsc";
 
-struct Diagnostic<'a> {
-    /// Empty when the compiler named no file.
-    file: &'a str,
-    line: u64,
+struct Diagnostic<'input> {
+    code: &'input str,
     column: u64,
+    file: &'input str,
+    line: u64,
+    message: &'input str,
     severity: Option<ToolSeverity>,
-    code: &'a str,
-    message: &'a str,
 }
 
-/// `error FS0001: message`, `warning FS3370: message` or `info FS3370: message`.
 fn head(text: &str) -> Option<(Option<ToolSeverity>, &str, &str)> {
     let (word, rest) = text.split_once(' ')?;
     let severity = match word {
@@ -23,19 +24,18 @@ fn head(text: &str) -> Option<(Option<ToolSeverity>, &str, &str)> {
         "info" | "informational" => None,
         _ => return None,
     };
-    let (code, message) = rest.split_once(':')?;
-    let code = code.trim();
-    let numbered = code.len() > 2
-        && code.starts_with("FS")
-        && code[2..].bytes().all(|byte| byte.is_ascii_digit());
+    let (raw_code, message) = rest.split_once(':')?;
+    let code = raw_code.trim();
+    let numbered = code.strip_prefix("FS").is_some_and(|digits| {
+        !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+    });
     numbered.then_some((severity, code, message.trim()))
 }
 
-/// The line and column of a `(l,c)` position, also when it spans a range.
 fn position(text: &str) -> Option<(u64, u64)> {
     let inner = text.strip_prefix('(')?;
-    let inner = &inner[..inner.find(')')?];
-    let mut numbers = inner
+    let (inside, _) = inner.split_once(')')?;
+    let mut numbers = inside
         .split(['-', ',', ')', '('])
         .filter(|part| !part.is_empty());
     let line = numbers.next()?.parse().ok()?;
@@ -54,21 +54,22 @@ fn diagnostic(line: &str) -> Option<Diagnostic<'_>> {
             message,
         });
     }
-    // The location ends at the first `): ` that is followed by a diagnostic head.
     let mut from = 0;
-    while let Some(at) = line[from..].find("): ") {
-        let end = from + at + 1;
-        let location = &line[..end];
-        if let Some((severity, code, message)) = head(line[end + 1..].trim_start()) {
+    while let Some(at) = line.get(from..).and_then(|tail| tail.find("): ")) {
+        let end = from.saturating_add(at).saturating_add(1);
+        let location = line.get(..end)?;
+        if let Some((severity, code, message)) =
+            head(line.get(end.saturating_add(1)..)?.trim_start())
+        {
             let open = location.rfind('(')?;
-            // A range may repeat the pair as `(l,c)-(l2,c2)`.
-            let open = location[..open]
+            let start = location
+                .get(..open)?
                 .strip_suffix('-')
                 .and_then(|before| before.rfind('('))
                 .unwrap_or(open);
-            let (line_no, column) = position(&location[open..])?;
+            let (line_no, column) = position(location.get(start..)?)?;
             return Some(Diagnostic {
-                file: &location[..open],
+                file: location.get(..start)?,
                 line: line_no,
                 column,
                 severity,
@@ -81,7 +82,6 @@ fn diagnostic(line: &str) -> Option<Diagnostic<'_>> {
     None
 }
 
-/// fsc separates the parts of a type with control characters; join them with one space.
 fn tidy(message: &str) -> String {
     message
         .split(|ch: char| ch.is_control() || ch.is_whitespace())
@@ -90,15 +90,13 @@ fn tidy(message: &str) -> String {
         .join(" ")
 }
 
-/// The checked file a diagnostic path names, compared by its trailing components so
-/// absolute and execution-root paths match.
-fn owned<'a>(path: &str, files: &[&'a str]) -> Option<&'a str> {
-    let path = path.replace('\\', "/");
+fn owned<'input>(path: &str, files: &[&'input str]) -> Option<&'input str> {
+    let normalized = path.replace('\\', "/");
     files
         .iter()
         .filter(|file| {
-            path == **file
-                || path
+            normalized == **file
+                || normalized
                     .strip_suffix(**file)
                     .is_some_and(|head| head.ends_with('/'))
         })
@@ -106,16 +104,19 @@ fn owned<'a>(path: &str, files: &[&'a str]) -> Option<&'a str> {
         .copied()
 }
 
-/// Parses `fsc --flaterrors` diagnostics. A located error in a file the target does
-/// not own, an error that names no file, and a failing exit without a kept error are
-/// all errors, never a pass.
+/// Parses fsc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_fsc(
     output: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let mut findings = Vec::new();
-    let mut errors = 0_usize;
+    let mut errors = 0usize;
     for line in lines(TOOL, output)? {
         let Some(found) = diagnostic(line) else {
             continue;
@@ -131,7 +132,7 @@ pub fn parse_fsc(
                         format!("error {} outside the target: {line}", found.code),
                     ));
                 };
-                errors += 1;
+                errors = errors.saturating_add(1usize);
                 ToolSeverity::Error
             }
             Some(severity) => severity,
@@ -153,10 +154,10 @@ pub fn parse_fsc(
             ColumnEncoding::Scalars,
         ));
     }
-    if code != Some(0) && errors == 0 {
+    if code != Some(0i32) && errors == 0usize {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit {} with no error diagnostics", super::code_name(code)),
+            format!("exit {} with no error diagnostics", code_name(code)),
         ));
     }
     Ok(findings)
@@ -218,39 +219,57 @@ mod tests {
             let found = parse(&text, 1).expect("parsed");
             assert_eq!(found[0].file, FILE, "{path}");
         }
-        assert!(parse("/work/xfs/a.fs(1,1): error FS0001: boom\n", 1).is_err());
+        assert!(
+            parse("/work/xfs/a.fs(1,1): error FS0001: boom\n", 1)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn a_warning_in_another_file_is_dropped_but_an_error_there_fails() {
         let warning = "other/b.fs(1,1): warning FS0025: x\nfs/a.fs(2,1): error FS0001: y\n";
         assert_eq!(parse(warning, 1).expect("parsed").len(), 1);
-        assert!(parse("other/b.fs(1,1): error FS0001: x\n", 1).is_err());
+        assert!(
+            parse("other/b.fs(1,1): error FS0001: x\n", 1)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn an_unlocated_error_is_an_error() {
-        assert!(parse("error FS0225: Source file 'x.fs' could not be found\n", 1).is_err());
+        assert!(
+            parse("error FS0225: Source file 'x.fs' could not be found\n", 1)
+                .err()
+                .is_some()
+        );
         assert!(
             parse(
                 "fs/a.fs(1,1): error FS0001: y\nerror FS0084: assembly missing\n",
                 1
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 
     #[test]
     fn a_failing_exit_without_a_kept_error_is_an_error() {
-        assert!(parse("", 1).is_err());
-        assert!(parse("fs/a.fs(1,1): warning FS0025: x\n", 1).is_err());
-        assert!(parse_fsc(b"", None, &[FILE]).is_err());
-        assert!(parse_fsc(&[0xff], Some(1), &[FILE]).is_err());
+        assert!(parse("", 1).err().is_some());
+        assert!(
+            parse("fs/a.fs(1,1): warning FS0025: x\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(parse_fsc(b"", None, &[FILE]).err().is_some());
+        assert!(parse_fsc(&[0xff], Some(1i32), &[FILE]).err().is_some());
     }
 
     #[test]
     fn a_clean_exit_with_no_output_is_clean() {
-        assert!(parse("", 0).expect("clean").is_empty());
+        let actual = parse("", 0).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
         assert_eq!(
             parse("fs/a.fs(1,1): warning FS0025: x\n", 0)
                 .expect("warned")

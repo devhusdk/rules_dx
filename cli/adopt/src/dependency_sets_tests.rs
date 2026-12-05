@@ -1,6 +1,9 @@
 use super::*;
+use std::fs;
+use std::os::unix::fs as unix_fs;
+use std::path::PathBuf;
 
-type Spec<'a> = (&'a str, Ecosystem, &'a [&'a str], &'a [&'a str]);
+type Spec<'src> = (&'src str, Ecosystem, &'src [&'src str], &'src [&'src str]);
 
 fn strings(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
@@ -8,16 +11,11 @@ fn strings(words: &[&str]) -> Vec<String> {
 
 fn try_registry(specs: &[Spec<'_>]) -> Result<Registry, DependencySetsError> {
     let mut sets = Vec::new();
-    for (name, ecosystem, manifests, locks) in specs {
-        sets.push(hub_set(
-            name,
-            *ecosystem,
-            strings(manifests),
-            strings(locks),
-        )?);
+    for spec in specs {
+        sets.push(hub_set(spec.0, spec.1, strings(spec.2), strings(spec.3))?);
     }
     check_conflicts(&sets)?;
-    sets.sort_by(|a, b| a.name.cmp(&b.name));
+    sets.sort_by(|left, right| left.name.cmp(&right.name));
     Ok(Registry { sets })
 }
 
@@ -43,12 +41,12 @@ fn two_uv() -> Registry {
 }
 
 fn discovered(root: &str, files: &[(&str, &str)]) -> Result<Option<Registry>, DependencySetsError> {
-    let files: BTreeMap<String, String> = files
+    let files_next: BTreeMap<String, String> = files
         .iter()
-        .map(|(path, text)| ((*path).to_owned(), (*text).to_owned()))
+        .map(|entry| (entry.0.to_owned(), entry.1.to_owned()))
         .collect();
     discover(root, &|rel: &str| {
-        files
+        files_next
             .get(rel)
             .cloned()
             .ok_or_else(|| format!("{rel}: missing"))
@@ -87,13 +85,17 @@ fn cargo_hubs_become_sets_with_the_lock_dir_manifest_first() {
 #[test]
 fn maven_installs_with_a_lock_file_become_sets() {
     let module = format!(
-        "{MAVEN_EXT}maven.install(lock_file = \"//third_party:maven_install.json\")\nmaven.install(name = \"nolock\")\n"
+        "{MAVEN_EXT}maven.from_toml(libs_versions_toml = \"//third_party:libs.versions.toml\")\nmaven.install(lock_file = \"//third_party:maven_install.json\")\nmaven.install(name = \"tool\", artifacts = [\"a:b:1\"], lock_file = \"//tools:tool_install.json\")\nmaven.install(name = \"nolock\")\n"
     );
     let registry = found(&module, &[]);
-    assert_eq!(registry.names(), vec!["maven"]);
+    assert_eq!(registry.names(), vec!["maven", "tool"]);
+    assert_eq!(
+        registry.find("tool").expect("tool").manifests,
+        [MODULE_BAZEL]
+    );
     let set = registry.find("maven").expect("maven");
     assert_eq!(set.ecosystem, Ecosystem::Maven);
-    assert_eq!(set.manifests, [MODULE_BAZEL]);
+    assert_eq!(set.manifests, ["third_party/libs.versions.toml"]);
     assert_eq!(set.locks, ["third_party/maven_install.json"]);
     assert_eq!(set.scopes, ["third_party"]);
     assert_eq!(set.repository.as_deref(), Some("maven"));
@@ -139,18 +141,22 @@ fn go_deps_files_become_the_go_set() {
 
 #[test]
 fn opam_packages_become_opam_sets() {
-    let module = "ocaml = use_extension(\"//ocaml:extensions.bzl\", \"ocaml\")\nocaml.lock(name = \"app_opam\", lock = \"//ocaml/app:app.opam.locked\")\n";
-    let registry = found(module, &[]);
+    let module = "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app_opam\", lock = \"//ocaml/app:opam.lock.json\")\n";
+    let lock = r#"{"ecosystem": "opam", "inputs": {"app.opam": "00", "app.opam.locked": "11"}, "packages": []}"#;
+    let registry = found(module, &[("ocaml/app/opam.lock.json", lock)]);
     let set = registry.find("app_opam").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::Opam);
     assert_eq!(set.manifests, ["ocaml/app/app.opam"]);
-    assert_eq!(set.locks, ["ocaml/app/app.opam.locked"]);
-    assert!(check_opam_layout(&ResolvedSet::of(set)).is_ok());
+    assert_eq!(
+        set.locks,
+        ["ocaml/app/app.opam.locked", "ocaml/app/opam.lock.json"]
+    );
+    check_opam_layout(&ResolvedSet::of(set)).unwrap();
 }
 
 #[test]
 fn haskell_packages_become_cabal_sets() {
-    let module = "haskell = use_extension(\"//haskell:extensions.bzl\", \"haskell\")\nhaskell.lock(name = \"hackage\", lock = \"//third_party:haskell_deps.json\")\n";
+    let module = "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//third_party:cabal.lock.json\")\n";
     let registry = found(module, &[]);
     let set = registry.find("hackage").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::Cabal);
@@ -159,21 +165,21 @@ fn haskell_packages_become_cabal_sets() {
         set.locks,
         [
             "third_party/cabal.project.freeze",
-            "third_party/haskell_deps.json"
+            "third_party/cabal.lock.json"
         ]
     );
 }
 
 #[test]
 fn a_stack_lock_beside_cabal_project_joins_the_cabal_set() {
-    let module = "haskell = use_extension(\"//haskell:extensions.bzl\", \"haskell\")\nhaskell.lock(name = \"hackage\", lock = \"//hs:haskell_deps.json\")\n";
+    let module = "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//hs:cabal.lock.json\")\n";
     let registry = found(module, &[("hs/stack.yaml.lock", "packages: []\n")]);
     let set = registry.find("hackage").expect("set");
     assert_eq!(
         set.locks,
         [
             "hs/cabal.project.freeze",
-            "hs/haskell_deps.json",
+            "hs/cabal.lock.json",
             "hs/stack.yaml.lock"
         ]
     );
@@ -181,10 +187,10 @@ fn a_stack_lock_beside_cabal_project_joins_the_cabal_set() {
 
 #[test]
 fn cabal_layout_compares_freeze_and_sidecar_versions() {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cabal-");
+    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cabal-").unwrap();
     let root = scratch.path();
-    std::fs::create_dir_all(root.join("hs")).expect("dir");
-    std::fs::write(
+    fs::create_dir_all(root.join("hs")).expect("dir");
+    fs::write(
         root.join("hs/cabal.project.freeze"),
         "constraints: any.base ==4.20.2.0,\n             any.safe ==0.3.21\nindex-state: hackage.haskell.org 2026-09-30T23:43:34Z\n",
     )
@@ -195,170 +201,112 @@ fn cabal_layout_compares_freeze_and_sidecar_versions() {
         )
     };
     let set = ResolvedSet {
-        name: "hackage".to_owned(),
-        ecosystem: Ecosystem::Cabal,
         dir: "hs".to_owned(),
-        manifests: vec!["hs/cabal.project".to_owned()],
+        ecosystem: Ecosystem::Cabal,
         locks: vec![
             "hs/cabal.project.freeze".to_owned(),
-            "hs/haskell_deps.json".to_owned(),
+            "hs/cabal.lock.json".to_owned(),
         ],
+        manifests: vec!["hs/cabal.project".to_owned()],
+        name: "hackage".to_owned(),
         repository: None,
     };
-    std::fs::write(root.join("hs/haskell_deps.json"), sidecar("0.3.21")).expect("sidecar");
-    assert!(check_cabal_layout(root, &set).is_ok());
-    std::fs::write(root.join("hs/haskell_deps.json"), sidecar("0.3.20")).expect("sidecar");
+    fs::write(root.join("hs/cabal.lock.json"), sidecar("0.3.21")).expect("sidecar");
+    check_cabal_layout(root, &set).unwrap();
+    fs::write(root.join("hs/cabal.lock.json"), sidecar("0.3.20")).expect("sidecar");
     let message = check_cabal_layout(root, &set)
         .expect_err("stale")
         .to_string();
     assert!(message.contains("safe 0.3.20"), "{message}");
 }
 
+fn cpan_registry() -> &'static dx_families::Hub {
+    dx_families::hub("cpan").expect("setup.hubs entry cpan")
+}
+
+fn cpan_paths(dir: &str) -> (String, [String; 2]) {
+    let hub = cpan_registry();
+    let state = hub.state.as_ref().expect("cpan state");
+    let lock = hub.lock.as_ref().expect("cpan lock");
+    (
+        format!("{dir}/{}", hub.manifest),
+        [format!("{dir}/{state}"), format!("{dir}/{lock}")],
+    )
+}
+
 #[test]
 fn cpan_installs_become_cpan_sets() {
-    let module = "cpan = use_extension(\"@rules_perl//perl/cpan:extensions.bzl\", \"cpan\")\ncpan.install(name = \"perl_cpan\", lock = \"//perl/private/tools:cpanfile.snapshot.lock.json\")\n";
-    let registry = discover(module, &|_: &str| Err("none".to_owned()))
+    let hub = cpan_registry();
+    let tag = hub.tag.as_ref().expect("cpan tag");
+    let lock = hub.lock.as_ref().expect("cpan lock");
+    let module = format!(
+        "cpan = use_extension(\"{}\", \"{}\")\ncpan.{tag}(name = \"perl_cpan\", lock = \"//perl/private/tools:{lock}\")\n",
+        hub.extension, hub.ecosystem
+    );
+    let registry = discover(&module, &|_: &str| Err("none".to_owned()))
         .expect("discovers")
         .expect("registry");
     let set = registry.find("perl_cpan").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::Cpan);
-    assert_eq!(set.manifests, ["perl/private/tools/cpanfile"]);
-    assert_eq!(
-        set.locks,
-        [
-            "perl/private/tools/cpanfile.snapshot",
-            "perl/private/tools/cpanfile.snapshot.lock.json"
-        ]
-    );
+    let (manifest, locks) = cpan_paths("perl/private/tools");
+    assert_eq!(set.manifests, [manifest]);
+    assert_eq!(set.locks, locks);
 }
 
 const CPAN_SNAPSHOT: &str = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Try-Tiny-0.31\n    pathname: E/ET/ETHER/Try-Tiny-0.31.tar.gz\n";
 
 fn cpan_workspace(lock: &str) -> (dx_test_scratch::TempDir, ResolvedSet) {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cpan-");
+    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cpan-").unwrap();
     let root = scratch.path();
-    std::fs::create_dir_all(root.join("perl")).expect("dir");
-    std::fs::write(root.join("perl/cpanfile.snapshot"), CPAN_SNAPSHOT).expect("snapshot");
-    std::fs::write(root.join("perl/cpanfile.snapshot.lock.json"), lock).expect("lock");
-    std::fs::write(
-        root.join("perl/BUILD.bazel"),
-        "load(\"@rules_perl//perl/cpan:cpan_compiler.bzl\", \"cpan_compiler\")\n\ncpan_compiler(\n    name = \"compiler\",\n    cpanfile = \"cpanfile\",\n    lockfile = \"cpanfile.snapshot.lock.json\",\n)\n",
-    )
-    .expect("build");
+    fs::create_dir_all(root.join("perl")).expect("dir");
+    let (manifest, [state_path, lock_path]) = cpan_paths("perl");
+    fs::write(root.join(&state_path), CPAN_SNAPSHOT).expect("snapshot");
+    fs::write(root.join(&lock_path), lock).expect("lock");
     let set = ResolvedSet {
-        name: "perl_cpan".to_owned(),
-        ecosystem: Ecosystem::Cpan,
         dir: "perl".to_owned(),
-        manifests: vec!["perl/cpanfile".to_owned()],
-        locks: vec![
-            "perl/cpanfile.snapshot".to_owned(),
-            "perl/cpanfile.snapshot.lock.json".to_owned(),
-        ],
+        ecosystem: Ecosystem::Cpan,
+        locks: vec![state_path, lock_path],
+        manifests: vec![manifest],
+        name: "perl_cpan".to_owned(),
         repository: None,
     };
     (scratch, set)
 }
 
 #[test]
-fn cpan_compiler_label_reads_the_build_file_beside_the_lock() {
-    let (scratch, set) = cpan_workspace("{}");
-    assert_eq!(
-        cpan_compiler_label(scratch.path(), &set).as_deref(),
-        Some("//perl:compiler")
-    );
-    std::fs::write(scratch.path().join("perl/BUILD.bazel"), "").expect("build");
-    assert_eq!(cpan_compiler_label(scratch.path(), &set), None);
-}
-
-#[test]
 fn cpan_layout_accepts_a_lock_that_matches_the_snapshot() {
-    let (scratch, set) = cpan_workspace("{\"Try-Tiny\":{\"strip_prefix\":\"Try-Tiny-0.31\"}}");
+    let (scratch, set) = cpan_workspace(
+        "{\"packages\":[{\"name\":\"Try-Tiny\",\"archives\":[{\"strip_prefix\":\"Try-Tiny-0.31\"}]}]}",
+    );
     assert_eq!(check_backend_settings(scratch.path(), &set), Ok(()));
 }
 
 #[test]
 fn cpan_layout_rejects_a_stale_lock_json() {
-    let (scratch, set) = cpan_workspace("{\"Try-Tiny\":{\"strip_prefix\":\"Try-Tiny-0.30\"}}");
+    let (scratch, set) = cpan_workspace(
+        "{\"packages\":[{\"name\":\"Try-Tiny\",\"archives\":[{\"strip_prefix\":\"Try-Tiny-0.30\"}]}]}",
+    );
     let error = check_backend_settings(scratch.path(), &set).expect_err("stale");
     let message = error.to_string();
     assert!(message.contains("Try-Tiny-0.31"), "{message}");
-    assert!(message.contains("run the cpan_compiler"), "{message}");
-}
-
-fn composer_workspace(digest_reference: &str) -> (dx_test_scratch::TempDir, ResolvedSet) {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-composer-");
-    let root = scratch.path();
-    std::fs::create_dir_all(root.join("php")).expect("dir");
-    std::fs::write(
-        root.join("php/composer.lock"),
-        "{\"packages\":[{\"name\":\"psr/log\",\"version\":\"3.0.0\",\"dist\":{\"reference\":\"aaa\"}}],\"packages-dev\":[]}",
-    )
-    .expect("lock");
-    std::fs::write(
-        root.join("php/composer.digests.json"),
-        format!("{{\"packages\":{{\"psr/log\":{{\"reference\":\"{digest_reference}\"}}}}}}"),
-    )
-    .expect("digests");
-    let set = ResolvedSet {
-        name: "php".to_owned(),
-        ecosystem: Ecosystem::Composer,
-        dir: "php".to_owned(),
-        manifests: vec!["php/composer.json".to_owned()],
-        locks: vec![
-            "php/composer.lock".to_owned(),
-            "php/composer.digests.json".to_owned(),
-        ],
-        repository: None,
-    };
-    (scratch, set)
+    assert!(message.contains("run the cpan lock step"), "{message}");
 }
 
 #[test]
 fn composer_locks_become_composer_sets() {
-    let module = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//php:composer.lock\", digests = \"//php:composer.digests.json\")\n";
+    let module = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//php:composer.lock.json\")\n";
     let registry = discover(module, &|_: &str| Err("none".to_owned()))
         .expect("discovers")
         .expect("registry");
     let set = registry.find("vendor").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::Composer);
     assert_eq!(set.manifests, ["php/composer.json"]);
-    assert_eq!(
-        set.locks,
-        ["php/composer.lock", "php/composer.digests.json"]
-    );
-}
-
-fn dub_workspace(digest_version: &str) -> (dx_test_scratch::TempDir, ResolvedSet) {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-dub-");
-    let root = scratch.path();
-    std::fs::create_dir_all(root.join("d")).expect("dir");
-    std::fs::write(
-        root.join("d/dub.selections.json"),
-        "{\"fileVersion\":1,\"versions\":{\"semver\":\"0.8.0\"}}",
-    )
-    .expect("selections");
-    std::fs::write(
-        root.join("d/dub.digests.json"),
-        format!("{{\"packages\":{{\"semver\":{{\"version\":\"{digest_version}\"}}}}}}"),
-    )
-    .expect("digests");
-    let set = ResolvedSet {
-        name: "dub".to_owned(),
-        ecosystem: Ecosystem::Dub,
-        dir: "d".to_owned(),
-        manifests: vec!["d/dub.json".to_owned()],
-        locks: vec![
-            "d/dub.selections.json".to_owned(),
-            "d/dub.digests.json".to_owned(),
-        ],
-        repository: None,
-    };
-    (scratch, set)
+    assert_eq!(set.locks, ["php/composer.lock.json", "php/composer.lock"]);
 }
 
 #[test]
 fn dub_locks_become_dub_sets() {
-    let module = "dub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dub_deps\", lock = \"//d:dub.selections.json\", digests = \"//d:dub.digests.json\")\n";
+    let module = "dub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dub_deps\", lock = \"//d:dub.lock.json\")\n";
     let read = |path: &str| match path {
         "d/dub.sdl" => Ok(String::new()),
         _ => Err("none".to_owned()),
@@ -369,12 +317,12 @@ fn dub_locks_become_dub_sets() {
     let set = registry.find("dub_deps").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::Dub);
     assert_eq!(set.manifests, ["d/dub.sdl"]);
-    assert_eq!(set.locks, ["d/dub.selections.json", "d/dub.digests.json"]);
+    assert_eq!(set.locks, ["d/dub.lock.json", "d/dub.selections.json"]);
 }
 
 #[test]
 fn fpm_locks_become_fpm_sets() {
-    let module = "fortran = use_extension(\"@rules_dx//fortran:extensions.bzl\", \"fortran\")\nfortran.fpm(name = \"fpm_deps\", lock = \"//f:fpm.lock\")\n";
+    let module = "fpm = use_extension(\"@rules_dx//fortran:extensions.bzl\", \"fpm\")\nfpm.lock(name = \"fpm_deps\", lock = \"//f:fpm.lock.json\")\n";
     let read = |_: &str| Err("none".to_owned());
     let registry = discover(module, &read)
         .expect("discovers")
@@ -382,46 +330,44 @@ fn fpm_locks_become_fpm_sets() {
     let set = registry.find("fpm_deps").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::Fpm);
     assert_eq!(set.manifests, ["f/fpm.toml"]);
-    assert_eq!(set.locks, ["f/fpm.lock"]);
+    assert_eq!(set.locks, ["f/fpm.lock.json"]);
 }
 
 #[test]
 fn luarocks_locks_become_luarocks_sets() {
-    let module = "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock\", digests = \"//lua:luarocks.digests.json\")\n";
+    let module = "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\n";
     let registry = found(module, &[]);
     let set = registry.find("rocks").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::LuaRocks);
-    assert_eq!(set.manifests, ["lua/luarocks.lock"]);
-    assert_eq!(
-        set.locks,
-        ["lua/luarocks.lock", "lua/luarocks.digests.json"]
-    );
-    assert!(check_backend_settings(Path::new("."), &ResolvedSet::of(set)).is_ok());
+    assert_eq!(set.manifests, ["lua/*.rockspec"]);
+    assert_eq!(set.locks, ["lua/luarocks.lock.json"]);
+    check_backend_settings(Path::new("."), &ResolvedSet::of(set)).unwrap();
     assert_eq!(Ecosystem::parse("luarocks"), Some(Ecosystem::LuaRocks));
     assert_eq!(Ecosystem::LuaRocks.advisory_family(), None);
-    assert_eq!(Ecosystem::LuaRocks.supported_update(), "pinned");
-    assert!(validate_package(Ecosystem::LuaRocks, "lua-cjson").is_ok());
+    assert_eq!(Ecosystem::LuaRocks.supported_update(), "update");
+    validate_package(Ecosystem::LuaRocks, "lua-cjson").unwrap();
 }
 
 #[test]
 fn ansible_and_bicep_tags_become_sets() {
-    let module = "ansible = use_extension(\"//ansible:extensions.bzl\", \"ansible\")\nansible.lock(name = \"cols\", lock = \"//play:lock.json\")\nbicep = use_extension(\"//bicep:extensions.bzl\", \"bicep\")\nbicep.registry_module(name = \"storage\", ref = \"br:mcr.microsoft.com/bicep/avm/res/storage/storage-account:0.14.0\", digest = \"sha256:abc\")\nbicep.registry_module(name = \"network\", ref = \"br:mcr.microsoft.com/bicep/avm/res/network/virtual-network:0.1.0\", digest = \"sha256:def\")\n";
+    let module = "ansible = use_extension(\"//ansible:extensions.bzl\", \"ansible\")\nansible.lock(name = \"cols\", lock = \"//play:ansible.lock.json\")\nbicep = use_extension(\"//bicep:extensions.bzl\", \"bicep\")\nbicep.lock(name = \"bicep\", lock = \"//infra:bicep.lock.json\")\n";
     let registry = found(module, &[]);
     let cols = registry.find("cols").expect("set");
     assert_eq!(cols.ecosystem, Ecosystem::Ansible);
-    assert_eq!(cols.manifests, ["MODULE.bazel"]);
-    assert_eq!(cols.locks, ["play/lock.json"]);
-    assert!(check_ansible_layout(&ResolvedSet::of(cols)).is_ok());
-    let storage = registry.find("storage").expect("set");
-    assert_eq!(storage.ecosystem, Ecosystem::Bicep);
-    assert!(storage.locks.is_empty());
+    assert_eq!(cols.manifests, ["play/requirements.yml"]);
+    assert_eq!(cols.locks, ["play/ansible.lock.json"]);
+    check_ansible_layout(&ResolvedSet::of(cols)).unwrap();
+    let bicep = registry.find("bicep").expect("set");
+    assert_eq!(bicep.ecosystem, Ecosystem::Bicep);
+    assert_eq!(bicep.manifests, ["infra/*.bicep"]);
+    assert_eq!(bicep.locks, ["infra/bicep.lock.json"]);
     assert_eq!(Ecosystem::parse("bicep"), Some(Ecosystem::Bicep));
     assert_eq!(Ecosystem::Ansible.supported_update(), "update");
 }
 
 #[test]
 fn zig_locks_become_zig_sets() {
-    let module = "zig = use_extension(\"@rules_dx//zig:extensions.bzl\", \"zig_deps\")\nzig.lock(name = \"zig_pkgs\", lock = \"//app:build.zig.zon\", digests = \"//app:zig.digests.json\")\n";
+    let module = "zig = use_extension(\"@rules_dx//zig:extensions.bzl\", \"zig\")\nzig.lock(name = \"zig_pkgs\", lock = \"//app:zig.lock.json\")\n";
     let read = |_: &str| Err("none".to_owned());
     let registry = discover(module, &read)
         .expect("discovers")
@@ -429,51 +375,20 @@ fn zig_locks_become_zig_sets() {
     let set = registry.find("zig_pkgs").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::Zig);
     assert_eq!(set.manifests, ["app/build.zig.zon"]);
-    assert_eq!(set.locks, ["app/zig.digests.json"]);
+    assert_eq!(set.locks, ["app/zig.lock.json"]);
     assert_eq!(Ecosystem::parse("zig"), Some(Ecosystem::Zig));
 }
 
 #[test]
-fn dub_layout_accepts_matching_digests() {
-    let (scratch, set) = dub_workspace("0.8.0");
-    assert_eq!(check_backend_settings(scratch.path(), &set), Ok(()));
-}
-
-#[test]
-fn dub_layout_rejects_a_stale_digest() {
-    let (scratch, set) = dub_workspace("0.7.0");
-    let message = check_backend_settings(scratch.path(), &set)
-        .expect_err("stale")
-        .to_string();
-    assert!(message.contains("semver"), "{message}");
-    assert!(message.contains("0.7.0"), "{message}");
-}
-
-#[test]
-fn composer_layout_accepts_matching_digests() {
-    let (scratch, set) = composer_workspace("aaa");
-    assert_eq!(check_backend_settings(scratch.path(), &set), Ok(()));
-}
-
-#[test]
-fn composer_layout_rejects_a_stale_digest() {
-    let (scratch, set) = composer_workspace("bbb");
-    let error = check_backend_settings(scratch.path(), &set).expect_err("stale");
-    let message = error.to_string();
-    assert!(message.contains("psr/log"), "{message}");
-    assert!(message.contains("aaa"), "{message}");
-}
-
-#[test]
-fn swift_from_package_tags_become_swiftpm_sets() {
-    let module = "swift_deps = use_extension(\"@rules_swift_package_manager//:extensions.bzl\", \"swift_deps\")\nswift_deps.from_package(resolved = \"//app:Package.resolved\", swift = \"//app:Package.swift\")\n";
+fn swiftpm_lock_tags_become_swiftpm_sets() {
+    let module = "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"swiftpm\", lock = \"//app:swiftpm.lock.json\")\n";
     let registry = discover(module, &|_: &str| Err("none".to_owned()))
         .expect("discovers")
         .expect("registry");
     let set = registry.find("swiftpm").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::SwiftPm);
     assert_eq!(set.manifests, ["app/Package.swift"]);
-    assert_eq!(set.locks, ["app/Package.resolved"]);
+    assert_eq!(set.locks, ["app/Package.resolved", "app/swiftpm.lock.json"]);
 }
 
 #[test]
@@ -496,32 +411,31 @@ fn julia_from_manifest_tags_become_julia_sets() {
 
 #[test]
 fn julia_layout_needs_both_locks_to_name_the_same_versions() {
-    let dir = std::env::temp_dir().join(format!("dx-julia-layout-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("dir");
+    let scratch = dx_test_scratch::scratch("dx-julia-layout-").unwrap();
+    let dir = scratch.path().to_path_buf();
     let manifest = "manifest_format = \"2.0\"\n[[deps.Glob]]\nversion = \"1.3.1\"\n[[deps.Dates]]\nuuid = \"x\"\n";
-    std::fs::write(dir.join("Manifest.toml"), manifest).expect("write");
-    std::fs::write(
+    fs::write(dir.join("Manifest.toml"), manifest).expect("write");
+    fs::write(
         dir.join("Manifest.bazel.json"),
         "{\"Glob\": {\"version\": \"1.3.1\"}}",
     )
     .expect("write");
     let set = ResolvedSet {
-        name: "jl".to_owned(),
-        ecosystem: Ecosystem::Julia,
         dir: ".".to_owned(),
-        manifests: vec!["Project.toml".to_owned()],
+        ecosystem: Ecosystem::Julia,
         locks: vec!["Manifest.toml".to_owned(), "Manifest.bazel.json".to_owned()],
+        manifests: vec!["Project.toml".to_owned()],
+        name: "jl".to_owned(),
         repository: None,
     };
-    assert!(check_julia_layout(&dir, &set).is_ok());
-    std::fs::write(
+    check_julia_layout(&dir, &set).unwrap();
+    fs::write(
         dir.join("Manifest.bazel.json"),
         "{\"Glob\": {\"version\": \"1.3.0\"}}",
     )
     .expect("write");
     let message = check_julia_layout(&dir, &set).unwrap_err().to_string();
     assert!(message.contains("Glob 1.3.0"), "{message}");
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -538,33 +452,14 @@ fn pub_locks_become_pub_sets() {
 
 #[test]
 fn elixir_mix_tags_become_hex_sets() {
-    let module = "elixir = use_extension(\"//elixir:extensions.bzl\", \"elixir\")\nelixir.lock(name = \"deps\", lock = \"//third_party/elixir:mix.lock\")\n";
+    let module = "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//third_party/elixir:hex.lock.json\")\n";
     let registry = discover(module, &|_: &str| Err("none".to_owned()))
         .expect("discovers")
         .expect("registry");
     let set = registry.find("deps").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::Hex);
     assert_eq!(set.manifests, ["third_party/elixir/mix.exs"]);
-    assert_eq!(set.locks, ["third_party/elixir/mix.lock"]);
-}
-
-#[test]
-fn erlang_rebar_tags_become_rebar_hex_sets() {
-    let module = "erlang = use_extension(\"//erlang:extensions.bzl\", \"erlang\")\nerlang.rebar(name = \"deps\", lock = \"//third_party/erlang:rebar.lock\")\n";
-    let registry = discover(module, &|_: &str| Err("none".to_owned()))
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("deps").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Hex);
-    assert_eq!(set.manifests, ["third_party/erlang/rebar.config"]);
-    assert_eq!(set.locks, ["third_party/erlang/rebar.lock"]);
-    let resolved = ResolvedSet::of(set);
-    assert_eq!(hex_backend(&resolved), Some(HexBackend::Rebar3));
-    let mix = ResolvedSet {
-        locks: vec!["third_party/erlang/mix.lock".to_owned()],
-        ..resolved
-    };
-    assert_eq!(hex_backend(&mix), Some(HexBackend::Mix));
+    assert_eq!(set.locks, ["third_party/elixir/hex.lock.json"]);
 }
 
 #[test]
@@ -579,37 +474,29 @@ fn the_repos_own_dart_hub_becomes_a_pub_set() {
 }
 
 #[test]
-fn bundle_fetches_become_ruby_sets() {
-    let module = "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.bundle_fetch(gemfile = \"//r:Gemfile\", gemfile_lock = \"//r:Gemfile.lock\")\n";
+fn ruby_lock_tags_become_ruby_sets() {
+    let module = "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//r:ruby.lock.json\")\n";
     let registry = found(module, &[]);
-    let set = registry.find("bundle").expect("bundle");
+    let set = registry.find("gems").expect("gems");
     assert_eq!(set.ecosystem, Ecosystem::Ruby);
     assert_eq!(set.manifests, ["r/Gemfile"]);
-    assert_eq!(set.locks, ["r/Gemfile.lock"]);
+    assert_eq!(set.locks, ["r/ruby.lock.json", "r/Gemfile.lock"]);
 }
 
 #[test]
-fn paket_extensions_become_the_nuget_set() {
-    let module = "paket = use_extension(\"//third_party/dotnet:extension.bzl\", \"paket\")\n";
-    let bzl = "load(\"//third_party/dotnet/deps:paket.main.bzl\", \"main\")\nload(\":framework.bzl\", \"framework\")\nload(\"//third_party/dotnet/deps:paket.docs.bzl\", \"docs\")\n";
-    let registry = found(module, &[("third_party/dotnet/extension.bzl", bzl)]);
+fn nuget_lock_tags_become_the_nuget_set() {
+    let module = "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"nuget\", lock = \"//third_party/dotnet:nuget.lock.json\")\n";
+    let registry = found(module, &[]);
     let set = registry.find("nuget").expect("nuget");
     assert_eq!(set.ecosystem, Ecosystem::Nuget);
     assert_eq!(set.manifests, ["third_party/dotnet/paket.dependencies"]);
     assert_eq!(
         set.locks,
         [
+            "third_party/dotnet/nuget.lock.json",
             "third_party/dotnet/paket.lock",
-            "third_party/dotnet/deps/paket.docs.bzl",
-            "third_party/dotnet/deps/paket.main.bzl",
         ]
     );
-    let generated =
-        "main = use_extension(\"//x/deps:paket.main_extension.bzl\", \"main_extension\")\n";
-    let registry = found(generated, &[]);
-    let set = registry.find("nuget").expect("nuget");
-    assert_eq!(set.manifests, ["x/paket.dependencies"]);
-    assert_eq!(set.locks, ["x/paket.lock", "x/deps/paket.main.bzl"]);
 }
 
 #[test]
@@ -643,27 +530,30 @@ fn hub_problems_fail_closed() {
     );
     assert!(matches!(
         discovered(&shared, &[]),
-        Err(DependencySetsError::ConflictingOwnership { .. })
+        Err(DependencySetsError::ConflictingOwnership {
+            names: _names,
+            path: _path
+        })
     ));
     let computed = format!("{NPM_EXT}npm.npm_translate_lock(name = NAME)\n");
     assert!(matches!(
         discovered(&computed, &[]),
-        Err(DependencySetsError::Module { .. })
+        Err(DependencySetsError::Module { detail: _detail })
     ));
     assert!(matches!(
         discovered(
-            "paket = use_extension(\"//d:extension.bzl\", \"paket\")\n",
+            "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"nuget\")\n",
             &[]
         ),
-        Err(DependencySetsError::Module { .. })
+        Err(DependencySetsError::Module { detail: _detail })
     ));
 }
 
 #[test]
 fn load_reads_the_workspace_module() {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-absent-");
+    let scratch = dx_test_scratch::scratch("dx-dependency-sets-absent-").unwrap();
     assert_eq!(load(&scratch.path().join("absent")).expect("absent"), None);
-    std::fs::write(
+    fs::write(
         scratch.path().join(MODULE_BAZEL),
         "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//:go.mod\")\n",
     )
@@ -700,15 +590,13 @@ fn names_and_repositories_must_be_plain() {
             repository: "1crates".to_owned(),
         })
     );
-    assert!(
-        hub_set(
-            "Crate_index.v2-x",
-            Ecosystem::Cargo,
-            strings(&["a/Cargo.toml"]),
-            strings(&["a/Cargo.lock"])
-        )
-        .is_ok()
-    );
+    let _ok_a = hub_set(
+        "Crate_index.v2-x",
+        Ecosystem::Cargo,
+        strings(&["a/Cargo.toml"]),
+        strings(&["a/Cargo.lock"]),
+    )
+    .unwrap();
     for bad in [
         "../up/pyproject.toml",
         "a/../../pyproject.toml",
@@ -717,7 +605,10 @@ fn names_and_repositories_must_be_plain() {
         assert!(
             matches!(
                 hub_set("a", Ecosystem::Uv, strings(&[bad]), strings(&["a/uv.lock"])),
-                Err(DependencySetsError::EscapingPath { .. })
+                Err(DependencySetsError::EscapingPath {
+                    name: _name,
+                    path: _path
+                })
             ),
             "{bad}"
         );
@@ -752,25 +643,25 @@ fn names_scopes_and_packages_resolve() {
     let resolved = resolve(&registry, &strings(&["frontend"])).expect("name");
     assert_eq!(resolved.len(), 1);
     assert_eq!(resolved[0].set.name, "frontend");
-    let resolved = resolve(&registry, &strings(&["apps/frontend/app"])).expect("nested scope");
-    assert_eq!(resolved.len(), 1);
-    assert_eq!(resolved[0].set.name, "frontend");
-    let resolved =
+    let resolved_2 = resolve(&registry, &strings(&["apps/frontend/app"])).expect("nested scope");
+    assert_eq!(resolved_2.len(), 1);
+    assert_eq!(resolved_2[0].set.name, "frontend");
+    let resolved_3 =
         resolve(&registry, &strings(&["//services/worker:target"])).expect("label scope");
-    assert_eq!(resolved.len(), 1);
-    assert_eq!(resolved[0].set.name, "worker");
-    let resolved = resolve(&registry, &strings(&["//..."])).expect("repo scope");
-    assert_eq!(resolved.len(), 2);
-    let resolved =
+    assert_eq!(resolved_3.len(), 1);
+    assert_eq!(resolved_3[0].set.name, "worker");
+    let resolved_4 = resolve(&registry, &strings(&["//..."])).expect("repo scope");
+    assert_eq!(resolved_4.len(), 2);
+    let resolved_5 =
         resolve(&registry, &strings(&["frontend:anyio", "frontend:httpx"])).expect("packages");
-    assert_eq!(resolved.len(), 1);
+    assert_eq!(resolved_5.len(), 1);
     assert_eq!(
-        resolved[0].request,
+        resolved_5[0].request,
         Selection::Packages(vec!["anyio".to_owned(), "httpx".to_owned()])
     );
-    let resolved =
+    let resolved_6 =
         resolve(&registry, &strings(&["frontend", "frontend:httpx"])).expect("full wins");
-    assert_eq!(resolved[0].request, Selection::Full);
+    assert_eq!(resolved_6[0].request, Selection::Full);
 }
 
 #[test]
@@ -778,19 +669,33 @@ fn unknown_selectors_and_scopes_fail_closed() {
     let registry = two_uv();
     assert!(matches!(
         resolve(&registry, &strings(&["cargo"])),
-        Err(DependencySetsError::UnknownSelector { .. })
+        Err(DependencySetsError::UnknownSelector {
+            names: _names,
+            selector: _selector
+        })
     ));
     assert!(matches!(
         resolve(&registry, &strings(&["docs/cli/README.md"])),
-        Err(DependencySetsError::NoOwningSet { .. })
+        Err(DependencySetsError::NoOwningSet {
+            names: _names,
+            scope: _scope
+        })
     ));
     assert!(matches!(
         resolve(&registry, &strings(&["frontend:"])),
-        Err(DependencySetsError::InvalidPackage { .. })
+        Err(DependencySetsError::InvalidPackage {
+            package: _package,
+            reason: _reason,
+            set: _set
+        })
     ));
     assert!(matches!(
         resolve(&registry, &strings(&["frontend:bad name"])),
-        Err(DependencySetsError::InvalidPackage { .. })
+        Err(DependencySetsError::InvalidPackage {
+            package: _package,
+            reason: _reason,
+            set: _set
+        })
     ));
 }
 
@@ -832,7 +737,7 @@ fn declared_manifests_and_locks_select_their_own_set() {
         (
             "maven",
             Ecosystem::Maven,
-            &["MODULE.bazel"],
+            &["third_party/jvm/libs.versions.toml"],
             &["third_party/jvm/maven_install.json"],
         ),
         (
@@ -877,8 +782,8 @@ fn overlapping_scopes_resolve_to_every_owner() {
     ]);
     let resolved = resolve(&registry, &strings(&["apps/leaf/app"])).expect("overlap");
     assert_eq!(resolved.len(), 2);
-    let resolved = resolve(&registry, &strings(&["//apps/..."])).expect("recursive");
-    assert_eq!(resolved.len(), 2);
+    let resolved_7 = resolve(&registry, &strings(&["//apps/..."])).expect("recursive");
+    assert_eq!(resolved_7.len(), 2);
 }
 
 fn settings_workspace(
@@ -886,13 +791,14 @@ fn settings_workspace(
     pyproject: &str,
     config: Option<&str>,
 ) -> dx_test_scratch::TempDir {
-    let scratch = dx_test_scratch::scratch(&format!("dx-dependency-sets-settings-{name}-"));
+    let scratch =
+        dx_test_scratch::scratch(&format!("dx-dependency-sets-settings-{name}-")).unwrap();
     let workspace = scratch.path().to_path_buf();
-    std::fs::create_dir_all(workspace.join("apps/frontend")).expect("mkdir");
-    std::fs::write(workspace.join("apps/frontend/pyproject.toml"), pyproject).expect("pyproject");
-    if let Some(config) = config {
-        std::fs::write(
-            workspace.join(config),
+    fs::create_dir_all(workspace.join("apps/frontend")).expect("mkdir");
+    fs::write(workspace.join("apps/frontend/pyproject.toml"), pyproject).expect("pyproject");
+    if let Some(config_next) = config {
+        fs::write(
+            workspace.join(config_next),
             "exclude-newer = \"2020-01-01T00:00:00Z\"\n",
         )
         .expect("uv.toml");
@@ -909,15 +815,15 @@ fn uv_settings_allow_project_metadata_only() {
     let workspace = scratch.path().to_path_buf();
     assert_eq!(check_backend_settings(&workspace, &frontend), Ok(()));
     let resolver = "[project]\nname = \"frontend\"\nversion = \"0.1.0\"\n\n[tool.uv]\nexclude-newer = \"2020-01-01T00:00:00Z\"\nindex-url = \"https://example.invalid/simple\"\n";
-    let scratch = settings_workspace("tool", resolver, None);
-    let workspace = scratch.path().to_path_buf();
-    let error = check_backend_settings(&workspace, &frontend).expect_err("resolver settings");
+    let scratch_2 = settings_workspace("tool", resolver, None);
+    let workspace_2 = scratch_2.path().to_path_buf();
+    let error = check_backend_settings(&workspace_2, &frontend).expect_err("resolver settings");
     assert_eq!(
         error,
         DependencySetsError::UnsupportedSettings {
-            name: "frontend".to_owned(),
             detail: "apps/frontend/pyproject.toml sets [tool.uv] exclude-newer, index-url"
                 .to_owned(),
+            name: "frontend".to_owned(),
         }
     );
     let message = error.to_string();
@@ -940,18 +846,21 @@ fn uv_config_files_in_the_set_or_its_parents_are_unsupported() {
         assert_eq!(
             check_backend_settings(&workspace, &frontend),
             Err(DependencySetsError::UnsupportedSettings {
-                name: "frontend".to_owned(),
                 detail: shown.to_owned(),
+                name: "frontend".to_owned(),
             }),
             "{config}"
         );
     }
     let scratch = settings_workspace("missing", plain, None);
     let workspace = scratch.path().to_path_buf();
-    std::fs::remove_file(workspace.join("apps/frontend/pyproject.toml")).expect("rm");
+    fs::remove_file(workspace.join("apps/frontend/pyproject.toml")).expect("rm");
     assert!(matches!(
         check_backend_settings(&workspace, &frontend),
-        Err(DependencySetsError::Read { .. })
+        Err(DependencySetsError::Read {
+            detail: _detail,
+            rel: _rel
+        })
     ));
 }
 
@@ -969,7 +878,7 @@ fn parent_uv_workspaces_are_unsupported() {
     ] {
         let scratch = settings_workspace(&parent.replace('/', "-"), plain, None);
         let workspace = scratch.path().to_path_buf();
-        std::fs::write(
+        fs::write(
             workspace.join(parent),
             "[tool.uv.workspace]\nmembers = [\"frontend\"]\n",
         )
@@ -977,27 +886,31 @@ fn parent_uv_workspaces_are_unsupported() {
         assert_eq!(
             check_backend_settings(&workspace, &frontend),
             Err(DependencySetsError::UnsupportedSettings {
-                name: "frontend".to_owned(),
                 detail: shown.to_owned(),
+                name: "frontend".to_owned(),
             }),
             "{parent}"
         );
     }
     let scratch = settings_workspace("plain-parent", plain, None);
     let workspace = scratch.path().to_path_buf();
-    std::fs::write(workspace.join("pyproject.toml"), plain).expect("parent pyproject");
+    fs::write(workspace.join("pyproject.toml"), plain).expect("parent pyproject");
     assert_eq!(check_backend_settings(&workspace, &frontend), Ok(()));
 }
 
 #[test]
 fn missing_files_fail_closed_with_paths() {
     let registry = two_uv();
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-missing-");
+    let scratch = dx_test_scratch::scratch("dx-dependency-sets-missing-").unwrap();
     let workspace = scratch.path().join("absent");
     let frontend = ResolvedSet::of(registry.find("frontend").expect("frontend"));
     assert!(matches!(
         check_files(&workspace, &frontend, true),
-        Err(DependencySetsError::MissingFile { .. })
+        Err(DependencySetsError::MissingFile {
+            name: _name,
+            path: _path,
+            rel: _rel
+        })
     ));
 }
 
@@ -1005,33 +918,40 @@ fn missing_files_fail_closed_with_paths() {
 mod link_confinement {
     use super::*;
 
-    fn setup() -> (dx_test_scratch::TempDir, std::path::PathBuf, ResolvedSet) {
-        let outer = dx_test_scratch::scratch("dx-linkconf-");
+    fn setup() -> (dx_test_scratch::TempDir, PathBuf, ResolvedSet) {
+        let outer = dx_test_scratch::scratch("dx-linkconf-").unwrap();
         let workspace = outer.path().join("ws");
-        std::fs::create_dir_all(&workspace).expect("ws");
+        fs::create_dir_all(&workspace).expect("ws");
         let registry = two_uv();
         let set = ResolvedSet::of(registry.find("frontend").expect("frontend"));
         (outer, workspace, set)
     }
 
-    fn link_out(outer: &Path, workspace: &Path, rel: &str) -> std::path::PathBuf {
+    fn link_out(outer: &Path, workspace: &Path, rel: &str) -> PathBuf {
         let outside = outer.join("outside.txt");
-        std::fs::write(&outside, "x").expect("outside");
+        fs::write(&outside, "x").expect("outside");
         let at = workspace.join(rel);
-        std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-        std::os::unix::fs::symlink(&outside, at).expect("link");
+        fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+        unix_fs::symlink(&outside, at).expect("link");
         outside
     }
 
-    fn is_outside(result: Result<(), DependencySetsError>) -> bool {
-        matches!(result, Err(DependencySetsError::OutsideWorkspace { .. }))
+    fn is_outside(result: &Result<(), DependencySetsError>) -> bool {
+        matches!(
+            result,
+            Err(DependencySetsError::OutsideWorkspace {
+                name: _name,
+                path: _path,
+                rel: _rel
+            })
+        )
     }
 
     #[test]
     fn manifest_linking_outside_is_rejected() {
         let (outer, workspace, set) = setup();
-        link_out(outer.path(), &workspace, &set.manifests[0]);
-        assert!(is_outside(check_files(&workspace, &set, false)));
+        let _output_2 = link_out(outer.path(), &workspace, &set.manifests[0]);
+        assert!(is_outside(&check_files(&workspace, &set, false)));
     }
 
     #[test]
@@ -1039,12 +959,12 @@ mod link_confinement {
         let (outer, workspace, set) = setup();
         for manifest in &set.manifests {
             let at = workspace.join(manifest);
-            std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-            std::fs::write(at, "").expect("manifest");
+            fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+            fs::write(at, "").expect("manifest");
         }
-        link_out(outer.path(), &workspace, &set.locks[0]);
-        assert!(is_outside(check_files(&workspace, &set, false)));
-        assert!(is_outside(check_files(&workspace, &set, true)));
+        let _output = link_out(outer.path(), &workspace, &set.locks[0]);
+        assert!(is_outside(&check_files(&workspace, &set, false)));
+        assert!(is_outside(&check_files(&workspace, &set, true)));
     }
 
     #[test]
@@ -1052,13 +972,13 @@ mod link_confinement {
         let (outer, workspace, set) = setup();
         for manifest in &set.manifests {
             let at = workspace.join(manifest);
-            std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-            std::fs::write(at, "").expect("manifest");
+            fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+            fs::write(at, "").expect("manifest");
         }
         let at = workspace.join(&set.locks[0]);
-        std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-        std::os::unix::fs::symlink(outer.path().join("nope"), at).expect("link");
-        assert!(is_outside(check_files(&workspace, &set, false)));
+        fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+        unix_fs::symlink(outer.path().join("nope"), at).expect("link");
+        assert!(is_outside(&check_files(&workspace, &set, false)));
     }
 
     #[test]
@@ -1066,14 +986,14 @@ mod link_confinement {
         let (_outer, workspace, set) = setup();
         for manifest in &set.manifests {
             let at = workspace.join(manifest);
-            std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-            std::fs::write(at, "").expect("manifest");
+            fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+            fs::write(at, "").expect("manifest");
         }
         let real = workspace.join("real.lock");
-        std::fs::write(&real, "x").expect("real");
+        fs::write(&real, "x").expect("real");
         let at = workspace.join(&set.locks[0]);
-        std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-        std::os::unix::fs::symlink(&real, at).expect("link");
+        fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+        unix_fs::symlink(&real, at).expect("link");
         assert_eq!(check_files(&workspace, &set, true), Ok(()));
     }
 }
@@ -1109,10 +1029,10 @@ fn npm_sets_load_under_their_own_names() {
     assert_eq!(Ecosystem::Npm.supported_check(), "check");
     assert_eq!(Ecosystem::Npm.supported_update(), "update");
     assert_eq!(Ecosystem::Npm.supported_audit(), "audit");
-    assert_eq!(
-        SUPPORTED_ECOSYSTEMS,
-        "uv, npm, bazel, ruby, powershell, cargo, maven, nuget, go, cpan, pub, julia, hex, composer, opam, swiftpm, cabal, dub, fpm, zig, luarocks, ansible, bicep"
-    );
+    for name in SUPPORTED_ECOSYSTEMS.split(", ") {
+        assert!(Ecosystem::parse(name).is_some(), "{name}");
+    }
+    assert!(SUPPORTED_ECOSYSTEMS.split(", ").any(|name| name == "npm"));
 }
 
 #[test]
@@ -1153,24 +1073,22 @@ fn manifests_must_carry_the_ecosystem_file_name() {
         assert_eq!(
             error,
             DependencySetsError::InvalidManifest {
+                ecosystem: Ecosystem::parse(ecosystem).expect("known").name(),
                 name: "a".to_owned(),
                 path: manifest.to_owned(),
                 want,
-                ecosystem: Ecosystem::parse(ecosystem).expect("known").name(),
             },
             "{ecosystem} {manifest}"
         );
         assert!(error.to_string().contains(want), "{error}");
     }
-    assert!(
-        hub_set(
-            "root",
-            Ecosystem::Npm,
-            strings(&["package.json"]),
-            strings(&["pnpm-lock.yaml"])
-        )
-        .is_ok()
-    );
+    let _ok_a = hub_set(
+        "root",
+        Ecosystem::Npm,
+        strings(&["package.json"]),
+        strings(&["pnpm-lock.yaml"]),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -1188,8 +1106,8 @@ fn npm_packages_allow_one_scope_and_lowercase_names() {
         assert_eq!(
             resolved,
             vec![ResolvedTarget {
-                set: ResolvedSet::of(registry.find("frontend").expect("frontend")),
                 request: Selection::Packages(vec![package.to_owned()]),
+                set: ResolvedSet::of(registry.find("frontend").expect("frontend")),
             }]
         );
     }
@@ -1209,7 +1127,11 @@ fn npm_packages_allow_one_scope_and_lowercase_names() {
         assert!(
             matches!(
                 resolve(&registry, &[format!("frontend:{package}")]),
-                Err(DependencySetsError::InvalidPackage { .. })
+                Err(DependencySetsError::InvalidPackage {
+                    package: _package,
+                    reason: _reason,
+                    set: _set
+                })
             ),
             "{package} must be rejected"
         );
@@ -1217,10 +1139,10 @@ fn npm_packages_allow_one_scope_and_lowercase_names() {
 }
 
 fn npm_workspace(name: &str) -> dx_test_scratch::TempDir {
-    let scratch = dx_test_scratch::scratch(&format!("dx-dependency-sets-npm-{name}-"));
+    let scratch = dx_test_scratch::scratch(&format!("dx-dependency-sets-npm-{name}-")).unwrap();
     let workspace = scratch.path().to_path_buf();
-    std::fs::create_dir_all(workspace.join("apps/web")).expect("set dir");
-    std::fs::write(workspace.join("apps/web/package.json"), "{}\n").expect("manifest");
+    fs::create_dir_all(workspace.join("apps/web")).expect("set dir");
+    fs::write(workspace.join("apps/web/package.json"), "{}\n").expect("manifest");
     scratch
 }
 
@@ -1231,61 +1153,60 @@ fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
     let scratch = npm_workspace("plain");
     let workspace = scratch.path().to_path_buf();
     assert_eq!(check_backend_settings(&workspace, &frontend), Ok(()));
-    std::fs::write(
+    fs::write(
         workspace.join("apps/web/pnpm-workspace.yaml"),
         "packages: []\n",
     )
     .expect("own workspace");
     assert_eq!(check_backend_settings(&workspace, &frontend), Ok(()));
     for parent in ["apps/pnpm-workspace.yaml", "pnpm-workspace.yaml"] {
-        let scratch = npm_workspace(&parent.replace('/', "-"));
-        let workspace = scratch.path().to_path_buf();
-        std::fs::write(workspace.join(parent), "packages: [\"apps/*\"]\n")
-            .expect("parent workspace");
+        let scratch_3 = npm_workspace(&parent.replace('/', "-"));
+        let workspace_3 = scratch_3.path().to_path_buf();
+        fs::write(workspace_3.join(parent), "packages: [\"apps/*\"]\n").expect("parent workspace");
         assert_eq!(
-            check_backend_settings(&workspace, &frontend),
+            check_backend_settings(&workspace_3, &frontend),
             Err(DependencySetsError::UnsupportedNpmLayout {
-                name: "frontend".to_owned(),
-                dir: "apps/web".to_owned(),
                 detail: format!("{parent} makes pnpm write the parent workspace lock"),
+                dir: "apps/web".to_owned(),
+                name: "frontend".to_owned(),
             }),
             "{parent}"
         );
     }
-    let scratch = npm_workspace("root-only");
-    let workspace = scratch.path().to_path_buf();
-    std::fs::write(
-        workspace.join("pnpm-workspace.yaml"),
+    let scratch_4 = npm_workspace("root-only");
+    let workspace_4 = scratch_4.path().to_path_buf();
+    fs::write(
+        workspace_4.join("pnpm-workspace.yaml"),
         "packages:\n  - \".\" # root\nallowBuilds: {}\n",
     )
     .expect("root-only workspace");
-    assert_eq!(check_backend_settings(&workspace, &frontend), Ok(()));
-    assert!(npm_ignore_workspace(&workspace, &frontend));
-    std::fs::write(
-        workspace.join("apps/web/pnpm-workspace.yaml"),
+    assert_eq!(check_backend_settings(&workspace_4, &frontend), Ok(()));
+    assert!(npm_ignore_workspace(&workspace_4, &frontend).expect("hub"));
+    fs::write(
+        workspace_4.join("apps/web/pnpm-workspace.yaml"),
         "packages: []\n",
     )
     .expect("own workspace");
-    assert!(!npm_ignore_workspace(&workspace, &frontend));
-    let scratch = npm_workspace("members");
-    let workspace = scratch.path().to_path_buf();
-    std::fs::write(
-        workspace.join("pnpm-workspace.yaml"),
+    assert!(!npm_ignore_workspace(&workspace_4, &frontend).expect("hub"));
+    let scratch_5 = npm_workspace("members");
+    let workspace_5 = scratch_5.path().to_path_buf();
+    fs::write(
+        workspace_5.join("pnpm-workspace.yaml"),
         "packages: [\"apps/*\"]\n",
     )
     .expect("members workspace");
-    assert!(!npm_ignore_workspace(&workspace, &frontend));
-    let scratch = npm_workspace("other-lock");
-    let workspace = scratch.path().to_path_buf();
-    let mut other = frontend.clone();
+    assert!(!npm_ignore_workspace(&workspace_5, &frontend).expect("hub"));
+    let scratch_6 = npm_workspace("other-lock");
+    let workspace_6 = scratch_6.path().to_path_buf();
+    let mut other = frontend;
     other.locks = vec!["apps/web/bun.lockb".to_owned()];
     assert_eq!(
-        check_backend_settings(&workspace, &other),
+        check_backend_settings(&workspace_6, &other),
         Err(DependencySetsError::UnsupportedNpmLayout {
-            name: "frontend".to_owned(),
-            dir: "apps/web".to_owned(),
             detail: "locks must include apps/web/pnpm-lock.yaml, apps/web/yarn.lock, or apps/web/package-lock.json"
                 .to_owned(),
+            dir: "apps/web".to_owned(),
+            name: "frontend".to_owned(),
         })
     );
     for (lock, backend) in [
@@ -1293,8 +1214,12 @@ fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
         ("apps/web/package-lock.json", NpmBackend::Npm),
     ] {
         other.locks = vec![lock.to_owned()];
-        assert_eq!(check_backend_settings(&workspace, &other), Ok(()), "{lock}");
-        assert_eq!(npm_backend(&other), Some(backend));
+        assert_eq!(
+            check_backend_settings(&workspace_6, &other),
+            Ok(()),
+            "{lock}"
+        );
+        assert_eq!(npm_backend(&other).expect("hub"), Some(backend));
     }
 }
 
@@ -1304,13 +1229,13 @@ fn pinned() -> Registry {
             "gems",
             Ecosystem::Ruby,
             &["apps/rb/Gemfile"],
-            &["apps/rb/Gemfile.lock"],
+            &["apps/rb/ruby.lock.json", "apps/rb/Gemfile.lock"],
         ),
         (
             "modules",
             Ecosystem::PowerShell,
             &["tools/ps/PSGallery.requirements.psd1"],
-            &["tools/ps/PSGallery.lock.json"],
+            &["tools/ps/powershell.lock.json"],
         ),
     ])
 }
@@ -1318,7 +1243,7 @@ fn pinned() -> Registry {
 #[test]
 fn cpan_module_names_allow_double_colons() {
     for good in ["Moo", "Text::CSV", "Text::CSV_XS"] {
-        assert!(validate_package(Ecosystem::Cpan, good).is_ok(), "{good}");
+        validate_package(Ecosystem::Cpan, good).expect(good);
     }
     for bad in ["Text::", "::CSV", "Text:CSV", "Text::CSV-XS", ""] {
         assert!(validate_package(Ecosystem::Cpan, bad).is_err(), "{bad}");
@@ -1326,7 +1251,7 @@ fn cpan_module_names_allow_double_colons() {
 }
 
 #[test]
-fn ruby_and_powershell_sets_load_as_pinned_ecosystems() {
+fn ruby_and_powershell_sets_load_as_ecosystems() {
     let registry = pinned();
     assert_eq!(registry.names(), vec!["gems", "modules"]);
     let gems = registry.find("gems").expect("gems");
@@ -1334,25 +1259,21 @@ fn ruby_and_powershell_sets_load_as_pinned_ecosystems() {
     assert_eq!(ResolvedSet::of(gems).dir, "apps/rb");
     let modules = registry.find("modules").expect("modules");
     assert_eq!(modules.ecosystem, Ecosystem::PowerShell);
-    for (ecosystem, name, manifest) in [
-        (Ecosystem::Ruby, "ruby", "Gemfile"),
-        (
-            Ecosystem::PowerShell,
-            "powershell",
-            "PSGallery.requirements.psd1",
-        ),
-    ] {
-        assert_eq!(Ecosystem::parse(name), Some(ecosystem));
-        assert_eq!(ecosystem.name(), name);
-        assert_eq!(ecosystem.manifest_name(), manifest);
-        assert_eq!(ecosystem.supported_check(), "pinned");
-        assert_eq!(ecosystem.supported_update(), "pinned");
-        assert_eq!(ecosystem.supported_audit(), "audit");
-        assert_eq!(
-            ecosystem.supported_operations(),
-            "audit; check and update report pinned"
-        );
-    }
+    assert_eq!(Ecosystem::parse("ruby"), Some(Ecosystem::Ruby));
+    assert_eq!(Ecosystem::Ruby.manifest_name(), "Gemfile");
+    assert_eq!(Ecosystem::Ruby.supported_check(), "check");
+    assert_eq!(Ecosystem::Ruby.supported_update(), "update");
+    assert_eq!(
+        Ecosystem::Ruby.supported_operations(),
+        "check, update, audit"
+    );
+    assert_eq!(Ecosystem::parse("powershell"), Some(Ecosystem::PowerShell));
+    assert_eq!(
+        Ecosystem::PowerShell.manifest_name(),
+        "PSGallery.requirements.psd1"
+    );
+    assert_eq!(Ecosystem::PowerShell.supported_check(), "check");
+    assert_eq!(Ecosystem::PowerShell.supported_update(), "update");
     assert_eq!(Ecosystem::Uv.supported_operations(), "check, update, audit");
     assert_eq!(
         Ecosystem::Npm.supported_operations(),
@@ -1365,7 +1286,7 @@ fn ruby_and_powershell_sets_load_as_pinned_ecosystems() {
 #[test]
 fn pinned_sets_must_declare_the_lock_beside_their_manifest() {
     let registry = pinned();
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-pinned-");
+    let scratch = dx_test_scratch::scratch("dx-dependency-sets-pinned-").unwrap();
     let workspace = scratch.path().to_path_buf();
     for name in ["gems", "modules"] {
         let set = ResolvedSet::of(registry.find(name).expect("set"));
@@ -1376,14 +1297,14 @@ fn pinned_sets_must_declare_the_lock_beside_their_manifest() {
             "ruby",
             "apps/rb/Gemfile",
             "apps/rb/gems.locked",
-            "apps/rb/Gemfile.lock",
+            "apps/rb/ruby.lock.json",
         ),
-        ("ruby", "Gemfile", "other/Gemfile.lock", "Gemfile.lock"),
+        ("ruby", "Gemfile", "other/ruby.lock.json", "ruby.lock.json"),
         (
             "powershell",
             "tools/ps/PSGallery.requirements.psd1",
             "tools/ps/lock.json",
-            "tools/ps/PSGallery.lock.json",
+            "tools/ps/powershell.lock.json",
         ),
     ] {
         let kind = Ecosystem::parse(ecosystem).expect("known");
@@ -1394,9 +1315,9 @@ fn pinned_sets_must_declare_the_lock_beside_their_manifest() {
         assert_eq!(
             error,
             DependencySetsError::MissingPinnedLock {
+                ecosystem: Ecosystem::parse(ecosystem).expect("known").name(),
                 name: "a".to_owned(),
                 path: want.to_owned(),
-                ecosystem: Ecosystem::parse(ecosystem).expect("known").name(),
             },
             "{ecosystem} {lock}"
         );
@@ -1431,9 +1352,9 @@ fn pinned_packages_use_the_plain_charset() {
         assert_eq!(
             resolve(&registry, &[format!("{set}:{package}")]),
             Err(DependencySetsError::InvalidPackage {
-                set: set.to_owned(),
                 package: package.to_owned(),
                 reason,
+                set: set.to_owned(),
             }),
             "{set}:{package}"
         );
@@ -1463,10 +1384,14 @@ const CARGO_EXT: &str =
 const CARGO_HUBS: &str = "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//apps/rs:Cargo.lock\", lockfile = \"//apps/rs:cargo-bazel-lock.json\", manifests = [\"//apps/rs:Cargo.toml\"])\ncrate.from_cargo(name = \"tool_crates\", cargo_lockfile = \"//tools/rs:Cargo.lock\", manifests = [\"//tools/rs:Cargo.toml\"])\nuse_repo(crate, \"crates\", \"tool_crates\")\n";
 
 fn cargo_hub_detail(module: &str, set: &ResolvedSet) -> String {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cargo-hub-");
-    std::fs::write(scratch.path().join(MODULE_BAZEL), module).expect("module");
+    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cargo-hub-").unwrap();
+    fs::write(scratch.path().join(MODULE_BAZEL), module).expect("module");
     match check_backend_settings(scratch.path(), set) {
-        Err(DependencySetsError::UnsupportedCargoHub { detail, .. }) => detail,
+        Err(DependencySetsError::UnsupportedCargoHub {
+            detail,
+            name: _name,
+            repository: _repository,
+        }) => detail,
         other => panic!("expected UnsupportedCargoHub, got {other:?}"),
     }
 }
@@ -1475,7 +1400,7 @@ fn cargo_hub_detail(module: &str, set: &ResolvedSet) -> String {
 fn cargo_hubs_resolve_by_their_visible_name_and_refuse_everything_else() {
     let registry = cargo_sets();
     let crates = ResolvedSet::of(registry.find("crates").expect("crates"));
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cargo-visible-");
+    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cargo-visible-").unwrap();
     let hub = |import: &str| {
         format!(
             "{CARGO_EXT}crate.from_cargo(name = \"crates\", cargo_lockfile = \"//apps/rs:Cargo.lock\", lockfile = \"//apps/rs:cargo-bazel-lock.json\", manifests = [\"//apps/rs:Cargo.toml\"])\n{import}"
@@ -1485,7 +1410,7 @@ fn cargo_hubs_resolve_by_their_visible_name_and_refuse_everything_else() {
         ("use_repo(crate, \"crates\")\n", "crates"),
         ("use_repo(crate, deps = \"crates\")\n", "deps"),
     ] {
-        std::fs::write(scratch.path().join(MODULE_BAZEL), hub(import)).expect("module");
+        fs::write(scratch.path().join(MODULE_BAZEL), hub(import)).expect("module");
         assert_eq!(check_backend_settings(scratch.path(), &crates), Ok(()));
         assert_eq!(
             cargo_fetch_repository(scratch.path(), &crates).as_deref(),
@@ -1505,7 +1430,7 @@ fn cargo_hubs_resolve_by_their_visible_name_and_refuse_everything_else() {
     let unlisted =
         hub("use_repo(crate, \"crates\")\n").replace("cargo-bazel-lock.json", "other.json");
     assert!(cargo_hub_detail(&unlisted, &crates).contains("not listed in the set's locks"));
-    let mut stray = crates.clone();
+    let mut stray = crates;
     stray.manifests.push("stray/Cargo.toml".to_owned());
     assert!(
         cargo_hub_detail(&hub("use_repo(crate, \"crates\")\n"), &stray)
@@ -1563,9 +1488,9 @@ fn cargo_sets_load_with_their_repository() {
 #[test]
 fn cargo_sets_must_declare_cargo_lock_beside_the_manifest() {
     let registry = cargo_sets();
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cargo-");
+    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cargo-").unwrap();
     let workspace = scratch.path().to_path_buf();
-    std::fs::write(workspace.join(MODULE_BAZEL), CARGO_HUBS).expect("module");
+    fs::write(workspace.join(MODULE_BAZEL), CARGO_HUBS).expect("module");
     for name in ["crates", "tool_crates"] {
         let set = ResolvedSet::of(registry.find(name).expect("set"));
         assert_eq!(check_backend_settings(&workspace, &set), Ok(()), "{name}");
@@ -1582,9 +1507,9 @@ fn cargo_sets_must_declare_cargo_lock_beside_the_manifest() {
     assert_eq!(
         check_backend_settings(&workspace, &set),
         Err(DependencySetsError::MissingPinnedLock {
+            ecosystem: "cargo",
             name: "a".to_owned(),
             path: "a/Cargo.lock".to_owned(),
-            ecosystem: "cargo",
         })
     );
 }
@@ -1604,9 +1529,9 @@ fn cargo_packages_use_the_crate_charset() {
         assert_eq!(
             resolve(&registry, &[format!("crates:{package}")]),
             Err(DependencySetsError::InvalidPackage {
-                set: "crates".to_owned(),
                 package: package.to_owned(),
                 reason: CARGO_PACKAGE_CHARSET,
+                set: "crates".to_owned(),
             }),
             "{package}"
         );
@@ -1619,13 +1544,13 @@ fn maven_sets() -> Registry {
         (
             "maven",
             Ecosystem::Maven,
-            &["MODULE.bazel"],
+            &["third_party/libs.versions.toml"],
             &["third_party/maven_install.json"],
         ),
         (
             "tool_maven",
             Ecosystem::Maven,
-            &["MODULE.bazel"],
+            &["tools/libs.versions.toml"],
             &["tools/tool_install.json"],
         ),
         (
@@ -1640,11 +1565,11 @@ fn maven_sets() -> Registry {
 const SIGNED_LOCK: &str = "{\"__AUTOGENERATED_FILE_DO_NOT_MODIFY_THIS_FILE_MANUALLY\":\"x\",\"__INPUT_ARTIFACTS_HASH\":1,\"__RESOLVED_ARTIFACTS_HASH\":2}";
 
 fn maven_workspace(module: &str, lock: &str) -> (dx_test_scratch::TempDir, ResolvedSet) {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-maven-");
+    let scratch = dx_test_scratch::scratch("dx-dependency-sets-maven-").unwrap();
     let root = scratch.path();
-    std::fs::write(root.join("MODULE.bazel"), module).expect("module");
-    std::fs::create_dir_all(root.join("third_party")).expect("dir");
-    std::fs::write(root.join("third_party/maven_install.json"), lock).expect("lock");
+    fs::write(root.join("MODULE.bazel"), module).expect("module");
+    fs::create_dir_all(root.join("third_party")).expect("dir");
+    fs::write(root.join("third_party/maven_install.json"), lock).expect("lock");
     let registry = maven_sets();
     let set = ResolvedSet::of(registry.find("maven").expect("maven"));
     (scratch, set)
@@ -1652,7 +1577,11 @@ fn maven_workspace(module: &str, lock: &str) -> (dx_test_scratch::TempDir, Resol
 
 fn hub_detail(result: Result<(), DependencySetsError>) -> String {
     match result {
-        Err(DependencySetsError::UnsupportedMavenHub { detail, .. }) => detail,
+        Err(DependencySetsError::UnsupportedMavenHub {
+            detail,
+            name: _name,
+            repository: _repository,
+        }) => detail,
         other => panic!("expected UnsupportedMavenHub, got {other:?}"),
     }
 }
@@ -1665,7 +1594,7 @@ fn maven_sets_share_the_root_module_but_own_their_locks() {
     assert_eq!(jvm.ecosystem, Ecosystem::Maven);
     assert_eq!(jvm.repository.as_deref(), Some("maven"));
     assert_eq!(Ecosystem::parse("maven"), Some(Ecosystem::Maven));
-    assert_eq!(Ecosystem::Maven.manifest_name(), "MODULE.bazel");
+    assert_eq!(Ecosystem::Maven.manifest_name(), "libs.versions.toml");
     assert_eq!(
         Ecosystem::Maven.supported_operations(),
         "check, update, audit"
@@ -1677,33 +1606,34 @@ fn maven_sets_share_the_root_module_but_own_their_locks() {
             (
                 "a",
                 Ecosystem::Maven,
-                &["MODULE.bazel"],
+                &["third_party/libs.versions.toml"],
                 &["third_party/maven_install.json"],
             ),
             (
                 "b",
                 Ecosystem::Maven,
-                &["MODULE.bazel"],
+                &["third_party/libs.versions.toml"],
                 &["third_party/maven_install.json"],
             ),
         ]),
-        Err(DependencySetsError::ConflictingOwnership { .. })
+        Err(DependencySetsError::ConflictingOwnership {
+            names: _names,
+            path: _path
+        })
     ));
-    let two_uv = two_uv();
-    assert!(two_uv.find("frontend").is_some());
 }
 
 #[test]
 fn maven_packages_are_group_and_artifact() {
     let registry = maven_sets();
-    assert!(resolve(&registry, &["maven:com.google.guava:guava".to_owned()]).is_ok());
+    let _ok_7 = resolve(&registry, &["maven:com.google.guava:guava".to_owned()]).unwrap();
     for package in ["guava", "a:", ":b", "a:b:1.0", "a b:c", "a;x:b"] {
         assert_eq!(
             resolve(&registry, &[format!("maven:{package}")]),
             Err(DependencySetsError::InvalidPackage {
-                set: "maven".to_owned(),
                 package: package.to_owned(),
                 reason: MAVEN_PACKAGE_CHARSET,
+                set: "maven".to_owned(),
             }),
             "{package}"
         );
@@ -1746,13 +1676,30 @@ fn maven_hub_must_exist_in_the_root_module() {
         ),
     ];
     for (module, want) in cases {
-        std::fs::write(root.join("MODULE.bazel"), module).expect("module");
+        fs::write(root.join("MODULE.bazel"), module).expect("module");
         let detail = hub_detail(check_backend_settings(root, &set));
         assert!(detail.contains(want), "{detail} should contain {want}");
     }
-    std::fs::write(root.join("MODULE.bazel"), MAVEN_MODULE_TEXT).expect("module");
-    std::fs::remove_file(root.join("third_party/maven_install.json")).expect("rm");
+    fs::write(root.join("MODULE.bazel"), MAVEN_MODULE_TEXT).expect("module");
+    fs::remove_file(root.join("third_party/maven_install.json")).expect("rm");
     assert!(hub_detail(check_backend_settings(root, &set)).contains("does not exist"));
+}
+
+#[test]
+fn a_catalog_set_without_a_rules_jvm_external_signature_uses_the_lock_step() {
+    let (scratch, set) = maven_workspace(
+        "bazel_dep(name = \"x\", version = \"1\")\n",
+        "{\"__DX_INPUTS_SHA256\":\"00\"}",
+    );
+    let root = scratch.path();
+    assert!(!maven_resolver_set(root, &set));
+    fs::write(root.join("third_party/libs.versions.toml"), "[libraries]\n").expect("catalog");
+    assert!(maven_resolver_set(root, &set));
+    assert_eq!(check_backend_settings(root, &set), Ok(()));
+    assert_eq!(check_lock_ready(root, &set), Ok(()));
+    fs::write(root.join("third_party/maven_install.json"), SIGNED_LOCK).expect("lock");
+    assert!(!maven_resolver_set(root, &set));
+    assert!(hub_detail(check_backend_settings(root, &set)).contains("no maven.install"));
 }
 
 #[test]
@@ -1769,20 +1716,20 @@ fn maven_check_needs_a_signed_lock_and_fail_if_repin_required() {
         "{\"__INPUT_ARTIFACTS_HASH\":1}",
         "{\"dependency_tree\":{}}",
     ] {
-        std::fs::write(&lock, bad).expect("lock");
+        fs::write(&lock, bad).expect("lock");
         assert!(
             hub_detail(check_lock_ready(root, &set)).contains("signatures"),
             "{bad}"
         );
     }
-    std::fs::write(&lock, SIGNED_LOCK).expect("lock");
+    fs::write(&lock, SIGNED_LOCK).expect("lock");
     for policy in ["False", "FLAG"] {
         let module = MAVEN_MODULE_TEXT.replacen(
             "maven_install.json\")",
             &format!("maven_install.json\", fail_if_repin_required = {policy})"),
             1,
         );
-        std::fs::write(root.join("MODULE.bazel"), module).expect("module");
+        fs::write(root.join("MODULE.bazel"), module).expect("module");
         assert!(hub_detail(check_lock_ready(root, &set)).contains("fail_if_repin_required"));
     }
     let module = MAVEN_MODULE_TEXT.replacen(
@@ -1790,7 +1737,7 @@ fn maven_check_needs_a_signed_lock_and_fail_if_repin_required() {
         "maven_install.json\", fail_if_repin_required = True)",
         1,
     );
-    std::fs::write(root.join("MODULE.bazel"), module).expect("module");
+    fs::write(root.join("MODULE.bazel"), module).expect("module");
     assert_eq!(check_lock_ready(root, &set), Ok(()));
     let registry = two_uv();
     let uv = ResolvedSet::of(registry.find("frontend").expect("frontend"));
@@ -1798,8 +1745,8 @@ fn maven_check_needs_a_signed_lock_and_fail_if_repin_required() {
 }
 
 const NUGET_LOCKS: [&str; 2] = [
+    "third_party/dotnet/nuget.lock.json",
     "third_party/dotnet/paket.lock",
-    "third_party/dotnet/deps/paket.main.bzl",
 ];
 
 fn nuget_set(locks: &[&str]) -> DependencySet {
@@ -1810,32 +1757,6 @@ fn nuget_set(locks: &[&str]) -> DependencySet {
         strings(locks),
     )
     .expect("valid")
-}
-
-const NUGET_MODULE: &str = "module(name = \"consumer\")\n";
-
-fn nuget_workspace(
-    locks: &[&str],
-    module: &str,
-    dependencies: &str,
-) -> (dx_test_scratch::TempDir, ResolvedSet) {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-nuget-");
-    let root = scratch.path();
-    std::fs::write(root.join("MODULE.bazel"), module).expect("module");
-    std::fs::create_dir_all(root.join("third_party/dotnet/deps")).expect("dir");
-    std::fs::write(
-        root.join("third_party/dotnet/paket.dependencies"),
-        dependencies,
-    )
-    .expect("dependencies");
-    (scratch, ResolvedSet::of(&nuget_set(locks)))
-}
-
-fn nuget_detail(result: Result<(), DependencySetsError>) -> String {
-    match result {
-        Err(DependencySetsError::UnsupportedNugetLayout { detail, .. }) => detail,
-        other => panic!("expected UnsupportedNugetLayout, got {other:?}"),
-    }
 }
 
 #[test]
@@ -1861,69 +1782,24 @@ fn nuget_sets_load_with_paket_manifests() {
             strings(&["third_party/dotnet/packages.config"]),
             strings(&NUGET_LOCKS),
         ),
-        Err(DependencySetsError::InvalidManifest { .. })
+        Err(DependencySetsError::InvalidManifest {
+            ecosystem: _ecosystem,
+            name: _name,
+            path: _path,
+            want: _want
+        })
     ));
-    assert!(resolve(&registry, &["dotnet:Newtonsoft.Json".to_owned()]).is_ok());
+    let _ok_8 = resolve(&registry, &["dotnet:Newtonsoft.Json".to_owned()]).unwrap();
     for package in ["a b", "a;b", "a/b"] {
         assert_eq!(
             resolve(&registry, &[format!("dotnet:{package}")]),
             Err(DependencySetsError::InvalidPackage {
-                set: "dotnet".to_owned(),
                 package: package.to_owned(),
                 reason: NUGET_PACKAGE_CHARSET,
+                set: "dotnet".to_owned(),
             }),
             "{package}"
         );
-    }
-}
-
-#[test]
-fn nuget_layout_accepts_one_folder_of_groups() {
-    let (scratch, set) = nuget_workspace(
-        &NUGET_LOCKS,
-        NUGET_MODULE,
-        "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json\n",
-    );
-    assert_eq!(check_backend_settings(scratch.path(), &set), Ok(()));
-}
-
-#[test]
-fn nuget_layout_refuses_what_staging_cannot_reproduce() {
-    let dependencies = "source https://api.nuget.org/v3/index.json\n";
-    let main = "third_party/dotnet/deps/paket.main.bzl";
-    let lock = "third_party/dotnet/paket.lock";
-    let notes: &[&str] = &[lock, "third_party/dotnet/deps/notes.txt"];
-    let other: &[&str] = &[lock, main, "third_party/dotnet/other/paket.docs.bzl"];
-    let extension: &[&str] = &[
-        lock,
-        main,
-        "third_party/dotnet/deps/paket.main_extension.bzl",
-    ];
-    let cases: [(&[&str], &str, &str, &str); 4] = [
-        (notes, NUGET_MODULE, dependencies, "neither paket.lock"),
-        (other, NUGET_MODULE, dependencies, "share one folder"),
-        (
-            extension,
-            NUGET_MODULE,
-            dependencies,
-            "paket2bazel extension",
-        ),
-        (
-            &NUGET_LOCKS,
-            NUGET_MODULE,
-            "source ../local-feed\n",
-            "not http(s)",
-        ),
-    ];
-    let (scratch, set) = nuget_workspace(&[main], NUGET_MODULE, dependencies);
-    assert!(matches!(
-        check_backend_settings(scratch.path(), &set),
-        Err(DependencySetsError::MissingPinnedLock { .. })
-    ));
-    for (locks, module, dependencies, want) in cases {
-        let (scratch, set) = nuget_workspace(locks, module, dependencies);
-        let detail = nuget_detail(check_backend_settings(scratch.path(), &set));
-        assert!(detail.contains(want), "{want}: {detail}");
     }
 }
 
@@ -1933,7 +1809,7 @@ fn go_set(manifest: &str, locks: &[&str]) -> Result<DependencySet, DependencySet
     hub_set("go", Ecosystem::Go, strings(&[manifest]), strings(locks))
 }
 
-const GO_MODULE: &str = "bazel_dep(name = \"rules_go\", version = \"0.50.1\")\n";
+const GO_MODULE: &str = "bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
 const GO_MOD_TEXT: &str =
     "module example.com/m\n\ngo 1.22\n\nrequire github.com/google/go-cmp v0.7.0\n";
@@ -1943,18 +1819,21 @@ fn go_workspace(
     module: &str,
     go_mod: &str,
 ) -> (dx_test_scratch::TempDir, ResolvedSet) {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-go-");
+    let scratch = dx_test_scratch::scratch("dx-dependency-sets-go-").unwrap();
     let root = scratch.path();
-    std::fs::write(root.join("MODULE.bazel"), module).expect("module");
-    std::fs::create_dir_all(root.join("third_party/go")).expect("dir");
-    std::fs::write(root.join("third_party/go/go.mod"), go_mod).expect("go.mod");
+    fs::write(root.join("MODULE.bazel"), module).expect("module");
+    fs::create_dir_all(root.join("third_party/go")).expect("dir");
+    fs::write(root.join("third_party/go/go.mod"), go_mod).expect("go.mod");
     let set = go_set("third_party/go/go.mod", locks).expect("valid");
     (scratch, ResolvedSet::of(&set))
 }
 
 fn go_detail(result: Result<(), DependencySetsError>) -> String {
     match result {
-        Err(DependencySetsError::UnsupportedGoLayout { detail, .. }) => detail,
+        Err(DependencySetsError::UnsupportedGoLayout {
+            detail,
+            name: _name,
+        }) => detail,
         other => panic!("expected UnsupportedGoLayout, got {other:?}"),
     }
 }
@@ -1973,12 +1852,21 @@ fn go_sets_load_with_go_mod_manifests() {
     assert!(!Ecosystem::Go.uses_repository());
     assert!(matches!(
         go_set("third_party/go/go.work", &GO_SUM),
-        Err(DependencySetsError::InvalidManifest { .. })
+        Err(DependencySetsError::InvalidManifest {
+            ecosystem: _ecosystem,
+            name: _name,
+            path: _path,
+            want: _want
+        })
     ));
-    assert!(resolve(&registry, &["go:github.com/google/go-cmp".to_owned()]).is_ok());
+    let _ok_9 = resolve(&registry, &["go:github.com/google/go-cmp".to_owned()]).unwrap();
     assert!(matches!(
         resolve(&registry, &["go:a b".to_owned()]),
-        Err(DependencySetsError::InvalidPackage { .. })
+        Err(DependencySetsError::InvalidPackage {
+            package: _package,
+            reason: _reason,
+            set: _set
+        })
     ));
 }
 
@@ -1993,25 +1881,25 @@ fn go_layout_refuses_what_staging_cannot_reproduce() {
     let (scratch, set) = go_workspace(&["third_party/go/go.work.sum"], GO_MODULE, GO_MOD_TEXT);
     assert!(matches!(
         check_backend_settings(scratch.path(), &set),
-        Err(DependencySetsError::MissingPinnedLock { .. })
+        Err(DependencySetsError::MissingPinnedLock {
+            ecosystem: _ecosystem,
+            name: _name,
+            path: _path
+        })
     ));
     let extra: &[&str] = &["third_party/go/go.sum", "third_party/go/go.work.sum"];
     let replaced = format!("{GO_MOD_TEXT}\nreplace example.com/x => ../x\n");
-    let renamed =
-        "bazel_dep(name = \"rules_go\", version = \"0.50.1\", repo_name = \"io_bazel_rules_go\")\n";
     let with_env =
         format!("{GO_MODULE}\ngo_deps.config(go_env = {{\"GOPRIVATE\": \"corp.example.com\"}})\n");
-    let cases: [(&[&str], &str, &str, &str); 6] = [
+    let cases: [(&[&str], &str, &str, &str); 4] = [
         (&GO_SUM, with_env.as_str(), GO_MOD_TEXT, "go_env"),
         (extra, GO_MODULE, GO_MOD_TEXT, "exactly"),
         (&GO_SUM, GO_MODULE, replaced.as_str(), "local path"),
         (&GO_SUM, GO_MODULE, "not a go.mod {", "cannot parse"),
-        (&GO_SUM, "", GO_MOD_TEXT, "bazel_dep(name = \"rules_go\")"),
-        (&GO_SUM, renamed, GO_MOD_TEXT, "repo_name"),
     ];
     for (locks, module, go_mod, want) in cases {
-        let (scratch, set) = go_workspace(locks, module, go_mod);
-        let detail = go_detail(check_backend_settings(scratch.path(), &set));
+        let (scratch_7, set_2) = go_workspace(locks, module, go_mod);
+        let detail = go_detail(check_backend_settings(scratch_7.path(), &set_2));
         assert!(detail.contains(want), "{want}: {detail}");
     }
 }

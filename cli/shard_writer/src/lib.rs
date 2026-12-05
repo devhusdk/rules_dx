@@ -1,47 +1,65 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! The crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::iter;
 use std::{fmt::Display, path::PathBuf};
 
 use clap::{Arg, ArgAction, Command, error::ErrorKind};
 
+/// The `ShardKind` trait.
 pub trait ShardKind: 'static {
-    const PROGRAM: &'static str;
-    const GROUP_FLAG: &'static str;
-    const USAGE: &'static str;
+    /// The `PROGRAM` constant.
     const ENTRY_SHAPE: &'static str;
+    /// The `GROUP_FLAG` constant.
+    const GROUP_FLAG: &'static str;
+    /// The `PROGRAM` constant.
+    const PROGRAM: &'static str;
+    /// The `USAGE` constant.
+    const USAGE: &'static str;
 
+    /// The `Entry` type.
     type Entry: Clone + Send + Sync + 'static;
-    type Shard;
+    /// The `Error` type.
     type Error: Display;
+    /// The `Shard` type.
+    type Shard;
 
-    fn parse_entry(raw: &str) -> Option<Self::Entry>;
-    fn shard(producer: String, group: String, entries: Vec<Self::Entry>) -> Self::Shard;
+    /// The `encode` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     fn encode(shard: &Self::Shard) -> Result<Vec<u8>, Self::Error>;
+    /// The `parse_entry` function.
+    fn parse_entry(raw: &str) -> Option<Self::Entry>;
+    /// The `shard` function.
+    fn shard(producer: String, group: String, entries: Vec<Self::Entry>) -> Self::Shard;
 }
 
+/// The `WriterError` enum.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum WriterError {
+    /// The `Usage` variant.
     #[error("{0}")]
     Usage(String),
+    /// The `Codec` variant.
     #[error("{0}")]
     Codec(String),
+    /// The `Io` variant.
     #[error("{0}")]
     Io(String),
 }
 
-fn usage<K: ShardKind>() -> WriterError {
+fn usage<K>() -> WriterError
+where
+    K: ShardKind,
+{
     WriterError::Usage(K::USAGE.to_owned())
 }
 
-fn parse_entry_value<K: ShardKind>(raw: &str) -> Result<K::Entry, String> {
+fn parse_entry_value<K>(raw: &str) -> Result<K::Entry, String>
+where
+    K: ShardKind,
+{
     K::parse_entry(raw).ok_or_else(|| format!("bad --entry {raw:?}: want {}", K::ENTRY_SHAPE))
 }
 
@@ -54,7 +72,10 @@ fn single(name: &'static str) -> Arg {
         .value_parser(clap::value_parser!(String))
 }
 
-fn command<K: ShardKind>() -> Command {
+fn command<K>() -> Command
+where
+    K: ShardKind,
+{
     Command::new(K::PROGRAM)
         .disable_help_flag(true)
         .arg(single("producer"))
@@ -69,35 +90,46 @@ fn command<K: ShardKind>() -> Command {
         .arg(single("output"))
 }
 
-fn parse_error<K: ShardKind>(error: clap::Error, args: &[String]) -> String {
-    match error.kind() {
-        ErrorKind::UnknownArgument => {
-            format!(
-                "unknown argument {:?}\n{}",
-                dx_output::unknown_token(&error, args),
-                K::USAGE
-            )
+fn parse_error<K>(error: &clap::Error, args: &[String]) -> String
+where
+    K: ShardKind,
+{
+    let kind = error.kind();
+    if kind == ErrorKind::UnknownArgument {
+        format!(
+            "unknown argument {:?}\n{}",
+            dx_output::unknown_token(error, args),
+            K::USAGE
+        )
+    } else if kind == ErrorKind::InvalidValue {
+        K::USAGE.to_owned()
+    } else if kind == ErrorKind::ValueValidation {
+        let raw = dx_output::rejected_value(error).unwrap_or_default();
+        match parse_entry_value::<K>(&raw) {
+            Err(message) => message,
+            // LCOV_EXCL_START - reason: clap reports the value it rejected, issue: 1055
+            Ok(_) => dx_output::first_line(error),
+            // LCOV_EXCL_STOP - reason: end clap reports the value it rejected, issue: 1055
         }
-        ErrorKind::InvalidValue => K::USAGE.to_owned(),
-        ErrorKind::ValueValidation => {
-            let raw = dx_output::rejected_value(&error).unwrap_or_default();
-            match parse_entry_value::<K>(&raw) {
-                Err(message) => message,
-                // LCOV_EXCL_START - reason: clap reports the value it rejected, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
-                Ok(_) => dx_output::first_line(&error),
-                // LCOV_EXCL_STOP - reason: end clap reports the value it rejected, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
-            }
-        }
-        // LCOV_EXCL_START - reason: clap kinds this command cannot raise, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
-        _ => dx_output::first_line(&error),
-        // LCOV_EXCL_STOP - reason: end clap kinds this command cannot raise, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+    } else {
+        // LCOV_EXCL_START - reason: clap kinds this command cannot raise, issue: 1055
+        dx_output::first_line(error)
+        // LCOV_EXCL_STOP - reason: end clap kinds this command cannot raise, issue: 1055
     }
 }
 
-pub fn run<K: ShardKind>(args: &[String]) -> Result<(), WriterError> {
+/// The `run` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn run<K>(args: &[String]) -> Result<(), WriterError>
+where
+    K: ShardKind,
+{
     let mut matches = command::<K>()
-        .try_get_matches_from(std::iter::once(K::PROGRAM).chain(args.iter().map(|arg| arg as &str)))
-        .map_err(|error| WriterError::Usage(parse_error::<K>(error, args)))?;
+        .try_get_matches_from(iter::once(K::PROGRAM).chain(args.iter().map(|arg| arg as &str)))
+        .map_err(|error| WriterError::Usage(parse_error::<K>(&error, args)))?;
     let output = matches.remove_one::<String>("output").map(PathBuf::from);
     let producer = matches
         .remove_one::<String>("producer")
@@ -111,15 +143,20 @@ pub fn run<K: ShardKind>(args: &[String]) -> Result<(), WriterError> {
         .unwrap_or_default();
     let bytes = K::encode(&K::shard(producer, group, entries))
         .map_err(|error| WriterError::Codec(error.to_string()))?;
-    let output = output.ok_or_else(usage::<K>)?;
-    dx_atomic_fs::write_atomic(&output, &bytes)
-        .map_err(|error| WriterError::Io(format!("cannot write {}: {error}", output.display())))
+    let target = output.ok_or_else(usage::<K>)?;
+    dx_atomic_fs::write_scratch(&target, &bytes)
+        .map_err(|error| WriterError::Io(format!("cannot write {}: {error}", target.display())))
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
-pub fn run_process<K: ShardKind>(args: Vec<String>) -> i32 {
+// LCOV_EXCL_START - reason: process shim, issue: 1055
+/// The `run_process` function.
+#[inline]
+pub fn run_process<K>(args: &[String]) -> i32
+where
+    K: ShardKind,
+{
     dx_output::init_diagnostics(false);
-    match run::<K>(&args) {
+    match run::<K>(args) {
         Ok(()) => 0,
         Err(error) => {
             tracing::error!("{}: {error}", K::PROGRAM);
@@ -127,23 +164,38 @@ pub fn run_process<K: ShardKind>(args: Vec<String>) -> i32 {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     struct FakeKind;
 
     impl ShardKind for FakeKind {
-        const PROGRAM: &'static str = "fake_shard_writer";
-        const GROUP_FLAG: &'static str = "group";
-        const USAGE: &'static str = "usage: fake_shard_writer --producer LABEL --group G --entry A|B [--entry ...] --output OUT";
         const ENTRY_SHAPE: &'static str = "A|B";
+        const GROUP_FLAG: &'static str = "group";
+        const PROGRAM: &'static str = "fake_shard_writer";
+        const USAGE: &'static str = "usage: fake_shard_writer --producer LABEL --group G --entry A|B [--entry ...] --output OUT";
 
         type Entry = (String, String);
-        type Shard = (String, String, Vec<(String, String)>);
         type Error = String;
+        type Shard = (String, String, Vec<(String, String)>);
+
+        fn encode(shard: &Self::Shard) -> Result<Vec<u8>, Self::Error> {
+            let producer = &shard.0;
+            let group = &shard.1;
+            let entries = &shard.2;
+            if !producer.starts_with("//") {
+                return Err(format!("invalid producer {producer:?}"));
+            }
+            let rendered: Vec<String> = entries
+                .iter()
+                .map(|entry| format!("{}={}", entry.0, entry.1))
+                .collect();
+            Ok(format!("{producer} {group} {}", rendered.join(",")).into_bytes())
+        }
 
         fn parse_entry(raw: &str) -> Option<Self::Entry> {
             let (left, right) = raw.split_once('|')?;
@@ -152,15 +204,6 @@ mod tests {
 
         fn shard(producer: String, group: String, entries: Vec<Self::Entry>) -> Self::Shard {
             (producer, group, entries)
-        }
-
-        fn encode(shard: &Self::Shard) -> Result<Vec<u8>, Self::Error> {
-            let (producer, group, entries) = shard;
-            if !producer.starts_with("//") {
-                return Err(format!("invalid producer {producer:?}"));
-            }
-            let rendered: Vec<String> = entries.iter().map(|(a, b)| format!("{a}={b}")).collect();
-            Ok(format!("{producer} {group} {}", rendered.join(",")).into_bytes())
         }
     }
 
@@ -181,7 +224,7 @@ mod tests {
     }
 
     fn written(dir: &tempfile::TempDir) -> String {
-        std::fs::read_to_string(out_path(dir)).expect("shard written")
+        fs::read_to_string(out_path(dir)).expect("shard written")
     }
 
     fn minimal(dir: &tempfile::TempDir, extra: &[&str]) -> Vec<String> {
@@ -324,7 +367,7 @@ mod tests {
     fn an_unwritable_output_surfaces_the_io_error() {
         let dir = scratch();
         let blocked = dir.path().join("blocked");
-        std::fs::create_dir(&blocked).expect("a directory blocks the write");
+        fs::create_dir_all(&blocked).expect("a directory blocks the write");
         let argv = args(&[
             "--producer=//x:alpha",
             "--group=rust",
@@ -334,7 +377,7 @@ mod tests {
         let error = run::<FakeKind>(&argv).expect_err("writing over a directory fails");
         let named = format!("cannot write {}: ", blocked.display());
         assert!(
-            matches!(&error, WriterError::Io(detail) if detail.starts_with(&named) && detail.len() > named.len()),
+            matches!(&error, &WriterError::Io(ref detail) if detail.starts_with(&named) && detail.len() > named.len()),
             "want an io error naming the directory, got {error:?}"
         );
         assert!(blocked.is_dir(), "the directory survives");

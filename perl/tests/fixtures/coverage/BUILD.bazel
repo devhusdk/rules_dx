@@ -1,0 +1,18 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//perl:defs.bzl", "perl_test")
+
+package(default_visibility = ["//visibility:public"])
+
+# keep
+perl_test(
+    name = "coverage_probe_test",
+    srcs = ["probe.t"],
+    data = ["hello.pl"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

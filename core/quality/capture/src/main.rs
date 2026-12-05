@@ -1,49 +1,24 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! The `capture` subcommand binary.
 
-use capture::{Placeholders, USAGE, parse, run};
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-fn text(value: std::ffi::OsString) -> Result<String, String> {
-    value
-        .into_string()
-        .map_err(|raw| format!("not UTF-8: {}", raw.to_string_lossy()))
-}
+use std::env;
+use std::io::{self, Write as _};
+use std::process;
 
-fn execute() -> Result<i32, String> {
-    let args = std::env::args_os()
-        .skip(1)
-        .map(text)
-        .collect::<Result<Vec<_>, _>>()?;
-    let request = parse(args).map_err(|error| format!("{error}\n{USAGE}"))?;
-    let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
-    let cwd = text(cwd.into_os_string())?;
-    let developer_dir = std::env::var("DEVELOPER_DIR")
-        .ok()
-        .filter(|v| !v.is_empty());
-    let sdkroot = std::env::var("SDKROOT").ok().filter(|v| !v.is_empty());
-    run(
-        &request,
-        &Placeholders {
-            execution_root: &cwd,
-            developer_dir: developer_dir.as_deref(),
-            sdkroot: sdkroot.as_deref(),
-        },
-    )
-}
+const SUBCOMMAND: &str = "capture";
+const EXIT_USAGE: i32 = 2i32;
 
+// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() {
-    match execute() {
-        Ok(code) => std::process::exit(code),
-        Err(error) => {
-            eprintln!("capture: {error}");
-            std::process::exit(2);
-        }
+    let mut args = env::args_os().skip(1);
+    if args.next().is_none_or(|arg| arg != SUBCOMMAND) {
+        drop(writeln!(
+            io::stderr(),
+            "{SUBCOMMAND}: the first argument must be {SUBCOMMAND}"
+        ));
+        process::exit(EXIT_USAGE);
     }
+    process::exit(capture::run_process(args));
 }
+// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

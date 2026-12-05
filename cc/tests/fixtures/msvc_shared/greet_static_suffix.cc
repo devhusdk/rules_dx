@@ -1,3 +1,3 @@
-#include "greet.h"
+#include "greet.hpp"
 
-std::string dx_greet_static_suffix(void) { return "!"; }
+std::string dx_greet_static_suffix() { return "!"; }

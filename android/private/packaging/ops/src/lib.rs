@@ -1,22 +1,37 @@
-//! The Android packaging operations: adb, APK sets, package checks and release signing.
+//! Android packaging operations: adb, apk sets, package checks and signing.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "runs local tools that exit on their own"
 )]
 
+/// The adb subcommand.
 pub mod adb;
+/// The apk-set subcommand.
 pub mod apk_set;
+/// The check subcommand.
 pub mod check;
+/// The sign-apk and sign-aab subcommands.
 pub mod sign;
+/// Shared failure and process helpers.
 pub mod util;
 
-/// Runs the operation `args` names and returns its exit code.
+use std::env;
+use std::io::{self, Write as _};
+use std::process::ExitCode;
+
+/// Runs the subcommand named by the process arguments.
+#[inline]
+#[must_use]
+pub fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    ExitCode::from(run(&args))
+}
+
+/// Runs the subcommand named by the first argument and returns its exit code.
+#[inline]
+#[must_use]
 pub fn run(args: &[String]) -> u8 {
     let (name, rest) = match args.split_first() {
         Some((name, rest)) => (name.as_str(), rest),
@@ -38,7 +53,7 @@ pub fn run(args: &[String]) -> u8 {
     match outcome {
         Ok(code) => code,
         Err(failure) => {
-            eprintln!("{prefix}: {}", failure.message);
+            drop(writeln!(io::stderr(), "{prefix}: {}", failure.message));
             failure.code
         }
     }

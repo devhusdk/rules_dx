@@ -1,6 +1,8 @@
 # gazelle:ignore
 
-package(default_visibility = ["//visibility:public"])
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "Cargo.lock",
@@ -18,4 +20,10 @@ exports_files(
         "src/lib.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

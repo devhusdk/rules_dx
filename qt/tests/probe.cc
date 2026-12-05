@@ -8,17 +8,18 @@
 #include <QtGlobal>
 
 #include <algorithm>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fstream>
+#include <iostream>
 #include <memory>
 #include <set>
 #include <sstream>
 #include <string>
 #include <vector>
 
-#if defined(__APPLE__)
+#ifdef __APPLE__
 #include <mach-o/dyld.h>
 #elif defined(_WIN32)
 #include <windows.h>
@@ -27,6 +28,8 @@
 #endif
 
 namespace {
+
+constexpr int kExpectedAnswer = 42;
 
 constexpr const char *kPinnedVersion = DX_QT_PINNED_VERSION;
 
@@ -41,12 +44,14 @@ const std::vector<std::string> kHostGlibc = {
     "librt.so.1",
 };
 
-#if defined(_WIN32)
+#ifdef _WIN32
 const std::vector<std::string> kHostPrefixes = {"C:/Qt/", "C:/msys64/",
                                                 "C:/vcpkg/"};
 
 const std::vector<std::string> kRequired = {
-    "Qt6Core", "Qt6Qml", "qmlplugin.dll",
+    "Qt6Core",
+    "Qt6Qml",
+    "qmlplugin.dll",
 };
 #elif defined(__APPLE__)
 const std::vector<std::string> kHostPrefixes = {"/usr/local/", "/opt/",
@@ -56,19 +61,28 @@ const std::vector<std::string> kRequired = {
     "QtCore", "QtNetwork", "QtQml", "QtQmlModels", "libqmlplugin.dylib",
 };
 #else
-const std::vector<std::string> kHostPrefixes = {"/usr/", "/lib/", "/lib64/",
-                                                "/opt/"};
+const std::vector<std::string> kHostPrefixes = {
+    "/usr/",
+    "/lib/",
+    "/lib64/",
+    "/opt/",
+};
 
-#if defined(__aarch64__)
+#ifdef __aarch64__
 constexpr const char *kPcre = "libpcre2-8.so.0";
 #else
 constexpr const char *kPcre = "libpcre.so.1";
 #endif
 
 const std::vector<std::string> kRequired = {
-    "libQt6Core.so.6",      "libQt6Network.so.6", "libQt6Qml.so.6",
-    "libQt6QmlModels.so.6", "libicuuc.so.73",     "libglib-2.0.so.0",
-    kPcre,                  "libqmlplugin.so",
+    "libQt6Core.so.6",
+    "libQt6Network.so.6",
+    "libQt6Qml.so.6",
+    "libQt6QmlModels.so.6",
+    "libicuuc.so.73",
+    "libglib-2.0.so.0",
+    kPcre,
+    "libqmlplugin.so",
 };
 #endif
 
@@ -90,38 +104,35 @@ bool StartsWith(const std::string &text, const std::string &prefix) {
 }
 
 bool OnHost(const std::string &path) {
-  for (const auto &prefix : kHostPrefixes) {
-    if (StartsWith(path, prefix)) {
-      return true;
-    }
-  }
-  return false;
+  return std::any_of(
+      kHostPrefixes.begin(), kHostPrefixes.end(),
+      [&](const std::string &prefix) { return StartsWith(path, prefix); });
 }
 
 bool IsHostGlibc(const std::string &name) {
-  for (const auto &allowed : kHostGlibc) {
-    if (name == allowed) {
-      return true;
-    }
-  }
-  return false;
+  return std::find(kHostGlibc.begin(), kHostGlibc.end(), name) !=
+         kHostGlibc.end();
 }
 
-#if defined(_WIN32)
+#ifdef _WIN32
 std::set<std::string> MappedObjects() {
+  constexpr size_t kMaxModules = 1024;
+  constexpr DWORD kMaxPathChars = 32768;
   std::set<std::string> objects;
-  std::vector<HMODULE> modules(1024);
+  std::vector<HMODULE> modules(kMaxModules);
   DWORD needed = 0;
-  if (!K32EnumProcessModules(GetCurrentProcess(), modules.data(),
-                             static_cast<DWORD>(modules.size() * sizeof(HMODULE)),
-                             &needed)) {
+  if (!K32EnumProcessModules(
+          GetCurrentProcess(), modules.data(),
+          static_cast<DWORD>(modules.size() * sizeof(HMODULE)), &needed)) {
     return objects;
   }
-  const size_t count = std::min<size_t>(needed / sizeof(HMODULE), modules.size());
+  const size_t count =
+      std::min<size_t>(needed / sizeof(HMODULE), modules.size());
   for (size_t index = 0; index < count; ++index) {
-    wchar_t buffer[32768];
-    const DWORD length = GetModuleFileNameW(modules[index], buffer, 32768);
-    if (length == 0 || length >= 32768) {
+    wchar_t buffer[kMaxPathChars];
+    const DWORD length =
+        GetModuleFileNameW(modules[index], buffer, kMaxPathChars);
+    if (length == 0 || length >= kMaxPathChars) {
       continue;
     }
     QString path = QString::fromWCharArray(buffer, length);
@@ -171,13 +182,11 @@ std::string ImportRoot() {
 }
 
 int Fail(const std::string &message) {
-  std::fprintf(stderr, "qt probe: %s\n", message.c_str());
+  std::cerr << "qt probe: " << message << "\n";
   return 1;
 }
 
-} // namespace
-
-int main(int argc, char **argv) {
+int Run(int argc, char **argv) {
   if (std::strcmp(qVersion(), kPinnedVersion) != 0) {
     return Fail(std::string("loaded Qt ") + qVersion() + ", want " +
                 kPinnedVersion);
@@ -187,7 +196,7 @@ int main(int argc, char **argv) {
     return Fail(
         "DX_QT_QMLDIR and TEST_SRCDIR must name the pinned QML imports");
   }
-  QCoreApplication app(argc, argv);
+  const QCoreApplication app(argc, argv);
   QQmlEngine engine;
   engine.setImportPathList(QStringList{QString::fromStdString(imports)});
   QQmlComponent component(&engine);
@@ -198,8 +207,9 @@ int main(int argc, char **argv) {
                 component.errorString().toStdString());
   }
   const int answer = object->property("answer").toInt();
-  if (answer != 42) {
-    return Fail("QML evaluated answer " + std::to_string(answer) + ", want 42");
+  if (answer != kExpectedAnswer) {
+    return Fail("QML evaluated answer " + std::to_string(answer) + ", want " +
+                std::to_string(kExpectedAnswer));
   }
   const std::set<std::string> objects = MappedObjects();
   std::set<std::string> loaded;
@@ -223,7 +233,19 @@ int main(int argc, char **argv) {
   for (const auto &path : objects) {
     report << path << "\n";
   }
-  std::printf("Qt %s evaluated QML with %zu shared objects:\n%s", qVersion(),
-              objects.size(), report.str().c_str());
+  std::cout << "Qt " << qVersion() << " evaluated QML with " << objects.size()
+            << " shared objects:\n"
+            << report.str();
   return 0;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  try {
+    return Run(argc, argv);
+  } catch (const std::exception &error) {
+    std::cerr << "qt probe: " << error.what() << "\n";
+    return 1;
+  }
 }

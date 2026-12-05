@@ -1,0 +1,69 @@
+load("@rules_swift//swift:swift_binary.bzl", "swift_binary")
+load("@rules_swift//swift/toolchains:swift_toolchain.bzl", "swift_toolchain")
+load("@rules_swift//swift/toolchains:swift_tools.bzl", "swift_tools")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load(":tests.bzl", "windows_linker_inputs_test")
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "tests.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+platform(
+    name = "windows_x86_64",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+)
+
+swift_tools(
+    name = "tools",
+    additional_inputs = [],
+    swift_autolink_extract = "swiftc.exe",
+    swift_driver = "swiftc.exe",
+    swift_symbolgraph_extract = "swift-symbolgraph-extract.exe",
+)
+
+swift_toolchain(
+    name = "swift_toolchain_windows",
+    testonly = True,
+    arch = "x86_64",
+    env = {"Path": "runtime"},
+    features = ["swift.no_embed_debug_module"],
+    linker_inputs = ["windows_sdk.lib"],
+    os = "windows",
+    parsed_version = "6.4.2",
+    sdkroot = "sdk",
+    swift_tools = ":tools",
+    tool_executable_suffix = ".exe",
+    version_file = "swift.version",
+    xctest_version = "0.0.0",
+)
+
+toolchain(
+    name = "windows_toolchain",
+    testonly = True,
+    target_compatible_with = ["@platforms//os:windows"],
+    toolchain = ":swift_toolchain_windows",
+    toolchain_type = "@rules_swift//toolchains:toolchain_type",
+)
+
+swift_binary(
+    name = "app",
+    testonly = True,
+    srcs = ["main.swift"],
+    tags = ["manual"],
+)
+
+windows_linker_inputs_test(
+    name = "linker_inputs_test",
+    size = "small",
+    expected_input = "windows_sdk.lib",
+    target_under_test = ":app",
+)

@@ -1,96 +1,46 @@
 use super::*;
-use std::io::{BufReader, Cursor};
-use std::sync::mpsc::Sender;
+use core::slice;
+use std::io::Cursor;
 
-struct ChannelReader {
-    receiver: mpsc::Receiver<Vec<u8>>,
-    pending: Cursor<Vec<u8>>,
-}
-
-impl Read for ChannelReader {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        loop {
-            let n = self.pending.read(buf)?;
-            if n > 0 {
-                return Ok(n);
-            }
-            match self.receiver.recv() {
-                Ok(bytes) => self.pending = Cursor::new(bytes),
-                Err(_) => return Ok(0),
-            }
-        }
-    }
-}
-
-struct ChannelWriter(Sender<Vec<u8>>);
-
-impl Write for ChannelWriter {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        let _ = self.0.send(buf.to_vec());
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-fn pipe() -> (ChannelWriter, ChannelReader) {
-    let (sender, receiver) = mpsc::channel();
-    (
-        ChannelWriter(sender),
-        ChannelReader {
-            receiver,
-            pending: Cursor::new(Vec::new()),
-        },
-    )
-}
-
-fn options() -> Options {
-    Options {
-        quiet: Duration::from_millis(100),
-        timeout: Duration::from_secs(5),
-        language_id: "pkl".to_string(),
-    }
-}
-
-/// Fake server: answers initialize, then publishes `publish(uri)` for each
-/// didOpen. Returns the methods it saw.
 fn fake_server(
     publish: fn(&str) -> Option<Value>,
     crash_after_initialize: bool,
 ) -> (
-    ChannelWriter,
-    ChannelReader,
-    std::thread::JoinHandle<Vec<String>>,
+    io::PipeWriter,
+    io::PipeReader,
+    thread::JoinHandle<Vec<String>>,
 ) {
-    let (to_server, from_client) = pipe();
-    let (to_client, from_server) = pipe();
-    let handle = std::thread::spawn(move || {
+    let (from_client, to_server) = io::pipe().expect("pipe");
+    let (from_server, to_client) = io::pipe().expect("pipe");
+    let handle = thread::spawn(move || {
         let mut input = BufReader::new(from_client);
         let mut out = to_client;
         let mut seen = Vec::new();
         while let Ok(Some(message)) = read_message(&mut input) {
-            let method = message["method"].as_str().unwrap_or("").to_string();
+            let method = message["method"].as_str().unwrap_or("").to_owned();
             seen.push(method.clone());
             if method == "initialize" {
-                let _ = write_message(
+                drop(write_message(
                     &mut out,
                     &json!({"jsonrpc": "2.0", "id": message["id"], "result": {"capabilities": {}}}),
-                );
-                let _ = write_message(
+                ));
+                drop(write_message(
                     &mut out,
-                    &json!({"jsonrpc": "2.0", "id": 99, "method": "client/registerCapability", "params": {}}),
-                );
+                    &json!({"jsonrpc": "2.0", "id": 99i32, "method": "client/registerCapability", "params": {}}),
+                ));
                 if crash_after_initialize {
-                    break;
+                    // Closing only the output keeps later client writes from failing with a broken pipe.
+                    drop(out);
+                    while let Ok(Some(_)) = read_message(&mut input) {}
+                    return seen;
                 }
             }
             if method == "textDocument/didOpen" {
                 let uri = message["params"]["textDocument"]["uri"]
                     .as_str()
                     .unwrap_or("");
-                if let Some(note) = publish(uri) {
-                    let _ = write_message(&mut out, &note);
+                if let Some(published) = publish(uri) {
+                    drop(write_message(&mut out, &published));
                 }
             }
             if method == "exit" {
@@ -102,44 +52,49 @@ fn fake_server(
     (to_server, from_server, handle)
 }
 
-fn temp_file(name: &str, text: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("lsp_check_{}_{name}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("a b.pkl");
-    std::fs::write(&path, text).unwrap();
-    path
+fn note(uri: &str, diagnostics: &Value) -> Value {
+    json!({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
+        "params": {"uri": uri, "diagnostics": diagnostics}})
 }
 
-fn note(uri: &str, diagnostics: Value) -> Option<Value> {
-    Some(
-        json!({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
-        "params": {"uri": uri, "diagnostics": diagnostics}}),
-    )
+fn options() -> Options {
+    Options {
+        language_id: "pkl".to_owned(),
+        quiet: Duration::from_millis(100u64),
+        timeout: Duration::from_secs(5u64),
+    }
+}
+
+fn temp_file(name: &str, text: &str) -> (dx_test_scratch::TempDir, PathBuf) {
+    let scratch = dx_test_scratch::scratch(&format!("lsp_check_{name}")).unwrap();
+    let path = scratch.path().join("a b.pkl");
+    fs::write(&path, text).unwrap();
+    (scratch, path)
 }
 
 #[test]
 fn collects_diagnostics_and_shuts_down() {
-    let file = temp_file("collect", "x = 1\n");
+    let (_scratch, file) = temp_file("collect", "x = 1\n");
     let (writer, reader, handle) = fake_server(
         |uri| {
-            note(
+            Some(note(
                 uri,
-                json!([{"range": {"start": {"line": 2, "character": 4}},
-                    "severity": 2, "code": "unused", "message": "unused local"}]),
-            )
+                &json!([{"range": {"start": {"line": 2i32, "character": 4i32}},
+                    "severity": 2i32, "code": "unused", "message": "unused local"}]),
+            ))
         },
         false,
     );
-    let found = check(reader, writer, std::slice::from_ref(&file), &options()).unwrap();
+    let found = check(reader, writer, slice::from_ref(&file), &options()).unwrap();
     assert_eq!(
         found,
         vec![Diagnostic {
-            file: file.clone(),
-            line: 3,
+            code: "unused".to_owned(),
             col: 5,
+            file,
+            line: 3,
+            message: "unused local".to_owned(),
             severity: 2,
-            code: "unused".to_string(),
-            message: "unused local".to_string(),
         }]
     );
     let seen = handle.join().unwrap();
@@ -158,35 +113,43 @@ fn collects_diagnostics_and_shuts_down() {
 
 #[test]
 fn clean_file_has_no_diagnostics() {
-    let file = temp_file("clean", "x = 1\n");
-    let (writer, reader, _handle) = fake_server(|uri| note(uri, json!([])), false);
+    let (_scratch, file) = temp_file("clean", "x = 1\n");
+    let (writer, reader, _handle) = fake_server(|uri| Some(note(uri, &json!([]))), false);
     assert_eq!(check(reader, writer, &[file], &options()).unwrap(), vec![]);
 }
 
 #[test]
 fn later_publish_replaces_earlier_one() {
-    let file = temp_file("replace", "x = 1\n");
+    let (_scratch, file) = temp_file("replace", "x = 1\n");
     let (writer, reader, _handle) = fake_server(
-        |uri| note(uri, json!([{"range": {"start": {}}, "message": "m"}])),
+        |uri| {
+            Some(note(
+                uri,
+                &json!([{"range": {"start": {}}, "message": "m"}]),
+            ))
+        },
         false,
     );
     let found = check(reader, writer, &[file], &options()).unwrap();
-    assert_eq!((found.len(), found[0].line, found[0].severity), (1, 1, 1));
+    assert_eq!(
+        (found.len(), found[0].line, found[0].severity),
+        (1usize, 1u64, 1u64)
+    );
 }
 
 #[test]
 fn silent_server_fails_closed_on_timeout() {
-    let file = temp_file("silent", "x = 1\n");
+    let (_scratch, file) = temp_file("silent", "x = 1\n");
     let (writer, reader, _handle) = fake_server(|_| None, false);
     let mut short = options();
-    short.timeout = Duration::from_millis(300);
+    short.timeout = Duration::from_millis(300u64);
     let error = check(reader, writer, &[file], &short).unwrap_err();
     assert!(error.contains("timed out"), "{error}");
 }
 
 #[test]
 fn crashed_server_fails_closed() {
-    let file = temp_file("crash", "x = 1\n");
+    let (_scratch, file) = temp_file("crash", "x = 1\n");
     let (writer, reader, _handle) = fake_server(|_| None, true);
     let error = check(reader, writer, &[file], &options()).unwrap_err();
     assert!(error.contains("closed"), "{error}");
@@ -201,6 +164,23 @@ fn uri_for_windows_path_has_an_empty_authority() {
 }
 
 #[test]
+fn uri_for_verbatim_windows_path_drops_the_prefix() {
+    assert_eq!(
+        file_uri(Path::new("\\\\?\\C:\\a b\\c.pkl")),
+        "file:///C:/a%20b/c.pkl"
+    );
+}
+
+#[test]
+fn uri_for_unc_path_names_the_host() {
+    assert_eq!(
+        file_uri(Path::new("\\\\?\\UNC\\h\\s\\c.pkl")),
+        "file://h/s/c.pkl"
+    );
+    assert_eq!(file_uri(Path::new("\\\\h\\s\\c.pkl")), "file://h/s/c.pkl");
+}
+
+#[test]
 fn uri_escapes_spaces() {
     assert_eq!(file_uri(Path::new("/a b/c.pkl")), "file:///a%20b/c.pkl");
 }
@@ -208,7 +188,8 @@ fn uri_escapes_spaces() {
 #[test]
 fn message_without_length_is_an_error() {
     let mut input = Cursor::new(b"X: 1\r\n\r\n".to_vec());
-    assert!(read_message(&mut input).is_err());
+    let error = read_message(&mut input).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
 }
 
 #[test]
@@ -240,9 +221,28 @@ fn vm_init_error_on_stdout_is_reported() {
     let mut out = Vec::new();
     let input = Cursor::new(b"Error occurred during initialization of VM\n".to_vec());
     let error = check(input, &mut out, &[PathBuf::from("/a.pkl")], &options()).unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("Error occurred during initialization of VM")
+    assert!(error.contains("Error occurred during initialization of VM"));
+}
+
+#[test]
+fn exception_headers_keep_first_causes_without_frames() {
+    let stderr = "Nov 15 INFO starting\n\
+java.lang.IllegalStateException: boom\n\
+\tat org.pkl.lsp.A.b(A.kt:1)\n\
+Caused by: java.nio.file.InvalidPathException: bad path\n\
+\tat org.pkl.lsp.C.d(C.kt:2)\n\
+java.lang.IllegalStateException: boom\n\
+kotlin.UninitializedPropertyAccessException: lateinit\n";
+    assert_eq!(
+        exception_headers(stderr, 2usize),
+        vec![
+            "java.lang.IllegalStateException: boom".to_owned(),
+            "Caused by: java.nio.file.InvalidPathException: bad path".to_owned(),
+        ]
+    );
+    assert_eq!(exception_headers(stderr, 8usize).len(), 3usize);
+    assert_eq!(
+        exception_headers("\tat x.Error(E.kt:1)\n", 8usize),
+        Vec::<String>::new()
     );
 }

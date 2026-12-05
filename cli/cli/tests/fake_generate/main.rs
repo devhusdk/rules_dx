@@ -1,0 +1,114 @@
+//! Fake generate tools for the cli tests.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "runs local tools that exit on their own"
+)]
+
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::Path;
+use std::process::{self, Command, ExitCode};
+
+fn write(path: &str, text: &str) -> Result<(), String> {
+    fs::write(path, text).map_err(|error| format!("write {path}: {error}"))
+}
+
+fn gazelle(args: &[String]) -> Result<Option<i32>, String> {
+    let Some(bin) = env::var("DX_FAKE_GAZELLE")
+        .ok()
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(None);
+    };
+    let Some(target) = args
+        .iter()
+        .find(|arg| arg.ends_with("dx:generate") || arg.ends_with("dx:generate_check"))
+    else {
+        return Ok(None);
+    };
+    let cwd = env::current_dir().map_err(|error| format!("current dir: {error}"))?;
+    let excludes = env::var("DX_FAKE_GAZELLE_ARGS").unwrap_or_default();
+    let mut command = Command::new(bin);
+    let armed = command
+        .arg(format!("-repo_root={}", cwd.display()))
+        .args(excludes.split(' ').filter(|part| !part.is_empty()));
+    let moded = if target.ends_with("dx:generate_check") {
+        armed.arg("-mode=diff")
+    } else {
+        armed
+    };
+    let status = moded
+        .args(args.iter().skip_while(|arg| *arg != "--").skip(1))
+        .status()
+        .map_err(|error| format!("run gazelle: {error}"))?;
+    Ok(Some(status.code().unwrap_or(1)))
+}
+
+fn bazel(args: &[String]) -> Result<Option<i32>, String> {
+    if let Some(code) = gazelle(args)? {
+        return Ok(Some(code));
+    }
+    if let Ok(intended) = env::var("DX_GENERATE_INTENDED")
+        && !intended.is_empty()
+    {
+        let mode = env::var("DX_GENERATE_MODE").unwrap_or_else(|_| "default".into());
+        write(
+            &intended,
+            &format!(
+                "{{\"mode\":\"{mode}\",\"result\":\"clean\",\"scopes\":[{{\"value\":\"//...\",\"results_complete\":true}}],\"files\":[],\"ignored_imports\":[]}}"
+            ),
+        )?;
+    }
+    if env::var("CARGO_BAZEL_REPIN").is_ok_and(|value| !value.is_empty()) {
+        write("Cargo.lock", "# lock\n")?;
+    }
+    let joined = format!(" {} ", args.join(" "));
+    let uv_like = joined.contains(" uv ") || joined.contains("uv_lock") || joined.contains("/uv");
+    match (joined.contains("pnpm"), uv_like) {
+        (true, _) => write("pnpm-lock.yaml", "lockfileVersion: 9\n")?,
+        (false, true) => write("uv.lock", "version = 1\n")?,
+        (false, false) => {}
+    }
+    Ok(None)
+}
+
+fn uv(args: &[String]) -> Result<(), String> {
+    match args.first().map(String::as_str) {
+        Some("--version") => {
+            writeln!(io::stdout(), "uv 0.13.7").map_err(|error| format!("write stdout: {error}"))?;
+        }
+        Some("lock") => {
+            let empty = fs::metadata("uv.lock").map_or(true, |meta| meta.len() == 0);
+            if empty {
+                write("uv.lock", "version = 1\n")?;
+            }
+        }
+        None | Some(_) => {}
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let mut argv = env::args();
+    let program = argv.next().unwrap_or_default();
+    let params: Vec<String> = argv.collect();
+    let name = Path::new(&program)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default();
+    let ran = match name {
+        "bazel" => bazel(&params),
+        "uv" => uv(&params).map(|()| None),
+        _ => Ok(None),
+    };
+    match ran {
+        Ok(Some(code)) => process::exit(code),
+        Ok(None) => ExitCode::SUCCESS,
+        Err(error) => {
+            drop(writeln!(io::stderr(), "fake_generate: {error}"));
+            ExitCode::FAILURE
+        }
+    }
+}

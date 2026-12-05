@@ -6,7 +6,7 @@ TOOLS = [
     tool(
         id = "perlcritic",
         adapters = {"lint": ["perl"]},
-        config = config(suffixes = [".perlcriticrc", "perlcriticrc"], tier_active = True),
+        config = config(suffixes = [".perlcriticrc", "perlcriticrc"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -14,10 +14,6 @@ TOOLS = [
                 classes = ["perl"],
                 family = "perl",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "Windows ARM64 perl is not qualified",
-                },
             ),
         ],
     ),
@@ -29,7 +25,7 @@ TOOLS = [
             files = [".perltidyrc"],
             ext = "perltidyrc",
             comment = "#",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -37,10 +33,6 @@ TOOLS = [
                 classes = ["perl"],
                 family = "perl",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "Windows ARM64 perl is not qualified",
-                },
             ),
         ],
     ),

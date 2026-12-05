@@ -1,7 +1,8 @@
 # gazelle:dx_rust_corpus false
-load("@rules_dx//core/modules:versions.bzl", "DOTNET_VERSION")
-load("@rules_dx//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
-load("@rules_dx//tools/ide:ide_tool.bzl", "ide_dotnet_tool")
+load("//core/modules:versions.bzl", "DOTNET_VERSION")
+load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load("//tools/ide:ide_tool.bzl", "ide_dotnet_tool")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -11,15 +12,10 @@ ide_acquisition_test(
     name = "ide_acquisition_test",
     binary = ":dotnet_tool",
     expected = DOTNET_VERSION,
-    tags = ["no-remote-exec"],
     version_args = ["--info"],
 )
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(
-        ["**"],
-        exclude = ["**/tests/**"],
-    ),
-    visibility = ["//visibility:public"],
+    srcs = module_srcs_glob(),
 )

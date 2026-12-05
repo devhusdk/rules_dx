@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_perl_perlcritic
+capability LINT
+stages 1
+stage perlcritic classes=perl sources=matrix/perlcritic_profile.pl
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING perlcritic Variables::ProhibitUnusedVariables matrix/perlcritic_profile.pl 77 77 fixable=false "\"$unused\" is declared but not used"
+initial WARNING perlcritic InputOutput::RequireCheckedSyscalls matrix/perlcritic_profile.pl 93 93 fixable=false "Return value of flagged function ignored - unlink"
+terminal 2
+terminal WARNING perlcritic Variables::ProhibitUnusedVariables matrix/perlcritic_profile.pl 77 77 fixable=false "\"$unused\" is declared but not used"
+terminal WARNING perlcritic InputOutput::RequireCheckedSyscalls matrix/perlcritic_profile.pl 93 93 fixable=false "Return value of flagged function ignored - unlink"
+replacements 0

@@ -1,23 +1,37 @@
-//! Checks that a package is an unsigned APK or a valid App Bundle.
+//! The check subcommand.
 
+use std::env;
+use std::fs;
+use std::io::{self, Cursor, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::util::{Captured, Outcome, Scratch, capture, reject, usage, zip_names};
+use crate::util::{Captured, Failure, Outcome, capture, reject, scratch_beside, usage};
 
-pub const PREFIX: &str = "dx-android-check";
-
+const PACKAGE_LIMITS: dx_archive::Limits = dx_archive::Limits {
+    max_entries: 1 << 20,
+    max_entry_bytes: 4 << 30,
+    max_total_bytes: 16 << 30,
+};
+pub(crate) const PREFIX: &str = "dx-android-check";
 const USAGE: &str =
     "usage: check <bundletool> <package> [--abi <abi>]... [--resource <type/name>]...";
 
-/// What a check requires of an App Bundle.
+/// Parsed check flags.
 #[derive(Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Wants {
+    /// Wanted ABIs.
     pub abis: Vec<String>,
+    /// Wanted resources.
     pub resources: Vec<String>,
 }
 
-/// Reads the `--abi` and `--resource` flags.
+/// Parses `--abi` and `--resource` flags.
+///
+/// # Errors
+/// Returns an error when a flag is unknown or lacks a value.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Wants, String> {
     let mut wants = Wants::default();
     let mut rest = args.iter();
@@ -35,45 +49,51 @@ pub fn parse(args: &[String]) -> Result<Wants, String> {
     Ok(wants)
 }
 
-/// Whether `name` is a v1 signature file.
+/// Tells whether a zip entry name is a signature file.
+#[inline]
+#[must_use]
 pub fn signature_entry(name: &str) -> bool {
     name.strip_prefix("META-INF/").is_some_and(|file| {
         !file.contains('/')
-            && file
-                .rsplit_once('.')
-                .is_some_and(|(stem, end)| !stem.is_empty() && ["RSA", "DSA", "EC", "SF"].contains(&end))
+            && file.rsplit_once('.').is_some_and(|(stem, end)| {
+                !stem.is_empty() && ["RSA", "DSA", "EC", "SF"].contains(&end)
+            })
     })
 }
 
-/// Whether `name` is a native library of `abi` in the base module.
+/// Tells whether a zip entry name is a base module library for the ABI.
+#[inline]
+#[must_use]
 pub fn base_library(name: &str, abi: &str) -> bool {
     name.strip_prefix("base/lib/")
         .and_then(|rest| rest.strip_prefix(abi))
         .and_then(|rest| rest.strip_prefix('/'))
-        .is_some_and(|file| !file.contains('/') && file.len() > 3 && file.ends_with(".so"))
+        .is_some_and(|file| {
+            !file.contains('/')
+                && file.len() > 3
+                && Path::new(file)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("so"))
+        })
 }
 
-/// Whether every entry of the zip file reads back with its recorded checksum.
+/// Tells whether every zip entry reads cleanly.
+#[inline]
+#[must_use]
 pub fn entries_intact(package: &Path) -> bool {
-    let Ok(file) = std::fs::File::open(package) else {
-        return false;
-    };
-    let Ok(mut archive) = zip::ZipArchive::new(file) else {
-        return false;
-    };
-    (0..archive.len()).all(|index| {
-        archive
-            .by_index(index)
-            .is_ok_and(|mut entry| std::io::copy(&mut entry, &mut std::io::sink()).is_ok())
-    })
+    fs::File::open(package).is_ok_and(|file| dx_archive::check_zip(file, PACKAGE_LIMITS).is_ok())
 }
 
-fn scratch() -> Result<Scratch, crate::util::Failure> {
+fn zip_names(bytes: &[u8]) -> Option<Vec<String>> {
+    dx_archive::zip_names(Cursor::new(bytes)).ok()
+}
+
+fn scratch() -> Result<tempfile::TempDir, Failure> {
     let root = ["TEST_TMPDIR", "TMPDIR"]
         .iter()
-        .find_map(|name| std::env::var_os(name).filter(|value| !value.is_empty()))
+        .find_map(|name| env::var_os(name).filter(|value| !value.is_empty()))
         .ok_or_else(|| usage("TEST_TMPDIR or TMPDIR names the scratch directory"))?;
-    Scratch::beside(&PathBuf::from(root).join("check"))
+    scratch_beside(&PathBuf::from(root).join("check"))
         .map_err(|error| usage(format!("cannot create a scratch directory: {error}")))
 }
 
@@ -82,7 +102,7 @@ fn check_apk(package: &Path, wants: &Wants) -> Outcome {
         return Err(usage("--abi and --resource apply to App Bundles only"));
     }
     let shown = package.display();
-    let bytes = std::fs::read(package).unwrap_or_default();
+    let bytes = fs::read(package).unwrap_or_default();
     let names = zip_names(&bytes)
         .ok_or_else(|| reject(format!("{shown} is not a readable zip package")))?;
     if !entries_intact(package) {
@@ -102,7 +122,10 @@ fn check_apk(package: &Path, wants: &Wants) -> Outcome {
             "{shown} already carries an APK signing block: release signing needs the unsigned package"
         )));
     }
-    println!("{PREFIX}: {shown} is an unsigned package ready to sign");
+    drop(writeln!(
+        io::stdout(),
+        "{PREFIX}: {shown} is an unsigned package ready to sign"
+    ));
     Ok(0)
 }
 
@@ -113,7 +136,10 @@ fn check_aab(bundletool: &Path, package: &Path, wants: &Wants) -> Outcome {
     let run = |args: &[&str]| -> Captured {
         capture(
             Command::new(bundletool)
-                .arg(format!("--jvm_flag=-Djava.io.tmpdir={}", work.path().display()))
+                .arg(format!(
+                    "--jvm_flag=-Djava.io.tmpdir={}",
+                    work.path().display()
+                ))
                 .args(args),
         )
     };
@@ -125,9 +151,11 @@ fn check_aab(bundletool: &Path, package: &Path, wants: &Wants) -> Outcome {
         )));
     }
     if !run(&["dump", "manifest", &bundle, "--module=base"]).success() {
-        return Err(reject(format!("{shown} has no readable base module manifest")));
+        return Err(reject(format!(
+            "{shown} has no readable base module manifest"
+        )));
     }
-    let names = std::fs::read(package)
+    let names = fs::read(package)
         .ok()
         .and_then(|bytes| zip_names(&bytes))
         .ok_or_else(|| reject(format!("{shown} is not a readable zip bundle")))?;
@@ -137,23 +165,40 @@ fn check_aab(bundletool: &Path, package: &Path, wants: &Wants) -> Outcome {
         }
     }
     for resource in &wants.resources {
-        let found = run(&["dump", "resources", &bundle, &format!("--resource={resource}")]);
-        let name = resource.split_once('/').map_or(resource.as_str(), |(_, name)| name);
+        let found = run(&[
+            "dump",
+            "resources",
+            &bundle,
+            &format!("--resource={resource}"),
+        ]);
+        let name = resource
+            .split_once('/')
+            .map_or(resource.as_str(), |(_, name)| name);
         if !found.success() || !found.text.contains(name) {
-            return Err(reject(format!("{shown} does not resolve resource {resource}")));
+            return Err(reject(format!(
+                "{shown} does not resolve resource {resource}"
+            )));
         }
     }
-    println!("{PREFIX}: {shown} is a valid app bundle");
+    drop(writeln!(
+        io::stdout(),
+        "{PREFIX}: {shown} is a valid app bundle"
+    ));
     Ok(0)
 }
 
+/// Runs the check subcommand.
+///
+/// # Errors
+/// Returns a failure when the arguments or the package are rejected.
+#[inline]
 pub fn run(args: &[String]) -> Outcome {
-    let [bundletool, package, rest @ ..] = args else {
+    let &[ref bundletool_arg, ref package_arg, ref rest @ ..] = args else {
         return Err(usage(USAGE));
     };
     let wants = parse(rest).map_err(usage)?;
-    let bundletool = PathBuf::from(bundletool);
-    let package = PathBuf::from(package);
+    let bundletool = PathBuf::from(bundletool_arg);
+    let package = PathBuf::from(package_arg);
     if !bundletool.is_file() {
         return Err(usage(format!("no bundletool at {}", bundletool.display())));
     }

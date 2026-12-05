@@ -1,19 +1,26 @@
-load("//dart:defs.bzl", "dart_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+package(default_visibility = ["//:__subpackages__"])
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "dx_bench",
+)
 
 # gazelle:dx_external pub dart/private/bench/pubspec.lock dx_dart_bench_deps
-
-package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "pubspec.lock",
     "pubspec.yaml",
 ])
 
+# keep
 dart_library(
     name = "bench",
     srcs = ["lib/dx_bench.dart"],
-    package_name = "dx_bench",
+    package = ":pubspec-metadata",
     deps = ["@dx_dart_bench_deps//:benchmark_harness"],
 )
 
@@ -21,4 +28,10 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

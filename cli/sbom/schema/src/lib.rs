@@ -1,28 +1,30 @@
-//! Test-only SBOM checks: the vendored official SPDX 2.3 and CycloneDX 1.6 JSON schemas plus the
-//! dx_sbom graph rules.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! Validates SPDX and `CycloneDX` documents against their vendored schemas.
 
+use dx_sbom::cyclonedx::{self, CycloneDxDocument};
+use jsonschema::{Registry, RegistryBuilder, draft7};
 use serde_json::Value;
 
-/// The SPDX 2.3 JSON schema (draft-07), vendored from spdx/spdx-spec at tag v2.3.
-pub const SPDX_2_3_SCHEMA: &str = include_str!("../spdx-schema.json");
+/// The vendored `CycloneDX` 1.6 schema text.
+pub const CYCLONEDX_1_6_SCHEMA: &str = include_str!(env!("DX_CYCLONEDX_1_6_SCHEMA"));
 
-/// Returns every SPDX 2.3 JSON schema violation in `instance`, as `<path>: <message>` lines.
+const CYCLONEDX_JSF_SCHEMA: &str = include_str!(env!("DX_CYCLONEDX_JSF_SCHEMA"));
+
+const CYCLONEDX_SPDX_SCHEMA: &str = include_str!(env!("DX_CYCLONEDX_SPDX_SCHEMA"));
+
+/// The vendored SPDX 2.3 schema text.
+pub const SPDX_2_3_SCHEMA: &str = include_str!(env!("DX_SPDX_2_3_SCHEMA"));
+
+/// Lists the SPDX 2.3 schema violations of a parsed document.
+#[inline]
+#[must_use]
 pub fn schema_errors(instance: &Value) -> Vec<String> {
     let schema: Value = match serde_json::from_str(SPDX_2_3_SCHEMA) {
         Ok(schema) => schema,
         Err(error) => return vec![format!("vendored SPDX schema is not JSON: {error}")],
     };
-    let validator = match jsonschema::draft7::new(&schema) {
+    let validator = match draft7::new(&schema) {
         Ok(validator) => validator,
         Err(error) => return vec![format!("vendored SPDX schema does not compile: {error}")],
     };
@@ -32,7 +34,9 @@ pub fn schema_errors(instance: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Checks SPDX JSON text against the 2.3 schema, then against [`dx_sbom::reference_errors`].
+/// Lists schema and reference errors of SPDX JSON text.
+#[inline]
+#[must_use]
 pub fn spdx_errors(text: &str) -> Vec<String> {
     let value: Value = match serde_json::from_str(text) {
         Ok(value) => value,
@@ -46,15 +50,9 @@ pub fn spdx_errors(text: &str) -> Vec<String> {
     errors
 }
 
-/// The CycloneDX 1.6 JSON schema (draft-07) and the two files it references, vendored from
-/// CycloneDX/specification at tag 1.6.
-pub const CYCLONEDX_1_6_SCHEMA: &str = include_str!("../bom-1.6.schema.json");
-
-const CYCLONEDX_SPDX_SCHEMA: &str = include_str!("../spdx.schema.json");
-
-const CYCLONEDX_JSF_SCHEMA: &str = include_str!("../jsf-0.82.schema.json");
-
-/// Returns every CycloneDX 1.6 JSON schema violation in `instance`, as `<path>: <message>` lines.
+/// Lists the `CycloneDX` 1.6 schema violations of a parsed document.
+#[inline]
+#[must_use]
 pub fn cyclonedx_schema_errors(instance: &Value) -> Vec<String> {
     let parse = |text: &str| serde_json::from_str::<Value>(text).map_err(|error| error.to_string());
     let (bom, spdx, jsf) = match (
@@ -67,18 +65,15 @@ pub fn cyclonedx_schema_errors(instance: &Value) -> Vec<String> {
             return vec![format!("vendored CycloneDX schema is not JSON: {error}")];
         }
     };
-    let registry = jsonschema::Registry::new()
+    let built = Registry::new()
         .add("http://cyclonedx.org/schema/spdx.schema.json", spdx)
         .and_then(|builder| builder.add("http://cyclonedx.org/schema/jsf-0.82.schema.json", jsf))
-        .and_then(|builder| builder.prepare());
-    let registry = match registry {
+        .and_then(RegistryBuilder::prepare);
+    let registry = match built {
         Ok(registry) => registry,
         Err(error) => return vec![format!("vendored CycloneDX schema registry: {error}")],
     };
-    let validator = match jsonschema::draft7::options()
-        .with_registry(&registry)
-        .build(&bom)
-    {
+    let validator = match draft7::options().with_registry(&registry).build(&bom) {
         Ok(validator) => validator,
         Err(error) => {
             return vec![format!(
@@ -92,16 +87,17 @@ pub fn cyclonedx_schema_errors(instance: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Checks CycloneDX JSON text against the 1.6 schema, then against
-/// [`dx_sbom::cyclonedx::reference_errors`].
+/// Lists schema and reference errors of `CycloneDX` JSON text.
+#[inline]
+#[must_use]
 pub fn cyclonedx_errors(text: &str) -> Vec<String> {
     let value: Value = match serde_json::from_str(text) {
         Ok(value) => value,
         Err(error) => return vec![format!("CycloneDX text is not JSON: {error}")],
     };
     let mut errors = cyclonedx_schema_errors(&value);
-    match serde_json::from_value::<dx_sbom::cyclonedx::CycloneDxDocument>(value) {
-        Ok(document) => errors.extend(dx_sbom::cyclonedx::reference_errors(&document)),
+    match serde_json::from_value::<CycloneDxDocument>(value) {
+        Ok(document) => errors.extend(cyclonedx::reference_errors(&document)),
         Err(error) => errors.push(format!("CycloneDX text is not a dx_sbom document: {error}")),
     }
     errors

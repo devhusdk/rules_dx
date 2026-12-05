@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//cc/private/toolchains:bindings.bzl", "CC_COMPILERS")
 
 string_flag(
     name = "compiler",
@@ -11,13 +11,13 @@ string_flag(
 
 alias(
     name = "gcc_linux_glibc",
-    actual = "//cc/private/toolchains:gcc_linux_glibc",
+    actual = "//cc/private/toolchain:gcc_linux_glibc",
     visibility = ["//visibility:public"],
 )
 
 alias(
     name = "gcc_linux_libstdcxx",
-    actual = "//cc/private/toolchains:gcc_linux_libstdcxx",
+    actual = "//cc/private/toolchain:gcc_linux_libstdcxx",
     visibility = ["//visibility:public"],
 )
 
@@ -26,6 +26,8 @@ exports_files([
     "defs.bzl",
     "extensions.bzl",
     "lang.json",
+    "pins.json",
+    "windows_extensions.bzl",
 ])
 
 filegroup(
@@ -34,12 +36,33 @@ filegroup(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
+        "pins.json",
+        "windows_extensions.bzl",
     ],
     visibility = ["//:__subpackages__"],
 )
 
 real_source_target(
     name = "corpus_markdown",
+    markdown_siblings = [
+        "//docs:own-cc-toolchain.md",
+    ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+        "windows_extensions.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tools/api:__pkg__"],
 )

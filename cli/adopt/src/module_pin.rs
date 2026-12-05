@@ -1,22 +1,28 @@
-//! Edits the version of the rules_dx `bazel_dep` in `MODULE.bazel` or an included file.
-
+use core::fmt::Display;
+use std::fs::{create_dir_all, read_to_string};
+use std::io::Error as IoError;
 use std::path::Path;
 
-use dx_module_bazel::ModuleFile;
+use dx_atomic_fs::write_atomic;
+use dx_error::DxError;
+use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
 
 use crate::AdoptError;
 
 const MODULE_FILE: &str = "MODULE.bazel";
 
-/// One planned file change: the workspace-relative path and its text before and after.
+/// A planned rewrite of one module file.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModuleEdit {
-    pub path: String,
-    pub old: String,
+    /// New file content.
     pub new: String,
+    /// Content the plan was made from.
+    pub old: String,
+    /// Path relative to the workspace root.
+    pub path: String,
 }
 
-fn refuse(path: &str, detail: impl std::fmt::Display) -> AdoptError {
+fn refuse(path: &str, detail: impl Display) -> AdoptError {
     AdoptError::ModulePin {
         path: path.to_owned(),
         detail: detail.to_string(),
@@ -30,28 +36,33 @@ fn is_one_line_dep(line: &str) -> bool {
         .is_some_and(|version| !version.contains('"'))
 }
 
-/// Plans setting the rules_dx `bazel_dep` version to `version`. Writes nothing.
+/// Plans a change of the `rules_dx` `bazel_dep` version in `MODULE.bazel`.
+///
+/// # Errors
+/// Returns [`AdoptError`] when the version is empty or the dep is missing, repeated, or not on one line.
+#[inline]
 pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, AdoptError> {
     if version.is_empty() {
         return Err(AdoptError::EmptyVersion);
     }
     let read = |rel: &str| {
-        std::fs::read_to_string(root.join(rel)).map_err(|e| format!("cannot read {rel}: {e}"))
+        read_to_string(root.join(rel)).map_err(|error| format!("cannot read {rel}: {error}"))
     };
     let root_text = read(MODULE_FILE).map_err(|detail| refuse(MODULE_FILE, detail))?;
-    let read_include = |label: &str| -> Result<String, dx_error::DxError> {
-        let rel = dx_module_bazel::include_rel("", label).map_err(dx_error::DxError::failure)?;
-        read(&rel).map_err(dx_error::DxError::failure)
+    let read_include = |label: &str| -> Result<String, DxError> {
+        let rel = include_rel("", label).map_err(DxError::failure)?;
+        read(&rel).map_err(DxError::failure)
     };
-    let files = dx_module_bazel::load_with_includes_labeled(&root_text, &read_include)
+    let files = load_with_includes_labeled(&root_text, &read_include)
         .map_err(|detail| refuse(MODULE_FILE, detail))?;
 
     let mut found: Vec<(String, &ModuleFile)> = Vec::new();
-    for (label, file) in &files {
-        let path = match label {
+    for (label, file) in files.iter().map(|entry| (&entry.0, &entry.1)) {
+        let path = match label.as_ref() {
             None => MODULE_FILE.to_owned(),
-            Some(label) => dx_module_bazel::include_rel("", label)
-                .map_err(|detail| refuse(MODULE_FILE, detail))?,
+            Some(include) => {
+                include_rel("", include).map_err(|detail| refuse(MODULE_FILE, detail))?
+            }
         };
         let count = file
             .calls()
@@ -62,19 +73,23 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
             found.push((path.clone(), file));
         }
     }
-    match found.as_slice() {
-        [] => Err(refuse(
+    match found.first() {
+        None => Err(refuse(
             MODULE_FILE,
             "no bazel_dep(name = \"rules_dx\") in it or its includes",
         )),
-        [(path, _)] if path != MODULE_FILE => Err(refuse(
-            path,
-            "the rules_dx bazel_dep must be in MODULE.bazel itself, not an included file; move it to one line in the root MODULE.bazel",
-        )),
-        [(path, file)] => {
+        Some(entry) if found.len() == 1 => {
+            let path = &entry.0;
+            let file = entry.1;
+            if path != MODULE_FILE {
+                return Err(refuse(
+                    path,
+                    "the rules_dx bazel_dep must be in MODULE.bazel itself, not an included file; move it to one line in the root MODULE.bazel",
+                ));
+            }
             let new = file
                 .set_bazel_dep_version("rules_dx", version)
-                .map_err(|e| refuse(path, e))?;
+                .map_err(|error| refuse(path, error))?;
             let old = read(path).map_err(|detail| refuse(path, detail))?;
             if !old.lines().any(is_one_line_dep) {
                 return Err(refuse(
@@ -83,19 +98,19 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
                 ));
             }
             Ok(ModuleEdit {
-                path: path.clone(),
-                old,
                 new,
+                old,
+                path: path.clone(),
             })
         }
-        many => {
-            let mut paths: Vec<&str> = many.iter().map(|(path, _)| path.as_str()).collect();
+        Some(_) => {
+            let mut paths: Vec<&str> = found.iter().map(|entry| entry.0.as_str()).collect();
             paths.dedup();
             Err(refuse(
                 MODULE_FILE,
                 format!(
                     "{} bazel_dep(name = \"rules_dx\") calls, in {}",
-                    many.len(),
+                    found.len(),
                     paths.join(", ")
                 ),
             ))
@@ -103,50 +118,69 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
     }
 }
 
-/// Writes a planned edit, refusing when the file changed since it was planned.
+/// Writes a planned edit when the file still matches the plan.
+///
+/// # Errors
+/// Returns [`AdoptError`] when the file cannot be read or written, or changed since planning.
+#[inline]
 pub fn write_module_edit(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
     let full = root.join(&edit.path);
-    let current = std::fs::read_to_string(&full).map_err(|e| AdoptError::ReadFile {
+    let current = read_to_string(&full).map_err(|error| AdoptError::ReadFile {
         path: edit.path.clone(),
-        detail: e.to_string(),
+        detail: error.to_string(),
     })?;
     if current != edit.old {
         return Err(refuse(&edit.path, "changed since the edit was planned"));
     }
-    dx_atomic_fs::write_atomic(&full, edit.new.as_bytes()).map_err(|e| AdoptError::WriteFile {
+    write_atomic(&full, edit.new.as_bytes()).map_err(|error| AdoptError::WriteFile {
         path: edit.path.clone(),
-        detail: e.to_string(),
+        detail: error.to_string(),
     })
 }
 
-/// Writes a planned edit; a file planned from nothing is created with its directories.
+/// Writes a planned edit, creating the file when the plan starts from nothing.
+///
+/// # Errors
+/// Returns [`AdoptError`] when the file cannot be read or written, or changed since planning.
+#[inline]
 pub fn write_edit_or_create(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
     let full = root.join(&edit.path);
     if !edit.old.is_empty() || full.exists() {
         return write_module_edit(root, edit);
     }
-    let write_error = |e: std::io::Error| AdoptError::WriteFile {
+    let write_error = |error: IoError| AdoptError::WriteFile {
         path: edit.path.clone(),
-        detail: e.to_string(),
+        detail: error.to_string(),
     };
     if let Some(parent) = full.parent() {
-        std::fs::create_dir_all(parent).map_err(write_error)?;
+        create_dir_all(parent).map_err(write_error)?;
     }
-    dx_atomic_fs::write_atomic(&full, edit.new.as_bytes()).map_err(write_error)
+    write_atomic(&full, edit.new.as_bytes()).map_err(write_error)
 }
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    use std::fs::{Permissions, set_permissions};
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use dx_test_scratch::{TempDir, scratch, write};
+
     use super::*;
-    use dx_test_scratch::{scratch, write};
 
     const DEP: &str = "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
 
-    fn plan(files: &[(&str, &str)]) -> Result<ModuleEdit, AdoptError> {
-        let dir = scratch("module_pin");
-        for (rel, text) in files {
-            write(dir.path(), rel, text);
+    fn fixture(files: &[(&str, &str)]) -> TempDir {
+        let dir = scratch("module_pin").unwrap();
+        for &(rel, text) in files {
+            write(dir.path(), rel, text).unwrap();
         }
+        dir
+    }
+
+    fn plan(files: &[(&str, &str)]) -> Result<ModuleEdit, AdoptError> {
+        let dir = fixture(files);
         plan_rules_dx_version(dir.path(), "2.0.0")
     }
 
@@ -206,8 +240,8 @@ mod tests {
 
     #[test]
     fn refuses_an_empty_version() {
-        let dir = scratch("module_pin_empty");
-        write(dir.path(), "MODULE.bazel", DEP);
+        let dir = scratch("module_pin_empty").unwrap();
+        write(dir.path(), "MODULE.bazel", DEP).unwrap();
         assert_eq!(
             plan_rules_dx_version(dir.path(), ""),
             Err(AdoptError::EmptyVersion)
@@ -230,11 +264,11 @@ mod tests {
 
     #[test]
     fn writes_the_plan_and_rejects_a_stale_one() {
-        let dir = scratch("module_pin_write");
-        write(dir.path(), "MODULE.bazel", DEP);
+        let dir = scratch("module_pin_write").unwrap();
+        write(dir.path(), "MODULE.bazel", DEP).unwrap();
         let edit = plan_rules_dx_version(dir.path(), "2.0.0").expect("plan");
         write_module_edit(dir.path(), &edit).expect("write");
-        let text = std::fs::read_to_string(dir.path().join("MODULE.bazel")).expect("read");
+        let text = read_to_string(dir.path().join("MODULE.bazel")).expect("read");
         assert_eq!(text, edit.new);
         let err = write_module_edit(dir.path(), &edit).expect_err("stale");
         assert!(err.to_string().contains("changed since"), "{err}");
@@ -243,19 +277,23 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_failed_write_leaves_module_bazel_unchanged() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = scratch("module_pin_failed_write");
-        write(dir.path(), "MODULE.bazel", DEP);
+        let dir = scratch("module_pin_failed_write").unwrap();
+        write(dir.path(), "MODULE.bazel", DEP).unwrap();
         let edit = plan_rules_dx_version(dir.path(), "2.0.0").expect("plan");
         let root = dir.path();
-        std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o555)).expect("chmod");
+        set_permissions(root, Permissions::from_mode(0o555)).expect("chmod");
         let result = write_module_edit(root, &edit);
-        std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        set_permissions(root, Permissions::from_mode(0o755)).expect("chmod");
+        let text = read_to_string(root.join("MODULE.bazel")).expect("read");
+        if dx_test_scratch::running_as_root() {
+            result.expect("root writes through the mode");
+            assert_eq!(text, edit.new);
+            return;
+        }
         assert!(
             result.is_err(),
             "write into a read-only directory must fail"
         );
-        let text = std::fs::read_to_string(root.join("MODULE.bazel")).expect("read");
         assert_eq!(text, DEP);
     }
 }

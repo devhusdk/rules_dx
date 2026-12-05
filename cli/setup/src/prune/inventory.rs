@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -7,64 +8,79 @@ use crate::{
     GenerationId, SETUPS_DIR_NAME,
 };
 
-use crate::prune::PruneError;
+use crate::prune::Failure;
 use crate::prune::planning::{GenerationView, PruneInputs, PrunePlan, plan_prune};
 use crate::prune::records::{SetupRecordView, validate_record};
 use dx_atomic_fs::lease::GenerationUse;
+use dx_path::state;
 
+/// `CollectedInventory`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CollectedInventory {
-    pub records: Vec<SetupRecordView>,
-    pub generations: Vec<GenerationView>,
-    pub current_hex: Option<String>,
-    pub active_setup_hexes: Vec<String>,
+    /// Active generation hexes.
     pub active_generation_hexes: Vec<String>,
-    pub unmanaged_names: Vec<String>,
+    /// Active setup hexes.
+    pub active_setup_hexes: Vec<String>,
+    /// Current hex.
+    pub current_hex: Option<String>,
+    /// Generations.
+    pub generations: Vec<GenerationView>,
+    /// Observation unknown.
     pub observation_unknown: bool,
+    /// Previous hex.
     pub previous_hex: Option<String>,
+    /// Records.
+    pub records: Vec<SetupRecordView>,
+    /// Unmanaged names.
+    pub unmanaged_names: Vec<String>,
 }
 
 impl CollectedInventory {
-    pub fn prune_inputs(&self) -> PruneInputs<'_> {
-        PruneInputs {
-            records: &self.records,
-            generations: &self.generations,
-            current_hex: self.current_hex.as_deref(),
-            active_setup_hexes: &self.active_setup_hexes,
-            active_generation_hexes: &self.active_generation_hexes,
-            unmanaged_names: &self.unmanaged_names,
-            observation_unknown: self.observation_unknown,
-            previous_hex: self.previous_hex.as_deref(),
-        }
-    }
-
+    /// Plan.
+    #[must_use]
+    #[inline]
     pub fn plan(&self) -> PrunePlan {
         plan_prune(self.prune_inputs())
     }
-}
 
-fn entry_names(dir: &Path) -> Result<Vec<String>, PruneError> {
-    if !dir.exists() {
-        match fs::read_dir(dir) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => {
-                return Err(PruneError::Install {
-                    reason: format!("cannot list {}: {e}", dir.display()),
-                });
-            }
-            Ok(_) => {}
+    /// Prune inputs.
+    #[must_use]
+    #[inline]
+    pub fn prune_inputs(&self) -> PruneInputs<'_> {
+        PruneInputs {
+            active_generation_hexes: &self.active_generation_hexes,
+            active_setup_hexes: &self.active_setup_hexes,
+            current_hex: self.current_hex.as_deref(),
+            generations: &self.generations,
+            observation_unknown: self.observation_unknown,
+            previous_hex: self.previous_hex.as_deref(),
+            records: &self.records,
+            unmanaged_names: &self.unmanaged_names,
         }
     }
+}
+
+fn entry_names(dir: &Path) -> Result<Vec<String>, Failure> {
+    match fs::metadata(dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => {
+            return Err(Failure::Install {
+                reason: format!("cannot list {}: {e}", dir.display()),
+            });
+        }
+        Ok(meta) if !meta.is_dir() => {
+            return Err(Failure::Install {
+                reason: format!("{} is not a directory", dir.display()),
+            });
+        }
+        Ok(_) => {}
+    }
     let mut names = Vec::new();
-    for entry in walkdir::WalkDir::new(dir).max_depth(1).min_depth(1) {
-        let entry = entry.map_err(|e| PruneError::Install {
+    for item in walkdir::WalkDir::new(dir).max_depth(1).min_depth(1) {
+        let entry = item.map_err(|e| Failure::Install {
             reason: format!("cannot list {}: {e}", dir.display()),
         })?;
-        if let Some(name) = entry.file_name().to_str() {
-            names.push(name.to_owned());
-        } else {
-            names.push("<non-utf8-name>".to_owned());
-        }
+        names.push(entry.file_name().to_string_lossy().into_owned());
     }
     names.sort();
     Ok(names)
@@ -73,26 +89,32 @@ fn entry_names(dir: &Path) -> Result<Vec<String>, PruneError> {
 fn generation_hex_from_link_target(target: &Path) -> Option<String> {
     target
         .file_name()
-        .and_then(|name| name.to_str())
+        .and_then(OsStr::to_str)
         .filter(|text| GenerationId::new(text).is_ok())
         .map(str::to_owned)
 }
 
+/// Collect inventory.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn collect_inventory(
     workspace_root: &Path,
     active_setup_hexes: &[String],
     active_generation_hexes: &[String],
-) -> Result<CollectedInventory, PruneError> {
+) -> Result<CollectedInventory, Failure> {
     if !workspace_root.is_dir() {
-        return Err(PruneError::WorkspaceRoot {
+        return Err(Failure::WorkspaceRoot {
             path: workspace_root.to_path_buf(),
         });
     }
-    let dx_dir = dx_path::state::local_dir(workspace_root);
+    let dx_dir = state::local_dir(workspace_root);
     let setups_dir = dx_dir.join(SETUPS_DIR_NAME);
     let mut inventory = CollectedInventory {
-        active_setup_hexes: active_setup_hexes.to_vec(),
         active_generation_hexes: active_generation_hexes.to_vec(),
+        active_setup_hexes: active_setup_hexes.to_vec(),
         ..CollectedInventory::default()
     };
 
@@ -100,31 +122,27 @@ pub fn collect_inventory(
     match fs::symlink_metadata(&current_link) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => {
-            return Err(PruneError::CurrentInvalid {
+            return Err(Failure::CurrentInvalid {
                 reason: format!("cannot inspect {}: {e}", current_link.display()),
             });
         }
         Ok(meta) => {
             if !meta.file_type().is_symlink() {
-                return Err(PruneError::CurrentInvalid {
+                return Err(Failure::CurrentInvalid {
                     reason: format!(
                         "{} is not a symlink; refusing to adopt foreign state",
                         current_link.display()
                     ),
                 });
             }
-            let target = fs::read_link(&current_link).map_err(|e| PruneError::CurrentInvalid {
+            let target = fs::read_link(&current_link).map_err(|e| Failure::CurrentInvalid {
                 reason: format!("cannot read {}: {e}", current_link.display()),
             })?;
-            let hex = target
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or_default()
-                .to_owned();
+            let hex = target.to_str().unwrap_or_default().to_owned();
             if GenerationId::new(&hex).is_err() {
-                return Err(PruneError::CurrentInvalid {
+                return Err(Failure::CurrentInvalid {
                     reason: format!(
-                        "{} points at {hex:?}, want a setup digest; refusing digest-spoofed state",
+                        "{} points at {target:?}, want a setup digest beside it; refusing foreign or digest-spoofed state",
                         current_link.display()
                     ),
                 });
@@ -165,7 +183,7 @@ pub fn collect_inventory(
             if GenerationId::new(&name).is_ok() {
                 inventory
                     .generations
-                    .push(GenerationView { kind, hex: name });
+                    .push(GenerationView { hex: name, kind });
             } else {
                 inventory.unmanaged_names.push(name);
             }
@@ -189,7 +207,11 @@ pub fn collect_inventory(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::prune::fixtures::*;
+    use crate::prune::fixtures::{
+        digest, pair_env_gen, setup_pair, two_record_workspace, workspace_of,
+    };
+    use dx_path::state;
+    use std::fs;
 
     #[cfg(windows)]
     fn symlink_dir(target: &Path, link: &Path) {
@@ -204,13 +226,13 @@ mod tests {
     #[test]
     fn inventory_validates_records_and_flags_unmanaged() {
         let scratch = {
-            let __scratch = dx_test_scratch::scratch("dx-prune-test-inventory-");
-            std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
-            __scratch
+            let made = dx_test_scratch::scratch("dx-prune-test-inventory-").unwrap();
+            fs::create_dir_all(made.path().join("ws")).expect("create workspace");
+            made
         };
         let root = scratch.path().to_path_buf();
         let (workspace, stale_hex, current_hex) = two_record_workspace(&root);
-        let dx_dir = dx_path::state::local_dir(&workspace);
+        let dx_dir = state::local_dir(&workspace);
         fs::create_dir_all(dx_dir.join("environments").join("latest")).expect("unmanaged gen");
         fs::create_dir_all(dx_dir.join("generated").join("not-hex")).expect("unmanaged gen");
         fs::create_dir_all(dx_dir.join("setups").join("scratch")).expect("unmanaged record");
@@ -252,6 +274,52 @@ mod tests {
                 .iter()
                 .any(|generation| generation.hex == "latest" || generation.hex == "not-hex")
         );
-        let _ = fs::remove_dir_all(&root);
+        dx_atomic_fs::discard_dir(&root);
+    }
+
+    #[test]
+    fn generation_root_that_is_a_file_is_an_error() {
+        let scratch = dx_test_scratch::scratch("dx-prune-test-file-root-").unwrap();
+        let workspace = workspace_of(scratch.path());
+        let dx_dir = state::local_dir(&workspace);
+        fs::create_dir_all(&dx_dir).expect("dx dir");
+        fs::write(dx_dir.join("environments"), "not a directory").expect("file root");
+        assert!(matches!(
+            collect_inventory(&workspace, &[], &[]),
+            Err(Failure::Install { .. })
+        ));
+    }
+
+    #[test]
+    fn current_pointer_outside_setups_is_refused() {
+        let scratch = dx_test_scratch::scratch("dx-prune-test-pointer-outside-").unwrap();
+        let workspace = workspace_of(scratch.path());
+        fs::create_dir_all(&workspace).expect("workspace");
+        crate::commit_pair(&workspace, &setup_pair('1', '2')).expect("commit");
+        let (hex, _, _) = pair_env_gen('1', '2');
+        let foreign = scratch.path().join("foreign").join(&hex);
+        fs::create_dir_all(&foreign).expect("foreign record");
+        let current = state::local_dir(&workspace).join("setups").join("current");
+        dx_test_scratch::remove_directory_link(&current).expect("remove pointer");
+        symlink_dir(&foreign, &current);
+        assert!(matches!(
+            collect_inventory(&workspace, &[], &[]),
+            Err(Failure::CurrentInvalid { .. })
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn distinct_non_utf8_names_stay_distinct() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let scratch = dx_test_scratch::scratch("dx-prune-test-non-utf8-").unwrap();
+        let workspace = workspace_of(scratch.path());
+        let environments = state::local_dir(&workspace).join("environments");
+        fs::create_dir_all(&environments).expect("environments");
+        for raw in [&b"a\xff"[..], &b"b\xfe"[..]] {
+            fs::create_dir_all(environments.join(OsStr::from_bytes(raw))).expect("odd name");
+        }
+        let inventory = collect_inventory(&workspace, &[], &[]).expect("collect");
+        assert_eq!(inventory.unmanaged_names.len(), 2);
     }
 }

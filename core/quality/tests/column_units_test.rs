@@ -1,26 +1,25 @@
-//! Runs pinned tools on lines with an astral emoji and `é` before the finding,
-//! so each parser's column units are checked against what the tool reports.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "tests run local programs under the Bazel test timeout"
+)]
 
+use dx_testing::env_file;
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::eslint::parse_eslint;
+use quality_adapter::parsers::pmd::parse_pmd;
 use std::path::{Path, PathBuf};
 
 use dx_testing::serde_json::Value;
 use quality_adapter::commands::{self, Invocation};
 use quality_adapter::launch::ResolvedTool;
-use quality_adapter::parsers::{self, FileFinding};
 use quality_adapter::{ColumnEncoding, place_finding};
 
-fn tool(variable: &str) -> PathBuf {
-    let rel = std::env::var(variable).unwrap_or_else(|_| panic!("{variable} must be set"));
-    dx_testing::resolve_runfiles(&rel)
-}
-
 struct Run {
+    combined: String,
     code: Option<i32>,
     stdout: String,
-    combined: String,
 }
 
-/// Runs `invocation` in `cwd`, with the launcher's own runfiles when it has them.
 fn run(invocation: &Invocation, cwd: &Path) -> Run {
     let program = Path::new(&invocation.argv[0]);
     let mut command = std::process::Command::new(program);
@@ -38,8 +37,8 @@ fn run(invocation: &Invocation, cwd: &Path) -> Run {
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr);
     Run {
-        code: output.status.code(),
         combined: format!("{stdout}{stderr}"),
+        code: output.status.code(),
         stdout,
     }
 }
@@ -50,7 +49,6 @@ fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
     path
 }
 
-/// The byte range of the one finding with `rule`, placed in `text`.
 fn placed(findings: &[FileFinding], rule: &str, text: &str, context: &str) -> (u64, Option<u64>) {
     let found = findings
         .iter()
@@ -70,7 +68,6 @@ fn byte_of(text: &str, marker: &str) -> u64 {
     text.find(marker).expect("marker in fixture") as u64
 }
 
-/// The SARIF driver version and whether the run states its `columnKind`.
 fn sarif_facts(stdout: &str) -> (String, Option<String>) {
     let log: Value = dx_testing::serde_json::from_str(stdout).expect("SARIF output");
     let run = &log["runs"][0];
@@ -82,8 +79,6 @@ fn sarif_facts(stdout: &str) -> (String, Option<String>) {
     (version, run["columnKind"].as_str().map(str::to_owned))
 }
 
-/// Asserts a SARIF tool's `rule` findings land on `markers` in line order,
-/// whether the run states its column units or leaves them to `absent`.
 fn assert_sarif_lands(
     out: &Run,
     name: &str,
@@ -111,17 +106,24 @@ fn assert_sarif_lands(
     for (found, marker) in found.into_iter().zip(markers) {
         let encoding = match found.finding.encoding {
             ColumnEncoding::ScalarsTabs { .. } => ColumnEncoding::Scalars,
-            other => other,
+            other @ (ColumnEncoding::Scalars | ColumnEncoding::Utf16 | ColumnEncoding::Utf8) => {
+                other
+            }
         };
         assert_eq!(encoding, expected, "{context}");
         let placed = place_finding(&found.finding, "fixture", text)
             .unwrap_or_else(|err| panic!("{rule} did not place ({context}): {err}: {stdout}"));
         let line_start = text
             .split_inclusive('\n')
-            .take(found.finding.start.line as usize - 1)
+            .take(usize::try_from(found.finding.start.line).expect("line fits in usize") - 1)
             .map(str::len)
             .sum::<usize>();
-        let want = line_start + text[line_start..].find(marker).expect("marker on line");
+        let want = line_start
+            + text
+                .get(line_start..)
+                .expect("string slice within bounds")
+                .find(marker)
+                .expect("marker on line");
         assert_eq!(
             placed.start_byte,
             Some(want as u64),
@@ -132,7 +134,7 @@ fn assert_sarif_lands(
 
 #[test]
 fn eslint_columns_are_utf16_units() {
-    let dir_guard = dx_test_scratch::scratch("eslint");
+    let dir_guard = dx_test_scratch::scratch("eslint").unwrap();
     let dir = dir_guard.path();
     let text = "const s = \"\u{1F600}\u{e9}\"; missing();\n";
     let file = write(dir, "a.js", text);
@@ -141,11 +143,11 @@ fn eslint_columns_are_utf16_units() {
         "eslint.config.mjs",
         "export default [{ rules: { \"no-undef\": \"error\" } }];\n",
     );
-    let launch = ResolvedTool::javascript("eslint", &tool("DX_ESLINT"));
+    let launch = ResolvedTool::javascript("eslint", &env_file("DX_ESLINT"));
     let invocation = commands::eslint_check(&launch, &[file.as_path()], &config).expect("argv");
     let out = run(&invocation, dir);
     let name = file.to_str().expect("utf-8 path");
-    let findings = parsers::parse_eslint(out.stdout.as_bytes(), out.code, &[name])
+    let findings = parse_eslint(out.stdout.as_bytes(), out.code, &[name])
         .unwrap_or_else(|err| panic!("eslint output: {err}: {}", out.combined));
     let start = byte_of(text, "missing");
     assert_eq!(
@@ -158,7 +160,7 @@ fn eslint_columns_are_utf16_units() {
 
 #[test]
 fn pmd_sarif_columns_land_after_an_emoji() {
-    let dir_guard = dx_test_scratch::scratch("pmd");
+    let dir_guard = dx_test_scratch::scratch("pmd").unwrap();
     let dir = dir_guard.path();
     let text = "class B {\n  void f() { String s = \"\u{1F600}\u{e9}\"; int unused = (1) + s.length(); }\n}\n";
     let file = write(dir, "B.java", text);
@@ -167,10 +169,10 @@ fn pmd_sarif_columns_land_after_an_emoji() {
         "ruleset.xml",
         "<?xml version=\"1.0\"?>\n<ruleset name=\"t\" xmlns=\"http://pmd.sourceforge.net/ruleset/2.0.0\">\n  <description>t</description>\n  <rule ref=\"category/java/codestyle.xml/UselessParentheses\"/>\n</ruleset>\n",
     );
-    let invocation = commands::pmd_check(&tool("DX_PMD"), &[file.as_path()], &ruleset);
+    let invocation = commands::pmd_check(&env_file("DX_PMD"), &[file.as_path()], &ruleset);
     let out = run(&invocation, dir);
     let name = file.to_str().expect("utf-8 path");
-    let findings = parsers::parse_pmd(out.stdout.as_bytes(), out.code, &[name])
+    let findings = parse_pmd(out.stdout.as_bytes(), out.code, &[name])
         .unwrap_or_else(|err| panic!("pmd output: {err}: {}", out.combined));
     assert_sarif_lands(
         &out,

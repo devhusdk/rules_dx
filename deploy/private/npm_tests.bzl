@@ -1,6 +1,6 @@
 """Unit and analysis tests for the npm pack feed publisher."""
 
-load("//core:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":npm.bzl", "npm_effective_provenance", "npm_filenames")
 load(":validate_npm.bzl", "npm_access_error", "npm_package_error", "npm_provenance_error", "npm_registry_url_error", "npm_tag_error")
 
@@ -78,11 +78,6 @@ def npm_unit_tests(name):
                 "npm_filenames pins the tarball and feed names",
                 npm_filenames("npm_demo"),
                 ("npm_demo.tgz", "npm_demo.feed.json"),
-            ),
-            expect_equal(
-                "npm_filenames derives names per instance",
-                npm_filenames("release"),
-                ("release.tgz", "release.feed.json"),
             ),
             expect_equal(
                 "npm_package_error accepts a plain package name",

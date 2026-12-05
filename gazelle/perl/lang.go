@@ -41,6 +41,7 @@ func NewLanguage() language.Language {
 		ImportAttr:     "srcs",
 		IsImportSource: isSupported,
 		IsStdLib:       IsStdLib,
+		External:       "cpan",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 			return generateRules(args, kinds, rep, l.excludes)
@@ -64,7 +65,6 @@ func (l *perlLang) Before(ctx context.Context) {
 	l.SingleLang.Before(ctx)
 }
 
-// Imports indexes each library source under its module name.
 func (l *perlLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind {
 		return nil
@@ -84,9 +84,6 @@ func (l *perlLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
-// generateRules emits one perl_library for the directory's modules and one
-// perl_test per t/*.t. Modules in lib below a directory without its own BUILD
-// file belong to the library, so those directories generate nothing.
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter, excludes []string) language.GenerateResult {
 	if ownedByAncestor(args) {
 		return language.GenerateResult{}
@@ -102,7 +99,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	if len(srcs) == 0 && len(tests) == 0 {
-		return common.MergeStale(args.File, language.GenerateResult{}, kinds)
+		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, ownsStale(args, ""))
 	}
 	libName, err := common.PackageTargetName(args)
 	if args.Rel != "" {
@@ -112,6 +109,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
 		return language.GenerateResult{}
 	}
+	srcs = withoutOwned(args.File, libName, srcs)
 	var claimants []common.Claimant
 	if len(srcs) > 0 {
 		claimants = append(claimants, common.Claimant{Name: libName, Source: args.Rel, Kind: LibraryKind})
@@ -133,6 +131,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	var result language.GenerateResult
 	add := func(kind, name string, files []string) {
 		r := rule.NewRule(kind, name)
+		if kind == TestKind {
+			common.SizeSmall(r)
+		}
 		r.SetAttr("srcs", files)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(importsOf(args, files, rep)))
@@ -151,7 +152,33 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			r.SetAttr("testonly", true)
 		}
 	}
-	owns := func(r *rule.Rule) bool {
+	return common.MergeStaleOwned(args.File, result, kinds, ownsStale(args, libName))
+}
+
+func withoutOwned(file *rule.File, libName string, srcs []string) []string {
+	if file == nil {
+		return srcs
+	}
+	owned := make(map[string]bool)
+	for _, r := range file.Rules {
+		if r.Kind() != LibraryKind || r.Name() == libName {
+			continue
+		}
+		for _, src := range r.AttrStrings("srcs") {
+			owned[src] = true
+		}
+	}
+	kept := srcs[:0:0]
+	for _, src := range srcs {
+		if !owned[src] {
+			kept = append(kept, src)
+		}
+	}
+	return kept
+}
+
+func ownsStale(args language.GenerateArgs, libName string) func(*rule.Rule) bool {
+	return func(r *rule.Rule) bool {
 		if r.Name() == libName {
 			return true
 		}
@@ -162,7 +189,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		return true
 	}
-	return common.MergeStaleOwned(args.File, result, kinds, owns)
 }
 
 func importsOf(args language.GenerateArgs, files []string, rep common.Reporter) []string {
@@ -185,9 +211,6 @@ func importsOf(args language.GenerateArgs, files []string, rep common.Reporter) 
 	return imports
 }
 
-// moduleSources lists the package-relative .pm files the library owns: the
-// directory's own modules plus every module under lib that no nested package
-// or exclude claims.
 func moduleSources(args language.GenerateArgs, excludes []string) ([]string, error) {
 	var srcs []string
 	for _, name := range args.RegularFiles {
@@ -229,7 +252,6 @@ func walkLib(args language.GenerateArgs, excludes []string, rel string, out *[]s
 	return nil
 }
 
-// testSources lists the t/*.t files directly under the package.
 func testSources(args language.GenerateArgs, excludes []string) ([]string, error) {
 	if claimed(args, excludes, testDir) {
 		return nil, nil
@@ -253,8 +275,6 @@ func testSources(args language.GenerateArgs, excludes []string) ([]string, error
 
 func hiddenDir(name string) bool { return strings.HasPrefix(name, ".") }
 
-// claimed reports whether the package-relative directory sub is excluded or
-// holds a BUILD file of its own.
 func claimed(args language.GenerateArgs, excludes []string, sub string) bool {
 	if excluded(args, excludes, sub) {
 		return true
@@ -291,9 +311,6 @@ func excluded(args language.GenerateArgs, excludes []string, sub string) bool {
 	return false
 }
 
-// ownedByAncestor reports whether args.Rel sits inside the lib or t tree of a
-// parent package, with no BUILD file from that tree's root down to the
-// directory itself.
 func ownedByAncestor(args language.GenerateArgs) bool {
 	if args.Rel == "" || args.Config == nil {
 		return false

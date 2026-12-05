@@ -16,90 +16,70 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
-// ExternalDirective names the directive that points an ecosystem at the
-// manifest or lockfile its third-party imports resolve through:
-//
-//	# gazelle:dx_external <ecosystem> <path|off> [<repo>]
 const ExternalDirective = "dx_external"
 
-// externalParser reads one manifest or lockfile of an ecosystem.
 type externalParser struct {
-	// Discover is the file name that, present in a configured directory,
-	// feeds the ecosystem for that directory and everything below it.
-	Discover string
-	// DefaultRepo is the hub repository a source uses when the directive
-	// names none. An empty DefaultRepo means the ecosystem takes no repo.
+	Discover    string
 	DefaultRepo string
-	// Below, when set, reports whether a non-root directory may feed the
-	// ecosystem. The root needs no such check.
-	Below func(root, rel string) bool
-	// Place adjusts a discovered manifest for the directory it was found in.
-	Place func(m externalManifest, rel string) externalManifest
-	Parse    func(content []byte, path string) (externalManifest, error)
-	// Sibling names a file next to Discover that ParseWithSibling also reads.
-	// It is nil when the file is absent.
-	Sibling          string
-	ParseWithSibling func(content, sibling []byte, path string) (externalManifest, error)
+	Below       func(root, rel string) bool
+	Place       func(m externalManifest, rel string) externalManifest
+	Parse       func(content []byte, path string) (externalManifest, error)
 }
 
-// externalManifest is a parsed source of one ecosystem.
 type externalManifest interface {
-	// Lookup returns the labels for name under repo, or a hint when the
-	// manifest knows why name has no label.
 	Lookup(repo, name string) ([]label.Label, string)
 }
 
 var externalParsers = map[string]externalParser{
 	"go": {
-		Discover: "go.mod",
+		Discover: registryEntry("go").Manifest,
 		Parse:    parseGoModManifest,
 	},
 	"maven": {
-		Discover:    "maven_install.json",
-		DefaultRepo: "maven",
+		Discover:    registryEntry("maven").Lock,
+		DefaultRepo: registryEntry("maven").Hub,
 		Parse:       parseMavenManifest,
 	},
 	"python": {
-		Discover:    "uv.lock",
-		DefaultRepo: "pypi",
+		Discover:    registryEntry("uv").Lock,
+		DefaultRepo: registryEntry("uv").Hub,
 		Parse:       parseUVLockManifest,
 	},
 	"pub": {
-		Discover:    "pubspec.lock",
-		DefaultRepo: "pub_deps",
+		Discover:    registryEntry("pub").Lock,
+		DefaultRepo: registryEntry("pub").Hub,
 		Parse:       parsePubLockManifest,
 	},
-	"dub": {
-		Discover:         "dub.json",
-		DefaultRepo:      "dub",
-		Sibling:          "dub.selections.json",
-		ParseWithSibling: parseDubManifest,
+	"hex": {
+		Discover:    registryEntry("hex").Lock,
+		DefaultRepo: registryEntry("hex").Hub,
+		Parse:       parseHexLockManifest,
+	},
+	"nuget": {
+		Discover:    registryEntry("nuget").Lock,
+		DefaultRepo: registryEntry("nuget").Hub,
+		Parse:       parseNugetLockManifest,
 	},
 	"npm": {
-		Discover: "package.json",
+		Discover: registryEntry("npm").Manifest,
 		Below:    npmBelow,
-		Place:     placeNpmManifest,
-		Parse:     parseNpmManifest,
+		Place:    placeNpmManifest,
+		Parse:    parseNpmManifest,
 	},
 }
 
-// externalSource is one manifest feeding an ecosystem.
 type externalSource struct {
 	Repo     string
 	Path     string
 	Manifest externalManifest
 }
 
-// externalIndex is the third-party lookup in effect for one directory. It is
-// copy-on-write: a child directory never mutates the index it inherited.
 type externalIndex struct {
 	rel     string
 	sources map[string][]externalSource
 	known   *externalKnown
 }
 
-// externalKnown lists every discovered source, whether in effect or not. The
-// root index creates it and every directory shares it.
 type externalKnown struct {
 	mu    sync.Mutex
 	byEco map[string][]externalSource
@@ -130,10 +110,6 @@ func inheritedExternal(c *config.Config) *externalIndex {
 	return idx
 }
 
-// ConfigureExternal records the third-party sources for rel: discovered
-// well-known files in the directory, then dx_external directives. It is
-// idempotent per rel, so every language may call it and errors are reported
-// once.
 func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 	parent := inheritedExternal(c)
 	if parent != nil && parent.rel == rel {
@@ -178,8 +154,6 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		}
 		manifest, err := loadExternal(parser, abs, relPath)
 		if err != nil {
-			// A discovered file that does not parse is left alone; only a
-			// file a directive names is an error.
 			continue
 		}
 		if parser.Place != nil {
@@ -247,9 +221,6 @@ func hasFile(root, rel string) bool {
 	return err == nil && !info.IsDir()
 }
 
-// ExternalLabels returns the labels the ecosystem's sources give name. More
-// than one label is ambiguous. With no label, hint says why when a source
-// knows.
 func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, string) {
 	idx := inheritedExternal(c)
 	if idx == nil {
@@ -276,9 +247,6 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 	return nil, hint
 }
 
-// ExternalElsewhere names the dx_external directive that would resolve name:
-// a discovered source of the ecosystem that provides it but is not in effect
-// for the configured directory. It is empty when there is none.
 func ExternalElsewhere(c *config.Config, ecosystem, name string) string {
 	idx := inheritedExternal(c)
 	if idx == nil {
@@ -300,8 +268,6 @@ func ExternalElsewhere(c *config.Config, ecosystem, name string) string {
 	return ""
 }
 
-// ExternalSources returns the repo-relative paths feeding ecosystem for the
-// configured directory.
 func ExternalSources(c *config.Config, ecosystem string) []string {
 	idx := inheritedExternal(c)
 	if idx == nil {
@@ -319,7 +285,6 @@ type externalCacheKey struct {
 	path string
 	size int64
 	mod  time.Time
-	sib  string
 }
 
 type externalCacheEntry struct {
@@ -344,12 +309,6 @@ func loadExternal(parser externalParser, abs, relPath string) (externalManifest,
 		return nil, fmt.Errorf("is a directory")
 	}
 	key := externalCacheKey{eco: parser.Discover, path: abs, size: info.Size(), mod: info.ModTime()}
-	var sibling []byte
-	if parser.Sibling != "" {
-		if sibling, err = os.ReadFile(filepath.Join(filepath.Dir(abs), parser.Sibling)); err == nil {
-			key.sib = string(sibling)
-		}
-	}
 	externalCacheMu.Lock()
 	entry, ok := externalCache[key]
 	externalCacheMu.Unlock()
@@ -358,11 +317,7 @@ func loadExternal(parser externalParser, abs, relPath string) (externalManifest,
 	}
 	content, err := os.ReadFile(abs)
 	if err == nil {
-		if parser.ParseWithSibling != nil {
-			entry.manifest, entry.err = parser.ParseWithSibling(StripBOM(content), sibling, relPath)
-		} else {
-			entry.manifest, entry.err = parser.Parse(StripBOM(content), relPath)
-		}
+		entry.manifest, entry.err = parser.Parse(StripBOM(content), relPath)
 	} else {
 		entry.err = err
 	}

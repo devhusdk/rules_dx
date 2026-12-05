@@ -1,7 +1,7 @@
 {
   "$schema": "../core/modules/lang.schema.json",
   "name": "capnproto",
-  "title": "capnproto",
+  "title": "Cap'n Proto",
   "family": "generation",
   "ecosystems": [],
   "manifests": [],
@@ -18,10 +18,17 @@
     "pins.json"
   ],
   "entry_points": [
-    "capnp_library"
+    "capnproto_cc_library",
+    "capnproto_java_library",
+    "capnproto_library",
+    "capnproto_rust_library"
   ],
   "quality": {
     "bzl": "core/quality:families/generation.bzl",
+    "family": "capnp",
+    "classes": [
+      "capnp"
+    ],
     "file_extensions": [
       ".capnp"
     ],

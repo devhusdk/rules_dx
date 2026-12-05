@@ -1,7 +1,9 @@
+//! Parser for cue output.
+
 use crate::{ColumnEncoding, TextPosition};
 use std::path::Path;
 
-use super::{
+use super::common::{
     FileFinding, ParseError, as_text, code_name, diff_paths, finding, known_relative, path_row_col,
     unformatted_at,
 };
@@ -9,7 +11,12 @@ use crate::ToolSeverity;
 
 const TOOL: &str = "cue";
 
-/// Exit 0 is clean. Exit 1 prints a diff for unformatted files or locates syntax errors on stderr.
+/// Parses cue.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_cue(
     stdout: &[u8],
     stderr: &[u8],
@@ -47,20 +54,20 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
     let lines: Vec<&str> = stderr.lines().collect();
     let mut findings = Vec::new();
     let mut index = 0;
-    while index < lines.len() {
-        let line = lines[index];
-        index += 1;
+    while let Some(&line) = lines.get(index) {
+        index = index.saturating_add(1);
         if line.starts_with(char::is_whitespace) || line.trim().is_empty() {
             continue;
         }
         let message = line.trim_end().trim_end_matches(':').to_owned();
-        let Some((path, row, column)) = lines[index..]
+        let Some((path, row, column)) = lines
             .iter()
+            .skip(index)
             .take_while(|next| next.starts_with(char::is_whitespace))
             .find_map(|next| {
                 let (path, row, column) = path_row_col(next.trim())?;
-                let path = path.strip_prefix("./").unwrap_or(path);
-                (!path.is_empty()).then_some((path, row, column))
+                let relative = path.strip_prefix("./").unwrap_or(path);
+                (!relative.is_empty()).then_some((relative, row, column))
             })
         else {
             return Err(ParseError::shape(
@@ -69,24 +76,26 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
             ));
         };
         let file = known_relative(TOOL, files, cwd, path)?;
-        let (row, column) = within_file(file, row, column);
+        let (line, col) = within_file(file, row, column);
         findings.push(finding(
             TOOL,
             file,
             String::new(),
             message,
             ToolSeverity::Error,
-            TextPosition { line: row, column },
+            TextPosition { line, column: col },
             ColumnEncoding::Scalars,
         ));
     }
     Ok(findings)
 }
 
-/// `cue vet -c=false -E`. Exit 0 with no output is clean. Exit 1 prints one block per error:
-/// a message line, then indented `path:row:col` positions. Each block becomes one finding at its
-/// first position inside `owned`, else at its first position inside `known` (a dependency, which
-/// the caller drops or reports). Any other outcome is an error, never clean.
+/// Parses cue vet.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_cue_vet(
     stdout: &[u8],
     stderr: &[u8],
@@ -122,9 +131,8 @@ fn vet_errors(
     let lines: Vec<&str> = stderr.lines().collect();
     let mut findings = Vec::new();
     let mut index = 0;
-    while index < lines.len() {
-        let line = lines[index];
-        index += 1;
+    while let Some(&line) = lines.get(index) {
+        index = index.saturating_add(1);
         if line.starts_with(char::is_whitespace) || line.trim().is_empty() {
             continue;
         }
@@ -134,10 +142,10 @@ fn vet_errors(
             .get(index)
             .filter(|n| n.starts_with(char::is_whitespace))
         {
-            index += 1;
+            index = index.saturating_add(1);
             if let Some((path, row, column)) = path_row_col(next.trim()) {
-                let path = path.strip_prefix("./").unwrap_or(path);
-                if let Ok(file) = known_relative(TOOL, known, cwd, path) {
+                let relative = path.strip_prefix("./").unwrap_or(path);
+                if let Ok(file) = known_relative(TOOL, known, cwd, relative) {
                     located.push((file, row, column));
                 }
             }
@@ -152,14 +160,14 @@ fn vet_errors(
                 format!("error without a known location: {message}"),
             ));
         };
-        let (row, column) = within_file(file, row, column);
+        let (line, col) = within_file(file, row, column);
         findings.push(finding(
             TOOL,
             file,
             String::new(),
             message,
             ToolSeverity::Error,
-            TextPosition { line: row, column },
+            TextPosition { line, column: col },
             ColumnEncoding::Scalars,
         ));
     }
@@ -172,9 +180,11 @@ fn within_file(file: &str, row: u64, column: u64) -> (u64, u64) {
     };
     let rows: Vec<&str> = text.lines().collect();
     let last = rows.len().max(1) as u64;
-    let row = row.clamp(1, last);
-    let width = rows.get(row as usize - 1).map_or(0, |line| line.len()) as u64;
-    (row, column.clamp(1, width + 1))
+    let line = row.clamp(1, last);
+    let width = rows
+        .get(usize::try_from(line.saturating_sub(1)).unwrap_or(0))
+        .map_or(0, |text_line| text_line.len()) as u64;
+    (line, column.clamp(1, width.saturating_add(1)))
 }
 
 #[cfg(test)]
@@ -199,18 +209,18 @@ mod tests {
     #[test]
     fn cue_names_unformatted_files_from_its_working_directory() {
         let findings =
-            parse_cue(DIRTY.as_bytes(), b"", Some(1), &files(), scratch()).expect("parsed");
+            parse_cue(DIRTY.as_bytes(), b"", Some(1i32), &files(), scratch()).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/tmp/dx-scratch/other/o.cue");
         assert_eq!(findings[0].finding.message, "file is not formatted");
-        let clean = parse_cue(b"", b"", Some(0), &files(), scratch()).expect("parsed");
-        assert!(clean.is_empty());
+        let clean = parse_cue(b"", b"", Some(0i32), &files(), scratch()).expect("parsed");
+        assert!(clean.is_empty(), "{clean:?}");
     }
 
     #[test]
     fn cue_locates_syntax_errors_in_every_file() {
         let findings =
-            parse_cue(b"", BROKEN.as_bytes(), Some(1), &files(), scratch()).expect("parsed");
+            parse_cue(b"", BROKEN.as_bytes(), Some(1i32), &files(), scratch()).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "/tmp/dx-scratch/pkg/bad.cue");
         assert_eq!(findings[0].finding.message, "expected '}', found 'EOF'");
@@ -223,13 +233,37 @@ mod tests {
 
     #[test]
     fn cue_never_reports_a_process_failure_as_clean() {
-        assert!(parse_cue(b"", b"", Some(1), &files(), scratch()).is_err());
-        assert!(parse_cue(b"", b"", Some(2), &files(), scratch()).is_err());
-        assert!(parse_cue(b"", b"", None, &files(), scratch()).is_err());
-        assert!(parse_cue(DIRTY.as_bytes(), b"", Some(0), &files(), scratch()).is_err());
+        assert!(
+            parse_cue(b"", b"", Some(1i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cue(b"", b"", Some(2i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cue(b"", b"", None, &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cue(DIRTY.as_bytes(), b"", Some(0i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
         let missing = "stat /tmp/dx-scratch/gone.cue: no such file or directory\n";
-        assert!(parse_cue(b"", missing.as_bytes(), Some(1), &files(), scratch()).is_err());
-        assert!(parse_cue(&[0xff], b"", Some(0), &files(), scratch()).is_err());
+        assert!(
+            parse_cue(b"", missing.as_bytes(), Some(1i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cue(&[0xff], b"", Some(0i32), &files(), scratch())
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -237,21 +271,21 @@ mod tests {
         let err = parse_cue(
             b"--- elsewhere.cue.orig\n+++ elsewhere.cue\n@@ -1 +1 @@\n-a\n+b\n",
             b"",
-            Some(1),
+            Some(1i32),
             &files(),
             scratch(),
         )
         .expect_err("unchecked file fails");
         assert!(matches!(err, ParseError::UnknownFile { .. }));
-        let err = parse_cue(
+        let second = parse_cue(
             b"",
             b"expected '}', found 'EOF':\n    ./elsewhere.cue:2:8\n",
-            Some(1),
+            Some(1i32),
             &files(),
             scratch(),
         )
         .expect_err("unchecked file fails");
-        assert!(matches!(err, ParseError::UnknownFile { .. }));
+        assert!(matches!(second, ParseError::UnknownFile { .. }));
     }
     const VET: &str = "greeting.name: conflicting values 1 and string (mismatched types int and string):\n    ./lib/g.cue:4:11\n    ./main.cue:5:11\n    ./main.cue:6:8\n";
 
@@ -262,23 +296,41 @@ mod tests {
     #[test]
     fn vet_is_clean_only_on_silent_exit_zero() {
         let owned = ["/tmp/dx-scratch/main.cue"];
-        let ok = parse_cue_vet(b"", b"", Some(0), &owned, &vet_files(), scratch());
-        assert!(ok.expect("clean").is_empty());
-        assert!(parse_cue_vet(b"", b"x\n", Some(0), &owned, &vet_files(), scratch()).is_err());
-        assert!(parse_cue_vet(b"", b"", Some(1), &owned, &vet_files(), scratch()).is_err());
+        let ok = parse_cue_vet(b"", b"", Some(0i32), &owned, &vet_files(), scratch());
+        let actual = ok.expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
+        assert!(
+            parse_cue_vet(b"", b"x\n", Some(0i32), &owned, &vet_files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cue_vet(b"", b"", Some(1i32), &owned, &vet_files(), scratch())
+                .err()
+                .is_some()
+        );
         assert!(
             parse_cue_vet(
                 b"",
                 VET.as_bytes(),
-                Some(2),
+                Some(2i32),
                 &owned,
                 &vet_files(),
                 scratch()
             )
-            .is_err()
+            .err()
+            .is_some()
         );
-        assert!(parse_cue_vet(b"", VET.as_bytes(), None, &owned, &vet_files(), scratch()).is_err());
-        assert!(parse_cue_vet(b"", b"boom\n", Some(1), &owned, &vet_files(), scratch()).is_err());
+        assert!(
+            parse_cue_vet(b"", VET.as_bytes(), None, &owned, &vet_files(), scratch())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cue_vet(b"", b"boom\n", Some(1i32), &owned, &vet_files(), scratch())
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -287,7 +339,7 @@ mod tests {
         let found = parse_cue_vet(
             b"",
             VET.as_bytes(),
-            Some(1),
+            Some(1i32),
             &owned,
             &vet_files(),
             scratch(),
@@ -311,7 +363,7 @@ mod tests {
         let found = parse_cue_vet(
             b"",
             text.as_bytes(),
-            Some(1),
+            Some(1i32),
             &owned,
             &vet_files(),
             scratch(),
@@ -327,7 +379,7 @@ mod tests {
         let found = parse_cue_vet(
             b"",
             text.as_bytes(),
-            Some(1),
+            Some(1i32),
             &owned,
             &vet_files(),
             scratch(),
@@ -339,12 +391,13 @@ mod tests {
             parse_cue_vet(
                 b"",
                 stray.as_bytes(),
-                Some(1),
+                Some(1i32),
                 &owned,
                 &vet_files(),
                 scratch()
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 }

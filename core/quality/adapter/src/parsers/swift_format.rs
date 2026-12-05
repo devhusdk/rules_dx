@@ -1,24 +1,27 @@
+//! Parser for swift format output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, rewrite_format};
 use super::gnu_diagnostics::{Dialect, Disposition, read};
-use super::{FileFinding, ParseError, as_text, code_name, rewrite_format};
 use crate::{ColumnEncoding, ToolSeverity};
 
 const TOOL: &str = "swift_format";
 
 const SYNTAX: Dialect = Dialect {
-    tool: TOOL,
+    bracket_rule: false,
     encoding: ColumnEncoding::Utf8,
     severity: |word| match word {
         "error" => Some(Disposition::Report(ToolSeverity::Error)),
         _ => None,
     },
-    bracket_rule: false,
+    tool: TOOL,
 };
 
-/// Findings from one `swift-format format <file>` run, which writes the formatted text to stdout.
+/// Parses swift format.
 ///
-/// Exit 0 means the file parsed, so stdout is compared with the input and a difference is one
-/// finding. Exit 1 means a syntax error: each `file:LINE:COL: error: message` stderr line becomes
-/// one syntax finding. Any other exit, or exit 1 without such a line, is an error.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_swift_format(
     stdout: &[u8],
     stderr: &[u8],
@@ -32,8 +35,8 @@ pub fn parse_swift_format(
         Some(0) => rewrite_format(TOOL, stdout, Some(0), input, file, ColumnEncoding::Utf8),
         Some(1) => syntax_errors(stderr, code, file),
         other => Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {} (want 0 or 1)", code_name(other)),
+            tool: TOOL,
         }),
     }
 }
@@ -45,7 +48,7 @@ fn syntax_errors(
 ) -> Result<Vec<FileFinding>, ParseError> {
     let mut found = read(&SYNTAX, stderr, code, &[file])?;
     for finding in &mut found {
-        finding.finding.rule_id = "syntax".to_owned();
+        "syntax".clone_into(&mut finding.finding.rule_id);
     }
     Ok(found)
 }
@@ -70,7 +73,8 @@ mod tests {
 
     #[test]
     fn swift_format_is_clean_when_output_matches_input() {
-        assert!(run(TIDY, b"", 0, TIDY).expect("parsed").is_empty());
+        let actual = run(TIDY, b"", 0, TIDY).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
@@ -96,11 +100,15 @@ mod tests {
 
     #[test]
     fn swift_format_fails_closed_on_anything_it_does_not_know() {
-        assert!(run(b"", b"boom\n", 1, UNTIDY).is_err());
-        assert!(run(TIDY, b"", 2, TIDY).is_err());
-        assert!(parse_swift_format(TIDY, b"", None, TIDY, FILE).is_err());
-        assert!(run(b"", b"", 0, UNTIDY).is_err());
-        assert!(run(TIDY, b"", 0, &[0xff]).is_err());
-        assert!(run(TIDY, &[0xff], 0, TIDY).is_err());
+        assert!(run(b"", b"boom\n", 1, UNTIDY).err().is_some());
+        assert!(run(TIDY, b"", 2, TIDY).err().is_some());
+        assert!(
+            parse_swift_format(TIDY, b"", None, TIDY, FILE)
+                .err()
+                .is_some()
+        );
+        assert!(run(b"", b"", 0, UNTIDY).err().is_some());
+        assert!(run(TIDY, b"", 0, &[0xff]).err().is_some());
+        assert!(run(TIDY, &[0xff], 0, TIDY).err().is_some());
     }
 }

@@ -4,20 +4,15 @@
 # pinned.NET test runner: xunit.v3 4.0.0 plus its
 # xunit.analyzers 2.0.0 companion from the 4.0.0 release notes (transitive
 # MTP/Microsoft.Extensions closure pins in paket.lock). The lock file
-# (paket.lock) is the pin; regenerate the hub with:
-#   bazel run @rules_dx//dotnet:paket2bazel -- --dependencies-file
-#   $PWD/third_party/dotnet/paket.dependencies --output-folder
-#   $PWD/third_party/dotnet/deps
+# (paket.lock) is the pin; nuget.lock.json is generated from it by dx lock.
 source https://api.nuget.org/v3/index.json
 framework: net10.0
 
 nuget FSharp.Core 10.1.201
 nuget xunit.v3 4.0.2
 nuget xunit.analyzers 2.2.0
-nuget csharpier 1.3.0
-nuget fantomas 8.1.1
 nuget coverlet.console 10.1.0
-nuget Google.Protobuf 3.36.2
+nuget Google.Protobuf 3.37.0-rc3
 nuget BenchmarkDotNet 0.15.8
 nuget Pragmastat = 3.2.4
 nuget SharpFuzz 2.3.0

@@ -1,7 +1,7 @@
-load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils")
-load(":native_runtime.bzl", "NativeRuntimeInfo")
-
 """Platform constraints and wheel tags for the native probe wheel."""
+
+load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
+load(":native_runtime.bzl", "NativeRuntimeInfo")
 
 NATIVE_PROBE_COMPATIBLE = select({
     "@platforms//os:linux": ["@platforms//cpu:x86_64"],
@@ -15,18 +15,10 @@ NATIVE_PROBE_PLATFORM = select({
 })
 
 def _runtime_files_impl(ctx):
-    tools = coreutils(ctx)
     out = []
     for file in ctx.attr.runtime[NativeRuntimeInfo].files:
         copy = ctx.actions.declare_file(file.basename)
-        ctx.actions.run(
-            executable = tools.path + "/" + applet_file_name("cp", tools.binary.basename),
-            arguments = [file.path, copy.path],
-            inputs = depset([file], transitive = [tools.files]),
-            outputs = [copy],
-            mnemonic = "CopyRuntimeFile",
-            env = {"PATH": tools.path},
-        )
+        coreutils_copy(ctx, file, copy, "CopyRuntimeFile")
         out.append(copy)
     return [DefaultInfo(files = depset(out))]
 
@@ -36,5 +28,27 @@ dx_native_probe_runtime_files = rule(
     toolchains = [COREUTILS_TOOLCHAIN_TYPE],
     attrs = {
         "runtime": attr.label(mandatory = True, providers = [NativeRuntimeInfo], doc = "The native_runtime whose files are copied."),
+    },
+)
+
+_COMPILER = str(Label("//cc:compiler"))
+
+def _msvc_transition_impl(_settings, _attr):
+    return {_COMPILER: "msvc"}
+
+_msvc_transition = transition(
+    implementation = _msvc_transition_impl,
+    inputs = [],
+    outputs = [_COMPILER],
+)
+
+def _msvc_files_impl(ctx):
+    return [DefaultInfo(files = depset(transitive = [src[DefaultInfo].files for src in ctx.attr.srcs]))]
+
+dx_native_probe_msvc_files = rule(
+    implementation = _msvc_files_impl,
+    doc = "The files of srcs built with //cc:compiler=msvc, so the msvc probe wheel is compiled by MSVC whatever the command line compiler.",
+    attrs = {
+        "srcs": attr.label_list(cfg = _msvc_transition, doc = "The targets built with MSVC."),
     },
 )

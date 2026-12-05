@@ -1,67 +1,157 @@
 # `dx generate`
 
-Updates `BUILD` declarations from source with Gazelle.
+Use `dx generate` to keep your `BUILD` files in step with your source code.
+
+A `BUILD` file sits in each package directory and declares its targets: the libraries, binaries and tests Bazel builds. `dx generate` runs Gazelle, a tool that reads your source files and their imports and writes those declarations for you. Without `--apply` it only checks.
+
+## Examples
+
+Check the whole repository. Stale `BUILD` files fail the run:
 
 ```sh
 dx generate
+```
+
+Write the updated `BUILD` files under `pkg/`:
+
+```sh
 dx generate --apply //pkg/...
-dx generate --here
+```
+
+Update only the directories of files you changed:
+
+```sh
 dx generate --apply --affected
+```
+
+Add a `BUILD` file for a new source file:
+
+```sh
 dx generate --apply svc/new.py
+```
+
+Check the current directory tree and print the edits as a patch:
+
+```sh
+dx generate --here --diff
+```
+
+Stream JSON events, or pass options to Bazel after `--`:
+
+```sh
 dx generate --output json //pkg/...
 dx generate --apply -- --jobs=4
 ```
 
+## Usage
+
 ```text
-dx generate [--here] [--affected] [--apply] [--diff] [scope...] [-- bazel-options...]
+dx generate [--apply] [--here] [--affected] [--diff] [scope ...] [-- bazel-options ...]
 ```
+
+## Flags
 
 | Flag | What it does |
 | --- | --- |
-| `--apply` | Write the updated BUILD files. Without it, stale files fail the run. |
+| `--apply` | Write the updated `BUILD` files. Without it, stale files fail the run. |
+| `--diff` | Print one unified patch per stale file, or per file `--apply` wrote or refused. Cannot be combined with `--output json`. |
 | `--here` | Use the current directory tree. |
-| `--affected` | Use the directories of files changed since the default branch merge-base. |
-| `--diff` | Print one unified patch per stale file, or per file `--apply` wrote or refused. |
-| `-o, --output text\|json` | Choose the output format. |
-| `--workspace`, `-q`, `-v`, `--color`, `--build-slots`, `--build-slots-wait`, `--bazel-startup-option` | Global flags. |
+| `--affected` | Use the directories of files changed since the merge base with the default branch, without the packages below them. Cannot be combined with scopes or `--here`. |
+| `-o, --output text\|json` | Choose the output format. Default `text`. |
+| `--workspace <dir>` | Run in this workspace. |
+| `-q, --quiet` | Hide summaries. |
+| `-v, --verbose` | Show more logs. |
+| `--color auto\|always\|never` | Set color output. |
+| `--build-slots auto\|<n>\|off` | Set build slots. |
+| `--build-slots-wait <duration>` | Give up waiting for a build slot after this long. `0` fails at once. |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
 
-`--affected` does not combine with scopes or `--here`. `--fail-on` and `--report` are usage errors.
+Arguments after `--` go to Bazel unchanged, also in the Bazel runs of the lock steps.
 
-Scopes: no scope means the whole repo. Pass labels, patterns, files, or directories of the main repository. A file or directory maps to its own directory without asking Bazel, so a new file or a directory with no `BUILD` file works. Bazel options go after `--`.
+## Scopes
+
+A scope says which directories to generate. It is one of:
+
+- a label in your own repository, such as `//pkg:lib`. A label names one target: the package directory `pkg`, then the target name `lib`. It generates that package alone. Labels of other repositories, such as `@dep//pkg:lib`, are usage errors.
+- a pattern, such as `//pkg/...` for everything under `pkg/`.
+- a workspace-relative file or directory. A file maps to its own directory alone, a directory to the tree under it. A new file or a directory with no `BUILD` file works.
+
+With no scope, `dx generate` covers the whole repository (`//...`). `--here` uses the current directory tree instead (`//<dir>/...`, or `//...` at the root).
 
 ## Output
 
-Text starts with `Running generate for <scope>`. `--quiet` hides it. It then prints `Created <path>` or `Modified <path>` per file, sorted by path. Without `--apply` these are the stale files. Files not written go to stderr as `Not applied: <path> (<reason>)`.
+Text starts with `Running generate for <scope>`. `--quiet` hides it. Then it prints `Created <path>` or `Modified <path>` per file, sorted by path. Without `--apply`, these are the stale files. Files dx did not write go to stderr as `Not applied: <path> (<reason>)`.
 
 Each ignored import prints `Ignored import '<import>' in <path> [<language>]: ...`.
 
-JSON emits `command_started` with `mode` `check`, or `default` with `--apply`. It then emits one `change` per file with `path`, `kind` (`create` or `modify`), `edit_count`, and `effect` (`proposed`, `applied`, or `refused`). A refused change has a `reason`. A Bazel failure emits `bazel_failed`. A language extension failure emits one `generation_failed` error per entry with `language`. An unresolved or ambiguous import also carries `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the BUILD `file` and the `directive` to add; `message` keeps the same text. `command_finished` has `results_complete`, `exit_code`, and `changes` counts.
+With `--output json`:
+
+- `command_started` has `mode` `check`, or `default` with `--apply`.
+- One `change` per file has `path`, `kind` (`create` or `modify`), `edit_count`, and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`.
+- A Bazel failure emits `bazel_failed`.
+- A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `BUILD` `file` and the `directive` to add. `message` holds the same text.
+- `command_finished` has `results_complete`, `exit_code` and `changes` counts.
+
+Reports: none.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Stale files, `MODULE.bazel` or a lock file that needs wiring (check), a wiring or lock step that failed (`--apply`), a file `--apply` did not write, incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
+| `1` | Stale files, a stale lock, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
 | `2` | Usage or scope error. |
 | Bazel's code | Bazel failed. |
 
 ## Add a dependency
 
-Add the package with its own tool, then run `dx generate --apply`:
+Add the package to the manifest (`Cargo.toml`, `pyproject.toml` or `package.json`), then run:
 
 ```sh
-cargo add serde
-uv add requests
-pnpm add left-pad
 dx generate --apply
 ```
 
-When the root `Cargo.lock`, `uv.lock`, `pnpm-lock.yaml`, or `pubspec.lock` has its manifest beside it and `MODULE.bazel` has no stanza for it, `dx generate --apply` adds one: a `crates`, `pypi`, `npm`, or `pub_deps` hub plus its `bazel_dep`. A stanza you wrote is left alone. Without `--apply`, dx says what it would add and exits `1`. Each wiring step is also a `notice` in JSON, with code `wiring`, `wiring_pending`, or `wiring_failed`. List Cargo workspace members written as globs in `manifests` yourself.
+dx also keeps each `<ecosystem>.lock.json`, `pubspec.lock` and dx-written `maven_install.json` lock in step with its manifest. For each dependency set in `MODULE.bazel` with such a lock in a package the scope reaches, dx runs the set's pinned lock step. The `pubspec.lock` and `maven_install.json` steps record the manifest's sha256 in the lock: a `# dx inputs sha256: <hex>` line and a top-level `"__DX_INPUTS_SHA256"` key. A lock without that marker, such as one `dart pub get` or a rules_jvm_external repin wrote, is stale until one `dx generate --apply`. A `maven_install.json` that rules_jvm_external pins, with `__INPUT_ARTIFACTS_HASH`, is skipped. Without `--apply` it only compares; a stale lock prints `dx: lock of <set> is stale; run dx generate --apply` and exits `1`. With `--apply` it writes the stale lock. A lock that matches its inputs needs no download. When the scope reaches the workspace root, dx also runs `bazel mod deps --lockfile_mode=update`: without `--apply` a changed `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale; run dx generate --apply`, exits `1` and is left as it was; with `--apply` dx keeps the refreshed lock. dx also runs `bazel mod tidy` and fails a `MODULE.bazel` it would rewrite, restoring it, unless `--apply` keeps the tidied file; and it fails a `cargo-bazel-lock.json` whose digest no longer matches, which `CARGO_BAZEL_REPIN=1` repins. A lock step that cannot run on your platform is skipped with a `not checked` or `not written` note; run it on a platform it supports.
+
+[`dx update`](audit-update.md) also adds a missing dependency. With `--apply`, dx writes a missing `Cargo.lock`, `uv.lock` or `pnpm-lock.yaml` with its pinned tool. Without `--apply`, it prints `dx: would create <lock>; run dx generate --apply` and exits `1`.
+
+When the root `Cargo.lock`, `uv.lock`, `pnpm-lock.yaml`, `pubspec.lock`, `composer.lock.json`, `luarocks.lock.json`, `dub.lock.json`, `zig.lock.json`, `swiftpm.lock.json`, `mix.lock`, `cabal.lock.json`, `*.opam.locked`, `cpan.lock.json`, or `ruby.lock.json` has its manifest beside it and `MODULE.bazel` has no stanza for it, `dx generate --apply` adds one: a `crates`, `pypi`, `npm`, `pub_deps`, `composer`, `rocks`, `dub`, `zig`, `swiftpkg`, `hex`, `hackage`, `opam`, `cpan`, or `gems` hub plus its `bazel_dep`. A stanza you wrote is left alone. Without `--apply`, dx says what it would add and exits `1`. Each wiring step is also a `notice` in JSON, with code `wiring`, `wiring_pending`, or `wiring_failed`. List Cargo workspace members written as globs in `manifests` yourself.
+
+When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(name = "rules_cc")` and the module holds a `.avsc` or `.avdl` file, `dx generate --apply` adds what `MODULE.bazel` lacks of `bazel_dep(name = "avro-cpp", version = ...)`, `avro_cc = use_extension("@rules_dx//avro:extensions.bzl", "avro_cc")`, `override_repo(avro_cc, dx_avro_cpp = "avro-cpp")`, and a `single_version_override` for `fmt`. The avro-cpp patch comes from the rules_dx patches below. An override you wrote for either module is left alone. A second run changes nothing.
+
+## Patches from rules_dx
+
+Some modules rules_dx depends on need a fix their newest release lacks. `dx generate --apply` gives your build the same patches rules_dx tests with:
+
+- It copies each patch into `third_party/rules_dx/`, next to a `BUILD.bazel` that exports it and a `.gitattributes` that keeps the patch bytes as they are.
+- It writes `third_party/rules_dx/rules_dx.MODULE.bazel` with one `single_version_override` per module your `MODULE.bazel` depends on. Each pins the module to the version rules_dx tests and applies the patches.
+- It adds `include("//third_party/rules_dx:rules_dx.MODULE.bazel")` after the rules_dx `bazel_dep` in `MODULE.bazel`.
+- For `rules_go`, the included file also gives your root module a Go SDK at the version rules_dx tests, unless you download one yourself, and calls `ignore_shadowed_dependency_sdks()`. Bazel then registers one set of Go toolchains, not one per module that downloads an SDK.
+
+`dx upgrade --apply` writes the patches of the new rules_dx. When a module's release has the fix, its patch and override go away, and the directory and the `include` go away with the last one. `dx update` leaves these overrides alone. `dx check` fails while `third_party/rules_dx` or the `include` differ from what the installed rules_dx gives; run `dx generate --apply`.
+
+Your own overrides win:
+
+- A `single_version_override` you wrote at the same version gets the rules_dx patches added to its `patches`.
+- An override at another version, an `archive_override`, `git_override` or `local_path_override`, or a `bazel_dep` above the tested version keeps your choice, and dx warns that the rules_dx patches for that module do not apply.
+
+dx owns `third_party/rules_dx/` and deletes any other file in it. To keep a module unpatched, override it yourself.
 
 ## The `.dx` tree
 
-Every dx command except `init`, `status` and `upgrade` first brings `.dx` in step with `dx.toml`: `.dx/BUILD.bazel` with the workspace policy, the tool bases under `.dx/config/`, the `.dx/bazelrc/` layers, and the marked exports block in the root `BUILD.bazel` when root tool configs exist. Only the families whose files are in the tree are wired. dx removes files under `.dx` it no longer renders and keeps `.dx/local` and `.dx/pins`. A `.dx` file that a root tool config still names is kept too, with `dx: warning: <file> references <path>, which dx does not render; kept it`. A named path that does not exist prints `dx: warning: <file> references <path>, which does not exist`. When nothing it reads has changed, it skips the work. `dx generate` and `dx check` always look at the tree again, so a language added later is wired by the next `dx generate`. When the sync fails, the command prints `dx: warning: .dx not refreshed: <error>` and runs anyway.
+Every dx command except `init`, `status` and `upgrade` first brings `.dx` in step with `dx.toml`. It writes:
+
+- `.dx/BUILD.bazel` with the workspace policy.
+- The tool bases under `.dx/config/`.
+- The `.dx/bazelrc` preset.
+- The marked exports block in the root `BUILD.bazel`, when root tool configs exist.
+
+Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`, except `.dx/local` and `.dx/pins`.
+
+- A `.dx` file that a root tool config still names is kept, with `dx: warning: <file> references <path>, which dx does not render; kept it`.
+- A named path that does not exist prints `dx: warning: <file> references <path>, which does not exist`.
+- When nothing dx reads has changed, it skips the work. `dx generate` and `dx check` always look at the tree again, so the next `dx generate` wires a language you add later.
+- When the sync fails, the command prints `dx: warning: .dx not refreshed: <error>` and runs anyway.
 
 ## Directives
 
@@ -74,11 +164,11 @@ Set directives as `# gazelle:<name> <value>` comments in a `BUILD` file. They ap
 | `dx_external <ecosystem> <path\|off> [<repo>]` | Name the manifest or lockfile that third-party imports resolve through. |
 | `dx_rust_corpus true\|false` | Turn the Rust corpus targets on or off. |
 | `dx_rust_crates_hub <repo>` | Load `aliases` and `all_crate_deps` for Cargo packages from the crate_universe hub `@<repo>` instead of `@crates`. The package needs a `BUILD` file. |
-| `dx_cuda_archs <spec> <spec>...` | Set `cuda_archs` of a generated `cuda_library`. Required for `.cu` and `.cuh` files. |
+| `dx_cuda_gpu_archs <spec> <spec>...` | Set `gpu_archs` of a generated `cuda_library`. Required for `.cu` and `.cuh` files. |
 | `dx_fixture_testonly true\|false` | Mark generated libraries under a `tests/`, `fixtures/` or `testdata/` directory `testonly`. Off by default. Inherited by child packages. |
 | `lang <languages>` | Must list `dx_dispatch`, for example `go,dx_dispatch`. |
 
-When `.dx/BUILD.bazel` from `dx generate` already has a `ruff_config` for the root ruff file, gazelle writes no root `ruff_config` and no `aspect_hints` for it.
+When `.dx/BUILD.bazel` from `dx generate` already has a `ruff_config` for the root ruff file, Gazelle writes no root `ruff_config` and no `aspect_hints` for it.
 
 `dx_ignore_import` languages: `astro`, `cc`, `csharp`, `dart`, `elixir`, `erlang`, `fsharp`, `go`, `haskell`, `java`, `javascript`, `julia`, `kotlin`, `lua`, `mdx`, `ocaml`, `perl`, `php`, `powershell`, `python`, `ruby`, `rust`, `scala`, `svelte`, `swift`, `typescript`, `vue`, `zig`.
 
@@ -114,50 +204,25 @@ An import resolves in this order:
 | --- | --- |
 | `go` | `go.mod` direct requires, as `@<repo>//<package>`. An `// indirect` module fails. |
 | `java`, `kotlin`, `scala` | `maven_install.json`, as `@maven//:<group>_<artifact>`. A package in several artifacts needs a `resolve` mapping. |
-| `rust` | `Cargo.toml`. |
+| `rust` | `Cargo.toml`. An undeclared `runfiles` resolves to `@rules_rust//rust/runfiles`. When the root `MODULE.bazel` has a `bazel_dep` on `rules_rust_prost`, an undeclared `prost`, `prost_types` or `tonic` resolves to `@rules_dx//rust:<crate>`. |
 | `python` | `uv.lock`, as `@pypi//<name>`. Lowercase the name and replace `-`, `_`, `.` with `_`. A different import name needs a `resolve` mapping. |
 | `javascript`, `typescript` | Root `package.json`, as `//:node_modules/<package>`. |
 | `julia` | `[deps]` of `Project.toml`. Anything else needs a `resolve` line. |
 | `csharp`, `fsharp`, `lua`, `ruby`, `perl`, `php`, others | One `resolve` line per import. |
 
-## Python hub
-
-Export the lockfile, then parse it in `MODULE.bazel`:
-
-```sh
-uv export --format requirements.txt --no-hashes --no-emit-project > requirements_lock.txt
-```
-
-```starlark
-bazel_dep(name = "rules_python", version = "2.4.6")
-
-python = use_extension("@rules_python//python/extensions:python.bzl", "python")
-python.toolchain(python_version = "3.12")
-
-pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
-pip.parse(
-    hub_name = "pypi",
-    python_version = "3.12",
-    requirements_lock = "//:requirements_lock.txt",
-)
-use_repo(pip, "pypi")
-```
-
-`python_version` in `pip.parse` must match the toolchain version.
-
 ## Generated targets by language
 
-Gazelle sets these attributes only when the rule lacks them. Set one yourself to keep your value. Gazelle never removes them.
+Gazelle sets these attributes only when the rule lacks them. Set one yourself to keep your value. Gazelle never removes them. A rule marked `# keep` owns the sources in its `srcs`; Gazelle generates no rule for them.
 
 - Java and Kotlin: each `*Test.java` or `*Test.kt` gets its own test named in snake case, such as `greet_test`. A handwritten rule that lists a test source in `srcs` owns it. Mark a dependency no import gives with `# keep`.
-- Java and Kotlin: an `android.*` or `dalvik.*` import selects `java_android_library` or `kotlin_android_library` from `@rules_dx//android:defs.bzl`. Gazelle also sets `custom_package` and `tags = ["manual"]`. It never derives resources, the `R` class, or manifests.
+- Java and Kotlin: an `android.*` or `dalvik.*` import selects `android_java_library` or `android_kotlin_library` from `@rules_dx//android:defs.bzl`. Gazelle also sets `custom_package` and `target_compatible_with` Linux x86_64. It never derives resources, the `R` class, or manifests.
 - C and C++: an `<android/*.h>` include sets `target_compatible_with = ["@platforms//os:android"]` and `linkopts` (`-llog`, `-landroid`). Under `__ANDROID__`, `linkopts` becomes a `select`. `ANativeActivity_onCreate`, `JNI_OnLoad`, or a `Java_*` function sets `alwayslink = True`.
 - D: a directory with `.d` files gets a `d_library`. A module-scope `main` gets a `d_binary`. A `unittest` block gets a `d_test` named `<library>_test`.
 - Dart: a `pubspec.yaml` gets a `dart_library`, a `dart_binary` per `bin/*.dart`, and a `dart_test` per `test/**/*_test.dart`. With a `flutter` dependency they become `flutter_library` and `flutter_test`. A `package:` import must name a `pubspec.yaml` dependency.
 - Dockerfile, CMake, Bicep and AsciiDoc: files found by name get one ownership rule per directory so `dx lint` covers them. `Dockerfile`, `Containerfile` and variants give `dockerfile_library` `dockerfile`. `CMakeLists.txt` and `*.cmake` give `cmake_library` `cmake`. `*.bicep` and `*.bicepparam` give `bicep_library` `bicep`. `*.adoc` and `*.asciidoc` give `asciidoc_library` `asciidoc`. A handwritten rule of the same kind that lists a file owns it.
-- `oci_image`: each `oci_image` rule in a BUILD file gets an `oci_image_quality` named `<name>_quality` with `image` set to it and `build_files` set to the package BUILD file. A wrapper whose image the BUILD file no longer declares is removed.
+- `oci_image`: each `oci_image` rule in a BUILD file gets an `oci_image_quality` named `<name>_quality` with `image` set to it and `build_files` set to the package BUILD file. A wrapper whose image the BUILD file does not declare is removed.
 - Julia: a `Project.toml` with `src/<name>.jl` gets a `julia_library`, and `test/runtests.jl` adds a `julia_test`.
 - JavaScript and TypeScript: `*.test.*`, `*.spec.*`, and `*_test.*` sources become `js_test` or `typescript_test`. `.d.ts` files are never tests.
 - Scala: sources ending in `Test`, `Spec`, or `Suite` become `scala_test`.
 - Python, JavaScript, and TypeScript: an entry file such as `main.py` or `main.js` gets a binary named `<target>_bin` that depends on `:<target>`. Generate edits or removes only binaries with that shape. A handwritten binary that already runs the entry file stops generate from adding `<target>_bin`.
-- `rust_android_apk` with a custom `manifest`: dx checks the manifest `package` and `minSdkVersion` against the rule. A mismatch exits `1`.
+- `android_rust_apk` with a custom `manifest`: dx checks the manifest `package` and `minSdkVersion` against the rule. A mismatch exits `1`.

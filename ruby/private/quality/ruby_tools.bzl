@@ -8,7 +8,7 @@ TOOLS = [
         adapters = {"format": ["ruby"], "lint": ["ruby"]},
         config = config(
             suffixes = [".yml", ".yaml"],
-            tier_active = True,
+            ships_config = True,
             suppressions = ["rubocop:disable"],
             suppression_extensions = [".rake", ".rb"],
         ),
@@ -19,20 +19,12 @@ TOOLS = [
                 classes = ["ruby"],
                 family = "ruby",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "RubyInstaller arm64 Ruby is not pinned or qualified",
-                },
             ),
             row(
                 capability = "lint",
                 classes = ["ruby"],
                 family = "ruby",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "RubyInstaller arm64 Ruby is not pinned or qualified",
-                },
             ),
         ],
     ),

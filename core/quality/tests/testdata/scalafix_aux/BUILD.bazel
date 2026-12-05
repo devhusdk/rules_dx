@@ -1,0 +1,119 @@
+load("//java:defs.bzl", "java_library")
+load("//core/quality:native_config.bzl", "scalafix_config")
+load("//core/quality:policy.bzl", "quality_family")
+load("//rust:defs.bzl", "rust_test")
+load("//scala:defs.bzl", "scala_library", "scala_test")
+load(":results.bzl", "scalafix_results")
+
+quality_family(
+    name = "scala_family",
+    visibility = ["//core/quality/tests/fixtures/consumer_policy:__pkg__"],
+    disabled = [
+        "audit",
+        "format",
+    ],
+    family_id = "scala",
+    lint = ["scalafix"],
+    typecheck = ["scalac"],
+)
+
+scalafix_config(
+    name = "types",
+    src = "types.scalafix.conf",
+)
+
+java_library(
+    name = "api",
+    srcs = ["Api.java"],
+    neverlink = True,
+    tags = ["manual"],
+)
+
+scala_library(
+    name = "uses_api",
+    srcs = ["UsesApi.scala"],
+    aspect_hints = [":types"],
+    tags = ["manual"],
+    deps = [":api"],
+)
+
+scalafix_config(
+    name = "unused",
+    src = "unused.scalafix.conf",
+)
+
+scala_library(
+    name = "unused_lib",
+    srcs = ["Unused.scala"],
+    aspect_hints = [":unused"],
+    tags = ["manual"],
+)
+
+scala_library(
+    name = "unused3_lib",
+    srcs = ["Unused3.scala"],
+    aspect_hints = [":unused"],
+    scala_version = "3.3.9",
+    tags = ["manual"],
+    warnings_as_errors = False,
+)
+
+scala_library(
+    name = "core",
+    srcs = ["Core.scala"],
+    aspect_hints = [":types"],
+    tags = ["manual"],
+)
+
+scala_test(
+    name = "core_test",
+    srcs = ["CoreTest.scala"],
+    aspect_hints = [":types"],
+    tags = ["manual"],
+    deps = [
+        ":core",
+        "@maven//:org_scalactic_scalactic_2_13",
+        "@maven//:org_scalatest_scalatest_flatspec_2_13",
+        "@maven//:org_scalatest_scalatest_compatible",
+        "@maven//:org_scalatest_scalatest_core_2_13",
+    ],
+)
+
+scalafix_results(
+    name = "uses_api_results",
+    target = ":uses_api",
+)
+
+scalafix_results(
+    name = "core_test_results",
+    target = ":core_test",
+)
+
+scalafix_results(
+    name = "unused_lib_results",
+    target = ":unused_lib",
+)
+
+scalafix_results(
+    name = "unused3_lib_results",
+    target = ":unused3_lib",
+)
+
+rust_test(
+    name = "scalafix_aux_test",
+    srcs = ["scalafix_aux_test.rs"],
+    data = [
+        ":core_test_results",
+        ":unused3_lib_results",
+        ":unused_lib_results",
+        ":uses_api_results",
+    ],
+    tags = ["no-coverage"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel", "results.bzl"],
+    visibility = ["//:__subpackages__"],
+)

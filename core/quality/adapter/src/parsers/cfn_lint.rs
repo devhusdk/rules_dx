@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
+//! Parser for cfn lint output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "cfn_lint";
@@ -7,7 +9,7 @@ const EXIT_ERROR: i32 = 2;
 const EXIT_WARNING: i32 = 4;
 const EXIT_INFO: i32 = 8;
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
         .get(key)
         .and_then(serde_json::Value::as_str)
@@ -28,18 +30,22 @@ fn place(value: &serde_json::Value, key: &str) -> Result<(u64, u64), ParseError>
     Ok((number("LineNumber")?, number("ColumnNumber")?))
 }
 
-/// Parses `cfn-lint --format json --non-zero-exit-code informational`: the exit code is a bitmask of the levels reported.
+/// Parses cfn lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_cfn_lint(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let Some(exit) =
-        code.filter(|exit| *exit >= 0 && exit & !(EXIT_ERROR | EXIT_WARNING | EXIT_INFO) == 0)
+    let Some(exit) = code
+        .filter(|exit| *exit >= 0i32 && exit & !(EXIT_ERROR | EXIT_WARNING | EXIT_INFO) == 0i32)
     else {
         return Err(ParseError::Incomplete {
-            tool: TOOL,
             detail: format!(
                 "exit {}: {}",
                 code_name(code),
@@ -50,15 +56,16 @@ pub fn parse_cfn_lint(
                     .unwrap_or("no output")
                     .trim()
             ),
+            tool: TOOL,
         });
     };
     let report = as_text(TOOL, stdout)?;
     let entries: Vec<serde_json::Value> =
         serde_json::from_str(report.trim()).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("stdout must be one JSON array ({err})"),
+            tool: TOOL,
         })?;
-    let mut seen = 0;
+    let mut seen = 0i32;
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {
         let filename = entry
@@ -127,7 +134,6 @@ pub fn parse_cfn_lint(
 mod tests {
     use super::*;
 
-    /// Recorded from cfn-lint 1.58.0 with the argv `cfn_lint_check` builds, files named `/scratch/<name>.yaml`, whitespace removed.
     const DIRTY_ERROR: &str = r#"[{"Filename":"/scratch/err.yaml","Id":"7020632d-c87f-0e1b-508e-f56cf783d086","Level":"Error","Location":{"End":{"ColumnNumber":12,"LineNumber":7},"Path":["Resources","Bucket","Properties","Bogus"],"Start":{"ColumnNumber":7,"LineNumber":7}},"Message":"Additional properties are not allowed ('Bogus' was unexpected)","ParentId":null,"Rule":{"Description":"Making sure that resources properties are properly configured","Id":"E3002","ShortDescription":"Resource properties are invalid","Source":"https://github.com/aws-cloudformation/cfn-lint/blob/main/docs/cfn-schema-specification.md#properties"}}]"#;
     const DIRTY_WARNING: &str = r#"[{"Filename":"/scratch/warn.yaml","Id":"d65377d7-c0bb-ccaa-e2e6-3e2b33db0252","Level":"Warning","Location":{"End":{"ColumnNumber":9,"LineNumber":3},"Path":["Parameters","Unused"],"Start":{"ColumnNumber":3,"LineNumber":3}},"Message":"Parameter Unused not used.","ParentId":null,"Rule":{"Description":"Making sure the parameters defined are used","Id":"W2001","ShortDescription":"Check if Parameters are Used","Source":"https://github.com/aws-cloudformation/cfn-lint"}},{"Filename":"/scratch/warn.yaml","Id":"76492e06-c810-33d9-f1c2-8344c81c2c91","Level":"Warning","Location":{"End":{"ColumnNumber":16,"LineNumber":9},"Path":["Resources","Topic","Properties","TopicName","Fn::Sub"],"Start":{"ColumnNumber":7,"LineNumber":9}},"Message":"'Fn::Sub' isn't needed because there are no variables","ParentId":null,"Rule":{"Description":"Checks sub strings to see if a variable is defined.","Id":"W1020","ShortDescription":"Sub isn't needed if it doesn't have a variable defined","Source":"https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-sub.html"}}]"#;
     const SYNTAX_ERROR: &str = r#"[{"Filename":"/scratch/syn.yaml","Id":"9cd63f65-268c-392a-1b81-1efadd15c256","Level":"Error","Location":{"End":{"ColumnNumber":2,"LineNumber":3},"Path":null,"Start":{"ColumnNumber":1,"LineNumber":3}},"Message":"did not find expected node content","ParentId":null,"Rule":{"Description":"Checks for JSON/YAML formatting errors in your template","Id":"E0000","ShortDescription":"Parsing error found when parsing the template","Source":"https://github.com/aws-cloudformation/cfn-lint"}}]"#;
@@ -146,16 +152,13 @@ mod tests {
 
     #[test]
     fn clean_run_is_clean() {
-        assert!(
-            parse_cfn_lint(b"[]\n", b"", Some(0), &files())
-                .expect("clean")
-                .is_empty()
-        );
+        let actual = parse_cfn_lint(b"[]\n", b"", Some(0i32), &files()).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn error_finding_carries_rule_and_range() {
-        let out = parse_cfn_lint(DIRTY_ERROR.as_bytes(), b"", Some(2), &files()).expect("dirty");
+        let out = parse_cfn_lint(DIRTY_ERROR.as_bytes(), b"", Some(2i32), &files()).expect("dirty");
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].file, "/scratch/err.yaml");
         assert_eq!(out[0].finding.rule_id, "E3002");
@@ -170,52 +173,78 @@ mod tests {
 
     #[test]
     fn warnings_use_exit_four() {
-        let out = parse_cfn_lint(DIRTY_WARNING.as_bytes(), b"", Some(4), &files()).expect("warn");
+        let out =
+            parse_cfn_lint(DIRTY_WARNING.as_bytes(), b"", Some(4i32), &files()).expect("warn");
         assert_eq!(out.len(), 2);
         assert!(
             out.iter()
                 .all(|item| item.finding.severity == ToolSeverity::Warning)
         );
-        assert!(parse_cfn_lint(DIRTY_WARNING.as_bytes(), b"", Some(2), &files()).is_err());
-        assert!(parse_cfn_lint(DIRTY_WARNING.as_bytes(), b"", Some(0), &files()).is_err());
+        assert!(
+            parse_cfn_lint(DIRTY_WARNING.as_bytes(), b"", Some(2i32), &files())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cfn_lint(DIRTY_WARNING.as_bytes(), b"", Some(0i32), &files())
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn informational_maps_to_info() {
         let body = DIRTY_WARNING.replace("\"Warning\"", "\"Informational\"");
-        let out = parse_cfn_lint(body.as_bytes(), b"", Some(8), &files()).expect("info");
+        let out = parse_cfn_lint(body.as_bytes(), b"", Some(8i32), &files()).expect("info");
         assert_eq!(out[0].finding.severity, ToolSeverity::Info);
-        assert!(parse_cfn_lint(body.as_bytes(), b"", Some(4), &files()).is_err());
+        assert!(
+            parse_cfn_lint(body.as_bytes(), b"", Some(4i32), &files())
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn mixed_levels_need_the_union_of_bits() {
         let both = format!(
             "[{},{}]",
-            &DIRTY_ERROR[1..DIRTY_ERROR.len() - 1],
-            &DIRTY_WARNING[1..DIRTY_WARNING.len() - 1]
+            DIRTY_ERROR
+                .get(1..DIRTY_ERROR.len() - 1)
+                .expect("error body"),
+            DIRTY_WARNING
+                .get(1..DIRTY_WARNING.len() - 1)
+                .expect("warning body")
         );
-        assert!(parse_cfn_lint(both.as_bytes(), b"", Some(6), &files()).is_ok());
-        assert!(parse_cfn_lint(both.as_bytes(), b"", Some(2), &files()).is_err());
+        assert!(
+            parse_cfn_lint(both.as_bytes(), b"", Some(6i32), &files())
+                .ok()
+                .is_some()
+        );
+        assert!(
+            parse_cfn_lint(both.as_bytes(), b"", Some(2i32), &files())
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn syntax_error_is_a_located_error() {
-        let out = parse_cfn_lint(SYNTAX_ERROR.as_bytes(), b"", Some(2), &files()).expect("syntax");
+        let out =
+            parse_cfn_lint(SYNTAX_ERROR.as_bytes(), b"", Some(2i32), &files()).expect("syntax");
         assert_eq!(out[0].finding.rule_id, "E0000");
         assert_eq!(out[0].finding.start.line, 3);
     }
 
     #[test]
     fn columns_count_unicode_scalars() {
-        let out = parse_cfn_lint(UNICODE_ERROR.as_bytes(), b"", Some(2), &files()).expect("uni");
+        let out = parse_cfn_lint(UNICODE_ERROR.as_bytes(), b"", Some(2i32), &files()).expect("uni");
         assert_eq!(out[0].finding.start.column, 18);
         assert_eq!(out[0].finding.encoding, ColumnEncoding::Scalars);
     }
 
     #[test]
     fn finding_without_a_file_is_not_clean() {
-        let err = parse_cfn_lint(MISSING_FILE.as_bytes(), b"", Some(2), &files())
+        let err = parse_cfn_lint(MISSING_FILE.as_bytes(), b"", Some(2i32), &files())
             .expect_err("null filename fails");
         assert!(matches!(err, ParseError::Shape { .. }));
     }
@@ -223,18 +252,38 @@ mod tests {
     #[test]
     fn unknown_file_is_rejected() {
         let body = DIRTY_ERROR.replace("/scratch/err.yaml", "/elsewhere/x.yaml");
-        let err = parse_cfn_lint(body.as_bytes(), b"", Some(2), &files()).expect_err("unknown");
+        let err = parse_cfn_lint(body.as_bytes(), b"", Some(2i32), &files()).expect_err("unknown");
         assert!(matches!(err, ParseError::UnknownFile { .. }));
     }
 
     #[test]
     fn disagreeing_exit_and_output_never_pass_as_clean() {
-        assert!(parse_cfn_lint(b"[]", b"", Some(2), &files()).is_err());
-        assert!(parse_cfn_lint(DIRTY_ERROR.as_bytes(), b"", Some(0), &files()).is_err());
-        assert!(parse_cfn_lint(b"[]", b"", Some(1), &files()).is_err());
-        assert!(parse_cfn_lint(b"[]", b"", Some(3), &files()).is_err());
-        assert!(parse_cfn_lint(b"[]", b"", Some(16), &files()).is_err());
-        assert!(parse_cfn_lint(b"[]", b"", None, &files()).is_err());
+        assert!(
+            parse_cfn_lint(b"[]", b"", Some(2i32), &files())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cfn_lint(DIRTY_ERROR.as_bytes(), b"", Some(0i32), &files())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cfn_lint(b"[]", b"", Some(1i32), &files())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cfn_lint(b"[]", b"", Some(3i32), &files())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cfn_lint(b"[]", b"", Some(16i32), &files())
+                .err()
+                .is_some()
+        );
+        assert!(parse_cfn_lint(b"[]", b"", None, &files()).err().is_some());
     }
 
     #[test]
@@ -242,7 +291,7 @@ mod tests {
         let err = parse_cfn_lint(
             b"Invalid configuration key 'bogus_key' in .cfnlintrc at bogus_key\n",
             b"",
-            Some(1),
+            Some(1i32),
             &files(),
         )
         .expect_err("exit 1");
@@ -251,9 +300,25 @@ mod tests {
 
     #[test]
     fn malformed_output_fails() {
-        assert!(parse_cfn_lint(b"not json", b"", Some(0), &files()).is_err());
-        assert!(parse_cfn_lint(b"{}", b"", Some(0), &files()).is_err());
-        assert!(parse_cfn_lint(&[0xff, 0xfe], b"", Some(0), &files()).is_err());
-        assert!(parse_cfn_lint(b"[{}]", b"", Some(2), &files()).is_err());
+        assert!(
+            parse_cfn_lint(b"not json", b"", Some(0i32), &files())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cfn_lint(b"{}", b"", Some(0i32), &files())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cfn_lint(&[0xff, 0xfe], b"", Some(0i32), &files())
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_cfn_lint(b"[{}]", b"", Some(2i32), &files())
+                .err()
+                .is_some()
+        );
     }
 }

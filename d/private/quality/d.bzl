@@ -1,9 +1,15 @@
 """D real quality aspects."""
 
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_make_probe_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
 TOOLS = {
+    "dscanner": {
+        "attr": attr.label(default = "//config:tool_dscanner", allow_single_file = True, cfg = "exec"),
+        "kind": "file",
+        "resources": "light",
+        "shard": "d",
+    },
     "ldc": {
         "kind": "upstream",
         "resources": "heavy",
@@ -25,10 +31,14 @@ SHARD_SPECS = {
     },
     "real_d_lint": {
         "capability": "lint",
-        "doc": "Additive D lint family aspect (typos).",
+        "doc": "Additive D lint family aspect (dscanner, typos).",
         "shard": "d",
     },
 }
+
+HOOK_ORDER = []
+
+HOOKS = {}
 
 _CFG = real_config(
     tools = TOOLS,
@@ -37,22 +47,10 @@ _CFG = real_config(
     context_hooks = {"ldc": compile_check_hook("ldc")},
 )
 
+MEMBER = real_member(_CFG)
+
 real_d_format_aspect = real_make_aspect(_CFG, "real_d_format")
 
 real_d_lint_aspect = real_make_aspect(_CFG, "real_d_lint")
 
 real_d_typecheck_aspect = real_make_aspect(_CFG, "real_d_typecheck")
-
-DShardProbeInfo = provider(
-    doc = "Shard names the d shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-real_d_format_probe_aspect = real_make_probe_aspect(_CFG, "format", "d", DShardProbeInfo)
-
-real_d_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "d", DShardProbeInfo)
-
-real_d_typecheck_probe_aspect = real_make_probe_aspect(_CFG, "typecheck", "d", DShardProbeInfo)

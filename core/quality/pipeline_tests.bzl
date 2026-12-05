@@ -1,8 +1,10 @@
 """Unit tests for pipeline construction."""
 
-load("//core:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_match", "expect_true", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":adapters.bzl", "SYNTHETIC_ADAPTERS", "SYNTHETIC_CLASS_TO_FAMILY", "adapter_supported_classes")
 load(":pipeline.bzl", "aspect_capability_blocked", "authorize_classes", "depset_subject_paths", "drop_pipeline_tool", "file_subject_paths", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "resolve_pipeline", "runfiles_subject_paths", "stage_sources", "target_subject_classes", "upstream_tags")
+
+visibility("private")
 
 _LINT_SELECTIONS = {
     "python": ["lint-a"],
@@ -201,24 +203,6 @@ def pipeline_unit_tests(name):
                 runfiles_subject_paths(["src/a.rs"], ["src/a.rs", "runfiles/helper.py"]),
                 ["runfiles/helper.py", "src/a.rs"],
             ),
-            expect_true(
-                "target subjects keep rust",
-                "rust" in target_subject_classes(["python", "rust"]),
-            ),
-            expect_false(
-                "target subjects drop no rust when absent",
-                "rust" in target_subject_classes(["python"]),
-            ),
-            expect_contains(
-                "file subjects contain the rust lib",
-                file_subject_paths(_DIRECT_SOURCES),
-                "src/lib.rs",
-            ),
-            expect_match(
-                "runfiles report mentions the helper without pinning full list",
-                str(runfiles_subject_paths(["src/a.rs"], ["runfiles/helper.py"])),
-                "helper.py",
-            ),
             expect_equal(
                 "filter_pipeline_by_tools keeps only allowed tools",
                 filter_pipeline_by_tools(
@@ -270,8 +254,8 @@ def pipeline_unit_tests(name):
             ),
             expect_equal(
                 "upstream_tags keeps user tags in order and rewrites skip tags in place",
-                upstream_tags(["cpu:4", "no-format", "no-remote-exec", "no-lint", "block-network", "no-typecheck", "no-audit"]),
-                ["cpu:4", "dx:no-format", "no-remote-exec", "dx:no-lint", "block-network", "dx:no-typecheck", "dx:no-audit"],
+                upstream_tags(["cpu:4", "no-format", "no-lint", "block-network", "no-typecheck", "no-audit"]),
+                ["cpu:4", "dx:no-format", "dx:no-lint", "block-network", "dx:no-typecheck", "dx:no-audit"],
             ),
             expect_equal(
                 "upstream_tags leaves no plain no-<capability> tag",

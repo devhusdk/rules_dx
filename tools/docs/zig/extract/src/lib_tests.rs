@@ -19,14 +19,11 @@ const DUMP: &str = r#"{"schema":1,"files":[
   {"name":"nope","public":true,"kind":"fn","doc":"","line":1,"signature":"pub fn nope() void"}]}]}"#;
 
 fn sources() -> Vec<Source> {
-    ["geometry", "shapes", "unused"]
+    let manifest: String = ["geometry", "shapes", "unused"]
         .iter()
-        .map(|name| Source {
-            exec_path: format!("src/{name}.zig"),
-            rel: format!("lib/src/{name}.zig"),
-            generated: false,
-        })
-        .collect()
+        .map(|name| format!("src/{name}.zig\tlib/src/{name}.zig\t0\n"))
+        .collect();
+    tool::parse_sources(&manifest).expect("sources")
 }
 
 fn shard(config: &str) -> DocIr {
@@ -36,7 +33,11 @@ fn shard(config: &str) -> DocIr {
 #[test]
 fn private_declarations_and_unreachable_files_are_dropped() {
     let shard = shard("");
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|symbol| symbol.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         [
@@ -60,9 +61,9 @@ fn reexport_becomes_a_module_with_its_own_source() {
     let module = shard
         .symbols
         .iter()
-        .find(|s| s.id == "zig:geometry:geometry.shapes")
+        .find(|symbol| symbol.id == "zig:geometry:geometry.shapes")
         .expect("module");
-    assert_eq!(module.kind, SymbolKind::Module as i32);
+    assert_eq!(module.kind, i32::from(SymbolKind::Module));
     assert_eq!(module.doc_markdown, "Shapes.");
     assert_eq!(
         module.source.as_ref().expect("source").file,
@@ -81,7 +82,7 @@ fn params_returns_and_kinds() {
         shard
             .symbols
             .iter()
-            .find(|s| s.id == format!("zig:geometry:{id}"))
+            .find(|symbol| symbol.id == format!("zig:geometry:{id}"))
             .expect("symbol")
     };
     let add = by_id("geometry.add");
@@ -91,12 +92,12 @@ fn params_returns_and_kinds() {
     assert_eq!(add.returns.as_ref().expect("returns").r#type, "i32");
     assert_eq!(
         by_id("geometry.Circle.area").kind,
-        SymbolKind::Method as i32
+        i32::from(SymbolKind::Method)
     );
-    assert_eq!(by_id("geometry.Circle").kind, SymbolKind::Class as i32);
+    assert_eq!(by_id("geometry.Circle").kind, i32::from(SymbolKind::Class));
     assert_eq!(
         by_id("geometry.Color.red").kind,
-        SymbolKind::EnumVariant as i32
+        i32::from(SymbolKind::EnumVariant)
     );
     assert_eq!(
         by_id("geometry.Circle.radius").signature_text,
@@ -111,16 +112,51 @@ fn params_returns_and_kinds() {
 #[test]
 fn unknown_file_and_schema_are_rejected() {
     let error = convert(DUMP, &[], "geometry", "").expect_err("rejected");
-    assert!(error.contains("not in the srcs manifest"), "{error}");
-    let error = convert(r#"{"schema":2,"files":[]}"#, &[], "g", "").expect_err("rejected");
-    assert!(error.contains("schema"), "{error}");
+    assert!(matches!(error, ZigExtractError::NotInManifest(_)));
+    assert_eq!(
+        error.to_string(),
+        "dumped file 'src/geometry.zig' is not in the srcs manifest"
+    );
+    let schema_error = convert(r#"{"schema":2,"files":[]}"#, &[], "g", "").expect_err("rejected");
+    assert!(matches!(schema_error, ZigExtractError::UnsupportedSchema));
+    assert_eq!(schema_error.to_string(), "dump schema is not 1");
+    let empty_error = convert(r#"{"schema":1,"files":[]}"#, &[], "g", "").expect_err("rejected");
+    assert!(matches!(empty_error, ZigExtractError::NoFiles));
+    assert_eq!(empty_error.to_string(), "dump has no files");
+    let json_error = convert("{", &[], "g", "").expect_err("rejected");
+    assert!(matches!(json_error, ZigExtractError::Malformed(_)));
+    assert_eq!(
+        json_error.to_string(),
+        "bad JSON: EOF while parsing an object at line 1 column 1"
+    );
 }
 
 #[test]
-fn parse_rejects_bad_arguments() {
-    let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-    assert!(parse(&args(&["--nope", "x"])).is_err());
-    assert!(parse(&args(&["--dump", "a"])).is_err());
+fn run_reports_an_unreadable_input() {
+    let options = Options {
+        config: String::new(),
+        dump: "/nonexistent/zig.json".to_owned(),
+        out: "out".to_owned(),
+        package: "geometry".to_owned(),
+        sources: "/nonexistent/srcs".to_owned(),
+    };
+    let error = run(&options).expect_err("rejected");
+    assert!(matches!(error, ZigExtractError::Read(_)));
+    assert!(
+        error
+            .to_string()
+            .starts_with("cannot read /nonexistent/zig.json: "),
+        "{error}"
+    );
+}
+
+#[test]
+fn parse_reads_every_flag() {
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|text| (*text).to_owned())
+            .collect::<Vec<_>>()
+    };
     let all = args(&[
         "--dump",
         "a",
@@ -147,9 +183,9 @@ fn reexported_dependency_is_a_module_linking_to_its_shard() {
     let module = shard
         .symbols
         .iter()
-        .find(|s| s.id == "zig:geometry:geometry.units")
+        .find(|symbol| symbol.id == "zig:geometry:geometry.units")
         .expect("module");
-    assert_eq!(module.kind, SymbolKind::Module as i32);
+    assert_eq!(module.kind, i32::from(SymbolKind::Module));
     assert_eq!(
         module.doc_markdown,
         "Unit helpers.\n\nRe-exports [`units`](dx:zig:units:units)."

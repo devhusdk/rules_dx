@@ -1,13 +1,13 @@
 load("//core/modules:versions.bzl", "TYPESCRIPT_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
 filegroup(
     name = "tsdk",
     srcs = ["@npm_typescript//:node_modules/typescript"],
-    visibility = ["//visibility:public"],
 )
 
 ide_acquisition_test(
@@ -21,4 +21,10 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

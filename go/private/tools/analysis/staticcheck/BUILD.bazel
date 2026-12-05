@@ -1,0 +1,32 @@
+load("//go:defs.bzl", "go_library", "go_test")
+
+go_library(
+    name = "staticcheck",
+    srcs = [
+        "checks.go",
+        "staticcheck.go",
+    ],
+    importpath = "rules_dx/go/private/tools/analysis/staticcheck",
+    visibility = ["//go/private/tools/analysis/dx_go:__pkg__"],
+    deps = [
+        "//go/private/tools/analysis/unit",
+        "@co_honnef_go_tools//analysis/lint",
+        "@co_honnef_go_tools//config",
+        "@co_honnef_go_tools//simple",
+        "@co_honnef_go_tools//staticcheck",
+        "@co_honnef_go_tools//stylecheck",
+        "@co_honnef_go_tools//unused",
+        "@com_github_pelletier_go_toml_v2//:go-toml",
+        "@org_golang_x_tools//go/analysis",
+    ],
+)
+
+go_test(
+    name = "staticcheck_test",
+    size = "small",
+    srcs = ["checks_test.go"],
+    data = ["//core/quality/configs/staticcheck:config.conf"],
+    embed = [":staticcheck"],
+    env = {"CONFIG_CONF": "$(rootpath //core/quality/configs/staticcheck:config.conf)"},
+    deps = ["@org_golang_x_tools//go/analysis"],
+)

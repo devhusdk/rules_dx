@@ -1,9 +1,11 @@
-use super::{FileFinding, ParseError, as_text, code_name, point};
+//! Parser for trivy image config output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "trivy_image_config";
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
         .get(key)
         .and_then(serde_json::Value::as_str)
@@ -23,10 +25,10 @@ fn severity(entry: &serde_json::Value) -> Result<ToolSeverity, ParseError> {
     }
 }
 
-fn entries<'a>(
-    result: &'a serde_json::Value,
+fn entries<'input>(
+    result: &'input serde_json::Value,
     key: &str,
-) -> Result<&'a [serde_json::Value], ParseError> {
+) -> Result<&'input [serde_json::Value], ParseError> {
     match result.get(key) {
         None | Some(serde_json::Value::Null) => Ok(&[]),
         Some(list) => list
@@ -36,10 +38,12 @@ fn entries<'a>(
     }
 }
 
-/// Parses `trivy image --input <layout> --format json --exit-code 0`: `Results[].Misconfigurations[]` and
-/// `Results[].Secrets[]` are the findings. Every finding lands on `file` line 1 and names the image
-/// `name`; a secret found in a layer file also names that file. CRITICAL and HIGH are errors, MEDIUM
-/// warnings, LOW and UNKNOWN info.
+/// Parses trivy image config.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_trivy_image_config(
     stdout: &[u8],
     stderr: &[u8],
@@ -48,7 +52,7 @@ pub fn parse_trivy_image_config(
     name: &str,
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if code != Some(0) {
+    if code != Some(0i32) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -60,8 +64,8 @@ pub fn parse_trivy_image_config(
     }
     let report: serde_json::Value =
         serde_json::from_str(as_text(TOOL, stdout)?.trim()).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let results = match report.get("Results") {
         None | Some(serde_json::Value::Null) => return Ok(Vec::new()),
@@ -124,9 +128,11 @@ mod tests {
 
     #[test]
     fn a_clean_run_has_no_results() {
-        assert!(parse("{\"SchemaVersion\":2}").expect("parsed").is_empty());
+        let actual = parse("{\"SchemaVersion\":2}").expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
         let passing = r#"{"Results":[{"Target":"/out/image","Misconfigurations":null}]}"#;
-        assert!(parse(passing).expect("parsed").is_empty());
+        let passing_actual = parse(passing).expect("parsed");
+        assert!(passing_actual.is_empty(), "{passing_actual:?}");
     }
 
     #[test]
@@ -167,11 +173,19 @@ mod tests {
 
     #[test]
     fn unknown_severities_and_exits_are_errors() {
-        assert!(parse(&DIRTY.replace("HIGH", "SEVERE")).is_err());
+        assert!(parse(&DIRTY.replace("HIGH", "SEVERE")).err().is_some());
         assert!(
-            parse_trivy_image_config(b"", b"boom", Some(1), "/out/image", "image", "BUILD.bazel")
-                .is_err()
+            parse_trivy_image_config(
+                b"",
+                b"boom",
+                Some(1i32),
+                "/out/image",
+                "image",
+                "BUILD.bazel"
+            )
+            .err()
+            .is_some()
         );
-        assert!(parse("not json").is_err());
+        assert!(parse("not json").err().is_some());
     }
 }

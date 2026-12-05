@@ -1,7 +1,9 @@
-load("@rules_dx//core:wrapper.bzl", "dx_setdefaults", "dx_warnings_as_errors")
+"""Attributes the C# macros default and forward to the rules they wrap."""
+
+load("//core:wrapper.bzl", "dx_setdefaults", "dx_warnings_as_errors")
 
 def csharp_tfm_with_defaults(kwargs):
-    """Returns kwargs defaulting target_frameworks and the upstream treat_warnings_as_errors, which follows //config:warnings_as_errors when unset."""
+    """Returns kwargs defaulting target_frameworks."""
     rest, warning_flags = dx_warnings_as_errors(kwargs, True, False)
     return dx_setdefaults(rest, {"target_frameworks": ["net10.0"], "treat_warnings_as_errors": warning_flags})
 

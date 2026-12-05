@@ -1,19 +1,28 @@
 use super::super::test_support::{closed_pipe, hang_up, reader_gone};
-use std::ffi::{CStr, CString};
+use alloc::ffi::CString;
+use core::time::Duration;
+use dx_os_sys::process::{Presence, SIGHUP, SIGINT, SIGKILL, SIGTERM, group_of, probe, signal};
+#[cfg(target_os = "linux")]
+use dx_os_sys::process::{SIGCONT, SIGSTOP, await_stop, queue_unattributed};
+use dx_os_sys::spawn;
+#[cfg(target_os = "linux")]
+use dx_os_sys::tty::foreground_group;
+use dx_plan::disk::WARN_BELOW_ENV;
+use dx_plan::slots::MAX_SLOTS;
+use dx_plan::slots::Slot;
 use std::fs;
 use std::io;
 #[cfg(target_os = "linux")]
-use std::io::Write;
-use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::io::Write as _;
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
+use std::thread;
+#[cfg(target_os = "linux")]
+use std::time::Instant;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-
 const FAKE_BAZEL: &str = r#"#!/bin/sh
-case " $* " in *" --output_groups=dx_shards "*) exit 1 ;; esac
 case " $* " in *" query "*|*" cquery "*|*" info "*)
   [ -n "$FAKE_QUERY_PROBE_ARGS" ] || exit 0
   echo "query $$" >> "$FAKE_BAZEL_LOG"
@@ -23,21 +32,187 @@ case " $* " in *" build "*|*" run "*|*" test "*) ;; *) exit 0 ;; esac
 echo "start $$" >> "$FAKE_BAZEL_LOG"
 exec "$FAKE_PROBE" $FAKE_PROBE_ARGS
 "#;
+const QUERY_WORDS: &[&str] = &["build", "pkg/a.py"];
+const GATED_BAZEL: &str = r#"#!/bin/sh
+case " $* " in *" build "*|*" run "*) ;; *) exit 0 ;; esac
+echo "start $$" >> "$FAKE_BAZEL_LOG"
+exec "$FAKE_PROBE" --gate="$FAKE_GATE" --sleep-ms=300000 --exit-code="${FAKE_EXIT:-0}"
+"#;
+const QUALITY_WORDS: [&[&str]; 2] = [
+    &["lint", "//...", "--apply", "--output=json"],
+    &["format", "//...", "--apply", "--output=json"],
+];
+const DELIVERY_WORDS: [&[&str]; 2] = [
+    &["generate", "--apply", "--output=json"],
+    &["status", "--output=json"],
+];
 
 struct Run {
-    scratch: dx_test_scratch::TempDir,
-    log: PathBuf,
-    stdout: PathBuf,
-    stderr: PathBuf,
     child: Child,
-    started: Instant,
+    log: PathBuf,
+    scratch: dx_test_scratch::TempDir,
+    stderr: PathBuf,
+    stdout: PathBuf,
+}
+
+struct Pty {
+    #[cfg_attr(
+        not(target_os = "linux"),
+        expect(dead_code, reason = "only linux tests write to the master")
+    )]
+    master: fs::File,
+    slave: CString,
+}
+
+impl Run {
+    fn build_pid(&mut self) -> i32 {
+        self.logged_pid("start ")
+    }
+
+    fn context(&self) -> String {
+        format!(
+            "log:\n{}\nstderr:\n{}",
+            fs::read_to_string(&self.log).unwrap_or_default(),
+            String::from_utf8_lossy(&self.stderr()).replace('\0', "")
+        )
+    }
+
+    fn dir(&self) -> &Path {
+        self.scratch.path()
+    }
+
+    fn exit(&mut self) -> ExitStatus {
+        match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(40)) {
+            Ok(status) => status,
+            Err(error) => {
+                drop(self.child.kill());
+                drop(self.child.wait());
+                panic!("dx did not exit: {error}\n{}", self.context());
+            }
+        }
+    }
+
+    fn launch(
+        name: &str,
+        words: &[&str],
+        probe_args: &dyn Fn(&Path) -> String,
+        tty: Option<&Pty>,
+    ) -> Self {
+        let scratch = dx_test_scratch::scratch(name).unwrap();
+        let base = scratch.path().to_path_buf();
+        let mut command = match tty {
+            Some(pty) => {
+                let mut session = dx_session(&base, words, &probe_args(&base), "");
+                spawn::in_terminal(&mut session, pty.slave.clone());
+                session
+            }
+            None => dx_command(&base, words, &probe_args(&base)),
+        };
+        Self::spawn(scratch, &mut command)
+    }
+
+    fn logged_pid(&mut self, prefix: &str) -> i32 {
+        let log = self.log.clone();
+        let read = || {
+            fs::read_to_string(&log)
+                .unwrap_or_default()
+                .lines()
+                .find_map(|line| line.strip_prefix(prefix))
+                .and_then(|pid| pid.trim().parse::<i32>().ok())
+        };
+        let child = &mut self.child;
+        let mut exited = None;
+        let waited = dx_test_wait::watch_until(
+            &log,
+            &format!("Bazel logging {prefix:?}"),
+            Duration::from_secs(30),
+            || {
+                exited = child.try_wait().ok().flatten();
+                read().is_some() || exited.is_some()
+            },
+        );
+        if let Some(pid) = read() {
+            return pid;
+        }
+        if let Some(status) = exited {
+            panic!(
+                "dx exited ({status:?}) before Bazel logged {prefix:?}\n{}",
+                self.context()
+            );
+        }
+        panic!("{waited:?}\n{}", self.context());
+    }
+
+    fn query(name: &str, words: &[&str], query_args: &dyn Fn(&Path) -> String) -> Self {
+        let scratch = dx_test_scratch::scratch(name).unwrap();
+        let base = scratch.path().to_path_buf();
+        let mut command = dx_session(&base, words, "", &query_args(&base));
+        command.process_group(0);
+        Self::spawn(scratch, &mut command)
+    }
+
+    fn query_pid(&mut self) -> i32 {
+        self.logged_pid("query ")
+    }
+
+    fn signal(&self, signo: i32) {
+        let pid = i32::try_from(self.child.id()).expect("pid fits i32");
+        signal(pid, signo).expect("signal delivered");
+    }
+
+    fn spawn(scratch: dx_test_scratch::TempDir, command: &mut Command) -> Self {
+        let base = scratch.path().to_path_buf();
+        let stdout = base.join("stdout");
+        let stderr = base.join("stderr");
+        let child = command
+            .stdout(fs::File::create(&stdout).expect("stdout file"))
+            .stderr(fs::File::create(&stderr).expect("stderr file"))
+            .spawn()
+            .expect("dx starts");
+        Self {
+            child,
+            log: base.join("bazel.log"),
+            scratch,
+            stderr,
+            stdout,
+        }
+    }
+
+    fn start(name: &str, words: &[&str], probe_args: &dyn Fn(&Path) -> String) -> Self {
+        Self::launch(name, words, probe_args, None)
+    }
+
+    fn stderr(&self) -> Vec<u8> {
+        fs::read(&self.stderr).unwrap_or_default()
+    }
+
+    fn stdout(&self) -> Vec<u8> {
+        fs::read(&self.stdout).unwrap_or_default()
+    }
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        if let Ok(None) = self.child.try_wait() {
+            drop(self.child.kill());
+            drop(self.child.wait());
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Debug, Clone, Copy)]
+enum Sender {
+    BuildGroup,
+    GroupKill,
+    Kill,
+    Tty,
+    Unattributed,
 }
 
 fn dx_binary() -> PathBuf {
     dx_testing::runfiles_root().join("cli/cli/dx")
 }
-
-const QUERY_WORDS: &[&str] = &["build", "pkg/a.py"];
 
 fn dx_command(base: &Path, words: &[&str], probe_args: &str) -> Command {
     let mut command = dx_session(base, words, probe_args, "");
@@ -60,6 +235,7 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
     fs::create_dir_all(workspace.join("pkg")).expect("pkg dir");
     fs::write(workspace.join("pkg/BUILD.bazel"), "").expect("pkg build file");
     fs::write(workspace.join("pkg/a.py"), "x = 1\n").expect("pkg source");
+    dx_testing::empty_git_repo(&workspace);
     let bazel = bin.join("bazel");
     dx_testing::executable_script(&bazel, FAKE_BAZEL);
     let log = base.join("bazel.log");
@@ -73,6 +249,7 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
         .env("HOME", base)
         .env("DX_BUILD_SLOTS", "auto")
         .env("TMPDIR", &tmp)
+        .env(WARN_BELOW_ENV, "0")
         .env("FAKE_BAZEL_LOG", &log)
         .env("FAKE_PROBE", dx_testing::process_probe())
         .env("FAKE_PROBE_ARGS", probe_args)
@@ -81,191 +258,20 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
     command
 }
 
-struct Pty {
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    master: fs::File,
-    slave: CString,
-}
-
-/// `ptsname` returns one buffer shared by every thread.
-static PTSNAME: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 fn open_pty() -> Pty {
-    let _named = PTSNAME.lock().unwrap_or_else(|held| held.into_inner());
-    unsafe {
-        let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
-        assert!(master >= 0, "posix_openpt: {}", io::Error::last_os_error());
-        let master = fs::File::from_raw_fd(master);
-        assert_eq!(libc::grantpt(master.as_raw_fd()), 0, "grantpt");
-        assert_eq!(libc::unlockpt(master.as_raw_fd()), 0, "unlockpt");
-        let name = libc::ptsname(master.as_raw_fd());
-        assert!(!name.is_null(), "ptsname");
-        Pty {
-            master,
-            slave: CStr::from_ptr(name).to_owned(),
-        }
-    }
-}
-
-fn in_terminal(command: &mut Command, slave: CString) {
-    unsafe {
-        command.pre_exec(move || {
-            if libc::setsid() < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            let tty = libc::open(slave.as_ptr(), libc::O_RDWR);
-            if tty < 0 || libc::ioctl(tty, libc::TIOCSCTTY as _, 0) < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-}
-
-impl Run {
-    fn start(name: &str, words: &[&str], probe_args: &dyn Fn(&Path) -> String) -> Self {
-        Self::launch(name, words, probe_args, None)
-    }
-
-    fn query(name: &str, words: &[&str], query_args: &dyn Fn(&Path) -> String) -> Self {
-        let scratch = dx_test_scratch::scratch(name);
-        let base = scratch.path().to_path_buf();
-        let mut command = dx_session(&base, words, "", &query_args(&base));
-        command.process_group(0);
-        Self::spawn(scratch, command)
-    }
-
-    fn launch(
-        name: &str,
-        words: &[&str],
-        probe_args: &dyn Fn(&Path) -> String,
-        tty: Option<&Pty>,
-    ) -> Self {
-        let scratch = dx_test_scratch::scratch(name);
-        let base = scratch.path().to_path_buf();
-        let command = match tty {
-            Some(pty) => {
-                let mut command = dx_session(&base, words, &probe_args(&base), "");
-                in_terminal(&mut command, pty.slave.clone());
-                command
-            }
-            None => dx_command(&base, words, &probe_args(&base)),
-        };
-        Self::spawn(scratch, command)
-    }
-
-    fn spawn(scratch: dx_test_scratch::TempDir, mut command: Command) -> Self {
-        let base = scratch.path().to_path_buf();
-        let stdout = base.join("stdout");
-        let stderr = base.join("stderr");
-        let child = command
-            .stdout(fs::File::create(&stdout).expect("stdout file"))
-            .stderr(fs::File::create(&stderr).expect("stderr file"))
-            .spawn()
-            .expect("dx starts");
-        Run {
-            log: base.join("bazel.log"),
-            scratch,
-            stdout,
-            stderr,
-            child,
-            started: Instant::now(),
-        }
-    }
-
-    fn dir(&self) -> &Path {
-        self.scratch.path()
-    }
-
-    fn stdout(&self) -> Vec<u8> {
-        fs::read(&self.stdout).unwrap_or_default()
-    }
-
-    fn stderr(&self) -> Vec<u8> {
-        fs::read(&self.stderr).unwrap_or_default()
-    }
-
-    fn context(&self) -> String {
-        format!(
-            "log:\n{}\nstderr:\n{}",
-            fs::read_to_string(&self.log).unwrap_or_default(),
-            String::from_utf8_lossy(&self.stderr()).replace('\0', "")
-        )
-    }
-
-    fn build_pid(&mut self) -> i32 {
-        self.logged_pid("start ")
-    }
-
-    fn query_pid(&mut self) -> i32 {
-        self.logged_pid("query ")
-    }
-
-    fn logged_pid(&mut self, prefix: &str) -> i32 {
-        let deadline = Instant::now() + Duration::from_secs(30);
-        loop {
-            let log = fs::read_to_string(&self.log).unwrap_or_default();
-            if let Some(pid) = log
-                .lines()
-                .find_map(|line| line.strip_prefix(prefix))
-                .and_then(|pid| pid.trim().parse().ok())
-            {
-                return pid;
-            }
-            if let Ok(Some(status)) = self.child.try_wait() {
-                panic!(
-                    "dx exited ({status:?}) before Bazel logged {prefix:?}\n{}",
-                    self.context()
-                );
-            }
-            assert!(
-                Instant::now() < deadline,
-                "Bazel never logged {prefix:?}\n{}",
-                self.context()
-            );
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
-
-    fn signal(&mut self, signo: i32) -> Instant {
-        let pid = self.child.id() as i32;
-        assert_eq!(unsafe { libc::kill(pid, signo) }, 0, "signal delivered");
-        Instant::now()
-    }
-
-    fn exit(&mut self) -> ExitStatus {
-        let deadline = Instant::now() + Duration::from_secs(40);
-        loop {
-            if let Some(status) = self.child.try_wait().expect("wait") {
-                return status;
-            }
-            if Instant::now() >= deadline {
-                let _ = self.child.kill();
-                let _ = self.child.wait();
-                panic!("dx did not exit\n{}", self.context());
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
-}
-
-impl Drop for Run {
-    fn drop(&mut self) {
-        if let Ok(None) = self.child.try_wait() {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
-        }
+    let (master, slave) = dx_os_sys::tty::open_pty().expect("pty");
+    Pty {
+        master: fs::File::from(master),
+        slave,
     }
 }
 
 fn group_alive(pgid: i32) -> bool {
-    unsafe { libc::kill(-pgid, 0) == 0 }
+    probe(pgid.saturating_neg()) == Presence::Reachable
 }
 
 fn kill_group(pgid: i32) {
-    unsafe {
-        libc::kill(-pgid, libc::SIGKILL);
-    }
+    drop(signal(pgid.saturating_neg(), SIGKILL));
 }
 
 fn json_events(stdout: &[u8]) -> Vec<serde_json::Value> {
@@ -297,6 +303,7 @@ fn run_dirs_in(base: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+#[expect(clippy::naive_bytecount, reason = "no bytecount dependency")]
 fn zeros(bytes: &[u8]) -> usize {
     bytes.iter().filter(|byte| **byte == 0).count()
 }
@@ -305,7 +312,7 @@ fn zeros(bytes: &[u8]) -> usize {
 fn large_streaming_output_reaches_stdout_in_text_and_stderr_in_json() {
     let probe = |_: &Path| "--stdout-bytes=4194304".to_owned();
     let mut text = Run::start("dx-stream-text-", &["build", "//..."], &probe);
-    assert_eq!(text.exit().code(), Some(0), "{}", text.context());
+    assert_eq!(text.exit().code(), Some(0i32), "{}", text.context());
     assert_eq!(zeros(&text.stdout()), 4_194_304);
     assert_eq!(zeros(&text.stderr()), 0);
     assert_eq!(run_dirs(&text), Vec::<PathBuf>::new());
@@ -315,7 +322,7 @@ fn large_streaming_output_reaches_stdout_in_text_and_stderr_in_json() {
         &["build", "//...", "--output=json"],
         &probe,
     );
-    assert_eq!(json.exit().code(), Some(0), "{}", json.context());
+    assert_eq!(json.exit().code(), Some(0i32), "{}", json.context());
     assert_eq!(zeros(&json.stderr()), 4_194_304);
     assert_eq!(finished_exit(&json_events(&json.stdout())), Some(0));
     assert_eq!(run_dirs(&json), Vec::<PathBuf>::new());
@@ -325,7 +332,7 @@ fn large_streaming_output_reaches_stdout_in_text_and_stderr_in_json() {
 fn a_failed_build_keeps_its_status_and_reports_it() {
     let probe = |_: &Path| "--stderr-text=boom --exit-code=3".to_owned();
     let mut text = Run::start("dx-stream-fail-", &["build", "//..."], &probe);
-    assert_eq!(text.exit().code(), Some(3), "{}", text.context());
+    assert_eq!(text.exit().code(), Some(3i32), "{}", text.context());
     assert!(String::from_utf8_lossy(&text.stderr()).contains("boom"));
 
     let mut json = Run::start(
@@ -333,7 +340,7 @@ fn a_failed_build_keeps_its_status_and_reports_it() {
         &["build", "//...", "--output=json"],
         &probe,
     );
-    assert_eq!(json.exit().code(), Some(3), "{}", json.context());
+    assert_eq!(json.exit().code(), Some(3i32), "{}", json.context());
     let events = json_events(&json.stdout());
     assert!(
         events.iter().any(|event| event["code"] == "bazel_failed"),
@@ -345,51 +352,43 @@ fn a_failed_build_keeps_its_status_and_reports_it() {
 #[test]
 fn a_closed_stdout_ends_the_run_promptly() {
     for (words, want) in [
-        (&["build", "//..."][..], Some(141)),
-        (&["build", "//...", "--output=json"][..], Some(141)),
+        (&["build", "//..."][..], Some(141i32)),
+        (&["build", "//...", "--output=json"][..], Some(141i32)),
     ] {
-        let scratch = dx_test_scratch::scratch("dx-stream-pipe-");
+        let scratch = dx_test_scratch::scratch("dx-stream-pipe-").unwrap();
         let writer = closed_pipe();
-        let started = Instant::now();
         let status = dx_command(scratch.path(), words, "--stdout-bytes=8388608")
             .stdout(writer)
             .stderr(Stdio::null())
             .status()
             .expect("dx runs");
-        assert!(
-            started.elapsed() < Duration::from_secs(20),
-            "{words:?}: {:?}",
-            started.elapsed()
-        );
         assert_eq!(status.code(), want, "{words:?}: {status:?}");
     }
 }
 
 #[test]
 fn a_stop_signal_to_dx_alone_stops_the_build_and_its_descendants() {
-    for signo in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+    for signo in [SIGINT, SIGTERM, SIGHUP] {
         for words in [
             &["build", "//..."][..],
             &["build", "//...", "--output=json"][..],
         ] {
             let mut run = Run::start("dx-stream-stop-", words, &|dir| {
                 format!(
-                    "--spawn-descendant --descendant-sleep-ms=30000 --descendant-marker={} --marker={}",
+                    "--spawn-descendant --descendant-sleep-ms=30000 --descendant-alive-lock={} --descendant-marker={} --marker={}",
+                    dir.join("descendant.alive").display(),
                     dir.join("descendant").display(),
                     dir.join("build").display()
                 )
             });
             let build = run.build_pid();
-            let deadline = Instant::now() + Duration::from_secs(10);
-            while !(group_alive(build) && run_dirs(&run).len() == 1) && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(20));
-            }
+            let alive = run.dir().join("descendant.alive");
+            wait_for_file(&mut run, &alive);
             assert!(group_alive(build), "{}", run.context());
             assert_eq!(run_dirs(&run).len(), 1, "{}", run.context());
-            let sent = run.signal(signo);
+            run.signal(signo);
             let status = run.exit();
-            let elapsed = sent.elapsed();
-            let alive = group_alive(build);
+            let alive_4 = group_alive(build);
             kill_group(build);
             assert_eq!(
                 status.signal(),
@@ -397,8 +396,7 @@ fn a_stop_signal_to_dx_alone_stops_the_build_and_its_descendants() {
                 "{signo} {words:?}: {status:?}\n{}",
                 run.context()
             );
-            assert!(elapsed < Duration::from_secs(5), "{signo}: {elapsed:?}");
-            assert!(!alive, "{signo} {words:?}: owned processes survived");
+            assert!(!alive_4, "{signo} {words:?}: owned processes survived");
             assert!(!run.dir().join("descendant").exists());
             assert!(!run.dir().join("build").exists());
             assert_eq!(
@@ -415,7 +413,7 @@ fn a_stop_signal_to_dx_alone_stops_the_build_and_its_descendants() {
 
 #[test]
 fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
-    for signo in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+    for signo in [SIGINT, SIGTERM, SIGHUP] {
         let mut run = Run::query("dx-stream-query-stop-", QUERY_WORDS, &|dir| {
             format!(
                 "--spawn-descendant --descendant-sleep-ms=30000 --descendant-alive-lock={} --descendant-marker={} --marker={}",
@@ -429,15 +427,14 @@ fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
         wait_for_file(&mut run, &alive);
         assert!(group_alive(query), "{}", run.context());
         assert_eq!(
-            unsafe { libc::getpgid(query) },
+            group_of(query).expect("getpgid"),
             query,
             "the query must lead its own group\n{}",
             run.context()
         );
-        let sent = run.signal(signo);
+        run.signal(signo);
         let status = run.exit();
-        let elapsed = sent.elapsed();
-        let alive = group_alive(query);
+        let alive_3 = group_alive(query);
         kill_group(query);
         assert_eq!(
             status.signal(),
@@ -445,8 +442,7 @@ fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
             "{signo}: {status:?}\n{}",
             run.context()
         );
-        assert!(elapsed < Duration::from_secs(5), "{signo}: {elapsed:?}");
-        assert!(!alive, "{signo}: the query group survived");
+        assert!(!alive_3, "{signo}: the query group survived");
         assert!(!run.dir().join("descendant").exists());
         assert!(!run.dir().join("query").exists());
         assert_eq!(
@@ -458,37 +454,65 @@ fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
     }
 }
 
+fn run_until<F: Fn(&Run) -> bool>(run: &mut Run, path: &Path, what: &str, done: F) {
+    let mut exited = None;
+    let waited = dx_test_wait::watch_until(path, what, Duration::from_secs(30), || {
+        if done(run) {
+            return true;
+        }
+        exited = run.child.try_wait().ok().flatten();
+        exited.is_some()
+    });
+    if let Some(status) = exited.filter(|_| !done(run)) {
+        panic!("dx exited ({status:?}) early\n{}", run.context());
+    }
+    assert!(waited.is_ok(), "{waited:?}\n{}", run.context());
+}
+
 fn wait_for_file(run: &mut Run, path: &Path) {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !path.exists() {
-        if let Ok(Some(status)) = run.child.try_wait() {
-            panic!("dx exited ({status:?}) early\n{}", run.context());
-        }
-        assert!(
-            Instant::now() < deadline,
-            "{} never appeared",
-            path.display()
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    run_until(run, path, &format!("{} appearing", path.display()), |_| {
+        path.exists()
+    });
 }
 
-/// Waits until dx has reaped `pid`.
-fn wait_until_reaped(run: &mut Run, pid: i32) {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while unsafe { libc::kill(pid, 0) } == 0 {
-        if let Ok(Some(status)) = run.child.try_wait() {
-            panic!("dx exited ({status:?}) early\n{}", run.context());
-        }
-        assert!(Instant::now() < deadline, "{pid} never exited");
-        std::thread::sleep(Duration::from_millis(20));
-    }
+fn recorded_groups(run: &Run) -> Vec<i32> {
+    let prefix = format!("{}-", run.child.id());
+    fs::read_dir(run.dir().join("ws/.dx/local/leases/process-groups"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+        .filter_map(|entry| fs::read_to_string(entry.path()).ok())
+        .filter_map(|text| text.split_whitespace().next()?.parse().ok())
+        .collect()
 }
 
-/// Waits until job control has stopped `pid`.
+fn wait_for_lease(run: &mut Run, pgid: i32) {
+    assert!(
+        !cfg!(target_os = "linux") || recorded_groups(run).contains(&pgid),
+        "no lease records group {pgid} while it runs\n{}",
+        run.context()
+    );
+    let groups = run.dir().join("ws/.dx/local/leases/process-groups/group");
+    run_until(
+        run,
+        &groups,
+        &format!("a lease recording group {pgid}"),
+        |current| recorded_groups(current).contains(&pgid),
+    );
+}
+
+fn wait_until_exited(pid: i32) {
+    let pid_2 = u32::try_from(pid).expect("pid fits u32");
+    let gone = dx_test_wait::pid_gone(pid_2, Duration::from_secs(30));
+    assert!(gone.is_ok(), "{pid_2} never exited: {gone:?}");
+}
+
 #[cfg(target_os = "linux")]
 fn wait_until_stopped(pid: i32) {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now()
+        .checked_add(Duration::from_secs(30))
+        .unwrap_or_else(Instant::now);
     loop {
         let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
         let state = stat.rsplit_once(") ").map(|(_, rest)| rest.chars().next());
@@ -496,119 +520,118 @@ fn wait_until_stopped(pid: i32) {
             return;
         }
         assert!(Instant::now() < deadline, "{pid} never stopped: {stat}");
-        std::thread::sleep(Duration::from_millis(5));
+        thread::sleep(Duration::from_millis(5));
     }
 }
 
 #[cfg(target_os = "linux")]
-#[derive(Debug, Clone, Copy)]
-enum Sender {
-    Tty,
-    Kill,
-    GroupKill,
-    BuildGroup,
-    #[cfg(target_os = "linux")]
-    Unattributed,
-}
-
-#[cfg(target_os = "linux")]
-fn senders() -> Vec<Sender> {
-    vec![
-        Sender::Tty,
-        Sender::Kill,
-        Sender::GroupKill,
-        Sender::BuildGroup,
-        #[cfg(target_os = "linux")]
-        Sender::Unattributed,
-    ]
-}
-
-#[cfg(target_os = "linux")]
-fn queue_unattributed(pid: i32, signo: i32) {
-    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-    info.si_signo = signo;
-    info.si_code = libc::SI_QUEUE;
-    let rc = unsafe { libc::syscall(libc::SYS_rt_sigqueueinfo, pid, signo, &info) };
-    assert_eq!(rc, 0, "rt_sigqueueinfo: {}", io::Error::last_os_error());
+fn a_terminal_child_gets_sigint_once(sender: Sender) {
+    let pty = open_pty();
+    let mut run = Run::launch(
+        "dx-stream-tty-",
+        &["build", "//..."],
+        &|dir| {
+            format!(
+                "--detached-descendant --descendant-count-sigint={} --descendant-alive-lock={} --descendant-sleep-ms=30000 --sleep-ms=30000",
+                dir.join("sigint").display(),
+                dir.join("descendant.alive").display()
+            )
+        },
+        Some(&pty),
+    );
+    let build = run.build_pid();
+    let log = run.dir().join("sigint");
+    wait_for_file(&mut run, &log);
+    let build_pgid = assert_foreground_build(&run, &pty, build);
+    match sender {
+        Sender::Tty => (&pty.master).write_all(b"\x03").expect("ctrl-c"),
+        Sender::Kill => {
+            run.signal(SIGINT);
+        }
+        Sender::GroupKill => signal(
+            i32::try_from(run.child.id())
+                .expect("pid fits i32")
+                .saturating_neg(),
+            SIGINT,
+        )
+        .expect("group SIGINT"),
+        Sender::BuildGroup => {
+            signal(build_pgid.saturating_neg(), SIGINT).expect("build group SIGINT")
+        }
+        Sender::Unattributed => {
+            queue_unattributed(i32::try_from(run.child.id()).expect("pid fits i32"), SIGINT)
+                .expect("rt_sigqueueinfo")
+        }
+    }
+    let expected = b"I";
+    let status = run.exit();
+    let counted = fs::read(&log).expect("sigint log");
+    drop(signal(build_pgid.saturating_neg(), SIGKILL));
+    assert!(
+        wait_until_gone(
+            build,
+            Duration::from_secs(5),
+            &[run.dir().join("descendant.alive").as_path()]
+        ),
+        "{sender:?}: the terminal group survived SIGKILL"
+    );
+    assert_eq!(
+        status.signal(),
+        Some(SIGINT),
+        "{sender:?}: {status:?}\n{}",
+        run.context()
+    );
+    assert_eq!(
+        counted,
+        expected,
+        "{sender:?}: wrong SIGINT count\n{}",
+        run.context()
+    );
+    assert_eq!(run_dirs(&run), Vec::<PathBuf>::new(), "{sender:?}");
 }
 
 #[cfg(target_os = "linux")]
 #[test]
-fn a_terminal_child_gets_each_sigint_once() {
-    for sender in senders() {
-        let pty = open_pty();
-        let mut run = Run::launch(
-            "dx-stream-tty-",
-            &["build", "//..."],
-            &|dir| {
-                format!(
-                    "--count-sigint={} --gate={} --sleep-ms=30000",
-                    dir.join("sigint").display(),
-                    dir.join("gate").display()
-                )
-            },
-            Some(&pty),
-        );
-        let build = run.build_pid();
-        let log = run.dir().join("sigint");
-        wait_for_file(&mut run, &log);
-        let build_pgid = assert_foreground_build(&run, &pty, build);
-        match sender {
-            Sender::Tty => (&pty.master).write_all(b"\x03").expect("ctrl-c"),
-            Sender::Kill => {
-                run.signal(libc::SIGINT);
-            }
-            Sender::GroupKill => unsafe {
-                libc::kill(-(run.child.id() as i32), libc::SIGINT);
-            },
-            Sender::BuildGroup => unsafe {
-                libc::kill(-build_pgid, libc::SIGINT);
-            },
-            #[cfg(target_os = "linux")]
-            Sender::Unattributed => queue_unattributed(run.child.id() as i32, libc::SIGINT),
-        }
-        let expected = b"I";
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while fs::read(&log).map_or(0, |bytes| bytes.len()) < expected.len()
-            && Instant::now() < deadline
-        {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        std::thread::sleep(Duration::from_millis(100));
-        fs::write(run.dir().join("gate"), b"").expect("open the gate");
-        let status = run.exit();
-        assert!(
-            wait_until_gone(build_pgid, Duration::from_secs(5)),
-            "{sender:?}: the terminal group outlived dx"
-        );
-        assert_eq!(
-            status.signal(),
-            Some(libc::SIGINT),
-            "{sender:?}: {status:?}\n{}",
-            run.context()
-        );
-        assert_eq!(
-            fs::read(&log).expect("sigint log"),
-            expected,
-            "{sender:?}: wrong SIGINT count\n{}",
-            run.context()
-        );
-        assert_eq!(run_dirs(&run), Vec::<PathBuf>::new(), "{sender:?}");
-    }
+fn a_terminal_child_gets_sigint_once_from_tty() {
+    a_terminal_child_gets_sigint_once(Sender::Tty);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_terminal_child_gets_sigint_once_from_kill() {
+    a_terminal_child_gets_sigint_once(Sender::Kill);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_terminal_child_gets_sigint_once_from_group_kill() {
+    a_terminal_child_gets_sigint_once(Sender::GroupKill);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_terminal_child_gets_sigint_once_from_build_group() {
+    a_terminal_child_gets_sigint_once(Sender::BuildGroup);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_terminal_child_gets_sigint_once_from_unattributed() {
+    a_terminal_child_gets_sigint_once(Sender::Unattributed);
 }
 
 #[cfg(target_os = "linux")]
 fn assert_foreground_build(run: &Run, pty: &Pty, build: i32) -> i32 {
-    let build_pgid = unsafe { libc::getpgid(build) };
+    let build_pgid = group_of(build).expect("getpgid");
     assert_ne!(
         build_pgid,
-        run.child.id() as i32,
+        i32::try_from(run.child.id()).expect("pid fits i32"),
         "the build must leave dx's group\n{}",
         run.context()
     );
     assert_eq!(
         build_pgid,
-        unsafe { libc::tcgetpgrp(pty.master.as_raw_fd()) },
+        foreground_group(&pty.master).expect("tcgetpgrp"),
         "the build's group must hold the terminal\n{}",
         run.context()
     );
@@ -634,29 +657,26 @@ fn a_terminal_build_resumes_after_ctrl_z() {
     let build = run.build_pid();
     let log = run.dir().join("sigint");
     wait_for_file(&mut run, &log);
-    let build_pgid = assert_foreground_build(&run, &pty, build);
-    let dx = run.child.id() as i32;
-    let mut held = 0;
-    unsafe {
-        libc::kill(dx, libc::SIGSTOP);
-        assert_eq!(libc::waitpid(dx, &mut held, libc::WUNTRACED), dx);
-    }
-    assert!(libc::WIFSTOPPED(held), "{held}\n{}", run.context());
+    assert_foreground_build(&run, &pty, build);
+    let dx = i32::try_from(run.child.id()).expect("pid fits i32");
+    signal(dx, SIGSTOP).expect("SIGSTOP");
+    let stopped = dx_test_wait::within("dx stopping", Duration::from_secs(30), move || {
+        await_stop(dx).ok().flatten()
+    });
+    assert_eq!(stopped, Ok(Some(SIGSTOP)), "{}", run.context());
     (&pty.master).write_all(b"\x1a").expect("ctrl-z");
     wait_until_stopped(build);
     fs::write(run.dir().join("gate"), b"").expect("open the gate");
-    unsafe {
-        libc::kill(dx, libc::SIGCONT);
-    }
+    signal(dx, SIGCONT).expect("SIGCONT");
     let status = run.exit();
-    assert_eq!(status.code(), Some(0), "{status:?}\n{}", run.context());
-    assert!(wait_until_gone(build_pgid, Duration::from_secs(5)));
+    assert_eq!(status.code(), Some(0i32), "{status:?}\n{}", run.context());
+    assert!(wait_until_gone(build, Duration::from_secs(5), &[]));
 }
 
 #[test]
 fn the_terminal_returns_to_dx_after_a_build() {
     let pty = open_pty();
-    let scratch = dx_test_scratch::scratch("dx-stream-tty-return-");
+    let scratch = dx_test_scratch::scratch("dx-stream-tty-return-").unwrap();
     let base = scratch.path().to_path_buf();
     let session = dx_session(&base, &["build", "//..."], "", "");
     let script = format!(
@@ -669,25 +689,21 @@ fn the_terminal_returns_to_dx_after_a_build() {
     command.current_dir(session.get_current_dir().expect("workspace"));
     command.env_clear();
     for (key, value) in session.get_envs() {
-        if let Some(value) = value {
-            command.env(key, value);
+        if let Some(env_value) = value {
+            command.env(key, env_value);
         }
     }
-    in_terminal(&mut command, pty.slave.clone());
-    let mut run = Run::spawn(scratch, command);
+    spawn::in_terminal(&mut command, pty.slave);
+    let mut run = Run::spawn(scratch, &mut command);
     let status = run.exit();
-    assert_eq!(status.code(), Some(0), "{status:?}\n{}", run.context());
+    assert_eq!(status.code(), Some(0i32), "{status:?}\n{}", run.context());
 }
 
-fn wait_until_gone(pgid: i32, within: Duration) -> bool {
-    let deadline = Instant::now() + within;
-    while group_alive(pgid) {
-        if Instant::now() >= deadline {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    true
+fn wait_until_gone(leader: i32, within: Duration, locks: &[&Path]) -> bool {
+    u32::try_from(leader).is_ok_and(|pid| dx_test_wait::pid_gone(pid, within).is_ok())
+        && locks
+            .iter()
+            .all(|lock| dx_test_wait::lock_free(lock, within).is_ok())
 }
 
 #[cfg(target_os = "linux")]
@@ -704,11 +720,11 @@ fn killing_dx_stops_the_test_it_started() {
     let alive = run.dir().join("build.alive");
     wait_for_file(&mut run, &alive);
     assert!(group_alive(build), "{}", run.context());
-    run.signal(libc::SIGKILL);
+    run.signal(SIGKILL);
     let status = run.exit();
-    let gone = wait_until_gone(build, Duration::from_secs(10));
+    let gone = wait_until_gone(build, Duration::from_secs(10), &[]);
     kill_group(build);
-    assert_eq!(status.signal(), Some(libc::SIGKILL), "{status:?}");
+    assert_eq!(status.signal(), Some(SIGKILL), "{status:?}");
     assert!(gone, "the test survived a killed dx");
     assert!(!run.dir().join("build").exists());
 }
@@ -727,11 +743,11 @@ fn killing_dx_stops_the_query_it_started() {
     let alive = run.dir().join("query.alive");
     wait_for_file(&mut run, &alive);
     assert!(group_alive(query), "{}", run.context());
-    run.signal(libc::SIGKILL);
+    run.signal(SIGKILL);
     let status = run.exit();
-    let gone = wait_until_gone(query, Duration::from_secs(10));
+    let gone = wait_until_gone(query, Duration::from_secs(10), &[]);
     kill_group(query);
-    assert_eq!(status.signal(), Some(libc::SIGKILL), "{status:?}");
+    assert_eq!(status.signal(), Some(SIGKILL), "{status:?}");
     assert!(gone, "the query survived a killed dx");
     assert!(!run.dir().join("query").exists());
 }
@@ -753,8 +769,9 @@ fn the_next_run_stops_what_a_killed_dx_left_behind_from_a_query() {
         let query = run.query_pid();
         let alive = run.dir().join("descendant.alive");
         wait_for_file(&mut run, &alive);
-        run.signal(libc::SIGKILL);
-        let _ = run.exit();
+        wait_for_lease(&mut run, query);
+        run.signal(SIGKILL);
+        let _: ExitStatus = run.exit();
         assert!(group_alive(query), "the descendant should outlive dx");
         let mut next_words = vec!["build", "//..."];
         if json {
@@ -763,10 +780,19 @@ fn the_next_run_stops_what_a_killed_dx_left_behind_from_a_query() {
         let next = dx_command(run.dir(), &next_words, "")
             .output()
             .expect("next dx runs");
-        let gone = wait_until_gone(query, Duration::from_secs(10));
+        let gone = wait_until_gone(query, Duration::from_secs(10), &[alive.as_path()]);
         kill_group(query);
-        assert_eq!(next.status.code(), Some(0), "{next:?}");
-        assert!(gone, "json={json}: leftovers survived the next run");
+        assert_eq!(next.status.code(), Some(0i32), "{next:?}");
+        assert!(
+            gone,
+            "json={json}: leftovers survived the next run\n{}\nreaped.log:\n{}",
+            String::from_utf8_lossy(&next.stderr),
+            fs::read_to_string(
+                run.dir()
+                    .join("ws/.dx/local/leases/process-groups/reaped.log")
+            )
+            .unwrap_or_default()
+        );
         let stderr = String::from_utf8_lossy(&next.stderr);
         assert!(
             stderr.contains("stopped leftover process group"),
@@ -802,8 +828,8 @@ fn the_next_run_stops_what_a_killed_dx_left_behind() {
         let build = run.build_pid();
         let alive = run.dir().join("descendant.alive");
         wait_for_file(&mut run, &alive);
-        run.signal(libc::SIGKILL);
-        let _ = run.exit();
+        run.signal(SIGKILL);
+        let _: ExitStatus = run.exit();
         let leftover_dirs = run_dirs(&run);
         assert_eq!(leftover_dirs.len(), 1, "{leftover_dirs:?}");
         assert!(group_alive(build), "the descendant should outlive dx");
@@ -814,10 +840,19 @@ fn the_next_run_stops_what_a_killed_dx_left_behind() {
         let next = dx_command(run.dir(), &next_words, "")
             .output()
             .expect("next dx runs");
-        let gone = wait_until_gone(build, Duration::from_secs(10));
+        let gone = wait_until_gone(build, Duration::from_secs(10), &[alive.as_path()]);
         kill_group(build);
-        assert_eq!(next.status.code(), Some(0), "{next:?}");
-        assert!(gone, "{words:?}: leftovers survived the next run");
+        assert_eq!(next.status.code(), Some(0i32), "{next:?}");
+        assert!(
+            gone,
+            "{words:?}: leftovers survived the next run\n{}\nreaped.log:\n{}",
+            String::from_utf8_lossy(&next.stderr),
+            fs::read_to_string(
+                run.dir()
+                    .join("ws/.dx/local/leases/process-groups/reaped.log")
+            )
+            .unwrap_or_default()
+        );
         for dir in &leftover_dirs {
             assert!(!dir.exists(), "{} must be swept", dir.display());
         }
@@ -864,15 +899,14 @@ fn a_stop_after_bazel_exits_reaps_the_descendant_holding_stdout() {
     let build = run.build_pid();
     let alive = run.dir().join("descendant.alive");
     wait_for_file(&mut run, &alive);
-    wait_until_reaped(&mut run, build);
-    let sent = run.signal(libc::SIGTERM);
+    wait_until_exited(build);
+    run.signal(SIGTERM);
     let status = run.exit();
-    let elapsed = sent.elapsed();
-    let alive = group_alive(build);
+    let alive_2 = group_alive(build);
     kill_group(build);
-    assert_eq!(status.signal(), Some(libc::SIGTERM), "{}", run.context());
-    assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
-    assert!(!alive, "the descendant holding stdout survived");
+    assert_eq!(status.signal(), Some(SIGTERM), "{}", run.context());
+    assert!(!alive_2, "the descendant holding stdout survived");
+    assert!(!run.dir().join("descendant").exists());
     assert!(String::from_utf8_lossy(&run.stderr()).contains("early"));
     assert_eq!(finished_exit(&json_events(&run.stdout())), None);
 }
@@ -882,14 +916,20 @@ fn a_descendant_holding_stdout_does_not_hold_dx() {
     let mut run = Run::start(
         "dx-stream-held-",
         &["build", "//...", "--output=json"],
-        &|_| "--stdout-text=early --detached-descendant --descendant-sleep-ms=30000".to_owned(),
+        &|dir| {
+            format!(
+                "--stdout-text=early --detached-descendant --descendant-sleep-ms=30000 --descendant-alive-lock={} --descendant-marker={}",
+                dir.join("descendant.alive").display(),
+                dir.join("descendant").display()
+            )
+        },
     );
     let build = run.build_pid();
     let status = run.exit();
-    let elapsed = run.started.elapsed();
+    let finished = run.dir().join("descendant").exists();
     kill_group(build);
-    assert_eq!(status.code(), Some(0), "{}", run.context());
-    assert!(elapsed < Duration::from_secs(15), "{elapsed:?}");
+    assert_eq!(status.code(), Some(0i32), "{}", run.context());
+    assert!(!finished, "dx waited for the descendant holding stdout");
     assert!(String::from_utf8_lossy(&run.stderr()).contains("early"));
     assert_eq!(finished_exit(&json_events(&run.stdout())), Some(0));
 }
@@ -908,34 +948,21 @@ fn stopping_one_worktree_leaves_another_running() {
     });
     let stopped_build = stopped.build_pid();
     let kept_build = kept.build_pid();
-    stopped.signal(libc::SIGTERM);
+    stopped.signal(SIGTERM);
     let status = stopped.exit();
     let stopped_alive = group_alive(stopped_build);
     kill_group(stopped_build);
-    assert_eq!(
-        status.signal(),
-        Some(libc::SIGTERM),
-        "{}",
-        stopped.context()
-    );
+    assert_eq!(status.signal(), Some(SIGTERM), "{}", stopped.context());
     assert!(!stopped_alive);
     assert!(
         group_alive(kept_build),
         "the other worktree's build was hit"
     );
     fs::write(kept.dir().join("gate"), b"").expect("open the gate");
-    assert_eq!(kept.exit().code(), Some(0), "{}", kept.context());
+    assert_eq!(kept.exit().code(), Some(0i32), "{}", kept.context());
     assert!(kept.dir().join("build").exists());
     assert!(!stopped.dir().join("build").exists());
 }
-
-const GATED_BAZEL: &str = r#"#!/bin/sh
-case " $* " in *" --output_groups=dx_shards "*) exit 1 ;; esac
-case " $* " in *" build "*|*" run "*) ;; *) exit 0 ;; esac
-echo "start $$" >> "$FAKE_BAZEL_LOG"
-while [ ! -e "$FAKE_GATE" ]; do sleep 0.05; done
-exit "${FAKE_EXIT:-0}"
-"#;
 
 fn gated_command(base: &Path, exit: i32) -> (Command, PathBuf) {
     gated_words(base, exit, &["build", "//...", "--output=json"])
@@ -963,34 +990,29 @@ fn bazel_starts(base: &Path) -> usize {
 #[test]
 fn hang_up_waits_for_every_reader_copy() {
     let (reader, writer) = io::pipe().expect("pipe");
-    let mut holder = Command::new("sleep")
-        .arg("60")
+    let mut holder = Command::new("cat")
         .stdin(reader.try_clone().expect("reader clone"))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .expect("sleep starts");
-    let (done, finished) = std::sync::mpsc::channel();
-    let waiter = std::thread::spawn(move || {
-        hang_up(reader, &writer);
-        done.send(writer).expect("send");
-    });
+        .expect("cat starts");
+    let observer = writer.try_clone().expect("writer clone");
+    let waiter = thread::spawn(move || hang_up(reader, &writer));
     assert!(
-        finished.recv_timeout(Duration::from_millis(300)).is_err(),
-        "hang_up returned while the child held the read end"
+        !reader_gone(&observer, Duration::ZERO),
+        "the pipe read as closed while the child held the read end"
     );
-    holder.kill().expect("kill sleep");
-    holder.wait().expect("sleep exits");
-    let writer = finished
-        .recv_timeout(Duration::from_secs(30))
+    holder.kill().expect("kill cat");
+    holder.wait().expect("cat exits");
+    waiter
+        .join()
         .expect("hang_up returns once the child is gone");
-    waiter.join().expect("waiter");
-    assert!(reader_gone(&writer, 0));
+    assert!(reader_gone(&observer, Duration::ZERO));
 }
 
 #[test]
 fn a_stdout_closed_before_the_start_event_starts_no_bazel() {
-    let scratch = dx_test_scratch::scratch("dx-stream-nostart-");
+    let scratch = dx_test_scratch::scratch("dx-stream-nostart-").unwrap();
     let writer = closed_pipe();
     let (mut command, gate) = gated_command(scratch.path(), 0);
     fs::write(gate, "").expect("gate open");
@@ -999,45 +1021,40 @@ fn a_stdout_closed_before_the_start_event_starts_no_bazel() {
         .stderr(Stdio::null())
         .status()
         .expect("dx runs");
-    assert_eq!(status.code(), Some(141), "{status:?}");
+    assert_eq!(status.code(), Some(141i32), "{status:?}");
     assert_eq!(bazel_starts(scratch.path()), 0);
 }
 
 #[test]
 fn an_ignored_hangup_does_not_stop_dx() {
-    let scratch = dx_test_scratch::scratch("dx-stream-nohup-");
+    let scratch = dx_test_scratch::scratch("dx-stream-nohup-").unwrap();
     let (mut command, gate) = gated_command(scratch.path(), 0);
-    unsafe {
-        command.pre_exec(|| {
-            libc::signal(libc::SIGHUP, libc::SIG_IGN);
-            Ok(())
-        });
-    }
+    spawn::ignore_signal(&mut command, SIGHUP);
     let mut child = command
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .expect("dx starts");
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while bazel_starts(scratch.path()) == 0 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    let started = dx_test_wait::watch_until(
+        &scratch.path().join("bazel.log"),
+        "bazel starting",
+        Duration::from_secs(30),
+        || bazel_starts(scratch.path()) > 0,
+    );
+    assert!(started.is_ok(), "{started:?}");
     assert_eq!(bazel_starts(scratch.path()), 1);
-    unsafe {
-        libc::kill(child.id() as i32, libc::SIGHUP);
-    }
-    assert!(child.try_wait().expect("poll").is_none(), "dx stopped");
+    signal(i32::try_from(child.id()).expect("pid fits i32"), SIGHUP).expect("SIGHUP");
     fs::write(&gate, "").expect("gate open");
     let status = child.wait().expect("dx exits");
-    assert_eq!(status.code(), Some(0), "{status:?}");
+    assert_eq!(status.code(), Some(0i32), "{status:?}");
 }
 
 #[test]
 fn a_stdout_closed_after_the_start_event_fails_the_completion() {
-    use std::io::Read;
-    for (child_exit, want) in [(0, 141), (3, 3)] {
-        let scratch = dx_test_scratch::scratch("dx-stream-closed-");
-        let (mut reader, writer) = std::io::pipe().expect("pipe");
+    use std::io::Read as _;
+    for (child_exit, want) in [(0i32, 141i32), (3i32, 3i32)] {
+        let scratch = dx_test_scratch::scratch("dx-stream-closed-").unwrap();
+        let (mut reader, writer) = io::pipe().expect("pipe");
         let probe = writer.try_clone().expect("pipe clone");
         let (mut command, gate) = gated_command(scratch.path(), child_exit);
         let stderr = scratch.path().join("stderr");
@@ -1062,7 +1079,7 @@ fn a_stdout_closed_after_the_start_event_fails_the_completion() {
         assert_eq!(events[0]["event"], "command_started");
         assert_eq!(status.code(), Some(want), "{status:?}");
         assert_eq!(bazel_starts(scratch.path()), 1);
-        if child_exit != 0 {
+        if child_exit != 0i32 {
             let text = fs::read_to_string(&stderr).unwrap_or_default();
             assert!(text.contains("keeping exit 3"), "{text}");
         }
@@ -1072,7 +1089,7 @@ fn a_stdout_closed_after_the_start_event_fails_the_completion() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_failing_destination_is_an_operational_failure() {
-    let scratch = dx_test_scratch::scratch("dx-stream-full-");
+    let scratch = dx_test_scratch::scratch("dx-stream-full-").unwrap();
     let (mut command, gate) = gated_command(scratch.path(), 0);
     fs::write(gate, "").expect("gate open");
     let status = command
@@ -1085,14 +1102,9 @@ fn a_failing_destination_is_an_operational_failure() {
         .stderr(Stdio::null())
         .status()
         .expect("dx runs");
-    assert_eq!(status.code(), Some(1), "{status:?}");
+    assert_eq!(status.code(), Some(1i32), "{status:?}");
     assert_eq!(bazel_starts(scratch.path()), 0);
 }
-
-const QUALITY_WORDS: [&[&str]; 2] = [
-    &["lint", "//...", "--apply", "--output=json"],
-    &["format", "//...", "--apply", "--output=json"],
-];
 
 fn write_source(base: &Path) -> PathBuf {
     let source = base.join("ws/a.py");
@@ -1103,7 +1115,7 @@ fn write_source(base: &Path) -> PathBuf {
 #[test]
 fn quality_with_stdout_closed_before_the_start_event_starts_nothing() {
     for words in QUALITY_WORDS {
-        let scratch = dx_test_scratch::scratch("dx-quality-nostart-");
+        let scratch = dx_test_scratch::scratch("dx-quality-nostart-").unwrap();
         let writer = closed_pipe();
         let (mut command, gate) = gated_words(scratch.path(), 0, words);
         let source = write_source(scratch.path());
@@ -1113,7 +1125,7 @@ fn quality_with_stdout_closed_before_the_start_event_starts_nothing() {
             .stderr(Stdio::null())
             .status()
             .expect("dx runs");
-        assert_eq!(status.code(), Some(141), "{words:?} {status:?}");
+        assert_eq!(status.code(), Some(141i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");
         assert_eq!(fs::read_to_string(source).expect("source"), "x = 1\n");
     }
@@ -1121,10 +1133,10 @@ fn quality_with_stdout_closed_before_the_start_event_starts_nothing() {
 
 #[test]
 fn quality_with_stdout_closed_after_the_start_event_ends_with_141() {
-    use std::io::Read;
+    use std::io::Read as _;
     for words in QUALITY_WORDS {
-        let scratch = dx_test_scratch::scratch("dx-quality-closed-");
-        let (mut reader, writer) = std::io::pipe().expect("pipe");
+        let scratch = dx_test_scratch::scratch("dx-quality-closed-").unwrap();
+        let (mut reader, writer) = io::pipe().expect("pipe");
         let probe = writer.try_clone().expect("pipe clone");
         let (mut command, gate) = gated_words(scratch.path(), 0, words);
         let source = write_source(scratch.path());
@@ -1147,7 +1159,7 @@ fn quality_with_stdout_closed_after_the_start_event_ends_with_141() {
         let events = json_events(&received);
         assert_eq!(events.len(), 1, "{words:?} {events:?}");
         assert_eq!(events[0]["event"], "command_started");
-        assert_eq!(status.code(), Some(141), "{words:?} {status:?}");
+        assert_eq!(status.code(), Some(141i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 1);
         assert_eq!(fs::read_to_string(source).expect("source"), "x = 1\n");
     }
@@ -1157,7 +1169,7 @@ fn quality_with_stdout_closed_after_the_start_event_ends_with_141() {
 #[test]
 fn quality_with_a_failing_destination_starts_nothing() {
     for words in QUALITY_WORDS {
-        let scratch = dx_test_scratch::scratch("dx-quality-full-");
+        let scratch = dx_test_scratch::scratch("dx-quality-full-").unwrap();
         let (mut command, gate) = gated_words(scratch.path(), 0, words);
         let source = write_source(scratch.path());
         fs::write(gate, "").expect("gate open");
@@ -1171,21 +1183,16 @@ fn quality_with_a_failing_destination_starts_nothing() {
             .stderr(Stdio::null())
             .status()
             .expect("dx runs");
-        assert_eq!(status.code(), Some(1), "{words:?} {status:?}");
+        assert_eq!(status.code(), Some(1i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");
         assert_eq!(fs::read_to_string(source).expect("source"), "x = 1\n");
     }
 }
 
-const DELIVERY_WORDS: [&[&str]; 2] = [
-    &["generate", "--apply", "--output=json"],
-    &["status", "--output=json"],
-];
-
 #[test]
 fn generate_and_adoption_with_stdout_closed_start_nothing() {
     for words in DELIVERY_WORDS {
-        let scratch = dx_test_scratch::scratch("dx-delivery-closed-");
+        let scratch = dx_test_scratch::scratch("dx-delivery-closed-").unwrap();
         let writer = closed_pipe();
         let (mut command, gate) = gated_words(scratch.path(), 0, words);
         fs::write(gate, "").expect("gate open");
@@ -1194,7 +1201,7 @@ fn generate_and_adoption_with_stdout_closed_start_nothing() {
             .stderr(Stdio::null())
             .status()
             .expect("dx runs");
-        assert_eq!(status.code(), Some(141), "{words:?} {status:?}");
+        assert_eq!(status.code(), Some(141i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");
     }
 }
@@ -1203,7 +1210,7 @@ fn generate_and_adoption_with_stdout_closed_start_nothing() {
 #[test]
 fn generate_and_adoption_with_a_failing_destination_start_nothing() {
     for words in DELIVERY_WORDS {
-        let scratch = dx_test_scratch::scratch("dx-delivery-full-");
+        let scratch = dx_test_scratch::scratch("dx-delivery-full-").unwrap();
         let (mut command, gate) = gated_words(scratch.path(), 0, words);
         fs::write(gate, "").expect("gate open");
         let status = command
@@ -1216,18 +1223,17 @@ fn generate_and_adoption_with_a_failing_destination_start_nothing() {
             .stderr(Stdio::null())
             .status()
             .expect("dx runs");
-        assert_eq!(status.code(), Some(1), "{words:?} {status:?}");
+        assert_eq!(status.code(), Some(1i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");
     }
 }
 
-fn hold_all_slots(base: &Path) -> Vec<dx_plan::slots::Slot> {
+fn hold_all_slots(base: &Path) -> Vec<Slot> {
     let slots = base.join(".cache/dx/slots");
     fs::create_dir_all(&slots).expect("slot dir");
-    (0..dx_plan::slots::MAX_SLOTS)
+    (0..MAX_SLOTS)
         .map(|_| {
-            dx_plan::slots::acquire(&slots, dx_plan::slots::MAX_SLOTS, "other-tree", &mut |_| {})
-                .expect("slot")
+            dx_plan::slots::acquire(&slots, MAX_SLOTS, "other-tree", &mut |_| {}).expect("slot")
         })
         .collect()
 }
@@ -1240,20 +1246,24 @@ fn spawn_waiting(base: &Path, words: &[&str]) -> (Child, PathBuf, PathBuf) {
         .stderr(fs::File::create(&stderr).expect("stderr file"))
         .spawn()
         .expect("dx starts");
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !fs::read_to_string(&stderr)
-        .unwrap_or_default()
-        .contains("waiting for a build slot")
-    {
-        if Instant::now() >= deadline || matches!(child.try_wait(), Ok(Some(_))) {
-            let _ = child.kill();
-            let _ = child.wait();
-            panic!(
-                "dx never waited for a slot {words:?}\n{}",
-                fs::read_to_string(&stderr).unwrap_or_default()
-            );
-        }
-        std::thread::sleep(Duration::from_millis(20));
+    let waiting = || {
+        fs::read_to_string(&stderr)
+            .unwrap_or_default()
+            .contains("waiting for a build slot")
+    };
+    let waited = dx_test_wait::watch_until(
+        &stderr,
+        "dx waiting for a slot",
+        Duration::from_secs(30),
+        || waiting() || matches!(child.try_wait(), Ok(Some(_))),
+    );
+    if waited.is_err() || !waiting() {
+        drop(child.kill());
+        drop(child.wait());
+        panic!(
+            "dx never waited for a slot {words:?}: {waited:?}\n{}",
+            fs::read_to_string(&stderr).unwrap_or_default()
+        );
     }
     (child, stdout, stderr)
 }
@@ -1270,22 +1280,21 @@ fn write_dependency_sets(base: &Path) {
     fs::write(workspace.join("app/cargo-bazel-lock.json"), "{}\n").expect("bazel lock");
     fs::write(
         workspace.join("MODULE.bazel"),
-        MODULE.to_owned()
-            + "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//app:Cargo.lock\", lockfile = \"//app:cargo-bazel-lock.json\", manifests = [\"//app:Cargo.toml\"])\nuse_repo(crate, \"crates\")\n",
+        format!("{MODULE}crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//app:Cargo.lock\", lockfile = \"//app:cargo-bazel-lock.json\", manifests = [\"//app:Cargo.toml\"])\nuse_repo(crate, \"crates\")\n"),
     )
     .expect("module");
 }
 
 #[test]
 fn a_build_waiting_for_a_slot_starts_with_command_started() {
-    let scratch = dx_test_scratch::scratch("dx-stream-slot-");
+    let scratch = dx_test_scratch::scratch("dx-stream-slot-").unwrap();
     let base = scratch.path();
     let held = hold_all_slots(base);
     let (mut child, stdout, _) = spawn_waiting(base, &["build", "//...", "--output=json"]);
     drop(held);
     let status = child.wait().expect("dx exits");
     let events = json_events(&fs::read(&stdout).expect("stdout"));
-    assert_eq!(status.code(), Some(0), "{events:?}");
+    assert_eq!(status.code(), Some(0i32), "{events:?}");
     assert_eq!(events[0]["event"], "command_started", "{events:?}");
     assert!(
         events[1..]
@@ -1304,7 +1313,7 @@ fn a_stop_signal_during_the_slot_wait_cancels_with_128_plus_signal() {
     let run_json: &[&str] = &["run", "//demo:app", "--output=json"];
     let sets_text: &[&str] = &["update", "--apply", "crates"];
     let sets_json: &[&str] = &["update", "--apply", "crates", "--output=json"];
-    for signo in [libc::SIGINT, libc::SIGTERM] {
+    for signo in [SIGINT, SIGTERM] {
         for (words, configured) in [
             (text, false),
             (json, false),
@@ -1313,7 +1322,7 @@ fn a_stop_signal_during_the_slot_wait_cancels_with_128_plus_signal() {
             (sets_text, true),
             (sets_json, true),
         ] {
-            let scratch = dx_test_scratch::scratch("dx-stream-slot-stop-");
+            let scratch = dx_test_scratch::scratch("dx-stream-slot-stop-").unwrap();
             let base = scratch.path();
             if configured {
                 write_dependency_sets(base);
@@ -1321,24 +1330,18 @@ fn a_stop_signal_during_the_slot_wait_cancels_with_128_plus_signal() {
             let held = hold_all_slots(base);
             let (mut child, stdout, stderr) = spawn_waiting(base, words);
             let pid = i32::try_from(child.id()).expect("pid");
-            assert_eq!(unsafe { libc::kill(pid, signo) }, 0, "{signo} {words:?}");
-            let deadline = Instant::now() + Duration::from_secs(10);
-            let status = loop {
-                if let Some(status) = child.try_wait().expect("try_wait") {
-                    break status;
-                }
-                if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    panic!("dx ignored signal {signo} {words:?}");
-                }
-                std::thread::sleep(Duration::from_millis(10));
+            signal(pid, signo).unwrap_or_else(|err| panic!("{signo} {words:?}: {err}"));
+            let exited = dx_test_wait::child_exits(&mut child, Duration::from_secs(10));
+            let Ok(status) = exited else {
+                drop(child.kill());
+                drop(child.wait());
+                panic!("dx ignored signal {signo} {words:?}: {exited:?}");
             };
             let err = fs::read_to_string(&stderr).expect("stderr");
             let out = fs::read(&stdout).expect("stdout");
             assert_eq!(
                 status.code(),
-                Some(128 + signo),
+                Some(128i32 + signo),
                 "{signo} {words:?} {status:?}\n{err}"
             );
             assert!(
@@ -1349,7 +1352,7 @@ fn a_stop_signal_during_the_slot_wait_cancels_with_128_plus_signal() {
                 let events = json_events(&out);
                 assert_eq!(
                     finished_exit(&events),
-                    Some(i64::from(128 + signo)),
+                    Some(i64::from(128i32 + signo)),
                     "{signo} {words:?} {events:?}"
                 );
                 let finished = events

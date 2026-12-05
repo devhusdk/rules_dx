@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    BackendError, BackendPlan, CheckPlan, MAVEN_COURSIER_ENV, MAVEN_ONE_PACKAGE, MAVEN_REPIN_ENV,
+    Path, ResolvedSet, Selection, UvClosure, configured_fetch_argv, maven_env, maven_pin_argv,
+    maven_repository,
+};
 
 pub(super) fn plan(
     _workspace: &Path,
@@ -9,7 +13,7 @@ pub(super) fn plan(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => {
             if offline {
                 return Err(BackendError::OfflineRequired {
@@ -41,7 +45,7 @@ pub(super) fn check(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => {
             let repository = maven_repository(set)?;
             Ok(CheckPlan::Run {

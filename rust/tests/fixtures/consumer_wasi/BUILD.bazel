@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
-load("@rules_dx//rust/private:wrapper_tests.bzl", "dx_wasi_binary_tests")
+load("@rules_dx//rust/tests:defs_tests.bzl", "rust_wasi_binary_tests")
 load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
 load(":acquisition.bzl", "consumer_wasi_acquisition_tests")
 
@@ -77,7 +77,7 @@ rust_binary(
     deps = [":consumer_wasi_lib"],
 )
 
-dx_wasi_binary_tests(
+rust_wasi_binary_tests(
     name = "consumer_wasi_module_test",
     target = ":consumer_wasi_module",
 )
@@ -90,18 +90,18 @@ rust_test(
         ":consumer_wasi_module",
         ":data/input.txt",
         ":data/secret.txt",
-        "@rules_dx//wasi:wasmtime",
+        "@rules_dx//rust:wasmtime",
     ],
     edition = "2021",
     env = {
         "DX_WASI_HOSTILE": "1",
         "DX_WASI_INPUT": "$(rootpath :data/input.txt)",
         "DX_WASI_MODULE": "$(rootpath :consumer_wasi_module)",
-        "DX_WASI_RUNTIME": "$(rootpath @rules_dx//wasi:wasmtime)",
+        "DX_WASI_RUNTIME": "$(rootpath @rules_dx//rust:wasmtime)",
     },
     deps = [
+        "@rules_dx//rust:wasi_run",
         "@rules_dx//tools/testing:dx_testing",
-        "@rules_dx//wasi:wasi_run",
     ],
 )
 

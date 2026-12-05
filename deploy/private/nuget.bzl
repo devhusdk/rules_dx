@@ -1,8 +1,9 @@
 """Local-first NuGet publisher for dx deploy."""
 
+load("//core:rlocation.bzl", "rlocation_path")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget", "rlocation_path")
-load(":deployment.bzl", "dx_deployment")
+load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget")
+load(":deployment.bzl", "deployment")
 load(":validate_nuget.bzl", "NUGET_DEFAULT_REGISTRY_URL", "nuget_id_error", "nuget_nupkg_error", "nuget_registry_url_error", "nuget_version_error")
 
 def _nuget_config_impl(ctx):
@@ -25,29 +26,26 @@ def _nuget_config_impl(ctx):
         "registry_url": ctx.attr.registry_url,
         "version": ctx.attr.version,
     }
-    runfiles = ctx.runfiles(files = [nupkg_file])
+    runtime = ctx.toolchains[_DOTNET_TOOLCHAIN].runtime
+    values["dotnet_rloc"] = rlocation_path(ctx, runtime.files_to_run.executable)
+    runfiles = ctx.runfiles(
+        files = [nupkg_file, runtime.files_to_run.executable],
+        transitive_files = runtime.default_runfiles.files,
+    )
     if ctx.attr.api_compat != "off":
         values["api_compat"] = ctx.attr.api_compat
         values["api_baseline"] = ctx.attr.api_baseline
         dll = [f for f in ctx.files._apicompat if f.basename == "Microsoft.DotNet.ApiCompat.Tool.dll"]
         values["apicompat_rloc"] = rlocation_path(ctx, dll[0]) if dll else ""
-        toolchain = ctx.toolchains[_DOTNET_TOOLCHAIN]
-        values["dotnet_rloc"] = ""
-        if toolchain:
-            runtime = toolchain.runtime
-            values["dotnet_rloc"] = rlocation_path(ctx, runtime.files_to_run.executable)
-            runfiles = runfiles.merge(ctx.runfiles(
-                files = ctx.files._apicompat + [runtime.files_to_run.executable],
-                transitive_files = runtime.default_runfiles.files,
-            ))
+        runfiles = runfiles.merge(ctx.runfiles(files = ctx.files._apicompat))
     return deploy_config(ctx, "nuget", values, runfiles)
 
-_DOTNET_TOOLCHAIN = "@rules_dotnet//dotnet:toolchain_type"
+_DOTNET_TOOLCHAIN = "@rules_dotnet//dotnet/toolchain:toolchain_type"
 
 _nuget_config = rule(
     implementation = _nuget_config_impl,
     doc = "Writes the deploy config for one NuGet deployment.",
-    toolchains = [config_common.toolchain_type(_DOTNET_TOOLCHAIN, mandatory = False)],
+    toolchains = [config_common.toolchain_type(_DOTNET_TOOLCHAIN)],
     attrs = API_COMPAT_ATTRS | {
         "_apicompat": attr.label(default = Label("//deploy/private/pins:apicompat")),
         "deploy_name": attr.string(doc = "Deploy target name.", mandatory = True),
@@ -66,7 +64,7 @@ _nuget_config = rule(
 )
 
 def nuget_deploy(name, nupkg, package = "", version = "", registry_url = NUGET_DEFAULT_REGISTRY_URL, build_mode = "release", sbom = None, api_compat = "fail", api_baseline = "registry", size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
-    """Publishes one nupkg after checking its nuspec id and version. api_compat and api_baseline work as described under "Public API compatibility" in the README; the tool is Microsoft.DotNet.ApiCompat."""
+    """Publishes one nupkg after checking its nuspec id and version."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     pkg, version = deploy_identity(name, package, version, nuget_id_error, nuget_version_error)
     api_error = api_compat_error("nuget_deploy", api_compat, api_baseline)
@@ -89,7 +87,7 @@ def nuget_deploy(name, nupkg, package = "", version = "", registry_url = NUGET_D
         **attrs
     )
 
-    dx_deployment(
+    deployment(
         name = name,
         sbom = sbom,
         config = ":" + config_target,

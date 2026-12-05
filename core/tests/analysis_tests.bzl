@@ -1,6 +1,6 @@
 """Analysis tests for the example subject rule."""
 
-load("//core:defs.bzl", "starlark_test")
+load("//core/private/testing:defs.bzl", "starlark_test")
 
 EXPECTED_OBSERVATIONS = """subject //core/tests:subject_under_test
 file subject_under_test.txt
@@ -35,8 +35,6 @@ def _runner_block(name):
     ])
 
 RUNNER_SHAPE_OBSERVATIONS = "\n".join([
-    _runner_block("arithmetic_load"),
-    _runner_block("arithmetic_unit"),
     _runner_block("fixture_execution"),
     _runner_block("subject_analysis"),
 ])
@@ -47,18 +45,8 @@ def runner_shape_tests(name):
         name = name,
         mode = "analysis",
         subjects = [
-            ":arithmetic_load",
-            ":arithmetic_unit",
             ":fixture_execution",
             ":subject_analysis",
         ],
         expected_observations = RUNNER_SHAPE_OBSERVATIONS,
-    )
-
-def observations_only_tests(name):
-    """Runs an analysis test whose only evidence is the observations dump."""
-    starlark_test(
-        name = name,
-        mode = "analysis",
-        subjects = [":subject_under_test"],
     )

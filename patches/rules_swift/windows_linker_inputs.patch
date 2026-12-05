@@ -1,0 +1,51 @@
+Upstream: bazelbuild/rules_swift#2045
+diff --git a/swift/toolchains/swift_toolchain.bzl b/swift/toolchains/swift_toolchain.bzl
+--- a/swift/toolchains/swift_toolchain.bzl
++++ b/swift/toolchains/swift_toolchain.bzl
+@@ -362,7 +362,8 @@
+         arch,
+         sdkroot,
+         xctest_version,
+-        toolchain_label):
++        toolchain_label,
++        linker_inputs):
+     """Returns a `CcInfo` containing flags that should be passed to the linker.
+ 
+     The provider returned by this function will be used as an implicit
+@@ -375,6 +376,8 @@
+         xctest_version: The version of XCTest that we are building against.
+         toolchain_label: The label of the Swift toolchain that will act as the
+             owner of the linker input propagating the flags.
++        linker_inputs: `File`s that link actions using these flags need, such
++            as the SDK's libraries when it isn't installed on the host.
+ 
+     Returns:
+         A `CcInfo` provider that will provide linker flags to binaries that
+@@ -410,6 +413,7 @@
+                 cc_common.create_linker_input(
+                     owner = toolchain_label,
+                     user_link_flags = linkopts,
++                    additional_inputs = depset(linker_inputs),
+                 ),
+             ]),
+         ),
+@@ -753,6 +757,7 @@
+             ctx.attr.sdkroot,
+             ctx.attr.xctest_version,
+             ctx.label,
++            ctx.files.linker_inputs,
+         )
+     elif ctx.attr.os == "none":
+         swift_linkopts_cc_info = CcInfo()
+@@ -1012,8 +1017,9 @@
+             "linker_inputs": attr.label_list(
+                 allow_files = True,
+                 doc = """\
+-Files that must be available to link actions when `linkopts` is set, such as
+-the Swift runtime libraries of a Swift SDK.
++Files that must be available to link actions: the Swift runtime libraries of a
++Swift SDK when `linkopts` is set, or on Windows the SDK's libraries when it
++isn't installed on the host.
+ """,
+             ),
+             "linkopts": attr.string_list(

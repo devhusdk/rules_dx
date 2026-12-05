@@ -2,21 +2,25 @@
 
 load("//deploy/private:archive.bzl", "archive_filenames", "consumer_archive")
 load(":inventory.bzl", "shipped_inventory")
-load(":sbom.bzl", "sbom_release")
 load(":notice.bzl", "notice_bundle")
+load(":sbom.bzl", "sbom_release")
 
 RELEASE_MATRIX_SCHEMA = "release-matrix/v1"
 
-# Top-level archive members each runtime target ships. The Universal CRT is supplied by Windows.
 RUNTIME_MEMBERS = {
-    "//cc/private/toolchains:msvc_vcruntime": [
+    "//cc/private/toolchain:msvc_vcruntime": [
         "msvcp140.dll",
         "msvcp140_1.dll",
         "msvcp140_2.dll",
         "vcruntime140.dll",
         "vcruntime140_1.dll",
     ],
-    "//cc/private/toolchains:windows_ucrt": [],
+    "//cc/private/toolchain:windows_ucrt": [],
+}
+
+RUNTIME_NOTICES = {
+    "//cc/private/toolchain:msvc_vcruntime": ["msvc_vcruntime"],
+    "//cc/private/toolchain:windows_ucrt": [],
 }
 
 def _cell(os, arch, min_runtime):
@@ -33,13 +37,14 @@ def _cell(os, arch, min_runtime):
         "min_runtime": min_runtime,
         "name": "dx-" + os + "-" + arch,
         "os": os,
-        "runtime": ["//cc/private/toolchains:msvc_vcruntime", "//cc/private/toolchains:windows_ucrt"] if windows else [],
+        "runtime": ["//cc/private/toolchain:msvc_vcruntime", "//cc/private/toolchain:windows_ucrt"] if windows else [],
     }
 
 RELEASE_MATRIX = [
     _cell("linux", "x86_64", "glibc-2.28"),
     _cell("linux", "arm64", "glibc-2.28"),
     _cell("macos", "arm64", "macos-14.0"),
+    _cell("macos", "x86_64", "macos-14.0"),
     _cell("windows", "x86_64", "windows-10"),
     _cell("windows", "arm64", "windows-10"),
 ]
@@ -81,6 +86,7 @@ def release_matrix_json():
             "format": cell["format"],
             "machine": cell["machine"],
             "name": cell["name"],
+            "notices": [notice for runtime in cell["runtime"] for notice in RUNTIME_NOTICES[runtime]],
             "os": cell["os"],
             "runtime": [member for runtime in cell["runtime"] for member in RUNTIME_MEMBERS[runtime]],
         }
@@ -100,7 +106,7 @@ release_matrix_file = rule(
 )
 
 def release_cells(name, cells = RELEASE_MATRIX, app = "//cli/cli:dx", pdb = "//cli/cli:dx_pdb"):
-    """Declares one archive per release cell, a symbols zip per Windows cell, and the `name` aliases for the host cell."""
+    """Declares one archive per release cell, a symbols zip per Windows cell."""
     for cell in cells:
         cell_name = cell["name"]
         constraints = cell["constraints"]
@@ -138,7 +144,6 @@ def release_cells(name, cells = RELEASE_MATRIX, app = "//cli/cli:dx", pdb = "//c
         )
         symbols = release_cell_symbols(cell)
         if symbols:
-            # The entry keeps the PDB basename that /pdbaltpath:%_PDB% writes into the exe.
             native.genrule(
                 name = cell_name + "_pdb_archive",
                 srcs = [pdb],
@@ -151,9 +156,9 @@ def release_cells(name, cells = RELEASE_MATRIX, app = "//cli/cli:dx", pdb = "//c
                 name = cell_name + "_pdb_checksum",
                 srcs = [":" + cell_name + "_pdb_archive"],
                 outs = [symbols + ".sha256"],
-                cmd = "$(location //deploy/private:hasher) $(location :" + cell_name + "_pdb_archive) $(OUTS)",
+                cmd = "$(location " + str(Label("@dx_prebuilt//dx:hasher")) + ") hasher $(location :" + cell_name + "_pdb_archive) $(OUTS)",
                 target_compatible_with = constraints,
-                tools = ["//deploy/private:hasher"],
+                tools = [Label("@dx_prebuilt//dx:hasher")],
             )
             sbom_release(
                 name = cell_name + "_pdb_sbom",

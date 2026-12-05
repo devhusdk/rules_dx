@@ -1,7 +1,8 @@
+use core::time::Duration;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use alloc::sync::Arc;
+use std::sync::OnceLock;
 
 use dx_process::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, Exit, SpawnSpec,
@@ -12,13 +13,20 @@ use clap_complete::engine::{ArgValueCompleter, CompletionCandidate, ValueComplet
 use super::ArgsError;
 use super::command::{COMMANDS, Command, FirstSlot};
 use super::grammar::option_at;
+use dx_adopt::dependency_sets;
+use dx_path::bazel_package;
+use dx_process::lifecycle;
+use dx_update::edit::UpdateSet;
+use std::env;
+use std::fs;
+use core::str;
 
+/// Completion shells.
 pub const COMPLETION_SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
 
-/// The variable a shell sets to ask dx for candidates.
+/// Complete var.
 pub const COMPLETE_VAR: &str = "COMPLETE";
 
-/// The binary name the rendered scripts call back into.
 const COMPLETION_BIN: &str = "dx";
 
 const MAX_LABEL_CANDIDATES: usize = 100;
@@ -39,23 +47,114 @@ const QUERY_STARTUP_OPTS: &[&str] = &["--noblock_for_lock"];
 
 const QUERY_MAX_BYTES: usize = 256 * 1024;
 
-/// Serve the shell request in COMPLETE, and report whether there was one.
+struct Request {
+    base: PathBuf,
+    start: PathBuf,
+    words: Vec<OsString>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Selection {
+    startup: Vec<String>,
+    workspace: PathBuf,
+}
+
+impl Request {
+    fn select(&self) -> Selection {
+        let (flag, tokens) =
+            super::tokenizer::selected_identity(typed_words(&self.words)).unwrap_or_default();
+        let flag_second = flag
+            .and_then(|value| value.into_string().ok())
+            .filter(|value| !value.is_empty());
+        let override_dir = flag_second
+            .map(|raw| dx_process::resolve_override_display(Path::new(&raw), &self.base));
+        let workspace = dx_process::discover_real(&self.start, override_dir.as_deref())
+            .unwrap_or_else(|_| dx_process::canonicalize_or_keep(&self.start));
+        dx_process::configure_real(&workspace);
+        let startup = tokens
+            .iter()
+            .filter_map(|token| dx_process::validate_startup_option(token).ok())
+            .collect();
+        Selection { startup, workspace }
+    }
+}
+
+#[derive(Clone)]
+struct ScopeCompleter {
+    command: Command,
+    prior: Vec<String>,
+    request: Arc<Request>,
+    selection: Arc<OnceLock<Selection>>,
+}
+
+impl ValueCompleter for ScopeCompleter {
+    fn complete(&self, current: &OsStr) -> Vec<CompletionCandidate> {
+        self.complete_at(0, current)
+    }
+
+    fn complete_at(&self, _index: usize, current: &OsStr) -> Vec<CompletionCandidate> {
+        let current_second = current.to_string_lossy();
+        let declared = if self.prior.is_empty()
+            && matches!(self.command.meta().first_slot, FirstSlot::UpdateSets)
+        {
+            let selection = self.selection.get_or_init(|| self.request.select());
+            declared_sets(&selection.workspace)
+        } else {
+            Vec::new()
+        };
+        let (mut names, allows_labels) =
+            slot_candidates(self.command, &self.prior, &current_second, &declared);
+        if allows_labels {
+            let selection = self.selection.get_or_init(|| self.request.select());
+            names.extend(label_hint(&current_second));
+            names.extend(label_candidates_from_workspace(
+                &selection.workspace,
+                &current_second,
+                MAX_LABEL_CANDIDATES,
+            ));
+            names.extend(target_candidates(
+                &selection.workspace,
+                &selection.startup,
+                &current_second,
+                MAX_LABEL_CANDIDATES,
+            ));
+        }
+        names.sort();
+        names.dedup();
+        names
+            .into_iter()
+            .map(CompletionCandidate::new)
+            .collect::<Vec<CompletionCandidate>>()
+    }
+}
+
+/// Try complete.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn try_complete() -> Result<bool, dx_error::DxError> {
     clap_complete::CompleteEnv::with_factory(super::grammar::cli_command)
         .try_complete(
-            std::env::args_os(),
+            env::args_os(),
             dx_process::current_directory().ok().as_deref(),
         )
         .map_err(|error| dx_error::DxError::infra(error.to_string()))
 }
 
-/// Give every command the completer for its own scope slot.
-pub fn with_scope_completers(
+/// With scope completers.
+#[must_use]
+#[inline]
+pub fn with_scope_completers<I>(
     command: clap::Command,
-    words: impl IntoIterator<Item = OsString>,
+    words: I,
     start: &Path,
     base: &Path,
-) -> clap::Command {
+) -> clap::Command
+where
+    I: IntoIterator<Item = OsString>,
+{
     let request = Request {
         words: words.into_iter().collect(),
         start: start.to_path_buf(),
@@ -66,13 +165,13 @@ pub fn with_scope_completers(
 
 fn with_request(mut command: clap::Command, request: Request) -> clap::Command {
     let prior = prior_scopes(&request.words);
-    let request = Arc::new(request);
+    let request_second = Arc::new(request);
     let selection: Arc<OnceLock<Selection>> = Arc::new(OnceLock::new());
-    for entry in COMMANDS.iter() {
+    for entry in &COMMANDS {
         let completer = ArgValueCompleter::new(ScopeCompleter {
             command: entry.command,
             prior: prior.clone(),
-            request: Arc::clone(&request),
+            request: Arc::clone(&request_second),
             selection: Arc::clone(&selection),
         });
         let mut attached = false;
@@ -91,7 +190,12 @@ fn with_request(mut command: clap::Command, request: Request) -> clap::Command {
     command
 }
 
-/// Render the script one shell runs to ask dx for candidates.
+/// Render completion.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn render_completion(shell: &str) -> Result<String, ArgsError> {
     let unknown = || ArgsError::UnknownShell {
         shell: shell.to_owned(),
@@ -110,180 +214,90 @@ pub fn render_completion(shell: &str) -> Result<String, ArgsError> {
             COMPLETION_BIN,
             &mut script,
         )
-        .map_err(|_| unknown())?;
-    String::from_utf8(script).map_err(|_| unknown())
+        .ok()
+        .ok_or_else(unknown)?;
+    String::from_utf8(script).ok().ok_or_else(unknown)
 }
 
-/// Whether a rendered script calls back into dx for this shell.
+/// Registers callback.
+#[must_use]
+#[inline]
 pub fn registers_callback(script: &str, shell: &str) -> bool {
     !script.is_empty() && script.contains(COMPLETE_VAR) && script.contains(shell)
 }
 
-/// The scope words already typed, without the command name and the word in hand.
 fn prior_scopes(words: &[OsString]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let mut index = match words.iter().position(|word| word == "--") {
-        Some(separator) => separator + 1,
-        None => 0,
-    };
-    while index < words.len() {
-        let word = words[index].to_string_lossy().into_owned();
-        index += 1;
-        if word == "--" {
+    let mut index = words
+        .iter()
+        .position(|word| word == "--")
+        .map_or(0, |separator| separator.saturating_add(1));
+    while let Some(word) = words.get(index) {
+        let word_second = word.to_string_lossy().into_owned();
+        index = index.saturating_add(1);
+        if word_second == "--" {
             break;
         }
-        if word.starts_with('-') {
+        if word_second.starts_with('-') {
             let next = words.get(index).map(|next| next.to_string_lossy());
-            if option_at(&word, next.as_deref()).is_some_and(|option| option.used_next) {
-                index += 1;
+            if option_at(&word_second, next.as_deref()).is_some_and(|option| option.used_next) {
+                index = index.saturating_add(1);
             }
             continue;
         }
-        out.push(word);
+        out.push(word_second);
     }
-    out.pop();
-    match out.iter().position(|word| Command::parse(word).is_some()) {
-        Some(command) => {
-            out.drain(..=command);
-        }
-        None => out.clear(),
+    drop(out.pop());
+    if let Some(command) = out.iter().position(|word| Command::parse(word).is_some()) {
+        drop(out.drain(..=command));
+    } else {
+        out.clear();
     }
     out
 }
 
-/// The typed words, the start and user base directories, and the environment one request reads.
-struct Request {
-    words: Vec<OsString>,
-    start: PathBuf,
-    base: PathBuf,
-}
-
-/// The workspace and Bazel startup tokens a request selects.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Selection {
-    workspace: PathBuf,
-    startup: Vec<String>,
-}
-
-impl Request {
-    /// Select the way a run does, falling back to the start directory.
-    fn select(&self) -> Selection {
-        let (flag, tokens) =
-            super::tokenizer::selected_identity(typed_words(&self.words)).unwrap_or_default();
-        let flag = flag
-            .and_then(|value| value.into_string().ok())
-            .filter(|value| !value.is_empty());
-        // A relative workspace is typed relative to the user's directory, not the workspace start.
-        let override_dir =
-            flag.map(|raw| dx_process::resolve_override_display(Path::new(&raw), &self.base));
-        let workspace = dx_process::discover_real(&self.start, override_dir.as_deref())
-            .unwrap_or_else(|_| dx_process::canonicalize_or_keep(&self.start));
-        dx_process::configure_real(&workspace);
-        let startup = tokens
-            .iter()
-            .filter_map(|token| dx_process::validate_startup_option(token).ok())
-            .collect();
-        Selection { workspace, startup }
-    }
-}
-
-/// The words after the program name, without the word in hand.
 fn typed_words(words: &[OsString]) -> &[OsString] {
-    let mut typed: &[OsString] = words;
-    if typed.first().is_some_and(|first| first == "--") {
-        typed = typed.get(2..).unwrap_or_default();
-    } else if typed.first().is_some_and(|first| first == "dx") {
-        typed = &typed[1..];
-    }
+    let skip = if words.first().is_some_and(|first| first == "--") {
+        2
+    } else {
+        usize::from(words.first().is_some_and(|first| first == "dx"))
+    };
+    let typed = words.get(skip..).unwrap_or_default();
     typed.split_last().map_or(typed, |(_, rest)| rest)
 }
 
-/// The candidates one command offers for its scope slot.
-#[derive(Clone)]
-struct ScopeCompleter {
-    command: Command,
-    prior: Vec<String>,
-    request: Arc<Request>,
-    selection: Arc<OnceLock<Selection>>,
-}
-
-impl ValueCompleter for ScopeCompleter {
-    fn complete(&self, current: &OsStr) -> Vec<CompletionCandidate> {
-        self.complete_at(0, current)
-    }
-
-    fn complete_at(&self, _index: usize, current: &OsStr) -> Vec<CompletionCandidate> {
-        let current = current.to_string_lossy();
-        let declared = if self.prior.is_empty()
-            && matches!(self.command.meta().first_slot, FirstSlot::UpdateSets)
-        {
-            let selection = self.selection.get_or_init(|| self.request.select());
-            declared_sets(&selection.workspace)
-        } else {
-            Vec::new()
-        };
-        let (mut names, allows_labels) =
-            slot_candidates(self.command, &self.prior, &current, &declared);
-        if allows_labels {
-            let selection = self.selection.get_or_init(|| self.request.select());
-            names.extend(label_hint(&current));
-            names.extend(label_candidates_from_workspace(
-                &selection.workspace,
-                &current,
-                MAX_LABEL_CANDIDATES,
-            ));
-            names.extend(target_candidates(
-                &selection.workspace,
-                &selection.startup,
-                &current,
-                MAX_LABEL_CANDIDATES,
-            ));
-        }
-        names.sort();
-        names.dedup();
-        names
-            .into_iter()
-            .map(CompletionCandidate::new)
-            .collect::<Vec<CompletionCandidate>>()
-    }
-}
-
-/// Whether the directory opens another workspace.
 fn is_workspace_root(dir: &Path) -> bool {
     dir.join("MODULE.bazel").is_file()
 }
 
-/// The ignored directory prefixes listed in the workspace `.bazelignore`.
 fn read_bazelignore(workspace: &Path) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(workspace.join(".bazelignore")) else {
+    let Ok(text) = fs::read_to_string(workspace.join(".bazelignore")) else {
         return Vec::new();
     };
     let mut out = Vec::new();
     for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
+        let line_second = line.trim();
+        if line_second.is_empty() || line_second.starts_with('#') {
             continue;
         }
-        let line = line.strip_prefix("./").unwrap_or(line);
-        let line = line.trim_end_matches('/');
-        if line.is_empty() || line == "." {
+        let line_third = line_second.strip_prefix("./").unwrap_or(line_second);
+        let line_fourth = line_third.trim_end_matches('/');
+        if line_fourth.is_empty() || line_fourth == "." {
             continue;
         }
-        out.push(line.to_owned());
+        out.push(line_fourth.to_owned());
     }
     out.sort();
     out.dedup();
     out
 }
 
-/// Whether the workspace-relative path falls under an ignored prefix.
 fn is_ignored(rel: &str, ignores: &[String]) -> bool {
     ignores
         .iter()
         .any(|prefix| rel == prefix || rel.starts_with(&format!("{prefix}/")))
 }
 
-/// Whether the package sits in a nested workspace or an ignored directory.
 fn in_excluded_dir(workspace: &Path, package: &str) -> bool {
     let rel = package.strip_prefix("//").unwrap_or(package);
     if rel.is_empty() {
@@ -299,7 +313,6 @@ fn in_excluded_dir(workspace: &Path, package: &str) -> bool {
     })
 }
 
-/// The package the current word asks about, when it names a target.
 fn package_of_current(current: &str) -> Option<String> {
     if current.starts_with('@') {
         return None;
@@ -317,12 +330,10 @@ fn package_of_current(current: &str) -> Option<String> {
     Some(package.to_owned())
 }
 
-/// The bounded query that lists one package, never the whole workspace.
 fn query_expression(package: &str) -> String {
     format!("kind(rule, {package}:*)")
 }
 
-/// The bounded query for one package under the selected startup identity.
 fn query_spec(workspace: &Path, startup: &[String], package: &str) -> SpawnSpec {
     let mut argv: Vec<OsString> = vec![OsString::from(dx_process::launcher_argv0())];
     argv.extend(
@@ -347,47 +358,43 @@ fn query_spec(workspace: &Path, startup: &[String], package: &str) -> SpawnSpec 
     }
 }
 
-/// The labels one bounded query returns, empty when it cannot.
 fn run_label_query(spec: &SpawnSpec) -> Vec<String> {
-    match dx_process::lifecycle::run_within(spec, QUERY_CLEANUP) {
+    match lifecycle::run_within(spec, QUERY_CLEANUP) {
         Ok(ChildOutcome::Finished {
             exit: Exit::Code(0),
             stdout,
-            ..
+            stderr: _stderr,
         }) => parse_labels(&stdout),
         _ => Vec::new(),
     }
 }
 
-/// The sorted, unique label lines in query output, empty when it is not text.
 fn parse_labels(stdout: &[u8]) -> Vec<String> {
-    let Ok(text) = std::str::from_utf8(stdout) else {
+    let Ok(text) = str::from_utf8(stdout) else {
         return Vec::new();
     };
     let mut out: Vec<String> = text
         .lines()
         .map(str::trim)
         .filter(|line| line.starts_with("//") && !line.contains(char::is_whitespace))
-        .map(ToString::to_string)
+        .map(str::to_owned)
         .collect();
     out.sort();
     out.dedup();
     out
 }
 
-/// The target labels matching the current word through one bounded query.
 fn target_candidates(
     workspace: &Path,
     startup: &[String],
     current: &str,
     limit: usize,
 ) -> Vec<String> {
-    target_candidates_with_query(workspace, current, limit, |workspace, package| {
-        run_label_query(&query_spec(workspace, startup, package))
+    target_candidates_with_query(workspace, current, limit, |root, package| {
+        run_label_query(&query_spec(root, startup, package))
     })
 }
 
-/// The target labels matching the current word through the given lookup.
 fn target_candidates_with_query(
     workspace: &Path,
     current: &str,
@@ -422,7 +429,7 @@ fn prefixed(names: &[&str], current: &str) -> Vec<String> {
 }
 
 fn declared_sets(workspace: &Path) -> Vec<String> {
-    match dx_adopt::dependency_sets::load(workspace) {
+    match dependency_sets::load(workspace) {
         Ok(Some(registry)) => registry.names().into_iter().map(String::from).collect(),
         _ => Vec::new(),
     }
@@ -432,7 +439,7 @@ fn update_set_hints(declared: &[String], current: &str) -> Vec<String> {
     let names: Vec<&str> = declared
         .iter()
         .map(String::as_str)
-        .chain(dx_update::edit::UpdateSet::builtin_names())
+        .chain(UpdateSet::builtin_names())
         .collect();
     prefixed(&names, current)
 }
@@ -479,46 +486,43 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
     }
     let ignores = read_bazelignore(workspace);
     let mut patterns: Vec<String> = Vec::new();
-    let mut stack: Vec<std::path::PathBuf> = vec![workspace.to_path_buf()];
+    let mut stack: Vec<PathBuf> = vec![workspace.to_path_buf()];
     let mut visited: usize = 0;
     while let Some(dir) = stack.pop() {
         if visited >= MAX_VISITED_DIRS || patterns.len() >= MAX_PACKAGE_DIRS {
             break;
         }
-        visited += 1;
+        visited = visited.saturating_add(1);
         if dir != workspace && is_workspace_root(&dir) {
             continue;
         }
         if dir != workspace
             && let Ok(rel) = dir.strip_prefix(workspace)
         {
-            let rel = dx_path::posix(rel);
-            if !rel.is_empty() && is_ignored(&rel, &ignores) {
+            let rel_second = dx_path::posix(rel);
+            if !rel_second.is_empty() && is_ignored(&rel_second, &ignores) {
                 continue;
             }
         }
-        let entries = match std::fs::read_dir(&dir) {
-            Ok(entries) => entries,
-            Err(_) => continue,
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
         };
         let mut has_build = false;
-        let mut subdirs: Vec<std::path::PathBuf> = Vec::new();
-        for entry in entries {
-            let entry = match entry {
-                Ok(entry) => entry,
-                Err(_) => continue,
+        let mut subdirs: Vec<PathBuf> = Vec::new();
+        for dir_entry in entries {
+            let Ok(entry) = dir_entry else {
+                continue;
             };
             let name = entry.file_name().to_string_lossy().into_owned();
             if name.starts_with('.') || name.starts_with("bazel-") {
                 continue;
             }
-            if dx_path::bazel_package::is_package_marker(&entry) {
+            if bazel_package::is_package_marker(&entry) {
                 has_build = true;
                 continue;
             }
-            let file_type = match entry.file_type() {
-                Ok(file_type) => file_type,
-                Err(_) => continue,
+            let Ok(file_type) = entry.file_type() else {
+                continue;
             };
             if file_type.is_symlink() {
                 continue;
@@ -531,11 +535,11 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
             match dir.strip_prefix(workspace) {
                 Ok(rel) if rel.as_os_str().is_empty() => {}
                 Ok(rel) => {
-                    let rel = dx_path::posix(rel);
-                    if is_ignored(&rel, &ignores) {
+                    let rel_third = dx_path::posix(rel);
+                    if is_ignored(&rel_third, &ignores) {
                         continue;
                     }
-                    let pattern = format!("//{rel}/...");
+                    let pattern = format!("//{rel_third}/...");
                     if pattern.starts_with(current) {
                         patterns.push(pattern);
                     }
@@ -557,14 +561,23 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::{CommandFactory, ValueEnum};
+    use clap::{CommandFactory as _, ValueEnum as _};
+    use clap_complete::engine;
+    use dx_process::lifecycle;
+    use dx_update::edit::UpdateSet;
+    use std::env;
+    use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+    use std::time::Instant;
+
+    const HANG_GUARD: Duration = Duration::from_secs(10);
 
     fn complete(argv: &[&str], workspace: &Path) -> Vec<String> {
         let words: Vec<OsString> = argv.iter().map(OsString::from).collect();
         complete_with_words(&words, words[1..].to_vec(), workspace)
     }
 
-    /// Complete the way a shell does: the typed words sit behind a `--` separator.
     fn complete_from_a_shell(argv: &[&str], workspace: &Path) -> Vec<String> {
         let words: Vec<OsString> = argv.iter().map(OsString::from).collect();
         let mut passed = vec![OsString::from("--")];
@@ -583,8 +596,8 @@ mod tests {
             base: workspace.to_path_buf(),
         };
         let mut command = with_request(super::super::grammar::Cli::command(), request);
-        let index = words.len() - 1;
-        clap_complete::engine::complete(&mut command, words.to_vec(), index, Some(workspace))
+        let index = words.len().saturating_sub(1);
+        engine::complete(&mut command, words.to_vec(), index, Some(workspace))
             .expect("complete")
             .iter()
             .map(|candidate| candidate.get_value().to_string_lossy().into_owned())
@@ -594,9 +607,9 @@ mod tests {
     fn workspace_with_package() -> tempfile::TempDir {
         let scratch = tempfile::tempdir().expect("scratch");
         let root = scratch.path();
-        std::fs::create_dir_all(root.join("pkg")).expect("mkdir");
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        std::fs::write(root.join("pkg/BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(root.join("pkg")).expect("mkdir");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("pkg/BUILD.bazel"), "").expect("marker");
         scratch
     }
 
@@ -616,7 +629,7 @@ mod tests {
     #[test]
     fn a_workspace_without_hubs_declares_no_sets() {
         let scratch = workspace_with_package();
-        assert!(declared_sets(scratch.path()).is_empty());
+        assert_eq!(declared_sets(scratch.path()), Vec::<String>::new());
     }
 
     #[test]
@@ -630,9 +643,9 @@ mod tests {
                 filtered.is_empty(),
                 "{command:?} must prefix-filter fixed candidates"
             );
-            match command {
+            match *command {
                 Command::Security | Command::License => {
-                    assert!(fixed.is_empty());
+                    assert_eq!(fixed, Vec::<String>::new());
                     assert!(labels);
                 }
                 Command::Watch => {
@@ -652,11 +665,7 @@ mod tests {
                     let mut want: Vec<String> = declared
                         .iter()
                         .cloned()
-                        .chain(
-                            dx_update::edit::UpdateSet::builtin_names()
-                                .into_iter()
-                                .map(String::from),
-                        )
+                        .chain(UpdateSet::builtin_names().into_iter().map(String::from))
                         .collect();
                     want.sort();
                     want.dedup();
@@ -666,6 +675,7 @@ mod tests {
                     assert!(labels);
                 }
                 Command::Clean
+                | Command::Lock
                 | Command::Init
                 | Command::Upgrade
                 | Command::Status
@@ -674,7 +684,21 @@ mod tests {
                     assert!(fixed.is_empty(), "{command:?} takes no candidates");
                     assert!(!labels, "{command:?} takes no labels");
                 }
-                _ => {
+                Command::Lint
+                | Command::Typecheck
+                | Command::Format
+                | Command::Generate
+                | Command::Build
+                | Command::Test
+                | Command::Coverage
+                | Command::Bench
+                | Command::Run
+                | Command::Deploy
+                | Command::Check
+                | Command::Sync
+                | Command::Docs
+                | Command::Fuzz
+                | Command::Fetch => {
                     assert!(fixed.is_empty(), "{command:?} takes no fixed tasks");
                     assert!(labels, "{command:?} must accept label scopes");
                 }
@@ -763,6 +787,7 @@ mod tests {
             "--release",
             "--report",
             "--here",
+            "--offline",
             "-h",
         ] {
             assert!(
@@ -772,7 +797,6 @@ mod tests {
         }
         for flag in [
             "--fail-on",
-            "--min-coverage",
             "--bazel",
             "--configured",
             "--to",
@@ -780,7 +804,6 @@ mod tests {
             "--port",
             "--host",
             "--open",
-            "--offline",
             "--frozen",
         ] {
             assert!(
@@ -850,7 +873,7 @@ mod tests {
                 "the {shell} script must name the binary: {script}"
             );
         }
-        assert!(render_completion("tcsh").is_err());
+        drop(render_completion("tcsh").unwrap_err());
     }
 
     #[test]
@@ -923,7 +946,7 @@ mod tests {
         let scratch = tempfile::tempdir().expect("scratch");
         let root = scratch.path();
         for dir in ["", "pkg/a", "pkg/b", ".hidden", "bazel-out"] {
-            std::fs::create_dir_all(root.join(dir)).expect("mkdir");
+            fs::create_dir_all(root.join(dir)).expect("mkdir");
         }
         for marker in [
             "BUILD.bazel",
@@ -932,12 +955,12 @@ mod tests {
             ".hidden/BUILD.bazel",
             "bazel-out/BUILD.bazel",
         ] {
-            std::fs::write(root.join(marker), "").expect("marker");
+            fs::write(root.join(marker), "").expect("marker");
         }
         #[cfg(unix)]
         {
-            std::os::unix::fs::symlink(root.join("pkg/a"), root.join("linked")).expect("symlink");
-            std::fs::write(root.join("linked/BUILD.bazel"), "").expect("marker");
+            symlink(root.join("pkg/a"), root.join("linked")).expect("symlink");
+            fs::write(root.join("linked/BUILD.bazel"), "").expect("marker");
         }
         let mut got = label_candidates_from_workspace(root, "", 100);
         got.sort();
@@ -946,13 +969,22 @@ mod tests {
             label_candidates_from_workspace(root, "//pkg/a", 100),
             vec!["//pkg/a/..."]
         );
-        assert!(label_candidates_from_workspace(root, "@repo//...", 100).is_empty());
-        assert!(label_candidates_from_workspace(root, "src/main.rs", 100).is_empty());
+        assert_eq!(
+            label_candidates_from_workspace(root, "@repo//...", 100),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            label_candidates_from_workspace(root, "src/main.rs", 100),
+            Vec::<String>::new()
+        );
         assert_eq!(
             label_candidates_from_workspace(root, "//", 1),
             vec!["//pkg/a/..."]
         );
-        assert!(label_candidates_from_workspace(root, "//pkg:target", 100).is_empty());
+        assert_eq!(
+            label_candidates_from_workspace(root, "//pkg:target", 100),
+            Vec::<String>::new()
+        );
     }
 
     #[cfg(unix)]
@@ -961,15 +993,14 @@ mod tests {
         let scratch = tempfile::tempdir().expect("scratch");
         let root = scratch.path();
         for dir in ["pkg/c", "pkg/d/out", "pkg/e", "pkg/f"] {
-            std::fs::create_dir_all(root.join(dir)).expect("mkdir");
+            fs::create_dir_all(root.join(dir)).expect("mkdir");
         }
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        std::fs::write(root.join("pkg/c/real.bzl"), "").expect("marker");
-        std::os::unix::fs::symlink("real.bzl", root.join("pkg/c/BUILD")).expect("symlink");
-        std::os::unix::fs::symlink("out", root.join("pkg/d/BUILD.bazel")).expect("symlink");
-        std::os::unix::fs::symlink("missing", root.join("pkg/e/BUILD")).expect("symlink");
-        std::os::unix::fs::symlink("../c/real.bzl", root.join("pkg/f/BUILD.bazel"))
-            .expect("symlink");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("pkg/c/real.bzl"), "").expect("marker");
+        symlink("real.bzl", root.join("pkg/c/BUILD")).expect("symlink");
+        symlink("out", root.join("pkg/d/BUILD.bazel")).expect("symlink");
+        symlink("missing", root.join("pkg/e/BUILD")).expect("symlink");
+        symlink("../c/real.bzl", root.join("pkg/f/BUILD.bazel")).expect("symlink");
         let mut got = label_candidates_from_workspace(root, "", 100);
         got.sort();
         assert_eq!(got, vec!["//pkg/c/...", "//pkg/f/..."]);
@@ -977,17 +1008,17 @@ mod tests {
 
     fn module_workspace() -> tempfile::TempDir {
         let scratch = tempfile::tempdir().expect("scratch");
-        std::fs::write(scratch.path().join("MODULE.bazel"), "").expect("marker");
+        fs::write(scratch.path().join("MODULE.bazel"), "").expect("marker");
         scratch
     }
 
     fn workspace_with_packages(names: &[&str]) -> tempfile::TempDir {
         let scratch = module_workspace();
         let root = scratch.path();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
         for name in names {
-            std::fs::create_dir_all(root.join(name)).expect("mkdir");
-            std::fs::write(root.join(format!("{name}/BUILD.bazel")), "").expect("marker");
+            fs::create_dir_all(root.join(name)).expect("mkdir");
+            fs::write(root.join(format!("{name}/BUILD.bazel")), "").expect("marker");
         }
         scratch
     }
@@ -1016,14 +1047,14 @@ mod tests {
         let base = start.join("sub");
         let other = outer.path().join("other");
         for dir in [&base, &other] {
-            std::fs::create_dir_all(dir).expect("mkdir");
-            std::fs::write(dir.join("MODULE.bazel"), "").expect("marker");
+            fs::create_dir_all(dir).expect("mkdir");
+            fs::write(dir.join("MODULE.bazel"), "").expect("marker");
         }
-        std::fs::write(start.join("MODULE.bazel"), "").expect("marker");
+        fs::write(start.join("MODULE.bazel"), "").expect("marker");
         let request = Request {
             words: words_of(&["build", "--workspace=../../other", ""]),
-            start: start.clone(),
-            base: base.clone(),
+            start,
+            base,
         };
         assert_eq!(request.select().workspace, real(&other));
     }
@@ -1107,13 +1138,13 @@ mod tests {
     fn nested_workspaces_are_excluded() {
         let scratch = module_workspace();
         let root = scratch.path();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        std::fs::create_dir_all(root.join("pkg")).expect("mkdir");
-        std::fs::write(root.join("pkg/BUILD.bazel"), "").expect("marker");
-        std::fs::create_dir_all(root.join("nested/inner")).expect("mkdir");
-        std::fs::write(root.join("nested/MODULE.bazel"), "").expect("marker");
-        std::fs::write(root.join("nested/BUILD.bazel"), "").expect("marker");
-        std::fs::write(root.join("nested/inner/BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(root.join("pkg")).expect("mkdir");
+        fs::write(root.join("pkg/BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(root.join("nested/inner")).expect("mkdir");
+        fs::write(root.join("nested/MODULE.bazel"), "").expect("marker");
+        fs::write(root.join("nested/BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("nested/inner/BUILD.bazel"), "").expect("marker");
         let got = label_candidates_from_workspace(root, "", 100);
         assert!(
             got.iter().any(|value| value == "//pkg/..."),
@@ -1131,12 +1162,12 @@ mod tests {
     fn bazelignore_excludes_listed_dirs() {
         let scratch = module_workspace();
         let root = scratch.path();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
         for dir in ["kept", "ignored", "ignored/nested"] {
-            std::fs::create_dir_all(root.join(dir)).expect("mkdir");
-            std::fs::write(root.join(format!("{dir}/BUILD.bazel")), "").expect("marker");
+            fs::create_dir_all(root.join(dir)).expect("mkdir");
+            fs::write(root.join(format!("{dir}/BUILD.bazel")), "").expect("marker");
         }
-        std::fs::write(root.join(".bazelignore"), "ignored\n# kept stays\n").expect("ignore");
+        fs::write(root.join(".bazelignore"), "ignored\n# kept stays\n").expect("ignore");
         let got = label_candidates_from_workspace(root, "", 100);
         assert!(
             got.iter().any(|value| value == "//kept/..."),
@@ -1157,10 +1188,10 @@ mod tests {
     fn spaced_workspace_paths_complete() {
         let scratch = tempfile::tempdir().expect("scratch");
         let spaced = scratch.path().join("with space").join("ws");
-        std::fs::create_dir_all(spaced.join("pkg")).expect("mkdir");
-        std::fs::write(spaced.join("MODULE.bazel"), "").expect("marker");
-        std::fs::write(spaced.join("BUILD.bazel"), "").expect("marker");
-        std::fs::write(spaced.join("pkg/BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(spaced.join("pkg")).expect("mkdir");
+        fs::write(spaced.join("MODULE.bazel"), "").expect("marker");
+        fs::write(spaced.join("BUILD.bazel"), "").expect("marker");
+        fs::write(spaced.join("pkg/BUILD.bazel"), "").expect("marker");
         let other = workspace_with_packages(&["elsewhere"]);
         let spaced_text = spaced.to_string_lossy().into_owned();
         let got = complete(
@@ -1181,14 +1212,14 @@ mod tests {
     fn new_packages_appear_without_cache() {
         let scratch = module_workspace();
         let root = scratch.path();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        std::fs::create_dir_all(root.join("pkg/a")).expect("mkdir");
-        std::fs::write(root.join("pkg/a/BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(root.join("pkg/a")).expect("mkdir");
+        fs::write(root.join("pkg/a/BUILD.bazel"), "").expect("marker");
         let first = label_candidates_from_workspace(root, "", 100);
         assert!(first.iter().any(|value| value == "//pkg/a/..."));
         assert!(!first.iter().any(|value| value == "//pkg/b/..."));
-        std::fs::create_dir_all(root.join("pkg/b")).expect("mkdir");
-        std::fs::write(root.join("pkg/b/BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(root.join("pkg/b")).expect("mkdir");
+        fs::write(root.join("pkg/b/BUILD.bazel"), "").expect("marker");
         let second = label_candidates_from_workspace(root, "", 100);
         assert!(second.iter().any(|value| value == "//pkg/a/..."));
         assert!(
@@ -1201,11 +1232,11 @@ mod tests {
     fn package_cap_stops_the_walk() {
         let scratch = module_workspace();
         let root = scratch.path();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        for index in 0..250 {
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        for index in 0i32..250i32 {
             let dir = format!("pkg/{index:03}");
-            std::fs::create_dir_all(root.join(&dir)).expect("mkdir");
-            std::fs::write(root.join(format!("{dir}/BUILD.bazel")), "").expect("marker");
+            fs::create_dir_all(root.join(&dir)).expect("mkdir");
+            fs::write(root.join(format!("{dir}/BUILD.bazel")), "").expect("marker");
         }
         let expected = |count: usize| -> Vec<String> {
             (0..count).map(|i| format!("//pkg/{i:03}/...")).collect()
@@ -1221,18 +1252,21 @@ mod tests {
     fn visited_cap_stops_the_walk() {
         let scratch = module_workspace();
         let root = scratch.path();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        for index in 0..1997 {
-            std::fs::create_dir_all(root.join(format!("a/{index:04}"))).expect("mkdir");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        for index in 0i32..1_997i32 {
+            fs::create_dir_all(root.join(format!("a/{index:04}"))).expect("mkdir");
         }
-        std::fs::create_dir_all(root.join("z")).expect("mkdir");
-        std::fs::write(root.join("z/BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(root.join("z")).expect("mkdir");
+        fs::write(root.join("z/BUILD.bazel"), "").expect("marker");
         assert_eq!(
             label_candidates_from_workspace(root, "", 100),
             vec!["//z/...".to_owned()]
         );
-        std::fs::create_dir_all(root.join("a/1997")).expect("mkdir");
-        assert!(label_candidates_from_workspace(root, "", 100).is_empty());
+        fs::create_dir_all(root.join("a/1997")).expect("mkdir");
+        assert_eq!(
+            label_candidates_from_workspace(root, "", 100),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
@@ -1271,7 +1305,7 @@ mod tests {
 
     #[test]
     fn target_query_runs_once_per_package_and_filters() {
-        use std::cell::RefCell;
+        use core::cell::RefCell;
         let seen: RefCell<Vec<String>> = RefCell::new(Vec::new());
         let query = |_: &Path, package: &str| {
             seen.borrow_mut().push(package.to_owned());
@@ -1286,10 +1320,10 @@ mod tests {
         assert_eq!(got, vec!["//pkg:two".to_owned()]);
         assert_eq!(seen.borrow().as_slice(), ["//pkg".to_owned()]);
         let none = target_candidates_with_query(scratch.path(), "//pkg/...", 100, query);
-        assert!(none.is_empty());
+        assert_eq!(none, Vec::<String>::new());
         assert_eq!(seen.borrow().len(), 1, "patterns run no query");
         let empty = target_candidates_with_query(scratch.path(), "@repo//pkg:one", 100, query);
-        assert!(empty.is_empty());
+        assert_eq!(empty, Vec::<String>::new());
         assert_eq!(seen.borrow().len(), 1, "external runs no query");
     }
 
@@ -1298,7 +1332,7 @@ mod tests {
         let failing = |_: &Path, _: &str| Vec::new();
         let scratch = workspace_with_packages(&["pkg"]);
         let got = target_candidates_with_query(scratch.path(), "//pkg:missing", 100, failing);
-        assert!(got.is_empty());
+        assert_eq!(got, Vec::<String>::new());
         let patterns = label_candidates_from_workspace(scratch.path(), "", 100);
         assert!(
             patterns.iter().any(|value| value == "//pkg/..."),
@@ -1308,11 +1342,11 @@ mod tests {
 
     #[test]
     fn target_query_skips_nested_workspaces_and_ignored_dirs() {
-        use std::cell::RefCell;
+        use core::cell::RefCell;
         let scratch = module_workspace();
         let root = scratch.path();
         for dir in ["pkg", "nested/inner", "deep/x", "ignored/sub"] {
-            std::fs::create_dir_all(root.join(dir)).expect("mkdir");
+            fs::create_dir_all(root.join(dir)).expect("mkdir");
         }
         for file in [
             "pkg/BUILD.bazel",
@@ -1322,9 +1356,9 @@ mod tests {
             "deep/x/BUILD.bazel",
             "ignored/sub/BUILD.bazel",
         ] {
-            std::fs::write(root.join(file), "").expect("marker");
+            fs::write(root.join(file), "").expect("marker");
         }
-        std::fs::write(root.join(".bazelignore"), "ignored\n").expect("ignore");
+        fs::write(root.join(".bazelignore"), "ignored\n").expect("ignore");
         let seen: RefCell<Vec<String>> = RefCell::new(Vec::new());
         let query = |_: &Path, package: &str| {
             seen.borrow_mut().push(package.to_owned());
@@ -1342,8 +1376,8 @@ mod tests {
         assert!(seen.borrow().is_empty(), "excluded dirs run no query");
         let got = target_candidates_with_query(root, "//pkg:a", 100, query);
         assert_eq!(got, vec!["//pkg:a".to_owned()]);
-        let got = target_candidates_with_query(root, "//:a", 100, query);
-        assert_eq!(got, vec!["//:a".to_owned()]);
+        let got_second = target_candidates_with_query(root, "//:a", 100, query);
+        assert_eq!(got_second, vec!["//:a".to_owned()]);
         assert_eq!(
             seen.borrow().as_slice(),
             ["//pkg".to_owned(), "//".to_owned()]
@@ -1429,7 +1463,7 @@ mod tests {
             start.path(),
         );
         assert!(got.startup.is_empty(), "{:?}", got.startup);
-        let got = select(
+        let got_second = select(
             &[
                 "build",
                 "--",
@@ -1438,7 +1472,7 @@ mod tests {
             ],
             start.path(),
         );
-        assert!(got.startup.is_empty(), "{:?}", got.startup);
+        assert!(got_second.startup.is_empty(), "{:?}", got_second.startup);
     }
 
     #[test]
@@ -1483,15 +1517,13 @@ mod tests {
         argv.extend(flags.iter().map(OsString::from));
         SpawnSpec {
             argv,
-            cwd: std::env::temp_dir(),
+            cwd: env::temp_dir(),
             env: EnvPolicy::Inherited { extra: Vec::new() },
             capture: CapturePolicy { max_bytes },
             timeout: QUERY_TIMEOUT,
             descendants: Descendants::Detachable,
         }
     }
-
-    const HANG_GUARD: Duration = Duration::from_secs(10);
 
     #[test]
     fn a_probe_listing_labels_yields_whole_label_records() {
@@ -1504,19 +1536,19 @@ mod tests {
             &["--stdout-text=//pkg:one\n", "--exit-code=7"],
             QUERY_MAX_BYTES,
         );
-        assert!(run_label_query(&failing).is_empty());
+        assert_eq!(run_label_query(&failing), Vec::<String>::new());
     }
 
     #[test]
     fn a_probe_past_the_byte_bound_falls_back_without_waiting() {
         let spec = probe_spec(&["--stdout-bytes=1048576"], QUERY_MAX_BYTES);
-        let started = std::time::Instant::now();
-        let outcome = dx_process::lifecycle::run_within(&spec, QUERY_CLEANUP);
+        let started = Instant::now();
+        let outcome = lifecycle::run_within(&spec, QUERY_CLEANUP);
         assert!(
-            matches!(outcome, Ok(ChildOutcome::OutputTooLarge { .. })),
+            matches!(outcome, Ok(ChildOutcome::OutputTooLarge { limit: _limit })),
             "output past pipe capacity must drain while the child runs: {outcome:?}"
         );
-        assert!(run_label_query(&spec).is_empty());
+        assert_eq!(run_label_query(&spec), Vec::<String>::new());
         assert!(started.elapsed() < HANG_GUARD, "{:?}", started.elapsed());
     }
 
@@ -1532,8 +1564,8 @@ mod tests {
             ],
             QUERY_MAX_BYTES,
         );
-        let started = std::time::Instant::now();
-        assert!(run_label_query(&spec).is_empty());
+        let started = Instant::now();
+        assert_eq!(run_label_query(&spec), Vec::<String>::new());
         assert!(started.elapsed() < HANG_GUARD, "{:?}", started.elapsed());
         dx_testing::assert_alive_lock_released(&lock);
     }
@@ -1551,8 +1583,8 @@ mod tests {
             ],
             QUERY_MAX_BYTES,
         );
-        let started = std::time::Instant::now();
-        assert!(run_label_query(&spec).is_empty());
+        let started = Instant::now();
+        assert_eq!(run_label_query(&spec), Vec::<String>::new());
         assert!(started.elapsed() < HANG_GUARD, "{:?}", started.elapsed());
         dx_testing::assert_alive_lock_released(&lock);
     }
@@ -1561,6 +1593,6 @@ mod tests {
     fn query_output_keeps_only_whole_label_lines() {
         let got = parse_labels(b"//a:two\n//a:one\n//a:one\nWARNING: noise here\n\n");
         assert_eq!(got, vec!["//a:one", "//a:two"]);
-        assert!(parse_labels(&[0xff, 0xfe]).is_empty());
+        assert_eq!(parse_labels(&[0xff, 0xfe]), Vec::<String>::new());
     }
 }

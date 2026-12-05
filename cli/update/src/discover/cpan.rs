@@ -1,14 +1,14 @@
-//! Lists modules whose newest release on MetaCPAN is newer than the version in the cpanfile.
-
 use dx_error::DxError;
 
-use super::{Candidate, Fetch, Findings, LookupError, numeric_cmp, unquote, wanted};
-use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use super::{Fetch, Findings, Latest, compare_declared, semver_cmp, unquote};
+use core::cmp::Ordering;
+use serde_json::Value;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://fastapi.metacpan.org";
 
-/// Checks each versioned `requires` line of the cpanfiles against the API at `base`.
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     cpanfiles: &[String],
@@ -17,53 +17,23 @@ pub fn outdated(
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let mut found = Findings::default();
-    let mut declared: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for text in cpanfiles {
-        for line in text.lines() {
-            if let Some((name, current)) = declaration(line) {
-                let versions = declared.entry(name).or_default();
-                if !versions.contains(&current) {
-                    versions.push(current);
-                }
-            }
-        }
-    }
-    for (name, versions) in declared {
-        if !wanted(only, &name) {
-            continue;
-        }
+    let declared = cpanfiles
+        .iter()
+        .flat_map(|text| text.lines())
+        .filter_map(declaration);
+    compare_declared(set, declared, only, version_cmp, |name| {
         let url = format!("{base}/v1/module/{name}?fields=version,date,maturity");
-        let (latest, published, prerelease) = match fetch.get(&url).and_then(|body| newest(&body)) {
-            Ok(latest) => latest,
-            Err(reason) => {
-                found.errors.push(LookupError {
-                    set: set.to_owned(),
-                    package: name,
-                    reason: reason.to_string(),
-                });
-                continue;
-            }
-        };
+        let (latest, published, prerelease) = fetch.get(&url).and_then(|body| newest(&body))?;
         if prerelease && !prereleases {
-            continue;
+            return Ok(None);
         }
-        for current in versions {
-            if version_cmp(&latest, &current) == Ordering::Greater {
-                found.candidates.push(Candidate {
-                    set: set.to_owned(),
-                    package: name.clone(),
-                    current,
-                    latest: latest.clone(),
-                    published: published.clone(),
-                    prerelease,
-                    repo: None,
-                    tags: None,
-                });
-            }
-        }
-    }
-    found
+        Ok(Some(Latest {
+            version: latest,
+            published,
+            prerelease,
+            repo: None,
+        }))
+    })
 }
 
 fn declaration(line: &str) -> Option<(String, String)> {
@@ -77,29 +47,30 @@ fn declaration(line: &str) -> Option<(String, String)> {
     let literal = requirement.trim_start_matches(['>', '<', '=', '!', ' ']);
     let digits = literal.strip_prefix('v').unwrap_or(literal);
     digits
-        .starts_with(|c: char| c.is_ascii_digit())
+        .starts_with(|ch: char| ch.is_ascii_digit())
         .then(|| (name.to_owned(), literal.to_owned()))
 }
 
 fn newest(body: &str) -> Result<(String, Option<String>, bool), DxError> {
-    let json: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
-    let version = match &json["version"] {
-        serde_json::Value::String(text) => text.clone(),
-        serde_json::Value::Number(number) => number.to_string(),
+    let json: Value =
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
+    let Some(raw) = json.get("version") else {
+        return Err(DxError::failure("no version"));
+    };
+    let version = match *raw {
+        Value::String(ref text) => text.clone(),
+        Value::Number(ref number) => number.to_string(),
         _ => return Err(DxError::failure("no version")),
     };
     Ok((
         version,
-        json["date"].as_str().map(str::to_owned),
-        json["maturity"].as_str() == Some("developer"),
+        json.get("date").and_then(Value::as_str).map(str::to_owned),
+        json.get("maturity").and_then(Value::as_str) == Some("developer"),
     ))
 }
 
-/// Orders CPAN versions: `v1.2.3` and `1.2.3` are dotted, `1.23` is decimal with three
-/// digits per segment, so `1.9` is newer than `1.10`.
-fn version_cmp(a: &str, b: &str) -> Ordering {
-    numeric_cmp(&dotted(a), &dotted(b))
+fn version_cmp(left: &str, right: &str) -> Ordering {
+    semver_cmp(&dotted(left), &dotted(right))
 }
 
 fn dotted(version: &str) -> String {
@@ -127,12 +98,15 @@ fn dotted(version: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discover::Candidate;
 
     const CPANFILE: &str = "requires 'Clone::PP', '== 1.09';\nrequires 'Carton', '== v1.0.35';\nrequires 'Fresh', '0.5';\nrequires 'NoVersion';\nrequires 'Gone', '1.0';\n  requires 'Dev', '>= 1.0';\n";
 
     fn api(url: &str) -> Result<String, DxError> {
         let path = url.strip_prefix("https://fastapi.metacpan.org/v1/module/");
-        let module = path.and_then(|p| p.split('?').next()).unwrap_or(url);
+        let module = path
+            .and_then(|path_item| path_item.split('?').next())
+            .unwrap_or(url);
         Ok(match module {
             "Clone::PP" => {
                 r#"{"version":"1.10","date":"2026-01-01T00:00:00","maturity":"released"}"#
@@ -157,6 +131,12 @@ mod tests {
     }
 
     #[test]
+    fn a_trial_release_sorts_below_its_release() {
+        assert_eq!(version_cmp("v1.2", "v1.2.0"), Ordering::Equal);
+        assert_eq!(version_cmp("v1.2.3-TRIAL", "v1.2.3"), Ordering::Less);
+    }
+
+    #[test]
     fn lists_newer_releases_and_reports_failed_lookups() {
         let found = outdated(
             "perl",
@@ -169,7 +149,7 @@ mod tests {
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
             .collect();
         assert_eq!(
             listed,
@@ -190,10 +170,9 @@ mod tests {
     fn developer_releases_need_the_prerelease_flag() {
         let only = ["Dev".to_owned()];
         let text = [CPANFILE.to_owned()];
-        assert!(
-            outdated("perl", &text, &only, false, DEFAULT_BASE, &api)
-                .candidates
-                .is_empty()
+        assert_eq!(
+            outdated("perl", &text, &only, false, DEFAULT_BASE, &api).candidates,
+            Vec::<Candidate>::new()
         );
         let found = outdated("perl", &text, &only, true, DEFAULT_BASE, &api);
         assert!(found.candidates[0].prerelease);

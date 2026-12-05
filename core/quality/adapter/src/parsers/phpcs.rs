@@ -1,18 +1,17 @@
+//! Parser for phpcs output.
+
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding};
 
 const TOOL: &str = "phpcs";
 
-/// Findings from `phpcs --report=json`.
+/// Parses phpcs.
 ///
-/// The exit code is a bitmask: 0 is clean, 1 is fixable findings, 2 is non-fixable findings and
-/// 3 is both. Anything else (16 for a process error, 64 for unmet requirements, a signal) fails
-/// the run, and so does output that is not a report. `files` is keyed by the path phpcs checked,
-/// so it may only name the owned `files`; a clean run lists none. The totals must agree with the
-/// counted messages, and a message from phpcs itself (`Internal.Exception`,
-/// `Internal.Tokenizer.Exception`) means the file was not checked, so it fails the run too. The
-/// rule is `phpcs/<source>`, the severity follows the message `type`.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_phpcs(
     stdout: &[u8],
     code: Option<i32>,
@@ -37,12 +36,17 @@ pub fn parse_phpcs(
             .ok_or_else(|| ParseError::shape(TOOL, format!("totals without {key}")))
     };
     let (total_errors, total_warnings) = (total("errors")?, total("warnings")?);
-    // PHP encodes an empty `files` as an array rather than an object.
     let empty = serde_json::Map::new();
-    let by_file = match report.get("files") {
-        Some(serde_json::Value::Object(by_file)) => by_file,
-        Some(serde_json::Value::Array(none)) if none.is_empty() => &empty,
-        _ => return Err(ParseError::shape(TOOL, "report without files".to_owned())),
+    let listed = report.get("files");
+    let by_file = match listed.and_then(serde_json::Value::as_object) {
+        Some(by_file) => by_file,
+        None if listed
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(Vec::is_empty) =>
+        {
+            &empty
+        }
+        None => return Err(ParseError::shape(TOOL, "report without files".to_owned())),
     };
     let mut findings: Vec<FileFinding> = Vec::new();
     let (mut errors, mut warnings) = (0u64, 0u64);
@@ -60,7 +64,7 @@ pub fn parse_phpcs(
         for message in messages {
             let (found, is_error) = one(path, message)?;
             if is_error {
-                errors += 1;
+                errors += 1u64;
             } else {
                 warnings += 1;
             }
@@ -75,32 +79,27 @@ pub fn parse_phpcs(
             ),
         ));
     }
-    match (code, findings.is_empty()) {
-        // A bound ruleset may mask issues from the exit code
-        // (`ignore_warnings_on_exit` and friends), so exit 0 can come with
-        // findings; the totals check above is the consistency guard.
-        (Some(1..=3), true) => Err(ParseError::shape(
+    if matches!(code, Some(1..=3)) && findings.is_empty() {
+        return Err(ParseError::shape(
             TOOL,
             format!("exit {} with no diagnostics", code_name(code)),
-        )),
-        _ => {
-            findings.sort_by(|a, b| {
-                (
-                    &a.file,
-                    a.finding.start.line,
-                    a.finding.start.column,
-                    &a.finding.rule_id,
-                )
-                    .cmp(&(
-                        &b.file,
-                        b.finding.start.line,
-                        b.finding.start.column,
-                        &b.finding.rule_id,
-                    ))
-            });
-            Ok(findings)
-        }
+        ));
     }
+    findings.sort_by(|a, b| {
+        (
+            &a.file,
+            a.finding.start.line,
+            a.finding.start.column,
+            &a.finding.rule_id,
+        )
+            .cmp(&(
+                &b.file,
+                b.finding.start.line,
+                b.finding.start.column,
+                &b.finding.rule_id,
+            ))
+    });
+    Ok(findings)
 }
 
 fn one(path: &str, message: &serde_json::Value) -> Result<(FileFinding, bool), ParseError> {
@@ -153,7 +152,6 @@ fn one(path: &str, message: &serde_json::Value) -> Result<(FileFinding, bool), P
     ))
 }
 
-/// The first lines of output, enough to name why a run failed.
 fn excerpt(out: &str) -> String {
     let text = out
         .lines()
@@ -183,7 +181,7 @@ mod tests {
 
     #[test]
     fn phpcs_reports_errors_and_warnings_with_positions_and_rules() {
-        for code in [1, 2, 3] {
+        for code in [1i32, 2i32, 3i32] {
             let found = parse_phpcs(REPORT.as_bytes(), Some(code), &["/s/a.php"]).expect("parsed");
             let seen: Vec<_> = found
                 .iter()
@@ -219,59 +217,61 @@ mod tests {
     #[test]
     fn phpcs_clean_run_has_no_findings() {
         let out = br#"{"totals":{"errors":0,"warnings":0,"fixable":0},"files":[]}"#;
-        assert!(
-            parse_phpcs(out, Some(0), &["/s/a.php"])
-                .expect("clean")
-                .is_empty()
-        );
+        let actual = parse_phpcs(out, Some(0i32), &["/s/a.php"]).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
         let empty = br#"{"totals":{"errors":0,"warnings":0,"fixable":0},"files":{}}"#;
-        assert!(parse_phpcs(empty, Some(0), &[]).expect("clean").is_empty());
+        let actual = parse_phpcs(empty, Some(0i32), &[]).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn phpcs_fails_closed_on_other_exit_codes() {
-        for code in [Some(4), Some(16), Some(64), Some(255), None] {
+        for code in [Some(4i32), Some(16i32), Some(64i32), Some(255i32), None] {
             let err = parse_phpcs(b"ERROR: boom\n", code, &["/s/a.php"]).expect_err("failed");
             assert!(err.to_string().contains("ERROR: boom"), "{err}");
         }
-        parse_phpcs(REPORT.as_bytes(), Some(16), &["/s/a.php"]).expect_err("bitmask above 3");
+        parse_phpcs(REPORT.as_bytes(), Some(16i32), &["/s/a.php"]).expect_err("bitmask above 3");
     }
 
     #[test]
     fn phpcs_accepts_warnings_at_exit_zero_when_a_ruleset_masks_them() {
         let warnings = r#"{"totals":{"errors":0,"warnings":1,"fixable":0},"files":{"/s/a.php":{"errors":0,"warnings":1,"messages":[{"message":"Line exceeds 120 characters","source":"Generic.Files.LineLength.TooLong","severity":5,"fixable":false,"type":"WARNING","line":9,"column":121}]}}}"#;
-        let found = parse_phpcs(warnings.as_bytes(), Some(0), &["/s/a.php"]).expect("parsed");
+        let found = parse_phpcs(warnings.as_bytes(), Some(0i32), &["/s/a.php"]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
         let skewed = warnings.replace(r#""warnings":1,"fixable""#, r#""warnings":0,"fixable""#);
-        parse_phpcs(skewed.as_bytes(), Some(0), &["/s/a.php"]).expect_err("totals disagree");
+        parse_phpcs(skewed.as_bytes(), Some(0i32), &["/s/a.php"]).expect_err("totals disagree");
     }
 
     #[test]
     fn phpcs_fails_closed_on_inconsistent_reports() {
         let files = ["/s/a.php"];
-        parse_phpcs(b"not json", Some(1), &files).expect_err("not JSON");
-        parse_phpcs(b"[]", Some(1), &files).expect_err("not a report");
+        parse_phpcs(b"not json", Some(1i32), &files).expect_err("not JSON");
+        parse_phpcs(b"[]", Some(1i32), &files).expect_err("not a report");
         let clean = br#"{"totals":{"errors":0,"warnings":0,"fixable":0},"files":[]}"#;
-        parse_phpcs(clean, Some(2), &files).expect_err("non-zero without findings");
-        parse_phpcs(REPORT.as_bytes(), Some(1), &["/s/other.php"]).expect_err("unchecked file");
+        parse_phpcs(clean, Some(2i32), &files).expect_err("non-zero without findings");
+        parse_phpcs(REPORT.as_bytes(), Some(1i32), &["/s/other.php"]).expect_err("unchecked file");
         let skewed = REPORT.replace(
             r#""errors":1,"warnings":1,"fixable""#,
             r#""errors":2,"warnings":1,"fixable""#,
         );
-        parse_phpcs(skewed.as_bytes(), Some(1), &files).expect_err("totals disagree");
+        parse_phpcs(skewed.as_bytes(), Some(1i32), &files).expect_err("totals disagree");
     }
 
     #[test]
     fn phpcs_internal_exceptions_are_failures_but_no_code_found_is_a_finding() {
         let files = ["/s/a.php"];
         for source in ["Internal.Exception", "Internal.Tokenizer.Exception"] {
-            let err =
-                parse_phpcs(internal(source).as_bytes(), Some(2), &files).expect_err("unchecked");
+            let err = parse_phpcs(internal(source).as_bytes(), Some(2i32), &files)
+                .expect_err("unchecked");
             assert!(err.to_string().contains("was not checked"), "{err}");
         }
-        let found = parse_phpcs(internal("Internal.NoCodeFound").as_bytes(), Some(2), &files)
-            .expect("finding");
+        let found = parse_phpcs(
+            internal("Internal.NoCodeFound").as_bytes(),
+            Some(2i32),
+            &files,
+        )
+        .expect("finding");
         assert_eq!(found[0].finding.rule_id, "phpcs/Internal.NoCodeFound");
     }
 }

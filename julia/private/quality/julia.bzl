@@ -1,9 +1,12 @@
 """Julia real quality aspects."""
 
-load("//core:rlocation.bzl", "rlocation_path")
 load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
+load("//core:rlocation.bzl", "rlocation_path")
+load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_make_probe_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+
+_PROJECT = LOCK_REGISTRY["julia"]["manifest"]
 
 TOOLS = {
     "jet": {
@@ -47,7 +50,6 @@ SHARD_SPECS = {
     },
 }
 
-
 def _jet_staging(target, ctx, path_to_file):
     """Returns the staged dependency sources and the analysis config of one Julia target."""
     info = target[JuliaInfo]
@@ -62,7 +64,7 @@ def _jet_staging(target, ctx, path_to_file):
         roots = sorted(owned.values())
     staged = []
     seen = {}
-    candidates = info.transitive_srcs.to_list() + [f for f in info.runfiles.files.to_list() if f.basename in ("Project.toml", "JuliaProject.toml") and "/share/julia/" not in f.short_path]
+    candidates = info.transitive_srcs.to_list() + [f for f in info.runfiles.files.to_list() if f.basename in (_PROJECT, "Julia" + _PROJECT) and "/share/julia/" not in f.short_path]
     for f in sorted(candidates, key = lambda f: f.path):
         if f.is_directory or f.path in seen:
             continue
@@ -90,7 +92,6 @@ def _jet_hook(target, ctx, resolved, _capability, _what, shared):
         stage(tool_files, inputs, "dx-jet/config.toml", config)
     return real_context(tool_files = tool_files, inputs = inputs)
 
-
 HOOK_ORDER = ["jet"]
 
 HOOKS = {"jet": _jet_hook}
@@ -102,22 +103,10 @@ _CFG = real_config(
     context_hooks = HOOKS,
 )
 
+MEMBER = real_member(_CFG)
+
 real_julia_format_aspect = real_make_aspect(_CFG, "real_julia_format")
 
 real_julia_lint_aspect = real_make_aspect(_CFG, "real_julia_lint")
 
 real_julia_typecheck_aspect = real_make_aspect(_CFG, "real_julia_typecheck")
-
-JuliaShardProbeInfo = provider(
-    doc = "Shard names the julia shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-real_julia_format_probe_aspect = real_make_probe_aspect(_CFG, "format", "julia", JuliaShardProbeInfo)
-
-real_julia_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "julia", JuliaShardProbeInfo)
-
-real_julia_typecheck_probe_aspect = real_make_probe_aspect(_CFG, "typecheck", "julia", JuliaShardProbeInfo)

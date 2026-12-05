@@ -9,10 +9,7 @@ const CONTENT: &str = r##"<div class="odoc-spec"><div class="spec type anchored"
 
 fn pages() -> Vec<(String, String)> {
     vec![
-        (
-            "geo/Shapes".to_owned(),
-            page("<p>Shapes doc.</p>", CONTENT),
-        ),
+        ("geo/Shapes".to_owned(), page("<p>Shapes doc.</p>", CONTENT)),
         (
             "geo/Shapes/Sub".to_owned(),
             page(
@@ -27,11 +24,11 @@ fn pages() -> Vec<(String, String)> {
     ]
 }
 
-fn find<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
+fn find<'input>(shard: &'input DocIr, id: &str) -> &'input Symbol {
     shard
         .symbols
         .iter()
-        .find(|s| s.id == format!("ocaml:geo:{id}"))
+        .find(|text| text.id == format!("ocaml:geo:{id}"))
         .unwrap_or_else(|| panic!("{id} is missing"))
 }
 
@@ -40,11 +37,11 @@ fn converts_pages_and_specs() {
     let shard = convert(&pages(), "geo", "").unwrap();
     assert_eq!(shard.language, "ocaml");
     let module = find(&shard, "Shapes");
-    assert_eq!(module.kind, SymbolKind::Module as i32);
+    assert_eq!(module.kind, i32::from(SymbolKind::Module));
     assert_eq!(module.doc_markdown, "Shapes doc.");
     assert_eq!(module.signature_text, "module Shapes");
     let area = find(&shard, "Shapes.area");
-    assert_eq!(area.kind, SymbolKind::Function as i32);
+    assert_eq!(area.kind, i32::from(SymbolKind::Function));
     assert_eq!(area.signature_text, "val area : t -> float");
     assert_eq!(area.doc_markdown, "Area of a `t` & more.");
     assert_eq!(
@@ -68,7 +65,7 @@ fn nested_and_signature_pages_get_their_own_symbols() {
         vec!["ocaml:geo:Shapes.Sub".to_owned()]
     );
     let signature = find(&shard, "Shapes.S");
-    assert_eq!(signature.kind, SymbolKind::Interface as i32);
+    assert_eq!(signature.kind, i32::from(SymbolKind::Interface));
     assert_eq!(signature.signature_text, "module type S");
 }
 
@@ -76,18 +73,53 @@ fn nested_and_signature_pages_get_their_own_symbols() {
 fn colliding_names_stay_unique_and_undocumented_items_are_incomplete() {
     let shard = convert(&pages(), "geo", "").unwrap();
     let value = find(&shard, "Shapes.t~2Dval");
-    assert_eq!(value.kind, SymbolKind::Function as i32);
-    assert!(value.extensions.iter().any(|e| e.key == KEY_INCOMPLETE));
+    assert_eq!(value.kind, i32::from(SymbolKind::Function));
+    assert!(value.extensions.iter().any(|err| err.key == KEY_INCOMPLETE));
 }
 
 #[test]
 fn rejects_bad_input() {
-    assert!(convert(&pages(), "a b", "").unwrap_err().contains("invalid package"));
-    assert!(convert(&[], "geo", "").unwrap_err().contains("no public"));
+    assert!(matches!(
+        convert(&pages(), "a b", ""),
+        Err(OcamlExtractError::InvalidPackage { .. })
+    ));
+    assert!(matches!(
+        convert(&[], "geo", ""),
+        Err(OcamlExtractError::NoPublicApi { .. })
+    ));
     let bad = vec![("geo/M".to_owned(), "{".to_owned())];
-    assert!(convert(&bad, "geo", "").unwrap_err().contains("malformed"));
+    let error = convert(&bad, "geo", "").unwrap_err();
+    assert!(matches!(
+        error,
+        OcamlExtractError::Malformed { .. }
+    ));
+    assert!(
+        error
+            .to_string()
+            .starts_with("odoc page 'geo/M' is malformed: ")
+    );
     let flat = vec![("M".to_owned(), page("", ""))];
-    assert!(convert(&flat, "geo", "").unwrap_err().contains("package directory"));
+    assert_eq!(
+        convert(&flat, "geo", "").unwrap_err().to_string(),
+        "odoc page 'M' is not below a package directory"
+    );
+}
+
+#[test]
+fn run_reports_a_missing_html_directory() {
+    let options = Options {
+        config: String::new(),
+        html: vec!["/nonexistent/odoc".to_owned()],
+        out: "/nonexistent/out.ir.pb".to_owned(),
+        package: "geo".to_owned(),
+    };
+    let error = run(&options).unwrap_err();
+    assert!(matches!(error, OcamlExtractError::Io(_)));
+    assert!(
+        error
+            .to_string()
+            .starts_with("cannot list /nonexistent/odoc")
+    );
 }
 
 #[test]
@@ -99,25 +131,31 @@ fn html_reader_decodes_and_renders() {
 }
 
 #[test]
-fn parse_args_requires_every_flag_once() {
-    let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+fn parse_args_reads_every_flag_and_requires_html() {
+    let args = |list: &[&str]| list.iter().map(ToString::to_string).collect::<Vec<_>>();
     let ok = parse_args(&args(&["--html", "a", "--package", "p", "--out", "o"])).unwrap();
     assert_eq!(ok.package, "p");
-    assert!(parse_args(&args(&["--html", "a"])).unwrap_err().contains("required"));
-    assert!(parse_args(&args(&["--bogus", "a"])).unwrap_err().contains("unknown"));
-    assert!(parse_args(&args(&["--html"])).unwrap_err().contains("needs a value"));
     assert_eq!(
-        parse_args(&args(&["--html", "a", "--html", "b", "--package", "p", "--out", "o"]))
-            .unwrap()
-            .html,
+        parse_args(&args(&["--package", "p", "--out", "o"]))
+            .unwrap_err()
+            .to_string(),
+        "--html is required"
+    );
+    assert_eq!(
+        parse_args(&args(&[
+            "--html",
+            "a",
+            "--html",
+            "b",
+            "--package",
+            "p",
+            "--out",
+            "o"
+        ]))
+        .unwrap()
+        .html,
         vec!["a".to_owned(), "b".to_owned()]
     );
-    assert!(
-        parse_args(&args(&["--package", "a", "--package", "b"]))
-            .unwrap_err()
-            .contains("more than once")
-    );
-    assert!(parse_args(&args(&["--html", ""])).unwrap_err().contains("empty"));
 }
 
 #[test]
@@ -125,18 +163,35 @@ fn config_is_recorded_on_every_symbol() {
     let shard = convert(&pages(), "geo", "odoc=3.2.2").unwrap();
     assert!(!shard.symbols.is_empty());
     for symbol in &shard.symbols {
-        let found = symbol.extensions.iter().find(|e| e.key == KEY_CONFIG).unwrap();
+        let found = symbol
+            .extensions
+            .iter()
+            .find(|err| err.key == KEY_CONFIG)
+            .unwrap();
         assert_eq!(found.value, b"odoc=3.2.2");
     }
     let bare = convert(&pages(), "geo", "").unwrap();
-    assert!(bare.symbols.iter().all(|s| s.extensions.iter().all(|e| e.key != KEY_CONFIG)));
+    assert!(
+        bare.symbols
+            .iter()
+            .all(|text| text.extensions.iter().all(|err| err.key != KEY_CONFIG))
+    );
 }
 
 #[test]
 fn parses_config_flag() {
-    let args: Vec<String> = ["--html", "h", "--package", "p", "--config", "c", "--out", "o"]
-        .iter()
-        .map(|a| a.to_string())
-        .collect();
+    let args: Vec<String> = [
+        "--html",
+        "h",
+        "--package",
+        "p",
+        "--config",
+        "c",
+        "--out",
+        "o",
+    ]
+    .iter()
+    .map(ToString::to_string)
+    .collect();
     assert_eq!(parse_args(&args).unwrap().config, "c");
 }

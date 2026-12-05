@@ -1,45 +1,40 @@
-//! Stages the files of one `rego_test` target and runs `opa test` over them.
-
-use std::io;
+use core::fmt::Display;
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_path::Resolver;
 
-/// Names the environment entry holding the runfiles key of the descriptor.
-pub const MANIFEST_ENV: &str = "DX_REGO_TEST_MANIFEST";
+pub(crate) const MANIFEST_ENV: &str = "DX_REGO_TEST_MANIFEST";
 
-/// The staging plan one `rego_test` target writes.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Descriptor {
-    /// Runfiles key of the opa binary.
-    pub opa: String,
-    /// Runfiles key and workspace-relative destination of each staged file.
+pub(crate) struct Descriptor {
     pub files: Vec<(String, String)>,
+    pub opa: String,
 }
 
-/// What one `opa test` run printed and exited with.
 #[derive(Debug)]
-pub struct Outcome {
+pub(crate) struct Outcome {
     pub code: u8,
-    pub stdout: String,
     pub stderr: String,
+    pub stdout: String,
 }
 
-fn bad(message: impl std::fmt::Display) -> io::Error {
+fn bad(message: impl Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.to_string())
 }
 
-/// Parses the line-based descriptor, rejecting anything unexpected.
-pub fn parse(text: &str) -> io::Result<Descriptor> {
-    let mut opa: Option<String> = None;
+pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
+    let mut opa_name: Option<String> = None;
     let mut files: Vec<(String, String)> = Vec::new();
     for line in text.lines().filter(|line| !line.is_empty()) {
         if let Some(value) = line.strip_prefix("opa=") {
-            if value.is_empty() || opa.is_some() {
+            if value.is_empty() || opa_name.is_some() {
                 return Err(bad("descriptor needs exactly one opa line"));
             }
-            opa = Some(value.to_owned());
+            opa_name = Some(value.to_owned());
         } else if let Some(value) = line.strip_prefix("file=") {
             let (key, dest) = value
                 .split_once('\t')
@@ -48,7 +43,7 @@ pub fn parse(text: &str) -> io::Result<Descriptor> {
             if key.is_empty() {
                 return Err(bad(format!("file line has an empty key: {line}")));
             }
-            if files.iter().any(|(_, seen)| seen == dest) {
+            if files.iter().any(|entry| entry.1 == dest) {
                 return Err(bad(format!("duplicate destination {dest}")));
             }
             files.push((key.to_owned(), dest.to_owned()));
@@ -56,11 +51,11 @@ pub fn parse(text: &str) -> io::Result<Descriptor> {
             return Err(bad(format!("unknown descriptor line: {line}")));
         }
     }
-    let opa = opa.ok_or_else(|| bad("descriptor needs exactly one opa line"))?;
+    let opa = opa_name.ok_or_else(|| bad("descriptor needs exactly one opa line"))?;
     if files.is_empty() {
         return Err(bad("descriptor lists no files"));
     }
-    Ok(Descriptor { opa, files })
+    Ok(Descriptor { files, opa })
 }
 
 fn check_dest(dest: &str) -> io::Result<()> {
@@ -76,8 +71,7 @@ fn check_dest(dest: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Builds the `opa` arguments for one run.
-pub fn opa_args(test_only: Option<&str>, user_args: &[String]) -> Vec<String> {
+pub(crate) fn opa_args(test_only: Option<&str>, user_args: &[String]) -> Vec<String> {
     let mut args = vec![
         "test".to_owned(),
         "--fail-on-empty".to_owned(),
@@ -92,48 +86,18 @@ pub fn opa_args(test_only: Option<&str>, user_args: &[String]) -> Vec<String> {
     args
 }
 
-/// Finds the `.runfiles` directory above one executable path, when there is one.
-fn tree_ancestor(exe: &Path) -> Option<PathBuf> {
-    let mut root = PathBuf::new();
-    for component in exe.components() {
-        root.push(component.as_os_str());
-        if component
-            .as_os_str()
-            .to_string_lossy()
-            .ends_with(".runfiles")
-        {
-            return Some(root);
-        }
-    }
-    None
-}
-
-/// Resolves the runfiles of the invoked executable without following symlinks.
-pub fn resolver_for(exe: &Path) -> io::Result<Resolver> {
-    let exe = if exe.is_absolute() {
-        exe.to_path_buf()
-    } else {
-        std::env::current_dir()?.join(exe)
-    };
-    if let Some(tree) = tree_ancestor(&exe).filter(|tree| tree.is_dir()) {
-        return Resolver::for_tree(&tree);
-    }
-    Resolver::for_binary(&exe)
-}
-
-/// Copies every described file into a fresh tree at `root`.
-pub fn stage(resolver: &Resolver, descriptor: &Descriptor, root: &Path) -> io::Result<()> {
+pub(crate) fn stage(resolver: &Resolver, descriptor: &Descriptor, root: &Path) -> io::Result<()> {
     if root.exists() {
-        std::fs::remove_dir_all(root)?;
+        fs::remove_dir_all(root)?;
     }
-    std::fs::create_dir_all(root)?;
-    for (key, dest) in &descriptor.files {
+    fs::create_dir_all(root)?;
+    for (key, dest) in descriptor.files.iter().map(|entry| (&entry.0, &entry.1)) {
         let source = resolver.lookup(key)?;
         let target = root.join(dest);
         if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
+            fs::create_dir_all(parent)?;
         }
-        std::fs::copy(&source, &target).map_err(|error| {
+        let _bytes = fs::copy(&source, &target).map_err(|error| {
             io::Error::new(
                 error.kind(),
                 format!("cannot stage {} as {dest}: {error}", source.display()),
@@ -143,18 +107,17 @@ pub fn stage(resolver: &Resolver, descriptor: &Descriptor, root: &Path) -> io::R
     Ok(())
 }
 
-/// Stages one target and runs `opa test` over the tree.
-pub fn run(
+pub(crate) fn run(
     exe: &Path,
     manifest_key: &str,
     user_args: &[String],
     test_only: Option<&str>,
     scratch: &Path,
 ) -> io::Result<Outcome> {
-    let resolver = resolver_for(exe)?;
+    let resolver = Resolver::for_executable(exe)?;
     let manifest = resolver.lookup(manifest_key)?;
-    let descriptor = parse(&std::fs::read_to_string(&manifest)?)?;
-    let opa = resolver.lookup(&descriptor.opa).map_err(|error| {
+    let descriptor = parse(&fs::read_to_string(&manifest)?)?;
+    let opa_path = resolver.lookup(&descriptor.opa).map_err(|error| {
         io::Error::new(
             error.kind(),
             format!(
@@ -165,14 +128,14 @@ pub fn run(
     })?;
     let root = scratch.join("rego_tree");
     stage(&resolver, &descriptor, &root)?;
-    let output = Command::new(&opa)
+    let output = Command::new(&opa_path)
         .args(opa_args(test_only, user_args))
         .current_dir(&root)
         .output()
         .map_err(|error| {
             io::Error::new(
                 error.kind(),
-                format!("cannot run {}: {error}", opa.display()),
+                format!("cannot run {}: {error}", opa_path.display()),
             )
         })?;
     let code = output
@@ -186,18 +149,26 @@ pub fn run(
     })
 }
 
-/// Runs the target named by the process environment and prints opa's output.
-pub fn run_from_env() -> io::Result<u8> {
-    let argv: Vec<String> = std::env::args().collect();
+pub(crate) fn run_from_env() -> io::Result<u8> {
+    let argv: Vec<String> = env::args().collect();
     let exe = argv.first().ok_or_else(|| bad("no argv[0]"))?;
-    let key = std::env::var(MANIFEST_ENV).map_err(|_| bad(format!("missing {MANIFEST_ENV}")))?;
-    let test_only = std::env::var("TESTBRIDGE_TEST_ONLY").ok();
-    let (scratch, temporary) = match std::env::var_os("TEST_TMPDIR") {
-        Some(dir) => (PathBuf::from(dir), false),
-        None => (
-            std::env::temp_dir().join(format!("rego_test_{}", std::process::id())),
-            true,
-        ),
+    let key =
+        env::var(MANIFEST_ENV).map_err(|error| bad(format!("missing {MANIFEST_ENV}: {error}")))?;
+    let test_only = env::var("TESTBRIDGE_TEST_ONLY").ok();
+    let mut temporary = None;
+    let scratch = if let Some(dir) = env::var_os("TEST_TMPDIR") {
+        PathBuf::from(dir)
+    } else {
+        let dir = tempfile::Builder::new()
+            .prefix("rego_test_")
+            .tempdir()
+            .map_err(|error| {
+                io::Error::new(
+                    error.kind(),
+                    format!("cannot create a scratch directory: {error}"),
+                )
+            })?;
+        temporary.insert(dir).path().to_path_buf()
     };
     let result = run(
         Path::new(exe),
@@ -206,11 +177,9 @@ pub fn run_from_env() -> io::Result<u8> {
         test_only.as_deref(),
         &scratch,
     );
-    if temporary {
-        let _ = std::fs::remove_dir_all(&scratch);
-    }
+    drop(temporary);
     let outcome = result?;
-    print!("{}", outcome.stdout);
-    eprint!("{}", outcome.stderr);
+    write!(io::stdout(), "{}", outcome.stdout)?;
+    write!(io::stderr(), "{}", outcome.stderr)?;
     Ok(outcome.code)
 }

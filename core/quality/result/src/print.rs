@@ -1,17 +1,13 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! The print crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use clap::Parser;
 use quality_result::{decode_validated, proto};
+use std::fs;
+use std::process::ExitCode;
+use thiserror as _;
 
-fn severity_name(value: i32) -> &'static str {
+const fn severity_name(value: i32) -> &'static str {
     match value {
         1 => "INFO",
         2 => "WARNING",
@@ -20,7 +16,7 @@ fn severity_name(value: i32) -> &'static str {
     }
 }
 
-fn capability_name(value: i32) -> &'static str {
+const fn capability_name(value: i32) -> &'static str {
     match value {
         1 => "LINT",
         2 => "TYPECHECK",
@@ -31,7 +27,7 @@ fn capability_name(value: i32) -> &'static str {
     }
 }
 
-fn convergence_name(value: i32) -> &'static str {
+const fn convergence_name(value: i32) -> &'static str {
     match value {
         1 => "STABLE",
         2 => "OSCILLATION",
@@ -41,12 +37,10 @@ fn convergence_name(value: i32) -> &'static str {
 }
 
 fn opt_number(value: Option<u64>) -> String {
-    value
-        .map(|v| v.to_string())
-        .unwrap_or_else(|| "-".to_owned())
+    value.map_or_else(|| "-".to_owned(), |v| v.to_string())
 }
 
-fn rule_name(rule: &str) -> &str {
+const fn rule_name(rule: &str) -> &str {
     if rule.is_empty() { "-" } else { rule }
 }
 
@@ -70,13 +64,13 @@ fn print_diagnostics(prefix: &str, diagnostics: &[proto::Diagnostic]) {
 #[derive(Parser, Debug)]
 #[command(disable_help_flag = true, disable_version_flag = true)]
 struct Cli {
-    #[arg(value_name = "OUT.pb")]
-    input: Option<String>,
     #[arg(long = "help", short = 'h', action = clap::ArgAction::SetTrue)]
     help: bool,
+    #[arg(value_name = "OUT.pb")]
+    input: Option<String>,
 }
 
-fn main() {
+fn main() -> ExitCode {
     dx_output::init_diagnostics(false);
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
@@ -89,32 +83,29 @@ fn main() {
                 .to_owned();
             tracing::error!("{first}");
             tracing::error!("usage: print_result OUT.pb");
-            std::process::exit(2);
+            return ExitCode::from(2);
         }
     };
     if cli.help {
         tracing::error!("usage: print_result OUT.pb");
-        std::process::exit(2);
+        return ExitCode::from(2);
     }
-    let path = match cli.input {
-        Some(path) => path,
-        None => {
-            tracing::error!("usage: print_result OUT.pb");
-            std::process::exit(2);
-        }
+    let Some(path) = cli.input else {
+        tracing::error!("usage: print_result OUT.pb");
+        return ExitCode::from(2);
     };
-    let bytes = match std::fs::read(&path) {
+    let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
         Err(err) => {
             tracing::error!("print_result: cannot read {path}: {err}");
-            std::process::exit(1);
+            return ExitCode::from(1);
         }
     };
     let result = match decode_validated(&bytes) {
         Ok(result) => result,
         Err(err) => {
             tracing::error!("print_result: invalid result protobuf {path}: {err}");
-            std::process::exit(1);
+            return ExitCode::from(1);
         }
     };
     println!("producer {}", result.producer);
@@ -144,4 +135,5 @@ fn main() {
             );
         }
     }
+    ExitCode::SUCCESS
 }

@@ -1,0 +1,227 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core/private/testing:defs.bzl", "expect_equal")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//haskell/private:defs.bzl", "DEFAULT_GHCOPTS", "DEFAULT_LIBRARY_GHCOPTS", "GMP", "HASKELL_CELLS", "HASKELL_COMPATIBLE_WITH", "with_gmp")
+load("//haskell/private:kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs")
+load("//haskell/private/toolchain:pins.bzl", "qualified_cells")
+load("//rust:defs.bzl", "rust_test")
+load(":coverage_tests.bzl", "dx_haskell_coverage_tests")
+load(":locale_tests.bzl", "haskell_locale_test")
+load(":resolution_tests.bzl", "haskell_resolution_tests")
+load(":toolchain_tests.bzl", "ghc_pkg_inputs_test", "haskell_metadata_tests")
+
+haskell_metadata_tests(
+    name = "metadata",
+    size = "small",
+)
+
+ghc_pkg_inputs_test(
+    name = "ghc_pkg_inputs",
+    size = "small",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
+haskell_locale_test(
+    name = "unicode_without_host_locale",
+    size = "small",
+    src = "locale/Unicode.hs",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
+dx_haskell_coverage_tests(
+    name = "haskell_coverage_test",
+    size = "small",
+    target = "//haskell/tests/fixtures/coverage:greeter_test",
+)
+
+dx_wrapper_contract_tests(
+    name = "wrapper_contract_tests",
+    extra_checks = [
+        expect_equal(
+            "libraries start from -Weverything",
+            DEFAULT_LIBRARY_GHCOPTS[0],
+            "-Weverything",
+        ),
+        expect_equal(
+            "binaries also drop the export list warning",
+            DEFAULT_GHCOPTS,
+            DEFAULT_LIBRARY_GHCOPTS + ["-Wno-missing-export-lists"],
+        ),
+        expect_equal(
+            "warnings follow the repo flag by default",
+            type(haskell_upstream_kwargs({})["ghcopts"]),
+            "select",
+        ),
+        expect_equal(
+            "user ghcopts and -Werror follow the default warnings",
+            haskell_upstream_kwargs({
+                "ghcopts": ["-O2"],
+                "warnings_as_errors": True,
+            })["ghcopts"],
+            DEFAULT_GHCOPTS + [
+                "-O2",
+                "-Werror",
+            ],
+        ),
+        expect_equal(
+            "user ghcopts follow the library warnings",
+            haskell_upstream_kwargs(
+                {
+                    "ghcopts": ["-O2"],
+                    "warnings_as_errors": False,
+                },
+                library = True,
+            )["ghcopts"],
+            DEFAULT_LIBRARY_GHCOPTS + ["-O2"],
+        ),
+        expect_equal(
+            "the attribute is not passed upstream",
+            "warnings_as_errors" in haskell_upstream_kwargs({"warnings_as_errors": False}),
+            False,
+        ),
+        expect_equal(
+            "other kwargs pass through",
+            haskell_upstream_kwargs({"deps": [":a"]})["deps"],
+            [":a"],
+        ),
+        expect_equal(
+            "executables get gmp once",
+            [str(dep) for dep in with_gmp([":a"])],
+            [
+                ":a",
+                str(GMP),
+            ],
+        ),
+        expect_equal(
+            "a listed gmp is kept",
+            [str(dep) for dep in with_gmp([str(GMP)])],
+            [str(GMP)],
+        ),
+        expect_equal(
+            "select deps get gmp appended",
+            type(with_gmp([":a"] + select({"//conditions:default": []}))),
+            "select",
+        ),
+        expect_equal(
+            "no deps still links gmp",
+            [str(dep) for dep in with_gmp(None)],
+            [str(GMP)],
+        ),
+        expect_equal(
+            "packages compile on every pinned GHC cell",
+            HASKELL_CELLS,
+            qualified_cells(),
+        ),
+        expect_equal(
+            "compatibility is a select over the cells",
+            type(HASKELL_COMPATIBLE_WITH),
+            "select",
+        ),
+        expect_equal(
+            "haskell guard is a select by default",
+            type(haskell_kwargs({})["target_compatible_with"]),
+            "select",
+        ),
+        expect_equal(
+            "haskell guard stays with a user list",
+            type(haskell_kwargs({"target_compatible_with": ["//x:y"]})["target_compatible_with"]),
+            "select",
+        ),
+        expect_equal(
+            "haskell guard stays with an empty list",
+            type(haskell_kwargs({"target_compatible_with": []})["target_compatible_with"]),
+            "select",
+        ),
+        expect_equal(
+            "haskell keeps user tags",
+            haskell_kwargs({"tags": ["t"]})["tags"],
+            ["t"],
+        ),
+    ],
+    file_classes = ["haskell"],
+)
+
+platform(
+    name = "linux_x86_64_exec",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+platform(
+    name = "linux_x86_64_musl_target",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+        "@llvm//constraints/libc:musl",
+    ],
+)
+
+platform(
+    name = "linux_x86_64_glibc_target",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+haskell_resolution_tests(name = "toolchain_resolution_test")
+
+test_suite(
+    name = "fixture_tests",
+    tests = [
+        "//haskell/tests/fixtures/mingw_cc:mingw_cc_test",
+        "//haskell/tests/fixtures/runtime:probe_test",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "coverage_tests.bzl",
+        "toolchain_tests.bzl",
+        "locale_tests.bzl",
+        "resolution_tests.bzl",
+    ],
+    tags = ["corpus"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+write_file(
+    name = "ghcopts_json",
+    out = "ghcopts.json",
+    content = [json.encode({
+        "binary": DEFAULT_GHCOPTS,
+        "library": DEFAULT_LIBRARY_GHCOPTS,
+    })],
+)
+
+rust_test(
+    name = "haskell_config_test",
+    size = "medium",
+    srcs = ["haskell_config_test.rs"],
+    crate_name = "haskell_config_test",
+    crate_root = "haskell_config_test.rs",
+    data = [
+        ":ghcopts_json",
+        "//core/quality/configs/hlint:files",
+        "//haskell:ghc_exe",
+        "//haskell:ghc_files",
+        "//haskell/private/tools/hlint/bin",
+    ],
+    env = {
+        "GHC": "$(rootpath //haskell:ghc_exe)",
+        "GHCOPTS": "$(rootpath :ghcopts_json)",
+        "HLINT": "$(rootpath //haskell/private/tools/hlint/bin)",
+    },
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = [
+        "//tools/testing:dx_testing",
+        "@crates//:serde_json",
+        "@crates//:yaml_serde",
+    ],
+)

@@ -1,6 +1,7 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
@@ -12,6 +13,7 @@ exports_files([
 rust_library(
     name = "dx_worktree",
     srcs = [
+        "src/bazel.rs",
         "src/cache.rs",
         "src/disk.rs",
         "src/git.rs",
@@ -36,6 +38,7 @@ rust_library(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/merge:dx_merge",
+        "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process:dx_process",
         "@crates//:serde",
@@ -47,6 +50,7 @@ rust_test(
     name = "dx_worktree_test",
     size = "small",
     srcs = [
+        "src/bazel.rs",
         "src/cache.rs",
         "src/disk.rs",
         "src/git.rs",
@@ -67,6 +71,7 @@ rust_test(
     coverage_lib = ":dx_worktree",
     crate_name = "dx_worktree",
     crate_root = "src/lib.rs",
+    tags = ["resources:cpu:4"],
     deps = all_crate_deps(
         package_name = "cli/dx_worktree",
         normal = True,
@@ -75,6 +80,7 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/merge:dx_merge",
+        "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process:dx_process",
         "//cli/test_scratch:dx_test_scratch",
@@ -98,4 +104,10 @@ real_source_target(
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

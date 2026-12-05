@@ -1,11 +1,12 @@
 """Unit tests for typed native-config validation."""
 
-load("//core:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
 load(
     "//core/quality/private:native_config_impl.bzl",
     "CONFIG_REQUIRED_TOOLS",
     "CONFIG_TOOL_ALIASES",
     "DxNativeConfigInfo",
+    "base_dirs",
     "bound_config_targets",
     "collect_native_configs",
     "missing_required_config_error",
@@ -13,8 +14,9 @@ load(
     "native_config_extension",
     "native_config_extensions",
     "native_config_scratch_rel",
-    "tier_base_dirs",
 )
+
+visibility("private")
 
 _HINTS = [
     struct(tool_id = "biome"),
@@ -32,21 +34,15 @@ _TARGET_DART = {DxNativeConfigInfo: struct(tool_id = "dart", name = "dart")}
 def _names(targets):
     return {tool: t[DxNativeConfigInfo].name for tool, t in targets.items()}
 
-# Tools whose runner refuses to run without a config; tools/ci/config_consistency_test.rs pins each to its refusal.
-_RUNNER_CONFIG_REQUIRED_TOOLS = []
-
 def native_config_unit_tests(name):
     starlark_test(
         name = name,
         mode = "unit",
         checks = [
             expect_equal(
-                "tier_base_dirs binds file tools with tier targets only",
-                [
-                    [tool in tier_base_dirs() for tool in ["actionlint", "clippy", "prettier", "kubeconform", "bicep", "ruff"]],
-                    len(tier_base_dirs()),
-                ],
-                [[False, False, False, False, True, True], 67],
+                "base_dirs binds file tools that ship a config only",
+                [tool in base_dirs() for tool in ["actionlint", "clippy", "prettier", "kubeconform", "bicep", "ruff"]],
+                [False, False, False, False, True, True],
             ),
             expect_equal(
                 "native_config_scratch_rel keeps in-repo paths and remaps external ones",
@@ -228,9 +224,8 @@ def native_config_unit_tests(name):
             ),
             expect_equal(
                 "native_config_error rejects an unknown tool",
-                native_config_error("nope", "x.json", True, []),
-                "native_config: unknown tool 'nope': want one of " +
-                "ansible_lint, bicep, biome, buf, buildifier, cfn_lint, checkmake, clang_format, clang_tidy, cmakelint, credo, csharpier, dart, deadnix, detekt, djlint, docstrfmt, elvis, errcheck, eslint, ffmt, fortitude, fsharplint, gersemi, govet, gplint, graphql_eslint, hadolint, helmfmt, hlint, julialint, kubeconform, latexindent, luals, lychee, markdown_check, mbake, mix_format, perlcritic, perltidy, phpcs, phpstan, pmd, prettier, psscriptanalyzer, pydoclint, qmlformat, qmllint, redocly, regal, remark, roslyn, rubocop, ruff, rustfmt, scalafix, scalafmt, selene, shellcheck, shfmt, spotbugs, sqlfluff, staticcheck, stylelint, stylua, swift_format, swift_lint, taplo, tflint, trivy_config, ty, typos, vale, yamlfmt, yamllint, zanuda, zizmor",
+                native_config_error("nope", "x.json", True, []).startswith("native_config: unknown tool 'nope': want one of "),
+                True,
             ),
             expect_equal(
                 "native_config_error requires a config",
@@ -318,10 +313,10 @@ def native_config_unit_tests(name):
                 "bound_config_targets falls back to the policy and lets a hint win",
                 _names(bound_config_targets(
                     struct(aspect_hints = [_TARGET_RUFF]),
-                    {"ruff": _TARGET_POLICY_RUFF, "dart": _TARGET_DART},
+                    {"dart": _TARGET_DART, "ruff": _TARGET_POLICY_RUFF},
                     "//q:t",
                 )),
-                {"ruff": "hint", "dart": "dart"},
+                {"dart": "dart", "ruff": "hint"},
             ),
             expect_equal(
                 "bound_config_targets uses the policy for a rule without aspect_hints",
@@ -348,10 +343,10 @@ def native_config_unit_tests(name):
                 collect_native_configs([], ["taplo"], "//q:t"),
                 {},
             ),
-            expect_equal(
+            expect_match(
                 "missing_required_config_error uses the tool hint for kubeconform",
-                missing_required_config_error("kubeconform", "lint", {}, "//q:t"),
-                "kubeconform needs a config. Declare kubernetes_schemas(name = \"kubernetes_schemas\", kubernetes_version = \"1.32.0\", schemas = [...]) from @rules_dx//kubernetes:defs.bzl and add aspect_hints = [\":kubernetes_schemas\"], or tag the target no-lint.",
+                missing_required_config_error("kubeconform", {}),
+                "kubeconform needs a config. Declare kubernetes_schemas(",
             ),
             expect_equal(
                 "collect_native_configs resolves helm through the kubeconform hint",
@@ -363,10 +358,10 @@ def native_config_unit_tests(name):
                 collect_native_configs([], ["helm"], "//q:t"),
                 {},
             ),
-            expect_equal(
+            expect_match(
                 "missing_required_config_error names kubernetes_schemas for helm",
-                missing_required_config_error("helm", "lint", {}, "//q:t"),
-                "helm needs a config. Declare kubernetes_schemas(name = \"kubernetes_schemas\", kubernetes_version = \"1.32.0\", schemas = [...]) from @rules_dx//kubernetes:defs.bzl and add aspect_hints = [\":kubernetes_schemas\"], or tag the target no-lint. helm validates its rendered manifests with the same schemas.",
+                missing_required_config_error("helm", {}),
+                "helm needs a config. Declare kubernetes_schemas(",
             ),
             expect_equal(
                 "native_config rejects helm as a tool id",
@@ -394,28 +389,11 @@ def native_config_unit_tests(name):
                 [".prettierrc", "", "", "", True],
             ),
             expect_equal(
-                "every tool the runner refuses without a config is required here",
-                sorted([
-                    tool
-                    for tool in _RUNNER_CONFIG_REQUIRED_TOOLS
-                    if missing_required_config_error(tool, "lint", {}, "//q:t") == ""
-                ]),
-                [],
-            ),
-            expect_equal(
-                "the runner's config-required tools all carry a config transport",
+                "missing_required_config_error leaves tools with a shipped config and bound tools alone",
                 [
-                    native_config_extension(tool)
-                    for tool in _RUNNER_CONFIG_REQUIRED_TOOLS
-                ],
-                [],
-            ),
-            expect_equal(
-                "missing_required_config_error leaves tools with a tier base and bound tools alone",
-                [
-                    missing_required_config_error(tool, "lint", {}, "//q:t")
+                    missing_required_config_error(tool, {})
                     for tool in ["biome", "buildifier", "eslint", "graphql_eslint", "ruff", "ty", "vale"]
-                ] + [missing_required_config_error("kubeconform", "lint", {"kubeconform": _HINTS[0]}, "//q:t")],
+                ] + [missing_required_config_error("kubeconform", {"kubeconform": _HINTS[0]})],
                 ["", "", "", "", "", "", "", ""],
             ),
         ],

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -37,14 +38,52 @@ function scratchConfig(root, config) {
 	};
 }
 
+function materialize(root, out) {
+	const bindir = process.env.BAZEL_BINDIR;
+	if (!bindir) usage("BAZEL_BINDIR is not set; run astro_tool through js_run_binary");
+	const relative = path.join(bindir, process.env.VITE_TOOL_PACKAGE ?? "");
+	const execroot = root.slice(0, root.length - relative.length);
+	if (path.join(execroot, relative) !== root) usage(`${root} does not end in ${relative}`);
+	const hash = createHash("sha256").update(relative).digest("hex").slice(0, 16);
+	const base = path.join(os.tmpdir(), `astro-src-${hash}`);
+	fs.rmSync(base, { recursive: true, force: true });
+	const copy = path.join(base, relative);
+	fs.mkdirSync(copy, { recursive: true });
+	const skip = new Set(["node_modules", out]);
+	for (const entry of fs.readdirSync(root)) {
+		if (skip.has(entry)) continue;
+		fs.cpSync(path.join(root, entry), path.join(copy, entry), {
+			recursive: true,
+			dereference: true,
+			filter: (source) =>
+				path.basename(source) !== "node_modules" && !source.endsWith(".runfiles") && fs.existsSync(source),
+		});
+	}
+	for (let dir = root; ; dir = path.dirname(dir)) {
+		const modules = path.join(dir, "node_modules");
+		if (fs.existsSync(modules)) {
+			const link = path.join(base, path.relative(execroot, dir), "node_modules");
+			fs.mkdirSync(path.dirname(link), { recursive: true });
+			fs.symlinkSync(modules, link, "junction");
+		}
+		if (path.relative(execroot, dir) === "") break;
+	}
+	return { base, copy };
+}
+
 async function build(out, config, ssrEntry) {
 	if (!out) usage("build requires an output directory");
 	const root = process.cwd();
 	const astro = await import(resolveFromCwd("astro"));
-	await astro.build({
-		...scratchConfig(root, config),
-		outDir: path.resolve(root, out),
-	});
+	const { base, copy } = materialize(root, out);
+	try {
+		await astro.build({
+			...scratchConfig(copy, config),
+			outDir: path.resolve(root, out),
+		});
+	} finally {
+		fs.rmSync(base, { recursive: true, force: true });
+	}
 	if (ssrEntry) {
 		if (fs.readdirSync(path.resolve(root, out)).length === 0) {
 			usage(`SSR build produced an empty ${out}`);

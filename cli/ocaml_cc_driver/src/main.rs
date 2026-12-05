@@ -1,33 +1,23 @@
-//! Runs the C tool behind one `conda-ocaml-*` program name the OCaml compiler calls, or one `dune` step.
+//! The ocaml cc driver crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+use std::env;
+use std::process;
+const SUBCOMMAND: &str = "ocaml_dune";
+const EXIT_USAGE: i32 = 2;
 
-mod driver;
-#[cfg(test)]
-mod driver_tests;
-mod dune;
-#[cfg(test)]
-mod dune_tests;
-
+// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let result = match args.split_first() {
-        Some((mode, rest)) if mode == "dune" => dune::run_from_args(rest),
-        _ => driver::run_from_env(),
-    };
-    match result {
-        Ok(code) => std::process::exit(code),
-        Err(error) => {
-            eprintln!("ocaml_cc_driver: {error}");
-            std::process::exit(1);
-        }
+    let mut args = env::args_os();
+    let argv0 = args.next().unwrap_or_default();
+    if ocaml_cc_driver::is_driver(&argv0) {
+        process::exit(ocaml_cc_driver::run_tool(&argv0, args.collect()));
     }
+    if args.next().is_none_or(|arg| arg != SUBCOMMAND) {
+        eprintln!("{SUBCOMMAND}: the first argument must be {SUBCOMMAND}");
+        process::exit(EXIT_USAGE);
+    }
+    let dune_args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
+    process::exit(ocaml_cc_driver::run_dune(&dune_args));
 }
+// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

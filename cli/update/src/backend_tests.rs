@@ -1,4 +1,14 @@
 use super::*;
+use dx_process::BazelHead;
+use dx_process::rc;
+use std::env;
+use std::ffi::OsStr;
+
+const COMPOSER_LOCKS: [&str; 2] = ["php/composer.lock.json", "php/composer.lock"];
+
+const JULIA_BUILD: &str = "julia_pkg_resolve(name = \"resolve\")\njulia_pkg_resolve_test(name = \"resolve_test\", resolver = \":resolve\")\n";
+
+const FLUTTER_PUBSPEC: &str = "dependencies:\n  flutter:\n    sdk: flutter\n";
 
 fn ws() -> &'static Path {
     Path::new("/dx-workspace")
@@ -12,24 +22,13 @@ fn dir_arg(rel: &str) -> String {
     ws().join(rel).to_string_lossy().into_owned()
 }
 
-fn no_head() -> dx_process::BazelHead {
-    dx_process::BazelHead::default()
+fn scratch_arg(rel: &str) -> String {
+    let path = Path::new("/scratch/1").join(rel);
+    path.to_string_lossy().into_owned()
 }
 
-#[test]
-fn rewrite_generated_points_nuget_repo_at_rules_dx() {
-    let mut run = StagedRun {
-        tool: StagedTool::Paket2Bazel,
-        argv_head: Vec::new(),
-        env: Vec::new(),
-        inputs: Vec::new(),
-        outputs: Vec::new(),
-    };
-    let input = b"a\nload(\"@rules_dotnet//dotnet:defs.bzl\", \"nuget_repo\")\nb\n".to_vec();
-    let want = b"a\nload(\"@rules_dx//dotnet:defs.bzl\", \"nuget_repo\")\nb\n".to_vec();
-    assert_eq!(run.rewrite_generated(input.clone()), want);
-    run.tool = StagedTool::GoModDownload;
-    assert_eq!(run.rewrite_generated(input.clone()), input);
+fn no_head() -> BazelHead {
+    BazelHead::default()
 }
 
 #[test]
@@ -42,6 +41,10 @@ fn backend_error_message_starts_with_code() {
         },
         BackendError::OfflineRequired { set: set.clone() },
         BackendError::FrozenLocked { set: set.clone() },
+        BackendError::NoCacheDir {
+            set: set.clone(),
+            tool: "opam",
+        },
         BackendError::BackendUnavailable {
             set,
             tool: "uv",
@@ -80,6 +83,13 @@ fn backend_error_maps_to_a_dx_error_kind() {
                 path: "p".to_owned(),
             },
             ErrorKind::Failure,
+        ),
+        (
+            BackendError::NoCacheDir {
+                set: set(),
+                tool: "opam",
+            },
+            ErrorKind::Infra,
         ),
         (
             BackendError::BackendUnavailable {
@@ -145,77 +155,62 @@ fn abs(name: &str) -> String {
     }
 }
 
-fn uv_argv(check: bool, offline: bool) -> Vec<String> {
-    let mut argv = vec![abs("uv"), "lock".to_owned()];
-    if check {
-        argv.push("--check".to_owned());
-    }
-    argv.extend(strings(&[
-        "--directory",
-        "apps/frontend",
-        "--no-config",
-        "--no-cache",
-        "--no-python-downloads",
-        "--python",
-    ]));
-    argv.push(abs("python3"));
-    if offline {
-        argv.push("--offline".to_owned());
-    }
-    argv
+fn assert_uv_argv(argv: &[String], check: bool, offline: bool) {
+    assert_eq!(argv.first(), Some(&abs("uv")));
+    assert_eq!(argv.get(1).map(String::as_str), Some("lock"));
+    assert_eq!(argv.iter().any(|arg| arg == "--check"), check, "{argv:?}");
+    assert_eq!(
+        argv.iter().any(|arg| arg == "--offline"),
+        offline,
+        "{argv:?}"
+    );
+    let paired = |flag: &str, value: String| {
+        argv.windows(2).any(|pair| {
+            pair.first().is_some_and(|file| file == flag) && pair.get(1) == Some(&value)
+        })
+    };
+    assert!(
+        paired("--directory", "apps/frontend".to_owned()),
+        "{argv:?}"
+    );
+    assert!(paired("--python", abs("python3")), "{argv:?}");
 }
 
 #[test]
 fn configured_uv_plans_run_the_pinned_closure_in_the_set_directory() {
     let set = configured_set("apps/frontend");
-    assert_eq!(
-        plan_configured(
+    let BackendPlan::Run { argv, .. } = plan_configured(
+        ws(),
+        &set,
+        &Selection::Full,
+        false,
+        false,
+        &no_head(),
+        &closure(),
+    )
+    .expect("configured update") else {
+        panic!("expected a run");
+    };
+    assert_uv_argv(&argv, false, false);
+    for offline in [false, true] {
+        let CheckPlan::Run {
+            argv: check_argv,
+            ..
+        } = check_configured(
             ws(),
             &set,
             &Selection::Full,
-            false,
-            false,
-            &no_head(),
-            &closure()
-        )
-        .expect("configured update"),
-        BackendPlan::Run {
-            argv: uv_argv(false, false),
-            env: vec![],
-        }
-    );
-    assert_eq!(
-        check_configured(
-            ws(),
-            &set,
-            &Selection::Full,
-            false,
+            offline,
             false,
             &no_head(),
-            &closure()
+            &closure(),
         )
-        .expect("configured check"),
-        CheckPlan::Run {
-            argv: uv_argv(true, false),
-            env: vec![],
-        }
-    );
-    assert_eq!(
-        check_configured(
-            ws(),
-            &set,
-            &Selection::Full,
-            true,
-            false,
-            &no_head(),
-            &closure()
-        )
-        .expect("configured check offline"),
-        CheckPlan::Run {
-            argv: uv_argv(true, true),
-            env: vec![],
-        }
-    );
+        .expect("configured check")
+        else {
+            panic!("expected a run");
+        };
+        assert_uv_argv(&check_argv, true, offline);
+    }
 }
 
 #[test]
@@ -269,7 +264,7 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
         assert!(message.contains("frontend"), "{message}");
         assert!(message.contains(var), "{message}");
         assert!(message.contains("PATH is never searched"), "{message}");
-        let error = check_configured(
+        let error_2 = check_configured(
             ws(),
             &set,
             &Selection::Full,
@@ -280,8 +275,8 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
         )
         .expect_err("check needs the pinned closure");
         assert!(
-            matches!(error, BackendError::BackendUnavailable { var: got, .. } if got == var),
-            "{error:?}"
+            matches!(error_2, BackendError::BackendUnavailable { var: got, .. } if got == var),
+            "{error_2:?}"
         );
     }
 }
@@ -289,7 +284,7 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
 #[test]
 fn configured_bazel_lock_plans_a_nested_mod_deps() {
     let set = bazel_set("tools", "tools/MODULE.bazel.lock");
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/x".to_owned()],
         options: vec!["--config=ci".to_owned()],
         settings: Vec::new(),
@@ -346,21 +341,31 @@ fn ruby_set() -> ResolvedSet {
 }
 
 #[test]
-fn ruby_lock_runs_bundler_from_the_toolchain_in_the_gemfile_dir() {
-    let plan = plan_ruby_lock(&ruby_set(), "rake", false, false, &no_head()).expect("plan");
+fn ruby_lock_runs_the_pinned_resolver_on_the_gemfile_dir() {
+    let plan = plan_ruby_lock(
+        Path::new("/ws"),
+        &ruby_set(),
+        "rake",
+        false,
+        false,
+        &no_head(),
+    )
+    .expect("plan");
     assert_eq!(plan.dir, "app");
-    assert!(plan.env.is_empty());
-    let tail = plan.argv.iter().position(|arg| arg == "@ruby//:bundle");
-    let tail = &plan.argv[tail.expect("bundle target")..];
+    assert_eq!(plan.env, Vec::<(String, String)>::new());
+    let resolver = "@rules_dx//ruby/private/tools/lock";
+    let tail = plan.argv.iter().position(|arg| arg == resolver);
+    let tail_2 = &plan.argv[tail.expect("resolver target")..];
+    let dir = Path::new("/ws").join("app");
     assert_eq!(
-        tail,
+        tail_2,
         [
-            "@ruby//:bundle",
+            resolver,
             "--",
-            "lock",
-            "--update",
-            "rake",
-            "--conservative"
+            "--dir",
+            &dir.to_string_lossy(),
+            "--upgrade",
+            "rake"
         ]
     );
 }
@@ -368,11 +373,25 @@ fn ruby_lock_runs_bundler_from_the_toolchain_in_the_gemfile_dir() {
 #[test]
 fn ruby_lock_refuses_frozen_and_offline() {
     assert!(matches!(
-        plan_ruby_lock(&ruby_set(), "rake", false, true, &no_head()),
+        plan_ruby_lock(
+            Path::new("/ws"),
+            &ruby_set(),
+            "rake",
+            false,
+            true,
+            &no_head()
+        ),
         Err(BackendError::FrozenLocked { .. })
     ));
     assert!(matches!(
-        plan_ruby_lock(&ruby_set(), "rake", true, false, &no_head()),
+        plan_ruby_lock(
+            Path::new("/ws"),
+            &ruby_set(),
+            "rake",
+            true,
+            false,
+            &no_head()
+        ),
         Err(BackendError::OfflineRequired { .. })
     ));
 }
@@ -404,46 +423,44 @@ fn composer_update(
     )
 }
 
-const COMPOSER_LOCKS: [&str; 2] = ["php/composer.lock", "php/composer.digests.json"];
-
 #[test]
-fn composer_update_runs_composer_then_the_digest_refresh() {
+fn composer_update_runs_the_lock_step() {
     let set = composer_set(&COMPOSER_LOCKS);
-    let BackendPlan::Sequence(runs) = composer_update(&set, false, false).expect("plan") else {
-        panic!("expected a sequence");
+    let BackendPlan::Run { argv, .. } = plan_configured(
+        ws(),
+        &set,
+        &Selection::Full,
+        false,
+        false,
+        &no_head(),
+        &UvClosure::default(),
+    )
+    .expect("plan") else {
+        panic!("expected a run");
     };
-    assert_eq!(runs.len(), 2);
     assert_eq!(
-        runs[0].argv[runs[0].argv.len() - 6..],
-        [
-            "@rules_dx//php/private/tools:composer",
-            "--",
-            "update",
-            "psr/log",
-            "--with-all-dependencies",
-            "--no-install",
-        ]
-    );
-    assert_eq!(runs[0].env[0].0, "COMPOSER_HOME");
-    assert_eq!(runs[0].env[1].0, "COMPOSER_CACHE_DIR");
-    assert_eq!(
-        runs[1].argv[runs[1].argv.len() - 4..],
-        [
-            "@rules_dx//php/private/tools/digests:refresh_digests",
-            "--",
-            "composer.lock",
-            "composer.digests.json"
-        ]
+        argv[argv.len() - 5..].join(" "),
+        format!(
+            "run @rules_dx//php/private/tools/lock -- --dir {}",
+            ws().join("php").display()
+        )
     );
 }
 
 #[test]
-fn composer_update_without_digests_runs_only_composer() {
-    let set = composer_set(&["php/composer.lock"]);
-    let BackendPlan::Sequence(runs) = composer_update(&set, false, false).expect("plan") else {
-        panic!("expected a sequence");
+fn composer_update_upgrades_only_the_requested_packages() {
+    let set = composer_set(&COMPOSER_LOCKS);
+    let BackendPlan::Run { argv, .. } = composer_update(&set, false, false).expect("plan")
+    else {
+        panic!("expected a run");
     };
-    assert_eq!(runs.len(), 1);
+    assert_eq!(
+        argv[argv.len() - 7..].join(" "),
+        format!(
+            "run @rules_dx//php/private/tools/lock -- --dir {} --upgrade psr/log",
+            ws().join("php").display()
+        )
+    );
 }
 
 #[test]
@@ -485,7 +502,11 @@ fn composer_check_validates_the_lock() {
             "--no-check-publish"
         ]
     );
-    assert_eq!(env[0].0, "COMPOSER_HOME");
+    assert!(env.iter().any(|entry| entry.0 == "COMPOSER_HOME"));
+    let cache = rc::user_cache_dir(&|var| env::var(var).ok()).expect("cache");
+    for (name, value) in &env {
+        assert!(Path::new(value).starts_with(&cache), "{name}={value}");
+    }
 }
 
 #[test]
@@ -501,30 +522,26 @@ fn composer_check_refuses_a_package_selection() {
         &UvClosure::default(),
     )
     .expect_err("refused");
-    assert!(error.to_string().contains("whole composer.lock"));
+    assert!(error.to_string().contains("whole lock"));
 }
 
 fn cpan_set() -> ResolvedSet {
+    let hub = dx_families::hub("cpan").expect("setup.hubs entry cpan");
+    let state = hub.state.as_ref().expect("cpan state");
+    let lock = hub.lock.as_ref().expect("cpan lock");
     ResolvedSet {
         name: "perl".to_owned(),
         ecosystem: Ecosystem::Cpan,
         dir: "app".to_owned(),
-        manifests: vec!["app/cpanfile".to_owned()],
-        locks: vec![
-            "app/cpanfile.snapshot".to_owned(),
-            "app/cpanfile.snapshot.lock.json".to_owned(),
-        ],
+        manifests: vec![format!("app/{}", hub.manifest)],
+        locks: vec![format!("app/{state}"), format!("app/{lock}")],
         repository: None,
     }
 }
 
-fn cpan_workspace(build: &str) -> dx_test_scratch::TempDir {
-    let dir = dx_test_scratch::scratch("cpan_backend");
-    dx_test_scratch::write(dir.path(), "app/BUILD.bazel", build);
-    dir
+fn cpan_workspace() -> dx_test_scratch::TempDir {
+    dx_test_scratch::scratch("cpan_backend").unwrap()
 }
-
-const COMPILER_BUILD: &str = "cpan_compiler(name = \"compiler\", cpanfile = \"cpanfile\", lockfile = \"cpanfile.snapshot.lock.json\")\n";
 
 fn cpan_update(workspace: &Path, offline: bool, frozen: bool) -> Result<BackendPlan, BackendError> {
     plan_configured(
@@ -539,8 +556,8 @@ fn cpan_update(workspace: &Path, offline: bool, frozen: bool) -> Result<BackendP
 }
 
 #[test]
-fn cpan_update_runs_carton_then_the_compiler() {
-    let dir = cpan_workspace(COMPILER_BUILD);
+fn cpan_update_runs_carton_then_the_lock_step() {
+    let dir = cpan_workspace();
     let BackendPlan::Sequence(runs) = cpan_update(dir.path(), false, false).expect("plan") else {
         panic!("expected a sequence");
     };
@@ -558,27 +575,23 @@ fn cpan_update_runs_carton_then_the_compiler() {
             "Try::Tiny"
         ]
     );
-    assert_eq!(runs[0].env[0].0, "PERL_CARTON_PATH");
-    assert_eq!(
-        runs[1].argv[runs[1].argv.len() - 3..],
-        ["//app:compiler", "--", "--incremental"]
-    );
-}
-
-#[test]
-fn cpan_update_refuses_without_a_compiler() {
-    let dir = cpan_workspace("");
-    let error = cpan_update(dir.path(), false, false).expect_err("refused");
     assert!(
-        error
-            .to_string()
-            .contains("add a cpan_compiler next to the cpanfile")
+        runs[0]
+            .env
+            .iter()
+            .any(|(name, _)| name == "PERL_CARTON_PATH")
     );
+    let step = &runs[1].argv;
+    assert_eq!(
+        step[step.len() - 4..step.len() - 1],
+        ["@rules_dx//perl/private/tools/lock", "--", "--dir"]
+    );
+    assert!(step[step.len() - 1].ends_with("app"));
 }
 
 #[test]
 fn cpan_update_refuses_frozen_and_offline() {
-    let dir = cpan_workspace(COMPILER_BUILD);
+    let dir = cpan_workspace();
     assert!(matches!(
         cpan_update(dir.path(), true, false),
         Err(BackendError::OfflineRequired { .. })
@@ -633,24 +646,22 @@ fn julia_set() -> ResolvedSet {
     }
 }
 
-const JULIA_BUILD: &str = "julia_pkg_resolve(name = \"resolve\")\njulia_pkg_resolve_test(name = \"resolve_test\", resolver = \":resolve\")\n";
-
 fn julia_workspace(build: &str) -> dx_test_scratch::TempDir {
-    let dir = dx_test_scratch::scratch("julia_backend");
-    dx_test_scratch::write(dir.path(), "app/BUILD.bazel", build);
+    let dir = dx_test_scratch::scratch("julia_backend").unwrap();
+    dx_test_scratch::write(dir.path(), "app/BUILD.bazel", build).unwrap();
     dir
 }
 
 fn julia_update(
     workspace: &Path,
-    request: Selection,
+    request: &Selection,
     offline: bool,
     frozen: bool,
 ) -> Result<BackendPlan, BackendError> {
     plan_configured(
         workspace,
         &julia_set(),
-        &request,
+        request,
         offline,
         frozen,
         &no_head(),
@@ -663,7 +674,7 @@ fn julia_update_runs_pkg_update_then_the_resolver() {
     let dir = julia_workspace(JULIA_BUILD);
     let request = Selection::Packages(vec!["JSON".to_owned()]);
     let BackendPlan::Sequence(runs) =
-        julia_update(dir.path(), request, false, false).expect("plan")
+        julia_update(dir.path(), &request, false, false).expect("plan")
     else {
         panic!("expected a sequence");
     };
@@ -678,7 +689,12 @@ fn julia_update_runs_pkg_update_then_the_resolver() {
             "JSON"
         ]
     );
-    assert_eq!(runs[0].env[0].0, "JULIA_DEPOT_PATH");
+    assert!(
+        runs[0]
+            .env
+            .iter()
+            .any(|(name, _)| name == "JULIA_DEPOT_PATH")
+    );
     assert_eq!(
         runs[1].argv.last().map(String::as_str),
         Some("//app:resolve")
@@ -689,7 +705,7 @@ fn julia_update_runs_pkg_update_then_the_resolver() {
 fn julia_full_update_names_no_package() {
     let dir = julia_workspace(JULIA_BUILD);
     let BackendPlan::Sequence(runs) =
-        julia_update(dir.path(), Selection::Full, false, false).expect("plan")
+        julia_update(dir.path(), &Selection::Full, false, false).expect("plan")
     else {
         panic!("expected a sequence");
     };
@@ -702,15 +718,15 @@ fn julia_full_update_names_no_package() {
 #[test]
 fn julia_update_refuses_without_a_resolver_frozen_and_offline() {
     let bare = julia_workspace("");
-    let error = julia_update(bare.path(), Selection::Full, false, false).expect_err("refused");
+    let error = julia_update(bare.path(), &Selection::Full, false, false).expect_err("refused");
     assert!(error.to_string().contains("add a julia_pkg_resolve"));
     let dir = julia_workspace(JULIA_BUILD);
     assert!(matches!(
-        julia_update(dir.path(), Selection::Full, true, false),
+        julia_update(dir.path(), &Selection::Full, true, false),
         Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
-        julia_update(dir.path(), Selection::Full, false, true),
+        julia_update(dir.path(), &Selection::Full, false, true),
         Err(BackendError::FrozenLocked { .. })
     ));
 }
@@ -747,67 +763,50 @@ fn ansible_set() -> ResolvedSet {
     ResolvedSet {
         name: "cols".to_owned(),
         ecosystem: Ecosystem::Ansible,
-        dir: ".".to_owned(),
-        manifests: vec!["MODULE.bazel".to_owned()],
-        locks: vec!["play/lock.json".to_owned()],
+        dir: "play".to_owned(),
+        manifests: vec!["play/requirements.yml".to_owned()],
+        locks: vec!["play/ansible.lock.json".to_owned()],
         repository: None,
     }
 }
 
 #[test]
-fn ansible_update_runs_the_lock_target_per_collection() {
-    let dir = dx_test_scratch::scratch("ansible_backend");
-    dx_test_scratch::write(
-        dir.path(),
-        "play/BUILD.bazel",
-        "ansible_lock(name = \"lock\")\n",
-    );
-    dx_test_scratch::write(
-        dir.path(),
-        "play/lock.json",
-        "{\"collections\": [{\"name\": \"a.one\"}, {\"name\": \"b.two\"}]}",
-    );
-    let plan = |request: &Selection, offline: bool| {
+fn ansible_update_runs_the_lock_step() {
+    let dir = dx_test_scratch::scratch("ansible_backend").unwrap();
+    let plan = |request: &Selection, offline: bool, frozen: bool| {
         plan_configured(
             dir.path(),
             &ansible_set(),
             request,
             offline,
-            false,
+            frozen,
             &no_head(),
             &UvClosure::default(),
         )
     };
-    let BackendPlan::Sequence(runs) = plan(&Selection::Full, false).expect("plan") else {
-        panic!("expected a sequence");
-    };
-    let tails: Vec<_> = runs
-        .iter()
-        .map(|run| run.argv[run.argv.len() - 3..].join(" "))
-        .collect();
-    assert_eq!(tails, ["//play:lock -- a.one", "//play:lock -- b.two"]);
-    let BackendPlan::Sequence(one) =
-        plan(&Selection::Packages(vec!["c.three".to_owned()]), false).expect("plan")
+    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan")
     else {
-        panic!("expected a sequence");
+        panic!("expected a run");
     };
-    assert_eq!(one.len(), 1);
+    assert_eq!(
+        argv[argv.len() - 5..].join(" "),
+        format!(
+            "run @rules_dx//ansible/private/tools/lock -- --dir {}",
+            dir.path().join("play").display()
+        )
+    );
     assert!(matches!(
-        plan(&Selection::Full, true),
+        plan(&Selection::Packages(vec!["a.one".to_owned()]), false, false),
+        Err(BackendError::Unsupported { .. })
+    ));
+    assert!(matches!(
+        plan(&Selection::Full, true, false),
         Err(BackendError::OfflineRequired { .. })
     ));
-    let bare = dx_test_scratch::scratch("ansible_backend_bare");
-    let error = plan_configured(
-        bare.path(),
-        &ansible_set(),
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
-    .expect_err("refused");
-    assert!(error.to_string().contains("add an ansible_lock"));
+    assert!(matches!(
+        plan(&Selection::Full, false, true),
+        Err(BackendError::FrozenLocked { .. })
+    ));
 }
 
 fn luarocks_set() -> ResolvedSet {
@@ -815,28 +814,15 @@ fn luarocks_set() -> ResolvedSet {
         name: "rocks".to_owned(),
         ecosystem: Ecosystem::LuaRocks,
         dir: "lua".to_owned(),
-        manifests: vec!["lua/luarocks.lock".to_owned()],
-        locks: vec![
-            "lua/luarocks.lock".to_owned(),
-            "lua/luarocks.digests.json".to_owned(),
-        ],
+        manifests: vec!["lua/*.rockspec".to_owned()],
+        locks: vec!["lua/luarocks.lock.json".to_owned()],
         repository: None,
     }
 }
 
 #[test]
-fn luarocks_update_runs_the_lock_target_with_the_rocks() {
-    let dir = dx_test_scratch::scratch("luarocks_backend");
-    dx_test_scratch::write(
-        dir.path(),
-        "lua/BUILD.bazel",
-        "luarocks_lock(name = \"lock\")\n",
-    );
-    dx_test_scratch::write(
-        dir.path(),
-        "lua/luarocks.lock",
-        "return {\n   dependencies = {\n      lua = \"5.4\",\n      inspect = \"3.1.3-0\",\n      [\"penlight\"] = \"1.13.1-1\",\n   },\n}\n",
-    );
+fn luarocks_update_runs_the_lock_step() {
+    let dir = dx_test_scratch::scratch("luarocks_backend").unwrap();
     let plan = |request: &Selection, offline: bool| {
         plan_configured(
             dir.path(),
@@ -852,31 +838,20 @@ fn luarocks_update_runs_the_lock_target_with_the_rocks() {
         panic!("expected a run");
     };
     assert_eq!(
-        argv[argv.len() - 4..].join(" "),
-        "//lua:lock -- inspect penlight"
+        argv[argv.len() - 5..].join(" "),
+        format!(
+            "run @rules_dx//lua/private/tools/lock -- --dir {}",
+            dir.path().join("lua").display()
+        )
     );
-    let BackendPlan::Run { argv, .. } =
-        plan(&Selection::Packages(vec!["inspect".to_owned()]), false).expect("plan")
-    else {
-        panic!("expected a run");
-    };
-    assert_eq!(argv[argv.len() - 3..].join(" "), "//lua:lock -- inspect");
+    assert!(matches!(
+        plan(&Selection::Packages(vec!["inspect".to_owned()]), false),
+        Err(BackendError::Unsupported { .. })
+    ));
     assert!(matches!(
         plan(&Selection::Full, true),
         Err(BackendError::OfflineRequired { .. })
     ));
-    let bare = dx_test_scratch::scratch("luarocks_backend_bare");
-    let error = plan_configured(
-        bare.path(),
-        &luarocks_set(),
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
-    .expect_err("refused");
-    assert!(error.to_string().contains("add a luarocks_lock"));
 }
 
 fn rehash_set(name: &str, ecosystem: Ecosystem, manifest: &str, lock: &str) -> ResolvedSet {
@@ -891,24 +866,76 @@ fn rehash_set(name: &str, ecosystem: Ecosystem, manifest: &str, lock: &str) -> R
 }
 
 #[test]
-fn zig_and_fpm_updates_run_the_rehash_target() {
-    let dir = dx_test_scratch::scratch("rehash_backend");
-    dx_test_scratch::write(
-        dir.path(),
-        "native/BUILD.bazel",
-        "zig_digests(name = \"digests\")\nfpm_lock(name = \"lock\")\n",
+fn dub_runs_the_lock_step_for_the_whole_set() {
+    let dir = dx_test_scratch::scratch("dub_backend").unwrap();
+    let dub = rehash_set(
+        "dub",
+        Ecosystem::Dub,
+        "native/dub.json",
+        "native/dub.lock.json",
     );
-    let zig = rehash_set(
-        "zig",
-        Ecosystem::Zig,
-        "native/build.zig.zon",
-        "native/zig.digests.json",
-    );
-    let fpm = rehash_set("fpm", Ecosystem::Fpm, "native/fpm.toml", "native/fpm.lock");
-    let run = |set: &ResolvedSet, request: &Selection, offline: bool| {
+    let run = |request: &Selection, offline: bool, frozen: bool| {
         plan_configured(
             dir.path(),
-            set,
+            &dub,
+            request,
+            offline,
+            frozen,
+            &no_head(),
+            &UvClosure::default(),
+        )
+    };
+    let BackendPlan::Run { argv, .. } = run(&Selection::Full, false, false).expect("plan")
+    else {
+        panic!("expected a run");
+    };
+    assert_eq!(
+        argv[argv.len() - 5..].join(" "),
+        format!(
+            "run @rules_dx//d/private/tools/lock -- --dir {}",
+            dir.path().join("native").display()
+        )
+    );
+    let named = Selection::Packages(vec!["silly".to_owned()]);
+    assert!(matches!(
+        run(&named, false, false),
+        Err(BackendError::Unsupported { .. })
+    ));
+    assert!(matches!(
+        run(&Selection::Full, true, false),
+        Err(BackendError::OfflineRequired { .. })
+    ));
+    assert!(matches!(
+        run(&Selection::Full, false, true),
+        Err(BackendError::FrozenLocked { .. })
+    ));
+}
+
+#[test]
+fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
+    let dir = dx_test_scratch::scratch("ruby_backend").unwrap();
+    let gems = rehash_set(
+        "gems",
+        Ecosystem::Ruby,
+        "native/Gemfile",
+        "native/ruby.lock.json",
+    );
+    let set_dir = dir.path().join("native").display().to_string();
+    let plan = |request: &Selection, offline: bool, frozen: bool| {
+        plan_configured(
+            dir.path(),
+            &gems,
+            request,
+            offline,
+            frozen,
+            &no_head(),
+            &UvClosure::default(),
+        )
+    };
+    let check = |request: &Selection, offline: bool| {
+        check_configured(
+            dir.path(),
+            &gems,
             request,
             offline,
             false,
@@ -916,35 +943,144 @@ fn zig_and_fpm_updates_run_the_rehash_target() {
             &UvClosure::default(),
         )
     };
-    let BackendPlan::Run { argv, .. } = run(&zig, &Selection::Full, false).expect("plan") else {
+    let tail = |argv: &[String], from: &str| {
+        let at = argv.iter().position(|arg| arg == from).expect("run");
+        argv[at..].join(" ")
+    };
+    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan")
+    else {
         panic!("expected a run");
     };
-    assert_eq!(argv[argv.len() - 2..].join(" "), "run //native:digests");
-    let named = Selection::Packages(vec!["xxhash".to_owned()]);
-    let BackendPlan::Run { argv, .. } = run(&zig, &named, false).expect("plan") else {
+    assert_eq!(
+        tail(&argv, "run"),
+        format!("run @rules_dx//ruby/private/tools/lock -- --dir {set_dir}")
+    );
+    let named = Selection::Packages(vec!["rack".to_owned(), "rake".to_owned()]);
+    let BackendPlan::Run {
+        argv: plan_argv,
+        ..
+    } = plan(&named, false, false).expect("plan")
+    else {
         panic!("expected a run");
     };
-    assert_eq!(argv[argv.len() - 3..].join(" "), "//native:digests -- xxhash");
-    let BackendPlan::Run { argv, .. } = run(&fpm, &named, false).expect("plan") else {
+    assert_eq!(
+        tail(&plan_argv, "run"),
+        format!(
+            "run @rules_dx//ruby/private/tools/lock -- --dir {set_dir} --upgrade rack --upgrade rake"
+        )
+    );
+    let CheckPlan::Run {
+        argv: check_argv,
+        ..
+    } = check(&Selection::Full, false).expect("check")
+    else {
         panic!("expected a run");
     };
-    assert_eq!(argv[argv.len() - 3..].join(" "), "//native:lock -- xxhash");
+    assert_eq!(
+        tail(&check_argv, "run"),
+        format!("run @rules_dx//ruby/private/tools/lock -- --dir {set_dir} --check")
+    );
     assert!(matches!(
-        run(&fpm, &Selection::Full, true),
+        check(&named, false),
+        Err(BackendError::Unsupported { .. })
+    ));
+    assert!(matches!(
+        check(&Selection::Full, true),
         Err(BackendError::OfflineRequired { .. })
     ));
-    let bare = dx_test_scratch::scratch("rehash_backend_bare");
-    let error = plan_configured(
-        bare.path(),
-        &fpm,
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
-    .expect_err("refused");
-    assert!(error.to_string().contains("add an fpm_lock"));
+    assert!(matches!(
+        plan(&Selection::Full, true, false),
+        Err(BackendError::OfflineRequired { .. })
+    ));
+    assert!(matches!(
+        plan(&Selection::Full, false, true),
+        Err(BackendError::FrozenLocked { .. })
+    ));
+}
+
+#[test]
+fn zig_and_fpm_run_their_lock_steps() {
+    let dir = dx_test_scratch::scratch("lock_step_backend").unwrap();
+    let named = Selection::Packages(vec!["xxhash".to_owned()]);
+    for (set, resolver) in [
+        (
+            rehash_set(
+                "zig",
+                Ecosystem::Zig,
+                "native/build.zig.zon",
+                "native/zig.lock.json",
+            ),
+            "@rules_dx//zig/private/tools/lock",
+        ),
+        (
+            rehash_set(
+                "fpm",
+                Ecosystem::Fpm,
+                "native/fpm.toml",
+                "native/fpm.lock.json",
+            ),
+            "@rules_dx//fortran/private/tools/lock",
+        ),
+    ] {
+        let run = |request: &Selection, offline: bool| {
+            plan_configured(
+                dir.path(),
+                &set,
+                request,
+                offline,
+                false,
+                &no_head(),
+                &UvClosure::default(),
+            )
+        };
+        let BackendPlan::Run { argv, .. } = run(&Selection::Full, false).expect("plan") else {
+            panic!("expected a run");
+        };
+        assert_eq!(
+            argv[argv.len() - 5..].join(" "),
+            format!(
+                "run {resolver} -- --dir {}",
+                dir.path().join("native").display()
+            )
+        );
+        assert!(matches!(
+            run(&named, false),
+            Err(BackendError::Unsupported { .. })
+        ));
+        assert!(matches!(
+            run(&Selection::Full, true),
+            Err(BackendError::OfflineRequired { .. })
+        ));
+        let check = |request: &Selection| {
+            check_configured(
+                dir.path(),
+                &set,
+                request,
+                false,
+                false,
+                &no_head(),
+                &UvClosure::default(),
+            )
+        };
+        let CheckPlan::Run {
+            argv: check_argv,
+            ..
+        } = check(&Selection::Full).expect("check")
+        else {
+            panic!("expected a run");
+        };
+        assert_eq!(
+            check_argv[check_argv.len() - 6..].join(" "),
+            format!(
+                "run {resolver} -- --dir {} --check",
+                dir.path().join("native").display()
+            )
+        );
+        assert!(matches!(
+            check(&named),
+            Err(BackendError::Unsupported { .. })
+        ));
+    }
 }
 
 fn cabal_set() -> ResolvedSet {
@@ -955,18 +1091,15 @@ fn cabal_set() -> ResolvedSet {
         manifests: vec!["hs/cabal.project".to_owned()],
         locks: vec![
             "hs/cabal.project.freeze".to_owned(),
-            "hs/haskell_deps.json".to_owned(),
+            "hs/cabal.lock.json".to_owned(),
         ],
         repository: None,
     }
 }
 
-const CABAL_BUILD: &str = "haskell_deps_resolve(name = \"resolve\")\nhaskell_deps_resolve_test(name = \"resolve_test\")\n";
-
 #[test]
-fn cabal_update_runs_the_resolve_target() {
-    let dir = dx_test_scratch::scratch("cabal_backend");
-    dx_test_scratch::write(dir.path(), "hs/BUILD.bazel", CABAL_BUILD);
+fn cabal_update_runs_the_lock_step() {
+    let dir = dx_test_scratch::scratch("cabal_backend").unwrap();
     let plan = |request: &Selection, offline: bool, frozen: bool| {
         plan_configured(
             dir.path(),
@@ -978,10 +1111,15 @@ fn cabal_update_runs_the_resolve_target() {
             &UvClosure::default(),
         )
     };
-    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan") else {
+    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan")
+    else {
         panic!("expected a run");
     };
-    assert_eq!(argv.last().map(String::as_str), Some("//hs:resolve"));
+    assert!(argv.contains(&"@rules_dx//haskell/private/tools/lock".to_owned()));
+    assert_eq!(
+        argv.last().map(String::as_str),
+        Some(dir.path().join("hs").to_string_lossy().as_ref())
+    );
     assert!(matches!(
         plan(&Selection::Full, true, false),
         Err(BackendError::OfflineRequired { .. })
@@ -990,13 +1128,15 @@ fn cabal_update_runs_the_resolve_target() {
         plan(&Selection::Full, false, true),
         Err(BackendError::FrozenLocked { .. })
     ));
-    assert!(plan(&Selection::Packages(vec!["safe".to_owned()]), false, false).is_err());
+    drop(
+        plan(&Selection::Packages(vec!["safe".to_owned()]), false, false)
+            .expect_err("expected an error"),
+    );
 }
 
 #[test]
-fn cabal_check_runs_the_resolve_test() {
-    let dir = dx_test_scratch::scratch("cabal_backend_check");
-    dx_test_scratch::write(dir.path(), "hs/BUILD.bazel", CABAL_BUILD);
+fn cabal_check_runs_the_lock_step_in_check_mode() {
+    let dir = dx_test_scratch::scratch("cabal_backend_check").unwrap();
     let CheckPlan::Run { argv, .. } = check_configured(
         dir.path(),
         &cabal_set(),
@@ -1009,23 +1149,8 @@ fn cabal_check_runs_the_resolve_test() {
     .expect("plan") else {
         panic!("expected a run");
     };
-    assert_eq!(argv.last().map(String::as_str), Some("//hs:resolve_test"));
-    let bare = dx_test_scratch::scratch("cabal_backend_bare");
-    let error = check_configured(
-        bare.path(),
-        &cabal_set(),
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
-    .expect_err("refused");
-    assert!(
-        error
-            .to_string()
-            .contains("add a haskell_deps_resolve_test")
-    );
+    assert!(argv.contains(&"@rules_dx//haskell/private/tools/lock".to_owned()));
+    assert_eq!(argv.last().map(String::as_str), Some("--check"));
 }
 
 fn swift_set() -> ResolvedSet {
@@ -1090,14 +1215,31 @@ fn swift_check_resolves_in_a_copy_and_compares() {
         &UvClosure::default(),
     )
     .expect("plan");
-    let CheckPlan::Run { argv, .. } = plan else {
-        panic!("expected a run");
+    let CheckPlan::Sequence(runs) = plan else {
+        panic!("expected a sequence");
     };
+    assert_eq!(runs.len(), 2);
+    let argv = &runs[0].argv;
     assert!(argv.iter().any(|arg| arg.starts_with("--run_under=sh -c")
         && arg.ends_with(&format!("sh '{}' check", dir_arg("app")))));
     assert_eq!(
+        runs[1].argv[runs[1].argv.len() - 5..],
+        [
+            "@rules_dx//swift/private/tools/lock",
+            "--",
+            "--dir",
+            dir_arg("app").as_str(),
+            "--check"
+        ]
+    );
+    assert_eq!(
         argv[argv.len() - 4..],
-        ["@rules_dx//swift/private/tools:swift", "--", "package", "resolve"]
+        [
+            "@rules_dx//swift/private/tools:swift",
+            "--",
+            "package",
+            "resolve"
+        ]
     );
     for (request, offline) in [
         (Selection::Full, true),
@@ -1120,10 +1262,21 @@ fn swift_check_resolves_in_a_copy_and_compares() {
 
 #[test]
 fn swift_update_names_identities_and_refuses_frozen_and_offline() {
-    let Ok(BackendPlan::Run { argv, .. }) = swift_update(&["github.com/vapor/Vapor"], false, false)
+    let Ok(BackendPlan::Sequence(runs)) = swift_update(&["github.com/vapor/Vapor"], false, false)
     else {
-        panic!("expected a run");
+        panic!("expected a sequence");
     };
+    assert_eq!(runs.len(), 2);
+    assert_eq!(
+        runs[1].argv[runs[1].argv.len() - 4..],
+        [
+            "@rules_dx//swift/private/tools/lock",
+            "--",
+            "--dir",
+            dir_arg("app").as_str()
+        ]
+    );
+    let argv = &runs[0].argv;
     assert!(
         argv.iter()
             .any(|arg| arg.ends_with(&format!("sh '{}' apply", dir_arg("app"))))
@@ -1144,24 +1297,30 @@ fn opam_update_upgrades_then_relocks() {
     let BackendPlan::Sequence(runs) = opam_update(false, false).expect("plan") else {
         panic!("expected a sequence");
     };
-    assert_eq!(runs.len(), 2);
+    assert_eq!(runs.len(), 3);
     assert_eq!(
         runs[0].argv[runs[0].argv.len() - 2..],
         ["upgrade", "astring"]
     );
     assert_eq!(runs[1].argv[runs[1].argv.len() - 2..], ["lock", "app.opam"]);
     assert!(
+        runs[2]
+            .argv
+            .iter()
+            .any(|first| first == "@rules_dx//ocaml/private/tools/lock")
+    );
+    assert!(
         runs[0]
             .argv
             .iter()
-            .any(|a| a.contains("cd '/dx-workspace/app'"))
+            .any(|first| first.contains(&format!("cd '{}'", dir_arg("app"))))
     );
     assert!(
         runs[1]
             .argv
             .contains(&"@rules_dx//ocaml/private/tools:opam".to_owned())
     );
-    assert_eq!(runs[0].env[0].0, "OPAMROOT");
+    assert!(runs[0].env.iter().any(|(name, _)| name == "OPAMROOT"));
 }
 
 #[test]
@@ -1228,8 +1387,8 @@ fn pub_set() -> ResolvedSet {
 }
 
 fn pub_workspace(pubspec: &str) -> dx_test_scratch::TempDir {
-    let dir = dx_test_scratch::scratch("pub_backend");
-    dx_test_scratch::write(dir.path(), "app/pubspec.yaml", pubspec);
+    let dir = dx_test_scratch::scratch("pub_backend").unwrap();
+    dx_test_scratch::write(dir.path(), "app/pubspec.yaml", pubspec).unwrap();
     dir
 }
 
@@ -1251,26 +1410,35 @@ fn pub_plan(
 }
 
 #[test]
-fn pub_update_runs_dart_pub_upgrade() {
+fn pub_update_runs_the_lock_step_with_upgrade() {
     let dir = pub_workspace("name: app\n");
-    let BackendPlan::Run { argv, env } = pub_plan(
+    let app = dir.path().join("app").display().to_string();
+    let BackendPlan::Run { argv, .. } = pub_plan(
         dir.path(),
-        &Selection::Packages(vec!["http".to_owned()]),
+        &Selection::Packages(vec!["http".to_owned(), "path".to_owned()]),
         false,
         false,
     )
     .expect("plan") else {
         panic!("expected a run");
     };
-    assert_eq!(argv[argv.len() - 4..], ["--", "pub", "upgrade", "http"]);
-    assert!(argv.contains(&"@rules_dx//dart/private/tools:dart".to_owned()));
-    assert_eq!(env[0].0, "PUB_CACHE");
-    let BackendPlan::Run { argv, .. } =
-        pub_plan(dir.path(), &Selection::Full, false, false).expect("plan")
+    assert_eq!(
+        argv[argv.len() - 9..].join(" "),
+        format!(
+            "run @rules_dx//dart/private/tools/lock -- --dir {app} --upgrade http --upgrade path"
+        )
+    );
+    let BackendPlan::Run {
+        argv: plan_argv,
+        ..
+    } = pub_plan(dir.path(), &Selection::Full, false, false).expect("plan")
     else {
         panic!("expected a run");
     };
-    assert_eq!(argv[argv.len() - 2..], ["pub", "upgrade"]);
+    assert_eq!(
+        plan_argv[plan_argv.len() - 6..].join(" "),
+        format!("run @rules_dx//dart/private/tools/lock -- --dir {app} --upgrade-all")
+    );
 }
 
 #[test]
@@ -1295,8 +1463,6 @@ fn pub_update_refuses_frozen_and_offline() {
     ));
 }
 
-const FLUTTER_PUBSPEC: &str = "dependencies:\n  flutter:\n    sdk: flutter\n";
-
 #[test]
 fn flutter_pub_update_runs_the_rules_flutter_pub_target() {
     let dir = pub_workspace(FLUTTER_PUBSPEC);
@@ -1311,14 +1477,14 @@ fn flutter_pub_update_runs_the_rules_flutter_pub_target() {
     };
     let position = argv
         .iter()
-        .position(|arg| arg == "@rules_flutter//flutter:pub")
+        .position(|arg| arg == "@rules_flutter//flutter/pub")
         .expect("flutter pub target");
     let app = dir.path().join("app").to_string_lossy().into_owned();
     assert_eq!(
         argv[position + 1..],
         ["--", "pub", "upgrade", "http", "--directory", app.as_str()]
     );
-    assert_eq!(env[0].0, "PUB_CACHE");
+    assert!(env.iter().any(|(name, _)| name == "PUB_CACHE"));
 }
 
 #[test]
@@ -1340,7 +1506,7 @@ fn flutter_pub_check_enforces_the_lockfile() {
     };
     let position = argv
         .iter()
-        .position(|arg| arg == "@rules_flutter//flutter:pub")
+        .position(|arg| arg == "@rules_flutter//flutter/pub")
         .expect("flutter pub target");
     let app = dir.path().join("app").to_string_lossy().into_owned();
     assert_eq!(
@@ -1358,27 +1524,35 @@ fn flutter_pub_check_enforces_the_lockfile() {
 }
 
 #[test]
-fn pub_check_enforces_the_lockfile() {
+fn pub_check_runs_the_lock_step_check() {
     let dir = pub_workspace("name: app\n");
-    let check = |offline| {
+    let app = dir.path().join("app").display().to_string();
+    let check = |offline, request: &Selection| {
         check_configured(
             dir.path(),
             &pub_set(),
-            &Selection::Full,
+            request,
             offline,
             false,
             &no_head(),
             &UvClosure::default(),
         )
     };
-    let Ok(CheckPlan::Run { argv, .. }) = check(false) else {
+    let Ok(CheckPlan::Run { argv, .. }) = check(false, &Selection::Full) else {
         panic!("expected a run");
     };
-    assert_eq!(argv[argv.len() - 3..], ["pub", "get", "--enforce-lockfile"]);
-    let Ok(CheckPlan::Run { argv, .. }) = check(true) else {
-        panic!("expected a run");
-    };
-    assert_eq!(argv[argv.len() - 1], "--offline");
+    assert_eq!(
+        argv[argv.len() - 6..].join(" "),
+        format!("run @rules_dx//dart/private/tools/lock -- --dir {app} --check")
+    );
+    assert!(matches!(
+        check(true, &Selection::Full),
+        Err(BackendError::OfflineRequired { .. })
+    ));
+    assert!(matches!(
+        check(false, &Selection::Packages(vec!["http".to_owned()])),
+        Err(BackendError::Unsupported { .. })
+    ));
 }
 
 fn bazel_set(dir: &str, lock: &str) -> ResolvedSet {
@@ -1411,8 +1585,8 @@ fn configured_bazel_selective_points_at_update() {
         assert!(
             matches!(
                 error,
-                BackendError::Unsupported { ref set, reason }
-                    if set == "bazel-modules"
+                BackendError::Unsupported { set: ref unsupported, reason }
+                    if unsupported == "bazel-modules"
                         && reason.contains("dx update <set>:<module> <version>")
                         && reason.contains("bazel mod deps")
             ),
@@ -1421,98 +1595,86 @@ fn configured_bazel_selective_points_at_update() {
     }
 }
 
-fn pinned_sets() -> Vec<(ResolvedSet, &'static str, &'static str)> {
-    vec![
-        (
-            ResolvedSet {
-                name: "gems".to_owned(),
-                ecosystem: Ecosystem::Ruby,
-                dir: "apps/rb".to_owned(),
-                manifests: vec!["apps/rb/Gemfile".to_owned()],
-                locks: vec!["apps/rb/Gemfile.lock".to_owned()],
-                repository: None,
-            },
-            "rspec-core",
-            "`bundle lock`",
-        ),
-        (
-            ResolvedSet {
-                name: "modules".to_owned(),
-                ecosystem: Ecosystem::PowerShell,
-                dir: "tools/ps".to_owned(),
-                manifests: vec!["tools/ps/PSGallery.requirements.psd1".to_owned()],
-                locks: vec!["tools/ps/PSGallery.lock.json".to_owned()],
-                repository: None,
-            },
-            "Pester",
-            "PSGallery.lock.json by hand",
-        ),
-    ]
-}
-
-#[test]
-fn configured_pinned_sets_never_run_and_check_as_pinned_under_every_flag() {
-    for (set, _, _) in pinned_sets() {
-        for offline in [false, true] {
-            for frozen in [false, true] {
-                assert_eq!(
-                    plan_configured(
-                        ws(),
-                        &set,
-                        &Selection::Full,
-                        offline,
-                        frozen,
-                        &no_head(),
-                        &closure()
-                    ),
-                    Ok(BackendPlan::Noop),
-                    "{} offline={offline} frozen={frozen}",
-                    set.name
-                );
-                assert_eq!(
-                    check_configured(
-                        ws(),
-                        &set,
-                        &Selection::Full,
-                        offline,
-                        frozen,
-                        &no_head(),
-                        &UvClosure::default()
-                    ),
-                    Ok(CheckPlan::Pinned),
-                    "{} offline={offline} frozen={frozen}",
-                    set.name
-                );
-            }
-        }
+fn bicep_set() -> ResolvedSet {
+    ResolvedSet {
+        name: "bicep".to_owned(),
+        ecosystem: Ecosystem::Bicep,
+        dir: "infra".to_owned(),
+        manifests: vec!["infra/*.bicep".to_owned()],
+        locks: vec!["infra/bicep.lock.json".to_owned()],
+        repository: None,
     }
 }
 
 #[test]
-fn configured_pinned_selective_names_the_lock_to_regenerate() {
-    for (set, package, regenerate) in pinned_sets() {
-        let request = Selection::Packages(vec![package.to_owned()]);
-        let planned = plan_configured(ws(), &set, &request, false, false, &no_head(), &closure())
-            .expect_err("pinned sets resolve nothing");
-        let checked = check_configured(ws(), &set, &request, false, false, &no_head(), &closure())
-            .expect_err("pinned sets check nothing per package");
-        let manifest = set.manifests[0].rsplit('/').next().expect("file");
-        let lock = set.locks[0].rsplit('/').next().expect("file");
-        for error in [planned, checked] {
-            assert!(
-                matches!(
-                    error,
-                    BackendError::Unsupported { set: ref name, reason }
-                        if *name == set.name
-                            && reason.contains(manifest)
-                            && reason.contains(lock)
-                            && reason.contains(regenerate)
-                ),
-                "{error:?}"
-            );
-            assert_eq!(error.code(), "unsupported");
-        }
+fn bicep_check_and_update_run_the_lock_step() {
+    let dir = dx_test_scratch::scratch("bicep_backend").unwrap();
+    let set = bicep_set();
+    let plan = |request: &Selection, offline: bool, frozen: bool| {
+        plan_configured(
+            dir.path(),
+            &set,
+            request,
+            offline,
+            frozen,
+            &no_head(),
+            &UvClosure::default(),
+        )
+    };
+    let check = |request: &Selection, offline: bool| {
+        check_configured(
+            dir.path(),
+            &set,
+            request,
+            offline,
+            false,
+            &no_head(),
+            &UvClosure::default(),
+        )
+    };
+    let lock_step = format!(
+        "run @rules_dx//bicep/private/tools/lock -- --dir {}",
+        dir.path().join("infra").display()
+    );
+    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan")
+    else {
+        panic!("expected a run");
+    };
+    assert_eq!(argv[argv.len() - 5..].join(" "), lock_step);
+    let CheckPlan::Run {
+        argv: check_argv,
+        ..
+    } = check(&Selection::Full, false).expect("check")
+    else {
+        panic!("expected a run");
+    };
+    assert_eq!(
+        check_argv[check_argv.len() - 6..].join(" "),
+        format!("{lock_step} --check")
+    );
+    let module = Selection::Packages(vec!["br/public:avm/res/storage/storage-account".to_owned()]);
+    for error in [
+        plan(&module, false, false).expect_err("one module is not resolved alone"),
+        check(&module, false).expect_err("one module is not checked alone"),
+    ] {
+        assert!(
+            matches!(error, BackendError::Unsupported { set: ref unsupported, .. } if unsupported == "bicep"),
+            "{error:?}"
+        );
     }
+    for error in [
+        plan(&Selection::Full, true, false).expect_err("offline update"),
+        check(&Selection::Full, true).expect_err("offline check"),
+    ] {
+        assert!(
+            matches!(error, BackendError::OfflineRequired { .. }),
+            "{error:?}"
+        );
+    }
+    assert!(matches!(
+        plan(&Selection::Full, false, true),
+        Err(BackendError::FrozenLocked { .. })
+    ));
 }
 
 #[test]
@@ -1533,7 +1695,7 @@ fn configured_uv_selective_and_offline_update_fail_closed() {
         "{error:?}"
     );
     assert!(error.to_string().contains("frontend"));
-    let error = check_configured(
+    let error_2 = check_configured(
         ws(),
         &set,
         &Selection::Packages(vec!["anyio".to_owned()]),
@@ -1544,10 +1706,10 @@ fn configured_uv_selective_and_offline_update_fail_closed() {
     )
     .expect_err("configured selective check stays unsupported");
     assert!(
-        matches!(error, BackendError::Unsupported { .. }),
-        "{error:?}"
+        matches!(error_2, BackendError::Unsupported { .. }),
+        "{error_2:?}"
     );
-    let error = plan_configured(
+    let error_3 = plan_configured(
         ws(),
         &set,
         &Selection::Full,
@@ -1558,10 +1720,10 @@ fn configured_uv_selective_and_offline_update_fail_closed() {
     )
     .expect_err("offline update needs network");
     assert!(
-        matches!(error, BackendError::OfflineRequired { .. }),
-        "{error:?}"
+        matches!(error_3, BackendError::OfflineRequired { .. }),
+        "{error_3:?}"
     );
-    assert!(error.to_string().contains("offline_required"));
+    assert!(error_3.to_string().contains("offline_required"));
 }
 
 #[test]
@@ -1618,7 +1780,7 @@ fn npm_env_expected() -> Vec<(String, String)> {
     ]
 }
 
-fn npm_run(head: &dx_process::BazelHead, run: &[&str], dir: &str, command: &[&str]) -> Vec<String> {
+fn npm_run(head: &BazelHead, run: &[&str], dir: &str, command: &[&str]) -> Vec<String> {
     [
         head.argv("run"),
         strings(run),
@@ -1632,8 +1794,8 @@ fn npm_run(head: &dx_process::BazelHead, run: &[&str], dir: &str, command: &[&st
 #[cfg(unix)]
 #[test]
 fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
-    use std::os::unix::ffi::OsStrExt;
-    let workspace = Path::new(std::ffi::OsStr::from_bytes(b"/ws\xff"));
+    use std::os::unix::ffi::OsStrExt as _;
+    let workspace = Path::new(OsStr::from_bytes(b"/ws\xff"));
     let set = npm_set("frontend", "apps/web");
     let err = plan_configured(
         workspace,
@@ -1652,7 +1814,7 @@ fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
 #[test]
 fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
     let set = npm_set("frontend", "apps/web");
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/ob".to_owned()],
         options: vec![],
         settings: vec![],
@@ -1679,7 +1841,7 @@ fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
     };
     assert!(runs_bazel(&argv));
     assert!(argv.contains(&"--output_base=/ob".to_owned()), "{argv:?}");
-    let planned = plan_configured(
+    let planned_2 = plan_configured(
         ws(),
         &set,
         &Selection::Packages(vec!["@types/node".to_owned(), "react".to_owned()]),
@@ -1690,7 +1852,7 @@ fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
     )
     .expect("npm selective update");
     assert_eq!(
-        planned,
+        planned_2,
         BackendPlan::Run {
             argv: npm_run(
                 &no_head(),
@@ -1772,7 +1934,7 @@ fn configured_npm_check_verifies_the_lock_without_writing() {
     )
     .expect_err("selective check");
     assert!(
-        matches!(error, BackendError::Unsupported { ref set, .. } if set == "frontend"),
+        matches!(error, BackendError::Unsupported { set: ref unsupported, .. } if unsupported == "frontend"),
         "{error:?}"
     );
 }
@@ -1800,7 +1962,7 @@ fn configured_npm_offline_and_frozen_updates_refuse_before_running() {
                 set: "frontend".to_owned()
             }
         );
-        let error = plan_configured(
+        let error_2 = plan_configured(
             ws(),
             &set,
             &request,
@@ -1811,7 +1973,7 @@ fn configured_npm_offline_and_frozen_updates_refuse_before_running() {
         )
         .expect_err("frozen update");
         assert_eq!(
-            error,
+            error_2,
             BackendError::FrozenLocked {
                 set: "frontend".to_owned()
             }
@@ -1860,25 +2022,28 @@ fn cargo_set(name: &str, dir: &str, repository: &str) -> ResolvedSet {
 }
 
 fn cargo_env_expected(repin: &str, repository: &str) -> Vec<(String, String)> {
-    let mut env = vec![
-        ("CARGO_BAZEL_ISOLATED".to_owned(), "true".to_owned()),
+    let isolated = ("CARGO_BAZEL_ISOLATED".to_owned(), "true".to_owned());
+    if repin == "false" {
+        return vec![
+            isolated,
+            ("CARGO_BAZEL_DIGEST_CHECK".to_owned(), "1".to_owned()),
+        ];
+    }
+    vec![
+        isolated,
         ("CARGO_BAZEL_REPIN".to_owned(), repin.to_owned()),
         ("CARGO_BAZEL_REPIN_ONLY".to_owned(), repository.to_owned()),
         ("REPIN".to_owned(), repin.to_owned()),
-    ];
-    if repin == "false" {
-        env.push(("CARGO_BAZEL_DIGEST_CHECK".to_owned(), "1".to_owned()));
-    }
-    env
+    ]
 }
 
-fn cargo_fetch(head: &dx_process::BazelHead, args: &[&str]) -> Vec<String> {
+fn cargo_fetch(head: &BazelHead, args: &[&str]) -> Vec<String> {
     [head.argv("fetch"), strings(args)].concat()
 }
 
 #[test]
 fn configured_cargo_update_repins_only_its_crate_universe_repository() {
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/ob".to_owned()],
         options: vec!["--config=dx_build_dev".to_owned()],
         settings: vec![],
@@ -2043,111 +2208,49 @@ fn configured_cargo_refuses_offline_frozen_and_package_updates() {
 
 fn nuget_set() -> ResolvedSet {
     ResolvedSet {
-        name: "dotnet".to_owned(),
+        name: "nuget".to_owned(),
         ecosystem: Ecosystem::Nuget,
         dir: "third_party/dotnet".to_owned(),
         manifests: vec!["third_party/dotnet/paket.dependencies".to_owned()],
         locks: vec![
+            "third_party/dotnet/nuget.lock.json".to_owned(),
             "third_party/dotnet/paket.lock".to_owned(),
-            "third_party/dotnet/deps/paket.main.bzl".to_owned(),
         ],
         repository: None,
     }
 }
 
 #[test]
-fn configured_nuget_stages_paket2bazel_without_rules_dx_settings() {
-    let head = dx_process::BazelHead {
-        startup: vec!["--output_base=/ob".to_owned()],
-        options: vec!["--config=dx_build_dev".to_owned()],
-        settings: vec!["--@rules_dx//config:x=true".to_owned()],
-    };
+fn nuget_runs_the_lock_step_for_the_whole_set() {
     let set = nuget_set();
-    let expected = StagedRun {
-        tool: StagedTool::Paket2Bazel,
-        argv_head: [
-            dx_process::BazelHead {
-                settings: Vec::new(),
-                ..head.clone()
-            }
-            .argv("run"),
-            strings(&["@rules_dx//dotnet:paket2bazel", "--"]),
-        ]
-        .concat(),
-        env: Vec::new(),
-        inputs: vec![
-            "third_party/dotnet/paket.dependencies".to_owned(),
-            "third_party/dotnet/paket.lock".to_owned(),
-        ],
-        outputs: vec!["third_party/dotnet/deps/paket.main.bzl".to_owned()],
+    let closure = UvClosure::default();
+    let run = |request: &Selection, offline: bool, frozen: bool| {
+        plan_configured(ws(), &set, request, offline, frozen, &no_head(), &closure)
     };
-    let closure = UvClosure::default();
-    // Frozen is allowed: paket.lock never changes, so the run is a pinned fetch.
-    for frozen in [false, true] {
-        assert_eq!(
-            plan_configured(ws(), &set, &Selection::Full, false, frozen, &head, &closure),
-            Ok(BackendPlan::Staged(expected.clone()))
-        );
-        assert_eq!(
-            check_configured(ws(), &set, &Selection::Full, false, frozen, &head, &closure),
-            Ok(CheckPlan::Staged(expected.clone()))
-        );
-    }
-    assert!(expected.argv_head.contains(&"--output_base=/ob".to_owned()));
-    assert!(
-        !expected
-            .argv_head
-            .iter()
-            .any(|arg| arg.starts_with("--") && arg.contains("rules_dx"))
-    );
-    let argv = expected.argv(Path::new("/scratch/1"));
+    let BackendPlan::Run { argv, .. } = run(&Selection::Full, false, false).expect("plan")
+    else {
+        panic!("expected a run");
+    };
     assert_eq!(
-        argv[expected.argv_head.len()..],
-        strings(&[
-            "--dependencies-file",
-            "/scratch/1/paket.dependencies",
-            "--output-folder",
-            "/scratch/1/out"
-        ])
+        argv[argv.len() - 5..].join(" "),
+        format!(
+            "run @rules_dx//csharp/private/tools/lock -- --dir {}",
+            dir_arg("third_party/dotnet")
+        )
     );
-}
-
-#[test]
-fn configured_nuget_requires_network_and_refuses_packages() {
-    let set = nuget_set();
-    let head = no_head();
-    let closure = UvClosure::default();
-    for frozen in [false, true] {
-        let offline = Err(BackendError::OfflineRequired {
-            set: "dotnet".to_owned(),
-        });
-        assert_eq!(
-            plan_configured(ws(), &set, &Selection::Full, true, frozen, &head, &closure),
-            offline
-        );
-        assert_eq!(
-            check_configured(ws(), &set, &Selection::Full, true, frozen, &head, &closure),
-            Err(BackendError::OfflineRequired {
-                set: "dotnet".to_owned()
-            })
-        );
-    }
-    let packages = Selection::Packages(vec!["Newtonsoft.Json".to_owned()]);
-    let unsupported = Err(BackendError::Unsupported {
-        set: "dotnet".to_owned(),
-        reason: NUGET_PINS_EXACT,
-    });
-    assert_eq!(
-        plan_configured(ws(), &set, &packages, false, false, &head, &closure),
-        unsupported
-    );
-    assert_eq!(
-        check_configured(ws(), &set, &packages, false, false, &head, &closure),
-        Err(BackendError::Unsupported {
-            set: "dotnet".to_owned(),
-            reason: NUGET_PINS_EXACT,
-        })
-    );
+    let named = Selection::Packages(vec!["Newtonsoft.Json".to_owned()]);
+    assert!(matches!(
+        run(&named, false, false),
+        Err(BackendError::Unsupported { .. })
+    ));
+    assert!(matches!(
+        run(&Selection::Full, true, false),
+        Err(BackendError::OfflineRequired { .. })
+    ));
+    assert!(matches!(
+        run(&Selection::Full, false, true),
+        Err(BackendError::FrozenLocked { .. })
+    ));
 }
 
 fn go_set() -> ResolvedSet {
@@ -2163,7 +2266,7 @@ fn go_set() -> ResolvedSet {
 
 #[test]
 fn configured_go_stages_go_mod_download_with_forced_env() {
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/ob".to_owned()],
         options: vec!["--config=dx_build_dev".to_owned()],
         settings: vec!["--@rules_dx//config:x=true".to_owned()],
@@ -2172,12 +2275,12 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
     let expected = StagedRun {
         tool: StagedTool::GoModDownload,
         argv_head: [
-            dx_process::BazelHead {
+            BazelHead {
                 settings: Vec::new(),
                 ..head.clone()
             }
             .argv("run"),
-            strings(&["@rules_go//go", "--"]),
+            strings(&["@rules_dx//go/private/tools:go", "--"]),
         ]
         .concat(),
         env: Vec::new(),
@@ -2192,7 +2295,6 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
         plan_configured(ws(), &set, &Selection::Full, false, false, &head, &closure),
         Ok(BackendPlan::Staged(expected.clone()))
     );
-    // Frozen check passes through; frozen apply would write go.sum.
     for frozen in [false, true] {
         assert_eq!(
             check_configured(ws(), &set, &Selection::Full, false, frozen, &head, &closure),
@@ -2205,17 +2307,11 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
             set: "gomods".to_owned()
         })
     );
-    assert!(
-        !expected
-            .argv_head
-            .iter()
-            .any(|arg| arg.contains("rules_dx"))
-    );
     let scratch = Path::new("/scratch/1");
-    let argv = expected.argv(scratch);
+    let argv = expected.argv(scratch).expect("hub");
     assert_eq!(
         argv[expected.argv_head.len()..],
-        strings(&["-C", "/scratch/1/out", "mod", "download", "all"])
+        strings(&["-C", &scratch_arg("out"), "mod", "download", "all"])
     );
     assert_eq!(
         expected.env(scratch),
@@ -2224,12 +2320,12 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
             ("GOWORK".to_owned(), "off".to_owned()),
             ("GOTOOLCHAIN".to_owned(), "local".to_owned()),
             ("GOFLAGS".to_owned(), "-modcacherw".to_owned()),
-            ("GOMODCACHE".to_owned(), "/scratch/1/gomodcache".to_owned()),
-            ("GOPATH".to_owned(), "/scratch/1/gopath".to_owned()),
-            ("GOCACHE".to_owned(), "/scratch/1/gocache".to_owned()),
+            ("GOMODCACHE".to_owned(), scratch_arg("gomodcache")),
+            ("GOPATH".to_owned(), scratch_arg("gopath")),
+            ("GOCACHE".to_owned(), scratch_arg("gocache")),
         ]
     );
-    assert_eq!(expected.inputs_dir(scratch), Path::new("/scratch/1/out"));
+    assert_eq!(expected.inputs_dir(scratch), scratch.join("out"));
     assert_eq!(expected.tool_name(), "go");
 }
 
@@ -2239,7 +2335,7 @@ fn hex_set() -> ResolvedSet {
         ecosystem: Ecosystem::Hex,
         dir: "third_party/elixir".to_owned(),
         manifests: vec!["third_party/elixir/mix.exs".to_owned()],
-        locks: vec!["third_party/elixir/mix.lock".to_owned()],
+        locks: vec!["third_party/elixir/hex.lock.json".to_owned()],
         repository: None,
     }
 }
@@ -2266,8 +2362,8 @@ fn rebar_check_stages_lock_and_update_names_the_packages() {
         panic!("staged check");
     };
     let scratch = Path::new("/scratch/1");
-    let argv = check.argv(scratch);
-    let under = "--run_under=cd '/scratch/1/out' &&".to_owned();
+    let argv = check.argv(scratch).expect("hub");
+    let under = format!("--run_under=cd '{}' &&", scratch_arg("out"));
     let target = argv
         .iter()
         .position(|arg| *arg == under)
@@ -2293,7 +2389,7 @@ fn rebar_check_stages_lock_and_update_names_the_packages() {
     ] {
         assert!(
             env.iter()
-                .any(|(key, value)| key == name && value.starts_with("/scratch/1/")),
+                .any(|(key, value)| key == name && Path::new(value).starts_with(scratch)),
             "{name}"
         );
     }
@@ -2355,8 +2451,8 @@ fn hex_check_stages_deps_get_and_update_names_the_packages() {
         panic!("staged check");
     };
     let scratch = Path::new("/scratch/1");
-    let argv = check.argv(scratch);
-    let under = "--run_under=cd '/scratch/1/out' &&".to_owned();
+    let argv = check.argv(scratch).expect("hub");
+    let under = format!("--run_under=cd '{}' &&", scratch_arg("out"));
     let target = argv
         .iter()
         .position(|arg| *arg == under)
@@ -2365,14 +2461,17 @@ fn hex_check_stages_deps_get_and_update_names_the_packages() {
         argv[target + 1..],
         strings(&["@rules_dx//elixir/private/tools:mix", "--", "deps.get"])
     );
-    assert_eq!(check.outputs, ["third_party/elixir/mix.lock"]);
+    assert_eq!(check.outputs, ["third_party/elixir/hex.lock.json"]);
     assert_eq!(
         check.inputs,
-        ["third_party/elixir/mix.exs", "third_party/elixir/mix.lock"]
+        [
+            "third_party/elixir/mix.exs",
+            "third_party/elixir/hex.lock.json"
+        ]
     );
     let env = check.env(scratch);
-    assert!(env.contains(&("MIX_HOME".to_owned(), "/scratch/1/mix_home".to_owned())));
-    assert!(env.contains(&("HEX_HOME".to_owned(), "/scratch/1/hex_home".to_owned())));
+    assert!(env.contains(&("MIX_HOME".to_owned(), scratch_arg("mix_home"))));
+    assert!(env.contains(&("HEX_HOME".to_owned(), scratch_arg("hex_home"))));
     assert_eq!(check.tool_name(), "mix");
 
     let packages = Selection::Packages(vec!["jason".to_owned(), "plug".to_owned()]);
@@ -2381,9 +2480,9 @@ fn hex_check_stages_deps_get_and_update_names_the_packages() {
     else {
         panic!("staged update");
     };
-    let argv = update.argv(scratch);
+    let argv_2 = update.argv(scratch).expect("hub");
     assert_eq!(
-        argv[argv.len() - 4..],
+        argv_2[argv_2.len() - 4..],
         strings(&["--", "deps.update", "jason", "plug"])
     );
     let Ok(BackendPlan::Staged(all)) =
@@ -2448,7 +2547,7 @@ fn configured_go_requires_network_and_refuses_packages() {
     let packages = Selection::Packages(vec!["github.com/google/go-cmp".to_owned()]);
     let want = BackendError::Unsupported {
         set: "gomods".to_owned(),
-        reason: GO_WHOLE_GRAPH,
+        reason: go_whole_graph().expect("hub"),
     };
     assert_eq!(
         plan_configured(ws(), &set, &packages, false, false, &head, &closure),
@@ -2520,9 +2619,96 @@ fn maven_set(name: &str, repository: &str) -> ResolvedSet {
     }
 }
 
+fn catalog_set() -> ResolvedSet {
+    ResolvedSet {
+        name: "jvm".to_owned(),
+        ecosystem: Ecosystem::Maven,
+        dir: "jvm".to_owned(),
+        manifests: vec!["jvm/libs.versions.toml".to_owned()],
+        locks: vec!["jvm/maven_install.json".to_owned()],
+        repository: Some("maven".to_owned()),
+    }
+}
+
+fn catalog_workspace(lock: &str) -> dx_test_scratch::TempDir {
+    let dir = dx_test_scratch::scratch("maven_catalog").unwrap();
+    dx_test_scratch::write(dir.path(), "jvm/libs.versions.toml", "[libraries]\n").unwrap();
+    dx_test_scratch::write(dir.path(), "jvm/maven_install.json", lock).unwrap();
+    dir
+}
+
+#[test]
+fn dx_written_maven_set_runs_the_lock_step() {
+    let dir = catalog_workspace("{\n  \"__DX_INPUTS_SHA256\": \"x\"\n}\n");
+    let jvm = dir.path().join("jvm").display().to_string();
+    let run = |request: &Selection| {
+        plan_configured(
+            dir.path(),
+            &catalog_set(),
+            request,
+            false,
+            false,
+            &no_head(),
+            &UvClosure::default(),
+        )
+    };
+    let Ok(BackendPlan::Run { argv, .. }) = run(&Selection::Full) else {
+        panic!("expected a run");
+    };
+    assert_eq!(
+        argv[argv.len() - 5..].join(" "),
+        format!("run @rules_dx//java/private/tools/lock -- --dir {jvm}")
+    );
+    assert!(matches!(
+        run(&Selection::Packages(vec!["com.google.guava:guava".to_owned()])),
+        Err(BackendError::Unsupported { reason, .. }) if reason.contains("version catalog")
+    ));
+    let Ok(CheckPlan::Run {
+        argv: check_argv,
+        ..
+    }) = check_configured(
+        dir.path(),
+        &catalog_set(),
+        &Selection::Full,
+        false,
+        false,
+        &no_head(),
+        &UvClosure::default(),
+    )
+    else {
+        panic!("expected a check run");
+    };
+    assert_eq!(
+        check_argv[check_argv.len() - 6..].join(" "),
+        format!("run @rules_dx//java/private/tools/lock -- --dir {jvm} --check")
+    );
+}
+
+#[test]
+fn rules_jvm_external_pinned_catalog_set_keeps_the_pin_target() {
+    let dir = catalog_workspace("{\"__INPUT_ARTIFACTS_HASH\":1,\"__RESOLVED_ARTIFACTS_HASH\":2}\n");
+    let plan = plan_configured(
+        dir.path(),
+        &catalog_set(),
+        &Selection::Full,
+        false,
+        false,
+        &no_head(),
+        &UvClosure::default(),
+    )
+    .expect("maven update");
+    assert_eq!(
+        plan,
+        BackendPlan::Run {
+            argv: [no_head().argv("run"), strings(&["@maven//:pin"])].concat(),
+            env: vec![("RULES_JVM_EXTERNAL_REPIN".to_owned(), "1".to_owned())],
+        }
+    );
+}
+
 #[test]
 fn configured_maven_update_runs_only_its_pin_target() {
-    let head = dx_process::BazelHead {
+    let head = BazelHead {
         startup: vec!["--output_base=/ob".to_owned()],
         options: vec!["--config=dx_build_dev".to_owned()],
         settings: vec!["--@rules_dx//config:x=true".to_owned()],
@@ -2542,9 +2728,9 @@ fn configured_maven_update_runs_only_its_pin_target() {
         plan,
         BackendPlan::Run {
             argv: [
-                dx_process::BazelHead {
+                BazelHead {
                     settings: Vec::new(),
-                    ..head.clone()
+                    ..head
                 }
                 .argv("run"),
                 strings(&["@tool_maven//:pin"])
@@ -2703,15 +2889,10 @@ fn configured_cargo_package_update_repins_one_crate() {
 fn every_ecosystem_row_has_a_backend() {
     for ecosystem in Ecosystem::ALL {
         let module = ecosystem.plan_backend();
-        let expected = if ecosystem == Ecosystem::Pub {
-            "pub_dev"
-        } else {
-            ecosystem.name()
-        };
-        let pinned =
-            ecosystem.supported_check() == "pinned" && ecosystem.supported_update() == "pinned";
+        let expected = ecosystem.name();
+        let resolver = dx_families::hub(ecosystem.name()).is_some_and(|hub| hub.resolver.is_some());
         assert!(
-            module == expected || (module == "pinned" && pinned),
+            module == expected || (module == "resolver" && resolver),
             "{} dispatches to {module}",
             ecosystem.name()
         );

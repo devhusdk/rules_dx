@@ -1,0 +1,2 @@
+//! The crate.
+fn main() {}

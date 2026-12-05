@@ -1,9 +1,11 @@
 """Local-first PyPI publisher for dx deploy."""
 
 load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
+load("//core:rlocation.bzl", "rlocation_path")
+load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget", "rlocation_path")
-load(":deployment.bzl", "dx_deployment")
+load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
+load(":deployment.bzl", "deployment")
 load(":validate_pypi.bzl", "PYPI_DEFAULT_REGISTRY_URL", "pypi_name_error", "pypi_registry_url_error", "pypi_wheel_error")
 
 def _pypi_config_impl(ctx):
@@ -29,6 +31,8 @@ def _pypi_config_impl(ctx):
         "registry_url": ctx.attr.registry_url,
         "wheel_rloc": wheel_rloc,
     }
+    attestations_available = DxUnavailableToolInfo not in ctx.attr._pypi_attestations
+    values["attestations_rloc"] = rlocation_path(ctx, ctx.executable._pypi_attestations) if attestations_available else ""
     griffe = ctx.attr._griffe[DefaultInfo]
     if ctx.attr.api_compat != "off":
         values["griffe_rloc"] = rlocation_path(ctx, ctx.executable._griffe)
@@ -48,6 +52,8 @@ def _pypi_config_impl(ctx):
         files.append(sdist_file)
 
     runfiles = ctx.runfiles(files = files)
+    if attestations_available:
+        runfiles = runfiles.merge(ctx.attr._pypi_attestations[DefaultInfo].default_runfiles)
     if ctx.attr.api_compat != "off":
         runfiles = runfiles.merge(griffe.default_runfiles)
     return deploy_config(ctx, "pypi", values, runfiles)
@@ -64,6 +70,11 @@ _pypi_config = rule(
         ),
         "_griffe": attr.label(
             default = Label("//core/quality/tools/python:griffe_check"),
+            executable = True,
+            cfg = "exec",
+        ),
+        "_pypi_attestations": attr.label(
+            default = Label("//core/quality/tools/python:pypi_attestations_tool"),
             executable = True,
             cfg = "exec",
         ),
@@ -90,7 +101,7 @@ _pypi_config = rule(
 )
 
 def pypi_deploy(name, wheel, sdist = None, registry_url = PYPI_DEFAULT_REGISTRY_URL, build_mode = "release", sbom = None, api_compat = "fail", api_baseline = "registry", api_package = "", api_src = "", size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
-    """Publishes one wheel plus an optional sdist as a local-first PyPI deployment. api_compat and api_baseline work as described under "Public API compatibility" in the README; the tool is griffe. api_package is the import name, which defaults to the distribution name, and api_src the workspace-relative source directory the git baseline needs."""
+    """Publishes one wheel plus an optional sdist as a local-first PyPI deployment."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     name_error = pypi_name_error(name)
     if name_error != "":
@@ -119,7 +130,7 @@ def pypi_deploy(name, wheel, sdist = None, registry_url = PYPI_DEFAULT_REGISTRY_
         **attrs
     )
 
-    dx_deployment(
+    deployment(
         name = name,
         sbom = sbom,
         config = ":" + config_target,

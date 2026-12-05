@@ -1,16 +1,26 @@
-//! Public API compatibility rule shared by the registry adapters.
+use core::error::Error;
+use core::fmt;
+use std::env;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
 
-/// What `api_compat` does with a breaking report.
+use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_process::capture::{self, RunError};
+use dx_semver::Version;
+
+use crate::http;
+
+const REPORT_LINES: usize = 40;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ApiCompatMode {
+pub(crate) enum ApiCheckMode {
+    Fail,
     Off,
     Warn,
-    Fail,
 }
 
-impl ApiCompatMode {
-    /// Parses the `api_compat` attribute value.
-    pub fn parse(value: &str) -> Option<Self> {
+impl ApiCheckMode {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value {
             "off" => Some(Self::Off),
             "warn" => Some(Self::Warn),
@@ -20,65 +30,21 @@ impl ApiCompatMode {
     }
 }
 
-/// How large a version bump is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Bump {
+enum Bump {
     Major,
     Minor,
     Patch,
 }
 
-/// Returns the numeric `major.minor.patch` of a version; build and pre-release parts are ignored.
-pub fn parse_version(version: &str) -> Option<[u64; 3]> {
-    let core = version.split(['-', '+']).next()?;
-    let mut parts = core.split('.');
-    let mut out = [0u64; 3];
-    for slot in &mut out {
-        *slot = parts.next()?.parse().ok()?;
-    }
-    parts.next().is_none().then_some(out)
-}
-
-/// Returns the bump from `previous` to `next`; None when either is not a plain version.
-/// Below 1.0.0 a minor change counts as major, as cargo treats it.
-pub fn required_bump(previous: &str, next: &str) -> Option<Bump> {
-    let (old, new) = (parse_version(previous)?, parse_version(next)?);
-    let bump = if old[0] != new[0] || (old[0] == 0 && old[1] != new[1]) {
-        Bump::Major
-    } else if old[1] != new[1] {
-        Bump::Minor
-    } else {
-        Bump::Patch
-    };
-    Some(bump)
-}
-
-/// Returns an error when a breaking report is not allowed by the version bump.
-pub fn breaking_refusal(
-    mode: ApiCompatMode,
-    bump: Option<Bump>,
-    breaking: usize,
-) -> Option<String> {
-    if mode != ApiCompatMode::Fail || breaking == 0 || bump == Some(Bump::Major) {
-        return None;
-    }
-    Some(format!(
-        "{breaking} breaking API change(s) need a major version bump"
-    ))
-}
-
-/// Where the earlier version an `api_compat` check compares against comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Baseline {
-    /// The highest published release below the new version.
-    Registry,
-    /// The highest `v*` git tag below the new version.
+pub(crate) enum Baseline {
     Git,
+    Registry,
 }
 
 impl Baseline {
-    /// Parses the `api_baseline` attribute value; empty means `registry`.
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value {
             "registry" => Some(Self::Registry),
             "git" => Some(Self::Git),
@@ -87,37 +53,133 @@ impl Baseline {
     }
 }
 
-/// Returns the highest non-prerelease version below `next`.
-pub fn highest_below<'a>(
-    versions: impl IntoIterator<Item = &'a str>,
-    next: &str,
-) -> Option<String> {
-    let next = parse_version(next.trim_start_matches('v'))?;
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Outcome {
+    Compared {
+        previous: String,
+        changes: Vec<String>,
+    },
+    FirstRelease,
+    Skipped(String),
+}
+
+#[derive(Debug)]
+pub(crate) enum ApiCheckError {
+    Breaking {
+        rule: String,
+        reason: String,
+        previous: String,
+        next: String,
+    },
+    Client {
+        source: dx_http::Error,
+    },
+    Export {
+        source: PathIoError,
+    },
+    Git {
+        source: RunError,
+    },
+    Query {
+        url: String,
+        source: dx_http::Error,
+    },
+}
+
+impl fmt::Display for ApiCheckError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Breaking {
+                ref rule,
+                ref reason,
+                ref previous,
+                ref next,
+            } => write!(
+                formatter,
+                "{rule}: api compat: {reason} ({previous} -> {next})"
+            ),
+            Self::Client { ref source } => write!(formatter, "{source}"),
+            Self::Query {
+                ref url,
+                ref source,
+            } => {
+                write!(formatter, "cannot query {url}: {source}")
+            }
+            Self::Git { ref source } => write!(formatter, "{source}"),
+            Self::Export { ref source } => write!(formatter, "{source}"),
+        }
+    }
+}
+
+impl Error for ApiCheckError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Breaking { .. } => None,
+            Self::Client { ref source } | Self::Query { ref source, .. } => Some(source),
+            Self::Git { ref source } => Some(source),
+            Self::Export { ref source } => Some(source),
+        }
+    }
+}
+
+fn required_bump(previous: &str, next: &str) -> Option<Bump> {
+    let old = Version::parse(previous).ok()?;
+    let new = Version::parse(next).ok()?;
+    let bump = if old.major() != new.major() || (old.major() == 0 && old.minor() != new.minor()) {
+        Bump::Major
+    } else if old.minor() != new.minor() {
+        Bump::Minor
+    } else {
+        Bump::Patch
+    };
+    Some(bump)
+}
+
+fn breaking_refusal(mode: ApiCheckMode, bump: Option<Bump>, breaking: usize) -> Option<String> {
+    if mode != ApiCheckMode::Fail || breaking == 0 || bump == Some(Bump::Major) {
+        return None;
+    }
+    Some(format!(
+        "{breaking} breaking API change(s) need a major version bump"
+    ))
+}
+
+pub(crate) fn highest_below<'input, Versions>(versions: Versions, next: &str) -> Option<String>
+where
+    Versions: IntoIterator<Item = &'input str>,
+{
+    let limit = Version::parse(next).ok()?;
     versions
         .into_iter()
         .map(str::trim)
-        .filter(|version| !version.contains('-'))
         .filter_map(|version| {
-            let parsed = parse_version(version)?;
-            (parsed < next).then(|| (parsed, version.to_owned()))
+            let parsed = Version::parse(version).ok()?;
+            (!parsed.is_prerelease() && parsed < limit).then(|| (parsed, version.to_owned()))
         })
         .max()
         .map(|(_, version)| version)
 }
 
-/// Returns the highest non-yanked release below `next` in a sparse index body.
-pub fn latest_published(index_body: &str, next: &str) -> Option<String> {
+pub(crate) fn latest_published(index_body: &str, next: &str) -> Option<String> {
     let versions: Vec<String> = index_body
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .filter(|entry| !entry["yanked"].as_bool().unwrap_or(false))
-        .filter_map(|entry| entry["vers"].as_str().map(str::to_owned))
+        .filter_map(|entry| {
+            entry
+                .get("vers")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
         .collect();
     highest_below(versions.iter().map(String::as_str), next)
 }
 
-/// Returns the highest `v<version>` tag below `next` from `git tag` output.
-pub fn previous_tag(tags: &str, next: &str) -> Option<String> {
+fn previous_tag(tags: &str, next: &str) -> Option<String> {
     highest_below(
         tags.lines().filter_map(|tag| tag.trim().strip_prefix('v')),
         next,
@@ -125,8 +187,7 @@ pub fn previous_tag(tags: &str, next: &str) -> Option<String> {
     .map(|version| format!("v{version}"))
 }
 
-/// Returns the highest release below `next` listed in a `maven-metadata.xml` body.
-pub fn previous_release(metadata: &str, next: &str) -> Option<String> {
+pub(crate) fn previous_release(metadata: &str, next: &str) -> Option<String> {
     let versions = metadata
         .split("<version>")
         .skip(1)
@@ -134,66 +195,59 @@ pub fn previous_release(metadata: &str, next: &str) -> Option<String> {
     highest_below(versions, next)
 }
 
-/// What an adapter found when it compared the new API with the baseline.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Outcome {
-    /// There is no earlier version to compare with.
-    FirstRelease,
-    /// The check could not run; the reason is printed and the deploy goes on.
-    Skipped(String),
-    /// The tool ran against `previous`; `changes` lists each breaking change.
-    Compared {
-        previous: String,
-        changes: Vec<String>,
-    },
-}
-
-/// How many breaking changes the report prints.
-const REPORT_LINES: usize = 40;
-
-/// Prints the report of an `api_compat` check and refuses a breaking change without a major bump.
-pub fn conclude(
+pub(crate) fn conclude(
     rule: &str,
-    mode: ApiCompatMode,
+    mode: ApiCheckMode,
     next: &str,
     outcome: Outcome,
-) -> Result<(), String> {
-    if mode == ApiCompatMode::Off {
+) -> Result<(), ApiCheckError> {
+    if mode == ApiCheckMode::Off {
         return Ok(());
     }
     let (previous, changes) = match outcome {
         Outcome::FirstRelease => {
-            println!("api compat: no earlier release; passed (first release)");
+            drop(writeln!(
+                io::stdout(),
+                "api compat: no earlier release; passed (first release)"
+            ));
             return Ok(());
         }
         Outcome::Skipped(why) => {
-            println!("api compat: skipped: {why}");
+            drop(writeln!(io::stdout(), "api compat: skipped: {why}"));
             return Ok(());
         }
         Outcome::Compared { previous, changes } => (previous, changes),
     };
     let count = changes.len();
-    println!("api compat: {count} breaking change(s) against {previous} ({previous} -> {next})");
+    drop(writeln!(
+        io::stdout(),
+        "api compat: {count} breaking change(s) against {previous} ({previous} -> {next})"
+    ));
     for change in changes.iter().take(REPORT_LINES) {
-        println!("api compat: - {change}");
+        drop(writeln!(io::stdout(), "api compat: - {change}"));
     }
     if count > REPORT_LINES {
-        println!("api compat: - ... and {} more", count - REPORT_LINES);
+        drop(writeln!(
+            io::stdout(),
+            "api compat: - ... and {} more",
+            count.saturating_sub(REPORT_LINES)
+        ));
     }
     let bump = required_bump(
         previous.trim_start_matches('v'),
         next.trim_start_matches('v'),
     );
-    match breaking_refusal(mode, bump, count) {
-        Some(reason) => Err(format!(
-            "{rule}: api compat: {reason} ({previous} -> {next})"
-        )),
-        None => Ok(()),
-    }
+    breaking_refusal(mode, bump, count).map_or(Ok(()), |reason| {
+        Err(ApiCheckError::Breaking {
+            rule: rule.to_owned(),
+            reason,
+            previous,
+            next: next.to_owned(),
+        })
+    })
 }
 
-/// Returns `changes`, or the last lines of `output` when a failed tool listed none.
-pub fn changes_or_failure(
+pub(crate) fn changes_or_failure(
     changes: Vec<String>,
     success: bool,
     tool: &str,
@@ -202,79 +256,104 @@ pub fn changes_or_failure(
     if success || !changes.is_empty() {
         return changes;
     }
-    let tail: Vec<&str> = output
+    let lines: Vec<&str> = output
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .collect();
-    let tail = tail[tail.len().saturating_sub(5)..].join(" | ");
+    let tail = lines
+        .iter()
+        .skip(lines.len().saturating_sub(5))
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" | ");
     vec![format!("{tool} failed: {tail}")]
 }
 
-/// The repository a deploy runs from.
-pub fn workspace_dir() -> std::path::PathBuf {
-    std::env::var("BUILD_WORKSPACE_DIRECTORY")
+pub(crate) fn workspace_dir() -> PathBuf {
+    env::var("BUILD_WORKSPACE_DIRECTORY")
         .unwrap_or_else(|_| ".".to_owned())
         .into()
 }
 
-/// Returns the highest `v<version>` tag below `next` in the repository at `workspace`.
-pub fn previous_git_tag(workspace: &std::path::Path, next: &str) -> Result<Option<String>, String> {
-    let output = dx_process::capture::run_checked(
-        dx_process::capture::git(workspace).args(["tag", "--list", "v*"]),
-        dx_process::capture::DEFAULT_TIMEOUT,
+pub(crate) fn previous_git_tag(
+    workspace: &Path,
+    next: &str,
+) -> Result<Option<String>, ApiCheckError> {
+    let output = capture::run_checked(
+        capture::git(workspace).args(["tag", "--list", "v*"]),
+        capture::DEFAULT_TIMEOUT,
     )
-    .map_err(|error| error.to_string())?;
+    .map_err(|source| ApiCheckError::Git { source })?;
     Ok(previous_tag(&output.stdout_text(), next))
 }
 
-/// Downloads `url` up to `limit` bytes; None when the server answers 404 or 410.
-pub fn fetch(url: &str, limit: u64) -> Result<Option<Vec<u8>>, String> {
-    fetch_with(&crate::http::publish_agent(), url, limit)
+pub(crate) fn fetch(url: &str, limit: u64) -> Result<Option<Vec<u8>>, ApiCheckError> {
+    let client = http::client().map_err(|source| ApiCheckError::Client { source })?;
+    fetch_with(&client, url, limit)
 }
 
-/// Downloads `url` with `agent` up to `limit` bytes; None when the server answers 404 or 410.
-pub fn fetch_with(agent: &ureq::Agent, url: &str, limit: u64) -> Result<Option<Vec<u8>>, String> {
-    match agent.get(url).call() {
-        Ok(response) if matches!(response.status().as_u16(), 404 | 410) => Ok(None),
-        Ok(response) if !response.status().is_success() => {
-            Err(format!("cannot query {url}: HTTP {}", response.status()))
-        }
-        Ok(mut response) => response
-            .body_mut()
-            .with_config()
-            .limit(limit)
-            .read_to_vec()
-            .map(Some)
-            .map_err(|error| format!("cannot read {url}: {error}")),
-        Err(ureq::Error::StatusCode(404)) => Ok(None),
-        Err(error) => Err(format!("cannot query {url}: {error}")),
+pub(crate) fn fetch_with(
+    client: &dx_http::Client,
+    url: &str,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, ApiCheckError> {
+    match client.bytes(url, &[], limit) {
+        Ok(body) => Ok(Some(body)),
+        Err(dx_http::Error::Status {
+            code: 404 | 410, ..
+        }) => Ok(None),
+        Err(source) => Err(ApiCheckError::Query {
+            url: url.to_owned(),
+            source,
+        }),
     }
 }
 
-/// Writes the files under `rel_dir` at `rev` into `dest`; false when that directory has no `marker` file.
-/// Symlinks and submodules are skipped. The index and working tree are not touched.
-pub fn export_git_dir(
-    workspace: &std::path::Path,
+pub(crate) fn fetch_to(url: &str, dest: &Path, limit: u64) -> Result<bool, ApiCheckError> {
+    let client = http::client().map_err(|source| ApiCheckError::Client { source })?;
+    fetch_to_with(&client, url, dest, limit)
+}
+
+pub(crate) fn fetch_to_with(
+    client: &dx_http::Client,
+    url: &str,
+    dest: &Path,
+    limit: u64,
+) -> Result<bool, ApiCheckError> {
+    match client.download_to(url, &[], dest, limit) {
+        Ok(_) => Ok(true),
+        Err(dx_http::Error::Status {
+            code: 404 | 410, ..
+        }) => Ok(false),
+        Err(source) => Err(ApiCheckError::Query {
+            url: url.to_owned(),
+            source,
+        }),
+    }
+}
+
+pub(crate) fn export_git_dir(
+    workspace: &Path,
     rel_dir: &str,
     rev: &str,
-    dest: &std::path::Path,
+    dest: &Path,
     marker: &str,
-) -> Result<bool, String> {
-    let git = |args: &[&str]| -> Result<Vec<u8>, String> {
-        dx_process::capture::run_checked(
-            dx_process::capture::git(workspace).args(args),
-            dx_process::capture::DEFAULT_TIMEOUT,
-        )
-        .map(|output| output.stdout)
-        .map_err(|error| error.to_string())
+) -> Result<bool, ApiCheckError> {
+    let git = |args: &[&str]| -> Result<Vec<u8>, ApiCheckError> {
+        capture::run_checked(capture::git(workspace).args(args), capture::DEFAULT_TIMEOUT)
+            .map(|output| output.stdout)
+            .map_err(|source| ApiCheckError::Git { source })
     };
     let dir = rel_dir.trim_matches('/');
     let spec = if dir.is_empty() { "." } else { dir };
     let listing = git(&["ls-tree", "-r", "-z", "--full-name", rev, "--", spec])?;
     let mut found = false;
-    for entry in listing.split(|b| *b == 0).filter(|e| !e.is_empty()) {
-        let entry = String::from_utf8_lossy(entry);
+    for raw in listing
+        .split(|byte| *byte == 0)
+        .filter(|part| !part.is_empty())
+    {
+        let entry = String::from_utf8_lossy(raw);
         let Some((meta, path)) = entry.split_once('\t') else {
             continue;
         };
@@ -285,22 +364,28 @@ pub fn export_git_dir(
         let rel = if dir.is_empty() {
             path
         } else {
-            match path.strip_prefix(dir).and_then(|r| r.strip_prefix('/')) {
+            match path
+                .strip_prefix(dir)
+                .and_then(|stripped| stripped.strip_prefix('/'))
+            {
                 Some(rel) => rel,
                 None => continue,
             }
         };
         if mode == "120000" || mode == "160000" {
-            println!("api compat: skipped {path} at {rev} (symlink or submodule)");
+            drop(writeln!(
+                io::stdout(),
+                "api compat: skipped {path} at {rev} (symlink or submodule)"
+            ));
             continue;
         }
         let blob = git(&["cat-file", "blob", oid])?;
         let target = dest.join(rel);
         if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| format!("{}: {error}", parent.display()))?;
+            path_io::create_dir_all(parent).map_err(|source| ApiCheckError::Export { source })?;
         }
-        std::fs::write(&target, blob).map_err(|error| format!("{}: {error}", target.display()))?;
+        path_io::write_scratch(&target, &blob)
+            .map_err(|source| ApiCheckError::Export { source })?;
         found |= rel == marker;
     }
     Ok(found)
@@ -309,6 +394,9 @@ pub fn export_git_dir(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_ecosystems::Ecosystem;
+    use std::fs;
+    use std::process;
 
     #[test]
     fn bump_follows_semver() {
@@ -318,22 +406,24 @@ mod tests {
         assert_eq!(required_bump("0.3.1", "0.4.0"), Some(Bump::Major));
         assert_eq!(required_bump("0.3.1", "0.3.2"), Some(Bump::Patch));
         assert_eq!(required_bump("1.2.0", "x"), None);
+        assert_eq!(required_bump("1.2", "1.2.1"), Some(Bump::Patch));
+        assert_eq!(required_bump("1.2.0-rc.1", "1.2.0"), Some(Bump::Patch));
     }
 
     #[test]
     fn breaking_fails_unless_major() {
-        let fail = ApiCompatMode::Fail;
+        let fail = ApiCheckMode::Fail;
         assert!(breaking_refusal(fail, Some(Bump::Patch), 1).is_some());
         assert!(breaking_refusal(fail, Some(Bump::Minor), 2).is_some());
         assert!(breaking_refusal(fail, None, 1).is_some());
         assert_eq!(breaking_refusal(fail, Some(Bump::Major), 3), None);
         assert_eq!(breaking_refusal(fail, Some(Bump::Patch), 0), None);
         assert_eq!(
-            breaking_refusal(ApiCompatMode::Warn, Some(Bump::Patch), 1),
+            breaking_refusal(ApiCheckMode::Warn, Some(Bump::Patch), 1),
             None
         );
         assert_eq!(
-            breaking_refusal(ApiCompatMode::Off, Some(Bump::Patch), 1),
+            breaking_refusal(ApiCheckMode::Off, Some(Bump::Patch), 1),
             None
         );
     }
@@ -377,73 +467,85 @@ mod tests {
         assert_eq!(highest_below(versions, "v2.1.0").as_deref(), Some("2.0.0"));
         assert_eq!(highest_below(versions, "0.9.0"), None);
         assert_eq!(highest_below(versions, "next"), None);
+        let short = ["1.4", "1.5.0rc1", "1.5.0"];
+        assert_eq!(highest_below(short, "1.5.0").as_deref(), Some("1.4"));
+        assert_eq!(highest_below(short, "1.5.1").as_deref(), Some("1.5.0"));
+        assert_eq!(highest_below(["1.4.0", "1.5.0"], "1.5.0.post1"), None);
+        assert_eq!(
+            highest_below(["1.4.0", "1.5.0.post1", "1.5.0"], "1.6.0").as_deref(),
+            Some("1.5.0")
+        );
     }
 
     fn compared(previous: &str, changes: &[&str]) -> Outcome {
         Outcome::Compared {
             previous: previous.to_owned(),
-            changes: changes.iter().map(|c| (*c).to_owned()).collect(),
+            changes: changes.iter().map(|change| (*change).to_owned()).collect(),
         }
     }
 
     #[test]
     fn conclude_passes_a_first_release_and_a_skip() {
-        let fail = ApiCompatMode::Fail;
-        assert_eq!(
+        let fail = ApiCheckMode::Fail;
+        assert!(matches!(
             conclude("x_deploy", fail, "1.0.0", Outcome::FirstRelease),
             Ok(())
-        );
+        ));
         let skipped = Outcome::Skipped("registry unreachable".to_owned());
-        assert_eq!(conclude("x_deploy", fail, "1.0.0", skipped), Ok(()));
+        assert!(matches!(
+            conclude("x_deploy", fail, "1.0.0", skipped),
+            Ok(())
+        ));
     }
 
     #[test]
     fn conclude_refuses_breaking_changes_without_a_major_bump() {
         let refused = conclude(
             "x_deploy",
-            ApiCompatMode::Fail,
+            ApiCheckMode::Fail,
             "1.3.0",
             compared("1.2.0", &["gone"]),
         );
-        assert_eq!(
-            refused,
-            Err("x_deploy: api compat: 1 breaking API change(s) need a major version bump (1.2.0 -> 1.3.0)".to_owned())
+        assert!(matches!(refused, Err(ApiCheckError::Breaking { .. })));
+        let message = refused.expect_err("refused").to_string();
+        assert!(
+            message.contains("1 breaking API change(s)") && message.contains("(1.2.0 -> 1.3.0)"),
+            "{message}"
         );
-        let tags = conclude(
+        let refused_tags = conclude(
             "x_deploy",
-            ApiCompatMode::Fail,
+            ApiCheckMode::Fail,
             "v1.3.0",
             compared("v1.2.0", &["a", "b"]),
         );
-        assert!(tags.is_err_and(
-            |e| e.contains("2 breaking API change(s)") && e.contains("(v1.2.0 -> v1.3.0)")
-        ));
+        let tags = refused_tags.expect_err("refused").to_string();
+        assert!(tags.contains("2 breaking API change(s)") && tags.contains("(v1.2.0 -> v1.3.0)"));
     }
 
     #[test]
     fn conclude_allows_a_major_bump_warn_off_and_no_changes() {
         let gone = || compared("1.2.0", &["gone"]);
-        assert_eq!(
-            conclude("x_deploy", ApiCompatMode::Fail, "2.0.0", gone()),
+        assert!(matches!(
+            conclude("x_deploy", ApiCheckMode::Fail, "2.0.0", gone()),
             Ok(())
-        );
-        assert_eq!(
-            conclude("x_deploy", ApiCompatMode::Warn, "1.3.0", gone()),
+        ));
+        assert!(matches!(
+            conclude("x_deploy", ApiCheckMode::Warn, "1.3.0", gone()),
             Ok(())
-        );
-        assert_eq!(
-            conclude("x_deploy", ApiCompatMode::Off, "1.3.0", gone()),
+        ));
+        assert!(matches!(
+            conclude("x_deploy", ApiCheckMode::Off, "1.3.0", gone()),
             Ok(())
-        );
-        assert_eq!(
+        ));
+        assert!(matches!(
             conclude(
                 "x_deploy",
-                ApiCompatMode::Fail,
+                ApiCheckMode::Fail,
                 "1.2.1",
                 compared("1.2.0", &[])
             ),
             Ok(())
-        );
+        ));
     }
 
     #[test]
@@ -464,49 +566,106 @@ mod tests {
 
     #[test]
     fn export_git_dir_writes_only_the_directory() {
-        let root = std::env::temp_dir().join(format!("export-git-dir-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = env::temp_dir().join(format!("export-git-dir-{}", process::id()));
+        dx_atomic_fs::discard_dir(&root);
         let repo = root.join("repo");
-        std::fs::create_dir_all(repo.join("pkg/src")).expect("dirs");
-        std::fs::create_dir_all(repo.join("other")).expect("dirs");
-        std::fs::write(repo.join("pkg/Cargo.toml"), "[package]\n").expect("write");
-        std::fs::write(repo.join("pkg/src/lib.rs"), "pub fn a() {}\n").expect("write");
-        std::fs::write(repo.join("other/x.txt"), "x").expect("write");
-        std::fs::write(repo.join("other/pubspec.yaml"), "name: x\n").expect("write");
-        dx_test_scratch::git(&repo, &repo, &["init", "-q"]);
-        dx_test_scratch::git(&repo, &repo, &["add", "."]);
-        dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "x"]);
-        dx_test_scratch::git(&repo, &repo, &["tag", "v1.0.0"]);
+        fs::create_dir_all(repo.join("pkg/src")).expect("dirs");
+        fs::create_dir_all(repo.join("other")).expect("dirs");
+        fs::write(
+            repo.join("pkg").join(Ecosystem::Cargo.manifest_name()),
+            "[package]\n",
+        )
+        .expect("write");
+        fs::write(repo.join("pkg/src/lib.rs"), "pub fn a() {}\n").expect("write");
+        fs::write(repo.join("other/x.txt"), "x").expect("write");
+        fs::write(
+            repo.join("other").join(Ecosystem::Pub.manifest_name()),
+            "name: x\n",
+        )
+        .expect("write");
+        drop(dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap());
+        drop(dx_test_scratch::git(&repo, &repo, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "x"]).unwrap());
+        drop(dx_test_scratch::git(&repo, &repo, &["tag", "v1.0.0"]).unwrap());
         let dest = root.join("dest");
-        assert_eq!(
-            export_git_dir(&repo, "pkg", "v1.0.0", &dest, "Cargo.toml"),
-            Ok(true)
+        assert!(
+            export_git_dir(
+                &repo,
+                "pkg",
+                "v1.0.0",
+                &dest,
+                Ecosystem::Cargo.manifest_name()
+            )
+            .expect("export")
         );
         assert_eq!(
-            std::fs::read_to_string(dest.join("src/lib.rs")).expect("lib"),
+            fs::read_to_string(dest.join("src/lib.rs")).expect("lib"),
             "pub fn a() {}\n"
         );
-        assert!(dest.join("Cargo.toml").exists());
+        assert!(dest.join(Ecosystem::Cargo.manifest_name()).exists());
         assert!(!dest.join("other").exists() && !dest.join("x.txt").exists());
         let missing = root.join("missing");
-        assert_eq!(
-            export_git_dir(&repo, "other", "v1.0.0", &missing, "Cargo.toml"),
-            Ok(false)
+        assert!(
+            !export_git_dir(
+                &repo,
+                "other",
+                "v1.0.0",
+                &missing,
+                Ecosystem::Cargo.manifest_name()
+            )
+            .expect("export")
         );
-        assert_eq!(
-            export_git_dir(&repo, "other", "v1.0.0", &root.join("pub"), "pubspec.yaml"),
-            Ok(true)
+        assert!(
+            export_git_dir(
+                &repo,
+                "other",
+                "v1.0.0",
+                &root.join("pub"),
+                Ecosystem::Pub.manifest_name()
+            )
+            .expect("export")
         );
-        assert_eq!(
-            export_git_dir(&repo, "nope", "v1.0.0", &missing, "Cargo.toml"),
-            Ok(false)
+        assert!(
+            !export_git_dir(
+                &repo,
+                "nope",
+                "v1.0.0",
+                &missing,
+                Ecosystem::Cargo.manifest_name()
+            )
+            .expect("export")
         );
-        let status = dx_process::capture::run_checked(
-            dx_process::capture::git(&repo).args(["status", "--porcelain"]),
-            dx_process::capture::DEFAULT_TIMEOUT,
+        let status = capture::run_checked(
+            capture::git(&repo).args(["status", "--porcelain"]),
+            capture::DEFAULT_TIMEOUT,
         )
         .expect("status");
         assert!(status.stdout.is_empty(), "{:?}", status.stdout);
-        let _ = std::fs::remove_dir_all(&root);
+        dx_atomic_fs::discard_dir(&root);
+    }
+
+    #[test]
+    fn export_git_dir_reports_an_unwritable_dest() {
+        let root = env::temp_dir().join(format!("export-git-dir-file-{}", process::id()));
+        dx_atomic_fs::discard_dir(&root);
+        let repo = root.join("repo");
+        fs::create_dir_all(repo.join("pkg/src")).expect("dirs");
+        fs::write(repo.join("pkg/src/lib.rs"), "pub fn a() {}\n").expect("write");
+        drop(dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap());
+        drop(dx_test_scratch::git(&repo, &repo, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "x"]).unwrap());
+        let blocker = root.join("blocker");
+        fs::write(&blocker, "x").expect("write");
+        let error = export_git_dir(
+            &repo,
+            "pkg",
+            "HEAD",
+            &blocker.join("dest"),
+            Ecosystem::Cargo.manifest_name(),
+        )
+        .expect_err("dest under a file");
+        assert!(matches!(error, ApiCheckError::Export { .. }), "{error:?}");
+        assert!(error.to_string().starts_with("cannot create "), "{error}");
+        dx_atomic_fs::discard_dir(&root);
     }
 }

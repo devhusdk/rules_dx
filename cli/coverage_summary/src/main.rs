@@ -1,0 +1,107 @@
+//! Renders the coverage summary comment of one CI cell.
+
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::Parser;
+use dx_coverage_summary::{Inputs, PROFILE_IDS, Run, render};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "coverage_summary",
+    about = "Render the coverage summary comment of one CI cell",
+    long_about = "coverage_summary reads the coverage step outputs under --runner-temp \
+(dx_coverage.rc, dx-reports/coverage/coverage.ndjson, dx_changed_lines.txt and \
+dx-reports/<build|test>/profile-<id>.json), writes --runner-temp/coverage_comment.md and \
+appends it to --step-summary. The minimums come from dx.toml [coverage]; dx_coverage.rc \
+already counts a missed changed-line minimum.\n\nExit codes: 0 success, 2 usage error, 1 write failure."
+)]
+struct Cli {
+    /// Invocation id that tells two calls of the workflow apart.
+    #[arg(long, default_value = "")]
+    invocation_id: String,
+    /// Matrix platform of the cell.
+    #[arg(long)]
+    platform: String,
+    /// Repository as owner/name.
+    #[arg(long)]
+    repository: String,
+    /// Workflow run id.
+    #[arg(long)]
+    run_id: String,
+    /// Directory holding the coverage step outputs.
+    #[arg(long)]
+    runner_temp: PathBuf,
+    /// GitHub server URL.
+    #[arg(long)]
+    server_url: String,
+    /// Analyzed revision.
+    #[arg(long)]
+    sha: String,
+    /// File the comment is appended to.
+    #[arg(long)]
+    step_summary: PathBuf,
+}
+
+fn optional(path: &Path) -> Option<String> {
+    fs::read(path)
+        .ok()
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn at(path: &Path, err: &io::Error) -> io::Error {
+    io::Error::new(err.kind(), format!("{}: {err}", path.display()))
+}
+
+fn inputs(cli: &Cli) -> Inputs {
+    let temp = &cli.runner_temp;
+    let reports = temp.join("dx-reports");
+    Inputs::new(
+        cli.platform.clone(),
+        cli.invocation_id.clone(),
+        Run::new(
+            cli.sha.clone(),
+            cli.server_url.clone(),
+            cli.repository.clone(),
+            cli.run_id.clone(),
+        ),
+        optional(&temp.join("dx_coverage.rc")),
+        optional(&reports.join("coverage/coverage.ndjson")).unwrap_or_default(),
+        optional(&temp.join("dx_changed_lines.txt")).unwrap_or_default(),
+        PROFILE_IDS
+            .iter()
+            .map(|id| {
+                let path = reports.join(id).join(format!("profile-{id}.json"));
+                ((*id).to_owned(), optional(&path).unwrap_or_default())
+            })
+            .collect(),
+    )
+}
+
+fn write(cli: &Cli) -> io::Result<()> {
+    let body = render(&inputs(cli));
+    let comment = cli.runner_temp.join("coverage_comment.md");
+    fs::write(&comment, &body).map_err(|err| at(&comment, &err))?;
+    fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&cli.step_summary)
+        .and_then(|mut file| file.write_all(body.as_bytes()))
+        .map_err(|err| at(&cli.step_summary, &err))
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match write(&cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            writeln!(io::stderr(), "coverage_summary: {err}").unwrap_or_default();
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod main_tests;

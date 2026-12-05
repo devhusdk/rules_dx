@@ -1,15 +1,32 @@
 {
   "$schema": "../core/modules/lang.schema.json",
   "name": "bicep",
-  "title": "bicep",
+  "title": "Bicep",
   "family": "core",
   "ecosystems": [
     "bicep"
   ],
   "manifests": [
-    "MODULE.bazel"
+    "*.bicep"
   ],
-  "lockfiles": [],
+  "lockfiles": [
+    "bicep.lock.json"
+  ],
+  "setup": {
+    "hubs": [
+      {
+        "ecosystem": "bicep",
+        "manifest": "*.bicep",
+        "lock": "bicep.lock.json",
+        "state": null,
+        "extension": "@rules_dx//bicep:extensions.bzl",
+        "tag": "lock",
+        "hub": "bicep",
+        "resolver": "@rules_dx//bicep/private/tools/lock",
+        "imports": "provides"
+      }
+    ]
+  },
   "tools": [
     "bicep",
     "trivy_config"
@@ -28,6 +45,21 @@
   ],
   "quality": {
     "bzl": "bicep/private/quality:bicep.bzl",
+    "classes": [
+      "bicep"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "bicep"
+      ],
+      "lint": [
+        "bicep",
+        "trivy_config",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".bicep",
       ".bicepparam"

@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-DX_GREET_API int dx_greet_add(int a, int b);
+DX_GREET_API int dx_greet_add(int lhs, int rhs);
 
 #ifdef __cplusplus
 }

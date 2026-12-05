@@ -1,7 +1,9 @@
+// Package unit runs analysis passes over one compiled Go package.
 package unit
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -12,9 +14,11 @@ import (
 	"go/token"
 	"go/types"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -26,43 +30,44 @@ import (
 const ChildEnv = "DX_UNIT_CHILD"
 
 type Config struct {
-	ID          string
-	ImportPath  string
-	GoFiles     []string
-	OwnedFiles  []string
 	ImportMap   map[string]string
 	PackageFile map[string]string
 	Standard    map[string]bool
 	PackageVetx map[string]string
+	ID          string
+	ImportPath  string
 	StdlibDir   string
 	GoVersion   string
 	GOOS        string
 	GOARCH      string
+	CgoGoSrcs   string
+	VetxOutput  string
+	GoFiles     []string
+	OwnedFiles  []string
 	Tags        []string
 	Cgo         bool
 	VetxOnly    bool
-	VetxOutput  string
 }
 
 type checkerConfig struct {
-	ID          string
-	Compiler    string
-	ImportPath  string
-	GoVersion   string
-	GoFiles     []string
 	ImportMap   map[string]string
 	PackageFile map[string]string
 	Standard    map[string]bool
 	PackageVetx map[string]string
-	VetxOnly    bool
+	ID          string
+	Compiler    string
+	ImportPath  string
+	GoVersion   string
 	VetxOutput  string
 	Stdout      string
+	GoFiles     []string
+	VetxOnly    bool
 }
 
 type childPayload struct {
-	Extra  []string
 	GOOS   string
 	GOARCH string
+	Extra  []string
 }
 
 type diagnostic struct {
@@ -95,6 +100,71 @@ func MatchedFiles(cfg *Config) ([]string, error) {
 	return files, nil
 }
 
+func importsC(path string) (bool, error) {
+	f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+	if err != nil {
+		return false, err
+	}
+	for _, spec := range f.Imports {
+		if strings.Trim(spec.Path.Value, "\"`") == "C" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+var lineDirective = regexp.MustCompile(`(//line |/\*line )([^:\n*][^:\n]*):`)
+
+func cgoProcessed(files []string, src, dst, root string) ([]string, error) {
+	if src == "" {
+		return files, nil
+	}
+	var kept []string
+	for _, path := range files {
+		cgo, err := importsC(path)
+		if err != nil {
+			return nil, err
+		}
+		if !cgo {
+			kept = append(kept, path)
+		}
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(src, entry.Name()))
+		if err != nil {
+			return nil, err
+		}
+		data = lineDirective.ReplaceAllFunc(data, func(m []byte) []byte {
+			parts := lineDirective.FindSubmatch(m)
+			name := string(parts[2])
+			if filepath.IsAbs(name) {
+				return m
+			}
+			return []byte(string(parts[1]) + filepath.Join(root, name) + ":")
+		})
+		out := filepath.Join(dst, entry.Name())
+		if err := os.WriteFile(out, data, 0o644); err != nil {
+			return nil, err
+		}
+		kept = append(kept, out)
+	}
+	return kept, nil
+}
+
+func relative(posn, root string) string {
+	if root == "" {
+		return posn
+	}
+	return strings.TrimPrefix(posn, root+string(filepath.Separator))
+}
+
 func fileOf(posn string) string {
 	for range 2 {
 		i := strings.LastIndex(posn, ":")
@@ -106,8 +176,8 @@ func fileOf(posn string) string {
 	return posn
 }
 
-func filterOwned(tree map[string]map[string]json.RawMessage, owned []string) map[string]map[string]json.RawMessage {
-	if len(owned) == 0 {
+func filterOwned(tree map[string]map[string]json.RawMessage, owned []string, root string) map[string]map[string]json.RawMessage {
+	if len(owned) == 0 && root == "" {
 		return tree
 	}
 	set := map[string]bool{}
@@ -122,7 +192,9 @@ func filterOwned(tree map[string]map[string]json.RawMessage, owned []string) map
 			}
 			kept := []diagnostic{}
 			for _, d := range list {
-				if set[fileOf(d.Posn)] {
+				d.Posn = relative(d.Posn, root)
+				d.End = relative(d.End, root)
+				if len(owned) == 0 || set[fileOf(d.Posn)] {
 					kept = append(kept, d)
 				}
 			}
@@ -207,12 +279,16 @@ func exportFile(cfg *Config, resolved string) string {
 	return file
 }
 
-func writeVetx(fset *token.FileSet, imported map[string]*types.Package, export, resolved, out string) error {
+func writeVetx(fset *token.FileSet, imported map[string]*types.Package, export, resolved, out string) (retErr error) {
 	file, err := os.Open(export)
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil && retErr == nil {
+			retErr = closeErr
+		}
+	}()
 	reader, err := gcexportdata.NewReader(file)
 	if err != nil {
 		return err
@@ -243,7 +319,7 @@ func vetxForImports(cfg *Config, files []string, dir string) (map[string]string,
 	for path, file := range cfg.PackageVetx {
 		vetx[path] = file
 	}
-	importMap := map[string]string{}
+	importMap := map[string]string{"unsafe": "unsafe"}
 	for path, resolved := range cfg.ImportMap {
 		importMap[path] = resolved
 	}
@@ -325,18 +401,36 @@ func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 		return 1, err
 	}
 	var cfg Config
-	if err := json.Unmarshal(raw, &cfg); err != nil {
+	if err = json.Unmarshal(raw, &cfg); err != nil {
 		return 1, fmt.Errorf("parse config: %w", err)
 	}
 	if cfg.ImportPath == "" {
 		return 1, errors.New("config has no ImportPath")
 	}
 	if opts.Configure != nil {
-		if err := opts.Configure(extra); err != nil {
+		if err = opts.Configure(extra); err != nil {
+			return 1, err
+		}
+	}
+	dir, err := os.MkdirTemp("", "dx-unit-*")
+	if err != nil {
+		return 1, err
+	}
+	defer func() {
+		if removeErr := os.RemoveAll(dir); removeErr != nil {
+			log.New(stderr, "", 0).Println(tool+":", removeErr)
+		}
+	}()
+	root := ""
+	if cfg.CgoGoSrcs != "" {
+		if root, err = os.Getwd(); err != nil {
 			return 1, err
 		}
 	}
 	files, err := MatchedFiles(&cfg)
+	if err == nil {
+		files, err = cgoProcessed(files, cfg.CgoGoSrcs, dir, root)
+	}
 	if err != nil {
 		return 1, emitError(*out, stdout, &cfg, tool, err.Error())
 	}
@@ -346,73 +440,144 @@ func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 	if len(files) == 0 {
 		return 0, emit(*out, stdout, &cfg, nil)
 	}
-	dir, err := os.MkdirTemp("", "dx-unit-*")
-	if err != nil {
-		return 1, err
-	}
-	defer os.RemoveAll(dir)
-	report := filepath.Join(dir, "report.json")
 	id := cfg.ID
 	if id == "" {
 		id = cfg.ImportPath
 	}
-	vetx, importMap, err := vetxForImports(&cfg, files, dir)
-	if err != nil {
-		return 0, emitError(*out, stdout, &cfg, tool, err.Error())
+	internal, external := splitExternal(files)
+	merged := map[string]json.RawMessage{}
+	passes := []pass{{id: id, importPath: cfg.ImportPath, files: internal, vetxOnly: cfg.VetxOnly, vetxOutput: cfg.VetxOutput}}
+	if len(external) > 0 && !cfg.VetxOnly {
+		passes = append(passes, pass{id: id + "_test", importPath: cfg.ImportPath + "_test", files: external})
 	}
-	inner := checkerConfig{
-		ID: id, Compiler: "gc", ImportPath: cfg.ImportPath, GoVersion: cfg.GoVersion,
-		GoFiles: files, ImportMap: importMap, PackageFile: cfg.PackageFile,
-		Standard: cfg.Standard, PackageVetx: vetx, VetxOnly: cfg.VetxOnly,
-		VetxOutput: cfg.VetxOutput, Stdout: report,
-	}
-	encoded, err := json.Marshal(inner)
-	if err != nil {
-		return 1, err
-	}
-	cfgPath := filepath.Join(dir, "unit.cfg")
-	if err := os.WriteFile(cfgPath, encoded, 0o644); err != nil {
-		return 1, err
-	}
-	payload, err := json.Marshal(childPayload{Extra: extra, GOOS: cfg.GOOS, GOARCH: cfg.GOARCH})
-	if err != nil {
-		return 1, err
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return 1, err
-	}
-	var errBuf bytes.Buffer
-	cmd := exec.Command(exe, "-json", cfgPath)
-	cmd.Env = append(os.Environ(), ChildEnv+"="+string(payload))
-	cmd.Stderr = &errBuf
-	if err := cmd.Run(); err != nil {
-		msg := errBuf.String()
-		if strings.TrimSpace(msg) == "" {
-			msg = err.Error()
+	for i, p := range passes {
+		if len(p.files) == 0 {
+			continue
 		}
-		return 0, emitError(*out, stdout, &cfg, tool, msg)
-	}
-	data, err := os.ReadFile(report)
-	if err != nil || len(bytes.TrimSpace(data)) == 0 {
-		if cfg.VetxOnly {
-			return 0, emit(*out, stdout, &cfg, nil)
+		passDir := filepath.Join(dir, fmt.Sprint(i))
+		if err := os.Mkdir(passDir, 0o755); err != nil {
+			return 1, err
 		}
-		return 0, emitError(*out, stdout, &cfg, tool, "analysis produced no report: "+errBuf.String())
+		byAnalyzer, msg, err := analyze(&cfg, p, extra, passDir)
+		if err != nil {
+			return 1, err
+		}
+		if msg != "" {
+			return 0, emitError(*out, stdout, &cfg, tool, msg)
+		}
+		merged = mergeDiagnostics(merged, byAnalyzer)
 	}
-	var tree map[string]map[string]json.RawMessage
-	if err := json.Unmarshal(data, &tree); err != nil {
-		return 0, emitError(*out, stdout, &cfg, tool, "unreadable report: "+err.Error())
-	}
-	renamed := map[string]map[string]json.RawMessage{}
-	for _, byAnalyzer := range tree {
-		renamed[cfg.ImportPath] = mergeTools(renamed[cfg.ImportPath], byAnalyzer)
-	}
-	owned := filterOwned(renamed, cfg.OwnedFiles)
+	owned := filterOwned(map[string]map[string]json.RawMessage{cfg.ImportPath: merged}, cfg.OwnedFiles, root)
 	if opts.Filter != nil {
 		owned = opts.Filter(&cfg, owned)
 	}
 	return 0, emit(*out, stdout, &cfg, owned)
+}
+
+type pass struct {
+	id         string
+	importPath string
+	vetxOutput string
+	files      []string
+	vetxOnly   bool
+}
+
+func splitExternal(files []string) ([]string, []string) {
+	var internal, external []string
+	fset := token.NewFileSet()
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			f, err := parser.ParseFile(fset, path, nil, parser.PackageClauseOnly)
+			if err == nil && strings.HasSuffix(f.Name.Name, "_test") {
+				external = append(external, path)
+				continue
+			}
+		}
+		internal = append(internal, path)
+	}
+	return internal, external
+}
+
+func analyze(cfg *Config, p pass, extra []string, dir string) (map[string]json.RawMessage, string, error) {
+	report := filepath.Join(dir, "report.json")
+	vetx, importMap, err := vetxForImports(cfg, p.files, dir)
+	if err != nil {
+		return nil, err.Error(), nil
+	}
+	inner := checkerConfig{
+		ID: p.id, Compiler: "gc", ImportPath: p.importPath, GoVersion: cfg.GoVersion,
+		GoFiles: p.files, ImportMap: importMap, PackageFile: cfg.PackageFile,
+		Standard: cfg.Standard, PackageVetx: vetx, VetxOnly: p.vetxOnly,
+		VetxOutput: p.vetxOutput, Stdout: report,
+	}
+	encoded, err := json.Marshal(inner)
+	if err != nil {
+		return nil, "", err
+	}
+	cfgPath := filepath.Join(dir, "unit.cfg")
+	if err = os.WriteFile(cfgPath, encoded, 0o644); err != nil {
+		return nil, "", err
+	}
+	payload, err := json.Marshal(childPayload{Extra: extra, GOOS: cfg.GOOS, GOARCH: cfg.GOARCH})
+	if err != nil {
+		return nil, "", err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, "", err
+	}
+	var errBuf bytes.Buffer
+	cmd := exec.CommandContext(context.Background(), exe, "-json", cfgPath)
+	cmd.Args[0] = os.Args[0]
+	cmd.Env = append(os.Environ(), ChildEnv+"="+string(payload))
+	cmd.Stderr = &errBuf
+	if err = cmd.Run(); err != nil {
+		msg := errBuf.String()
+		if strings.TrimSpace(msg) == "" {
+			msg = err.Error()
+		}
+		return nil, msg, nil
+	}
+	data, err := os.ReadFile(report)
+	if err != nil || len(bytes.TrimSpace(data)) == 0 {
+		if p.vetxOnly {
+			return nil, "", nil
+		}
+		return nil, "", fmt.Errorf("analysis produced no report: %s", strings.TrimSpace(errBuf.String()))
+	}
+	var tree map[string]map[string]json.RawMessage
+	if err := json.Unmarshal(data, &tree); err != nil {
+		return nil, "", fmt.Errorf("unreadable report: %w", err)
+	}
+	var merged map[string]json.RawMessage
+	for _, byAnalyzer := range tree {
+		merged = mergeTools(merged, byAnalyzer)
+	}
+	return merged, "", nil
+}
+
+func mergeDiagnostics(dst, src map[string]json.RawMessage) map[string]json.RawMessage {
+	for name, raw := range src {
+		prev, ok := dst[name]
+		if !ok {
+			dst[name] = raw
+			continue
+		}
+		var a, b []json.RawMessage
+		if json.Unmarshal(raw, &b) != nil {
+			dst[name] = raw
+			continue
+		}
+		if json.Unmarshal(prev, &a) != nil {
+			continue
+		}
+		joined, err := json.Marshal(append(a, b...))
+		if err != nil {
+			continue
+		}
+		dst[name] = joined
+	}
+	return dst
 }
 
 func mergeTools(dst, src map[string]json.RawMessage) map[string]json.RawMessage {
@@ -441,7 +606,7 @@ func Run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 	}
 	code, err := run(tool, analyzers, opts, args, stdout, stderr)
 	if err != nil {
-		fmt.Fprintln(stderr, tool+":", err)
+		log.New(stderr, "", 0).Println(tool+":", err)
 		if code == 0 {
 			code = 1
 		}

@@ -1,57 +1,48 @@
-use std::time::Duration;
+//! HTTP helpers for registry clients.
+
+use core::time::Duration;
 
 use base64::Engine as _;
+use base64::engine::general_purpose;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
-/// Builds the HTTPS agent for publish uploads with the proxy from the environment.
-pub fn publish_agent() -> ureq::Agent {
-    publish_agent_with_proxy(ureq::Proxy::try_from_env())
+const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
+fn settings() -> dx_http::Settings {
+    dx_http::Settings {
+        https_only: false,
+        idle_timeout: Duration::from_secs(300),
+        follow_redirects: false,
+        ..dx_http::Settings::default()
+    }
 }
 
-/// Builds the HTTPS agent for publish uploads with an explicit proxy.
-pub fn publish_agent_with_proxy(proxy: Option<ureq::Proxy>) -> ureq::Agent {
-    agent_config(proxy)
-        .timeout_global(Some(Duration::from_secs(600)))
-        .build()
-        .into()
+pub(crate) fn client() -> Result<dx_http::Client, dx_http::Error> {
+    dx_http::Client::new(settings())
 }
 
-/// Builds the HTTPS agent for large blob uploads with the proxy from the environment.
-pub fn upload_agent() -> ureq::Agent {
-    upload_agent_with_proxy(ureq::Proxy::try_from_env())
+#[cfg(test)]
+pub(crate) fn test_client() -> dx_http::Client {
+    let settings = dx_http::Settings {
+        attempts: 1,
+        ..settings()
+    };
+    dx_http::Client::with_env(settings, |_| None).expect("http client")
 }
 
-/// Builds the HTTPS agent for large blob uploads: no global deadline, only stall timeouts.
-pub fn upload_agent_with_proxy(proxy: Option<ureq::Proxy>) -> ureq::Agent {
-    agent_config(proxy)
-        .timeout_per_read(Some(Duration::from_secs(300)))
-        .timeout_per_write(Some(Duration::from_secs(300)))
-        .build()
-        .into()
-}
-
-fn agent_config(
-    proxy: Option<ureq::Proxy>,
-) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let tls = ureq::tls::TlsConfig::builder()
-        .provider(ureq::tls::TlsProvider::Rustls)
-        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-        .build();
-    ureq::Agent::config_builder()
-        .tls_config(tls)
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_connect(Some(Duration::from_secs(30)))
-        .proxy(proxy)
-}
-
-/// Encodes one file as a single-part multipart/form-data body and returns its content type.
-pub fn multipart_single_file(field: &str, filename: &str, bytes: &[u8]) -> (String, Vec<u8>) {
+pub(crate) fn multipart_single_file(
+    field: &str,
+    filename: &str,
+    bytes: &[u8],
+) -> (String, Vec<u8>) {
     multipart_form(&[], field, filename, bytes)
 }
 
-/// Encodes text fields followed by one file as a multipart/form-data body and returns its content type.
-pub fn multipart_form(
+pub(crate) fn multipart_form(
     fields: &[(&str, &str)],
     file_field: &str,
     filename: &str,
@@ -65,12 +56,13 @@ pub fn multipart_form(
             hay.windows(candidate.len())
                 .any(|window| window == candidate.as_bytes())
         };
-        if !clash(bytes) && !fields.iter().any(|(_, value)| clash(value.as_bytes())) {
+        if !clash(bytes) && !fields.iter().any(|field| clash(field.1.as_bytes())) {
             break candidate;
         }
     };
     let mut body = Vec::new();
-    for (name, value) in fields {
+    for field in fields {
+        let (name, value) = *field;
         body.extend_from_slice(
             format!(
                 "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
@@ -89,29 +81,18 @@ pub fn multipart_form(
     (format!("multipart/form-data; boundary={boundary}"), body)
 }
 
-/// Returns the Authorization value `Bearer base64(user:pass)`.
-pub fn bearer_basic(user: &str, pass: &str) -> String {
-    let token = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"));
+pub(crate) fn bearer_basic(user: &str, pass: &str) -> String {
+    let token = general_purpose::STANDARD.encode(format!("{user}:{pass}"));
     format!("Bearer {token}")
 }
 
-/// Returns the Authorization value `Basic base64(user:pass)`.
-pub fn basic_auth(user: &str, pass: &str) -> String {
-    let token = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"));
+pub(crate) fn basic_auth(user: &str, pass: &str) -> String {
+    let token = general_purpose::STANDARD.encode(format!("{user}:{pass}"));
     format!("Basic {token}")
 }
 
-/// Percent-encodes one query value, keeping only unreserved characters.
-pub fn query_escape(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for byte in value.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
+pub(crate) fn query_escape(value: &str) -> String {
+    utf8_percent_encode(value, UNRESERVED).to_string()
 }
 
 #[cfg(test)]
@@ -136,7 +117,10 @@ mod tests {
         let tail = format!("\r\n--{boundary}--\r\n");
         assert!(body.starts_with(head.as_bytes()));
         assert!(body.ends_with(tail.as_bytes()));
-        assert_eq!(&body[head.len()..body.len() - tail.len()], &payload[..]);
+        assert_eq!(
+            &body[head.len()..body.len() - tail.len()],
+            payload.as_slice()
+        );
     }
 
     #[test]

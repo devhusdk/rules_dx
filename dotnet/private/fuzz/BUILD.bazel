@@ -1,0 +1,51 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("//core:fuzz.bzl", "dx_fuzz_binary")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary")
+
+_SUPPORTED = select({
+    "@platforms//os:linux": [],
+    "@platforms//os:macos": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+# keep
+rust_binary(
+    name = "instrument",
+    srcs = ["instrument/main.rs"],
+    crate_name = "instrument",
+    crate_root = "instrument/main.rs",
+    visibility = ["//:__subpackages__"],
+)
+
+cc_binary(
+    name = "libfuzzer_dotnet_bin",
+    testonly = True,
+    srcs = ["@dx_libfuzzer_dotnet//:libfuzzer-dotnet.cc"],
+    copts = ["-fsanitize=fuzzer"],
+    linkopts = ["-fsanitize=fuzzer"],
+    linkstatic = select({
+        "@platforms//os:macos": False,
+        "//conditions:default": True,
+    }),
+    target_compatible_with = _SUPPORTED + select({
+        "@llvm//config:fuzzer_enabled": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    visibility = ["//visibility:private"],
+)
+
+dx_fuzz_binary(
+    name = "libfuzzer_dotnet",
+    testonly = True,
+    binary = ":libfuzzer_dotnet_bin",
+    target_compatible_with = _SUPPORTED,
+    visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = ["//tools/ci:__pkg__"],
+)

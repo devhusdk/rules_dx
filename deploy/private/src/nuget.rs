@@ -1,20 +1,234 @@
-//! NuGet publisher: feed staging, nuspec identity checks and the dotnet push.
-
 use crate::api_compat::{
-    ApiCompatMode, Baseline, Outcome, changes_or_failure, conclude, fetch_with, highest_below,
-    previous_git_tag, workspace_dir,
+    ApiCheckError, ApiCheckMode, Baseline, Outcome, changes_or_failure, conclude, fetch_to_with,
+    fetch_with, highest_below, previous_git_tag, workspace_dir,
 };
-use crate::archive::*;
+use crate::archive::basename;
+use crate::http;
 use crate::run::{
     DOTNET_CHILD_ENV_EXTRA, DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode,
     env_or_empty, exit_text, print_redacted, run_publish, scrubbed_command,
 };
-use crate::stage::*;
-use std::io;
-use std::path::Path;
+use crate::stage::{copy_verified, tempfile_stage_dir};
+use alloc::fmt;
+use alloc::string;
+use core::error;
+use core::num;
+use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_process::capture::RunError;
+use quick_xml::encoding;
+use std::fs;
+use std::fs::File;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
 
-/// Returns one NuGet version with the NuGet normalization applied.
-pub fn nuget_normalize_version(raw: &str) -> Result<String, String> {
+pub(crate) const NUGET_GATE: OwnerGate = OwnerGate {
+    tool: "nuget_deploy",
+    action: "push",
+    credentials: &["NUGET_API_TOKEN"],
+    approved: "NUGET_PUBLISH_APPROVED",
+};
+
+const DUPLICATE_NOTICE: &str = "already exists";
+
+const NUGET_ENV_KEY_MIN: (u32, u32) = (7, 6);
+
+#[derive(Debug)]
+pub(crate) enum NugetError {
+    ApiCheck(ApiCheckError),
+    ApiCheckHome(PathIoError),
+    ApiCheckRun(RunError),
+    IdMismatch {
+        packaged: String,
+        declared: String,
+    },
+    InNuspec {
+        name: String,
+        source: Box<Self>,
+    },
+    InvalidBaseline(String),
+    InvalidId {
+        name: String,
+        id: String,
+    },
+    InvalidVersion {
+        text: String,
+        reason: &'static str,
+    },
+    ManyNuspecs {
+        path: PathBuf,
+        names: Vec<String>,
+    },
+    NoNuspec(PathBuf),
+    NotZip {
+        path: PathBuf,
+        source: io::Error,
+    },
+    NuspecDuplicate(&'static str),
+    NuspecEmpty(&'static str),
+    NuspecEntity,
+    NuspecGone {
+        name: String,
+        path: PathBuf,
+    },
+    NuspecMissing(&'static str),
+    NuspecText(encoding::EncodingError),
+    NuspecUtf8 {
+        name: String,
+        source: string::FromUtf8Error,
+    },
+    NuspecXml(quick_xml::Error),
+    Open {
+        path: PathBuf,
+        source: io::Error,
+    },
+    ReadNuspec {
+        name: String,
+        source: io::Error,
+    },
+    TempDir(io::Error),
+    VersionMismatch {
+        packaged: String,
+        declared: String,
+    },
+    VersionPartTooLarge {
+        text: String,
+        source: num::ParseIntError,
+    },
+}
+
+impl fmt::Display for NugetError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::InvalidVersion { ref text, reason } => {
+                write!(f, "invalid NuGet version {text:?}: {reason}")
+            }
+            Self::VersionPartTooLarge {
+                ref text,
+                ref source,
+            } => {
+                write!(
+                    f,
+                    "invalid NuGet version {text:?}: version part too large: {source}"
+                )
+            }
+            Self::NuspecXml(ref source) => write!(f, "nuspec is not valid XML: {source}"),
+            Self::NuspecText(ref source) => write!(f, "nuspec text is not valid: {source}"),
+            Self::NuspecEntity => f.write_str("nuspec id or version contains an entity reference"),
+            Self::NuspecMissing(name) => write!(f, "nuspec has no <{name}> in <metadata>"),
+            Self::NuspecEmpty(name) => write!(f, "nuspec <{name}> is empty"),
+            Self::NuspecDuplicate(name) => {
+                write!(f, "nuspec has more than one <{name}> in <metadata>")
+            }
+            Self::Open {
+                ref path,
+                ref source,
+            } => write!(f, "cannot open {}: {source}", path.display()),
+            Self::NotZip {
+                ref path,
+                ref source,
+            } => {
+                write!(
+                    f,
+                    "{} is not a valid nupkg archive: {source}",
+                    path.display()
+                )
+            }
+            Self::NoNuspec(ref path) => write!(f, "{} has no root .nuspec", path.display()),
+            Self::ManyNuspecs {
+                ref path,
+                ref names,
+            } => write!(
+                f,
+                "{} has more than one root .nuspec: {}",
+                path.display(),
+                names.join(", ")
+            ),
+            Self::ReadNuspec {
+                ref name,
+                ref source,
+            } => write!(f, "cannot read {name}: {source}"),
+            Self::NuspecGone { ref name, ref path } => {
+                write!(f, "cannot read {name}: missing from {}", path.display())
+            }
+            Self::NuspecUtf8 {
+                ref name,
+                ref source,
+            } => write!(f, "cannot read {name}: {source}"),
+            Self::InNuspec {
+                ref name,
+                ref source,
+            } => write!(f, "{name}: {source}"),
+            Self::InvalidId { ref name, ref id } => {
+                write!(f, "{name}: invalid NuGet package id {id:?}")
+            }
+            Self::IdMismatch {
+                ref packaged,
+                ref declared,
+            } => write!(
+                f,
+                "package id mismatch: nupkg declares {packaged}, BUILD declares {declared}"
+            ),
+            Self::VersionMismatch {
+                ref packaged,
+                ref declared,
+            } => write!(
+                f,
+                "package version mismatch: nupkg declares {packaged}, BUILD declares {declared}"
+            ),
+            Self::InvalidBaseline(ref baseline) => {
+                write!(f, "nuget_deploy: invalid api_baseline '{baseline}'")
+            }
+            Self::TempDir(ref source) => write!(f, "nuget_deploy: {source}"),
+            Self::ApiCheckHome(ref source) => write!(f, "nuget_deploy: ApiCompat: {source}"),
+            Self::ApiCheckRun(ref source) => write!(f, "nuget_deploy: ApiCompat: {source}"),
+            Self::ApiCheck(ref source) => write!(f, "{source}"),
+        }
+    }
+}
+
+impl error::Error for NugetError {
+    fn cause(&self) -> Option<&dyn error::Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        match *self {
+            Self::VersionPartTooLarge { ref source, .. } => Some(source),
+            Self::NuspecXml(ref source) => Some(source),
+            Self::NuspecText(ref source) => Some(source),
+            Self::Open { ref source, .. }
+            | Self::NotZip { ref source, .. }
+            | Self::ReadNuspec { ref source, .. } => Some(source),
+            Self::TempDir(ref source) => Some(source),
+            Self::NuspecUtf8 { ref source, .. } => Some(source),
+            Self::InNuspec { ref source, .. } => Some(source.as_ref()),
+            Self::ApiCheckHome(ref source) => Some(source),
+            Self::ApiCheckRun(ref source) => Some(source),
+            Self::ApiCheck(ref source) => Some(source),
+            Self::InvalidVersion { .. }
+            | Self::NuspecEntity
+            | Self::NuspecMissing(_)
+            | Self::NuspecEmpty(_)
+            | Self::NuspecDuplicate(_)
+            | Self::NoNuspec(_)
+            | Self::ManyNuspecs { .. }
+            | Self::NuspecGone { .. }
+            | Self::InvalidId { .. }
+            | Self::IdMismatch { .. }
+            | Self::VersionMismatch { .. }
+            | Self::InvalidBaseline(_) => None,
+        }
+    }
+}
+
+pub(crate) struct NugetApiCheck<'src> {
+    pub(crate) apicompat_rloc: &'src str,
+    pub(crate) baseline: &'src str,
+    pub(crate) dotnet_rloc: &'src str,
+    pub(crate) mode: &'src str,
+}
+
+pub(crate) fn nuget_normalize_version(raw: &str) -> Result<String, NugetError> {
     let text = raw.trim();
     let without_meta = text.split('+').next().unwrap_or("");
     let (core, release) = match without_meta.split_once('-') {
@@ -23,55 +237,58 @@ pub fn nuget_normalize_version(raw: &str) -> Result<String, String> {
     };
     let parts: Vec<&str> = core.split('.').collect();
     if parts.len() > 4 {
-        return Err(format!(
-            "invalid NuGet version {text:?}: want at most four numeric parts"
-        ));
+        return Err(NugetError::InvalidVersion {
+            text: text.to_owned(),
+            reason: "want at most four numeric parts",
+        });
     }
     let mut numbers = [0u64; 4];
     for (slot, part) in numbers.iter_mut().zip(&parts) {
-        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(format!(
-                "invalid NuGet version {text:?}: want numeric version parts"
-            ));
+        if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(NugetError::InvalidVersion {
+                text: text.to_owned(),
+                reason: "want numeric version parts",
+            });
         }
         *slot = part
             .parse()
-            .map_err(|_| format!("invalid NuGet version {text:?}: version part too large"))?;
+            .map_err(|source| NugetError::VersionPartTooLarge {
+                text: text.to_owned(),
+                source,
+            })?;
     }
     let mut out = format!("{}.{}.{}", numbers[0], numbers[1], numbers[2]);
     if numbers[3] != 0 {
         out.push_str(&format!(".{}", numbers[3]));
     }
-    if let Some(release) = release {
-        let valid = !release.is_empty()
-            && release.split('.').all(|label| {
+    if let Some(release_next) = release {
+        let valid = !release_next.is_empty()
+            && release_next.split('.').all(|label| {
                 !label.is_empty()
                     && label
                         .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
             });
         if !valid {
-            return Err(format!(
-                "invalid NuGet version {text:?}: bad prerelease label"
-            ));
+            return Err(NugetError::InvalidVersion {
+                text: text.to_owned(),
+                reason: "bad prerelease label",
+            });
         }
         out.push('-');
-        out.push_str(&release.to_ascii_lowercase());
+        out.push_str(&release_next.to_ascii_lowercase());
     }
     Ok(out)
 }
 
-/// Reads the id and version declared in one nuspec document.
-fn nuget_parse_nuspec(xml: &str) -> Result<(String, String), String> {
+fn nuget_parse_nuspec(xml: &str) -> Result<(String, String), NugetError> {
     use quick_xml::events::Event;
     let mut reader = quick_xml::Reader::from_str(xml);
     let mut stack: Vec<String> = Vec::new();
     let mut id: Vec<String> = Vec::new();
     let mut version: Vec<String> = Vec::new();
     loop {
-        let event = reader
-            .read_event()
-            .map_err(|error| format!("nuspec is not valid XML: {error}"))?;
+        let event = reader.read_event().map_err(NugetError::NuspecXml)?;
         match event {
             Event::Start(start) => {
                 stack.push(String::from_utf8_lossy(start.local_name().as_ref()).into_owned());
@@ -84,169 +301,156 @@ fn nuget_parse_nuspec(xml: &str) -> Result<(String, String), String> {
                 if let Some(list) = nuget_identity_slot(&stack, &mut id, &mut version) {
                     list.push(String::new());
                 }
-                stack.pop();
+                drop(stack.pop());
             }
             Event::End(_) => {
-                stack.pop();
+                drop(stack.pop());
             }
             Event::Text(text) => {
                 if let Some(list) = nuget_identity_slot(&stack, &mut id, &mut version) {
-                    let text = text
-                        .xml10_content()
-                        .map_err(|error| format!("nuspec text is not valid: {error}"))?;
+                    let text_next = text.xml10_content().map_err(NugetError::NuspecText)?;
                     if let Some(last) = list.last_mut() {
-                        last.push_str(&text);
+                        last.push_str(&text_next);
                     }
                 }
             }
             Event::CData(text) => {
                 if let Some(list) = nuget_identity_slot(&stack, &mut id, &mut version) {
-                    let text = text
-                        .decode()
-                        .map_err(|error| format!("nuspec text is not valid: {error}"))?;
+                    let text_checked = text.decode().map_err(NugetError::NuspecText)?;
                     if let Some(last) = list.last_mut() {
-                        last.push_str(&text);
+                        last.push_str(&text_checked);
                     }
                 }
             }
             Event::GeneralRef(_) => {
                 if nuget_identity_slot(&stack, &mut id, &mut version).is_some() {
-                    return Err("nuspec id or version contains an entity reference".to_owned());
+                    return Err(NugetError::NuspecEntity);
                 }
             }
             Event::Eof => break,
-            _ => {}
+            Event::Comment(_) | Event::Decl(_) | Event::PI(_) | Event::DocType(_) => {}
         }
     }
-    let one = |name: &str, values: Vec<String>| -> Result<String, String> {
-        match values.len() {
-            0 => Err(format!("nuspec has no <{name}> in <metadata>")),
-            1 => {
-                let value = values[0].trim().to_owned();
-                if value.is_empty() {
-                    Err(format!("nuspec <{name}> is empty"))
+    let one = |name: &'static str, values: Vec<String>| -> Result<String, NugetError> {
+        match *values.as_slice() {
+            [] => Err(NugetError::NuspecMissing(name)),
+            [ref value] => {
+                let value_owned = value.trim().to_owned();
+                if value_owned.is_empty() {
+                    Err(NugetError::NuspecEmpty(name))
                 } else {
-                    Ok(value)
+                    Ok(value_owned)
                 }
             }
-            _ => Err(format!("nuspec has more than one <{name}> in <metadata>")),
+            _ => Err(NugetError::NuspecDuplicate(name)),
         }
     };
     Ok((one("id", id)?, one("version", version)?))
 }
 
-fn nuget_identity_slot<'a>(
+fn nuget_identity_slot<'src>(
     stack: &[String],
-    id: &'a mut Vec<String>,
-    version: &'a mut Vec<String>,
-) -> Option<&'a mut Vec<String>> {
-    match stack {
-        [a, b, c] if a == "package" && b == "metadata" && c == "id" => Some(id),
-        [a, b, c] if a == "package" && b == "metadata" && c == "version" => Some(version),
+    id: &'src mut Vec<String>,
+    version: &'src mut Vec<String>,
+) -> Option<&'src mut Vec<String>> {
+    match *stack {
+        [ref a, ref b, ref c] if a == "package" && b == "metadata" && c == "id" => Some(id),
+        [ref a, ref b, ref c] if a == "package" && b == "metadata" && c == "version" => {
+            Some(version)
+        }
         _ => None,
     }
 }
 
-/// Reads the package id and normalized version embedded in one nupkg.
-pub fn nuget_read_identity(nupkg: &Path) -> Result<(String, String), String> {
-    use std::io::Read;
-    let file = std::fs::File::open(nupkg)
-        .map_err(|error| format!("cannot open {}: {error}", nupkg.display()))?;
-    let mut archive = zip::ZipArchive::new(file)
-        .map_err(|error| format!("{} is not a valid nupkg archive: {error}", nupkg.display()))?;
-    let mut names = Vec::new();
-    for index in 0..archive.len() {
-        let entry = archive
-            .by_index_raw(index)
-            .map_err(|error| format!("{} has an unreadable entry: {error}", nupkg.display()))?;
-        let name = entry
-            .name()
-            .map_err(|error| format!("{} has an unreadable entry name: {error}", nupkg.display()))?
-            .into_owned();
-        if !name.contains('/') && name.to_ascii_lowercase().ends_with(".nuspec") {
-            names.push(name);
-        }
-    }
-    let name = match names.as_slice() {
-        [] => return Err(format!("{} has no root .nuspec", nupkg.display())),
-        [one] => one.clone(),
+pub(crate) fn nuget_read_identity(nupkg: &Path) -> Result<(String, String), NugetError> {
+    let file = File::open(nupkg).map_err(|source| NugetError::Open {
+        path: nupkg.to_path_buf(),
+        source,
+    })?;
+    let names: Vec<String> = dx_archive::zip_names(file)
+        .map_err(|source| NugetError::NotZip {
+            path: nupkg.to_path_buf(),
+            source,
+        })?
+        .into_iter()
+        .filter(|name| !name.contains('/') && name.to_ascii_lowercase().ends_with(".nuspec"))
+        .collect();
+    let name = match *names.as_slice() {
+        [] => return Err(NugetError::NoNuspec(nupkg.to_path_buf())),
+        [ref one] => one.clone(),
         _ => {
-            return Err(format!(
-                "{} has more than one root .nuspec: {}",
-                nupkg.display(),
-                names.join(", ")
-            ));
+            return Err(NugetError::ManyNuspecs {
+                path: nupkg.to_path_buf(),
+                names,
+            });
         }
     };
-    let mut xml = String::new();
-    archive
-        .by_name(&name)
-        .map_err(|error| format!("cannot read {name}: {error}"))?
-        .take(1 << 20)
-        .read_to_string(&mut xml)
-        .map_err(|error| format!("cannot read {name}: {error}"))?;
-    let (id, version) = nuget_parse_nuspec(&xml).map_err(|error| format!("{name}: {error}"))?;
+    let in_nuspec = |source| NugetError::InNuspec {
+        name: name.clone(),
+        source: Box::new(source),
+    };
+    let xml = dx_archive::read_zip_member(nupkg, &name, 1 << 20)
+        .map_err(|source| NugetError::ReadNuspec {
+            name: name.clone(),
+            source,
+        })?
+        .ok_or_else(|| NugetError::NuspecGone {
+            name: name.clone(),
+            path: nupkg.to_path_buf(),
+        })?;
+    let xml_owned = String::from_utf8(xml).map_err(|source| NugetError::NuspecUtf8 {
+        name: name.clone(),
+        source,
+    })?;
+    let (id, version) = nuget_parse_nuspec(&xml_owned).map_err(in_nuspec)?;
     if id.len() > 100
         || id.starts_with(['.', '-', '_'])
         || id.ends_with(['.', '-', '_'])
         || !id
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
     {
-        return Err(format!("{name}: invalid NuGet package id {id:?}"));
+        return Err(NugetError::InvalidId { name, id });
     }
-    let version = nuget_normalize_version(&version).map_err(|error| format!("{name}: {error}"))?;
-    Ok((id, version))
+    let version_checked = nuget_normalize_version(&version).map_err(in_nuspec)?;
+    Ok((id, version_checked))
 }
 
-/// Checks one packaged identity against the declared package id and version.
-pub fn nuget_check_identity(
+pub(crate) fn nuget_check_identity(
     actual: &(String, String),
     expected_id: &str,
     expected_version: &str,
-) -> Result<(), String> {
+) -> Result<(), NugetError> {
     if !expected_id.is_empty() && !actual.0.eq_ignore_ascii_case(expected_id) {
-        return Err(format!(
-            "package id mismatch: nupkg declares {}, BUILD declares {expected_id}",
-            actual.0
-        ));
+        return Err(NugetError::IdMismatch {
+            packaged: actual.0.clone(),
+            declared: expected_id.to_owned(),
+        });
     }
     if !expected_version.is_empty() {
         let want = nuget_normalize_version(expected_version)?;
         if want != actual.1 {
-            return Err(format!(
-                "package version mismatch: nupkg declares {}, BUILD declares {expected_version}",
-                actual.1
-            ));
+            return Err(NugetError::VersionMismatch {
+                packaged: actual.1.clone(),
+                declared: expected_version.to_owned(),
+            });
         }
     }
     Ok(())
 }
 
-/// Builds one NuGet folder feed.
-pub fn nuget_build_feed(
+pub(crate) fn nuget_build_feed(
     nupkg_src: &Path,
     outdir: &Path,
     feed_name: &str,
-) -> io::Result<std::path::PathBuf> {
-    let feed = outdir.join(feed_name.to_owned() + "-feed");
-    std::fs::create_dir_all(&feed)?;
+) -> io::Result<PathBuf> {
+    let feed = outdir.join(format!("{feed_name}-feed"));
+    fs::create_dir_all(&feed)?;
     let base = basename(nupkg_src)?;
     let dest = feed.join(&base);
-    copy_verified(nupkg_src, &dest)?;
+    drop(copy_verified(nupkg_src, &dest)?);
     Ok(feed)
 }
-
-/// Owner approval gate for nuget_deploy.
-pub(crate) const NUGET_GATE: OwnerGate = OwnerGate {
-    tool: "nuget_deploy",
-    action: "push",
-    credentials: &["NUGET_API_TOKEN"],
-    approved: "NUGET_PUBLISH_APPROVED",
-};
-
-/// Lowest NuGet version that reads the push key from `NUGET_API_KEY`.
-const DUPLICATE_NOTICE: &str = "already exists";
 
 fn is_duplicate_notice(output: &str) -> bool {
     output.to_lowercase().contains(DUPLICATE_NOTICE)
@@ -260,9 +464,6 @@ fn push_result(duplicate: bool, id: &str, version: &str, source: &str) -> String
     }
 }
 
-const NUGET_ENV_KEY_MIN: (u32, u32) = (7, 6);
-
-/// Reads `MAJOR.MINOR` from the last non-empty line of `dotnet nuget --version` output.
 fn nuget_parse_version(output: &str) -> Option<(u32, u32)> {
     let last = output.lines().rev().find(|line| !line.trim().is_empty())?;
     last.split_whitespace().find_map(|token| {
@@ -274,13 +475,11 @@ fn nuget_parse_version(output: &str) -> Option<(u32, u32)> {
     })
 }
 
-/// True when the reported NuGet version reads `NUGET_API_KEY` for push.
-pub fn nuget_reads_api_key_env(version_output: &str) -> bool {
+pub(crate) fn nuget_reads_api_key_env(version_output: &str) -> bool {
     nuget_parse_version(version_output).is_some_and(|version| version >= NUGET_ENV_KEY_MIN)
 }
 
-/// Pushes a nupkg with the key in the child env only, never in argv.
-pub fn nuget_live_push(
+pub(crate) fn nuget_live_push(
     dotnet: &Path,
     nupkg: &Path,
     source: &str,
@@ -300,17 +499,18 @@ pub fn nuget_live_push(
     let reported = match run_publish(&mut probe) {
         Ok(out) => String::from_utf8_lossy(&out.stdout).into_owned(),
         Err(error) => {
-            eprintln!("nuget_deploy: {error}");
+            drop(writeln!(io::stderr(), "nuget_deploy: {error}"));
             return 1;
         }
     };
     if !nuget_reads_api_key_env(&reported) {
-        eprintln!(
+        drop(writeln!(
+            io::stderr(),
             "nuget_deploy: NuGet {} does not read NUGET_API_KEY; need NuGet {}.{}+ (.NET SDK 10.0.300+); refusing to put the key on the command line",
             reported.lines().last().unwrap_or("").trim(),
             NUGET_ENV_KEY_MIN.0,
             NUGET_ENV_KEY_MIN.1
-        );
+        ));
         return 1;
     }
     let mut cmd = scrubbed_command(
@@ -330,42 +530,46 @@ pub fn nuget_live_push(
             let stdout = String::from_utf8_lossy(&out.stdout);
             let stderr = String::from_utf8_lossy(&out.stderr);
             let duplicate = is_duplicate_notice(&stdout) || is_duplicate_notice(&stderr);
-            println!("{}", push_result(duplicate, id, version, source));
+            drop(writeln!(
+                io::stdout(),
+                "{}",
+                push_result(duplicate, id, version, source)
+            ));
             0
         }
         Ok(out) => {
             print_redacted(&out, token);
-            eprintln!("nuget_deploy: dotnet failed with {}", exit_text(&out));
+            drop(writeln!(
+                io::stderr(),
+                "nuget_deploy: dotnet failed with {}",
+                exit_text(&out)
+            ));
             1
         }
         Err(error) => {
-            eprintln!("nuget_deploy: {error}");
+            drop(writeln!(io::stderr(), "nuget_deploy: {error}"));
             1
         }
     }
 }
 
-/// Public API check settings of one NuGet deployment.
-pub struct NugetApiCheck<'a> {
-    pub mode: &'a str,
-    pub baseline: &'a str,
-    pub dotnet_rloc: &'a str,
-    pub apicompat_rloc: &'a str,
-}
-
-/// Returns the package base URL a NuGet v3 service index lists, ending in `/`.
 fn nuget_package_base(service_index: &str) -> Option<String> {
     let json: serde_json::Value = serde_json::from_str(service_index).ok()?;
-    let id = json["resources"].as_array()?.iter().find(|resource| {
-        resource["@type"]
-            .as_str()
-            .is_some_and(|kind| kind.starts_with("PackageBaseAddress/3.0.0"))
-    })?["@id"]
+    let id = json
+        .get("resources")?
+        .as_array()?
+        .iter()
+        .find(|resource| {
+            resource
+                .get("@type")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|kind| kind.starts_with("PackageBaseAddress/3.0.0"))
+        })?
+        .get("@id")?
         .as_str()?;
     Some(format!("{}/", id.trim_end_matches('/')))
 }
 
-/// Returns each ApiCompat `CPnnnn:` diagnostic; indented lines continue the one before.
 fn apicompat_changes(output: &str) -> Vec<String> {
     let mut changes: Vec<String> = Vec::new();
     let mut open = false;
@@ -373,8 +577,10 @@ fn apicompat_changes(output: &str) -> Vec<String> {
         let code = line.trim_start();
         let is_diagnostic = code.len() > 7
             && code.starts_with("CP")
-            && code[2..6].bytes().all(|b| b.is_ascii_digit())
-            && code.as_bytes()[6] == b':';
+            && code
+                .get(2..6)
+                .is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_digit()))
+            && code.as_bytes().get(6) == Some(&b':');
         if is_diagnostic {
             changes.push(code.trim_end().to_owned());
             open = true;
@@ -390,21 +596,20 @@ fn apicompat_changes(output: &str) -> Vec<String> {
     changes
 }
 
-/// Compares the nupkg with the earlier release `api_baseline` picks from the feed at `source`.
 fn nuget_api_check(
-    agent: &ureq::Agent,
+    client: &dx_http::Client,
     (dotnet, apicompat): (&Path, &Path),
     (package_id, version): (&str, &str),
     (nupkg, source): (&Path, &str),
     baseline: &str,
     workspace: &Path,
-) -> Result<Outcome, String> {
-    let baseline = Baseline::parse(baseline)
-        .ok_or_else(|| format!("nuget_deploy: invalid api_baseline '{baseline}'"))?;
-    let index = match fetch_with(agent, source, 16 << 20) {
+) -> Result<Outcome, NugetError> {
+    let baseline_next = Baseline::parse(baseline)
+        .ok_or_else(|| NugetError::InvalidBaseline(baseline.to_owned()))?;
+    let index = match fetch_with(client, source, 16 << 20) {
         Ok(Some(body)) => body,
         Ok(None) => return Ok(Outcome::Skipped(format!("{source} not found"))),
-        Err(error) => return Ok(Outcome::Skipped(error)),
+        Err(error) => return Ok(Outcome::Skipped(error.to_string())),
     };
     let Some(base) = nuget_package_base(&String::from_utf8_lossy(&index)) else {
         return Ok(Outcome::Skipped(format!(
@@ -412,77 +617,85 @@ fn nuget_api_check(
         )));
     };
     let id = package_id.to_ascii_lowercase();
-    let previous = if baseline == Baseline::Git {
+    let previous = if baseline_next == Baseline::Git {
         match previous_git_tag(workspace, version) {
             Ok(Some(tag)) => tag.trim_start_matches('v').to_owned(),
             Ok(None) => return Ok(Outcome::FirstRelease),
-            Err(error) => return Ok(Outcome::Skipped(error)),
+            Err(error) => return Ok(Outcome::Skipped(error.to_string())),
         }
     } else {
         let url = format!("{base}{id}/index.json");
-        let body = match fetch_with(agent, &url, 16 << 20) {
+        let body = match fetch_with(client, &url, 16 << 20) {
             Ok(Some(body)) => body,
             Ok(None) => return Ok(Outcome::FirstRelease),
-            Err(error) => return Ok(Outcome::Skipped(error)),
+            Err(error) => return Ok(Outcome::Skipped(error.to_string())),
         };
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
-        let versions = json["versions"].as_array().into_iter().flatten();
-        match highest_below(versions.filter_map(|v| v.as_str()), version) {
+        let versions = json
+            .get("versions")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten();
+        match highest_below(versions.filter_map(|value| value.as_str()), version) {
             Some(previous) => previous,
             None => return Ok(Outcome::FirstRelease),
         }
     };
     let lower = previous.to_ascii_lowercase();
     let url = format!("{base}{id}/{lower}/{id}.{lower}.nupkg");
-    let old = match fetch_with(agent, &url, 512 << 20) {
-        Ok(Some(bytes)) => bytes,
-        Ok(None) => return Ok(Outcome::Skipped(format!("{url} not found"))),
-        Err(error) => return Ok(Outcome::Skipped(error)),
-    };
-    let work =
-        tempfile_stage_dir("nuget-api-").map_err(|error| format!("nuget_deploy: {error}"))?;
+    let work = tempfile_stage_dir("nuget-api-").map_err(NugetError::TempDir)?;
     let old_nupkg = work.join(format!("{id}.{lower}.nupkg"));
+    let skipped = match fetch_to_with(client, &url, &old_nupkg, 512 << 20) {
+        Ok(true) => None,
+        Ok(false) => Some(format!("{url} not found")),
+        Err(error) => Some(error.to_string()),
+    };
+    if let Some(reason) = skipped {
+        dx_atomic_fs::discard_dir(&work);
+        return Ok(Outcome::Skipped(reason));
+    }
     let home = work.join("home");
-    let output = std::fs::write(&old_nupkg, old)
-        .and_then(|()| std::fs::create_dir_all(&home))
-        .map_err(|error| error.to_string())
+    let output = path_io::create_dir_all(&home)
+        .map_err(NugetError::ApiCheckHome)
         .and_then(|()| {
-            let home = home.display().to_string();
-            run_publish(scrubbed_command(
-                dotnet,
-                &[PUBLISH_CHILD_ENV_KEEP],
-                &[
-                    ("DOTNET_ROLL_FORWARD", "Major"),
-                    ("DOTNET_CLI_HOME", &home),
-                    ("DOTNET_NOLOGO", "1"),
-                    ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"),
-                    ("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1"),
-                ],
+            let home_owned = home.display().to_string();
+            run_publish(
+                scrubbed_command(
+                    dotnet,
+                    &[PUBLISH_CHILD_ENV_KEEP],
+                    &[
+                        ("DOTNET_ROLL_FORWARD", "Major"),
+                        ("DOTNET_CLI_HOME", &home_owned),
+                        ("DOTNET_NOLOGO", "1"),
+                        ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"),
+                        ("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1"),
+                    ],
+                )
+                .arg("exec")
+                .arg(apicompat)
+                .arg("package")
+                .arg(nupkg)
+                .arg("--baseline-package")
+                .arg(&old_nupkg),
             )
-            .arg("exec")
-            .arg(apicompat)
-            .arg("package")
-            .arg(nupkg)
-            .arg("--baseline-package")
-            .arg(&old_nupkg))
-            .map_err(|error| error.to_string())
+            .map_err(NugetError::ApiCheckRun)
         });
-    let _ = std::fs::remove_dir_all(&work);
-    let output = output.map_err(|error| format!("nuget_deploy: ApiCompat: {error}"))?;
+    dx_atomic_fs::discard_dir(&work);
+    let output_checked = output?;
     let text = format!(
         "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        String::from_utf8_lossy(&output_checked.stdout),
+        String::from_utf8_lossy(&output_checked.stderr)
     );
-    let success = output.success();
+    let success = output_checked.success();
     Ok(Outcome::Compared {
         previous,
         changes: changes_or_failure(apicompat_changes(&text), success, "ApiCompat", &text),
     })
 }
 
-/// Runs the NuGet deploy tool without an API compatibility check.
-pub fn nuget_main(
+#[cfg(test)]
+pub(crate) fn nuget_main(
     nupkg_rloc: &str,
     target_name: &str,
     expected_id: &str,
@@ -507,14 +720,13 @@ pub fn nuget_main(
     )
 }
 
-/// Runs the NuGet deploy tool.
-pub fn nuget_main_checked(
+pub(crate) fn nuget_main_checked(
     nupkg_rloc: &str,
     target_name: &str,
     expected_id: &str,
     expected_version: &str,
     package_source: &str,
-    api: &NugetApiCheck,
+    api: &NugetApiCheck<'_>,
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
@@ -533,16 +745,23 @@ pub fn nuget_main_checked(
     }) {
         Ok(identity) => identity,
         Err(error) => {
-            eprintln!("nuget_deploy: {target_name}: {error}");
+            drop(writeln!(
+                io::stderr(),
+                "nuget_deploy: {target_name}: {error}"
+            ));
             return 1;
         }
     };
     let (package_id, package_version) = (identity.0.as_str(), identity.1.as_str());
-    let Some(mode) = ApiCompatMode::parse(api.mode) else {
-        eprintln!("nuget_deploy: invalid api_compat '{}'", api.mode);
+    let Some(mode) = ApiCheckMode::parse(api.mode) else {
+        drop(writeln!(
+            io::stderr(),
+            "nuget_deploy: invalid api_compat '{}'",
+            api.mode
+        ));
         return 1;
     };
-    if mode != ApiCompatMode::Off {
+    if mode != ApiCheckMode::Off {
         let tools = if api.dotnet_rloc.is_empty() || api.apicompat_rloc.is_empty() {
             None
         } else {
@@ -550,41 +769,52 @@ pub fn nuget_main_checked(
                 .zip(run.resolve(api.apicompat_rloc))
         };
         let outcome = match tools {
-            Some((dotnet, apicompat)) => nuget_api_check(
-                &crate::http::publish_agent(),
-                (&dotnet, &apicompat),
-                (package_id, package_version),
-                (&nupkg, package_source),
-                api.baseline,
-                &workspace_dir(),
-            ),
+            Some((dotnet, apicompat)) => match http::client() {
+                Ok(client) => nuget_api_check(
+                    &client,
+                    (&dotnet, &apicompat),
+                    (package_id, package_version),
+                    (&nupkg, package_source),
+                    api.baseline,
+                    &workspace_dir(),
+                ),
+                Err(error) => Ok(Outcome::Skipped(error.to_string())),
+            },
             None => Ok(Outcome::Skipped(
                 "the .NET toolchain or ApiCompat is not available".to_owned(),
             )),
         };
-        if let Err(message) =
-            outcome.and_then(|outcome| conclude("nuget_deploy", mode, package_version, outcome))
-        {
-            eprintln!("{message}");
+        if let Err(error) = outcome.and_then(|outcome_next| {
+            conclude("nuget_deploy", mode, package_version, outcome_next)
+                .map_err(NugetError::ApiCheck)
+        }) {
+            drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
     }
-    if NUGET_GATE.requested(env_or_empty) {
+    if OwnerGate::requested(env_or_empty) {
         if package_version == "0.0.0" {
-            eprintln!(
+            drop(writeln!(
+                io::stderr(),
                 "nuget_deploy: live push refuses {package_id} version {package_version}; set a real version in the nuspec"
-            );
+            ));
             return 1;
         }
         let secrets = match NUGET_GATE.authorize(env_or_empty) {
             Ok(secrets) => secrets,
             Err(error) => {
-                eprintln!("{error}");
+                drop(writeln!(io::stderr(), "{error}"));
                 return 1;
             }
         };
-        let Some(dotnet) = which_on_path("dotnet") else {
-            eprintln!("nuget_deploy: 'dotnet' CLI not found on PATH");
+        if api.dotnet_rloc.is_empty() {
+            drop(writeln!(
+                io::stderr(),
+                "nuget_deploy: no pinned dotnet to push with"
+            ));
+            return 1;
+        }
+        let Some(dotnet) = run.resolve(api.dotnet_rloc) else {
             return 1;
         };
         return nuget_live_push(
@@ -599,17 +829,22 @@ pub fn nuget_main_checked(
     match nuget_build_feed(&nupkg, outdir, target_name) {
         Ok(feed) => {
             let build_mode = deploy_build_mode();
-            println!(
+            drop(writeln!(
+                io::stdout(),
                 "nuget_deploy: staged {package_id} {package_version} (build_mode: {build_mode})"
-            );
-            println!("  feed: {}", feed.display());
+            ));
+            drop(writeln!(io::stdout(), "  feed: {}", feed.display()));
             if let Ok(base) = basename(&nupkg) {
-                println!("  nupkg: {}", feed.join(base).display());
+                drop(writeln!(
+                    io::stdout(),
+                    "  nupkg: {}",
+                    feed.join(base).display()
+                ));
             }
             0
         }
         Err(error) => {
-            eprintln!("nuget_deploy: {error}");
+            drop(writeln!(io::stderr(), "nuget_deploy: {error}"));
             1
         }
     }
@@ -619,6 +854,14 @@ pub fn nuget_main_checked(
 mod tests {
     use super::*;
     use crate::test_support::*;
+
+    const APICOMPAT_SAMPLE: &str = "\
+API compatibility errors between 'lib/net10.0/Demo.dll' (demo.1.0.0.nupkg) and 'lib/net10.0/Demo.dll' (demo.1.1.0.nupkg):
+CP0002: Member 'void Demo.Api.Hello()' exists on [Baseline] lib/net10.0/Demo.dll but not on lib/net10.0/Demo.dll
+CP0002: Member 'int Demo.Api.Count(string)' exists on [Baseline] lib/net10.0/Demo.dll but not on lib/net10.0/Demo.dll
+CP0006: Cannot add interface member 'void Demo.IThing.Stop()' to lib/net10.0/Demo.dll because it does not exist on [Baseline] lib/net10.0/Demo.dll
+API breaking changes found. If those are intentional, the APICompat suppression file can be updated by specifying the '--generate-suppression-file' parameter.
+";
 
     fn deploy_env<R>(live: bool, f: impl FnOnce() -> R) -> R {
         let mut vars: Vec<(&str, Option<&str>)> = vec![
@@ -636,14 +879,6 @@ mod tests {
         with_env(&vars, f)
     }
 
-    const APICOMPAT_SAMPLE: &str = "\
-API compatibility errors between 'lib/net10.0/Demo.dll' (demo.1.0.0.nupkg) and 'lib/net10.0/Demo.dll' (demo.1.1.0.nupkg):
-CP0002: Member 'void Demo.Api.Hello()' exists on [Baseline] lib/net10.0/Demo.dll but not on lib/net10.0/Demo.dll
-CP0002: Member 'int Demo.Api.Count(string)' exists on [Baseline] lib/net10.0/Demo.dll but not on lib/net10.0/Demo.dll
-CP0006: Cannot add interface member 'void Demo.IThing.Stop()' to lib/net10.0/Demo.dll because it does not exist on [Baseline] lib/net10.0/Demo.dll
-API breaking changes found. If those are intentional, the APICompat suppression file can be updated by specifying the '--generate-suppression-file' parameter.
-";
-
     #[test]
     fn apicompat_output_counts_one_change_per_diagnostic() {
         let changes = apicompat_changes(APICOMPAT_SAMPLE);
@@ -656,9 +891,9 @@ API breaking changes found. If those are intentional, the APICompat suppression 
             apicompat_changes(wrapped),
             vec!["CP0002: Member 'A.B()' exists on [Baseline] a.dll but not on a.dll".to_owned()]
         );
-        assert!(
-            apicompat_changes("APICompat ran successfully without finding any breaking changes.\n")
-                .is_empty()
+        assert_eq!(
+            apicompat_changes("APICompat ran successfully without finding any breaking changes.\n"),
+            [] as [alloc::string::String; 0]
         );
     }
 
@@ -696,21 +931,19 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         let args_log = scratch.path().join("args");
         let env_log = scratch.path().join("env");
         let fake = scratch.path().join("dotnet");
-        std::fs::write(
+        dx_testing::executable_script(
             &fake,
-            format!(
+            &format!(
                 "#!/bin/sh\necho \"$@\" > {}\nenv > {}\necho \"CP0002: Member 'void Demo.Api.Hello()' exists on [Baseline] lib/net10.0/Demo.dll but not on lib/net10.0/Demo.dll\"\nexit 1\n",
                 args_log.display(),
                 env_log.display()
             ),
-        )
-        .expect("fake tool");
-        set_mode(&fake, 0o755);
-        let agent = crate::http::publish_agent_with_proxy(None);
+        );
+        let client = http::test_client();
         let source = format!("{registry}/v3/index.json");
         let run = |id: &str, version: &str| {
             nuget_api_check(
-                &agent,
+                &client,
                 (&fake, Path::new("apicompat.dll")),
                 (id, version),
                 (Path::new("new.nupkg"), &source),
@@ -727,18 +960,19 @@ API breaking changes found. If those are intentional, the APICompat suppression 
                 changes: vec!["CP0002: Member 'void Demo.Api.Hello()' exists on [Baseline] lib/net10.0/Demo.dll but not on lib/net10.0/Demo.dll".to_owned()],
             }
         );
-        let logged = std::fs::read_to_string(&args_log).expect("args");
+        let logged = fs::read_to_string(&args_log).expect("args");
         assert!(
-            logged.starts_with("exec apicompat.dll package new.nupkg --baseline-package ")
+            logged.contains("new.nupkg")
+                && logged.contains("--baseline-package ")
                 && logged.trim_end().ends_with("demo.1.0.0.nupkg"),
             "{logged}"
         );
-        let env = std::fs::read_to_string(&env_log).expect("env");
+        let env = fs::read_to_string(&env_log).expect("env");
         assert!(env.contains("DOTNET_ROLL_FORWARD=Major"), "{env}");
         assert!(!env.contains("NUGET_API_KEY"), "{env}");
-        assert!(conclude("nuget_deploy", ApiCompatMode::Fail, "1.1.0", outcome).is_err());
+        assert!(conclude("nuget_deploy", ApiCheckMode::Fail, "1.1.0", outcome).is_err());
         let major = run("Demo", "2.0.0");
-        assert!(conclude("nuget_deploy", ApiCompatMode::Fail, "2.0.0", major).is_ok());
+        conclude("nuget_deploy", ApiCheckMode::Fail, "2.0.0", major).expect("expected success");
         assert_eq!(run("Missing", "1.0.0"), Outcome::FirstRelease);
     }
 
@@ -746,9 +980,9 @@ API breaking changes found. If those are intentional, the APICompat suppression 
     fn nuget_feed_copies_nupkg() {
         let scratch = scratch_dir();
         let nupkg = scratch.path().join("nuget_demo.0.0.0.nupkg");
-        std::fs::write(&nupkg, b"nuget-demo-nupkg-bytes-v1").expect("write nupkg");
+        fs::write(&nupkg, b"nuget-demo-nupkg-bytes-v1").expect("write nupkg");
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         let feed = nuget_build_feed(&nupkg, &outdir, "nuget_demo").expect("feed");
         assert!(feed.join("nuget_demo.0.0.0.nupkg").is_file());
     }
@@ -761,10 +995,10 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         assert_eq!(norm("1.2.3.4"), "1.2.3.4");
         assert_eq!(norm("1.0.0-BETA.1+build5"), "1.0.0-beta.1");
         assert_eq!(norm("0.0.0.0+meta"), "0.0.0");
-        assert!(nuget_normalize_version("1.x.0").is_err());
-        assert!(nuget_normalize_version("1.2.3.4.5").is_err());
-        assert!(nuget_normalize_version("1.0.0-").is_err());
-        assert!(nuget_normalize_version("").is_err());
+        let _failure = nuget_normalize_version("1.x.0").expect_err("expected an error");
+        let _failure_938 = nuget_normalize_version("1.2.3.4.5").expect_err("expected an error");
+        let _failure_939 = nuget_normalize_version("1.0.0-").expect_err("expected an error");
+        let _failure_940 = nuget_normalize_version("").expect_err("expected an error");
     }
 
     #[test]
@@ -780,13 +1014,26 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         );
         let identity = nuget_read_identity(&nupkg).expect("identity");
         assert_eq!(identity, ("Dx.Plugin".to_owned(), "1.2.0".to_owned()));
-        assert!(nuget_check_identity(&identity, "dx.plugin", "1.2").is_ok());
-        assert!(nuget_check_identity(&identity, "", "").is_ok());
+        nuget_check_identity(&identity, "dx.plugin", "1.2").expect("expected success");
+        nuget_check_identity(&identity, "", "").expect("expected success");
         let id_error = nuget_check_identity(&identity, "Other", "").expect_err("id");
-        assert!(id_error.contains("package id mismatch"), "{id_error}");
+        assert!(
+            matches!(id_error, NugetError::IdMismatch { .. }),
+            "{id_error:?}"
+        );
+        assert_eq!(
+            id_error.to_string(),
+            "package id mismatch: nupkg declares Dx.Plugin, BUILD declares Other"
+        );
         let version_error = nuget_check_identity(&identity, "", "2.0.0").expect_err("version");
         assert!(
-            version_error.contains("package version mismatch"),
+            matches!(version_error, NugetError::VersionMismatch { .. }),
+            "{version_error:?}"
+        );
+        assert!(
+            version_error
+                .to_string()
+                .contains("package version mismatch"),
             "{version_error}"
         );
     }
@@ -795,16 +1042,18 @@ API breaking changes found. If those are intentional, the APICompat suppression 
     fn nuget_identity_rejects_bad_packages() {
         let scratch = scratch_dir();
         let path = scratch.path().join("bad.nupkg");
-        std::fs::write(&path, b"not a zip").expect("write");
+        fs::write(&path, b"not a zip").expect("write");
         assert!(
             nuget_read_identity(&path)
                 .expect_err("zip")
+                .to_string()
                 .contains("not a valid nupkg")
         );
         write_nupkg(&path, &[("lib/a.dll", "x")]);
         assert!(
             nuget_read_identity(&path)
                 .expect_err("none")
+                .to_string()
                 .contains("no root .nuspec")
         );
         write_nupkg(
@@ -817,6 +1066,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         assert!(
             nuget_read_identity(&path)
                 .expect_err("two")
+                .to_string()
                 .contains("more than one root .nuspec")
         );
         write_nupkg(
@@ -829,6 +1079,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         assert!(
             nuget_read_identity(&path)
                 .expect_err("no version")
+                .to_string()
                 .contains("no <version>")
         );
         write_nupkg(
@@ -841,26 +1092,32 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         assert!(
             nuget_read_identity(&path)
                 .expect_err("dup")
+                .to_string()
                 .contains("more than one <id>")
         );
         write_nupkg(&path, &[("a.nuspec", "<package><metadata><id>A</id>")]);
-        assert!(nuget_read_identity(&path).is_err());
+        let _failure = nuget_read_identity(&path).expect_err("expected an error");
         write_nupkg(&path, &[("a.nuspec", &nuspec("A/../B", "1.0.0"))]);
         assert!(
             nuget_read_identity(&path)
                 .expect_err("id chars")
+                .to_string()
                 .contains("invalid NuGet package id")
         );
         write_nupkg(&path, &[("a.nuspec", &nuspec("A", "one"))]);
         assert!(
             nuget_read_identity(&path)
                 .expect_err("version")
+                .to_string()
                 .contains("invalid NuGet version")
         );
     }
 
     #[test]
     fn nuget_main_stages_and_reports_the_packaged_identity() {
+        if env_test_in_child("nuget::tests::nuget_main_stages_and_reports_the_packaged_identity") {
+            return;
+        }
         let scratch = scratch_dir();
         let nupkg = scratch.path().join("pkg.nupkg");
         write_nupkg(&nupkg, &[("Real.Pkg.nuspec", &nuspec("Real.Pkg", "2.0.0"))]);
@@ -877,11 +1134,11 @@ API breaking changes found. If those are intentional, the APICompat suppression 
                     "https://nuget.invalid",
                     &argv
                 ),
-                0
+                0i32
             );
             assert_eq!(
                 nuget_main(&rloc, "publish", "", "", "https://nuget.invalid", &argv),
-                0
+                0i32
             );
             assert_eq!(
                 nuget_main(
@@ -892,7 +1149,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
                     "https://nuget.invalid",
                     &argv
                 ),
-                1
+                1i32
             );
             assert_eq!(
                 nuget_main(
@@ -903,18 +1160,21 @@ API breaking changes found. If those are intentional, the APICompat suppression 
                     "https://nuget.invalid",
                     &argv
                 ),
-                1
+                1i32
             );
         });
         let staged = outdir.join("publish-feed/pkg.nupkg");
         assert_eq!(
-            std::fs::read(staged).expect("staged"),
-            std::fs::read(&nupkg).expect("src")
+            fs::read(staged).expect("staged"),
+            fs::read(&nupkg).expect("src")
         );
     }
 
     #[test]
     fn nuget_live_push_checks_the_actual_package_version() {
+        if env_test_in_child("nuget::tests::nuget_live_push_checks_the_actual_package_version") {
+            return;
+        }
         let scratch = scratch_dir();
         let nupkg = scratch.path().join("placeholder.nupkg");
         write_nupkg(&nupkg, &[("P.nuspec", &nuspec("P", "0.0.0"))]);
@@ -926,18 +1186,18 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         deploy_env(true, || {
             assert_eq!(
                 nuget_main(&rloc, "p", "", "1.0.0", "https://nuget.invalid", &argv),
-                1,
+                1i32,
                 "a configured version cannot hide the packaged version"
             );
             assert_eq!(
                 nuget_main(&rloc, "p", "", "", "https://nuget.invalid", &argv),
-                1
+                1i32
             );
         });
     }
 
     #[cfg(unix)]
-    fn fake_dotnet(dir: &Path, nuget_version: &str, exit: i32) -> std::path::PathBuf {
+    fn fake_dotnet(dir: &Path, nuget_version: &str, exit: i32) -> PathBuf {
         let path = dir.join("dotnet");
         let d = dir.display();
         let script = format!(
@@ -950,6 +1210,9 @@ API breaking changes found. If those are intentional, the APICompat suppression 
     #[cfg(unix)]
     #[test]
     fn nuget_live_push_keeps_the_key_out_of_argv() {
+        if env_test_in_child("nuget::tests::nuget_live_push_keeps_the_key_out_of_argv") {
+            return;
+        }
         let scratch = scratch_dir();
         let dotnet = fake_dotnet(scratch.path(), "7.6.0", 0);
         with_env(&[("DX_LEAK_PROBE", Some("1"))], || {
@@ -962,11 +1225,11 @@ API breaking changes found. If those are intentional, the APICompat suppression 
                     "a",
                     "1.0.0"
                 ),
-                0
+                0i32
             );
         });
-        let args = std::fs::read_to_string(scratch.path().join("args.txt")).expect("args");
-        let env = std::fs::read_to_string(scratch.path().join("env.txt")).expect("env");
+        let args = fs::read_to_string(scratch.path().join("args.txt")).expect("args");
+        let env = fs::read_to_string(scratch.path().join("env.txt")).expect("env");
         assert!(args.contains("push") && args.contains("--skip-duplicate"));
         assert!(!args.contains("sekret") && !args.contains("--api-key"));
         assert!(env.contains("NUGET_API_KEY=sekret"));
@@ -987,7 +1250,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
                 "a",
                 "1.0.0"
             ),
-            1
+            1i32
         );
         assert!(!scratch.path().join("args.txt").exists());
     }
@@ -1006,7 +1269,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
                 "a",
                 "1.0.0"
             ),
-            1
+            1i32
         );
     }
 

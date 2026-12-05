@@ -1,0 +1,80 @@
+load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
+load("@rules_go//go:def.bzl", "go_cross_binary")
+load("//go:defs.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "dx_go_lib",
+    srcs = ["main.go"],
+    importpath = "rules_dx/go/private/tools/analysis/dx_go",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//go/private/tools/analysis/errcheck",
+        "//go/private/tools/analysis/gotype",
+        "//go/private/tools/analysis/govet",
+        "//go/private/tools/analysis/staticcheck",
+        "//go/private/tools/gofumpt",
+        "//go/private/tools/modfmt",
+        "//tools/docs/go/godoc:godoc_lib",
+    ],
+)
+
+go_binary(
+    name = "dx_go",
+    embed = [":dx_go_lib"],
+    visibility = ["//:__subpackages__"],
+)
+
+[
+    go_cross_binary(
+        name = name + "_" + host,
+        platform = "@rules_go//go/toolchain:" + go_platform,
+        tags = ["manual"],
+        target = target,
+        visibility = ["//visibility:private"],
+    )
+    for name, target in {
+        "dx_go": ":dx_go",
+        "gopackagesdriver": "@rules_go//go/tools/gopackagesdriver",
+        "oapi_codegen": "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen",
+    }.items()
+    for host, go_platform in {
+        "linux_arm64": "linux_arm64",
+        "linux_x86_64": "linux_amd64",
+        "macos_arm64": "darwin_arm64",
+        "macos_x86_64": "darwin_amd64",
+        "windows_arm64": "windows_arm64",
+        "windows_x86_64": "windows_amd64",
+    }.items()
+]
+
+go_test(
+    name = "dx_go_test",
+    size = "small",
+    srcs = ["main_test.go"],
+    embed = [":dx_go_lib"],
+    deps = ["//go/private/tools/analysis/unit"],
+)
+
+[
+    native_binary(
+        name = tool,
+        src = ":dx_go",
+        out = select({
+            "@platforms//os:windows": tool + ".exe",
+            "//conditions:default": tool,
+        }),
+        visibility = [
+            "//:__subpackages__",
+            "@dx_prebuilt//:__pkg__",
+        ],
+    )
+    for tool in [
+        "dx_errcheck",
+        "dx_godoc_json",
+        "dx_gofumpt",
+        "dx_gotype",
+        "dx_govet",
+        "dx_modfmt",
+        "dx_staticcheck",
+    ]
+]

@@ -1,8 +1,9 @@
 use super::run::*;
+use std::fs;
 use std::path::Path;
 
 fn strings(values: &[&str]) -> Vec<String> {
-    values.iter().map(|v| (*v).to_owned()).collect()
+    values.iter().map(|value| (*value).to_owned()).collect()
 }
 
 #[test]
@@ -15,12 +16,13 @@ fn options_default_to_sixty_seconds() {
 #[test]
 fn options_read_every_flag() {
     let options = parse_options(&strings(&[
-        "--time", "5", "--out", "o", "--jobs", "2", "--repro", "r",
+        "--time", "5", "--out", "o", "--jobs", "2", "--corpus", "c", "--repro", "r",
     ]))
     .expect("options");
     assert_eq!(options.seconds, "5");
     assert_eq!(options.out.as_deref(), Some("o"));
     assert_eq!(options.jobs.as_deref(), Some("2"));
+    assert_eq!(options.corpus.as_deref(), Some("c"));
     assert_eq!(options.repro.as_deref(), Some("r"));
 }
 
@@ -78,16 +80,41 @@ fn crowbar_runs_five_hundred_cases_from_one_seed() {
 
 #[test]
 fn crowbar_repro_reads_the_seed_file() {
-    let file = std::env::temp_dir().join(format!("dx-crowbar-seed-{}", std::process::id()));
-    std::fs::write(&file, "123").expect("write");
+    let scratch = dx_test_scratch::scratch("dx-crowbar-seed-").unwrap();
+    let file = scratch.path().join("seed");
+    fs::write(&file, "123").expect("write");
     let args = repro_args(Engine::Crowbar, "", &file);
-    let _ = std::fs::remove_file(&file);
     assert_eq!(args, strings(&["-s", "123", "-r", "500"]));
 }
 
 #[test]
 fn crowbar_takes_no_fuzz_flags_of_its_own() {
     let options = parse_options(&[]).expect("options");
-    let args = fuzz_args(Engine::Crowbar, "", &options, Path::new("/w"), Path::new("/c"));
-    assert!(args.is_empty());
+    let args = fuzz_args(
+        Engine::Crowbar,
+        "",
+        &options,
+        Path::new("/w"),
+        Path::new("/c"),
+    );
+    assert!(args.is_empty(), "{args:?}");
+}
+
+#[test]
+fn go_rejects_a_seed_corpus_before_fuzzing() {
+    let scratch = dx_test_scratch::scratch("dx-fuzz-corpus-").unwrap();
+    let out = scratch.path().join("out");
+    let seeds = scratch.path().join("seeds");
+    fs::create_dir_all(&seeds).expect("seeds");
+    let bin = scratch.path().join("absent");
+    let code = main_code(&strings(&[
+        "go",
+        &bin.display().to_string(),
+        "FuzzX",
+        "--out",
+        &out.display().to_string(),
+        "--corpus",
+        &seeds.display().to_string(),
+    ]));
+    assert_eq!(code, 2i32);
 }

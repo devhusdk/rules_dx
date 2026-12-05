@@ -1,9 +1,23 @@
-use super::common::*;
-use super::failure::CODE_INVALID_SCOPE;
+#[path = "umbrella_relay.rs"]
+mod relay;
+#[cfg(test)]
+#[path = "umbrella_tests.rs"]
+mod tests;
+
+use super::affected::{no_affected_targets, writable_paths};
 use super::generate::execute_generate_phase;
 use super::generate::execute_generate_request;
-use super::quality::execute_quality_request;
-use super::quality::{execute_quality_phase, guard_build_output};
+use dx_exec_core::common::{
+    ActionTally, BAZEL_TESTS_FAILED, CODE_COLLECTION_FAILED, CODE_COMMIT_NOT_CONVENTIONAL,
+    CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS, CODE_UMBRELLA_PHASE_SKIPPED,
+    CODE_VERIFICATION_FAILED, Env, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
+    check_stdout_write, emit_built, emit_event, kept_child, pre_exec, report_failed,
+    write_report_file,
+};
+use dx_exec_core::failure::CODE_INVALID_SCOPE;
+use dx_exec_quality::check_build::SharedChecks;
+use dx_exec_quality::execute_quality_request;
+use dx_exec_quality::{execute_quality_phase, guard_build_output};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
     nest_phase_event, notice_event, quality_started, read_event, report_event, with_correlation,
@@ -11,11 +25,17 @@ use dx_output::{
 };
 use dx_plan::args::{Command, Invocation, ReportRequest, UmbrellaRequest};
 use dx_plan::plan::spec;
-use dx_plan::reports::plan_reports;
-use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner};
+use dx_plan::reports::{StandardFormat, plan_reports};
+use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, path_filter, widen_config_scopes};
+use dx_process::capture::DEFAULT_TIMEOUT;
 use dx_process::{Runner, interrupted};
+use dx_update::conventional;
+use dx_update::conventional::LOG_ARGS;
+use relay::{Relay, Tee};
 use serde_json::{Value, json};
 use serde_sarif::sarif::Sarif;
+use std::fs;
+use std::io::ErrorKind;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -25,68 +45,41 @@ pub(crate) const UMBRELLA_PHASES: [Command; 4] = [
     Command::Lint,
     Command::Typecheck,
 ];
-
 const RERUN_GENERATE: &str = "rerun/generate";
-
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";
 
-/// Where one umbrella phase ended up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PhaseState {
-    Planned,
     Executed,
     Failed,
+    Planned,
     Skipped,
 }
 
-/// What the capture one umbrella phase owed turned out to be.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum CaptureState {
     Absent,
-    Unreadable,
-    Malformed,
     Collected(Value),
+    Malformed,
+    Unreadable,
 }
 
-/// One capture the umbrella asked a phase to write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PhaseCapture {
     path: PathBuf,
     state: CaptureState,
 }
 
-/// One umbrella phase, how it ended and the capture it owed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PhaseOutcome {
-    phase: Command,
-    label: &'static str,
-    state: PhaseState,
-    kind: Option<PhaseKind>,
     capture: Option<PhaseCapture>,
+    kind: Option<PhaseKind>,
+    label: &'static str,
+    phase: Command,
+    state: PhaseState,
 }
 
-/// Names why one executed phase's capture is unusable.
-fn capture_reason(capture: &PhaseCapture) -> Option<&'static str> {
-    match capture.state {
-        CaptureState::Absent => Some("wrote no sarif capture"),
-        CaptureState::Unreadable => Some("sarif capture is unreadable"),
-        CaptureState::Malformed => Some("sarif capture is malformed"),
-        CaptureState::Collected(_) => None,
-    }
-}
-
-/// Parses one phase capture with the shared SARIF model.
-fn parse_capture(bytes: &[u8]) -> Result<Value, CaptureState> {
-    let document: Value = serde_json::from_slice(bytes).map_err(|_| CaptureState::Malformed)?;
-    if !matches!(document.get("runs"), Some(Value::Array(_))) {
-        return Err(CaptureState::Malformed);
-    }
-    serde_json::from_slice::<Sarif>(bytes).map_err(|_| CaptureState::Malformed)?;
-    Ok(document)
-}
-
-/// The typed outcome and the artifacts of every planned umbrella phase.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 struct PhaseCollector {
     phases: Vec<PhaseOutcome>,
@@ -94,50 +87,14 @@ struct PhaseCollector {
 }
 
 impl PhaseCollector {
-    /// Records one phase as planned and waiting to run under `label`.
-    fn plan(&mut self, phase: Command, label: &'static str) {
-        self.phases.push(PhaseOutcome {
-            phase,
-            label,
-            state: PhaseState::Planned,
-            kind: None,
-            capture: None,
-        });
-    }
-
-    /// Records the capture the phase at `index` owes.
-    fn require_capture(&mut self, index: usize, path: PathBuf) {
-        if let Some(running) = self.phases.get_mut(index) {
-            running.capture = Some(PhaseCapture {
-                path,
-                state: CaptureState::Absent,
-            });
-        }
-    }
-
-    /// Records the exit code of the phase at `index`.
-    fn record_exit(&mut self, index: usize, code: i32, kind: PhaseKind) {
-        if let Some(running) = self.phases.get_mut(index) {
-            running.kind = Some(kind);
-            running.state = if code == 0 {
-                PhaseState::Executed
-            } else {
-                PhaseState::Failed
-            };
-        }
-    }
-
-    /// Records every phase that never started as skipped.
-    fn skip_remaining(&mut self, cause: String) {
-        self.skip_cause = cause;
-        for phase in &mut self.phases {
-            if phase.state == PhaseState::Planned {
-                phase.state = PhaseState::Skipped;
+    fn cleanup(&self) {
+        for phase in &self.phases {
+            if let Some(capture) = phase.capture.as_ref() {
+                super::remove_scratch(&capture.path);
             }
         }
     }
 
-    /// Reads and validates every capture a phase that ran owed, failed or not.
     fn collect(&mut self) {
         for phase in &mut self.phases {
             if !matches!(phase.state, PhaseState::Executed | PhaseState::Failed) {
@@ -146,9 +103,12 @@ impl PhaseCollector {
             let Some(capture) = phase.capture.as_mut() else {
                 continue;
             };
-            capture.state = match std::fs::read(&capture.path) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => CaptureState::Absent,
-                Err(_) => CaptureState::Unreadable,
+            capture.state = match fs::read(&capture.path) {
+                Err(error) if error.kind() == ErrorKind::NotFound => CaptureState::Absent,
+                Err(error) => {
+                    tracing::info!(%error, path = %capture.path.display(), "cannot read sarif capture");
+                    CaptureState::Unreadable
+                }
                 Ok(bytes) => match parse_capture(&bytes) {
                     Ok(document) => CaptureState::Collected(document),
                     Err(state) => state,
@@ -157,49 +117,6 @@ impl PhaseCollector {
         }
     }
 
-    /// Reports whether a phase finished with ordinary findings.
-    fn is_findings(&self, phase: &PhaseOutcome) -> bool {
-        phase.kind == Some(PhaseKind::Findings)
-    }
-
-    /// Names every phase that finished with ordinary findings.
-    fn with_findings(&self) -> Vec<&'static str> {
-        self.phases
-            .iter()
-            .filter(|phase| self.is_findings(phase))
-            .map(|phase| phase.label)
-            .collect()
-    }
-
-    /// Describes how every planned phase ended.
-    fn summary(&self) -> String {
-        let parts: Vec<String> = self
-            .phases
-            .iter()
-            .map(|phase| {
-                let word = match (phase.state, phase.kind) {
-                    (PhaseState::Skipped | PhaseState::Planned, _) => "skipped",
-                    (_, Some(PhaseKind::Clean)) => "clean",
-                    (_, Some(PhaseKind::Findings)) => "findings",
-                    _ => "failed",
-                };
-                format!("{} {word}", phase.label)
-            })
-            .collect();
-        parts.join(", ")
-    }
-
-    /// Names every phase that never started.
-    fn skipped(&self) -> Vec<&'static str> {
-        self.phases
-            .iter()
-            .filter(|phase| phase.state == PhaseState::Skipped)
-            .map(|phase| phase.label)
-            .collect()
-    }
-
-    /// Names every phase whose capture could not be collected.
-    /// A failed phase that wrote nothing is a tool failure, not a collection failure.
     fn collection_failures(&self) -> Vec<(&'static str, &'static str)> {
         self.phases
             .iter()
@@ -207,7 +124,7 @@ impl PhaseCollector {
                 let capture = phase.capture.as_ref()?;
                 let owed = match phase.state {
                     PhaseState::Executed => true,
-                    PhaseState::Failed if self.is_findings(phase) => true,
+                    PhaseState::Failed if Self::is_findings(phase) => true,
                     PhaseState::Failed => capture.state != CaptureState::Absent,
                     PhaseState::Planned | PhaseState::Skipped => false,
                 };
@@ -219,13 +136,64 @@ impl PhaseCollector {
             .collect()
     }
 
-    /// Names every phase and capture that leaves the merged report incomplete.
+    fn complete(&self) -> bool {
+        self.reasons().is_empty()
+    }
+
+    fn document(&self) -> String {
+        let mut runs: Vec<Value> = Vec::new();
+        let mut schema = json!(SARIF_SCHEMA);
+        let mut version = json!(SARIF_VERSION);
+        let mut first = true;
+        for phase in &self.phases {
+            let Some(&CaptureState::Collected(ref document)) =
+                phase.capture.as_ref().map(|capture| &capture.state)
+            else {
+                continue;
+            };
+            if first {
+                schema = document
+                    .get("$schema")
+                    .cloned()
+                    .unwrap_or_else(|| json!(SARIF_SCHEMA));
+                version = document
+                    .get("version")
+                    .cloned()
+                    .unwrap_or_else(|| json!(SARIF_VERSION));
+                first = false;
+            }
+            if let Some(&Value::Array(ref phase_runs)) = document.get("runs") {
+                runs.extend(phase_runs.iter().cloned());
+            }
+        }
+        json!({
+            "version": version,
+            "$schema": schema,
+            "runs": runs,
+        })
+        .to_string()
+    }
+
+    fn is_findings(phase: &PhaseOutcome) -> bool {
+        phase.kind == Some(PhaseKind::Findings)
+    }
+
+    fn plan(&mut self, phase: Command, label: &'static str) {
+        self.phases.push(PhaseOutcome {
+            capture: None,
+            kind: None,
+            label,
+            phase,
+            state: PhaseState::Planned,
+        });
+    }
+
     fn reasons(&self) -> Vec<String> {
         let mut reasons = Vec::new();
         for phase in &self.phases {
             let name = phase.label;
             if phase.state == PhaseState::Failed {
-                let findings = self.is_findings(phase);
+                let findings = Self::is_findings(phase);
                 if !findings {
                     reasons.push(format!("{name} failed"));
                 }
@@ -250,64 +218,271 @@ impl PhaseCollector {
         reasons
     }
 
-    /// Reports whether every phase ran and every capture it owed was collected.
-    fn complete(&self) -> bool {
-        self.reasons().is_empty()
+    fn record_exit(&mut self, index: usize, code: i32, kind: PhaseKind) {
+        if let Some(running) = self.phases.get_mut(index) {
+            running.kind = Some(kind);
+            running.state = if code == 0i32 {
+                PhaseState::Executed
+            } else {
+                PhaseState::Failed
+            };
+        }
     }
 
-    /// Merges every collected capture into one SARIF document in phase order.
-    fn document(&self) -> String {
-        let mut runs: Vec<Value> = Vec::new();
-        let mut schema = json!(SARIF_SCHEMA);
-        let mut version = json!(SARIF_VERSION);
-        let mut first = true;
-        for phase in &self.phases {
-            let Some(CaptureState::Collected(document)) =
-                phase.capture.as_ref().map(|capture| &capture.state)
-            else {
-                continue;
-            };
-            if first {
-                schema = document
-                    .get("$schema")
-                    .cloned()
-                    .unwrap_or_else(|| json!(SARIF_SCHEMA));
-                version = document
-                    .get("version")
-                    .cloned()
-                    .unwrap_or_else(|| json!(SARIF_VERSION));
-                first = false;
-            }
-            if let Some(Value::Array(phase_runs)) = document.get("runs") {
-                runs.extend(phase_runs.iter().cloned());
+    fn require_capture(&mut self, index: usize, path: PathBuf) {
+        if let Some(running) = self.phases.get_mut(index) {
+            running.capture = Some(PhaseCapture {
+                path,
+                state: CaptureState::Absent,
+            });
+        }
+    }
+
+    fn skip_remaining(&mut self, cause: String) {
+        self.skip_cause = cause;
+        for phase in &mut self.phases {
+            if phase.state == PhaseState::Planned {
+                phase.state = PhaseState::Skipped;
             }
         }
-        json!({
-            "version": version,
-            "$schema": schema,
-            "runs": runs,
-        })
-        .to_string()
     }
 
-    /// Deletes every capture a phase wrote.
-    fn cleanup(&self) {
-        for phase in &self.phases {
-            if let Some(capture) = &phase.capture {
-                let _ = std::fs::remove_file(&capture.path);
-            }
+    fn skipped(&self) -> Vec<&'static str> {
+        self.phases
+            .iter()
+            .filter(|phase| phase.state == PhaseState::Skipped)
+            .map(|phase| phase.label)
+            .collect()
+    }
+
+    fn summary(&self) -> String {
+        let parts: Vec<String> = self
+            .phases
+            .iter()
+            .map(|phase| {
+                let word = match (phase.state, phase.kind) {
+                    (PhaseState::Skipped | PhaseState::Planned, _) => "skipped",
+                    (_, Some(PhaseKind::Clean)) => "clean",
+                    (_, Some(PhaseKind::Findings)) => "findings",
+                    _ => "failed",
+                };
+                format!("{} {word}", phase.label)
+            })
+            .collect();
+        parts.join(", ")
+    }
+
+    fn with_findings(&self) -> Vec<&'static str> {
+        self.phases
+            .iter()
+            .filter(|phase| Self::is_findings(phase))
+            .map(|phase| phase.label)
+            .collect()
+    }
+}
+
+struct Verification {
+    apply_failed: Vec<&'static str>,
+    ended: Option<i32>,
+    err: Vec<u8>,
+    failed_phase: Option<&'static str>,
+    out: Vec<u8>,
+    readable: bool,
+    skipped: Vec<&'static str>,
+    verified: Vec<&'static str>,
+}
+
+struct VerifyContext<'input> {
+    actions: &'input ActionTally,
+    audit_today: Option<&'input str>,
+    ci: bool,
+    edit_commit_json: Option<&'input str>,
+    nonce: u64,
+    pid: u32,
+    proc_root: &'input Path,
+    query_runner: &'input dyn QueryRunner,
+    runner: &'input dyn Runner,
+    temp_dir: &'input Path,
+    workspace: &'input Path,
+}
+
+struct Base<'input> {
+    actions: &'input ActionTally,
+    audit_today: Option<&'input str>,
+    ci: bool,
+    command: &'static str,
+    edit_commit_json: Option<&'input str>,
+    fix_apply: bool,
+    mode: &'static str,
+    nonce: u64,
+    pid: u32,
+    proc_root: &'input Path,
+    query_runner: &'input dyn QueryRunner,
+    request: &'input UmbrellaRequest,
+    runner: &'input dyn Runner,
+    temp_dir: &'input Path,
+    workspace: &'input Path,
+}
+
+impl Base<'_> {
+    fn env<'other>(
+        &'other self,
+        nonce: u64,
+        out: &'other mut dyn Write,
+        err: &'other mut dyn Write,
+    ) -> Env<'other> {
+        Env {
+            workspace: self.workspace,
+            runner: self.runner,
+            query_runner: self.query_runner,
+            temp_dir: self.temp_dir,
+            pid: self.pid,
+            nonce,
+            out,
+            err,
+            ci: self.ci,
+            audit_today: self.audit_today,
+            actions: self.actions,
+            proc_root: self.proc_root,
+            edit_commit_json: self.edit_commit_json,
+        }
+    }
+
+    fn verify_context(&self, nonce: u64) -> VerifyContext<'_> {
+        VerifyContext {
+            actions: self.actions,
+            audit_today: self.audit_today,
+            ci: self.ci,
+            edit_commit_json: self.edit_commit_json,
+            nonce,
+            pid: self.pid,
+            proc_root: self.proc_root,
+            query_runner: self.query_runner,
+            runner: self.runner,
+            temp_dir: self.temp_dir,
+            workspace: self.workspace,
         }
     }
 }
 
-/// Names the JSON correlation of one umbrella phase.
+struct Run {
+    collector: PhaseCollector,
+    failed_code: Option<i32>,
+    failed_phases: Vec<(Command, &'static str)>,
+    generate_clean: bool,
+    index: usize,
+    last_touched: Option<usize>,
+    phases: Vec<(Command, &'static str)>,
+    quality_applied: bool,
+    reports_ok: bool,
+    rerun_planned: bool,
+    shared: Option<SharedChecks>,
+    skip_cause: String,
+    stdout_exit: Option<i32>,
+    stop_code: Option<i32>,
+}
+
+enum Step {
+    Exit(i32),
+    Next,
+    Stop,
+}
+
+impl Run {
+    fn new(request: &UmbrellaRequest) -> Self {
+        let mut phases: Vec<(Command, &'static str)> = UMBRELLA_PHASES
+            .iter()
+            .map(|phase| (*phase, phase.name()))
+            .collect();
+        phases.extend(
+            test_phases(request)
+                .into_iter()
+                .map(|(phase, _)| (phase, phase.name())),
+        );
+        let mut collector = PhaseCollector::default();
+        for &(phase, label) in &phases {
+            collector.plan(phase, label);
+        }
+        Self {
+            collector,
+            failed_code: None,
+            failed_phases: Vec::new(),
+            generate_clean: false,
+            index: 0,
+            last_touched: None,
+            phases,
+            quality_applied: false,
+            reports_ok: true,
+            rerun_planned: false,
+            shared: (!request.applies()).then(|| SharedChecks::new(request)),
+            skip_cause: String::from("an earlier phase failed"),
+            stdout_exit: None,
+            stop_code: None,
+        }
+    }
+
+    fn on_failure(
+        &mut self,
+        fix_apply: bool,
+        (phase, label): (Command, &'static str),
+        code: i32,
+        kind: PhaseKind,
+    ) -> Option<Step> {
+        let failed_rerun = kind == PhaseKind::GenerateFailed && label == RERUN_GENERATE;
+        if !kind.continues(fix_apply) && !failed_rerun {
+            self.stop_code = Some(code);
+            self.skip_cause = format!("{label} {}", kind.stop_reason());
+            if kind == PhaseKind::Compile && self.rerun_due(fix_apply) {
+                self.collector.skip_remaining(self.skip_cause.clone());
+                self.plan_rerun();
+                self.index = self.phases.len().saturating_sub(1);
+                return Some(Step::Next);
+            }
+            return Some(Step::Stop);
+        }
+        self.failed_code.get_or_insert(code);
+        self.failed_phases.push((phase, label));
+        None
+    }
+
+    fn plan_rerun(&mut self) {
+        self.rerun_planned = true;
+        self.phases.push((Command::Generate, RERUN_GENERATE));
+        self.collector.plan(Command::Generate, RERUN_GENERATE);
+    }
+
+    fn rerun_due(&self, fix_apply: bool) -> bool {
+        fix_apply && self.generate_clean && self.quality_applied && !self.rerun_planned
+    }
+}
+
+fn capture_reason(capture: &PhaseCapture) -> Option<&'static str> {
+    match capture.state {
+        CaptureState::Absent => Some("wrote no sarif capture"),
+        CaptureState::Unreadable => Some("sarif capture is unreadable"),
+        CaptureState::Malformed => Some("sarif capture is malformed"),
+        CaptureState::Collected(_) => None,
+    }
+}
+
+fn parse_capture(bytes: &[u8]) -> Result<Value, CaptureState> {
+    let document: Value = serde_json::from_slice(bytes).map_err(malformed)?;
+    if !matches!(document.get("runs"), Some(&Value::Array(_))) {
+        return Err(CaptureState::Malformed);
+    }
+    drop(serde_json::from_slice::<Sarif>(bytes).map_err(malformed)?);
+    Ok(document)
+}
+
+fn malformed(error: serde_json::Error) -> CaptureState {
+    tracing::info!(%error, "sarif capture is malformed");
+    CaptureState::Malformed
+}
+
 fn phase_correlation(command: &str, phase: &str) -> String {
     format!("{command}/{phase}")
 }
 
-/// Forwards one finished phase's streams, nesting its JSON lifecycle under the parent command.
-/// Returns whether every child line was a readable event.
-/// Names the last stderr line of a phase, or says it wrote none.
 fn last_stderr_line(phase_err: &[u8]) -> String {
     String::from_utf8_lossy(phase_err)
         .lines()
@@ -317,11 +492,14 @@ fn last_stderr_line(phase_err: &[u8]) -> String {
         .map_or_else(|| "no stderr output".to_owned(), str::to_owned)
 }
 
-/// Makes a phase that stopped the run as a selection failure say why.
-///
-/// A phase that ends as `Selection` with a failing exit and no `error` event would otherwise
-/// leave only `umbrella_phase_skipped` notices behind. JSON streams gain an `invalid_scope`
-/// error before the phase's closing event; text runs gain a stderr line.
+fn selection_stop_message(phase: &str, code: i32, phase_err: &[u8]) -> String {
+    format!(
+        "{phase} rejected its scope or configuration (exit {code}) without saying why; \
+         last stderr line: {}; pass a Bazel label or package such as //pkg, or use --affected",
+        last_stderr_line(phase_err)
+    )
+}
+
 fn explain_selection_stop(
     output: OutputMode,
     phase: &str,
@@ -330,14 +508,11 @@ fn explain_selection_stop(
 ) {
     let (phase_out, phase_err) = streams;
     let name_of = |line: &[u8]| {
-        serde_json::from_slice::<Value>(line)
-            .ok()
-            .and_then(|event| {
-                event
-                    .get("event")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            })
+        let event = serde_json::from_slice::<Value>(line).ok()?;
+        event
+            .get("event")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
     };
     if output == OutputMode::Json
         && phase_out
@@ -346,16 +521,15 @@ fn explain_selection_stop(
     {
         return;
     }
-    let message = format!(
-        "{phase} rejected its scope or configuration (exit {code}) without saying why; \
-         last stderr line: {}; pass a Bazel label or package such as //pkg, or use --affected",
-        last_stderr_line(phase_err)
-    );
+    let message = selection_stop_message(phase, code, phase_err);
     if output != OutputMode::Json {
         if !phase_err.is_empty() {
             return;
         }
-        let _ = writeln!(phase_err, "dx: {CODE_INVALID_SCOPE}: {message}");
+        dx_output::write_stderr(
+            phase_err,
+            format_args!("dx: {CODE_INVALID_SCOPE}: {message}\n"),
+        );
         return;
     }
     let Ok(event) = error_event(CODE_INVALID_SCOPE, &message, None, None, Some(phase)) else {
@@ -411,8 +585,9 @@ fn forward_phase(
     }
     check_stdout_write(err.write_all(phase_err))?;
     let correlation = phase_correlation(command, phase);
-    let nest = |event: Result<Value, dx_output::OutputError>| {
-        event.and_then(|event| nest_phase_event(event, command, phase, &correlation))
+    let nest = |built: Result<Value, dx_output::OutputError>| {
+        let event = built?;
+        nest_phase_event(event, command, phase, &correlation)
     };
     let mut readable = true;
     let mut started = false;
@@ -422,8 +597,11 @@ fn forward_phase(
             continue;
         }
         let nested = nest(
-            std::str::from_utf8(line)
-                .map_err(|_| dx_output::OutputError::NotAnEvent)
+            core::str::from_utf8(line)
+                .map_err(|error| {
+                    tracing::info!(%error, "phase stdout line is not UTF-8");
+                    dx_output::OutputError::NotAnEvent
+                })
                 .and_then(read_event),
         );
         let Ok(event) = nested else {
@@ -443,7 +621,10 @@ fn forward_phase(
     }
     if !readable {
         let message = format!("{phase} wrote an unreadable event");
-        let _ = writeln!(err, "dx: {CODE_COLLECTION_FAILED}: {message}");
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: {CODE_COLLECTION_FAILED}: {message}\n"),
+        );
         emit_built(
             out,
             error_event(CODE_COLLECTION_FAILED, &message, None, None, Some(phase))
@@ -464,7 +645,6 @@ fn forward_phase(
     Ok(readable)
 }
 
-/// Adds the phase correlation, or keeps the event without it.
 fn correlated(
     built: Result<Value, dx_output::OutputError>,
     command: &str,
@@ -475,7 +655,6 @@ fn correlated(
     })
 }
 
-/// Announces the phases with findings, the skipped phases, and the failed collections.
 fn announce_outcome(
     out: &mut dyn Write,
     output: OutputMode,
@@ -489,13 +668,12 @@ fn announce_outcome(
     for phase in collector.skipped() {
         announce_skip(out, output, command, phase, &collector.skip_cause)?;
     }
-    for (phase, message) in collection_failures {
+    for &(phase, ref message) in collection_failures {
         announce_collection_failure(out, output, command, phase, message)?;
     }
     Ok(())
 }
 
-/// Emits the JSON notice for one phase that never started.
 fn announce_skip(
     out: &mut dyn Write,
     output: OutputMode,
@@ -516,7 +694,6 @@ fn announce_skip(
     emit_built(out, correlated(notice_event(&notice), command, phase))
 }
 
-/// Emits the JSON notice for one phase that finished with ordinary findings.
 fn announce_findings(
     out: &mut dyn Write,
     output: OutputMode,
@@ -536,7 +713,6 @@ fn announce_findings(
     emit_built(out, correlated(notice_event(&notice), command, phase))
 }
 
-/// Reports one phase capture the umbrella could not collect.
 fn announce_collection_failure(
     out: &mut dyn Write,
     output: OutputMode,
@@ -557,22 +733,16 @@ fn announce_collection_failure(
     )
 }
 
-/// What re-checking the composed tree after a fix apply found.
-struct Verification {
-    failed_phase: Option<&'static str>,
-    skipped: Vec<&'static str>,
-    /// Phases that failed during apply and so were not re-checked.
-    apply_failed: Vec<&'static str>,
-    /// Phases that were re-checked.
-    verified: Vec<&'static str>,
-    out: Vec<u8>,
-    err: Vec<u8>,
-    readable: bool,
-    /// The exit code once the buffered stream already ended with `command_finished`.
-    ended: Option<i32>,
+fn test_phases(request: &UmbrellaRequest) -> Vec<(Command, &Invocation)> {
+    [
+        (Command::Test, request.test.as_deref()),
+        (Command::Coverage, request.coverage.as_deref()),
+    ]
+    .into_iter()
+    .filter_map(|(phase, invocation)| Some((phase, invocation?)))
+    .collect()
 }
 
-/// Runs the affected tests as the last `dx check --affected` phase.
 fn execute_test_phase(test: &Invocation, env: Env<'_>) -> PhaseRun {
     let Env {
         workspace,
@@ -614,30 +784,13 @@ fn execute_test_phase(test: &Invocation, env: Env<'_>) -> PhaseRun {
     }
 }
 
-/// Classifies the test phase from the dx test exit code, result completeness and whether Bazel failed on the host.
 fn test_phase_kind(code: i32, complete: bool, host: bool) -> PhaseKind {
-    if host && code != 0 {
+    if host && code != 0i32 {
         return PhaseKind::Host;
     }
     PhaseKind::from_bazel_exit(code, code == BAZEL_TESTS_FAILED && complete)
 }
 
-/// Where a `check --apply` verification pass runs, minus its buffered streams.
-struct VerifyContext<'a> {
-    workspace: &'a Path,
-    runner: &'a dyn Runner,
-    query_runner: &'a dyn QueryRunner,
-    temp_dir: &'a Path,
-    pid: u32,
-    nonce: u64,
-    ci: bool,
-    audit_today: Option<&'a str>,
-    actions: &'a ActionTally,
-    proc_root: &'a Path,
-    edit_commit_json: Option<&'a str>,
-}
-
-/// Re-runs umbrella phases read-only through `through` after `check --apply` touched them.
 fn verify_fix(
     request: &UmbrellaRequest,
     context: &VerifyContext<'_>,
@@ -645,21 +798,22 @@ fn verify_fix(
     failed_during_apply: &[(Command, &'static str)],
 ) -> Verification {
     let mut outcome = Verification {
-        failed_phase: None,
-        skipped: Vec::new(),
-        apply_failed: failed_during_apply.iter().map(|(_, name)| *name).collect(),
-        verified: Vec::new(),
-        out: Vec::new(),
-        err: Vec::new(),
-        readable: true,
+        apply_failed: failed_during_apply.iter().map(|&(_, name)| name).collect(),
         ended: None,
+        err: Vec::new(),
+        failed_phase: None,
+        out: Vec::new(),
+        readable: true,
+        skipped: Vec::new(),
+        verified: Vec::new(),
     };
     let command = request.command.name();
-    let through = through.min(UMBRELLA_PHASES.len() - 1);
-    for (index, phase) in UMBRELLA_PHASES.iter().enumerate().take(through + 1) {
-        if failed_during_apply
-            .iter()
-            .any(|(failed, _)| failed == phase)
+    let through_2 = through.min(UMBRELLA_PHASES.len() - 1);
+    for (index, phase) in UMBRELLA_PHASES.iter().enumerate().take(through_2 + 1) {
+        if request.selects_nothing(*phase)
+            || failed_during_apply
+                .iter()
+                .any(|&(failed, _)| failed == *phase)
         {
             continue;
         }
@@ -677,7 +831,9 @@ fn verify_fix(
                 query_runner: context.query_runner,
                 temp_dir: context.temp_dir,
                 pid: context.pid,
-                nonce: context.nonce.wrapping_add(index as u64),
+                nonce: context
+                    .nonce
+                    .wrapping_add(u64::try_from(index).unwrap_or(u64::MAX)),
                 out: &mut phase_out,
                 err: &mut phase_err,
                 ci: context.ci,
@@ -710,32 +866,33 @@ fn verify_fix(
             (&phase_out, &phase_err),
             code,
         );
-        match forwarded {
-            Ok(readable) => outcome.readable &= readable,
-            Err(_) => {
-                outcome.readable = false;
-                let message = format!("{verify_phase} events could not be forwarded");
-                let _ = writeln!(outcome.err, "dx: {CODE_COLLECTION_FAILED}: {message}");
-                if let Err(exit) = announce_collection_failure(
-                    &mut outcome.out,
-                    request.common.output,
-                    command,
-                    &verify_phase,
-                    &message,
-                ) {
-                    outcome.ended = Some(exit);
-                    break;
-                }
+        if let Ok(readable) = forwarded {
+            outcome.readable &= readable;
+        } else {
+            outcome.readable = false;
+            let message = format!("{verify_phase} events could not be forwarded");
+            dx_output::write_stderr(
+                &mut outcome.err,
+                format_args!("dx: {CODE_COLLECTION_FAILED}: {message}\n"),
+            );
+            if let Err(exit) = announce_collection_failure(
+                &mut outcome.out,
+                request.common.output,
+                command,
+                &verify_phase,
+                &message,
+            ) {
+                outcome.ended = Some(exit);
+                break;
             }
         }
-        if code != 0 {
+        if code != 0i32 {
             outcome.failed_phase = Some(phase.name());
         }
     }
     outcome
 }
 
-/// Delivers the buffered verification output when verification fails the run.
 fn deliver_verification(
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -755,17 +912,18 @@ fn deliver_verification(
     if let Some(failed) = verification.failed_phase {
         announce_verification_failure(out, err, output, command, failed, &verification.skipped)?;
     } else if partial {
-        let _ = writeln!(
+        dx_output::write_stderr(
             err,
-            "dx: verification passed after apply for {}; not re-checked, failed during apply: {}",
-            verification.verified.join(", "),
-            verification.apply_failed.join(", ")
+            format_args!(
+                "dx: verification passed after apply for {}; not re-checked, failed during apply: {}\n",
+                verification.verified.join(", "),
+                verification.apply_failed.join(", ")
+            ),
         );
     }
     Ok(())
 }
 
-/// Announces one fix apply whose read-only verification found drift.
 fn announce_verification_failure(
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -774,14 +932,18 @@ fn announce_verification_failure(
     phase: &str,
     skipped: &[&str],
 ) -> Result<(), i32> {
-    let mut message = format!("{phase} failed verification after apply");
-    if !skipped.is_empty() {
-        message.push_str(&format!(
-            "; verification skipped for {}",
+    let message = if skipped.is_empty() {
+        format!("{phase} failed verification after apply")
+    } else {
+        format!(
+            "{phase} failed verification after apply; verification skipped for {}",
             skipped.join(", ")
-        ));
-    }
-    let _ = writeln!(err, "dx: {CODE_VERIFICATION_FAILED}: {message}");
+        )
+    };
+    dx_output::write_stderr(
+        err,
+        format_args!("dx: {CODE_VERIFICATION_FAILED}: {message}\n"),
+    );
     if output != OutputMode::Json {
         return Ok(());
     }
@@ -795,7 +957,6 @@ fn announce_verification_failure(
     )
 }
 
-/// Announces one written report and names why it is incomplete.
 fn announce_report(
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -824,13 +985,25 @@ fn announce_report(
 }
 
 pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
-    let request = match invocation.umbrella_request() {
+    let mut request = match invocation.umbrella_request() {
         Ok(request) => request,
         Err(message) => {
             let Env { out, err, .. } = env;
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
+    if request.writable.is_none()
+        && let Some(paths) = path_filter(&request.targets, env.workspace)
+        && widen_config_scopes(
+            &request.targets,
+            env.workspace,
+            env.query_runner,
+            &request.bazel_startup_options,
+        )
+        .is_none()
+    {
+        request.writable = Some(writable_paths(env.workspace, &paths));
+    }
     execute_umbrella_request(&request, env)
 }
 
@@ -872,6 +1045,298 @@ pub(crate) fn execute_umbrella_request(request: &UmbrellaRequest, env: Env<'_>) 
     latched.exit_code(code)
 }
 
+fn preflight(base: &Base<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Option<i32> {
+    let request = base.request;
+    if let Err(error) = plan_reports(
+        base.workspace,
+        request.command,
+        &request.common.reports,
+        &request.common.output,
+    ) {
+        return Some(pre_exec(
+            request.common.output,
+            out,
+            err,
+            &error.to_string(),
+        ));
+    }
+    for report in &request.common.reports {
+        if report.destination == "-" {
+            return Some(pre_exec(
+                request.common.output,
+                out,
+                err,
+                &format!(
+                    "option \"--report={}={}\" is not supported by dx {}: phases share one stdout document",
+                    report.format, report.destination, base.command,
+                ),
+            ));
+        }
+    }
+    if let Some(exit) = guard_build_output(base.workspace, request.common.output, out, err) {
+        return Some(exit);
+    }
+    if request.common.output == OutputMode::Json
+        && let Err(exit) = emit_built(
+            out,
+            quality_started(base.command, base.mode, request.unsafe_fixes),
+        )
+    {
+        return Some(exit);
+    }
+    None
+}
+
+fn capture_reports(
+    base: &Base<'_>,
+    phase: Command,
+    phase_nonce: u64,
+) -> Option<(Vec<ReportRequest>, Option<PathBuf>)> {
+    let accepted = base.request.common.reports.iter().find(|report| {
+        !matches!(phase, Command::Test | Command::Coverage)
+            && spec(phase).accepts_report(&report.format)
+    });
+    let Some(report) = accepted else {
+        return Some((Vec::new(), None));
+    };
+    let capture = base.temp_dir.join(format!(
+        "umbrella-{}-{}-{phase_nonce}.sarif",
+        phase.name(),
+        base.pid
+    ));
+    let capture_text = capture.to_str()?.to_owned();
+    let request = ReportRequest {
+        destination: capture_text,
+        format: report.format.clone(),
+    };
+    Some((vec![request], Some(capture)))
+}
+
+fn execute_phase(
+    base: &Base<'_>,
+    phase: Command,
+    phase_nonce: u64,
+    phase_reports: Vec<ReportRequest>,
+    phase_out: &mut dyn Write,
+    phase_err: &mut dyn Write,
+    shared: Option<&mut SharedChecks>,
+) -> PhaseRun {
+    let request = base.request;
+    let phase_env = base.env(phase_nonce, phase_out, phase_err);
+    if request.selects_nothing(phase) {
+        let written = no_affected_targets(request.common.output, phase_env.out, phase_env.err);
+        PhaseRun {
+            code: i32::from(written.is_err()),
+            kind: PhaseKind::Clean,
+            effects: PhaseEffects::default(),
+        }
+    } else if phase == Command::Generate {
+        let generate = request.phase_generate_request(phase_reports);
+        execute_generate_phase(&generate, phase_env)
+    } else if let Some((_, test)) = test_phases(request)
+        .into_iter()
+        .find(|&(planned, _)| planned == phase)
+    {
+        execute_test_phase(test, phase_env)
+    } else {
+        match request.phase_quality_request(phase, phase_reports) {
+            Ok(phase_request) => execute_quality_phase(&phase_request, phase_env, shared),
+            Err(message) if request.common.output == OutputMode::Json => PhaseRun {
+                code: pre_exec(
+                    request.common.output,
+                    phase_env.out,
+                    phase_env.err,
+                    message.message(),
+                ),
+                kind: PhaseKind::Selection,
+                effects: PhaseEffects::default(),
+            },
+            Err(message) => {
+                dx_output::write_stderr(phase_env.err, format_args!("dx: {message}\n"));
+                PhaseRun {
+                    code: 2,
+                    kind: PhaseKind::Selection,
+                    effects: PhaseEffects::default(),
+                }
+            }
+        }
+    }
+}
+
+fn run_step(
+    base: &Base<'_>,
+    memo: &MemoizedGraphQuery<'_>,
+    run: &mut Run,
+    current: (Command, &'static str),
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Step {
+    let (phase, label) = current;
+    let output = base.request.common.output;
+    let index = run.index;
+    let phase_nonce = base
+        .nonce
+        .wrapping_add(u64::try_from(index).unwrap_or(u64::MAX));
+    let reports = if base.request.selects_nothing(phase) {
+        Some((Vec::new(), None))
+    } else {
+        capture_reports(base, phase, phase_nonce)
+    };
+    let Some((phase_reports, capture)) = reports else {
+        return Step::Exit(pre_exec(
+            output,
+            out,
+            err,
+            "temporary report path is not UTF-8",
+        )); // LCOV_EXCL_LINE - reason: defensive branch, issue: 1055
+    };
+    if let Some(path) = capture {
+        run.collector.require_capture(index, path);
+    }
+    let (
+        PhaseRun {
+            code,
+            kind,
+            effects,
+        },
+        forwarded,
+    ) = if test_phases(base.request)
+        .iter()
+        .any(|&(planned, _)| planned == phase)
+    {
+        relay_phase(
+            base,
+            run,
+            (phase, label),
+            phase_nonce,
+            phase_reports,
+            out,
+            err,
+        )
+    } else {
+        buffer_phase(
+            base,
+            run,
+            (phase, label),
+            phase_nonce,
+            phase_reports,
+            out,
+            err,
+        )
+    };
+    if effects.touched() {
+        run.last_touched = Some(index);
+    }
+    if base.fix_apply
+        && (code != 0i32
+            || effects
+                .changes
+                .saturating_add(effects.applied)
+                .saturating_add(effects.not_applied)
+                > 0)
+    {
+        memo.invalidate();
+    }
+    if phase == Command::Generate {
+        run.generate_clean |= code == 0i32 && label == phase.name();
+    } else {
+        run.quality_applied |= effects.applied > 0;
+    }
+    run.collector.record_exit(index, code, kind);
+    match forwarded {
+        Ok(readable) => run.reports_ok &= readable,
+        Err(exit) => {
+            run.stdout_exit = Some(exit);
+            run.skip_cause = String::from("output delivery failed");
+            return Step::Stop;
+        }
+    }
+    run.index = run.index.saturating_add(1);
+    if code != 0i32
+        && let Some(step) = run.on_failure(base.fix_apply, current, code, kind)
+    {
+        return step;
+    }
+    if run.index == run.phases.len() && run.rerun_due(base.fix_apply) {
+        run.plan_rerun();
+    }
+    Step::Next
+}
+
+fn settled_kind(code: i32, kind: PhaseKind) -> PhaseKind {
+    if code != 0 && interrupted().is_some() {
+        PhaseKind::Cancelled
+    } else {
+        kind
+    }
+}
+
+fn buffer_phase(
+    base: &Base<'_>,
+    run: &mut Run,
+    (phase, label): (Command, &'static str),
+    phase_nonce: u64,
+    phase_reports: Vec<ReportRequest>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> (PhaseRun, Result<bool, i32>) {
+    let output = base.request.common.output;
+    let mut phase_out = Vec::new();
+    let mut phase_err = Vec::new();
+    let mut ran = execute_phase(
+        base,
+        phase,
+        phase_nonce,
+        phase_reports,
+        &mut phase_out,
+        &mut phase_err,
+        run.shared.as_mut(),
+    );
+    ran.kind = settled_kind(ran.code, ran.kind);
+    if ran.kind == PhaseKind::Selection && ran.code != 0i32 {
+        explain_selection_stop(output, label, ran.code, (&mut phase_out, &mut phase_err));
+    }
+    let forwarded = forward_phase(
+        out,
+        err,
+        output,
+        (base.command, base.mode),
+        label,
+        (&phase_out, &phase_err),
+        ran.code,
+    );
+    (ran, forwarded)
+}
+
+fn relay_phase(
+    base: &Base<'_>,
+    run: &mut Run,
+    (phase, label): (Command, &'static str),
+    phase_nonce: u64,
+    phase_reports: Vec<ReportRequest>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> (PhaseRun, Result<bool, i32>) {
+    let output = base.request.common.output;
+    let mut relay = Relay::new(out, output, (base.command, base.mode), label);
+    let mut tee = Tee::new(err);
+    let mut ran = execute_phase(
+        base,
+        phase,
+        phase_nonce,
+        phase_reports,
+        &mut relay,
+        &mut tee,
+        run.shared.as_mut(),
+    );
+    ran.kind = settled_kind(ran.code, ran.kind);
+    let phase_err = tee.copy;
+    let stop =
+        (ran.kind == PhaseKind::Selection && ran.code != 0i32).then_some(phase_err.as_slice());
+    let forwarded = relay.finish(err, ran.code, stop);
+    (ran, forwarded)
+}
+
 fn run_umbrella(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
     let Env {
         workspace,
@@ -888,257 +1353,94 @@ fn run_umbrella(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
-    let fix_apply = request.applies();
-    // One rule-graph load serves every phase until a phase may have rewritten BUILD files.
     let graph_memo = MemoizedGraphQuery::new(query_runner);
-    let query_runner: &dyn QueryRunner = &graph_memo;
-    let phase_check = !fix_apply;
-    let mode = if phase_check { "check" } else { "default" };
-    let command = request.command.name();
-    if let Err(error) = plan_reports(
+    let fix_apply = request.applies();
+    let base = Base {
+        actions,
+        audit_today,
+        ci,
+        command: request.command.name(),
+        edit_commit_json,
+        fix_apply,
+        mode: if fix_apply { "default" } else { "check" },
+        nonce,
+        pid,
+        proc_root,
+        query_runner: &graph_memo,
+        request,
+        runner,
+        temp_dir,
         workspace,
-        request.command,
-        &request.common.reports,
-        &request.common.output,
-    ) {
-        return pre_exec(request.common.output, out, err, &error.to_string());
-    }
-    for report in &request.common.reports {
-        if report.destination == "-" {
-            return pre_exec(
-                request.common.output,
-                out,
-                err,
-                &format!(
-                    "option \"--report={}={}\" is not supported by dx {}: phases share one stdout document",
-                    report.format, report.destination, command,
-                ),
-            );
-        }
-    }
-    if let Some(exit) = guard_build_output(workspace, request.common.output, out, err) {
+    };
+    if let Some(exit) = preflight(&base, out, err) {
         return exit;
     }
-    if request.common.output == OutputMode::Json
-        && let Err(exit) = emit_built(out, quality_started(command, mode, request.unsafe_fixes))
-    {
-        return exit;
-    }
-    let mut phases: Vec<(Command, &'static str)> = UMBRELLA_PHASES
-        .iter()
-        .map(|phase| (*phase, phase.name()))
-        .collect();
-    if request.test.is_some() {
-        phases.push((Command::Test, Command::Test.name()));
-    }
-    let mut collector = PhaseCollector::default();
-    for (phase, label) in &phases {
-        collector.plan(*phase, label);
-    }
-    let mut stop_code: Option<i32> = None;
-    let mut failed_code: Option<i32> = None;
-    let mut skip_cause = String::from("an earlier phase failed");
-    let mut stdout_exit: Option<i32> = None;
-    let mut reports_ok = true;
-    let mut last_touched: Option<usize> = None;
-    let mut failed_phases: Vec<(Command, &'static str)> = Vec::new();
-    let mut quality_applied = false;
-    let mut generate_clean = false;
-    let mut rerun_planned = false;
-    let mut index = 0;
-    while index < phases.len() {
-        let (phase, label) = phases[index];
-        let phase_nonce = nonce.wrapping_add(index as u64);
-        let mut phase_reports = Vec::new();
-        let mut sarif_capture: Option<PathBuf> = None;
-        for report in &request.common.reports {
-            if phase == Command::Test || !spec(phase).accepts_report(&report.format) {
-                continue;
-            }
-            if sarif_capture.is_none() {
-                let capture = temp_dir.join(format!(
-                    "umbrella-{}-{pid}-{phase_nonce}.sarif",
-                    phase.name()
-                ));
-                let Some(capture_text) = capture.to_str() else {
-                    return pre_exec(
-                        request.common.output,
-                        out,
-                        err,
-                        "temporary report path is not UTF-8",
-                    ); // LCOV_EXCL_LINE - reason: defensive branch, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
-                };
-                phase_reports.push(ReportRequest {
-                    format: report.format.clone(),
-                    destination: capture_text.to_owned(),
-                });
-                sarif_capture = Some(capture);
-            }
-        }
-        if let Some(capture) = sarif_capture {
-            collector.require_capture(index, capture);
-        }
-        let mut phase_out = Vec::new();
-        let mut phase_err = Vec::new();
-        let PhaseRun {
-            code,
-            mut kind,
-            effects,
-        } = {
-            let phase_env = Env {
-                workspace,
-                runner,
-                query_runner,
-                temp_dir,
-                pid,
-                nonce: phase_nonce,
-                out: &mut phase_out,
-                err: &mut phase_err,
-                ci,
-                audit_today,
-                actions,
-                proc_root,
-                edit_commit_json,
-            };
-            if phase == Command::Generate {
-                let generate = request.phase_generate_request(phase_reports);
-                execute_generate_phase(&generate, phase_env)
-            } else if let (Command::Test, Some(test)) = (phase, request.test.as_deref()) {
-                execute_test_phase(test, phase_env)
-            } else {
-                match request.phase_quality_request(phase, phase_reports) {
-                    Ok(phase_request) => execute_quality_phase(&phase_request, phase_env),
-                    Err(message) if request.common.output == OutputMode::Json => PhaseRun {
-                        code: pre_exec(
-                            request.common.output,
-                            phase_env.out,
-                            phase_env.err,
-                            message.message(),
-                        ),
-                        kind: PhaseKind::Selection,
-                        effects: PhaseEffects::default(),
-                    },
-                    Err(message) => {
-                        let _ = writeln!(phase_env.err, "dx: {message}");
-                        PhaseRun {
-                            code: 2,
-                            kind: PhaseKind::Selection,
-                            effects: PhaseEffects::default(),
-                        }
-                    }
-                }
-            }
-        };
-        if code != 0 && interrupted().is_some() {
-            kind = PhaseKind::Cancelled;
-        }
-        if effects.touched() {
-            last_touched = Some(index);
-        }
-        if fix_apply && (code != 0 || effects.changes + effects.applied + effects.not_applied > 0) {
-            graph_memo.invalidate();
-        }
-        if phase == Command::Generate {
-            generate_clean |= code == 0 && label == phase.name();
-        } else {
-            quality_applied |= effects.applied > 0;
-        }
-        if kind == PhaseKind::Selection && code != 0 {
-            explain_selection_stop(
-                request.common.output,
-                label,
-                code,
-                (&mut phase_out, &mut phase_err),
-            );
-        }
-        collector.record_exit(index, code, kind);
-        match forward_phase(
-            out,
-            err,
-            request.common.output,
-            (command, mode),
-            label,
-            (&phase_out, &phase_err),
-            code,
-        ) {
-            Ok(readable) => reports_ok &= readable,
-            Err(exit) => {
-                stdout_exit = Some(exit);
-                skip_cause = String::from("output delivery failed");
-                break;
-            }
-        }
-        index += 1;
-        if code != 0 {
-            let failed_rerun = kind == PhaseKind::GenerateFailed && label == RERUN_GENERATE;
-            if !kind.continues(fix_apply) && !failed_rerun {
-                stop_code = Some(code);
-                skip_cause = format!("{label} {}", kind.stop_reason());
-                if kind == PhaseKind::Compile
-                    && fix_apply
-                    && generate_clean
-                    && quality_applied
-                    && !rerun_planned
-                {
-                    // A compile error may need a dep that generate adds, so
-                    // skip only the phases after this one and rerun generate.
-                    rerun_planned = true;
-                    collector.skip_remaining(skip_cause.clone());
-                    phases.push((Command::Generate, RERUN_GENERATE));
-                    collector.plan(Command::Generate, RERUN_GENERATE);
-                    index = phases.len() - 1;
-                    continue;
-                }
-                break;
-            }
-            failed_code.get_or_insert(code);
-            failed_phases.push((phase, label));
-        }
-        if index == phases.len() && fix_apply && generate_clean && quality_applied && !rerun_planned
-        {
-            rerun_planned = true;
-            phases.push((Command::Generate, RERUN_GENERATE));
-            collector.plan(Command::Generate, RERUN_GENERATE);
+    let mut run = Run::new(request);
+    while let Some(&current) = run.phases.get(run.index) {
+        match run_step(&base, &graph_memo, &mut run, current, out, err) {
+            Step::Next => {}
+            Step::Stop => break,
+            Step::Exit(exit) => return exit,
         }
     }
-    collector.skip_remaining(skip_cause);
-    collector.collect();
-    let complete = collector.complete();
-    let reasons = collector.reasons();
-    let collection_failures: Vec<(&'static str, String)> = collector
+    let complete = write_phase_reports(&base, &mut run, out, err);
+    finish_umbrella(&base, &graph_memo, &mut run, complete, out, err)
+}
+
+fn write_phase_reports(
+    base: &Base<'_>,
+    run: &mut Run,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> bool {
+    let request = base.request;
+    run.collector.skip_remaining(run.skip_cause.clone());
+    run.collector.collect();
+    let complete = run.collector.complete();
+    let reasons = run.collector.reasons();
+    let collection_failures: Vec<(&'static str, String)> = run
+        .collector
         .collection_failures()
         .into_iter()
         .map(|(phase, reason)| {
             let message = format!("{phase} {reason}");
-            let _ = writeln!(err, "dx: {CODE_COLLECTION_FAILED}: {message}");
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: {CODE_COLLECTION_FAILED}: {message}\n"),
+            );
             (phase, message)
         })
         .collect();
-    reports_ok &= collection_failures.is_empty();
-    if stdout_exit.is_none() {
+    run.reports_ok &= collection_failures.is_empty();
+    if run.stdout_exit.is_none() {
         let announced = announce_outcome(
             out,
             request.common.output,
-            command,
-            &collector,
+            base.command,
+            &run.collector,
             &collection_failures,
         );
         if let Err(exit) = announced {
-            stdout_exit = Some(exit);
+            run.stdout_exit = Some(exit);
         }
     }
-    if stdout_exit.is_none() {
-        let document = collector.document();
-        for report in &request.common.reports {
-            if let Err(error) = write_report_file(workspace, &report.destination, &document) {
-                reports_ok = false;
+    if run.stdout_exit.is_none() {
+        let document = run.collector.document();
+        for report in request
+            .common
+            .reports
+            .iter()
+            .filter(|report| report.format == StandardFormat::Sarif.name())
+        {
+            if let Err(error) = write_report_file(base.workspace, &report.destination, &document) {
+                run.reports_ok = false;
                 if let Err(exit) = report_failed(
                     out,
                     err,
                     request.common.output,
                     &format!("failed to write {} report to {error}", report.format),
                 ) {
-                    stdout_exit = Some(exit);
+                    run.stdout_exit = Some(exit);
                     break;
                 }
                 continue;
@@ -1153,85 +1455,94 @@ fn run_umbrella(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
                 &reasons,
             );
             if let Err(exit) = announced {
-                stdout_exit = Some(exit);
+                run.stdout_exit = Some(exit);
                 break;
             }
         }
     }
-    collector.cleanup();
+    run.collector.cleanup();
     if !matches!(request.common.output, OutputMode::Json)
-        && (stop_code.is_some() || failed_code.is_some())
+        && (run.stop_code.is_some() || run.failed_code.is_some())
     {
-        let _ = writeln!(err, "dx: phases: {}", collector.summary());
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: phases: {}\n", run.collector.summary()),
+        );
     }
+    complete
+}
+
+fn finish_umbrella(
+    base: &Base<'_>,
+    memo: &MemoizedGraphQuery<'_>,
+    run: &mut Run,
+    complete: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let request = base.request;
     let mut verify_forward_exit: Option<i32> = None;
     let mut verification_failed = false;
-    let verify_through = if fix_apply && stdout_exit.is_none() && stop_code.is_none() {
-        last_touched
+    let verify_through = if base.fix_apply && run.stdout_exit.is_none() && run.stop_code.is_none() {
+        run.last_touched
     } else {
         None
     };
     if let Some(through) = verify_through {
-        graph_memo.invalidate();
-        let context = VerifyContext {
-            workspace,
-            runner,
-            query_runner,
-            temp_dir,
-            pid,
-            nonce: nonce.wrapping_add(phases.len() as u64),
-            ci,
-            audit_today,
-            actions,
-            proc_root,
-            edit_commit_json,
-        };
-        let verification = verify_fix(request, &context, through, &failed_phases);
-        reports_ok &= verification.readable;
+        memo.invalidate();
+        let context = base.verify_context(
+            base.nonce
+                .wrapping_add(u64::try_from(run.phases.len()).unwrap_or(u64::MAX)),
+        );
+        let verification = verify_fix(request, &context, through, &run.failed_phases);
+        run.reports_ok &= verification.readable;
         verification_failed = verification.failed_phase.is_some();
         if let Err(exit) =
-            deliver_verification(out, err, request.common.output, command, &verification)
+            deliver_verification(out, err, request.common.output, base.command, &verification)
         {
             verify_forward_exit = Some(exit);
         }
     }
-    let mut commits_flagged = false;
-    if stdout_exit.is_none() && !fix_apply {
-        match lint_commit_subjects(request, workspace, out, err) {
-            Ok(flagged) => commits_flagged = flagged,
-            Err(exit) => stdout_exit = Some(exit),
+    let mut warned = false;
+    if run.stdout_exit.is_none() && !base.fix_apply {
+        match lint_commit_subjects(request, base.workspace, out, err) {
+            Ok(flagged) => warned = flagged,
+            Err(exit) => run.stdout_exit = Some(exit),
         }
     }
-    let code = match stdout_exit {
-        Some(exit) => exit,
-        None => match verify_forward_exit {
-            Some(exit) => exit,
-            None => match stop_code.or(failed_code) {
-                Some(phase_code) => phase_code,
-                None if reports_ok && !verification_failed && !commits_flagged => 0,
-                None => 1,
-            },
+    if run.stdout_exit.is_none() && !base.fix_apply && request.command == Command::Check {
+        match flag_released_patches(base, out, err) {
+            Ok(flagged) => warned |= flagged,
+            Err(exit) => run.stdout_exit = Some(exit),
+        }
+    }
+    let code = match (run.stdout_exit, verify_forward_exit) {
+        (Some(exit), _) | (None, Some(exit)) => exit,
+        (None, None) => match run.stop_code.or(run.failed_code) {
+            Some(phase_code) => phase_code,
+            None if run.reports_ok && !verification_failed && !warned => 0i32,
+            None => 1i32,
         },
     };
     if request.common.output == OutputMode::Json
-        && stdout_exit.is_none()
+        && run.stdout_exit.is_none()
         && verify_forward_exit.is_none()
     {
         let finished = command_finished(
             code,
             &FinishedCounts {
+                actions: base.actions.total(),
                 results_complete: Some(complete),
-                actions: actions.total(),
                 ..FinishedCounts::default()
             },
         );
-        let _ = write_event(out, &finished);
+        if let Err(exit) = emit_event(out, &finished) {
+            return kept_child(err, code, exit);
+        }
     }
     code
 }
 
-/// Warns about each commit subject since the merge base that is not a conventional commit.
-/// Runs only when `dx check --affected` found a merge base and `dx.toml` sets `[check] commits`.
 fn lint_commit_subjects(
     request: &UmbrellaRequest,
     workspace: &Path,
@@ -1251,7 +1562,56 @@ fn lint_commit_subjects(
     )
 }
 
-/// Lints the commit subjects in `base..HEAD` when `dx.toml` sets `[check] commits`.
+fn flag_released_patches(
+    base: &Base<'_>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<bool, i32> {
+    let Some(commits) = base.request.commits_base.as_deref() else {
+        return Ok(false);
+    };
+    let Some(before) = git(
+        base.workspace,
+        &["show", &format!("{commits}:./MODULE.bazel")],
+    ) else {
+        return Ok(false);
+    };
+    let flagged = match dx_exec_update::released_in_bumps(
+        base.runner,
+        base.workspace,
+        base.temp_dir,
+        &before,
+    ) {
+        Ok(flagged) => flagged,
+        Err(error) => {
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: warning: patches: cannot check upstream fixes: {error}\n"),
+            );
+            return Ok(false);
+        }
+    };
+    for &(ref patch, ref version) in &flagged {
+        let message = format!(
+            "{}: the upstream fix is in {} {version}; delete the patch",
+            patch.path, patch.module
+        );
+        if base.request.common.output == OutputMode::Json {
+            let notice = NoticeEvent {
+                related_command: Some(base.command.to_owned()),
+                ..NoticeEvent::warning(CODE_PATCH_UPSTREAM_RELEASED, message)
+            };
+            emit_built(
+                out,
+                correlated(notice_event(&notice), base.command, "patches"),
+            )?;
+        } else {
+            dx_output::write_stderr(err, format_args!("dx: warning: patches: {message}\n"));
+        }
+    }
+    Ok(!flagged.is_empty())
+}
+
 pub(super) fn lint_commits(
     base: &str,
     command: Command,
@@ -1268,27 +1628,27 @@ pub(super) fn lint_commits(
         return Ok(false);
     }
     let range = format!("{base}..HEAD");
-    let args = [&dx_update::conventional::LOG_ARGS[..], &[range.as_str()]].concat();
+    let args = [LOG_ARGS.as_slice(), &[range.as_str()]].concat();
     let Some(log) = git(workspace, &args) else {
-        let _ = writeln!(
+        dx_output::write_stderr(
             err,
-            "dx: warning: commits: cannot read the commits in {range}"
+            format_args!("dx: warning: commits: cannot read the commits in {range}\n"),
         );
         return Ok(false);
     };
-    let bad = dx_update::conventional::lint(&log);
-    let command = command.name();
-    for (hash, subject) in &bad {
-        let sha = &hash[..hash.len().min(12)];
+    let bad = conventional::lint(&log);
+    let command_2 = command.name();
+    for &(ref hash, ref subject) in &bad {
+        let sha = hash.get(..12).unwrap_or(hash);
         let message = format!("{sha} {subject}: not a conventional commit");
         if output == OutputMode::Json {
             let notice = NoticeEvent {
-                related_command: Some(command.to_owned()),
+                related_command: Some(command_2.to_owned()),
                 ..NoticeEvent::warning(CODE_COMMIT_NOT_CONVENTIONAL, message)
             };
-            emit_built(out, correlated(notice_event(&notice), command, "commits"))?;
+            emit_built(out, correlated(notice_event(&notice), command_2, "commits"))?;
         } else {
-            let _ = writeln!(err, "dx: warning: commits: {message}");
+            dx_output::write_stderr(err, format_args!("dx: warning: commits: {message}\n"));
         }
     }
     Ok(!bad.is_empty())
@@ -1297,11 +1657,11 @@ pub(super) fn lint_commits(
 fn git(workspace: &Path, args: &[&str]) -> Option<String> {
     let mut command = dx_process::capture::git(workspace);
     command.args(args);
-    dx_process::capture::run_checked(&mut command, dx_process::capture::DEFAULT_TIMEOUT)
-        .ok()
-        .map(|output| output.stdout_text())
+    match dx_process::capture::run_checked(&mut command, DEFAULT_TIMEOUT) {
+        Ok(output) => Some(output.stdout_text()),
+        Err(error) => {
+            tracing::info!(%error, ?args, "git failed");
+            None
+        }
+    }
 }
-
-#[cfg(test)]
-#[path = "umbrella_tests.rs"]
-mod tests;

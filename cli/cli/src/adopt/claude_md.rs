@@ -1,40 +1,34 @@
-//! The `@AGENTS.md` import in `CLAUDE.md`.
-
 use std::io;
 use std::path::Path;
 
 use super::agents::{FILE as AGENTS, eol, target};
+use std::fs;
+use std::io::ErrorKind;
 
 pub(crate) const FILE: &str = "CLAUDE.md";
 const NESTED: &str = ".claude/CLAUDE.md";
 const IMPORT: &str = "@AGENTS.md";
 
-/// How the workspace memory file relates to AGENTS.md.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum State {
-    /// A CLAUDE.md imports AGENTS.md.
-    Imported,
-    /// CLAUDE.md is a symlink to AGENTS.md.
-    Linked,
-    /// A CLAUDE.md exists without the import.
-    Missing,
-    /// No CLAUDE.md exists.
     Absent,
+    Imported,
+    Linked,
+    Missing,
 }
 
-/// Whether `text` has `token` outside fenced code blocks and backticks.
 fn has_token(text: &str, tokens: &[&str]) -> bool {
     let mut fence: Option<char> = None;
     for line in text.lines() {
         let trimmed = line.trim_start();
-        let marker = if trimmed.starts_with("```") {
+        let kind = if trimmed.starts_with("```") {
             Some('`')
         } else if trimmed.starts_with("~~~") {
             Some('~')
         } else {
             None
         };
-        if let Some(marker) = marker {
+        if let Some(marker) = kind {
             match fence {
                 None => fence = Some(marker),
                 Some(open) if open == marker => fence = None,
@@ -48,7 +42,7 @@ fn has_token(text: &str, tokens: &[&str]) -> bool {
         let outside: String = line
             .split('`')
             .enumerate()
-            .filter(|(index, _)| index % 2 == 0)
+            .filter(|&(index, _)| index % 2 == 0)
             .map(|(_, part)| part)
             .collect::<Vec<_>>()
             .join(" ");
@@ -63,32 +57,31 @@ fn has_token(text: &str, tokens: &[&str]) -> bool {
 }
 
 fn read(path: &Path) -> io::Result<Option<String>> {
-    match std::fs::read_to_string(path) {
+    match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
 }
 
 fn links_to_agents(workspace: &Path) -> bool {
     let path = workspace.join(FILE);
-    let Ok(meta) = std::fs::symlink_metadata(&path) else {
+    let Ok(meta) = fs::symlink_metadata(&path) else {
         return false;
     };
     if !meta.file_type().is_symlink() {
         return false;
     }
     match (
-        std::fs::canonicalize(&path),
-        std::fs::canonicalize(workspace.join(AGENTS)),
+        fs::canonicalize(&path),
+        fs::canonicalize(workspace.join(AGENTS)),
     ) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => std::fs::read_link(&path)
+        (Ok(lhs), Ok(rhs)) => lhs == rhs,
+        _ => fs::read_link(&path)
             .is_ok_and(|link| link == Path::new(AGENTS) || link == Path::new("./AGENTS.md")),
     }
 }
 
-/// Whether the workspace CLAUDE.md files import AGENTS.md.
 pub(crate) fn state(workspace: &Path) -> io::Result<State> {
     if links_to_agents(workspace) {
         return Ok(State::Linked);
@@ -111,7 +104,6 @@ pub(crate) fn state(workspace: &Path) -> io::Result<State> {
     })
 }
 
-/// Adds the import when absent, keeping every other byte. True when the file changed.
 pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
     match state(workspace)? {
         State::Imported | State::Linked => return Ok(false),
@@ -132,9 +124,8 @@ pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
     Ok(true)
 }
 
-/// Like [`write`], but leaves an absent file absent.
 pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
-    if std::fs::symlink_metadata(workspace.join(FILE)).is_err() {
+    if fs::symlink_metadata(workspace.join(FILE)).is_err() {
         return Ok(false);
     }
     write(workspace)
@@ -143,15 +134,16 @@ pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn refresh_leaves_an_absent_file_and_imports_into_an_existing_one() {
-        let dir = scratch("dx-claude-md-refresh-");
+        let dir = scratch("dx-claude-md-refresh-").unwrap();
         assert!(!refresh(dir.path()).expect("absent"));
         assert!(!dir.path().join(FILE).exists());
-        std::fs::write(dir.path().join(FILE), "# Mine\n").expect("write");
+        fs::write(dir.path().join(FILE), "# Mine\n").expect("write");
         assert!(refresh(dir.path()).expect("existing"));
-        let text = std::fs::read_to_string(dir.path().join(FILE)).expect("read");
+        let text = fs::read_to_string(dir.path().join(FILE)).expect("read");
         assert!(text.contains(IMPORT), "{text}");
     }
 
@@ -159,17 +151,17 @@ mod tests {
 
     fn put(dir: &Path, rel: &str, text: &str) {
         let path = dir.join(rel);
-        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        std::fs::write(path, text).expect("write");
+        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        fs::write(path, text).expect("write");
     }
 
     fn get(dir: &Path, rel: &str) -> String {
-        std::fs::read_to_string(dir.join(rel)).expect("read")
+        fs::read_to_string(dir.join(rel)).expect("read")
     }
 
     #[test]
     fn an_absent_file_is_created() {
-        let dir = scratch("dx-claude-md-absent-");
+        let dir = scratch("dx-claude-md-absent-").unwrap();
         assert_eq!(state(dir.path()).expect("state"), State::Absent);
         assert!(write(dir.path()).expect("write"));
         assert_eq!(get(dir.path(), FILE), "@AGENTS.md\n");
@@ -178,14 +170,14 @@ mod tests {
 
     #[test]
     fn a_directory_in_place_of_the_file_is_an_error() {
-        let dir = scratch("dx-claude-md-dir-");
-        std::fs::create_dir(dir.path().join(FILE)).expect("dir");
-        assert!(state(dir.path()).is_err());
+        let dir = scratch("dx-claude-md-dir-").unwrap();
+        fs::create_dir_all(dir.path().join(FILE)).expect("dir");
+        drop(state(dir.path()).expect_err("expected an error"));
     }
 
     #[test]
     fn an_existing_file_gets_the_line_appended() {
-        let dir = scratch("dx-claude-md-append-");
+        let dir = scratch("dx-claude-md-append-").unwrap();
         put(dir.path(), FILE, "# Mine\n");
         assert!(write(dir.path()).expect("write"));
         assert_eq!(get(dir.path(), FILE), "# Mine\n\n@AGENTS.md\n");
@@ -199,7 +191,7 @@ mod tests {
 
     #[test]
     fn an_existing_import_is_left_alone() {
-        let dir = scratch("dx-claude-md-present-");
+        let dir = scratch("dx-claude-md-present-").unwrap();
         put(dir.path(), FILE, "Read @AGENTS.md first\n");
         assert_eq!(state(dir.path()).expect("state"), State::Imported);
         assert!(!write(dir.path()).expect("write"));
@@ -208,7 +200,7 @@ mod tests {
 
     #[test]
     fn imports_in_fences_and_backticks_do_not_count() {
-        let dir = scratch("dx-claude-md-fence-");
+        let dir = scratch("dx-claude-md-fence-").unwrap();
         put(
             dir.path(),
             FILE,
@@ -221,7 +213,7 @@ mod tests {
 
     #[test]
     fn the_nested_file_counts() {
-        let dir = scratch("dx-claude-md-nested-");
+        let dir = scratch("dx-claude-md-nested-").unwrap();
         put(dir.path(), NESTED, "@../AGENTS.md\n");
         assert_eq!(state(dir.path()).expect("state"), State::Imported);
         assert!(!write(dir.path()).expect("write"));
@@ -231,7 +223,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_symlink_to_agents_is_never_written() {
-        let dir = scratch("dx-claude-md-link-");
+        let dir = scratch("dx-claude-md-link-").unwrap();
         put(dir.path(), AGENTS, "# Agents\n");
         std::os::unix::fs::symlink(AGENTS, dir.path().join(FILE)).expect("link");
         assert_eq!(state(dir.path()).expect("state"), State::Linked);
@@ -242,7 +234,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_dangling_symlink_to_agents_is_never_written() {
-        let dir = scratch("dx-claude-md-dangling-");
+        let dir = scratch("dx-claude-md-dangling-").unwrap();
         std::os::unix::fs::symlink(AGENTS, dir.path().join(FILE)).expect("link");
         assert!(!write(dir.path()).expect("write"));
         assert!(!dir.path().join(AGENTS).exists());
@@ -251,7 +243,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_symlink_to_another_file_is_written_through() {
-        let dir = scratch("dx-claude-md-other-");
+        let dir = scratch("dx-claude-md-other-").unwrap();
         put(dir.path(), "docs/memory.md", "# Memory\n");
         std::os::unix::fs::symlink("docs/memory.md", dir.path().join(FILE)).expect("link");
         assert!(write(dir.path()).expect("write"));
@@ -260,7 +252,7 @@ mod tests {
             "# Memory\n\n@AGENTS.md\n"
         );
         assert!(
-            std::fs::symlink_metadata(dir.path().join(FILE))
+            fs::symlink_metadata(dir.path().join(FILE))
                 .expect("meta")
                 .file_type()
                 .is_symlink()

@@ -2,39 +2,65 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <exception>
 #include <fstream>
+#include <ios>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>
 
-extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size);
+extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
-int main(int argc, char** argv) {
+namespace {
+
+constexpr std::string_view kRunsFlag = "-runs=";
+constexpr int kDecimalBase = 10;
+constexpr size_t kInputSizeLimit = 64;
+constexpr uint32_t kSeed = 12345U;
+constexpr uint32_t kMultiplier = 1664525U;
+constexpr uint32_t kIncrement = 1013904223U;
+constexpr unsigned kTopByteShift = 24U;
+
+auto run(const std::vector<std::string> &args) -> int {
   long runs = 0;
   bool ran_file = false;
-  for (int i = 1; i < argc; ++i) {
-    if (std::strncmp(argv[i], "-runs=", 6) == 0) {
-      runs = std::strtol(argv[i] + 6, nullptr, 10);
-    } else if (argv[i][0] != '-') {
-      std::ifstream in(argv[i], std::ios::binary);
-      std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-      LLVMFuzzerTestOneInput(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size());
+  for (const std::string &arg : args) {
+    if (arg.rfind(kRunsFlag, 0) == 0) {
+      runs = std::strtol(arg.substr(kRunsFlag.size()).c_str(), nullptr,
+                         kDecimalBase);
+    } else if (arg.rfind('-', 0) != 0) {
+      std::ifstream stream(arg, std::ios::binary);
+      const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(stream)),
+                                       std::istreambuf_iterator<char>());
+      LLVMFuzzerTestOneInput(bytes.data(), bytes.size());
       ran_file = true;
     }
   }
-  uint32_t state = 12345;
-  for (long run = 0; run < runs; ++run) {
-    std::vector<uint8_t> input(run % 64);
-    for (uint8_t& byte : input) {
-      state = state * 1664525u + 1013904223u;
-      byte = static_cast<uint8_t>(state >> 24);
+  uint32_t state = kSeed;
+  for (long iteration = 0; iteration < runs; ++iteration) {
+    std::vector<uint8_t> input(static_cast<size_t>(iteration) %
+                               kInputSizeLimit);
+    for (uint8_t &byte : input) {
+      state = (state * kMultiplier) + kIncrement;
+      byte = static_cast<uint8_t>(state >> kTopByteShift);
     }
     LLVMFuzzerTestOneInput(input.data(), input.size());
   }
   if (!ran_file && runs == 0) {
-    std::fprintf(stderr, "fuzz_driver: pass -runs=N or input files\n");
+    (void)std::fputs("fuzz_driver: pass -runs=N or input files\n", stderr);
     return 1;
   }
   return 0;
+}
+
+} // namespace
+
+auto main(int argc, char *const *argv) -> int {
+  try {
+    return run(std::vector<std::string>(argv + 1, argv + argc));
+  } catch (const std::exception &error) {
+    (void)std::fputs(error.what(), stderr);
+    return 1;
+  }
 }

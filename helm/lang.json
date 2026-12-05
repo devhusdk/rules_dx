@@ -1,7 +1,7 @@
 {
   "$schema": "../core/modules/lang.schema.json",
   "name": "helm",
-  "title": "helm",
+  "title": "Helm",
   "family": "core",
   "ecosystems": [],
   "manifests": [
@@ -22,6 +22,26 @@
   ],
   "pins": [],
   "entry_points": [
-    "helm_chart"
-  ]
+    "helm_library"
+  ],
+  "quality": {
+    "bzl": "kubernetes/private/quality:kubernetes.bzl",
+    "classes": [
+      "helm"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "helm",
+        "trivy_config",
+        "typos"
+      ],
+      "typecheck": []
+    },
+    "file_extensions": [],
+    "file_names": [
+      "Chart.yaml"
+    ]
+  }
 }

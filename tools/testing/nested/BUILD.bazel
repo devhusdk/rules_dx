@@ -1,7 +1,9 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST", "VIS_TOOLS_PUBLIC")
+load(":sh_env.bzl", "sh_rustc_env")
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
 
@@ -9,11 +11,13 @@ rust_library(
     name = "dx_nested",
     testonly = True,
     srcs = [
-        "src/cache.rs",
         "src/compose.rs",
-        "src/footprint.rs",
         "src/lib.rs",
         "src/record.rs",
+        "src/shared.rs",
+        "src/signal_other.rs",
+        "src/signal_unix.rs",
+        "src/signal_windows.rs",
     ],
     aliases = aliases(
         package_name = "tools/testing/dx_nested",
@@ -21,20 +25,31 @@ rust_library(
     ),
     crate_name = "dx_nested",
     crate_root = "src/lib.rs",
+    rustc_env_files = [":sh_rustc_env"],
     visibility = VIS_TOOLS_PUBLIC,
     deps = all_crate_deps(
         package_name = "tools/testing/dx_nested",
         normal = True,
     ) + [
+        "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+        "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process:dx_process",
-        "//cli/test_scratch:dx_test_scratch",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
         "@crates//:serde_json",
     ],
 )
 
+sh_rustc_env(
+    name = "sh_rustc_env",
+    testonly = True,
+)
+
+# keep
 rust_binary(
     name = "nested_probe",
     testonly = True,
@@ -45,6 +60,7 @@ rust_binary(
 
 rust_test(
     name = "dx_nested_test",
+    size = "small",
     aliases = aliases(
         package_name = "tools/testing/dx_nested",
         normal = True,
@@ -52,8 +68,8 @@ rust_test(
     ),
     crate = ":dx_nested",
     data = [
-        "//:.bazelrc",
         ":nested_probe",
+        "//:.bazelrc",
         "//tools/testing:nested_bazel_shim",
     ],
     env = {
@@ -66,17 +82,26 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+        "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process:dx_process",
-        "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
+        "@crates//:serde_json",
     ],
 )
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "sh_env.bzl",
+    ],
     tags = ["corpus"],
 )
 
@@ -91,4 +116,10 @@ exports_files(
         "src/lib.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

@@ -1,3 +1,4 @@
+Upstream: Metalnem/libfuzzer-dotnet#25
 --- a/libfuzzer-dotnet.cc
 +++ b/libfuzzer-dotnet.cc
 @@ -21,7 +21,13 @@

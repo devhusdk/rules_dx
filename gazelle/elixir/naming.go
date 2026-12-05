@@ -5,24 +5,25 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 const (
 	AppKind      = "elixir_app"
 	TestKind     = "elixir_test"
-	MixFile      = "mix.exs"
 	LibDir       = "lib"
 	TestDir      = "test"
 	TestHelper   = "test_helper.exs"
 	languageName = "elixir"
 )
 
-// IsLibSource reports whether src is a lib/**/*.ex source of the app.
+var MixFile = common.ManifestName("hex")
+
 func IsLibSource(src string) bool {
 	return isLocal(src) && strings.HasPrefix(src, LibDir+"/") && strings.HasSuffix(src, ".ex")
 }
 
-// IsTestSource reports whether src is a test/**/*_test.exs ExUnit file.
 func IsTestSource(src string) bool {
 	return isLocal(src) && strings.HasPrefix(src, TestDir+"/") && strings.HasSuffix(src, "_test.exs")
 }
@@ -35,7 +36,6 @@ func isLocal(src string) bool {
 	return src != "" && !strings.ContainsAny(src, ":\\") && !strings.HasPrefix(src, "/") && !strings.Contains("/"+src+"/", "/../")
 }
 
-// Mix holds the literal project facts dx generate reads from mix.exs.
 type Mix struct {
 	App      string
 	Version  string
@@ -43,9 +43,6 @@ type Mix struct {
 	Umbrella bool
 }
 
-// ParseMix reads app:, version: (a literal or a literal @attribute), mod: and
-// apps_path: from mix.exs. Comments, docs and strings never match, and
-// anything that is not a literal is left empty.
 func ParseMix(content []byte) Mix {
 	toks := lex(string(content))
 	attrs := make(map[string]string)
@@ -93,8 +90,6 @@ func ParseMix(content []byte) Mix {
 	return m
 }
 
-// Owns reports whether generation could have produced r, so a stale r may be
-// removed. The generator asks only in directories that hold a mix.exs.
 func Owns(r *rule.Rule) bool {
 	srcs := r.AttrStrings("srcs")
 	if len(srcs) == 0 {

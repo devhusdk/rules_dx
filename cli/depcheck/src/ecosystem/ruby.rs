@@ -1,18 +1,26 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the ruby ecosystem.
+
+use alloc::collections::BTreeMap;
+use regex::Regex;
+use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
 use super::normalize_lower;
 
+/// Parses the ruby manifest at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_ruby_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let gem_re = regex::Regex::new(r#"(?m)^\s*gem\s+["']([^"']+)["']\s*(?:,\s*["']([^"']*)["'])?"#)
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let gem_re = Regex::new(r#"(?m)^\s*gem\s+["']([^"']+)["']\s*(?:,\s*["']([^"']*)["'])?"#)
         .map_err(DepcheckError::ManifestRegex)?;
-    let optional_re =
-        regex::Regex::new(r"(?i)#\s*optional\b").map_err(DepcheckError::ManifestRegex)?;
-    let platform_re =
-        regex::Regex::new(r"(?i)#\s*platform\b").map_err(DepcheckError::ManifestRegex)?;
+    let optional_re = Regex::new(r"(?i)#\s*optional\b").map_err(DepcheckError::ManifestRegex)?;
+    let platform_re = Regex::new(r"(?i)#\s*platform\b").map_err(DepcheckError::ManifestRegex)?;
     let mut deps = BTreeMap::new();
     for rawline in text.lines() {
         let line = rawline.trim();
@@ -29,24 +37,24 @@ pub fn parse_ruby_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
         let name = caps[1].to_owned();
         let ver = caps
             .get(2)
-            .map(|m| m.as_str().to_owned())
+            .map(|found| found.as_str().to_owned())
             .unwrap_or_default();
         let spec = if ver.trim().is_empty() {
             "*".to_owned()
         } else {
             ver.trim().to_owned()
         };
-        deps.insert(
+        let _previous = deps.insert(
             normalize_lower(&name),
             DepInfo {
-                spec,
                 category: "prod".to_owned(),
                 optional: optional_re.is_match(line),
+                package: String::new(),
+                peer: false,
                 platform: platform_re.is_match(line),
                 raw: name,
-                peer: false,
                 sha256: String::new(),
-                package: String::new(),
+                spec,
             },
         );
     }

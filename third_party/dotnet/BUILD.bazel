@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -6,6 +7,7 @@ exports_files([
     "framework.bzl",
     "dotnet-tools.json",
     "extension.bzl",
+    "nuget.lock.json",
     "paket.dependencies",
     "paket.lock",
 ])
@@ -18,4 +20,10 @@ real_source_target(
         "framework.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

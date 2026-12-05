@@ -1,8 +1,8 @@
 // LCOV accounting fixture header; inline plus declarations.
 #pragma once
 
-// Add returns the sum of a and b.
-int Add(int a, int b);
+// Add returns the sum of lhs and rhs.
+int Add(int lhs, int rhs);
 
 // IsPositive reports whether value is positive.
 bool IsPositive(int value);

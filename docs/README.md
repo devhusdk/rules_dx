@@ -1,6 +1,20 @@
 # Documentation
 
-Find your task.
+Find the page for what you want to do with `dx`.
+
+## New here
+
+Read these in order:
+
+1. [Quickstart](https://github.com/devhusdk/rules_dx#quickstart): add `rules_dx` to an empty
+   directory and run `dx init --apply`.
+2. [Tutorial](tutorial.md): write two small Python packages and get
+   `dx test` to pass.
+3. [Bazel for dx users](bazel-for-dx-users.md): the Bazel words and messages
+   you will meet, and what to do about each.
+4. [Command reference](cli/commands/README.md): every `dx` command and flag.
+
+## By task
 
 - Start a project: [Tutorial](tutorial.md), [`dx init`](cli/commands/init.md).
 - Build and test: [Build, test, coverage](cli/commands/build-test-coverage.md).
@@ -20,14 +34,12 @@ Find your task.
 - [Adopting rules_dx without Bazel experience](adopting-without-bazel.md)
 - [Use a remote cache](remote-cache.md)
 - [Use your own C/C++ toolchain](own-cc-toolchain.md)
-- [Use remote execution](remote-execution.md)
 - [Use JetBrains IDEs and other editors](editors.md)
 - [Corporate proxy and custom CA](proxy-and-ca.md)
 - [GitHub CI](github-ci.md)
-- [Licenses](licenses.md)
 - [Support matrix](support-matrix.md)
-- [Standard tiers](tiers-standard.md)
-- [Strict tiers](tiers-strict.md)
+- [Supported surface](supported-surface.md)
+- [Quality configs](quality-configs.md)
 - [Command reference](cli/commands/README.md)
 - [Scope defaults](cli/commands/scope-defaults.md)
 - [Build, test, coverage](cli/commands/build-test-coverage.md)
@@ -36,6 +48,7 @@ Find your task.
 - [Quality](cli/commands/quality.md)
 - [Check](cli/commands/check.md)
 - [Clean](cli/commands/clean.md)
+- [Fetch](cli/commands/fetch.md)
 - [Generate](cli/commands/generate.md)
 - [Docs](cli/commands/docs.md)
 - [Sync](cli/commands/sync.md)

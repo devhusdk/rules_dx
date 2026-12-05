@@ -1,3 +1,4 @@
+Upstream: fixed upstream in 0.197
 --- a/src/parsers/elf-parser.cc
 +++ b/src/parsers/elf-parser.cc
 @@ -176,6 +176,16 @@

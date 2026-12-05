@@ -1,0 +1,12 @@
+# Test-only project: the pytest that the tool wrapper tests import, kept out of
+# ../pyproject.toml so the shipped tool environment does not carry it. Update
+# flow: bump the bound here, then regenerate with `uv lock` in this directory.
+[project]
+name = "dx-python-tools-test"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = [
+  "cmakelint>=1.4.3",
+  "griffelib>=2.4.1",
+  "pytest>=9.0.4",
+]

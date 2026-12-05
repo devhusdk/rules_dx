@@ -9,12 +9,14 @@ package(
 
 exports_files(["associates_tests.bzl"])
 
+# keep
 kotlin_library(
     name = "lib",
     srcs = ["Lib.kt"],
 )
 
 # Uses an internal member of :lib; kotlinc needs the friend path to accept it.
+# keep
 kotlin_library(
     name = "user",
     srcs = ["User.kt"],

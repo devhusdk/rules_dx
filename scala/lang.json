@@ -9,7 +9,7 @@
   "depcheck": "scala",
   "semver": false,
   "manifests": [
-    "MODULE.bazel"
+    "libs.versions.toml"
   ],
   "lockfiles": [
     "maven_install.json"
@@ -26,16 +26,35 @@
     "windows_arm64",
     "windows_x86_64"
   ],
-  "pins": [],
+  "pins": [
+    "pins.json"
+  ],
   "entry_points": [
     "scala_library",
     "scala_binary",
     "scala_test",
     "scala_fuzz_test",
-    "scala_bench"
+    "scala_bench",
+    "scala_doc_shard"
   ],
   "quality": {
-    "bzl": "core/quality:families/jvm.bzl",
+    "bzl": "scala/private/quality:scala.bzl",
+    "classes": [
+      "scala"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "scalafmt"
+      ],
+      "lint": [
+        "scalafix",
+        "typos"
+      ],
+      "typecheck": [
+        "scalac"
+      ]
+    },
     "file_extensions": [
       ".sc",
       ".scala"
@@ -46,14 +65,19 @@
       ],
       "lint": [
         "real_scala_lint_aspect"
+      ],
+      "typecheck": [
+        "real_scala_typecheck_aspect"
       ]
     }
   },
   "docs": {
-    "bzl": "tools/docs/jvm:aspect.bzl",
+    "bzl": "tools/docs/scala:aspect.bzl",
     "file_extensions": [
       ".scala"
     ],
-    "aspects": []
+    "aspects": [
+      "real_scala_docs_aspect"
+    ]
   }
 }

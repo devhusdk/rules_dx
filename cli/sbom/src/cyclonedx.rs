@@ -1,81 +1,148 @@
-//! The CycloneDX 1.6 JSON data model dx writes next to the SPDX one.
+use alloc::collections::BTreeSet;
+use std::sync::LazyLock;
 
+use core::iter;
 use serde::{Deserialize, Serialize};
 
+/// BOM FORMAT.
 pub const BOM_FORMAT: &str = "CycloneDX";
 
+/// SPEC VERSION.
 pub const SPEC_VERSION: &str = "1.6";
 
+/// `CdxLicense`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxLicense {
+    /// Id.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
 }
 
-/// One `licenses[]` entry: an SPDX id under `license`, or an SPDX `expression`.
+/// `CdxLicenseChoice`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CdxLicenseChoice {
-    License { license: CdxLicense },
+    /// Expression.
     Expression { expression: String },
+    /// License.
+    License { license: CdxLicense },
 }
 
+/// `CdxComponent`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxComponent {
+    /// Kind.
     #[serde(rename = "type")]
     pub kind: String,
+    /// Bom ref.
     #[serde(rename = "bom-ref")]
     pub bom_ref: String,
+    /// Name.
     pub name: String,
+    /// Version.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub version: String,
+    /// Purl.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub purl: String,
+    /// Licenses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub licenses: Vec<CdxLicenseChoice>,
 }
 
+/// `CdxTool`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxTool {
+    /// Kind.
     #[serde(rename = "type")]
     pub kind: String,
+    /// Name.
     pub name: String,
 }
 
+/// `CdxTools`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxTools {
+    /// Components.
     pub components: Vec<CdxTool>,
 }
 
+/// `CdxMetadata`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxMetadata {
+    /// Timestamp.
     pub timestamp: String,
+    /// Tools.
     pub tools: CdxTools,
+    /// Component.
     pub component: CdxComponent,
 }
 
+/// `CdxDependency`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxDependency {
+    /// Reference.
     #[serde(rename = "ref")]
     pub reference: String,
+    /// Depends on.
     #[serde(rename = "dependsOn", default, skip_serializing_if = "Vec::is_empty")]
     pub depends_on: Vec<String>,
 }
 
+/// `CycloneDxDocument`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CycloneDxDocument {
+    /// Bom format.
     #[serde(rename = "bomFormat")]
     pub bom_format: String,
+    /// Spec version.
     #[serde(rename = "specVersion")]
     pub spec_version: String,
+    /// Version.
     pub version: u32,
+    /// Metadata.
     pub metadata: CdxMetadata,
+    /// Components.
     pub components: Vec<CdxComponent>,
+    /// Dependencies.
     pub dependencies: Vec<CdxDependency>,
 }
 
 impl CycloneDxDocument {
-    /// Returns a document whose root `application` component is `root`, with no dependencies yet.
+    /// Add library.
+    #[inline]
+    pub fn add_library(&mut self, component: CdxComponent) {
+        let root = &self.metadata.component.bom_ref;
+        if !self
+            .dependencies
+            .iter()
+            .any(|entry| &entry.reference == root)
+        {
+            self.dependencies.insert(
+                0,
+                CdxDependency {
+                    reference: root.clone(),
+                    depends_on: Vec::new(),
+                },
+            );
+        }
+        if let Some(entry) = self
+            .dependencies
+            .iter_mut()
+            .find(|entry| entry.reference == self.metadata.component.bom_ref)
+        {
+            entry.depends_on.push(component.bom_ref.clone());
+        }
+        self.dependencies.push(CdxDependency {
+            reference: component.bom_ref.clone(),
+            depends_on: Vec::new(),
+        });
+        self.components.push(component);
+    }
+
+    /// New.
+    #[must_use]
+    #[inline]
     pub fn new(root_name: &str, timestamp: &str, tool: &str) -> Self {
         Self {
             bom_format: BOM_FORMAT.to_owned(),
@@ -99,62 +166,79 @@ impl CycloneDxDocument {
             ..Self::default()
         }
     }
-
-    /// Adds a library component and lists it under the root in `dependencies`.
-    pub fn add_library(&mut self, component: CdxComponent) {
-        if self.dependencies.is_empty() {
-            self.dependencies.push(CdxDependency {
-                reference: ROOT_REF.to_owned(),
-                depends_on: Vec::new(),
-            });
-        }
-        self.dependencies[0]
-            .depends_on
-            .push(component.bom_ref.clone());
-        self.dependencies.push(CdxDependency {
-            reference: component.bom_ref.clone(),
-            depends_on: Vec::new(),
-        });
-        self.components.push(component);
-    }
 }
 
+/// ROOT REF.
 pub const ROOT_REF: &str = "root";
 
-/// The CycloneDX `licenses` value for an SPDX expression: one id, an expression, or nothing.
+/// License choices.
+#[must_use]
+#[inline]
 pub fn license_choices(expression: &str) -> Vec<CdxLicenseChoice> {
-    if crate::license_error("license", expression).is_some()
-        || matches!(
-            expression,
-            "" | crate::NOASSERTION | crate::NONE | "UNKNOWN"
-        )
+    let trimmed = expression.trim();
+    if crate::license_error("license", trimmed).is_some()
+        || matches!(trimmed, "" | crate::NOASSERTION | crate::NONE | "UNKNOWN")
     {
         return Vec::new();
     }
-    match spdx::license_id(expression) {
-        Some(id) => vec![CdxLicenseChoice::License {
+    match spdx::license_id(trimmed) {
+        Some(id) if SCHEMA_LICENSE_IDS.contains(id.name) => vec![CdxLicenseChoice::License {
             license: CdxLicense {
                 id: id.name.to_owned(),
             },
         }],
-        None => vec![CdxLicenseChoice::Expression {
-            expression: expression.to_owned(),
+        _ => vec![CdxLicenseChoice::Expression {
+            expression: trimmed.to_owned(),
         }],
     }
 }
 
-/// Graph rules the schema cannot express: unique bom-refs and dependencies that name known refs.
+#[derive(Deserialize)]
+struct SpdxEnum {
+    #[serde(rename = "enum")]
+    ids: BTreeSet<String>,
+}
+
+static SCHEMA_LICENSE_IDS: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
+    serde_json::from_str::<SpdxEnum>(include_str!(env!("DX_CYCLONEDX_SPDX_SCHEMA")))
+        .map(|schema| schema.ids)
+        .unwrap_or_default()
+});
+
+/// Reference errors.
+#[must_use]
+#[inline]
 pub fn reference_errors(document: &CycloneDxDocument) -> Vec<String> {
     let mut errors = Vec::new();
-    let mut known = std::collections::BTreeSet::new();
-    known.insert(document.metadata.component.bom_ref.as_str());
-    for component in &document.components {
-        if !known.insert(component.bom_ref.as_str()) {
+    let mut known = BTreeSet::new();
+    for component in iter::once(&document.metadata.component).chain(&document.components) {
+        if component.bom_ref.is_empty() {
+            errors.push(format!(
+                "component '{}' has an empty bom-ref",
+                component.name
+            ));
+        } else if !known.insert(component.bom_ref.as_str()) {
             errors.push(format!("bom-ref '{}' is declared twice", component.bom_ref));
         }
     }
+    let mut listed = BTreeSet::new();
     for dependency in &document.dependencies {
-        for end in std::iter::once(&dependency.reference).chain(&dependency.depends_on) {
+        if !listed.insert(dependency.reference.as_str()) {
+            errors.push(format!(
+                "dependency '{}' is listed twice",
+                dependency.reference
+            ));
+        }
+        let mut targets = BTreeSet::new();
+        for target in &dependency.depends_on {
+            if !targets.insert(target.as_str()) {
+                errors.push(format!(
+                    "dependency '{}' depends on '{target}' twice",
+                    dependency.reference
+                ));
+            }
+        }
+        for end in iter::once(&dependency.reference).chain(&dependency.depends_on) {
             if !known.contains(end.as_str()) {
                 errors.push(format!("dependency names undeclared bom-ref '{end}'"));
             }

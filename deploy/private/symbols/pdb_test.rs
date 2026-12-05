@@ -1,8 +1,11 @@
+use dx_testing::env_file;
 use std::path::{Path, PathBuf};
 
-fn data(name: &str) -> PathBuf {
-    let rel = std::env::var(name).unwrap_or_else(|_| panic!("{name} must name a test input"));
-    dx_testing::resolve_runfiles(&rel)
+fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
+    let argv: Vec<&str> = core::iter::once(subcommand)
+        .chain(args.iter().copied())
+        .collect();
+    dx_testing::run(&env_file("DX"), &argv, &[]).unwrap()
 }
 
 fn read(path: &Path) -> Vec<u8> {
@@ -36,11 +39,11 @@ fn str_of(p: &Path) -> &str {
 
 #[test]
 fn symbolizes_known_function_from_the_pdb() {
-    let scratch = dx_test_scratch::scratch("pdb-symbolize");
+    let scratch = dx_test_scratch::scratch("pdb-symbolize").unwrap();
     let tmp = scratch.path();
     let exe = tmp.join("known.exe");
     let pdb = tmp.join("known.pdb");
-    std::fs::copy(data("DX_KNOWN_BINARY"), &exe).unwrap();
+    std::fs::copy(env_file("DX_KNOWN_BINARY"), &exe).unwrap();
     std::fs::copy(known_pdb(), &pdb).unwrap();
     let run = dx_testing::run(&exe, &[], &[]).unwrap();
     let rva: i64 = run.stdout.lines().nth(1).unwrap().trim().parse().unwrap();
@@ -48,7 +51,7 @@ fn symbolizes_known_function_from_the_pdb() {
     let pdb_arg = format!("--pdb={}", pdb.display());
     let address = format!("0x{rva:x}");
     let sym = dx_testing::run(
-        &data("DX_LLVM_SYMBOLIZER"),
+        &env_file("DX_LLVM_SYMBOLIZER"),
         &[
             obj.as_str(),
             pdb_arg.as_str(),
@@ -66,7 +69,7 @@ fn symbolizes_known_function_from_the_pdb() {
     let file = parts[parts.len() - 3];
     let line: usize = parts[parts.len() - 2].parse().unwrap();
     assert!(file.ends_with("known.c"), "{file}");
-    let source = String::from_utf8(read(&data("DX_KNOWN_SOURCE"))).unwrap();
+    let source = String::from_utf8(read(&env_file("DX_KNOWN_SOURCE"))).unwrap();
     let text = source.lines().nth(line - 1).unwrap_or("");
     assert!(
         text.contains("dx_known_function") || text.contains("x * 7"),
@@ -76,7 +79,7 @@ fn symbolizes_known_function_from_the_pdb() {
 
 #[test]
 fn manifest_matches_the_binary_and_its_pdb() {
-    let binary = data("DX_KNOWN_BINARY");
+    let binary = env_file("DX_KNOWN_BINARY");
     let pe = dx_symbols::pe_codeview(&read(&binary)).unwrap();
     let json = dx_testing::read_json(&known_manifest()).unwrap();
     let guid: String = pe.guid.iter().map(|b| format!("{b:02x}")).collect();
@@ -90,7 +93,7 @@ fn manifest_matches_the_binary_and_its_pdb() {
 
 #[test]
 fn codeview_path_is_a_bare_file_name() {
-    let pe = dx_symbols::pe_codeview(&read(&data("DX_KNOWN_BINARY"))).unwrap();
+    let pe = dx_symbols::pe_codeview(&read(&env_file("DX_KNOWN_BINARY"))).unwrap();
     assert!(
         !pe.path.contains('/') && !pe.path.contains('\\'),
         "{}",
@@ -99,15 +102,15 @@ fn codeview_path_is_a_bare_file_name() {
 }
 
 fn fails_and_writes_nothing(name: &str, pdb: Option<&Path>) {
-    let scratch = dx_test_scratch::scratch(name);
+    let scratch = dx_test_scratch::scratch(name).unwrap();
     let tmp = scratch.path();
     let manifest = tmp.join("manifest.json");
-    let binary = data("DX_KNOWN_BINARY");
+    let binary = env_file("DX_KNOWN_BINARY");
     let mut args = vec!["--in", str_of(&binary), "--manifest", str_of(&manifest)];
     if let Some(pdb) = pdb {
         args.extend(["--pdb", str_of(pdb)]);
     }
-    let run = dx_testing::run(&data("DX_PDB"), &args, &[]).unwrap();
+    let run = run_dx("symbols_pdb", &args);
     assert!(!run.status.success(), "{}", run.stdout);
     assert!(!manifest.exists());
 }
@@ -119,7 +122,7 @@ fn pdb_of_another_binary_fails() {
 
 #[test]
 fn truncated_pdb_fails() {
-    let scratch = dx_test_scratch::scratch("pdb-truncated");
+    let scratch = dx_test_scratch::scratch("pdb-truncated").unwrap();
     let tmp = scratch.path();
     let bytes = read(&known_pdb());
     let short = tmp.join("short.pdb");

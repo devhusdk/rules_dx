@@ -1,0 +1,36 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//helm:defs.bzl", "helm_library")
+load("//kubernetes:defs.bzl", "kubernetes_schemas")
+
+kubernetes_schemas(
+    name = "dirty_schemas",
+    kubernetes_version = "1.31.0",
+    schemas = ["//core/quality/testdata/kubernetes_schemas:configmap-v1.json"],
+)
+
+helm_library(
+    name = "dirty",
+    srcs = [
+        "Chart.yaml",
+        "templates/configmap.yaml",
+        "values.yaml",
+    ],
+    aspect_hints = [":dirty_schemas"],
+    tags = ["manual"],
+    visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//helm/tests/conformance:__pkg__",
+    ],
+)
+
+exports_files(
+    ["templates/configmap.yaml"],
+    visibility = ["//helm/tests/conformance:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

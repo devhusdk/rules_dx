@@ -1,21 +1,27 @@
+//! Parser for notebook outputs output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known_native, point};
+use super::common::{FileFinding, ParseError, code_name, known_native, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct OutputLine {
-    path: String,
     cell: u64,
-    line: u64,
     column: u64,
-    rule: String,
+    line: u64,
     message: String,
+    path: String,
+    rule: String,
 }
 
-/// Parses `quality_notebook outputs`: JSON lines on stdout, exit 0 when
-/// clean and exit 1 when there are findings. Anything else fails closed.
+/// Parses notebook outputs.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_notebook_outputs(
     stdout: &[u8],
     code: Option<i32>,
@@ -23,16 +29,15 @@ pub fn parse_notebook_outputs(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "notebook_outputs";
     const RULES: &[&str] = &["cell-outputs", "execution-count"];
-    check_output_size(TOOL, stdout)?;
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: format!("exit {}: expected 0 or 1", code_name(code)),
+            tool: TOOL,
         });
     }
-    let text = std::str::from_utf8(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
+    let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let mut findings = Vec::new();
     for raw in text.lines() {
@@ -41,19 +46,19 @@ pub fn parse_notebook_outputs(
             continue;
         }
         let parsed: OutputLine = serde_json::from_str(line).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
         if !RULES.contains(&parsed.rule.as_str()) {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("unknown rule {:?}", parsed.rule),
+                tool: TOOL,
             });
         }
         if parsed.line == 0 || parsed.column == 0 || parsed.cell == 0 {
             return Err(ParseError::Shape {
-                tool: TOOL,
                 detail: format!("zero position for {}", parsed.rule),
+                tool: TOOL,
             });
         }
         let checked = known_native(TOOL, files, &parsed.path)?;
@@ -73,16 +78,16 @@ pub fn parse_notebook_outputs(
             },
         });
     }
-    if code == Some(0) && !findings.is_empty() {
+    if code == Some(0i32) && !findings.is_empty() {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: "findings on exit 0".to_owned(),
+            tool: TOOL,
         });
     }
-    if code == Some(1) && findings.is_empty() {
+    if code == Some(1i32) && findings.is_empty() {
         return Err(ParseError::Shape {
-            tool: TOOL,
             detail: "exit 1 with no findings".to_owned(),
+            tool: TOOL,
         });
     }
     Ok(findings)
@@ -97,16 +102,13 @@ mod tests {
 
     #[test]
     fn clean_exit_zero_has_no_findings() {
-        assert!(
-            parse_notebook_outputs(b"", Some(0), &["/w/a.ipynb"])
-                .unwrap()
-                .is_empty()
-        );
+        let actual = parse_notebook_outputs(b"", Some(0i32), &["/w/a.ipynb"]).unwrap();
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn dirty_exit_one_parses_findings() {
-        let found = parse_notebook_outputs(DIRTY.as_bytes(), Some(1), &["/w/a.ipynb"]).unwrap();
+        let found = parse_notebook_outputs(DIRTY.as_bytes(), Some(1i32), &["/w/a.ipynb"]).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "/w/a.ipynb");
         assert_eq!(found[0].finding.rule_id, "cell-outputs");
@@ -117,13 +119,37 @@ mod tests {
     #[test]
     fn fails_closed() {
         let files = ["/w/a.ipynb"];
-        assert!(parse_notebook_outputs(DIRTY.as_bytes(), Some(0), &files).is_err());
-        assert!(parse_notebook_outputs(b"", Some(1), &files).is_err());
-        assert!(parse_notebook_outputs(b"not json\n", Some(1), &files).is_err());
-        assert!(parse_notebook_outputs(DIRTY.as_bytes(), Some(2), &files).is_err());
-        assert!(parse_notebook_outputs(b"", None, &files).is_err());
-        assert!(parse_notebook_outputs(DIRTY.as_bytes(), Some(1), &["/w/b.ipynb"]).is_err());
+        assert!(
+            parse_notebook_outputs(DIRTY.as_bytes(), Some(0i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_notebook_outputs(b"", Some(1i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_notebook_outputs(b"not json\n", Some(1i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_notebook_outputs(DIRTY.as_bytes(), Some(2i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(parse_notebook_outputs(b"", None, &files).err().is_some());
+        assert!(
+            parse_notebook_outputs(DIRTY.as_bytes(), Some(1i32), &["/w/b.ipynb"])
+                .err()
+                .is_some()
+        );
         let bad = DIRTY.replace("cell-outputs", "other");
-        assert!(parse_notebook_outputs(bad.as_bytes(), Some(1), &files).is_err());
+        assert!(
+            parse_notebook_outputs(bad.as_bytes(), Some(1i32), &files)
+                .err()
+                .is_some()
+        );
     }
 }

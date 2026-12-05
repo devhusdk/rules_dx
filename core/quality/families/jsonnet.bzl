@@ -1,17 +1,19 @@
 """Jsonnet real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "default_files_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
+
+visibility("public")
 
 TOOLS = {
     "jsonnetfmt": {
-        "attr": attr.label(default = "@dx_tools//:jsonnetfmt", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_jsonnetfmt", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
         "shard": "jsonnet",
     },
     "jsonnet_lint": {
-        "attr": attr.label(default = "@dx_tools//:jsonnet_lint", allow_single_file = True, cfg = "exec"),
+        "attr": attr.label(default = "//config:tool_jsonnet_lint", allow_single_file = True, cfg = "exec"),
         "kind": "file",
         "resources": "light",
         "shard": "jsonnet",
@@ -44,6 +46,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_jsonnet_format_aspect = real_make_aspect(_CFG, "real_jsonnet_format")
 

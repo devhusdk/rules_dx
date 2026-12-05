@@ -1,73 +1,32 @@
-# dx Bazel preset; comment out an import to drop that layer.
-try-import %workspace%/.dx/bazelrc/correctness.bazelrc
-try-import %workspace%/.dx/bazelrc/performance.bazelrc
-try-import %workspace%/.dx/bazelrc/resources.bazelrc
+# dx Bazel preset; comment out the import to drop it.
+try-import %workspace%/.dx/bazelrc
 
-# Keep -no-coverage and also skip languages with no coverage collector yet.
 coverage --test_tag_filters=-no-coverage,-dx-no-coverage-collector
 
-test:retry --flaky_test_attempts=3
 common --local_resources=nested_bazel=2
-test --test_env=DX_NESTED_BAZEL_HEAP
-test --test_env=BAZELISK_BASE_URL
-test --test_env=BAZELISK_HOME
+common --local_resources=msix_package_store=1
+common --local_resources=android_emulator=1
+common --local_resources=ios_simulator=1
+build --test_env=DX_NESTED_BAZEL_HEAP
+common --repo_env=DX_QUALITY_SET=rust,text
+common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 common --registry=https://bcr.bazel.build
 
-common --incompatible_exclude_starlark_flags_from_exec_config
-common --check_direct_dependencies=error
-common --experimental_repository_downloader_retries=5
-common --experimental_remote_cache_eviction_retries=5
+common --downloader_config=tools/workspace/downloader.cfg
 
-startup:macos --host_jvm_args=-XX:MaxRAMPercentage=50
 common:macos --local_resources=nested_bazel=1
 
 startup:windows --output_user_root=C:/bz
 startup:windows --windows_enable_symlinks
 
-common:windows --experimental_override_platform_cpu_name=//tools/platforms:windows_msvc_host=wx
-common:windows --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1
-common:windows --extra_toolchains=@pythons_hub//:all
-common:windows --repo_env=BAZEL_WINDOWS_SDK_EULA=1
-# Skip the local Windows SDK probe; builds use the hermetic MSVC and need no rc.exe.
-common:windows --override_repository=bazel_tools+winsdk_configure+local_config_winsdk=%workspace%/tools/platforms/no_winsdk
-build:windows --per_file_copt=external/protobuf[+]/upb/wire/encode[.]c@-D__SEH__
-build:windows --host_per_file_copt=external/protobuf[+]/upb/wire/encode[.]c@-D__SEH__
-
-build --@rules_rust//rust/settings:extra_rustc_flags=--deny=warnings
-build --@rules_rust//rust/settings:clippy.toml=//tools/workspace:clippy.toml
-common:apple_family --extra_toolchains=@local_config_apple_cc_toolchains//:all
-build:linux --@rules_rust//rust/settings:pipelined_compilation=true
-build:linux --linkopt=-Wno-unused-command-line-argument
-build:linux --host_linkopt=-Wno-unused-command-line-argument
-build:macos --@rules_rust//rust/settings:pipelined_compilation=true
-# No pipelined compilation on Windows: the rmeta and rlib of a crate can carry different SVHs there, so
-# linking fails with "required to be available in rlib format" (#9243, #9792, root cause #9292).
-build:windows --@rules_rust//rust/settings:pipelined_compilation=false
-# Statically link the MSVC CRT so Windows binaries need no vcruntime DLLs.
 build:windows --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-feature=+crt-static
-
-build --javacopt=-Xlint:all
-build --experimental_strict_java_deps=error
+build:windows --@rules_rust//rust/settings:toolchain_linker_wrapper=//rust/private/tools/msvc_paths:toolchain_linker
 
 build --features=treat_warnings_as_errors
 
-build --test_env=PYTHONWARNINGS=error
-
-build --@rules_rust//cargo/settings:use_default_shell_env=False
-
-# Skip the cargo_toml_variable_extractor and the crates it is built from.
-build --@rules_rust//cargo/settings:cargo_toml_env_vars=False
-
-# Apple Clang's C++ profiles cannot merge with the hermetic LLVM in Rust test wrappers.
+# Apple Clang profiles cannot merge with the hermetic LLVM in Rust test wrappers.
 coverage:macos --copt=-fno-profile-instr-generate
 coverage:macos --copt=-fno-coverage-mapping
-
-# The conda ocamlc finds its stdlib relative to the unresolved executable path, which the darwin sandbox leaves without lib/ocaml.
-build:macos --modify_execution_info=CompileOcaml.*=+no-sandbox,CompileOCaml.*=+no-sandbox,ArchiveOCaml.*=+no-sandbox,LinkOCaml.*=+no-sandbox
-
-coverage:windows --features=-coverage
-coverage:windows --features=-gcc_coverage_map_format
-coverage:windows --per_file_copt=.*compiler-rt/lib/profile/.*@-D__MINGW_EXTENSION=
 
 common:bb --remote_cache=grpcs://remote.buildbuddy.io
 common:bb --remote_cache_compression
@@ -75,33 +34,25 @@ common:bb --remote_timeout=10m
 common:bb --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.sh
 common:bb-ro --config=bb
 common:bb-ro --noremote_upload_local_results
+common:bb-ro --remote_local_fallback
+common:bb-ro --incompatible_remote_local_fallback_for_remote_cache
 common:ci --remote_cache=grpcs://remote.buildbuddy.io
 common:ci --experimental_remote_downloader=grpcs://remote.buildbuddy.io
 common:ci --experimental_remote_downloader_local_fallback
+common:ci --experimental_repository_downloader_retries=5
 common:ci --build_metadata=ROLE=CI
 common:ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
+# Only bazel coverage under --config=ci is instrumented, so local coverage keeps its options and cache.
+coverage:ci --config=ci-cov
+common:ci-cov --collect_code_coverage
+common:ci-cov --instrument_test_targets
+common:ci-cov --instrumentation_filter=^//
+common:ci-cov --enable_runfiles
 
-common:rbe --remote_executor=grpcs://remote.buildbuddy.io
-common:rbe --remote_default_exec_properties=OSFamily=Linux
-common:rbe --remote_default_exec_properties=Arch=amd64
-common:rbe --remote_default_exec_properties=container-image=docker://gcr.io/flame-public/rbe-ubuntu24-04@sha256:be9853fc45092d2cf2bda3abed30d22182881659a50bf35c7125161d7cfc8a75
-common:rbe --remote_default_exec_properties=dockerUser=nobody
-common:rbe --remote_local_fallback
-common:rbe --strategy=TestRunner=remote,sandboxed,local
+build:linux --//rust/private/toolchain:test_browser=firefox
 
-# Compilation modes for evidence.yml, which only accepts --config flags.
-build:cc_dbg --compilation_mode=dbg
-build:cc_opt --compilation_mode=opt
+build --//ruby/private/quality:rubocop=@gems//bin:rubocop
 
-# iOS simulator builds run debug code for arm64 simulators.
-build:ios_sim --compilation_mode=dbg
-build:ios_sim --ios_multi_cpus=sim_arm64
-
-build:linux --@rules_rust_wasm_bindgen//settings:test_browser=firefox
-
-# Source builds of Python sdists run without network.
-common --modify_execution_info=PySdist.*=+block-network
-
-build --//ruby/private/quality:rubocop=@bundle//bin:rubocop
-
+# tools/dx writes this file when the environment holds a BuildBuddy key; see CONTRIBUTING.md.
+try-import %workspace%/.dx/local/remote_cache.bazelrc
 try-import %workspace%/user.bazelrc

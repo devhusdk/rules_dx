@@ -1,15 +1,18 @@
+use std::env;
+use std::ffi::OsString;
 use std::fs;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use core::time::Duration;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
 struct Watch {
     _scratch: dx_test_scratch::TempDir,
-    workspace: PathBuf,
-    state: PathBuf,
     child: Child,
+    state: PathBuf,
+    workspace: PathBuf,
 }
 
 fn dx_binary() -> PathBuf {
@@ -17,12 +20,16 @@ fn dx_binary() -> PathBuf {
 }
 
 impl Watch {
+    fn launch(&self, count: usize) -> String {
+        fs::read_to_string(self.state.join(format!("start-{count}"))).unwrap_or_default()
+    }
+
     fn start() -> Self {
         Self::start_with(None)
     }
 
     fn start_with(tree: Option<&str>) -> Self {
-        let scratch = dx_test_scratch::scratch("dx-watch-relaunch-");
+        let scratch = dx_test_scratch::scratch("dx-watch-relaunch-").unwrap();
         let base = scratch.path().to_path_buf();
         let workspace = base.join("ws");
         let bin = base.join("bin");
@@ -38,9 +45,10 @@ impl Watch {
         fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
         fs::write(workspace.join("app/BUILD.bazel"), "").expect("app build file");
         fs::write(workspace.join("src/main.rs"), "fn main() {}\n").expect("source");
+        dx_testing::empty_git_repo(&workspace);
         fs::copy(
             dx_testing::process_probe(),
-            bin.join(format!("bazel{}", std::env::consts::EXE_SUFFIX)),
+            bin.join(format!("bazel{}", env::consts::EXE_SUFFIX)),
         )
         .expect("fake bazel");
         let mut command = Command::new(dx_binary());
@@ -59,13 +67,13 @@ impl Watch {
             .env("PROCESS_PROBE_BAZEL_DIR", &state)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(fs::File::create(base.join("stderr")).expect("stderr file"));
+            .stderr(File::create(base.join("stderr")).expect("stderr file"));
         if let Some(app_args) = tree {
             command
                 .env("PROCESS_PROBE_APP_ARGS", app_args)
                 .env("PROCESS_PROBE_APP_DESCENDANT", "1");
         }
-        if let Some(root) = std::env::var_os("SystemRoot") {
+        if let Some(root) = env::var_os("SystemRoot") {
             command.env("SystemRoot", root);
         }
         #[cfg(windows)]
@@ -77,28 +85,9 @@ impl Watch {
         let child = command.spawn().expect("dx starts");
         Watch {
             _scratch: scratch,
-            workspace,
-            state,
             child,
-        }
-    }
-
-    fn until(&mut self, what: &str, done: impl Fn(&Path) -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(30);
-        while !done(&self.state) {
-            if let Ok(Some(status)) = self.child.try_wait() {
-                panic!("dx exited ({status:?}) before {what}");
-            }
-            assert!(
-                Instant::now() < deadline,
-                "timed out waiting for {what}\n{}\nstate: {:?}",
-                self.stderr(),
-                fs::read_dir(&self.state).map(|dir| dir
-                    .filter_map(Result::ok)
-                    .map(|entry| entry.file_name())
-                    .collect::<Vec<_>>())
-            );
-            std::thread::sleep(Duration::from_millis(20));
+            state,
+            workspace,
         }
     }
 
@@ -106,39 +95,64 @@ impl Watch {
         fs::read_to_string(self.state.with_file_name("stderr")).unwrap_or_default()
     }
 
-    fn launch(&self, n: usize) -> String {
-        fs::read_to_string(self.state.join(format!("start-{n}"))).unwrap_or_default()
+    fn until(&mut self, what: &str, done: impl Fn(&Path) -> bool) {
+        let state = self.state.clone();
+        let child = &mut self.child;
+        let mut exited = None;
+        let waited =
+            dx_test_wait::watch_until(&state.join("event"), what, Duration::from_secs(30), || {
+                exited = child.try_wait().ok().flatten();
+                done(&state) || exited.is_some()
+            });
+        if let Some(status) = exited.filter(|_| !done(&self.state)) {
+            panic!("dx exited ({status:?}) before {what}");
+        }
+        assert!(
+            waited.is_ok(),
+            "{waited:?}\n{}\nstate: {:?}",
+            self.stderr(),
+            fs::read_dir(&self.state).map(|dir| dir
+                .filter_map(Result::ok)
+                .map(|entry| entry.file_name())
+                .collect::<Vec<_>>())
+        );
     }
 }
 
 impl Drop for Watch {
     fn drop(&mut self) {
-        let _ = fs::write(self.state.join("stop"), "");
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Err(error) = fs::write(self.state.join("stop"), "") {
+            eprintln!("write stop: {error}");
+        }
+        if let Err(error) = self.child.kill() {
+            eprintln!("kill watch: {error}");
+        }
+        if let Err(error) = self.child.wait() {
+            eprintln!("wait watch: {error}");
+        }
     }
 }
 
-fn path_with(bin: &Path) -> std::ffi::OsString {
+fn path_with(bin: &Path) -> OsString {
     let mut dirs = vec![bin.to_path_buf()];
     if cfg!(unix) {
         dirs.extend(["/usr/bin", "/bin"].map(PathBuf::from));
     }
-    std::env::join_paths(dirs).expect("path")
+    env::join_paths(dirs).expect("path")
 }
 
 #[test]
 fn watch_run_builds_then_runs_the_app_again_after_each_change() {
     let mut watch = Watch::start();
     watch.until("the first app", |state| state.join("alive-2").exists());
-    for round in 1..=2 {
+    for round in 1_i32..=2_i32 {
         let next = 2 * round + 2;
         fs::write(watch.workspace.join("src/main.rs"), format!("edit {round}")).expect("edit");
         watch.until("the relaunched app", |state| {
             state.join(format!("alive-{next}")).exists()
         });
     }
-    for (n, verb) in [
+    for (count, verb) in [
         (1, "build"),
         (2, "run"),
         (3, "build"),
@@ -146,14 +160,14 @@ fn watch_run_builds_then_runs_the_app_again_after_each_change() {
         (5, "build"),
         (6, "run"),
     ] {
-        let launch = watch.launch(n);
+        let launch = watch.launch(count);
         let words: Vec<&str> = launch.split_whitespace().collect();
         assert!(
             words.contains(&verb) && words.last() == Some(&"//app:bin"),
-            "launch {n} should be {verb}: {launch}"
+            "launch {count} should be {verb}: {launch}"
         );
     }
-    for old in [2, 4] {
+    for old in [2_i32, 4_i32] {
         dx_testing::assert_alive_lock_released(&watch.state.join(format!("alive-{old}")));
     }
     assert!(dx_testing::alive_lock_held(&watch.state.join("alive-6")));
@@ -171,17 +185,9 @@ fn ctrl_c_stops_the_watch(app_args: &str) {
         .status()
         .expect("helper runs");
     assert!(sent.success(), "the Ctrl-C helper failed: {sent:?}");
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let status = loop {
-        if let Some(status) = watch.child.try_wait().expect("wait for dx") {
-            break status;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "dx did not stop\n{}",
-            watch.stderr()
-        );
-        std::thread::sleep(Duration::from_millis(20));
+    let stopped = dx_test_wait::child_exits(&mut watch.child, Duration::from_secs(30));
+    let Ok(status) = stopped else {
+        panic!("dx did not stop: {stopped:?}\n{}", watch.stderr());
     };
     assert_eq!(status.code(), Some(130), "{}", watch.stderr());
     assert!(watch.stderr().contains("stopped"), "{}", watch.stderr());

@@ -9,10 +9,28 @@
   "depcheck": "ocaml",
   "semver": false,
   "manifests": [
-    "dune-project",
     "*.opam"
   ],
   "lockfiles": [],
+  "setup": {
+    "cc_toolchains": true,
+    "hubs": [
+      {
+        "ecosystem": "opam",
+        "manifest": "*.opam",
+        "lock": "opam.lock.json",
+        "state": "*.opam.locked",
+        "extension": "@rules_dx//ocaml:extensions.bzl",
+        "tag": "lock",
+        "hub": "opam",
+        "resolver": "@rules_dx//ocaml/private/tools/lock",
+        "imports": "provides"
+      }
+    ]
+  },
+  "commands": {
+    "opam": "@rules_dx//ocaml/private/tools:opam"
+  },
   "tools": [
     "topiary",
     "zanuda"
@@ -20,15 +38,17 @@
   "platforms": [
     "linux_arm64",
     "linux_x86_64",
-    "macos_arm64",
-    "windows_x86_64"
+    "macos_arm64"
   ],
+  "unsupported": {
+    "windows_arm64": "conda-forge ships no win-arm64 OCaml package",
+    "windows_x86_64": "conda-forge win-64 OCaml stops at 5.3.0, below the pinned 5.5.2"
+  },
   "pins": [
-    "private/toolchain/pins.bzl",
-    "private/toolchain/pins.json"
+    "pins.json"
   ],
   "entry_points": [
-    "ocamllex",
+    "ocaml_lex",
     "ocaml_module",
     "ocaml_signature",
     "ocaml_library",
@@ -36,10 +56,24 @@
     "ocaml_test",
     "ocaml_fuzz_test",
     "ocaml_bench",
-    "dx_dune_library"
+    "ocaml_dune_library",
+    "ocaml_doc_shard"
   ],
   "quality": {
     "bzl": "ocaml/private/quality:ocaml.bzl",
+    "classes": [
+      "ocaml"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "topiary"
+      ],
+      "lint": [
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".ml",
       ".mli"
@@ -53,17 +87,6 @@
       ],
       "typecheck": [
         "real_ocaml_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_ocaml_format_probe_aspect"
-      ],
-      "lint": [
-        "real_ocaml_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_ocaml_typecheck_probe_aspect"
       ]
     }
   },

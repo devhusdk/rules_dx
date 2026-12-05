@@ -1,0 +1,156 @@
+{
+  "cells": {
+    "linux_arm64": {
+      "binary": "php",
+      "sha256": "47e89b7b4c0e1be57f7c4726a4c23e4c24897778617e5c085d06357bb6e66011",
+      "urls": [
+        "https://dl.static-php.dev/v3/php-bin/gnu-bulk/php-8.5.13-cli-linux-aarch64.tar.gz"
+      ]
+    },
+    "linux_x86_64": {
+      "binary": "php",
+      "sha256": "b7401f41caa5025ee513fe88604063adb7cc2ae60facdcfc08d7dfcd1147c13e",
+      "urls": [
+        "https://dl.static-php.dev/v3/php-bin/gnu-bulk/php-8.5.13-cli-linux-x86_64.tar.gz"
+      ]
+    },
+    "macos_arm64": {
+      "binary": "php",
+      "sha256": "b701da79416f1953d1adf967c14e92f5a555a2f3d179e43a4f81071695180d6a",
+      "urls": [
+        "https://dl.static-php.dev/v3/php-bin/bulk/php-8.5.13-cli-macos-aarch64.tar.gz"
+      ]
+    },
+    "windows_x86_64": {
+      "binary": "php.exe",
+      "sha256": "91c01427f7de2a1c8c65b56c70b48d5a815281f91cb0b1a0a2c9253c78212322",
+      "urls": [
+        "https://dl.static-php.dev/v3/php-bin/spc-max/php-8.5.13-cli-win.zip"
+      ]
+    }
+  },
+  "coverage": {
+    "windows_x86_64": {
+      "pcov": {
+        "sha256": "76001f4f517d42661ff4590bf310ce717aed07fb168de8a63ce7627e9c65e933",
+        "urls": [
+          "https://downloads.php.net/~windows/pecl/releases/pcov/1.0.12/php_pcov-1.0.12-8.5-nts-vs17-x64.zip"
+        ],
+        "version": "1.0.12"
+      },
+      "php": {
+        "sha256": "4ae6c72bc0ca4f6b8f3e9b107874bae0135699f3aabe6c26a1f6103d040eea97",
+        "urls": [
+          "https://downloads.php.net/~windows/releases/php-8.5.13-nts-Win32-vs17-x64.zip",
+          "https://downloads.php.net/~windows/releases/archives/php-8.5.13-nts-Win32-vs17-x64.zip"
+        ]
+      }
+    }
+  },
+  "headers": {
+    "linux_arm64": {
+      "inner": "pkg-php-8.5.13-h4eb66f1_3.tar.zst",
+      "sha256": "4c71a6ca517a512dd661f8504a0a1ddae002f8432afa22b7aab32f0f6f939b72",
+      "urls": [
+        "https://conda.anaconda.org/conda-forge/linux-aarch64/php-8.5.13-h4eb66f1_3.conda"
+      ]
+    },
+    "linux_x86_64": {
+      "inner": "pkg-php-8.5.13-h3109272_3.tar.zst",
+      "sha256": "6ad283c4f81bec0cec31f32bfd63e12dc05ebe6969c7fce0616d4b549d81f82d",
+      "urls": [
+        "https://conda.anaconda.org/conda-forge/linux-64/php-8.5.13-h3109272_3.conda"
+      ]
+    },
+    "macos_arm64": {
+      "inner": "pkg-php-8.5.13-hb0530d1_3.tar.zst",
+      "sha256": "2b3f9549194c429bed5844f1b30457454450dafad2803732ad4181ccc89b1eef",
+      "urls": [
+        "https://conda.anaconda.org/conda-forge/osx-arm64/php-8.5.13-hb0530d1_3.conda"
+      ]
+    }
+  },
+  "pcov": {
+    "sha256": "23255c8c9335a9636ccb743f5302436a97a582a0bbde9869485be911bbc15da8",
+    "urls": [
+      "https://pecl.php.net/get/pcov-1.0.12.tgz"
+    ],
+    "version": "1.0.12"
+  },
+  "pcre2": {
+    "inner": "pkg-pcre2-10.47-h8b3dc9c_1.tar.zst",
+    "sha256": "9ebb10a4eb3be51ae67d85c679f5a7a50cb040ed25c783e6331a225ea09991d4",
+    "urls": [
+      "https://conda.anaconda.org/conda-forge/linux-64/pcre2-10.47-h8b3dc9c_1.conda"
+    ]
+  },
+  "tools": {
+    "composer": {
+      "sha256": "dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028",
+      "urls": [
+        "https://getcomposer.org/download/2.11.2/composer.phar"
+      ],
+      "version": "2.11.2"
+    },
+    "phpbench": {
+      "sha256": "68563bfbef7eb3af8ebf6b62ce80c9646ab61c9b1ce0011b57fb947f73ac3b37",
+      "urls": [
+        "https://github.com/phpbench/phpbench/releases/download/1.7.0/phpbench.phar"
+      ],
+      "version": "1.7.0"
+    },
+    "phpcs": {
+      "sha256": "4b010cd21d8bc8a17e2504792e3c77ef8259126f24caf7eafe7eddef1fa871e9",
+      "urls": [
+        "https://github.com/PHPCSStandards/PHP_CodeSniffer/releases/download/4.0.4/phpcs.phar"
+      ],
+      "version": "4.0.4"
+    },
+    "phpdocumentor": {
+      "sha256": "fe1e7c23ba3329aa6f19ac3c807446159a431a195ec5d9163b0c281a15105207",
+      "urls": [
+        "https://github.com/phpDocumentor/phpDocumentor/releases/download/v3.10.0/phpDocumentor.phar"
+      ],
+      "version": "3.10.0"
+    },
+    "phpstan": {
+      "sha256": "4b3ed7850a20b092331bd1040e4f54a1d3c0559b4cf006431073997ebcb4324b",
+      "urls": [
+        "https://github.com/phpstan/phpstan/releases/download/2.3.5/phpstan.phar"
+      ],
+      "version": "2.3.5"
+    },
+    "phpstan_strict_rules": {
+      "sha256": "26262cc118f6b4fefdeb8f0f8dc972d47285a09e2c7818c379f78c51cd0f8d5b",
+      "strip_prefix": "phpstan-strict-rules-2.1.1",
+      "urls": [
+        "https://github.com/phpstan/phpstan-strict-rules/archive/refs/tags/2.1.1.tar.gz"
+      ],
+      "version": "2.1.1"
+    },
+    "phpunit": {
+      "sha256": "f7301b5c8c7e36c520e60ad5d698a5c7bb56a4e0090acdbc877e64d2e91dd820",
+      "urls": [
+        "https://phar.phpunit.de/phpunit-13.4.6.phar"
+      ],
+      "version": "13.4.6"
+    },
+    "unused_public": {
+      "sha256": "12b24273cc1745c2ab8ba1f49dbb7f5984296bb41fd1fac0de8cb30cfde72543",
+      "strip_prefix": "unused-public-2.2.1",
+      "urls": [
+        "https://github.com/TomasVotruba/unused-public/archive/refs/tags/2.2.1.tar.gz"
+      ],
+      "version": "2.2.1"
+    },
+    "webmozart_assert": {
+      "sha256": "4dc1ffd9e4060770b1a8dd582427ce2394bd5164557cf07ce55928e00eeab184",
+      "strip_prefix": "assert-2.5.0",
+      "urls": [
+        "https://github.com/webmozart/assert/archive/refs/tags/2.5.0.tar.gz"
+      ],
+      "version": "2.5.0"
+    }
+  },
+  "version": "8.5.13"
+}

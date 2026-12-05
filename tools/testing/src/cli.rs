@@ -1,17 +1,19 @@
-//! Test helpers for `dx` command output: argument lists, rule graph query
-//! lines and NDJSON event streams.
-
-/// Copies test words into owned strings, in order.
+/// Strings.
+#[inline]
 pub fn strings(words: &[&str]) -> Vec<String> {
     words.iter().map(ToString::to_string).collect()
 }
 
-/// Renders one rule as a line of `streamed_jsonproto` query output.
+/// Graph rule.
+#[must_use]
+#[inline]
 pub fn graph_rule(name: &str, inputs: &[&str], tags: &[&str]) -> String {
     render_graph_rule(name, None, inputs, tags)
 }
 
-/// Renders one rule of the given rule class as a line of query output.
+/// Graph rule of kind.
+#[must_use]
+#[inline]
 pub fn graph_rule_of_kind(name: &str, kind: &str, inputs: &[&str], tags: &[&str]) -> String {
     render_graph_rule(name, Some(kind), inputs, tags)
 }
@@ -22,20 +24,25 @@ fn render_graph_rule(name: &str, kind: Option<&str>, inputs: &[&str], tags: &[&s
         "ruleInput": inputs,
         "attribute": [{"name": "tags", "stringListValue": tags}],
     });
-    if let Some(kind) = kind {
-        rule["ruleClass"] = serde_json::json!(kind);
+    if let (Some(kind), Some(fields)) = (kind, rule.as_object_mut()) {
+        let _unused = fields.insert("ruleClass".to_owned(), serde_json::json!(kind));
     }
     serde_json::json!({"type": "RULE", "rule": rule}).to_string()
 }
 
-/// Joins rule lines into the rule graph query output.
+/// Graph stdout.
+#[must_use]
+#[inline]
 pub fn graph_stdout(lines: &[String]) -> String {
     let mut out = lines.join("\n");
     out.push('\n');
     out
 }
 
-/// Parses one NDJSON event per line.
+/// Json events.
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
 pub fn json_events(out: &str) -> Vec<serde_json::Value> {
     out.lines()
         .map(serde_json::from_str)
@@ -43,7 +50,11 @@ pub fn json_events(out: &str) -> Vec<serde_json::Value> {
         .unwrap_or_else(|err| panic!("NDJSON: {err}"))
 }
 
-/// Returns the kind of every event, in order.
+/// Event kinds.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
 pub fn event_kinds(events: &[serde_json::Value]) -> Vec<&str> {
     events
         .iter()
@@ -55,7 +66,11 @@ pub fn event_kinds(events: &[serde_json::Value]) -> Vec<&str> {
         .collect()
 }
 
-/// Returns the first event of the given kind.
+/// Event.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
 pub fn event<'a>(events: &'a [serde_json::Value], kind: &str) -> &'a serde_json::Value {
     events
         .iter()
@@ -63,7 +78,9 @@ pub fn event<'a>(events: &'a [serde_json::Value], kind: &str) -> &'a serde_json:
         .unwrap_or_else(|| panic!("missing {kind} event"))
 }
 
-/// Returns every event of the given kind, in order.
+/// Events of kind.
+#[must_use]
+#[inline]
 pub fn events_of_kind<'a>(
     events: &'a [serde_json::Value],
     kind: &str,
@@ -115,7 +132,7 @@ mod tests {
 
     #[test]
     fn strings_owns_nothing_from_no_words() {
-        assert!(strings(&[]).is_empty());
+        assert_eq!(strings(&[]), Vec::<String>::new());
     }
 
     #[test]
@@ -127,13 +144,13 @@ mod tests {
 
     #[test]
     fn json_events_reads_nothing_from_empty_output() {
-        assert!(json_events("").is_empty());
+        assert_eq!(json_events(""), Vec::<serde_json::Value>::new());
     }
 
     #[test]
     #[should_panic(expected = "NDJSON")]
     fn json_events_rejects_a_line_that_is_not_json() {
-        json_events("{\"event\":\"notice\"}\nnot json\n");
+        let _unused = json_events("{\"event\":\"notice\"}\nnot json\n");
     }
 
     #[test]
@@ -147,7 +164,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "event")]
     fn event_kinds_rejects_an_event_without_a_kind() {
-        event_kinds(&json_events(r#"{"detail":"//a:one"}"#));
+        drop(event_kinds(&json_events(r#"{"detail":"//a:one"}"#)));
     }
 
     #[test]
@@ -170,7 +187,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "missing error event")]
     fn event_panics_when_the_kind_is_absent() {
-        event(&json_events(STREAM), "error");
+        assert!(event(&json_events(STREAM), "error").is_null());
     }
 
     #[test]
@@ -187,7 +204,10 @@ mod tests {
         assert_eq!(notices.len(), 2);
         assert_eq!(notices[0]["detail"], "first");
         assert_eq!(notices[1]["detail"], "second");
-        assert!(events_of_kind(&events, "warning").is_empty());
+        assert_eq!(
+            events_of_kind(&events, "warning"),
+            [] as [&serde_json::Value; 0]
+        );
     }
 
     #[test]

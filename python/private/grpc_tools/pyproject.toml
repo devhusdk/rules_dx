@@ -1,0 +1,5 @@
+[project]
+name = "dx-grpc-tools"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["grpcio-tools==1.85.1"]

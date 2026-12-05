@@ -1,10 +1,10 @@
 """qt_bundle: the Qt runtime of one binary as a deployable archive."""
 
-load("//deploy/private:native_runtime.bzl", "NativeRuntimeInfo")
-load("//qt/private/sdk:needs.bzl", "QtNeedsInfo")
-load("//qt/private/sdk:pins.bzl", "QT_VERSION", "RUNTIME_PLUGINS")
+load("//qt/private/toolchain:needs.bzl", "QtNeedsInfo")
+load("//qt/private/toolchain:pins.bzl", "RUNTIME_PLUGINS")
 load(":cells.bzl", "QT_BUNDLE_COMPATIBLE_WITH")
 load(":constants.bzl", "QT_REPOSITORY")
+load(":platform.bzl", "QT_PLATFORMS_ATTR", "QT_PLATFORM_TRANSITION")
 load(":text.bzl", "qt_framework_path", "qt_module_path")
 
 def _soname(basename):
@@ -115,35 +115,11 @@ def _qt_bundle_impl(ctx):
         staged.append(out)
     return [DefaultInfo(files = depset(staged))]
 
-def _qt_bundle_runtime_impl(ctx):
-    prefix = "/" + ctx.attr.bundle.label.name + "/"
-    dlls = [f for f in ctx.attr.bundle[DefaultInfo].files.to_list() if qt_runtime_members([f.path.rpartition(prefix)[2]])]
-    if len(dlls) == 0:
-        return [
-            DefaultInfo(),
-            NativeRuntimeInfo(name = ctx.label.name, version = QT_VERSION, source = "Qt", redistribution = "os_supplied", files = [], notice = None, provides = []),
-        ]
-    conf = ctx.actions.declare_file(ctx.label.name + "/qt.conf")
-    ctx.actions.write(conf, QT_CONF)
-    files = dlls + [conf]
-    return [
-        DefaultInfo(files = depset(files)),
-        NativeRuntimeInfo(name = ctx.label.name, version = QT_VERSION, source = "Qt", redistribution = "app_local", files = files, notice = ctx.files.license_files[0], provides = []),
-    ]
-
-_qt_bundle_runtime = rule(
-    implementation = _qt_bundle_runtime_impl,
-    doc = "The Qt DLLs of a qt_bundle and a qt.conf for consumer_archive runtime; empty where the bundle has no DLLs.",
-    attrs = {
-        "bundle": attr.label(mandatory = True, providers = [DefaultInfo], doc = "qt_bundle to read the DLLs from."),
-        "license_files": attr.label_list(allow_files = True, doc = "License texts, the first is the notice."),
-    },
-)
-
 _qt_bundle = rule(
     implementation = _qt_bundle_impl,
     doc = "Stages the linked shared libraries (Windows DLLs under bin/), their dependencies, QML modules, plugins and licenses one Qt binary runs with.",
-    attrs = {
+    cfg = QT_PLATFORM_TRANSITION,
+    attrs = QT_PLATFORMS_ATTR | {
         "binary": attr.label(mandatory = True, providers = [RunEnvironmentInfo], doc = "qt_cc_binary to bundle."),
         "display_plugins": attr.label_list(allow_files = True, doc = "Display platform plugin files to ship."),
         "license_files": attr.label_list(allow_files = True, doc = "License texts below a licenses directory."),
@@ -153,8 +129,9 @@ _qt_bundle = rule(
     },
 )
 
-def qt_bundle(name, binary, qml_modules = [], licenses = [], display = [], plugins = [], qt = QT_REPOSITORY, **kwargs):
-    """Stages a qt_cc_binary runtime for consumer_archive resources."""
+def qt_bundle(name, binary, qml_modules = [], licenses = [], display = [], plugins = [], qt = None, **kwargs):
+    """Stages a qt_cc_binary runtime for consumer_archive resources. `qt` is the Qt SDK repository, such as `"@my_qt"`. `None` uses the Qt SDK rules_dx pins."""
+    qt = qt or QT_REPOSITORY
     for platform in display:
         if platform not in ["wayland", "xcb"]:
             fail("qt_bundle: display '" + platform + "' is not one of wayland, xcb")
@@ -163,6 +140,7 @@ def qt_bundle(name, binary, qml_modules = [], licenses = [], display = [], plugi
             fail("qt_bundle: plugin '" + plugin + "' is not one of " + ", ".join(sorted(RUNTIME_PLUGINS.keys())))
     compatible = kwargs.pop("target_compatible_with", None)
     kwargs["target_compatible_with"] = (compatible or []) + QT_BUNDLE_COMPATIBLE_WITH
+    kwargs["platforms"] = [str(native.package_relative_label(p)) for p in kwargs.get("platforms", [])]
     _qt_bundle(
         name = name,
         binary = binary,
@@ -176,11 +154,4 @@ def qt_bundle(name, binary, qml_modules = [], licenses = [], display = [], plugi
         qml_modules = qml_modules,
         runtime_plugins = [qt + "//:plugins_" + plugin for plugin in plugins],
         **kwargs
-    )
-    _qt_bundle_runtime(
-        name = name + "_runtime",
-        bundle = name,
-        license_files = [qt + "//:licenses"],
-        target_compatible_with = kwargs["target_compatible_with"],
-        visibility = kwargs.get("visibility"),
     )

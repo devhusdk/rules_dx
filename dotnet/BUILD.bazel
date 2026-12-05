@@ -1,25 +1,43 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-
-alias(
-    name = "paket2bazel",
-    actual = "@rules_dotnet//tools/paket2bazel",
-    visibility = ["//visibility:public"],
-)
+load("//core/quality:fixtures.bzl", "real_source_target")
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
-        "rules_dotnet.bzl",
-        "symbols.bzl",
+        "extensions.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
 )
 
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "bootstrap_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
 exports_files([
+    "defs.bzl",
+    "extensions.bzl",
     "lang.json",
-    "libfuzzer_dotnet.build",
     "pins.json",
 ])
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob(["*.bzl"]) + [
+        "BUILD.bazel",
+        "pins.json",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tools/api:__pkg__"],
+)

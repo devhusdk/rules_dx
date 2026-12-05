@@ -2,10 +2,10 @@ producer //core/quality/testdata:matrix_perl_format_fail
 capability FORMAT
 stages 1
 stage perltidy classes=perl sources=matrix/perltidy_dirty.pl
-completed_rounds 2
+completed_rounds 1
 convergence STABLE
 initial 1
-initial WARNING perltidy - matrix/perltidy_dirty.pl 0 0 fixable=true "file is not formatted"
-terminal 0
-replacements 1
-replacement matrix/perltidy_dirty.pl 3 9 "$x = "
+initial WARNING perltidy - matrix/perltidy_dirty.pl 0 0 fixable=false "file is not formatted"
+terminal 1
+terminal WARNING perltidy - matrix/perltidy_dirty.pl 0 0 fixable=false "file is not formatted"
+replacements 0

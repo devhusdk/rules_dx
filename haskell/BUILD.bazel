@@ -7,28 +7,45 @@ exports_files([
     "defs.bzl",
     "extensions.bzl",
     "lang.json",
+    "pins.json",
 ])
+
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "extension_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+        "pins.json",
+        "//haskell/private:module_srcs",
+        "//haskell/private/toolchain:module_srcs",
+    ],
+    visibility = ["//:__subpackages__"],
+)
 
 filegroup(
     name = "module_srcs",
     srcs = [
-        "defs.bzl",
-        "extensions.bzl",
+        ":extension_srcs",
         "//:module_srcs",
-        "//haskell/private:module_srcs",
-        "//haskell/private/toolchain:module_srcs",
     ],
+    visibility = ["//:__subpackages__"],
 )
 
 alias(
     name = "base",
-    actual = "@dx_haskell_toolchains//:base",
+    actual = "@dx_haskell_toolchains//lib:base",
 )
 
 [
     alias(
         name = name,
-        actual = "@dx_haskell_toolchains//:" + name,
+        actual = "@dx_haskell_toolchains//lib:" + name,
     )
     for name in [
         "array",
@@ -62,12 +79,27 @@ alias(
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+    ],
     tags = ["corpus"],
+    visibility = ["//:__subpackages__"],
 )
 
 real_source_target(
     name = "corpus_markdown",
+    markdown_siblings = [
+        "//docs:cli/commands/quality.md",
+        "//haskell/tests/fixtures/haskell_app:README.md",
+    ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
+    visibility = ["//:__subpackages__"],
+)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tools/api:__pkg__"],
 )

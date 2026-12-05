@@ -7,11 +7,13 @@ package(
     default_visibility = ["//visibility:public"],
 )
 
+# keep
 ruby_library(
     name = "greeter_lib",
     srcs = ["greeter.rb"],
 )
 
+# keep
 ruby_library(
     name = "spec_helper",
     srcs = ["spec_helper.rb"],
@@ -20,13 +22,14 @@ ruby_library(
 
 ruby_test(
     name = "greeter_spec",
+    size = "small",
     srcs = ["greeter_spec.rb"],
     args = ["$(rootpath greeter_spec.rb)"],
-    main = "@bundle//bin:rspec",
+    main = "@gems//bin:rspec",
     deps = [
         ":spec_helper",
-        "@bundle",
-    ],
+        "@gems",
+    ],  # keep
 )
 
 rspec_owns_spec_test(

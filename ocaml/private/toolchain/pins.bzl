@@ -1,6 +1,6 @@
-"""Pinned OCaml compiler packages and rules_ocaml identities; the archive data is in pins.json."""
+"""Pinned OCaml compiler package identities; the archive data is in pins.json."""
 
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 
 _PINS = DATA["dx_ocaml"]
 
@@ -9,8 +9,6 @@ OCAML_VERSION = _PINS["version"]
 def _archive(name):
     pin = _PINS["archives"][name]
     return struct(sha256 = pin["sha256"], strip_prefix = pin.get("strip_prefix", ""), urls = pin["urls"])
-
-RULES_OCAML = _archive("rules_ocaml")
 
 OPAM_REPOSITORY = _archive("opam_repository")
 
@@ -122,8 +120,6 @@ OCAML_CELLS = {
                 license_file = "info/zstd/licenses/LICENSE",
                 binary_placeholders = [],
             ),
-            # Ships only lib/libzstd.a so dune-built executables link zstd statically.
-            # Its build hash must follow the zstd pin above.
             struct(
                 name = "zstd-static",
                 archive = _archive("zstd-static__macos_arm64"),

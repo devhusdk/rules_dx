@@ -1,52 +1,46 @@
-use dx_testing::fatbin::{self, Entry, Kind, sorted};
+//! Checks the cublas fixture carries device code and links cublas.
 
-fn expected() -> Vec<Entry> {
-    vec![
-        Entry {
-            kind: Kind::Ptx,
-            arch: 89,
-        },
-        Entry {
-            kind: Kind::Elf,
-            arch: 89,
-        },
-        Entry {
-            kind: Kind::Elf,
-            arch: 120,
-        },
-    ]
-}
+#[cfg(test)]
+mod tests {
+    use std::env;
 
-#[test]
-fn archive_holds_sass_for_each_sm_and_ptx_for_each_compute() {
-    let archives = std::env::var("DX_CUDA_ARCHIVES").unwrap();
-    let mut checked = 0;
-    for path in archives.split_whitespace().filter(|p| p.ends_with(".a")) {
-        let entries = fatbin::device_code(&dx_testing::read_runfile(path)).unwrap();
-        assert_eq!(sorted(entries), sorted(expected()), "{path}");
-        checked += 1;
+    use dx_testing_image::fatbin::{self, Entry, Kind};
+
+    fn expected() -> Vec<Entry> {
+        vec![
+            Entry {
+                arch: 89,
+                kind: Kind::Ptx,
+            },
+            Entry {
+                arch: 89,
+                kind: Kind::Elf,
+            },
+            Entry {
+                arch: 120,
+                kind: Kind::Elf,
+            },
+        ]
     }
-    assert!(checked > 0, "no static archive in {archives}");
-}
 
-#[test]
-fn binary_holds_device_code_and_links_cublas_without_libcudart() {
-    let binary = dx_testing::read_runfile(&std::env::var("DX_CUDA_BINARY").unwrap());
-    assert_eq!(
-        sorted(fatbin::device_code(&binary).unwrap()),
-        sorted(expected())
-    );
-    let needed = fatbin::needed_libraries(&binary).unwrap();
-    assert!(!needed.is_empty(), "the binary links libc dynamically");
-    assert!(
-        needed.iter().all(|lib| !lib.starts_with("libcudart")),
-        "static runtime must not need libcudart: {needed:?}"
-    );
-    let major = std::env::var("DX_CUDA_MAJOR").unwrap();
-    for soname in [format!("libcublas.so.{major}"), format!("libcublasLt.so.{major}")] {
-        assert!(
-            needed.iter().any(|lib| lib == soname),
-            "{soname} must be linked from the pinned component: {needed:?}"
-        );
+    #[test]
+    fn archive_holds_sass_for_each_sm_and_ptx_for_each_compute() {
+        fatbin::assert_archives_hold(&expected(), &[".a"]);
+    }
+
+    #[test]
+    fn binary_holds_device_code_and_links_cublas_without_libcudart() {
+        let binary = fatbin::binary_with_device_code(&expected());
+        let needed = fatbin::static_runtime_needed(&binary, "binary");
+        let major = env::var("DX_CUDA_MAJOR").unwrap();
+        for soname in [
+            format!("libcublas.so.{major}"),
+            format!("libcublasLt.so.{major}"),
+        ] {
+            assert!(
+                needed.contains(&soname),
+                "{soname} must be linked from the pinned component: {needed:?}"
+            );
+        }
     }
 }

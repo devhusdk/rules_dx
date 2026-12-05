@@ -4,9 +4,12 @@ cc_library(
     name = "report",
     srcs = ["report.cc"],
     hdrs = ["report.h"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     deps = [
-        "//cc/tests/fixtures/cpp-app/core",
+        "//cc/tests/fixtures/cpp_app/core",
         "@cpp_app_fmt//:fmt",
     ],
 )
@@ -14,9 +17,12 @@ cc_library(
 cc_binary(
     name = "pantry",
     srcs = ["main.cc"],
-    copts = ["-std=c++17"],
-    data = ["//cc/tests/fixtures/cpp-app/core:menu_csv"],
-    local_defines = ['MENU_RLOCATION=\\"$(rlocationpath //cc/tests/fixtures/cpp-app/core:menu_csv)\\"'],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
+    data = ["//cc/tests/fixtures/cpp_app/core:menu_csv"],
+    local_defines = ['MENU_RLOCATION=\\"$(rlocationpath //cc/tests/fixtures/cpp_app/core:menu_csv)\\"'],
     deps = [
         ":report",
         "@rules_cc//cc/runfiles",
@@ -26,8 +32,11 @@ cc_binary(
 cc_test(
     name = "report_test",
     srcs = ["report_test.cc"],
-    copts = ["-std=c++17"],
-    data = ["//cc/tests/fixtures/cpp-app/core:menu_csv"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
+    data = ["//cc/tests/fixtures/cpp_app/core:menu_csv"],
     deps = [
         ":report",
         "@googletest//:gtest_main",

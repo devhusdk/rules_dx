@@ -1,6 +1,8 @@
+//! Parser for hlint output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known_native};
+use super::common::{FileFinding, ParseError, code_name, known_native};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "hlint";
@@ -10,14 +12,15 @@ const PARSE_ERROR: &str = "Parse error";
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Hint {
-    severity: String,
-    hint: String,
-    file: String,
-    start_line: u64,
-    start_column: u64,
-    end_line: u64,
     end_column: u64,
+    end_line: u64,
+    file: String,
     from: Option<String>,
+    #[serde(rename = "hint")]
+    message: String,
+    severity: String,
+    start_column: u64,
+    start_line: u64,
     to: Option<String>,
 }
 
@@ -34,32 +37,32 @@ fn severity(value: &str) -> Result<ToolSeverity, ParseError> {
 }
 
 fn message(hint: &Hint) -> String {
-    if hint.hint.starts_with(PARSE_ERROR) {
-        return hint.hint.clone();
+    if hint.message.starts_with(PARSE_ERROR) {
+        return hint.message.clone();
     }
     match (hint.from.as_deref(), hint.to.as_deref()) {
         (Some(from), Some(to)) if !from.is_empty() => {
-            format!("{}: found `{}`, perhaps `{}`", hint.hint, from, to)
+            format!("{}: found `{from}`, perhaps `{to}`", hint.message)
         }
         (Some(from), None) if !from.is_empty() => {
-            format!("{}: found `{}`, perhaps remove it", hint.hint, from)
+            format!("{}: found `{from}`, perhaps remove it", hint.message)
         }
-        _ => hint.hint.clone(),
+        _ => hint.message.clone(),
     }
 }
 
-/// `hlint --json` prints one JSON array on stdout: `[]` and exit 0 when every file is clean, a
-/// non-empty array and exit 1 otherwise. A parse error is a hint with severity `Error`. A missing
-/// file or an undecodable file also exits 1 but prints no array, and a missing system library
-/// exits 127 with a loader message on stderr; all of those are errors here and never clean.
+/// Parses hlint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_hlint(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     if String::from_utf8_lossy(stderr).contains("error while loading shared libraries") {
         return Err(ParseError::shape(
             TOOL,
@@ -67,17 +70,17 @@ pub fn parse_hlint(
                 .to_owned(),
         ));
     }
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),
         ));
     }
     let hints: Vec<Hint> = serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
-    if hints.is_empty() != (code == Some(0)) {
+    if hints.is_empty() != (code == Some(0i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} with {} hints", code_name(code), hints.len()),
@@ -93,10 +96,10 @@ pub fn parse_hlint(
             line: hint.end_line,
             column: hint.end_column,
         });
-        let rule_id = if hint.hint.starts_with(PARSE_ERROR) {
+        let rule_id = if hint.message.starts_with(PARSE_ERROR) {
             PARSE_ERROR.to_owned()
         } else {
-            hint.hint.clone()
+            hint.message.clone()
         };
         findings.push(FileFinding {
             file: checked.to_owned(),
@@ -136,7 +139,8 @@ mod tests {
 
     #[test]
     fn hlint_is_clean_on_an_empty_array_and_exit_zero() {
-        assert!(parse("[]", 0).expect("parsed").is_empty());
+        let actual = parse("[]", 0).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
@@ -187,36 +191,51 @@ mod tests {
             parse(&info, 1).expect("parsed")[0].finding.severity,
             ToolSeverity::Info
         );
-        assert!(parse(&SYNTAX.replace("\"Error\"", "\"Ignore\""), 1).is_err());
-        assert!(parse(&SYNTAX.replace("\"Error\"", "\"Fatal\""), 1).is_err());
+        assert!(
+            parse(&SYNTAX.replace("\"Error\"", "\"Ignore\""), 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse(&SYNTAX.replace("\"Error\"", "\"Fatal\""), 1)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn hlint_fails_closed() {
-        // Exit and array disagree.
-        assert!(parse("[]", 1).is_err());
-        assert!(parse(SYNTAX, 0).is_err());
-        // Unknown exits, including a usage error, a missing loader library and a signal.
-        assert!(parse("[]", 2).is_err());
-        assert!(parse(SYNTAX, 2).is_err());
-        assert!(parse("", 127).is_err());
-        assert!(parse_hlint(b"[]", b"", None, &FILES).is_err());
-        // A missing file or an undecodable file exits 1 without a report.
-        assert!(parse("", 1).is_err());
-        assert!(parse("Couldn't find file: x.hs", 1).is_err());
-        assert!(parse_hlint(&[0xff, 0xfe], b"", Some(1), &FILES).is_err());
-        // A truncated report.
-        assert!(parse(&SYNTAX[..60], 1).is_err());
-        // A finding in a file that was not passed.
-        assert!(parse_hlint(SYNTAX.as_bytes(), b"", Some(1), &["/s/other.hs"]).is_err());
-        // A zero position.
-        assert!(parse(&SYNTAX.replace("\"startLine\":3", "\"startLine\":0"), 1).is_err());
+        assert!(parse("[]", 1).err().is_some());
+        assert!(parse(SYNTAX, 0).err().is_some());
+        assert!(parse("[]", 2).err().is_some());
+        assert!(parse(SYNTAX, 2).err().is_some());
+        assert!(parse("", 127).err().is_some());
+        assert!(parse_hlint(b"[]", b"", None, &FILES).err().is_some());
+        assert!(parse("", 1).err().is_some());
+        assert!(parse("Couldn't find file: x.hs", 1).err().is_some());
+        assert!(
+            parse_hlint(&[0xff, 0xfe], b"", Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(matches!(SYNTAX.get(..60), Some(cut) if parse(cut, 1).is_err()));
+        assert!(
+            parse_hlint(SYNTAX.as_bytes(), b"", Some(1i32), &["/s/other.hs"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse(&SYNTAX.replace("\"startLine\":3", "\"startLine\":0"), 1)
+                .err()
+                .is_some()
+        );
         assert!(
             parse(
                 &SYNTAX.replace("\"startColumn\":11", "\"startColumn\":0"),
                 1
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 
@@ -225,7 +244,7 @@ mod tests {
         let err = parse_hlint(
             b"",
             b"hlint: error while loading shared libraries: libgmp.so.10: cannot open",
-            Some(127),
+            Some(127i32),
             &FILES,
         )
         .expect_err("loader failure");
@@ -239,6 +258,10 @@ mod tests {
     fn hlint_accepts_either_separator_on_windows() {
         let files = ["C:\\s\\haskell\\B.hs"];
         let report = SYNTAX.replace("/s/haskell/B.hs", "C:/s/haskell/B.hs");
-        assert!(parse_hlint(report.as_bytes(), b"", Some(1), &files).is_ok());
+        assert!(
+            parse_hlint(report.as_bytes(), b"", Some(1), &files)
+                .ok()
+                .is_some()
+        );
     }
 }

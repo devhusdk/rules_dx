@@ -1,3 +1,5 @@
+"""Validation of the Apple signing attributes."""
+
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors")
 
 def macos_bundle_errors(kind, label, platform_type, bundle_extension, bundle_id):

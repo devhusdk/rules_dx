@@ -1,0 +1,183 @@
+Upstream: none (rules_dx only: rules_dx owns the dart toolchain types and registers the default SDK toolchains through //dart/private/toolchain)
+
+diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
+--- a/dart/BUILD.bazel
++++ b/dart/BUILD.bazel
+@@ -19,12 +19,9 @@
+ # (`dart.toolchain`, `dart.release`, `dart.custom_sdk`, `dart.checkout`). Unset,
+ # the build uses the one `dart.use_sdk` chooses, or else the release `dart`:
+ #   bazel build //app --@rules_dart//dart:sdk=local
+-string_flag(
++alias(
+     name = "sdk",
+-    build_setting_default = "",
+-    # The SDK decides every Dart compile, a build tool's in the exec
+-    # configuration included.
+-    scope = "universal",
++    actual = "@@//dart/private/toolchain:sdk",
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -51,10 +48,9 @@
+ # `scope = "target"` keeps build tools, which compile in the exec configuration,
+ # out of it. Not for `dart2js` or `dart2wasm`.
+ #   bazel test //... --@rules_dart//dart:track_creation_locations
+-bool_flag(
++alias(
+     name = "track_creation_locations",
+-    build_setting_default = False,
+-    scope = "target",
++    actual = "@@//dart/private/toolchain:track_creation_locations",
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -171,12 +167,9 @@
+ # The summary analyzer is resolved in the exec configuration of the analysis
+ # actions, and with the flag off its SDK source must not be fetched there
+ # either.
+-bool_flag(
++alias(
+     name = "analysis_summaries",
+-    build_setting_default = True,
+-    # `scope = "universal"` keeps it there, also under
+-    # `--incompatible_exclude_starlark_flags_from_exec_config`.
+-    scope = "universal",
++    actual = "@@//dart/private/toolchain:analysis_summaries",
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -192,8 +185,9 @@
+ # This is the target rule authors should put in their "toolchains"
+ # attribute in order to get a runtime for the correct platform.
+ # See https://docs.bazel.build/versions/main/toolchains.html#writing-rules-that-use-toolchains
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//dart/private/toolchain:toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -204,24 +198,27 @@
+ # selection is independent of the build's target platform. This lets codegen
+ # resolve under any target platform (iOS, Android, …), including ones rules_dart
+ # registers no compile toolchain for.
+-toolchain_type(
++alias(
+     name = "exec_tools_toolchain_type",
++    actual = "@@//dart/private/toolchain:exec_tools_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+ # The outline stripper of a Dart SDK, for `outline_kernel`: a
+ # `dart_outline_toolchain`, built on that SDK's own `pkg/kernel`. The `dart`
+ # extension registers one with each Dart toolchain.
+-toolchain_type(
++alias(
+     name = "outline_toolchain_type",
++    actual = "@@//dart/private/toolchain:outline_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+ # The summary analyzer of a Dart SDK, for `analysis_summaries`: a
+ # `dart_analyzer_toolchain`, built on that SDK's own `pkg/analyzer` and
+ # `pkg/linter`. The `dart` extension registers one with each Dart toolchain.
+-toolchain_type(
++alias(
+     name = "analyzer_toolchain_type",
++    actual = "@@//dart/private/toolchain:analyzer_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff -ruN a/dart/private/BUILD.bazel b/dart/private/BUILD.bazel
+--- a/dart/private/BUILD.bazel
++++ b/dart/private/BUILD.bazel
+@@ -1,5 +1,5 @@
+ load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+-load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_list_setting", "string_setting")
++load("@bazel_skylib//rules:common_settings.bzl", "string_list_setting", "string_setting")
+ load(":dart_analyze_aspect.bzl", "dart_analysis_config")
+ load(":dart_module.bzl", "vm_kernel_sdk", "vm_program_kernel_sdk")
+ load(":dart_summary.bzl", "summary_analyzer")
+@@ -337,10 +337,9 @@
+ # `without_import_check` turns it off, for the libraries `kernel_tool`, which
+ # runs the check, is built from. `scope = "universal"`: those libraries'
+ # own checker is resolved in the exec configuration, where it must stay off.
+-bool_setting(
++alias(
+     name = "import_check",
+-    build_setting_default = True,
+-    scope = "universal",
++    actual = "@@//dart/private/toolchain:import_check",
+ )
+ 
+ config_setting(
+diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
+--- a/dart/private/toolchains_repo.bzl
++++ b/dart/private/toolchains_repo.bzl
+@@ -498,6 +498,33 @@
+                 toolchains += tool_toolchains(prefix + platform + "_", "@%s//:" % repo, meta.compatible_with)
+     return struct(toolchains = toolchains, sdk = implementations)
+ 
++def _default_sdk_targets(sdk_content, default_sdk):
++    """The `default.`-prefixed targets that `@rules_dx//dart/private/toolchain` names: the release's, or an error when the root module chose another default SDK."""
++    prefix = _sdk_target_prefix(DEFAULT_SDK_NAME)
++    declaration = '    name = "' + prefix
++    names = [
++        line[len('    name = "'):-2]
++        for line in sdk_content.splitlines()
++        if line.startswith(declaration) and line.endswith('",') and not line.endswith('_toolchain",') and not line.endswith("unavailable\",")
++    ]
++    content = ""
++    actual = None
++    if default_sdk != DEFAULT_SDK_NAME:
++        actual = ":default.sdk_changed"
++        content += sdk_error_target(
++            "default.sdk_changed",
++            "The root module chooses the Dart SDK \"{}\" with dart.use_sdk, and no registered toolchain serves it. rules_dx registers the toolchains of the default SDK only. Add to your MODULE.bazel: use_repo(dart, \"dart_host_toolchains\", \"dart_toolchains\") and register_toolchains(\"@dart_toolchains//:all\", \"@dart_host_toolchains//:all\").".format(default_sdk),
++        )
++    for name in names:
++        content += """
++alias(
++    name = "default.{name}",
++    actual = "{actual}",
++    visibility = ["//visibility:public"],
++)
++""".format(name = name, actual = actual or ":" + name)
++    return content
++
+ def toolchains_build_content(sdks, default_sdk, unavailable):
+     """The BUILD files holding the toolchains of every declared SDK.
+ 
+@@ -589,6 +616,8 @@
+         written = _sdk_toolchains(sdk, sdks[sdk], unavailable.get(sdk))
+         content += written.toolchains
+         implementations += written.sdk
++        if sdk == DEFAULT_SDK_NAME:
++            implementations += _default_sdk_targets(written.sdk, default_sdk)
+     return {
+         "BUILD.bazel": content,
+         _SDK_PACKAGE + "/BUILD.bazel": """# Generated by toolchains_repo.bzl
+diff -ruN a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -236,12 +236,18 @@
+ kernel_checkout = use_extension("//dart/tests:kernel_checkout.bzl", "kernel_checkout", dev_dependency = True)
+ use_repo(kernel_checkout, "analyzer_checkout_source", "analyzer_prefixed_source", "analyzer_unserved_source", "kernel_checkout_source", "kernel_prefixed_source", "kernel_unserved_source")
+ 
+-register_toolchains("@dart_toolchains//:all")
++register_toolchains(
++    "@dart_toolchains//:all",
++    dev_dependency = True,
++)
+ 
+ # What holds only on the machine Bazel runs on, tried last among the execution
+ # platforms: a checkout's SDK, and the reason a build stops when no platform
+ # has the Dart SDK it needs.
+-register_toolchains("@dart_host_toolchains//:all")
++register_toolchains(
++    "@dart_host_toolchains//:all",
++    dev_dependency = True,
++)
+ 
+ # The reader's results on hand-written pubspecs, for its test.
+ pubspec_reader_cases = use_extension(

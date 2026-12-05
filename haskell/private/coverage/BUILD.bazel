@@ -1,7 +1,8 @@
-load("//haskell:defs.bzl", "HASKELL_COMPATIBLE_WITH", "haskell_binary", "haskell_library", "haskell_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":coverage_tests.bzl", "dx_haskell_coverage_tests")
-load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
+load("//haskell:defs.bzl", "haskell_binary")
+load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
@@ -10,42 +11,31 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "coverage.bzl",
-        "coverage_tests.bzl",
     ],
     tags = ["corpus"],
 )
 
-haskell_binary(
+alias(
     name = "hpc_lcov",
+    actual = "@dx_prebuilt//:hpc_lcov",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    visibility = ["//:__subpackages__"],
+)
+
+haskell_binary(
+    name = "hpc_lcov_source",
     srcs = ["src/HpcLcov.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    visibility = VIS_TOOLS_PUBLIC,
+    visibility = VIS_TOOLS + ["@dx_prebuilt//:__pkg__"],
     deps = [
-        "@dx_haskell_toolchains//:base",
-        "@dx_haskell_toolchains//:containers",
-        "@dx_haskell_toolchains//:hpc",
+        "@dx_haskell_toolchains//lib:base",
+        "@dx_haskell_toolchains//lib:containers",
+        "@dx_haskell_toolchains//lib:hpc",
     ],
 )
 
-haskell_library(
-    name = "greeter",
-    testonly = True,
-    srcs = ["fixture/Greeter.hs"],
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//:base"],
-)
-
-haskell_test(
-    name = "greeter_test",
-    srcs = ["fixture/GreeterTest.hs"],
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = [
-        ":greeter",
-        "@dx_haskell_toolchains//:base",
-    ],
-)
-
-dx_haskell_coverage_tests(
-    name = "haskell_coverage_test",
-    target = ":greeter_test",
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

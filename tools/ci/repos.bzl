@@ -14,21 +14,17 @@ def ignored_paths(bazelignore):
     return paths
 
 def skipped(path, entry, ignored):
-    """True when the walk leaves out the entry at the root-relative path: an ignored path, a skipped name, or a directory symlink."""
-    if path in ignored or path == ".dx/local" or entry.name in _SKIPPED_NAMES or entry.name.startswith("bazel-"):
+    """True when the walk leaves out the entry at the root-relative path: an ignored path, a skipped name, a root bazel-* output link, or a directory symlink."""
+
+    if path in ignored or path == ".dx/local" or entry.name in _SKIPPED_NAMES or (path == entry.name and entry.name.startswith("bazel-")):
         return True
     return entry.is_dir and entry.is_link
 
-def walk(ignored, readdir):
-    """Returns the directories listed and the files found under the root, as sorted root-relative paths.
-
-    Args:
-      ignored: The paths ignored_paths returns.
-      readdir: Function from a root-relative directory, "" for the root, to its entries, each a struct of name, is_dir and is_link.
-    """
+def walk(ignored, readdir, roots = [""]):
+    """Returns the directories listed and the files found under the roots, as sorted root-relative paths."""
     directories = []
     found = []
-    pending = [""]
+    pending = list(roots)
     for _ in range(_MAX_DIRS):
         if not pending:
             break
@@ -54,21 +50,26 @@ def _data(path, name):
         return True
     if name == "lang.json":
         return path.count("/") == 1
-    if name == "pins.json" or path == ".bazelrc":
+    if name == "pins.json" or path in (".bazelrc", ".bazelignore"):
         return True
     if path.startswith(".github/workflows/") and name.endswith((".yml", ".yaml")):
         return True
-    return path == "docs/cli/commands/README.md" or (path.startswith("docs/languages/") and name.endswith(".md"))
+    return path == "docs/cli/commands/README.md"
 
-def _code(path, name):
-    if name.endswith((".rs", ".sh", ".tpl")):
-        return True
-    return path == ".bazelrc" or (path.startswith(".dx/bazelrc/") and name.endswith(".bazelrc"))
+def consumer_fixture_paths(paths):
+    """Returns the text files among the consumer fixture paths, grouped by language."""
+    langs = {}
+    for path in paths:
+        if not path.endswith(".png"):
+            langs.setdefault(path.partition("/")[0], []).append(path)
+    return langs
 
-def consumer_fixture_file(path, langs):
-    """True when the path is a file under the tests/consumer directory of one of the language directories."""
-    parts = path.split("/")
-    return len(parts) > 3 and parts[0] in langs and parts[1] == "tests" and parts[2] == "consumer"
+def with_default_modules(lang, texts, template, version):
+    """Returns the fixture texts of a language, with the default consumer.MODULE.bazel added when it has none."""
+    path = lang + "/tests/consumer/consumer.MODULE.bazel"
+    if path in texts:
+        return texts
+    return dict(texts, **{path: template.replace("{version}", version)})
 
 def _entry(parent, entry):
     is_dir = entry.is_dir
@@ -78,52 +79,27 @@ def _entry(parent, entry):
         is_link = is_dir and str(entry.realpath) != parent + "/" + entry.basename,
     )
 
-_TEST_DIRS = ("tests", "testdata", "fixtures", "third_party", "patches")
-
-def _rust(path, name):
-    if not name.endswith(".rs") or name.endswith(("_test.rs", "_tests.rs")) or name == "tests.rs":
-        return False
-    return not any([part in _TEST_DIRS for part in path.split("/")])
-
-def _lock_scan(path, name):
-    if name.endswith(".go"):
-        return not name.endswith("_test.go") and not any([part in _TEST_DIRS for part in path.split("/")])
-    return name.endswith(("module_fragment.bazel", "MODULE.bazel.fixture"))
-
-def _test_tags_sources_impl(rctx):
-    """Writes consumer.json, every file under a language tests/consumer directory, prose.json, every .md file, all_rust.json, every .rs file, and all_paths.json, every path, and lock_scan.json, the non-test Go files and the module fragment and fixture files, besides sources.json, a map from each BUILD and .bzl path to its text, files.json, the same for the other files tests read, rust.json, the same for the non-test .rs files, code.json, the same for Rust, shell, template and rc files, and paths.json, every path under a language directory."""
-    root = rctx.path(Label("//:MODULE.bazel")).dirname
-
+def _readdir(root):
     def readdir(path):
         directory = root.get_child(*path.split("/")) if path else root
         parent = str(directory.realpath)
         return [_entry(parent, entry) for entry in directory.readdir(watch = "yes")]
 
+    return readdir
+
+def _test_tags_sources_impl(rctx):
+    """Writes all_paths.json, every path, sources.json, a map from each BUILD and .bzl path to its text, and files.json, the same for the other files tests read."""
+    root = rctx.path(Label("//:MODULE.bazel")).dirname
     ignored = ignored_paths(rctx.read(root.get_child(".bazelignore"), watch = "yes"))
     sources = {}
     files = {}
-    rust = {}
-    code = {}
-    prose = {}
-    all_rust = {}
-    lock_scan = {}
-    paths = walk(ignored, readdir).files
+    paths = walk(ignored, _readdir(root)).files
     for path in paths:
         name = path.rpartition("/")[2]
-        if _code(path, name):
-            code[path] = rctx.read(root.get_child(*path.split("/")), watch = "yes")
-        if _lock_scan(path, name):
-            lock_scan[path] = rctx.read(root.get_child(*path.split("/")), watch = "yes")
-        if name.endswith(".md"):
-            prose[path] = rctx.read(root.get_child(*path.split("/")), watch = "yes")
-        elif name.endswith(".rs"):
-            all_rust[path] = rctx.read(root.get_child(*path.split("/")), watch = "yes")
         if _starlark(name):
             sources[path] = rctx.read(root.get_child(*path.split("/")), watch = "yes")
         elif _data(path, name):
             files[path] = rctx.read(root.get_child(*path.split("/")), watch = "yes")
-        elif _rust(path, name):
-            rust[path] = rctx.read(root.get_child(*path.split("/")), watch = "yes")
     langs = {
         path.removesuffix("/lang.json"): True
         for path in files
@@ -133,24 +109,91 @@ def _test_tags_sources_impl(rctx):
         readme = root.get_child(lang, "README.md")
         if readme.exists:
             files[lang + "/README.md"] = rctx.read(readme, watch = "yes")
-    consumer = {
-        path: rctx.read(root.get_child(*path.split("/")), watch = "yes")
-        for path in paths
-        if consumer_fixture_file(path, langs)
-    }
-    rctx.file("consumer.json", json.encode(consumer))
     rctx.file("sources.json", json.encode(sources))
     rctx.file("files.json", json.encode(files))
-    rctx.file("rust.json", json.encode(rust))
-    rctx.file("code.json", json.encode(code))
-    rctx.file("paths.json", json.encode(sorted([path for path in paths if path.split("/")[0] in langs])))
-    rctx.file("lock_scan.json", json.encode(lock_scan))
-    rctx.file("prose.json", json.encode(prose))
-    rctx.file("all_rust.json", json.encode(all_rust))
     rctx.file("all_paths.json", json.encode(paths))
-    rctx.file("BUILD.bazel", 'exports_files(["sources.json", "files.json", "rust.json", "code.json", "paths.json", "prose.json", "all_rust.json", "all_paths.json", "consumer.json", "lock_scan.json"])\n')
+    rctx.file("BUILD.bazel", 'exports_files(["sources.json", "files.json", "all_paths.json"])\n')
 
 test_tags_sources = repository_rule(
     implementation = _test_tags_sources_impl,
-    doc = "Snapshots every BUILD and .bzl file of the root module, and its MODULE.bazel, lang.json, pins.json, .bazelrc, workflow, non-test .rs, non-test Go, module fragment, Rust, shell, template and rc code, language README, repository BUILD, language page and consumer fixture files, and the paths under its language directories, watching each directory and file it reads. Skips the paths .bazelignore lists, .git, node_modules, target, bazel-* and directory symlinks.",
+    doc = "Snapshots every BUILD and .bzl file of the root module, and its MODULE.bazel, lang.json, pins.json, .bazelrc, .bazelignore, workflow, language README, repository BUILD and language page files, and every path, watching each directory and file it reads. Skips the paths .bazelignore lists, .git, node_modules, target, bazel-* and directory symlinks.",
+)
+
+def _consumer_fixtures_impl(rctx):
+    """Writes <lang>.json, a map from each text file under <lang>/tests/consumer to its text, for each language, and consumer.json, all of them."""
+    root = rctx.path(Label("//:MODULE.bazel")).dirname
+    readdir = _readdir(root)
+    roots = []
+    for entry in readdir(""):
+        if skipped(entry.name, entry, {}) or not entry.is_dir:
+            continue
+        lang_json = root.get_child(entry.name, "lang.json")
+        consumer = root.get_child(entry.name, "tests", "consumer")
+        rctx.watch(lang_json)
+        rctx.watch(consumer)
+        if lang_json.exists and consumer.is_dir:
+            roots.append(entry.name + "/tests/consumer")
+    template = rctx.read(Label("//tools/testing/consumer:consumer_module.tmpl"), watch = "yes")
+    version = rctx.read(root.get_child(".dx", "pins"), watch = "yes").split(" ")[0].strip()
+    everything = {}
+    exported = ["consumer.json"]
+    for lang, paths in consumer_fixture_paths(walk({}, readdir, roots).files).items():
+        texts = {path: rctx.read(root.get_child(*path.split("/")), watch = "yes") for path in paths}
+        texts = with_default_modules(lang, texts, template, version)
+        rctx.file(lang + ".json", json.encode(texts))
+        everything.update(texts)
+        exported.append(lang + ".json")
+    rctx.file("consumer.json", json.encode(everything))
+    rctx.file("BUILD.bazel", "exports_files(%r)\n" % sorted(exported))
+    return rctx.repo_metadata(reproducible = True)
+
+consumer_fixtures = repository_rule(
+    implementation = _consumer_fixtures_impl,
+    doc = "Snapshots the text files under the tests/consumer directory of each language with a lang.json, adding the default consumer.MODULE.bazel where it has none, one JSON file per language and one of all, walking only those directories and watching each directory and file it reads.",
+)
+
+_API_INTERNAL_MACROS = ["real_source_target"]
+
+_API_SCOPE = """
+filegroup(
+    name = "dx_api_forwards_scope",
+    srcs = [":" + n for n, r in existing_rules().items() if r["generator_function"] and r["generator_function"] not in %r],
+)
+""" % _API_INTERNAL_MACROS
+
+def api_skipped(name):
+    """Whether api_fixtures leaves the consumer fixture file name out of @dx_api_fixtures."""
+    return name == "consumer.MODULE.bazel"
+
+def _api_fixtures_impl(rctx):
+    root = rctx.path(Label("//:MODULE.bazel")).dirname
+    pending = []
+    for lang in root.readdir(watch = "yes"):
+        if not lang.is_dir or lang.basename.startswith((".", "bazel-")):
+            continue
+        consumer = lang.get_child("tests", "consumer")
+        rctx.watch(consumer)
+        if consumer.is_dir:
+            pending.append((lang.basename + "/tests/consumer", consumer))
+    for _ in range(_MAX_DIRS):
+        if not pending:
+            break
+        path, directory = pending.pop()
+        for entry in directory.readdir(watch = "yes"):
+            child = path + "/" + entry.basename
+            if entry.is_dir:
+                pending.append((child, entry))
+            elif not api_skipped(entry.basename):
+                text = rctx.read(entry, watch = "yes")
+                if entry.basename == "BUILD.bazel":
+                    text += _API_SCOPE
+                rctx.file(child, text)
+    if pending:
+        fail("the consumer fixtures hold more than %d directories" % _MAX_DIRS)
+    rctx.file("BUILD.bazel", "")
+    return rctx.repo_metadata(reproducible = True)
+
+api_fixtures = repository_rule(
+    implementation = _api_fixtures_impl,
+    doc = "Copies every file under each <lang>/tests/consumer directory but consumer.MODULE.bazel, appending to each BUILD.bazel a dx_api_forwards_scope filegroup of the targets a public macro created, watching each directory and file it reads.",
 )

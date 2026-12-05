@@ -1,13 +1,9 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! Depcheck.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
+/// Ecosystem.
 pub mod ecosystem;
 
 mod consistency;
@@ -20,9 +16,14 @@ mod usage;
 mod version;
 
 pub use consistency::{cmd_consistency, cmd_locks};
+pub use ecosystem::ansible::{parse_ansible_lock, parse_ansible_manifest};
 pub use ecosystem::beam::{parse_elixir_manifest, parse_erlang_manifest};
 pub use ecosystem::cc::{parse_cc_lock, parse_cc_lock_sha, parse_cc_manifest};
-pub use ecosystem::dart::{dart_lock_candidates, parse_dart_lock, parse_dart_manifest};
+pub use ecosystem::common::{normalize_lower, normalize_snake, parse_paren_lock};
+pub use ecosystem::dart::{
+    lock_candidates as dart_lock_candidates, parse_dart_lock, parse_dart_manifest,
+    parse_dart_manifest_packages,
+};
 pub use ecosystem::dlang::{parse_d_lock, parse_d_manifest};
 pub use ecosystem::dotnet::parse_dotnet_manifest;
 pub use ecosystem::fortran::{parse_fortran_lock, parse_fortran_manifest};
@@ -41,7 +42,6 @@ pub use ecosystem::ruby::parse_ruby_manifest;
 pub use ecosystem::rust::{parse_rust_lock, parse_rust_manifest};
 pub use ecosystem::swift::{parse_swift_lock, parse_swift_manifest};
 pub use ecosystem::zig::{parse_zig_lock, parse_zig_manifest};
-pub use ecosystem::{normalize_lower, normalize_snake, parse_paren_lock};
 pub use missing::{MissingDep, find_missing, find_missing_go};
 pub use types::{DepInfo, DepcheckError, LockVersions, Usage, WorkspaceLocks, language_named};
 pub use unused::{DeclaredDep, UnusedDep, declared, find_unused};

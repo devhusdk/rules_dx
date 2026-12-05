@@ -1,0 +1,31 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("//go:defs.bzl", "go_library", "go_test")
+
+copy_file(
+    name = "lock_registry",
+    src = "//gazelle/common:lock_registry.json",
+    out = "lock_registry.json",
+)
+
+go_library(
+    name = "gofumpt",
+    srcs = ["gofumpt.go"],
+    embedsrcs = [":lock_registry.json"],
+    importpath = "rules_dx/go/private/tools/gofumpt",
+    visibility = ["//go/private/tools/analysis/dx_go:__pkg__"],
+    deps = [
+        "@cc_mvdan_gofumpt//format",
+        "@com_github_rogpeppe_go_internal//diff",
+        "@org_golang_x_mod//modfile",
+    ],
+)
+
+go_test(
+    name = "gofumpt_test",
+    size = "small",
+    srcs = ["gofumpt_test.go"],
+    data = ["@cc_mvdan_gofumpt//:gofumpt"],
+    embed = [":gofumpt"],
+    env = {"GOFUMPT": "$(rlocationpath @cc_mvdan_gofumpt//:gofumpt)"},
+    deps = ["@rules_go//go/runfiles"],
+)

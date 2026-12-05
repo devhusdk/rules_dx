@@ -20,6 +20,16 @@ real_source_target(
         "defs.bzl",
         "extensions.bzl",
         "repos.bzl",
+        "unsupported_host_tests.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "pins.json",
+    ] + glob(["*.bzl"]),
+    visibility = ["//:__subpackages__"],
 )

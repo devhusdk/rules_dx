@@ -1,11 +1,8 @@
 """Hermetic Elixir acquisition and toolchain registration."""
 
+load("//core:repo.bzl", "fetch_pinned")
 load("//elixir/private:hex.bzl", "hex_extract")
-load("//erlang/private/toolchain:pins.bzl", "CELLS")
-load("//core:toolchain.bzl", "toolchain_target")
 load(":pins.bzl", "CREDO_PACKAGES", "DIALYZER_PLT_ELIXIR", "ELIXIR_APPLICATIONS", "ELIXIR_SHA256", "ELIXIR_URLS", "ELIXIR_VERSION")
-
-HUB_NAME = "dx_elixir_toolchains"
 
 DIST_NAME = "dx_elixir"
 
@@ -50,7 +47,7 @@ dx_elixir(
 )
 
 elixir_toolchain(
-    name = "elixir",
+    name = "toolchain",
     elixir = ":elixir_tree",
 )
 {dialyzer_beams}"""
@@ -64,8 +61,6 @@ filegroup(
 
 _CREDO_ROOT = '"../../../../"'
 
-# Credo reads Mix at compile time and its default files from the working
-# directory; elixirc runs outside Mix, so each site is pinned to a literal.
 CREDO_REWRITES = {
     "bunt": {
         "lib/bunt.ex": [("@version Mix.Project.config()[:version]", '@version "{version}"')],
@@ -136,7 +131,7 @@ credo_repo = repository_rule(
 )
 
 def _dist_impl(rctx):
-    rctx.download_and_extract(url = ELIXIR_URLS, sha256 = ELIXIR_SHA256, type = "zip")
+    fetch_pinned(rctx, urls = ELIXIR_URLS, sha256 = ELIXIR_SHA256, canonical_id = " ".join(ELIXIR_URLS), type = "zip")
     if rctx.read("VERSION").strip() != ELIXIR_VERSION:
         fail("Elixir archive is not release " + ELIXIR_VERSION)
     for app in ELIXIR_APPLICATIONS:
@@ -155,45 +150,3 @@ dist_repo = repository_rule(
     implementation = _dist_impl,
     doc = "Acquires the pinned precompiled Elixir distribution.",
 )
-
-def hub_build(cells):
-    """Returns the hub BUILD file that registers Elixir on the given OTP cells."""
-    return "\n".join([toolchain_target(
-        name = cell,
-        exec_compatible_with = CELLS[cell].exec_compatible_with,
-        target_compatible_with = CELLS[cell].exec_compatible_with,
-        toolchain = "@{}//:elixir".format(DIST_NAME),
-        toolchain_type = str(Label("@rules_elixir//:toolchain_type")),
-    ) for cell in cells])
-
-_APP_BUILD = """load("{defs}", "ELIXIR_COMPATIBLE_WITH", "elixir_app")
-
-elixir_app(
-    name = "erlang_app",
-    app_name = "{package}",
-    app_version = "{version}",
-    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
-    visibility = ["//visibility:public"],
-    deps = {deps},
-)
-"""
-
-_ALIAS = """alias(
-    name = "{package}",
-    actual = "@{repo}//:erlang_app",
-    visibility = ["//visibility:public"],
-)
-"""
-
-def mix_build(package, prefix):
-    """Returns the BUILD file of one package from a mix.lock."""
-    return _APP_BUILD.format(
-        defs = str(Label("//elixir/private:defs.bzl")),
-        deps = repr(["@{}_{}//:erlang_app".format(prefix, dep) for dep in package["deps"]]),
-        package = package["package"],
-        version = package["version"],
-    )
-
-def mix_hub_build(packages, prefix):
-    """Returns the hub BUILD file with one alias per package."""
-    return "\n".join([_ALIAS.format(package = p["package"], repo = prefix + "_" + p["package"]) for p in packages])

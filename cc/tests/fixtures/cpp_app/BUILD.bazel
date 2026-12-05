@@ -1,0 +1,51 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:native_config.bzl", "clang_tidy_config")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+package(default_visibility = ["//:__subpackages__"])
+
+exports_files(["fmt.BUILD.bazel"])
+
+genrule(
+    name = "gtest_clang_tidy",
+    srcs = ["//core/quality/configs/clang_tidy:config.clang-tidy"],
+    outs = ["gtest.clang-tidy"],
+    cmd = "sed '$$ s/$$/,/' $< > $@ && printf '  -cert-err58-cpp,\\n  -cppcoreguidelines-avoid-goto,\\n  -modernize-type-traits\\n' >> $@",
+)
+
+clang_tidy_config(
+    name = "gtest_tidy",
+    src = ":gtest_clang_tidy",
+    allow_generated = True,
+)
+
+filegroup(
+    name = "consumer_srcs",
+    srcs = [
+        "fmt.BUILD.bazel",
+        "//cc/tests/fixtures/cpp_app/app:consumer_srcs",
+        "//cc/tests/fixtures/cpp_app/core:consumer_srcs",
+    ],
+    visibility = ["//cc/tests/consumer:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_markdown",
+    markdown_srcs = ["README.md"],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "fmt.BUILD.bazel",
+    ],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob() + ["fmt.BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)

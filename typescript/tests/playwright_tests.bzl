@@ -1,7 +1,8 @@
 """Analysis tests for the platforms typescript_playwright_test accepts."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//typescript/private/playwright:repos.bzl", "ARTIFACTS", "playwright_compatible_with")
+load("//core:platform_key.bzl", "platform_constraints")
+load("//typescript/private/playwright:pins.bzl", "ARTIFACTS", "playwright_compatible_with")
 
 _ProbeInfo = provider(doc = "The constraints the Playwright compatibility select resolves to.", fields = ["constraints"])
 
@@ -39,10 +40,7 @@ _TESTS = {
     "windows_x86_64": _windows_x86_64_test,
 }
 
-_WINDOWS = {
-    "windows_arm64": ["@platforms//os:windows", "@platforms//cpu:arm64"],
-    "windows_x86_64": ["@platforms//os:windows", "@platforms//cpu:x86_64"],
-}
+_WINDOWS = {platform: platform_constraints(platform) for platform in ["windows_arm64", "windows_x86_64"]}
 
 def playwright_compatibility_tests(name):
     """Checks that the compatibility select accepts the pinned platforms and rejects Windows."""

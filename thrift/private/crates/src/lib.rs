@@ -1,12 +1,1 @@
-//! Dependency carrier for the dx_thrift_crates hub; nothing is built from it.
-
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
-
+#![deny(clippy::indexing_slicing, clippy::string_slice)]

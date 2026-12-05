@@ -1,124 +1,84 @@
 name: lock-refresh
 
 on:
-  workflow_dispatch:
-    inputs:
-      pr:
-        description: Pull request number whose branch gets the merged MODULE.bazel.lock pushed. Dispatch with --ref set to that branch.
-        required: false
-        default: ""
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch: {}
 
 permissions:
   contents: read
 
 concurrency:
-  group: lock-refresh-${{ github.ref }}
+  group: lock-refresh
   cancel-in-progress: false
 
 jobs:
-  platform:
-    name: lock (${{ matrix.platform }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    defaults:
-      run:
-        shell: bash
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux_x86_64
-            runner: ubuntu-latest
-          - platform: linux_arm64
-            runner: ubuntu-24.04-arm
-          - platform: macos_arm64
-            runner: macos-15
-          - platform: windows_x86_64
-            runner: windows-latest
-          - platform: windows_arm64
-            runner: windows-11-arm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bazel
-        with:
-          cache-save: false
-      - name: Lock this platform's extensions
-        run: bazel fetch --noshow_progress --lockfile_mode=update --repo=@pythons_hub --repo=@@rules_go++go_sdk+go_toolchains
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lock-${{ matrix.platform }}
-          path: MODULE.bazel.lock
-          if-no-files-found: error
-
-  merge:
-    name: merge the platform entries
-    needs: platform
+  refresh:
+    name: refresh (open or update the lock pull request)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
-      contents: read
+      contents: write
+      pull-requests: write
     env:
       HAS_APP: ${{ secrets.DX_UPDATE_APP_ID != '' && secrets.DX_UPDATE_APP_PRIVATE_KEY != '' }}
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+      BRANCH: locks/refresh
+      BASE: ${{ github.event.repository.default_branch }}
     steps:
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: app
-        if: inputs.pr != '' && env.HAS_APP == 'true'
+        if: env.HAS_APP == 'true'
         with:
           app-id: ${{ secrets.DX_UPDATE_APP_ID }}
           private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Warn when the update App is not configured
+        if: env.HAS_APP != 'true'
+        run: |
+          msg="DX_UPDATE_APP_ID and DX_UPDATE_APP_PRIVATE_KEY are not set, so CI will not run on the lock pull request."
+          echo "::warning::$msg"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: lock-*
-          path: ${{ runner.temp }}/locks
-      - name: Merge
-        env:
-          LOCKS: ${{ runner.temp }}/locks
-        run: |
-          jq -s 'reduce .[1:][] as $f (.[0]; .moduleExtensions *= $f.moduleExtensions | .facts *= $f.facts)' \
-            "$LOCKS"/lock-*/MODULE.bazel.lock > MODULE.bazel.lock
       - uses: ./.github/actions/setup-bazel
-        with:
-          cache-save: false
-      - name: Normalise
-        run: bazel mod deps --noshow_progress --lockfile_mode=update
-      - name: Normalise the family locks
+      - name: Refresh every lock
         run: |
-          for dir in families/*/; do
-            [ -f "$dir/MODULE.bazel.lock" ] || continue
-            (cd "$dir" && bazel mod deps --noshow_progress --lockfile_mode=update)
-          done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: MODULE.bazel.lock
-          path: |
-            MODULE.bazel.lock
-            families/*/MODULE.bazel.lock
-          if-no-files-found: error
-      - name: Push to the pull request
-        if: inputs.pr != ''
+          read -ra options <<< "--allow_analysis_cache_discard=false ${BAZEL_CONFIG-} ${BB_ARGS-}"
+          DX_LAUNCHER_BAZEL_FLAGS="${options[*]}" tools/dx generate --apply -- "${options[@]}" < /dev/null
+      - name: Open, update or close the lock pull request
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
-          PR: ${{ inputs.pr }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if git diff --quiet -- MODULE.bazel.lock 'families/*/MODULE.bazel.lock'; then
-            echo "The locks are unchanged"
-            exit 0
+          open="$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')"
+          other="$(git status --porcelain | grep -v 'MODULE\.bazel\.lock$' || true)"
+          if [ -n "$other" ]; then
+            echo "::warning::tools/dx generate --apply also changed files that are not locks, so they are not committed:"$'\n'"$other"
           fi
-          head="$(gh pr view "$PR" --json headRefName --jq .headRefName)"
-          if [ "$head" != "$GITHUB_REF_NAME" ]; then
-            echo "pull request $PR is on $head, not $GITHUB_REF_NAME" >&2
-            exit 1
+          git add -- '*MODULE.bazel.lock'
+          if git diff --cached --quiet; then
+            if [ -n "$open" ]; then
+              gh pr close "$open" --delete-branch --comment "The locks on $BASE are current, so this refresh is no longer needed."
+            fi
+            echo "The locks are current."
+            exit 0
           fi
           gh auth setup-git
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "lock: refresh the per-platform extension entries" -- MODULE.bazel.lock 'families/*/MODULE.bazel.lock'
-          git push origin "HEAD:refs/heads/$head"
+          git commit -m "locks: nightly refresh"
+          if git fetch --no-tags --depth=1 origin "refs/heads/$BRANCH" 2>/dev/null && git diff --quiet HEAD FETCH_HEAD; then
+            echo "$BRANCH already holds these locks."
+          else
+            git push --force origin "HEAD:refs/heads/$BRANCH"
+          fi
+          if [ -z "$open" ]; then
+            body="Locks regenerated by \`tools/dx generate --apply\` on $BASE. Merges once CI is green."
+            open="$(gh pr create --base "$BASE" --head "$BRANCH" --title "locks: nightly refresh" --body "$body")"
+          fi
+          gh pr merge "$open" --auto --squash

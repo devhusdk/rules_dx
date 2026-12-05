@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 
@@ -11,25 +11,27 @@ use dx_output::{
 };
 use dx_plan::args::Invocation;
 
-use crate::exec::common::{check_stdout_write, emit_built, report_dx_error};
+use dx_adopt::ownership;
+use dx_exec_core::common::{check_stdout_write, emit_built, report_dx_error};
+use dx_process::capture;
+use dx_process::capture::DEFAULT_TIMEOUT;
+use std::fs;
 
 const CODE_CONFIG_FAILED: &str = "config_failed";
-const TIER_BASE: &str = "tier base";
+const DX_BASE: &str = "dx base";
 
-/// One tool: its root file when the workspace has one, the base it reads and whether you
-/// edited the root file.
 struct Entry {
-    tool: &'static str,
-    root: Option<String>,
     base: String,
-    extends: bool,
     edited: bool,
+    extends: bool,
+    root: Option<String>,
+    tool: &'static str,
 }
 
 impl Entry {
     fn relation(&self) -> String {
-        match (&self.root, self.extends) {
-            (None, _) => TIER_BASE.to_owned(),
+        match (self.root.as_ref(), self.extends) {
+            (None, _) => DX_BASE.to_owned(),
             (Some(_), true) => format!("extends {}", self.base),
             (Some(_), false) => format!("override of {}", self.base),
         }
@@ -50,7 +52,7 @@ impl Entry {
 }
 
 pub(super) fn root_names(workspace: &Path) -> BTreeSet<String> {
-    std::fs::read_dir(workspace)
+    fs::read_dir(workspace)
         .map(|entries| {
             entries
                 .filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()))
@@ -63,15 +65,15 @@ fn entry(workspace: &Path, config: &ToolConfig, root_files: &BTreeSet<String>) -
     let base = dx_generate::base_path(config)?;
     let root = dx_generate::root_file(config, root_files).map(str::to_owned);
     let edited = root.as_ref().is_some_and(|name| {
-        std::fs::read_to_string(workspace.join(name))
-            .is_ok_and(|text| dx_adopt::ownership::override_base(&text).is_some())
+        fs::read_to_string(workspace.join(name))
+            .is_ok_and(|text| ownership::override_base(&text).is_some())
     });
     Some(Entry {
-        tool: config.id,
-        root,
         base,
-        extends: !config.extends_syntax.is_empty(),
         edited,
+        extends: !config.extends_syntax.is_empty(),
+        root,
+        tool: config.id,
     })
 }
 
@@ -111,33 +113,33 @@ fn files(entry: &Entry) -> Vec<ConfigFileEvent> {
         patch: None,
     };
     let mut files = Vec::new();
-    if let Some(root) = &entry.root {
+    if let Some(root) = entry.root.as_ref() {
         files.push(event(root, "root", Some(entry.relation()), entry.edited));
     }
     files.push(event(
         &entry.base,
         "base",
-        entry.root.is_none().then(|| TIER_BASE.to_owned()),
+        entry.root.is_none().then(|| DX_BASE.to_owned()),
         false,
     ));
     files
 }
 
 fn diff(workspace: &Path, entry: &Entry) -> Result<String, DxError> {
-    let Some(root) = &entry.root else {
+    let Some(root) = entry.root.as_ref() else {
         return Err(DxError::usage(format!(
             "{} has no root file, so there is no override to diff",
             entry.tool
         )));
     };
     let read = |name: &str| {
-        std::fs::read_to_string(workspace.join(name)).map_err(|error| {
+        fs::read_to_string(workspace.join(name)).map_err(|error| {
             DxError::from_io(format!("cannot read {name}: {error}; run dx sync"), &error)
         })
     };
     let base = read(&entry.base)?;
     let current = read(root)?;
-    let (_, body) = dx_adopt::ownership::split_override_header(&current);
+    let (_, body) = ownership::split_override_header(&current);
     if body == base {
         return Ok(String::new());
     }
@@ -162,16 +164,14 @@ fn tool_config(tool: &str) -> Result<&'static ToolConfig, DxError> {
 }
 
 pub(super) fn blob_sha(workspace: &Path, base: &str) -> Result<String, DxError> {
-    let output = dx_process::capture::run_checked(
-        dx_process::capture::git(workspace).args(["hash-object", "--", base]),
-        dx_process::capture::DEFAULT_TIMEOUT,
+    let output = capture::run_checked(
+        capture::git(workspace).args(["hash-object", "--", base]),
+        DEFAULT_TIMEOUT,
     )
     .map_err(|error| DxError::infra(error.to_string()))?;
     Ok(output.stdout_text().trim().to_owned())
 }
 
-/// Copies the base to the tool's root file behind a `dx: override of base <sha>` comment and
-/// returns the file written.
 fn override_tool(workspace: &Path, tool: &str) -> Result<String, DxError> {
     let config = tool_config(tool)?;
     let base = dx_generate::base_path(config).ok_or_else(|| DxError::failure("no base"))?;
@@ -196,12 +196,12 @@ fn override_tool(workspace: &Path, tool: &str) -> Result<String, DxError> {
             "{tool} files take no comment, so no header can be written"
         )));
     }
-    let text = std::fs::read_to_string(workspace.join(&base)).map_err(|error| {
+    let text = fs::read_to_string(workspace.join(&base)).map_err(|error| {
         DxError::from_io(format!("cannot read {base}: {error}; run dx sync"), &error)
     })?;
     let sha = blob_sha(workspace, &base)?;
     let header = format!("{} dx: override of base {sha}\n", config.comment);
-    std::fs::write(workspace.join(name), format!("{header}{text}"))
+    dx_atomic_fs::write_atomic(&workspace.join(name), format!("{header}{text}").as_bytes())
         .map_err(|error| DxError::from_io(format!("cannot write {name}: {error}"), &error))?;
     Ok((*name).to_owned())
 }
@@ -232,14 +232,14 @@ pub(super) fn execute_config(
 ) -> i32 {
     let words: Vec<&str> = invocation.targets.iter().map(String::as_str).collect();
     let json = invocation.output == OutputMode::Json;
-    let fail = |out: &mut dyn Write, err: &mut dyn Write, error: &DxError| {
-        report_dx_error(invocation.output, out, err, CODE_CONFIG_FAILED, error)
+    let fail = |stdout: &mut dyn Write, stderr: &mut dyn Write, error: &DxError| {
+        report_dx_error(invocation.output, stdout, stderr, CODE_CONFIG_FAILED, error)
     };
     if json && let Err(code) = emit_built(out, command_started("config", "default")) {
         return code;
     }
     let result = match words.as_slice() {
-        ["diff", tool] => {
+        &["diff", tool] => {
             let patched = one(workspace, tool)
                 .and_then(|entry| diff(workspace, &entry).map(|patch| (entry, patch)));
             match patched {
@@ -258,7 +258,7 @@ pub(super) fn execute_config(
                 Err(error) => return fail(out, err, &error),
             }
         }
-        ["override", tool] => {
+        &["override", tool] => {
             let written = override_tool(workspace, tool)
                 .and_then(|name| one(workspace, tool).map(|entry| (entry, name)));
             match written {
@@ -272,7 +272,7 @@ pub(super) fn execute_config(
                 Err(error) => return fail(out, err, &error),
             }
         }
-        [tool] => match one(workspace, tool) {
+        &[tool] => match one(workspace, tool) {
             Ok(entry) => {
                 let events = files(&entry);
                 let lines: Vec<String> = events.iter().map(|event| event.file.clone()).collect();
@@ -309,34 +309,36 @@ pub(super) fn execute_config(
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
+    use crate::adopt::execute_adoption;
     use crate::adopt::test_support::{env, events_of_kind, invocation, json_events};
+    use dx_adopt::ownership;
+    use dx_error::ErrorKind;
+    use dx_process::capture;
+    use dx_process::capture::DEFAULT_TIMEOUT;
+    use serde_json::Value;
+    use std::fs;
 
     fn workspace(files: &[(&str, &str)]) -> tempfile::TempDir {
-        let scratch = dx_test_scratch::scratch("config-verb-");
-        for (name, text) in files {
+        let scratch = dx_test_scratch::scratch("config-verb-").unwrap();
+        for &(name, text) in files {
             let path = scratch.path().join(name);
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-            std::fs::write(path, text).expect("write");
+            fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+            fs::write(path, text).expect("write");
         }
         scratch
     }
 
     fn run(scratch: &Path, words: &[&str]) -> (i32, String) {
         let mut out = Vec::new();
-        let code = super::super::execute_adoption(
-            &invocation(words),
-            env(scratch, &mut out, &mut Vec::new()),
-        );
+        let code = execute_adoption(&invocation(words), env(scratch, &mut out, &mut Vec::new()));
         (code, String::from_utf8(out).expect("utf8"))
     }
 
     fn run_err(scratch: &Path, words: &[&str]) -> (i32, String) {
         let mut err = Vec::new();
-        let code = super::super::execute_adoption(
-            &invocation(words),
-            env(scratch, &mut Vec::new(), &mut err),
-        );
+        let code = execute_adoption(&invocation(words), env(scratch, &mut Vec::new(), &mut err));
         (code, String::from_utf8(err).expect("utf8"))
     }
 
@@ -355,7 +357,7 @@ mod tests {
         let (code, out) = run(scratch.path(), &["config"]);
         assert_eq!(code, 0, "{out}");
         assert!(
-            out.contains("taplo  -  tier base .dx/config/taplo/base.toml\n"),
+            out.contains("tombi  -  dx base .dx/config/tombi/base.toml\n"),
             "{out}"
         );
         assert!(
@@ -423,17 +425,14 @@ mod tests {
     fn override_copies_the_base_behind_a_header() {
         let scratch = workspace(FILES);
         let git = |args: &[&str]| {
-            dx_process::capture::run_checked(
-                dx_process::capture::git(scratch.path()).args(args),
-                dx_process::capture::DEFAULT_TIMEOUT,
-            )
-            .expect("git")
+            capture::run_checked(capture::git(scratch.path()).args(args), DEFAULT_TIMEOUT)
+                .expect("git")
         };
         git(&["init", "-q"]);
         let (code, out) = run(scratch.path(), &["config", "override", "hlint"]);
         assert_eq!(code, 0, "{out}");
         let sha = git(&["hash-object", ".dx/config/hlint/base.yaml"]).stdout_text();
-        let text = std::fs::read_to_string(scratch.path().join(".hlint.yaml")).expect("root");
+        let text = fs::read_to_string(scratch.path().join(".hlint.yaml")).expect("root");
         assert_eq!(
             text,
             format!(
@@ -441,16 +440,18 @@ mod tests {
                 sha.trim()
             )
         );
-        assert_eq!(dx_adopt::ownership::override_base(&text), Some(sha.trim()));
+        assert_eq!(ownership::override_base(&text), Some(sha.trim()));
         assert_ne!(run(scratch.path(), &["config", "override", "hlint"]).0, 0);
     }
 
-    fn assert_json_lines(out: &str) -> Vec<serde_json::Value> {
-        let lines: Vec<serde_json::Value> = out
+    fn assert_json_lines(out: &str) -> Vec<Value> {
+        let lines: Vec<Value> = out
             .lines()
-            .map(|line| serde_json::from_str(line).unwrap_or_else(|e| panic!("{line:?}: {e}")))
+            .map(|line| {
+                serde_json::from_str(line).unwrap_or_else(|error| panic!("{line:?}: {error}"))
+            })
             .collect();
-        assert!(lines.iter().all(serde_json::Value::is_object), "{out}");
+        assert!(lines.iter().all(Value::is_object), "{out}");
         assert_eq!(lines.first().expect("first")["event"], "command_started");
         assert_eq!(lines.last().expect("last")["event"], "command_finished");
         lines
@@ -481,9 +482,9 @@ mod tests {
     #[test]
     fn json_override_is_one_event_with_the_written_file() {
         let scratch = workspace(FILES);
-        dx_process::capture::run_checked(
-            dx_process::capture::git(scratch.path()).args(["init", "-q"]),
-            dx_process::capture::DEFAULT_TIMEOUT,
+        capture::run_checked(
+            capture::git(scratch.path()).args(["init", "-q"]),
+            DEFAULT_TIMEOUT,
         )
         .expect("git init");
         let (code, out) = run(
@@ -505,9 +506,9 @@ mod tests {
     #[test]
     fn diff_of_a_fresh_override_shows_no_header() {
         let scratch = workspace(FILES);
-        dx_process::capture::run_checked(
-            dx_process::capture::git(scratch.path()).args(["init", "-q"]),
-            dx_process::capture::DEFAULT_TIMEOUT,
+        capture::run_checked(
+            capture::git(scratch.path()).args(["init", "-q"]),
+            DEFAULT_TIMEOUT,
         )
         .expect("git init");
         assert_eq!(run(scratch.path(), &["config", "override", "hlint"]).0, 0);
@@ -526,7 +527,7 @@ mod tests {
             "{err}"
         );
         assert_eq!(
-            std::fs::read_to_string(scratch.path().join("ruff.toml")).expect("root"),
+            fs::read_to_string(scratch.path().join("ruff.toml")).expect("root"),
             "extend = \".dx/config/ruff/base.toml\"\n"
         );
     }
@@ -542,9 +543,9 @@ mod tests {
     fn errors_carry_their_kind() {
         let scratch = workspace(FILES);
         let unknown = one(scratch.path(), "nope").err().expect("unknown tool");
-        assert_eq!(unknown.kind(), dx_error::ErrorKind::Usage);
+        assert_eq!(unknown.kind(), ErrorKind::Usage);
         let extends = override_tool(scratch.path(), "ruff").expect_err("extends");
-        assert_eq!(extends.kind(), dx_error::ErrorKind::Failure);
+        assert_eq!(extends.kind(), ErrorKind::Failure);
         let (code, _) = run_err(scratch.path(), &["config", "nope"]);
         assert_eq!(code, 2);
     }

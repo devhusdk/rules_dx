@@ -1,27 +1,31 @@
 {
   "$schema": "../core/modules/lang.schema.json",
   "name": "ansible",
-  "title": "ansible",
+  "title": "Ansible",
   "family": "core",
   "ecosystems": [
     "ansible"
   ],
+  "depcheck": "ansible",
+  "semver": false,
   "manifests": [
-    "MODULE.bazel"
+    "requirements.yml"
   ],
-  "lockfiles": [],
+  "lockfiles": [
+    "ansible.lock.json"
+  ],
   "setup": {
     "hubs": [
       {
         "ecosystem": "ansible",
-        "manifest": "MODULE.bazel",
-        "lock": null,
+        "manifest": "requirements.yml",
+        "lock": "ansible.lock.json",
         "state": null,
         "extension": "@rules_dx//ansible:extensions.bzl",
-        "tag": null,
+        "tag": "lock",
         "hub": "ansible_collections",
-        "resolver": null,
-        "imports": "name"
+        "resolver": "@rules_dx//ansible/private/tools/lock",
+        "imports": "provides"
       }
     ]
   },
@@ -40,12 +44,17 @@
   ],
   "quality": {
     "bzl": "ansible/private/quality:ansible.bzl",
-    "every_workspace": true,
+    "classes": [
+      "ansible"
+    ],
     "file_extensions": [
       ".yaml",
       ".yml"
     ],
     "aspects": {
+      "format": [
+        "real_ansible_format_aspect"
+      ],
       "lint": [
         "real_ansible_lint_aspect"
       ]

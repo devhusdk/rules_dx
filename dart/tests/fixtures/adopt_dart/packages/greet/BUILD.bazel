@@ -1,0 +1,33 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+# gazelle:ignore
+load("@rules_dx//dart:defs.bzl", "dart_library", "dart_package_metadata", "dart_test")
+
+package(default_visibility = ["//visibility:public"])
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "greet",
+)
+
+dart_library(
+    name = "greet",
+    srcs = ["lib/greet.dart"],
+    package = ":pubspec-metadata",
+)
+
+dart_test(
+    name = "greet_test",
+    main = "test/greet_test.dart",
+    deps = [
+        ":greet",
+        "@dx_dart_deps//:test",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

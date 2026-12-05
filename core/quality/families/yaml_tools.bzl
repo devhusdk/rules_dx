@@ -2,6 +2,8 @@
 
 load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
+visibility(["//tools/..."])
+
 TOOLS = [
     tool(
         id = "yamlfmt",
@@ -10,7 +12,7 @@ TOOLS = [
             suffixes = [".yaml", ".yml", ".yamlfmt"],
             files = [".yamlfmt"],
             ext = "yaml",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -46,7 +48,7 @@ TOOLS = [
             suffixes = [".yaml", ".yml", ".yamllint"],
             files = [".yamllint"],
             ext = "yaml",
-            tier_active = True,
+            ships_config = True,
             rule_keys = ["rules"],
         ),
         severity = severity(
@@ -63,7 +65,6 @@ TOOLS = [
                 classes = ["yaml"],
                 family = "yaml",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),

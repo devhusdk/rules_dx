@@ -1,7 +1,7 @@
 """Zig real quality aspects."""
 
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_make_probe_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
 TOOLS = {
     "zig": {
@@ -44,29 +44,24 @@ SHARD_SPECS = {
     },
 }
 
+HOOK_ORDER = []
+
+HOOKS = {}
+
+def _zig_ast_check_hook(_target, _ctx, _resolved, _capability, _what, _shared):
+    return real_context()
+
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
-    hook_order = ["zig"],
-    context_hooks = {"zig": compile_check_hook("zig")},
+    hook_order = ["zig", "zig_ast_check"],
+    context_hooks = {"zig": compile_check_hook("zig"), "zig_ast_check": _zig_ast_check_hook},
 )
+
+MEMBER = real_member(_CFG)
 
 real_zig_format_aspect = real_make_aspect(_CFG, "real_zig_format")
 
 real_zig_lint_aspect = real_make_aspect(_CFG, "real_zig_lint")
 
 real_zig_typecheck_aspect = real_make_aspect(_CFG, "real_zig_typecheck")
-
-ZigShardProbeInfo = provider(
-    doc = "Shard names the zig shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-real_zig_format_probe_aspect = real_make_probe_aspect(_CFG, "format", "zig", ZigShardProbeInfo)
-
-real_zig_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "zig", ZigShardProbeInfo)
-
-real_zig_typecheck_probe_aspect = real_make_probe_aspect(_CFG, "typecheck", "zig", ZigShardProbeInfo)

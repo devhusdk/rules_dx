@@ -1,17 +1,14 @@
-pub use dx_preset::{
-    CONSUMER_DIR, HEADER_MARKER, ImportState, Layer, PRESET_BAZEL_VERSION, bazelrc_imports,
-    collision_lines, import_line, is_generated, layer_import_state, layer_is_current,
-    layer_is_current_with, layer_warnings_as_errors, owned_collisions_in_content, prepend_imports,
-    preset_paths, render_all, render_layer, render_layer_with, rendered_flag_lines,
+pub(crate) use dx_preset::{
+    ImportState, PRESET_FILE, collision_lines, import_line, import_state,
+    owned_collisions_in_content, prepend_import, render,
 };
 
 #[cfg(test)]
 mod tests {
+    use crate::version::{DX_VERSION, repo_module_version};
+
     #[test]
     fn dx_stamp_tracks_single_version() {
-        assert_eq!(
-            crate::version::DX_VERSION,
-            crate::version::repo_module_version()
-        );
+        assert_eq!(DX_VERSION, repo_module_version());
     }
 }

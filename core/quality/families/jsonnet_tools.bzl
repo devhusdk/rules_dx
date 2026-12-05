@@ -2,11 +2,13 @@
 
 load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
+visibility(["//tools/..."])
+
 TOOLS = [
     tool(
         id = "jsonnet_lint",
         adapters = {"lint": ["jsonnet"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -20,7 +22,7 @@ TOOLS = [
     tool(
         id = "jsonnetfmt",
         adapters = {"format": ["jsonnet"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "format",

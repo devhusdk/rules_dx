@@ -45,3 +45,60 @@ func TestLockResolvesEveryRegistryEcosystem(t *testing.T) {
 		})
 	}
 }
+
+func TestLockLookupTrimsNamespaceAndKeepsSharedProvides(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "composer.lock.json", `{"ecosystem": "composer", "packages": [
+		{"name": "psr/http-factory", "provides": ["Psr\\Http\\Message"]},
+		{"name": "psr/http-message", "provides": ["Psr\\Http\\Message"]}]}`)
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	got, _ := ExternalLabels(cfg, "composer", `Psr\Http\Message\RequestInterface`)
+	if want := "@composer//psr/http-factory:psr/http-factory,@composer//psr/http-message:psr/http-message"; labelStrings(got) != want {
+		t.Errorf("RequestInterface = %q, want %q", labelStrings(got), want)
+	}
+}
+
+func TestLockLookupDubModules(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "dub.lock.json", `{"ecosystem": "dub", "packages": [{"name": "vibe-d", "provides": ["vibe_d.core"]}, {"name": "silly", "provides": ["silly"]}, {"name": "mixed", "provides": ["mixed.sub"]}]}`)
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	for module, want := range map[string]string{
+		"silly":                "@dub//silly",
+		"vibe_d.core.log":      "@dub//vibe-d",
+		"mixed.sub.thing":      "@dub//mixed",
+		"std.stdio":            "",
+		"unknown_package.core": "",
+	} {
+		got, _ := ExternalLabels(cfg, "dub", module)
+		if labelStrings(got) != want {
+			t.Errorf("%s = %q, want %q", module, labelStrings(got), want)
+		}
+	}
+	if _, hint := ExternalLabels(cfg, "dub", "other.x"); !strings.Contains(hint, "no package in dub.lock.json provides other.x") {
+		t.Errorf("hint = %q", hint)
+	}
+}
+
+func TestLockLookupSplitsOnColonOnlyForCpan(t *testing.T) {
+	for _, e := range lockRegistry {
+		t.Run(e.Ecosystem, func(t *testing.T) {
+			cfg, root := externalConfig(t)
+			dotFile(t, root, e.Lock, fmt.Sprintf(`{"ecosystem": %q, "packages": [{"name": "alpha", "provides": ["alpha"]}]}`, e.Ecosystem))
+			if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+				t.Fatal(errs)
+			}
+			want := ""
+			if e.Ecosystem == "cpan" {
+				want = "@" + e.Hub + "//alpha"
+			}
+			got, _ := ExternalLabels(cfg, e.Ecosystem, "alpha::beta")
+			if labelStrings(got) != want {
+				t.Errorf("alpha::beta = %q, want %q", labelStrings(got), want)
+			}
+		})
+	}
+}

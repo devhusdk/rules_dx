@@ -1,5 +1,7 @@
 """Resource cost declarations for heavy actions and tests."""
 
+visibility(["//android/...", "//api_spec/...", "//apple/...", "//cc/...", "//core/...", "//dotnet/...", "//erlang/...", "//go/...", "//java/...", "//javascript/...", "//kotlin/...", "//rust/...", "//scala/...", "//tools/...", "//typescript/..."])
+
 _EXTRA_MEMORY_MB = 512
 
 def _memory(os_name, linux_mb):
@@ -23,6 +25,10 @@ def dx_medium_resources(os_name, _inputs_size):
 def dx_heavy_resources(os_name, _inputs_size):
     """Resource set for actions that run a JVM, dotnet, node, compiler or Xcode tool."""
     return {"cpu": 2, "memory": _memory(os_name, 2048)}
+
+def dx_syntax_resources(os_name, _inputs_size):
+    """Resource set for a one-file compiler syntax check or clang-tidy run, which uses one core."""
+    return {"cpu": 1, "memory": _memory(os_name, 2048)}
 
 DX_QUALITY_TIERS = ["light", "medium", "heavy"]
 

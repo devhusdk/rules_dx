@@ -2,6 +2,12 @@ name: release-cells
 
 on:
   workflow_call:
+    inputs:
+      windows_accept_licenses:
+        description: "Comma-separated licence ids the Windows cells' consumers accept at dx init. The one place the release names a licence."
+        type: string
+        required: false
+        default: "visual-studio-build-tools"
     outputs:
       version:
         description: "The version printed by the built dx (release_cell version)."
@@ -13,6 +19,12 @@ on:
         description: "The workflow ref every record carries (job.workflow_ref of this file)."
         value: ${{ jobs.verify.outputs.workflow_ref }}
   workflow_dispatch:
+    inputs:
+      windows_accept_licenses:
+        description: "Comma-separated licence ids the Windows cells' consumers accept at dx init."
+        type: string
+        required: false
+        default: "visual-studio-build-tools"
 
 permissions:
   contents: read
@@ -21,58 +33,48 @@ env:
   MSYS2_ARG_CONV_EXCL: "//"
 
 jobs:
+  hosts:
+    name: hosts
+    uses: ./.github/workflows/hosts.yml
+    permissions:
+      contents: read
+
   cell:
+    name: cell (${{ matrix.platform }})
+    needs: [hosts]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: dx-linux-x86_64
-            runner: ubuntu-latest
-          - name: dx-linux-arm64
-            runner: ubuntu-24.04-arm
-          - name: dx-macos-arm64
-            runner: macos-15
-          - name: dx-windows-x86_64
-            runner: windows-latest
-          - name: dx-windows-arm64
-            runner: windows-11-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
+    timeout-minutes: ${{ startsWith(matrix.platform, 'windows_') && 180 || 90 }}
     defaults:
       run:
         shell: bash
     permissions:
       contents: read
     steps:
+      - name: Name the release cell
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: echo "CELL=dx-${PLATFORM/_/-}" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
+        with:
+          free-disk: true
       - name: Build the archive twice and qualify it
         env:
-          CELL: ${{ matrix.name }}
           WORKFLOW_REF: ${{ job.workflow_ref }}
           WORKFLOW_SHA: ${{ job.workflow_sha }}
           RUN_ID: ${{ github.run_id }}
           JOB: ${{ github.job }}
           SHA: ${{ github.sha }}
-        run: tools/ci/release_cell.sh "$RUNNER_TEMP/cell-out"
-      - name: Qualify exact owned line coverage
-        env:
-          CELL: ${{ matrix.name }}
+          ACCEPT_LICENSES: ${{ runner.os == 'Windows' && inputs.windows_accept_licenses || '' }}
         run: |
-          set -euo pipefail
-          mkdir -p coverage-files
-          status=0
-          bazel run --config=dx_build_release //cli/cli:dx -- coverage --output=json --min-coverage 100 //... > "coverage-files/coverage-$CELL.ndjson" || status=$?
-          exit "$status"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ always() }}
-        with:
-          name: release-coverage-${{ matrix.name }}
-          path: coverage-files/*
-          if-no-files-found: warn
-          retention-days: 7
+          bazel build --noshow_progress //tools/ci/producers:producers_bin
+          "$(bazel info bazel-bin)/tools/ci/producers/producers_bin" --release-cell "$RUNNER_TEMP/cell-out"
       - name: Collect the cell files
         if: ${{ always() }}
         shell: bash
@@ -82,10 +84,13 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
-          name: release-cell-${{ matrix.name }}
+          name: release-cell-${{ env.CELL }}
           path: cell-files/*
           if-no-files-found: warn
           retention-days: 7
+      - name: Report the background disk cleanup
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/free-disk-report
 
   verify:
     needs: cell
@@ -107,7 +112,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        # A cell that produced nothing is reported as "no record" by verify instead of stopping here.
         continue-on-error: true
         with:
           pattern: release-cell-*

@@ -4,7 +4,7 @@ use std::path::{Component, Path};
 use super::packages::PackageCache;
 use super::{QueryFailure, ResolveError, RuleGraph};
 
-fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
+pub(crate) fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
     if raw.is_empty() {
         return Err(ResolveError::EmptyScope);
     }
@@ -29,9 +29,9 @@ fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
     Ok(parts.join("/"))
 }
 
-/// The workspace-relative files and directories named when every scope is a path.
-/// A scope with a label gives `None`: its whole target is wanted.
+#[must_use]
 pub fn path_filter(scopes: &[String], workspace: &Path) -> Option<Vec<String>> {
+    let mut cache = PackageCache::default();
     let mut paths = Vec::new();
     for raw in scopes {
         if raw.starts_with('@') || raw.starts_with(':') || raw.starts_with("//") {
@@ -39,12 +39,16 @@ pub fn path_filter(scopes: &[String], workspace: &Path) -> Option<Vec<String>> {
         }
         let rel = normalize_rel(raw).ok()?;
         std::fs::symlink_metadata(workspace.join(&rel)).ok()?;
-        paths.push(rel);
+        let is_clippy_config = rel.rsplit('/').next() == Some("clippy.toml");
+        match cache.enclosing(workspace, &rel) {
+            Some((package, _)) if is_clippy_config => paths.push(package),
+            _ => paths.push(rel),
+        }
     }
     (!paths.is_empty()).then_some(paths)
 }
 
-/// Whether `path` is one of `filter` or lies under one. An empty entry is the workspace root.
+#[must_use]
 pub fn path_in_filter(path: &str, filter: &[String]) -> bool {
     filter.iter().any(|entry| {
         entry.is_empty()
@@ -63,12 +67,13 @@ fn dir_pattern(rel: &str) -> String {
     }
 }
 
+#[must_use]
 pub fn first_line(bytes: &[u8]) -> String {
     dx_output::first_diagnostic_line(bytes, 300, "no Bazel diagnostic")
 }
 
 pub(crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, ResolveError> {
-    let text = std::str::from_utf8(stdout).map_err(|_| {
+    let text = core::str::from_utf8(stdout).ok().ok_or_else(|| {
         ResolveError::query(
             label,
             QueryFailure::Output {
@@ -80,7 +85,7 @@ pub(crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, Re
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
-        .map(ToString::to_string)
+        .map(str::to_owned)
         .collect();
     owners.sort();
     owners.dedup();
@@ -108,9 +113,6 @@ pub(crate) fn classify_scopes(
     classify(scopes, workspace, cache, false)
 }
 
-/// Maps generate scopes to labels without asking Bazel: generate creates the
-/// BUILD files, so a file or directory is taken as its own package directory
-/// and `//dir/...` need not hold a BUILD file yet.
 pub(crate) fn classify_generate_scopes(
     scopes: &[String],
     workspace: &Path,
@@ -132,7 +134,8 @@ pub(crate) fn classify_generate_scopes(
             return Err(ResolveError::UnsupportedName { scope: raw.clone() });
         }
         let metadata = std::fs::symlink_metadata(workspace.join(&rel))
-            .map_err(|_| ResolveError::PathNotFound { scope: raw.clone() })?;
+            .ok()
+            .ok_or_else(|| ResolveError::PathNotFound { scope: raw.clone() })?;
         if metadata.is_dir() {
             targets.push(dir_pattern(&rel));
         } else if metadata.is_file() {
@@ -140,7 +143,7 @@ pub(crate) fn classify_generate_scopes(
                 .parent()
                 .map(|parent| parent.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            targets.push(dir_pattern(&dir));
+            targets.push(format!("//{dir}:all"));
         } else {
             return Err(ResolveError::NotFileOrDir { scope: raw.clone() });
         }
@@ -158,9 +161,6 @@ pub(crate) fn classify_run_scopes(
     classify(scopes, workspace, cache, true)
 }
 
-/// Rejects `//pkg/...` labels when no BUILD file exists under `pkg`, so the
-/// failure surfaces once as an input error instead of as Bazel's
-/// "no targets found" warning turning into an analysis failure per phase.
 fn check_recursive_label_has_packages(raw: &str, workspace: &Path) -> Result<(), ResolveError> {
     let Some(prefix) = raw.strip_suffix("/...") else {
         return Ok(());
@@ -179,9 +179,6 @@ fn check_recursive_label_has_packages(raw: &str, workspace: &Path) -> Result<(),
     }
 }
 
-/// Walks up to the nearest existing directory and returns up to three sibling
-/// directories with a BUILD file whose name is within edit distance 2 of the
-/// missing path segment.
 fn suggest_packages(rel: &str, workspace: &Path) -> Vec<String> {
     let mut parent = Path::new(rel.trim_end_matches('/'));
     let mut missing = String::new();
@@ -230,17 +227,22 @@ fn edit_distance(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, ca) in a.chars().enumerate() {
-        let mut diagonal = row[0];
-        row[0] = i + 1;
-        for (j, cb) in b.iter().enumerate() {
-            let above = row[j + 1];
-            row[j + 1] = (above + 1)
-                .min(row[j] + 1)
-                .min(diagonal + usize::from(ca != *cb));
-            diagonal = above;
+        let mut next = Vec::with_capacity(row.len());
+        next.push(i + 1);
+        for (cb, pair) in b.iter().zip(row.windows(2)) {
+            let &[diagonal, above] = pair else {
+                continue;
+            };
+            let left = next.last().copied().unwrap_or(i + 1);
+            next.push(
+                (above + 1)
+                    .min(left + 1)
+                    .min(diagonal + usize::from(ca != *cb)),
+            );
         }
+        row = next;
     }
-    row[b.len()]
+    row.last().copied().unwrap_or_default()
 }
 
 fn has_build_file_under(dir: &Path) -> bool {
@@ -346,6 +348,7 @@ pub(crate) fn owners_in_graph(
     graph: &RuleGraph,
 ) -> Result<Vec<String>, ResolveError> {
     let labels: Vec<String> = files.iter().map(|file| file.label.clone()).collect();
+    graph.require_loaded(labels.iter().map(String::as_str))?;
     let owners = graph.owners_of(&labels);
     if owners.is_empty() {
         return Err(no_owner_error(files));
@@ -382,26 +385,38 @@ mod tests {
 
     #[test]
     fn recursive_label_without_build_files_is_no_targets() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-notargets-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-notargets-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "empty/sub/file.txt", "x");
-        write(&workspace, "pkg/deep/BUILD.bazel", "");
+        write(&workspace, "empty/sub/file.txt", "x").unwrap();
+        write(&workspace, "pkg/deep/BUILD.bazel", "").unwrap();
         let query = NeverQuery;
         let err = resolve(&strings(&["//empty/..."]), &workspace, &query, &[]).unwrap_err();
-        assert!(matches!(err, ResolveError::NoTargets { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::NoTargets { .. }
+            ),
+            "{err:?}"
+        );
         let err = resolve(&strings(&["//missing/..."]), &workspace, &query, &[]).unwrap_err();
-        assert!(matches!(err, ResolveError::NoTargets { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::NoTargets { .. }
+            ),
+            "{err:?}"
+        );
         let ok = resolve(&strings(&["//pkg/..."]), &workspace, &query, &[]).expect("resolve");
         assert_eq!(ok.targets, strings(&["//pkg/..."]));
     }
 
     #[test]
     fn no_targets_suggests_similar_packages() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-suggest-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-suggest-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "cli/worktree/BUILD.bazel", "");
-        write(&workspace, "cli/plan/BUILD.bazel", "");
-        write(&workspace, "cli/notes/file.txt", "x");
+        write(&workspace, "cli/worktree/BUILD.bazel", "").unwrap();
+        write(&workspace, "cli/plan/BUILD.bazel", "").unwrap();
+        write(&workspace, "cli/notes/file.txt", "x").unwrap();
         let query = NeverQuery;
         let err = resolve(&strings(&["//cli/worktre/..."]), &workspace, &query, &[]).unwrap_err();
         assert!(
@@ -415,7 +430,7 @@ mod tests {
     #[test]
     fn empty_scope_selects_repository() {
         let query = NeverQuery;
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-empty-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-empty-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let got = resolve(&[], &workspace, &query, &[]).expect("resolve");
         assert_eq!(got.scope, Scope::Repository);
@@ -425,9 +440,9 @@ mod tests {
     #[test]
     fn label_only_scopes_pass_through_in_order() {
         let query = NeverQuery;
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-labels-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-labels-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "b/BUILD.bazel", "");
+        write(&workspace, "b/BUILD.bazel", "").unwrap();
         let input = strings(&["//b/...", "//a:one", "@repo//c/..."]);
         let err = resolve(&input, &workspace, &query, &[]).expect_err("external must fail");
         assert_eq!(
@@ -445,7 +460,7 @@ mod tests {
     #[test]
     fn relative_labels_fail_with_guidance() {
         let query = NeverQuery;
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-relative-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-relative-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let err = resolve(&strings(&[":corpus"]), &workspace, &query, &[]).expect_err("relative");
         assert_eq!(
@@ -459,10 +474,10 @@ mod tests {
 
     #[test]
     fn file_resolves_through_one_rule_graph_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-file-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-file-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
             graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
             graph_rule("//pkg:extra", &["//pkg:a.py"], &[]),
@@ -490,7 +505,7 @@ mod tests {
                 "query",
                 "--keep_going",
                 "--output=streamed_jsonproto",
-                "--proto:output_rule_attrs=tags",
+                "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
                 "--noproto:default_values",
                 "--noproto:locations",
                 "--noproto:instantiation_stack",
@@ -502,10 +517,10 @@ mod tests {
 
     #[test]
     fn file_argv_quotes_spaces_and_special_characters() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-quoting-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-quoting-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/my file.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/my file.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[graph_rule(
             "//pkg:lib",
             &["//pkg:my file.py"],
@@ -524,11 +539,11 @@ mod tests {
 
     #[test]
     fn multiple_files_share_one_rule_graph_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        write(&workspace, "pkg/b.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/b.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
             graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
             graph_rule("//pkg:extra", &["//pkg:b.py"], &[]),
@@ -546,11 +561,11 @@ mod tests {
 
     #[test]
     fn empty_batch_mapping_names_every_file() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-empty-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-empty-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        write(&workspace, "pkg/b.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/b.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok("\n")]);
         let err = resolve(&strings(&["pkg/a.py", "pkg/b.py"]), &workspace, &query, &[])
             .expect_err("orphans");
@@ -566,12 +581,12 @@ mod tests {
 
     #[test]
     fn mixed_owned_and_orphan_files_report_every_orphan() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-partial-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-partial-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/owned.py", "x = 1\n");
-        write(&workspace, "pkg/orphan.py", "x = 1\n");
-        write(&workspace, "pkg/my orphan.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/owned.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/my orphan.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
             graph_rule("//pkg:lib", &["//pkg:owned.py", "//other:dep"], &[]),
             graph_rule("//other:dep", &["//other:x.py"], &[]),
@@ -597,11 +612,11 @@ mod tests {
 
     #[test]
     fn overlapping_owners_cover_every_file() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-overlap-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-overlap-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        write(&workspace, "pkg/b.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/b.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
             graph_rule("//pkg:lib", &["//pkg:a.py", "//pkg:b.py"], &[]),
             graph_rule("//pkg:extra", &["//pkg:a.py"], &[]),
@@ -614,10 +629,10 @@ mod tests {
 
     #[test]
     fn duplicate_orphan_scopes_are_listed_once() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-dup-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-dup-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok("\n")]);
         let err = resolve(&strings(&["pkg/a.py", "pkg/a.py"]), &workspace, &query, &[])
             .expect_err("orphans");
@@ -633,10 +648,10 @@ mod tests {
 
     #[test]
     fn mixed_labels_and_orphan_files_fail_without_partial_selection() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-mixed-orphan-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-mixed-orphan-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/orphan.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok("\n")]);
         let err = resolve(
             &strings(&["//z:z", "pkg/orphan.py"]),
@@ -657,11 +672,11 @@ mod tests {
 
     #[test]
     fn file_after_a_packaged_file_without_package_fails_before_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-no-package-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-batch-no-package-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        write(&workspace, "docs/guide.md", "# guide\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        write(&workspace, "docs/guide.md", "# guide\n").unwrap();
         let query = NeverQuery;
         let err = resolve(
             &strings(&["pkg/a.py", "docs/guide.md"]),
@@ -680,10 +695,10 @@ mod tests {
 
     #[test]
     fn root_file_maps_to_root_package_label() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-root-file-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-root-file-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "BUILD.bazel", "");
-        write(&workspace, "top.py", "x = 1\n");
+        write(&workspace, "BUILD.bazel", "").unwrap();
+        write(&workspace, "top.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
             graph_rule("//:lib", &["//:top.py"], &[]),
             graph_rule("//pkg:lib", &["//pkg:top.py"], &[]),
@@ -694,14 +709,15 @@ mod tests {
 
     #[test]
     fn build_file_text_is_never_consulted() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-build-text-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-build-text-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(
             &workspace,
             "pkg/BUILD.bazel",
             "# owner: //decoy:not_real\nmy_files = glob([\"*.py\"])\n",
-        );
-        write(&workspace, "pkg/a.py", "x = 1\n");
+        )
+        .unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
             graph_rule("//pkg:real", &["//pkg:a.py"], &[]),
             graph_rule("//decoy:not_real", &["//decoy:a.py"], &[]),
@@ -712,10 +728,10 @@ mod tests {
 
     #[test]
     fn directory_becomes_recursive_pattern_without_query_or_listing() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-dir-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-dir-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "src/nested/deep.py", "x = 1\n");
-        write(&workspace, "src/top.py", "x = 1\n");
+        write(&workspace, "src/nested/deep.py", "x = 1\n").unwrap();
+        write(&workspace, "src/top.py", "x = 1\n").unwrap();
         let query = NeverQuery;
         let got = resolve(&strings(&["src"]), &workspace, &query, &[]).expect("resolve");
         assert_eq!(got.targets, strings(&["//src/..."]));
@@ -724,7 +740,7 @@ mod tests {
 
     #[test]
     fn workspace_root_directory_maps_to_repository_pattern() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-root-dir-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-root-dir-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
         for root in [".", "./"] {
@@ -735,10 +751,10 @@ mod tests {
 
     #[test]
     fn mixed_labels_and_paths_merge_sorted_and_deduplicated() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-mixed-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-mixed-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[graph_rule(
             "//pkg:lib",
             &["//pkg:a.py"],
@@ -756,7 +772,7 @@ mod tests {
     #[test]
     fn missing_and_escaping_paths_fail() {
         let query = NeverQuery;
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-missing-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-missing-").unwrap();
         let workspace = scratch.path().to_path_buf();
         assert_eq!(
             resolve(&strings(&["nope.py"]), &workspace, &query, &[]).expect_err("missing"),
@@ -783,7 +799,6 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::net::UnixListener;
-            // sun_path holds about 108 bytes, so the socket cannot live under a long output base.
             let short = tempfile::Builder::new()
                 .prefix("dx-sock-")
                 .tempdir_in("/tmp")
@@ -801,10 +816,10 @@ mod tests {
         }
         #[cfg(not(unix))]
         {
-            let scratch = dx_test_scratch::scratch("dx-resolve-test-special-");
+            let scratch = dx_test_scratch::scratch("dx-resolve-test-special-").unwrap();
             let workspace = scratch.path().to_path_buf();
-            write(&workspace, "pkg/BUILD.bazel", "");
-            write(&workspace, "pkg/regular.py", "x = 1\n");
+            write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+            write(&workspace, "pkg/regular.py", "x = 1\n").unwrap();
             let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[graph_rule(
                 "//pkg:lib",
                 &["//pkg:regular.py"],
@@ -822,7 +837,7 @@ mod tests {
 
     #[test]
     fn control_characters_in_names_fail_before_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-control-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-control-").unwrap();
         let workspace = scratch.path().to_path_buf();
         assert_eq!(
             std::fs::read_dir(&workspace)
@@ -856,35 +871,45 @@ mod tests {
 
     #[test]
     fn unicode_and_space_names_still_resolve() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-unicode-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-unicode-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/naïve file.py", "x = 1\n");
-        write(&workspace, "src/ünïcode dir/nested.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/na\u{ef}ve file.py", "x = 1\n").unwrap();
+        write(&workspace, "src/\u{fc}n\u{ef}code dir/nested.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[graph_rule(
             "//pkg:lib",
-            &["//pkg:naïve file.py"],
+            &["//pkg:na\u{ef}ve file.py"],
             &[],
         )]))]);
-        let got =
-            resolve(&strings(&["pkg/naïve file.py"]), &workspace, &query, &[]).expect("resolve");
+        let got = resolve(
+            &strings(&["pkg/na\u{ef}ve file.py"]),
+            &workspace,
+            &query,
+            &[],
+        )
+        .expect("resolve");
         assert_eq!(
             got.targets,
             strings(&["//pkg:lib"]),
             "unicode and spaces stay inside the label"
         );
         let query = NeverQuery;
-        let got =
-            resolve(&strings(&["src/ünïcode dir"]), &workspace, &query, &[]).expect("resolve");
-        assert_eq!(got.targets, strings(&["//src/ünïcode dir/..."]));
+        let got = resolve(
+            &strings(&["src/\u{fc}n\u{ef}code dir"]),
+            &workspace,
+            &query,
+            &[],
+        )
+        .expect("resolve");
+        assert_eq!(got.targets, strings(&["//src/\u{fc}n\u{ef}code dir/..."]));
     }
 
     #[test]
     fn ownerless_files_suggest_explicit_labels() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-no-owner-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-no-owner-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/orphan.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok("\n")]);
         let err =
             resolve(&strings(&["pkg/orphan.py"]), &workspace, &query, &[]).expect_err("orphan");
@@ -900,13 +925,13 @@ mod tests {
 
     #[test]
     fn file_labels_use_the_nearest_enclosing_package() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-pkg-labels-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-pkg-labels-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        write(&workspace, "pkg/src/deep/b.py", "x = 1\n");
-        write(&workspace, "BUILD.bazel", "");
-        write(&workspace, "top.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/src/deep/b.py", "x = 1\n").unwrap();
+        write(&workspace, "BUILD.bazel", "").unwrap();
+        write(&workspace, "top.py", "x = 1\n").unwrap();
         assert_eq!(
             file_label(&workspace, "pkg/a.py", "pkg/a.py").expect("label"),
             "//pkg:a.py"
@@ -927,14 +952,14 @@ mod tests {
 
     #[test]
     fn bare_build_marker_and_nearest_package_win() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-pkg-markers-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-pkg-markers-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "legacy/BUILD", "");
-        write(&workspace, "legacy/a.py", "x = 1\n");
-        write(&workspace, "outer/BUILD.bazel", "");
-        write(&workspace, "outer/inner/BUILD.bazel", "");
-        write(&workspace, "outer/inner/a.py", "x = 1\n");
-        write(&workspace, "outer/loose.py", "x = 1\n");
+        write(&workspace, "legacy/BUILD", "").unwrap();
+        write(&workspace, "legacy/a.py", "x = 1\n").unwrap();
+        write(&workspace, "outer/BUILD.bazel", "").unwrap();
+        write(&workspace, "outer/inner/BUILD.bazel", "").unwrap();
+        write(&workspace, "outer/inner/a.py", "x = 1\n").unwrap();
+        write(&workspace, "outer/loose.py", "x = 1\n").unwrap();
         assert_eq!(
             file_label(&workspace, "legacy/a.py", "legacy/a.py").expect("label"),
             "//legacy:a.py"
@@ -951,10 +976,10 @@ mod tests {
 
     #[test]
     fn files_without_any_enclosing_package_fail() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-no-package-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-no-package-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "docs/guide.md", "# guide\n");
-        write(&workspace, "other/BUILD.bazel", "");
+        write(&workspace, "docs/guide.md", "# guide\n").unwrap();
+        write(&workspace, "other/BUILD.bazel", "").unwrap();
         let err = resolve(&strings(&["docs/guide.md"]), &workspace, &NeverQuery, &[])
             .expect_err("no package");
         assert_eq!(
@@ -968,9 +993,9 @@ mod tests {
 
     #[test]
     fn path_filter_needs_every_scope_to_be_a_path() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-path-filter-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-path-filter-").unwrap();
         let workspace = scratch.path();
-        write(workspace, "src/a.py", "x\n");
+        write(workspace, "src/a.py", "x\n").unwrap();
         let filter = path_filter(&strings(&["./src/a.py", "src"]), workspace).expect("paths");
         assert_eq!(filter, strings(&["src/a.py", "src"]));
         assert!(path_filter(&strings(&["src/a.py", "//src:lib"]), workspace).is_none());
@@ -982,10 +1007,23 @@ mod tests {
     }
 
     #[test]
+    fn path_filter_widens_a_clippy_config_to_its_package() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-path-filter-clippy-").unwrap();
+        let workspace = scratch.path();
+        write(workspace, "crate/BUILD.bazel", "").unwrap();
+        write(workspace, "crate/clippy.toml", "").unwrap();
+        write(workspace, "crate/src/lib.rs", "").unwrap();
+        let filter = path_filter(&strings(&["crate/clippy.toml"]), workspace).expect("paths");
+        assert_eq!(filter, strings(&["crate"]));
+        let filter = path_filter(&strings(&["crate/src/lib.rs"]), workspace).expect("paths");
+        assert_eq!(filter, strings(&["crate/src/lib.rs"]));
+    }
+
+    #[test]
     fn symlinks_are_neither_file_nor_dir() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-symlink-kind-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-symlink-kind-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "target.txt", "x\n");
+        write(&workspace, "target.txt", "x\n").unwrap();
         #[cfg(windows)]
         std::os::windows::fs::symlink_file(workspace.join("target.txt"), workspace.join("link"))
             .expect("link");

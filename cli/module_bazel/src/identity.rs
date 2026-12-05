@@ -1,26 +1,27 @@
-//! Package name checks for the dependency commands.
-
-const NPM_CHARSET: &str = "npm names use [A-Za-z0-9_.-] only";
-const NPM_SCOPE_CHARSET: &str = "npm scope/name use [A-Za-z0-9_.-] only";
+/// The `MAVEN_CHARSET` constant.
 const MAVEN_CHARSET: &str = "maven group/artifact use [A-Za-z0-9_.-] only";
+/// The `NPM_CHARSET` constant.
+const NPM_CHARSET: &str = "npm names use [A-Za-z0-9_.-] only";
+/// The `NPM_SCOPE_CHARSET` constant.
+const NPM_SCOPE_CHARSET: &str = "npm scope/name use [A-Za-z0-9_.-] only";
 
-/// Accepts a name using only `[A-Za-z0-9_.-]`.
+/// The `dotted_name` function.
 fn dotted_name(text: &str) -> bool {
     !text.is_empty()
         && text
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || ch == '.')
 }
 
-/// Accepts a crate name using only `[A-Za-z0-9_-]`.
+/// The `cargo_name` function.
 fn cargo_name(text: &str) -> bool {
     !text.is_empty()
         && text
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
 }
 
-/// Splits the part after `@` into two named halves.
+/// The `scoped_npm_parts` function.
 fn scoped_npm_parts(rest: &str) -> Option<(&str, &str)> {
     let (scope, name) = rest.split_once('/')?;
     if scope.is_empty() || name.is_empty() {
@@ -29,7 +30,11 @@ fn scoped_npm_parts(rest: &str) -> Option<(&str, &str)> {
     Some((scope, name))
 }
 
-/// Accepts a name using only `[A-Za-z0-9_.-]` or reports the caller's reason.
+/// The `validate_dotted` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_dotted(package: &str, reason: &'static str) -> Result<(), &'static str> {
     if dotted_name(package) {
         Ok(())
@@ -38,7 +43,11 @@ pub fn validate_dotted(package: &str, reason: &'static str) -> Result<(), &'stat
     }
 }
 
-/// Accepts two names using only `[A-Za-z0-9_.-]` or reports the caller's reason.
+/// The `validate_dotted_pair` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_dotted_pair(
     left: &str,
     right: &str,
@@ -51,7 +60,11 @@ pub fn validate_dotted_pair(
     }
 }
 
-/// Accepts a cargo crate name or reports why it is refused.
+/// The `validate_cargo` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_cargo(package: &str) -> Result<(), &'static str> {
     if cargo_name(package) {
         Ok(())
@@ -60,7 +73,11 @@ pub fn validate_cargo(package: &str) -> Result<(), &'static str> {
     }
 }
 
-/// Accepts an npm package name or reports why it is refused.
+/// The `validate_npm` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_npm(package: &str) -> Result<(), &'static str> {
     if package.is_empty() || package.contains(':') || package.contains(' ') {
         return Err("npm package names never contain ':' or spaces");
@@ -77,7 +94,11 @@ pub fn validate_npm(package: &str) -> Result<(), &'static str> {
     validate_dotted(package, NPM_CHARSET)
 }
 
-/// Accepts a go module path or reports why it is refused.
+/// The `validate_go` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_go(package: &str) -> Result<(), &'static str> {
     if package.is_empty() || package.contains(':') || package.contains(' ') {
         return Err("go module paths never contain ':' or spaces");
@@ -87,7 +108,7 @@ pub fn validate_go(package: &str) -> Result<(), &'static str> {
     }
     if package
         .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '-' | '_' | '~' | '+'))
+        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '/' | '.' | '-' | '_' | '~' | '+'))
     {
         Ok(())
     } else {
@@ -95,7 +116,11 @@ pub fn validate_go(package: &str) -> Result<(), &'static str> {
     }
 }
 
-/// Accepts a maven identity or reports why it is refused.
+/// The `validate_maven` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_maven(package: &str) -> Result<(), &'static str> {
     let shape = || "maven identities are group:artifact";
     let Some((group, artifact)) = package.split_once(':') else {
@@ -112,7 +137,11 @@ pub fn validate_maven(package: &str) -> Result<(), &'static str> {
     validate_dotted_pair(group, artifact, MAVEN_CHARSET)
 }
 
-/// Accepts a nuget id or reports why it is refused.
+/// The `validate_nuget` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_nuget(package: &str) -> Result<(), &'static str> {
     validate_dotted(package, "nuget ids use [A-Za-z0-9_.-] only")
 }

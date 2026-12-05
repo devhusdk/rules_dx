@@ -1,7 +1,7 @@
 {
   "$schema": "../core/modules/lang.schema.json",
   "name": "asciidoc",
-  "title": "asciidoc",
+  "title": "AsciiDoc",
   "family": "core",
   "ecosystems": [],
   "manifests": [],
@@ -20,5 +20,16 @@
   "pins": [],
   "entry_points": [
     "asciidoc_library"
-  ]
+  ],
+  "quality": {
+    "bzl": "core/quality:families/core.bzl",
+    "classes": [
+      "asciidoc"
+    ],
+    "file_extensions": [
+      ".adoc",
+      ".asc",
+      ".asciidoc"
+    ]
+  }
 }

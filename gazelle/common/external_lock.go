@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -13,21 +14,57 @@ import (
 //go:embed lock_registry.json
 var lockRegistryJSON []byte
 
-// lockRegistryEntry is one dx lock ecosystem of the generated registry.
 type lockRegistryEntry struct {
 	Ecosystem string `json:"ecosystem"`
 	Manifest  string `json:"manifest"`
 	Lock      string `json:"lock"`
 	Hub       string `json:"hub"`
+	Imports   string `json:"imports"`
 }
 
-// lockRegistry lists every ecosystem whose imports resolve through the
-// provides of its lock.
-var lockRegistry = func() []lockRegistryEntry {
-	var entries []lockRegistryEntry
-	if err := json.Unmarshal(lockRegistryJSON, &entries); err != nil {
+var registryEntries = func() map[string]lockRegistryEntry {
+	var list []lockRegistryEntry
+	if err := json.Unmarshal(lockRegistryJSON, &list); err != nil {
 		panic("lock_registry.json: " + err.Error())
 	}
+	entries := map[string]lockRegistryEntry{}
+	for _, e := range list {
+		entries[e.Ecosystem] = e
+	}
+	return entries
+}()
+
+func registryEntry(ecosystem string) lockRegistryEntry {
+	e, ok := registryEntries[ecosystem]
+	if !ok {
+		panic("lock_registry.json: no entry for " + ecosystem)
+	}
+	return e
+}
+
+func ManifestName(ecosystem string) string {
+	return registryEntry(ecosystem).Manifest
+}
+
+func LockName(ecosystem string) string {
+	return registryEntry(ecosystem).Lock
+}
+
+func HubName(ecosystem string) string {
+	return registryEntry(ecosystem).Hub
+}
+
+var lockRegistry = func() []lockRegistryEntry {
+	var entries []lockRegistryEntry
+	for _, e := range registryEntries {
+		if _, ok := externalParsers[e.Ecosystem]; ok {
+			continue
+		}
+		if e.Imports == "provides" {
+			entries = append(entries, e)
+		}
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Ecosystem < entries[j].Ecosystem })
 	return entries
 }()
 
@@ -42,12 +79,10 @@ func init() {
 	}
 }
 
-// lockManifest holds the packages a dx lock names and what each provides.
 type lockManifest struct {
 	entry    lockRegistryEntry
-	provides map[string]string
-	// repo is the hub repository of a set that is not the root.
-	repo string
+	provides map[string][]string
+	repo     string
 }
 
 func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalManifest, error) {
@@ -65,17 +100,18 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 		if lock.Ecosystem != entry.Ecosystem {
 			return nil, fmt.Errorf("%s is a lock of ecosystem %q, not %q", path, lock.Ecosystem, entry.Ecosystem)
 		}
-		m := &lockManifest{entry: entry, provides: map[string]string{}}
+		m := &lockManifest{entry: entry, provides: map[string][]string{}}
 		for _, p := range lock.Packages {
 			for _, imp := range p.Provides {
-				m.provides[imp] = p.Name
+				if !slices.Contains(m.provides[imp], p.Name) {
+					m.provides[imp] = append(m.provides[imp], p.Name)
+				}
 			}
 		}
 		return m, nil
 	}
 }
 
-// placeLockManifest gives a set below the root the hub <hub>_<dir>.
 func placeLockManifest(m externalManifest, rel string) externalManifest {
 	lm, ok := m.(*lockManifest)
 	if !ok || rel == "" {
@@ -86,24 +122,33 @@ func placeLockManifest(m externalManifest, rel string) externalManifest {
 	return &placed
 }
 
-// Lookup resolves name by the longest provides entry that is name or a path
-// prefix of it.
 func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 	if m.repo != "" && repo == m.entry.Hub {
 		repo = m.repo
 	}
 	candidate := name
 	for {
-		if pkg, ok := m.provides[candidate]; ok {
-			return []label.Label{{Repo: repo, Pkg: pkg, Name: pkg}}, ""
+		if pkgs, ok := m.provides[candidate]; ok {
+			labels := make([]label.Label, 0, len(pkgs))
+			for _, pkg := range pkgs {
+				labels = append(labels, label.Label{Repo: repo, Pkg: pkg, Name: pkg})
+			}
+			return labels, ""
 		}
-		i := strings.LastIndexAny(candidate, "/.")
+		i := strings.LastIndexAny(candidate, m.separators())
 		if i < 0 {
 			break
 		}
 		candidate = candidate[:i]
 	}
 	return nil, fmt.Sprintf("no package in %s provides %s; add it to %s", m.entry.Lock, name, m.entry.Manifest)
+}
+
+func (m *lockManifest) separators() string {
+	if m.entry.Ecosystem == "cpan" {
+		return `/.\:`
+	}
+	return `/.\`
 }
 
 func lockEcosystems() []string {

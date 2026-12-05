@@ -1,14 +1,31 @@
-//! Lists LuaRocks pins whose newest version in the luarocks.org manifest is newer than the locked one.
-
-use dx_error::DxError;
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
+use dx_error::DxError;
+use serde_json::Value;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://luarocks.org";
 
 const MANIFEST: &str = "manifest-5.5.json";
 
-/// Compares `(rock, version)` pins against the manifest at `base`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Part {
+    Delta(i64),
+    Number(u64),
+}
+
+impl Part {
+    const fn rank(self) -> (i64, u64) {
+        match self {
+            Self::Delta(delta) => (delta, 0),
+            Self::Number(number) => (0, number),
+        }
+    }
+}
+
+/// Outdated.
+#[inline]
+#[must_use]
 pub fn outdated(
     set: &str,
     pins: &[(String, String)],
@@ -18,68 +35,58 @@ pub fn outdated(
     fetch: &dyn Fetch,
 ) -> Findings {
     let mut found = Findings::default();
-    let wanted_pins: Vec<_> = pins.iter().filter(|(name, _)| wanted(only, name)).collect();
+    let wanted_pins: Vec<_> = pins.iter().filter(|entry| wanted(only, &entry.0)).collect();
     if wanted_pins.is_empty() {
         return found;
     }
     let manifest = fetch.get(&format!("{base}/{MANIFEST}")).and_then(|body| {
-        serde_json::from_str::<serde_json::Value>(&body).map_err(|e| DxError::failure(e.to_string()))
+        serde_json::from_str::<Value>(&body).map_err(|error| DxError::failure(error.to_string()))
     });
-    let manifest = match manifest {
-        Ok(manifest) => manifest,
+    let manifest_json = match manifest {
+        Ok(parsed) => parsed,
         Err(reason) => {
             found.errors.push(LookupError {
-                set: set.to_owned(),
                 package: MANIFEST.to_owned(),
                 reason: reason.to_string(),
+                set: set.to_owned(),
             });
             return found;
         }
     };
-    for (name, current) in wanted_pins {
-        let Some(versions) = manifest["repository"][name.as_str()].as_object() else {
+    for entry in wanted_pins {
+        let (name, current) = (&entry.0, &entry.1);
+        let Some(versions) = manifest_json
+            .get("repository")
+            .and_then(|repository| repository.get(name.as_str()))
+            .and_then(Value::as_object)
+        else {
             found.errors.push(LookupError {
-                set: set.to_owned(),
                 package: name.clone(),
                 reason: format!("{name} is not in {MANIFEST}"),
+                set: set.to_owned(),
             });
             continue;
         };
         let newest = versions
             .keys()
             .filter(|version| prereleases || !is_prerelease(version))
-            .max_by(|a, b| version_cmp(a, b));
+            .max_by(|first, second| version_cmp(first, second));
         if let Some(latest) = newest
             && version_cmp(latest, current) == Ordering::Greater
         {
             found.candidates.push(Candidate {
-                set: set.to_owned(),
-                package: name.clone(),
                 current: current.clone(),
-                prerelease: is_prerelease(latest),
                 latest: latest.clone(),
+                package: name.clone(),
+                prerelease: is_prerelease(latest),
                 published: None,
                 repo: None,
+                set: set.to_owned(),
                 tags: None,
             });
         }
     }
     found
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Part {
-    Delta(i64),
-    Number(u64),
-}
-
-impl Part {
-    fn rank(self) -> (i64, u64) {
-        match self {
-            Part::Delta(delta) => (delta, 0),
-            Part::Number(number) => (0, number),
-        }
-    }
 }
 
 fn delta(word: &str) -> i64 {
@@ -97,47 +104,46 @@ fn is_prerelease(version: &str) -> bool {
     parts(version)
         .0
         .iter()
-        .any(|part| matches!(part, Part::Delta(_)))
+        .any(|part| matches!(*part, Part::Delta(_)))
 }
 
-/// Splits `1.2beta3-1` into its components and the revision, as LuaRocks does.
 fn parts(version: &str) -> (Vec<Part>, u64) {
     let (core, revision) = match version.rsplit_once('-') {
-        Some((core, revision)) if revision.chars().all(|c| c.is_ascii_digit()) => {
+        Some((core, revision)) if revision.chars().all(|ch| ch.is_ascii_digit()) => {
             (core, revision.parse().unwrap_or(0))
         }
         _ => (version, 0),
     };
     let mut out = Vec::new();
     let mut chars = core.chars().peekable();
-    while let Some(&c) = chars.peek() {
-        if c.is_ascii_digit() {
+    while let Some(&ch_value) = chars.peek() {
+        if ch_value.is_ascii_digit() {
             let mut digits = String::new();
-            while let Some(&d) = chars.peek().filter(|d| d.is_ascii_digit()) {
-                digits.push(d);
-                chars.next();
+            while let Some(digit) = chars.next_if(char::is_ascii_digit) {
+                digits.push(digit);
             }
             out.push(Part::Number(digits.parse().unwrap_or(0)));
-        } else if c.is_ascii_alphabetic() {
+        } else if ch_value.is_ascii_alphabetic() {
             let mut word = String::new();
-            while let Some(&a) = chars.peek().filter(|a| a.is_ascii_alphabetic()) {
-                word.push(a.to_ascii_lowercase());
-                chars.next();
+            while let Some(letter) = chars.next_if(char::is_ascii_alphabetic) {
+                word.push(letter.to_ascii_lowercase());
             }
             out.push(Part::Delta(delta(&word)));
         } else {
-            chars.next();
+            let _skipped = chars.next();
         }
     }
     (out, revision)
 }
 
-/// LuaRocks version ordering: components first, then the rockspec revision.
-pub fn version_cmp(a: &str, b: &str) -> Ordering {
-    let ((parts_a, rev_a), (parts_b, rev_b)) = (parts(a), parts(b));
-    for i in 0..parts_a.len().max(parts_b.len()) {
-        let left = parts_a.get(i).copied().unwrap_or(Part::Number(0));
-        let right = parts_b.get(i).copied().unwrap_or(Part::Number(0));
+#[must_use]
+/// Version cmp.
+#[inline]
+pub fn version_cmp(lhs: &str, rhs: &str) -> Ordering {
+    let ((parts_a, rev_a), (parts_b, rev_b)) = (parts(lhs), parts(rhs));
+    for index in 0..parts_a.len().max(parts_b.len()) {
+        let left = parts_a.get(index).copied().unwrap_or(Part::Number(0));
+        let right = parts_b.get(index).copied().unwrap_or(Part::Number(0));
         let order = left.rank().cmp(&right.rank());
         if order.is_ne() {
             return order;
@@ -169,7 +175,7 @@ mod tests {
             ("penlight", "1.13.1-1"),
             ("current", "1.0-1"),
         ]
-        .map(|(n, v)| (n.to_owned(), v.to_owned()))
+        .map(|(num, value)| (num.to_owned(), value.to_owned()))
         .to_vec()
     }
 
@@ -177,7 +183,13 @@ mod tests {
         found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|cand| {
+                (
+                    cand.package.as_str(),
+                    cand.current.as_str(),
+                    cand.latest.as_str(),
+                )
+            })
             .collect()
     }
 
@@ -201,7 +213,7 @@ mod tests {
                 ("penlight", "1.13.1-1", "1.14.0-1")
             ]
         );
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -217,8 +229,8 @@ mod tests {
         let missing = [("ghost".to_owned(), "1.0-1".to_owned())];
         let found = outdated("lua", &missing, &[], false, DEFAULT_BASE, &registry);
         assert_eq!(found.errors.len(), 1);
-        let found = outdated("lua", &pins(), &[], false, "https://x", &registry);
-        assert_eq!(found.errors.len(), 1);
-        assert!(found.candidates.is_empty());
+        let found_2 = outdated("lua", &pins(), &[], false, "https://x", &registry);
+        assert_eq!(found_2.errors.len(), 1);
+        assert_eq!(found_2.candidates, Vec::<Candidate>::new());
     }
 }

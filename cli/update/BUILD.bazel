@@ -1,6 +1,7 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI + ["//deploy/private:__pkg__"])
@@ -13,29 +14,23 @@ rust_library(
     name = "dx_update",
     srcs = [
         "src/accept.rs",
-        "src/advisory.rs",
         "src/backend.rs",
-        "src/backend/ansible.rs",
         "src/backend/bazel.rs",
         "src/backend/cabal.rs",
         "src/backend/cargo.rs",
         "src/backend/composer.rs",
         "src/backend/cpan.rs",
-        "src/backend/fpm.rs",
         "src/backend/go.rs",
         "src/backend/hex.rs",
         "src/backend/julia.rs",
-        "src/backend/luarocks.rs",
         "src/backend/maven.rs",
         "src/backend/npm.rs",
-        "src/backend/nuget.rs",
         "src/backend/opam.rs",
-        "src/backend/pinned.rs",
         "src/backend/pub_dev.rs",
-        "src/backend/rehash.rs",
+        "src/backend/resolver.rs",
+        "src/backend/ruby.rs",
         "src/backend/swiftpm.rs",
         "src/backend/uv.rs",
-        "src/backend/zig.rs",
         "src/conventional.rs",
         "src/discover/bcr.rs",
         "src/discover/cabal.rs",
@@ -71,6 +66,7 @@ rust_library(
         "src/edit/version.rs",
         "src/lib.rs",
         "src/outcome.rs",
+        "src/patch_fix.rs",
         "src/pins.rs",
         "src/policy.rs",
         "src/pr.rs",
@@ -81,12 +77,6 @@ rust_library(
         package_name = "cli/dx_update",
         normal = True,
     ),
-    # Root files read through `include_str!` by src/root_sets_tests.rs.
-    compile_data = glob(["testdata/*.log"]) + [
-        "//:MODULE.bazel",
-        "//third_party/dotnet:extension.bzl",
-        "//third_party/dotnet:paket.dependencies",
-    ],
     crate_name = "dx_update",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(
@@ -95,10 +85,13 @@ rust_library(
     ) + [
         "//cli/adopt:dx_adopt",
         "//cli/digest:dx_digest",
+        "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
-        "//cli/process:dx_process",
+        "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
         "//cli/module_bazel:dx_module_bazel",
+        "//cli/process:dx_process",
+        "//cli/semver:dx_semver",
         "@crates//:serde_json",
     ],
 )
@@ -108,29 +101,23 @@ rust_test(
     size = "small",
     srcs = [
         "src/accept.rs",
-        "src/advisory.rs",
         "src/backend.rs",
-        "src/backend/ansible.rs",
         "src/backend/bazel.rs",
         "src/backend/cabal.rs",
         "src/backend/cargo.rs",
         "src/backend/composer.rs",
         "src/backend/cpan.rs",
-        "src/backend/fpm.rs",
         "src/backend/go.rs",
         "src/backend/hex.rs",
         "src/backend/julia.rs",
-        "src/backend/luarocks.rs",
         "src/backend/maven.rs",
         "src/backend/npm.rs",
-        "src/backend/nuget.rs",
         "src/backend/opam.rs",
-        "src/backend/pinned.rs",
         "src/backend/pub_dev.rs",
-        "src/backend/rehash.rs",
+        "src/backend/resolver.rs",
+        "src/backend/ruby.rs",
         "src/backend/swiftpm.rs",
         "src/backend/uv.rs",
-        "src/backend/zig.rs",
         "src/backend_tests.rs",
         "src/conventional.rs",
         "src/discover/bcr.rs",
@@ -169,6 +156,7 @@ rust_test(
         "src/edit/version.rs",
         "src/lib.rs",
         "src/outcome.rs",
+        "src/patch_fix.rs",
         "src/pins.rs",
         "src/policy.rs",
         "src/pr.rs",
@@ -195,12 +183,16 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
-        "//cli/process:dx_process",
-        "//cli/test_scratch:dx_test_scratch",
+        "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
         "//cli/module_bazel:dx_module_bazel",
+        "//cli/process:dx_process",
+        "//cli/semver:dx_semver",
+        "//cli/test_scratch:dx_test_scratch",
         "@crates//:serde_json",
     ],
 )
@@ -219,17 +211,37 @@ real_source_target(
 
 alias(
     name = "python_interpreter",
-    actual = "@python_3_12//:python3",
+    actual = select({
+        "//core/env:linux_arm64": "@python_3_12_aarch64_unknown_linux_gnu//:bin/python3",
+        "//core/env:linux_x86_64": "@python_3_12_x86_64_unknown_linux_gnu//:bin/python3",
+        "//core/env:macos_arm64": "@python_3_12_aarch64_apple_darwin//:bin/python3",
+        "//core/env:macos_x86_64": "@python_3_12_x86_64_apple_darwin//:bin/python3",
+        "//core/env:windows_arm64": "@python_3_12_aarch64_pc_windows_msvc//:python.exe",
+        "//core/env:windows_x86_64": "@python_3_12_x86_64_pc_windows_msvc//:python.exe",
+    }),
     visibility = ["//visibility:public"],
 )
 
 alias(
     name = "python_files",
-    actual = "@python_3_12//:files",
+    actual = select({
+        "//core/env:linux_arm64": "@python_3_12_aarch64_unknown_linux_gnu//:files",
+        "//core/env:linux_x86_64": "@python_3_12_x86_64_unknown_linux_gnu//:files",
+        "//core/env:macos_arm64": "@python_3_12_aarch64_apple_darwin//:files",
+        "//core/env:macos_x86_64": "@python_3_12_x86_64_apple_darwin//:files",
+        "//core/env:windows_arm64": "@python_3_12_aarch64_pc_windows_msvc//:files",
+        "//core/env:windows_x86_64": "@python_3_12_x86_64_pc_windows_msvc//:files",
+    }),
     visibility = ["//visibility:public"],
 )
 
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

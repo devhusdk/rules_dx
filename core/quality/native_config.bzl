@@ -2,13 +2,18 @@
 
 load(
     "//core/quality/private:native_config_impl.bzl",
-    _DxNativeConfigInfo = "DxNativeConfigInfo",
     "native_config_error",
+    _DxClangTidyProfileInfo = "DxClangTidyProfileInfo",
+    _DxNativeConfigInfo = "DxNativeConfigInfo",
 )
 
+visibility(["//..."])
+
 DxNativeConfigInfo = _DxNativeConfigInfo
+DxClangTidyProfileInfo = _DxClangTidyProfileInfo
 
 def native_config_impl(ctx):
+    """Checks one native config target and returns its files and DxNativeConfigInfo."""
     tool_id = ctx.attr._tool_id
     config = ctx.file.src
     config_path = config.path if config else ""
@@ -52,6 +57,21 @@ def _make_native_config_rule(tool_id):
         },
     )
 
+def _clang_tidy_profile_impl(ctx):
+    return [
+        DefaultInfo(files = depset([ctx.file.src])),
+        DxClangTidyProfileInfo(config = ctx.file.src, disabled_checks = ctx.attr.disabled_checks),
+    ]
+
+clang_tidy_profile = rule(
+    implementation = _clang_tidy_profile_impl,
+    doc = "A clang-tidy config that targets list in aspect_hints to replace the shipped config.",
+    attrs = {
+        "disabled_checks": attr.string_list(doc = "Checks turned off on top of the config."),
+        "src": attr.label(doc = "clang-tidy config file.", allow_single_file = [".clang-tidy"], mandatory = True),
+    },
+)
+
 dart_config = _make_native_config_rule("dart")
 
 buildifier_config = _make_native_config_rule("buildifier")
@@ -61,6 +81,8 @@ stylua_config = _make_native_config_rule("stylua")
 selene_config = _make_native_config_rule("selene")
 
 taplo_config = _make_native_config_rule("taplo")
+
+tombi_config = _make_native_config_rule("tombi")
 
 latexindent_config = _make_native_config_rule("latexindent")
 
@@ -84,8 +106,6 @@ sqlfluff_config = _make_native_config_rule("sqlfluff")
 
 csharpier_config = _make_native_config_rule("csharpier")
 
-helmfmt_config = _make_native_config_rule("helmfmt")
-
 clang_format_config = _make_native_config_rule("clang_format")
 
 clang_tidy_config = _make_native_config_rule("clang_tidy")
@@ -99,7 +119,6 @@ errcheck_config = _make_native_config_rule("errcheck")
 govet_config = _make_native_config_rule("govet")
 
 fsharplint_config = _make_native_config_rule("fsharplint")
-
 
 pmd_config = _make_native_config_rule("pmd")
 
@@ -142,12 +161,13 @@ cfn_lint_config = _make_native_config_rule("cfn_lint")
 
 hadolint_config = _make_native_config_rule("hadolint")
 hlint_config = _make_native_config_rule("hlint")
+julialint_config = _make_native_config_rule("julialint")
 regal_config = _make_native_config_rule("regal")
 checkmake_config = _make_native_config_rule("checkmake")
 gersemi_config = _make_native_config_rule("gersemi")
 cmakelint_config = _make_native_config_rule("cmakelint")
-ffmt_config = _make_native_config_rule("ffmt")
 docstrfmt_config = _make_native_config_rule("docstrfmt")
+dscanner_config = _make_native_config_rule("dscanner")
 mbake_config = _make_native_config_rule("mbake")
 tflint_config = _make_native_config_rule("tflint")
 trivy_config_config = _make_native_config_rule("trivy_config")
@@ -181,5 +201,3 @@ phpcs_config = _make_native_config_rule("phpcs")
 phpstan_config = _make_native_config_rule("phpstan")
 
 rubocop_config = _make_native_config_rule("rubocop")
-
-

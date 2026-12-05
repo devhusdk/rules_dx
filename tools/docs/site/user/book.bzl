@@ -1,5 +1,6 @@
 """The curated user documentation book."""
 
+load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
 load(":render.bzl", "mdbook_index", "mdbook_page", "mdbook_section")
 
 BOOK_TITLE = "rules_dx"
@@ -10,11 +11,7 @@ BOOK_INTRO = (
     "Install Bazel via Bazelisk, then run `dx` through Bazel:"
 )
 
-BOOK_EXCLUDED_DOCS = [
-    "docs/AGENTS.md",
-]
-
-INDEX_LINK_LIST = "```sh" + "\n" + "bazel run @rules_dx//:dx -- --help" + "\n" + "```"
+INDEX_LINK_LIST = "```sh" + "\n" + "bazel run @rules_dx//dx/launch:dx -- --help" + "\n" + "```"
 
 USER_BOOK = [
     mdbook_index(BOOK_TITLE, BOOK_INTRO + "\n\n" + INDEX_LINK_LIST),
@@ -34,7 +31,6 @@ USER_BOOK = [
     mdbook_page("Bazel For dx Users", "docs/bazel-for-dx-users.md", "//docs:bazel-for-dx-users.md"),
     mdbook_page("Proxy And CA Certificates", "docs/proxy-and-ca.md", "//docs:proxy-and-ca.md"),
     mdbook_page("Use A Remote Cache", "docs/remote-cache.md", "//docs:remote-cache.md"),
-    mdbook_page("Use Remote Execution", "docs/remote-execution.md", "//docs:remote-execution.md"),
     mdbook_page("Use Your Own C/C++ Toolchain", "docs/own-cc-toolchain.md", "//docs:own-cc-toolchain.md"),
     mdbook_page("Use JetBrains IDEs And Other Editors", "docs/editors.md", "//docs:editors.md"),
     mdbook_section("Command Reference"),
@@ -64,6 +60,8 @@ USER_BOOK = [
         "docs/cli/commands/clean.md",
         "//docs:cli/commands/clean.md",
     ),
+    mdbook_page("Lock", "docs/cli/commands/lock.md", "//docs:cli/commands/lock.md"),
+    mdbook_page("Fetch", "docs/cli/commands/fetch.md", "//docs:cli/commands/fetch.md"),
     mdbook_page(
         "Generate",
         "docs/cli/commands/generate.md",
@@ -115,10 +113,14 @@ USER_BOOK = [
     mdbook_section("CI"),
     mdbook_page("GitHub CI", "docs/github-ci.md", "//docs:github-ci.md"),
     mdbook_section("Support"),
-    mdbook_page("Licenses", "docs/licenses.md", "//docs:licenses.md"),
     mdbook_page("Support Matrix", "docs/support-matrix.md", "//docs:support-matrix.md"),
-    mdbook_page("Standard Tiers", "docs/tiers-standard.md", "//docs:tiers-standard.md"),
-    mdbook_page("Strict Tiers", "docs/tiers-strict.md", "//docs:tiers-strict.md"),
+    mdbook_page("Supported Surface", "docs/supported-surface.md", "//docs:supported-surface.md"),
+    mdbook_page("Quality Configs", "docs/quality-configs.md", "//docs:quality-configs.md"),
+    mdbook_section("Languages"),
+] + [
+    mdbook_page(title, "docs/languages/%s.md" % lang, "//docs:languages/%s.md" % lang)
+    for lang, title in LANGUAGE_TITLES.items()
+] + [
     mdbook_section("Examples"),
     mdbook_page("Examples", "examples/README.md", "//examples:README.md"),
     mdbook_page("Docs CI", "examples/docs-ci/README.md", "//examples:docs-ci/README.md"),
@@ -126,10 +128,5 @@ USER_BOOK = [
         "GitLab CI",
         "examples/gitlab-ci/README.md",
         "//examples:gitlab-ci/README.md",
-    ),
-    mdbook_page(
-        "Adopt Polyglot",
-        "examples/adopt-polyglot/README.md",
-        "//examples/adopt-polyglot:README.md",
     ),
 ]

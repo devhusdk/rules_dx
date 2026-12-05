@@ -1,0 +1,14 @@
+name: broken
+description: Fails the composite action checks.
+inputs:
+  directory:
+    description: Where to look.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Missing shell
+      run: echo "no shell"
+    - name: Unquoted expansion
+      shell: bash
+      run: cd "${{ inputs.directory }}" && echo $RELEASE_CHANNEL

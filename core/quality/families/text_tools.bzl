@@ -1,6 +1,8 @@
 """Quality tool rows for the text family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+
+visibility(["//tools/..."])
 
 TOOLS = [
     tool(
@@ -10,7 +12,7 @@ TOOLS = [
             suffixes = [".toml"],
             files = ["docstrfmt.toml"],
             ext = "toml",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -18,7 +20,6 @@ TOOLS = [
                 classes = ["rst"],
                 family = "rst",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 transport = "single",
             ),
         ],
@@ -33,7 +34,6 @@ TOOLS = [
                 classes = ["text"],
                 family = "text",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 state = "qualified",
             ),
         ],
@@ -46,29 +46,27 @@ TOOLS = [
             suffixes = [".ini"],
             files = [".vale.ini", "_vale.ini"],
             references = ["ini:StylesPath"],
-            tier_active = True,
+            ships_config = True,
         ),
+        severity = severity(categories = {"Dx.": "error"}, floor = "warning"),
         support = [
             row(
                 capability = "lint",
                 classes = ["asciidoc"],
                 family = "asciidoc",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "lint",
                 classes = ["markdown"],
                 family = "markdown",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "lint",
                 classes = ["rst"],
                 family = "rst",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),

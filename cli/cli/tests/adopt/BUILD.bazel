@@ -5,35 +5,40 @@ package(default_testonly = True)
 
 rust_test(
     name = "adopt_test",
+    size = "small",
     testonly = True,
     srcs = ["tests/adopt.rs"],
     crate_name = "adopt",
     crate_root = "tests/adopt.rs",
     data = [
-        "golden/fresh_init_dx.txt",
         "//cli/cli:dx",
-        "//examples/adopt-polyglot:Cargo.lock",
-        "//examples/adopt-polyglot:Cargo.toml",
-        "//examples/adopt-polyglot:package.json",
-        "//examples/adopt-polyglot:pnpm-lock.yaml",
-        "//examples/adopt-polyglot:pyproject.toml",
-        "//examples/adopt-polyglot:uv.lock",
+        "//cli/cli/tests/fake_generate",
+        "//javascript/tests/fixtures/adopt_js_ts:package.json",
+        "//javascript/tests/fixtures/adopt_js_ts:pnpm-lock.yaml",
+        "//python/tests/fixtures/adopt_python:pyproject.toml",
+        "//python/tests/fixtures/adopt_python:uv.lock",
+        "//rust/tests/fixtures/adopt_rust:Cargo.lock",
+        "//rust/tests/fixtures/adopt_rust:Cargo.toml",
     ],
     env = {
         "DX_BIN": "$(rootpath //cli/cli:dx)",
-        "DX_FRESH_INIT_GOLDEN": "$(rootpath golden/fresh_init_dx.txt)",
-        "DX_POLYGLOT_CARGO_LOCK": "$(rootpath //examples/adopt-polyglot:Cargo.lock)",
-        "DX_POLYGLOT_CARGO_TOML": "$(rootpath //examples/adopt-polyglot:Cargo.toml)",
-        "DX_POLYGLOT_PACKAGE_JSON": "$(rootpath //examples/adopt-polyglot:package.json)",
-        "DX_POLYGLOT_PNPM_LOCK_YAML": "$(rootpath //examples/adopt-polyglot:pnpm-lock.yaml)",
-        "DX_POLYGLOT_PYPROJECT_TOML": "$(rootpath //examples/adopt-polyglot:pyproject.toml)",
-        "DX_POLYGLOT_UV_LOCK": "$(rootpath //examples/adopt-polyglot:uv.lock)",
+        "DX_FAKE_GENERATE": "$(rootpath //cli/cli/tests/fake_generate)",
+        "DX_POLYGLOT_CARGO_LOCK": "$(rootpath //rust/tests/fixtures/adopt_rust:Cargo.lock)",
+        "DX_POLYGLOT_CARGO_TOML": "$(rootpath //rust/tests/fixtures/adopt_rust:Cargo.toml)",
+        "DX_POLYGLOT_PACKAGE_JSON": "$(rootpath //javascript/tests/fixtures/adopt_js_ts:package.json)",
+        "DX_POLYGLOT_PNPM_LOCK_YAML": "$(rootpath //javascript/tests/fixtures/adopt_js_ts:pnpm-lock.yaml)",
+        "DX_POLYGLOT_PYPROJECT_TOML": "$(rootpath //python/tests/fixtures/adopt_python:pyproject.toml)",
+        "DX_POLYGLOT_UV_LOCK": "$(rootpath //python/tests/fixtures/adopt_python:uv.lock)",
         "RUST_TEST_THREADS": "1",
     },
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
+    # keep
+    deps = select({
+        "@platforms//os:windows": [],
+        "//conditions:default": [
+            "//cli/test_scratch:dx_test_scratch",
+            "//tools/testing:dx_testing",
+        ],
+    }),
 )
 
 real_source_target(

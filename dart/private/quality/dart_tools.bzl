@@ -1,10 +1,11 @@
 """Quality tool rows for the dart family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
 TOOLS = [
     tool(
         id = "dart",
+        severity = severity(floor = "warning"),
         adapters = {
             "format": ["dart"],
             "lint": ["dart"],
@@ -18,7 +19,7 @@ TOOLS = [
             comment = "#",
             init_order = 5,
             family = "dart",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -27,10 +28,6 @@ TOOLS = [
                 context = "target_coupled",
                 family = "dart",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "rules_dart ships no windows_arm64 SDK",
-                },
             ),
             row(
                 capability = "format",
@@ -38,10 +35,6 @@ TOOLS = [
                 context = "target_coupled",
                 family = "dart",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "rules_dart ships no windows_arm64 SDK",
-                },
             ),
             row(
                 capability = "typecheck",
@@ -49,10 +42,6 @@ TOOLS = [
                 context = "target_coupled",
                 family = "dart",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "rules_dart ships no windows_arm64 SDK",
-                },
             ),
         ],
     ),

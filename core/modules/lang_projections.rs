@@ -1,0 +1,2308 @@
+//! Renders the checked-in projections of every lang.json.
+//!
+//! Usage: `lang_projections` <kind>=<path>... -- <lang.json>...
+
+use core::fmt::Write as _;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use core::iter;
+use serde_json::{Map, Value};
+use std::env;
+use std::fs;
+
+const NON_LANGUAGE: [&str; 1] = ["appimage"];
+
+const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
+
+/// The `<kind>=<path>` arguments; `all_languages_src` and `core_aspects` are the inputs.
+const KINDS: [&str; 13] = [
+    "all_languages.bzl",
+    "all_languages_src",
+    "conformance_quality.bzl",
+    "core_aspects",
+    "ecosystems_languages.json",
+    "families_languages.json",
+    "langs.bzl",
+    "lock_registry.bzl",
+    "lock_registry.json",
+    "quality_members.bzl",
+    "platforms.bzl",
+    "platforms.rs",
+    "platforms_json",
+];
+
+/// `toolchains/<lang>=<path>` renders the load-free toolchain package of one language.
+const TOOLCHAINS_PREFIX: &str = "toolchains/";
+
+const PLATFORMS_REFRESH: &str = "Generated from platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
+
+const LOADS_BEGIN: &str = "# BEGIN GENERATED LANG ASPECT LOADS\n";
+const LOADS_END: &str = "# END GENERATED LANG ASPECT LOADS\n";
+const EXPORTS_BEGIN: &str = "# BEGIN GENERATED LANG ASPECT EXPORTS\n";
+const EXPORTS_END: &str = "# END GENERATED LANG ASPECT EXPORTS\n";
+const SHARDS_BEGIN: &str = "# BEGIN GENERATED LANG SHARD ASPECTS\n";
+const SHARDS_END: &str = "# END GENERATED LANG SHARD ASPECTS\n";
+const TABLES_BEGIN: &str = "# BEGIN GENERATED FAMILY TABLES\n";
+const TABLES_END: &str = "# END GENERATED FAMILY TABLES\n";
+
+/// The family tables every quality file exports, and the union each one becomes.
+const TOOLS: (&str, &str) = ("TOOLS", " | ");
+const SHARD_SPECS: (&str, &str) = ("SHARD_SPECS", " | ");
+const HOOKS: (&str, &str) = ("HOOKS", " | ");
+
+fn read_manifest(path: &Path) -> Result<Value, String> {
+    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Language manifests keyed by their directory name, skipping non-language dirs.
+fn manifests(paths: &[PathBuf]) -> Result<BTreeMap<String, Value>, String> {
+    let mut found = BTreeMap::new();
+    for path in paths {
+        let dir = path
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| format!("{}: no language directory", path.display()))?;
+        if NON_LANGUAGE.contains(&dir) {
+            continue;
+        }
+        found.insert(dir.to_owned(), read_manifest(path)?);
+    }
+    Ok(found)
+}
+
+fn str_at<'a>(value: &'a Value, what: &str) -> Result<&'a str, String> {
+    value
+        .as_str()
+        .ok_or_else(|| format!("{what} is not a string"))
+}
+
+fn pretty(value: &Value) -> Result<String, String> {
+    let mut text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    text.push('\n');
+    Ok(text)
+}
+
+const CORE_FAMILY_KEYS: [&str; 3] = ["owner", "classes", "defaults"];
+
+fn core_families(core: &Value) -> Result<Map<String, Value>, String> {
+    let rows = core["quality"]
+        .as_array()
+        .ok_or("core_aspects quality is not a list")?;
+    let mut families = Map::new();
+    for row in rows {
+        let Some(family) = row.get("family") else {
+            if row.get("aspects").is_none_or(Value::is_null) {
+                return Err(format!(
+                    "core_aspects row {} names no family or aspects",
+                    row["bzl"]
+                ));
+            }
+            let marked = ["file_extensions", "file_names"].iter().any(|key| {
+                row.get(key)
+                    .and_then(Value::as_array)
+                    .is_some_and(|marks| !marks.is_empty())
+            });
+            if !marked {
+                return Err(format!(
+                    "core_aspects row {} names no family or file marks",
+                    row["bzl"]
+                ));
+            }
+            continue;
+        };
+        let family = str_at(family, "core_aspects family")?;
+        let mut entry = Map::new();
+        for key in CORE_FAMILY_KEYS {
+            if let Some(value) = row.get(key) {
+                entry.insert(key.to_owned(), value.clone());
+            }
+        }
+        if !entry.contains_key("owner") || !entry.contains_key("classes") {
+            return Err(format!(
+                "core_aspects family {family} needs an owner and classes"
+            ));
+        }
+        if families
+            .insert(family.to_owned(), Value::Object(entry))
+            .is_some()
+        {
+            return Err(format!("core_aspects family {family} is listed twice"));
+        }
+    }
+    Ok(families)
+}
+
+fn json_decode_line(name: &str, value: Value) -> Result<String, String> {
+    let body = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
+    if body.contains('\\') || body.contains("\"\"\"") {
+        return Err("langs.bzl cannot embed escapes or triple quotes".to_owned());
+    }
+    Ok(format!("{name} = json.decode(\"\"\"{body}\"\"\")\n"))
+}
+
+fn langs_bzl(manifests: &BTreeMap<String, Value>, core: &Value) -> Result<String, String> {
+    let mut langs = Map::new();
+    for manifest in manifests.values() {
+        let mut manifest = manifest.clone();
+        let object = manifest
+            .as_object_mut()
+            .ok_or("lang.json is not an object")?;
+        object.remove("$schema");
+        let name = object
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or("lang.json has no name")?
+            .to_owned();
+        langs.insert(name, manifest);
+    }
+    let langs = json_decode_line("LANGS", Value::Object(langs))?;
+    let core = json_decode_line("CORE_FAMILIES", Value::Object(core_families(core)?))?;
+    Ok(format!(
+        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs}\n{core}"
+    ))
+}
+
+fn lock_registry_entries(manifests: &BTreeMap<String, Value>) -> Result<Vec<Value>, String> {
+    let mut entries = BTreeMap::new();
+    for manifest in manifests.values() {
+        let hubs = manifest
+            .get("setup")
+            .and_then(|setup| setup.get("hubs"))
+            .and_then(Value::as_array);
+        for hub in hubs.into_iter().flatten() {
+            if hub["lock"].is_null() {
+                continue;
+            }
+            let ecosystem = str_at(&hub["ecosystem"], "setup.hubs ecosystem")?.to_owned();
+            entries.insert(
+                ecosystem.clone(),
+                serde_json::json!({
+                    "ecosystem": ecosystem,
+                    "manifest": hub["manifest"],
+                    "lock": hub["lock"],
+                    "hub": hub["hub"],
+                    "imports": hub["imports"],
+                    "state": hub["state"],
+                }),
+            );
+        }
+    }
+    Ok(entries.into_values().collect())
+}
+
+fn lock_registry_bzl(entries: &[Value]) -> Result<String, String> {
+    let mut text = format!(
+        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\", \"//deploy/...\", \"//elixir/...\", \"//julia/...\", \"//python/...\", \"//tools/...\"])\n\nLOCK_REGISTRY = {{\n"
+    );
+    for entry in entries {
+        writeln!(text, "    {}: {{", entry["ecosystem"]).map_err(|e| e.to_string())?;
+        for key in ["hub", "imports", "lock", "manifest", "state"] {
+            let value = if entry[key].is_null() {
+                "None".to_owned()
+            } else {
+                entry[key].to_string()
+            };
+            writeln!(text, "        \"{key}\": {value},").map_err(|e| e.to_string())?;
+        }
+        text.push_str("    },\n");
+    }
+    text.push_str("}\n");
+    Ok(text)
+}
+
+fn lock_registry_json(entries: &[Value]) -> Result<String, String> {
+    let mut entries = entries.to_vec();
+    for entry in &mut entries {
+        if let Some(object) = entry.as_object_mut() {
+            object.remove("state");
+        }
+    }
+    pretty(&Value::Array(entries))
+}
+
+/// `rows` sorted by language name.
+fn by_name(mut rows: Vec<(String, Value)>) -> Vec<Value> {
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    rows.into_iter().map(|(_, row)| row).collect()
+}
+
+/// `{"languages": rows}` with rows sorted by language name.
+fn languages_table(rows: Vec<(String, Value)>) -> Result<String, String> {
+    pretty(&serde_json::json!({ "languages": by_name(rows) }))
+}
+
+fn ecosystems_languages_json(manifests: &BTreeMap<String, Value>) -> Result<String, String> {
+    let mut rows = Vec::new();
+    for manifest in manifests.values() {
+        if manifest["depcheck"].is_null() {
+            continue;
+        }
+        rows.push((
+            str_at(&manifest["name"], "name")?.to_owned(),
+            serde_json::json!({
+                "name": manifest["name"],
+                "depcheck": manifest["depcheck"],
+                "semver": manifest["semver"],
+                "ecosystems": manifest["ecosystems"],
+            }),
+        ));
+    }
+    languages_table(rows)
+}
+
+/// The `quality` and `docs` rows of `core/quality/core_aspects.json`, each as a manifest with that
+/// one entry.
+fn core_manifests(core: &Value) -> Result<Vec<Value>, String> {
+    let mut found = Vec::new();
+    for key in ["quality", "docs"] {
+        let rows = core[key]
+            .as_array()
+            .ok_or_else(|| format!("core_aspects {key} is not a list"))?;
+        found.extend(rows.iter().map(|row| serde_json::json!({ key: row })));
+    }
+    Ok(found)
+}
+
+fn families_languages_json(
+    manifests: &BTreeMap<String, Value>,
+    core: &Value,
+) -> Result<String, String> {
+    let mut rows = Vec::new();
+    for manifest in manifests.values() {
+        let mut row = Map::new();
+        row.insert("name".to_owned(), manifest["name"].clone());
+        for key in ["quality", "docs", "setup", "commands"] {
+            if !manifest[key].is_null() {
+                row.insert(key.to_owned(), manifest[key].clone());
+            }
+        }
+        if row.len() > 1 {
+            if !manifest["platforms"].is_null() {
+                row.insert("platforms".to_owned(), manifest["platforms"].clone());
+            }
+            rows.push((
+                str_at(&manifest["name"], "name")?.to_owned(),
+                Value::Object(row),
+            ));
+        }
+    }
+    pretty(&serde_json::json!({ "core": core, "languages": by_name(rows) }))
+}
+
+fn aspect_names(value: &Value) -> Result<Vec<String>, String> {
+    let items: Vec<&Value> = match value {
+        Value::Array(items) => items.iter().collect(),
+        Value::Object(groups) => groups
+            .values()
+            .flat_map(|group| group.as_array().into_iter().flatten())
+            .collect(),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => Vec::new(),
+    };
+    items
+        .into_iter()
+        .map(|name| str_at(name, "aspect").map(str::to_owned))
+        .collect()
+}
+
+/// Whether `name` is a shard aspect. Others, like `android_sdk_aspect`, only provide for the shards
+/// after them.
+fn is_shard(name: &str) -> bool {
+    name.starts_with("real_")
+}
+
+/// Every (bzl label, aspect) pair a lang.json names under quality and docs.
+fn lang_aspects(manifest: &Value) -> Result<Vec<(String, String)>, String> {
+    let mut found = Vec::new();
+    for table_key in ["quality", "docs"] {
+        let Some(table) = manifest.get(table_key) else {
+            continue;
+        };
+        let label = str_at(&table["bzl"], "bzl")?;
+        for name in aspect_names(&table["aspects"])? {
+            found.push((label.to_owned(), name));
+        }
+    }
+    Ok(found)
+}
+
+/// `text` split around the block between the `begin` and `end` markers: head, block, tail.
+fn split_block<'a>(
+    text: &'a str,
+    begin: &str,
+    end: &str,
+) -> Result<(&'a str, &'a str, &'a str), String> {
+    let start = text
+        .find(begin)
+        .ok_or_else(|| format!("missing {begin:?}"))?
+        + begin.len();
+    let stop = text.find(end).ok_or_else(|| format!("missing {end:?}"))?;
+    match (text.get(..start), text.get(start..stop), text.get(stop..)) {
+        (Some(head), Some(block), Some(tail)) => Ok((head, block, tail)),
+        _ => Err(format!("{begin:?} must come before {end:?}")),
+    }
+}
+
+fn splice(text: &str, begin: &str, end: &str, body: &str) -> Result<String, String> {
+    let (head, _, tail) = split_block(text, begin, end)?;
+    Ok(format!("{head}{body}{tail}"))
+}
+
+/// The quality files whose rows name shard aspects, so they export the family tables.
+fn table_files<'a>(
+    manifests: impl IntoIterator<Item = &'a Value>,
+) -> Result<BTreeSet<String>, String> {
+    let mut found = BTreeSet::new();
+    for manifest in manifests {
+        let Some(quality) = manifest.get("quality") else {
+            continue;
+        };
+        if quality
+            .get("aspects")
+            .is_some_and(|aspects| !aspects.is_null())
+        {
+            found.insert(str_at(&quality["bzl"], "quality.bzl")?.to_owned());
+        }
+    }
+    Ok(found)
+}
+
+/// `_<FILE>_` for a quality file label, such as `_CC_` for `cc/private/quality:cc.bzl`.
+fn table_prefix(label: &str) -> Result<String, String> {
+    let stem = label
+        .rsplit(['/', ':'])
+        .next()
+        .and_then(|file| file.strip_suffix(".bzl"))
+        .ok_or_else(|| format!("{label}: quality.bzl is not a .bzl file"))?;
+    Ok(format!("_{}_", stem.to_uppercase()))
+}
+
+/// Load symbols, `(local, exported)`, keyed by label without the leading `//`.
+type Loads = BTreeMap<String, BTreeSet<(String, String)>>;
+
+/// Each table file's load symbols for `tables`.
+fn table_symbols(files: &BTreeSet<String>, tables: &[(&str, &str)]) -> Result<Loads, String> {
+    let mut found = BTreeMap::new();
+    let mut owners: BTreeMap<String, &str> = BTreeMap::new();
+    for label in files {
+        let prefix = table_prefix(label)?;
+        if let Some(other) = owners.insert(prefix.clone(), label) {
+            return Err(format!(
+                "{other} and {label} share the table prefix {prefix}"
+            ));
+        }
+        let symbols = tables
+            .iter()
+            .map(|(table, _)| (format!("{prefix}{table}"), (*table).to_owned()))
+            .collect();
+        found.insert(label.clone(), symbols);
+    }
+    Ok(found)
+}
+
+/// One `_FAMILY_<TABLE> = ...` line per table, joining every file's table in label order.
+fn table_unions(files: &BTreeSet<String>, tables: &[(&str, &str)]) -> Result<String, String> {
+    let mut text = String::new();
+    for (table, join) in tables {
+        let parts = files
+            .iter()
+            .map(|label| table_prefix(label).map(|prefix| format!("{prefix}{table}")))
+            .collect::<Result<Vec<_>, _>>()?;
+        if parts.is_empty() {
+            return Err(format!("no quality file exports {table}"));
+        }
+        writeln!(text, "_FAMILY_{table} = {}", parts.join(join)).map_err(|e| e.to_string())?;
+    }
+    text.push_str("_FAMILY_FILES = {\n");
+    for label in files {
+        let prefix = table_prefix(label)?;
+        writeln!(
+            text,
+            "    \"{label}\": struct(shard_specs = {prefix}SHARD_SPECS, tools = {prefix}TOOLS),"
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    text.push_str("}\n");
+    Ok(text)
+}
+
+/// `load(...)` lines in buildifier's order: labels by package, then file; within a load, plain
+/// names first, then aliases by local name.
+fn load_lines(loads: &Loads) -> String {
+    let mut loads: Vec<_> = loads.iter().collect();
+    loads.sort_by_key(|(label, _)| label.split_once(':'));
+    loads
+        .into_iter()
+        .map(|(label, symbols)| {
+            let (plain, aliased): (Vec<_>, Vec<_>) = symbols
+                .iter()
+                .partition(|(local, exported)| local == exported);
+            let symbols: Vec<String> = plain
+                .iter()
+                .map(|(name, _)| format!("\"{name}\""))
+                .chain(
+                    aliased
+                        .iter()
+                        .map(|(local, exported)| format!("{local} = \"{exported}\"")),
+                )
+                .collect();
+            format!("load(\"//{label}\", {})\n", symbols.join(", "))
+        })
+        .collect()
+}
+
+/// The symbols of the one-line `load("//...", ...)` statements that make up `block`.
+fn parse_loads(block: &str) -> Result<Loads, String> {
+    let mut loads = Loads::new();
+    for line in block.lines() {
+        let (label, args) = line
+            .strip_prefix("load(\"//")
+            .and_then(|rest| rest.strip_suffix(')'))
+            .and_then(|rest| rest.split_once("\", "))
+            .ok_or_else(|| format!("{line:?} is not a one-line load of a //label"))?;
+        let symbols = loads.entry(label.to_owned()).or_default();
+        for arg in args.split(", ") {
+            let (local, quoted) = match arg.split_once(" = ") {
+                Some((local, quoted)) => (Some(local), quoted),
+                None => (None, arg),
+            };
+            let exported = quoted
+                .strip_prefix('"')
+                .and_then(|name| name.strip_suffix('"'))
+                .ok_or_else(|| format!("{line:?}: {arg:?} is not a load symbol"))?;
+            symbols.insert((local.unwrap_or(exported).to_owned(), exported.to_owned()));
+        }
+    }
+    Ok(loads)
+}
+
+/// Whether `local = "exported"` of `label` is a symbol the generator writes: an aspect alias
+/// `_<aspect>` or a family table alias `_<FILE>_<TABLE>`.
+fn generated_symbol(
+    label: &str,
+    (local, exported): &(String, String),
+    tables: &[(&str, &str)],
+) -> Result<bool, String> {
+    if exported.ends_with("_aspect") && local.strip_prefix('_') == Some(exported.as_str()) {
+        return Ok(true);
+    }
+    if tables.iter().any(|(table, _)| table == exported) {
+        return Ok(*local == format!("{}{exported}", table_prefix(label)?));
+    }
+    Ok(false)
+}
+
+fn all_languages_bzl(
+    manifests: &BTreeMap<String, Value>,
+    core: &Value,
+    current: &str,
+) -> Result<String, String> {
+    let core = core_manifests(core)?;
+    let tables = [TOOLS, SHARD_SPECS, HOOKS];
+    let files = table_files(manifests.values().chain(&core))?;
+    let mut table_loads = table_symbols(&files, &tables)?;
+    let mut aspects = BTreeSet::new();
+    let mut shard_aspects = BTreeSet::new();
+    for manifest in manifests.values().chain(&core) {
+        aspects.extend(lang_aspects(manifest)?);
+        if let Some(groups @ Value::Object(_)) =
+            manifest.get("quality").and_then(|q| q.get("aspects"))
+        {
+            shard_aspects.extend(aspect_names(groups)?.into_iter().filter(|n| is_shard(n)));
+        }
+    }
+    let mut by_label: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (label, name) in &aspects {
+        by_label.entry(label).or_default().push(name);
+    }
+    let (_, current_loads, _) = split_block(current, LOADS_BEGIN, LOADS_END)?;
+    let mut loads = Loads::new();
+    for (label, symbols) in parse_loads(current_loads)? {
+        for symbol in symbols {
+            if !generated_symbol(&label, &symbol, &tables)? {
+                loads.entry(label.clone()).or_default().insert(symbol);
+            }
+        }
+    }
+    for (label, names) in &by_label {
+        let symbols = loads.entry((*label).to_owned()).or_default();
+        symbols.extend(table_loads.remove(*label).unwrap_or_default());
+        symbols.extend(names.iter().map(|n| (format!("_{n}"), (*n).to_owned())));
+    }
+    if let Some(label) = table_loads.keys().next() {
+        return Err(format!("{label} names no aspect"));
+    }
+    let loads = load_lines(&loads);
+    let exports: Vec<String> = aspects.iter().map(|(_, n)| format!("{n} = _{n}")).collect();
+    let exports = format!("{}\n", exports.join("\n\n"));
+    let mut shards = String::from("_SHARD_ASPECTS = {\n");
+    for name in &shard_aspects {
+        let shard = name
+            .strip_suffix("_aspect")
+            .ok_or_else(|| format!("{name}: aspect names end in _aspect"))?;
+        writeln!(shards, "    \"{shard}\": _{name},").map_err(|e| e.to_string())?;
+    }
+    shards.push_str("}\n");
+    let text = splice(current, LOADS_BEGIN, LOADS_END, &loads)?;
+    let text = splice(&text, EXPORTS_BEGIN, EXPORTS_END, &exports)?;
+    let text = splice(
+        &text,
+        TABLES_BEGIN,
+        TABLES_END,
+        &table_unions(&files, &tables)?,
+    )?;
+    splice(&text, SHARDS_BEGIN, SHARDS_END, &shards)
+}
+
+fn conformance_quality_bzl(manifests: &BTreeMap<String, Value>) -> Result<String, String> {
+    // Keyed by (package, file) so the loads sort by package first, as buildifier keeps them.
+    let mut loads: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+    let mut subjects = Vec::new();
+    for (lang, manifest) in manifests {
+        let quality = &manifest["quality"];
+        let mut kinds = Vec::new();
+        for kind in ["format", "lint"] {
+            let Some(names) = quality
+                .get("aspects")
+                .and_then(|aspects| aspects.get(kind))
+                .filter(|names| names.is_array())
+            else {
+                continue;
+            };
+            let names: Vec<String> = aspect_names(names)?
+                .into_iter()
+                .filter(|n| is_shard(n))
+                .collect();
+            if names.is_empty() {
+                continue;
+            }
+            let label = str_at(&quality["bzl"], "quality.bzl")?;
+            let (package, file) = label
+                .split_once(':')
+                .ok_or_else(|| format!("{label}: quality.bzl is not package:file"))?;
+            loads
+                .entry((package.to_owned(), file.to_owned()))
+                .or_default()
+                .extend(names.iter().cloned());
+            kinds.push((kind, names));
+        }
+        if !kinds.is_empty() {
+            subjects.push((lang, kinds));
+        }
+    }
+    loads
+        .entry((
+            "core/quality/testdata".to_owned(),
+            "config_subject.bzl".to_owned(),
+        ))
+        .or_default()
+        .insert("config_subject_rule".to_owned());
+    let mut text = format!("\"\"\"{REFRESH}\"\"\"\n\n");
+    for ((package, file), names) in &loads {
+        let names: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
+        writeln!(text, "load(\"//{package}:{file}\", {})", names.join(", "))
+            .map_err(|e| e.to_string())?;
+    }
+    for (lang, kinds) in &subjects {
+        for (kind, names) in kinds {
+            write!(
+                text,
+                "\n{lang}_{kind}_subject = config_subject_rule([{}])\n",
+                names.join(", ")
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    text.push_str("\nQUALITY_SUBJECTS = {\n");
+    for (lang, kinds) in &subjects {
+        writeln!(text, "    \"{lang}\": {{").map_err(|e| e.to_string())?;
+        for (kind, _) in kinds {
+            writeln!(text, "        \"{kind}\": {lang}_{kind}_subject,")
+                .map_err(|e| e.to_string())?;
+        }
+        text.push_str("    },\n");
+    }
+    text.push_str("}\n");
+    Ok(text)
+}
+
+/// The `@rules_dx` label of a `<package>:<file>` bzl a quality table names.
+fn rules_dx_label(bzl: &str) -> String {
+    format!("@rules_dx//{bzl}")
+}
+
+/// Every (family id, bzl) a lang.json or `core_aspects` row puts under quality, with the
+/// capabilities of its shard aspects. Several rows of one bzl add up to that bzl's capabilities.
+fn quality_rows(
+    manifests: &BTreeMap<String, Value>,
+    core: &Value,
+) -> Result<Vec<QualityMember>, String> {
+    let mut rows = Vec::new();
+    for manifest in manifests.values() {
+        let quality = &manifest["quality"];
+        if quality.is_null() {
+            continue;
+        }
+        let name = str_at(&manifest["name"], "name")?;
+        let mut ids = vec![name];
+        if !quality["family"].is_null() {
+            ids.push(str_at(&quality["family"], "quality family")?);
+        }
+        for id in ids {
+            rows.push((id.to_owned(), quality));
+        }
+    }
+    let core_rows = core["quality"]
+        .as_array()
+        .ok_or("core_aspects quality is not a list")?;
+    let mut tool_members = Vec::new();
+    for row in core_rows {
+        if !row["family"].is_null() {
+            rows.push((
+                str_at(&row["family"], "core_aspects family")?.to_owned(),
+                row,
+            ));
+        } else if let Some(tool) = row_tool(row)? {
+            tool_members.push(QualityMember {
+                member: format!("{}_MEMBER", tool.to_uppercase()),
+                id: tool,
+                bzl: rules_dx_label(str_at(&row["bzl"], "bzl")?),
+                capabilities: shard_capabilities(row)?,
+            });
+        }
+    }
+    let mut capabilities: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for manifest in manifests.values() {
+        add_capabilities(&mut capabilities, &manifest["quality"])?;
+    }
+    for row in core_rows {
+        if row["family"].is_null() && row_tool(row)?.is_some() {
+            continue;
+        }
+        add_capabilities(&mut capabilities, row)?;
+    }
+    let mut members = rows
+        .into_iter()
+        .map(|(id, row)| {
+            let bzl = rules_dx_label(str_at(&row["bzl"], "bzl")?);
+            let capabilities = capabilities.get(&bzl).cloned().unwrap_or_default();
+            Ok(QualityMember {
+                id,
+                bzl,
+                member: "MEMBER".to_owned(),
+                capabilities,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    members.extend(tool_members);
+    Ok(members)
+}
+
+#[derive(Debug, PartialEq)]
+struct QualityMember {
+    id: String,
+    bzl: String,
+    member: String,
+    capabilities: BTreeSet<String>,
+}
+
+fn row_tool(row: &Value) -> Result<Option<String>, String> {
+    match row["tools"].as_array().map(Vec::as_slice) {
+        None | Some([]) => Ok(None),
+        Some([tool]) => Ok(Some(str_at(tool, "core_aspects tool")?.to_owned())),
+        Some(_) => Err(format!(
+            "core_aspects row {} names more than one tool",
+            row["bzl"]
+        )),
+    }
+}
+
+fn shard_capabilities(row: &Value) -> Result<BTreeSet<String>, String> {
+    let mut capabilities = BTreeMap::new();
+    add_capabilities(&mut capabilities, row)?;
+    Ok(capabilities.into_values().flatten().collect())
+}
+
+/// Adds the capabilities of the row's shard aspects to its bzl's entry.
+fn add_capabilities(
+    capabilities: &mut BTreeMap<String, BTreeSet<String>>,
+    row: &Value,
+) -> Result<(), String> {
+    if row.is_null() {
+        return Ok(());
+    }
+    let entry = capabilities
+        .entry(rules_dx_label(str_at(&row["bzl"], "bzl")?))
+        .or_default();
+    if let Value::Object(groups) = &row["aspects"] {
+        for (capability, names) in groups {
+            if aspect_names(names)?.iter().any(|name| is_shard(name)) {
+                entry.insert(capability.clone());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn quality_members_bzl(
+    manifests: &BTreeMap<String, Value>,
+    core: &Value,
+) -> Result<String, String> {
+    let mut members: BTreeMap<String, QualityMember> = BTreeMap::new();
+    for member in quality_rows(manifests, core)? {
+        if let Some(other) = members.get(&member.id)
+            && (&other.bzl, &other.member) != (&member.bzl, &member.member)
+        {
+            return Err(format!(
+                "quality family {} names both {} and {}",
+                member.id, other.bzl, member.bzl
+            ));
+        }
+        members.insert(member.id.clone(), member);
+    }
+    let mut text =
+        format!("\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\"])\n\nQUALITY_MEMBERS = {{\n");
+    for (id, member) in &members {
+        let caps: Vec<String> = member
+            .capabilities
+            .iter()
+            .map(|cap| format!("\"{cap}\""))
+            .collect();
+        let symbol = if member.member == "MEMBER" {
+            String::new()
+        } else {
+            format!(", \"member\": \"{}\"", member.member)
+        };
+        writeln!(
+            text,
+            "    \"{id}\": {{\"bzl\": \"{}\", \"capabilities\": [{}]{symbol}}},",
+            member.bzl,
+            caps.join(", ")
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    text.push_str("}\n");
+    Ok(text)
+}
+
+struct PlatformTable {
+    platforms: Map<String, Value>,
+    os_constraints: Value,
+    cpu_constraints: Value,
+    host: Vec<String>,
+    supported: Vec<String>,
+    emulated_by: Map<String, Value>,
+}
+
+fn platform_constraints(name: &str, row: &Value, table: &Value) -> Result<Vec<Value>, String> {
+    let os = str_at(row.get("os").unwrap_or(&Value::Null), &format!("{name} os"))?;
+    let cpu = str_at(
+        row.get("cpu").unwrap_or(&Value::Null),
+        &format!("{name} cpu"),
+    )?;
+    let mut constraints = table
+        .get("os")
+        .and_then(|os_table| os_table.get(os))
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("{name}: os {os} is not in the os table"))?
+        .clone();
+    let cpu_constraint = table
+        .get("cpu")
+        .and_then(|cpu_table| cpu_table.get(cpu))
+        .filter(|constraint| constraint.is_string())
+        .ok_or_else(|| format!("{name}: cpu {cpu} is not in the cpu table"))?;
+    if !constraints.contains(cpu_constraint) {
+        constraints.push(cpu_constraint.clone());
+    }
+    Ok(constraints)
+}
+
+fn platform_table(table: &Value) -> Result<PlatformTable, String> {
+    let rows = table["platforms"]
+        .as_object()
+        .ok_or("platforms.json platforms is not an object")?;
+    let mut found = PlatformTable {
+        platforms: Map::new(),
+        os_constraints: table["os"].clone(),
+        cpu_constraints: table["cpu"].clone(),
+        host: Vec::new(),
+        supported: Vec::new(),
+        emulated_by: Map::new(),
+    };
+    for (name, row) in rows {
+        let mut entry = row
+            .as_object()
+            .ok_or_else(|| format!("{name} is not an object"))?
+            .clone();
+        for key in ["owner", "rust", "c"] {
+            str_at(&row[key], &format!("{name} {key}"))?;
+        }
+        if let Some(names) = row.get("names") {
+            let names = names
+                .as_object()
+                .ok_or_else(|| format!("{name} names is not an object"))?;
+            for (scheme, value) in names {
+                str_at(value, &format!("{name} names {scheme}"))?;
+            }
+        }
+        if let Some(emulator) = row.get("emulated_by") {
+            let emulator = str_at(emulator, &format!("{name} emulated_by"))?;
+            if emulator == name
+                || rows.get(emulator).and_then(|r| r["host"].as_bool()) != Some(true)
+            {
+                return Err(format!(
+                    "{name} is emulated_by {emulator}, which is not another host platform"
+                ));
+            }
+            found
+                .emulated_by
+                .insert(name.clone(), Value::String(emulator.to_owned()));
+        }
+        let host = row["host"]
+            .as_bool()
+            .ok_or_else(|| format!("{name} host is not a boolean"))?;
+        let supported = row["supported"]
+            .as_bool()
+            .ok_or_else(|| format!("{name} supported is not a boolean"))?;
+        if supported && !host {
+            return Err(format!("{name} is supported but not a host"));
+        }
+        if host {
+            found.host.push(name.clone());
+        }
+        if supported {
+            found.supported.push(name.clone());
+        }
+        entry.insert(
+            "constraints".to_owned(),
+            Value::Array(platform_constraints(name, row, table)?),
+        );
+        entry
+            .entry("libc")
+            .or_insert_with(|| Value::Object(Map::new()));
+        found.platforms.insert(name.clone(), Value::Object(entry));
+    }
+    Ok(found)
+}
+
+fn toolchain_target(
+    template: &str,
+    slug: &str,
+    platform: Option<&Value>,
+    exec: Option<&Value>,
+    axes: &[(&str, &str)],
+) -> Result<String, String> {
+    let mut target = template.replace("{platform}", slug);
+    for (row, prefix) in [(platform, ""), (exec, "exec_")] {
+        let Some(row) = row else { continue };
+        for axis in ["os", "cpu"] {
+            let value = str_at(&row[axis], axis)?;
+            target = target.replace(&format!("{{{prefix}{axis}}}"), value);
+        }
+        if let Some(names) = row["names"].as_object() {
+            for (scheme, value) in names {
+                let value = str_at(value, &format!("{slug} names {scheme}"))?;
+                target = target.replace(&format!("{{{prefix}{scheme}}}"), value);
+            }
+        }
+    }
+    for (axis, value) in axes {
+        target = target.replace(&format!("{{{axis}}}"), value);
+    }
+    if (platform.is_some() || !axes.is_empty())
+        && let Some((_, rest)) = target.split_once('{')
+    {
+        let placeholder = rest.split_once('}').map_or(rest, |(head, _)| head);
+        return Err(format!(
+            "{slug}: target {template} uses {{{placeholder}}} which is not in its os, cpu, names or variants"
+        ));
+    }
+    Ok(target)
+}
+
+fn toolchain_side(lang: &str, side: &Value) -> Result<&'static str, String> {
+    match side.as_str().unwrap_or("exec") {
+        "exec" => Ok("exec"),
+        "target" => Ok("target"),
+        "both" => Ok("both"),
+        other => Err(format!(
+            "{lang}: toolchains side {other} is not exec, target or both"
+        )),
+    }
+}
+
+struct ToolchainRow {
+    name: String,
+    exec: Option<Vec<String>>,
+    target: Option<Vec<String>>,
+    settings: Vec<String>,
+    toolchain: String,
+    toolchain_type: String,
+    variant_settings: usize,
+}
+
+fn string_list(value: &Value, what: &str) -> Result<Vec<String>, String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|item| str_at(item, what).map(str::to_owned))
+        .collect()
+}
+
+fn optional_list(value: &Value, what: &str) -> Result<Option<Vec<String>>, String> {
+    if value.is_null() {
+        Ok(None)
+    } else {
+        string_list(value, what).map(Some)
+    }
+}
+
+struct VariantValue {
+    name: String,
+    constraints: Vec<String>,
+    settings: Vec<String>,
+}
+
+struct VariantAxis {
+    name: String,
+    values: Vec<VariantValue>,
+}
+
+/// One toolchain type of a language: the main block, or one `extra` companion type.
+struct ToolchainKind {
+    prefix: String,
+    label: String,
+    bare: String,
+    side: &'static str,
+    toolchain_type: String,
+    target: String,
+    settings: Vec<String>,
+    platforms: Option<Vec<String>>,
+    all_pairs: bool,
+    cross: Vec<(String, String)>,
+    libc: Vec<String>,
+    axes: Vec<VariantAxis>,
+    os_constraints: BTreeMap<String, Vec<String>>,
+    platform_constraints: BTreeMap<String, Vec<String>>,
+}
+
+fn constraint_map(value: &Value, what: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let Some(map) = value.as_object() else {
+        return Ok(BTreeMap::new());
+    };
+    map.iter()
+        .map(|(key, labels)| Ok((key.clone(), string_list(labels, what)?)))
+        .collect()
+}
+
+fn toolchain_kind(
+    lang: &str,
+    spec: &Value,
+    extra: Option<&str>,
+    main: Option<&ToolchainKind>,
+) -> Result<ToolchainKind, String> {
+    let side = toolchain_side(lang, &spec["side"])?;
+    let prefix = extra.map_or_else(|| side.to_owned(), |name| format!("{side}_{name}"));
+    let all_pairs = match spec["pairs"].as_str() {
+        None if spec["pairs"].is_null() => false,
+        Some("same") => false,
+        Some("all") => true,
+        _ => return Err(format!("{lang}: toolchains pairs is not same or all")),
+    };
+    let mut cross = Vec::new();
+    for pair in spec["cross"].as_array().into_iter().flatten() {
+        match pair.as_array().map(Vec::as_slice) {
+            Some([exec, target]) => cross.push((
+                str_at(exec, "toolchains cross exec")?.to_owned(),
+                str_at(target, "toolchains cross target")?.to_owned(),
+            )),
+            _ => {
+                return Err(format!(
+                    "{lang}: toolchains cross entries are [exec, target]"
+                ));
+            }
+        }
+    }
+    let mut axes = Vec::new();
+    for (axis, values) in spec["variants"].as_object().into_iter().flatten() {
+        let values = values
+            .as_object()
+            .ok_or_else(|| format!("{lang}: toolchains variants {axis} is not an object"))?;
+        axes.push(VariantAxis {
+            name: axis.clone(),
+            values: values
+                .iter()
+                .map(|(name, value)| {
+                    Ok(VariantValue {
+                        name: name.clone(),
+                        constraints: string_list(&value["constraints"], "variant constraints")?,
+                        settings: string_list(
+                            &value["target_settings"],
+                            "variant target_settings",
+                        )?,
+                    })
+                })
+                .collect::<Result<_, String>>()?,
+        });
+    }
+    let kind = ToolchainKind {
+        label: extra.unwrap_or_default().to_owned(),
+        bare: if extra.is_some() {
+            prefix.clone()
+        } else {
+            lang.to_owned()
+        },
+        prefix,
+        side,
+        toolchain_type: str_at(&spec["type"], "toolchains type")?.to_owned(),
+        target: str_at(&spec["target"], "toolchains target")?.to_owned(),
+        settings: optional_list(&spec["target_settings"], "toolchains target_settings")?
+            .or_else(|| main.map(|main| main.settings.clone()))
+            .unwrap_or_default(),
+        platforms: match optional_list(&spec["platforms"], "toolchains platform")? {
+            Some(own) if own.is_empty() => None,
+            Some(own) => Some(own),
+            None => main.and_then(|main| main.platforms.clone()),
+        },
+        all_pairs,
+        cross,
+        libc: string_list(&spec["libc"], "toolchains libc")?,
+        axes,
+        os_constraints: constraint_map(
+            spec["constraints"].get("os").unwrap_or(&Value::Null),
+            "toolchains os constraints",
+        )?,
+        platform_constraints: constraint_map(
+            spec["constraints"].get("platform").unwrap_or(&Value::Null),
+            "toolchains platform constraints",
+        )?,
+    };
+    if kind.platforms.is_none() {
+        for (used, what) in [
+            (kind.all_pairs || !kind.cross.is_empty(), "pairs or cross"),
+            (!kind.libc.is_empty(), "libc"),
+            (
+                !kind.os_constraints.is_empty() || !kind.platform_constraints.is_empty(),
+                "constraints",
+            ),
+        ] {
+            if used {
+                return Err(format!("{lang}: toolchains {what} needs platforms"));
+            }
+        }
+    }
+    if kind.side != "both" && (kind.all_pairs || !kind.cross.is_empty()) {
+        return Err(format!("{lang}: toolchains pairs and cross need side both"));
+    }
+    Ok(kind)
+}
+
+fn push_unique(list: &mut Vec<String>, labels: &[String]) {
+    for label in labels {
+        if !list.contains(label) {
+            list.push(label.clone());
+        }
+    }
+}
+
+struct Cell<'a> {
+    exec: &'a str,
+    target: &'a str,
+    libc: Option<&'a str>,
+}
+
+/// The exec by target cells of a kind: the same-platform ones, their libc variants, then the cross pairs.
+fn kind_cells<'a>(kind: &'a ToolchainKind, table: &PlatformTable) -> Vec<Cell<'a>> {
+    let mut cells = Vec::new();
+    let platforms = kind.platforms.as_deref().unwrap_or_default();
+    for name in platforms {
+        cells.push(Cell {
+            exec: name,
+            target: name,
+            libc: None,
+        });
+        for libc in &kind.libc {
+            if table
+                .platforms
+                .get(name.as_str())
+                .is_some_and(|row| row["libc"].get(libc).is_some())
+            {
+                cells.push(Cell {
+                    exec: name,
+                    target: name,
+                    libc: Some(libc),
+                });
+            }
+        }
+    }
+    if kind.all_pairs {
+        for exec in platforms {
+            for target in platforms.iter().filter(|target| *target != exec) {
+                cells.push(Cell {
+                    exec,
+                    target,
+                    libc: None,
+                });
+            }
+        }
+    }
+    for (exec, target) in &kind.cross {
+        cells.push(Cell {
+            exec,
+            target,
+            libc: None,
+        });
+    }
+    cells
+}
+
+fn variant_combinations(axes: &[VariantAxis]) -> Vec<Vec<(&str, &VariantValue)>> {
+    let mut combos = vec![Vec::new()];
+    for axis in axes {
+        combos = combos
+            .into_iter()
+            .flat_map(|combo| {
+                axis.values.iter().map(move |value| {
+                    let mut next = combo.clone();
+                    next.push((axis.name.as_str(), value));
+                    next
+                })
+            })
+            .collect();
+    }
+    combos
+}
+
+fn kind_rows(
+    lang: &str,
+    kind: &ToolchainKind,
+    table: &PlatformTable,
+) -> Result<Vec<ToolchainRow>, String> {
+    let platform = |name: &str| {
+        table
+            .platforms
+            .get(name)
+            .ok_or_else(|| format!("{lang}: toolchains platform {name} is not in platforms.json"))
+    };
+    let has_exec = matches!(kind.side, "exec" | "both");
+    let has_target = matches!(kind.side, "target" | "both");
+    let cells: Vec<Option<Cell>> = if kind.platforms.is_some() {
+        kind_cells(kind, table).into_iter().map(Some).collect()
+    } else {
+        vec![None]
+    };
+    let mut rows = Vec::new();
+    for cell in &cells {
+        for combo in variant_combinations(&kind.axes) {
+            let mut parts = Vec::new();
+            let mut exec = None;
+            let mut target = None;
+            let mut shaped = None;
+            let mut exec_shaped = None;
+            let mut derived = false;
+            let mut extra_constraints = Vec::new();
+            let mut exec_extra = Vec::new();
+            if let Some(cell) = cell {
+                let exec_row = platform(cell.exec)?;
+                let target_row = platform(cell.target)?;
+                parts.push(cell.exec.to_owned());
+                if cell.exec != cell.target {
+                    parts.extend(["to".to_owned(), cell.target.to_owned()]);
+                    derived = true;
+                }
+                if let Some(libc) = cell.libc {
+                    parts.push(libc.to_owned());
+                    derived = true;
+                }
+                let mut target_list =
+                    string_list(&target_row["constraints"], "platform constraints")?;
+                if let Some(libc) = cell.libc {
+                    let labels = string_list(
+                        target_row["libc"]
+                            .get(libc)
+                            .and_then(|row| row.get("constraints"))
+                            .unwrap_or(&Value::Null),
+                        "libc constraints",
+                    )?;
+                    push_unique(&mut target_list, &labels);
+                }
+                exec = has_exec
+                    .then(|| string_list(&exec_row["constraints"], "platform constraints"))
+                    .transpose()?;
+                target = has_target.then_some(target_list);
+                for (wanted, (name, row), sink) in [
+                    (has_exec, (cell.exec, exec_row), &mut exec_extra),
+                    (
+                        has_target,
+                        (cell.target, target_row),
+                        &mut extra_constraints,
+                    ),
+                ] {
+                    if !wanted {
+                        continue;
+                    }
+                    if let Some(labels) = kind.os_constraints.get(str_at(&row["os"], "os")?) {
+                        push_unique(sink, labels);
+                    }
+                    if let Some(labels) = kind.platform_constraints.get(name) {
+                        push_unique(sink, labels);
+                    }
+                }
+                shaped = Some(if has_target { target_row } else { exec_row });
+                exec_shaped = Some(exec_row);
+            }
+            let mut settings = kind.settings.clone();
+            let base_settings = settings.len();
+            for (_, value) in &combo {
+                parts.push(value.name.clone());
+                push_unique(&mut extra_constraints, &value.constraints);
+                push_unique(&mut settings, &value.settings);
+            }
+            if has_target {
+                if !extra_constraints.is_empty() {
+                    push_unique(target.get_or_insert_with(Vec::new), &extra_constraints);
+                }
+            } else {
+                push_unique(&mut exec_extra, &extra_constraints);
+            }
+            if !exec_extra.is_empty() {
+                push_unique(exec.get_or_insert_with(Vec::new), &exec_extra);
+            }
+            let name = if cell.is_none() {
+                iter::once(kind.bare.clone())
+                    .chain(parts.iter().cloned())
+                    .collect::<Vec<_>>()
+            } else if derived {
+                Some(kind.label.clone())
+                    .filter(|label| !label.is_empty())
+                    .into_iter()
+                    .chain(parts.iter().cloned())
+                    .collect()
+            } else {
+                iter::once(kind.prefix.clone())
+                    .chain(parts.iter().cloned())
+                    .collect()
+            };
+            let axes: Vec<(&str, &str)> = combo
+                .iter()
+                .map(|(axis, value)| (*axis, value.name.as_str()))
+                .collect();
+            let variant_settings = settings.len() - base_settings;
+            rows.push(ToolchainRow {
+                name: name.join("_"),
+                exec,
+                target,
+                settings,
+                toolchain: toolchain_target(
+                    &kind.target,
+                    &parts.join("_"),
+                    shaped,
+                    exec_shaped,
+                    &axes,
+                )?,
+                toolchain_type: kind.toolchain_type.clone(),
+                variant_settings,
+            });
+        }
+    }
+    Ok(rows)
+}
+
+/// One load-free `toolchain()` per cell of each toolchain type's axes, most constrained first.
+fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<String, String> {
+    let spec = manifest
+        .get("toolchains")
+        .ok_or_else(|| format!("{lang} has no toolchains block"))?;
+    let table = platform_table(table)?;
+    let mut kinds = vec![toolchain_kind(lang, spec, None, None)?];
+    for extra in spec["extra"].as_array().into_iter().flatten() {
+        let name = str_at(&extra["name"], "toolchains extra name")?;
+        kinds.push(toolchain_kind(lang, extra, Some(name), kinds.first())?);
+    }
+    let mut rows = Vec::new();
+    for kind in &kinds {
+        rows.extend(kind_rows(lang, kind, &table)?);
+    }
+    let depth = |row: &ToolchainRow| {
+        row.exec
+            .iter()
+            .chain(&row.target)
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0)
+            + row.variant_settings
+    };
+    for row in &mut rows {
+        row.name = format!("r{:02}_{}", 99 - depth(row).min(99), row.name);
+    }
+    rows.sort_by(|a, b| a.name.cmp(&b.name));
+    if let Some(name) = rows.windows(2).find_map(|pair| match pair {
+        [a, b] if a.name == b.name => Some(&a.name),
+        _ => None,
+    }) {
+        return Err(format!("{lang}: two toolchains are named {name}"));
+    }
+    let mut text = format!(
+        "# gazelle:ignore\n# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
+    );
+    for row in rows {
+        write!(text, "\ntoolchain(\n    name = \"{}\",\n", row.name).map_err(|e| e.to_string())?;
+        for (attr, list) in [
+            ("exec_compatible_with", &row.exec),
+            ("target_compatible_with", &row.target),
+        ] {
+            if let Some(list) = list {
+                label_list(&mut text, attr, list)?;
+            }
+        }
+        if !row.settings.is_empty() {
+            label_list(&mut text, "target_settings", &row.settings)?;
+        }
+        write!(
+            text,
+            "    toolchain = \"{}\",\n    toolchain_type = \"{}\",\n)\n",
+            row.toolchain, row.toolchain_type
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(text)
+}
+
+fn label_list(text: &mut String, attr: &str, labels: &[String]) -> Result<(), String> {
+    writeln!(text, "    {attr} = [").map_err(|e| e.to_string())?;
+    for label in labels {
+        writeln!(text, "        \"{label}\",").map_err(|e| e.to_string())?;
+    }
+    text.push_str("    ],\n");
+    Ok(())
+}
+
+fn platforms_bzl(table: &Value) -> Result<String, String> {
+    let table = platform_table(table)?;
+    let platforms = json_decode_line("PLATFORMS", Value::Object(table.platforms))?;
+    let os = json_decode_line("OS_CONSTRAINTS", table.os_constraints)?;
+    let cpu = json_decode_line("CPU_CONSTRAINTS", table.cpu_constraints)?;
+    let emulated_by = json_decode_line("EMULATED_BY", Value::Object(table.emulated_by))?;
+    let host = name_list(&table.host)?;
+    let supported = name_list(&table.supported)?;
+    Ok(format!(
+        "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\nvisibility(\"public\")\n\n{platforms}\n{os}\n{cpu}\n{emulated_by}\nHOST_PLATFORMS = {host}\n\nSUPPORTED_PLATFORMS = {supported}\n"
+    ))
+}
+
+fn name_list(names: &[String]) -> Result<String, String> {
+    let quoted = names
+        .iter()
+        .map(|name| serde_json::to_string(name).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(format!("[{}]", quoted.join(", ")))
+}
+
+fn rust_names(name: &str, doc: &str, names: &[String]) -> Result<String, String> {
+    Ok(format!(
+        "/// {doc}\npub const {name}: [&str; {}] = {};\n",
+        names.len(),
+        name_list(names)?
+    ))
+}
+
+fn platforms_rs(table: &Value) -> Result<String, String> {
+    let table = platform_table(table)?;
+    Ok(format!(
+        "{}{}",
+        rust_names(
+            "HOST_PLATFORMS",
+            "Platforms that can host the toolchain.",
+            &table.host
+        )?,
+        rust_names(
+            "SUPPORTED_PLATFORMS",
+            "Platforms the rules support.",
+            &table.supported
+        )?
+    ))
+}
+
+/// Splits `<kind>=<path>... -- <lang.json>...` into named paths and inputs.
+fn parse(args: &[OsString]) -> Result<(BTreeMap<&str, PathBuf>, Vec<PathBuf>), String> {
+    let mut named = BTreeMap::new();
+    let mut rest = args.iter();
+    for arg in rest.by_ref() {
+        let arg = arg
+            .to_str()
+            .ok_or_else(|| format!("{}: not UTF-8", arg.to_string_lossy()))?;
+        if arg == "--" {
+            break;
+        }
+        let (kind, path) = arg
+            .split_once('=')
+            .and_then(|(kind, path)| {
+                KINDS
+                    .iter()
+                    .find(|k| **k == kind)
+                    .map(|k| (*k, path))
+                    .or_else(|| kind.starts_with(TOOLCHAINS_PREFIX).then_some((kind, path)))
+            })
+            .ok_or_else(|| {
+                format!(
+                    "{arg}: expected <kind>=<path>, kind one of {}",
+                    KINDS.join(", ")
+                )
+            })?;
+        if named.insert(kind, PathBuf::from(path)).is_some() {
+            return Err(format!("{kind} given twice"));
+        }
+    }
+    Ok((named, rest.map(PathBuf::from).collect()))
+}
+
+fn render(
+    kind: &str,
+    manifests: &BTreeMap<String, Value>,
+    core: &Value,
+    named: &BTreeMap<&str, PathBuf>,
+) -> Result<String, String> {
+    match kind {
+        "all_languages.bzl" => {
+            let src = named
+                .get("all_languages_src")
+                .ok_or("all_languages.bzl needs all_languages_src=<path>")?;
+            let current = fs::read_to_string(src).map_err(|e| format!("{}: {e}", src.display()))?;
+            all_languages_bzl(manifests, core, &current)
+        }
+        "conformance_quality.bzl" => conformance_quality_bzl(manifests),
+        "ecosystems_languages.json" => ecosystems_languages_json(manifests),
+        "families_languages.json" => families_languages_json(manifests, core),
+        "langs.bzl" => langs_bzl(manifests, core),
+        "lock_registry.bzl" => lock_registry_bzl(&lock_registry_entries(manifests)?),
+        "lock_registry.json" => lock_registry_json(&lock_registry_entries(manifests)?),
+        "quality_members.bzl" => quality_members_bzl(manifests, core),
+        "platforms.bzl" | "platforms.rs" => {
+            let table = read_manifest(
+                named
+                    .get("platforms_json")
+                    .ok_or("platforms outputs need platforms_json=<platforms.json>")?,
+            )?;
+            if kind == "platforms.bzl" {
+                platforms_bzl(&table)
+            } else {
+                platforms_rs(&table)
+            }
+        }
+        _ => {
+            let Some(lang) = kind.strip_prefix(TOOLCHAINS_PREFIX) else {
+                return Err(format!("{kind}: not an output"));
+            };
+            let manifest = manifests
+                .get(lang)
+                .ok_or_else(|| format!("{kind}: no lang.json for {lang}"))?;
+            let table = read_manifest(
+                named
+                    .get("platforms_json")
+                    .ok_or("toolchains outputs need platforms_json=<platforms.json>")?,
+            )?;
+            toolchains_build(lang, manifest, &table)
+        }
+    }
+}
+
+fn run(args: &[OsString]) -> Result<(), String> {
+    let (named, inputs) = parse(args)?;
+    if inputs.is_empty() {
+        return Err("usage: lang_projections <kind>=<path>... -- <lang.json>...".to_owned());
+    }
+    let manifests = manifests(&inputs)?;
+    let core = read_manifest(
+        named
+            .get("core_aspects")
+            .ok_or("needs core_aspects=<core_aspects.json>")?,
+    )?;
+    for (kind, path) in &named {
+        if matches!(
+            *kind,
+            "all_languages_src" | "core_aspects" | "platforms_json"
+        ) {
+            continue;
+        }
+        let text = render(kind, &manifests, &core, &named)?;
+        fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let args: Vec<OsString> = env::args_os().skip(1).collect();
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("lang_projections: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> BTreeMap<String, Value> {
+        let mut found = BTreeMap::new();
+        found.insert(
+            "py".to_owned(),
+            serde_json::json!({
+                "$schema": "../core/modules/lang.schema.json",
+                "name": "py",
+                "depcheck": "python",
+                "semver": "pep440",
+                "ecosystems": ["pip"],
+                "platforms": ["linux_x86_64"],
+                "quality": {
+                    "bzl": "py/private/quality:py.bzl",
+                    "aspects": {"format": ["real_py_format_aspect"], "lint": ["real_py_lint_aspect"]},
+                },
+                "docs": {"bzl": "py/private/docs:docs.bzl", "aspects": ["real_py_docs_aspect"]},
+                "commands": {"python_interpreter": "@rules_dx//py:python"},
+                "setup": {"hubs": [
+                    {"ecosystem": "pip", "manifest": "req.in", "lock": "req.txt", "hub": "pypi", "imports": "provides", "state": null},
+                    {"ecosystem": "nolock", "manifest": "x", "lock": null, "hub": "h", "imports": "provides", "state": null},
+                ]},
+            }),
+        );
+        found.insert("bare".to_owned(), serde_json::json!({"name": "bare"}));
+        found
+    }
+
+    fn no_core() -> Value {
+        serde_json::json!({"quality": [], "docs": []})
+    }
+
+    #[test]
+    fn langs_bzl_drops_the_schema_key() {
+        let text = langs_bzl(&sample(), &no_core()).unwrap();
+        assert!(text.contains("\"py\": {"), "{text}");
+        assert!(!text.contains("$schema"), "{text}");
+        assert!(text.contains("bazel run //core/modules:update_lang_projections"));
+    }
+
+    #[test]
+    fn langs_bzl_writes_the_core_families() {
+        let core = serde_json::json!({"quality": [
+            {"bzl": "core/quality:families/core.bzl", "family": "core", "owner": "other",
+             "classes": ["github_workflow"], "file_extensions": [".yml"],
+             "aspects": {"lint": ["real_lint_aspect"]}},
+            {"bzl": "core/quality:families/core.bzl", "family": "toml", "owner": "other",
+             "classes": ["toml"], "defaults": {"lint": ["taplo"]}},
+        ], "docs": []});
+        let families = core_families(&core).unwrap();
+        assert_eq!(
+            Value::Object(families),
+            serde_json::json!({
+                "core": {"owner": "other", "classes": ["github_workflow"]},
+                "toml": {"owner": "other", "classes": ["toml"], "defaults": {"lint": ["taplo"]}},
+            })
+        );
+        let text = langs_bzl(&sample(), &core).unwrap();
+        assert!(
+            text.contains("\nCORE_FAMILIES = json.decode(\"\"\"{\n  \"core\": {"),
+            "{text}"
+        );
+        assert!(!text.contains("file_extensions"), "{text}");
+    }
+
+    #[test]
+    fn core_families_need_an_owner_and_classes_once() {
+        let row = |family: &str, owner: Option<&str>| {
+            let mut row = serde_json::json!({"bzl": "core/quality:families/core.bzl", "family": family, "classes": ["x"]});
+            if let Some(owner) = owner {
+                row["owner"] = Value::from(owner);
+            }
+            row
+        };
+        let core = |rows: Vec<Value>| serde_json::json!({"quality": rows, "docs": []});
+        assert_eq!(
+            core_families(&core(vec![row("x", None)])).unwrap_err(),
+            "core_aspects family x needs an owner and classes"
+        );
+        assert_eq!(
+            core_families(&core(vec![
+                row("x", Some("other")),
+                row("x", Some("other"))
+            ]))
+            .unwrap_err(),
+            "core_aspects family x is listed twice"
+        );
+        let empty = serde_json::json!({"bzl": "core/quality:families/core.bzl"});
+        assert_eq!(
+            core_families(&core(vec![empty])).unwrap_err(),
+            "core_aspects row \"core/quality:families/core.bzl\" names no family or aspects"
+        );
+        let unmarked = serde_json::json!({"bzl": "core/quality:families/core.bzl", "aspects": {"lint": ["real_x_lint_aspect"]}});
+        assert_eq!(
+            core_families(&core(vec![unmarked])).unwrap_err(),
+            "core_aspects row \"core/quality:families/core.bzl\" names no family or file marks"
+        );
+    }
+
+    #[test]
+    fn quality_members_name_each_family_with_its_bzl_and_capabilities() {
+        let core = serde_json::json!({"quality": [
+            {"bzl": "core/quality:families/core.bzl", "family": "core",
+             "aspects": {"format": ["real_format_aspect"], "lint": ["real_lint_aspect"]}},
+            {"bzl": "core/quality:families/core.bzl", "family": "toml"},
+            {"bzl": "core/quality:families/core.bzl",
+             "aspects": {"typecheck": ["real_x_typecheck_aspect"]}},
+        ], "docs": []});
+        let text = quality_members_bzl(&sample(), &core).unwrap();
+        assert!(text.contains("QUALITY_MEMBERS = {\n"), "{text}");
+        assert!(
+            text.contains("    \"core\": {\"bzl\": \"@rules_dx//core/quality:families/core.bzl\", \"capabilities\": [\"format\", \"lint\", \"typecheck\"]},\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("    \"toml\": {\"bzl\": \"@rules_dx//core/quality:families/core.bzl\", \"capabilities\": [\"format\", \"lint\", \"typecheck\"]},\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("    \"py\": {\"bzl\": \"@rules_dx//py/private/quality:py.bzl\", \"capabilities\": [\"format\", \"lint\"]},\n"),
+            "{text}"
+        );
+        assert!(!text.contains("\"bzl\": \"//"), "{text}");
+        assert!(!text.contains("bare"), "{text}");
+    }
+
+    #[test]
+    fn a_core_tool_row_is_a_member_of_its_own() {
+        let core = serde_json::json!({"quality": [
+            {"bzl": "core/quality:families/core.bzl", "family": "core",
+             "aspects": {"lint": ["real_lint_aspect"]}},
+            {"bzl": "core/quality:families/core.bzl", "tools": ["biome"],
+             "aspects": {"format": ["real_biome_format_aspect"], "lint": ["real_biome_lint_aspect"]}},
+        ], "docs": []});
+        let bzl = "@rules_dx//core/quality:families/core.bzl".to_owned();
+        let caps = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        assert_eq!(
+            quality_rows(&BTreeMap::new(), &core).unwrap(),
+            [
+                QualityMember {
+                    id: "core".to_owned(),
+                    bzl: bzl.clone(),
+                    member: "MEMBER".to_owned(),
+                    capabilities: caps(&["lint"]),
+                },
+                QualityMember {
+                    id: "biome".to_owned(),
+                    bzl,
+                    member: "BIOME_MEMBER".to_owned(),
+                    capabilities: caps(&["format", "lint"]),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn quality_members_list_a_family_override_beside_the_language_name() {
+        let mut manifests = BTreeMap::new();
+        manifests.insert(
+            "qt".to_owned(),
+            serde_json::json!({"name": "qt", "quality": {
+                "bzl": "cc/private/quality:cc.bzl", "family": "qml",
+                "aspects": {"lint": ["real_cc_lint_aspect"]}}}),
+        );
+        let text = quality_members_bzl(&manifests, &no_core()).unwrap();
+        assert!(text.contains("    \"qml\": {"), "{text}");
+        assert!(text.contains("    \"qt\": {"), "{text}");
+    }
+
+    #[test]
+    fn quality_members_count_only_shard_aspects_as_capabilities() {
+        let mut manifests = BTreeMap::new();
+        manifests.insert(
+            "sdk".to_owned(),
+            serde_json::json!({"name": "sdk", "quality": {
+                "bzl": "sdk/private/quality:sdk.bzl",
+                "aspects": {"lint": ["sdk_aspect", "real_sdk_lint_aspect"], "typecheck": ["sdk_aspect"]}}}),
+        );
+        let text = quality_members_bzl(&manifests, &no_core()).unwrap();
+        assert!(text.contains("\"capabilities\": [\"lint\"]"), "{text}");
+    }
+
+    #[test]
+    fn quality_members_reject_a_family_in_two_bzl_files() {
+        let core = serde_json::json!({"quality": [
+            {"bzl": "core/quality:families/a.bzl", "family": "py"},
+        ], "docs": []});
+        assert_eq!(
+            quality_members_bzl(&sample(), &core).unwrap_err(),
+            "quality family py names both @rules_dx//py/private/quality:py.bzl and @rules_dx//core/quality:families/a.bzl"
+        );
+    }
+
+    #[test]
+    fn lock_registry_skips_hubs_without_a_lock() {
+        let entries = lock_registry_entries(&sample()).unwrap();
+        assert_eq!(entries.len(), 1);
+        let bzl = lock_registry_bzl(&entries).unwrap();
+        assert!(
+            bzl.contains("    \"pip\": {\n        \"hub\": \"pypi\","),
+            "{bzl}"
+        );
+        assert!(bzl.contains("\"state\": None,"), "{bzl}");
+        let json = lock_registry_json(&entries).unwrap();
+        assert!(!json.contains("state"), "{json}");
+        assert!(!json.contains("nolock"), "{json}");
+    }
+
+    #[test]
+    fn manifests_skip_non_language_dirs() {
+        let found = manifests(&[PathBuf::from("appimage/lang.json")]).unwrap();
+        assert!(found.is_empty());
+    }
+
+    #[test]
+    fn languages_tables_keep_only_languages_with_entries() {
+        let ecosystems = ecosystems_languages_json(&sample()).unwrap();
+        assert!(
+            ecosystems.contains("\"depcheck\": \"python\""),
+            "{ecosystems}"
+        );
+        assert!(!ecosystems.contains("bare"), "{ecosystems}");
+        let families = families_languages_json(&sample(), &no_core()).unwrap();
+        assert!(families.contains("\"quality\": {"), "{families}");
+        let table: Value = serde_json::from_str(&families).unwrap();
+        assert_eq!(
+            table["languages"][0]["platforms"],
+            serde_json::json!(["linux_x86_64"])
+        );
+        assert!(
+            families.contains("\"python_interpreter\": \"@rules_dx//py:python\""),
+            "{families}"
+        );
+        assert!(!families.contains("bare"), "{families}");
+        assert!(!families.contains("depcheck"), "{families}");
+    }
+
+    #[test]
+    fn all_languages_bzl_rewrites_only_the_generated_blocks() {
+        let current = format!(
+            "\"\"\"Hand header.\"\"\"\n\n{LOADS_BEGIN}\
+             load(\"//gone/private/quality:gone.bzl\", _GONE_TOOLS = \"TOOLS\", _real_gone_lint_aspect = \"real_gone_lint_aspect\")\n\
+             load(\"//py/private/quality:py.bzl\", _PY_RECOGNIZER = \"RECOGNIZER\", _real_py_stale_aspect = \"real_py_stale_aspect\")\n\
+             load(\"//core/quality:real_core.bzl\", _real_skip = \"real_skip\", \"real_config\")\n\
+             {LOADS_END}\nkeep = 1\n\n{EXPORTS_BEGIN}{EXPORTS_END}\n{TABLES_BEGIN}{TABLES_END}\n{SHARDS_BEGIN}{SHARDS_END}"
+        );
+        let text = all_languages_bzl(&sample(), &no_core(), &current).unwrap();
+        assert!(text.starts_with("\"\"\"Hand header.\"\"\""), "{text}");
+        assert!(text.contains("keep = 1"), "{text}");
+        assert!(
+            text.contains(&format!(
+                "{LOADS_BEGIN}\
+                 load(\"//core/quality:real_core.bzl\", \"real_config\", _real_skip = \"real_skip\")\n\
+                 load(\"//py/private/docs:docs.bzl\", _real_py_docs_aspect = \"real_py_docs_aspect\")\n\
+                 load(\"//py/private/quality:py.bzl\", _PY_HOOKS = \"HOOKS\", _PY_RECOGNIZER = \"RECOGNIZER\", _PY_SHARD_SPECS = \"SHARD_SPECS\", _PY_TOOLS = \"TOOLS\", _real_py_format_aspect = \"real_py_format_aspect\", _real_py_lint_aspect = \"real_py_lint_aspect\")\n\
+                 {LOADS_END}"
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains("real_py_docs_aspect = _real_py_docs_aspect"),
+            "{text}"
+        );
+        assert!(
+            text.contains("    \"real_py_lint\": _real_py_lint_aspect,"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn helper_aspects_get_no_shard_and_no_conformance_subject() {
+        let mut manifests = BTreeMap::new();
+        manifests.insert(
+            "sdk".to_owned(),
+            serde_json::json!({
+                "name": "sdk",
+                "quality": {
+                    "bzl": "sdk/private/quality:sdk.bzl",
+                    "file_extensions": [],
+                    "licenses": ["sdk-eula"],
+                    "aspects": {"lint": ["sdk_aspect"], "typecheck": ["sdk_aspect"]}
+                }
+            }),
+        );
+        let current = format!(
+            "{LOADS_BEGIN}{LOADS_END}{EXPORTS_BEGIN}{EXPORTS_END}{TABLES_BEGIN}{TABLES_END}{SHARDS_BEGIN}{SHARDS_END}"
+        );
+        let text = all_languages_bzl(&manifests, &no_core(), &current).unwrap();
+        assert!(text.contains("sdk_aspect = _sdk_aspect"), "{text}");
+        assert!(!text.contains("\"sdk\": _sdk_aspect"), "{text}");
+        let conformance = conformance_quality_bzl(&manifests).unwrap();
+        assert!(!conformance.contains("sdk"), "{conformance}");
+    }
+
+    #[test]
+    fn core_rows_join_the_generated_blocks() {
+        let core = serde_json::json!({
+            "quality": [
+                {"bzl": "core/quality:families/core.bzl", "aspects": {"lint": ["real_lint_aspect"]}},
+            ],
+            "docs": [{"bzl": "tools/docs:aspect.bzl", "aspects": ["real_docs_aspect"]}],
+        });
+        let current = format!(
+            "{LOADS_BEGIN}{LOADS_END}{EXPORTS_BEGIN}{EXPORTS_END}{TABLES_BEGIN}{TABLES_END}{SHARDS_BEGIN}{SHARDS_END}"
+        );
+        let text = all_languages_bzl(&sample(), &core, &current).unwrap();
+        for expected in [
+            "load(\"//core/quality:families/core.bzl\", _CORE_HOOKS = \"HOOKS\", _CORE_SHARD_SPECS = \"SHARD_SPECS\", _CORE_TOOLS = \"TOOLS\", _real_lint_aspect = \"real_lint_aspect\")",
+            "_FAMILY_TOOLS = _CORE_TOOLS | _PY_TOOLS\n",
+            "_FAMILY_HOOKS = _CORE_HOOKS | _PY_HOOKS\n",
+            "_FAMILY_FILES = {\n    \"core/quality:families/core.bzl\": struct(shard_specs = _CORE_SHARD_SPECS, tools = _CORE_TOOLS),\n    \"py/private/quality:py.bzl\": struct(shard_specs = _PY_SHARD_SPECS, tools = _PY_TOOLS),\n}\n",
+            "load(\"//tools/docs:aspect.bzl\", _real_docs_aspect = \"real_docs_aspect\")",
+            "real_docs_aspect = _real_docs_aspect",
+            "_SHARD_ASPECTS = {\n",
+            "    \"real_lint\": _real_lint_aspect,",
+            "    \"real_py_lint\": _real_py_lint_aspect,",
+        ] {
+            assert!(text.contains(expected), "{expected} not in {text}");
+        }
+        let families = families_languages_json(&sample(), &core).unwrap();
+        let families: Value = serde_json::from_str(&families).unwrap();
+        assert_eq!(families["core"], core);
+        assert_eq!(families["languages"][0]["name"], "py");
+    }
+
+    #[test]
+    fn table_files_with_one_stem_fail() {
+        let files: BTreeSet<String> = ["a/private/quality:x.bzl", "b/private/quality:x.bzl"]
+            .map(str::to_owned)
+            .into();
+        let error = table_symbols(&files, &[TOOLS]).unwrap_err();
+        assert!(error.contains("share the table prefix _X_"), "{error}");
+    }
+
+    #[test]
+    fn load_lines_sort_by_package_then_file() {
+        let loads = parse_loads(
+            "load(\"//tools/docs/zig:aspect.bzl\", \"z\")\n\
+             load(\"//tools/docs:z/aspect.bzl\", \"y\")\n\
+             load(\"//tools/docs:aspect.bzl\", \"x\")\n",
+        )
+        .unwrap();
+        assert_eq!(
+            load_lines(&loads),
+            "load(\"//tools/docs:aspect.bzl\", \"x\")\n\
+             load(\"//tools/docs:z/aspect.bzl\", \"y\")\n\
+             load(\"//tools/docs/zig:aspect.bzl\", \"z\")\n"
+        );
+    }
+
+    fn row_at(text: &str, name: &str) -> Option<usize> {
+        text.find(&format!("_{name}\",\n"))
+    }
+
+    #[test]
+    fn toolchains_build_is_load_free_and_most_constrained_first() {
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@rules_dx//x:toolchain_type",
+            "platforms": ["linux_arm64", "web_wasm32"],
+            "target": "@hub//:{cpu}_{gnu}"
+        }});
+        let mut table = sample_platforms();
+        table["os"]["web"] = serde_json::json!(["@platforms//os:none", "@x//:extra"]);
+        let text = toolchains_build("x", &manifest, &table).unwrap();
+        assert!(!text.contains("load("));
+        assert!(row_at(&text, "exec_web_wasm32") < row_at(&text, "exec_linux_arm64"));
+        assert!(text.contains("toolchain = \"@hub//:arm64_gnu\""));
+        assert!(text.contains("\"@platforms//cpu:aarch64\""));
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "platforms": ["linux_arm64", "web_wasm32"],
+            "target": "@h//:{triple}",
+            "extra": [{"name": "boot", "type": "@l//:b", "target": "@b//:{triple}"}]
+        }});
+        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
+        assert!(text.contains("toolchain = \"@h//:aarch64-mac\""));
+        assert!(text.contains("toolchain = \"@h//:arm64-gnu\""));
+        assert!(row_at(&text, "exec_boot_linux_arm64").is_some());
+        assert!(text.contains("toolchain = \"@b//:aarch64-mac\""));
+        assert!(text.contains("toolchain_type = \"@l//:b\""));
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "platforms": ["linux_arm64"],
+            "target": "@h_{platform}//:toolchain",
+            "side": "both"
+        }});
+        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
+        assert!(text.contains("toolchain = \"@h_linux_arm64//:toolchain\""));
+        assert!(text.contains("    exec_compatible_with = ["));
+        assert!(text.contains("    target_compatible_with = ["));
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "platforms": ["linux_arm64"],
+            "target": "@h_{platform}//:toolchain",
+            "side": "target",
+            "extra": [{"name": "run", "type": "@l//:b", "target": "@h_{platform}//:toolchain", "side": "exec"}]
+        }});
+        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
+        assert!(row_at(&text, "target_linux_arm64").is_some());
+        assert!(row_at(&text, "exec_run_linux_arm64").is_some());
+        assert!(!text.contains("target_compatible_with = [\n        \"@platforms//os:linux\",\n        \"@platforms//cpu:aarch64\",\n    ],\n    toolchain = \"@h_linux_arm64//:toolchain\",\n    toolchain_type = \"@l//:b\""));
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "target": "@l//:one",
+            "target_settings": ["@l//:on"]
+        }});
+        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
+        assert!(row_at(&text, "x").is_some());
+        assert!(!text.contains("_compatible_with"));
+        assert!(text.contains("    target_settings = [\n        \"@l//:on\",\n    ],\n"));
+        let mut libc_table = sample_platforms();
+        libc_table["platforms"]["linux_arm64"]["libc"] =
+            serde_json::json!({"musl": {"rust": "r", "c": "c", "constraints": ["@l//:musl"]}});
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "platforms": ["linux_arm64"],
+            "target": "@h_{platform}//:t",
+            "side": "both",
+            "target_settings": ["@l//:on"],
+            "libc": ["musl"],
+            "extra": [
+                {"name": "cc", "type": "@l//:c", "target": "@h_{platform}//:cc", "platforms": ["linux_arm64"], "target_settings": ["@l//:on", "@l//:cc"]},
+                {"name": "plain", "type": "@l//:p", "target": "@h_{platform}//:p"}
+            ]
+        }});
+        let text = toolchains_build("x", &manifest, &libc_table).unwrap();
+        assert!(row_at(&text, "linux_arm64_musl") < row_at(&text, "both_linux_arm64"));
+        assert!(text.contains("toolchain = \"@h_linux_arm64_musl//:t\""));
+        assert!(text.contains("        \"@l//:musl\",\n    ],\n    target_settings"));
+        assert!(text.contains("_exec_cc_linux_arm64\",\n    exec_compatible_with"));
+        assert!(text.contains("        \"@l//:cc\",\n"));
+        assert_eq!(text.matches("        \"@l//:on\",\n").count(), 4);
+        let missing =
+            serde_json::json!({"toolchains": {"type": "t", "platforms": ["beos"], "target": "t"}});
+        assert!(toolchains_build("x", &missing, &table).is_err());
+    }
+
+    #[test]
+    fn parse_loads_rejects_other_statements() {
+        let error = parse_loads("x = 1\n").unwrap_err();
+        assert_eq!(error, "\"x = 1\" is not a one-line load of a //label");
+    }
+
+    #[test]
+    fn splice_fails_without_markers() {
+        assert!(splice("no markers", LOADS_BEGIN, LOADS_END, "").is_err());
+    }
+
+    #[test]
+    fn conformance_quality_bzl_lists_format_and_lint_subjects() {
+        let text = conformance_quality_bzl(&sample()).unwrap();
+        assert!(
+            text.contains("bazel run //core/modules:update_lang_projections"),
+            "{text}"
+        );
+        assert!(
+            text.contains("py_lint_subject = config_subject_rule([real_py_lint_aspect])"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "load(\"//core/quality/testdata:config_subject.bzl\", \"config_subject_rule\")"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("    \"py\": {\n        \"format\": py_format_subject,\n        \"lint\": py_lint_subject,\n    },"), "{text}");
+        assert!(!text.contains("bare"), "{text}");
+    }
+
+    #[test]
+    fn parse_rejects_unknown_kinds() {
+        let args: Vec<OsString> = ["nope=x", "--", "a/lang.json"].map(OsString::from).to_vec();
+        assert!(parse(&args).is_err());
+        let args: Vec<OsString> = ["langs.bzl=out", "--", "a/lang.json"]
+            .map(OsString::from)
+            .to_vec();
+        let (named, inputs) = parse(&args).unwrap();
+        assert_eq!(named.get("langs.bzl"), Some(&PathBuf::from("out")));
+        assert_eq!(inputs, vec![PathBuf::from("a/lang.json")]);
+    }
+    fn sample_platforms() -> Value {
+        serde_json::json!({
+            "os": {"linux": ["@platforms//os:linux"], "web": ["@platforms//os:none", "@platforms//cpu:wasm32"]},
+            "cpu": {"arm64": "@platforms//cpu:aarch64", "wasm32": "@platforms//cpu:wasm32"},
+            "platforms": {
+                "linux_arm64": {"os": "linux", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-unknown-linux-gnu", "c": "aarch64-unknown-linux-gnu", "names": {"gnu": "gnu", "triple": "arm64-gnu"}},
+                "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown", "names": {"gnu": "mac", "triple": "aarch64-mac"}}
+            }
+        })
+    }
+
+    #[test]
+    fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
+        let text = platforms_bzl(&sample_platforms()).unwrap();
+        let table = platform_table(&sample_platforms()).unwrap();
+        assert_eq!(
+            table.platforms["linux_arm64"]["constraints"],
+            serde_json::json!(["@platforms//os:linux", "@platforms//cpu:aarch64"])
+        );
+        assert_eq!(
+            table.platforms["web_wasm32"]["constraints"],
+            serde_json::json!(["@platforms//os:none", "@platforms//cpu:wasm32"])
+        );
+        assert!(
+            text.contains("HOST_PLATFORMS = [\"linux_arm64\"]\n"),
+            "{text}"
+        );
+        assert!(text.contains("visibility(\"public\")"), "{text}");
+        assert_eq!(
+            platforms_rs(&sample_platforms()).unwrap(),
+            "/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n"
+        );
+    }
+
+    #[test]
+    fn platform_table_rejects_unknown_cpus_and_guest_support() {
+        let mut table = sample_platforms();
+        table["platforms"]["linux_arm64"]["cpu"] = serde_json::json!("riscv64");
+        let error = platform_table(&table).err().unwrap();
+        assert_eq!(error, "linux_arm64: cpu riscv64 is not in the cpu table");
+        let mut table = sample_platforms();
+        table["platforms"]["web_wasm32"]["supported"] = serde_json::json!(true);
+        let error = platform_table(&table).err().unwrap();
+        assert_eq!(error, "web_wasm32 is supported but not a host");
+    }
+
+    #[test]
+    fn platform_table_checks_names_and_emulators() {
+        let mut table = sample_platforms();
+        table["platforms"]["linux_arm64"]["emulated_by"] = serde_json::json!("web_wasm32");
+        let error = platform_table(&table).err().unwrap();
+        assert_eq!(
+            error,
+            "linux_arm64 is emulated_by web_wasm32, which is not another host platform"
+        );
+        let mut table = sample_platforms();
+        table["platforms"]["linux_arm64"]["names"]["gnu"] = serde_json::json!(3);
+        let error = platform_table(&table).err().unwrap();
+        assert_eq!(error, "linux_arm64 names gnu is not a string");
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "platforms": ["linux_arm64"],
+            "target": "@h//:{missing}"
+        }});
+        let error = toolchains_build("x", &manifest, &sample_platforms())
+            .err()
+            .unwrap();
+        assert!(error.contains("{missing}"), "{error}");
+    }
+
+    fn two_platforms() -> Value {
+        let mut table = sample_platforms();
+        table["cpu"]["x86_64"] = serde_json::json!("@platforms//cpu:x86_64");
+        let mut second = table["platforms"]["linux_arm64"].clone();
+        second["cpu"] = serde_json::json!("x86_64");
+        table["platforms"]["linux_x86_64"] = second;
+        table["platforms"]["linux_arm64"]["libc"] =
+            serde_json::json!({"musl": {"rust": "r", "c": "c", "constraints": ["@l//:musl"]}});
+        table
+    }
+
+    fn names_of(text: &str) -> Vec<&str> {
+        text.lines()
+            .filter_map(|line| line.strip_prefix("    name = \""))
+            .filter_map(|rest| rest.strip_suffix("\","))
+            .filter(|name| *name != "module_srcs")
+            .collect()
+    }
+
+    #[test]
+    fn zig_shape_is_platforms_by_an_abi_axis_with_zig_target_labels() {
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@rules_dx//zig:target_toolchain_type",
+            "platforms": ["linux_arm64", "linux_x86_64"],
+            "target": "@zig_{abi}_{platform}//:toolchain",
+            "side": "target",
+            "variants": {"abi": {
+                "gnu": {"target_settings": ["@rules_dx//zig:abi_gnu"], "constraints": ["@rules_zig//zig/target:gnu"]},
+                "musl": {"target_settings": ["@rules_dx//zig:abi_musl"], "constraints": ["@rules_zig//zig/target:musl"]}
+            }},
+            "constraints": {"platform": {"linux_arm64": ["@rules_zig//zig/target:arm64_only"]}},
+            "extra": [{"name": "run", "type": "@rules_dx//zig:toolchain_type", "target": "@zig_{platform}//:exec"}]
+        }});
+        let text = toolchains_build("zig", &manifest, &two_platforms()).unwrap();
+        assert_eq!(
+            names_of(&text),
+            [
+                "r94_target_linux_arm64_gnu",
+                "r94_target_linux_arm64_musl",
+                "r95_target_linux_x86_64_gnu",
+                "r95_target_linux_x86_64_musl",
+                "r97_exec_run_linux_arm64",
+                "r97_exec_run_linux_x86_64",
+            ]
+        );
+        assert!(text.contains("toolchain = \"@zig_musl_linux_arm64_musl//:toolchain\""));
+        assert!(text.contains("\"@rules_dx//zig:abi_musl\""));
+        assert!(text.contains("\"@rules_zig//zig/target:arm64_only\""));
+        assert_eq!(text.matches("arm64_only").count(), 2);
+    }
+
+    #[test]
+    fn an_extra_with_empty_platforms_is_one_platformless_cell_beside_a_platform_main() {
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@l//:a",
+            "platforms": ["linux_arm64"],
+            "target": "@h_{platform}//:toolchain",
+            "extra": [{
+                "name": "odd",
+                "type": "@l//:b",
+                "side": "target",
+                "platforms": [],
+                "target": "@t//:{triple}",
+                "variants": {"triple": {"x86_32-linux": {"constraints": ["@platforms//cpu:x86_32"]}}}
+            }]
+        }});
+        let text = toolchains_build("x", &manifest, &two_platforms()).unwrap();
+        assert_eq!(
+            names_of(&text),
+            ["r97_exec_linux_arm64", "r98_target_odd_x86_32-linux"]
+        );
+        assert!(text.contains("toolchain = \"@t//:x86_32-linux\""));
+    }
+
+    #[test]
+    fn swift_shape_is_every_exec_by_target_pair_plus_a_libc_axis() {
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@rules_dx//swift:toolchain_type",
+            "platforms": ["linux_arm64", "linux_x86_64"],
+            "target": "@swift_{platform}//:toolchain",
+            "side": "both",
+            "pairs": "all",
+            "libc": ["musl"]
+        }});
+        let text = toolchains_build("swift", &manifest, &two_platforms()).unwrap();
+        assert_eq!(
+            names_of(&text),
+            [
+                "r96_linux_arm64_musl",
+                "r97_both_linux_arm64",
+                "r97_both_linux_x86_64",
+                "r97_linux_arm64_to_linux_x86_64",
+                "r97_linux_x86_64_to_linux_arm64",
+            ]
+        );
+        assert!(text.contains("toolchain = \"@swift_linux_x86_64_to_linux_arm64//:toolchain\""));
+    }
+
+    #[test]
+    fn a_target_names_the_exec_platform_of_a_cross_pair_with_exec_placeholders() {
+        let mut table = two_platforms();
+        table["platforms"]["linux_arm64"]["names"]["cpu_name"] = serde_json::json!("aarch64");
+        table["platforms"]["linux_x86_64"]["names"]["cpu_name"] = serde_json::json!("x86_64");
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "@rules_dx//swift:toolchain_type",
+            "platforms": ["linux_arm64", "linux_x86_64"],
+            "target": "@impl//:tc_{exec_cpu_name}_{cpu_name}_{exec_os}",
+            "side": "both",
+            "pairs": "all"
+        }});
+        let text = toolchains_build("swift", &manifest, &table).unwrap();
+        assert!(text.contains("toolchain = \"@impl//:tc_x86_64_aarch64_linux\""));
+        assert!(text.contains("toolchain = \"@impl//:tc_aarch64_aarch64_linux\""));
+        let unknown = serde_json::json!({"toolchains": {
+            "type": "t", "platforms": ["linux_arm64"], "target": "@h//:{exec_nope}"
+        }});
+        assert!(
+            toolchains_build("x", &unknown, &table)
+                .unwrap_err()
+                .contains("{exec_nope}")
+        );
+    }
+
+    #[test]
+    fn constraints_apply_to_the_side_of_the_platform_they_name() {
+        let table = two_platforms();
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "t", "target": "@h_{platform}//:t", "side": "both",
+            "platforms": ["linux_arm64", "linux_x86_64"],
+            "cross": [["linux_arm64", "linux_x86_64"]],
+            "constraints": {"platform": {"linux_arm64": ["@l//:abi"]}}
+        }});
+        let text = toolchains_build("x", &manifest, &table).unwrap();
+        let cross = text
+            .split("toolchain(")
+            .find(|block| block.contains("@h_linux_arm64_to_linux_x86_64//:t"))
+            .unwrap();
+        assert_eq!(cross.matches("@l//:abi").count(), 1);
+        assert!(
+            cross
+                .split("target_compatible_with")
+                .next()
+                .unwrap()
+                .contains("@l//:abi")
+        );
+        let same = text
+            .split("toolchain(")
+            .find(|block| block.contains("@h_linux_arm64//:t"))
+            .unwrap();
+        assert_eq!(same.matches("@l//:abi").count(), 2);
+    }
+
+    #[test]
+    fn a_variant_setting_makes_a_row_more_specific() {
+        let manifest = serde_json::json!({"toolchains": {
+            "type": "t", "target": "@h_{flavor}//:t", "platforms": ["linux_arm64"],
+            "variants": {"flavor": {
+                "plain": {},
+                "gated": {"target_settings": ["@s//:on"]}
+            }}
+        }});
+        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
+        assert!(row_at(&text, "exec_linux_arm64_gated") < row_at(&text, "exec_linux_arm64_plain"));
+    }
+
+    #[test]
+    fn cross_pairs_and_os_constraints_are_checked() {
+        let table = two_platforms();
+        let build = |toolchains: Value| {
+            toolchains_build("x", &serde_json::json!({"toolchains": toolchains}), &table)
+        };
+        let base = serde_json::json!({"type": "t", "target": "@h_{platform}//:t", "platforms": ["linux_arm64"]});
+        let with = |key: &str, value: Value| {
+            let mut spec = base.clone();
+            spec[key] = value;
+            spec
+        };
+        assert!(
+            build(with("pairs", serde_json::json!("all")))
+                .unwrap_err()
+                .contains("side both")
+        );
+        assert!(
+            build(with("pairs", serde_json::json!("some")))
+                .unwrap_err()
+                .contains("same or all")
+        );
+        let mut lone = with("libc", serde_json::json!(["musl"]));
+        lone.as_object_mut().unwrap().remove("platforms");
+        assert!(build(lone).unwrap_err().contains("needs platforms"));
+        let text = build(with(
+            "constraints",
+            serde_json::json!({"os": {"linux": ["@l//:os"]}}),
+        ))
+        .unwrap();
+        assert!(text.contains("        \"@l//:os\",\n    ],\n    toolchain = "));
+        let duplicate = serde_json::json!({
+            "type": "t", "target": "@h//:t", "platforms": ["linux_arm64"],
+            "extra": [{"name": "x", "type": "u", "target": "@h//:u", "side": "exec"}, {"name": "x", "type": "v", "target": "@h//:v"}]
+        });
+        assert!(
+            build(duplicate)
+                .unwrap_err()
+                .contains("two toolchains are named")
+        );
+    }
+}

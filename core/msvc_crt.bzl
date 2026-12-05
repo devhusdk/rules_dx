@@ -1,6 +1,9 @@
 """Analysis-time check that Rust and its C/C++ deps agree on the MSVC CRT."""
 
+load("//core:platform.bzl", "msvc_crt_static_flag")
 load("//core:wrapper.bzl", "dx_upstream")
+
+visibility("public")
 
 DxMsvcCrtInfo = provider(
     doc = "How a target and its deps pick the MSVC CRT.",
@@ -11,6 +14,8 @@ DxMsvcCrtInfo = provider(
 )
 
 _DYNAMIC = ["/MD", "/MDd"]
+
+_NOT_WINDOWS = DxMsvcCrtInfo(crt_static = False, dynamic = depset())
 
 MSVC_CRT_FROM_RUST = "//core:msvc_crt_from_rust"
 MSVC_STATIC_CRT = ["-dynamic_link_msvcrt", "static_link_msvcrt"]
@@ -41,17 +46,28 @@ dx_msvc_crt_reset_transition = transition(
     outputs = [_FEATURES, MSVC_CRT_FROM_RUST],
 )
 
-def msvc_crt_static_flag(arg):
-    """Whether a rustc argument turns on +crt-static."""
-    return arg.startswith(("-Ctarget-feature=", "--codegen=target-feature=")) and "+crt-static" in arg
-
 def _crt_static(argv):
     return any([msvc_crt_static_flag(arg) for arg in argv])
 
+def _swift_static_crt(argv):
+    for i in range(len(argv) - 1):
+        if argv[i] == "-libc" and argv[i + 1] in ["MT", "MTd"]:
+            return True
+    return False
+
+def _dynamic_compile(action):
+    argv = action.argv or []
+    if action.mnemonic == "CppCompile":
+        return any([flag in argv for flag in _DYNAMIC])
+    return action.mnemonic == "SwiftCompile" and not _swift_static_crt(argv)
+
 def _dx_msvc_crt_aspect_impl(target, ctx):
+    if not ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo]):
+        return [_NOT_WINDOWS]
     crt_static = False
     dynamic = []
     transitive = []
+    recorded = False
     for name in ["deps", "link_deps", "crate", "upstream"]:
         value = getattr(ctx.rule.attr, name, None)
         if value == None:
@@ -63,9 +79,9 @@ def _dx_msvc_crt_aspect_impl(target, ctx):
     for action in target.actions:
         if action.mnemonic == "Rustc" and _crt_static(action.argv or []):
             crt_static = True
-        elif action.mnemonic == "CppCompile" and any([flag in (action.argv or []) for flag in _DYNAMIC]):
+        elif not recorded and _dynamic_compile(action):
             dynamic.append(str(target.label))
-            break
+            recorded = True
     return [DxMsvcCrtInfo(
         crt_static = crt_static,
         dynamic = depset(dynamic, transitive = transitive),
@@ -74,7 +90,8 @@ def _dx_msvc_crt_aspect_impl(target, ctx):
 dx_msvc_crt_aspect = aspect(
     implementation = _dx_msvc_crt_aspect_impl,
     attr_aspects = ["deps", "link_deps", "crate", "upstream"],
-    doc = "Records +crt-static Rust compiles and /MD C/C++ compiles.",
+    attrs = {"_windows": attr.label(default = "@platforms//os:windows")},
+    doc = "Records +crt-static Rust compiles, /MD C/C++ compiles and Swift compiles without -libc MT on Windows.",
 )
 
 def dx_msvc_crt_validate(ctx):

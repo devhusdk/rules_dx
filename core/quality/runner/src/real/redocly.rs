@@ -1,15 +1,15 @@
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::redocly::parse_redocly;
 use std::path::Path;
 
 use quality_adapter::api_spec_preflight::{self, Problem};
 use quality_adapter::launch::ResolvedTool;
-use quality_adapter::parsers::FileFinding;
-use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, parsers};
+use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands};
 
 use super::check::ToolDef;
-use super::*;
+use super::{RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, parsed};
 
-/// One preflight problem as an error finding on the root it was found from.
 fn preflight_finding(root: &Path, problem: Problem) -> FileFinding {
     FileFinding {
         file: root.to_string_lossy().into_owned(),
@@ -36,7 +36,6 @@ pub(super) const TOOL: ToolDef = ToolDef {
 };
 
 impl RealBackend {
-    /// Lints each owned root on its own, after the offline preflight clears it.
     pub(super) fn check_redocly(
         &self,
         tool_id: &str,
@@ -58,7 +57,9 @@ impl RealBackend {
             .chain(staged.resolve_pairs.iter())
             .collect();
         let mut docs = BTreeMap::new();
-        for (workspace, absolute) in &every {
+        for pair in &every {
+            let workspace = &pair.0;
+            let absolute = &pair.1;
             let bytes = std::fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
             docs.insert(
@@ -68,12 +69,14 @@ impl RealBackend {
         }
         let names: Vec<String> = every
             .iter()
-            .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+            .map(|pair| pair.1.to_string_lossy().into_owned())
             .collect();
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
         let launch = ResolvedTool::javascript(tool_id, &tool.binary);
         let mut findings = Vec::new();
-        for (workspace, absolute) in &staged.pairs {
+        for pair in &staged.pairs {
+            let workspace = &pair.0;
+            let absolute = &pair.1;
             let problems = api_spec_preflight::check_root(workspace, &docs);
             if !problems.is_empty() {
                 findings.extend(
@@ -100,7 +103,7 @@ impl RealBackend {
             let cwd = scratch.root().join(&invocation.cwd_rel);
             findings.extend(parsed(
                 tool_id,
-                parsers::parse_redocly(
+                parse_redocly(
                     &out.stdout,
                     out.code,
                     &absolute.to_string_lossy(),

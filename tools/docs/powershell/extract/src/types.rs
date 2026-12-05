@@ -1,146 +1,131 @@
-//! The dx.powershell.api/1 contract written by extract.ps1.
-
+use crate::PowershellExtractError;
+use alloc::collections::BTreeMap;
 use serde::Deserialize;
-use std::collections::BTreeMap;
 
-/// The only contract version this mapper reads.
-pub const SCHEMA: &str = "dx.powershell.api/1";
+pub(super) const SCHEMA: &str = "dx.powershell.api/1";
 
-/// Every fact extract.ps1 reports about one module.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Api {
-    pub schema: String,
-    pub pwsh: String,
+pub(super) struct Api {
+    pub(super) files: Vec<File>,
     #[serde(default)]
-    pub manifest: Option<Manifest>,
-    pub files: Vec<File>,
+    pub(super) manifest: Option<Manifest>,
+    pub(super) pwsh: String,
+    pub(super) schema: String,
 }
 
-/// The constant keys of one module manifest.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Manifest {
-    pub rel: String,
+pub(super) struct Manifest {
     #[serde(default)]
-    pub root_module: Option<String>,
+    pub(super) aliases_to_export: Option<Names>,
     #[serde(default)]
-    pub module_version: Option<String>,
+    pub(super) functions_to_export: Option<Names>,
     #[serde(default)]
-    pub functions_to_export: Option<Names>,
+    pub(super) module_version: Option<String>,
+    pub(super) rel: String,
     #[serde(default)]
-    pub aliases_to_export: Option<Names>,
+    pub(super) root_module: Option<String>,
 }
 
-/// A manifest export list: either "*" or a list of names and wildcards.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
-pub enum Names {
+pub(super) enum Names {
     All(String),
     List(Vec<String>),
 }
 
-/// The facts of one source file.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct File {
-    pub rel: String,
-    pub functions: Vec<Function>,
-    pub exports: Exports,
+pub(super) struct File {
+    pub(super) exports: Exports,
+    pub(super) functions: Vec<Function>,
+    pub(super) rel: String,
     #[serde(default)]
-    pub unresolved_uses: Vec<String>,
+    pub(super) unresolved_uses: Vec<String>,
 }
 
-/// The Export-ModuleMember calls of one file.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Exports {
-    pub kind: ExportKind,
-    pub functions: Vec<String>,
+pub(super) struct Exports {
+    pub(super) functions: Vec<String>,
+    pub(super) kind: ExportKind,
 }
 
-/// Whether a file exports functions, and whether the names are literal.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-pub enum ExportKind {
-    None,
-    Literal,
+pub(super) enum ExportKind {
     Dynamic,
+    Literal,
+    None,
 }
 
-/// One top-level function definition.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Function {
-    pub name: String,
+pub(super) struct Function {
+    pub(super) aliases: Vec<String>,
     #[serde(default)]
-    pub scope: Option<String>,
-    pub line: u64,
+    pub(super) cmdlet_binding: Option<CmdletBinding>,
     #[serde(default)]
-    pub help: Option<Help>,
+    pub(super) help: Option<Help>,
+    pub(super) line: u64,
+    pub(super) name: String,
+    pub(super) output_types: Vec<String>,
+    pub(super) params: Vec<Parameter>,
     #[serde(default)]
-    pub cmdlet_binding: Option<CmdletBinding>,
-    pub output_types: Vec<String>,
-    pub aliases: Vec<String>,
-    pub params: Vec<Parameter>,
+    pub(super) scope: Option<String>,
 }
 
-/// The CmdletBinding attribute of one function.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct CmdletBinding {
+pub(super) struct CmdletBinding {
     #[serde(default)]
-    pub default_set: Option<String>,
-    pub positional_binding: bool,
+    pub(super) default_set: Option<String>,
+    pub(super) positional_binding: bool,
 }
 
-/// One parameter of a function.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Parameter {
-    pub name: String,
+pub(super) struct Parameter {
+    pub(super) aliases: Vec<String>,
+    pub(super) name: String,
+    pub(super) sets: Vec<ParameterSet>,
     #[serde(default, rename = "type")]
-    pub type_name: Option<String>,
-    pub sets: Vec<ParameterSet>,
-    pub aliases: Vec<String>,
+    pub(super) type_name: Option<String>,
 }
 
-/// One Parameter attribute: the set it belongs to and how it binds there.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct ParameterSet {
-    pub name: String,
-    pub mandatory: bool,
+pub(super) struct ParameterSet {
+    pub(super) mandatory: bool,
+    pub(super) name: String,
+    pub(super) pipeline: bool,
     #[serde(default)]
-    pub position: Option<u32>,
-    pub pipeline: bool,
+    pub(super) position: Option<u32>,
 }
 
-/// Comment-based help as the parser reports it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Help {
-    pub synopsis: String,
-    pub description: String,
-    pub parameters: BTreeMap<String, String>,
-    pub examples: Vec<String>,
-    pub outputs: Vec<String>,
-    pub notes: String,
+pub(super) struct Help {
+    pub(super) description: String,
+    pub(super) examples: Vec<String>,
+    pub(super) notes: String,
+    pub(super) outputs: Vec<String>,
+    pub(super) parameters: BTreeMap<String, String>,
+    pub(super) synopsis: String,
 }
 
-/// Parses the contract, rejecting other versions before any field check.
-pub fn parse_api(json: &str) -> Result<Api, String> {
+pub(super) fn parse_api(json: &str) -> Result<Api, PowershellExtractError> {
     let value: serde_json::Value =
-        serde_json::from_str(json).map_err(|error| format!("API JSON is malformed: {error}"))?;
+        serde_json::from_str(json).map_err(PowershellExtractError::MalformedApi)?;
     match value.get("schema").and_then(serde_json::Value::as_str) {
         Some(SCHEMA) => {}
         Some(other) => {
-            return Err(format!(
-                "API JSON schema '{other}' is not supported, expected '{SCHEMA}'"
-            ));
+            return Err(PowershellExtractError::UnsupportedSchema {
+                schema: other.to_owned(),
+            });
         }
-        None => return Err("API JSON has no schema".to_owned()),
+        None => return Err(PowershellExtractError::NoSchema),
     }
-    serde_json::from_value(value)
-        .map_err(|error| format!("API JSON does not match {SCHEMA}: {error}"))
+    serde_json::from_value(value).map_err(PowershellExtractError::ApiShape)
 }

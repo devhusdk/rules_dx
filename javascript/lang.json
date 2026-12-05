@@ -58,10 +58,28 @@
     "javascript_binary",
     "javascript_test",
     "javascript_bench",
-    "javascript_fuzz_test"
+    "javascript_fuzz_test",
+    "javascript_web_app",
+    "javascript_web_bundle",
+    "javascript_doc_shard"
   ],
   "quality": {
     "bzl": "javascript/private/quality:js.bzl",
+    "classes": [
+      "javascript",
+      "jsx"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "biome"
+      ],
+      "lint": [
+        "biome",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".cjs",
       ".js",
@@ -70,24 +88,19 @@
     ],
     "aspects": {
       "format": [
-        "real_js_format_aspect"
+        "real_js_prettier_format_aspect",
+        "real_js_remark_format_aspect"
       ],
       "lint": [
-        "real_js_lint_aspect"
+        "real_js_eslint_lint_aspect",
+        "real_js_gplint_lint_aspect",
+        "real_js_graphql_eslint_lint_aspect",
+        "real_js_redocly_lint_aspect",
+        "real_js_stylelint_lint_aspect"
       ],
       "typecheck": [
+        "real_js_graphql_eslint_typecheck_aspect",
         "real_js_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_js_format_probe_aspect"
-      ],
-      "lint": [
-        "real_js_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_js_typecheck_probe_aspect"
       ]
     }
   },

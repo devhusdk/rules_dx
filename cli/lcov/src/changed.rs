@@ -1,60 +1,75 @@
-//! The changed-line coverage gate: added lines from a unified diff crossed with LCOV line hits.
-
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use crate::accounting::{count_lines, resolve_dart_uris, source_key};
-use crate::{CellAccount, Disposition, FileHits, LcovError, find_ignores, merge_lcov_reports};
+use crate::{
+    CellAccount, Disposition, FileHits, Ignores, LcovError, find_ignores, merge_lcov_reports,
+};
 
-/// The added lines of every file a diff touches, keyed by the new path.
+/// The added lines type.
 pub type AddedLines = BTreeMap<String, BTreeSet<u32>>;
 
-/// One changed executable line the coverage report saw without hits.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+/// The changed line type.
 pub struct ChangedLine {
+    /// The path field.
     pub path: String,
+    /// The line field.
     pub line: u32,
 }
 
-/// The changed lines of the owned production sources, accounted against the merged LCOV report.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The changed account type.
 pub struct ChangedAccount {
+    /// The covered lines field.
     pub covered_lines: u64,
+    /// The eligible lines field.
     pub eligible_lines: u64,
-    pub uncovered: Vec<ChangedLine>,
-    /// Changed production sources an instrumented target owns that the report never saw.
-    pub uninstrumented: Vec<String>,
-    /// Sources whose coverage exclusion markers could not be read or parsed.
+    /// The errors field.
     pub errors: Vec<String>,
+    /// The uncovered field.
+    pub uncovered: Vec<ChangedLine>,
+    /// The uninstrumented field.
+    pub uninstrumented: Vec<String>,
 }
 
-/// The verdict of the changed-line gate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The changed result type.
 pub enum ChangedResult {
-    Pass,
+    /// The fail case.
     Fail,
-    NotApplicable,
+    /// The incomplete case.
     Incomplete,
+    /// The not applicable case.
+    NotApplicable,
+    /// The pass case.
+    Pass,
 }
 
 impl ChangedResult {
-    /// The token the `changed_line_coverage` event carries.
-    pub fn name(self) -> &'static str {
+    #[must_use]
+    /// Name.
+    #[inline]
+    pub const fn name(self) -> &'static str {
         match self {
-            ChangedResult::Pass => "pass",
-            ChangedResult::Fail => "fail",
-            ChangedResult::NotApplicable => "not-applicable",
-            ChangedResult::Incomplete => "incomplete",
+            Self::Pass => "pass",
+            Self::Fail => "fail",
+            Self::NotApplicable => "not-applicable",
+            Self::Incomplete => "incomplete",
         }
     }
 
-    /// True when the gate lets the run pass.
-    pub fn ok(self) -> bool {
-        matches!(self, ChangedResult::Pass | ChangedResult::NotApplicable)
+    #[must_use]
+    /// Ok.
+    #[inline]
+    pub const fn ok(self) -> bool {
+        matches!(self, Self::Pass | Self::NotApplicable)
     }
 }
 
 impl ChangedAccount {
-    /// Incomplete with any uninstrumented file, else not applicable without eligible lines, else the exact percent compare.
+    #[must_use]
+    /// Result.
+    #[inline]
     pub fn result(&self, minimum: u32) -> ChangedResult {
         if !self.uninstrumented.is_empty() {
             ChangedResult::Incomplete
@@ -68,13 +83,12 @@ impl ChangedAccount {
     }
 }
 
-/// Undoes Git's C-style quoting of one diff path, or returns it as is when unquoted.
 fn unquote(raw: &str) -> String {
     let Some(inner) = raw
         .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))
     else {
-        return raw.to_string();
+        return raw.to_owned();
     };
     let mut bytes = Vec::with_capacity(inner.len());
     let mut chars = inner.bytes().peekable();
@@ -93,16 +107,14 @@ fn unquote(raw: &str) -> String {
             Some(b'r') => bytes.push(b'\r'),
             Some(digit @ b'0'..=b'7') => {
                 let mut value = u32::from(digit - b'0');
-                for _ in 0..2 {
-                    match chars.peek() {
-                        Some(next @ b'0'..=b'7') => {
-                            value = value * 8 + u32::from(next - b'0');
-                            chars.next();
-                        }
-                        _ => break,
-                    }
+                for _ in 0_u8..2_u8 {
+                    let Some(&next @ b'0'..=b'7') = chars.peek() else {
+                        break;
+                    };
+                    value = value * 8 + u32::from(next - b'0');
+                    chars.next();
                 }
-                bytes.push((value & 0xff) as u8);
+                bytes.push(u8::try_from(value & 0xff).unwrap_or_default());
             }
             Some(other) => bytes.push(other),
             None => bytes.push(b'\\'),
@@ -111,30 +123,27 @@ fn unquote(raw: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// The new path a `+++` header names, or `None` for a deleted file.
 fn target_path(header: &str) -> Option<String> {
     let raw = header.strip_suffix('\t').unwrap_or(header);
     if raw == "/dev/null" {
         return None;
     }
-    let path = unquote(raw);
-    let path = path.strip_prefix("b/").unwrap_or(&path);
+    let unquoted = unquote(raw);
+    let path = unquoted.strip_prefix("b/").unwrap_or(&unquoted);
     Some(source_key(path))
 }
 
-/// The start line and line count of one side of a hunk header (`+c,d`, `+c`).
 fn hunk_range(spec: &str) -> Option<(u32, u32)> {
-    let digits = spec.get(1..)?;
+    let digits = spec.get(1_usize..)?;
     match digits.split_once(',') {
         Some((start, count)) => Some((start.parse().ok()?, count.parse().ok()?)),
         None => Some((digits.parse().ok()?, 1)),
     }
 }
 
-/// Parses the added lines of a unified diff (`git diff -U0` or with context) by new path.
-///
-/// Renames count only their edited lines, deletions and binary files add nothing, and paths that
-/// differ only by a `./` prefix or backslashes share one key.
+#[must_use]
+/// Parse added lines.
+#[inline]
 pub fn parse_added_lines(diff: &str) -> AddedLines {
     let mut added = AddedLines::new();
     let mut current: Option<String> = None;
@@ -143,18 +152,18 @@ pub fn parse_added_lines(diff: &str) -> AddedLines {
     let mut next_line = 0u32;
     for line in diff.lines() {
         if old_left > 0 || new_left > 0 {
-            match line.as_bytes().first() {
+            match line.as_bytes().first().copied() {
                 Some(b'+') => {
-                    if let Some(path) = &current {
+                    if let Some(path) = current.as_ref() {
                         added.entry(path.clone()).or_default().insert(next_line);
                     }
-                    next_line += 1;
+                    next_line = next_line.saturating_add(1);
                     new_left = new_left.saturating_sub(1);
                 }
                 Some(b'-') => old_left = old_left.saturating_sub(1),
                 Some(b'\\') => {}
-                _ => {
-                    next_line += 1;
+                None | Some(_) => {
+                    next_line = next_line.saturating_add(1);
                     old_left = old_left.saturating_sub(1);
                     new_left = new_left.saturating_sub(1);
                 }
@@ -179,30 +188,30 @@ pub fn parse_added_lines(diff: &str) -> AddedLines {
     added
 }
 
-/// Every line of one new file, which counts as added in full.
+#[must_use]
+/// All lines.
+#[inline]
 pub fn all_lines(text: &str) -> BTreeSet<u32> {
-    (1..=text.lines().count() as u32).collect()
+    text.lines().zip(1u32..).map(|(_, number)| number).collect()
 }
 
-/// Finds `key` exactly, or by lowercase when exactly one entry matches that way.
-///
-/// Git spells a path as the index does, while the build may spell it by the on-disk case.
-fn find_key<'a, V>(map: &'a BTreeMap<String, V>, key: &str) -> Option<&'a V> {
+fn find_key<'input, V>(map: &'input BTreeMap<String, V>, key: &str) -> Option<&'input V> {
     if let Some(value) = map.get(key) {
         return Some(value);
     }
     let lower = key.to_lowercase();
-    let mut matches = map.iter().filter(|(k, _)| k.to_lowercase() == lower);
+    let mut matches = map
+        .iter()
+        .filter(|&(candidate, _)| candidate.to_lowercase() == lower);
     match (matches.next(), matches.next()) {
         (Some((_, value)), None) => Some(value),
         _ => None,
     }
 }
 
-/// Accounts the added lines of every eligible owned source against the merged LCOV report.
-///
-/// Support, test, unsupported, excluded and unowned files are skipped, ignore markers still apply,
-/// and a changed production source the report never saw is uninstrumented.
+#[must_use]
+/// Changed account.
+#[inline]
 pub fn changed_account(
     account: &CellAccount,
     lcov_documents: &[String],
@@ -214,12 +223,12 @@ pub fn changed_account(
         .map(|(path, lines)| (source_key(path), lines))
         .collect();
     let owned_keys: BTreeSet<String> = account.files.keys().map(|path| source_key(path)).collect();
-    let lcov_documents: Vec<String> = lcov_documents
+    let resolved_documents: Vec<String> = lcov_documents
         .iter()
         .map(|document| resolve_dart_uris(document, &owned_keys))
         .collect();
     let mut result = ChangedAccount::default();
-    let merged = match merge_lcov_reports(&lcov_documents) {
+    let merged = match merge_lcov_reports(&resolved_documents) {
         Ok(merged) => merged,
         Err(error) => {
             result
@@ -228,10 +237,10 @@ pub fn changed_account(
             BTreeMap::new()
         }
     };
-    let report: BTreeMap<String, FileHits> = merged
-        .into_iter()
-        .map(|(path, hits)| (source_key(&path), hits))
-        .collect();
+    let mut report: BTreeMap<String, FileHits> = BTreeMap::new();
+    for (path, hits) in merged {
+        report.entry(source_key(&path)).or_default().merge(hits);
+    }
     for (path, disposition) in &account.files {
         if *disposition != Disposition::Eligible {
             continue;
@@ -245,18 +254,18 @@ pub fn changed_account(
                 Ok(valid) => valid,
                 Err(error) => {
                     result.errors.push(error.to_string());
-                    Default::default()
+                    Ignores::default()
                 }
             },
             Err(error) => {
                 result
                     .errors
                     .push(format!("cannot read {path} for LCOV_EXCL markers: {error}"));
-                Default::default()
+                Ignores::default()
             }
         };
         let mut touched = FileHits::default();
-        for line in lines.iter() {
+        for line in *lines {
             if let Some(count) = hits.lines.get(line) {
                 touched.lines.insert(*line, *count);
             }

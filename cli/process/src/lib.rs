@@ -1,108 +1,480 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
+//! Crate root.
+#![forbid(unsafe_code)]
+#![deny(
+    clippy::indexing_slicing,
+    clippy::print_stderr,
+    clippy::print_stdout,
+    clippy::string_slice
 )]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "runs local tools that exit on their own"
+)]
+/// Bazel sh.
+pub mod bazel_sh;
+/// Rc.
+pub mod rc;
+/// Root lock.
+pub mod root_lock;
+mod runner;
+/// Slot pool.
+pub mod slot_pool;
+mod stderr_tail;
+
+extern crate alloc;
 
 use dx_error::DxError;
+use dx_os_sys::fs::space as disk_usage;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicI32, Ordering};
 
-pub mod bazel_sh;
-pub mod capture;
-pub mod groups;
-pub mod lifecycle;
-#[cfg(unix)]
-pub mod procs;
-#[cfg(windows)]
-#[path = "procs_windows.rs"]
-pub mod procs;
-#[cfg(test)]
-#[path = "procs_tests.rs"]
-mod procs_tests;
-pub mod rc;
-mod runner;
-pub mod slot_pool;
-mod stderr_tail;
-
+use core::time::Duration;
+pub use dx_process_core::{
+    BAZEL_CHILD_ENV, EnvChange, apply_bazel_env, bazel_env_defaults, capture, groups,
+    init_bazel_env, interrupted, launcher_argv0, lifecycle, make_writable, procs, record_interrupt,
+    shell,
+};
 pub use rc::{
-    DISK_CACHE_GC_MAX_AGE, DISK_CACHE_GC_MAX_SIZE, LocalShare, PRESET_LOCAL_RESOURCES, RcColor,
-    RcPolicy, ShareToken, StartupPaths, VerbMask, build_verb_options, clear_share,
-    clear_share_source, configure, configure_real, configure_real_in, current, default_disk_cache,
-    repository_caches, set_share, set_share_source, share, startup_output_paths, user_cache_dir,
+    CONTENTS_CACHE_GC_MAX_AGE, DISK_CACHE_GC_MAX_AGE, DISK_CACHE_GC_MAX_SIZE, LocalShare,
+    PRESET_LOCAL_RESOURCES, RcColor, RcPolicy, ShareToken, StartupPaths, VerbMask,
+    build_verb_options, clear_share, clear_share_source, configure, configure_real,
+    configure_real_in, current, default_disk_cache, downloader_config, repository_caches,
+    set_share, set_share_source, share, startup_output_paths, user_cache_dir,
 };
 pub use runner::{BinaryRunner, Holding};
+use std::env;
+use std::fs;
+use std::fs::File;
+use std::process::Stdio;
 pub use stderr_tail::last_bazel_stderr;
 
-/// This thread's `errno`, for a signal handler to save on entry and restore on exit.
-#[cfg(unix)]
-pub fn errno_slot() -> *mut libc::c_int {
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    unsafe {
-        libc::__errno_location()
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "android")))]
-    unsafe {
-        libc::__error()
-    }
-}
+/// Agent envs.
+pub const AGENT_ENVS: [&str; 13] = [
+    "CLAUDECODE",
+    "CODEX_THREAD_ID",
+    "CODEX_SANDBOX",
+    "CURSOR_AGENT",
+    "GEMINI_CLI",
+    "QWEN_CODE",
+    "AMP_CURRENT_THREAD_ID",
+    "AUGMENT_AGENT",
+    "OPENCODE",
+    "COPILOT_CLI",
+    "AI_AGENT",
+    "AGENT",
+    "GOOSE_TERMINAL",
+];
 
+/// Workflow startup opts.
+pub const WORKFLOW_STARTUP_OPTS: &[&str] = &["--nohome_rc", "--nosystem_rc"];
+
+/// Qualified startup options.
+pub const QUALIFIED_STARTUP_OPTIONS: &[&str] = &["output_base", "output_user_root"];
+
+/// Shared settings verbs.
+pub const SHARED_SETTINGS_VERBS: [&str; 6] =
+    ["build", "test", "coverage", "run", "cquery", "aquery"];
+
+/// Clippy diagnostics flag.
+pub const CLIPPY_DIAGNOSTICS_FLAG: &str = "--@rules_dx//config:clippy_output_diagnostics=true";
+
+/// Rustc diagnostics flag.
+pub const RUSTC_DIAGNOSTICS_FLAG: &str = "--@rules_dx//config:rustc_output_diagnostics=true";
+
+/// Bazel settings.
+pub const BAZEL_SETTINGS: [&str; 2] = [CLIPPY_DIAGNOSTICS_FLAG, RUSTC_DIAGNOSTICS_FLAG];
+
+/// Bug report hint.
+pub const BUG_REPORT_HINT: &str = "this is a dx bug; report it at https://github.com/devhusdk/rules_dx/issues/new?template=bug_report.md with the output of dx version";
+
+/// Startup options.
+pub const STARTUP_OPTIONS: &[&str] = &[
+    "bazelrc",
+    "home_rc",
+    "nohome_rc",
+    "system_rc",
+    "nosystem_rc",
+    "output_base",
+    "output_user_root",
+    "host_jvm_args",
+    "server_jvm_out",
+];
+
+/// Exit success.
+pub const EXIT_SUCCESS: i32 = dx_error::EXIT_SUCCESS;
+/// Exit operational.
+pub const EXIT_OPERATIONAL: i32 = dx_error::EXIT_FAILURE;
+/// Exit pre exec.
+pub const EXIT_PRE_EXEC: i32 = dx_error::EXIT_USAGE;
+/// Exit broken pipe.
+pub const EXIT_BROKEN_PIPE: i32 = 128 + 13;
+
+const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
+
+const VERSION_CLEANUP: lifecycle::CleanupBudget = lifecycle::CleanupBudget {
+    drain: Duration::from_secs(1),
+    forced: Duration::from_secs(1),
+    graceful: Duration::from_secs(1),
+};
+
+/// Fs.
 pub trait Fs {
-    fn is_file(&self, path: &Path) -> bool;
+    /// Broken marker hint.
+    #[inline]
     fn broken_marker_hint(&self, dir: &Path) -> Option<String> {
-        let _ = dir;
+        let _: &Path = dir;
         None
     }
+    /// Is file.
+    fn is_file(&self, path: &Path) -> bool;
 }
 
+/// Real fs.
+#[derive(Debug, Clone, Copy)]
 pub struct RealFs;
 
 impl Fs for RealFs {
-    fn is_file(&self, path: &Path) -> bool {
-        path.is_file()
-    }
-
+    #[inline]
     fn broken_marker_hint(&self, dir: &Path) -> Option<String> {
         let marker = dir.join("MODULE.bazel");
         if self.is_file(&marker) {
             return None;
         }
-        if std::fs::symlink_metadata(&marker).is_err() {
+        if fs::symlink_metadata(&marker).is_err() {
             return None;
         }
-        match std::fs::metadata(&marker) {
+        match fs::metadata(&marker) {
             Ok(_) => Some("symlink target is not a regular file".to_owned()),
             Err(err) => Some(err.to_string()),
         }
     }
+    #[inline]
+    fn is_file(&self, path: &Path) -> bool {
+        path.is_file()
+    }
 }
 
+/// Discover error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DiscoverError {
+    /// Invalid override.
+    #[error("--workspace {path} has no MODULE.bazel (workspace_not_found)", path = path.display())]
+    InvalidOverride {
+        /// Path.
+        path: PathBuf,
+    },
     #[error(
         "no MODULE.bazel in {searched_len} {directories}; run inside a workspace, pass --workspace <path>, or run dx init here to start one (workspace_not_found)",
         searched_len = searched.len(),
         directories = if searched.len() == 1 { "directory" } else { "directories" }
     )]
-    NotFound { searched: Vec<PathBuf> },
+    /// Not found.
+    NotFound {
+        /// Searched.
+        searched: Vec<PathBuf>,
+    },
+    /// Unreadable marker.
+    #[error("{path}/MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)", path = path.display())]
+    UnreadableMarker {
+        /// Path.
+        path: PathBuf,
+        /// Reason.
+        reason: String,
+    },
+    /// Unreadable override.
+    #[error("--workspace {path}: MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)", path = path.display())]
+    UnreadableOverride {
+        /// Path.
+        path: PathBuf,
+        /// Reason.
+        reason: String,
+    },
     #[error(
         "{dir} has a WORKSPACE file but no MODULE.bazel; add MODULE.bazel to use dx (unsupported_workspace)",
         dir = dir.display()
     )]
-    UnsupportedLegacy { dir: PathBuf },
-    #[error("--workspace {path} has no MODULE.bazel (workspace_not_found)", path = path.display())]
-    InvalidOverride { path: PathBuf },
-    #[error("--workspace {path}: MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)", path = path.display())]
-    UnreadableOverride { path: PathBuf, reason: String },
-    #[error("{path}/MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)", path = path.display())]
-    UnreadableMarker { path: PathBuf, reason: String },
+    /// Unsupported legacy.
+    UnsupportedLegacy {
+        /// Directory.
+        dir: PathBuf,
+    },
+}
+
+/// Startup option error.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StartupOptionError {
+    /// Missing value.
+    #[error("missing value: --bazel-startup-option --{flag} needs =<path>")]
+    MissingValue {
+        /// Flag.
+        flag: String,
+    },
+    #[error(
+        "unsupported startup option: --{flag}; want --output_base=<path>|--output_user_root=<path>"
+    )]
+    /// Unsupported startup.
+    UnsupportedStartup {
+        /// Flag.
+        flag: String,
+    },
+}
+
+/// Bazel head.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct BazelHead {
+    /// Options.
+    pub options: Vec<String>,
+    /// Settings.
+    pub settings: Vec<String>,
+    /// Startup.
+    pub startup: Vec<String>,
+}
+
+impl BazelHead {
+    /// Argv.
+    #[must_use]
+    #[inline]
+    pub fn argv(&self, verb: &str) -> Vec<String> {
+        let mut argv = launcher_head(current(), &self.startup);
+        argv.push(verb.to_owned());
+        argv.extend(build_verb_options(verb, &self.options));
+        argv.extend(self.options.iter().cloned());
+        if takes_shared_settings(verb) {
+            argv.extend(self.settings.iter().cloned());
+        }
+        argv
+    }
+}
+
+/// Scope.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Scope {
+    /// Count.
+    Count(usize),
+    /// Labels.
+    Labels(Vec<String>),
+    /// Pattern.
+    Pattern(String),
+    /// Repository.
+    Repository,
+    /// Resolved owners.
+    ResolvedOwners(Vec<String>),
+}
+
+/// Protected flag.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProtectedFlag {
+    /// Allowed.
+    pub allowed: Vec<String>,
+    /// Name.
+    pub name: String,
+    /// Required.
+    pub required: Option<String>,
+}
+
+/// Argv policy.
+#[derive(Debug, Clone, Copy)]
+pub struct ArgvPolicy<'policy> {
+    /// Rc.
+    pub rc: &'policy RcPolicy,
+    /// Share.
+    pub share: Option<&'policy LocalShare>,
+}
+
+/// Child status.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChildStatus {
+    /// Code.
+    pub code: Option<i32>,
+    /// Signal.
+    pub signal: Option<i32>,
+}
+
+impl ChildStatus {
+    /// Exited.
+    #[must_use]
+    #[inline]
+    pub const fn exited(code: i32) -> Self {
+        Self {
+            code: Some(code),
+            signal: None,
+        }
+    }
+
+    /// Signalled.
+    #[must_use]
+    #[inline]
+    pub fn signalled(signal: Option<i32>) -> Self {
+        Self {
+            code: None,
+            signal: signal.filter(|signo| *signo != 0i32),
+        }
+    }
+}
+
+impl From<lifecycle::Exit> for ChildStatus {
+    #[inline]
+    fn from(exit: lifecycle::Exit) -> Self {
+        match exit {
+            lifecycle::Exit::Code(code) => Self::exited(code),
+            lifecycle::Exit::Signal(signo) => Self::signalled(Some(signo)),
+        }
+    }
+}
+
+/// Runner.
+pub trait Runner {
+    /// Free disk bytes.
+    #[inline]
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        let _: &Path = path;
+        None
+    }
+
+    /// Pinned tool.
+    #[inline]
+    fn pinned_tool(&self, var: &str) -> PinnedVar {
+        let _: &str = var;
+        PinnedVar::Unset
+    }
+    /// Run.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus>;
+
+    /// Run app.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn run_app(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        withdraw: Option<&dyn Fn() -> bool>,
+        held: &[&File],
+    ) -> io::Result<Option<ChildStatus>> {
+        let _: &[&File] = held;
+        withdraw.map_or_else(
+            || self.run(argv, cwd, env).map(Some),
+            |check| self.run_withdrawable(argv, cwd, env, check),
+        )
+    }
+
+    /// Run hermetic.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn run_hermetic(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        self.run(argv, cwd, env)
+    }
+
+    /// Run watched.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn run_watched(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        watch: &dyn Fn(),
+    ) -> io::Result<ChildStatus> {
+        let status = self.run(argv, cwd, env);
+        watch();
+        status
+    }
+
+    /// Run withdrawable.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn run_withdrawable(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        withdraw: &dyn Fn() -> bool,
+    ) -> io::Result<Option<ChildStatus>> {
+        if withdraw() {
+            return Ok(None);
+        }
+        self.run(argv, cwd, env).map(Some)
+    }
+
+    /// Tool version.
+    #[inline]
+    fn tool_version(&self, path: &Path) -> Option<String> {
+        let _: &Path = path;
+        None
+    }
+}
+
+/// Disk space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DiskSpace {
+    /// Free.
+    pub free: u64,
+    /// Total.
+    pub total: u64,
+}
+
+/// Pinned var.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PinnedVar {
+    /// Not absolute.
+    NotAbsolute,
+    /// Path.
+    Path(PathBuf),
+    /// Unset.
+    Unset,
+}
+
+impl PinnedVar {
+    /// Classify.
+    #[must_use]
+    #[inline]
+    pub fn classify(value: Option<OsString>) -> Self {
+        match value {
+            None => Self::Unset,
+            Some(raw) if raw.is_empty() => Self::Unset,
+            Some(raw) => {
+                let path = PathBuf::from(raw);
+                if path.is_absolute() {
+                    Self::Path(path)
+                } else {
+                    Self::NotAbsolute
+                }
+            }
+        }
+    }
+
+    /// Path.
+    #[must_use]
+    #[inline]
+    pub fn path(self) -> Option<PathBuf> {
+        match self {
+            Self::Path(path) => Some(path),
+            Self::Unset | Self::NotAbsolute => None,
+        }
+    }
 }
 
 fn has_module(fs: &dyn Fs, dir: &Path) -> bool {
@@ -113,12 +485,29 @@ fn legacy_marker(fs: &dyn Fs, dir: &Path) -> bool {
     fs.is_file(&dir.join("WORKSPACE")) || fs.is_file(&dir.join("WORKSPACE.bazel"))
 }
 
-pub fn expand_tilde(path: &Path) -> PathBuf {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
-    expand_tilde_with(path, home)
+/// Home dir.
+#[must_use]
+#[inline]
+pub fn home_dir() -> Option<PathBuf> {
+    home_with(|name| env::var_os(name)).map(PathBuf::from)
 }
 
-fn expand_tilde_with(path: &Path, home: Option<OsString>) -> PathBuf {
+pub(crate) fn home_with<T>(env_get: impl Fn(&str) -> Option<T>) -> Option<T>
+where
+    T: AsRef<OsStr>,
+{
+    let non_empty = |name: &str| env_get(name).filter(|value| !value.as_ref().is_empty());
+    non_empty("HOME").or_else(|| non_empty("USERPROFILE"))
+}
+
+/// Expand tilde.
+#[must_use]
+#[inline]
+pub fn expand_tilde(path: &Path) -> PathBuf {
+    expand_tilde_with(path, home_dir().map(PathBuf::into_os_string))
+}
+
+fn expand_tilde_with(path: &Path, home_dir: Option<OsString>) -> PathBuf {
     let Some(text) = path.to_str() else {
         return path.to_path_buf();
     };
@@ -127,19 +516,29 @@ fn expand_tilde_with(path: &Path, home: Option<OsString>) -> PathBuf {
     if !is_bare && !is_home_prefixed {
         return path.to_path_buf();
     }
-    let Some(home) = home else {
+    let Some(home) = home_dir else {
         return path.to_path_buf();
     };
-    if is_bare {
+    let rest = text
+        .get(1..)
+        .unwrap_or_default()
+        .trim_start_matches(['/', '\\']);
+    if rest.is_empty() {
         return PathBuf::from(home);
     }
-    PathBuf::from(home).join(&text[2..])
+    PathBuf::from(home).join(rest)
 }
 
+/// Canonicalize or keep.
+#[must_use]
+#[inline]
 pub fn canonicalize_or_keep(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// Resolve override display.
+#[must_use]
+#[inline]
 pub fn resolve_override_display(raw: &Path, base: &Path) -> PathBuf {
     let expanded = expand_tilde(raw);
     if expanded.is_absolute() {
@@ -149,12 +548,21 @@ pub fn resolve_override_display(raw: &Path, base: &Path) -> PathBuf {
     }
 }
 
+/// Resolve override effective.
+#[must_use]
+#[inline]
 pub fn resolve_override_effective(raw: &Path, base: &Path) -> (PathBuf, PathBuf) {
     let display = resolve_override_display(raw, base);
     let effective = canonicalize_or_keep(&display);
     (effective, display)
 }
 
+/// Discover.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn discover(
     start: &Path,
     override_dir: Option<&Path>,
@@ -202,36 +610,46 @@ pub fn discover(
     Err(DiscoverError::NotFound { searched })
 }
 
+/// Discover real.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn discover_real(start: &Path, override_dir: Option<&Path>) -> Result<PathBuf, DiscoverError> {
     let effective_start = canonicalize_or_keep(start);
-    if let Some(raw) = override_dir {
-        let (effective, display) = resolve_override_effective(raw, &effective_start);
-        match discover(&effective_start, Some(&effective), &RealFs) {
-            Ok(workspace) => Ok(workspace),
-            Err(DiscoverError::InvalidOverride { .. }) => {
-                Err(DiscoverError::InvalidOverride { path: display })
-            }
-            Err(DiscoverError::UnsupportedLegacy { .. }) => {
-                Err(DiscoverError::UnsupportedLegacy { dir: display })
-            }
-            Err(DiscoverError::UnreadableOverride { reason, .. }) => {
-                Err(DiscoverError::UnreadableOverride {
-                    path: display,
-                    reason,
-                })
-            }
-            Err(err) => Err(err), // LCOV_EXCL_LINE - reason: discover with an override never returns another error, issue: 8104, policy: docs/cli/commands/build-test-coverage.md
-        }
-    } else {
-        match discover(&effective_start, None, &RealFs) {
+    override_dir.map_or_else(
+        || match discover(&effective_start, None, &RealFs) {
             Ok(workspace) => Ok(canonicalize_or_keep(&workspace)),
             Err(err) => Err(err),
-        }
-    }
+        },
+        |raw| {
+            let (effective, display) = resolve_override_effective(raw, &effective_start);
+            match discover(&effective_start, Some(&effective), &RealFs) {
+                Ok(workspace) => Ok(workspace),
+                Err(DiscoverError::InvalidOverride { path: _original }) => {
+                    Err(DiscoverError::InvalidOverride { path: display })
+                }
+                Err(DiscoverError::UnsupportedLegacy { dir: _original }) => {
+                    Err(DiscoverError::UnsupportedLegacy { dir: display })
+                }
+                Err(DiscoverError::UnreadableOverride {
+                    reason,
+                    path: _original,
+                }) => Err(DiscoverError::UnreadableOverride {
+                    path: display,
+                    reason,
+                }),
+                Err(err) => Err(err), // LCOV_EXCL_LINE - reason: discover with an override never returns another error, issue: 8104
+            }
+        },
+    )
 }
 
-/// Picks an absolute `bazel run` directory value, else `cwd`, canonicalized.
-pub fn bazel_run_dir(value: Option<&std::ffi::OsStr>, cwd: &Path) -> PathBuf {
+/// Bazel run dir.
+#[must_use]
+#[inline]
+pub fn bazel_run_dir(value: Option<&OsStr>, cwd: &Path) -> PathBuf {
     let dir = value
         .map(PathBuf::from)
         .filter(|dir| dir.is_absolute())
@@ -239,7 +657,9 @@ pub fn bazel_run_dir(value: Option<&std::ffi::OsStr>, cwd: &Path) -> PathBuf {
     canonicalize_or_keep(&dir)
 }
 
-/// Names the output base behind a `bazel run` execution root (`<output_base>/execroot/<repo>`).
+/// Output base of execroot.
+#[must_use]
+#[inline]
 pub fn output_base_of_execroot(execroot: &Path) -> Option<PathBuf> {
     if !execroot.is_absolute() {
         return None;
@@ -251,87 +671,81 @@ pub fn output_base_of_execroot(execroot: &Path) -> Option<PathBuf> {
     parent.parent().map(Path::to_path_buf)
 }
 
-/// Returns the output base of the enclosing `bazel run`, read from `BUILD_EXECROOT`.
+/// Run output base.
+#[must_use]
+#[inline]
 pub fn run_output_base() -> Option<PathBuf> {
-    output_base_of_value(std::env::var_os("BUILD_EXECROOT"))
+    output_base_of_value(env::var_os("BUILD_EXECROOT"))
 }
 
 fn output_base_of_value(value: Option<OsString>) -> Option<PathBuf> {
-    let value = value.filter(|value| !value.is_empty())?;
-    output_base_of_execroot(Path::new(&value))
+    let execroot = value.filter(|raw| !raw.is_empty())?;
+    output_base_of_execroot(Path::new(&execroot))
 }
 
+/// Workspace start.
+#[must_use]
+#[inline]
 pub fn workspace_start(cwd: &Path) -> PathBuf {
-    bazel_run_dir(
-        std::env::var_os("BUILD_WORKSPACE_DIRECTORY").as_deref(),
-        cwd,
-    )
+    bazel_run_dir(env::var_os("BUILD_WORKSPACE_DIRECTORY").as_deref(), cwd)
 }
 
-/// Returns the user's current directory, honoring `bazel run`.
-pub fn current_directory() -> std::io::Result<PathBuf> {
+/// Current directory.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn current_directory() -> io::Result<PathBuf> {
     Ok(bazel_run_dir(
-        std::env::var_os("BUILD_WORKING_DIRECTORY").as_deref(),
-        &std::env::current_dir()?,
+        env::var_os("BUILD_WORKING_DIRECTORY").as_deref(),
+        &env::current_dir()?,
     ))
 }
 
+/// Is ci value.
+#[must_use]
+#[inline]
 pub fn is_ci_value(value: Option<&str>) -> bool {
-    value.is_some_and(|value| {
-        value.eq_ignore_ascii_case("true") || value == "1" || value.eq_ignore_ascii_case("yes")
+    value.is_some_and(|text| {
+        text.eq_ignore_ascii_case("true") || text == "1" || text.eq_ignore_ascii_case("yes")
     })
 }
 
+/// Is ci.
+#[must_use]
+#[inline]
 pub fn is_ci() -> bool {
-    is_ci_value(std::env::var("CI").ok().as_deref())
+    is_ci_value(env::var("CI").ok().as_deref())
 }
 
-pub fn bazel_env_defaults(
-    get: &dyn Fn(&str) -> Option<std::ffi::OsString>,
-    linux: bool,
-) -> Vec<(&'static str, &'static str)> {
-    let tunables = get("GLIBC_TUNABLES")
-        .map(|value| value.to_string_lossy().contains("glibc.malloc.arena_max"))
-        .unwrap_or(false);
-    if linux && get("MALLOC_ARENA_MAX").is_none() && !tunables {
-        vec![("MALLOC_ARENA_MAX", "2")]
-    } else {
-        Vec::new()
-    }
+/// Is agent.
+#[must_use]
+#[inline]
+pub fn is_agent(get: &dyn Fn(&str) -> Option<String>) -> bool {
+    AGENT_ENVS
+        .iter()
+        .any(|name| get(name).is_some_and(|value| !value.is_empty()))
 }
 
-pub fn launcher_argv0() -> &'static str {
-    "bazel"
-}
-
-pub const WORKFLOW_STARTUP_OPTS: &[&str] = &["--nohome_rc", "--nosystem_rc"];
-
-pub const QUALIFIED_STARTUP_OPTIONS: &[&str] = &["output_base", "output_user_root"];
-
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum StartupOptionError {
-    #[error("missing value: --bazel-startup-option --{flag} needs =<path>")]
-    MissingValue { flag: String },
-    #[error(
-        "unsupported startup option: --{flag}; want --output_base=<path>|--output_user_root=<path>"
-    )]
-    UnsupportedStartup { flag: String },
-}
-
-/// Replaces the user and password of every `scheme://user:pass@host` in `text`.
+/// Redact url credentials.
+#[must_use]
+#[inline]
 pub fn redact_url_credentials(text: &str) -> String {
     let mut redacted = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find("://") {
-        let (head, tail) = rest.split_at(start + 3);
+        let (head, tail) = rest.split_at(start.saturating_add(3));
         redacted.push_str(head);
         let authority_end = tail
             .find(|cell: char| matches!(cell, '/' | '?' | '#') || cell.is_whitespace())
             .unwrap_or(tail.len());
-        match tail[..authority_end].rfind('@') {
-            Some(at) => {
-                redacted.push_str("(credentials)");
-                rest = &tail[at..];
+        let (authority, after) = tail.split_at(authority_end);
+        match authority.rsplit_once('@') {
+            Some((_, host)) => {
+                redacted.push_str("(credentials)@");
+                redacted.push_str(host);
+                rest = after;
             }
             None => rest = tail,
         }
@@ -340,6 +754,12 @@ pub fn redact_url_credentials(text: &str) -> String {
     redacted
 }
 
+/// Validate startup option.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn validate_startup_option(token: &str) -> Result<String, StartupOptionError> {
     let Some(bare) = token.strip_prefix("--") else {
         let name = token.split('=').next().unwrap_or(token);
@@ -364,32 +784,31 @@ pub fn validate_startup_option(token: &str) -> Result<String, StartupOptionError
     }
 }
 
+/// Startup argv.
+#[must_use]
+#[inline]
 pub fn startup_argv(startup_options: &[String]) -> Vec<String> {
     launcher_head(current(), startup_options)
 }
 
-/// The launcher and startup flags under an explicit rc policy.
+/// Startup argv with.
+#[cfg(test)]
+#[must_use]
+#[inline]
 pub fn startup_argv_with(policy: &RcPolicy, startup_options: &[String]) -> Vec<String> {
     launcher_head(policy, startup_options)
 }
 
-/// Verbs whose analysis depends on the shared dx settings.
-pub const SHARED_SETTINGS_VERBS: [&str; 6] =
-    ["build", "test", "coverage", "run", "cquery", "aquery"];
-
-/// Whether `verb` must carry the shared dx settings.
+/// Takes shared settings.
+#[must_use]
+#[inline]
 pub fn takes_shared_settings(verb: &str) -> bool {
     SHARED_SETTINGS_VERBS.contains(&verb)
 }
 
-pub const CLIPPY_DIAGNOSTICS_FLAG: &str = "--@rules_dx//config:clippy_output_diagnostics=true";
-
-pub const RUSTC_DIAGNOSTICS_FLAG: &str = "--@rules_dx//config:rustc_output_diagnostics=true";
-
-/// The settings dx adds to every build-like verb, spelled for `@rules_dx`.
-pub const BAZEL_SETTINGS: [&str; 2] = [CLIPPY_DIAGNOSTICS_FLAG, RUSTC_DIAGNOSTICS_FLAG];
-
-/// The shared settings spelled with `repo`, for a `BazelHead`.
+/// Head settings.
+#[must_use]
+#[inline]
 pub fn head_settings(repo: &str) -> Vec<String> {
     BAZEL_SETTINGS
         .iter()
@@ -397,9 +816,23 @@ pub fn head_settings(repo: &str) -> Vec<String> {
         .collect()
 }
 
+/// Preset sets settings.
+#[must_use]
+#[inline]
+pub fn preset_sets_settings(preset: &str, repo: &str) -> bool {
+    let lines: Vec<&str> = preset.lines().map(str::trim).collect();
+    head_settings(repo)
+        .iter()
+        .all(|setting| lines.contains(&format!("build {setting}").as_str()))
+}
+
 fn launcher_head(policy: &RcPolicy, startup_options: &[String]) -> Vec<String> {
     let opts = policy.startup_opts();
-    let mut argv = Vec::with_capacity(2 + opts.len() + startup_options.len());
+    let mut argv = Vec::with_capacity(
+        2usize
+            .saturating_add(opts.len())
+            .saturating_add(startup_options.len()),
+    );
     argv.push(launcher_argv0().to_owned());
     for opt in opts {
         argv.push((*opt).to_owned());
@@ -407,50 +840,24 @@ fn launcher_head(policy: &RcPolicy, startup_options: &[String]) -> Vec<String> {
     if let Some(secs) = policy.slot_idle_secs {
         argv.push(format!("--max_idle_secs={secs}"));
     }
+    if let Some(heap) = policy.slot_heap_arg.as_ref() {
+        argv.push(heap.clone());
+    }
     argv.extend(startup_options.iter().cloned());
     argv
 }
 
-/// Startup flags and per-call options that every dx Bazel call starts with.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct BazelHead {
-    pub startup: Vec<String>,
-    pub options: Vec<String>,
-    /// Shared dx settings; added only for verbs in `SHARED_SETTINGS_VERBS`.
-    pub settings: Vec<String>,
-}
-
-impl BazelHead {
-    /// The launcher, startup flags, verb, verb options, then the head options.
-    pub fn argv(&self, verb: &str) -> Vec<String> {
-        let mut argv = launcher_head(current(), &self.startup);
-        argv.push(verb.to_owned());
-        argv.extend(build_verb_options(verb, &self.options));
-        argv.extend(self.options.iter().cloned());
-        if takes_shared_settings(verb) {
-            argv.extend(self.settings.iter().cloned());
-        }
-        argv
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Scope {
-    Repository,
-    Pattern(String),
-    Labels(Vec<String>),
-    ResolvedOwners(Vec<String>),
-    Count(usize),
-}
-
+/// Describe scope.
+#[must_use]
+#[inline]
 pub fn describe_scope(scope: &Scope) -> String {
-    match scope {
+    match *scope {
         Scope::Repository => "//...".to_owned(),
-        Scope::Pattern(pattern) => pattern.clone(),
-        Scope::Labels(labels) => labels.join(" "),
-        Scope::ResolvedOwners(owners) => owners.join(" "),
+        Scope::Pattern(ref pattern) => pattern.clone(),
+        Scope::Labels(ref labels) => labels.join(" "),
+        Scope::ResolvedOwners(ref owners) => owners.join(" "),
         Scope::Count(count) => {
-            if *count == 1 {
+            if count == 1 {
                 "1 target".to_owned()
             } else {
                 format!("{count} targets")
@@ -459,19 +866,12 @@ pub fn describe_scope(scope: &Scope) -> String {
     }
 }
 
+/// Operation summary.
+#[must_use]
+#[inline]
 pub fn operation_summary(command: &str, phase: &str, scope: &Scope) -> String {
     format!("Running {command} {phase} for {}", describe_scope(scope))
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProtectedFlag {
-    pub name: String,
-    pub required: Option<String>,
-    pub allowed: Vec<String>,
-}
-
-/// Tells the user where to report a dx bug.
-pub const BUG_REPORT_HINT: &str = "this is a dx bug; report it at https://github.com/devhusdk/rules_dx/issues/new?template=bug_report.md with the output of dx version";
 
 fn forward_usage(code: &str, flag: &str, rest: &str) -> DxError {
     DxError::usage(format!("{code}: --{flag} {rest}"))
@@ -481,7 +881,13 @@ fn forward_internal(detail: &str) -> DxError {
     DxError::failure(format!("internal_error: {detail}; {BUG_REPORT_HINT}"))
 }
 
-pub fn conflicting_option(flag: impl AsRef<str>) -> DxError {
+/// Conflicting option.
+#[must_use]
+#[inline]
+pub fn conflicting_option<Text>(flag: Text) -> DxError
+where
+    Text: AsRef<str>,
+{
     forward_usage(
         "conflicting_option",
         flag.as_ref(),
@@ -489,7 +895,13 @@ pub fn conflicting_option(flag: impl AsRef<str>) -> DxError {
     )
 }
 
-pub fn startup_option(flag: impl AsRef<str>) -> DxError {
+/// Startup option.
+#[must_use]
+#[inline]
+pub fn startup_option<Text>(flag: Text) -> DxError
+where
+    Text: AsRef<str>,
+{
     forward_usage(
         "invalid_usage",
         flag.as_ref(),
@@ -497,7 +909,13 @@ pub fn startup_option(flag: impl AsRef<str>) -> DxError {
     )
 }
 
-pub fn test_binary_args(flag: impl AsRef<str>) -> DxError {
+/// Test binary args.
+#[must_use]
+#[inline]
+pub fn test_binary_args<Text>(flag: Text) -> DxError
+where
+    Text: AsRef<str>,
+{
     forward_usage(
         "invalid_usage",
         flag.as_ref(),
@@ -505,67 +923,77 @@ pub fn test_binary_args(flag: impl AsRef<str>) -> DxError {
     )
 }
 
-pub fn invalid_required_option(flag: impl AsRef<str>) -> DxError {
+/// Invalid required option.
+#[must_use]
+#[inline]
+pub fn invalid_required_option<Text>(flag: Text) -> DxError
+where
+    Text: AsRef<str>,
+{
     forward_internal(&format!(
         "required workflow option --{} is missing",
         flag.as_ref()
     ))
 }
 
-pub fn invalid_setting(option: impl AsRef<str>) -> DxError {
+/// Invalid setting.
+#[must_use]
+#[inline]
+pub fn invalid_setting<Text>(option: Text) -> DxError
+where
+    Text: AsRef<str>,
+{
     forward_internal(&format!(
         "malformed required setting {}; expected --name=value",
         option.as_ref()
     ))
 }
 
-pub fn unsupported_command(command: impl AsRef<str>) -> DxError {
+/// Unsupported command.
+#[must_use]
+#[inline]
+pub fn unsupported_command<Text>(command: Text) -> DxError
+where
+    Text: AsRef<str>,
+{
     forward_internal(&format!("{} does not support this plan", command.as_ref()))
 }
 
-/// Returns the option name of a `--name` or `--name=value` token.
+/// Flag name.
+#[must_use]
+#[inline]
 pub fn flag_name(arg: &str) -> Option<String> {
-    if !arg.starts_with("--") {
-        return None;
-    }
-    let bare = &arg[2..];
+    let bare = arg.strip_prefix("--")?;
     if bare.is_empty() {
         return None;
     }
     Some(bare.split('=').next().unwrap_or("").to_owned()).filter(|name| !name.is_empty())
 }
 
-/// Bazel startup options rejected after `--`.
-pub const STARTUP_OPTIONS: &[&str] = &[
-    "bazelrc",
-    "home_rc",
-    "nohome_rc",
-    "system_rc",
-    "nosystem_rc",
-    "output_base",
-    "output_user_root",
-    "host_jvm_args",
-    "server_jvm_out",
-];
-
+/// Is startup option.
+#[must_use]
+#[inline]
 pub fn is_startup_option(arg: &str) -> bool {
-    match flag_name(arg) {
-        Some(name) => STARTUP_OPTIONS.contains(&name.as_str()),
-        None => false,
-    }
+    flag_name(arg).is_some_and(|name| STARTUP_OPTIONS.contains(&name.as_str()))
 }
 
+/// Is test binary arg.
+#[must_use]
+#[inline]
 pub fn is_test_binary_arg(arg: &str) -> bool {
-    match flag_name(arg) {
-        Some(name) => name == "test_arg",
-        None => false,
-    }
+    flag_name(arg).is_some_and(|name| name == "test_arg")
 }
 
 fn accepts_test_binary_arg(bazel_command: &str) -> bool {
     matches!(bazel_command, "test" | "coverage")
 }
 
+/// Check protected.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn check_protected(
     user_args: &[String],
     protected: &[ProtectedFlag],
@@ -573,13 +1001,12 @@ pub fn check_protected(
     let mut kept = Vec::with_capacity(user_args.len());
     for arg in user_args {
         let name = flag_name(arg);
-        let guard = match &name {
-            Some(name) => protected.iter().find(|flag| flag.name == *name),
-            None => None,
-        };
-        match (guard, name) {
-            (Some(guard), _) => match &guard.required {
-                Some(required) if arg == required => kept.push(required.clone()),
+        let found = name
+            .as_ref()
+            .and_then(|flag_key| protected.iter().find(|flag| flag.name == *flag_key));
+        match (found, name) {
+            (Some(guard), _) => match guard.required {
+                Some(ref required) if arg == required => kept.push(required.clone()),
                 _ if guard.allowed.iter().any(|allowed| allowed == arg) => kept.push(arg.clone()),
                 Some(_) | None => {
                     return Err(conflicting_option(&guard.name));
@@ -591,15 +1018,16 @@ pub fn check_protected(
     Ok(kept)
 }
 
-/// The rc policy and slot share a workflow argv is built under.
-#[derive(Debug, Clone, Copy)]
-pub struct ArgvPolicy<'a> {
-    pub rc: &'a RcPolicy,
-    pub share: Option<&'a LocalShare>,
-}
-
-/// Builds a workflow argv; required options follow user options so dx values win.
-#[allow(clippy::disallowed_methods)] // the banned wrapper delegates to its policy form
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the banned wrapper delegates to its policy form"
+)]
+/// Build workflow argv.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn build_workflow_argv(
     bazel_command: &str,
     user_options: &[String],
@@ -608,7 +1036,7 @@ pub fn build_workflow_argv(
     labels: &[String],
     startup_options: &[String],
 ) -> Result<Vec<String>, DxError> {
-    let share = rc::share();
+    let share = share();
     build_workflow_argv_with(
         ArgvPolicy {
             rc: current(),
@@ -623,7 +1051,12 @@ pub fn build_workflow_argv(
     )
 }
 
-/// The workflow argv under an explicit rc policy; required options follow user options.
+/// Build workflow argv with.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn build_workflow_argv_with(
     policy: ArgvPolicy<'_>,
     bazel_command: &str,
@@ -648,7 +1081,13 @@ pub fn build_workflow_argv_with(
         .rc
         .verb_options(bazel_command, policy.share, &canonical);
     let mut argv = launcher_head(policy.rc, startup_options);
-    argv.reserve(1 + verb_options.len() + required_options.len() + canonical.len() + labels.len());
+    argv.reserve(
+        1usize
+            .saturating_add(verb_options.len())
+            .saturating_add(required_options.len())
+            .saturating_add(canonical.len())
+            .saturating_add(labels.len()),
+    );
     argv.push(bazel_command.to_owned());
     argv.extend(verb_options);
     argv.extend(canonical);
@@ -660,47 +1099,44 @@ pub fn build_workflow_argv_with(
     Ok(argv)
 }
 
-pub const EXIT_SUCCESS: i32 = dx_error::EXIT_SUCCESS;
-pub const EXIT_OPERATIONAL: i32 = dx_error::EXIT_FAILURE;
-pub const EXIT_PRE_EXEC: i32 = dx_error::EXIT_USAGE;
-pub const EXIT_BROKEN_PIPE: i32 = 128 + 13;
-
-pub fn pre_exec_code() -> i32 {
+/// Pre exec code.
+#[must_use]
+#[inline]
+pub const fn pre_exec_code() -> i32 {
     EXIT_PRE_EXEC
 }
 
-pub fn operational_code() -> i32 {
+/// Operational code.
+#[must_use]
+#[inline]
+pub const fn operational_code() -> i32 {
     EXIT_OPERATIONAL
 }
 
-pub fn broken_pipe_code() -> i32 {
+/// Broken pipe code.
+#[must_use]
+#[inline]
+pub const fn broken_pipe_code() -> i32 {
     EXIT_BROKEN_PIPE
 }
 
-static INTERRUPT: AtomicI32 = AtomicI32::new(0);
-
-/// Records a stop signal; safe inside a signal handler.
-pub fn record_interrupt(signo: i32) {
-    INTERRUPT.store(signo, Ordering::SeqCst);
+/// Interrupted code.
+#[must_use]
+#[inline]
+pub const fn interrupted_code(signo: i32) -> i32 {
+    128i32.saturating_add(signo)
 }
 
-/// The stop signal recorded so far, if any.
-pub fn interrupted() -> Option<i32> {
-    match INTERRUPT.load(Ordering::SeqCst) {
-        0 => None,
-        signo => Some(signo),
-    }
-}
-
-/// The exit code for a run stopped by `signo`.
-pub fn interrupted_code(signo: i32) -> i32 {
-    128 + signo
-}
-
+/// Is broken pipe io.
+#[must_use]
+#[inline]
 pub fn is_broken_pipe_io(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::BrokenPipe
 }
 
+/// Stdout io code.
+#[must_use]
+#[inline]
 pub fn stdout_io_code(error: &io::Error) -> i32 {
     if is_broken_pipe_io(error) {
         EXIT_BROKEN_PIPE
@@ -709,288 +1145,90 @@ pub fn stdout_io_code(error: &io::Error) -> i32 {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ChildStatus {
-    pub code: Option<i32>,
-    /// The signal that ended the child, when it died by a known signal.
-    pub signal: Option<i32>,
-}
-
-impl ChildStatus {
-    /// A child that exited with `code`.
-    pub fn exited(code: i32) -> Self {
-        Self {
-            code: Some(code),
-            signal: None,
-        }
-    }
-
-    /// A child that died by `signal`; `None` or 0 means the signal is unknown.
-    pub fn signalled(signal: Option<i32>) -> Self {
-        Self {
-            code: None,
-            signal: signal.filter(|signo| *signo != 0),
-        }
-    }
-}
-
-impl From<lifecycle::Exit> for ChildStatus {
-    fn from(exit: lifecycle::Exit) -> Self {
-        match exit {
-            lifecycle::Exit::Code(code) => Self::exited(code),
-            lifecycle::Exit::Signal(signo) => Self::signalled(Some(signo)),
-        }
-    }
-}
-
-pub trait Runner {
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus>;
-
-    fn run_hermetic(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-    ) -> io::Result<ChildStatus> {
-        self.run(argv, cwd, env)
-    }
-
-    /// Runs one child in its own process group and stops that tree once `withdraw` holds; `None` means withdrawn.
-    fn run_withdrawable(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        withdraw: &dyn Fn() -> bool,
-    ) -> io::Result<Option<ChildStatus>> {
-        if withdraw() {
-            return Ok(None);
-        }
-        self.run(argv, cwd, env).map(Some)
-    }
-
-    /// Runs a long-lived user app that may carry the invocation's `held` handles
-    /// (for example the worktree busy lock), so a lock outlives dx while the app
-    /// or a descendant keeps the descriptor. `None` means withdrawn. The default
-    /// ignores `held`. On Windows the app runs in a kill-on-close job instead.
-    fn run_app(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        withdraw: Option<&dyn Fn() -> bool>,
-        held: &[&std::fs::File],
-    ) -> io::Result<Option<ChildStatus>> {
-        let _ = held;
-        match withdraw {
-            Some(withdraw) => self.run_withdrawable(argv, cwd, env, withdraw),
-            None => self.run(argv, cwd, env).map(Some),
-        }
-    }
-
-    /// Names the absolute path one pinned-tool variable points at.
-    fn pinned_tool(&self, var: &str) -> PinnedVar {
-        let _ = var;
-        PinnedVar::Unset
-    }
-
-    /// Reads the first line `path --version` prints; `None` when it cannot run.
-    fn tool_version(&self, path: &Path) -> Option<String> {
-        let _ = path;
-        None
-    }
-
-    /// Reads the free bytes on the disk holding `path`; `None` when it cannot tell.
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        let _ = path;
-        None
-    }
-}
-
-/// Free and total bytes on one disk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DiskSpace {
-    pub free: u64,
-    pub total: u64,
-}
-
-/// Reads the free and total bytes on the disk holding `path` or its nearest existing ancestor.
+/// Disk space.
+#[must_use]
+#[inline]
 pub fn disk_space(path: &Path) -> Option<DiskSpace> {
     let dir = path.ancestors().find(|ancestor| ancestor.is_dir())?;
     dir_disk_space(dir)
 }
 
-#[cfg(unix)]
 fn dir_disk_space(dir: &Path) -> Option<DiskSpace> {
-    use std::os::unix::ffi::OsStrExt;
-
-    fn widen<T: Into<u64>>(value: T) -> u64 {
-        value.into()
-    }
-
-    let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
-    let mut stat = std::mem::MaybeUninit::<libc::statvfs>::uninit();
-    (unsafe { libc::statvfs(path.as_ptr(), stat.as_mut_ptr()) } == 0).then_some(())?;
-    let stat = unsafe { stat.assume_init() };
-    let unit = widen(stat.f_frsize);
-    let total = widen(stat.f_blocks)
-        .checked_mul(unit)
-        .filter(|total| *total != 0)?;
-    // `f_bavail` is the space available to unprivileged users, the same figure `df` reports.
-    let free = widen(stat.f_bavail).checked_mul(unit)?;
-    Some(DiskSpace { free, total })
+    let space = disk_usage(dir).ok()?;
+    (space.total != 0).then_some(DiskSpace {
+        free: space.free,
+        total: space.total,
+    })
 }
 
-#[cfg(not(unix))]
-fn dir_disk_space(dir: &Path) -> Option<DiskSpace> {
-    use std::os::windows::ffi::OsStrExt;
-
-    unsafe extern "system" {
-        fn GetDiskFreeSpaceExW(
-            directory: *const u16,
-            free_to_caller: *mut u64,
-            total: *mut u64,
-            total_free: *mut u64,
-        ) -> i32;
-    }
-
-    let mut wide: Vec<u16> = dir.as_os_str().encode_wide().collect();
-    if !matches!(wide.last(), Some(&c) if c == u16::from(b'\\') || c == u16::from(b'/')) {
-        wide.push(u16::from(b'\\'));
-    }
-    wide.push(0);
-    let (mut free, mut total, mut total_free) = (0u64, 0u64, 0u64);
-    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total, &mut total_free) };
-    if ok == 0 || total == 0 {
-        return None;
-    }
-    Some(DiskSpace { free, total })
-}
-
-/// What one pinned-tool variable holds, read once.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PinnedVar {
-    /// Unset or empty: the caller may fall back to its hermetic source.
-    Unset,
-    /// An absolute path.
-    Path(PathBuf),
-    /// Set to a non-empty value that is not absolute; never searched on `PATH`.
-    NotAbsolute,
-}
-
-impl PinnedVar {
-    /// Sorts a raw variable value into its state.
-    pub fn classify(value: Option<std::ffi::OsString>) -> Self {
-        match value {
-            None => Self::Unset,
-            Some(value) if value.is_empty() => Self::Unset,
-            Some(value) => {
-                let path = PathBuf::from(value);
-                if path.is_absolute() {
-                    Self::Path(path)
-                } else {
-                    Self::NotAbsolute
-                }
-            }
-        }
-    }
-
-    /// The absolute path, when there is one.
-    pub fn path(self) -> Option<PathBuf> {
-        match self {
-            Self::Path(path) => Some(path),
-            Self::Unset | Self::NotAbsolute => None,
-        }
-    }
-}
-
-/// Reads one pinned-tool variable exactly once.
+/// Pinned env.
+#[must_use]
+#[inline]
 pub fn pinned_env(var: &str) -> PinnedVar {
-    PinnedVar::classify(std::env::var_os(var))
+    PinnedVar::classify(env::var_os(var))
 }
 
-/// Bound for one `--version` probe; a tool that cannot answer in this time is treated as absent.
-const VERSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// Github token.
+#[must_use]
+#[inline]
+pub fn github_token() -> Option<String> {
+    github_token_from(|name| env::var(name).ok())
+}
 
-/// Cleanup bound for a version probe that overran or was stopped.
-const VERSION_CLEANUP: lifecycle::CleanupBudget = lifecycle::CleanupBudget {
-    graceful: std::time::Duration::from_secs(1),
-    forced: std::time::Duration::from_secs(1),
-    drain: std::time::Duration::from_secs(1),
-};
+fn github_token_from(lookup: impl Fn(&str) -> Option<String>) -> Option<String> {
+    ["GH_TOKEN", "GITHUB_TOKEN"]
+        .into_iter()
+        .find_map(|name| lookup(name).filter(|value| !value.is_empty()))
+}
 
-/// Reads the first line `path --version` prints with an empty environment.
-///
-/// The probe is bounded by [`VERSION_TIMEOUT`] and ends early when `stop` reports a signal.
-/// A timeout, a stop, a failure to start, or a non-zero exit all give `None`.
+/// Version line.
+#[must_use]
+#[inline]
 pub fn version_line(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<String> {
     first_line_within(vec![path.as_os_str().to_owned(), "--version".into()], stop)
 }
 
-fn first_line_within(
-    argv: Vec<std::ffi::OsString>,
-    stop: &dyn Fn() -> Option<i32>,
-) -> Option<String> {
+fn first_line_within(argv: Vec<OsString>, stop: &dyn Fn() -> Option<i32>) -> Option<String> {
     let spec = lifecycle::SpawnSpec {
         argv,
-        cwd: PathBuf::from("."),
-        env: lifecycle::EnvPolicy::Controlled { vars: Vec::new() },
         capture: lifecycle::CapturePolicy {
             max_bytes: 64 * 1024,
         },
-        timeout: VERSION_TIMEOUT,
+        cwd: PathBuf::from("."),
         descendants: lifecycle::Descendants::Owned,
+        env: lifecycle::EnvPolicy::Controlled { vars: Vec::new() },
+        timeout: VERSION_TIMEOUT,
     };
-    match lifecycle::run_within_until(&spec, VERSION_CLEANUP, stop).ok()? {
-        lifecycle::ChildOutcome::Finished {
-            exit: lifecycle::Exit::Code(0),
-            stdout,
-            ..
-        } => String::from_utf8_lossy(&stdout)
+    let outcome = lifecycle::run_within_until(&spec, VERSION_CLEANUP, stop).ok()?;
+    if let lifecycle::ChildOutcome::Finished {
+        exit: lifecycle::Exit::Code(0),
+        stdout,
+        stderr: _stderr,
+    } = outcome
+    {
+        String::from_utf8_lossy(&stdout)
             .lines()
             .next()
-            .map(|line| line.trim().to_owned()),
-        _ => None,
+            .map(|line| line.trim().to_owned())
+    } else {
+        None
     }
 }
 
-/// Gives the owner full access to `path` and everything under it, never following a symlink.
-pub fn make_writable(path: &Path) {
-    let Ok(metadata) = std::fs::symlink_metadata(path) else {
-        return;
-    };
-    if metadata.file_type().is_symlink() {
-        return;
-    }
-    let mut permissions = metadata.permissions();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        permissions.set_mode(permissions.mode() | 0o700);
-    }
-    #[cfg(not(unix))]
-    {
-        #[allow(clippy::permissions_set_readonly_false)]
-        permissions.set_readonly(false);
-    }
-    let _ = std::fs::set_permissions(path, permissions);
-    if metadata.is_dir() {
-        for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
-            make_writable(&entry.path());
-        }
-    }
-}
-
-/// Removes a directory tree, including read-only entries, and reports whether it is gone.
+/// Remove tree.
+#[must_use]
+#[inline]
 pub fn remove_tree(path: &Path) -> bool {
-    if std::fs::remove_dir_all(path).is_err() {
+    if fs::remove_dir_all(path).is_err() {
         make_writable(path);
-        let _ = std::fs::remove_dir_all(path);
+        dx_atomic_fs::discard_dir(path);
     }
     !path.exists()
 }
 
-/// Runs one host query with the inherited environment and returns its stdout only when it succeeds.
+/// Probe.
+#[must_use]
+#[inline]
 pub fn probe<I, S>(program: &str, args: I) -> Option<String>
 where
     I: IntoIterator<Item = S>,
@@ -998,8 +1236,8 @@ where
 {
     let output = Command::new(program)
         .args(args)
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
         .output()
         .ok()?;
     output
@@ -1009,6 +1247,9 @@ where
 }
 
 #[cfg(test)]
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the argv carries no build settings"
+)]
 #[path = "lib_tests.rs"]
 mod lib_tests;

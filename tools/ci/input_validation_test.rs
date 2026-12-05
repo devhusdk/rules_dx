@@ -1,483 +1,807 @@
-use std::collections::BTreeMap;
-use std::process::Command;
+#![expect(
+    clippy::disallowed_methods,
+    reason = "tests run local programs under the Bazel test timeout"
+)]
+//! Checks input validation.
 
-use dx_testing::{read_runfiles, runfiles_root};
-use input_validation::{MATRIX_CHECKS, PLATFORMS};
-use serde_json::Value;
+extern crate alloc;
 
-const FIXTURE_DIR: &str = "tools/ci/input_validation_fixtures";
-const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
-const RELEASE_WORKFLOW: &str = ".github/workflows/release-cells.yml";
-const CONSUMER_WORKFLOW: &str = ".github/workflows/release-consumer.yml";
-const ACTIONLINT_CONFIG: &str = ".github/actionlint.yaml";
-const DOCS: &str = "docs/github-ci.md";
-const CALLERS: [&str; 1] = [CI_WORKFLOW];
-const INPUTS: [&str; 6] = [
-    "DX_PLATFORMS",
-    "DX_MIN_COVERAGE",
-    "DX_MIN_CHANGED_LINE_COVERAGE",
-    "DX_INVOCATION_ID",
-    "DX_FUZZ_TIME",
-    "DX_BENCH_MAX_REGRESSION",
-];
-const PLAIN_OUTPUTS: [&str; 6] = [
-    "artifact_suffix",
-    "check_lines",
-    "checks_timeout",
-    "min_changed_line_coverage",
-    "min_coverage",
-    "snapshot_artifact",
-];
+#[cfg(test)]
+mod tests {
+    use alloc::collections::{BTreeMap, BTreeSet};
+    use std::env;
+    use std::fs;
+    use std::fs::Permissions;
+    use std::path::Path;
+    use std::process::Command;
 
-struct Expect {
-    inputs: Vec<(String, String)>,
-    status: Option<i32>,
-    says: Vec<String>,
-    outputs: BTreeMap<String, String>,
-}
+    use dx_testing::{env_text, read_runfiles, runfiles_root};
+    use input_validation::{MATRIX_CHECKS, hosts};
+    use serde_json::Value;
 
-fn plain(value: &Value) -> String {
-    value
-        .as_str()
-        .map_or_else(|| value.to_string(), str::to_string)
-}
+    const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
+    const HOSTS_WORKFLOW: &str = ".github/workflows/hosts.yml";
+    const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
+    /// Workflows that fan out over the hosts through the `hosts` job.
+    const HOST_WORKFLOWS: [&str; 4] = [
+        ".github/workflows/evidence.yml",
+        ".github/workflows/release-cells.yml",
+        ".github/workflows/release-consumer.yml",
+        ".github/workflows/release.yml",
+    ];
+    const ACTIONLINT_CONFIG: &str = ".github/actionlint.yaml";
+    const INPUTS: [&str; 4] = [
+        "DX_PLATFORMS",
+        "DX_INVOCATION_ID",
+        "DX_FUZZ_TIME",
+        "DX_BENCH_MAX_REGRESSION",
+    ];
 
-fn expectation(case: &str) -> Expect {
-    let text = read_runfiles(&format!("{FIXTURE_DIR}/{case}/expect.txt"));
-    let mut expect = Expect {
-        inputs: Vec::new(),
-        status: None,
-        says: Vec::new(),
-        outputs: BTreeMap::new(),
-    };
-    for line in text.lines() {
-        if let Some(json) = line.strip_prefix("input ") {
-            let parsed: Value = serde_json::from_str(json).expect("fixture input JSON");
-            expect.inputs = parsed
-                .as_object()
-                .expect("fixture input object")
-                .iter()
-                .map(|(key, value)| (key.clone(), plain(value)))
-                .collect();
-        } else if let Some(status) = line.strip_prefix("exit ") {
-            expect.status = status.parse().ok();
-        } else if let Some(says) = line.strip_prefix("says ") {
-            expect.says.push(says.to_string());
-        } else if let Some(out) = line.strip_prefix("out ") {
-            let (key, value) = out.split_once(' ').expect("fixture output value");
-            let parsed: Value = serde_json::from_str(value).expect("fixture output JSON");
-            let value = if PLAIN_OUTPUTS.contains(&key) {
-                plain(&parsed)
-            } else {
-                value.to_string()
+    const PRESET_STEP: &str = "Write the Bazel preset layers";
+    const COMMON_KEYS: [&str; 4] = ["check_lines", "checks", "checks_timeout", "runners"];
+
+    const CASES: &[Case] = &[
+        Case {
+            input: &[("DX_BENCH_MAX_REGRESSION", "101")],
+            name: "fail_bench_max_regression_above_range",
+            outcome: Outcome::Rejected,
+            says: &[
+                "dx-ci: DX_BENCH_MAX_REGRESSION='101' is not a whole percent from 0 to 100. Write a whole number such as 80, or omit it to use 20.",
+            ],
+        },
+        Case {
+            input: &[("DX_BENCH_MAX_REGRESSION", "-1")],
+            name: "fail_bench_max_regression_below_range",
+            outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_BENCH_MAX_REGRESSION='-1' is not a whole percent from 0 to 100."],
+        },
+        Case {
+            input: &[("DX_BENCH_MAX_REGRESSION", "80.5")],
+            name: "fail_bench_max_regression_decimal",
+            outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_BENCH_MAX_REGRESSION='80.5' is not a whole percent from 0 to 100."],
+        },
+        Case {
+            input: &[("DX_BENCH_MAX_REGRESSION", "80%")],
+            name: "fail_bench_max_regression_percent_sign",
+            outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_BENCH_MAX_REGRESSION='80%' is not a whole percent from 0 to 100."],
+        },
+        Case {
+            input: &[("DX_BENCH_MAX_REGRESSION", " 80")],
+            name: "fail_bench_max_regression_whitespace",
+            outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_BENCH_MAX_REGRESSION=' 80' is not a whole percent from 0 to 100."],
+        },
+        Case {
+            input: &[("DX_BENCH_MAX_REGRESSION", "eighty")],
+            name: "fail_bench_max_regression_word",
+            outcome: Outcome::Rejected,
+            says: &[
+                "dx-ci: DX_BENCH_MAX_REGRESSION='eighty' is not a whole percent from 0 to 100.",
+            ],
+        },
+        Case {
+            input: &[
+                ("DX_BENCH_MAX_REGRESSION", "101"),
+                ("DX_FUZZ_TIME", "soon"),
+                ("DX_INVOCATION_ID", "a/b"),
+                ("DX_PLATFORMS", r#"["plan9_x86_64"]"#),
+            ],
+            name: "fail_every_input",
+            outcome: Outcome::Rejected,
+            says: &[
+                "dx-ci: DX_PLATFORMS names unknown platform 'plan9_x86_64'.",
+                "dx-ci: DX_INVOCATION_ID='a/b' is not 1 to 40 letters, digits, underscores or hyphens.",
+                "dx-ci: DX_FUZZ_TIME='soon' is not a duration such as 90s, 5m or 1h.",
+                "dx-ci: DX_BENCH_MAX_REGRESSION='101' is not a whole percent from 0 to 100.",
+            ],
+        },
+        Case {
+            input: &[("DX_FUZZ_TIME", "soon")],
+            name: "fail_fuzz_time_word",
+            outcome: Outcome::Rejected,
+            says: &[
+                "dx-ci: DX_FUZZ_TIME='soon' is not a duration such as 90s, 5m or 1h. Omit it for 300s.",
+            ],
+        },
+        Case {
+            input: &[("DX_INVOCATION_ID", "a.b")],
+            name: "fail_invocation_id_dot",
+            outcome: Outcome::Rejected,
+            says: &[
+                "dx-ci: DX_INVOCATION_ID='a.b' is not 1 to 40 letters, digits, underscores or hyphens.",
+            ],
+        },
+        Case {
+            input: &[("DX_INVOCATION_ID", "a/b")],
+            name: "fail_invocation_id_slash",
+            outcome: Outcome::Rejected,
+            says: &[
+                "dx-ci: DX_INVOCATION_ID='a/b' is not 1 to 40 letters, digits, underscores or hyphens.",
+            ],
+        },
+        Case {
+            input: &[("DX_INVOCATION_ID", "a b")],
+            name: "fail_invocation_id_space",
+            outcome: Outcome::Rejected,
+            says: &[
+                "dx-ci: DX_INVOCATION_ID='a b' is not 1 to 40 letters, digits, underscores or hyphens.",
+            ],
+        },
+        Case {
+            input: &[(
+                "DX_INVOCATION_ID",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            )],
+            name: "fail_invocation_id_too_long",
+            outcome: Outcome::Rejected,
+            says: &[
+                "dx-ci: DX_INVOCATION_ID='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is not 1 to 40 letters, digits, underscores or hyphens.",
+            ],
+        },
+        Case {
+            input: &[(
+                "DX_PLATFORMS",
+                r#"["linux_x86_64","linux_arm64","linux_x86_64"]"#,
+            )],
+            name: "fail_platforms_duplicate",
+            outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_PLATFORMS lists 'linux_x86_64' twice."],
+        },
+        Case {
+            input: &[("DX_PLATFORMS", "[]")],
+            name: "fail_platforms_empty_array",
+            outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_PLATFORMS is an empty array."],
+        },
+        Case {
+            input: &[("DX_PLATFORMS", r#"[" linux_x86_64 "]"#)],
+            name: "fail_platforms_label_whitespace",
+            outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_PLATFORMS names unknown platform ' linux_x86_64 '."],
+        },
+        Case {
+            input: &[("DX_PLATFORMS", r#"["linux_x86_64""#)],
+            name: "fail_platforms_malformed_json",
+            outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_PLATFORMS is not a JSON array:"],
+        },
+        Case {
+            input: &[("DX_PLATFORMS", "[80]")],
+            name: "fail_platforms_number_element",
+            outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_PLATFORMS holds a JSON number, not a platform label string."],
+        },
+        Case {
+            input: &[("DX_PLATFORMS", r#"{"a":1}"#)],
+            name: "fail_platforms_object",
+            outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_PLATFORMS is a JSON object, not an array."],
+        },
+        Case {
+            input: &[("DX_PLATFORMS", r#""linux_x86_64""#)],
+            name: "fail_platforms_string",
+            outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_PLATFORMS is a JSON string, not an array."],
+        },
+        Case {
+            input: &[("DX_PLATFORMS", r#"["linux_ppc64le"]"#)],
+            name: "fail_platforms_unknown_label",
+            outcome: Outcome::Rejected,
+            says: &["dx-ci: DX_PLATFORMS names unknown platform 'linux_ppc64le'."],
+        },
+        Case {
+            input: &[(
+                "DX_PLATFORMS",
+                r#"["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
+            )],
+            name: "pass_all_platforms",
+            outcome: Outcome::Accepted {
+                platforms: r#"["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
+                suffix: "",
+            },
+            says: &[
+                r#"DX_PLATFORMS ["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
+            ],
+        },
+        Case {
+            input: &[("DX_BENCH_MAX_REGRESSION", "100")],
+            name: "pass_bench_max_regression_hundred",
+            outcome: Outcome::Accepted {
+                platforms: r#"["linux_x86_64"]"#,
+                suffix: "",
+            },
+            says: &["DX_BENCH_MAX_REGRESSION 100"],
+        },
+        Case {
+            input: &[("DX_BENCH_MAX_REGRESSION", "0")],
+            name: "pass_bench_max_regression_zero",
+            outcome: Outcome::Accepted {
+                platforms: r#"["linux_x86_64"]"#,
+                suffix: "",
+            },
+            says: &["DX_BENCH_MAX_REGRESSION 0"],
+        },
+        Case {
+            input: &[],
+            name: "pass_defaults",
+            outcome: Outcome::Accepted {
+                platforms: r#"["linux_x86_64"]"#,
+                suffix: "",
+            },
+            says: &[r#"DX_PLATFORMS ["linux_x86_64"]"#],
+        },
+        Case {
+            input: &[("DX_INVOCATION_ID", "api-linux_x86_64")],
+            name: "pass_invocation_id",
+            outcome: Outcome::Accepted {
+                platforms: r#"["linux_x86_64"]"#,
+                suffix: "-api-linux_x86_64",
+            },
+            says: &["DX_INVOCATION_ID api-linux_x86_64"],
+        },
+    ];
+
+    enum Outcome {
+        Accepted {
+            platforms: &'static str,
+            suffix: &'static str,
+        },
+        Rejected,
+    }
+
+    struct Case {
+        input: &'static [(&'static str, &'static str)],
+        name: &'static str,
+        outcome: Outcome,
+        says: &'static [&'static str],
+    }
+
+    impl Case {
+        fn outputs(&self) -> BTreeMap<String, String> {
+            let Outcome::Accepted { platforms, suffix } = self.outcome else {
+                return BTreeMap::new();
             };
-            expect.outputs.insert(key.to_string(), value);
+            [("platforms", platforms), ("artifact_suffix", suffix)]
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                .collect()
+        }
+
+        fn status(&self) -> i32 {
+            i32::from(matches!(self.outcome, Outcome::Rejected))
         }
     }
-    expect
-}
 
-fn cases() -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(runfiles_root().join(FIXTURE_DIR))
-        .expect("fixture directory")
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().is_dir())
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .collect();
-    names.sort();
-    names
-}
-
-fn run(
-    scratch: &std::path::Path,
-    case: &str,
-    expect: &Expect,
-) -> (i32, String, BTreeMap<String, String>) {
-    let output = scratch.join(format!("{case}.outputs"));
-    let bin =
-        runfiles_root().join(std::env::var("DX_INPUT_VALIDATION").expect("DX_INPUT_VALIDATION"));
-    let mut command = Command::new(bin);
-    for name in INPUTS {
-        command.env_remove(name);
-    }
-    for (key, value) in &expect.inputs {
-        command.env(key, value);
-    }
-    let done = command
-        .env("GITHUB_OUTPUT", &output)
-        .output()
-        .expect("run input_validation_bin");
-    let text = format!(
-        "{}{}",
-        String::from_utf8_lossy(&done.stdout),
-        String::from_utf8_lossy(&done.stderr)
-    );
-    let mut written = BTreeMap::new();
-    let mut lines = std::fs::read_to_string(&output)
-        .unwrap_or_default()
-        .lines()
-        .map(str::to_string)
-        .collect::<Vec<_>>()
-        .into_iter();
-    while let Some(line) = lines.next() {
-        if let Some((key, _)) = line.split_once("<<DX_EOF") {
-            let body: Vec<String> = lines.by_ref().take_while(|l| l != "DX_EOF").collect();
-            written.insert(key.to_string(), body.join("\n"));
-        } else if let Some((key, value)) = line.split_once('=') {
-            written.insert(key.to_string(), value.to_string());
+    fn run(scratch: &Path, case: &Case) -> (i32, String, BTreeMap<String, String>) {
+        let output = scratch.join(format!("{}.outputs", case.name));
+        let bin =
+            runfiles_root().join(env::var("DX_INPUT_VALIDATION").expect("DX_INPUT_VALIDATION"));
+        let mut command = Command::new(bin);
+        for name in INPUTS {
+            let _unused = command.env_remove(name);
         }
-    }
-    (done.status.code().unwrap_or(-1), text, written)
-}
-
-#[test]
-fn every_fixture_states_one_expected_outcome() {
-    let names = cases();
-    assert!(!names.is_empty(), "{FIXTURE_DIR} holds no fixture");
-    for case in names {
-        let expect = expectation(&case);
-        assert!(
-            matches!(expect.status, Some(0 | 1)),
-            "{case} declares no exit status"
+        for &(key, value) in case.input {
+            let _unused = command.env(key, value);
+        }
+        let done = command
+            .env("GITHUB_OUTPUT", &output)
+            .output()
+            .expect("run input_validation_bin");
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&done.stdout),
+            String::from_utf8_lossy(&done.stderr)
         );
-        assert!(!expect.says.is_empty(), "{case} expects no validator text");
-        assert_eq!(
-            expect.status == Some(0),
-            !expect.outputs.is_empty(),
-            "{case} pairs its status with its outputs"
-        );
-        for (name, _) in &expect.inputs {
-            assert!(
-                INPUTS.contains(&name.as_str()),
-                "{case} passes unread input {name}"
-            );
+        let mut written = BTreeMap::new();
+        let mut lines = fs::read_to_string(&output)
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+            .into_iter();
+        while let Some(line) = lines.next() {
+            if let Some((key, _)) = line.split_once("<<DX_EOF") {
+                let body: Vec<String> = lines
+                    .by_ref()
+                    .take_while(|entry| entry != "DX_EOF")
+                    .collect();
+                let _unused = written.insert(key.to_owned(), body.join("\n"));
+                continue;
+            }
+            if let Some((key, value)) = line.split_once('=') {
+                let _unused = written.insert(key.to_owned(), value.to_owned());
+            }
         }
+        (done.status.code().unwrap_or(-1), text, written)
     }
-}
 
-#[test]
-fn fixtures_report_the_expected_diagnostic_and_write_the_validated_outputs() {
-    let scratch = dx_test_scratch::scratch("input-validation");
-    for case in cases() {
-        let expect = expectation(&case);
-        let (code, text, written) = run(scratch.path(), &case, &expect);
-        assert_eq!(Some(code), expect.status, "{case} exited {code}: {text}");
-        for says in &expect.says {
+    #[test]
+    fn every_case_states_one_expected_outcome() {
+        assert!(!CASES.is_empty(), "no input validation case");
+        let mut seen = BTreeSet::new();
+        for case in CASES {
+            assert!(seen.insert(case.name), "{} is listed twice", case.name);
             assert!(
-                text.contains(says.as_str()),
-                "{case} never reported [{says}]: {text}"
+                !case.says.is_empty(),
+                "{} expects no validator text",
+                case.name
             );
-        }
-        if expect.status == Some(0) {
             assert_eq!(
-                written, expect.outputs,
-                "{case} wrote other outputs: {text}"
+                case.status() == 0i32,
+                !case.outputs().is_empty(),
+                "{} pairs its status with its outputs",
+                case.name
             );
-        } else {
-            assert!(
-                written.is_empty(),
-                "{case} wrote {written:?} beside its rejection"
-            );
+            for &(name, _) in case.input {
+                assert!(
+                    INPUTS.contains(&name),
+                    "{} passes unread input {name}",
+                    case.name
+                );
+            }
         }
     }
-}
 
-#[test]
-fn every_input_has_a_rejected_case() {
-    let mut rejected = Vec::new();
-    for case in cases() {
-        let expect = expectation(&case);
-        if expect.status == Some(1) {
-            rejected.extend(expect.inputs.into_iter().map(|(name, _)| name));
+    #[test]
+    fn cases_report_the_expected_diagnostic_and_write_the_validated_outputs() {
+        let scratch = dx_test_scratch::scratch("input-validation").unwrap();
+        for case in CASES {
+            let name = case.name;
+            let (code, text, written) = run(scratch.path(), case);
+            assert_eq!(code, case.status(), "{name} exited {code}: {text}");
+            for says in case.says {
+                assert!(
+                    text.contains(says),
+                    "{name} never reported [{says}]: {text}"
+                );
+            }
+            if case.status() == 0i32 {
+                for key in COMMON_KEYS {
+                    assert!(written.contains_key(key), "{name} wrote no {key}: {text}");
+                }
+                for (key, value) in case.outputs() {
+                    assert_eq!(
+                        written.get(&key),
+                        Some(&value),
+                        "{name} wrote another {key}: {text}"
+                    );
+                }
+            } else {
+                assert!(
+                    written.is_empty(),
+                    "{name} wrote {written:?} beside its rejection"
+                );
+            }
         }
     }
-    let missing: Vec<&str> = INPUTS
-        .into_iter()
-        .filter(|name| !rejected.iter().any(|seen| seen == name))
-        .collect();
-    assert!(missing.is_empty(), "no fixture rejects {missing:?}");
-}
 
-#[test]
-fn matrix_checks_are_unique_ids() {
-    let ids: Vec<&str> = MATRIX_CHECKS.iter().map(|row| row.id).collect();
-    for (index, id) in ids.iter().enumerate() {
-        assert!(!ids[..index].contains(id), "MATRIX_CHECKS repeats {id}");
-        assert!(
-            !["security-audit", "coverage"].contains(id),
-            "{id} is not a matrix check"
-        );
+    #[test]
+    fn every_input_has_a_rejected_case() {
+        let rejected: Vec<&str> = CASES
+            .iter()
+            .filter(|case| case.status() == 1i32)
+            .flat_map(|case| case.input.iter().map(|&(name, _)| name))
+            .collect();
+        let missing: Vec<&str> = INPUTS
+            .into_iter()
+            .filter(|name| !rejected.contains(name))
+            .collect();
+        assert!(missing.is_empty(), "no case rejects {missing:?}");
     }
-    for row in &MATRIX_CHECKS {
-        assert!(
-            !row.args.is_empty() && row.args.iter().all(|arg| !arg.contains(' ')),
-            "{}",
-            row.id
-        );
-        assert!(row.timeout > 0, "{} has no timeout", row.id);
-        for token in row.reports {
-            let (kind, file) = token.split_once('=').expect("report kind=file");
-            let word = |text: &str, extra: &str| {
-                !text.is_empty()
-                    && text
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
-            };
+
+    #[test]
+    fn matrix_checks_are_unique_ids() {
+        let ids: Vec<&str> = MATRIX_CHECKS.iter().map(|row| row.id).collect();
+        for (index, id) in ids.iter().enumerate() {
+            assert!(!ids[..index].contains(id), "MATRIX_CHECKS repeats {id}");
             assert!(
-                kind.chars().all(|c| c.is_ascii_lowercase()) && word(file, "_.-"),
-                "{} has report {token}",
+                !["security-audit", "coverage"].contains(id),
+                "{id} is not a matrix check"
+            );
+        }
+        for row in &MATRIX_CHECKS {
+            assert!(
+                !row.args.is_empty() && row.args.iter().all(|arg| !arg.contains(' ')),
+                "{}",
                 row.id
             );
+            assert!(row.timeout > 0, "{} has no timeout", row.id);
+            for token in row.reports {
+                let (kind, file) = token.split_once('=').expect("report kind=file");
+                let word = |text: &str, extra: &str| {
+                    !text.is_empty()
+                        && text
+                            .chars()
+                            .all(|ch| ch.is_ascii_alphanumeric() || extra.contains(ch))
+                };
+                assert!(
+                    kind.chars().all(|ch| ch.is_ascii_lowercase()) && word(file, "_.-"),
+                    "{} has report {token}",
+                    row.id
+                );
+            }
         }
     }
-}
 
-fn table() -> Vec<(String, String)> {
-    PLATFORMS
-        .iter()
-        .map(|(name, runner)| (name.to_string(), runner.to_string()))
-        .collect()
-}
-
-fn include_of(document: &Value, job: &str) -> Vec<Value> {
-    document["jobs"][job]["strategy"]["matrix"]["include"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-}
-
-fn preflight_pairs(document: &Value) -> Vec<(String, String)> {
-    include_of(document, "starter-consumer")
-        .iter()
-        .filter_map(|entry| {
-            Some((
-                entry["platform"].as_str()?.to_string(),
-                entry["runner"].as_str()?.to_string(),
-            ))
-        })
-        .collect()
-}
-
-fn dogfood_platforms(document: &Value) -> Vec<String> {
-    document["jobs"]["dogfood"]["with"]["platforms"]
-        .as_str()
-        .and_then(|json| serde_json::from_str(json).ok())
-        .unwrap_or_default()
-}
-
-fn runners_of(document: &Value) -> Vec<String> {
-    let mut runners: Vec<String> = document["jobs"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .flat_map(|(id, _)| include_of(document, id))
-        .filter_map(|entry| entry["runner"].as_str().map(str::to_string))
-        .collect();
-    runners.sort();
-    runners.dedup();
-    runners
-}
-
-fn actionlint_labels(text: &str) -> Vec<String> {
-    text.lines()
-        .filter_map(|line| line.trim().strip_prefix("- "))
-        .map(str::to_string)
-        .collect()
-}
-
-fn platform_drift(ci: &str, release: &str, consumer: &str, actionlint: &str) -> Vec<String> {
-    let table = table();
-    let names: Vec<String> = table.iter().map(|(name, _)| name.clone()).collect();
-    let mut want: Vec<String> = table.iter().map(|(_, runner)| runner.clone()).collect();
-    want.sort();
-    let mut problems = Vec::new();
-    let ci = &ci_workflow::parse(CI_WORKFLOW, ci);
-    let release = &ci_workflow::parse(RELEASE_WORKFLOW, release);
-    let consumer = &ci_workflow::parse(CONSUMER_WORKFLOW, consumer);
-    if preflight_pairs(ci) != table {
-        problems.push(format!("{CI_WORKFLOW} preflight matrix drifted"));
-    }
-    if dogfood_platforms(ci) != names {
-        problems.push(format!("{CI_WORKFLOW} dogfood platforms drifted"));
-    }
-    if runners_of(release) != want {
-        problems.push(format!("{RELEASE_WORKFLOW} runners drifted"));
-    }
-    if runners_of(consumer) != want {
-        problems.push(format!("{CONSUMER_WORKFLOW} runners drifted"));
-    }
-    let labels = actionlint_labels(actionlint);
-    if !want.iter().all(|runner| labels.contains(runner)) {
-        problems.push(format!("{ACTIONLINT_CONFIG} labels miss a runner"));
-    }
-    problems
-}
-
-fn copies() -> (String, String, String, String) {
-    (
-        read_runfiles(CI_WORKFLOW),
-        read_runfiles(RELEASE_WORKFLOW),
-        read_runfiles(CONSUMER_WORKFLOW),
-        read_runfiles(ACTIONLINT_CONFIG),
-    )
-}
-
-#[test]
-fn platform_copies_match_the_table() {
-    let (ci, release, consumer, actionlint) = copies();
-    assert_eq!(
-        platform_drift(&ci, &release, &consumer, &actionlint),
-        Vec::<String>::new()
-    );
-}
-
-#[test]
-fn platform_parity_catches_a_drifted_copy() {
-    let (ci, release, consumer, actionlint) = copies();
-    let dropped = ci.replace(
-        "          - platform: windows_arm64\n            runner: windows-11-arm\n",
-        "",
-    );
-    assert!(
-        platform_drift(&dropped, &release, &consumer, &actionlint)
+    #[test]
+    fn one_check_line_runs_the_quality_phases_in_one_dx_check() {
+        let verbs: Vec<&str> = MATRIX_CHECKS
             .iter()
-            .any(|problem| problem.contains(CI_WORKFLOW))
-    );
-    let swapped = ci.replace("runner: macos-15", "runner: macos-14");
-    assert!(
-        platform_drift(&swapped, &release, &consumer, &actionlint)
-            .iter()
-            .any(|problem| problem.contains("preflight"))
-    );
-    let dogfood = ci.replace("\"windows_x86_64\", ", "");
-    assert!(
-        platform_drift(&dogfood, &release, &consumer, &actionlint)
-            .iter()
-            .any(|problem| problem.contains("dogfood"))
-    );
-    let drifted = release.replace("macos-15", "macos-14");
-    assert!(
-        platform_drift(&ci, &drifted, &consumer, &actionlint)
-            .iter()
-            .any(|problem| problem.contains(RELEASE_WORKFLOW))
-    );
-    let drifted = consumer.replace("macos-15", "macos-14");
-    assert!(
-        platform_drift(&ci, &release, &drifted, &actionlint)
-            .iter()
-            .any(|problem| problem.contains(CONSUMER_WORKFLOW))
-    );
-    let actionlint = actionlint.replace("windows-11-arm", "x");
-    assert!(
-        platform_drift(&ci, &release, &consumer, &actionlint)
-            .iter()
-            .any(|problem| problem.contains(ACTIONLINT_CONFIG))
-    );
-}
-
-#[test]
-fn evidence_runners_match_the_table() {
-    let evidence: Vec<(String, String)> = evidence_inputs::PLATFORMS
-        .iter()
-        .map(|(name, runner)| (name.to_string(), runner.to_string()))
-        .collect();
-    assert_eq!(
-        evidence,
-        table(),
-        "evidence_inputs/src/lib.rs PLATFORMS drifted from input_validation/src/lib.rs"
-    );
-}
-
-#[test]
-fn docs_name_every_platform_and_check() {
-    assert_eq!(PLATFORMS.len(), 5);
-    let page = read_runfiles(DOCS);
-    let missing: Vec<&str> = PLATFORMS
-        .iter()
-        .map(|(name, _)| *name)
-        .chain(MATRIX_CHECKS.iter().map(|check| check.id))
-        .chain(["security-audit", "coverage"])
-        .filter(|name| !page.contains(&format!("`{name}`")))
-        .collect();
-    assert!(missing.is_empty(), "{DOCS} never names {missing:?}");
-}
-
-#[test]
-fn callers_request_only_mapped_platforms() {
-    for caller in CALLERS {
-        let text = read_runfiles(caller);
-        let values: Vec<&str> = text
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("platforms:"))
-            .map(str::trim)
+            .filter_map(|check| check.args.first().copied())
             .collect();
         assert_eq!(
-            values.len(),
+            verbs.iter().filter(|verb| **verb == "check").count(),
             1,
-            "{caller} sets platforms {} times",
-            values.len()
+            "{verbs:?}"
         );
-        let json = values[0]
-            .strip_prefix('\'')
-            .and_then(|rest| rest.strip_suffix('\''))
-            .unwrap_or_else(|| panic!("{caller} platforms must be a quoted JSON array"));
-        let requested: Vec<String> = serde_json::from_str(json).expect("platforms JSON array");
-        assert!(!requested.is_empty(), "{caller} requests no platforms");
-        for label in requested {
+        for phase in ["generate", "format", "lint", "typecheck"] {
             assert!(
-                PLATFORMS.iter().any(|(name, _)| *name == label),
-                "{caller} platform {label} is not in the table"
+                !verbs.contains(&phase),
+                "dx check already runs {phase}: {verbs:?}"
             );
         }
+        let check = MATRIX_CHECKS
+            .iter()
+            .find(|check| check.id == "check")
+            .expect("check row");
+        assert_eq!(check.args, ["check"]);
+        assert_eq!(check.reports, ["sarif=check.sarif"]);
+        assert!(check.passthrough);
     }
-}
 
-#[test]
-fn deployables_accept_empty_and_label_lists() {
-    use input_validation::validate_deployables;
-    assert_eq!(validate_deployables("").unwrap(), Vec::<String>::new());
-    assert_eq!(
-        validate_deployables(r#"["//pkg:npm", "@repo//pkg:github"]"#).unwrap(),
-        vec!["//pkg:npm".to_string(), "@repo//pkg:github".to_string()]
-    );
-}
-
-#[test]
-fn deployables_reject_bad_input() {
-    use input_validation::validate_deployables;
-    for (text, says) in [
-        ("[]", "empty array"),
-        ("{}", "not an array"),
-        ("//pkg:npm", "not a JSON array"),
-        ("[1]", "not a label string"),
-        (r#"["pkg:npm"]"#, "not a Bazel label"),
-        (r#"["//pkg"]"#, "not a Bazel label"),
-        (r#"["//pkg:a b"]"#, "not a Bazel label"),
-        (r#"["//pkg:a","//pkg:a"]"#, "twice"),
-    ] {
-        let error = validate_deployables(text).unwrap_err();
-        assert!(error.contains(says), "{text}: {error}");
+    /// The single-quoted JSON literals of a `${{ fromJSON(...) }}` expression.
+    fn quoted_json(expression: &str) -> Vec<Value> {
+        expression
+            .split('\'')
+            .skip(1)
+            .step_by(2)
+            .filter_map(|literal| serde_json::from_str(literal).ok())
+            .collect()
     }
-}
 
-#[test]
-fn deployables_mode_prints_labels_and_rejects_bad_lists() {
-    let bin =
-        runfiles_root().join(std::env::var("DX_INPUT_VALIDATION").expect("DX_INPUT_VALIDATION"));
-    let run = |text: &str| {
-        Command::new(&bin)
-            .arg("deployables")
-            .env("DX_DEPLOYABLES", text)
+    fn runner_table_matches(literal: &Value) -> bool {
+        let Some(map) = literal.as_object() else {
+            return false;
+        };
+        let table = hosts();
+        map.len() == table.len()
+            && table.iter().all(|&(platform, runner)| {
+                map.get(platform).and_then(Value::as_str) == Some(runner)
+            })
+    }
+
+    fn lists_every_host(literal: &Value) -> bool {
+        let listed: Vec<&str> = literal
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let table = hosts();
+        listed.len() == table.len() && table.iter().all(|&(name, _)| listed.contains(&name))
+    }
+
+    /// Why a workflow does not take its hosts from `hosts.txt`, one line per job that copies them.
+    fn host_copies(path: &str, text: &str) -> Vec<String> {
+        let document = ci_workflow::parse(path, text).unwrap();
+        let mut problems = Vec::new();
+        for (id, job) in document["jobs"].as_object().into_iter().flatten() {
+            let matrix = &job["strategy"]["matrix"];
+            if matrix["platform"].is_array() {
+                problems.push(format!("{path} job {id} lists its platforms"));
+            }
+            let include = matrix["include"].as_array().into_iter().flatten();
+            if include.clone().any(|entry| !entry["runner"].is_null()) {
+                problems.push(format!("{path} job {id} copies runner labels"));
+            }
+            let runs_on = job["runs-on"].as_str().unwrap_or_default();
+            if runs_on.contains("matrix.platform")
+                && !runs_on.contains(".outputs.runners)[matrix.platform]")
+                && !quoted_json(runs_on).iter().any(runner_table_matches)
+            {
+                problems.push(format!("{path} job {id} maps platforms to runners itself"));
+            }
+            let quoted = quoted_json(matrix["platform"].as_str().unwrap_or_default());
+            if !quoted.is_empty() && !quoted.iter().any(lists_every_host) {
+                problems.push(format!(
+                    "{path} job {id} lists platforms but not every host"
+                ));
+            }
+        }
+        problems
+    }
+
+    fn host_drift(workflows: &[(&str, String)], consumer: &str, actionlint: &str) -> Vec<String> {
+        let mut problems = Vec::new();
+        for &(path, ref text) in workflows {
+            let document = ci_workflow::parse(path, text).unwrap();
+            if document["jobs"]["hosts"]["uses"].as_str()
+                != Some(format!("./{HOSTS_WORKFLOW}").as_str())
+            {
+                problems.push(format!("{path} has no hosts job calling {HOSTS_WORKFLOW}"));
+            }
+            problems.extend(host_copies(path, text));
+        }
+        problems.extend(host_copies(CONSUMER_WORKFLOW, consumer));
+        let labels: Vec<&str> = actionlint
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("- "))
+            .collect();
+        if !hosts().iter().all(|&(_, runner)| labels.contains(&runner)) {
+            problems.push(format!("{ACTIONLINT_CONFIG} labels miss a runner"));
+        }
+        problems
+    }
+
+    fn copies() -> (Vec<(&'static str, String)>, String, String) {
+        (
+            HOST_WORKFLOWS
+                .iter()
+                .map(|path| (*path, read_runfiles(path)))
+                .collect(),
+            read_runfiles(CONSUMER_WORKFLOW),
+            read_runfiles(ACTIONLINT_CONFIG),
+        )
+    }
+
+    #[test]
+    fn workflows_read_the_host_table() {
+        let (workflows, consumer, actionlint) = copies();
+        assert_eq!(
+            host_drift(&workflows, &consumer, &actionlint),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            host_copies(CI_WORKFLOW, &read_runfiles(CI_WORKFLOW)),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn host_drift_catches_a_copied_host_list() {
+        let (workflows, consumer, actionlint) = copies();
+        let catches =
+            |files: &[(&str, String)], consumer_text: &str, lint_config: &str, what: &str| {
+                let problems = host_drift(files, consumer_text, lint_config);
+                assert!(
+                    problems.iter().any(|problem| problem.contains(what)),
+                    "{what}: {problems:?}"
+                );
+            };
+        let edit = |from: &str, to: &str| -> Vec<(&'static str, String)> {
+            workflows
+                .iter()
+                .map(|&(path, ref text)| (path, text.replacen(from, to, 1)))
+                .collect()
+        };
+        let listed = edit(
+            "platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}",
+            "platform: [linux_x86_64, macos_arm64]",
+        );
+        catches(&listed, &consumer, &actionlint, "lists its platforms");
+        let mapped = edit(
+            "runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}",
+            "runs-on: ${{ fromJSON('{\"linux_x86_64\":\"ubuntu-latest\"}')[matrix.platform] }}",
+        );
+        catches(
+            &mapped,
+            &consumer,
+            &actionlint,
+            "maps platforms to runners itself",
+        );
+        let unhosted = edit(
+            "uses: ./.github/workflows/hosts.yml",
+            "uses: ./.github/workflows/x.yml",
+        );
+        catches(&unhosted, &consumer, &actionlint, "has no hosts job");
+        let copied = consumer.replacen(
+            "platform: ${{ fromJSON(needs.validate.outputs.platforms) }}",
+            "platform: ${{ fromJSON(needs.validate.outputs.platforms) }}\n        include:\n          - platform: linux_x86_64\n            runner: ubuntu-latest",
+            1,
+        );
+        catches(&workflows, &copied, &actionlint, "copies runner labels");
+        let patched = actionlint.replace("macos-15-intel", "x");
+        catches(
+            &workflows,
+            &read_runfiles(CONSUMER_WORKFLOW),
+            &patched,
+            ACTIONLINT_CONFIG,
+        );
+    }
+
+    #[test]
+    fn host_table_matches_the_registry() {
+        let table: BTreeSet<&str> = hosts().iter().map(|&(name, _)| name).collect();
+        let text = env_text("DX_HOST_CELLS");
+        let registry: BTreeSet<&str> = text.split_whitespace().collect();
+        assert_eq!(table, registry);
+        assert_eq!(hosts().len(), registry.len());
+    }
+
+    #[test]
+    fn deployables_accept_empty_and_label_lists() {
+        use input_validation::validate_deployables;
+        assert_eq!(validate_deployables("").unwrap(), Vec::<String>::new());
+        assert_eq!(
+            validate_deployables(r#"["//pkg:npm", "@repo//pkg:github"]"#).unwrap(),
+            vec!["//pkg:npm".to_owned(), "@repo//pkg:github".to_owned()]
+        );
+    }
+
+    #[test]
+    fn deployables_reject_bad_input() {
+        use input_validation::validate_deployables;
+        for (text, says) in [
+            ("[]", "empty array"),
+            ("{}", "not an array"),
+            ("//pkg:npm", "not a JSON array"),
+            ("[1]", "not a label string"),
+            (r#"["pkg:npm"]"#, "not a Bazel label"),
+            (r#"["//pkg"]"#, "not a Bazel label"),
+            (r#"["//pkg:a b"]"#, "not a Bazel label"),
+            (r#"["//pkg:a","//pkg:a"]"#, "twice"),
+        ] {
+            let error = validate_deployables(text).unwrap_err();
+            assert!(error.contains(says), "{text}: {error}");
+        }
+    }
+
+    #[test]
+    fn deployables_mode_prints_labels_and_rejects_bad_lists() {
+        let bin =
+            runfiles_root().join(env::var("DX_INPUT_VALIDATION").expect("DX_INPUT_VALIDATION"));
+        let run = |text: &str| {
+            Command::new(&bin)
+                .arg("deployables")
+                .env("DX_DEPLOYABLES", text)
+                .output()
+                .expect("run input_validation_bin")
+        };
+        let good = run(r#"["//pkg:npm", "//pkg:gh"]"#);
+        assert!(good.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&good.stdout),
+            "//pkg:npm\n//pkg:gh\n"
+        );
+        let bad = run("[]");
+        assert!(!bad.status.success());
+        assert!(String::from_utf8_lossy(&bad.stderr).contains("empty array"));
+    }
+
+    fn consumer_jobs() -> Vec<(String, Value)> {
+        ci_workflow::jobs(CONSUMER_WORKFLOW).unwrap()
+    }
+
+    fn step_named<'job>(job: &'job Value, name: &str) -> Option<&'job Value> {
+        ci_workflow::steps_of(job)
+            .iter()
+            .find(|step| step["name"].as_str() == Some(name))
+    }
+
+    #[cfg(unix)]
+    fn bazel_args_of(job: &str, step: &Value, bazel_config: &str) -> String {
+        use std::os::unix::fs::PermissionsExt as _;
+        let scratch = dx_test_scratch::scratch("consumer_step_flags").unwrap();
+        let bin = scratch.path().join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let fake = bin.join("bazel");
+        fs::write(
+            &fake,
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$DX_FAKE_LOG\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&fake, Permissions::from_mode(0o755)).unwrap();
+        let log = scratch.path().join("log");
+        let code = ci_workflow::step_code(step).join("\n");
+        let done = Command::new("bash")
+            .arg("-c")
+            .arg(&code)
+            .current_dir(scratch.path())
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("BAZEL_CONFIG", bazel_config)
+            .env("BB_ARGS", "--bazelrc=cache.rc")
+            .env("DX_FAKE_LOG", &log)
             .output()
-            .expect("run input_validation_bin")
-    };
-    let good = run(r#"["//pkg:npm", "//pkg:gh"]"#);
-    assert!(good.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&good.stdout),
-        "//pkg:npm\n//pkg:gh\n"
-    );
-    let bad = run("[]");
-    assert!(!bad.status.success());
-    assert!(String::from_utf8_lossy(&bad.stderr).contains("empty array"));
+            .expect("run bash");
+        assert!(done.status.success(), "{job}: {done:?}");
+        fs::read_to_string(&log).unwrap_or_else(|_| panic!("{job} never ran Bazel"))
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn flags_before_the_preset_exists_name_no_config() {
+        let jobs = consumer_jobs();
+        let config = "--config=ci --config=ci-pr";
+        let validate = &jobs
+            .iter()
+            .find(|&&(ref id, _)| id == "validate")
+            .unwrap()
+            .1;
+        let validate_step = step_named(validate, "Validate workflow inputs").unwrap();
+        let checks = &jobs.iter().find(|&&(ref id, _)| id == "checks").unwrap().1;
+        let preset = step_named(checks, PRESET_STEP).expect("checks writes the preset");
+        for (job, step) in [("validate", validate_step), ("preset", preset)] {
+            let flags = bazel_args_of(job, step, config);
+            assert!(flags.contains("--lockfile_mode=error"), "{job}: {flags}");
+            assert!(!flags.contains("--config="), "{job}: {flags}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_checks_step_runs_the_tests_once_under_coverage_for_every_scope() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let jobs = consumer_jobs();
+        let checks = &jobs.iter().find(|&&(ref id, _)| id == "checks").unwrap().1;
+        let step = step_named(checks, "Run the checks").expect("checks runs dx");
+        let code = ci_workflow::step_code(step).join("\n");
+        let lines = MATRIX_CHECKS
+            .iter()
+            .map(|check| {
+                format!(
+                    "{}|{}|{}|{}",
+                    check.id,
+                    check.args.join(" "),
+                    check.reports.join(" "),
+                    check.passthrough
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        for (affected, scope) in [("true", "--affected"), ("false", "//...")] {
+            let scratch = dx_test_scratch::scratch("consumer_checks_step").unwrap();
+            let root = scratch.path();
+            let bin = root.join("bin");
+            fs::create_dir_all(&bin).unwrap();
+            let executable = |path: &Path, text: &str| {
+                fs::write(path, text).unwrap();
+                fs::set_permissions(path, Permissions::from_mode(0o755)).unwrap();
+            };
+            executable(
+                &bin.join("bazel"),
+                &format!(
+                    "#!/bin/sh\ncase \"$1\" in\n  cquery) echo bin/dx ;;\n  info) echo {} ;;\nesac\n",
+                    root.display()
+                ),
+            );
+            executable(
+                &root.join("bin/dx"),
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$DX_FAKE_LOG\"\n",
+            );
+            let log = root.join("log");
+            let done = Command::new("bash")
+                .arg("-c")
+                .arg(&code)
+                .current_dir(root)
+                .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+                .env("BAZEL_CONFIG", "")
+                .env("BB_ARGS", "")
+                .env("RUNNER_TEMP", root)
+                .env("GITHUB_STEP_SUMMARY", root.join("summary"))
+                .env("DX_AFFECTED", affected)
+                .env("DX_CHECK_LINES", &lines)
+                .env("DX_FAKE_LOG", &log)
+                .output()
+                .expect("run bash");
+            assert!(done.status.success(), "{affected}: {done:?}");
+            let calls = fs::read_to_string(&log).unwrap();
+            let verbs = |verb: &str| {
+                calls
+                    .lines()
+                    .filter(|call| call.split(' ').next() == Some(verb))
+                    .count()
+            };
+            let covered: Vec<&str> = calls
+                .lines()
+                .filter(|call| call.contains(" --coverage "))
+                .collect();
+            assert_eq!(verbs("test"), 0, "{affected}: {calls}");
+            assert_eq!(verbs("coverage"), 0, "{affected}: {calls}");
+            assert_eq!(covered.len(), 1, "{affected}: {calls}");
+            assert!(covered[0].starts_with("check "), "{affected}: {calls}");
+            assert!(covered[0].contains(scope), "{affected}: {calls}");
+        }
+    }
 }

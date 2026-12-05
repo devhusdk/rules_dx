@@ -1,6 +1,6 @@
 """Quality tool rows for the julia family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
 TOOLS = [
     tool(
@@ -27,8 +27,9 @@ TOOLS = [
     ),
     tool(
         id = "julialint",
+        severity = severity(floor = "warning"),
         adapters = {"lint": ["julia"]},
-        config = config(suffixes = [".toml"], tier_active = True, tier_base = False),
+        config = config(suffixes = [".toml"], ships_config = True),
         support = [
             row(
                 capability = "lint",

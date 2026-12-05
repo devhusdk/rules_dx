@@ -1,22 +1,29 @@
+#![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 #![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
+    test,
+    expect(
+        clippy::disallowed_methods,
+        reason = "tests run local programs under the Bazel test timeout"
     )
 )]
-//! The planning layer under `dx`: argument parsing, build plans, report
-//! planning, target resolution, slots, platform checks, and
-//! generated-file projection. dx_cli's exec and adopt layers run on top.
 
+extern crate alloc;
+
+/// The args module.
 pub mod args;
+/// The disk module.
 pub mod disk;
+/// The finalize module.
 pub mod finalize;
+/// The generate module.
 pub mod generate;
+/// The plan module.
 pub mod plan;
+/// The platform module.
 pub mod platform;
+/// The reports module.
 pub mod reports;
+/// The resolve module.
 pub mod resolve;
+/// The slots module.
 pub mod slots;

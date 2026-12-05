@@ -1,16 +1,17 @@
-//! Lists `bazel_dep` modules whose declared version is behind the newest stable BCR version.
-
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
+use alloc::collections::BTreeMap;
+use core::cmp::Ordering;
 use dx_module_bazel::{ModuleFile, Value, compare_module_versions};
-use std::cmp::Ordering;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://bcr.bazel.build";
 
 const SKIPPED_OVERRIDES: [&str; 3] = ["local_path_override", "git_override", "archive_override"];
 
-/// Checks each `bazel_dep` of `module` against the registry at `base`.
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     module: &ModuleFile,
@@ -21,10 +22,9 @@ pub fn outdated(
 ) -> Findings {
     let mut found = Findings::default();
     for call in module.calls_named("bazel_dep") {
-        let Some(Value::Str(name)) = call.arg("name") else {
+        let Some(name) = call.str("name") else {
             continue;
         };
-        let name = name.value.as_str();
         if !wanted(only, name) || is_skipped(module, name) {
             continue;
         }
@@ -45,7 +45,7 @@ pub fn outdated(
         };
         let url = format!("{base}/modules/{name}/metadata.json");
         let body = fetch.get(&url);
-        match body.and_then(|body| Ok((newest(&body, prereleases)?, repo(&body)))) {
+        match body.and_then(|text| Ok((newest(&text, prereleases)?, repo(&text)))) {
             Ok((latest, repo)) => {
                 if compare_module_versions(&current, &latest) == Ordering::Less {
                     let prerelease = latest.contains('-');
@@ -67,7 +67,12 @@ pub fn outdated(
     found
 }
 
-/// Returns the newest stable version of `name` in the registry at `base`.
+/// Latest stable.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     newest(
         &fetch.get(&format!("{base}/modules/{name}/metadata.json"))?,
@@ -75,34 +80,39 @@ pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String
     )
 }
 
-/// The text of a newest-version snapshot: a JSON object from each `bazel_dep` of `module` that no
-/// path, git or archive override replaces to its newest stable version in the registry at `base`.
+/// Newest snapshot.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn newest_snapshot(
     module: &ModuleFile,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Result<String, DxError> {
-    let mut newest = std::collections::BTreeMap::new();
+    let mut newest = BTreeMap::new();
     for call in module.calls_named("bazel_dep") {
-        let Some(Value::Str(name)) = call.arg("name") else {
+        let Some(name) = call.str("name") else {
             continue;
         };
-        let name = name.value.as_str();
         if is_skipped(module, name) {
             continue;
         }
         let version = latest_stable(name, base, fetch)
             .map_err(|error| DxError::failure(format!("{name}: {error}")))?;
-        newest.insert(name.to_owned(), version);
+        drop(newest.insert(name.to_owned(), version));
     }
-    let text =
-        serde_json::to_string_pretty(&newest).map_err(|e| DxError::failure(e.to_string()))?;
-    Ok(text + "\n")
+    let mut text = serde_json::to_string_pretty(&newest)
+        .map_err(|error| DxError::failure(error.to_string()))?;
+    text.push('\n');
+    Ok(text)
 }
 
 fn repo(body: &str) -> Option<String> {
     let metadata: serde_json::Value = serde_json::from_str(body).ok()?;
-    metadata["repository"]
+    metadata
+        .get("repository")?
         .as_array()?
         .iter()
         .filter_map(|entry| entry.as_str())
@@ -112,23 +122,27 @@ fn repo(body: &str) -> Option<String> {
 fn is_skipped(module: &ModuleFile, name: &str) -> bool {
     SKIPPED_OVERRIDES.iter().any(|kind| {
         module.calls_named(kind).any(|call| {
-            matches!(call.arg("module_name"), Some(Value::Str(literal)) if literal.value == name)
+            matches!(call.arg("module_name"), Some(&Value::Str(ref literal)) if literal.value == name)
         })
     })
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
     let metadata: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
-    let versions = metadata["versions"]
-        .as_array()
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
+    let versions = metadata
+        .get("versions")
+        .and_then(serde_json::Value::as_array)
         .ok_or_else(|| DxError::failure("metadata has no versions"))?;
-    let yanked = &metadata["yanked_versions"];
+    let yanked = metadata.get("yanked_versions");
     versions
         .iter()
-        .filter_map(|v| v.as_str())
-        .filter(|v| (prereleases || !v.contains('-')) && yanked.get(*v).is_none())
-        .max_by(|a, b| compare_module_versions(a, b))
+        .filter_map(|value| value.as_str())
+        .filter(|value| {
+            (prereleases || !value.contains('-'))
+                && yanked.and_then(|other| other.get(*value)).is_none()
+        })
+        .max_by(|first, second| compare_module_versions(first, second))
         .map(str::to_owned)
         .ok_or_else(|| DxError::failure("no stable version"))
 }
@@ -194,7 +208,7 @@ mod tests {
                 tags: None,
             }]
         );
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -217,6 +231,21 @@ mod tests {
     fn path_overrides_are_skipped() {
         let text = "bazel_dep(name = \"rules_x\", version = \"1.0.0\")\nlocal_path_override(module_name = \"rules_x\", path = \"x\")\n";
         assert_eq!(run(text, METADATA), Findings::default());
+    }
+
+    #[test]
+    fn patched_single_version_overrides_are_checked_at_the_override_version() {
+        let text = "bazel_dep(name = \"rules_x\", version = \"0.9.0\")\nsingle_version_override(\n    module_name = \"rules_x\",\n    patch_strip = 1,\n    patches = [\"//patches/rules_x:fix.patch\"],\n    version = \"1.0.0\",\n)\n";
+        let found = run(text, METADATA);
+        assert_eq!(
+            found
+                .candidates
+                .iter()
+                .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
+                .collect::<Vec<_>>(),
+            [("rules_x", "1.0.0", "1.2.0")]
+        );
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -255,7 +284,7 @@ mod tests {
             DEFAULT_BASE,
             &|_: &str| Err(DxError::failure("HTTP 404")),
         );
-        assert!(found.candidates.is_empty());
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
         assert_eq!(found.errors[0].package, "rules_x");
         assert_eq!(found.errors[0].reason, "HTTP 404");
     }

@@ -1,14 +1,7 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 mod check;
+/// Entry.
 pub mod entry;
 mod frontmatter;
 

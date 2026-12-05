@@ -7,6 +7,7 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+# keep
 fsharp_library(
     name = "select_defines_lib",
     srcs = ["Select.fs"],
@@ -14,23 +15,25 @@ fsharp_library(
         "@platforms//os:windows": ["WINDOWS"],
         "//conditions:default": ["UNIX"],
     }),
-    deps = ["@paket.main//fsharp.core"],
+    deps = ["@nuget//fsharp.core"],
 )
 
+# keep
 fsharp_library(
     name = "select_tfm_lib",
     srcs = ["Library.fs"],
     target_frameworks = select({
         "//conditions:default": ["net10.0"],
     }),
-    deps = ["@paket.main//fsharp.core"],
+    deps = ["@nuget//fsharp.core"],
 )
 
+# keep
 fsharp_library(
     name = "none_defines_lib",
     srcs = ["Library.fs"],
     defines = None,
-    deps = ["@paket.main//fsharp.core"],
+    deps = ["@nuget//fsharp.core"],
 )
 
 build_test(

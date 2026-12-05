@@ -1,23 +1,31 @@
-load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-package(default_visibility = ["//powershell:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
+package(default_visibility = [
+    "//:__pkg__",
+    "//powershell:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files([
     "defs.bzl",
+    "psscriptanalyzer.BUILD.bazel",
+    "pwsh.BUILD.bazel",
 ])
-
-dx_wrapper_contract_tests(
-    name = "wrapper_contract_tests",
-    file_classes = ["powershell"],
-)
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
-        "wrapper_tests.bzl",
+        "psscriptanalyzer.BUILD.bazel",
+        "pwsh.BUILD.bazel",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

@@ -1,0 +1,87 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "platform_settings")
+load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":defs.bzl", "dx_conformance_manifest", "pending_langs", "suite_langs")
+load(":defs_tests.bzl", "conformance_defs_tests")
+
+package(default_visibility = ["//:__subpackages__"])
+
+platform_settings(names = SUPPORTED_PLATFORMS)
+
+# keep
+rust_library(
+    name = "conformance_quality",
+    testonly = True,
+    srcs = ["quality.rs"],
+    crate_name = "conformance_quality",
+    crate_root = "quality.rs",
+    edition = "2024",
+    deps = [
+        "//core/quality/result:quality_result",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+exports_files([
+    "cross_test.rs",
+    "quality.bzl",
+    "runfiles_manifest.rs",
+    "runner_test.rs",
+])
+
+conformance_defs_tests(
+    name = "defs_test",
+    size = "small",
+)
+
+dx_conformance_manifest(
+    name = "manifest",
+    testonly = True,
+    manifests = ["//%s/tests/conformance:manifest" % lang for lang in suite_langs()],
+    pending_langs = pending_langs(),
+)
+
+rust_test(
+    name = "pending_test",
+    size = "small",
+    srcs = ["pending_test.rs"],
+    data = [
+        "pending.bzl",
+        ":manifest",
+    ],
+    env = {
+        "DX_CONFORMANCE_MANIFEST": "$(rlocationpath :manifest)",
+        "DX_CONFORMANCE_PENDING": "$(rlocationpath pending.bzl)",
+    },
+    deps = [
+        "//tools/testing:dx_testing",
+        "@crates//:serde_json",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "defs_tests.bzl",
+        "pending.bzl",
+        "quality.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+write_source_files(
+    name = "update_quality",
+    files = {"quality.bzl": "//core/modules:generated/conformance_quality.bzl"},
+    visibility = ["//core/modules:__pkg__"],
+)

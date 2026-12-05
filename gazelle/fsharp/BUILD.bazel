@@ -1,6 +1,7 @@
 load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -50,7 +51,6 @@ go_test(
     embed = [":fsharp"],
     pure = "on",
     deps = [
-        "@com_github_bazelbuild_buildtools//build",
         "@gazelle//config",
         "@gazelle//resolve",
         "@gazelle//v2/label",
@@ -65,6 +65,7 @@ real_source_target(
         "testdata/entries/README.md",
         "testdata/merge/README.md",
         "testdata/module_per_file/README.md",
+        "testdata/namespace_open/README.md",
         "testdata/nested_module/README.md",
         "testdata/order/README.md",
         "testdata/signature/README.md",
@@ -78,4 +79,10 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

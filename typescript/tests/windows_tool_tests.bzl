@@ -1,0 +1,112 @@
+"""Analysis tests for the Windows tsc launcher."""
+
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+
+def _bin_relative(ctx, file):
+    return file.path[len(ctx.bin_dir.path) + 1:]
+
+def _windows_launcher_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    launcher = target[DefaultInfo].files_to_run.executable
+    tool = ctx.executable.tool
+    writes = [a for a in analysistest.target_actions(env) if a.mnemonic == "FileWrite" and launcher in a.outputs.to_list()]
+    asserts.equals(env, 1, len(writes))
+    content = writes[0].content
+    for line in [
+        "if defined RUNFILES_MANIFEST_FILE goto run\r\n",
+        "set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles_manifest\"\r\n",
+        "if exist \"%~f0.runfiles\\MANIFEST\" set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles\\MANIFEST\"\r\n",
+    ]:
+        asserts.true(env, line in content, "missing line: " + line)
+    rel = "../" * _bin_relative(ctx, launcher).count("/") + _bin_relative(ctx, tool)
+    call = "call \"%~dp0" + rel.replace("/", "\\") + "\" %*\r\n"
+    asserts.true(env, call in content, "expected %r in %r" % (call, content))
+    asserts.true(env, tool in target[DefaultInfo].default_runfiles.files.to_list(), "launcher runfiles lack " + tool.path)
+    asserts.true(env, hasattr(target[OutputGroupInfo], "execroot_data_files"), "launcher lacks the execroot_data_files output group")
+    return analysistest.end(env)
+
+windows_launcher_test = analysistest.make(
+    _windows_launcher_impl,
+    attrs = {"tool": attr.label(default = "@npm_typescript//:tsc", executable = True, cfg = "target")},
+)
+
+def _windows_select_impl(ctx):
+    env = analysistest.begin(ctx)
+    executable = analysistest.target_under_test(env)[DefaultInfo].files_to_run.executable
+    asserts.equals(env, ctx.attr.basename, executable.basename)
+    return analysistest.end(env)
+
+windows_select_test = analysistest.make(
+    _windows_select_impl,
+    attrs = {"basename": attr.string(mandatory = True)},
+    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:windows_x86_64"))},
+)
+
+def _default_select_impl(ctx):
+    env = analysistest.begin(ctx)
+    executable = analysistest.target_under_test(env)[DefaultInfo].files_to_run.executable
+    asserts.equals(env, ctx.attr.tool.label, executable.owner)
+    return analysistest.end(env)
+
+default_select_test = analysistest.make(
+    _default_select_impl,
+    attrs = {"tool": attr.label(default = "@npm_typescript//:tsc", executable = True, cfg = "target")},
+    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))},
+)
+
+_CASES = [
+    ("tsc", "//typescript/private:tsc", "@npm_typescript//:tsc"),
+    ("svelte_tsc", "//javascript/private/quality/bin:svelte_tsc_tool", "//javascript/private/quality/bin:svelte_tsc"),
+    ("protoc_gen_es", "//javascript/private/quality/bin:protoc_gen_es_tool", "//javascript/private/quality/bin:protoc_gen_es"),
+    ("typedoc", "//javascript/private/quality/bin:typedoc_tool", "//javascript/private/quality/bin:typedoc"),
+    ("svelte_component_meta", "//javascript/private/quality/bin:svelte_component_meta_tool", "//javascript/private/quality/bin:svelte_component_meta"),
+]
+
+def windows_tool_tests(name, size = "small"):
+    """Declares the launcher and select tests for each js_build_tool case."""
+    tests = []
+    for case, alias, tool in _CASES:
+        prefix = "{}_{}".format(name, case)
+        windows_launcher_test(name = prefix + "_windows_launcher", target_under_test = alias + "_windows", tool = tool, size = size)
+        windows_select_test(
+            name = prefix + "_windows_select",
+            target_under_test = alias,
+            basename = Label(alias).name + "_windows.bat",
+            size = size,
+        )
+        default_select_test(name = prefix + "_default_select", target_under_test = alias, tool = tool, size = size)
+        tests += [prefix + "_windows_launcher", prefix + "_windows_select", prefix + "_default_select"]
+    native.test_suite(name = name, tests = tests)
+
+def ts_project_tool_tests(name, project):
+    """Declares the launcher and select tests for the per-project tsc and validator tools."""
+    tests = []
+    for tool in ["tsc", "validator"]:
+        prefix = "{}_{}".format(name, tool)
+        alias = ":{}_{}".format(project, tool)
+        upstream = Label("@npm_typescript//:" + tool)
+        windows_launcher_test(name = prefix + "_windows_launcher", target_under_test = alias + "_windows", tool = upstream, size = "small")
+        windows_select_test(
+            name = prefix + "_windows_select",
+            target_under_test = alias,
+            basename = "{}_{}_windows.bat".format(project, tool),
+            size = "small",
+        )
+        default_select_test(name = prefix + "_default_select", target_under_test = alias, tool = upstream, size = "small")
+        tests += [prefix + "_windows_launcher", prefix + "_windows_select", prefix + "_default_select"]
+    native.test_suite(name = name, tests = tests)
+
+def framework_build_tool_tests(name, build, size = "small"):
+    """Declares the launcher and select tests for the build tool of one framework build."""
+    alias = ":{}_dx_tool_build".format(build)
+    tool = ":{}_dx_tool".format(build)
+    windows_launcher_test(name = name + "_windows_launcher", target_under_test = alias + "_windows", tool = tool, size = size)
+    windows_select_test(
+        name = name + "_windows_select",
+        target_under_test = alias,
+        basename = "{}_dx_tool_build_windows.bat".format(build),
+        size = size,
+    )
+    default_select_test(name = name + "_default_select", target_under_test = alias, tool = tool, size = size)
+    native.test_suite(name = name, tests = [name + "_windows_launcher", name + "_windows_select", name + "_default_select"])

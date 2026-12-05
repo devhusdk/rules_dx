@@ -1,13 +1,22 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "coverage.patch",
-    "reproducible.patch",
     "rubyinstaller_archive.patch",
+    "toolchain_aliases.patch",
+    "toolchain_type_alias.patch",
+    "toolchains_hub.patch",
 ])
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

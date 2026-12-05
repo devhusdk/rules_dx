@@ -1,17 +1,16 @@
-//! Lists gems whose newest release on rubygems.org is newer than the version in the Gemfile.
-
 use dx_error::DxError;
 
 use super::{
-    Candidate, Fetch, Findings, LookupError, github_repo, numeric_cmp, release_cmp, unquote,
-    wanted,
+    Fetch, Findings, Latest, compare_declared, github_repo, release_cmp, semver_cmp, unquote,
 };
-use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use core::cmp::Ordering;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://rubygems.org";
 
-/// Checks each versioned `gem` line of the Gemfiles against the API at `base`.
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     gemfiles: &[String],
@@ -20,60 +19,38 @@ pub fn outdated(
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let mut found = Findings::default();
-    let mut declared: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for text in gemfiles {
-        for line in text.lines() {
-            if let Some((name, current)) = declaration(line) {
-                let versions = declared.entry(name).or_default();
-                if !versions.contains(&current) {
-                    versions.push(current);
-                }
-            }
-        }
-    }
-    for (name, versions) in declared {
-        if !wanted(only, &name) {
-            continue;
-        }
+    let declared = gemfiles
+        .iter()
+        .flat_map(|text| text.lines())
+        .filter_map(declaration);
+    let mut found = compare_declared(set, declared, only, release_cmp, |name| {
         let url = format!("{base}/api/v1/versions/{name}.json");
-        let (latest, published, prerelease) =
-            match fetch.get(&url).and_then(|body| newest(&body, prereleases)) {
-                Ok(latest) => latest,
-                Err(reason) => {
-                    found.errors.push(LookupError {
-                        set: set.to_owned(),
-                        package: name,
-                        reason: reason.to_string(),
-                    });
-                    continue;
-                }
-            };
-        let mut repo = None;
-        let mut looked_up = false;
-        for current in versions {
-            if release_cmp(&latest, &current) == Ordering::Greater {
-                if !looked_up {
-                    looked_up = true;
-                    repo = repository(base, &name, fetch);
-                }
-                found.candidates.push(Candidate {
-                    set: set.to_owned(),
-                    package: name.clone(),
-                    current,
-                    latest: latest.clone(),
-                    published: published.clone(),
-                    prerelease,
-                    repo: repo.clone(),
-                    tags: None,
-                });
-            }
-        }
+        let (latest, published, prerelease) = fetch
+            .get(&url)
+            .and_then(|body| newest(&body, prereleases))?;
+        Ok(Some(Latest {
+            version: latest,
+            published,
+            prerelease,
+            repo: None,
+        }))
+    });
+    let mut repos: BTreeMap<String, Option<String>> = BTreeMap::new();
+    for candidate in &mut found.candidates {
+        candidate.repo = repos
+            .entry(candidate.package.clone())
+            .or_insert_with(|| repository(base, &candidate.package, fetch))
+            .clone();
     }
     found
 }
 
-/// The newest stable release of gem `name` on the API at `base`.
+/// Latest stable.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/api/v1/versions/{name}.json"))?;
     newest(&body, false).map(|(version, _, _)| version)
@@ -82,9 +59,11 @@ pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String
 fn repository(base: &str, name: &str, fetch: &dyn Fetch) -> Option<String> {
     let body = fetch.get(&format!("{base}/api/v1/gems/{name}.json")).ok()?;
     let json: serde_json::Value = serde_json::from_str(&body).ok()?;
-    ["source_code_uri", "homepage_uri"]
-        .iter()
-        .find_map(|key| json[key].as_str().and_then(github_repo))
+    ["source_code_uri", "homepage_uri"].iter().find_map(|key| {
+        json.get(key)
+            .and_then(serde_json::Value::as_str)
+            .and_then(github_repo)
+    })
 }
 
 fn declaration(line: &str) -> Option<(String, String)> {
@@ -97,8 +76,8 @@ fn declaration(line: &str) -> Option<(String, String)> {
             break;
         };
         let literal = requirement.trim_start_matches(['>', '<', '=', '~', ' ']);
-        if literal.starts_with(|c: char| c.is_ascii_digit())
-            && best.is_none_or(|b| numeric_cmp(literal, b) == Ordering::Greater)
+        if literal.starts_with(|ch: char| ch.is_ascii_digit())
+            && best.is_none_or(|second| semver_cmp(literal, second) == Ordering::Greater)
         {
             best = Some(literal);
         }
@@ -106,9 +85,12 @@ fn declaration(line: &str) -> Option<(String, String)> {
     best.map(|current| (name.to_owned(), current.to_owned()))
 }
 
-pub(crate) fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>, bool), DxError> {
+pub(crate) fn newest(
+    body: &str,
+    prereleases: bool,
+) -> Result<(String, Option<String>, bool), DxError> {
     let json: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     json.as_array()
         .into_iter()
         .flatten()
@@ -124,13 +106,14 @@ pub(crate) fn newest(body: &str, prereleases: bool) -> Result<(String, Option<St
                 prerelease,
             ))
         })
-        .max_by(|a, b| release_cmp(&a.0, &b.0))
+        .max_by(|first, second| release_cmp(&first.0, &second.0))
         .ok_or_else(|| DxError::failure("no stable version"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discover::Candidate;
 
     const GEMFILE: &str = "source 'https://rubygems.org'\ngem 'rake'\ngem \"rails\", \"~> 7.0\", \">= 7.0.4\"\ngem 'fresh', '2.0', require: false\ngem 'gone', '1.0'\n  gem 'nokogiri', '>= 1.0'\n";
 
@@ -206,10 +189,27 @@ mod tests {
         let names: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| c.package.as_str())
+            .map(|cand| cand.package.as_str())
             .collect();
         assert_eq!(names, ["nokogiri", "rails"]);
-        assert!(!found.errors.iter().any(|e| e.package == "rake"));
+        assert!(!found.errors.iter().any(|error| error.package == "rake"));
+    }
+
+    #[test]
+    fn the_highest_literal_pads_short_versions_and_ranks_prereleases_below_releases() {
+        let current = |line: &str| declaration(line).map(|(_, version)| version);
+        assert_eq!(
+            current(r#"gem "foo", ">= 1.2", "< 1.2.0""#).as_deref(),
+            Some("1.2")
+        );
+        assert_eq!(
+            current(r#"gem "foo", ">= 1.2.3-rc1", "< 1.2.3""#).as_deref(),
+            Some("1.2.3")
+        );
+        assert_eq!(
+            current(r#"gem "foo", "< 1.2.3", ">= 1.2.3-rc1""#).as_deref(),
+            Some("1.2.3")
+        );
     }
 
     #[test]

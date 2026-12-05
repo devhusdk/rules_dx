@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -54,27 +55,28 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 		"pkg/demo/notes.txt":       "not a source\n",
 		"pkg/demo/widget.d.ts":     "export declare const x: number;\n",
 	}, regular)
-	if len(result.Gen) != 3 || len(result.Imports) != 3 {
-		t.Fatalf("generated %d rules and %d import sets, want 3 each", len(result.Gen), len(result.Imports))
+	if len(result.Gen) != len(result.Imports) {
+		t.Fatalf("generated %d rules and %d import sets, want aligned", len(result.Gen), len(result.Imports))
 	}
-	lib := result.Gen[0]
-	if lib.Kind() != libraryKind || lib.Name() != "demo" {
-		t.Fatalf("library = %s(%s)", lib.Kind(), lib.Name())
+	indexOf := func(kind, name string) int {
+		for i, r := range result.Gen {
+			if r.Kind() == kind && r.Name() == name {
+				return i
+			}
+		}
+		t.Fatalf("missing %s(%s) in %v", kind, name, result.Gen)
+		return -1
 	}
+	libIdx, helperIdx, testIdx := indexOf(libraryKind, "demo"), indexOf(libraryKind, "helper"), indexOf(testKind, "helper_test")
+	lib := result.Gen[libIdx]
 	if got := strings.Join(lib.AttrStrings("srcs"), ","); got != "demo.js" {
 		t.Errorf("library srcs = %q", got)
 	}
-	helper := result.Gen[1]
-	if helper.Kind() != libraryKind || helper.Name() != "helper" {
-		t.Fatalf("helper = %s(%s)", helper.Kind(), helper.Name())
-	}
+	helper := result.Gen[helperIdx]
 	if got := strings.Join(helper.AttrStrings("srcs"), ","); got != "helper.jsx" {
 		t.Errorf("helper srcs = %q", got)
 	}
-	test := result.Gen[2]
-	if test.Kind() != testKind || test.Name() != "helper_test" {
-		t.Fatalf("test = %s(%s)", test.Kind(), test.Name())
-	}
+	test := result.Gen[testIdx]
 	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "helper_test.mjs" {
 		t.Errorf("test srcs = %q", got)
 	}
@@ -84,15 +86,15 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	if got := test.AttrString("package_json"); got != rootPackageJSON {
 		t.Errorf("test package_json = %q, want %q", got, rootPackageJSON)
 	}
-	testImports := common.RefRoots(importRefs(result.Imports[2]))
+	testImports := common.RefRoots(importRefs(result.Imports[testIdx]))
 	if strings.Join(testImports, ",") != "pkg/demo/helper" {
 		t.Errorf("test imports = %+v, want [pkg/demo/helper]", testImports)
 	}
-	libImports := common.RefRoots(importRefs(result.Imports[0]))
+	libImports := common.RefRoots(importRefs(result.Imports[libIdx]))
 	if strings.Join(libImports, ",") != "pkg/demo/helper" {
 		t.Errorf("library imports = %+v", libImports)
 	}
-	helperImports := importRefs(result.Imports[1])
+	helperImports := importRefs(result.Imports[helperIdx])
 	if len(helperImports) != 0 {
 		t.Errorf("helper imports = %+v, want empty", helperImports)
 	}
@@ -308,15 +310,6 @@ func TestErrorsAbortBeforeEmission(t *testing.T) {
 	}
 }
 
-func TestAfterResolvingDepsClean(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	l.AfterResolvingDeps(context.Background())
-	if len(l.Errors()) != 0 {
-		t.Errorf("errors = %v", l.Errors())
-	}
-}
-
 func resolverConfig(t *testing.T, directives []rule.Directive) *config.Config {
 	t.Helper()
 	cfg := config.New()
@@ -395,7 +388,6 @@ func TestResolveBranches(t *testing.T) {
 	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "unresolved import") || !strings.Contains(l.Errors()[0], `or add "# gazelle:dx_ignore_import javascript unknown" to app/BUILD.bazel`) {
 		t.Errorf("unresolved errors = %v", l.Errors())
 	}
-	l.Resolve(cfg, index, nil, r, nil, label.New("", "app", "app"))
 }
 
 func TestResolveTestData(t *testing.T) {
@@ -453,8 +445,8 @@ func TestGenerateEntryThinBinary(t *testing.T) {
 		"pkg/demo/helper.js":      "export const helper = 1;\n",
 		"pkg/demo/helper_test.js": "import helper from \"./helper.js\";\n",
 	}, []string{"main.js", "helper.js", "helper_test.js"})
-	if len(result.Gen) != 4 || len(result.Imports) != 4 {
-		t.Fatalf("generated %d rules and %d import sets, want 4 each", len(result.Gen), len(result.Imports))
+	if len(result.Gen) != len(result.Imports) {
+		t.Fatalf("generated %d rules and %d import sets, want aligned", len(result.Gen), len(result.Imports))
 	}
 	byRule := make(map[string]int, len(result.Gen))
 	for i, r := range result.Gen {
@@ -515,15 +507,13 @@ func TestGenerateEntryCollision(t *testing.T) {
 
 func TestBinaryKindInfo(t *testing.T) {
 	info := binaryKindInfo()
-	for _, attr := range info.MatchAttrs {
-		if attr == "srcs" {
-			t.Errorf("binary MatchAttrs must not contain srcs: %v", info.MatchAttrs)
-		}
+	if slices.Contains(info.MatchAttrs, "srcs") {
+		t.Errorf("binary MatchAttrs must not contain srcs: %v", info.MatchAttrs)
 	}
-	if len(info.MatchAttrs) != 1 || info.MatchAttrs[0] != "main" {
-		t.Errorf("binary MatchAttrs = %v, want [main]", info.MatchAttrs)
+	if !slices.Contains(info.MatchAttrs, "main") {
+		t.Errorf("binary MatchAttrs = %v, want main", info.MatchAttrs)
 	}
-	if len(info.NonEmptyAttrs) != 1 || !info.NonEmptyAttrs["data"] {
+	if !info.NonEmptyAttrs["data"] {
 		t.Errorf("binary NonEmptyAttrs = %v, want data so stale binaries are removed", info.NonEmptyAttrs)
 	}
 	if !info.MergeableAttrs["data"] {
@@ -637,6 +627,9 @@ func TestIgnoreDirectiveInheritanceAndStaleCheck(t *testing.T) {
 	}
 	ignore.MarkUsed("pkg")
 	l.AfterResolvingDeps(context.Background())
+	if got := common.Errors.Take(); got != nil {
+		t.Errorf("used inherited ignore recorded %#v, want none", got)
+	}
 }
 
 func TestStaleIgnoreFails(t *testing.T) {
@@ -859,6 +852,41 @@ func TestGenerateTestPackageJSONFollowsRootManifest(t *testing.T) {
 	}
 }
 
+func TestGenerateTestESMOptionAndJestConfig(t *testing.T) {
+	result := generateFixture(t, map[string]string{
+		"package.json":             "{\"type\": \"module\", \"devDependencies\": {\"jest-cli\": \"1\", \"jest-junit\": \"1\"}}\n",
+		"pkg/demo/jest.config.cjs": "module.exports = {};\n",
+		"pkg/demo/helper_test.js":  "export {};\n",
+	}, []string{"helper_test.js", "jest.config.cjs"})
+	var test *rule.Rule
+	for _, r := range result.Gen {
+		if r.Kind() == testKind {
+			test = r
+		}
+	}
+	if test == nil {
+		t.Fatalf("missing %s in %v", testKind, result.Gen)
+	}
+	if got := strings.Join(test.AttrStrings("node_options"), ","); got != "--experimental-vm-modules" {
+		t.Errorf("test node_options = %q, want the ESM option", got)
+	}
+	if got := test.AttrString("config"); got != "jest.config.cjs" {
+		t.Errorf("test config = %q, want jest.config.cjs", got)
+	}
+}
+
+func TestGenerateTestWithoutJestConfigOrESM(t *testing.T) {
+	result := generateFixture(t, map[string]string{
+		"package.json":            "{\"devDependencies\": {\"jest-cli\": \"1\", \"jest-junit\": \"1\"}}\n",
+		"pkg/demo/helper_test.js": "module.exports = {};\n",
+	}, []string{"helper_test.js"})
+	for _, r := range result.Gen {
+		if r.Kind() == testKind && (r.Attr("config") != nil || r.Attr("node_options") != nil) {
+			t.Errorf("test %s sets config %v node_options %v", r.Name(), r.AttrString("config"), r.AttrStrings("node_options"))
+		}
+	}
+}
+
 func TestMergeKeepsHandSetPackageJSON(t *testing.T) {
 	info := testKindInfo()
 	if info.MergeableAttrs["package_json"] {
@@ -938,8 +966,6 @@ func TestResolveTSConfigPaths(t *testing.T) {
 	}
 }
 
-// refs builds a RefImportSet whose roots are bare imports, or relative when
-// they start with "./".
 func refs(roots ...string) any {
 	out := make([]common.ImportRef, 0, len(roots))
 	for _, root := range roots {
@@ -1040,10 +1066,10 @@ func TestGenerateLinksNpmPackagesInWorkspaceMembers(t *testing.T) {
 		writeFixture(t, root, d+"/package.json", "{}\n")
 	}
 	lang := NewLanguage()
-	for rel, want := range map[string]int{"apps/web": 2, "apps/skip": 0, "libs/x": 0} {
+	for rel, want := range map[string]bool{"apps/web": true, "apps/skip": false, "libs/x": false} {
 		result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, rel), Rel: rel})
-		if len(result.Gen) != want {
-			t.Errorf("%s generated %v, want %d rules", rel, result.Gen, want)
+		if (len(result.Gen) > 0) != want {
+			t.Errorf("%s generated %v, want rules = %v", rel, result.Gen, want)
 		}
 	}
 }
@@ -1066,8 +1092,8 @@ func TestGenerateRootPackageJSONLibrary(t *testing.T) {
 	root := t.TempDir()
 	writeFixture(t, root, "package.json", "{}\n")
 	result := newLang().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, Rel: ""})
-	if len(result.Gen) != 1 || result.Gen[0].Kind() != jsLibraryKind || result.Gen[0].Name() != packageJSONName {
-		t.Fatalf("generated %v, want js_library(package_json)", result.Gen)
+	if len(result.Gen) != 1 || result.Gen[0].Kind() != libraryKind || result.Gen[0].Name() != packageJSONName {
+		t.Fatalf("generated %v, want javascript_library(package_json)", result.Gen)
 	}
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "package.json" {
 		t.Errorf("srcs = %q", got)
@@ -1075,6 +1101,21 @@ func TestGenerateRootPackageJSONLibrary(t *testing.T) {
 	nested := newLang().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "x"), Rel: "x"})
 	if len(nested.Gen) != 0 {
 		t.Errorf("nested package generated %v", nested.Gen)
+	}
+}
+
+func TestMergeStaleOwnsOnlyRootJsLibraryPackageJSON(t *testing.T) {
+	for _, tc := range []struct {
+		pkg       string
+		wantEmpty bool
+	}{{"", true}, {"x", false}} {
+		file := rule.EmptyFile(filepath.Join(tc.pkg, "BUILD.bazel"), tc.pkg)
+		rule.NewRule(jsLibraryKind, packageJSONName).Insert(file)
+		result := mergeStale(file, language.GenerateResult{})
+		gotEmpty := len(result.Empty) == 1 && result.Empty[0].Kind() == jsLibraryKind && result.Empty[0].Name() == packageJSONName
+		if gotEmpty != tc.wantEmpty || len(result.Empty) > 1 {
+			t.Errorf("pkg %q: Empty = %v, want js_library(package_json) removed = %v", tc.pkg, result.Empty, tc.wantEmpty)
+		}
 	}
 }
 

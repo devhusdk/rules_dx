@@ -1,32 +1,49 @@
+# gazelle:ignore
 load("@crates//:crates.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//api_spec/private:__pkg__"])
 
-rust_binary(
-    name = "preflight",
-    srcs = ["preflight_main.rs"],
+rust_library(
+    name = "codegen",
+    srcs = [
+        "lib.rs",
+        "oapi_codegen.rs",
+        "preflight.rs",
+    ],
     aliases = aliases(
         package_name = "api_spec/private/openapi_codegen_preflight",
         normal = True,
     ),
-    crate_name = "preflight",
-    crate_root = "preflight_main.rs",
+    crate_name = "api_spec_codegen",
+    crate_root = "lib.rs",
+    visibility = ["//cli/cli:__pkg__"],
     deps = ["//core/quality/adapter:quality_adapter"],
 )
 
-rust_binary(
-    name = "oapi_codegen",
-    srcs = ["oapi_codegen_main.rs"],
-    crate_name = "oapi_codegen",
-    crate_root = "oapi_codegen_main.rs",
-)
+[rust_binary(
+    name = name,
+    srcs = ["bin_{}.rs".format(name)],
+    crate_name = name,
+    crate_root = "bin_{}.rs".format(name),
+    visibility = ["//visibility:public"],
+    deps = [":codegen"],
+) for name in [
+    "api_spec_preflight",
+    "oapi_codegen",
+]]
 
 rust_test(
-    name = "oapi_codegen_test",
+    name = "codegen_test",
     size = "small",
-    crate = ":oapi_codegen",
+    aliases = aliases(
+        package_name = "api_spec/private/openapi_codegen_preflight",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate = ":codegen",
 )
 
 exports_files([
@@ -40,19 +57,14 @@ real_source_target(
     tags = ["corpus"],
 )
 
-rust_test(
-    name = "preflight_test",
-    aliases = aliases(
-        package_name = "api_spec/private/openapi_codegen_preflight",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate = ":preflight",
-    deps = [],
-)
-
 real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

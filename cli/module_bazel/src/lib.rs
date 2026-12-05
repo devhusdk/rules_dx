@@ -1,81 +1,118 @@
-//! One reader for literal top-level `MODULE.bazel` calls, shared by every MODULE.bazel tool.
-
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
+//! The crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "the Starlark syntax tree has dozens of variants and each match names the few it reads"
 )]
 
+/// The `build_edit` module.
+pub mod build_edit;
+/// The `flow` module.
+pub mod flow;
+/// The `identity` module.
 pub mod identity;
 
-use std::collections::BTreeSet;
-use std::ops::Range;
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::cmp::Ordering;
+use core::error;
+use core::fmt::Debug;
+use core::fmt::Display;
+use core::fmt::Formatter;
+use core::ops::Range;
+use core::slice;
+use core::slice::SliceIndex;
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
 
 use starlark_syntax::codemap::Span;
 use starlark_syntax::syntax::ast::{
-    ArgumentP, AssignTargetP, AstExpr, AstLiteral, AstStmt, ExprP, StmtP,
+    ArgumentP, AssignTargetP, AstAssignTarget, AstExpr, AstLiteral, AstStmt, ExprP, StmtP,
 };
+use starlark_syntax::syntax::uniplate::Visit;
 use starlark_syntax::syntax::{AstModule, Dialect};
 
-/// A string literal with its decoded value and the byte range of its token.
+/// The `Str` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Str {
-    pub value: String,
+    /// The `span` field.
     pub span: Range<usize>,
+    /// The `value` field.
+    pub value: String,
 }
 
-/// One call argument, kept only as far as it is literal.
+/// The `Value` enum.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Value {
-    Str(Str),
-    List(Vec<Value>),
-    Dict(Vec<(Value, Value)>),
-    Ident(String),
+    /// The `Computed` variant.
     Computed { line: usize },
+    /// The `Dict` variant.
+    Dict(Vec<(Self, Self)>),
+    /// The `Ident` variant.
+    Ident(String),
+    /// The `List` variant.
+    List(Vec<Self>),
+    /// The `Str` variant.
+    Str(Str),
 }
 
-/// One top-level call such as `bazel_dep(...)` or `maven.install(...)`.
+/// The `Call` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Call {
-    pub name: String,
+    /// The `binding` field.
     pub binding: Option<String>,
+    /// The `line` field.
     pub line: usize,
-    /// Byte range of the call expression.
-    pub span: Range<usize>,
-    pub positional: Vec<Value>,
+    /// The `name` field.
+    pub name: String,
+    /// The `named` field.
     pub named: Vec<(String, Value)>,
+    /// The `named_spans` field.
+    pub named_spans: Vec<Range<usize>>,
+    /// The `positional` field.
+    pub positional: Vec<Value>,
+    /// The `span` field.
+    pub span: Range<usize>,
+    /// The `unpacked` field.
     pub unpacked: bool,
 }
 
 impl Call {
-    /// The value passed for keyword `key`.
+    /// The `arg` function.
+    #[must_use]
+    #[inline]
     pub fn arg(&self, key: &str) -> Option<&Value> {
         self.named
             .iter()
-            .find(|(name, _)| name == key)
-            .map(|(_, value)| value)
+            .find(|entry| entry.0 == key)
+            .map(|entry| &entry.1)
     }
 
-    /// The literal string passed for keyword `key`.
+    /// The `str` function.
+    #[must_use]
+    #[inline]
     pub fn str(&self, key: &str) -> Option<&str> {
         match self.arg(key) {
-            Some(Value::Str(literal)) => Some(&literal.value),
+            Some(&Value::Str(ref literal)) => Some(&literal.value),
             _ => None,
         }
     }
 
-    /// The literal strings of the list passed for keyword `key`.
+    /// The `str_list` function.
+    #[must_use]
+    #[inline]
     pub fn str_list(&self, key: &str) -> Vec<&str> {
         match self.arg(key) {
             Some(Value::List(items)) => items
                 .iter()
                 .filter_map(|item| match item {
-                    Value::Str(literal) => Some(literal.value.as_str()),
-                    _ => None,
+                    &Value::Str(ref literal) => Some(literal.value.as_str()),
+                    &Value::List(_)
+                    | &Value::Dict(_)
+                    | &Value::Ident(_)
+                    | &Value::Computed { .. } => None,
                 })
                 .collect(),
             _ => Vec::new(),
@@ -83,76 +120,108 @@ impl Call {
     }
 }
 
-/// Why a MODULE.bazel read or edit cannot proceed safely.
+/// The `ModuleError` enum.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ModuleError {
-    #[error("MODULE.bazel does not parse at line {line}: {message}")]
-    Syntax { line: usize, message: String },
-    #[error("Starlark file does not parse at line {line}: {message}")]
-    StarlarkSyntax { line: usize, message: String },
-    #[error("no bazel_dep {name:?} in MODULE.bazel")]
-    NotFound { name: String },
-    #[error("{count} bazel_dep calls declare {name:?} in MODULE.bazel")]
-    Ambiguous { name: String, count: usize },
-    #[error("bazel_dep at line {line} has no literal name")]
-    ComputedName { line: usize },
-    #[error("bazel_dep {name:?} at line {line} has no version")]
-    MissingVersion { name: String, line: usize },
-    #[error("bazel_dep {name:?} at line {line} has a computed version")]
-    ComputedVersion { name: String, line: usize },
-    #[error("maven artifacts at line {line} are not a list of string literals")]
-    ComputedArtifacts { line: usize },
-    #[error("crate.from_cargo at line {line} needs literal name, cargo_lockfile and manifests")]
-    ComputedCargoHub { line: usize },
-    #[error("maven.install at line {line} needs a literal name and lock_file")]
-    ComputedMavenHub { line: usize },
-    #[error("{tag} at line {line} needs literal arguments")]
-    ComputedHub { tag: &'static str, line: usize },
-    #[error("{value:?} cannot be written into a Starlark string literal")]
-    UnsafeString { value: String },
+    /// The `AlreadyDeclared` variant.
     #[error("{name:?} is already declared in MODULE.bazel")]
     AlreadyDeclared { name: String },
+    /// The `Ambiguous` variant.
+    #[error("{count} bazel_dep calls declare {name:?} in MODULE.bazel")]
+    Ambiguous { count: usize, name: String },
+    /// The `ComputedArtifacts` variant.
+    #[error("maven artifacts at line {line} are not a list of string literals")]
+    ComputedArtifacts { line: usize },
+    /// The `ComputedCargoHub` variant.
+    #[error("crate.from_cargo at line {line} needs literal name, cargo_lockfile and manifests")]
+    ComputedCargoHub { line: usize },
+    /// The `ComputedHub` variant.
+    #[error("{tag} at line {line} needs literal arguments")]
+    ComputedHub { line: usize, tag: &'static str },
+    /// The `ComputedMavenHub` variant.
+    #[error("maven.install at line {line} needs a literal name and lock_file")]
+    ComputedMavenHub { line: usize },
+    /// The `ComputedName` variant.
+    #[error("bazel_dep at line {line} has no literal name")]
+    ComputedName { line: usize },
+    /// The `ComputedVersion` variant.
+    #[error("bazel_dep {name:?} at line {line} has a computed version")]
+    ComputedVersion { line: usize, name: String },
+    /// The `ItemNotListed` variant.
+    #[error("{call} does not list {item:?}")]
+    ItemNotListed { call: String, item: String },
+    /// The `MissingVersion` variant.
+    #[error("bazel_dep {name:?} at line {line} has no version")]
+    MissingVersion { line: usize, name: String },
+    /// The `NoInsertPoint` variant.
     #[error("cannot insert into MODULE.bazel: {reason}")]
     NoInsertPoint { reason: String },
-    #[error("no single_version_override for {name:?} in MODULE.bazel")]
-    OverrideNotFound { name: String },
+    /// The `NotFound` variant.
+    #[error("no bazel_dep {name:?} in MODULE.bazel")]
+    NotFound { name: String },
+    /// The `OverrideAmbiguous` variant.
     #[error("{count} single_version_override calls name {name:?} in MODULE.bazel")]
-    OverrideAmbiguous { name: String, count: usize },
+    OverrideAmbiguous { count: usize, name: String },
+    /// The `OverrideComputedName` variant.
     #[error("single_version_override at line {line} has no literal module_name")]
     OverrideComputedName { line: usize },
-    #[error("single_version_override {name:?} at line {line} has no version")]
-    OverrideMissingVersion { name: String, line: usize },
+    /// The `OverrideComputedVersion` variant.
     #[error("single_version_override {name:?} at line {line} has a computed version")]
-    OverrideComputedVersion { name: String, line: usize },
-    #[error("{value:?} cannot be written into a one-line comment")]
-    UnsafeComment { value: String },
+    OverrideComputedVersion { line: usize, name: String },
+    /// The `OverrideMissingVersion` variant.
+    #[error("single_version_override {name:?} at line {line} has no version")]
+    OverrideMissingVersion { line: usize, name: String },
+    /// The `OverrideNotFound` variant.
+    #[error("no single_version_override for {name:?} in MODULE.bazel")]
+    OverrideNotFound { name: String },
+    /// The `StarlarkSyntax` variant.
+    #[error("Starlark file does not parse at line {line}: {message}")]
+    StarlarkSyntax { line: usize, message: String },
+    /// The `Syntax` variant.
+    #[error("MODULE.bazel does not parse at line {line}: {message}")]
+    Syntax { line: usize, message: String },
+    /// The `UnsafeString` variant.
+    #[error("{value:?} cannot be written into a Starlark string literal")]
+    UnsafeString { value: String },
 }
 
-/// The marker that starts the comment line naming why a `bazel_dep` has its floor version.
+/// The `FLOOR_MARKER` constant.
 pub const FLOOR_MARKER: &str = "# floor: ";
 
-/// A literal tag argument.
+/// The `Arg` enum.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Arg {
-    Str(String),
+    /// The `Dict` variant.
+    Dict(Vec<(String, String)>),
+    /// The `List` variant.
     List(Vec<String>),
+    /// The `Str` variant.
+    Str(String),
 }
 
-/// A tag to add to an extension, such as `from_cargo` with its keyword arguments.
+/// The `NewTag` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NewTag {
-    pub name: String,
+    /// The `args` field.
     pub args: Vec<(String, Arg)>,
+    /// The `name` field.
+    pub name: String,
 }
 
 impl NewTag {
     fn check(&self) -> Result<(), ModuleError> {
         check_safe(&self.name)?;
-        for (key, arg) in &self.args {
+        for &(ref key, ref arg) in &self.args {
             check_safe(key)?;
             match arg {
-                Arg::Str(value) => check_safe(value)?,
-                Arg::List(values) => values.iter().try_for_each(|v| check_safe(v))?,
+                &Arg::Str(ref value) => check_safe(value)?,
+                &Arg::List(ref values) => values
+                    .iter()
+                    .try_for_each(|value_value| check_safe(value_value))?,
+                &Arg::Dict(ref entries) => entries.iter().try_for_each(|entry| {
+                    check_safe(&entry.0)?;
+                    check_safe(&entry.1)
+                })?,
             }
         }
         Ok(())
@@ -160,18 +229,41 @@ impl NewTag {
 
     fn render(&self, binding: &str) -> String {
         let mut out = format!("{binding}.{}(\n", self.name);
-        for (key, arg) in &self.args {
+        for &(ref key, ref arg) in &self.args {
             match arg {
-                Arg::Str(value) => out.push_str(&format!("    {key} = \"{value}\",\n")),
-                Arg::List(values) if values.len() == 1 => {
-                    out.push_str(&format!("    {key} = [\"{}\"],\n", values[0]));
+                &Arg::Str(ref value) => {
+                    out.push_str(
+                        &["    ", key.as_str(), " = \"", value.as_str(), "\",\n"].concat(),
+                    );
                 }
-                Arg::List(values) => {
-                    out.push_str(&format!("    {key} = [\n"));
+                &Arg::List(ref values) => {
+                    if let &[ref only] = values.as_slice() {
+                        out.push_str(
+                            &["    ", key.as_str(), " = [\"", only.as_str(), "\"],\n"].concat(),
+                        );
+                        continue;
+                    }
+                    out.push_str(&["    ", key.as_str(), " = [\n"].concat());
                     for value in values {
-                        out.push_str(&format!("        \"{value}\",\n"));
+                        out.push_str(&["        \"", value.as_str(), "\",\n"].concat());
                     }
                     out.push_str("    ],\n");
+                }
+                &Arg::Dict(ref entries) => {
+                    out.push_str(&["    ", key.as_str(), " = {\n"].concat());
+                    for entry in entries {
+                        out.push_str(
+                            &[
+                                "        \"",
+                                entry.0.as_str(),
+                                "\": \"",
+                                entry.1.as_str(),
+                                "\",\n",
+                            ]
+                            .concat(),
+                        );
+                    }
+                    out.push_str("    },\n");
                 }
             }
         }
@@ -180,212 +272,273 @@ impl NewTag {
     }
 }
 
-/// One rules_rust `crate.from_cargo` tag: a crate_universe hub and the manifests it reads.
+/// The `CargoHub` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CargoHub<'a> {
-    pub name: &'a str,
-    pub cargo_lockfile: Option<&'a str>,
-    /// The literal `lockfile` label (the cargo-bazel lock), when set.
-    pub lockfile: Option<&'a str>,
-    pub manifests: Vec<&'a Str>,
+pub struct CargoHub<'life_a> {
+    /// The `cargo_lockfile` field.
+    pub cargo_lockfile: Option<&'life_a str>,
+    /// The `line` field.
     pub line: usize,
+    /// The `lockfile` field.
+    pub lockfile: Option<&'life_a str>,
+    /// The `manifests` field.
+    pub manifests: Vec<&'life_a Str>,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// How a `maven.install` tag sets `fail_if_repin_required`.
+/// The `RepinPolicy` enum.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RepinPolicy {
-    /// Not set, so the rules_jvm_external default (true) applies.
-    Unset,
-    True,
-    False,
+    /// The `Computed` variant.
     Computed,
+    /// The `False` variant.
+    False,
+    /// The `True` variant.
+    True,
+    /// The `Unset` variant.
+    Unset,
 }
 
-/// One rules_jvm_external `maven.install` tag: a hub and its literal lock file label.
+/// The `MavenInstall` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct MavenInstall<'a> {
-    pub name: &'a str,
-    pub lock_file: Option<&'a str>,
+pub struct MavenInstall<'life_a> {
+    /// The `fail_if_repin_required` field.
     pub fail_if_repin_required: RepinPolicy,
+    /// The `line` field.
     pub line: usize,
+    /// The `lock_file` field.
+    pub lock_file: Option<&'life_a str>,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One aspect_rules_js `npm.npm_translate_lock` tag.
+/// The `NpmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct NpmLock<'a> {
-    pub name: &'a str,
-    pub pnpm_lock: Option<&'a str>,
+pub struct NpmLock<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `name` field.
+    pub name: &'life_a str,
+    /// The `pnpm_lock` field.
+    pub pnpm_lock: Option<&'life_a str>,
 }
 
-/// One rules_py `uv.project` tag.
+/// The `UvProject` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct UvProject<'a> {
-    pub hub_name: &'a str,
-    pub pyproject: &'a str,
-    pub lock: &'a str,
+pub struct UvProject<'life_a> {
+    /// The `hub_name` field.
+    pub hub_name: &'life_a str,
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `pyproject` field.
+    pub pyproject: &'life_a str,
 }
 
-/// One gazelle `go_deps.from_file` tag.
+/// The `GoModFile` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct GoModFile<'a> {
-    pub go_mod: &'a str,
+pub struct GoModFile<'life_a> {
+    /// The `go_mod` field.
+    pub go_mod: &'life_a str,
+    /// The `line` field.
     pub line: usize,
 }
 
-/// One `ruby.bundle_fetch` tag.
+/// The `RubyLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BundleFetch<'a> {
-    pub name: &'a str,
-    pub gemfile: &'a str,
-    pub gemfile_lock: &'a str,
+pub struct RubyLock<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `cpan.install` tag.
+/// The `CpanInstall` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CpanInstall<'a> {
-    pub name: &'a str,
-    pub lock: &'a str,
+pub struct CpanInstall<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `from_manifest` tag of the rules_julia `pkg` extension.
+/// The `JuliaManifest` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct JuliaManifest<'a> {
-    pub name: &'a str,
-    pub lockfile: &'a str,
+pub struct JuliaManifest<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lockfile` field.
+    pub lockfile: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `composer.lock` tag of the rules_dx composer extension.
+/// The `ComposerLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ComposerLock<'a> {
-    pub name: &'a str,
-    pub lock: &'a str,
-    pub digests: &'a str,
+pub struct ComposerLock<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `luarocks.lock` tag of the rules_dx luarocks extension.
+/// The `LuaRocksLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct LuaRocksLock<'a> {
-    pub name: &'a str,
-    pub lock: &'a str,
-    pub digests: &'a str,
+pub struct LuaRocksLock<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `fortran.fpm` tag of the rules_dx Fortran extension.
+/// The `FpmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct FpmLock<'a> {
-    pub name: &'a str,
-    pub lock: &'a str,
+pub struct FpmLock<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `zig.lock` tag of the rules_dx zig extension.
+/// The `ZigLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ZigLock<'a> {
-    pub name: &'a str,
-    pub lock: &'a str,
-    pub digests: &'a str,
+pub struct ZigLock<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `dub.lock` tag of the rules_dx dub extension.
+/// The `DubLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DubLock<'a> {
-    pub name: &'a str,
-    pub selections: &'a str,
-    pub digests: &'a str,
+pub struct DubLock<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `ansible.lock` tag of the rules_dx ansible extension.
+/// The `NugetLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AnsibleCollections<'a> {
-    pub name: &'a str,
-    pub lock: &'a str,
+pub struct NugetLock<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `bicep.registry_module` tag of the rules_dx bicep extension.
+/// The `AnsibleCollections` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BicepRegistryModule<'a> {
-    pub name: &'a str,
-    pub reference: &'a str,
-    pub digest: &'a str,
+pub struct AnsibleCollections<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `ocaml.lock` tag.
+/// The `BicepLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct OpamPackages<'a> {
-    pub name: &'a str,
-    pub lock: &'a str,
+pub struct BicepLock<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `from_package` tag of the rules_swift_package_manager `swift_deps` extension.
+/// The `OpamPackages` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SwiftPackage<'a> {
-    pub swift: &'a str,
-    pub resolved: &'a str,
+pub struct OpamPackages<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `haskell.lock` tag.
+/// The `SwiftPmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct HaskellPackages<'a> {
-    pub name: &'a str,
-    pub lock: &'a str,
+pub struct SwiftPmLock<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `pub.from_lock` tag of rules_dart or `flutter.pub` tag of rules_flutter.
+/// The `HaskellPackages` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PubLock<'a> {
-    pub name: &'a str,
-    pub lock: &'a str,
+pub struct HaskellPackages<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `elixir.lock` tag of rules_dx or this repository.
+/// The `PubLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct MixLock<'a> {
-    pub name: &'a str,
-    pub lock: &'a str,
+pub struct PubLock<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// One `erlang.rebar` tag of rules_dx or this repository.
+/// The `MixLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RebarLock<'a> {
-    pub name: &'a str,
-    pub lock: &'a str,
+pub struct MixLock<'life_a> {
+    /// The `line` field.
     pub line: usize,
+    /// The `lock` field.
+    pub lock: &'life_a str,
+    /// The `name` field.
+    pub name: &'life_a str,
 }
 
-/// A parsed MODULE.bazel with its top-level calls in source order.
+/// The `ModuleFile` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModuleFile {
-    source: String,
     calls: Vec<Call>,
+    source: String,
 }
 
 const MAVEN_MODULE: &str = "rules_jvm_external";
 const RUST_MODULE: &str = "rules_rust";
 const JS_MODULE: &str = "aspect_rules_js";
 const PY_MODULE: &str = "rules_py";
+const DX_UV_EXTENSIONS: [&str; 3] = ["uv", "quality_uv", "grpc_uv"];
 const GAZELLE_MODULE: &str = "gazelle";
 const RUBY_MODULE: &str = "rules_dx";
-const PERL_MODULE: &str = "rules_perl";
 const DART_MODULE: &str = "rules_dart";
 const FLUTTER_MODULE: &str = "rules_flutter";
 const JULIA_MODULE: &str = "rules_julia";
-const SWIFT_PM_MODULE: &str = "rules_swift_package_manager";
 
 fn dialect() -> Dialect {
     Dialect {
@@ -397,59 +550,41 @@ fn dialect() -> Dialect {
 }
 
 impl ModuleFile {
-    /// Parses MODULE.bazel source without evaluating it.
-    pub fn parse(source: &str) -> Result<ModuleFile, ModuleError> {
-        Self::parse_with(source, &dialect())
-    }
-
-    /// Parses a BUILD file the same way, accepting `load` statements and ignoring them.
-    pub fn parse_build(source: &str) -> Result<ModuleFile, ModuleError> {
-        let build = Dialect {
-            enable_load: true,
-            ..dialect()
-        };
-        Self::parse_with(source, &build)
-    }
-
-    fn parse_with(source: &str, dialect: &Dialect) -> Result<ModuleFile, ModuleError> {
-        let ast =
-            AstModule::parse("MODULE.bazel", source.to_owned(), dialect).map_err(|error| {
-                ModuleError::Syntax {
-                    line: error
-                        .span()
-                        .map_or(1, |span| span.resolve_span().begin.line + 1),
-                    message: error.without_diagnostic().to_string(),
-                }
-            })?;
-        let mut calls = Vec::new();
-        collect_calls(&ast, ast.statement(), &mut calls);
-        Ok(ModuleFile {
-            source: source.to_owned(),
-            calls,
+    /// The `ansible_collections` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn ansible_collections(&self) -> Result<Vec<AnsibleCollections<'_>>, ModuleError> {
+        const TAG: &str = "ansible.lock";
+        let own = self.tags_of("//ansible:extensions.bzl", "ansible", "lock");
+        self.tags(
+            RUBY_MODULE,
+            "ansible:extensions.bzl",
+            "ansible",
+            "collections",
+        )
+        .chain(own)
+        .map(|call| {
+            Ok(AnsibleCollections {
+                line: call.line,
+                lock: required(call, TAG, "lock")?,
+                name: required(call, TAG, "name")?,
+            })
         })
+        .collect()
     }
 
-    /// The source the file was parsed from.
-    pub fn source(&self) -> &str {
-        &self.source
-    }
-
-    /// Every top-level call in source order.
-    pub fn calls(&self) -> &[Call] {
-        &self.calls
-    }
-
-    /// Top-level calls with the given name.
-    pub fn calls_named<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Call> + 'a {
-        self.calls.iter().filter(move |call| call.name == name)
-    }
-
-    /// The single `bazel_dep` that declares module `name`.
+    /// The `bazel_dep` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn bazel_dep(&self, name: &str) -> Result<&Call, ModuleError> {
         let mut found = Vec::new();
         for call in self.calls_named("bazel_dep") {
             match call.arg("name") {
-                Some(Value::Str(literal)) => {
+                Some(&Value::Str(ref literal)) => {
                     if literal.value == name {
                         found.push(call);
                     }
@@ -458,190 +593,306 @@ impl ModuleFile {
             }
         }
         match found.as_slice() {
-            [] => Err(ModuleError::NotFound {
+            &[] => Err(ModuleError::NotFound {
                 name: name.to_owned(),
             }),
-            [call] => Ok(call),
+            &[call] => Ok(call),
             many => Err(ModuleError::Ambiguous {
-                name: name.to_owned(),
                 count: many.len(),
+                name: name.to_owned(),
             }),
         }
     }
 
-    /// The literal version token of the single `bazel_dep` for `name`.
+    /// The `bazel_dep_version` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn bazel_dep_version(&self, name: &str) -> Result<&Str, ModuleError> {
         let call = self.bazel_dep(name)?;
         match call.arg("version") {
-            Some(Value::Str(literal)) => Ok(literal),
+            Some(&Value::Str(ref literal)) => Ok(literal),
             Some(_) => Err(ModuleError::ComputedVersion {
-                name: name.to_owned(),
                 line: call.line,
+                name: name.to_owned(),
             }),
             None if call.unpacked => Err(ModuleError::ComputedVersion {
-                name: name.to_owned(),
                 line: call.line,
+                name: name.to_owned(),
             }),
             None => Err(ModuleError::MissingVersion {
-                name: name.to_owned(),
                 line: call.line,
-            }),
-        }
-    }
-
-    /// The source with the `bazel_dep` version of `name` set to `version`.
-    pub fn set_bazel_dep_version(&self, name: &str, version: &str) -> Result<String, ModuleError> {
-        let literal = self.bazel_dep_version(name)?;
-        self.replace(literal, version)
-    }
-
-    /// The single `single_version_override` whose `module_name` is `name`.
-    pub fn single_version_override(&self, name: &str) -> Result<&Call, ModuleError> {
-        let mut found = Vec::new();
-        for call in self.calls_named("single_version_override") {
-            match call.arg("module_name") {
-                Some(Value::Str(literal)) => {
-                    if literal.value == name {
-                        found.push(call);
-                    }
-                }
-                _ => return Err(ModuleError::OverrideComputedName { line: call.line }),
-            }
-        }
-        match found.as_slice() {
-            [] => Err(ModuleError::OverrideNotFound {
                 name: name.to_owned(),
             }),
-            [call] => Ok(call),
-            many => Err(ModuleError::OverrideAmbiguous {
-                name: name.to_owned(),
-                count: many.len(),
-            }),
         }
     }
 
-    /// The literal `version` token of the single `single_version_override` for `name`.
-    pub fn override_version(&self, name: &str) -> Result<&Str, ModuleError> {
-        let call = self.single_version_override(name)?;
-        match call.arg("version") {
-            Some(Value::Str(literal)) => Ok(literal),
-            Some(_) => Err(ModuleError::OverrideComputedVersion {
-                name: name.to_owned(),
-                line: call.line,
-            }),
-            None if call.unpacked => Err(ModuleError::OverrideComputedVersion {
-                name: name.to_owned(),
-                line: call.line,
-            }),
-            None => Err(ModuleError::OverrideMissingVersion {
-                name: name.to_owned(),
-                line: call.line,
-            }),
-        }
-    }
-
-    /// The source with the `single_version_override` version of `name` set to `version`,
-    /// keeping its patches and every other byte.
-    pub fn set_override_version(&self, name: &str, version: &str) -> Result<String, ModuleError> {
-        let literal = self.override_version(name)?;
-        self.replace(literal, version)
-    }
-
-    /// The reason of the `# floor: ` comment lines directly above the `bazel_dep` of `name`,
-    /// joined by spaces, or None when there is none.
-    pub fn floor_comment(&self, name: &str) -> Result<Option<String>, ModuleError> {
-        let call = self.bazel_dep(name)?;
-        let (_, lines) = self.floor_lines(call)?;
-        if lines.is_empty() {
-            return Ok(None);
-        }
-        let reasons: Vec<&str> = lines
-            .iter()
-            .map(|line| line.trim_start()[FLOOR_MARKER.len()..].trim())
-            .collect();
-        Ok(Some(reasons.join(" ")))
-    }
-
-    /// The source with the contiguous `# floor: ` lines directly above the `bazel_dep` of
-    /// `name` replaced by one `# floor: <reason>` line, or that line inserted when there is
-    /// none. Other comments and every other byte are kept.
-    pub fn set_floor_comment(&self, name: &str, reason: &str) -> Result<String, ModuleError> {
-        let reason = reason.trim();
-        if reason.is_empty() || reason.chars().any(char::is_control) {
-            return Err(ModuleError::UnsafeComment {
-                value: reason.to_owned(),
-            });
-        }
-        let call = self.bazel_dep(name)?;
-        let (start, _) = self.floor_lines(call)?;
-        let line_start = self.source[..call.span.start]
-            .rfind('\n')
-            .map_or(0, |at| at + 1);
-        let indent = &self.source[line_start..call.span.start];
-        let eol = line_ending(&self.source);
-        let text = format!("{indent}{FLOOR_MARKER}{reason}{eol}");
-        let mut out = String::with_capacity(self.source.len() + text.len());
-        out.push_str(&self.source[..start]);
-        out.push_str(&text);
-        out.push_str(&self.source[line_start..]);
-        let reparsed = ModuleFile::parse(&out)?;
-        if reparsed.floor_comment(name)?.as_deref() != Some(reason) {
-            return Err(ModuleError::NoInsertPoint {
-                reason: "floor comment did not round-trip".to_owned(),
-            });
-        }
-        Ok(out)
-    }
-
-    /// The byte offset where the `# floor: ` lines above `call` start, and those lines.
-    fn floor_lines(&self, call: &Call) -> Result<(usize, Vec<&str>), ModuleError> {
-        let line_start = self.source[..call.span.start]
-            .rfind('\n')
-            .map_or(0, |at| at + 1);
-        if !self.source[line_start..call.span.start].trim().is_empty() {
-            return Err(ModuleError::NoInsertPoint {
-                reason: format!(
-                    "bazel_dep at line {} does not start its own line",
-                    call.line
-                ),
-            });
-        }
-        let mut start = line_start;
-        let mut lines = Vec::new();
-        while start > 0 {
-            let prev_end = start - 1;
-            let prev_start = self.source[..prev_end].rfind('\n').map_or(0, |at| at + 1);
-            let line = self.source[prev_start..prev_end].trim_end_matches('\r');
-            if !line.trim_start().starts_with(FLOOR_MARKER) {
-                break;
-            }
-            lines.push(line);
-            start = prev_start;
-        }
-        lines.reverse();
-        Ok((start, lines))
-    }
-
-    /// The repository name module `name` is visible as, if it is declared.
-    pub fn repo_name(&self, name: &str) -> Option<&str> {
-        self.calls_named("bazel_dep")
-            .find(|call| call.str("name") == Some(name))
-            .and_then(|call| call.str("repo_name").or_else(|| call.str("name")))
-    }
-
-    /// The `use_extension` calls with literal arguments, as `(bzl_file label, extension name)`.
-    pub fn extensions(&self) -> Vec<(&str, &str)> {
-        self.calls_named("use_extension")
-            .filter_map(|call| {
-                Some((
-                    extension_arg(call, 0, "extension_bzl_file")?,
-                    extension_arg(call, 1, "extension_name")?,
-                ))
+    /// The `bicep_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn bicep_locks(&self) -> Result<Vec<BicepLock<'_>>, ModuleError> {
+        const TAG: &str = "bicep.lock";
+        let own = self.tags_of("//bicep:extensions.bzl", "bicep", "lock");
+        self.tags(RUBY_MODULE, "bicep:extensions.bzl", "bicep", "lock")
+            .chain(own)
+            .map(|call| {
+                Ok(BicepLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
             })
             .collect()
     }
 
-    /// The variables bound to `use_extension(bzl, name)` calls, with their line.
+    /// The `calls` function.
+    #[must_use]
+    #[inline]
+    pub fn calls(&self) -> &[Call] {
+        &self.calls
+    }
+
+    /// The `calls_named` function.
+    #[inline]
+    #[must_use]
+    pub fn calls_named<'life_a>(
+        &'life_a self,
+        name: &'life_a str,
+    ) -> impl Iterator<Item = &'life_a Call> + 'life_a {
+        self.calls.iter().filter(move |call| call.name == name)
+    }
+
+    /// The `cargo_apparent` function.
+    #[must_use]
+    #[inline]
+    pub fn cargo_apparent(&self, hub: &CargoHub<'_>) -> Option<&str> {
+        let proxies = self.crate_proxies();
+        for call in self.calls_named("use_repo") {
+            if !matches!(call.positional.first(), Some(&Value::Ident(ref value_value)) if proxies.contains(&value_value.as_str()))
+            {
+                continue;
+            }
+            for value in call.positional.iter().skip(1) {
+                if let &Value::Str(ref repo) = value
+                    && repo.value == hub.name
+                {
+                    return Some(repo.value.as_str());
+                }
+            }
+            for &(ref alias, ref value) in &call.named {
+                if matches!(value, &Value::Str(ref repo) if repo.value == hub.name) {
+                    return Some(alias.as_str());
+                }
+            }
+        }
+        None
+    }
+
+    /// The `cargo_hubs` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn cargo_hubs(&self) -> Result<Vec<CargoHub<'_>>, ModuleError> {
+        let proxies = self.crate_proxies();
+        let mut hubs = Vec::new();
+        for call in &self.calls {
+            let Some((proxy, "from_cargo")) = call.name.rsplit_once('.') else {
+                continue;
+            };
+            if !proxies.contains(&proxy) {
+                continue;
+            }
+            let computed = ModuleError::ComputedCargoHub { line: call.line };
+            if call.unpacked {
+                return Err(computed);
+            }
+            let Some(&Value::Str(ref name)) = call.arg("name") else {
+                return Err(computed);
+            };
+            let cargo_lockfile = match call.arg("cargo_lockfile") {
+                None => None,
+                Some(&Value::Str(ref literal)) => Some(literal.value.as_str()),
+                Some(_) => return Err(computed),
+            };
+            let lockfile = match call.arg("lockfile") {
+                None => None,
+                Some(&Value::Str(ref literal)) => Some(literal.value.as_str()),
+                Some(_) => return Err(computed),
+            };
+            let mut manifests = Vec::new();
+            match call.arg("manifests") {
+                None => {}
+                Some(&Value::List(ref items)) => {
+                    for item in items {
+                        match item {
+                            &Value::Str(ref literal) => manifests.push(literal),
+                            &Value::List(_)
+                            | &Value::Dict(_)
+                            | &Value::Ident(_)
+                            | &Value::Computed { .. } => return Err(computed),
+                        }
+                    }
+                }
+                Some(_) => return Err(computed),
+            }
+            hubs.push(CargoHub {
+                cargo_lockfile,
+                line: call.line,
+                lockfile,
+                manifests,
+                name: &name.value,
+            });
+        }
+        Ok(hubs)
+    }
+
+    /// The `composer_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn composer_locks(&self) -> Result<Vec<ComposerLock<'_>>, ModuleError> {
+        const TAG: &str = "php:extensions.bzl composer lock";
+        self.tags(RUBY_MODULE, "php:extensions.bzl", "composer", "lock")
+            .map(|call| {
+                Ok(ComposerLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    /// The `cpan_installs` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn cpan_installs(&self) -> Result<Vec<CpanInstall<'_>>, ModuleError> {
+        const TAG: &str = "cpan.lock";
+        self.dx_tags("perl", "cpan", "lock")
+            .map(|call| {
+                Ok(CpanInstall {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    fn crate_proxies(&self) -> Vec<&str> {
+        let repo = self.repo_name(RUST_MODULE).unwrap_or(RUST_MODULE);
+        let dx = self.repo_name(RUBY_MODULE).unwrap_or(RUBY_MODULE);
+        let known = [
+            (format!("@{repo}//crate_universe:extensions.bzl"), "crate"),
+            (format!("@{dx}//rust:extensions.bzl"), "cargo"),
+            ("//rust:extensions.bzl".to_owned(), "cargo"),
+            (
+                "//third_party/rules_rust/crate_universe:extensions.bzl".to_owned(),
+                "crate",
+            ),
+        ];
+        self.calls_named("use_extension")
+            .filter(|call| {
+                let file = extension_arg(call, 0, "extension_bzl_file");
+                let extension = extension_arg(call, 1, "extension_name");
+                known
+                    .iter()
+                    .any(|entry| file == Some(entry.0.as_str()) && extension == Some(entry.1))
+            })
+            .filter_map(|call| call.binding.as_deref())
+            .collect()
+    }
+
+    fn cut(&self, spans: &[Range<usize>]) -> Result<String, ModuleError> {
+        let mut sorted = spans.to_vec();
+        sorted.sort_by_key(|span| span.start);
+        let mut runs: Vec<Range<usize>> = Vec::new();
+        for span in sorted {
+            if let Some(run) = runs.last_mut()
+                && matches!(text_at(&self.source, run.end..span.start)?.trim(), "" | ",")
+            {
+                run.end = run.end.max(span.end);
+            } else {
+                runs.push(span);
+            }
+        }
+        let ranges = runs
+            .iter()
+            .map(|span| self.erase(span))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut text = String::with_capacity(self.source.len());
+        let mut at = 0;
+        for range in ranges {
+            if range.start > at {
+                text.push_str(text_at(&self.source, at..range.start)?);
+            }
+            at = at.max(range.end);
+        }
+        text.push_str(text_at(&self.source, at..)?);
+        Ok(text)
+    }
+
+    /// The `dub_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn dub_locks(&self) -> Result<Vec<DubLock<'_>>, ModuleError> {
+        const TAG: &str = "dub.lock";
+        let own = self.tags_of("//d:extensions.bzl", "dub", "lock");
+        self.tags(RUBY_MODULE, "d:extensions.bzl", "dub", "lock")
+            .chain(own)
+            .map(|call| {
+                Ok(DubLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    fn dx_tags<'life_a>(
+        &'life_a self,
+        lang: &str,
+        name: &str,
+        tag: &'life_a str,
+    ) -> impl Iterator<Item = &'life_a Call> + 'life_a {
+        let repo = self.repo_name(RUBY_MODULE).unwrap_or(RUBY_MODULE);
+        self.tags_of(&format!("@{repo}//{lang}:extensions.bzl"), name, tag)
+            .chain(self.tags_of(&format!("//{lang}:extensions.bzl"), name, tag))
+    }
+
+    fn erase(&self, span: &Range<usize>) -> Result<Range<usize>, ModuleError> {
+        let before = text_at(&self.source, ..span.start)?;
+        let rest = text_at(&self.source, span.end..)?;
+        let line_start = before.rfind('\n').map_or(0, |at| at + 1);
+        let line_end = rest.find('\n').map_or(rest.len(), |at| at + 1);
+        let lead = text_at(before, line_start..)?;
+        let tail = text_at(rest, ..line_end)?;
+        if lead.trim().is_empty() && matches!(tail.trim(), "" | ",") {
+            return Ok(line_start..span.end + line_end);
+        }
+        if let Some(after) = rest.trim_start().strip_prefix(',') {
+            return Ok(span.start..self.source.len() - after.trim_start_matches(' ').len());
+        }
+        let start = before
+            .trim_end()
+            .strip_suffix(',')
+            .map_or(span.start, str::len);
+        Ok(start..span.end)
+    }
+
+    /// The `extension_bindings` function.
+    #[must_use]
+    #[inline]
     pub fn extension_bindings(&self, bzl: &str, name: &str) -> Vec<(&str, usize)> {
         self.calls_named("use_extension")
             .filter_map(|call| {
@@ -655,8 +906,141 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The variables bound to the rules_dx hub extension `extension` (like
-    /// `@rules_dx//rust:extensions.bzl`) or to the upstream extension it wraps, with their line.
+    /// The `extensions` function.
+    #[must_use]
+    #[inline]
+    pub fn extensions(&self) -> Vec<(&str, &str)> {
+        self.calls_named("use_extension")
+            .filter_map(|call| {
+                Some((
+                    extension_arg(call, 0, "extension_bzl_file")?,
+                    extension_arg(call, 1, "extension_name")?,
+                ))
+            })
+            .collect()
+    }
+
+    /// The `floor_comment` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn floor_comment(&self, name: &str) -> Result<Option<String>, ModuleError> {
+        let call = self.bazel_dep(name)?;
+        let (_, lines) = self.floor_lines(call)?;
+        if lines.is_empty() {
+            return Ok(None);
+        }
+        let reasons: Vec<&str> = lines
+            .iter()
+            .map(|line| {
+                line.trim_start()
+                    .strip_prefix(FLOOR_MARKER)
+                    .unwrap_or_default()
+                    .trim()
+            })
+            .collect();
+        Ok(Some(reasons.join(" ")))
+    }
+
+    fn floor_lines(&self, call: &Call) -> Result<(usize, Vec<&str>), ModuleError> {
+        let line_start = text_at(&self.source, ..call.span.start)?
+            .rfind('\n')
+            .map_or(0, |at| at + 1);
+        if !text_at(&self.source, line_start..call.span.start)?
+            .trim()
+            .is_empty()
+        {
+            return Err(ModuleError::NoInsertPoint {
+                reason: format!(
+                    "bazel_dep at line {} does not start its own line",
+                    call.line
+                ),
+            });
+        }
+        let mut start = line_start;
+        let mut lines = Vec::new();
+        while start > 0 {
+            let prev_end = start - 1;
+            let prev_start = text_at(&self.source, ..prev_end)?
+                .rfind('\n')
+                .map_or(0, |at| at + 1);
+            let line = text_at(&self.source, prev_start..prev_end)?.trim_end_matches('\r');
+            if !line.trim_start().starts_with(FLOOR_MARKER) {
+                break;
+            }
+            lines.push(line);
+            start = prev_start;
+        }
+        lines.reverse();
+        Ok((start, lines))
+    }
+
+    /// The `fpm_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn fpm_locks(&self) -> Result<Vec<FpmLock<'_>>, ModuleError> {
+        const TAG: &str = "fpm.lock";
+        let own = self.tags_of("//fortran:extensions.bzl", "fpm", "lock");
+        self.tags(RUBY_MODULE, "fortran:extensions.bzl", "fpm", "lock")
+            .chain(own)
+            .map(|call| {
+                Ok(FpmLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    /// The `go_deps_files` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn go_deps_files(&self) -> Result<Vec<GoModFile<'_>>, ModuleError> {
+        const TAG: &str = "go_deps.from_file";
+        let mut out = Vec::new();
+        let calls = self
+            .tags(GAZELLE_MODULE, ":extensions.bzl", "go_deps", "from_file")
+            .chain(self.dx_tags("go", "go", "from_file"));
+        for call in calls {
+            if let Some(go_mod) = literal(call, TAG, "go_mod")? {
+                out.push(GoModFile {
+                    go_mod,
+                    line: call.line,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// The `haskell_packages` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn haskell_packages(&self) -> Result<Vec<HaskellPackages<'_>>, ModuleError> {
+        const TAG: &str = "cabal.lock";
+        let own = self.tags_of("//haskell:extensions.bzl", "cabal", "lock");
+        self.tags(RUBY_MODULE, "haskell:extensions.bzl", "cabal", "lock")
+            .chain(own)
+            .map(|call| {
+                Ok(HaskellPackages {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    /// The `hub_bindings` function.
+    #[must_use]
+    #[inline]
     pub fn hub_bindings(&self, extension: &str, name: &str) -> Vec<(&str, usize)> {
         let Some(lang) = extension
             .strip_prefix("@rules_dx//")
@@ -685,618 +1069,11 @@ impl ModuleFile {
         found
     }
 
-    /// The literal repo names `use_repo(binding, ...)` imports, with the call's line.
-    pub fn use_repos(&self, binding: &str) -> Vec<(&str, usize)> {
-        let mut out = Vec::new();
-        for call in self.calls_named("use_repo") {
-            if !matches!(call.positional.first(), Some(Value::Ident(v)) if v == binding) {
-                continue;
-            }
-            for value in &call.positional[1..] {
-                if let Value::Str(repo) = value {
-                    out.push((repo.value.as_str(), call.line));
-                }
-            }
-        }
-        out
-    }
-
-    /// Every literal coordinate in the `artifacts` of rules_jvm_external `maven.install` tags.
-    pub fn maven_artifacts(&self) -> Result<Vec<&Str>, ModuleError> {
-        self.maven_artifacts_matching(None)
-    }
-
-    /// The literal coordinates in the `artifacts` of the `maven.install` named `install`
-    /// only (`maven` when the tag has no name). A computed name is an error.
-    pub fn maven_artifacts_of(&self, install: &str) -> Result<Vec<&Str>, ModuleError> {
-        self.maven_artifacts_matching(Some(install))
-    }
-
-    fn maven_artifacts_matching(&self, install: Option<&str>) -> Result<Vec<&Str>, ModuleError> {
-        let proxies = self.maven_proxies();
-        let mut artifacts = Vec::new();
-        for call in &self.calls {
-            let Some((proxy, "install")) = call.name.rsplit_once('.') else {
-                continue;
-            };
-            if !proxies.contains(&proxy) {
-                continue;
-            }
-            if let Some(wanted) = install {
-                let computed = ModuleError::ComputedMavenHub { line: call.line };
-                if call.unpacked {
-                    return Err(computed);
-                }
-                let name = match call.arg("name") {
-                    None => "maven",
-                    Some(Value::Str(literal)) => literal.value.as_str(),
-                    Some(_) => return Err(computed),
-                };
-                if name != wanted {
-                    continue;
-                }
-            }
-            match call.arg("artifacts") {
-                None if !call.unpacked => {}
-                Some(Value::List(items)) => {
-                    for item in items {
-                        match item {
-                            Value::Str(literal) => artifacts.push(literal),
-                            _ => return Err(ModuleError::ComputedArtifacts { line: call.line }),
-                        }
-                    }
-                }
-                _ => return Err(ModuleError::ComputedArtifacts { line: call.line }),
-            }
-        }
-        Ok(artifacts)
-    }
-
-    /// Every rules_rust `crate.from_cargo` tag in source order, with its literal manifests.
-    pub fn cargo_hubs(&self) -> Result<Vec<CargoHub<'_>>, ModuleError> {
-        let proxies = self.crate_proxies();
-        let mut hubs = Vec::new();
-        for call in &self.calls {
-            let Some((proxy, "from_cargo")) = call.name.rsplit_once('.') else {
-                continue;
-            };
-            if !proxies.contains(&proxy) {
-                continue;
-            }
-            let computed = ModuleError::ComputedCargoHub { line: call.line };
-            if call.unpacked {
-                return Err(computed);
-            }
-            let Some(Value::Str(name)) = call.arg("name") else {
-                return Err(computed);
-            };
-            let cargo_lockfile = match call.arg("cargo_lockfile") {
-                None => None,
-                Some(Value::Str(literal)) => Some(literal.value.as_str()),
-                Some(_) => return Err(computed),
-            };
-            let lockfile = match call.arg("lockfile") {
-                None => None,
-                Some(Value::Str(literal)) => Some(literal.value.as_str()),
-                Some(_) => return Err(computed),
-            };
-            let mut manifests = Vec::new();
-            match call.arg("manifests") {
-                None => {}
-                Some(Value::List(items)) => {
-                    for item in items {
-                        match item {
-                            Value::Str(literal) => manifests.push(literal),
-                            _ => return Err(computed),
-                        }
-                    }
-                }
-                Some(_) => return Err(computed),
-            }
-            hubs.push(CargoHub {
-                name: &name.value,
-                cargo_lockfile,
-                lockfile,
-                manifests,
-                line: call.line,
-            });
-        }
-        Ok(hubs)
-    }
-
-    /// The name a `from_cargo` hub is visible under in the root module: `x` for
-    /// `use_repo(crate, "x")`, `alias` for `use_repo(crate, alias = "x")`. None when
-    /// the hub is not imported. Bazel resolves `@<name>` in the root module by this
-    /// visible name, while crate_universe compares `CARGO_BAZEL_REPIN_ONLY` with the
-    /// hub's own name.
-    pub fn cargo_apparent(&self, hub: &CargoHub<'_>) -> Option<&str> {
-        let proxies = self.crate_proxies();
-        for call in self.calls_named("use_repo") {
-            if !matches!(call.positional.first(), Some(Value::Ident(v)) if proxies.contains(&v.as_str()))
-            {
-                continue;
-            }
-            for value in &call.positional[1..] {
-                if let Value::Str(repo) = value
-                    && repo.value == hub.name
-                {
-                    return Some(repo.value.as_str());
-                }
-            }
-            for (alias, value) in &call.named {
-                if matches!(value, Value::Str(repo) if repo.value == hub.name) {
-                    return Some(alias.as_str());
-                }
-            }
-        }
-        None
-    }
-
-    /// Every rules_jvm_external `maven.install` tag in source order. The name defaults
-    /// to `maven`; a computed name or lock_file is an error.
-    pub fn maven_installs(&self) -> Result<Vec<MavenInstall<'_>>, ModuleError> {
-        let proxies = self.maven_proxies();
-        let mut installs = Vec::new();
-        for call in &self.calls {
-            let Some((proxy, "install")) = call.name.rsplit_once('.') else {
-                continue;
-            };
-            if !proxies.contains(&proxy) {
-                continue;
-            }
-            let computed = ModuleError::ComputedMavenHub { line: call.line };
-            if call.unpacked {
-                return Err(computed);
-            }
-            let name = match call.arg("name") {
-                None => "maven",
-                Some(Value::Str(literal)) => literal.value.as_str(),
-                Some(_) => return Err(computed),
-            };
-            let lock_file = match call.arg("lock_file") {
-                None => None,
-                Some(Value::Str(literal)) => Some(literal.value.as_str()),
-                Some(_) => return Err(computed),
-            };
-            let fail_if_repin_required = match call.arg("fail_if_repin_required") {
-                None => RepinPolicy::Unset,
-                Some(Value::Ident(word)) if word == "True" => RepinPolicy::True,
-                Some(Value::Ident(word)) if word == "False" => RepinPolicy::False,
-                Some(_) => RepinPolicy::Computed,
-            };
-            installs.push(MavenInstall {
-                name,
-                lock_file,
-                fail_if_repin_required,
-                line: call.line,
-            });
-        }
-        Ok(installs)
-    }
-
-    /// Every aspect_rules_js `npm.npm_translate_lock` tag in source order.
-    pub fn npm_translate_locks(&self) -> Result<Vec<NpmLock<'_>>, ModuleError> {
-        const TAG: &str = "npm.npm_translate_lock";
-        self.tags(JS_MODULE, "npm:extensions.bzl", "npm", "npm_translate_lock")
-            .chain(self.dx_tags("javascript", "npm", "npm_translate_lock"))
-            .map(|call| {
-                Ok(NpmLock {
-                    name: required(call, TAG, "name")?,
-                    pnpm_lock: literal(call, TAG, "pnpm_lock")?,
-                    line: call.line,
-                })
-            })
-            .collect()
-    }
-
-    /// Every rules_py `uv.project` tag in source order.
-    pub fn uv_projects(&self) -> Result<Vec<UvProject<'_>>, ModuleError> {
-        const TAG: &str = "uv.project";
-        self.tags(PY_MODULE, "uv:extensions.bzl", "uv", "project")
-            .chain(self.dx_tags("python", "uv", "project"))
-            .map(|call| {
-                Ok(UvProject {
-                    hub_name: required(call, TAG, "hub_name")?,
-                    pyproject: required(call, TAG, "pyproject")?,
-                    lock: required(call, TAG, "lock")?,
-                    line: call.line,
-                })
-            })
-            .collect()
-    }
-
-    /// Every gazelle `go_deps.from_file` tag that names a `go_mod`, in source order.
-    pub fn go_deps_files(&self) -> Result<Vec<GoModFile<'_>>, ModuleError> {
-        const TAG: &str = "go_deps.from_file";
-        let mut out = Vec::new();
-        for call in self.tags(GAZELLE_MODULE, ":extensions.bzl", "go_deps", "from_file") {
-            if let Some(go_mod) = literal(call, TAG, "go_mod")? {
-                out.push(GoModFile {
-                    go_mod,
-                    line: call.line,
-                });
-            }
-        }
-        Ok(out)
-    }
-
-    /// Every `ruby.bundle_fetch` tag in source order. The name defaults to `bundle`.
-    pub fn bundle_fetches(&self) -> Result<Vec<BundleFetch<'_>>, ModuleError> {
-        const TAG: &str = "ruby.bundle_fetch";
-        self.tags(RUBY_MODULE, "ruby:extensions.bzl", "ruby", "bundle_fetch")
-            .map(|call| {
-                Ok(BundleFetch {
-                    name: literal(call, TAG, "name")?.unwrap_or("bundle"),
-                    gemfile: required(call, TAG, "gemfile")?,
-                    gemfile_lock: required(call, TAG, "gemfile_lock")?,
-                    line: call.line,
-                })
-            })
-            .collect()
-    }
-
-    /// Every `pub.from_lock` tag of rules_dart or the rules_dx `dart/extensions.bzl` and
-    /// `flutter.pub` tag of rules_flutter, in source order within each extension.
-    pub fn pub_locks(&self) -> Result<Vec<PubLock<'_>>, ModuleError> {
-        let dart = self
-            .tags(DART_MODULE, "dart/pub:extensions.bzl", "pub", "from_lock")
-            .map(|call| ("pub.from_lock", call));
-        let flutter = self
-            .tags(FLUTTER_MODULE, "flutter:extensions.bzl", "flutter", "pub")
-            .map(|call| ("flutter.pub", call));
-        let own = self
-            .dx_tags("dart", "pub", "from_lock")
-            .map(|call| ("pub.from_lock", call));
-        dart.chain(flutter)
-            .chain(own)
-            .map(|(tag, call)| {
-                Ok(PubLock {
-                    name: required(call, tag, "name")?,
-                    lock: required(call, tag, "lock")?,
-                    line: call.line,
-                })
-            })
-            .collect()
-    }
-
-    /// Every `elixir.lock` tag of rules_dx or this repository's `//elixir:extensions.bzl`.
-    pub fn mix_locks(&self) -> Result<Vec<MixLock<'_>>, ModuleError> {
-        const TAG: &str = "elixir.lock";
-        let external = self.tags(
-            RUBY_MODULE,
-            "elixir:extensions.bzl",
-            "elixir",
-            "lock",
-        );
-        let own = self.tags_of(
-            "//elixir:extensions.bzl".to_owned(),
-            "elixir",
-            "lock",
-        );
-        external
-            .chain(own)
-            .map(|call| {
-                Ok(MixLock {
-                    name: required(call, TAG, "name")?,
-                    lock: required(call, TAG, "lock")?,
-                    line: call.line,
-                })
-            })
-            .collect()
-    }
-
-    /// Every `erlang.rebar` tag of rules_dx or this repository's `//erlang:extensions.bzl`.
-    pub fn rebar_locks(&self) -> Result<Vec<RebarLock<'_>>, ModuleError> {
-        const TAG: &str = "erlang.rebar";
-        let external = self.tags(RUBY_MODULE, "erlang:extensions.bzl", "erlang", "rebar");
-        let own = self.tags_of("//erlang:extensions.bzl".to_owned(), "erlang", "rebar");
-        external
-            .chain(own)
-            .map(|call| {
-                Ok(RebarLock {
-                    name: required(call, TAG, "name")?,
-                    lock: required(call, TAG, "lock")?,
-                    line: call.line,
-                })
-            })
-            .collect()
-    }
-
-    /// Every `composer.lock` tag of the rules_dx composer extension in source order.
-    pub fn composer_locks(&self) -> Result<Vec<ComposerLock<'_>>, ModuleError> {
-        const TAG: &str = "composer.lock";
-        self.tags(RUBY_MODULE, "php:extensions.bzl", "composer", "lock")
-        .map(|call| {
-            Ok(ComposerLock {
-                name: required(call, TAG, "name")?,
-                lock: required(call, TAG, "lock")?,
-                digests: required(call, TAG, "digests")?,
-                line: call.line,
-            })
-        })
-        .collect()
-    }
-
-    /// Every `luarocks.lock` tag of the rules_dx luarocks extension in source order.
-    pub fn luarocks_locks(&self) -> Result<Vec<LuaRocksLock<'_>>, ModuleError> {
-        const TAG: &str = "luarocks.lock";
-        self.tags(
-            RUBY_MODULE,
-            "lua:extensions.bzl",
-            "luarocks",
-            "lock",
-        )
-        .map(|call| {
-            Ok(LuaRocksLock {
-                name: required(call, TAG, "name")?,
-                lock: required(call, TAG, "lock")?,
-                digests: required(call, TAG, "digests")?,
-                line: call.line,
-            })
-        })
-        .collect()
-    }
-
-    /// Every `from_manifest` tag of the rules_julia `pkg` extension in source order.
-    pub fn julia_manifests(&self) -> Result<Vec<JuliaManifest<'_>>, ModuleError> {
-        const TAG: &str = "julia_pkg.from_manifest";
-        self.tags(
-            JULIA_MODULE,
-            "julia/pkg:extensions.bzl",
-            "pkg",
-            "from_manifest",
-        )
-        .map(|call| {
-            Ok(JuliaManifest {
-                name: required(call, TAG, "name")?,
-                lockfile: required(call, TAG, "lockfile")?,
-                line: call.line,
-            })
-        })
-        .collect()
-    }
-
-    /// Every `from_package` tag of the rules_swift_package_manager `swift_deps` extension in source order.
-    pub fn swift_packages(&self) -> Result<Vec<SwiftPackage<'_>>, ModuleError> {
-        const TAG: &str = "swift_deps.from_package";
-        self.tags(
-            SWIFT_PM_MODULE,
-            ":extensions.bzl",
-            "swift_deps",
-            "from_package",
-        )
-        .map(|call| {
-            Ok(SwiftPackage {
-                swift: required(call, TAG, "swift")?,
-                resolved: required(call, TAG, "resolved")?,
-                line: call.line,
-            })
-        })
-        .collect()
-    }
-
-    /// Every `cpan.install` tag of the rules_perl extension in source order.
-    pub fn cpan_installs(&self) -> Result<Vec<CpanInstall<'_>>, ModuleError> {
-        const TAG: &str = "cpan.install";
-        self.tags(PERL_MODULE, "perl/cpan:extensions.bzl", "cpan", "install")
-            .map(|call| {
-                Ok(CpanInstall {
-                    name: required(call, TAG, "name")?,
-                    lock: required(call, TAG, "lock")?,
-                    line: call.line,
-                })
-            })
-            .collect()
-    }
-
-    /// Every `fortran.fpm` tag of the rules_dx Fortran extension in source order.
-    pub fn fpm_locks(&self) -> Result<Vec<FpmLock<'_>>, ModuleError> {
-        const TAG: &str = "fortran.fpm";
-        let own = self.tags_of("//fortran:extensions.bzl".to_owned(), "fortran", "fpm");
-        self.tags(RUBY_MODULE, "fortran:extensions.bzl", "fortran", "fpm")
-            .chain(own)
-            .map(|call| {
-                Ok(FpmLock {
-                    name: required(call, TAG, "name")?,
-                    lock: required(call, TAG, "lock")?,
-                    line: call.line,
-                })
-            })
-            .collect()
-    }
-
-    /// Every `dub.lock` tag of the rules_dx dub extension in source order.
-    pub fn dub_locks(&self) -> Result<Vec<DubLock<'_>>, ModuleError> {
-        const TAG: &str = "dub.lock";
-        let own = self.tags_of("//d:extensions.bzl".to_owned(), "dub", "lock");
-        self.tags(RUBY_MODULE, "d:extensions.bzl", "dub", "lock")
-            .chain(own)
-            .map(|call| {
-                Ok(DubLock {
-                    name: required(call, TAG, "name")?,
-                    selections: required(call, TAG, "lock")?,
-                    digests: required(call, TAG, "digests")?,
-                    line: call.line,
-                })
-            })
-            .collect()
-    }
-
-    /// Every `zig.lock` tag of the rules_dx zig deps extension in source order.
-    pub fn zig_locks(&self) -> Result<Vec<ZigLock<'_>>, ModuleError> {
-        const TAG: &str = "zig.lock";
-        let own = self.tags_of("//zig:extensions.bzl".to_owned(), "zig", "lock");
-        self.tags(RUBY_MODULE, "zig:extensions.bzl", "zig", "lock")
-            .chain(own)
-            .map(|call| {
-                Ok(ZigLock {
-                    name: required(call, TAG, "name")?,
-                    lock: required(call, TAG, "lock")?,
-                    digests: required(call, TAG, "digests")?,
-                    line: call.line,
-                })
-            })
-            .collect()
-    }
-
-    /// Every `ansible.lock` tag of the rules_dx ansible extension in source order.
-    pub fn ansible_collections(&self) -> Result<Vec<AnsibleCollections<'_>>, ModuleError> {
-        const TAG: &str = "ansible.lock";
-        let own = self.tags_of("//ansible:extensions.bzl".to_owned(), "ansible", "lock");
-        self.tags(
-            RUBY_MODULE,
-            "ansible:extensions.bzl",
-            "ansible",
-            "collections",
-        )
-        .chain(own)
-        .map(|call| {
-            Ok(AnsibleCollections {
-                name: required(call, TAG, "name")?,
-                lock: required(call, TAG, "lock")?,
-                line: call.line,
-            })
-        })
-        .collect()
-    }
-
-    /// Every `bicep.registry_module` tag of the rules_dx bicep extension in source order.
-    pub fn bicep_registry_modules(&self) -> Result<Vec<BicepRegistryModule<'_>>, ModuleError> {
-        const TAG: &str = "bicep.registry_module";
-        let own = self.tags_of(
-            "//bicep:extensions.bzl".to_owned(),
-            "bicep",
-            "registry_module",
-        );
-        self.tags(
-            RUBY_MODULE,
-            "bicep:extensions.bzl",
-            "bicep",
-            "registry_module",
-        )
-        .chain(own)
-        .map(|call| {
-            Ok(BicepRegistryModule {
-                name: required(call, TAG, "name")?,
-                reference: required(call, TAG, "ref")?,
-                digest: required(call, TAG, "digest")?,
-                line: call.line,
-            })
-        })
-        .collect()
-    }
-
-    /// Every `ocaml.lock` tag of this repository's OCaml extension in source order.
-    pub fn opam_packages(&self) -> Result<Vec<OpamPackages<'_>>, ModuleError> {
-        const TAG: &str = "ocaml.lock";
-        let own = self.tags_of(
-            "//ocaml:extensions.bzl".to_owned(),
-            "ocaml",
-            "lock",
-        );
-        self.tags(
-            RUBY_MODULE,
-            "ocaml:extensions.bzl",
-            "ocaml",
-            "lock",
-        )
-        .chain(own)
-        .map(|call| {
-            Ok(OpamPackages {
-                name: required(call, TAG, "name")?,
-                lock: required(call, TAG, "lock")?,
-                line: call.line,
-            })
-        })
-        .collect()
-    }
-
-    /// Every `haskell.lock` tag of this repository's Haskell extension in source order.
-    pub fn haskell_packages(&self) -> Result<Vec<HaskellPackages<'_>>, ModuleError> {
-        const TAG: &str = "haskell.lock";
-        let own = self.tags_of(
-            "//haskell:extensions.bzl".to_owned(),
-            "haskell",
-            "lock",
-        );
-        self.tags(
-            RUBY_MODULE,
-            "haskell:extensions.bzl",
-            "haskell",
-            "lock",
-        )
-        .chain(own)
-        .map(|call| {
-            Ok(HaskellPackages {
-                name: required(call, TAG, "name")?,
-                lock: required(call, TAG, "lock")?,
-                line: call.line,
-            })
-        })
-        .collect()
-    }
-
-    /// The main-repository .bzl labels of `use_extension` calls that load paket groups:
-    /// an extension named `paket`, or a generated `paket.<group>_extension.bzl` file.
-    pub fn paket_extensions(&self) -> Vec<&str> {
-        self.extensions()
-            .into_iter()
-            .filter(|(label, name)| {
-                let file = label.rsplit([':', '/']).next().unwrap_or(label);
-                label.starts_with("//")
-                    && (*name == "paket"
-                        || (file.starts_with("paket.") && file.ends_with("_extension.bzl")))
-            })
-            .map(|(label, _)| label)
-            .collect()
-    }
-
-    /// The calls of `tag` on every binding of the rules_dx extension `name` in
-    /// `<lang>/extensions.bzl`, named from a consumer or from this repository.
-    fn dx_tags<'a>(
-        &'a self,
-        lang: &str,
-        name: &str,
-        tag: &'a str,
-    ) -> impl Iterator<Item = &'a Call> + 'a {
-        let repo = self.repo_name(RUBY_MODULE).unwrap_or(RUBY_MODULE);
-        self.tags_of(format!("@{repo}//{lang}:extensions.bzl"), name, tag)
-            .chain(self.tags_of(format!("//{lang}:extensions.bzl"), name, tag))
-    }
-
-    /// The calls of `tag` on every binding of the extension `name` in `@<module>//<file>`.
-    fn tags<'a>(
-        &'a self,
-        module: &str,
-        file: &str,
-        name: &str,
-        tag: &'a str,
-    ) -> impl Iterator<Item = &'a Call> + 'a {
-        let repo = self.repo_name(module).unwrap_or(module);
-        self.tags_of(format!("@{repo}//{file}"), name, tag)
-    }
-
-    fn tags_of<'a>(
-        &'a self,
-        label: String,
-        name: &str,
-        tag: &'a str,
-    ) -> impl Iterator<Item = &'a Call> + 'a {
-        let proxies: Vec<&str> = self
-            .calls_named("use_extension")
-            .filter(|call| {
-                extension_arg(call, 0, "extension_bzl_file") == Some(label.as_str())
-                    && extension_arg(call, 1, "extension_name") == Some(name)
-            })
-            .filter_map(|call| call.binding.as_deref())
-            .collect();
-        self.calls.iter().filter(move |call| {
-            matches!(call.name.rsplit_once('.'), Some((proxy, t)) if t == tag && proxies.contains(&proxy))
-        })
-    }
-
-    /// The source with `bazel_dep(name = name, version = version)` added after the
-    /// last top-level `bazel_dep`, or after `module()`, keeping every other byte.
+    /// The `insert_bazel_dep` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn insert_bazel_dep(&self, name: &str, version: &str) -> Result<String, ModuleError> {
         for value in [name, version] {
             check_safe(value)?;
@@ -1321,35 +1098,36 @@ impl ModuleFile {
                     .last()
                     .map(|call| (call.span.end, true))
             });
-        let out = match anchor {
-            Some((end, after_module)) => {
-                let at = line_end(&self.source, end);
-                let mut text = String::new();
-                if at == self.source.len() && !self.source.ends_with('\n') {
-                    text.push_str(eol);
-                }
-                if after_module {
-                    text.push_str(eol);
-                }
-                text.push_str(&line);
+        let out = if let Some((end, after_module)) = anchor {
+            let at = line_end(&self.source, end);
+            let mut text = String::new();
+            if at == self.source.len() && !self.source.ends_with('\n') {
                 text.push_str(eol);
-                splice(&self.source, at, &text)
             }
-            None => {
-                let mut text = String::new();
-                if !self.source.is_empty() && !self.source.ends_with('\n') {
-                    text.push_str(eol);
-                }
-                if !self.source.trim().is_empty() {
-                    text.push_str(eol);
-                }
-                text.push_str(&line);
+            if after_module {
                 text.push_str(eol);
-                splice(&self.source, self.source.len(), &text)
             }
+            text.push_str(&line);
+            text.push_str(eol);
+            splice(&self.source, at, &text)?
+        } else {
+            let mut text = String::new();
+            if !self.source.is_empty() && !self.source.ends_with('\n') {
+                text.push_str(eol);
+            }
+            if !self.source.trim().is_empty() {
+                text.push_str(eol);
+            }
+            text.push_str(&line);
+            text.push_str(eol);
+            splice(&self.source, self.source.len(), &text)?
         };
-        let reparsed = ModuleFile::parse(&out)?;
-        if reparsed.bazel_dep_version(name).map(|v| v.value.as_str()) != Ok(version) {
+        let reparsed = Self::parse(&out)?;
+        if reparsed
+            .bazel_dep_version(name)
+            .map(|value_value| value_value.value.as_str())
+            != Ok(version)
+        {
             return Err(ModuleError::NoInsertPoint {
                 reason: "insert did not round-trip".to_owned(),
             });
@@ -1357,9 +1135,11 @@ impl ModuleFile {
         Ok(out)
     }
 
-    /// The source with a block appended at the end: `binding = use_extension(bzl, ext)` (skipped
-    /// when `binding` is already bound to that extension), the `tags`, and a `use_repo` for the
-    /// `repos` not yet imported through `binding`. Every other byte is kept.
+    /// The `insert_extension_block` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn insert_extension_block(
         &self,
         binding: &str,
@@ -1377,12 +1157,21 @@ impl ModuleFile {
         let bound = self
             .extension_bindings(bzl, ext)
             .iter()
-            .any(|(name, _)| *name == binding);
+            .any(|entry| entry.0 == binding);
+        if !bound
+            && self
+                .calls_named("use_extension")
+                .any(|call| call.binding.as_deref() == Some(binding))
+        {
+            return Err(ModuleError::NoInsertPoint {
+                reason: format!("{binding} is already bound to another extension"),
+            });
+        }
         let imported = self.use_repos(binding);
         let missing: Vec<&str> = repos
             .iter()
             .copied()
-            .filter(|repo| !imported.iter().any(|(have, _)| have == repo))
+            .filter(|repo| !imported.iter().any(|entry| entry.0 == *repo))
             .collect();
         let eol = line_ending(&self.source);
         let mut text = String::new();
@@ -1407,10 +1196,10 @@ impl ModuleFile {
                 text.push_str(eol);
             }
         }
-        let out = splice(&self.source, self.source.len(), &text);
-        let reparsed = ModuleFile::parse(&out)?;
+        let out = splice(&self.source, self.source.len(), &text)?;
+        let reparsed = Self::parse(&out)?;
         let tag_name = |tag: &NewTag| format!("{binding}.{}", tag.name);
-        let count = |file: &ModuleFile, name: &str| file.calls_named(name).count();
+        let count = |file: &Self, name: &str| file.calls_named(name).count();
         let round_trips = tags.iter().all(|tag| {
             let name = tag_name(tag);
             count(&reparsed, &name) > count(self, &name)
@@ -1423,21 +1212,227 @@ impl ModuleFile {
         Ok(out)
     }
 
-
-    /// The source with Maven coordinate `coordinate` appended to the `artifacts` list of the
-    /// one rules_jvm_external `maven.install` tag that feeds the default `@maven` repository.
+    /// The `insert_maven_artifact` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn insert_maven_artifact(&self, coordinate: &str) -> Result<String, ModuleError> {
         self.insert_maven_artifact_in("maven", coordinate)
     }
 
-    /// Like [`ModuleFile::insert_maven_artifact`], for the `maven.install(name = <repository>)`
-    /// tag that feeds `use_repo(maven, "<repository>")`.
+    /// The `insert_maven_artifact_in` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn insert_maven_artifact_in(
         &self,
         repository: &str,
         coordinate: &str,
     ) -> Result<String, ModuleError> {
         check_safe(coordinate)?;
+        let call = self.maven_install_for(repository)?;
+        let Some(&Value::List(ref items)) = call.arg("artifacts") else {
+            return Err(ModuleError::ComputedArtifacts { line: call.line });
+        };
+        let mut last = None;
+        for item in items {
+            match item {
+                &Value::Str(ref literal) => last = Some(literal),
+                &Value::List(_) | &Value::Dict(_) | &Value::Ident(_) | &Value::Computed { .. } => {
+                    return Err(ModuleError::ComputedArtifacts { line: call.line });
+                }
+            }
+        }
+        let Some(last) = last else {
+            return Err(ModuleError::NoInsertPoint {
+                reason: format!("maven.install artifacts at line {} is empty", call.line),
+            });
+        };
+        let source = &self.source;
+        let line_start = text_at(source, ..last.span.start)?
+            .rfind('\n')
+            .map_or(0, |at| at + 1);
+        let before = text_at(source, line_start..last.span.start)?;
+        let quote = if text_at(source, last.span.clone())?.starts_with('\'') {
+            '\''
+        } else {
+            '"'
+        };
+        let literal = format!("{quote}{coordinate}{quote}");
+        let out = if before.trim().is_empty() {
+            let rest = text_at(source, last.span.end..)?;
+            let comma = rest.trim_start_matches([' ', '\t']).starts_with(',');
+            let eol = line_ending(source);
+            if comma {
+                let at = line_end(source, last.span.end);
+                let mut text = String::new();
+                if at == source.len() {
+                    text.push_str(eol);
+                }
+                text.push_str(before);
+                text.push_str(&literal);
+                text.push(',');
+                text.push_str(eol);
+                splice(source, at, &text)?
+            } else {
+                splice(source, last.span.end, &format!(",{eol}{before}{literal}"))?
+            }
+        } else {
+            splice(source, last.span.end, &format!(", {literal}"))?
+        };
+        let reparsed = Self::parse(&out)?;
+        let mut expected: Vec<String> = self
+            .maven_artifacts()?
+            .iter()
+            .map(|text_value| text_value.value.clone())
+            .collect();
+        expected.push(coordinate.to_owned());
+        let after: Vec<String> = reparsed
+            .maven_artifacts()?
+            .iter()
+            .map(|text_value| text_value.value.clone())
+            .collect();
+        let mut sorted_expected = expected.clone();
+        sorted_expected.sort();
+        let mut sorted_after = after;
+        sorted_after.sort();
+        if sorted_after != sorted_expected {
+            return Err(ModuleError::NoInsertPoint {
+                reason: "insert did not round-trip".to_owned(),
+            });
+        }
+        Ok(out)
+    }
+
+    /// The `julia_manifests` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn julia_manifests(&self) -> Result<Vec<JuliaManifest<'_>>, ModuleError> {
+        const TAG: &str = "julia_pkg.from_manifest";
+        self.tags(
+            JULIA_MODULE,
+            "julia/pkg:extensions.bzl",
+            "pkg",
+            "from_manifest",
+        )
+        .chain(self.dx_tags("julia", "julia", "from_manifest"))
+        .map(|call| {
+            Ok(JuliaManifest {
+                line: call.line,
+                lockfile: required(call, TAG, "lockfile")?,
+                name: required(call, TAG, "name")?,
+            })
+        })
+        .collect()
+    }
+
+    /// The `luarocks_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn luarocks_locks(&self) -> Result<Vec<LuaRocksLock<'_>>, ModuleError> {
+        const TAG: &str = "luarocks.lock";
+        self.tags(RUBY_MODULE, "lua:extensions.bzl", "luarocks", "lock")
+            .map(|call| {
+                Ok(LuaRocksLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    /// The `maven_artifacts` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn maven_artifacts(&self) -> Result<Vec<&Str>, ModuleError> {
+        self.maven_artifacts_matching(None)
+    }
+
+    fn maven_artifacts_matching(&self, install: Option<&str>) -> Result<Vec<&Str>, ModuleError> {
+        let proxies = self.maven_proxies();
+        let mut artifacts = Vec::new();
+        for call in &self.calls {
+            let Some((proxy, "install")) = call.name.rsplit_once('.') else {
+                continue;
+            };
+            if !proxies.contains(&proxy) {
+                continue;
+            }
+            if let Some(wanted) = install {
+                let computed = ModuleError::ComputedMavenHub { line: call.line };
+                if call.unpacked {
+                    return Err(computed);
+                }
+                let name = match call.arg("name") {
+                    None => "maven",
+                    Some(&Value::Str(ref literal)) => literal.value.as_str(),
+                    Some(_) => return Err(computed),
+                };
+                if name != wanted {
+                    continue;
+                }
+            }
+            match call.arg("artifacts") {
+                None if !call.unpacked => {}
+                Some(&Value::List(ref items)) => {
+                    for item in items {
+                        match item {
+                            &Value::Str(ref literal) => artifacts.push(literal),
+                            &Value::List(_)
+                            | &Value::Dict(_)
+                            | &Value::Ident(_)
+                            | &Value::Computed { .. } => {
+                                return Err(ModuleError::ComputedArtifacts { line: call.line });
+                            }
+                        }
+                    }
+                }
+                _ => return Err(ModuleError::ComputedArtifacts { line: call.line }),
+            }
+        }
+        Ok(artifacts)
+    }
+
+    /// The `maven_artifacts_of` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn maven_artifacts_of(&self, install: &str) -> Result<Vec<&Str>, ModuleError> {
+        self.maven_artifacts_matching(Some(install))
+    }
+
+    /// The `maven_from_tomls` function.
+    #[must_use]
+    #[inline]
+    pub fn maven_from_tomls(&self) -> Vec<(&str, &str)> {
+        let proxies = self.maven_proxies();
+        self.calls
+            .iter()
+            .filter(|call| {
+                call.name
+                    .rsplit_once('.')
+                    .is_some_and(|(proxy, tag)| tag == "from_toml" && proxies.contains(&proxy))
+            })
+            .filter_map(|call| {
+                Some((
+                    call.str("name").unwrap_or("maven"),
+                    call.str("libs_versions_toml")?,
+                ))
+            })
+            .collect()
+    }
+
+    fn maven_install_for(&self, repository: &str) -> Result<&Call, ModuleError> {
         let proxies = self.maven_proxies();
         let mut installs: Vec<&Call> = Vec::new();
         for call in &self.calls {
@@ -1455,9 +1450,10 @@ impl ModuleFile {
                     });
                 }
                 None if repository == "maven" => installs.push(call),
-                None => {}
-                Some(Value::Str(literal)) if literal.value == repository => installs.push(call),
-                Some(Value::Str(_)) => {}
+                Some(&Value::Str(ref literal)) if literal.value == repository => {
+                    installs.push(call);
+                }
+                None | Some(&Value::Str(_)) => {}
                 Some(_) => {
                     return Err(ModuleError::NoInsertPoint {
                         reason: format!("maven.install at line {} has a computed name", call.line),
@@ -1465,93 +1461,68 @@ impl ModuleFile {
                 }
             }
         }
-        let call = match installs.as_slice() {
-            [call] => *call,
-            [] => {
-                return Err(ModuleError::NoInsertPoint {
-                    reason: format!("no maven.install tag for the @{repository} repository"),
-                });
-            }
-            many => {
-                return Err(ModuleError::NoInsertPoint {
-                    reason: format!(
-                        "{} maven.install tags feed the @{repository} repository",
-                        many.len()
-                    ),
-                });
-            }
-        };
-        let items = match call.arg("artifacts") {
-            Some(Value::List(items)) => items,
-            _ => return Err(ModuleError::ComputedArtifacts { line: call.line }),
-        };
-        let mut last = None;
-        for item in items {
-            match item {
-                Value::Str(literal) => last = Some(literal),
-                _ => return Err(ModuleError::ComputedArtifacts { line: call.line }),
-            }
+        match installs.as_slice() {
+            &[call] => Ok(call),
+            &[] => Err(ModuleError::NoInsertPoint {
+                reason: format!("no maven.install tag for the @{repository} repository"),
+            }),
+            many => Err(ModuleError::NoInsertPoint {
+                reason: format!(
+                    "{} maven.install tags feed the @{repository} repository",
+                    many.len()
+                ),
+            }),
         }
-        let Some(last) = last else {
-            return Err(ModuleError::NoInsertPoint {
-                reason: format!("maven.install artifacts at line {} is empty", call.line),
-            });
-        };
-        let source = &self.source;
-        let line_start = source[..last.span.start].rfind('\n').map_or(0, |at| at + 1);
-        let before = &source[line_start..last.span.start];
-        let quote = if source[last.span.clone()].starts_with('\'') {
-            '\''
-        } else {
-            '"'
-        };
-        let literal = format!("{quote}{coordinate}{quote}");
-        let out = if before.trim().is_empty() {
-            let rest = &source[last.span.end..];
-            let comma = rest.trim_start_matches([' ', '\t']).starts_with(',');
-            let eol = line_ending(source);
-            if comma {
-                let at = line_end(source, last.span.end);
-                let mut text = String::new();
-                if at == source.len() {
-                    text.push_str(eol);
-                }
-                text.push_str(before);
-                text.push_str(&literal);
-                text.push(',');
-                text.push_str(eol);
-                splice(source, at, &text)
-            } else {
-                splice(source, last.span.end, &format!(",{eol}{before}{literal}"))
-            }
-        } else {
-            splice(source, last.span.end, &format!(", {literal}"))
-        };
-        let reparsed = ModuleFile::parse(&out)?;
-        let mut expected: Vec<String> = self
-            .maven_artifacts()?
-            .iter()
-            .map(|s| s.value.clone())
-            .collect();
-        expected.push(coordinate.to_owned());
-        let after: Vec<String> = reparsed
-            .maven_artifacts()?
-            .iter()
-            .map(|s| s.value.clone())
-            .collect();
-        let mut sorted_expected = expected.clone();
-        sorted_expected.sort();
-        let mut sorted_after = after;
-        sorted_after.sort();
-        if sorted_after != sorted_expected {
-            return Err(ModuleError::NoInsertPoint {
-                reason: "insert did not round-trip".to_owned(),
-            });
-        }
-        Ok(out)
     }
 
-    /// The bindings of the `use_extension` calls for rules_jvm_external's `maven`.
+    /// The `maven_installs` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn maven_installs(&self) -> Result<Vec<MavenInstall<'_>>, ModuleError> {
+        let proxies = self.maven_proxies();
+        let mut installs = Vec::new();
+        for call in &self.calls {
+            let Some((proxy, "install")) = call.name.rsplit_once('.') else {
+                continue;
+            };
+            if !proxies.contains(&proxy) {
+                continue;
+            }
+            let computed = ModuleError::ComputedMavenHub { line: call.line };
+            if call.unpacked {
+                return Err(computed);
+            }
+            let name = match call.arg("name") {
+                None => "maven",
+                Some(&Value::Str(ref literal)) => literal.value.as_str(),
+                Some(_) => return Err(computed),
+            };
+            let lock_file = match call.arg("lock_file") {
+                None => None,
+                Some(&Value::Str(ref literal)) => Some(literal.value.as_str()),
+                Some(_) => return Err(computed),
+            };
+            let fail_if_repin_required = match call.arg("fail_if_repin_required") {
+                None => RepinPolicy::Unset,
+                Some(&Value::Ident(ref word)) if word == "True" => RepinPolicy::True,
+                Some(&Value::Ident(ref word)) if word == "False" => RepinPolicy::False,
+                Some(_) => RepinPolicy::Computed,
+            };
+            installs.push(MavenInstall {
+                fail_if_repin_required,
+                line: call.line,
+                lock_file,
+                name,
+            });
+        }
+        Ok(installs)
+    }
+
+    /// The `maven_proxies` function.
+    #[must_use]
+    #[inline]
     pub fn maven_proxies(&self) -> Vec<&str> {
         let repo = self.repo_name(MAVEN_MODULE).unwrap_or(MAVEN_MODULE);
         let label = format!("@{repo}//:extensions.bzl");
@@ -1565,101 +1536,513 @@ impl ModuleFile {
             .collect()
     }
 
-    fn crate_proxies(&self) -> Vec<&str> {
-        let repo = self.repo_name(RUST_MODULE).unwrap_or(RUST_MODULE);
-        let dx = self.repo_name(RUBY_MODULE).unwrap_or(RUBY_MODULE);
-        let known = [
-            (format!("@{repo}//crate_universe:extensions.bzl"), "crate"),
-            (format!("@{dx}//rust:extensions.bzl"), "cargo"),
-            ("//rust:extensions.bzl".to_owned(), "cargo"),
-        ];
-        self.calls_named("use_extension")
-            .filter(|call| {
-                let file = extension_arg(call, 0, "extension_bzl_file");
-                let extension = extension_arg(call, 1, "extension_name");
-                known
-                    .iter()
-                    .any(|(label, name)| file == Some(label.as_str()) && extension == Some(*name))
+    /// The `mix_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn mix_locks(&self) -> Result<Vec<MixLock<'_>>, ModuleError> {
+        const TAG: &str = "hex.lock";
+        let external = self.tags(RUBY_MODULE, "elixir:extensions.bzl", "hex", "lock");
+        let own = self.tags_of("//elixir:extensions.bzl", "hex", "lock");
+        external
+            .chain(own)
+            .map(|call| {
+                Ok(MixLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
             })
-            .filter_map(|call| call.binding.as_deref())
             .collect()
     }
 
-    /// The source with one string literal set to `value`, keeping its quote style.
+    /// The `npm_translate_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn npm_translate_locks(&self) -> Result<Vec<NpmLock<'_>>, ModuleError> {
+        const TAG: &str = "npm.npm_translate_lock";
+        self.tags(JS_MODULE, "npm:extensions.bzl", "npm", "npm_translate_lock")
+            .chain(self.dx_tags("javascript", "npm", "npm_translate_lock"))
+            .map(|call| {
+                Ok(NpmLock {
+                    line: call.line,
+                    name: required(call, TAG, "name")?,
+                    pnpm_lock: literal(call, TAG, "pnpm_lock")?,
+                })
+            })
+            .collect()
+    }
+
+    /// The `nuget_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn nuget_locks(&self) -> Result<Vec<NugetLock<'_>>, ModuleError> {
+        const TAG: &str = "nuget.lock";
+        let own = self.tags_of("//csharp:extensions.bzl", "nuget", "lock");
+        self.tags(RUBY_MODULE, "csharp:extensions.bzl", "nuget", "lock")
+            .chain(own)
+            .map(|call| {
+                Ok(NugetLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    /// The `opam_packages` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn opam_packages(&self) -> Result<Vec<OpamPackages<'_>>, ModuleError> {
+        const TAG: &str = "opam.lock";
+        let own = self.tags_of("//ocaml:extensions.bzl", "opam", "lock");
+        self.tags(RUBY_MODULE, "ocaml:extensions.bzl", "opam", "lock")
+            .chain(own)
+            .map(|call| {
+                Ok(OpamPackages {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    /// The `override_version` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn override_version(&self, name: &str) -> Result<&Str, ModuleError> {
+        let call = self.single_version_override(name)?;
+        match call.arg("version") {
+            Some(&Value::Str(ref literal)) => Ok(literal),
+            Some(_) => Err(ModuleError::OverrideComputedVersion {
+                line: call.line,
+                name: name.to_owned(),
+            }),
+            None if call.unpacked => Err(ModuleError::OverrideComputedVersion {
+                line: call.line,
+                name: name.to_owned(),
+            }),
+            None => Err(ModuleError::OverrideMissingVersion {
+                line: call.line,
+                name: name.to_owned(),
+            }),
+        }
+    }
+
+    /// The `parse` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn parse(source: &str) -> Result<Self, ModuleError> {
+        Self::parse_with(source, &dialect())
+    }
+
+    /// The `parse_build` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn parse_build(source: &str) -> Result<Self, ModuleError> {
+        let build = Dialect {
+            enable_load: true,
+            ..dialect()
+        };
+        Self::parse_with(source, &build)
+    }
+
+    fn parse_with(source: &str, dialect: &Dialect) -> Result<Self, ModuleError> {
+        let ast =
+            AstModule::parse("MODULE.bazel", source.to_owned(), dialect).map_err(|error| {
+                ModuleError::Syntax {
+                    line: error
+                        .span()
+                        .map_or(1, |span| span.resolve_span().begin.line + 1),
+                    message: error.without_diagnostic().to_string(),
+                }
+            })?;
+        let mut calls = Vec::new();
+        collect_calls(&ast, ast.statement(), &mut calls);
+        Ok(Self {
+            calls,
+            source: source.to_owned(),
+        })
+    }
+
+    /// The `pub_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn pub_locks(&self) -> Result<Vec<PubLock<'_>>, ModuleError> {
+        let dart = self
+            .tags(DART_MODULE, "dart/pub:extensions.bzl", "pub", "from_lock")
+            .map(|call| ("pub.from_lock", call));
+        let flutter_pub = self
+            .tags(
+                FLUTTER_MODULE,
+                "flutter/pub:extensions.bzl",
+                "pub",
+                "from_lock",
+            )
+            .map(|call| ("pub.from_lock", call));
+        let own = self
+            .dx_tags("dart", "pub", "from_lock")
+            .chain(self.dx_tags("flutter", "pub", "from_lock"))
+            .map(|call| ("pub.from_lock", call));
+        dart.chain(flutter_pub)
+            .chain(own)
+            .map(|(tag, call)| {
+                Ok(PubLock {
+                    line: call.line,
+                    lock: required(call, tag, "lock")?,
+                    name: required(call, tag, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    /// The `replace` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn replace(&self, literal: &Str, value: &str) -> Result<String, ModuleError> {
         if literal.value == value {
             return Ok(self.source.clone());
         }
         if value
             .chars()
-            .any(|c| c == '"' || c == '\'' || c == '\\' || c.is_control())
+            .any(|ch| ch == '"' || ch == '\'' || ch == '\\' || ch.is_control())
         {
             return Err(ModuleError::UnsafeString {
                 value: value.to_owned(),
             });
         }
-        let token = &self.source[literal.span.clone()];
+        let token = text_at(&self.source, literal.span.clone())?;
         let open = token.find(['"', '\'']).unwrap_or(0);
-        let body = &token[open..];
-        let quote = if body.starts_with("\"\"\"") || body.starts_with("'''") {
-            &body[..3]
-        } else {
-            &body[..1]
-        };
+        let (prefix, body) = token.split_at_checked(open).unwrap_or(("", token));
+        let quote = ["\"\"\"", "'''", "\"", "'"]
+            .into_iter()
+            .find(|quote| body.starts_with(quote))
+            .unwrap_or_default();
         let mut out = String::with_capacity(self.source.len() + value.len());
-        out.push_str(&self.source[..literal.span.start]);
-        out.push_str(&token[..open]);
+        out.push_str(text_at(&self.source, ..literal.span.start)?);
+        out.push_str(prefix);
         out.push_str(quote);
         out.push_str(value);
         out.push_str(quote);
-        out.push_str(&self.source[literal.span.end..]);
+        out.push_str(text_at(&self.source, literal.span.end..)?);
         Ok(out)
+    }
+
+    /// The `repo_name` function.
+    #[must_use]
+    #[inline]
+    pub fn repo_name(&self, name: &str) -> Option<&str> {
+        self.calls_named("bazel_dep")
+            .find(|call| call.str("name") == Some(name))
+            .and_then(|call| call.str("repo_name").or_else(|| call.str("name")))
+    }
+
+    /// The `ruby_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn ruby_locks(&self) -> Result<Vec<RubyLock<'_>>, ModuleError> {
+        const TAG: &str = "ruby.lock";
+        self.tags(RUBY_MODULE, "ruby:extensions.bzl", "ruby", "lock")
+            .map(|call| {
+                Ok(RubyLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    /// The `set_bazel_dep_version` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn set_bazel_dep_version(&self, name: &str, version: &str) -> Result<String, ModuleError> {
+        let literal = self.bazel_dep_version(name)?;
+        self.replace(literal, version)
+    }
+
+    /// The `set_override_version` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn set_override_version(&self, name: &str, version: &str) -> Result<String, ModuleError> {
+        let literal = self.override_version(name)?;
+        self.replace(literal, version)
+    }
+
+    /// The `single_version_override` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn single_version_override(&self, name: &str) -> Result<&Call, ModuleError> {
+        let mut found = Vec::new();
+        for call in self.calls_named("single_version_override") {
+            match call.arg("module_name") {
+                Some(&Value::Str(ref literal)) => {
+                    if literal.value == name {
+                        found.push(call);
+                    }
+                }
+                _ => return Err(ModuleError::OverrideComputedName { line: call.line }),
+            }
+        }
+        match found.as_slice() {
+            &[] => Err(ModuleError::OverrideNotFound {
+                name: name.to_owned(),
+            }),
+            &[call] => Ok(call),
+            many => Err(ModuleError::OverrideAmbiguous {
+                count: many.len(),
+                name: name.to_owned(),
+            }),
+        }
+    }
+
+    /// The `source` function.
+    #[must_use]
+    #[inline]
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// The `swiftpm_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn swiftpm_locks(&self) -> Result<Vec<SwiftPmLock<'_>>, ModuleError> {
+        const TAG: &str = "swiftpm.lock";
+        self.dx_tags("swift", "swiftpm", "lock")
+            .map(|call| {
+                Ok(SwiftPmLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    fn tags<'life_a>(
+        &'life_a self,
+        module: &str,
+        file: &str,
+        name: &str,
+        tag: &'life_a str,
+    ) -> impl Iterator<Item = &'life_a Call> + 'life_a {
+        let repo = self.repo_name(module).unwrap_or(module);
+        self.tags_of(&format!("@{repo}//{file}"), name, tag)
+    }
+
+    fn tags_of<'life_a>(
+        &'life_a self,
+        label: &str,
+        name: &str,
+        tag: &'life_a str,
+    ) -> impl Iterator<Item = &'life_a Call> + use<'life_a> {
+        let proxies: Vec<&str> = self
+            .calls_named("use_extension")
+            .filter(|call| {
+                extension_arg(call, 0, "extension_bzl_file") == Some(label)
+                    && extension_arg(call, 1, "extension_name") == Some(name)
+            })
+            .filter_map(|call| call.binding.as_deref())
+            .collect();
+        self.calls.iter().filter(move |call| {
+            matches!(call.name.rsplit_once('.'), Some((proxy, item_value)) if item_value == tag && proxies.contains(&proxy))
+        })
+    }
+
+    /// The `use_repos` function.
+    #[must_use]
+    #[inline]
+    pub fn use_repos(&self, binding: &str) -> Vec<(&str, usize)> {
+        let mut out = Vec::new();
+        for call in self.calls_named("use_repo") {
+            if !matches!(call.positional.first(), Some(&Value::Ident(ref value_value)) if value_value == binding)
+            {
+                continue;
+            }
+            for value in call.positional.iter().skip(1) {
+                if let &Value::Str(ref repo) = value {
+                    out.push((repo.value.as_str(), call.line));
+                }
+            }
+        }
+        out
+    }
+
+    /// The `uv_projects` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn uv_projects(&self) -> Result<Vec<UvProject<'_>>, ModuleError> {
+        const TAG: &str = "uv.project";
+        self.tags(PY_MODULE, "uv:extensions.bzl", "uv", "project")
+            .chain(
+                DX_UV_EXTENSIONS
+                    .into_iter()
+                    .flat_map(|name| self.dx_tags("python", name, "project")),
+            )
+            .map(|call| {
+                Ok(UvProject {
+                    hub_name: required(call, TAG, "hub_name")?,
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    pyproject: required(call, TAG, "pyproject")?,
+                })
+            })
+            .collect()
+    }
+
+    /// The `without_exported_file` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn without_exported_file(&self, file: &str) -> Result<String, ModuleError> {
+        let found = self.calls_named("exports_files").find_map(|call| {
+            let Some(&Value::List(ref items)) = call.positional.first() else {
+                return None;
+            };
+            listed(items, file).map(|item| (call, items.len(), item))
+        });
+        match found {
+            Some((_, count, item)) if count > 1 => self.cut(slice::from_ref(&item.span)),
+            Some((call, _, _)) => self.cut(slice::from_ref(&call.span)),
+            None => Err(ModuleError::ItemNotListed {
+                call: "exports_files".to_owned(),
+                item: file.to_owned(),
+            }),
+        }
+    }
+
+    /// The `without_override_patch` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn without_override_patch(&self, name: &str, label: &str) -> Result<String, ModuleError> {
+        let call = self.single_version_override(name)?;
+        let items = match call.arg("patches") {
+            Some(&Value::List(ref items)) => items.as_slice(),
+            Some(&Value::Str(_) | &Value::Dict(_) | &Value::Ident(_) | &Value::Computed { .. })
+            | None => &[],
+        };
+        let item = listed(items, label).ok_or_else(|| ModuleError::ItemNotListed {
+            call: format!("single_version_override {name:?} patches"),
+            item: label.to_owned(),
+        })?;
+        if items.len() > 1 {
+            return self.cut(slice::from_ref(&item.span));
+        }
+        let spans: Vec<Range<usize>> = call
+            .named
+            .iter()
+            .zip(&call.named_spans)
+            .filter(|&(&(ref key, _), _)| key == "patches" || key == "patch_strip")
+            .map(|(_, span)| span.clone())
+            .collect();
+        self.cut(&spans)
+    }
+
+    /// The `zig_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn zig_locks(&self) -> Result<Vec<ZigLock<'_>>, ModuleError> {
+        const TAG: &str = "zig.lock";
+        let own = self.tags_of("//zig:extensions.bzl", "zig", "lock");
+        self.tags(RUBY_MODULE, "zig:extensions.bzl", "zig", "lock")
+            .chain(own)
+            .map(|call| {
+                Ok(ZigLock {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
     }
 }
 
-/// Compares two module versions the way Bazel orders them
-/// (<https://bazel.build/external/module#version_format>): release identifiers first,
-/// numeric before alphanumeric and numerically among themselves, a prerelease below its
-/// release, build metadata ignored, and the empty version above every other.
-pub fn compare_module_versions(a: &str, b: &str) -> std::cmp::Ordering {
-    use std::cmp::Ordering;
+/// The `compare_module_versions` function.
+#[must_use]
+#[inline]
+pub fn compare_module_versions(left_value: &str, second: &str) -> Ordering {
+    use core::cmp::Ordering;
     fn split(version: &str) -> (Vec<&str>, Option<Vec<&str>>) {
-        let version = version.split_once('+').map_or(version, |(head, _)| head);
-        let (release, pre) = match version.split_once('-') {
+        let core = version.split_once('+').map_or(version, |(head, _)| head);
+        let (release, pre) = match core.split_once('-') {
             Some((release, pre)) => (release, Some(pre.split('.').collect())),
-            None => (version, None),
+            None => (core, None),
         };
         (release.split('.').collect(), pre)
     }
-    fn identifier(a: &str, b: &str) -> Ordering {
-        let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
-        match (digits(a), digits(b)) {
+    fn identifier(left_value: &str, second: &str) -> Ordering {
+        let digits = |text_value: &str| {
+            !text_value.is_empty() && text_value.bytes().all(|ch| ch.is_ascii_digit())
+        };
+        match (digits(left_value), digits(second)) {
             (true, true) => {
-                let (a, b) = (a.trim_start_matches('0'), b.trim_start_matches('0'));
-                a.len().cmp(&b.len()).then_with(|| a.cmp(b))
+                let (left_digits, right_digits) = (
+                    left_value.trim_start_matches('0'),
+                    second.trim_start_matches('0'),
+                );
+                left_digits
+                    .len()
+                    .cmp(&right_digits.len())
+                    .then_with(|| left_digits.cmp(right_digits))
             }
             (true, false) => Ordering::Less,
             (false, true) => Ordering::Greater,
-            (false, false) => a.cmp(b),
+            (false, false) => left_value.cmp(second),
         }
     }
-    fn identifiers(a: &[&str], b: &[&str]) -> Ordering {
-        for (x, y) in a.iter().zip(b) {
+    fn identifiers(left_value: &[&str], second: &[&str]) -> Ordering {
+        for (x, y) in left_value.iter().zip(second) {
             let order = identifier(x, y);
             if order != Ordering::Equal {
                 return order;
             }
         }
-        a.len().cmp(&b.len())
+        left_value.len().cmp(&second.len())
     }
-    match (a.is_empty(), b.is_empty()) {
+    match (left_value.is_empty(), second.is_empty()) {
         (true, true) => return Ordering::Equal,
         (true, false) => return Ordering::Greater,
         (false, true) => return Ordering::Less,
         (false, false) => {}
     }
-    let (release_a, pre_a) = split(a);
-    let (release_b, pre_b) = split(b);
+    let (release_a, pre_a) = split(left_value);
+    let (release_b, pre_b) = split(second);
     identifiers(&release_a, &release_b).then_with(|| match (pre_a, pre_b) {
         (None, None) => Ordering::Equal,
         (Some(_), None) => Ordering::Less,
@@ -1671,7 +2054,7 @@ pub fn compare_module_versions(a: &str, b: &str) -> std::cmp::Ordering {
 fn check_safe(value: &str) -> Result<(), ModuleError> {
     if value
         .chars()
-        .any(|c| c == '"' || c == '\'' || c == '\\' || c.is_control())
+        .any(|ch| ch == '"' || ch == '\'' || ch == '\\' || ch.is_control())
     {
         return Err(ModuleError::UnsafeString {
             value: value.to_owned(),
@@ -1680,7 +2063,6 @@ fn check_safe(value: &str) -> Result<(), ModuleError> {
     Ok(())
 }
 
-/// `\r\n` when the source uses CRLF line endings, else `\n`.
 fn line_ending(source: &str) -> &'static str {
     if source.contains("\r\n") {
         "\r\n"
@@ -1689,32 +2071,344 @@ fn line_ending(source: &str) -> &'static str {
     }
 }
 
-/// The byte just past the newline that ends the line holding `at`, or the source end.
 fn line_end(source: &str, at: usize) -> usize {
-    source[at..]
-        .find('\n')
+    source
+        .get(at..)
+        .and_then(|rest| rest.find('\n'))
         .map_or(source.len(), |off| at + off + 1)
 }
 
-fn splice(source: &str, at: usize, text: &str) -> String {
+fn splice(source: &str, at: usize, text: &str) -> Result<String, ModuleError> {
+    let (head, tail) = source
+        .split_at_checked(at)
+        .ok_or_else(|| ModuleError::NoInsertPoint {
+            reason: format!("byte {at} is not a character boundary of the source"),
+        })?;
     let mut out = String::with_capacity(source.len() + text.len());
-    out.push_str(&source[..at]);
+    out.push_str(head);
     out.push_str(text);
-    out.push_str(&source[at..]);
-    out
+    out.push_str(tail);
+    Ok(out)
 }
 
-/// The module strings of every `load()` in a .bzl source, in source order.
-pub fn load_labels(source: &str) -> Result<Vec<String>, ModuleError> {
-    let ast =
-        AstModule::parse("file.bzl", source.to_owned(), &Dialect::Extended).map_err(|error| {
-            ModuleError::StarlarkSyntax {
-                line: error
-                    .span()
-                    .map_or(1, |span| span.resolve_span().begin.line + 1),
-                message: error.without_diagnostic().to_string(),
+fn listed<'life_a>(items: &'life_a [Value], value: &str) -> Option<&'life_a Str> {
+    items.iter().find_map(|item| match item {
+        &Value::Str(ref literal) if literal.value == value => Some(literal),
+        &Value::Str(_)
+        | &Value::List(_)
+        | &Value::Dict(_)
+        | &Value::Ident(_)
+        | &Value::Computed { .. } => None,
+    })
+}
+
+fn text_at<R>(source: &str, range: R) -> Result<&str, ModuleError>
+where
+    R: SliceIndex<str, Output = str> + Debug + Clone,
+{
+    source
+        .get(range.clone())
+        .ok_or_else(move || ModuleError::NoInsertPoint {
+            reason: format!("byte range {range:?} is not inside the source"),
+        })
+}
+
+fn parse_starlark(source: &str) -> Result<AstModule, ModuleError> {
+    AstModule::parse("file.bzl", source.to_owned(), &Dialect::Extended).map_err(|error| {
+        ModuleError::StarlarkSyntax {
+            line: error
+                .span()
+                .map_or(1, |span| span.resolve_span().begin.line + 1),
+            message: error.without_diagnostic().to_string(),
+        }
+    })
+}
+
+/// The `loaded_calls` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> {
+    fn walk(expr: &AstExpr, bound: &HashMap<&str, (&str, &str)>, out: &mut Vec<(String, String)>) {
+        if let &ExprP::Call(ref callee, _) = &expr.node
+            && let &ExprP::Identifier(ref ident) = &callee.node
+            && let Some(&(ref module, ref their)) = bound.get(ident.node.ident.as_str())
+        {
+            out.push(((*module).to_owned(), (*their).to_owned()));
+        }
+        expr.visit_expr(|child| walk(child, bound, out));
+    }
+    let ast = parse_starlark(source)?;
+    let loads = ast.loads();
+    let bound = loads
+        .iter()
+        .flat_map(|load| {
+            load.symbols
+                .iter()
+                .map(|(&local, &their)| (local, (load.module_id, their)))
+        })
+        .collect();
+    let mut out = Vec::new();
+    ast.statement()
+        .visit_expr(|expr| walk(expr, &bound, &mut out));
+    Ok(out)
+}
+
+/// The `Globals` struct.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Globals {
+    /// The `loads` field.
+    pub loads: BTreeMap<String, (String, String)>,
+    /// The `reads` field.
+    pub reads: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Globals {
+    /// The `needs` function.
+    #[inline]
+    #[must_use]
+    pub fn needs(&self, name: &str) -> BTreeSet<(&str, &str)> {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut pending = vec![name];
+        while let Some(name) = pending.pop() {
+            if !seen.insert(name) {
+                continue;
             }
-        })?;
+            if let Some(reads) = self.reads.get(name) {
+                pending.extend(reads.iter().map(String::as_str));
+            }
+        }
+        seen.into_iter()
+            .filter_map(|name| self.loads.get(name))
+            .map(|&(ref module, ref symbol)| (module.as_str(), symbol.as_str()))
+            .collect()
+    }
+
+    fn reached(&self, names: &BTreeSet<String>) -> BTreeSet<String> {
+        let mut seen = BTreeSet::new();
+        let mut pending: Vec<&String> = names.iter().collect();
+        while let Some(name) = pending.pop() {
+            let Some(reads) = self.reads.get(name) else {
+                continue;
+            };
+            if seen.insert(name.clone()) {
+                pending.extend(reads);
+            }
+        }
+        seen
+    }
+}
+
+/// The `globals` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn globals(source: &str) -> Result<Globals, ModuleError> {
+    let ast = parse_starlark(source)?;
+    let mut globals = Globals::default();
+    for load in ast.loads() {
+        for (local, symbol) in load.symbols {
+            let _unused1 = globals.loads.insert(
+                local.to_owned(),
+                (load.module_id.to_owned(), symbol.to_owned()),
+            );
+        }
+    }
+    let statements = match &ast.statement().node {
+        &StmtP::Statements(ref statements) => statements.iter().collect(),
+        _ => vec![ast.statement()],
+    };
+    let mut calling = Vec::new();
+    for statement in statements {
+        let mut reads = BTreeSet::new();
+        let mut calls = Calls::default();
+        let defines = match &statement.node {
+            &StmtP::Load(_) => continue,
+            &StmtP::Def(ref def) => {
+                statement_names(statement, &mut reads, &mut Calls::default());
+                for param in &def.params {
+                    param.visit_expr(|expr| expr_names(expr, &mut reads, &mut calls));
+                }
+                BTreeSet::from([def.name.node.ident.clone()])
+            }
+            &StmtP::Assign(ref assign) if plain_target(&assign.lhs) => {
+                let mut defines = BTreeSet::new();
+                target_names(&assign.lhs, &mut defines, &mut calls);
+                statement.visit_expr(|expr| expr_names(expr, &mut reads, &mut calls));
+                defines
+            }
+            _ => {
+                statement_names(statement, &mut reads, &mut calls);
+                reads.clone()
+            }
+        };
+        for name in &defines {
+            globals
+                .reads
+                .entry(name.clone())
+                .or_default()
+                .extend(reads.iter().cloned());
+        }
+        if calls.other || !calls.builtins.is_empty() {
+            reads.extend(defines);
+            calling.push((reads, calls));
+        }
+    }
+    let mutations: Vec<BTreeSet<String>> = calling
+        .into_iter()
+        .filter(|&(_, ref calls)| {
+            calls.other
+                || calls.builtins.iter().any(|name| {
+                    globals.loads.contains_key(name) || globals.reads.contains_key(name)
+                })
+        })
+        .map(|(reads, _)| reads)
+        .collect();
+    loop {
+        let mut grew = false;
+        for names in &mutations {
+            for global in globals.reached(names) {
+                let reads = globals.reads.entry(global).or_default();
+                let before = reads.len();
+                reads.extend(names.iter().cloned());
+                grew |= reads.len() > before;
+            }
+        }
+        if !grew {
+            return Ok(globals);
+        }
+    }
+}
+
+fn plain_target(target: &AstAssignTarget) -> bool {
+    match &target.node {
+        &AssignTargetP::Identifier(_) => true,
+        &AssignTargetP::Tuple(ref targets) => targets.iter().all(plain_target),
+        &AssignTargetP::Index(_) | &AssignTargetP::Dot(..) => false,
+    }
+}
+
+fn target_names(target: &AstAssignTarget, names: &mut BTreeSet<String>, calls: &mut Calls) {
+    match &target.node {
+        &AssignTargetP::Identifier(ref ident) => {
+            let _unused2 = names.insert(ident.node.ident.clone());
+        }
+        &AssignTargetP::Tuple(ref targets) => {
+            for target in targets {
+                target_names(target, names, calls);
+            }
+        }
+        &AssignTargetP::Index(_) | &AssignTargetP::Dot(..) => {
+            target.visit_expr(|expr| expr_names(expr, names, calls));
+        }
+    }
+}
+
+fn statement_names(statement: &AstStmt, names: &mut BTreeSet<String>, calls: &mut Calls) {
+    match &statement.node {
+        &StmtP::Assign(ref assign) => target_names(&assign.lhs, names, calls),
+        &StmtP::AssignModify(ref target, _, _) => target_names(target, names, calls),
+        &StmtP::For(ref each) => target_names(&each.var, names, calls),
+        &StmtP::Def(ref def) => {
+            let _unused3 = names.insert(def.name.node.ident.clone());
+        }
+        &StmtP::Statements(_)
+        | &StmtP::Expression(_)
+        | &StmtP::If(..)
+        | &StmtP::IfElse(..)
+        | &StmtP::Return(_)
+        | &StmtP::Break
+        | &StmtP::Continue
+        | &StmtP::Pass
+        | &StmtP::Load(_) => {}
+    }
+    statement.visit_children(|child| match child {
+        Visit::Stmt(statement) => statement_names(statement, names, calls),
+        Visit::Expr(expr) => expr_names(expr, names, calls),
+    });
+}
+
+const PURE_BUILTINS: &[&str] = &[
+    "Label",
+    "aspect",
+    "depset",
+    "module_extension",
+    "provider",
+    "repository_rule",
+    "rule",
+    "select",
+    "struct",
+    "tag_class",
+];
+
+const PURE_MODULES: &[&str] = &["attr"];
+
+#[derive(Default)]
+struct Calls {
+    builtins: BTreeSet<String>,
+    other: bool,
+}
+
+fn pure_builtin(callee: &AstExpr) -> Option<&str> {
+    let (name, known) = match &callee.node {
+        &ExprP::Identifier(ref ident) => (ident.node.ident.as_str(), PURE_BUILTINS),
+        &ExprP::Dot(ref base, _) => match &base.node {
+            &ExprP::Identifier(ref ident) => (ident.node.ident.as_str(), PURE_MODULES),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    known.contains(&name).then_some(name)
+}
+
+fn string_method(callee: &AstExpr) -> bool {
+    matches!(&callee.node, &ExprP::Dot(ref base, _) if matches!(base.node, ExprP::Literal(AstLiteral::String(_))))
+}
+
+fn expr_names(expr: &AstExpr, names: &mut BTreeSet<String>, calls: &mut Calls) {
+    match &expr.node {
+        &ExprP::Identifier(ref ident) => {
+            let _unused4 = names.insert(ident.node.ident.clone());
+        }
+        &ExprP::Call(ref callee, _) if string_method(callee) => {}
+        &ExprP::Call(ref callee, _) => match pure_builtin(callee) {
+            Some(name) => {
+                let _unused5 = calls.builtins.insert(name.to_owned());
+            }
+            None => calls.other = true,
+        },
+        _ => {}
+    }
+    expr.visit_expr(|child| expr_names(child, names, calls));
+}
+
+/// The `string_literals` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn string_literals(source: &str) -> Result<Vec<String>, ModuleError> {
+    fn walk(expr: &AstExpr, out: &mut Vec<String>) {
+        if let &ExprP::Literal(AstLiteral::String(ref literal)) = &expr.node {
+            out.push(literal.node.clone());
+        }
+        expr.visit_expr(|child| walk(child, out));
+    }
+    let ast = parse_starlark(source)?;
+    let mut out = Vec::new();
+    ast.statement().visit_expr(|expr| walk(expr, &mut out));
+    Ok(out)
+}
+
+/// The `load_labels` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn load_labels(source: &str) -> Result<Vec<String>, ModuleError> {
+    let ast = parse_starlark(source)?;
     Ok(ast
         .loads()
         .into_iter()
@@ -1722,109 +2416,168 @@ pub fn load_labels(source: &str) -> Result<Vec<String>, ModuleError> {
         .collect())
 }
 
-fn literal<'a>(
-    call: &'a Call,
+fn literal<'life_a>(
+    call: &'life_a Call,
     tag: &'static str,
     key: &str,
-) -> Result<Option<&'a str>, ModuleError> {
+) -> Result<Option<&'life_a str>, ModuleError> {
     match call.arg(key) {
         None if !call.unpacked => Ok(None),
-        Some(Value::Str(literal)) => Ok(Some(literal.value.as_str())),
+        Some(&Value::Str(ref literal)) => Ok(Some(literal.value.as_str())),
         _ => Err(ModuleError::ComputedHub {
-            tag,
             line: call.line,
+            tag,
         }),
     }
 }
 
-fn required<'a>(call: &'a Call, tag: &'static str, key: &str) -> Result<&'a str, ModuleError> {
+fn required<'life_a>(
+    call: &'life_a Call,
+    tag: &'static str,
+    key: &str,
+) -> Result<&'life_a str, ModuleError> {
     literal(call, tag, key)?.ok_or(ModuleError::ComputedHub {
-        tag,
         line: call.line,
+        tag,
     })
 }
 
-fn extension_arg<'a>(call: &'a Call, index: usize, key: &str) -> Option<&'a str> {
+fn extension_arg<'life_a>(call: &'life_a Call, index: usize, key: &str) -> Option<&'life_a str> {
     match call.positional.get(index).or_else(|| call.arg(key)) {
-        Some(Value::Str(literal)) => Some(&literal.value),
+        Some(&Value::Str(ref literal)) => Some(&literal.value),
         _ => None,
     }
 }
 
 fn collect_calls(ast: &AstModule, stmt: &AstStmt, calls: &mut Vec<Call>) {
     match &stmt.node {
-        StmtP::Statements(stmts) => {
+        &StmtP::Statements(ref stmts) => {
             for stmt in stmts {
                 collect_calls(ast, stmt, calls);
             }
         }
-        StmtP::Expression(expr) => {
+        &StmtP::Expression(ref expr) => {
             if let Some(call) = read_call(ast, expr, None) {
                 calls.push(call);
             }
         }
-        StmtP::Assign(assign) => {
+        &StmtP::Assign(ref assign) => {
             let binding = match &assign.lhs.node {
-                AssignTargetP::Identifier(ident) => Some(ident.node.ident.clone()),
-                _ => None,
+                &AssignTargetP::Identifier(ref ident) => Some(ident.node.ident.clone()),
+                &AssignTargetP::Tuple(_) | &AssignTargetP::Index(_) | &AssignTargetP::Dot(..) => {
+                    None
+                }
             };
             if let Some(call) = read_call(ast, &assign.rhs, binding) {
                 calls.push(call);
             }
         }
-        _ => {}
+        &StmtP::Break
+        | &StmtP::Continue
+        | &StmtP::Pass
+        | &StmtP::Return(_)
+        | &StmtP::AssignModify(..)
+        | &StmtP::If(..)
+        | &StmtP::IfElse(..)
+        | &StmtP::For(_)
+        | &StmtP::Def(_)
+        | &StmtP::Load(_) => {}
     }
 }
 
 fn read_call(ast: &AstModule, expr: &AstExpr, binding: Option<String>) -> Option<Call> {
-    let ExprP::Call(callee, args) = &expr.node else {
+    let &ExprP::Call(ref callee, ref args) = &expr.node else {
         return None;
     };
     let name = callee_name(callee)?;
     let mut call = Call {
-        name,
         binding,
         line: line_of(ast, expr.span),
-        span: expr.span.begin().get() as usize..expr.span.end().get() as usize,
-        positional: Vec::new(),
+        name,
         named: Vec::new(),
+        named_spans: Vec::new(),
+        positional: Vec::new(),
+        span: offset(expr.span.begin().get())..offset(expr.span.end().get()),
         unpacked: false,
     };
     for arg in &args.args {
         match &arg.node {
-            ArgumentP::Positional(value) => call.positional.push(read_value(ast, value)),
-            ArgumentP::Named(key, value) => {
+            &ArgumentP::Positional(ref value) => call.positional.push(read_value(ast, value)),
+            &ArgumentP::Named(ref key, ref value) => {
                 call.named.push((key.node.clone(), read_value(ast, value)));
+                call.named_spans
+                    .push(offset(arg.span.begin().get())..offset(arg.span.end().get()));
             }
-            ArgumentP::Args(_) | ArgumentP::KwArgs(_) => call.unpacked = true,
+            &ArgumentP::Args(_) | &ArgumentP::KwArgs(_) => call.unpacked = true,
         }
     }
     Some(call)
 }
 
+fn offset<T: TryInto<usize>>(value: T) -> usize {
+    value.try_into().unwrap_or(usize::MAX)
+}
+
 fn callee_name(expr: &AstExpr) -> Option<String> {
     match &expr.node {
-        ExprP::Identifier(ident) => Some(ident.node.ident.clone()),
-        ExprP::Dot(object, attr) => Some(format!("{}.{}", callee_name(object)?, attr.node)),
-        _ => None,
+        &ExprP::Identifier(ref ident) => Some(ident.node.ident.clone()),
+        &ExprP::Dot(ref object, ref attr) => {
+            Some(format!("{}.{}", callee_name(object)?, attr.node))
+        }
+        &ExprP::Tuple(_)
+        | &ExprP::Call(..)
+        | &ExprP::Index(_)
+        | &ExprP::Index2(_)
+        | &ExprP::Slice(..)
+        | &ExprP::Lambda(_)
+        | &ExprP::Literal(_)
+        | &ExprP::Not(_)
+        | &ExprP::Minus(_)
+        | &ExprP::Plus(_)
+        | &ExprP::BitNot(_)
+        | &ExprP::Op(..)
+        | &ExprP::If(_)
+        | &ExprP::List(_)
+        | &ExprP::Dict(_)
+        | &ExprP::ListComprehension(..)
+        | &ExprP::DictComprehension(..)
+        | &ExprP::FString(_) => None,
     }
 }
 
 fn read_value(ast: &AstModule, expr: &AstExpr) -> Value {
     match &expr.node {
-        ExprP::Literal(AstLiteral::String(literal)) => Value::Str(Str {
+        &ExprP::Literal(AstLiteral::String(ref literal)) => Value::Str(Str {
+            span: offset(literal.span.begin().get())..offset(literal.span.end().get()),
             value: literal.node.clone(),
-            span: literal.span.begin().get() as usize..literal.span.end().get() as usize,
         }),
-        ExprP::List(items) => Value::List(items.iter().map(|item| read_value(ast, item)).collect()),
-        ExprP::Dict(entries) => Value::Dict(
+        &ExprP::List(ref items) => {
+            Value::List(items.iter().map(|item| read_value(ast, item)).collect())
+        }
+        &ExprP::Dict(ref entries) => Value::Dict(
             entries
                 .iter()
-                .map(|(key, value)| (read_value(ast, key), read_value(ast, value)))
+                .map(|&(ref key, ref value)| (read_value(ast, key), read_value(ast, value)))
                 .collect(),
         ),
-        ExprP::Identifier(ident) => Value::Ident(ident.node.ident.clone()),
-        _ => Value::Computed {
+        &ExprP::Identifier(ref ident) => Value::Ident(ident.node.ident.clone()),
+        &ExprP::Tuple(_)
+        | &ExprP::Dot(..)
+        | &ExprP::Call(..)
+        | &ExprP::Index(_)
+        | &ExprP::Index2(_)
+        | &ExprP::Slice(..)
+        | &ExprP::Lambda(_)
+        | &ExprP::Literal(_)
+        | &ExprP::Not(_)
+        | &ExprP::Minus(_)
+        | &ExprP::Plus(_)
+        | &ExprP::BitNot(_)
+        | &ExprP::Op(..)
+        | &ExprP::If(_)
+        | &ExprP::ListComprehension(..)
+        | &ExprP::DictComprehension(..)
+        | &ExprP::FString(_) => Value::Computed {
             line: line_of(ast, expr.span),
         },
     }
@@ -1834,18 +2587,20 @@ fn line_of(ast: &AstModule, span: Span) -> usize {
     ast.file_span(span).resolve_span().begin.line + 1
 }
 
-/// Why loading a MODULE.bazel with its includes failed.
+/// The `LoadError` enum.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoadError<E> {
-    /// The `read_include` callback failed; carries its error unchanged.
-    Read(E),
-    /// A file did not parse, or an include is malformed or repeated.
+    /// The `Parse` variant.
     Parse(String),
+    /// The `Read` variant.
+    Read(E),
 }
 
 impl<E> LoadError<E> {
-    /// Collapses to the callback's error type, building one from a parse message.
-    pub fn into_error(self, parse: impl FnOnce(String) -> E) -> E {
+    /// The `into_error` function.
+    #[inline]
+    #[must_use]
+    pub fn into_error<F: FnOnce(String) -> E>(self, parse: F) -> E {
         match self {
             Self::Read(error) => error,
             Self::Parse(message) => parse(message),
@@ -1853,18 +2608,28 @@ impl<E> LoadError<E> {
     }
 }
 
-impl<E: std::fmt::Display> std::fmt::Display for LoadError<E> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl<E: Display> Display for LoadError<E> {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Read(error) => error.fmt(f),
-            Self::Parse(message) => f.write_str(message),
+            &Self::Read(ref error) => error.fmt(f),
+            &Self::Parse(ref message) => f.write_str(message),
         }
     }
 }
 
-impl<E: std::fmt::Debug + std::fmt::Display> std::error::Error for LoadError<E> {}
+impl<E: Debug + Display> error::Error for LoadError<E> {
+    #[inline]
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        None
+    }
+}
 
-/// Parses the root MODULE.bazel and every file it includes, in include order.
+/// The `load_with_includes` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn load_with_includes<E>(
     root_text: &str,
     read_include: &dyn Fn(&str) -> Result<String, E>,
@@ -1875,8 +2640,11 @@ pub fn load_with_includes<E>(
         .collect())
 }
 
-/// Like [`load_with_includes`], pairing each file with the include label it came from
-/// (`None` for the root), so a finding can name its file.
+/// The `load_with_includes_labeled` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn load_with_includes_labeled<E>(
     root_text: &str,
     read_include: &dyn Fn(&str) -> Result<String, E>,
@@ -1887,8 +2655,6 @@ pub fn load_with_includes_labeled<E>(
     Ok(files)
 }
 
-/// Splits a main-repository `//package:file` label into package and file, or None when
-/// it is not one; Err when a part would leave the workspace.
 fn workspace_label_parts(label: &str) -> Option<Result<(&str, &str), ()>> {
     let (package, file) = label.strip_prefix("//")?.split_once(':')?;
     let bad =
@@ -1900,7 +2666,11 @@ fn workspace_label_parts(label: &str) -> Option<Result<(&str, &str), ()>> {
     Some(Ok((package, file)))
 }
 
-/// The workspace-relative path of a main-repository `//package:file` label.
+/// The `label_path` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn label_path(label: &str) -> Result<String, String> {
     if label.starts_with('@') {
         return Err(format!(
@@ -1915,7 +2685,6 @@ pub fn label_path(label: &str) -> Result<String, String> {
     }
 }
 
-/// Splits an include label into package and file the way Bazel accepts it.
 fn include_parts(label: &str) -> Result<(&str, &str), String> {
     if label.starts_with('@') {
         return Err(format!(
@@ -1934,7 +2703,11 @@ fn include_parts(label: &str) -> Result<(&str, &str), String> {
     Ok((package, file))
 }
 
-/// Resolves an include label to a workspace-relative path under module_dir.
+/// The `include_rel` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn include_rel(module_dir: &str, label: &str) -> Result<String, String> {
     let (package, file) = include_parts(label)?;
     let mut rel = module_dir.to_owned();
@@ -1949,7 +2722,6 @@ pub fn include_rel(module_dir: &str, label: &str) -> Result<String, String> {
     Ok(rel)
 }
 
-/// Parses one module file, then recurses into its includes.
 fn collect_module<E>(
     text: &str,
     label: Option<&str>,
@@ -1959,18 +2731,18 @@ fn collect_module<E>(
 ) -> Result<(), LoadError<E>> {
     let module = ModuleFile::parse(text).map_err(|error| {
         LoadError::Parse(match label {
-            Some(label) => format!("{label}: {error}"),
+            Some(parent) => format!("{parent}: {error}"),
             None => error.to_string(),
         })
     })?;
     let mut labels = Vec::new();
     for call in module.calls_named("include") {
         match call.positional.first().or_else(|| call.arg("label")) {
-            Some(Value::Str(label)) => {
-                include_parts(&label.value).map_err(|error| {
+            Some(&Value::Str(ref include)) => {
+                let _unused6 = include_parts(&include.value).map_err(|error| {
                     LoadError::Parse(format!("{error} at MODULE.bazel line {}", call.line))
                 })?;
-                labels.push(label.value.clone());
+                labels.push(include.value.clone());
             }
             _ => {
                 return Err(LoadError::Parse(format!(
@@ -1981,14 +2753,14 @@ fn collect_module<E>(
         }
     }
     files.push((label.map(str::to_owned), module));
-    for label in labels {
-        if !seen.insert(label.clone()) {
+    for include in labels {
+        if !seen.insert(include.clone()) {
             return Err(LoadError::Parse(format!(
-                "MODULE.bazel includes {label} more than once"
+                "MODULE.bazel includes {include} more than once"
             )));
         }
-        let included = read_include(&label).map_err(LoadError::Read)?;
-        collect_module(&included, Some(&label), read_include, seen, files)?;
+        let included = read_include(&include).map_err(LoadError::Read)?;
+        collect_module(&included, Some(&include), read_include, seen, files)?;
     }
     Ok(())
 }
@@ -1998,27 +2770,30 @@ mod tests;
 
 const RULES_DX: &str = "rules_dx";
 
-/// The name the workspace MODULE.bazel (and the files it includes) gives rules_dx,
-/// or `rules_dx` when it declares none.
-pub fn rules_dx_repo(workspace: &std::path::Path) -> String {
+/// The `rules_dx_repo` function.
+#[must_use]
+#[inline]
+pub fn rules_dx_repo(workspace: &Path) -> String {
     let read_include = |label: &str| {
         label_path(label)
-            .and_then(|rel| std::fs::read_to_string(workspace.join(&rel)).map_err(|_| rel))
-            .map_err(|_| format!("workspace input {label}"))
+            .and_then(|rel| {
+                fs::read_to_string(workspace.join(&rel)).map_err(|error| format!("{rel}: {error}"))
+            })
+            .map_err(|error| format!("workspace input {label}: {error}"))
     };
-    std::fs::read_to_string(workspace.join("MODULE.bazel")).map_or_else(
+    fs::read_to_string(workspace.join("MODULE.bazel")).map_or_else(
         |_| RULES_DX.to_owned(),
         |text| rules_dx_repo_with(&text, &read_include),
     )
 }
 
-/// The name a MODULE.bazel source gives rules_dx, ignoring any includes.
+/// The `rules_dx_repo_of` function.
+#[must_use]
+#[inline]
 pub fn rules_dx_repo_of(module_text: &str) -> String {
     rules_dx_repo_with(module_text, &|_| Err("no includes".to_owned()))
 }
 
-/// The name rules_dx gets across a MODULE.bazel and its includes, in include order.
-/// When the includes cannot be loaded, falls back to the root file alone.
 fn rules_dx_repo_with(
     module_text: &str,
     read_include: &dyn Fn(&str) -> Result<String, String>,
@@ -2035,7 +2810,6 @@ fn rules_dx_repo_with(
     }
 }
 
-/// The repo name one module file gives rules_dx, if the file declares rules_dx.
 fn repo_in_file(file: &ModuleFile) -> Option<&str> {
     match file
         .calls_named("module")
@@ -2051,5 +2825,5 @@ fn valid_repo_name(name: &str) -> bool {
     chars
         .next()
         .is_some_and(|first| first.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
 }

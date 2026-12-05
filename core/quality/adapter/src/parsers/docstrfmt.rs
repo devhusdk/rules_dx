@@ -1,31 +1,22 @@
-use super::{
-    FileFinding, ParseError, as_text, check_output_size, code_name, known_native, unformatted_at,
-};
+//! Parser for docstrfmt output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, known_native, unformatted_at};
 use crate::ColumnEncoding;
 
 const TOOL: &str = "docstrfmt";
 
-/// Parses `docstrfmt --check --ignore-cache --pyproject-config <config> <files>`.
+/// Parses docstrfmt.
 ///
-/// Measured on 2.2.1:
-/// - everything is written to stderr; stdout is expected to be empty;
-/// - `File '<path>' could be reformatted.` names each unformatted file, as an absolute path;
-/// - `<n> out of <m> files could be reformatted.` or `<m> files was checked.` closes the run,
-///   followed by `Done! 🎉`;
-/// - exit 0 is clean and 1 is at least one unformatted file or an error;
-/// - a path that does not exist is skipped without a message, so the closing count must equal the
-///   number of files passed;
-/// - an unreadable file or invalid config prints other lines and `Done, but ...`.
+/// # Errors
 ///
-/// Anything outside that shape is an error and never a clean run.
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_docstrfmt(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     let out = as_text(TOOL, stdout)?;
     let err = as_text(TOOL, stderr)?;
 
@@ -33,8 +24,8 @@ pub fn parse_docstrfmt(
     let mut total: Option<usize> = None;
     let mut reported: Option<usize> = None;
     let mut done = false;
-    for line in out.lines().chain(err.lines()) {
-        let line = line.trim_end();
+    for raw in out.lines().chain(err.lines()) {
+        let line = raw.trim_end();
         if line.trim().is_empty() {
             continue;
         }
@@ -53,8 +44,8 @@ pub fn parse_docstrfmt(
             continue;
         }
         if let Some(summary) = line.strip_suffix(" could be reformatted.")
-            && let Some((count, all)) = summary.split_once(" out of ")
-            && let (Some(count), Some(all)) = (leading_number(count), leading_number(all))
+            && let Some((count_text, all_text)) = summary.split_once(" out of ")
+            && let (Some(count), Some(all)) = (leading_number(count_text), leading_number(all_text))
         {
             reported = Some(count);
             total = Some(all);
@@ -87,7 +78,11 @@ pub fn parse_docstrfmt(
             "summary count does not match the files named".to_owned(),
         ));
     }
-    let want = if dirty.is_empty() { Some(0) } else { Some(1) };
+    let want = if dirty.is_empty() {
+        Some(0i32)
+    } else {
+        Some(1i32)
+    };
     if code != want {
         return Err(ParseError::shape(
             TOOL,
@@ -118,16 +113,13 @@ mod tests {
 
     #[test]
     fn clean_run_has_no_findings() {
-        assert!(
-            parse_docstrfmt(b"", CLEAN.as_bytes(), Some(0), &FILES)
-                .expect("ok")
-                .is_empty()
-        );
+        let actual = parse_docstrfmt(b"", CLEAN.as_bytes(), Some(0i32), &FILES).expect("ok");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn names_each_unformatted_file() {
-        let findings = parse_docstrfmt(b"", DIRTY.as_bytes(), Some(1), &FILES).expect("ok");
+        let findings = parse_docstrfmt(b"", DIRTY.as_bytes(), Some(1i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "/w/a.rst");
         assert_eq!(findings[1].file, "/w/sp ace/c.rst");
@@ -135,22 +127,71 @@ mod tests {
 
     #[test]
     fn anything_else_is_an_error() {
-        assert!(parse_docstrfmt(b"", b"", Some(0), &FILES).is_err());
-        assert!(parse_docstrfmt(b"", b"", Some(1), &FILES).is_err());
-        assert!(parse_docstrfmt(b"", CLEAN.as_bytes(), Some(1), &FILES).is_err());
-        assert!(parse_docstrfmt(b"", CLEAN.as_bytes(), None, &FILES).is_err());
-        assert!(parse_docstrfmt(b"", DIRTY.as_bytes(), Some(0), &FILES).is_err());
-        assert!(parse_docstrfmt(CLEAN.as_bytes(), b"", Some(0), &FILES[..2]).is_err());
+        assert!(
+            parse_docstrfmt(b"", b"", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_docstrfmt(b"", b"", Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_docstrfmt(b"", CLEAN.as_bytes(), Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_docstrfmt(b"", CLEAN.as_bytes(), None, &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_docstrfmt(b"", DIRTY.as_bytes(), Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_docstrfmt(CLEAN.as_bytes(), b"", Some(0i32), &FILES[..2])
+                .err()
+                .is_some()
+        );
         let none = "0 files was checked.\nDone! \u{1f389}\n";
-        assert!(parse_docstrfmt(b"", none.as_bytes(), Some(0), &FILES).is_err());
+        assert!(
+            parse_docstrfmt(b"", none.as_bytes(), Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
         let unknown = "File '/w/other.rst' could be reformatted.\n1 out of 3 files could be reformatted.\nDone! \u{1f389}\n";
-        assert!(parse_docstrfmt(b"", unknown.as_bytes(), Some(1), &FILES).is_err());
+        assert!(
+            parse_docstrfmt(b"", unknown.as_bytes(), Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
         let failed = "Error: Invalid value for '-p'\n";
-        assert!(parse_docstrfmt(b"", failed.as_bytes(), Some(2), &FILES).is_err());
-        let crashed = "SyntaxError: invalid syntax:\n3 files was checked.\nDone, but 1 error occurred\n";
-        assert!(parse_docstrfmt(b"", crashed.as_bytes(), Some(1), &FILES).is_err());
+        assert!(
+            parse_docstrfmt(b"", failed.as_bytes(), Some(2i32), &FILES)
+                .err()
+                .is_some()
+        );
+        let crashed =
+            "SyntaxError: invalid syntax:\n3 files was checked.\nDone, but 1 error occurred\n";
+        assert!(
+            parse_docstrfmt(b"", crashed.as_bytes(), Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
         let miscount = "File '/w/a.rst' could be reformatted.\n2 out of 3 files could be reformatted.\nDone! \u{1f389}\n";
-        assert!(parse_docstrfmt(b"", miscount.as_bytes(), Some(1), &FILES).is_err());
-        assert!(parse_docstrfmt(&[0xff], b"", Some(0), &FILES).is_err());
+        assert!(
+            parse_docstrfmt(b"", miscount.as_bytes(), Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_docstrfmt(&[0xff], b"", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

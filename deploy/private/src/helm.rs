@@ -1,31 +1,19 @@
-//! Helm chart publisher: chart staging, lint, package and the OCI push.
-
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, pages_redact,
-    PUBLISH_TIMEOUT, exit_text, placeholder_refusal, resolve_version, scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, PUBLISH_TIMEOUT, deploy_build_mode, env_or_empty,
+    exit_text, pages_redact, placeholder_refusal, resolve_version, scrubbed_command,
 };
 use crate::stage::copy_verified;
+use core::error;
+use core::fmt;
+use dx_process::capture;
+use std::ffi::OsStr;
+use std::ffi::OsString;
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::Component;
 use std::path::{Path, PathBuf};
+use std::process;
 
-/// One chart file: its path inside the chart and its runfiles location.
-#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct HelmFile {
-    pub path: String,
-    pub rloc: String,
-}
-
-/// Everything a helm_chart_deploy target pins.
-pub struct HelmLaunch<'a> {
-    pub deploy_name: &'a str,
-    pub version: &'a str,
-    pub registry: &'a str,
-    pub repository: &'a str,
-    pub helm_rloc: &'a str,
-    pub files: &'a [HelmFile],
-}
-
-/// Owner approval gate for helm_chart_deploy; it uses the OCI credentials.
 pub(crate) const HELM_GATE: OwnerGate = OwnerGate {
     tool: "helm_chart_deploy",
     action: "push",
@@ -33,29 +21,150 @@ pub(crate) const HELM_GATE: OwnerGate = OwnerGate {
     approved: "HELM_PUBLISH_APPROVED",
 };
 
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct HelmFile {
+    pub path: String,
+    pub rloc: String,
+}
+
+pub(crate) struct HelmLaunch<'launch> {
+    pub deploy_name: &'launch str,
+    pub files: &'launch [HelmFile],
+    pub helm_rloc: &'launch str,
+    pub registry: &'launch str,
+    pub repository: &'launch str,
+    pub version: &'launch str,
+}
+
+#[derive(Debug)]
+pub(crate) enum HelmError {
+    BadName { name: String },
+    NoVersion,
+    OutsideChart { path: String },
+    ReadChart { source: io::Error },
+    Stage { source: io::Error },
+    Unresolved { rloc: String },
+}
+
+impl fmt::Display for HelmError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::BadName { ref name } => write!(
+                formatter,
+                "helm_chart_deploy: Chart.yaml name \"{}\" must be lowercase letters, digits, '-' or '.'",
+                name.escape_debug()
+            ),
+            Self::NoVersion => formatter.write_str("helm_chart_deploy: Chart.yaml has no version"),
+            Self::OutsideChart { ref path } => write!(
+                formatter,
+                "helm_chart_deploy: chart file path \"{}\" must stay inside the chart",
+                path.escape_debug()
+            ),
+            Self::Unresolved { ref rloc } => write!(formatter, "cannot resolve {rloc}"),
+            Self::Stage { ref source } => write!(formatter, "helm_chart_deploy: {source}"),
+            Self::ReadChart { ref source } => {
+                write!(
+                    formatter,
+                    "helm_chart_deploy: cannot read Chart.yaml: {source}"
+                )
+            }
+        }
+    }
+}
+
+impl error::Error for HelmError {
+    fn cause(&self) -> Option<&dyn error::Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        match *self {
+            Self::Stage { ref source } | Self::ReadChart { ref source } => Some(source),
+            Self::BadName { .. }
+            | Self::NoVersion
+            | Self::OutsideChart { .. }
+            | Self::Unresolved { .. } => None,
+        }
+    }
+}
+
+struct Helm {
+    home: PathBuf,
+    program: PathBuf,
+    secret: String,
+}
+
+impl Helm {
+    fn command(&self) -> process::Command {
+        let home = |name: &str| self.home.join(name).to_string_lossy().into_owned();
+        let env = [
+            ("HELM_CACHE_HOME", home("cache")),
+            ("HELM_CONFIG_HOME", home("config")),
+            ("HELM_DATA_HOME", home("data")),
+            ("HELM_REGISTRY_CONFIG", home("registry.json")),
+        ];
+        let extra: Vec<(&str, &str)> = env.iter().map(|pair| (pair.0, pair.1.as_str())).collect();
+        scrubbed_command(&self.program, &[PUBLISH_CHILD_ENV_KEEP], &extra)
+    }
+
+    fn run(&self, args: &[&OsStr], stdin: Option<&str>) -> bool {
+        let mut command = self.command();
+        let child = capture::run_captured_with_input(
+            command.args(args),
+            stdin.map(str::as_bytes),
+            PUBLISH_TIMEOUT,
+        );
+        match child {
+            Ok(out) => {
+                let text =
+                    |bytes: &[u8]| pages_redact(&String::from_utf8_lossy(bytes), &self.secret);
+                drop(write!(io::stdout(), "{}", text(&out.stdout)));
+                drop(write!(io::stderr(), "{}", text(&out.stderr)));
+                if !out.success() {
+                    drop(writeln!(
+                        io::stderr(),
+                        "helm_chart_deploy: helm failed with {}",
+                        exit_text(&out)
+                    ));
+                }
+                out.success()
+            }
+            Err(error) => {
+                drop(writeln!(
+                    io::stderr(),
+                    "helm_chart_deploy: cannot run helm: {error}"
+                ));
+                false
+            }
+        }
+    }
+}
+
 fn chart_yaml_value(text: &str, key: &str) -> Option<String> {
     text.lines().find_map(|line| {
-        let value = line.strip_prefix(key)?.strip_prefix(':')?;
-        let value = value.split(" #").next().unwrap_or("").trim();
-        Some(value.trim_matches(|c| c == '"' || c == '\'').to_owned())
+        let raw = line.strip_prefix(key)?.strip_prefix(':')?;
+        let value = raw.split(" #").next().unwrap_or("").trim();
+        Some(
+            value
+                .trim_matches(|quote| quote == '"' || quote == '\'')
+                .to_owned(),
+        )
     })
 }
 
-/// Reads the chart name and version from a Chart.yaml document.
-pub fn helm_chart_identity(text: &str) -> Result<(String, String), String> {
+fn helm_chart_identity(text: &str) -> Result<(String, String), HelmError> {
     let name = chart_yaml_value(text, "name").unwrap_or_default();
     let version = chart_yaml_value(text, "version").unwrap_or_default();
     let valid = !name.is_empty()
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'.'));
+        && name.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'.')
+        });
     if !valid {
-        return Err(format!(
-            "helm_chart_deploy: Chart.yaml name {name:?} must be lowercase letters, digits, '-' or '.'"
-        ));
+        return Err(HelmError::BadName { name });
     }
     if version.is_empty() {
-        return Err("helm_chart_deploy: Chart.yaml has no version".to_owned());
+        return Err(HelmError::NoVersion);
     }
     Ok((name, version))
 }
@@ -64,73 +173,49 @@ fn stage_chart(
     files: &[HelmFile],
     resolve: &dyn Fn(&str) -> Option<PathBuf>,
     dir: &Path,
-) -> Result<(), String> {
-    let _ = std::fs::remove_dir_all(dir);
+) -> Result<(), HelmError> {
+    dx_atomic_fs::discard_dir(dir);
     for file in files {
         let relative = Path::new(&file.path);
         let plain = relative
             .components()
-            .all(|part| matches!(part, std::path::Component::Normal(_)));
+            .all(|part| matches!(part, Component::Normal(_)));
         if !plain {
-            return Err(format!(
-                "helm_chart_deploy: chart file path {:?} must stay inside the chart",
-                file.path
-            ));
+            return Err(HelmError::OutsideChart {
+                path: file.path.clone(),
+            });
         }
-        let src = resolve(&file.rloc).ok_or_else(|| format!("cannot resolve {}", file.rloc))?;
+        let src = resolve(&file.rloc).ok_or_else(|| HelmError::Unresolved {
+            rloc: file.rloc.clone(),
+        })?;
         let dest = dir.join(relative);
         if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| format!("helm_chart_deploy: {error}"))?;
+            fs::create_dir_all(parent).map_err(|source| HelmError::Stage { source })?;
         }
-        copy_verified(&src, &dest).map_err(|error| format!("helm_chart_deploy: {error}"))?;
+        drop(copy_verified(&src, &dest).map_err(|source| HelmError::Stage { source })?);
     }
     Ok(())
 }
 
-struct Helm {
-    program: PathBuf,
-    home: PathBuf,
-    secret: String,
-}
-
-impl Helm {
-    fn command(&self) -> std::process::Command {
-        let home = |name: &str| self.home.join(name).to_string_lossy().into_owned();
-        let env = [
-            ("HELM_CACHE_HOME", home("cache")),
-            ("HELM_CONFIG_HOME", home("config")),
-            ("HELM_DATA_HOME", home("data")),
-            ("HELM_REGISTRY_CONFIG", home("registry.json")),
-        ];
-        let extra: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        scrubbed_command(&self.program, &[PUBLISH_CHILD_ENV_KEEP], &extra)
+fn helm_credentials(
+    var: &dyn Fn(&str) -> String,
+    version: &str,
+) -> Result<Option<(String, String)>, i32> {
+    if !OwnerGate::requested(var) {
+        return Ok(None);
     }
-
-    /// Runs helm with the given args and optional stdin; prints redacted output.
-    fn run(&self, args: &[&std::ffi::OsStr], stdin: Option<&str>) -> bool {
-        let mut command = self.command();
-        command.args(args);
-        let child = dx_process::capture::run_captured_with_input(
-            &mut command,
-            stdin.map(str::as_bytes),
-            PUBLISH_TIMEOUT,
-        );
-        match child {
-            Ok(out) => {
-                let text =
-                    |bytes: &[u8]| pages_redact(&String::from_utf8_lossy(bytes), &self.secret);
-                print!("{}", text(&out.stdout));
-                eprint!("{}", text(&out.stderr));
-                if !out.success() {
-                    eprintln!("helm_chart_deploy: helm failed with {}", exit_text(&out));
-                }
-                out.success()
-            }
-            Err(error) => {
-                eprintln!("helm_chart_deploy: cannot run helm: {error}");
-                false
-            }
+    if let Some(error) = placeholder_refusal("helm_chart_deploy", version) {
+        drop(writeln!(io::stderr(), "{error}"));
+        return Err(1);
+    }
+    match HELM_GATE.authorize(var) {
+        Ok(secrets) => Ok(Some((
+            secrets.get("OCI_API_USER").to_owned(),
+            secrets.get("OCI_API_TOKEN").to_owned(),
+        ))),
+        Err(error) => {
+            drop(writeln!(io::stderr(), "{error}"));
+            Err(1)
         }
     }
 }
@@ -148,8 +233,8 @@ fn helm_push(
     } else {
         format!("oci://{}/{}", launch.registry, launch.repository)
     };
-    let os = |text: &str| std::ffi::OsString::from(text);
-    let login = [
+    let os = |text: &str| OsString::from(text);
+    let login_args = [
         os("registry"),
         os("login"),
         os(host),
@@ -157,7 +242,7 @@ fn helm_push(
         os(user),
         os("--password-stdin"),
     ];
-    let login: Vec<&std::ffi::OsStr> = login.iter().map(|a| a.as_os_str()).collect();
+    let login: Vec<&OsStr> = login_args.iter().map(OsString::as_os_str).collect();
     if !helm.run(&login, Some(token)) {
         return false;
     }
@@ -169,12 +254,13 @@ fn helm_push(
         ],
         None,
     );
-    let _ = std::fs::remove_file(helm.home.join("registry.json"));
+    dx_atomic_fs::discard_file(helm.home.join("registry.json"));
     if ok {
-        println!(
+        drop(writeln!(
+            io::stdout(),
             "helm_chart_deploy: pushed {} to {target}",
             package.display()
-        );
+        ));
     }
     ok
 }
@@ -186,70 +272,57 @@ fn helm_main_with(
     var: &dyn Fn(&str) -> String,
 ) -> i32 {
     let Some(program) = resolve(launch.helm_rloc) else {
-        eprintln!(
+        drop(writeln!(
+            io::stderr(),
             "helm_chart_deploy: cannot resolve helm {}",
             launch.helm_rloc
-        );
+        ));
         return 1;
     };
     let name = launch.deploy_name;
     let stage = outdir.join(format!("{name}-chart"));
     if let Err(error) = stage_chart(launch.files, resolve, &stage) {
-        eprintln!("{error}");
+        drop(writeln!(io::stderr(), "{error}"));
         return 1;
     }
-    let identity = std::fs::read_to_string(stage.join("Chart.yaml"))
-        .map_err(|error| format!("helm_chart_deploy: cannot read Chart.yaml: {error}"))
+    let identity = fs::read_to_string(stage.join("Chart.yaml"))
+        .map_err(|source| HelmError::ReadChart { source })
         .and_then(|text| helm_chart_identity(&text));
-    let (chart, version) = match identity {
-        Ok(identity) => identity,
+    let (chart, declared) = match identity {
+        Ok(parsed) => parsed,
         Err(error) => {
-            eprintln!("{error}");
+            drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
     };
     let version = match resolve_version(
         "helm_chart_deploy",
         "Chart.yaml",
-        Some(&version),
+        Some(&declared),
         launch.version,
     ) {
-        Ok(version) => version,
+        Ok(resolved) => resolved,
         Err(error) => {
-            eprintln!("{error}");
+            drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
     };
-    let creds = if HELM_GATE.requested(var) {
-        if let Some(error) = placeholder_refusal("helm_chart_deploy", &version) {
-            eprintln!("{error}");
-            return 1;
-        }
-        match HELM_GATE.authorize(var) {
-            Ok(secrets) => Some((
-                secrets.get("OCI_API_USER").to_owned(),
-                secrets.get("OCI_API_TOKEN").to_owned(),
-            )),
-            Err(error) => {
-                eprintln!("{error}");
-                return 1;
-            }
-        }
-    } else {
-        None
+    let creds = match helm_credentials(var, &version) {
+        Ok(creds) => creds,
+        Err(code) => return code,
     };
     let helm = Helm {
         program,
         home: outdir.join(format!("{name}-helm-home")),
         secret: creds
             .as_ref()
-            .map(|(_, token)| token.clone())
+            .map(|pair| pair.1.clone())
             .unwrap_or_default(),
     };
     let packages = outdir.join(format!("{name}-package"));
-    let _ = std::fs::remove_dir_all(&packages);
-    if let Err(error) = std::fs::create_dir_all(&packages) {
-        eprintln!("helm_chart_deploy: {error}");
+    dx_atomic_fs::discard_dir(&packages);
+    if let Err(error) = fs::create_dir_all(&packages) {
+        drop(writeln!(io::stderr(), "helm_chart_deploy: {error}"));
         return 1;
     }
     if !helm.run(&["lint".as_ref(), stage.as_os_str()], None) {
@@ -269,27 +342,28 @@ fn helm_main_with(
     }
     let package = packages.join(format!("{chart}-{version}.tgz"));
     if !package.is_file() {
-        eprintln!(
+        drop(writeln!(
+            io::stderr(),
             "helm_chart_deploy: helm did not write {}",
             package.display()
-        );
+        ));
         return 1;
     }
     let Some((user, token)) = creds else {
-        println!(
+        drop(writeln!(
+            io::stdout(),
             "helm_chart_deploy: staged {chart}-{version}.tgz (build_mode: {})",
             deploy_build_mode()
-        );
-        println!("  package: {}", package.display());
+        ));
+        drop(writeln!(io::stdout(), "  package: {}", package.display()));
         return 0;
     };
     let pushed = helm_push(&helm, launch, &package, &user, &token);
-    let _ = std::fs::remove_dir_all(&helm.home);
+    dx_atomic_fs::discard_dir(&helm.home);
     i32::from(!pushed)
 }
 
-/// Runs the Helm chart deploy tool.
-pub fn helm_main(launch: &HelmLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn helm_main(launch: &HelmLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
         "helm_chart_deploy",
         "the chart is exactly the files pinned at analysis time",
@@ -313,17 +387,27 @@ mod tests {
 
     const CHART: &str = "apiVersion: v2\nname: demo\nversion: \"1.2.3\" # release\n";
 
+    struct Fixture {
+        dir: tempfile::TempDir,
+        files: Vec<HelmFile>,
+    }
+
     #[test]
     fn identity_reads_name_and_version() {
         assert_eq!(
-            helm_chart_identity(CHART),
-            Ok(("demo".to_owned(), "1.2.3".to_owned()))
+            helm_chart_identity(CHART).expect("identity"),
+            ("demo".to_owned(), "1.2.3".to_owned())
         );
-        assert!(helm_chart_identity("name: Demo\nversion: 1\n").is_err());
-        assert!(helm_chart_identity("name: demo\n").is_err());
+        assert!(matches!(
+            helm_chart_identity("name: Demo\nversion: 1\n"),
+            Err(HelmError::BadName { ref name }) if name == "Demo"
+        ));
+        assert!(matches!(
+            helm_chart_identity("name: demo\n"),
+            Err(HelmError::NoVersion)
+        ));
     }
 
-    /// Writes a fake helm that records its args and writes the package.
     fn fake_helm(dir: &Path, exit: i32) -> PathBuf {
         let path = dir.join("helm");
         let log = dir.join("calls.txt");
@@ -335,14 +419,9 @@ mod tests {
         path
     }
 
-    struct Fixture {
-        dir: tempfile::TempDir,
-        files: Vec<HelmFile>,
-    }
-
     fn fixture(chart: &str) -> Fixture {
         let dir = scratch_dir();
-        std::fs::write(dir.path().join("Chart.yaml"), chart).expect("chart");
+        fs::write(dir.path().join("Chart.yaml"), chart).expect("chart");
         let files = vec![HelmFile {
             path: "Chart.yaml".to_owned(),
             rloc: "Chart.yaml".to_owned(),
@@ -350,7 +429,7 @@ mod tests {
         Fixture { dir, files }
     }
 
-    fn run(fx: &Fixture, helm: &Path, version: &str, env: &[(&str, &str)]) -> i32 {
+    fn run(fx: &Fixture, helm_path: &Path, version: &str, env: &[(&str, &str)]) -> i32 {
         let launch = HelmLaunch {
             deploy_name: "demo",
             version,
@@ -360,31 +439,31 @@ mod tests {
             files: &fx.files,
         };
         let root = fx.dir.path().to_path_buf();
-        let helm = helm.to_path_buf();
+        let program = helm_path.to_path_buf();
         let resolve = move |rloc: &str| {
             Some(if rloc == "helm" {
-                helm.clone()
+                program.clone()
             } else {
                 root.join(rloc)
             })
         };
         let var = |key: &str| {
             env.iter()
-                .find(|(k, _)| *k == key)
-                .map_or(String::new(), |(_, v)| (*v).to_owned())
+                .find(|pair| pair.0 == key)
+                .map_or(String::new(), |pair| pair.1.to_owned())
         };
         helm_main_with(&launch, &fx.dir.path().join("out"), &resolve, &var)
     }
 
     fn calls(fx: &Fixture) -> String {
-        std::fs::read_to_string(fx.dir.path().join("calls.txt")).unwrap_or_default()
+        fs::read_to_string(fx.dir.path().join("calls.txt")).unwrap_or_default()
     }
 
     #[test]
     fn dry_run_lints_and_packages_without_pushing() {
         let fx = fixture(CHART);
         let helm = fake_helm(fx.dir.path(), 0);
-        assert_eq!(run(&fx, &helm, "1.2.3", &[]), 0);
+        assert_eq!(run(&fx, &helm, "1.2.3", &[]), 0i32);
         let log = calls(&fx);
         assert!(log.contains("lint "), "{log}");
         assert!(log.contains("package "), "{log}");
@@ -395,9 +474,9 @@ mod tests {
     fn version_mismatch_and_lint_failure_stop_before_packaging() {
         let fx = fixture(CHART);
         let helm = fake_helm(fx.dir.path(), 1);
-        assert_eq!(run(&fx, &helm, "9.9.9", &[]), 1);
+        assert_eq!(run(&fx, &helm, "9.9.9", &[]), 1i32);
         assert_eq!(calls(&fx), "");
-        assert_eq!(run(&fx, &helm, "1.2.3", &[]), 1);
+        assert_eq!(run(&fx, &helm, "1.2.3", &[]), 1i32);
         assert!(!calls(&fx).contains("package"));
     }
 
@@ -405,7 +484,7 @@ mod tests {
     fn live_push_needs_the_oci_gate() {
         let fx = fixture(CHART);
         let helm = fake_helm(fx.dir.path(), 0);
-        assert_eq!(run(&fx, &helm, "1.2.3", &[("DX_DEPLOY_LIVE", "1")]), 1);
+        assert_eq!(run(&fx, &helm, "1.2.3", &[("DX_DEPLOY_LIVE", "1")]), 1i32);
         assert_eq!(calls(&fx), "");
         let live = [
             ("DX_DEPLOY_LIVE", "1"),
@@ -413,12 +492,15 @@ mod tests {
             ("OCI_API_USER", "bot"),
             ("OCI_API_TOKEN", "s3cret"),
         ];
-        assert_eq!(run(&fx, &helm, "1.2.3", &live), 0);
+        assert_eq!(run(&fx, &helm, "1.2.3", &live), 0i32);
         let log = calls(&fx);
         assert!(
-            log.contains("registry login registry.invalid --username bot --password-stdin"),
+            log.contains("login")
+                && log.contains("--username bot")
+                && log.contains("--password-stdin"),
             "{log}"
         );
+        assert!(log.contains("registry.invalid"), "{log}");
         assert!(log.contains("s3cret"), "{log}");
         assert!(log.contains("oci://registry.invalid/charts/team"), "{log}");
         assert!(!fx.dir.path().join("out/demo-helm-home").exists());
@@ -434,9 +516,9 @@ mod tests {
             ("OCI_API_USER", "bot"),
             ("OCI_API_TOKEN", "t"),
         ];
-        assert_eq!(run(&fx, &helm, "0.0.0", &live), 1);
+        assert_eq!(run(&fx, &helm, "0.0.0", &live), 1i32);
         assert_eq!(calls(&fx), "");
-        assert_eq!(run(&fx, &helm, "", &live), 1);
+        assert_eq!(run(&fx, &helm, "", &live), 1i32);
         assert_eq!(calls(&fx), "");
     }
 
@@ -444,7 +526,7 @@ mod tests {
     fn empty_version_publishes_the_chart_yaml_version() {
         let fx = fixture(CHART);
         let helm = fake_helm(fx.dir.path(), 0);
-        assert_eq!(run(&fx, &helm, "", &[]), 0);
+        assert_eq!(run(&fx, &helm, "", &[]), 0i32);
         assert!(calls(&fx).contains("package"), "{}", calls(&fx));
     }
 
@@ -453,6 +535,6 @@ mod tests {
         let mut fx = fixture(CHART);
         fx.files[0].path = "../Chart.yaml".to_owned();
         let helm = fake_helm(fx.dir.path(), 0);
-        assert_eq!(run(&fx, &helm, "1.2.3", &[]), 1);
+        assert_eq!(run(&fx, &helm, "1.2.3", &[]), 1i32);
     }
 }

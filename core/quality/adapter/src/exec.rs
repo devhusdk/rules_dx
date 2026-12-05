@@ -1,12 +1,12 @@
-use dx_atomic_fs::{EntryKind, LinkPolicy, Mechanism, classify, materialize_file, write_atomic};
-use dx_process::lifecycle::{
+use core::time::Duration;
+use dx_atomic_fs::{EntryKind, LinkPolicy, Mechanism, classify, materialize_file, write_scratch};
+use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, SpawnSpec,
 };
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MirrorContents {
@@ -20,7 +20,6 @@ pub struct MirrorFile {
     pub contents: MirrorContents,
 }
 
-/// How one mirror file reached the scratch tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StagedContents {
     Bytes,
@@ -28,7 +27,6 @@ pub enum StagedContents {
     Copied,
 }
 
-/// One mirror file materialized into the scratch tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StagedFile {
     pub mirror_rel: PathBuf,
@@ -43,7 +41,17 @@ pub struct Scratch {
 
 #[cfg(windows)]
 fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
-    Ok(dir.to_owned())
+    let full = dx_path::without_verbatim(&dir.canonicalize()?);
+    let drive = full
+        .to_str()
+        .is_some_and(dx_path::drive_rooted)
+        .then_some(full);
+    Ok(drive.unwrap_or_else(|| {
+        dir.to_str().map_or_else(
+            || dir.to_owned(),
+            |text| PathBuf::from(text.replace('/', "\\")),
+        )
+    }))
 }
 
 #[cfg(not(windows))]
@@ -52,14 +60,15 @@ fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
 }
 
 impl Scratch {
-    pub fn create(parent: &Path) -> io::Result<Scratch> {
+    pub fn create(parent: &Path) -> io::Result<Self> {
         let dir = tempfile::Builder::new()
             .prefix("dx-scratch-")
             .tempdir_in(parent)?;
         let root = canonical_root(dir.path())?;
-        Ok(Scratch { dir, root })
+        Ok(Self { dir, root })
     }
 
+    #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -122,7 +131,7 @@ impl Scratch {
         for file in files {
             let absolute = self.resolve(&file.mirror_rel)?;
             let parent = absolute.parent().ok_or_else(|| {
-                // LCOV_EXCL_LINE - reason: defensive diverge, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+                // LCOV_EXCL_LINE - reason: defensive diverge, issue: 1055
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
                     format!("scratch path has no parent: {}", absolute.display()),
@@ -142,7 +151,7 @@ impl Scratch {
             ensure_no_symlink_prefix(root, parent, &file.mirror_rel)?;
             let contents = match &file.contents {
                 MirrorContents::Bytes(bytes) => {
-                    write_atomic(&absolute, bytes)?;
+                    write_scratch(&absolute, bytes)?;
                     StagedContents::Bytes
                 }
                 MirrorContents::Link(source) => {
@@ -161,15 +170,45 @@ impl Scratch {
     }
 
     pub fn close(self) -> io::Result<()> {
-        self.dir.close()
+        remove_scratch(&self.dir.keep())
     }
 }
 
+const SCRATCH_REMOVE_BACKOFF_MS: [u64; 6] = [10, 50, 100, 250, 500, 1000];
+
+#[cfg(windows)]
+const ERROR_SHARING_VIOLATION: i32 = 32;
+
+fn held(err: &io::Error) -> bool {
+    #[cfg(windows)]
+    if err.raw_os_error() == Some(ERROR_SHARING_VIOLATION) {
+        return true;
+    }
+    err.kind() == io::ErrorKind::PermissionDenied
+}
+
+fn remove_scratch(path: &Path) -> io::Result<()> {
+    let mut outcome = std::fs::remove_dir_all(path);
+    for delay in SCRATCH_REMOVE_BACKOFF_MS {
+        match &outcome {
+            Err(err) if held(err) => {}
+            _ => return outcome,
+        }
+        dx_process_core::make_writable(path);
+        outcome = std::fs::remove_dir_all(path);
+        if outcome.is_ok() {
+            return outcome;
+        }
+        std::thread::sleep(Duration::from_millis(delay));
+    }
+    outcome
+}
+
 fn ensure_no_symlink_prefix(root: &Path, path: &Path, rel: &Path) -> io::Result<()> {
-    let suffix = path.strip_prefix(root).map_err(|_| {
+    let suffix = path.strip_prefix(root).map_err(|error| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("mirror path escapes scratch: {}", rel.display()),
+            format!("mirror path escapes scratch: {}: {error}", rel.display()),
         )
     })?;
     let mut current = root.to_owned();
@@ -210,6 +249,7 @@ pub struct ChildOutput {
 
 const WINDOWS_AMBIENT_KEYS: &[&str] = &["SystemRoot"];
 
+#[must_use]
 pub fn hermetic_env(
     scratch: &Path,
     extra: &[(OsString, OsString)],
@@ -250,7 +290,7 @@ fn build_env(
     for (key, value) in [
         (OsString::from("TMPDIR"), scratch.clone()),
         (OsString::from("TEMP"), scratch.clone()),
-        (OsString::from("TMP"), scratch.clone()),
+        (OsString::from("TMP"), scratch),
         (OsString::from("LANG"), OsString::from("C.UTF-8")),
         (OsString::from("TZ"), OsString::from("UTC")),
     ] {
@@ -304,12 +344,12 @@ fn spawn_within(
         cwd: cwd.to_path_buf(),
         env: EnvPolicy::Controlled { vars: env.to_vec() },
         capture: CapturePolicy {
-            max_bytes: crate::parsers::MAX_OUTPUT_BYTES,
+            max_bytes: usize::MAX,
         },
         timeout,
         descendants: Descendants::Owned,
     };
-    match dx_process::lifecycle::run_within(&spec, cleanup)? {
+    match dx_process_core::lifecycle::run_within(&spec, cleanup)? {
         ChildOutcome::Finished {
             exit,
             stdout,
@@ -325,7 +365,7 @@ fn spawn_within(
         )),
         ChildOutcome::OutputTooLarge { limit } => Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            format!("tool output exceeds max size {limit} bytes"),
+            format!("tool output exceeds {limit} bytes"),
         )),
     }
 }
@@ -369,7 +409,7 @@ mod tests {
         );
         let closure = staged
             .iter()
-            .find(|file| file.mirror_rel == PathBuf::from("taplo.toml"))
+            .find(|file| file.mirror_rel == *"taplo.toml")
             .expect("staged closure entry");
         let linked = std::fs::symlink_metadata(root.join("taplo.toml"))
             .expect("metadata")
@@ -598,7 +638,7 @@ mod tests {
     #[test]
     fn create_reports_unusable_parents() {
         let missing = std::env::temp_dir().join("dx-no-such-parent-9f2c1d");
-        let _ = std::fs::remove_dir_all(&missing);
+        dx_atomic_fs::discard_dir(&missing);
         assert!(Scratch::create(&missing.join("child")).is_err());
     }
 
@@ -632,6 +672,31 @@ mod tests {
         parent_tmp.close().expect("distinct cleanup");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn scratch_root_uses_backslashes_under_a_forward_slash_parent() {
+        let parent_tmp = tempfile::tempdir().expect("parent");
+        let forward = PathBuf::from(parent_tmp.path().to_string_lossy().replace('\\', "/"));
+        let scratch = Scratch::create(&forward).expect("scratch");
+        assert!(!scratch.root().to_string_lossy().contains('/'));
+        scratch.close().expect("close");
+        parent_tmp.close().expect("cleanup");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn scratch_root_is_the_long_drive_path() {
+        let parent_tmp = tempfile::tempdir().expect("parent");
+        let scratch = Scratch::create(parent_tmp.path()).expect("scratch");
+        let root = scratch.root().to_string_lossy().into_owned();
+        assert!(dx_path::drive_rooted(&root), "{root}");
+        let long = scratch.root().canonicalize().expect("canonical");
+        assert_eq!(long, dx_path::verbatim(scratch.root()));
+        assert_eq!(dx_path::without_verbatim(&long), scratch.root());
+        scratch.close().expect("close");
+        parent_tmp.close().expect("cleanup");
+    }
+
     #[cfg(unix)]
     #[test]
     fn scratch_root_resolves_a_symlinked_parent() {
@@ -640,7 +705,7 @@ mod tests {
             .tempdir_in(std::env::temp_dir())
             .expect("linked base");
         let real = base.path().join("real");
-        std::fs::create_dir(&real).expect("real parent");
+        std::fs::create_dir_all(&real).expect("real parent");
         let link = base.path().join("link");
         std::os::unix::fs::symlink(&real, &link).expect("parent link");
         let scratch = Scratch::create(&link).expect("scratch");
@@ -680,6 +745,20 @@ mod tests {
         let root = scratch.root().to_owned();
         std::fs::remove_dir_all(&root).expect("pre-remove");
         assert!(scratch.close().is_err(), "missing tree is an error");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn close_removes_a_read_only_tree() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let scratch = Scratch::create(&std::env::temp_dir()).expect("scratch");
+        let root = scratch.root().to_owned();
+        let locked = root.join("locked");
+        std::fs::create_dir_all(&locked).expect("locked dir");
+        std::fs::write(locked.join("file"), b"x").expect("file");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("chmod");
+        scratch.close().expect("close clears read-only entries");
+        assert!(!root.exists(), "closed scratch is gone");
     }
 
     fn pair(key: &str, value: &str) -> (OsString, OsString) {
@@ -820,7 +899,7 @@ mod tests {
         assert_eq!(
             windows
                 .iter()
-                .filter(|(key, _)| fold_env_key(key, true) == OsString::from("SYSTEMROOT"))
+                .filter(|(key, _)| fold_env_key(key, true) == "SYSTEMROOT")
                 .count(),
             1,
             "exactly one system root"
@@ -852,7 +931,7 @@ mod tests {
         assert_eq!(value_of(&env, "Path"), Some(OsString::from("/first")));
         assert_eq!(
             env.iter()
-                .filter(|(key, _)| fold_env_key(key, true) == OsString::from("PATH"))
+                .filter(|(key, _)| fold_env_key(key, true) == "PATH")
                 .count(),
             1,
             "one PATH folding"
@@ -911,6 +990,9 @@ mod tests {
         if cfg!(windows) {
             allowed.push("SystemRoot");
         }
+        if cfg!(target_vendor = "apple") {
+            allowed.push("__CF_USER_TEXT_ENCODING");
+        }
         for line in text.lines() {
             let (key, _) = line.split_once('=').expect("KEY=VALUE line");
             assert!(
@@ -921,20 +1003,13 @@ mod tests {
         scratch.close().expect("close");
     }
 
-    fn toolchain_tool(var: &str) -> PathBuf {
-        let rel = std::env::var(var).unwrap_or_else(|_| {
-            panic!("`{var}` must name the toolchain binary (set by quality_adapter_test)")
-        });
-        dx_testing::resolve_runfiles(&rel)
-    }
-
     #[test]
     fn pinned_node_starts_and_sees_pinned_temp() {
         let scratch = Scratch::create(&std::env::temp_dir()).expect("scratch");
         let root = scratch.root().to_owned();
         let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
         let env = hermetic_env(&root, &[], &ambient);
-        let node = toolchain_tool("DX_TEST_NODE");
+        let node = dx_testing::env_file("DX_TEST_NODE");
         let version = vec![node.clone().into_os_string(), OsString::from("--version")];
         let started = spawn(&version, &root, &env).expect("node starts");
         assert_eq!(started.code, Some(0));
@@ -962,7 +1037,7 @@ mod tests {
         let root = scratch.root().to_owned();
         let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
         let env = hermetic_env(&root, &[], &ambient);
-        let python = toolchain_tool("DX_TEST_PYTHON");
+        let python = dx_testing::env_file("DX_TEST_PYTHON");
         let version = vec![python.clone().into_os_string(), OsString::from("--version")];
         let started = spawn(&version, &root, &env).expect("python starts");
         assert_eq!(started.code, Some(0));
@@ -1038,11 +1113,13 @@ mod tests {
         let env = hermetic_env(&cwd, &[], &ambient);
         let scratch = descendant_scratch();
         let marker = scratch.path().join("descendant.finished");
+        let lock = scratch.path().join("descendant.alive");
         let argv = vec![
             probe.into_os_string(),
             OsString::from("--spawn-descendant"),
-            OsString::from("--descendant-sleep-ms=1500"),
+            OsString::from("--descendant-sleep-ms=30000"),
             OsString::from(format!("--descendant-marker={}", marker.display())),
+            OsString::from(format!("--descendant-alive-lock={}", lock.display())),
         ];
         let started = std::time::Instant::now();
         let err = spawn_with_timeout(&argv, &cwd, &env, Duration::from_millis(500))
@@ -1053,18 +1130,12 @@ mod tests {
             "the pipes must not outlive the deadline: {:?}",
             started.elapsed()
         );
-        let deadline = started + Duration::from_millis(1900);
-        loop {
-            assert!(
-                !marker.exists(),
-                "the descendant survived the tool run: {}",
-                marker.display()
-            );
-            if std::time::Instant::now() >= deadline {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
+        dx_testing::assert_alive_lock_released(&lock);
+        assert!(
+            !marker.exists(),
+            "the descendant ran to the end: {}",
+            marker.display()
+        );
     }
 
     #[test]
@@ -1075,13 +1146,15 @@ mod tests {
         let env = hermetic_env(&cwd, &[], &ambient);
         let scratch = descendant_scratch();
         let marker = scratch.path().join("descendant.finished");
+        let lock = scratch.path().join("descendant.alive");
         let argv = vec![
             probe.into_os_string(),
             OsString::from("--exit-code=0"),
             OsString::from("--spawn-descendant"),
             OsString::from("--detached-descendant"),
-            OsString::from("--descendant-sleep-ms=3000"),
+            OsString::from("--descendant-sleep-ms=30000"),
             OsString::from(format!("--descendant-marker={}", marker.display())),
+            OsString::from(format!("--descendant-alive-lock={}", lock.display())),
         ];
         let started = std::time::Instant::now();
         let out = spawn_within(
@@ -1102,18 +1175,12 @@ mod tests {
             elapsed < Duration::from_secs(10),
             "the runner returns on its own bound: {elapsed:?}"
         );
-        let deadline = started + Duration::from_millis(3600);
-        loop {
-            assert!(
-                !marker.exists(),
-                "the descendant survived the tool run: {}",
-                marker.display()
-            );
-            if std::time::Instant::now() >= deadline {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
+        dx_testing::assert_alive_lock_released(&lock);
+        assert!(
+            !marker.exists(),
+            "the descendant ran to the end: {}",
+            marker.display()
+        );
     }
 
     #[test]
@@ -1131,7 +1198,7 @@ mod tests {
         .expect("large output");
         assert_eq!(out.code, Some(0));
         assert_eq!(out.stdout, vec![0u8; 1_048_576]);
-        assert!(out.stderr.is_empty());
+        assert!(out.stderr.is_empty(), "{:?}", out.stderr);
     }
 
     #[test]
@@ -1160,21 +1227,20 @@ mod tests {
     }
 
     #[test]
-    fn spawn_rejects_oversized_output() {
+    fn spawn_captures_output_beyond_eight_mebibytes() {
         let probe = dx_testing::process_probe();
         let cwd = std::env::temp_dir();
         let ambient: Vec<(OsString, OsString)> = Vec::new();
         let env = hermetic_env(&cwd, &[], &ambient);
-        let limit = crate::parsers::MAX_OUTPUT_BYTES;
-        let flag = format!("--stdout-bytes={}", limit + 1);
-        let err = spawn_with_timeout(
+        let size = 8 * 1024 * 1024 + 1;
+        let flag = format!("--stdout-bytes={size}");
+        let out = spawn_with_timeout(
             &[probe.as_os_str(), OsStr::new(&flag)],
             &cwd,
             &env,
-            Duration::from_secs(30),
+            Duration::from_secs(60),
         )
-        .expect_err("oversize");
-        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
-        assert!(err.to_string().contains("max size"));
+        .expect("large output is captured");
+        assert_eq!(out.stdout.len(), size);
     }
 }

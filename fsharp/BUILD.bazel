@@ -14,13 +14,16 @@ filegroup(
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
     tags = ["corpus"],
 )
 
 real_source_target(
     name = "corpus_markdown",
-    aspect_hints = ["@rules_dx//core/quality:corpus_vale_config"],
+    aspect_hints = ["//core/quality:corpus_vale_config"],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )
@@ -30,3 +33,11 @@ exports_files([
     "defs.bzl",
     "lang.json",
 ])
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__subpackages__",
+        "//tools/api:__pkg__",
+    ],
+)

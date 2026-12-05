@@ -1,13 +1,16 @@
 # gazelle:ignore
 # gazelle:dx_ignore_import cc avro/tests/shapes_cc.hh
 # gazelle:dx_ignore_import cc avro/tests/shape_avsc_cc.hh
-load("//avro:defs.bzl", "avro_cc_library", "avro_codegen_shard", "avro_java_library", "avro_library")
+load("//avro:defs.bzl", "avro_cc_library", "avro_java_library", "avro_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
-load("//java:defs.bzl", "java_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//java:defs.bzl", "java_test")
+load(":defs_tests.bzl", "avro_library_tests")
 
 package(default_visibility = ["//visibility:private"])
+
+avro_library_tests(name = "avro_library_tests")
 
 avro_library(
     name = "point",
@@ -39,7 +42,10 @@ avro_cc_library(
 cc_test(
     name = "cc_roundtrip_test",
     srcs = ["cc_roundtrip_test.cc"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     linkstatic = True,
     deps = [":shapes_cc"],
 )
@@ -50,48 +56,34 @@ avro_cc_library(
     deps = [":point"],
 )
 
-avro_codegen_shard(
-    name = "point_cc_shard",
-    entries = ["gen/point.hh|gen|dx_avro|avro/tests/_avro_cc/point_cc/avro/tests/point_cc.hh"],
-    language = "cpp",
-    generated = ":point_cc",
-)
-
 codegen_shard_argv_test(
     name = "point_cc_shard_argv_test",
     expected = [
         "--producer",
-        "//avro/tests:point_cc_shard",
+        "//avro/tests:point_cc",
         "--language",
         "cpp",
         "--entry",
-        "gen/point.hh|gen|dx_avro|avro/tests/_avro_cc/point_cc/avro/tests/point_cc.hh",
+        "gen/point_cc.hh|gen|dx_avro|avro/tests/_avro_cc/point_cc/avro/tests/point_cc.hh",
         "--output",
     ],
-    output = "avro/tests/point_cc_shard.dxcodegen.pb",
-    target_under_test = ":point_cc_shard",
-)
-
-avro_codegen_shard(
-    name = "shapes_cc_shard",
-    entries = ["gen/shapes.hh|gen|dx_avro|avro/tests/_avro_cc/shapes_cc/avro/tests/shapes_cc.hh"],
-    language = "cpp",
-    generated = ":shapes_cc",
+    output = "avro/tests/point_cc.dxcodegen.pb",
+    target_under_test = ":point_cc",
 )
 
 codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
     expected = [
         "--producer",
-        "//avro/tests:shapes_cc_shard",
+        "//avro/tests:shapes_cc",
         "--language",
         "cpp",
         "--entry",
-        "gen/shapes.hh|gen|dx_avro|avro/tests/_avro_cc/shapes_cc/avro/tests/shapes_cc.hh",
+        "gen/shapes_cc.hh|gen|dx_avro|avro/tests/_avro_cc/shapes_cc/avro/tests/shapes_cc.hh",
         "--output",
     ],
-    output = "avro/tests/shapes_cc_shard.dxcodegen.pb",
-    target_under_test = ":shapes_cc_shard",
+    output = "avro/tests/shapes_cc.dxcodegen.pb",
+    target_under_test = ":shapes_cc",
 )
 
 avro_library(
@@ -120,7 +112,10 @@ avro_cc_library(
 cc_test(
     name = "cc_shape_avsc_roundtrip_test",
     srcs = ["cc_shape_avsc_roundtrip_test.cc"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     linkstatic = True,
     deps = [":shape_avsc_cc"],
 )
@@ -145,37 +140,29 @@ java_test(
     deps = [":shapes_java"],
 )
 
-avro_codegen_shard(
-    name = "shapes_java_shard",
-    entries = ["gen/shapes.srcjar|gen|dx.test|avro/tests/shapes_java.srcjar"],
-    language = "java",
-    generated = ":shapes_java",
-)
-
 codegen_shard_argv_test(
     name = "shapes_java_shard_argv_test",
+    size = "small",
     expected = [
         "--producer",
-        "//avro/tests:shapes_java_shard",
+        "//avro/tests:shapes_java",
         "--language",
         "java",
         "--entry",
-        "gen/shapes.srcjar|gen|dx.test|avro/tests/shapes_java.srcjar",
+        "gen/shapes_java.srcjar|gen||avro/tests/shapes_java.srcjar",
         "--output",
     ],
-    output = "avro/tests/shapes_java_shard.dxcodegen.pb",
-    target_under_test = ":shapes_java_shard",
+    output = "avro/tests/shapes_java.dxcodegen.pb",
+    target_under_test = ":shapes_java",
 )
 
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+    ],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/docs/support_matrix:__pkg__"],
 )

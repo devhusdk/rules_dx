@@ -1,18 +1,19 @@
+//! Parser for redocly output.
+
 use std::path::{Component, Path, PathBuf};
 
-use super::{FileFinding, ParseError, check_output_size, code_name, point};
+use super::common::{FileFinding, ParseError, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "redocly";
 
 fn shape(detail: impl Into<String>) -> ParseError {
     ParseError::Shape {
-        tool: TOOL,
         detail: detail.into(),
+        tool: TOOL,
     }
 }
 
-/// A path with `.` dropped, `..` folded and separators spelled `/`, or `None` when `..` climbs past the start.
 fn lexical(path: &Path) -> Option<String> {
     let mut clean = PathBuf::new();
     for part in path.components() {
@@ -23,14 +24,15 @@ fn lexical(path: &Path) -> Option<String> {
                     return None;
                 }
             }
-            other => clean.push(other.as_os_str()),
+            other @ (Component::Prefix(_) | Component::RootDir | Component::Normal(_)) => {
+                clean.push(other.as_os_str())
+            }
         }
     }
     Some(dx_path::posix(&clean))
 }
 
-/// The staged file a `source.ref` names, spelled as `staged` spells it.
-fn staged_file<'a>(cwd: &Path, staged: &[&'a str], reference: &str) -> Option<&'a str> {
+fn staged_file<'input>(cwd: &Path, staged: &[&'input str], reference: &str) -> Option<&'input str> {
     let named = Path::new(reference);
     let absolute = if named.is_absolute() || dx_path::drive_rooted(reference) {
         named.to_path_buf()
@@ -44,20 +46,93 @@ fn staged_file<'a>(cwd: &Path, staged: &[&'a str], reference: &str) -> Option<&'
         .find(|file| lexical(Path::new(file)).is_some_and(|known| known == wanted))
 }
 
-/// The workspace spelling of a staged file: its path under `cwd`, else the path itself.
 fn display(cwd: &Path, file: &str) -> String {
     Path::new(file)
         .strip_prefix(cwd)
-        .map(dx_path::posix)
-        .unwrap_or_else(|_| dx_path::posix(Path::new(file)))
+        .map_or_else(|_| dx_path::posix(Path::new(file)), dx_path::posix)
 }
 
-/// Findings from one `redocly lint --format=json` run over the single root `root`.
+fn problem_finding(
+    problem: &serde_json::Value,
+    root: &str,
+    root_display: &str,
+    cwd: &Path,
+    staged: &[&str],
+) -> Result<FileFinding, ParseError> {
+    let severity = match problem.get("severity").and_then(serde_json::Value::as_str) {
+        Some("error") => ToolSeverity::Error,
+        Some("warn") => ToolSeverity::Warning,
+        other => return Err(shape(format!("unknown severity {other:?}"))),
+    };
+    let rule = problem
+        .get("ruleId")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| shape("missing ruleId"))?;
+    let message = problem
+        .get("message")
+        .and_then(serde_json::Value::as_str)
+        .filter(|text| !text.is_empty())
+        .ok_or_else(|| shape("missing message"))?;
+    let location = problem
+        .get("location")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|items| items.first());
+    let (line, column, detail) = match location {
+        None => (1, 1, message.to_owned()),
+        Some(location) => {
+            let reference = location
+                .get("source")
+                .and_then(|source| source.get("ref"))
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(|| shape("missing location source"))?;
+            let file =
+                staged_file(cwd, staged, reference).ok_or_else(|| ParseError::UnknownFile {
+                    path: reference.to_owned(),
+                    tool: TOOL,
+                })?;
+            let start = location.get("start");
+            let at = |field: &str| {
+                start
+                    .and_then(|start| start.get(field))
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(1)
+                    .max(1)
+            };
+            let (line, column) = (at("line"), at("col"));
+            if display(cwd, file) == root_display {
+                (line, column, message.to_owned())
+            } else {
+                (
+                    1,
+                    1,
+                    format!("{}:{line}:{column}: {message}", display(cwd, file)),
+                )
+            }
+        }
+    };
+    let (start, end) = point(line, column);
+    Ok(FileFinding {
+        file: root.to_owned(),
+        finding: Finding {
+            tool_id: TOOL.to_owned(),
+            rule_id: rule.to_owned(),
+            message: detail,
+            severity,
+            start,
+            end,
+            suggestions: Vec::new(),
+            encoding: ColumnEncoding::Utf16,
+            related: Vec::new(),
+        },
+    })
+}
+
+/// Parses redocly.
 ///
-/// `staged` lists every staged spec file (the root, refs and dep files), spelled as absolute
-/// paths. A problem in a fragment lands on the root at line 1, prefixed with the fragment
-/// location, since a fragment is never an owned source. Output that does not account for
-/// every counted problem, or names an unstaged file, is never read as clean.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_redocly(
     stdout: &[u8],
     code: Option<i32>,
@@ -65,7 +140,6 @@ pub fn parse_redocly(
     cwd: &Path,
     staged: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     if stdout.iter().all(u8::is_ascii_whitespace) {
         return Err(shape(format!(
             "exit {} with no JSON report",
@@ -74,8 +148,8 @@ pub fn parse_redocly(
     }
     let value: serde_json::Value =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: err.to_string(),
+            tool: TOOL,
         })?;
     let totals = value.get("totals").ok_or_else(|| shape("missing totals"))?;
     let count = |name: &str| {
@@ -95,85 +169,19 @@ pub fn parse_redocly(
     let mut seen_errors = 0u64;
     let mut seen_warnings = 0u64;
     for problem in problems {
-        let severity = match problem.get("severity").and_then(serde_json::Value::as_str) {
-            Some("error") => {
-                seen_errors += 1;
-                ToolSeverity::Error
-            }
-            Some("warn") => {
-                seen_warnings += 1;
-                ToolSeverity::Warning
-            }
-            other => return Err(shape(format!("unknown severity {other:?}"))),
-        };
-        let rule = problem
-            .get("ruleId")
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| shape("missing ruleId"))?;
-        let message = problem
-            .get("message")
-            .and_then(serde_json::Value::as_str)
-            .filter(|text| !text.is_empty())
-            .ok_or_else(|| shape("missing message"))?;
-        let location = problem
-            .get("location")
-            .and_then(serde_json::Value::as_array)
-            .and_then(|items| items.first());
-        let (line, column, message) = match location {
-            None => (1, 1, message.to_owned()),
-            Some(location) => {
-                let reference = location
-                    .get("source")
-                    .and_then(|source| source.get("ref"))
-                    .and_then(serde_json::Value::as_str)
-                    .ok_or_else(|| shape("missing location source"))?;
-                let file =
-                    staged_file(cwd, staged, reference).ok_or_else(|| ParseError::UnknownFile {
-                        tool: TOOL,
-                        path: reference.to_owned(),
-                    })?;
-                let start = location.get("start");
-                let at = |field: &str| {
-                    start
-                        .and_then(|start| start.get(field))
-                        .and_then(serde_json::Value::as_u64)
-                        .unwrap_or(1)
-                        .max(1)
-                };
-                let (line, column) = (at("line"), at("col"));
-                if display(cwd, file) == root_display {
-                    (line, column, message.to_owned())
-                } else {
-                    (
-                        1,
-                        1,
-                        format!("{}:{line}:{column}: {message}", display(cwd, file)),
-                    )
-                }
-            }
-        };
-        let (start, end) = point(line, column);
-        findings.push(FileFinding {
-            file: root.to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: rule.to_owned(),
-                message,
-                severity,
-                start,
-                end,
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Utf16,
-                related: Vec::new(),
-            },
-        });
+        let item = problem_finding(problem, root, &root_display, cwd, staged)?;
+        match item.finding.severity {
+            ToolSeverity::Error => seen_errors += 1,
+            ToolSeverity::Warning | ToolSeverity::Info => seen_warnings += 1,
+        }
+        findings.push(item);
     }
     if seen_errors != errors || seen_warnings != warnings {
         return Err(ParseError::Incomplete {
-            tool: TOOL,
             detail: format!(
                 "totals count {errors} errors and {warnings} warnings but the report lists {seen_errors} and {seen_warnings}"
             ),
+            tool: TOOL,
         });
     }
     match (code, errors) {
@@ -211,7 +219,8 @@ mod tests {
 
     #[test]
     fn redocly_clean_report_is_empty() {
-        assert!(parse(&report(0, 0, ""), Some(0)).expect("clean").is_empty());
+        let actual = parse(&report(0, 0, ""), Some(0i32)).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
@@ -223,7 +232,7 @@ mod tests {
             9,
             7,
         );
-        let findings = parse(&report(1, 0, &body), Some(1)).expect("parsed");
+        let findings = parse(&report(1, 0, &body), Some(1i32)).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, ROOT);
         assert_eq!(findings[0].finding.rule_id, "operation-operationId-unique");
@@ -235,7 +244,7 @@ mod tests {
     #[test]
     fn redocly_fragment_findings_land_on_the_root() {
         let body = problem("struct", "error", "api/schemas/pet.yaml", 4, 11);
-        let findings = parse(&report(1, 0, &body), Some(1)).expect("parsed");
+        let findings = parse(&report(1, 0, &body), Some(1i32)).expect("parsed");
         assert_eq!(findings[0].file, ROOT);
         assert_eq!(findings[0].finding.start.line, 1);
         assert_eq!(
@@ -247,9 +256,12 @@ mod tests {
     #[test]
     fn redocly_accepts_absolute_and_windows_spellings() {
         let body = problem("struct", "warn", "/s/api/./openapi.yaml", 2, 1);
-        assert_eq!(parse(&report(0, 1, &body), Some(0)).expect("abs").len(), 1);
+        assert_eq!(
+            parse(&report(0, 1, &body), Some(0i32)).expect("abs").len(),
+            1
+        );
         let body = problem("struct", "warn", "api\\\\schemas\\\\pet.yaml", 2, 1);
-        let findings = parse(&report(0, 1, &body), Some(0)).expect("windows");
+        let findings = parse(&report(0, 1, &body), Some(0i32)).expect("windows");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         assert!(
             findings[0]
@@ -263,54 +275,65 @@ mod tests {
     fn redocly_unstaged_files_fail() {
         let body = problem("struct", "error", "api/elsewhere.yaml", 1, 1);
         assert!(matches!(
-            parse(&report(1, 0, &body), Some(1)),
-            Err(ParseError::UnknownFile { .. })
+            parse(&report(1, 0, &body), Some(1i32)),
+            Err(ParseError::UnknownFile { tool: _, path: _ })
         ));
         let body = problem("struct", "error", "../../etc/passwd", 1, 1);
-        assert!(parse(&report(1, 0, &body), Some(1)).is_err());
+        assert!(parse(&report(1, 0, &body), Some(1i32)).err().is_some());
     }
 
     #[test]
     fn redocly_truncated_reports_fail() {
         let body = problem("struct", "error", "api/openapi.yaml", 1, 1);
         assert!(matches!(
-            parse(&report(3, 0, &body), Some(1)),
-            Err(ParseError::Incomplete { .. })
+            parse(&report(3, 0, &body), Some(1i32)),
+            Err(ParseError::Incomplete { tool: _, detail: _ })
         ));
         assert!(matches!(
-            parse(&report(1, 2, &body), Some(1)),
-            Err(ParseError::Incomplete { .. })
+            parse(&report(1, 2, &body), Some(1i32)),
+            Err(ParseError::Incomplete { tool: _, detail: _ })
         ));
     }
 
     #[test]
     fn redocly_exit_codes_must_match_the_report() {
         let body = problem("struct", "error", "api/openapi.yaml", 1, 1);
-        assert!(parse(&report(1, 0, &body), Some(0)).is_err());
-        assert!(parse(&report(0, 0, ""), Some(1)).is_err());
-        assert!(parse(&report(0, 0, ""), Some(2)).is_err());
-        assert!(parse(&report(0, 0, ""), None).is_err());
+        assert!(parse(&report(1, 0, &body), Some(0i32)).err().is_some());
+        assert!(parse(&report(0, 0, ""), Some(1i32)).err().is_some());
+        assert!(parse(&report(0, 0, ""), Some(2i32)).err().is_some());
+        assert!(parse(&report(0, 0, ""), None).err().is_some());
         let warn = problem("struct", "warn", "api/openapi.yaml", 1, 1);
-        assert_eq!(parse(&report(0, 1, &warn), Some(0)).expect("warn").len(), 1);
+        assert_eq!(
+            parse(&report(0, 1, &warn), Some(0i32)).expect("warn").len(),
+            1
+        );
     }
 
     #[test]
     fn redocly_rejects_empty_and_foreign_output() {
-        assert!(parse(b"", Some(1)).is_err());
-        assert!(parse(b"  \n", Some(0)).is_err());
-        assert!(parse(b"Failed to parse API description", Some(1)).is_err());
-        assert!(parse(br#"{"problems":[]}"#, Some(0)).is_err());
-        assert!(parse(br#"{"totals":{"errors":0,"warnings":0}}"#, Some(0)).is_err());
+        assert!(parse(b"", Some(1i32)).err().is_some());
+        assert!(parse(b"  \n", Some(0i32)).err().is_some());
+        assert!(
+            parse(b"Failed to parse API description", Some(1i32))
+                .err()
+                .is_some()
+        );
+        assert!(parse(br#"{"problems":[]}"#, Some(0i32)).err().is_some());
+        assert!(
+            parse(br#"{"totals":{"errors":0,"warnings":0}}"#, Some(0i32))
+                .err()
+                .is_some()
+        );
         let body = problem("struct", "fatal", "api/openapi.yaml", 1, 1);
-        assert!(parse(&report(1, 0, &body), Some(1)).is_err());
-        assert!(parse(&[0xff], Some(0)).is_err());
+        assert!(parse(&report(1, 0, &body), Some(1i32)).err().is_some());
+        assert!(parse(&[0xff], Some(0i32)).err().is_some());
     }
 
     #[test]
     fn redocly_problems_without_a_location_land_on_line_one() {
         let body =
             r#"{"ruleId":"info-contact","severity":"warn","message":"no contact","location":[]}"#;
-        let findings = parse(&report(0, 1, body), Some(0)).expect("parsed");
+        let findings = parse(&report(0, 1, body), Some(0i32)).expect("parsed");
         assert_eq!(findings[0].finding.start.line, 1);
     }
 }

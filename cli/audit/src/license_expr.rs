@@ -1,61 +1,95 @@
+use spdx::expression;
+use spdx::expression::ExprNode;
+use spdx::expression::Operator;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The tier enum.
 pub enum Tier {
+    /// The distributed variant.
     Distributed,
+    /// The internal variant.
     Internal,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The id class enum.
 pub enum IdClass {
+    /// The allow variant.
     Allow,
-    Review,
-    Deny,
+    /// The blocked variant.
     Blocked,
+    /// The deny variant.
+    Deny,
+    /// The review variant.
+    Review,
+    /// The unlisted variant.
     Unlisted,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Ord)]
+/// The tier outcome enum.
+#[non_exhaustive]
 pub enum TierOutcome {
+    /// The allow variant.
     Allow,
+    /// The review variant.
     Review,
+    /// The deny variant.
     Deny,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The license expr enum.
+#[non_exhaustive]
 pub enum LicenseExpr {
-    Ident(String),
-    Or(Vec<LicenseExpr>),
-    And(Vec<LicenseExpr>),
+    /// The and variant.
+    And(
+        /// The and value.
+        Vec<Self>,
+    ),
+    /// The ident variant.
+    Ident(
+        /// The ident value.
+        String,
+    ),
+    /// The or variant.
+    Or(
+        /// The or value.
+        Vec<Self>,
+    ),
+    /// The unknown variant.
+    Unknown,
+    /// The with variant.
     With {
-        base: Box<LicenseExpr>,
+        /// The base.
+        base: Box<Self>,
+        /// The exception.
         exception: String,
+        /// The text.
         text: String,
     },
-    Unknown,
 }
 
-pub fn parse_license(text: &str) -> LicenseExpr {
+#[must_use]
+pub(crate) fn parse_license(text: &str) -> LicenseExpr {
     let parsed = spdx::Expression::parse(text)
         .or_else(|_| spdx::Expression::parse_mode(text, spdx::ParseMode::LAX));
-    let expr = match parsed {
-        Ok(expr) => expr,
-        Err(_) => return LicenseExpr::Unknown,
+    let Ok(expr) = parsed else {
+        return LicenseExpr::Unknown;
     };
     let mut stack: Vec<LicenseExpr> = Vec::new();
     for node in expr.iter() {
         match node {
-            spdx::expression::ExprNode::Req(req) => stack.push(leaf_expr(req)),
-            spdx::expression::ExprNode::Op(op) => {
-                let rhs = match stack.pop() {
-                    Some(expr) => expr,
-                    None => return LicenseExpr::Unknown,
+            ExprNode::Req(req) => stack.push(leaf_expr(req)),
+            ExprNode::Op(op) => {
+                let Some(rhs) = stack.pop() else {
+                    return LicenseExpr::Unknown;
                 };
-                let lhs = match stack.pop() {
-                    Some(expr) => expr,
-                    None => return LicenseExpr::Unknown,
+                let Some(lhs) = stack.pop() else {
+                    return LicenseExpr::Unknown;
                 };
                 stack.push(match op {
-                    spdx::expression::Operator::Or => merge_or(lhs, rhs),
-                    spdx::expression::Operator::And => merge_and(lhs, rhs),
+                    Operator::Or => merge_or(lhs, rhs),
+                    Operator::And => merge_and(lhs, rhs),
                 });
             }
         }
@@ -67,15 +101,16 @@ pub fn parse_license(text: &str) -> LicenseExpr {
     }
 }
 
-fn leaf_expr(req: &spdx::expression::ExpressionReq) -> LicenseExpr {
-    match &req.req.addition {
-        Some(addition) => {
+fn leaf_expr(req: &expression::ExpressionReq) -> LicenseExpr {
+    match req.req.addition {
+        Some(ref addition) => {
             let base = req.req.license.to_string();
             let exception = addition.to_string();
+            let text = format!("{base} WITH {exception}");
             LicenseExpr::With {
-                text: format!("{base} WITH {exception}"),
                 base: Box::new(LicenseExpr::Ident(base)),
                 exception,
+                text,
             }
         }
         None => LicenseExpr::Ident(req.req.license.to_string()),
@@ -85,11 +120,31 @@ fn leaf_expr(req: &spdx::expression::ExpressionReq) -> LicenseExpr {
 fn merge_or(lhs: LicenseExpr, rhs: LicenseExpr) -> LicenseExpr {
     let mut disjuncts = match lhs {
         LicenseExpr::Or(items) => items,
-        other => vec![other],
+        other @ (LicenseExpr::Ident(_) | LicenseExpr::And(_) | LicenseExpr::Unknown) => vec![other],
+        LicenseExpr::With {
+            base,
+            exception,
+            text,
+        } => vec![LicenseExpr::With {
+            base,
+            exception,
+            text,
+        }],
     };
     match rhs {
         LicenseExpr::Or(mut items) => disjuncts.append(&mut items),
-        other => disjuncts.push(other),
+        other @ (LicenseExpr::Ident(_) | LicenseExpr::And(_) | LicenseExpr::Unknown) => {
+            disjuncts.push(other);
+        }
+        LicenseExpr::With {
+            base,
+            exception,
+            text,
+        } => disjuncts.push(LicenseExpr::With {
+            base,
+            exception,
+            text,
+        }),
     }
     LicenseExpr::Or(disjuncts)
 }
@@ -97,15 +152,38 @@ fn merge_or(lhs: LicenseExpr, rhs: LicenseExpr) -> LicenseExpr {
 fn merge_and(lhs: LicenseExpr, rhs: LicenseExpr) -> LicenseExpr {
     let mut conjuncts = match lhs {
         LicenseExpr::And(items) => items,
-        other => vec![other],
+        other @ (LicenseExpr::Ident(_) | LicenseExpr::Or(_) | LicenseExpr::Unknown) => vec![other],
+        LicenseExpr::With {
+            base,
+            exception,
+            text,
+        } => vec![LicenseExpr::With {
+            base,
+            exception,
+            text,
+        }],
     };
     match rhs {
         LicenseExpr::And(mut items) => conjuncts.append(&mut items),
-        other => conjuncts.push(other),
+        other @ (LicenseExpr::Ident(_) | LicenseExpr::Or(_) | LicenseExpr::Unknown) => {
+            conjuncts.push(other);
+        }
+        LicenseExpr::With {
+            base,
+            exception,
+            text,
+        } => conjuncts.push(LicenseExpr::With {
+            base,
+            exception,
+            text,
+        }),
     }
     LicenseExpr::And(conjuncts)
 }
 
+/// Evaluate license.
+#[must_use]
+#[inline]
 pub fn evaluate_license(
     text: &str,
     tier: Tier,
@@ -118,19 +196,22 @@ pub fn evaluate_license(
     evaluate(&parse_license(text), tier, lookup, approved)
 }
 
+/// Evaluate.
+#[must_use]
+#[inline]
 pub fn evaluate(
     expr: &LicenseExpr,
     tier: Tier,
     lookup: &dyn Fn(&str) -> IdClass,
     approved: &dyn Fn(&str) -> bool,
 ) -> TierOutcome {
-    match expr {
-        LicenseExpr::Ident(id) => evaluate_ident(id, tier, lookup, approved),
+    match *expr {
+        LicenseExpr::Ident(ref id) => evaluate_ident(id, tier, lookup, approved),
         LicenseExpr::Unknown => match tier {
             Tier::Distributed => TierOutcome::Deny,
             Tier::Internal => TierOutcome::Allow,
         },
-        LicenseExpr::Or(disjuncts) => {
+        LicenseExpr::Or(ref disjuncts) => {
             let mut outcome = TierOutcome::Deny;
             for disjunct in disjuncts {
                 let next = evaluate(disjunct, tier, lookup, approved);
@@ -143,7 +224,7 @@ pub fn evaluate(
             }
             outcome
         }
-        LicenseExpr::And(conjuncts) => {
+        LicenseExpr::And(ref conjuncts) => {
             let mut outcome = TierOutcome::Allow;
             for conjunct in conjuncts {
                 let next = evaluate(conjunct, tier, lookup, approved);
@@ -156,7 +237,11 @@ pub fn evaluate(
             }
             outcome
         }
-        LicenseExpr::With { base, text, .. } => {
+        LicenseExpr::With {
+            ref base,
+            ref text,
+            ..
+        } => {
             if approved(text) {
                 return TierOutcome::Allow;
             }
@@ -168,10 +253,12 @@ pub fn evaluate(
     }
 }
 
-pub fn fails_in_tier(outcome: TierOutcome, tier: Tier) -> bool {
+#[must_use]
+/// Fails in tier.
+#[inline]
+pub const fn fails_in_tier(outcome: TierOutcome, tier: Tier) -> bool {
     match (outcome, tier) {
-        (TierOutcome::Deny, _) => true,
-        (TierOutcome::Review, Tier::Distributed) => true,
+        (TierOutcome::Deny, _) | (TierOutcome::Review, Tier::Distributed) => true,
         (TierOutcome::Review, Tier::Internal) | (TierOutcome::Allow, _) => false,
     }
 }
@@ -186,14 +273,14 @@ fn evaluate_ident(
         return TierOutcome::Allow;
     }
     match (lookup(id), tier) {
-        (IdClass::Allow, _) => TierOutcome::Allow,
-        (IdClass::Blocked, _) => TierOutcome::Deny,
+        (IdClass::Blocked, _) | (IdClass::Deny | IdClass::Unlisted, Tier::Distributed) => {
+            TierOutcome::Deny
+        }
         (IdClass::Review, Tier::Distributed) => TierOutcome::Review,
-        (IdClass::Review, Tier::Internal) => TierOutcome::Allow,
-        (IdClass::Deny, Tier::Distributed) => TierOutcome::Deny,
-        (IdClass::Deny, Tier::Internal) => TierOutcome::Allow,
-        (IdClass::Unlisted, Tier::Distributed) => TierOutcome::Deny,
-        (IdClass::Unlisted, Tier::Internal) => TierOutcome::Allow,
+        (IdClass::Allow, _)
+        | (IdClass::Review | IdClass::Deny | IdClass::Unlisted, Tier::Internal) => {
+            TierOutcome::Allow
+        }
     }
 }
 
@@ -205,7 +292,7 @@ mod tests {
     fn table(entries: &[(&str, IdClass)]) -> HashMap<String, IdClass> {
         entries
             .iter()
-            .map(|(id, class)| ((*id).to_owned(), *class))
+            .map(|&(id, class)| (id.to_owned(), class))
             .collect()
     }
 

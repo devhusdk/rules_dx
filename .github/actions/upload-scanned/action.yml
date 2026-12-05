@@ -1,0 +1,33 @@
+name: upload-scanned
+description: Upload a path as an artifact only after it passes the secret scan.
+inputs:
+  name:
+    description: Artifact name.
+    required: true
+  path:
+    description: File or directory to scan and upload.
+    required: true
+  retention-days:
+    description: Days to keep the artifact.
+    required: false
+    default: "7"
+  overwrite:
+    description: Replace an artifact of the same name.
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - id: scan
+      if: ${{ always() }}
+      uses: ./.github/actions/assert-no-secret
+      with:
+        path: ${{ inputs.path }}
+    - if: ${{ always() && steps.scan.outcome == 'success' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: ignore
+        overwrite: ${{ inputs.overwrite }}

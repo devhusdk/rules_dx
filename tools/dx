@@ -1,5 +1,6 @@
 #!/bin/sh
-set -eu
+# shellcheck shell=sh
+set -u
 die() {
   echo "dx: $1" >&2
   exit 1
@@ -7,10 +8,15 @@ die() {
 is_ci() {
   case "${CI:-}" in
   [Tt][Rr][Uu][Ee] | 1 | [Yy][Ee][Ss]) return 0 ;;
+  *) ;;
   esac
   return 1
 }
-root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+case $0 in
+*/*) self_dir=${0%/*} ;;
+*) self_dir=. ;;
+esac
+root=$(CDPATH='' cd -- "${self_dir:-/}/.." && pwd) || exit
 os=
 exe=
 case "$(uname -s)" in
@@ -22,7 +28,29 @@ MINGW* | MSYS* | CYGWIN*)
   MSYS2_ARG_CONV_EXCL='*'
   export MSYS2_ARG_CONV_EXCL
   ;;
+*) ;;
 esac
+# Says whether $1 is rooted, so it does not move with the current directory.
+rooted() {
+  case $1 in
+  /*) return 0 ;;
+  *) ;;
+  esac
+  [ "$os" = windows ] || return 1
+  case $1 in
+  \\* | [A-Za-z]:/* | [A-Za-z]:\\*) return 0 ;;
+  *) ;;
+  esac
+  return 1
+}
+# Prints the user cache dir. The XDG spec says to skip a relative XDG_CACHE_HOME; it would give each cwd its own cache.
+user_cache() {
+  if [ -n "${XDG_CACHE_HOME:-}" ] && rooted "$XDG_CACHE_HOME"; then
+    printf '%s\n' "$XDG_CACHE_HOME"
+  elif [ -n "${HOME:-}" ]; then
+    printf '%s\n' "$HOME/.cache"
+  fi
+}
 if [ "$os" = linux ] && [ -z "${MALLOC_ARENA_MAX+x}" ]; then
   case ${GLIBC_TUNABLES:-} in
   *glibc.malloc.arena_max*) ;;
@@ -30,7 +58,14 @@ if [ "$os" = linux ] && [ -z "${MALLOC_ARENA_MAX+x}" ]; then
   esac
 fi
 source_checkout() {
-  [ -f "$1/cli/cli/BUILD.bazel" ] && grep -q '^    name = "rules_dx",' "$1/MODULE.bazel" 2>/dev/null
+  [ -f "$1/cli/cli/BUILD.bazel" ] && [ -f "$1/MODULE.bazel" ] || return 1
+  while IFS= read -r sc_line || [ -n "$sc_line" ]; do
+    case $sc_line in
+    '    name = "rules_dx",'*) return 0 ;;
+    *) ;;
+    esac
+  done <"$1/MODULE.bazel" 2>/dev/null
+  return 1
 }
 execroot_marker() {
   _p=${1%/*}
@@ -39,8 +74,33 @@ execroot_marker() {
 bin="$root/bazel-bin/cli/cli/dx$exe"
 state="$root/.dx/local/launcher"
 if [ "${1:-}" = worktree ] && [ "${2:-}" = hook ]; then
+  [ "${3:-}" != git ] || exit 0
   [ -x "$state/dx$exe" ] && exec "$state/dx$exe" "$@"
   [ -x "$bin" ] && exec "$bin" "$@"
+  # No dx is built yet, as in a fresh clone. Agents run guard and stop on every tool call, and their hook timeout
+  # would kill the first dx build again and again, so they pass. Without a dx no slot is leased; guard still holds
+  # back a deploy with --apply.
+  case ${3:-} in
+  guard)
+    hk_in=
+    while IFS= read -r hk_line || [ -n "$hk_line" ]; do hk_in="$hk_in $hk_line"; done
+    case $hk_in in
+    *deploy*)
+      case $hk_in in
+      *--apply*)
+        echo "dx: dx is not built yet; run tools/dx --version, then run the deploy again" >&2
+        exit 2
+        ;;
+      *) ;;
+      esac
+      ;;
+    *) ;;
+    esac
+    exit 0
+    ;;
+  stop | bazel) exit 0 ;;
+  *) ;;
+  esac
 fi
 here=$(pwd -P) || here=/
 while [ "$here" != / ]; do
@@ -56,45 +116,373 @@ while [ "$here" != / ]; do
       here=$v
       break
     fi
+    # An execroot can sit inside another one (a test's temp dir, say); never climb into the outer one's checkout.
+    here=/
+    break
   fi
   here=${here%/*}
   here=${here:-/}
 done
-if [ "$here" != / ] && [ "$here" != "$(cd -P -- "$root" && pwd -P)" ] && [ -x "$here/tools/dx" ]; then
+root_p=$(cd -P -- "$root" && pwd -P) || root_p=
+if [ "$here" != / ] && [ "$here" != "$root_p" ] && [ -x "$here/tools/dx" ]; then
   exec "$here/tools/dx" "$@"
 fi
-# Worktree add and release must stay fast and must not wait on Bazel: run the last built dx without a stale check.
-# Keep this list in sync with tools/dx.cmd.
+if [ -e "$root/.git" ] && command -v git >/dev/null 2>&1; then
+  md_want='sh tools/lock-merge %O %A %B %P'
+  md_have=$(git -C "$root" config --get merge.dx-module-lock.driver 2>/dev/null) || md_have=
+  [ "$md_have" = "$md_want" ] || git -C "$root" config merge.dx-module-lock.driver "$md_want" 2>/dev/null || :
+fi
+# Outside CI, a BuildBuddy key in the environment turns on --config=bb-ro through this file, which .bazelrc imports, so
+# contributors and agents read the remote cache by default. Without a key the file goes away: BuildBuddy refuses a
+# missing key, so a keyless read only adds an error to every build. Keep in sync with tools/dx.cmd.
+rcache="$root/.dx/local/remote_cache.bazelrc"
+if ! is_ci && [ -n "${BUILDBUDDY_API_KEY:-}${REMOTE_CACHE_HEADER:-}" ]; then
+  [ -f "$rcache" ] || { mkdir -p "${rcache%/*}" && printf '%s\n' 'common --config=bb-ro' >"$rcache.$$" && mv -f "$rcache.$$" "$rcache"; } 2>/dev/null || rm -f "$rcache.$$"
+else
+  rm -f "$rcache"
+fi
+# Without bazel on PATH, the Bazelisk pinned in tools/bazelisk/pin.env is kept under the user cache and used as
+# bazel. dx runs bazel from PATH, so its directory goes on PATH for dx too. Sets bz_dir; fails when there is no pin.
+bazelisk_pin() {
+  case $os/$(uname -m) in
+  linux/x86_64) bz_arch=linux-amd64 bz_key=BAZELISK_SHA256_LINUX_AMD64 ;;
+  linux/aarch64 | linux/arm64) bz_arch=linux-arm64 bz_key=BAZELISK_SHA256_LINUX_ARM64 ;;
+  macos/x86_64) bz_arch=darwin-amd64 bz_key=BAZELISK_SHA256_DARWIN_AMD64 ;;
+  macos/arm64) bz_arch=darwin-arm64 bz_key=BAZELISK_SHA256_DARWIN_ARM64 ;;
+  windows/x86_64 | windows/AMD64) bz_arch=windows-amd64.exe bz_key=BAZELISK_SHA256_WINDOWS_AMD64 ;;
+  windows/aarch64 | windows/arm64 | windows/ARM64) bz_arch=windows-arm64.exe bz_key=BAZELISK_SHA256_WINDOWS_ARM64 ;;
+  *) return 1 ;;
+  esac
+  bz_v=
+  bz_sum=
+  [ -r "$root/tools/bazelisk/pin.env" ] || return 1
+  while IFS='=' read -r bz_k bz_val || [ -n "$bz_k" ]; do
+    bz_val=${bz_val%"$(printf '\r')"}
+    case $bz_k in
+    BAZELISK_VERSION) bz_v=$bz_val ;;
+    "$bz_key") bz_sum=$bz_val ;;
+    *) ;;
+    esac
+  done <"$root/tools/bazelisk/pin.env"
+  bz_cache=$(user_cache)
+  bz_cache=${bz_cache:-${LOCALAPPDATA:-}}
+  [ -n "$bz_v" ] && [ -n "$bz_sum" ] && [ -n "$bz_cache" ] || return 1
+  bz_dir=$bz_cache/dx/bazelisk/$bz_v
+  bz_name=bazel$exe
+}
+# Prints the sha256 line of the file $1.
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1"
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1"
+  else
+    return 1
+  fi
+}
+# Downloads $1 to the file $3 through a temp file and keeps it, executable, only when its sha256 is $2. $4 names it
+# and $5 holds its pin in messages. Returns 2 when curl or wget cannot fetch it.
+fetch_pinned() {
+  fp_tmp=$3.$$
+  mkdir -p "${3%/*}" || return 1
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$fp_tmp" "$1" || {
+      rm -f "$fp_tmp"
+      return 2
+    }
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q --https-only -O "$fp_tmp" "$1" || {
+      rm -f "$fp_tmp"
+      return 2
+    }
+  else
+    echo "dx: neither curl nor wget is on PATH" >&2
+    return 1
+  fi
+  fp_got=$(sha256_of "$fp_tmp") || fp_got=
+  if [ "${fp_got%% *}" != "$2" ]; then
+    rm -f "$fp_tmp"
+    echo "dx: the $4 download does not match its sha256 in $5" >&2
+    return 1
+  fi
+  if ! { chmod +x "$fp_tmp" && mv -f "$fp_tmp" "$3"; }; then
+    rm -f "$fp_tmp"
+    return 1
+  fi
+}
+download_bazelisk() {
+  bz_url=https://github.com/bazelbuild/bazelisk/releases/download/v$bz_v/bazelisk-$bz_arch
+  echo "dx: bazel is not on PATH; fetching Bazelisk $bz_v to $bz_dir" >&2
+  fetch_pinned "$bz_url" "$bz_sum" "$bz_dir/$bz_name" Bazelisk tools/bazelisk/pin.env || {
+    [ $? -ne 2 ] || die "cannot download Bazelisk from github.com; allow it in the network settings or put bazel on PATH"
+    return 1
+  }
+}
+bazel_pin() {
+  bz_ver=${USE_BAZEL_VERSION:-}
+  if [ -z "$bz_ver" ] && [ -r "$root/.bazelversion" ]; then IFS= read -r bz_ver <"$root/.bazelversion" || :; fi
+  bz_ver=${bz_ver%"$(printf '\r')"}
+  bz_fork=bazelbuild
+  case $bz_ver in */*) bz_fork=${bz_ver%%/*} bz_ver=${bz_ver#*/} ;; *) ;; esac
+}
+if ! command -v bazel >/dev/null 2>&1 && bazelisk_pin; then
+  if [ -x "$bz_dir/$bz_name" ] || download_bazelisk; then
+    PATH=$bz_dir:$PATH
+    bz_bazel_arch=$bz_arch
+    case $bz_arch in *amd64*) bz_bazel_arch=${bz_arch%amd64*}x86_64${bz_arch#*amd64} ;; *) ;; esac
+    bazel_pin
+    BAZELISK_BASE_URL=${BAZELISK_BASE_URL:-https://github.com/$bz_fork/bazel/releases/download}
+    export PATH BAZELISK_BASE_URL
+  fi
+fi
+# A release checkout pins the released dx in cli/prebuilt/pins.bzl. Linux runs that dx instead of building one when
+# the checkout is that release: a git checkout at tag v<DX_VERSION> with no tracked edits, or a release archive.
+# Sets pb_v, pb_url, pb_sum and pb_bin; fails when the checkout does not match.
+prebuilt_pin() {
+  case $os/$(uname -m) in
+  linux/x86_64) pb_key=linux_x86_64 ;;
+  linux/aarch64 | linux/arm64) pb_key=linux_arm64 ;;
+  *) return 1 ;;
+  esac
+  pb_v=
+  pb_url=
+  pb_sum=
+  pb_in=
+  [ -r "$root/cli/prebuilt/pins.bzl" ] || return 1
+  while IFS= read -r pb_line || [ -n "$pb_line" ]; do
+    pb_line=${pb_line%"$(printf '\r')"}
+    case $pb_line in
+    'DX_VERSION = "'*'"') pb_v=${pb_line#*\"} pb_v=${pb_v%\"} ;;
+    'URL_TEMPLATE = "'*'"') pb_url=${pb_line#*\"} pb_url=${pb_url%\"} ;;
+    '    "dx": {') pb_in=1 ;;
+    '    }'*) pb_in= ;;
+    "        \"$pb_key\": \""*'",') [ -z "$pb_in" ] || pb_sum=${pb_line#*: \"} pb_sum=${pb_sum%\",} ;;
+    *) ;;
+    esac
+  done <"$root/cli/prebuilt/pins.bzl"
+  [ -n "$pb_v" ] && [ "$pb_v" != 0.0.0 ] && [ -n "$pb_url" ] && [ -n "$pb_sum" ] || return 1
+  if [ -e "$root/.git" ]; then
+    command -v git >/dev/null 2>&1 || return 1
+    pb_head=$(git -C "$root" rev-parse -q --verify HEAD 2>/dev/null) || return 1
+    pb_tag=$(git -C "$root" rev-parse -q --verify "refs/tags/v$pb_v^{commit}" 2>/dev/null) || return 1
+    [ "$pb_head" = "$pb_tag" ] || return 1
+    git -C "$root" diff --quiet HEAD -- 2>/dev/null || return 1
+  fi
+  pb_cache=$(user_cache)
+  [ -n "$pb_cache" ] || return 1
+  pb_bin=$pb_cache/dx/prebuilt/$pb_sum/dx
+  pb_url=${pb_url%%"{version}"*}$pb_v${pb_url#*"{version}"}
+  pb_url=${pb_url%%"{asset}"*}dx-${pb_key%%_*}-${pb_key#*_}${pb_url#*"{asset}"}
+}
+if prebuilt_pin; then
+  if [ -x "$pb_bin" ] || {
+    echo "dx: fetching the released dx $pb_v to ${pb_bin%/*}" >&2
+    fetch_pinned "$pb_url" "$pb_sum" "$pb_bin" "released dx" cli/prebuilt/pins.bzl
+  }; then
+    exec "$pb_bin" "$@"
+  fi
+  echo "dx: cannot fetch the released dx $pb_v; building //cli/cli:dx instead" >&2
+fi
+# False only when curl or wget runs and cannot fetch $1. Redirects are followed: GitHub serves release files from
+# another host.
+reachable() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --max-time 10 -o /dev/null "$1" 2>/dev/null
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -T 10 -O /dev/null "$1"
+  fi
+}
+# False only when the launcher put Bazelisk on PATH and the pinned Bazel's checksum cannot be fetched from
+# BAZELISK_BASE_URL. Sets bz_base_host.
+bazel_reachable() {
+  [ -n "${bz_bazel_arch:-}" ] || return 0
+  [ -n "$bz_ver" ] || return 0
+  bz_base_host=${BAZELISK_BASE_URL#*://}
+  bz_base_host=${bz_base_host%%/*}
+  reachable "$BAZELISK_BASE_URL/$bz_ver/bazel-$bz_ver-$bz_bazel_arch.sha256"
+}
+# True when an input of the last built dx is newer than that build. With arguments, only inputs under those path
+# prefixes count.
+input_newer() {
+  while IFS= read -r st_p || [ -n "$st_p" ]; do
+    st_p=${st_p#//}
+    st_p=${st_p#:}
+    case $st_p in
+    *:*) st_p=${st_p%%:*}/${st_p#*:} ;;
+    *) ;;
+    esac
+    [ -n "$st_p" ] || continue
+    if [ $# -gt 0 ]; then
+      st_m=
+      for st_x in "$@"; do
+        case $st_p in "$st_x"*) st_m=1 ;; *) ;; esac
+      done
+      [ -n "$st_m" ] || continue
+    fi
+    [ "$root/$st_p" -nt "$state/built" ] && return 0
+  done <"$state/inputs"
+  return 1
+}
+# Worktree add, release and --help must stay fast and must not wait on Bazel: run the last built dx without a stale
+# check, unless a worktree source is newer than that dx. Keep this list and the prefixes in sync with tools/dx.cmd.
 if [ "${1:-}" = worktree ]; then
   case "${2:-}" in
-  add | release)
-    [ -x "$state/dx$exe" ] && exec "$state/dx$exe" "$@"
-    [ -x "$bin" ] && exec "$bin" "$@"
+  add | release | --help | -h)
+    if [ -s "$state/inputs" ] && [ -f "$state/built" ] && input_newer cli/worktree/ cli/process/; then
+      echo "dx: worktree sources are newer than the built dx; rebuilding" >&2
+    else
+      [ -x "$state/dx$exe" ] && exec "$state/dx$exe" "$@"
+      [ -x "$bin" ] && exec "$bin" "$@"
+    fi
     ;;
+  *) ;;
   esac
 fi
+# Sets rc_u to $1 without one pair of matching outer quotes.
+rc_unq() {
+  rc_u=$1
+  case $1 in
+  \"*\" | \'*\') rc_u=${1#?} rc_u=${rc_u%?} ;;
+  *) ;;
+  esac
+}
+# Succeeds when the newline separated words in $2 include $1.
+rc_has() {
+  case "
+$2
+" in
+  *"
+$1
+"*) return 0 ;;
+  *) return 1 ;;
+  esac
+}
+# Scans one bazelrc file and the files it imports. Prints one word per line: cache when a disk cache option is set, gc
+# when a disk cache gc option is set, cgc when a repository contents cache gc option is set, rgc when a repository cache gc option is set. Always run it in a command
+# substitution: it sets -f and its variables are not restored.
+rc_scan() {
+  set -f
+  rs_file=$1
+  rs_depth=$2
+  if [ -z "$rs_file" ] || [ "$rs_depth" -gt 16 ]; then return 1; fi
+  case "$rc_seen" in
+  *"
+$rs_file
+"*) return 1 ;;
+  *) ;;
+  esac
+  rc_seen="$rc_seen$rs_file
+"
+  [ -r "$rs_file" ] || return 1
+  rs_cr=$(printf '\r')
+  rs_ws=" 	$rs_cr"
+  rs_tok='%workspace%'
+  rs_gc=
+  rs_cache=
+  rs_cgc=
+  rs_rgc=
+  while IFS= read -r rs_line || [ -n "$rs_line" ]; do
+    case $rs_line in
+    *[!"$rs_ws"]*) ;;
+    *) continue ;;
+    esac
+    rs_line=${rs_line#"${rs_line%%[!"$rs_ws"]*}"}
+    rs_line=${rs_line%"${rs_line##*[!"$rs_ws"]}"}
+    case $rs_line in
+    '#'*) continue ;;
+    *) ;;
+    esac
+    rs_first=${rs_line%%["$rs_ws"]*}
+    rs_rest=${rs_line#"$rs_first"}
+    rs_rest=${rs_rest#"${rs_rest%%[!"$rs_ws"]*}"}
+    rc_unq "$rs_first"
+    case $rc_u in
+    import | try-import)
+      rc_unq "$rs_rest"
+      rs_t=$rc_u
+      rs_r=
+      while :; do
+        case $rs_t in
+        *"$rs_tok"*) rs_r=$rs_r${rs_t%%"$rs_tok"*}$root rs_t=${rs_t#*"$rs_tok"} ;;
+        *) break ;;
+        esac
+      done
+      rs_t=$rs_r$rs_t
+      case $rs_t in
+      /* | [A-Za-z]:*) ;;
+      *) rs_t=$root/$rs_t ;;
+      esac
+      rs_sub=$(rc_scan "$rs_t" "$((rs_depth + 1))") || true
+      ! rc_has cache "$rs_sub" || rs_cache=1
+      ! rc_has gc "$rs_sub" || rs_gc=1
+      ! rc_has cgc "$rs_sub" || rs_cgc=1
+      ! rc_has rgc "$rs_sub" || rs_rgc=1
+      continue
+      ;;
+    *) ;;
+    esac
+    for rs_w in $rs_line; do
+      rc_unq "$rs_w"
+      rs_t=$rc_u
+      while :; do
+        case $rs_t in
+        \"* | \'*) rs_t=${rs_t#?} ;;
+        *) break ;;
+        esac
+      done
+      case $rs_t in
+      --disk_cache* | --nodisk_cache*) rs_cache=1 ;;
+      --experimental_disk_cache_gc_max_size | --experimental_disk_cache_gc_max_size=* | --experimental_disk_cache_gc_max_age | --experimental_disk_cache_gc_max_age=*) rs_gc=1 ;;
+      --repo_contents_cache_gc_max_age | --repo_contents_cache_gc_max_age=*) rs_cgc=1 ;;
+      --experimental_repository_cache_gc_max_size | --experimental_repository_cache_gc_max_size=* | --experimental_repository_cache_gc_max_age | --experimental_repository_cache_gc_max_age=*) rs_rgc=1 ;;
+      *) ;;
+      esac
+    done
+  done <"$rs_file"
+  [ -z "$rs_cache" ] || echo cache
+  [ -z "$rs_gc" ] || echo gc
+  [ -z "$rs_cgc" ] || echo cgc
+  [ -z "$rs_rgc" ] || echo rgc
+  return 0
+}
+rc_scan_all() {
+  rc_seen='
+'
+  rsa_all=
+  for rsa_f in "$@"; do
+    rsa_o=$(rc_scan "$rsa_f" 0) || true
+    rsa_all="$rsa_all
+$rsa_o"
+  done
+  rc_has cache "$rsa_all" && echo cache
+  rc_has gc "$rsa_all" && echo gc
+  rc_has cgc "$rsa_all" && echo cgc
+  rc_has rgc "$rsa_all" && echo rgc
+  return 0
+}
 tag_state() {
   { printf '%s\n%s\n' 'Signature: 8a477f597d28d172789f06886806bc55' '# Rebuildable copy of dx kept by tools/dx; see https://bford.info/cachedir/' >"$state/CACHEDIR.TAG.$$" && mv -f "$state/CACHEDIR.TAG.$$" "$state/CACHEDIR.TAG"; } 2>/dev/null || rm -f "$state/CACHEDIR.TAG.$$"
 }
 stale() {
   [ -x "$bin" ] && [ -s "$state/inputs" ] && [ -f "$state/built" ] || return 0
-  # shellcheck disable=SC2016 # the sh -c script takes its arguments from xargs
-  newer=$(cd "$root" && {
-    sed -e 's|^//||' -e 's|^:||' -e 's|:|/|' "$state/inputs"
-    printf '%s\n' .bazelrc .bazelversion user.bazelrc .dx/bazelrc/correctness.bazelrc .dx/bazelrc/performance.bazelrc .dx/bazelrc/resources.bazelrc MODULE.bazel MODULE.bazel.lock cargo-bazel-lock.json
-  } | tr '\n' '\0' | xargs -0 sh -c 'find "$@" -newer "$0" -print' "$state/built" 2>/dev/null) || true
-  [ -n "$newer" ]
+  input_newer && return 0
+  for st_p in .bazelrc .bazelversion user.bazelrc .dx/bazelrc MODULE.bazel MODULE.bazel.lock cargo-bazel-lock.json; do
+    [ "$root/$st_p" -nt "$state/built" ] && return 0
+  done
+  return 1
 }
 # Keep in sync with DX_SYNC in tools/dx.cmd: a copy is current when size and mtime match bin's, and cp -p keeps the
 # mtime, so a copy made by either launcher counts for the other. The copy is never written in place; on Windows the
 # running copy is renamed aside first because a running exe cannot be replaced.
 copy_current() {
-  [ -f "$state/dx$exe" ] && [ -f "$bin" ] && [ "$(wc -c <"$state/dx$exe")" = "$(wc -c <"$bin")" ] &&
-    ! [ "$state/dx$exe" -nt "$bin" ] && ! [ "$state/dx$exe" -ot "$bin" ]
+  [ -f "$state/dx$exe" ] && [ -f "$bin" ] || return 1
+  cc_copy=$(wc -c <"$state/dx$exe") || cc_copy=
+  cc_bin=$(wc -c <"$bin") || cc_bin=
+  [ "$cc_copy" = "$cc_bin" ] && ! [ "$state/dx$exe" -nt "$bin" ] && ! [ "$state/dx$exe" -ot "$bin" ]
 }
 # A run killed before its trap ran leaves its pid's temp files behind. A pid that still answers kill -0 belongs to a live run.
 sweep_temps() {
-  for t in "$state/dx$exe".[0-9]* "$state/built".[0-9]* "$state/inputs".[0-9]* "$state/query".[0-9]*; do
+  for t in "$state/dx$exe".[0-9]* "$state/built".[0-9]* "$state/inputs".[0-9]* "$state/query".[0-9]* "$state/deps".[0-9]*; do
     [ -e "$t" ] || continue
     kill -0 "${t##*.}" 2>/dev/null || rm -f "$t"
   done
@@ -116,24 +504,35 @@ sync_copy() {
   fi
   copy_current
 }
-# Bazel exits 33 (out of memory) or 37 (internal error) when its server crashes. A build or an inputs lookup is safe
-# to run again, so try once more after a short wait. Keep the codes and wait in sync with RESTART_EXIT and
-# backoff in cli/cli/src/bazel_restart.rs, and with tools/dx.cmd.
-retry_crash() {
-  "$@" && return 0 || ec=$?
-  case $ec in 33 | 37) ;; *) return "$ec" ;; esac
-  echo "dx: the Bazel server crashed (exit $ec); trying //:dx again" >&2
-  sleep "${DX_RESTART_WAIT:-2}"
-  "$@" && return 0 || return $?
-}
+# DX_LAUNCHER_BAZEL_FLAGS changes how dx is built, not what is built, so changing it never makes dx stale. Its flags
+# come after the launcher's own, so they override them; set -f keeps them from globbing.
 build_dx() {
-  # shellcheck disable=SC2086 # rc and gc are option lists that must split
-  (cd "$root" && bazel $rc build ${dc:+"$dc"} $gc --curses=no --show_progress_rate_limit=30 --progress_report_interval=30 --show_result=0 --ui_event_filters=-info //:dx >&2)
+  # shellcheck disable=SC2086 # rc, gc and DX_LAUNCHER_BAZEL_FLAGS are option lists that must split
+  (set -f && cd "$root" && bazel $rc build ${dc:+"$dc"} $gc --curses=no --show_progress_rate_limit=30 --progress_report_interval=30 --show_result=0 --ui_event_filters=-info ${DX_LAUNCHER_BAZEL_FLAGS-} //cli/cli:dx >&2)
 }
+repository_flags() {
+  for flag in ${DX_LAUNCHER_BAZEL_FLAGS-}; do
+    case ${flag#--} in
+    lockfile_mode=* | repo_env=* | override_repository=* | override_module=* | registry=* | vendor_dir=* | distdir=* | \
+      repository_cache=* | repo_contents_cache=* | repository_disable_download* | norepository_disable_download | \
+      downloader_config=* | check_direct_dependencies=* | ignore_dev_dependency* | noignore_dev_dependency | \
+      allow_yanked_versions=* | enable_platform_specific_config* | noenable_platform_specific_config | \
+      check_bazel_compatibility=* | deleted_packages=* | package_path=*)
+      printf '%s\n' "$flag"
+      ;;
+    *) ;;
+    esac
+  done
+}
+# A plain query follows every select() branch and fetches repos only other platforms use, like the MinGW runtime.
+# cquery keeps to the main repo targets this host builds; the query adds their BUILD and .bzl files. Its only warning
+# is that a listed //pkg:all target shadows the wildcard.
 query_inputs() {
-  # shellcheck disable=SC2086 # rc is an option list that must split
-  # Each attempt truncates the file, so a retry never keeps a crashed attempt's partial output.
-  (cd "$root" && bazel $rc query --noshow_progress --ui_event_filters=-info 'kind("source file", deps(//:dx)) + buildfiles(deps(//:dx))' >"$state/query.$$")
+  # shellcheck disable=SC2086,SC2016 # rc is an option list that must split; $s is a query variable, not shell
+  (set -f && cd "$root" && repo_flags=$(repository_flags) && echo 'let s = set(//cli/cli:dx' >"$state/deps.$$" &&
+    bazel $rc cquery --noshow_progress --ui_event_filters=-info ${DX_LAUNCHER_BAZEL_FLAGS-} --track_incremental_state --keep_state_after_build --output=starlark "--starlark:expr=repr('//' + target.label.package + ':' + target.label.name) if target.label.repo_name == '' else ''" 'deps(//cli/cli:dx)' >>"$state/deps.$$" &&
+    echo ') in kind("source file", $s) + buildfiles($s)' >>"$state/deps.$$" &&
+    bazel $rc query --noshow_progress --ui_event_filters=-info,-warning $repo_flags --query_file="${state#"$root"/}/deps.$$" >"$state/query.$$")
 }
 # True for `update --apply [dx_crates]` without --frozen or --offline: the only launches that may repin.
 wants_cargo_repin() {
@@ -153,7 +552,7 @@ wants_cargo_repin() {
   [ -n "$w_apply" ] && [ "$w_sel" -le 1 ]
 }
 cleanup() {
-  rm -f "$state/built.$$" "$state/inputs.$$" "$state/query.$$" "$state/dx$exe.$$"
+  rm -f "$state/built.$$" "$state/inputs.$$" "$state/query.$$" "$state/deps.$$" "$state/dx$exe.$$"
 }
 on_signal() {
   cleanup
@@ -168,84 +567,43 @@ guard_temps() {
   trap 'on_signal HUP' HUP
 }
 if stale; then
-  command -v bazel >/dev/null 2>&1 || die "bazel is not on PATH"
-  mkdir -p "$state"
+  command -v bazel >/dev/null 2>&1 || die "bazel is not on PATH and tools/bazelisk/pin.env has no Bazelisk for this host"
+  mkdir -p "$state" || exit
   tag_state
   guard_temps
-  : >"$state/built.$$"
+  : >"$state/built.$$" || exit
   rc="--nohome_rc --nosystem_rc"
   [ -n "${BAZEL_TEST:-}" ] || rc=
   dc=
   gc=
   found=
-  cache=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}
+  cache=$(user_cache)
   cache=${cache:-${LOCALAPPDATA:-}}
   home=${HOME:-${USERPROFILE:-}}
   sysrc=/etc/bazel.bazelrc
   [ "$os" != windows ] || sysrc=${ProgramData:+$ProgramData/bazel.bazelrc}
-  [ -n "$rc" ] || [ -z "$cache" ] || found=$(root="$root" awk '
-    function trim(t) {
-      sub(/^[ \t\r]+/, "", t)
-      sub(/[ \t\r]+$/, "", t)
-      return t
-    }
-    function unq(t, a) {
-      a = substr(t, 1, 1)
-      if (length(t) > 1 && (a == "\"" || a == "\047") && substr(t, length(t)) == a) return substr(t, 2, length(t) - 2)
-      return t
-    }
-    function scan(f, d, line, w, n, i, t, r) {
-      if (f == "" || d > 16 || (f in seen)) return 0
-      seen[f] = 1
-      while ((getline line < f) > 0) {
-        line = trim(line)
-        if (substr(line, 1, 1) == "#") continue
-        n = split(line, w)
-        t = unq(w[1])
-        if (t == "import" || t == "try-import") {
-          t = unq(trim(substr(line, length(t) + 1)))
-          r = ""
-          while ((i = index(t, "%workspace%")) > 0) {
-            r = r substr(t, 1, i - 1) root
-            t = substr(t, i + 11)
-          }
-          t = r t
-          if (t !~ /^\// && t !~ /^[A-Za-z]:/) t = root "/" t
-          if (scan(t, d + 1)) return 1
-          continue
-        }
-        for (i = 1; i <= n; i++) {
-          t = unq(w[i])
-          while (substr(t, 1, 1) == "\"" || substr(t, 1, 1) == "\047") t = substr(t, 2)
-          if (t ~ /^--(no)?disk_cache/) return 1
-          if (t ~ /^--experimental_disk_cache_gc_max_(size|age)(=|$)/) gc = 1
-        }
-      }
-      close(f)
-      return 0
-    }
-    BEGIN {
-      root = ENVIRON["root"]
-      for (i = 1; i < ARGC; i++) if (scan(ARGV[i], 0)) { print "cache"; exit }
-      print (gc ? "gc" : "none")
-    }
-  ' "$root/.bazelrc" "${home:+$home/.bazelrc}" "$sysrc" 2>/dev/null) || found=
-  if [ -z "$rc" ] && ! is_ci && [ -n "$cache" ] && [ "${found:-}" != cache ]; then
+  [ -n "$rc" ] || found=$(rc_scan_all "$root/.bazelrc" "${home:+$home/.bazelrc}" "$sysrc" 2>/dev/null) || found=
+  if [ -z "$rc" ] && ! is_ci && [ -n "$cache" ] && ! rc_has cache "$found"; then
     dc="--disk_cache=$cache/dx/disk-cache"
-    [ "$os" != windows ] || dc="--disk_cache=$(cygpath -w "$cache/dx/disk-cache")"
+    [ "$os" != windows ] || dc="--disk_cache=$(cygpath -w "$cache/dx/disk-cache")" || exit
     # Keep in sync with DISK_CACHE_GC_MAX_SIZE and DISK_CACHE_GC_MAX_AGE in cli/process/src/rc.rs.
-    [ "${found:-}" = gc ] || gc="--experimental_disk_cache_gc_max_size=20G --experimental_disk_cache_gc_max_age=14d"
+    rc_has gc "$found" || gc="--experimental_disk_cache_gc_max_size=20G --experimental_disk_cache_gc_max_age=14d"
   fi
-  echo "dx: building //:dx" >&2
+  # Keep in sync with CONTENTS_CACHE_GC_MAX_AGE in cli/process/src/rc.rs.
+  if [ -z "$rc" ] && ! is_ci && ! rc_has cgc "$found"; then gc="$gc --repo_contents_cache_gc_max_age=3d"; fi
+  if [ -z "$rc" ] && ! is_ci && ! rc_has rgc "$found"; then gc="$gc --experimental_repository_cache_gc_max_size=40G --experimental_repository_cache_gc_max_age=30d"; fi
+  echo "dx: building //cli/cli:dx" >&2
   built=
   hint=
-  if retry_crash build_dx; then
+  build_ec=0
+  build_dx || build_ec=$?
+  if [ "$build_ec" = 0 ]; then
     built=1
   elif wants_cargo_repin "$@"; then
-    echo "dx: //:dx does not build; repinning the Cargo lock (CARGO_BAZEL_REPIN=1) and building it again" >&2
+    echo "dx: //cli/cli:dx does not build; repinning the Cargo lock (CARGO_BAZEL_REPIN=1) and building it again" >&2
     # Keep in sync with the SetId::Cargo plan env in cli/update/src/backend.rs.
-    # shellcheck disable=SC2086 # rc and gc are option lists that must split
-    if (cd "$root" && CARGO_BAZEL_REPIN=1 bazel $rc build ${dc:+"$dc"} $gc --curses=no --show_progress_rate_limit=30 --progress_report_interval=30 --show_result=0 --ui_event_filters=-info //:dx >&2); then
+    # shellcheck disable=SC2086 # rc, gc and DX_LAUNCHER_BAZEL_FLAGS are option lists that must split
+    if (set -f && cd "$root" && CARGO_BAZEL_REPIN=1 bazel $rc build ${dc:+"$dc"} $gc --curses=no --show_progress_rate_limit=30 --progress_report_interval=30 --show_result=0 --ui_event_filters=-info ${DX_LAUNCHER_BAZEL_FLAGS-} //cli/cli:dx >&2); then
       built=1
     fi
   else
@@ -255,21 +613,34 @@ if stale; then
     [ -z "$hint" ] || echo "dx: if a Cargo.toml dependency changed, run tools/dx update --apply dx_crates to repin" >&2
     if [ -x "$state/dx$exe" ]; then
       rm -f "$state/built.$$"
-      echo "dx: //:dx does not build; running the previous dx" >&2
+      echo "dx: //cli/cli:dx does not build; running the previous dx" >&2
       exec "$state/dx$exe" "$@"
     fi
-    die "bazel build //:dx failed"
+    # A proxy that blocks Bazel's download or the module registry fails the first build; name the host, not only
+    # the fetch error.
+    bazel_reachable ||
+      die "cannot download Bazel from $bz_base_host for Bazelisk; allow it in the network settings or set BAZELISK_BASE_URL"
+    reachable https://bcr.bazel.build/bazel_registry.json ||
+      die "cannot reach bcr.bazel.build, the Bazel module registry; allow it in the network settings or put bazel on PATH"
+    die "bazel build //cli/cli:dx failed"
   fi
   sync_copy || true
-  if retry_crash query_inputs; then
-    tr -d '\r' <"$state/query.$$" | grep '^//' >"$state/inputs.$$" || true
-    rm -f "$state/query.$$"
-    mv "$state/inputs.$$" "$state/inputs"
-    mv "$state/built.$$" "$state/built"
+  if query_inputs; then
+    : >"$state/inputs.$$" || exit
+    while IFS= read -r q_line || [ -n "$q_line" ]; do
+      q_line=${q_line%"$(printf '\r')"}
+      case $q_line in
+      //*) printf '%s\n' "$q_line" >>"$state/inputs.$$" || exit ;;
+      *) ;;
+      esac
+    done <"$state/query.$$"
+    rm -f "$state/query.$$" "$state/deps.$$"
+    mv "$state/inputs.$$" "$state/inputs" || exit
+    mv "$state/built.$$" "$state/built" || exit
   else
     # The fresh dx is already stored. Leave built alone so the next call rebuilds and queries again.
-    echo "dx: bazel query for the inputs of //:dx failed; running the fresh dx anyway" >&2
-    rm -f "$state/built.$$" "$state/inputs.$$" "$state/query.$$"
+    echo "dx: bazel query for the inputs of //cli/cli:dx failed; running the fresh dx anyway" >&2
+    rm -f "$state/built.$$" "$state/inputs.$$" "$state/query.$$" "$state/deps.$$"
   fi
 fi
 if [ -x "$bin" ]; then

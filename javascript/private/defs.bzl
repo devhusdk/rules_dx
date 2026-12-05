@@ -8,8 +8,9 @@ load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_library_forward_rule", "dx_wrap", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//javascript/private:drivers.bzl", "javascript_driver")
 
 visibility(["//..."])
 
@@ -22,30 +23,29 @@ _DX_JS_LIBRARY_PROVIDES = [
 
 _JS_EXTS = [".js", ".jsx", ".mjs", ".cjs"]
 
-_JS_LIBRARY_EXTS = _JS_EXTS + [".css", ".scss", ".less", ".html", ".graphql", ".gql", ".json5", ".jsonc"]
+_JS_LIBRARY_EXTS = _JS_EXTS + [".css", ".scss", ".less", ".html", ".graphql", ".gql", ".json", ".json5", ".jsonc"]
 
 _DX_JS_SOURCE_SPECS = [("javascript", ["js", "mjs", "cjs"]), ("jsx", "jsx")]
 
 _DX_JS_LIBRARY_SOURCE_SPECS = _DX_JS_SOURCE_SPECS + [("css", "css"), ("scss", "scss"), ("less", "less"), ("html", "html"), ("graphql", ["graphql", "gql"]), ("json5", "json5"), ("jsonc", "jsonc")]
 
+_JAVASCRIPT = dx_language_spec(what = "javascript_*", quality_specs = _DX_JS_LIBRARY_SOURCE_SPECS, allow_files = _JS_LIBRARY_EXTS)
+
 _javascript_library_forward = dx_library_forward_rule(
-    provides = _DX_JS_LIBRARY_PROVIDES,
-    required_providers = [(_JsInfo, "JsInfo")],
-    quality_specs = _DX_JS_LIBRARY_SOURCE_SPECS,
-    what = "javascript_*",
-    allow_files = _JS_LIBRARY_EXTS,
-    upstream_providers = [[_JsInfo]],
+    _JAVASCRIPT,
+    dx_forward_spec(
+        provides = _DX_JS_LIBRARY_PROVIDES,
+        required_providers = [(_JsInfo, "JsInfo")],
+        upstream_providers = [[_JsInfo]],
+    ),
 )
 
 _javascript_binary_forward = dx_executable_forward_rule(
-    kind = "executable",
-    provides = DX_EXEC_PROVIDES,
-    required_providers = [],
-    quality_specs = _DX_JS_SOURCE_SPECS,
-    what = "javascript_*",
-    allow_files = _JS_EXTS,
-    upstream_providers = [[DefaultInfo]],
-    runtime = "besteffort",
+    _JAVASCRIPT,
+    "executable",
+    dx_forward_spec(
+        upstream_providers = [[DefaultInfo]],
+    ),
 )
 
 def _javascript_wrap_library(name, srcs, visibility = None, **kwargs):
@@ -157,6 +157,8 @@ def javascript_binary(name, *, srcs = None, main = None, visibility = None, **kw
 
 _javascript_test = node_test_forward_rule("javascript_*", _JS_EXTS, _DX_JS_SOURCE_SPECS)
 
+javascript_forward_test = _javascript_test
+
 def javascript_test_rejection(runner, node_modules, main, kwargs):
     """Returns the rejection for bad javascript_test arguments, or None."""
     return node_test_runner_rejection("javascript_test", runner, node_modules, main, kwargs)
@@ -171,7 +173,7 @@ def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         upstream_kwargs = {"entry_point": main}
     else:
         upstream = _jest_test
-        upstream_kwargs = node_jest_upstream_attrs(node_modules, kwargs)
+        upstream_kwargs = node_jest_upstream_attrs(node_modules, kwargs, package_json)
     quality_srcs = dx_entry_quality_srcs(main, srcs)
     a = node_test_wrap_args(name, quality_srcs, list(srcs or []) + (list(data) if data != None else []), package_json, upstream_kwargs, env_inherit, kwargs)
     dx_wrap_test(name, upstream, _javascript_test, None, visibility = visibility, quality_srcs = quality_srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)
@@ -185,7 +187,7 @@ def javascript_bench(name, *, srcs, main = None, node_modules, data = None, args
         name = name,
         srcs = srcs,
         runner = "node",
-        main = Label("//javascript/private:bench_driver"),
+        main = javascript_driver(name, "bench", tags),
         data = list(data or []) + [node_modules],
         args = ["$(rootpath %s)" % _source_label(main or srcs[0])] + list(args or []),
         tags = merge_tags(tags, "dx-bench"),
@@ -204,7 +206,7 @@ def javascript_fuzz_test(name, *, srcs, main = None, node_modules, data = None, 
         visibility = visibility,
         fuzz_rule = javascript_binary,
         fuzz_kwargs = {
-            "main": Label("//javascript/private:fuzz_driver"),
+            "main": javascript_driver(name, "fuzz", tags),
             "data": [":" + name + "_bin", node_modules] + list(srcs) + list(data or []),
             "fixed_args": fixed_args,
         },

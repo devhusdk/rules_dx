@@ -1,8 +1,16 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
+load("//rust:defs.bzl", "rust_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":users.bzl", "USER_MODULES", "user_patches_rs")
 
-exports_files(["README.md"])
+_USER_PATCHES = ["//patches/{}:patches".format(package) for package in sorted(USER_MODULES.values())]
+
+exports_files([
+    "README.md",
+    "users.bzl",
+])
 
 py_binary(
     name = "render",
@@ -16,6 +24,86 @@ py_unittest_test(
         "render.py",
         "render_test.py",
     ],
+    dep_group = "dx-python-tools-test",
+    deps = ["@dx_quality_pypi//pytest"],
+)
+
+py_binary(
+    name = "users",
+    srcs = ["users.py"],
+    main = "users.py",
+)
+
+py_unittest_test(
+    name = "users_unit_test",
+    size = "small",
+    srcs = [
+        "users.py",
+        "users_test.py",
+    ],
+    data = [
+        "//:BUILD.bazel",
+        "//:MODULE.bazel",
+    ] + _USER_PATCHES,
+    dep_group = "dx-python-tools-test",
+    env = {
+        "ROOT_BUILD": "$(rootpath //:BUILD.bazel)",
+        "ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
+        "USER_PATCHES": " ".join(["$(rootpaths {})".format(label) for label in _USER_PATCHES]),
+    },
+    deps = ["@dx_quality_pypi//pytest"],
+)
+
+py_unittest_test(
+    name = "shipped_index_test",
+    size = "small",
+    srcs = ["shipped_index_test.py"],
+    data = [
+        "//core/modules:toolchain_indexes.bzl",
+        "//patches/rules_py:pinned_pbs_index.patch",
+    ],
+    env = {
+        "PY_PATCH": "$(rootpath //patches/rules_py:pinned_pbs_index.patch)",
+        "TOOLCHAIN_INDEXES": "$(rootpath //core/modules:toolchain_indexes.bzl)",
+    },
+)
+
+py_unittest_test(
+    name = "reproducible_repos_test",
+    size = "small",
+    srcs = [
+        "render.py",
+        "reproducible_repos_test.py",
+    ],
+    data = [
+        "//:MODULE.bazel",
+        "//patches/rules_dart:patches",
+        "//patches/rules_flutter:patches",
+    ],
+    env = {
+        "PATCHES": " ".join([
+            "$(rootpaths //patches/rules_dart:patches)",
+            "$(rootpaths //patches/rules_flutter:patches)",
+        ]),
+        "ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
+    },
+)
+
+py_binary(
+    name = "upstream",
+    srcs = ["upstream.py"],
+    main = "upstream.py",
+)
+
+py_unittest_test(
+    name = "upstream_unit_test",
+    size = "small",
+    srcs = [
+        "upstream.py",
+        "upstream_test.py",
+    ],
+    dep_group = "dx-python-tools-test",
+    deps = ["@dx_quality_pypi//pytest"],
 )
 
 genrule(
@@ -34,8 +122,41 @@ write_source_files(
     files = {"README.md": ":readme_generated"},
 )
 
+user_patches_rs(name = "user_patches_rs")
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+filegroup(
+    name = "user_patch_files",
+    srcs = [":user_patches_rs"],
+    output_group = "patches",
+)
+
+# keep
+rust_library(
+    name = "dx_user_patches",
+    srcs = [":user_patches_rs"],
+    compile_data = [":user_patch_files"],
+    crate_name = "dx_user_patches",
+    crate_root = ":user_patches_rs",
+    visibility = ["//cli/adopt:__pkg__"],
+)
+
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "users.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_markdown",
+    markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )

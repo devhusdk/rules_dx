@@ -1,93 +1,99 @@
-/// Who owns a file `dx init` writes, and what dx still touches after you edit it.
+const OVERRIDE_MARKER: &str = "dx: override of base ";
+
+/// Ownership.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ownership {
-    /// dx rewrites the whole file to match the running dx.
-    Whole,
-    /// The file extends a base dx owns; only the base is rewritten.
-    Extends,
-    /// dx sets its own keys; other keys, comments and order stay.
-    Keys,
-    /// dx rewrites only its marked block.
+    /// Block.
     Block,
-    /// dx adds its missing lines and leaves the rest.
+    /// Extends.
+    Extends,
+    /// Keys.
+    Keys,
+    /// Lines.
     Lines,
-    /// dx updates only the rules_dx pin.
-    Pin,
-    /// Written when missing, never rewritten.
+    /// Once.
     Once,
+    /// Pin.
+    Pin,
+    /// Whole.
+    Whole,
 }
 
 impl Ownership {
-    pub const ALL: [Ownership; 7] = [
-        Ownership::Whole,
-        Ownership::Extends,
-        Ownership::Keys,
-        Ownership::Block,
-        Ownership::Lines,
-        Ownership::Pin,
-        Ownership::Once,
+    /// Every ownership.
+    pub const ALL: [Self; 7] = [
+        Self::Whole,
+        Self::Extends,
+        Self::Keys,
+        Self::Block,
+        Self::Lines,
+        Self::Pin,
+        Self::Once,
     ];
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Ownership::Whole => "whole",
-            Ownership::Extends => "extends",
-            Ownership::Keys => "keys",
-            Ownership::Block => "block",
-            Ownership::Lines => "lines",
-            Ownership::Pin => "pin",
-            Ownership::Once => "once",
-        }
-    }
-
-    /// The one-line comment that tells a reader what dx does to this file, in the file's comment
-    /// syntax. `None` for formats that cannot carry a comment or where one would be noise.
-    /// `edit_instead` names the file to edit for `whole`, or the base for `extends`.
+    /// Header.
+    #[must_use]
+    #[inline]
     pub fn header(self, path: &str, edit_instead: Option<&str>) -> Option<String> {
         let prefix = comment_prefix(path)?;
         let text = match self {
-            Ownership::Whole => match edit_instead {
+            Self::Whole => match edit_instead {
                 Some(file) => format!("dx: generated, do not edit; edit {file} instead"),
                 None => "dx: generated, do not edit".to_owned(),
             },
-            Ownership::Extends => match edit_instead {
+            Self::Extends => match edit_instead {
                 Some(base) => format!("dx: yours; dx owns only the base it extends, {base}"),
                 None => "dx: yours; dx owns only the base it extends".to_owned(),
             },
-            Ownership::Keys => "dx: yours; dx sets only its own keys".to_owned(),
-            Ownership::Block => "dx: yours; dx rewrites only its marked block".to_owned(),
-            Ownership::Lines => "dx: yours; dx adds its missing lines".to_owned(),
-            Ownership::Pin => "dx: yours, except the rules_dx pin".to_owned(),
-            Ownership::Once => "dx: written once, yours to edit".to_owned(),
+            Self::Keys => "dx: yours; dx sets only its own keys".to_owned(),
+            Self::Block => "dx: yours; dx rewrites only its marked block".to_owned(),
+            Self::Lines => "dx: yours; dx adds its missing lines".to_owned(),
+            Self::Pin => "dx: yours, except the rules_dx pin".to_owned(),
+            Self::Once => "dx: written once, yours to edit".to_owned(),
         };
         Some(format!("{prefix}{text}"))
     }
+
+    /// Label.
+    #[must_use]
+    #[inline]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Whole => "whole",
+            Self::Extends => "extends",
+            Self::Keys => "keys",
+            Self::Block => "block",
+            Self::Lines => "lines",
+            Self::Pin => "pin",
+            Self::Once => "once",
+        }
+    }
 }
 
-const OVERRIDE_MARKER: &str = "dx: override of base ";
-
-/// The base blob sha in a `dx: override of base <sha>` header, read from the leading comment
-/// lines of a root config file.
+/// Override base.
+#[must_use]
+#[inline]
 pub fn override_base(text: &str) -> Option<&str> {
-    let (header, _) = split_override_header(text);
-    let (_, rest) = header.lines().last()?.split_once(OVERRIDE_MARKER)?;
+    let (head, _) = split_override_header(text);
+    let (_, rest) = head.lines().next_back()?.split_once(OVERRIDE_MARKER)?;
     rest.split_whitespace().next()
 }
 
-/// Splits a root config file after its `dx: override of base <sha>` line: the leading lines up
-/// to and including that line, then the rest. Without the header it is `("", text)`.
+/// Split override header.
+#[must_use]
+#[inline]
 pub fn split_override_header(text: &str) -> (&str, &str) {
-    let mut cut = 0;
+    let mut cut = 0usize;
     for line in text.split_inclusive('\n') {
         let start = line.trim_start_matches('\u{feff}').trim_start();
         let comment = start.is_empty()
             || ["#", "//", "REM", ";", "--"]
                 .iter()
-                .any(|p| start.starts_with(p));
+                .any(|prefix| start.starts_with(prefix));
         if !comment {
             break;
         }
-        cut += line.len();
+        cut = cut.saturating_add(line.len());
         if line.contains(OVERRIDE_MARKER) {
             return text.split_at(cut);
         }
@@ -127,9 +133,7 @@ mod tests {
     #[test]
     fn header_uses_the_comment_syntax_of_the_file() {
         assert_eq!(
-            Ownership::Whole
-                .header(".dx/bazelrc/x.bazelrc", None)
-                .as_deref(),
+            Ownership::Whole.header("tools/x.bazelrc", None).as_deref(),
             Some("# dx: generated, do not edit")
         );
         assert_eq!(

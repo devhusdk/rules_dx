@@ -2,11 +2,12 @@
 
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "adapter_registry_schema_error")
 load(":curated_defaults.bzl", "CURATED_DEFAULTS", "curated_schema_error")
-load(":parity_tests.bzl", "parity_schema_error")
 load(":sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "sources_schema_error")
 load(":support.bzl", "support_schema_error")
 load(":taxonomy.bzl", "taxonomy_schema_error")
 load(":wrapper_owners.bzl", "WRAPPER_OWNERS", "wrapper_schema_error")
+
+visibility("private")
 
 def registry_classes():
     """Returns the sorted registry classes via query (never duplicated)."""
@@ -51,9 +52,6 @@ def registry_schema_error():
     if err != "":
         return err
     err = curated_schema_error()
-    if err != "":
-        return err
-    err = parity_schema_error()
     if err != "":
         return err
     err = wrapper_schema_error()

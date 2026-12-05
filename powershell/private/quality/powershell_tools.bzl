@@ -1,10 +1,11 @@
 """Quality tool rows for the powershell family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
 TOOLS = [
     tool(
         id = "psscriptanalyzer",
+        severity = severity(floor = "warning"),
         adapters = {
             "format": ["powershell"],
             "lint": ["powershell"],
@@ -16,7 +17,7 @@ TOOLS = [
             comment = "#",
             init_order = 6,
             family = "powershell",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -24,14 +25,12 @@ TOOLS = [
                 classes = ["powershell"],
                 family = "powershell",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "lint",
                 classes = ["powershell"],
                 family = "powershell",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),

@@ -1,9 +1,9 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//javascript:defs.bzl", "javascript_binary", "javascript_test")
-load("//core:defs.bzl", "starlark_test")
 load("//core:tag_probe.bzl", "tag_subject")
+load("//core/private/testing:defs.bzl", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//typescript:defs.bzl", "typescript_test", "typescript_library")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_test")
+load("//typescript:defs.bzl", "typescript_library", "typescript_test")
 
 package(
     default_testonly = True,
@@ -19,10 +19,10 @@ javascript_binary(
 
 javascript_test(
     name = "plain_test",
-    runner = "node",
     srcs = ["plain_test.js"],
     data = ["shared.js"],
     main = "plain_test.js",
+    runner = "node",
 )
 
 typescript_library(
@@ -36,11 +36,11 @@ typescript_library(
 
 typescript_test(
     name = "tagged_ts_test",
-    runner = "node",
     srcs = ["user.ts"],
     declaration = True,
     declaration_srcs = ["shared.d.ts"],
     main = "user.js",
+    runner = "node",
     tags = ["no-typecheck"],
     tsconfig = "tsconfig.json",
 )
@@ -71,7 +71,7 @@ starlark_test(
     expected_observations = """subject //javascript/tests/fixtures/skip_tags:tags_subject
 field tagged_bin=no-typecheck
 field tagged_bin_upstream=dx:no-typecheck,manual
-field tagged_ts_test_ts=dx:no-typecheck
+field tagged_ts_test_ts=dx:no-typecheck,manual
 field tagged_ts_test_upstream=dx:no-typecheck,manual
 aspect_field aspect_seen=True
 aspect_field field_count=4

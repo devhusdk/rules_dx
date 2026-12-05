@@ -1,3 +1,4 @@
+# gazelle:ignore
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -9,7 +10,7 @@ package(
 )
 
 js_library(
-    name = "tier",
+    name = "default_config",
     srcs = ["implicit_any.js"],
 )
 
@@ -37,8 +38,14 @@ js_library(
         kind = kind,
         target = ":" + case,
     )
-    for case in ["tier", "loose"]
-    for kind in ["stdout", "exit"]
+    for case in [
+        "default_config",
+        "loose",
+    ]
+    for kind in [
+        "stdout",
+        "exit",
+    ]
 ]
 
 [
@@ -48,43 +55,61 @@ js_library(
         kind = kind,
         target = ":mixed",
     )
-    for index, checker in enumerate(["vue", "mdx"])
-    for kind in ["stdout", "exit"]
+    for index, checker in enumerate([
+        "vue",
+        "mdx",
+    ])
+    for kind in [
+        "stdout",
+        "exit",
+    ]
 ]
 
 [
     diff_test(
         name = "%s_exit_test" % case,
+        size = "small",
         file1 = "%s.exit.expected" % case,
         file2 = ":%s_exit_report" % case,
     )
-    for case in ["tier", "loose"]
+    for case in [
+        "default_config",
+        "loose",
+    ]
 ]
 
 [
     diff_test(
         name = "mixed_%s_exit_test" % checker,
+        size = "small",
         file1 = "mixed.exit.expected",
         file2 = ":mixed_%s_exit_report" % checker,
     )
-    for checker in ["vue", "mdx"]
+    for checker in [
+        "vue",
+        "mdx",
+    ]
 ]
 
 [
     tsc_stdout_test(
         name = "%s_stdout_test" % case,
         diagnostics = {
-            "tier": """implicit_any.js(1,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
+            "default_config": """implicit_any.js(1,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
 """,
         }.get(case, ""),
         expected = "%s.stdout.expected" % case,
         report = ":%s_stdout_report" % case,
     )
-    for case in ["tier", "loose"]
+    for case in [
+        "default_config",
+        "loose",
+    ]
 ]
 
 tsc_stdout_test(
     name = "mixed_vue_stdout_test",
+    size = "small",
     diagnostics = """bad.vue(2,18): error TS2305: Module '"./lib.js"' has no exported member 'missing'.
 bad.vue(4,28): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
 """,
@@ -94,6 +119,7 @@ bad.vue(4,28): error TS2345: Argument of type 'string' is not assignable to para
 
 tsc_stdout_test(
     name = "mixed_mdx_stdout_test",
+    size = "small",
     diagnostics = """page.mdx(1,18): error TS2305: Module '"./lib.js"' has no exported member 'missing'.
 page.mdx(3,27): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
 page.mdx(7,20): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.

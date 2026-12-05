@@ -1,7 +1,8 @@
 """Local-first Homebrew tap publisher for dx deploy."""
 
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "DxDeployConfigInfo", "deploy_config", "rlocation_path")
-load(":deployment.bzl", "dx_deployment")
+load("//core:rlocation.bzl", "rlocation_path")
+load(":config.bzl", "DEPLOY_TOOL", "DxDeployConfigInfo", "deploy_attrs", "deploy_config")
+load(":deployment.bzl", "deployment")
 load(":validate_homebrew.bzl", "homebrew_formula_error", "homebrew_repo_error", "homebrew_text_error")
 
 def _homebrew_config_impl(ctx):
@@ -19,12 +20,14 @@ def _homebrew_config_impl(ctx):
             "deploy_name": ctx.attr.deploy_name,
             "desc": ctx.attr.desc,
             "formula": ctx.attr.formula,
+            "gh_rloc": rlocation_path(ctx, ctx.file.gh),
             "homepage": ctx.attr.homepage,
             "release_rloc": rlocation_path(ctx, release.file),
             "repo": ctx.attr.repo,
+            "ruby_rloc": rlocation_path(ctx, ctx.file.ruby),
             "tap": ctx.attr.tap,
         },
-        ctx.runfiles(files = [release.file]).merge(ctx.attr.release[DefaultInfo].default_runfiles),
+        ctx.runfiles(files = [release.file, ctx.file.ruby, ctx.file.gh] + ctx.files.ruby_files + ctx.files.gh_files).merge(ctx.attr.release[DefaultInfo].default_runfiles),
     )
 
 _homebrew_config = rule(
@@ -35,6 +38,18 @@ _homebrew_config = rule(
         "deploy_name": attr.string(mandatory = True, doc = "Deploy target name."),
         "desc": attr.string(mandatory = True, doc = "Formula description."),
         "formula": attr.string(mandatory = True, doc = "Formula name."),
+        "gh": attr.label(
+            default = Label("//deploy/private/pins:gh"),
+            allow_single_file = True,
+            cfg = "exec",
+            doc = "Pinned gh executable.",
+        ),
+        "gh_files": attr.label(
+            default = Label("//deploy/private/pins:gh_files"),
+            allow_files = True,
+            cfg = "exec",
+            doc = "Files the pinned gh needs at run time.",
+        ),
         "homepage": attr.string(mandatory = True, doc = "Formula homepage URL."),
         "release": attr.label(
             mandatory = True,
@@ -42,6 +57,18 @@ _homebrew_config = rule(
             doc = "The github_deploy target whose archives the formula points at.",
         ),
         "repo": attr.string(mandatory = True, doc = "GitHub owner/repository that hosts the release."),
+        "ruby": attr.label(
+            default = Label("@ruby//:ruby_file"),
+            allow_single_file = True,
+            cfg = "exec",
+            doc = "Pinned ruby that checks the formula syntax.",
+        ),
+        "ruby_files": attr.label(
+            default = Label("@ruby//:files"),
+            allow_files = True,
+            cfg = "exec",
+            doc = "Files the pinned ruby needs at run time.",
+        ),
         "tap": attr.string(mandatory = True, doc = "GitHub owner/repository of the tap."),
     },
 )
@@ -90,7 +117,7 @@ def homebrew_tap_deploy(
         **attrs
     )
 
-    dx_deployment(
+    deployment(
         name = name,
         sbom = sbom,
         config = ":" + config_target,

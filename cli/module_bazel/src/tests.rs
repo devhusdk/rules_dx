@@ -56,8 +56,8 @@ fn edits_keep_every_other_byte_across_layouts() {
             "\"\"\"Doc.\n\nbazel_dep(name = \"demo\", version = \"0.0.1\")\n\"\"\"\n\nbazel_dep(name = \"demo\", version = \"2.0.0\")\n",
         ),
         (
-            "bazel_dep(name = \"démo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"1.0.0\")",
-            "bazel_dep(name = \"démo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"2.0.0\")",
+            "bazel_dep(name = \"d\u{e9}mo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"1.0.0\")",
+            "bazel_dep(name = \"d\u{e9}mo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"2.0.0\")",
         ),
     ] {
         let edited = set(before, "demo", "2.0.0").expect(before);
@@ -84,36 +84,36 @@ fn unsafe_edits_and_wrong_locations_fail() {
         (
             "bazel_dep(name = \"demo\", version = \"1.0.0\")\nbazel_dep(name = 'demo', version = '1.1.0', dev_dependency = True)\n",
             ModuleError::Ambiguous {
-                name: "demo".to_owned(),
                 count: 2,
+                name: "demo".to_owned(),
             },
         ),
         (
             "bazel_dep(name = \"demo\")\n",
             ModuleError::MissingVersion {
-                name: "demo".to_owned(),
                 line: 1,
+                name: "demo".to_owned(),
             },
         ),
         (
             "V = \"1.0.0\"\n\nbazel_dep(\n    name = \"demo\",\n    version = V,\n)\n",
             ModuleError::ComputedVersion {
-                name: "demo".to_owned(),
                 line: 3,
+                name: "demo".to_owned(),
             },
         ),
         (
             "bazel_dep(name = \"demo\", version = \"1.\" + \"0.0\")\n",
             ModuleError::ComputedVersion {
-                name: "demo".to_owned(),
                 line: 1,
+                name: "demo".to_owned(),
             },
         ),
         (
             "bazel_dep(name = \"demo\", **ARGS)\n",
             ModuleError::ComputedVersion {
-                name: "demo".to_owned(),
                 line: 1,
+                name: "demo".to_owned(),
             },
         ),
         (
@@ -224,20 +224,21 @@ fn calls_read_literals_bindings_and_repo_aliases() {
     assert_eq!(toolchain.str("edition"), Some("2021"));
     assert_eq!(toolchain.str("versions"), None);
     assert_eq!(toolchain.str_list("versions"), ["1.98.0"]);
-    assert!(toolchain.str_list("edition").is_empty());
+    assert_eq!(toolchain.str_list("edition"), Vec::<&str>::new());
     let start = source.rfind("\"rust_toolchains\"").expect("repo");
     assert_eq!(
         file.calls()[5].positional,
         [
             Value::Ident("rust".to_owned()),
             Value::Str(Str {
-                value: "rust_toolchains".to_owned(),
                 span: start..start + "\"rust_toolchains\"".len(),
+                value: "rust_toolchains".to_owned(),
             }),
         ]
     );
     assert_eq!(
-        file.bazel_dep_version("rules_cc").map(|v| v.value.as_str()),
+        file.bazel_dep_version("rules_cc")
+            .map(|value_value| value_value.value.as_str()),
         Ok("0.2.22")
     );
 }
@@ -247,7 +248,10 @@ fn maven_artifacts_follow_the_rules_jvm_external_extension() {
     let source = "bazel_dep(name = \"rules_jvm_external\", version = \"7.1\", repo_name = \"jvm\")\n\nmvn = use_extension(\n    \"@jvm//:extensions.bzl\",\n    \"maven\",\n)\nmvn.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",  # \"fake:dep:1.0\"\n        'org.example:demo:jar:tests:1.0.0',\n    ],\n    repositories = [\"https://repo1.maven.org/maven2\"],\n)\nmvn.install(name = \"other\")\nother = use_extension(\"@other//:extensions.bzl\", \"maven\")\nother.install(artifacts = [\"no:no:1\"])\nmaven.install(artifacts = [\"no:no:2\"])\n";
     let file = parse(source);
     let artifacts = file.maven_artifacts().expect("artifacts");
-    let values: Vec<&str> = artifacts.iter().map(|a| a.value.as_str()).collect();
+    let values: Vec<&str> = artifacts
+        .iter()
+        .map(|left_value| left_value.value.as_str())
+        .collect();
     assert_eq!(
         values,
         ["junit:junit:4.13.2", "org.example:demo:jar:tests:1.0.0"]
@@ -269,7 +273,7 @@ fn maven_artifacts_follow_the_rules_jvm_external_extension() {
         keyword.maven_artifacts().expect("keyword")[0].value,
         "a:b:1"
     );
-    for (source, line) in [
+    for (text, line) in [
         (
             "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(artifacts = ARTIFACTS)\n",
             2,
@@ -284,9 +288,9 @@ fn maven_artifacts_follow_the_rules_jvm_external_extension() {
         ),
     ] {
         assert_eq!(
-            parse(source).maven_artifacts(),
+            parse(text).maven_artifacts(),
             Err(ModuleError::ComputedArtifacts { line }),
-            "{source}"
+            "{text}"
         );
     }
 }
@@ -299,12 +303,12 @@ fn maven_artifacts_of_returns_only_the_named_install() {
         file.maven_artifacts_of(name)
             .expect("artifacts")
             .iter()
-            .map(|a| a.value.clone())
+            .map(|left_value| left_value.value.clone())
             .collect()
     };
     assert_eq!(values("maven"), ["junit:junit:4.13.2"]);
     assert_eq!(values("other"), ["junit:junit:4.12", "a:b:1"]);
-    assert!(values("missing").is_empty());
+    assert_eq!(values("missing"), Vec::<String>::new());
     let computed = parse(
         "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = NAME, artifacts = [\"a:b:1\"])\n",
     );
@@ -321,7 +325,132 @@ fn load_labels_lists_plain_and_relative_loads_in_order() {
         load_labels(source).expect("parses"),
         ["//tools:defs.bzl", ":local.bzl", "@rules_cc//cc:defs.bzl"]
     );
-    assert!(load_labels("x = 1\n").expect("no loads").is_empty());
+    assert_eq!(
+        load_labels("x = 1\n").expect("no loads"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn loaded_calls_follows_aliases_and_nested_calls() {
+    let source = "load(\"@rules_dx//deploy:defs.bzl\", \"npm_deploy\", my = \"oci_deploy\", \"unused\")\n# npm_deploy(name = \"c\")\n\nmy(name = \"a\")\n\n[npm_deploy(name = n) for n in [\"x\"]]\n\nother(name = \"b\")\n";
+    let found = |module: &str, their: &str| (module.to_owned(), their.to_owned());
+    assert_eq!(
+        loaded_calls(source).expect("parses"),
+        [
+            found("@rules_dx//deploy:defs.bzl", "oci_deploy"),
+            found("@rules_dx//deploy:defs.bzl", "npm_deploy"),
+        ]
+    );
+    assert_eq!(loaded_calls("x(1)\n").expect("no loads"), []);
+}
+
+#[test]
+fn globals_needs_follow_reads_and_reexports() {
+    let source = r#"load(":prebuilt.bzl", _prebuilt = "dx_prebuilt")
+load(":repo.bzl", "hub_repo")
+load(":tools.bzl", "TOOLS")
+load(":license.bzl", "LICENSE_IDS")
+
+_BUILD = "exports_files()"
+
+def _pins_impl(mctx):
+    for tool in mctx.modules:
+        hub_repo(name = tool, build = _BUILD)
+
+dx_pins = module_extension(implementation = _pins_impl)
+
+dx_licenses = module_extension(implementation = lambda mctx: LICENSE_IDS)
+
+dx_prebuilt = _prebuilt
+"#;
+    let globals = globals(source).expect("parses");
+    let needs = |name: &str| globals.needs(name).into_iter().collect::<Vec<_>>();
+    assert_eq!(needs("dx_pins"), [(":repo.bzl", "hub_repo")]);
+    assert_eq!(needs("dx_licenses"), [(":license.bzl", "LICENSE_IDS")]);
+    assert_eq!(needs("dx_prebuilt"), [(":prebuilt.bzl", "dx_prebuilt")]);
+    assert_eq!(needs("missing"), []);
+}
+
+#[test]
+fn globals_load_time_calls_reach_the_globals_they_can_mutate() {
+    let source = r#"load(":a.bzl", "A")
+load(":b.bzl", "B")
+load(":c.bzl", "C")
+
+_KINDS = []
+
+def _register(kind):
+    _KINDS.append(kind)
+
+_register(A)
+
+_TABLE = {}
+
+_TABLE["b"] = B
+
+_IGNORED = _register
+
+first, second = C, _TABLE
+
+kinds = _KINDS
+"#;
+    let globals = globals(source).expect("parses");
+    let needs = |name: &str| globals.needs(name).into_iter().collect::<Vec<_>>();
+    assert_eq!(needs("kinds"), [(":a.bzl", "A")]);
+    assert_eq!(needs("second"), [(":b.bzl", "B"), (":c.bzl", "C")]);
+}
+
+#[test]
+fn globals_pure_builtins_mutate_nothing_unless_rebound() {
+    let source = r#"load(":impl.bzl", "IMPL")
+load(":doc.bzl", "DOC")
+
+def _impl(mctx):
+    return IMPL
+
+ext = module_extension(
+    implementation = _impl,
+    doc = DOC,
+    tag_classes = {"pin": tag_class(attrs = {"name": attr.string(doc = ", ".join(DOC))})},
+)
+"#;
+    let needs = |text: &str, name: &str| {
+        globals(text)
+            .expect("parses")
+            .needs(name)
+            .into_iter()
+            .map(|(module, symbol)| (module.to_owned(), symbol.to_owned()))
+            .collect::<Vec<_>>()
+    };
+    let found = |module: &str, symbol: &str| (module.to_owned(), symbol.to_owned());
+    assert_eq!(needs(source, "_impl"), [found(":impl.bzl", "IMPL")]);
+    assert_eq!(
+        needs(source, "ext"),
+        [found(":doc.bzl", "DOC"), found(":impl.bzl", "IMPL")]
+    );
+    let other = source.replace("\", \".join(DOC)", "make()");
+    assert_eq!(
+        needs(&other, "_impl"),
+        [found(":doc.bzl", "DOC"), found(":impl.bzl", "IMPL")]
+    );
+    let rebound = format!("load(\":ext.bzl\", \"tag_class\")\n{source}");
+    assert_eq!(
+        needs(&rebound, "_impl"),
+        [
+            found(":doc.bzl", "DOC"),
+            found(":ext.bzl", "tag_class"),
+            found(":impl.bzl", "IMPL"),
+        ]
+    );
+}
+
+#[test]
+fn loaded_calls_reports_syntax_errors() {
+    assert!(matches!(
+        loaded_calls("load(\"//a:b.bzl\", \"x\")\nx(\n"),
+        Err(ModuleError::StarlarkSyntax { .. })
+    ));
 }
 
 #[test]
@@ -338,19 +467,22 @@ fn dict_arguments_keep_literal_keys_and_values() {
     let file = parse(source);
     let call = &file.calls()[0];
     let text = |value: &Value| match value {
-        Value::Str(literal) => literal.value.clone(),
-        other => panic!("not a string: {other:?}"),
+        &Value::Str(ref literal) => literal.value.clone(),
+        other
+        @ (&Value::List(_) | &Value::Dict(_) | &Value::Ident(_) | &Value::Computed { .. }) => {
+            panic!("not a string: {other:?}")
+        }
     };
-    let Some(Value::Dict(settings)) = call.arg("target_settings") else {
+    let Some(&Value::Dict(ref settings)) = call.arg("target_settings") else {
         panic!("target_settings is not a dict");
     };
     assert_eq!(settings.len(), 1);
     assert_eq!(text(&settings[0].0), "");
-    let Value::List(items) = &settings[0].1 else {
+    let &Value::List(ref items) = &settings[0].1 else {
         panic!("value is not a list");
     };
     assert_eq!(items.iter().map(text).collect::<Vec<_>>(), ["@@//a:b"]);
-    let Some(Value::Dict(platforms)) = call.arg("requirements_by_platform") else {
+    let Some(&Value::Dict(ref platforms)) = call.arg("requirements_by_platform") else {
         panic!("requirements_by_platform is not a dict");
     };
     assert_eq!(text(&platforms[0].0), "//:r.txt");
@@ -442,14 +574,15 @@ fn nested_includes_load_in_order() {
     let modules = files
         .iter()
         .flat_map(ModuleFile::calls)
-        .filter(|c| c.name == "module");
+        .filter(|ch| ch.name == "module");
     assert_eq!(modules.count(), 2);
 }
 
 #[test]
 fn an_included_parse_error_names_the_label_and_the_root_does_not() {
     let read = |_: &str| -> Result<String, String> { Ok("bazel_dep(".to_owned()) };
-    let error = load_with_includes("include(\"//:a.MODULE.bazel\")\n", &read).expect_err("fails")
+    let error = load_with_includes("include(\"//:a.MODULE.bazel\")\n", &read)
+        .expect_err("fails")
         .to_string();
     assert!(error.starts_with("//:a.MODULE.bazel: "), "{error}");
     let root = load_with_includes("bazel_dep(", &read)
@@ -461,10 +594,9 @@ fn an_included_parse_error_names_the_label_and_the_root_does_not() {
 #[test]
 fn repeated_and_repo_includes_fail_before_reading() {
     let read = |label: &str| -> Result<String, String> { panic!("read {label}") };
-    let error =
-        load_with_includes("include(\"@//:deps.MODULE.bazel\")\n", &read)
-            .expect_err("fails")
-            .to_string();
+    let error = load_with_includes("include(\"@//:deps.MODULE.bazel\")\n", &read)
+        .expect_err("fails")
+        .to_string();
     assert!(
         error.contains("include @//:deps.MODULE.bazel is not a //package:file label")
             && error.contains("MODULE.bazel line 1"),
@@ -625,9 +757,28 @@ fn hub_view(hub: &CargoHub<'_>) -> (String, Option<String>, Vec<String>, usize) 
     (
         hub.name.to_owned(),
         hub.cargo_lockfile.map(str::to_owned),
-        hub.manifests.iter().map(|m| m.value.clone()).collect(),
+        hub.manifests
+            .iter()
+            .map(|map_value| map_value.value.clone())
+            .collect(),
         hub.line,
     )
+}
+
+#[test]
+fn cargo_hubs_follow_the_vendored_crate_extension() {
+    let source = "crate = use_extension(\"//third_party/rules_rust/crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"h\", manifests = [\"//x:Cargo.toml\"])\n";
+    let file = parse(source);
+    let hubs: Vec<_> = file
+        .cargo_hubs()
+        .expect("hubs")
+        .iter()
+        .map(hub_view)
+        .collect();
+    assert_eq!(
+        hubs,
+        [("h".to_owned(), None, vec!["//x:Cargo.toml".to_owned()], 2)]
+    );
 }
 
 #[test]
@@ -681,7 +832,7 @@ fn cargo_hubs_follow_the_rules_rust_crate_extension() {
         parse("bazel_dep(name = \"rules_rust\", version = \"0.74.0\")\n").cargo_hubs(),
         Ok(Vec::new())
     );
-    for (source, line) in [
+    for (text, line) in [
         (
             "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"h\", manifests = MANIFESTS)\n",
             2,
@@ -704,9 +855,9 @@ fn cargo_hubs_follow_the_rules_rust_crate_extension() {
         ),
     ] {
         assert_eq!(
-            parse(source).cargo_hubs(),
+            parse(text).cargo_hubs(),
             Err(ModuleError::ComputedCargoHub { line }),
-            "{source}"
+            "{text}"
         );
     }
 }
@@ -770,7 +921,7 @@ fn maven_installs_follow_the_rules_jvm_external_extension() {
             ("d".to_owned(), None, RepinPolicy::True, 8),
         ]
     );
-    for (source, line) in [
+    for (text, line) in [
         (
             "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = N)\n",
             2,
@@ -785,9 +936,9 @@ fn maven_installs_follow_the_rules_jvm_external_extension() {
         ),
     ] {
         assert_eq!(
-            parse(source).maven_installs(),
+            parse(text).maven_installs(),
             Err(ModuleError::ComputedMavenHub { line }),
-            "{source}"
+            "{text}"
         );
     }
 }
@@ -835,8 +986,8 @@ fn single_version_override_is_found_missing_ambiguous_or_computed() {
     assert_eq!(
         twice.single_version_override("demo"),
         Err(ModuleError::OverrideAmbiguous {
-            name: "demo".to_owned(),
-            count: 2
+            count: 2,
+            name: "demo".to_owned()
         })
     );
     let computed =
@@ -849,8 +1000,8 @@ fn single_version_override_is_found_missing_ambiguous_or_computed() {
     assert_eq!(
         patch_only.override_version("demo"),
         Err(ModuleError::OverrideMissingVersion {
-            name: "demo".to_owned(),
-            line: 1
+            line: 1,
+            name: "demo".to_owned()
         })
     );
     let computed_version =
@@ -858,8 +1009,8 @@ fn single_version_override_is_found_missing_ambiguous_or_computed() {
     assert_eq!(
         computed_version.override_version("demo"),
         Err(ModuleError::OverrideComputedVersion {
-            name: "demo".to_owned(),
-            line: 2
+            line: 2,
+            name: "demo".to_owned()
         })
     );
 }
@@ -888,88 +1039,25 @@ fn set_override_version_keeps_the_patches_and_the_bazel_dep() {
 }
 
 #[test]
-fn floor_comment_inserts_replaces_and_keeps_other_comments() {
-    let source = "# unrelated\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n";
-    let module = parse(source);
-    assert_eq!(module.floor_comment("demo"), Ok(None));
-    let inserted = module
-        .set_floor_comment("demo", "oldest passing")
-        .expect("insert");
+fn floor_comment_reads_the_lines_directly_above() {
     assert_eq!(
-        inserted,
-        "# unrelated\n# floor: oldest passing\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n"
-    );
-    let replaced = parse(&inserted)
-        .set_floor_comment("demo", "new reason")
-        .expect("replace");
-    assert_eq!(
-        replaced,
-        "# unrelated\n# floor: new reason\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n"
+        parse("# unrelated\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n")
+            .floor_comment("demo"),
+        Ok(None)
     );
     let multi = "# keep\n# floor: a\n# floor: b\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n";
     assert_eq!(
         parse(multi).floor_comment("demo"),
         Ok(Some("a b".to_owned()))
     );
-    assert_eq!(
-        parse(multi)
-            .set_floor_comment("demo", "c")
-            .expect("collapse"),
-        "# keep\n# floor: c\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n"
-    );
-    assert_eq!(
-        parse(&replaced).set_floor_comment("demo", "new reason"),
-        Ok(replaced.clone())
-    );
     let gap = "# floor: stale\n\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n";
     assert_eq!(parse(gap).floor_comment("demo"), Ok(None));
 }
 
 #[test]
-fn floor_comment_keeps_crlf_and_indentation() {
-    let source = "x = 1\r\n# floor: old\r\nbazel_dep(name = \"demo\", version = \"1.0.0\")\r\n";
-    assert_eq!(
-        parse(source)
-            .set_floor_comment("demo", "new")
-            .expect("crlf"),
-        "x = 1\r\n# floor: new\r\nbazel_dep(name = \"demo\", version = \"1.0.0\")\r\n"
-    );
-    let first = "bazel_dep(name = \"demo\", version = \"1.0.0\")";
-    assert_eq!(
-        parse(first)
-            .set_floor_comment("demo", "r")
-            .expect("first line"),
-        "# floor: r\nbazel_dep(name = \"demo\", version = \"1.0.0\")"
-    );
-}
-
-#[test]
-fn floor_comment_rejects_unsafe_reasons_and_shared_lines() {
-    let module = parse("bazel_dep(name = \"demo\", version = \"1.0.0\")\n");
-    for reason in ["", "  ", "two\nlines", "cr\rhere", "tab\tbell\u{7}"] {
-        assert!(
-            matches!(
-                module.set_floor_comment("demo", reason),
-                Err(ModuleError::UnsafeComment { .. })
-            ),
-            "{reason:?}"
-        );
-    }
-    let shared = parse("x = 1; bazel_dep(name = \"demo\", version = \"1.0.0\")\n");
-    assert!(matches!(
-        shared.set_floor_comment("demo", "r"),
-        Err(ModuleError::NoInsertPoint { .. })
-    ));
-    assert!(matches!(
-        module.set_floor_comment("missing", "r"),
-        Err(ModuleError::NotFound { .. })
-    ));
-}
-
-#[test]
 fn module_versions_follow_bazel_order() {
-    use std::cmp::Ordering::{Equal, Greater, Less};
-    for (a, b, order) in [
+    use core::cmp::Ordering::{Equal, Greater, Less};
+    for (left_value, right_value, order) in [
         ("34.0.bcr.1", "34.0.bcr.2", Less),
         ("34.0", "34.0.bcr.1", Less),
         ("2.0.0-alpha.6", "2.0.0", Less),
@@ -982,8 +1070,16 @@ fn module_versions_follow_bazel_order() {
         ("5.4.6.bcr.1", "5.4.6", Greater),
         ("1.0.0", "1.0.0", Equal),
     ] {
-        assert_eq!(compare_module_versions(a, b), order, "{a} vs {b}");
-        assert_eq!(compare_module_versions(b, a), order.reverse(), "{b} vs {a}");
+        assert_eq!(
+            compare_module_versions(left_value, right_value),
+            order,
+            "{left_value} vs {right_value}"
+        );
+        assert_eq!(
+            compare_module_versions(right_value, left_value),
+            order.reverse(),
+            "{right_value} vs {left_value}"
+        );
     }
 }
 
@@ -1008,7 +1104,10 @@ fn labeled_loader_pairs_files_with_include_labels() {
     };
     let files =
         load_with_includes_labeled("include(\"//:a.MODULE.bazel\")\n", &read).expect("loads");
-    let labels: Vec<Option<&str>> = files.iter().map(|(l, _)| l.as_deref()).collect();
+    let labels: Vec<Option<&str>> = files
+        .iter()
+        .map(|&(ref line_value, _)| line_value.as_deref())
+        .collect();
     assert_eq!(
         labels,
         [None, Some("//:a.MODULE.bazel"), Some("//:b.MODULE.bazel")]
@@ -1027,7 +1126,7 @@ fn extension_bindings_and_use_repos_follow_the_binding() {
     );
     assert_eq!(module.use_repos("rust"), [("a", 2), ("b", 2)]);
     assert_eq!(module.use_repos("other"), [("c", 5)]);
-    assert!(module.use_repos("missing").is_empty());
+    assert_eq!(module.use_repos("missing"), Vec::<(&str, usize)>::new());
 }
 
 #[test]
@@ -1039,14 +1138,14 @@ fn npm_translate_locks_follow_the_aspect_rules_js_extension() {
         file.npm_translate_locks().expect("locks"),
         [
             NpmLock {
+                line: 2,
                 name: "web",
                 pnpm_lock: Some("//apps/web:pnpm-lock.yaml"),
-                line: 2,
             },
             NpmLock {
+                line: 3,
                 name: "bare",
                 pnpm_lock: None,
-                line: 3,
             },
         ]
     );
@@ -1056,8 +1155,8 @@ fn npm_translate_locks_follow_the_aspect_rules_js_extension() {
     assert_eq!(
         computed.npm_translate_locks(),
         Err(ModuleError::ComputedHub {
-            tag: "npm.npm_translate_lock",
-            line: 2
+            line: 2,
+            tag: "npm.npm_translate_lock"
         })
     );
 }
@@ -1071,15 +1170,29 @@ fn uv_projects_follow_the_rules_py_extension() {
         file.uv_projects().expect("projects"),
         [UvProject {
             hub_name: "pypi",
-            pyproject: "//a:pyproject.toml",
-            lock: "//a:uv.lock",
             line: 3,
+            lock: "//a:uv.lock",
+            pyproject: "//a:pyproject.toml",
         }]
     );
     let missing = parse(
         "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", pyproject = \"//a:pyproject.toml\")\n",
     );
     assert!(missing.uv_projects().is_err());
+}
+
+#[test]
+fn uv_projects_follow_every_rules_dx_uv_extension() {
+    let file = parse(
+        "q = use_extension(\"@rules_dx//python:extensions.bzl\", \"quality_uv\")\nq.project(hub_name = \"tools\", lock = \"//q:uv.lock\", pyproject = \"//q:pyproject.toml\")\ng = use_extension(\"//python:extensions.bzl\", \"grpc_uv\")\ng.project(hub_name = \"grpc\", lock = \"//g:uv.lock\", pyproject = \"//g:pyproject.toml\")\n",
+    );
+    let hubs: Vec<&str> = file
+        .uv_projects()
+        .expect("projects")
+        .iter()
+        .map(|project| project.hub_name)
+        .collect();
+    assert_eq!(hubs, ["tools", "grpc"]);
 }
 
 #[test]
@@ -1097,21 +1210,35 @@ fn go_deps_files_follow_the_gazelle_extension() {
 }
 
 #[test]
-fn bundle_fetches_follow_the_rules_ruby_extension() {
+fn go_deps_files_follow_the_rules_dx_go_extension() {
     let file = parse(
-        "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.toolchain(name = \"ruby\")\nruby.bundle_fetch(gemfile = \"//r:Gemfile\", gemfile_lock = \"//r:Gemfile.lock\")\nruby.bundle_fetch(name = \"gems\", gemfile = \"//g:Gemfile\", gemfile_lock = \"//g:Gemfile.lock\")\n",
+        "go = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\")\ngo.from_file(go_mod = \"//third_party/go:go.mod\")\n",
+    );
+    assert_eq!(
+        file.go_deps_files().expect("files"),
+        [GoModFile {
+            go_mod: "//third_party/go:go.mod",
+            line: 2,
+        }]
+    );
+}
+
+#[test]
+fn ruby_locks_follow_the_rules_dx_ruby_extension() {
+    let file = parse(
+        "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.toolchain(name = \"ruby\")\nruby.lock(name = \"gems\", lock = \"//g:ruby.lock.json\")\nruby.lock(name = \"tools\", lock = \"//t:ruby.lock.json\")\n",
     );
     let names: Vec<_> = file
-        .bundle_fetches()
-        .expect("fetches")
+        .ruby_locks()
+        .expect("locks")
         .iter()
-        .map(|fetch| (fetch.name, fetch.gemfile, fetch.gemfile_lock))
+        .map(|lock| (lock.name, lock.lock))
         .collect();
     assert_eq!(
         names,
         [
-            ("bundle", "//r:Gemfile", "//r:Gemfile.lock"),
-            ("gems", "//g:Gemfile", "//g:Gemfile.lock"),
+            ("gems", "//g:ruby.lock.json"),
+            ("tools", "//t:ruby.lock.json")
         ]
     );
 }
@@ -1119,7 +1246,7 @@ fn bundle_fetches_follow_the_rules_ruby_extension() {
 #[test]
 fn pub_locks_follow_the_rules_dart_rules_flutter_and_own_extensions() {
     let file = parse(
-        "pub = use_extension(\"@rules_dart//dart/pub:extensions.bzl\", \"pub\")\npub.from_lock(name = \"deps\", lock = \"//dart:pubspec.lock\")\nflutter = use_extension(\"@rules_flutter//flutter:extensions.bzl\", \"flutter\")\nflutter.pub(name = \"app\", lock = \"//app:pubspec.lock\")\nflutter.toolchain(flutter_version = \"3\")\nother = use_extension(\"//dart:extensions.bzl\", \"pub\")\nother.from_lock(name = \"x\", lock = \"//x:pubspec.lock\")\n",
+        "pub = use_extension(\"@rules_dart//dart/pub:extensions.bzl\", \"pub\")\npub.from_lock(name = \"deps\", lock = \"//dart:pubspec.lock\")\nflutter = use_extension(\"@rules_flutter//flutter:extensions.bzl\", \"flutter\")\nflutter.pub(name = \"app\", lock = \"//app:pubspec.lock\")\nflutter.toolchain(flutter_version = \"3\")\nflutter_pub = use_extension(\"@rules_flutter//flutter/pub:extensions.bzl\", \"pub\")\nflutter_pub.from_lock(name = \"ui\", lock = \"//ui:pubspec.lock\")\nother = use_extension(\"//dart:extensions.bzl\", \"pub\")\nother.from_lock(name = \"x\", lock = \"//x:pubspec.lock\")\nown_flutter = use_extension(\"@rules_dx//flutter:extensions.bzl\", \"pub\")\nown_flutter.from_lock(name = \"y\", lock = \"//y:pubspec.lock\")\nwrong = use_extension(\"@rules_flutter//flutter:extensions.bzl\", \"pub\")\nwrong.from_lock(name = \"no\", lock = \"//no:pubspec.lock\")\n",
     );
     let found: Vec<_> = file
         .pub_locks()
@@ -1131,8 +1258,9 @@ fn pub_locks_follow_the_rules_dart_rules_flutter_and_own_extensions() {
         found,
         [
             ("deps", "//dart:pubspec.lock"),
-            ("app", "//app:pubspec.lock"),
-            ("x", "//x:pubspec.lock")
+            ("ui", "//ui:pubspec.lock"),
+            ("x", "//x:pubspec.lock"),
+            ("y", "//y:pubspec.lock")
         ]
     );
 }
@@ -1189,28 +1317,21 @@ fn julia_manifests_follow_the_rules_julia_pkg_extension() {
 #[test]
 fn composer_locks_follow_the_rules_dx_extension() {
     let file = parse(
-        "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//php:composer.lock\", digests = \"//php:composer.digests.json\")\nother = use_extension(\"//php:extensions.bzl\", \"composer\")\nother.lock(name = \"x\", lock = \"//x:composer.lock\", digests = \"//x:d.json\")\n",
+        "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//php:composer.lock.json\")\nother = use_extension(\"//php:extensions.bzl\", \"composer\")\nother.lock(name = \"x\", lock = \"//x:composer.lock.json\")\n",
     );
     let found: Vec<_> = file
         .composer_locks()
         .expect("locks")
         .iter()
-        .map(|entry| (entry.name, entry.lock, entry.digests))
+        .map(|entry| (entry.name, entry.lock))
         .collect();
-    assert_eq!(
-        found,
-        [(
-            "vendor",
-            "//php:composer.lock",
-            "//php:composer.digests.json"
-        )]
-    );
+    assert_eq!(found, [("vendor", "//php:composer.lock.json")]);
 }
 
 #[test]
 fn fpm_locks_follow_the_rules_dx_extension() {
     let file = parse(
-        "fortran = use_extension(\"@rules_dx//fortran:extensions.bzl\", \"fortran\")\nfortran.fpm(name = \"fpm_deps\", lock = \"//f:fpm.lock\")\nother = use_extension(\"//f:repos.bzl\", \"fortran\")\nother.fpm(name = \"x\", lock = \"//x:fpm.lock\")\n",
+        "fpm = use_extension(\"@rules_dx//fortran:extensions.bzl\", \"fpm\")\nfpm.lock(name = \"fpm_deps\", lock = \"//f:fpm.lock\")\nother = use_extension(\"//f:repos.bzl\", \"fpm\")\nother.lock(name = \"x\", lock = \"//x:fpm.lock\")\n",
     );
     let found: Vec<_> = file
         .fpm_locks()
@@ -1224,42 +1345,41 @@ fn fpm_locks_follow_the_rules_dx_extension() {
 #[test]
 fn luarocks_locks_follow_the_rules_dx_extension() {
     let file = parse(
-        "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock\", digests = \"//lua:luarocks.digests.json\")\nother = use_extension(\"//lua:extensions.bzl\", \"luarocks\")\nother.lock(name = \"x\", lock = \"//x:luarocks.lock\", digests = \"//x:d.json\")\n",
+        "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\nother = use_extension(\"//lua:extensions.bzl\", \"luarocks\")\nother.lock(name = \"x\", lock = \"//x:luarocks.lock.json\")\n",
     );
     let found: Vec<_> = file
         .luarocks_locks()
         .expect("locks")
         .iter()
-        .map(|entry| (entry.name, entry.lock, entry.digests))
+        .map(|entry| (entry.name, entry.lock))
+        .collect();
+    assert_eq!(found, [("rocks", "//lua:luarocks.lock.json")]);
+}
+
+#[test]
+fn swiftpm_locks_follow_the_rules_dx_extension() {
+    let file = parse(
+        "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"swiftpm\", lock = \"//app:swiftpm.lock.json\")\nown = use_extension(\"//swift:extensions.bzl\", \"swiftpm\")\nown.lock(name = \"own\", lock = \"//y:swiftpm.lock.json\")\nother = use_extension(\"//x:extensions.bzl\", \"swiftpm\")\nother.lock(name = \"z\", lock = \"//z:l.json\")\n",
+    );
+    let found: Vec<_> = file
+        .swiftpm_locks()
+        .expect("locks")
+        .iter()
+        .map(|entry| (entry.name, entry.lock))
         .collect();
     assert_eq!(
         found,
-        [(
-            "rocks",
-            "//lua:luarocks.lock",
-            "//lua:luarocks.digests.json"
-        )]
+        [
+            ("swiftpm", "//app:swiftpm.lock.json"),
+            ("own", "//y:swiftpm.lock.json")
+        ]
     );
 }
 
 #[test]
-fn swift_packages_follow_the_swift_deps_extension() {
+fn cpan_installs_follow_the_rules_dx_extension() {
     let file = parse(
-        "swift_deps = use_extension(\"@rules_swift_package_manager//:extensions.bzl\", \"swift_deps\")\nswift_deps.from_package(resolved = \"//app:Package.resolved\", swift = \"//app:Package.swift\")\nother = use_extension(\"//x:extensions.bzl\", \"swift_deps\")\nother.from_package(resolved = \"//y:Package.resolved\", swift = \"//y:Package.swift\")\n",
-    );
-    let found: Vec<_> = file
-        .swift_packages()
-        .expect("packages")
-        .iter()
-        .map(|package| (package.swift, package.resolved))
-        .collect();
-    assert_eq!(found, [("//app:Package.swift", "//app:Package.resolved")]);
-}
-
-#[test]
-fn cpan_installs_follow_the_rules_perl_extension() {
-    let file = parse(
-        "cpan = use_extension(\"@rules_perl//perl/cpan:extensions.bzl\", \"cpan\")\ncpan.install(name = \"tools\", lock = \"//perl:cpanfile.snapshot.lock.json\")\nother = use_extension(\"//perl:extensions.bzl\", \"cpan\")\nother.install(name = \"dev\", lock = \"//x:l.json\")\n",
+        "cpan = use_extension(\"@rules_dx//perl:extensions.bzl\", \"cpan\")\ncpan.lock(name = \"tools\", lock = \"//perl:cpan.lock.json\")\nother = use_extension(\"//perl:extensions.bzl\", \"cpan\")\nother.lock(name = \"dev\", lock = \"//x:l.json\")\nold = use_extension(\"@rules_perl//perl/cpan:extensions.bzl\", \"cpan\")\nold.install(name = \"gone\", lock = \"//y:l.json\")\n",
     );
     let found: Vec<_> = file
         .cpan_installs()
@@ -1267,13 +1387,16 @@ fn cpan_installs_follow_the_rules_perl_extension() {
         .iter()
         .map(|install| (install.name, install.lock))
         .collect();
-    assert_eq!(found, [("tools", "//perl:cpanfile.snapshot.lock.json")]);
+    assert_eq!(
+        found,
+        [("tools", "//perl:cpan.lock.json"), ("dev", "//x:l.json"),]
+    );
 }
 
 #[test]
 fn opam_packages_follow_the_ocaml_extension() {
     let file = parse(
-        "ocaml = use_extension(\"//ocaml:extensions.bzl\", \"ocaml\")\nocaml.lock(name = \"app\", lock = \"//app:app.opam.locked\")\nocaml.annotation(package = \"x\", build_file = \"//x:BUILD\")\n",
+        "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app\", lock = \"//app:app.opam.locked\")\nopam.annotation(package = \"x\", build_file = \"//x:BUILD\")\n",
     );
     let found: Vec<_> = file
         .opam_packages()
@@ -1287,7 +1410,7 @@ fn opam_packages_follow_the_ocaml_extension() {
 #[test]
 fn haskell_packages_follow_the_haskell_extension() {
     let file = parse(
-        "haskell = use_extension(\"//haskell:extensions.bzl\", \"haskell\")\nhaskell.lock(name = \"hackage\", lock = \"//app:haskell_deps.json\")\n",
+        "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//app:cabal.lock.json\")\n",
     );
     let found: Vec<_> = file
         .haskell_packages()
@@ -1295,13 +1418,13 @@ fn haskell_packages_follow_the_haskell_extension() {
         .iter()
         .map(|entry| (entry.name, entry.lock))
         .collect();
-    assert_eq!(found, [("hackage", "//app:haskell_deps.json")]);
+    assert_eq!(found, [("hackage", "//app:cabal.lock.json")]);
 }
 
 #[test]
 fn ansible_and_bicep_tags_follow_their_extensions() {
     let file = parse(
-        "ansible = use_extension(\"//ansible:extensions.bzl\", \"ansible\")\nansible.lock(name = \"cols\", lock = \"//app:lock.json\")\nbicep = use_extension(\"//bicep:extensions.bzl\", \"bicep\")\nbicep.registry_module(name = \"storage\", ref = \"br:mcr.microsoft.com/bicep/avm/res/storage/storage-account:0.14.0\", digest = \"sha256:abc\")\n",
+        "ansible = use_extension(\"//ansible:extensions.bzl\", \"ansible\")\nansible.lock(name = \"cols\", lock = \"//app:lock.json\")\nbicep = use_extension(\"//bicep:extensions.bzl\", \"bicep\")\nbicep.lock(name = \"bicep\", lock = \"//infra:bicep.lock.json\")\n",
     );
     let collections: Vec<_> = file
         .ansible_collections()
@@ -1310,34 +1433,27 @@ fn ansible_and_bicep_tags_follow_their_extensions() {
         .map(|entry| (entry.name, entry.lock))
         .collect();
     assert_eq!(collections, [("cols", "//app:lock.json")]);
-    let modules: Vec<_> = file
-        .bicep_registry_modules()
-        .expect("modules")
+    let locks: Vec<_> = file
+        .bicep_locks()
+        .expect("locks")
         .iter()
-        .map(|entry| (entry.name, entry.reference, entry.digest))
+        .map(|entry| (entry.name, entry.lock))
         .collect();
-    assert_eq!(
-        modules,
-        [(
-            "storage",
-            "br:mcr.microsoft.com/bicep/avm/res/storage/storage-account:0.14.0",
-            "sha256:abc"
-        )]
-    );
+    assert_eq!(locks, [("bicep", "//infra:bicep.lock.json")]);
 }
 
 #[test]
-fn paket_extensions_are_main_repository_paket_loaders() {
+fn nuget_locks_are_the_nuget_extension_lock_tags() {
     let file = parse(
-        "paket = use_extension(\"//third_party/dotnet:extension.bzl\", \"paket\")\nmain = use_extension(\"//deps:paket.main_extension.bzl\", \"main_extension\")\nother = use_extension(\"//tools:extension.bzl\", \"other\")\nremote = use_extension(\"@x//:extension.bzl\", \"paket\")\n",
+        "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"nuget\", lock = \"//third_party/dotnet:nuget.lock.json\")\n",
     );
-    assert_eq!(
-        file.paket_extensions(),
-        [
-            "//third_party/dotnet:extension.bzl",
-            "//deps:paket.main_extension.bzl"
-        ]
-    );
+    let locks: Vec<_> = file
+        .nuget_locks()
+        .expect("locks")
+        .iter()
+        .map(|entry| (entry.name, entry.lock))
+        .collect();
+    assert_eq!(locks, [("nuget", "//third_party/dotnet:nuget.lock.json")]);
 }
 
 const DX_DEP: &str = "bazel_dep(name = \"rules_dx\", version = \"0.0.0\", repo_name = \"my_dx\")\n";
@@ -1407,19 +1523,48 @@ const NPM_BZL: &str = "@aspect_rules_js//npm:extensions.bzl";
 fn insert_extension_block_appends_and_keeps_other_bytes() {
     let before = "bazel_dep(name = \"a\", version = \"1.0\")  # keep\n";
     let file = ModuleFile::parse(before).expect("parse");
-    let mut t = tag("npm_translate_lock", "name", "npm");
-    t.args.push((
+    let mut item = tag("npm_translate_lock", "name", "npm");
+    item.args.push((
         "list".to_owned(),
         Arg::List(vec!["x".to_owned(), "y".to_owned()]),
     ));
     let out = file
-        .insert_extension_block("npm", NPM_BZL, "npm", &[t], &["npm"])
+        .insert_extension_block("npm", NPM_BZL, "npm", &[item], &["npm"])
         .expect("insert");
     assert_eq!(
         out,
         format!(
             "{before}\nnpm = use_extension(\"{NPM_BZL}\", \"npm\")\nnpm.npm_translate_lock(\n    name = \"npm\",\n    list = [\n        \"x\",\n        \"y\",\n    ],\n)\nuse_repo(npm, \"npm\")\n"
         )
+    );
+}
+
+#[test]
+fn insert_extension_block_renders_a_dict_argument() {
+    let file = ModuleFile::parse("").expect("parse");
+    let mut item = tag("annotation", "crate", "*");
+    item.args.push((
+        "env".to_owned(),
+        Arg::Dict(vec![
+            ("A".to_owned(), "$(X)".to_owned()),
+            ("B".to_owned(), "y".to_owned()),
+        ]),
+    ));
+    let out = file
+        .insert_extension_block("npm", NPM_BZL, "npm", &[item], &[])
+        .expect("insert");
+    assert!(
+        out.contains("npm.annotation(\n    crate = \"*\",\n    env = {\n        \"A\": \"$(X)\",\n        \"B\": \"y\",\n    },\n)\n"),
+        "{out}"
+    );
+    let mut bad = tag("annotation", "crate", "*");
+    bad.args.push((
+        "env".to_owned(),
+        Arg::Dict(vec![("A".to_owned(), "\"".to_owned())]),
+    ));
+    assert!(
+        file.insert_extension_block("npm", NPM_BZL, "npm", &[bad], &[])
+            .is_err()
     );
 }
 
@@ -1445,6 +1590,22 @@ fn insert_extension_block_reuses_a_binding_and_skips_imported_repos() {
 }
 
 #[test]
+fn insert_extension_block_refuses_a_binding_bound_to_another_extension() {
+    let before = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n";
+    let file = ModuleFile::parse(before).expect("parse");
+    let err = file
+        .insert_extension_block(
+            "npm",
+            "@rules_dx//javascript:extensions.bzl",
+            "npm",
+            &[],
+            &["npm"],
+        )
+        .expect_err("binding taken");
+    assert!(matches!(err, ModuleError::NoInsertPoint { .. }), "{err:?}");
+}
+
+#[test]
 fn insert_extension_block_follows_crlf() {
     let file = ModuleFile::parse("module(name = \"m\")\r\n").expect("parse");
     let out = file
@@ -1463,9 +1624,9 @@ fn insert_extension_block_refuses_unsafe_values() {
             matches!(result, Err(ModuleError::UnsafeString { .. })),
             "{bad:?}"
         );
-        let result = file.insert_extension_block("npm", NPM_BZL, "npm", &[], &[bad]);
+        let list_result = file.insert_extension_block("npm", NPM_BZL, "npm", &[], &[bad]);
         assert!(
-            matches!(result, Err(ModuleError::UnsafeString { .. })),
+            matches!(list_result, Err(ModuleError::UnsafeString { .. })),
             "{bad:?}"
         );
     }
@@ -1483,7 +1644,7 @@ fn build_files_parse_with_load_statements() {
 #[test]
 fn mix_locks_follow_the_elixir_mix_tag() {
     let file = parse(
-        "elixir = use_extension(\"//elixir:extensions.bzl\", \"elixir\")\nelixir.lock(name = \"deps\", lock = \"//app:mix.lock\")\nother = use_extension(\"//other:repos.bzl\", \"elixir\")\nother.mix(name = \"x\", lock = \"//x:mix.lock\")\n",
+        "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//app:hex.lock.json\")\nother = use_extension(\"//other:repos.bzl\", \"elixir\")\nother.mix(name = \"x\", lock = \"//x:mix.lock\")\n",
     );
     let found: Vec<_> = file
         .mix_locks()
@@ -1491,21 +1652,7 @@ fn mix_locks_follow_the_elixir_mix_tag() {
         .iter()
         .map(|entry| (entry.name, entry.lock))
         .collect();
-    assert_eq!(found, [("deps", "//app:mix.lock")]);
-}
-
-#[test]
-fn rebar_locks_follow_the_erlang_rebar_tag() {
-    let file = parse(
-        "erlang = use_extension(\"//erlang:extensions.bzl\", \"erlang\")\nerlang.rebar(name = \"deps\", lock = \"//app:rebar.lock\")\nother = use_extension(\"//other:repos.bzl\", \"erlang\")\nother.rebar(name = \"x\", lock = \"//x:rebar.lock\")\n",
-    );
-    let found: Vec<_> = file
-        .rebar_locks()
-        .expect("locks")
-        .iter()
-        .map(|entry| (entry.name, entry.lock))
-        .collect();
-    assert_eq!(found, [("deps", "//app:rebar.lock")]);
+    assert_eq!(found, [("deps", "//app:hex.lock.json")]);
 }
 
 #[test]
@@ -1525,4 +1672,244 @@ fn a_parse_failure_is_a_parse_variant() {
     let error = load_with_includes("bazel_dep(", &read).expect_err("fails");
     assert!(matches!(error, LoadError::Parse(_)), "{error:?}");
     assert_eq!(error.into_error(|_| 9), 9);
+}
+
+#[test]
+fn julia_manifests_follow_the_rules_dx_julia_extension() {
+    let file = parse(
+        "julia = use_extension(\"@rules_dx//julia:extensions.bzl\", \"julia\")\njulia.from_manifest(name = \"deps\", lockfile = \"//julia:Manifest.bazel.json\")\n",
+    );
+    let found: Vec<_> = file
+        .julia_manifests()
+        .expect("manifests")
+        .iter()
+        .map(|entry| (entry.name, entry.lockfile))
+        .collect();
+    assert_eq!(found, [("deps", "//julia:Manifest.bazel.json")]);
+}
+
+fn reads(globals: &[&str], params: &[&str]) -> flow::Reads {
+    flow::Reads {
+        globals: globals.iter().map(ToString::to_string).collect(),
+        params: params.iter().map(ToString::to_string).collect(),
+    }
+}
+
+#[test]
+fn flow_bindings_name_what_each_global_is() {
+    let found = flow::bindings(
+        "load(\":a.bzl\", b = \"c\")\nN = \"n\"\nM = N\nr = repository_rule(implementation = _impl, attrs = {})\nL = [1]\n\ndef _impl(ctx):\n    pass\n",
+    )
+    .expect("parses");
+    assert_eq!(
+        found,
+        BTreeMap::from([
+            (
+                "b".to_owned(),
+                flow::Binding::Load {
+                    module: ":a.bzl".to_owned(),
+                    symbol: "c".to_owned(),
+                },
+            ),
+            ("N".to_owned(), flow::Binding::Str("n".to_owned())),
+            ("M".to_owned(), flow::Binding::Alias("N".to_owned())),
+            (
+                "r".to_owned(),
+                flow::Binding::Call {
+                    callee: "repository_rule".to_owned(),
+                    implementation: Some("_impl".to_owned()),
+                },
+            ),
+            ("L".to_owned(), flow::Binding::Other),
+            ("_impl".to_owned(), flow::Binding::Def),
+        ])
+    );
+}
+
+#[test]
+fn flow_calls_read_their_arguments_and_the_control_around_them() {
+    let found = flow::function(
+        "def f(mctx, extra = D):\n    seen = []\n    for mod in mctx.modules:\n        for tag in mod.tags.pin:\n            if tag.name in SKIP:\n                continue\n            seen.append(tag.name)\n            rule(name = tag.name, src = S)\n    for name in [\"a\", \"b\"]:\n        rule(name = name, deps = seen)\n    mctx.file(\"x\", extra)\n    TEXT.format(1)\n",
+        "f",
+    )
+    .expect("parses")
+    .expect("defined");
+    let tag_name = flow::Value::Attr(
+        Box::new(flow::Value::Tag("pin".to_owned())),
+        "name".to_owned(),
+    );
+    let control = reads(&["SKIP"], &["extra", "mctx"]);
+    assert_eq!(
+        found.params,
+        vec![
+            flow::Param {
+                default: None,
+                kind: flow::ParamKind::Normal,
+                name: "mctx".to_owned(),
+            },
+            flow::Param {
+                default: Some(flow::Arg {
+                    reads: reads(&["D"], &[]),
+                    value: flow::Value::Global("D".to_owned()),
+                }),
+                kind: flow::ParamKind::Normal,
+                name: "extra".to_owned(),
+            },
+        ]
+    );
+    assert_eq!(
+        found.calls,
+        vec![
+            flow::FlowCall {
+                callee: flow::Callee::Global("rule".to_owned()),
+                control: control.clone(),
+                named: vec![
+                    (
+                        "name".to_owned(),
+                        flow::Arg {
+                            reads: reads(&[], &["extra", "mctx"]),
+                            value: tag_name,
+                        },
+                    ),
+                    (
+                        "src".to_owned(),
+                        flow::Arg {
+                            reads: reads(&["S"], &[]),
+                            value: flow::Value::Global("S".to_owned()),
+                        },
+                    ),
+                ],
+                positional: Vec::new(),
+                unpacked: None,
+            },
+            flow::FlowCall {
+                callee: flow::Callee::Global("rule".to_owned()),
+                control: control.clone(),
+                named: vec![
+                    (
+                        "name".to_owned(),
+                        flow::Arg {
+                            reads: reads(&[], &[]),
+                            value: flow::Value::Str(["a".to_owned(), "b".to_owned()].into()),
+                        },
+                    ),
+                    (
+                        "deps".to_owned(),
+                        flow::Arg {
+                            reads: reads(&[], &["extra", "mctx"]),
+                            value: flow::Value::Unknown,
+                        },
+                    ),
+                ],
+                positional: Vec::new(),
+                unpacked: None,
+            },
+            flow::FlowCall {
+                callee: flow::Callee::Member("TEXT".to_owned(), "format".to_owned()),
+                control,
+                named: Vec::new(),
+                positional: vec![flow::Arg {
+                    reads: reads(&[], &[]),
+                    value: flow::Value::Unknown,
+                }],
+                unpacked: None,
+            },
+        ]
+    );
+    assert_eq!(
+        found.writes,
+        BTreeMap::from([("mctx".to_owned(), reads(&["SKIP"], &["extra"]))])
+    );
+    assert!(!found.opaque);
+}
+
+#[test]
+fn dropping_an_override_patch_keeps_the_others() {
+    let lines = "single_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n        \"//patches/m:b.patch\",\n    ],\n    version = \"1.0.0\",\n)\n";
+    let inline = "single_version_override(module_name = \"m\", patches = [\"//patches/m:a.patch\", \"//patches/m:b.patch\"], version = \"1.0.0\")\n";
+    for (source, label, after) in [
+        (
+            lines,
+            "//patches/m:a.patch",
+            "single_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:b.patch\",\n    ],\n    version = \"1.0.0\",\n)\n",
+        ),
+        (
+            inline,
+            "//patches/m:a.patch",
+            "single_version_override(module_name = \"m\", patches = [\"//patches/m:b.patch\"], version = \"1.0.0\")\n",
+        ),
+        (
+            inline,
+            "//patches/m:b.patch",
+            "single_version_override(module_name = \"m\", patches = [\"//patches/m:a.patch\"], version = \"1.0.0\")\n",
+        ),
+    ] {
+        assert_eq!(
+            parse(source)
+                .without_override_patch("m", label)
+                .expect("drops"),
+            after
+        );
+    }
+}
+
+#[test]
+fn dropping_the_last_override_patch_drops_patch_strip() {
+    let source = "single_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n    ],\n    version = \"1.0.0\",\n)\n";
+    assert_eq!(
+        parse(source)
+            .without_override_patch("m", "//patches/m:a.patch")
+            .expect("drops"),
+        "single_version_override(\n    module_name = \"m\",\n    version = \"1.0.0\",\n)\n",
+    );
+    let inline = "single_version_override(module_name = \"m\", patches = [\"//patches/m:a.patch\"], patch_strip = 1, version = \"1.0.0\")\n";
+    assert_eq!(
+        parse(inline)
+            .without_override_patch("m", "//patches/m:a.patch")
+            .expect("drops"),
+        "single_version_override(module_name = \"m\", version = \"1.0.0\")\n",
+    );
+    let trailing = "single_version_override(module_name = \"m\", version = \"1.0.0\", patches = [\"//patches/m:a.patch\"], patch_strip = 1)\n";
+    assert_eq!(
+        parse(trailing)
+            .without_override_patch("m", "//patches/m:a.patch")
+            .expect("drops"),
+        "single_version_override(module_name = \"m\", version = \"1.0.0\")\n",
+    );
+}
+
+#[test]
+fn dropping_an_unlisted_override_patch_is_an_error() {
+    let source = "single_version_override(module_name = \"m\", version = \"1.0.0\")\n";
+    let error = parse(source)
+        .without_override_patch("m", "//patches/m:a.patch")
+        .expect_err("not listed");
+    let text = error.to_string();
+    assert!(
+        text.contains("does not list") && text.contains("//patches/m:a.patch"),
+        "{text}"
+    );
+}
+
+#[test]
+fn dropping_an_exported_file_keeps_the_rest_of_the_build() {
+    let build = |text: &str| ModuleFile::parse_build(text).expect("parses");
+    let two = "exports_files([\n    \"a.patch\",\n    \"b.patch\",\n])\n\nfilegroup(name = \"patches\")\n";
+    assert_eq!(
+        build(two).without_exported_file("b.patch").expect("drops"),
+        "exports_files([\n    \"a.patch\",\n])\n\nfilegroup(name = \"patches\")\n",
+    );
+    let one = "exports_files([\"a.patch\"])\n\nfilegroup(name = \"patches\")\n";
+    assert_eq!(
+        build(one).without_exported_file("a.patch").expect("drops"),
+        "\nfilegroup(name = \"patches\")\n",
+    );
+    let error = build(one)
+        .without_exported_file("c.patch")
+        .expect_err("not listed");
+    let text = error.to_string();
+    assert!(
+        text.contains("does not list") && text.contains("c.patch"),
+        "{text}"
+    );
 }

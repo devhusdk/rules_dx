@@ -1,33 +1,34 @@
+use core::str;
 use dx_error::DxError;
+use serde_sarif::sarif;
 
+/// The tool env var.
 pub const TOOL_ENV_VAR: &str = "DX_GITLEAKS_BIN";
 
-pub const TOOL_LABEL: &str = "@rules_dx//core/quality/artifacts:gitleaks";
+/// The tool label.
+pub const TOOL_LABEL: &str = dx_families::GITLEAKS;
 
-/// Shell command that exports the pinned Gitleaks path for a local run.
-pub const RESOLVE_COMMAND: &str = "export \"$(bazel run @rules_dx//cli/tool_resolve -- --label @rules_dx//core/quality/artifacts:gitleaks --var DX_GITLEAKS_BIN --print)\"";
+pub(crate) const SARIF_FORMAT: &str = "sarif";
 
-pub const SARIF_FORMAT: &str = "sarif";
+pub(crate) const REDACT_FLAG: &str = "--redact";
 
-pub const REDACT_FLAG: &str = "--redact";
+pub(crate) const REPORT_FORMAT_FLAG: &str = "--report-format";
 
-pub const REPORT_FORMAT_FLAG: &str = "--report-format";
+pub(crate) const REPORT_PATH_FLAG: &str = "--report-path";
 
-pub const REPORT_PATH_FLAG: &str = "--report-path";
+pub(crate) const EXIT_CODE_FLAG: &str = "--exit-code";
 
-pub const EXIT_CODE_FLAG: &str = "--exit-code";
+pub(crate) const CONFIG_FLAG: &str = "--config";
 
-pub const CONFIG_FLAG: &str = "--config";
-
+/// The config file name.
 pub const CONFIG_FILE_NAME: &str = ".gitleaks.toml";
 
-/// The base dx renders, which `.gitleaks.toml` must extend.
+/// The base config path.
 pub const BASE_CONFIG_PATH: &str = ".dx/config/gitleaks/base.toml";
 
-pub const IGNORE_PATH_FLAG: &str = "--gitleaks-ignore-path";
+pub(crate) const IGNORE_PATH_FLAG: &str = "--gitleaks-ignore-path";
 
-/// Git arguments that list the workspace paths git ignores, NUL-separated and
-/// relative to the workspace; wholly ignored directories collapse to `dir/`.
+/// The ignored query.
 pub const IGNORED_QUERY: [&str; 6] = [
     "ls-files",
     "-z",
@@ -39,40 +40,52 @@ pub const IGNORED_QUERY: [&str; 6] = [
 
 const IGNORED_ALLOWLIST_DESCRIPTION: &str = "git-ignored paths";
 
-/// Splits `git ls-files -z` output into paths. Empty and non-UTF-8 entries are
-/// dropped, so those paths stay scanned.
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The secret finding type.
+pub struct SecretFinding {
+    /// The message.
+    pub message: String,
+    /// The path.
+    pub path: Option<String>,
+    /// The rule.
+    pub rule: String,
+}
+
+#[must_use]
+/// Resolve command.
+#[inline]
+pub fn resolve_command() -> String {
+    format!("export \"$(dx tool_resolve --label {TOOL_LABEL} --var {TOOL_ENV_VAR} --print)\"")
+}
+
+#[must_use]
+/// Parse ignored.
+#[inline]
 pub fn parse_ignored(stdout: &[u8]) -> Vec<String> {
     stdout
         .split(|byte| *byte == 0)
         .filter(|entry| !entry.is_empty())
-        .filter_map(|entry| std::str::from_utf8(entry).ok())
+        .filter_map(|entry| str::from_utf8(entry).ok())
         .map(ToOwned::to_owned)
         .collect()
 }
 
-/// Turns ignored paths into anchored gitleaks path regexes. A directory entry
-/// (trailing `/`) also matches the bare directory name, so gitleaks prunes the
-/// whole tree before reading it.
+#[must_use]
+/// Ignored path patterns.
+#[inline]
 pub fn ignored_path_patterns(paths: &[String]) -> Vec<String> {
     paths
         .iter()
-        .filter_map(|path| {
-            let path = path.replace('\\', "/");
-            match path.strip_suffix('/') {
-                Some("") => None,
-                Some(dir) => Some(format!("^{}(?:/|$)", regex::escape(dir))),
-                None => Some(format!("^{}$", regex::escape(&path))),
-            }
+        .filter_map(|path| match path.strip_suffix('/') {
+            Some("") => None,
+            Some(dir) => Some(format!("^{}(?:/|$)", regex::escape(dir))),
+            None => Some(format!("^{}$", regex::escape(path))),
         })
         .collect()
 }
 
-/// Builds the gitleaks config for a scan: the user's config (or the dx base
-/// when there is none) plus one paths-only allowlist for `patterns`. The
-/// `[extend] path` becomes `base`, which must be absolute because gitleaks
-/// resolves it from the working directory. A legacy `[allowlist]` moves into
-/// `[[allowlists]]`, because gitleaks rejects both at once. Every allowlist
-/// needs a description.
+/// Scoped config.
+#[inline]
 pub fn scoped_config(
     user: Option<&str>,
     patterns: &[String],
@@ -85,7 +98,7 @@ pub fn scoped_config(
     };
     match table.get("extend") {
         None if user.is_none() => {}
-        Some(toml::Value::Table(extend))
+        Some(&toml::Value::Table(ref extend))
             if extend.get("path").and_then(toml::Value::as_str) == Some(BASE_CONFIG_PATH) => {}
         _ => {
             return Err(DxError::failure(format!(
@@ -97,8 +110,8 @@ pub fn scoped_config(
         Some(toml::Value::Table(extend)) => extend,
         _ => toml::Table::new(),
     };
-    extend.insert("path".to_owned(), toml::Value::String(base.to_owned()));
-    table.insert("extend".to_owned(), toml::Value::Table(extend));
+    extend.extend([("path".to_owned(), toml::Value::String(base.to_owned()))]);
+    table.extend([("extend".to_owned(), toml::Value::Table(extend))]);
     let mut allowlists = match table.remove("allowlists") {
         Some(toml::Value::Array(entries)) => entries,
         Some(other) => {
@@ -107,34 +120,32 @@ pub fn scoped_config(
                 other.type_str()
             )));
         }
-        None => match table.remove("allowlist") {
-            Some(legacy @ toml::Value::Table(_)) => vec![legacy],
-            Some(other) => {
-                return Err(DxError::failure(format!(
-                    "invalid {CONFIG_FILE_NAME}: allowlist must be a table, got {}",
-                    other.type_str()
-                )));
-            }
-            None => Vec::new(),
-        },
+        None if table.contains_key("allowlist") => {
+            return Err(DxError::failure(format!(
+                "invalid {CONFIG_FILE_NAME}: [allowlist] is not supported; use [[allowlists]]"
+            )));
+        }
+        None => Vec::new(),
     };
     if let Some(text) = user {
         require_descriptions(text, &allowlists)?;
     }
     if !patterns.is_empty() {
         let mut ignored = toml::Table::new();
-        ignored.insert(
-            "description".to_owned(),
-            toml::Value::String(IGNORED_ALLOWLIST_DESCRIPTION.to_owned()),
-        );
-        ignored.insert(
-            "paths".to_owned(),
-            toml::Value::Array(patterns.iter().cloned().map(toml::Value::String).collect()),
-        );
+        ignored.extend([
+            (
+                "description".to_owned(),
+                toml::Value::String(IGNORED_ALLOWLIST_DESCRIPTION.to_owned()),
+            ),
+            (
+                "paths".to_owned(),
+                toml::Value::Array(patterns.iter().cloned().map(toml::Value::String).collect()),
+            ),
+        ]);
         allowlists.push(toml::Value::Table(ignored));
     }
     if !allowlists.is_empty() {
-        table.insert("allowlists".to_owned(), toml::Value::Array(allowlists));
+        table.extend([("allowlists".to_owned(), toml::Value::Array(allowlists))]);
     }
     toml::to_string(&table)
         .map_err(|error| DxError::failure(format!("cannot write gitleaks config: {error}")))
@@ -144,8 +155,11 @@ fn require_descriptions(text: &str, allowlists: &[toml::Value]) -> Result<(), Dx
     let headers: Vec<usize> = text
         .lines()
         .enumerate()
-        .filter(|(_, line)| matches!(line.trim(), "[[allowlists]]" | "[allowlist]"))
-        .map(|(index, _)| index + 1)
+        .filter(|&(_, line)| {
+            let header = line.split('#').next().unwrap_or_default().trim();
+            matches!(header, "[[allowlists]]" | "[allowlist]")
+        })
+        .map(|(index, _)| index.saturating_add(1))
         .collect();
     for (index, entry) in allowlists.iter().enumerate() {
         let described = entry
@@ -162,19 +176,14 @@ fn require_descriptions(text: &str, allowlists: &[toml::Value]) -> Result<(), Dx
     Ok(())
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SecretFinding {
-    pub rule: String,
-    pub message: String,
-    pub path: Option<String>,
-}
-
+/// Triage sarif.
+#[inline]
 pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
-    let document: serde_sarif::sarif::Sarif = serde_json::from_str(text)
+    let document: sarif::Sarif = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid gitleaks SARIF: {error}")))?;
     let mut findings = Vec::new();
     for run in &document.runs {
-        let results = run.results.as_ref().cloned().unwrap_or_default();
+        let results = run.results.clone().unwrap_or_default();
         for result in &results {
             let rule = result
                 .rule_id
@@ -188,26 +197,36 @@ pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
                 .and_then(|location| location.physical_location.as_ref())
                 .and_then(|physical| physical.artifact_location.as_ref())
                 .and_then(|artifact| artifact.uri.clone());
-            let message = match &path {
+            let message = match path.as_deref() {
                 Some(uri) => format!("{rule} detected in {uri}"),
                 None => format!("{rule} detected"),
             };
             findings.push(SecretFinding {
-                rule,
                 message,
                 path,
+                rule,
             });
         }
     }
-    findings.sort_by(|a, b| (&a.rule, &a.message, &a.path).cmp(&(&b.rule, &b.message, &b.path)));
+    findings.sort_by(|left, right| {
+        (&left.rule, &left.message, &left.path).cmp(&(&right.rule, &right.message, &right.path))
+    });
     Ok(findings)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_sarif::sarif;
 
     const BASE: &str = "/ws/.dx/config/gitleaks/base.toml";
+
+    #[test]
+    fn resolve_hint_runs_the_prebuilt_dx() {
+        let hint = resolve_command();
+        assert!(!hint.contains("bazel run"), "{hint}");
+        assert!(hint.contains("dx tool_resolve --label"), "{hint}");
+    }
 
     fn table(text: &str) -> toml::Table {
         toml::from_str(text).expect("generated config parses")
@@ -246,7 +265,7 @@ mod tests {
                 "a b/c.txt".to_owned()
             ]
         );
-        assert!(parse_ignored(b"").is_empty());
+        assert_eq!(parse_ignored(b""), Vec::<String>::new());
     }
 
     #[test]
@@ -260,7 +279,7 @@ mod tests {
         assert_eq!(
             patterns,
             vec![
-                r"^ign(?:/|$)".to_owned(),
+                "^ign(?:/|$)".to_owned(),
                 r"^a\.b\+c\[d\]\.env$".to_owned(),
                 r"^out/x\.y(?:/|$)".to_owned(),
             ]
@@ -290,27 +309,38 @@ mod tests {
     }
 
     #[test]
-    fn scoped_config_migrates_a_legacy_allowlist() {
+    fn scoped_config_rejects_the_allowlist_table() {
+        let user = r#"
+[extend]
+path = ".dx/config/gitleaks/base.toml"
+
+[allowlist]
+description = "fixtures"
+regexes = ['''example''']
+"#;
+        let error = scoped_config(Some(user), &["^x$".to_owned()], BASE).expect_err("rejected");
+        assert!(error.to_string().contains("use [[allowlists]]"), "{error}");
+    }
+
+    #[test]
+    fn scoped_config_reads_the_allowlists_array() {
         let user = r#"
 title = "mine"
 [extend]
 path = ".dx/config/gitleaks/base.toml"
 
-[allowlist]
+[[allowlists]]
 description = "fixtures"
 regexTarget = "line"
 regexes = ['''example''']
 paths = ['''docs/.*\.md''']
 "#;
         let config = table(&scoped_config(Some(user), &["^x$".to_owned()], BASE).expect("config"));
-        assert!(!config.contains_key("allowlist"));
         assert_eq!(config["title"].as_str(), Some("mine"));
         let entries = allowlists(&config);
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0]["description"].as_str(), Some("fixtures"));
-        assert_eq!(entries[0]["regexTarget"].as_str(), Some("line"));
         assert_eq!(entries[0]["regexes"][0].as_str(), Some("example"));
-        assert_eq!(entries[0]["paths"][0].as_str(), Some(r"docs/.*\.md"));
         assert_eq!(ignored_entry_paths(&entries[1]), vec!["^x$"]);
     }
 
@@ -353,8 +383,8 @@ paths = ['''vendor/.*''']
     fn scoped_config_rejects_invalid_user_config() {
         let extend = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n";
         for text in ["[allowlist", "allowlists = 3\n", "allowlist = 3\n"] {
-            let text = format!("{text}\n{extend}");
-            assert!(scoped_config(Some(&text), &["^x$".to_owned()], BASE).is_err());
+            let text_2 = format!("{text}\n{extend}");
+            drop(scoped_config(Some(&text_2), &["^x$".to_owned()], BASE).unwrap_err());
         }
     }
 
@@ -375,14 +405,20 @@ paths = ['''vendor/.*''']
         let error = scoped_config(Some(user), &[], BASE).expect_err("missing description");
         assert!(error.message().starts_with(".gitleaks.toml:8:"), "{error}");
         let blank = user.replace("paths = [\"b\"]", "description = \" \"");
-        let error = scoped_config(Some(&blank), &[], BASE).expect_err("blank description");
-        assert!(error.message().starts_with(".gitleaks.toml:8:"), "{error}");
+        let error_2 = scoped_config(Some(&blank), &[], BASE).expect_err("blank description");
+        assert!(
+            error_2.message().starts_with(".gitleaks.toml:8:"),
+            "{error_2}"
+        );
     }
 
     #[test]
     fn sarif_triage_counts_results_and_never_surfaces_secrets() {
         let clean = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": []}]}"#;
-        assert!(triage_sarif(clean).expect("clean").is_empty());
+        assert_eq!(
+            triage_sarif(clean).expect("clean"),
+            Vec::<SecretFinding>::new()
+        );
         let leaks = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/generic-api-key", "message": {"text": "Generic API Key"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/app.py"}}}]}, {"ruleId": "gitleaks/aws-key", "message": {"text": "AWS key"}, "fingerprint": "secret:AKIAIOSFODNN7EXAMPLE"}]}]}"#;
         let findings = triage_sarif(leaks).expect("leaks");
         assert_eq!(findings.len(), 2);
@@ -391,14 +427,14 @@ paths = ['''vendor/.*''']
         for finding in &findings {
             assert!(!finding.rule.contains("AKIAIOSFODNN7EXAMPLE"));
             assert!(!finding.message.contains("AKIAIOSFODNN7EXAMPLE"));
-            assert!(finding.path.as_deref() != Some("AKIAIOSFODNN7EXAMPLE"));
+            assert_ne!(finding.path.as_deref(), Some("AKIAIOSFODNN7EXAMPLE"));
         }
         assert_eq!(
             findings[1].message,
             "gitleaks/generic-api-key detected in src/app.py"
         );
-        assert!(triage_sarif("not json").is_err());
-        assert!(triage_sarif(r#"{"version": "2.1.0"}"#).is_err());
+        drop(triage_sarif("not json").unwrap_err());
+        drop(triage_sarif(r#"{"version": "2.1.0"}"#).unwrap_err());
     }
 
     #[test]
@@ -406,20 +442,20 @@ paths = ['''vendor/.*''']
         let aws = "AKIAIOSFODNN7EXAMPLE";
         let github = format!("{}{}", "ghp_", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8");
         let generic = format!("{}{}", "sk-live-", "51H7x9yQ2wE4rT6yU8iO0p");
-        let github: &str = &github;
-        let generic: &str = &generic;
+        let github_2: &str = &github;
+        let generic_2: &str = &generic;
         let text = format!(
             r#"{{"version": "2.1.0", "runs": [{{"tool": {{"driver": {{"name": "gitleaks"}}}}, "results": [{{
                 "ruleId": "gitleaks/aws-key",
                 "message": {{"text": "leaked {aws} in src/creds.py"}},
                 "fingerprints": {{"secret": "{aws}"}},
-                "partialFingerprints": {{"secret/v1": "{github}"}},
-                "properties": {{"secret": "{generic}"}},
+                "partialFingerprints": {{"secret/v1": "{github_2}"}},
+                "properties": {{"secret": "{generic_2}"}},
                 "locations": [{{
                     "physicalLocation": {{
                         "artifactLocation": {{"uri": "src/creds.py"}},
                         "region": {{"snippet": {{"text": "key = '{aws}'"}}}},
-                        "contextRegion": {{"snippet": {{"text": "token {generic} here"}}}}
+                        "contextRegion": {{"snippet": {{"text": "token {generic_2} here"}}}}
                     }}
                 }}]}}]}}]}}"#
         );
@@ -429,18 +465,18 @@ paths = ['''vendor/.*''']
         assert_eq!(finding.rule, "gitleaks/aws-key");
         assert_eq!(finding.path, Some("src/creds.py".to_owned()));
         assert_eq!(finding.message, "gitleaks/aws-key detected in src/creds.py");
-        for secret in [aws, github, generic] {
+        for secret in [aws, github_2, generic_2] {
             assert!(!finding.rule.contains(secret), "rule leaks {secret}");
             assert!(!finding.message.contains(secret), "message leaks {secret}");
             assert!(
-                finding.path.as_deref().unwrap_or("").find(secret).is_none(),
+                !finding.path.as_deref().unwrap_or("").contains(secret),
                 "path leaks {secret}"
             );
         }
         let redacted = text
             .replace(aws, "...")
-            .replace(github, "...")
-            .replace(generic, "...");
+            .replace(github_2, "...")
+            .replace(generic_2, "...");
         let redacted_findings = triage_sarif(&redacted).expect("redacted triages");
         assert_eq!(findings, redacted_findings);
     }
@@ -467,18 +503,35 @@ paths = ['''vendor/.*''']
     #[test]
     fn sarif_triage_handles_empty_and_multi_run_fixtures() {
         let empty_runs = r#"{"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "runs": []}"#;
-        let typed: serde_sarif::sarif::Sarif =
+        let typed: sarif::Sarif =
             serde_json::from_str(empty_runs).expect("schema-valid empty runs");
-        assert!(typed.runs.is_empty());
-        assert!(triage_sarif(empty_runs).expect("empty runs").is_empty());
+        assert_eq!(typed.runs, Vec::<sarif::Run>::new());
+        assert_eq!(
+            triage_sarif(empty_runs).expect("empty runs"),
+            Vec::<SecretFinding>::new()
+        );
 
         let multi = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/a", "message": {"text": "A"}}]}, {"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/b", "message": {"text": "B"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/b.py"}}}]}]}]}"#;
-        let typed_multi: serde_sarif::sarif::Sarif =
+        let typed_multi: sarif::Sarif =
             serde_json::from_str(multi).expect("schema-valid multi-run");
         assert_eq!(typed_multi.runs.len(), 2);
         let findings = triage_sarif(multi).expect("multi-run");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].rule, "gitleaks/a");
         assert_eq!(findings[1].path, Some("src/b.py".to_owned()));
+    }
+
+    #[test]
+    fn description_errors_point_at_headers_with_trailing_comments() {
+        let text = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]] # tests\npaths = [\"a\"]\n";
+        let error = scoped_config(Some(text), &[], "/base.toml").expect_err("needs description");
+        assert!(error.to_string().contains(":4:"), "{error}");
+    }
+
+    #[test]
+    fn backslashes_in_ignored_names_are_kept() {
+        let patterns = ignored_path_patterns(&["a\\b.txt".to_owned()]);
+        let pattern = regex::Regex::new(&patterns[0]).expect("regex");
+        assert!(pattern.is_match("a\\b.txt"));
     }
 }

@@ -1,5 +1,7 @@
 """A dx target that fails analysis with a message, for platforms with no usable prebuilt dx."""
 
+visibility("public")
+
 def _dx_unavailable_impl(ctx):
     fail(ctx.attr.message.replace("{os}", ctx.attr.os).replace("{cpu}", ctx.attr.cpu))
 

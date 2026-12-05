@@ -53,6 +53,7 @@ fn covered_languages_include_wrapped_langs() {
         "elf.hrl",
         "elf.ml",
         "elf.zig",
+        "elf.swift",
     ] {
         assert!(is_covered_language(path), "{path}");
     }
@@ -82,11 +83,11 @@ fn every_covered_language_is_scanned_with_its_own_comment_marker() {
             LineComment::ParenStar => "(*",
         }
     }
-    for (extension, syntax) in COVERED_LANGUAGES {
+    for &(extension, syntax) in COVERED_LANGUAGES {
         let path = format!("elf{extension}");
         let source = file_lines(&[format!(
             "{} {} - reason: fixture, issue: 1055.",
-            marker_for(*syntax),
+            marker_for(syntax),
             marker("_LINE")
         )]);
         assert!(is_covered_language(&path), "{path}");
@@ -101,4 +102,29 @@ fn every_covered_language_is_scanned_with_its_own_comment_marker() {
         assert!(!is_covered_language(path), "{path}");
         assert!(find_ignores(path, &source).unwrap().singles.is_empty());
     }
+}
+
+#[test]
+fn extension_match_ignores_case() {
+    for path in ["Main.PY", "Lib.RS", "app.Ts", "src/Main.Java"] {
+        assert!(is_covered_language(path), "{path}");
+    }
+    for path in ["types.D.TS", "types.d.MTS", "Notes.TXT", "RS"] {
+        assert!(!is_covered_language(path), "{path}");
+    }
+    let marker = marker("_LINE");
+    let rust = format!("let x = 1; // {marker} - reason: fixture, issue: 1055.\n");
+    assert!(
+        find_ignores("Lib.RS", &rust)
+            .unwrap()
+            .singles
+            .contains_key(&1)
+    );
+    let python = format!("x = 1  # {marker} - reason: fixture, issue: 1055.\n");
+    assert!(
+        find_ignores("Main.PY", &python)
+            .unwrap()
+            .singles
+            .contains_key(&1)
+    );
 }

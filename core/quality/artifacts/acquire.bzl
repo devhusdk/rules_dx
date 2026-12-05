@@ -1,5 +1,9 @@
 """Standalone tool acquisition with Bazel download and extract only."""
 
+load("//core:repo.bzl", "fetch_pinned")
+
+visibility(["//core/..."])
+
 ARCHIVE_TYPES = {
     "gzip": "gz",
     "none": "",
@@ -65,9 +69,10 @@ def _download_executable(ctx):
              "' has no archive, so executable_sha256 must equal sha256; got " +
              ctx.attr.executable_sha256 + " and " + ctx.attr.sha256 +
              " (regenerate metadata with //core/quality/artifacts:update)")
-    ctx.download(
-        url = ctx.attr.url,
-        output = ctx.attr.executable,
+    fetch_pinned(
+        ctx,
+        urls = ctx.attr.url,
+        download_as = ctx.attr.executable,
         sha256 = ctx.attr.sha256,
         executable = True,
         canonical_id = "dx-tool:" + ctx.attr.url,
@@ -75,16 +80,18 @@ def _download_executable(ctx):
 
 def _verify_executable(ctx, kind):
     """Publishes the extracted executable under its recorded digest."""
-    ctx.download_and_extract(
-        url = ctx.attr.url,
+    fetch_pinned(
+        ctx,
+        urls = ctx.attr.url,
         output = _STAGING,
         sha256 = ctx.attr.sha256,
         type = ARCHIVE_TYPES[kind],
         canonical_id = "dx-tool:" + ctx.attr.url,
     )
-    ctx.download(
-        url = _file_url(ctx, _extracted(ctx, kind)),
-        output = ctx.attr.executable,
+    fetch_pinned(
+        ctx,
+        urls = _file_url(ctx, _extracted(ctx, kind)),
+        download_as = ctx.attr.executable,
         sha256 = ctx.attr.executable_sha256,
         executable = True,
         canonical_id = "dx-tool-executable:" + ctx.attr.url + ":" + ctx.attr.executable_sha256,
@@ -104,17 +111,19 @@ def _runtime(ctx):
                      entry["format"] + "' for '" + path + "'")
             if entry["url"] not in staged:
                 staging = "dx_runtime_%d" % len(staged)
-                ctx.download_and_extract(
-                    url = entry["url"],
+                fetch_pinned(
+                    ctx,
+                    urls = entry["url"],
                     output = staging,
                     sha256 = entry["sha256"],
                     type = ARCHIVE_TYPES[entry["format"]],
                     canonical_id = "dx-tool-runtime:" + entry["url"],
                 )
                 staged[entry["url"]] = staging
-            ctx.download(
-                url = _file_url(ctx, staged[entry["url"]] + "/" + entry["member"]),
-                output = path,
+            fetch_pinned(
+                ctx,
+                urls = _file_url(ctx, staged[entry["url"]] + "/" + entry["member"]),
+                download_as = path,
                 sha256 = entry["member_sha256"],
                 canonical_id = "dx-tool-runtime-file:" + entry["url"] + ":" + entry["member_sha256"],
             )

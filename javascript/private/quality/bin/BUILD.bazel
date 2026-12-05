@@ -1,4 +1,4 @@
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_test")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@dx_npm_tools//javascript/private/quality:@bufbuild/protoc-gen-es/package_json.bzl", protoc_gen_es_bin = "bin")
 load("@dx_npm_tools//javascript/private/quality:@microsoft/api-extractor/package_json.bzl", api_extractor_bin = "bin")
@@ -8,9 +8,23 @@ load("@dx_npm_tools//javascript/private/quality:gplint/package_json.bzl", gplint
 load("@dx_npm_tools//javascript/private/quality:typedoc/package_json.bzl", typedoc_bin = "bin")
 load("@dx_npm_tools//javascript/private/quality:wrangler/package_json.bzl", wrangler_bin = "bin")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript/private:windows_tool.bzl", "js_build_tool")
 load("//javascript/private/quality:defs.bzl", "js_tool")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
+
+js_library(
+    name = "graphql_eslint_mjs",
+    srcs = ["graphql_eslint.mjs"],
+    visibility = ["//javascript/tests:__pkg__"],
+)
+
+js_library(
+    name = "mdx_tsc_mjs",
+    srcs = ["mdx_tsc.mjs"],
+    visibility = ["//javascript/tests:__pkg__"],
+)
 
 js_binary(
     name = "eslint_generated",
@@ -44,13 +58,6 @@ js_binary(
     entry_point = "graphql_eslint.mjs",
 )
 
-js_test(
-    name = "graphql_eslint_config_test",
-    size = "small",
-    data = ["graphql_eslint.mjs"],
-    entry_point = "graphql_eslint_config_test.mjs",
-)
-
 js_binary(
     name = "mdx_tsc",
     data = [
@@ -65,6 +72,12 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
+js_build_tool(
+    name = "mdx_tsc_tool",
+    tool = ":mdx_tsc",
+    visibility = ["//visibility:public"],
+)
+
 js_binary(
     name = "vue_tsc",
     data = [
@@ -75,6 +88,12 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
+js_build_tool(
+    name = "vue_tsc_tool",
+    tool = ":vue_tsc",
+    visibility = ["//visibility:public"],
+)
+
 js_binary(
     name = "astro_tsc",
     data = [
@@ -82,6 +101,12 @@ js_binary(
         "//javascript/private/quality:node_modules/typescript",
     ],
     entry_point = "astro_tsc.mjs",
+    visibility = ["//visibility:public"],
+)
+
+js_build_tool(
+    name = "astro_tsc_tool",
+    tool = ":astro_tsc",
     visibility = ["//visibility:public"],
 )
 
@@ -96,40 +121,28 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
-js_test(
-    name = "mdx_tsc_test",
-    size = "small",
-    data = [
-        "mdx_tsc.mjs",
-        "testdata/mdx/bad.mdx",
-        "testdata/mdx/clean.mdx",
-        "testdata/mdx/lib.ts",
-        "//javascript/private/quality:node_modules/@mdx-js/language-service",
-        "//javascript/private/quality:node_modules/@mdx-js/mdx",
-        "//javascript/private/quality:node_modules/@volar/typescript",
-        "//javascript/private/quality:node_modules/remark-frontmatter",
-        "//javascript/private/quality:node_modules/remark-gfm",
-        "//javascript/private/quality:node_modules/typescript",
-    ],
-    entry_point = "mdx_tsc_test.mjs",
+js_build_tool(
+    name = "svelte_tsc_tool",
+    tool = ":svelte_tsc",
+    visibility = ["//visibility:public"],
 )
 
 copy_file(
-    name = "standard_json_copy",
-    src = "//core/quality/tiers/prettier:standard.json",
-    out = "standard.json",
+    name = "prettier_config_copy",
+    src = "//core/quality/configs/prettier:config.json",
+    out = "prettier_config.json",
 )
 
 js_library(
-    name = "standard_json",
-    srcs = ["standard.json"],
+    name = "prettier_config",
+    srcs = ["prettier_config.json"],
 )
 
 js_binary(
     name = "prettier_generated",
     data = [
         "prettier_ignore",
-        ":standard_json",
+        ":prettier_config",
         "//javascript/private/quality:node_modules/@prettier/plugin-php",
         "//javascript/private/quality:node_modules/@prettier/plugin-xml",
         "//javascript/private/quality:node_modules/prettier",
@@ -147,6 +160,11 @@ js_binary(
     data = ["//javascript/private/quality:node_modules/asciidoctor"],
     entry_point = "asciidoctor.mjs",
     env = {"BAZEL_BINDIR": "."},
+)
+
+js_binary(
+    name = "openapi_ts_client_generated",
+    entry_point = "openapi_ts_client.mjs",
 )
 
 redocly_bin.redocly_binary(name = "redocly_generated")
@@ -188,6 +206,12 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
+js_build_tool(
+    name = "typedoc_tool",
+    tool = ":typedoc",
+    visibility = ["//visibility:public"],
+)
+
 js_binary(
     name = "vue_component_meta",
     data = [
@@ -196,6 +220,12 @@ js_binary(
         "//javascript/private/quality:node_modules/vue-component-meta",
     ],
     entry_point = "vue_component_meta.mjs",
+    visibility = ["//visibility:public"],
+)
+
+js_build_tool(
+    name = "vue_component_meta_tool",
+    tool = ":vue_component_meta",
     visibility = ["//visibility:public"],
 )
 
@@ -208,6 +238,12 @@ js_binary(
         "//javascript/private/quality:node_modules/typescript",
     ],
     entry_point = "mdx_component_meta.mjs",
+    visibility = ["//visibility:public"],
+)
+
+js_build_tool(
+    name = "mdx_component_meta_tool",
+    tool = ":mdx_component_meta",
     visibility = ["//visibility:public"],
 )
 
@@ -224,6 +260,12 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
+js_build_tool(
+    name = "svelte_component_meta_tool",
+    tool = ":svelte_component_meta",
+    visibility = ["//visibility:public"],
+)
+
 js_binary(
     name = "astro_component_meta",
     data = [
@@ -236,9 +278,21 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
+js_build_tool(
+    name = "astro_component_meta_tool",
+    tool = ":astro_component_meta",
+    visibility = ["//visibility:public"],
+)
+
 typedoc_bin.typedoc_binary(
     name = "typedoc_stock",
     testonly = True,
+)
+
+js_build_tool(
+    name = "typedoc_stock_tool",
+    testonly = True,
+    tool = ":typedoc_stock",
     visibility = ["//tools/docs/typescript:__subpackages__"],
 )
 
@@ -254,6 +308,12 @@ api_extractor_bin.api_extractor_binary(
 
 protoc_gen_es_bin.protoc_gen_es_binary(
     name = "protoc_gen_es",
+    visibility = ["//visibility:public"],
+)
+
+js_build_tool(
+    name = "protoc_gen_es_tool",
+    tool = ":protoc_gen_es",
     visibility = ["//visibility:public"],
 )
 
@@ -288,6 +348,12 @@ js_tool(
 )
 
 js_tool(
+    name = "openapi_ts_client",
+    entry_point = "openapi_ts_client.mjs",
+    js_binary = ":openapi_ts_client_generated",
+)
+
+js_tool(
     name = "redocly",
     entry_point = ":redocly_generated__entry_point",
     js_binary = ":redocly_generated",
@@ -317,4 +383,10 @@ real_source_target(
         "BUILD.bazel",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

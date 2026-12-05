@@ -1,21 +1,22 @@
-//! One path in the spelling each consumer needs.
-
+use crate::verbatim;
 use std::path::Path;
 
-/// The spellings one path is read in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Spelling.
 pub enum Spelling {
-    /// Slashes the host filesystem uses.
-    Native,
-    /// Forward slashes only.
-    Posix,
-    /// A runfiles manifest key.
+    /// The manifest case.
     Manifest,
-    /// The path spelling Git's `sh` on Windows reads.
+    /// The msys case.
     Msys,
+    /// The native case.
+    Native,
+    /// The posix case.
+    Posix,
 }
 
-/// Returns one path in the requested spelling.
+#[must_use]
+/// Spell.
+#[inline]
 pub fn spell(path: &Path, spelling: Spelling) -> String {
     match spelling {
         Spelling::Native => path.to_string_lossy().into_owned(),
@@ -25,37 +26,46 @@ pub fn spell(path: &Path, spelling: Spelling) -> String {
     }
 }
 
-/// Returns one path in the host's own slashes.
+#[must_use]
+/// Native.
+#[inline]
 pub fn native(path: &Path) -> String {
     spell(path, Spelling::Native)
 }
 
-/// Returns one path with forward slashes.
+#[must_use]
+/// Posix.
+#[inline]
 pub fn posix(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-/// Returns one string path with forward slashes.
+#[must_use]
+/// Posix str.
+#[inline]
 pub fn posix_str(path: &str) -> String {
     path.replace('\\', "/")
 }
 
-/// Returns one path as a runfiles manifest key.
+#[must_use]
+/// Manifest.
+#[inline]
 pub fn manifest(path: &Path) -> String {
-    let text = posix(path);
-    match text.strip_prefix("//?/") {
-        Some(rest) => rest.to_owned(),
-        None => text,
-    }
+    posix_str(&verbatim::without_verbatim_str(&path.to_string_lossy()))
 }
 
-/// Returns one path the way Git's `sh` on Windows reads it.
+#[must_use]
+/// Msys.
+#[inline]
 pub fn msys(path: &Path) -> String {
-    let text = posix(path);
-    let bytes = text.as_bytes();
-    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
-        let drive = (bytes[0] as char).to_ascii_lowercase();
-        return format!("/{drive}{}", &text[2..]);
+    let text = manifest(path);
+    let mut chars = text.chars();
+    if let (Some(letter), Some(':')) = (chars.next(), chars.next())
+        && letter.is_ascii_alphabetic()
+        && chars.as_str().starts_with('/')
+    {
+        let drive = letter.to_ascii_lowercase();
+        return format!("/{drive}{}", chars.as_str());
     }
     text
 }
@@ -95,6 +105,14 @@ mod tests {
             spell_of("//?/C:/tmp/a.py", Spelling::Manifest),
             "C:/tmp/a.py"
         );
+        assert_eq!(
+            spell_of(r"\\?\UNC\srv\share\a.py", Spelling::Manifest),
+            "//srv/share/a.py"
+        );
+        assert_eq!(
+            spell_of("//?/UNC/srv/share/a.py", Spelling::Manifest),
+            "//srv/share/a.py"
+        );
         assert_eq!(spell_of("/tmp/a.py", Spelling::Manifest), "/tmp/a.py");
     }
 
@@ -112,5 +130,21 @@ mod tests {
                 spell_of(text, Spelling::Posix)
             );
         }
+    }
+
+    #[test]
+    fn msys_keeps_a_drive_relative_path_relative() {
+        assert_eq!(spell_of(r"C:notes\a.md", Spelling::Msys), "C:notes/a.md");
+        assert_eq!(spell_of("C:", Spelling::Msys), "C:");
+        assert_eq!(spell_of("C:/", Spelling::Msys), "/c/");
+    }
+
+    #[test]
+    fn msys_drops_the_verbatim_prefix() {
+        assert_eq!(spell_of(r"\\?\C:\tmp\a.py", Spelling::Msys), "/c/tmp/a.py");
+        assert_eq!(
+            spell_of(r"\\?\UNC\srv\share\a.py", Spelling::Msys),
+            "//srv/share/a.py"
+        );
     }
 }

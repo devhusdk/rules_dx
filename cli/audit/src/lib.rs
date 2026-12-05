@@ -1,11 +1,10 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
+//! Audit library.
+#![deny(
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::print_stderr,
+    clippy::print_stdout,
+    clippy::string_slice
 )]
 
 #[cfg(test)]
@@ -18,64 +17,98 @@ macro_rules! key_names {
     }};
 }
 
+extern crate alloc;
+
+use dx_process as _;
+
+/// The advisory module.
 pub mod advisory;
-pub mod advisory_prep;
+/// The advisory fetch module.
+pub mod advisory_fetch;
+/// The backend module.
 pub mod backend;
+mod base;
+/// The config schema module.
 pub mod config_schema;
-pub mod curator;
+/// The exception module.
 pub mod exception;
+/// The image scan module.
 pub mod image_scan;
+/// The license expr module.
 pub mod license_expr;
+/// The license notice module.
 pub mod license_notice;
+/// The license policy module.
 pub mod license_policy;
+/// The locks module.
 pub mod locks;
+/// The notice manifest module.
 pub mod notice_manifest;
+/// The outcome module.
 pub mod outcome;
-pub mod profile_base;
+/// The secrets module.
 pub mod secrets;
+/// The vuln module.
 pub mod vuln;
 
+/// The security family.
 pub const SECURITY_FAMILY: &str = "security";
+/// The license family.
 pub const LICENSE_FAMILY: &str = "license";
 
+/// The default scope.
 pub const DEFAULT_SCOPE: &str = "//...";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The audit family enum.
 pub enum AuditFamily {
-    Security,
+    /// The license variant.
     License,
+    /// The security variant.
+    Security,
 }
 
 impl AuditFamily {
-    pub fn as_str(self) -> &'static str {
+    #[must_use]
+    /// Views as str.
+    #[inline]
+    pub const fn as_str(self) -> &'static str {
         match self {
-            AuditFamily::Security => SECURITY_FAMILY,
-            AuditFamily::License => LICENSE_FAMILY,
+            Self::Security => SECURITY_FAMILY,
+            Self::License => LICENSE_FAMILY,
         }
     }
 }
 
-/// Which targets an audit covers.
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The audit scope enum.
 pub enum AuditScope {
-    /// No scope was given, so the audit covers the whole workspace.
+    /// The default variant.
     Default,
-    /// Only these scopes; an empty list audits no dependency set.
-    Only(Vec<String>),
+    /// The only variant.
+    Only(
+        /// The only value.
+        Vec<String>,
+    ),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The audit request type.
 pub struct AuditRequest {
+    /// The families.
     pub families: Vec<AuditFamily>,
+    /// The scope.
     pub scope: AuditScope,
 }
 
 impl AuditRequest {
-    /// Returns the scopes to audit.
+    #[must_use]
+    /// Effective scopes.
+    #[inline]
     pub fn effective_scopes(&self) -> Vec<String> {
-        match &self.scope {
+        match self.scope {
             AuditScope::Default => vec![DEFAULT_SCOPE.to_owned()],
-            AuditScope::Only(scopes) => scopes.clone(),
+            AuditScope::Only(ref scopes) => scopes.clone(),
         }
     }
 }
@@ -109,6 +142,6 @@ mod tests {
             families: vec![AuditFamily::Security],
             scope: AuditScope::Only(Vec::new()),
         };
-        assert!(nothing.effective_scopes().is_empty());
+        assert_eq!(nothing.effective_scopes(), Vec::<String>::new());
     }
 }

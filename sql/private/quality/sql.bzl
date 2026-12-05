@@ -1,11 +1,11 @@
 """SQL real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//sql/private:providers.bzl", "SqlDialectInfo")
 
 TOOLS = {
     "sqlfluff": {
-        "attr": attr.label(default = "@dx_prebuilt//:python_tool_sqlfluff", cfg = "exec", executable = True),
+        "attr": attr.label(default = "//config:tool_sqlfluff", cfg = "exec", executable = True),
         "kind": "executable",
         "resources": "medium",
         "runfiles_env": True,
@@ -26,7 +26,6 @@ SHARD_SPECS = {
     },
 }
 
-# sql_library dialect names to sqlfluff's. A dialect missing here has no sqlfluff dialect.
 _SQLFLUFF_DIALECTS = {
     "bigquery": "bigquery",
     "clickhouse": "clickhouse",
@@ -62,6 +61,8 @@ _CFG = real_config(
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )
+
+MEMBER = real_member(_CFG)
 
 real_sql_format_aspect = real_make_aspect(_CFG, "real_sql_format")
 

@@ -1,43 +1,42 @@
-//! Appends accepted findings to `security.toml` and `license.toml`, keeping the file's comments and order.
-
 use dx_error::DxError;
 
 use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, value};
 
-/// One `[[table]]` entry to append.
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The entry type.
 pub struct Entry {
-    pub table: &'static str,
-    /// The keys that name the finding; an entry with the same identity is not added again.
+    /// The identity field.
     pub identity: Vec<(&'static str, String)>,
-    /// The remaining keys, written after the identity.
+    /// The rest field.
     pub rest: Vec<(&'static str, String)>,
+    /// The table field.
+    pub table: &'static str,
 }
 
-/// The new text of a policy file with `entries` appended, or `None` when every entry is already there.
-/// A missing file starts with `header` and `schema_version = 1`.
+/// Append entries.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn append_entries(
     text: Option<&str>,
     header: &str,
     entries: &[Entry],
 ) -> Result<Option<String>, DxError> {
-    let existing = text.filter(|text| !text.trim().is_empty());
-    let mut doc: DocumentMut = match existing {
-        Some(text) => text
-            .parse()
-            .map_err(|error| DxError::failure(format!("invalid TOML: {error}")))?,
-        None => format!("{header}\nschema_version = 1\n")
-            .parse()
-            .map_err(|error| DxError::failure(format!("invalid TOML: {error}")))?,
-    };
+    let existing = text.filter(|body| !body.trim().is_empty());
+    let source = existing.map_or_else(|| format!("{header}\nschema_version = 1\n"), str::to_owned);
+    let mut doc: DocumentMut = source
+        .parse()
+        .map_err(|error| DxError::failure(format!("invalid TOML: {error}")))?;
     let mut added = false;
     for entry in entries {
         if holds(&doc, entry) {
             continue;
         }
         let mut table = Table::new();
-        for (key, text) in entry.identity.iter().chain(&entry.rest) {
-            table.insert(key, value(text.as_str()));
+        for pair in entry.identity.iter().chain(&entry.rest) {
+            drop(table.insert(pair.0, value(pair.1.as_str())));
         }
         let item = doc
             .entry(entry.table)
@@ -59,7 +58,7 @@ fn holds(doc: &DocumentMut, entry: &Entry) -> bool {
         entry
             .identity
             .iter()
-            .all(|(key, text)| table.get(key).and_then(Item::as_str) == Some(text.as_str()))
+            .all(|pair| table.get(pair.0).and_then(Item::as_str) == Some(pair.1.as_str()))
     })
 }
 

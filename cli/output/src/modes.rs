@@ -1,76 +1,120 @@
 use super::OutputError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The output mode.
 pub enum OutputMode {
-    Text { quiet: bool },
+    /// The diff case.
     Diff,
+    /// The json case.
     Json,
+    /// The text case.
+    Text { quiet: bool },
 }
 
 impl OutputMode {
-    pub fn parse(text: &str, quiet: bool) -> Result<Self, OutputError> {
-        Ok(OutputModeName::parse(text)?.resolve(quiet))
+    #[must_use]
+    /// Implements name.
+    #[inline]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Text { .. } => "text",
+            Self::Diff => "diff",
+            Self::Json => "json",
+        }
     }
 
-    pub fn name(&self) -> &'static str {
-        match self {
-            OutputMode::Text { .. } => "text",
-            OutputMode::Diff => "diff",
-            OutputMode::Json => "json",
-        }
+    /// Implements parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn parse(text: &str, quiet: bool) -> Result<Self, OutputError> {
+        Ok(OutputModeName::parse(text)?.resolve(quiet))
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+/// The output mode name.
 pub enum OutputModeName {
-    Text,
+    /// The json case.
     Json,
+    /// The text case.
+    Text,
 }
 
 impl OutputModeName {
+    /// Implements parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn parse(text: &str) -> Result<Self, OutputError> {
-        use clap::ValueEnum;
-        Self::from_str(text, false).map_err(|_| OutputError::UnknownOutputMode {
-            value: text.to_owned(),
-        })
+        use clap::ValueEnum as _;
+        Self::from_str(text, false)
+            .ok()
+            .ok_or_else(|| OutputError::UnknownOutputMode {
+                value: text.to_owned(),
+            })
     }
 
-    pub fn resolve(self, quiet: bool) -> OutputMode {
+    #[must_use]
+    /// Implements resolve.
+    #[inline]
+    pub const fn resolve(self, quiet: bool) -> OutputMode {
         match self {
-            OutputModeName::Text => OutputMode::Text { quiet },
-            OutputModeName::Json => OutputMode::Json,
+            Self::Text => OutputMode::Text { quiet },
+            Self::Json => OutputMode::Json,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The stdout owner.
 pub enum StdoutOwner {
+    /// The dx text case.
     DxText,
-    Patch,
+    /// The ndjson case.
     Ndjson,
+    /// The patch case.
+    Patch,
+    /// The report case.
     Report,
 }
 
-pub fn stdout_owner(mode: &OutputMode, stdout_report: bool) -> StdoutOwner {
+#[must_use]
+/// Implements stdout owner.
+#[inline]
+pub const fn stdout_owner(mode: &OutputMode, stdout_report: bool) -> StdoutOwner {
     if stdout_report {
         return StdoutOwner::Report;
     }
-    match mode {
+    match *mode {
         OutputMode::Text { .. } => StdoutOwner::DxText,
         OutputMode::Diff => StdoutOwner::Patch,
         OutputMode::Json => StdoutOwner::Ndjson,
     }
 }
 
-pub fn dx_text_visible(mode: &OutputMode) -> bool {
-    matches!(mode, OutputMode::Text { quiet: false })
+#[must_use]
+/// Implements dx text visible.
+#[inline]
+pub const fn dx_text_visible(mode: &OutputMode) -> bool {
+    matches!(*mode, OutputMode::Text { quiet: false })
 }
 
+/// Implements check output conflict.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn check_output_conflict(mode: &OutputMode, stdout_reports: usize) -> Result<(), OutputError> {
     if stdout_reports > 1 {
         return Err(OutputError::SecondStdoutReport);
     }
-    if stdout_reports == 1 && !matches!(mode, OutputMode::Text { .. }) {
+    if stdout_reports == 1 && !matches!(*mode, OutputMode::Text { .. }) {
         return Err(OutputError::ConflictingStdoutReport { mode: mode.name() });
     }
     Ok(())
@@ -91,28 +135,28 @@ mod tests {
             OutputMode::parse("text", true).expect("quiet"),
             OutputMode::Text { quiet: true }
         );
-        assert!(OutputMode::parse("diff", false).is_err());
+        let _error1 = OutputMode::parse("diff", false).expect_err("expected an error");
         assert_eq!(
             OutputMode::parse("json", true).expect("json"),
             OutputMode::Json
         );
-        assert!(OutputMode::parse("xml", false).is_err());
+        let _error2 = OutputMode::parse("xml", false).expect_err("expected an error");
     }
 
     #[test]
     fn output_mode_names_are_clap_value_enum() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         assert_eq!(
             OutputModeName::parse("text").expect("text"),
             OutputModeName::Text
         );
-        assert!(OutputModeName::parse("diff").is_err());
+        let _error3 = OutputModeName::parse("diff").expect_err("expected an error");
         assert_eq!(
             OutputModeName::parse("json").expect("json"),
             OutputModeName::Json
         );
-        assert!(OutputModeName::parse("TEXT").is_err());
-        assert!(OutputModeName::parse("xml").is_err());
+        let _error4 = OutputModeName::parse("TEXT").expect_err("expected an error");
+        let _error5 = OutputModeName::parse("xml").expect_err("expected an error");
         let mut values: Vec<String> = OutputModeName::value_variants()
             .iter()
             .map(|variant| {

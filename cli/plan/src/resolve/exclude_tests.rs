@@ -14,9 +14,15 @@ fn scope(targets: &[&str]) -> ResolvedScope {
 
 #[test]
 fn apply_drops_covered_labels_and_subtracts_patterns() {
+    type Case = (
+        &'static [&'static str],
+        &'static [&'static str],
+        &'static [&'static str],
+        &'static [&'static str],
+        &'static [&'static str],
+    );
     let exclude = strings(&["//third_party/...", "//vendor:blob"]);
-    // (targets, typed scopes, targets after, excluded, kept)
-    let cases: [(&[&str], &[&str], &[&str], &[&str], &[&str]); 5] = [
+    let cases: [Case; 5] = [
         (
             &["//..."],
             &[],
@@ -76,7 +82,7 @@ fn an_external_repo_target_is_never_excluded() {
     )
     .expect("apply");
     assert_eq!(got.targets, strings(&["@dep//:lib"]));
-    assert!(got.excluded.is_empty());
+    assert_eq!(got.excluded, Vec::<String>::new());
 }
 
 #[test]
@@ -114,21 +120,47 @@ fn bazel_labels_put_negatives_before_kept_targets() {
 }
 
 #[test]
+fn support_query_spares_tests_suites_and_named_labels() {
+    assert_eq!(test_support_query(&scope(&["//a:b", "//a:c"])), None);
+    assert_eq!(
+        test_support_query(&scope(&["//app/..."])).as_deref(),
+        Some(
+            r#"let s = set("//app/...") in ((attr(testonly, 1, $s) except tests($s)) except kind("^test_suite rule$", $s))"#
+        )
+    );
+    let resolved = ResolvedScope {
+        excluded: strings(&["//third_party/..."]),
+        kept: strings(&["//third_party/x:y"]),
+        ..scope(&["//...", "//app:fixture", "//third_party/x:y"])
+    };
+    assert_eq!(
+        test_support_query(&resolved).as_deref(),
+        Some(concat!(
+            r#"(let s = (set("//...") except set("//third_party/...")) in "#,
+            r#"((attr(testonly, 1, $s) except tests($s)) except kind("^test_suite rule$", $s))"#,
+            r#" except set("//app:fixture" "//third_party/x:y"))"#,
+        ))
+    );
+}
+
+#[test]
 fn load_reads_dx_toml_and_rejects_a_bad_pattern() {
-    let scratch = dx_test_scratch::scratch("dx-resolve-exclude-");
+    let scratch = dx_test_scratch::scratch("dx-resolve-exclude-").unwrap();
     let root = scratch.path();
     assert_eq!(load(root).expect("missing file"), Vec::<String>::new());
     write(
         root,
         "dx.toml",
         "schema_version = 1\n[scope]\nexclude = [\"//third_party/...\"]\n",
-    );
+    )
+    .unwrap();
     assert_eq!(load(root).expect("load"), strings(&["//third_party/..."]));
     write(
         root,
         "dx.toml",
         "schema_version = 1\n[scope]\nexclude = [\"third_party\"]\n",
-    );
+    )
+    .unwrap();
     let err = load(root).expect_err("bad pattern");
     assert!(
         matches!(&err, ResolveError::Config { message } if message.contains("third_party")),
@@ -139,13 +171,14 @@ fn load_reads_dx_toml_and_rejects_a_bad_pattern() {
 
 #[test]
 fn resolve_applies_dx_toml_excludes_for_every_entry_point() {
-    let scratch = dx_test_scratch::scratch("dx-resolve-exclude-entry-");
+    let scratch = dx_test_scratch::scratch("dx-resolve-exclude-entry-").unwrap();
     let root = scratch.path();
     write(
         root,
         "dx.toml",
         "schema_version = 1\n[scope]\nexclude = [\"//third_party/...\"]\n",
-    );
+    )
+    .unwrap();
     let query = super::super::NeverQuery;
     let whole = super::super::resolve(&[], root, &query, &[]).expect("resolve");
     assert_eq!(whole.targets, strings(&["//..."]));
@@ -162,4 +195,35 @@ fn resolve_applies_dx_toml_excludes_for_every_entry_point() {
     let named = super::super::resolve(&strings(&["//third_party/x:y"]), root, &query, &[])
         .expect("resolve");
     assert_eq!(named.kept, strings(&["//third_party/x:y"]));
+}
+
+#[test]
+fn within_narrows_broader_entries_to_the_scope() {
+    type Case = (
+        &'static [&'static str],
+        &'static [&'static str],
+        &'static [&'static str],
+    );
+    let cases: [Case; 5] = [
+        (&["//..."], &["//cli/plan/..."], &["//cli/plan/..."]),
+        (
+            &["//cli/plan:plan", "//cli/cli:dx"],
+            &["//cli/plan/..."],
+            &["//cli/plan:plan"],
+        ),
+        (&["//cli/..."], &["//cli/plan:plan"], &["//cli/plan:plan"]),
+        (
+            &["//...", "//cli/plan/..."],
+            &["//cli/plan/...", "//docs/..."],
+            &["//cli/plan/...", "//docs/..."],
+        ),
+        (&["//cli/cli:dx"], &["//cli/plan/..."], &[]),
+    ];
+    for (labels, scope, expected) in cases {
+        assert_eq!(
+            within(&strings(labels), &strings(scope)),
+            strings(expected),
+            "{labels:?} within {scope:?}"
+        );
+    }
 }

@@ -1,9 +1,11 @@
-use super::{FileFinding, ParseError, as_text, code_name, known_spelled, require_findings};
+//! Parser for zizmor output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, require_findings};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "zizmor";
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
         .get(key)
         .and_then(serde_json::Value::as_str)
@@ -22,7 +24,6 @@ fn severity(name: &str) -> Result<ToolSeverity, ParseError> {
     }
 }
 
-/// The workflow path and the one-based start of the primary location of a finding.
 fn primary(entry: &serde_json::Value) -> Result<(&str, TextPosition), ParseError> {
     let locations = entry
         .get("locations")
@@ -58,15 +59,19 @@ fn primary(entry: &serde_json::Value) -> Result<(&str, TextPosition), ParseError
     ))
 }
 
-/// Parses `zizmor --format json`: one JSON array. Exit 0 is clean and 10 to 14 mean findings
-/// at the given highest severity; anything else is a failure.
+/// Parses zizmor.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_zizmor(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0 | 10..=14)) {
+    if !matches!(code, Some(0i32 | 10..=14)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -78,8 +83,8 @@ pub fn parse_zizmor(
     }
     let entries: Vec<serde_json::Value> = serde_json::from_str(as_text(TOOL, stdout)?.trim())
         .map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("stdout must be one JSON array ({err})"),
+            tool: TOOL,
         })?;
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {
@@ -127,16 +132,13 @@ mod tests {
 
     #[test]
     fn zizmor_clean_run_is_clean() {
-        assert!(
-            parse_zizmor(b"[]", b"", Some(0), &[FILE])
-                .expect("parsed")
-                .is_empty()
-        );
+        let actual = parse_zizmor(b"[]", b"", Some(0i32), &[FILE]).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn zizmor_reports_ident_severity_and_one_based_position() {
-        let findings = parse_zizmor(DIRTY.as_bytes(), b"", Some(13), &[FILE]).expect("parsed");
+        let findings = parse_zizmor(DIRTY.as_bytes(), b"", Some(13i32), &[FILE]).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, FILE);
         assert_eq!(findings[0].finding.rule_id, "unpinned-uses");
@@ -150,7 +152,7 @@ mod tests {
     #[test]
     fn zizmor_columns_are_utf8_bytes() {
         let dirty = DIRTY.replace("\"column\":8", "\"column\":29");
-        let found = parse_zizmor(dirty.as_bytes(), b"", Some(13), &[FILE]).expect("parsed");
+        let found = parse_zizmor(dirty.as_bytes(), b"", Some(13i32), &[FILE]).expect("parsed");
         assert_eq!(found[1].finding.start.column, 30);
         assert_eq!(found[1].finding.encoding, ColumnEncoding::Utf8);
     }
@@ -158,24 +160,47 @@ mod tests {
     #[test]
     fn zizmor_skips_ignored_findings() {
         let ignored = DIRTY.replace("\"ignored\":false", "\"ignored\":true");
-        let findings = parse_zizmor(ignored.as_bytes(), b"", Some(0), &[FILE]).expect("parsed");
-        assert!(findings.is_empty());
+        let findings = parse_zizmor(ignored.as_bytes(), b"", Some(0i32), &[FILE]).expect("parsed");
+        assert!(findings.is_empty(), "{findings:?}");
     }
 
     #[test]
     fn zizmor_failures_are_errors() {
-        assert!(parse_zizmor(b"", b"boom", Some(1), &[FILE]).is_err());
-        assert!(parse_zizmor(b"[]", b"", Some(2), &[FILE]).is_err());
-        assert!(parse_zizmor(b"[]", b"", Some(11), &[FILE]).is_err());
-        assert!(parse_zizmor(b"", b"", Some(0), &[FILE]).is_err());
-        assert!(parse_zizmor(b"{}", b"", Some(0), &[FILE]).is_err());
-        assert!(parse_zizmor(DIRTY.as_bytes(), b"", None, &[FILE]).is_err());
+        assert!(
+            parse_zizmor(b"", b"boom", Some(1i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zizmor(b"[]", b"", Some(2i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zizmor(b"[]", b"", Some(11i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(parse_zizmor(b"", b"", Some(0i32), &[FILE]).err().is_some());
+        assert!(
+            parse_zizmor(b"{}", b"", Some(0i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zizmor(DIRTY.as_bytes(), b"", None, &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn zizmor_rejects_unknown_files() {
-        let err = parse_zizmor(DIRTY.as_bytes(), b"", Some(13), &["other.yml"])
+        let err = parse_zizmor(DIRTY.as_bytes(), b"", Some(13i32), &["other.yml"])
             .expect_err("unknown file");
-        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
+        assert!(
+            matches!(err, ParseError::UnknownFile { .. }),
+            "{err}"
+        );
     }
 }

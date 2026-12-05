@@ -1,17 +1,16 @@
 """Writes the support matrix facts JSON from the language list and the quality registry."""
 
-load("//cc/private/toolchains:bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
-load("//cc/private/toolchains:pins.bzl", "CC_COMPILER_VERSIONS")
+load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
+load("//cc/private/toolchain:pins.bzl", "CC_COMPILER_VERSIONS")
+load("//core/modules:langs.bzl", "LANGS")
 load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
-load("//core/quality:parity_tests.bzl", "PARITY_DEFERRED")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
-load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "COVERAGE_COLLECTORS", "COVERAGE_NOTES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "NOT_LANGUAGES", "NO_COVERAGE", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "PLATFORM_SUPPORT", "ROWS", "SECTIONS", "UNSUPPORTED_CONSTRAINTS")
+load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
+load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "UNSUPPORTED_CONSTRAINTS")
 
 _CAPABILITIES = ["lint", "format", "typecheck"]
 
-_ROW_KEYS = ["ci_tests", "compiler", "consumer_tests", "families", "name", "section", "title", "workflows"]
-
-_BUILD_KEYS = ["ci_tests", "consumer_tests", "workflows"]
+_ROW_KEYS = ["compiler", "families", "name", "section", "title", "workflows"]
 
 def _doc(name):
     if name not in DOC_TOOLS:
@@ -25,18 +24,15 @@ def _doc_shard(name):
     entry = DOC_TOOLS[name]
     return entry["shard"] if entry else ""
 
+def _doc_not_applicable(name):
+    entry = DOC_TOOLS.get(name)
+    return entry["not_applicable"] if entry else {}
+
 def _dead_code(row):
     if row["name"] in DEAD_CODE:
         return DEAD_CODE[row["name"]]
     if row["section"] == "languages":
         return []
-    return None
-
-def _coverage(name):
-    if name in COVERAGE_COLLECTORS:
-        return {"collectors": COVERAGE_COLLECTORS[name], "reason": COVERAGE_NOTES.get(name, "")}
-    if name in NO_COVERAGE:
-        return {"collectors": [], "reason": NO_COVERAGE[name]}
     return None
 
 def _quality():
@@ -114,9 +110,8 @@ def support_matrix_facts_dict():
             if family not in quality:
                 fail("support matrix: row " + row["name"] + " names unknown quality family " + family)
         if row["section"] == "formats":
-            for key in _BUILD_KEYS:
-                if row.get(key, []):
-                    fail("support matrix: format row " + row["name"] + " sets " + key)
+            if row.get("workflows", []):
+                fail("support matrix: format row " + row["name"] + " sets workflows")
         if row["section"] == "compilers":
             for key in ["families", "workflows"]:
                 if row.get(key, []):
@@ -134,15 +129,6 @@ def support_matrix_facts_dict():
         if compiler not in CC_COMPILERS:
             fail("support matrix: COMPILER_PROBES names unknown compiler " + compiler)
     row_names = {row["name"]: True for row in ROWS}
-    for name in COVERAGE_COLLECTORS:
-        if name not in row_names or name in NO_COVERAGE:
-            fail("support matrix: COVERAGE_COLLECTORS names " + name + " which is unknown or also in NO_COVERAGE")
-    for name in COVERAGE_NOTES:
-        if name not in COVERAGE_COLLECTORS:
-            fail("support matrix: COVERAGE_NOTES names " + name + " which has no coverage collector")
-    for name in NO_COVERAGE:
-        if name not in row_names:
-            fail("support matrix: NO_COVERAGE names unknown row " + name)
     for lang in LANGUAGES:
         if lang.name not in row_names:
             fail("support matrix: LANGUAGES names unknown row " + lang.name)
@@ -160,6 +146,7 @@ def support_matrix_facts_dict():
     for family, by_capability in tool_na.items():
         for capability, by_tool in by_capability.items():
             declared_tables += [(family + "/" + capability + "/" + tool, reasons) for tool, reasons in by_tool.items()]
+    declared_tables += [(name + "/doc", entry["not_applicable"]) for name, entry in DOC_TOOLS.items() if entry]
     for name, declared in declared_tables:
         for platform, reason in declared.items():
             if platform not in platform_ids or not reason:
@@ -189,17 +176,12 @@ def support_matrix_facts_dict():
             "platforms": record["platforms"],
             "tool": record["tool"],
         })
-    deferred = {}
-    for class_id in PARITY_DEFERRED:
-        deferred[REAL_CLASS_TO_FAMILY.get(class_id, class_id)] = True
     return {
         "api_compat_tools": API_COMPAT_TOOLS,
         "bench": BENCH,
         "compiler_blockers": COMPILER_BLOCKERS,
-        "computed_constraints": {support.key: support.any_of for support in PLATFORM_SUPPORT},
         "dependencies": DEPENDENCIES,
         "fuzz": FUZZ,
-        "deferred_families": sorted(deferred.keys()),
         "not_applicable": NOT_APPLICABLE,
         "not_languages": sorted(NOT_LANGUAGES),
         "platform_not_applicable": PLATFORM_NOT_APPLICABLE,
@@ -208,11 +190,9 @@ def support_matrix_facts_dict():
         "unsupported_constraints": UNSUPPORTED_CONSTRAINTS,
         "rows": [
             {
-                "ci_tests": row.get("ci_tests", []),
-                "consumer_tests": row.get("consumer_tests", []),
-                "coverage": _coverage(row["name"]),
                 "dead_code": _dead_code(row),
                 "doc": _doc(row["name"]),
+                "doc_not_applicable": _doc_not_applicable(row["name"]),
                 "doc_shard": _doc_shard(row["name"]),
                 "families": row.get("families", [row["name"]]),
                 "identity": _identity(row),
@@ -230,10 +210,16 @@ def support_matrix_facts_dict():
 
 def _support_matrix_facts_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".json")
-    ctx.actions.write(out, json.encode_indent(support_matrix_facts_dict(), indent = "  ") + "\n")
+    facts = support_matrix_facts_dict()
+    facts["conformance"] = {
+        "entries": ctx.attr.manifest[ConformanceManifestInfo].entries,
+        "platforms": {lang: LANGS[lang]["platforms"] for lang in LANGS},
+    }
+    ctx.actions.write(out, json.encode_indent(facts, indent = "  ") + "\n")
     return [DefaultInfo(files = depset([out]))]
 
 support_matrix_facts = rule(
     implementation = _support_matrix_facts_impl,
+    attrs = {"manifest": attr.label(mandatory = True, providers = [ConformanceManifestInfo])},
     doc = "Writes the support matrix facts JSON.",
 )

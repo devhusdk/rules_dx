@@ -1,6 +1,7 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@crates//:crates.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
@@ -8,8 +9,6 @@ package(default_visibility = VIS_CLI)
 exports_files(
     [
         "Cargo.toml",
-        "schema/license.schema.json",
-        "schema/security.schema.json",
         "src/lib.rs",
     ],
     visibility = ["//visibility:public"],
@@ -19,10 +18,10 @@ rust_library(
     name = "dx_audit",
     srcs = [
         "src/advisory.rs",
-        "src/advisory_prep.rs",
+        "src/advisory_fetch.rs",
         "src/backend.rs",
+        "src/base.rs",
         "src/config_schema.rs",
-        "src/curator.rs",
         "src/exception.rs",
         "src/exception_apply.rs",
         "src/exception_npm.rs",
@@ -53,7 +52,6 @@ rust_library(
         "src/locks_uv.rs",
         "src/notice_manifest.rs",
         "src/outcome.rs",
-        "src/profile_base.rs",
         "src/secrets.rs",
         "src/vuln.rs",
         "src/vuln_go.rs",
@@ -71,36 +69,46 @@ rust_library(
         normal = True,
     ),
     compile_data = [
-        "profiles/licenses/standard.toml",
-        "profiles/licenses/strict.toml",
-        "profiles/security/standard.toml",
-        "profiles/security/strict.toml",
-        "schema/license.schema.json",
-        "schema/security.schema.json",
-        "//:license.toml",
-        "//:security.toml",
-        "//docs:cli/commands/config.md",
+        "base/licenses.toml",
+        "base/security.toml",
     ],
     crate_name = "dx_audit",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI + [
-        "//deploy/private/release:__pkg__",
         "//deploy/private:__pkg__",
+        "//deploy/private/release:__pkg__",
     ],
-    deps = all_crate_deps(
-        package_name = "cli/dx_audit",
-        normal = True,
-    ) + [
+    # keep
+    deps = [
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
-        "//cli/process:dx_process",
-        "//cli/sbom:dx_sbom",
+        "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
+        "//cli/http:dx_http",
         "//cli/module_bazel:dx_module_bazel",
+        "//cli/process:dx_process",
+        "@crates//:cargo-lock",
+        "@crates//:chrono",
+        "@crates//:mvn_version",
+        "@crates//:nodejs-semver",
+        "@crates//:osv",
+        "@crates//:pep440_rs",
+        "@crates//:regex",
+        "@crates//:schemars",
+        "@crates//:semver",
         "@crates//:serde",
+        "@crates//:serde-sarif",
+        "@crates//:serde_json",
+        "@crates//:spdx",
+        "@crates//:thiserror",
+        "@crates//:toml",
+        "@crates//:url",
+        "@crates//:yaml_serde",
+        "@crates//:yarn-lock-parser",
     ],
 )
 
@@ -109,12 +117,12 @@ rust_test(
     size = "small",
     srcs = [
         "src/advisory.rs",
-        "src/advisory_prep.rs",
-        "src/advisory_prep_tests.rs",
+        "src/advisory_fetch.rs",
+        "src/advisory_fetch_tests.rs",
         "src/backend.rs",
+        "src/base.rs",
         "src/config_schema.rs",
         "src/config_schema_tests.rs",
-        "src/curator.rs",
         "src/exception.rs",
         "src/exception_apply.rs",
         "src/exception_npm.rs",
@@ -149,7 +157,6 @@ rust_test(
         "src/locks_uv.rs",
         "src/notice_manifest.rs",
         "src/outcome.rs",
-        "src/profile_base.rs",
         "src/secrets.rs",
         "src/vuln.rs",
         "src/vuln_go.rs",
@@ -169,12 +176,8 @@ rust_test(
         normal_dev = True,
     ),
     compile_data = [
-        "profiles/licenses/standard.toml",
-        "profiles/licenses/strict.toml",
-        "profiles/security/standard.toml",
-        "profiles/security/strict.toml",
-        "schema/license.schema.json",
-        "schema/security.schema.json",
+        "base/licenses.toml",
+        "base/security.toml",
         "//:license.toml",
         "//:security.toml",
         "//docs:cli/commands/config.md",
@@ -183,35 +186,62 @@ rust_test(
     crate_name = "dx_audit",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI + [
-        "//deploy/private/release:__pkg__",
         "//deploy/private:__pkg__",
+        "//deploy/private/release:__pkg__",
     ],
-    deps = all_crate_deps(
-        package_name = "cli/dx_audit",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    # keep
+    deps = [
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
-        "//cli/process:dx_process",
-        "//cli/sbom/schema:dx_sbom_schema",
-        "//cli/sbom:dx_sbom",
+        "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
+        "//cli/http:dx_http",
         "//cli/module_bazel:dx_module_bazel",
+        "//cli/process:dx_process",
+        "@crates//:cargo-lock",
+        "@crates//:chrono",
+        "@crates//:jsonschema",
+        "@crates//:mvn_version",
+        "@crates//:nodejs-semver",
+        "@crates//:osv",
+        "@crates//:pep440_rs",
+        "@crates//:regex",
+        "@crates//:schemars",
+        "@crates//:semver",
         "@crates//:serde",
+        "@crates//:serde-sarif",
+        "@crates//:serde_json",
+        "@crates//:spdx",
+        "@crates//:tempfile",
+        "@crates//:thiserror",
+        "@crates//:toml",
+        "@crates//:url",
+        "@crates//:yaml_serde",
+        "@crates//:yarn-lock-parser",
     ],
 )
 
-# keep: not in Cargo.toml; Gazelle would delete it
 rust_binary(
     name = "config_schemas",
     srcs = ["src/bin_config_schemas.rs"],
     crate_name = "config_schemas",
     crate_root = "src/bin_config_schemas.rs",
     deps = [":dx_audit"],
+)
+
+genrule(
+    name = "schemas",
+    outs = [
+        "schema/license.schema.json",
+        "schema/security.schema.json",
+    ],
+    cmd = "$(location :config_schemas) $(RULEDIR)/schema",
+    tools = [":config_schemas"],
+    visibility = ["//visibility:public"],
 )
 
 real_source_target(
@@ -225,10 +255,8 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
-        "profiles/licenses/standard.toml",
-        "profiles/licenses/strict.toml",
-        "profiles/security/standard.toml",
-        "profiles/security/strict.toml",
+        "base/licenses.toml",
+        "base/security.toml",
     ],
 )
 
@@ -237,4 +265,15 @@ exports_files(
         "src/bin_config_schemas.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
+)
+
+exports_files(
+    ["src/image_scan.rs"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

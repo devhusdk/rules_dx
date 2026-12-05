@@ -1,39 +1,36 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! Crate root.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-// LCOV_EXCL_START - reason: thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+use std::env;
+use std::io::{self, Write as _};
+use std::process;
+
+// LCOV_EXCL_START - reason: thin shim, issue: 1055
 fn run(argv: &[String]) -> i32 {
-    let args = match dx_install_tools::parse_args(argv) {
-        Ok(args) => args,
+    let parsed = match dx_install_tools::parse_args(argv) {
+        Ok(parsed) => parsed,
         Err(error) => {
             if error.0.starts_with("usage:") {
-                println!("{error}");
+                drop(writeln!(io::stdout().lock(), "{error}"));
                 return 0;
             }
-            eprintln!("{error}");
+            drop(writeln!(io::stderr().lock(), "{error}"));
             return 1;
         }
     };
-    match dx_install_tools::verify(&args, &dx_install_tools::SystemVerifier) {
+    match dx_install_tools::verify(&parsed, &dx_install_tools::SystemVerifier) {
         Ok(text) => {
-            print!("{text}");
+            drop(write!(io::stdout().lock(), "{text}"));
             0
         }
         Err(diagnostic) => {
-            eprintln!("{diagnostic}");
+            drop(writeln!(io::stderr().lock(), "{diagnostic}"));
             1
         }
     }
 }
 
 fn main() {
-    std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
+    process::exit(run(&env::args().collect::<Vec<_>>()));
 }
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end thin shim, issue: 1055

@@ -7,7 +7,7 @@ TOOLS = [
         id = "errcheck",
         adapters = {"lint": ["go"]},
         concerns = {"lint": "unchecked_errors"},
-        config = config(suffixes = [".txt"], tier_active = True),
+        config = config(suffixes = [".txt"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -16,21 +16,19 @@ TOOLS = [
                 context = "target_coupled",
                 family = "go",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
     tool(
         id = "gofumpt",
         adapters = {"format": ["go"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "format",
                 classes = ["go"],
                 family = "go",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 state = "qualified",
             ),
         ],
@@ -46,7 +44,6 @@ TOOLS = [
                 context = "target_coupled",
                 family = "go",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
@@ -54,7 +51,7 @@ TOOLS = [
         id = "govet",
         adapters = {"lint": ["go"]},
         concerns = {"lint": "vet"},
-        config = config(suffixes = [".json"], tier_active = True),
+        config = config(suffixes = [".json"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -63,7 +60,6 @@ TOOLS = [
                 context = "target_coupled",
                 family = "go",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
@@ -76,7 +72,6 @@ TOOLS = [
                 classes = ["go_module"],
                 family = "go_module",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
                 state = "qualified",
             ),
         ],
@@ -84,10 +79,11 @@ TOOLS = [
     tool(
         id = "staticcheck",
         adapters = {"lint": ["go"]},
-        config = config(suffixes = [".conf"], files = ["staticcheck.conf"], tier_active = True, stage_native = True),
+        config = config(suffixes = [".conf"], files = ["staticcheck.conf"], ships_config = True, stage_native = True),
         severity = severity(categories = {
             "QF": "info",
             "S": "warning",
+            "SA": "error",
             "U1000": "warning",
         }),
         support = [
@@ -97,8 +93,6 @@ TOOLS = [
                 context = "target_coupled",
                 family = "go",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
-                state = "known",
             ),
         ],
     ),

@@ -1,9 +1,9 @@
 """Test helpers for the dx CUDA family."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//cuda/private:defs.bzl", "cuda_gpu_env")
 load("//cuda/private/toolchain:check.bzl", "in_component")
-load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
 _COMPILER = "@rules_cuda//cuda:compiler"
 
@@ -50,10 +50,15 @@ _compile_aspect = aspect(
     attr_aspects = ["upstream"],
 )
 
-def _assert_host_compiler(env, argv, allow_unsupported):
+_HOST_COMPILER_ATTRS = {"_windows": attr.label(default = "@platforms//os:windows")}
+
+def _host_compiler(ctx):
+    return "msvc_runtime" if ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo]) else "llvm"
+
+def _assert_host_compiler(env, argv, allow_unsupported, host_compiler):
     if allow_unsupported:
         ccbin = argv[argv.index("-ccbin") + 1] if "-ccbin" in argv else ""
-        asserts.true(env, "llvm" in ccbin, "-ccbin must come from the llvm module, got " + ccbin)
+        asserts.true(env, host_compiler in ccbin, "-ccbin must come from the " + host_compiler + " module, got " + ccbin)
     asserts.equals(env, allow_unsupported, "--allow-unsupported-compiler" in argv, "--allow-unsupported-compiler in argv")
 
 def _hermetic_impl(ctx):
@@ -61,9 +66,9 @@ def _hermetic_impl(ctx):
     commands = analysistest.target_under_test(env)[CudaCompileInfo].commands
     asserts.true(env, len(commands) > 0, "expected at least one CudaCompile action")
     for executable, argv in commands:
-        asserts.true(env, in_component(executable, "nvcc") and executable.endswith("nvcc/bin/nvcc"), "nvcc must come from the cuda_nvcc component, got " + executable)
+        asserts.true(env, in_component(executable, "nvcc") and executable.removesuffix(".exe").endswith("nvcc/bin/nvcc"), "nvcc must come from the cuda_nvcc component, got " + executable)
         asserts.true(env, "-ccbin" in argv, "nvcc must get -ccbin")
-        _assert_host_compiler(env, argv, ctx.attr.allow_unsupported)
+        _assert_host_compiler(env, argv, ctx.attr.allow_unsupported, _host_compiler(ctx))
         for arg in argv:
             for part in arg.replace("=", " ").replace(",", " ").split(" "):
                 asserts.false(env, part.startswith("/usr") or part.startswith("-I/usr") or part.startswith("-isystem/usr"), "argument reads the host system: " + arg)
@@ -72,7 +77,47 @@ def _hermetic_impl(ctx):
 hermetic_toolchain_test = analysistest.make(
     _hermetic_impl,
     doc = "Asserts nvcc, its host compiler and its include paths are all pinned repositories.",
-    attrs = {"allow_unsupported": attr.bool(default = True)},
+    attrs = {"allow_unsupported": attr.bool(default = True)} | _HOST_COMPILER_ATTRS,
+    extra_target_under_test_aspects = [_compile_aspect],
+)
+
+def _coverage_keep_impl(ctx):
+    env = analysistest.begin(ctx)
+    commands = analysistest.target_under_test(env)[CudaCompileInfo].commands
+    asserts.true(env, len(commands) > 0, "expected at least one CudaCompile action")
+    for _, argv in commands:
+        asserts.true(env, "--keep-dir" in argv, "a coverage compile must keep nvcc intermediates in --keep-dir")
+        asserts.false(env, "--objdir-as-tempdir" in argv, "--objdir-as-tempdir moves kept files out of --keep-dir")
+    return analysistest.end(env)
+
+coverage_keep_test = analysistest.make(
+    _coverage_keep_impl,
+    doc = "Asserts a coverage compile keeps nvcc intermediates where the coverage collector reads them.",
+    config_settings = {
+        "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:instrumentation_filter": "^//cuda/tests/fixtures/saxpy[/:]",
+    },
+    extra_target_under_test_aspects = [_compile_aspect],
+)
+
+def _strict_flags_impl(ctx):
+    env = analysistest.begin(ctx)
+    commands = analysistest.target_under_test(env)[CudaCompileInfo].commands
+    asserts.true(env, len(commands) > 0, "expected at least one CudaCompile action")
+    for _, argv in commands:
+        for flag in ctx.attr.present:
+            asserts.true(env, flag in argv, "nvcc must get " + flag)
+        for flag in ctx.attr.absent:
+            asserts.false(env, flag in argv, "nvcc must not get " + flag)
+    return analysistest.end(env)
+
+strict_flags_test = analysistest.make(
+    _strict_flags_impl,
+    doc = "Asserts which strict warning flags reach nvcc.",
+    attrs = {
+        "absent": attr.string_list(doc = "Flags nvcc must not get."),
+        "present": attr.string_list(doc = "Flags nvcc must get."),
+    },
     extra_target_under_test_aspects = [_compile_aspect],
 )
 
@@ -118,7 +163,7 @@ def _device_link_impl(ctx):
     asserts.true(env, len(links) > 0, "expected at least one CudaDeviceLink action")
     for argv, inputs in links:
         asserts.true(env, "-ccbin" in argv, "device link must get -ccbin")
-        _assert_host_compiler(env, argv, ctx.attr.allow_unsupported)
+        _assert_host_compiler(env, argv, ctx.attr.allow_unsupported, _host_compiler(ctx))
         asserts.true(env, any(["cuda_crt" in arg for arg in argv]), "device link must get the cuda_crt include path")
         for arg in argv:
             for part in arg.replace("=", " ").replace(",", " ").split(" "):
@@ -129,14 +174,14 @@ def _device_link_impl(ctx):
 device_link_hermetic_test = analysistest.make(
     _device_link_impl,
     doc = "Asserts the device link gets its host compiler and crt headers from pinned repositories.",
-    attrs = {"allow_unsupported": attr.bool(default = True)},
+    attrs = {"allow_unsupported": attr.bool(default = True)} | _HOST_COMPILER_ATTRS,
     extra_target_under_test_aspects = [_link_aspect],
 )
 
 gcc_hermetic_toolchain_test = analysistest.make(
     _hermetic_impl,
     doc = "Asserts nvcc under the gcc toolchain does not get --allow-unsupported-compiler.",
-    attrs = {"allow_unsupported": attr.bool(default = False)},
+    attrs = {"allow_unsupported": attr.bool(default = False)} | _HOST_COMPILER_ATTRS,
     config_settings = {str(Label("//cc:compiler")): "gcc"},
     extra_target_under_test_aspects = [_compile_aspect],
 )
@@ -144,7 +189,7 @@ gcc_hermetic_toolchain_test = analysistest.make(
 gcc_device_link_hermetic_test = analysistest.make(
     _device_link_impl,
     doc = "Asserts the device link under the gcc toolchain does not get --allow-unsupported-compiler.",
-    attrs = {"allow_unsupported": attr.bool(default = False)},
+    attrs = {"allow_unsupported": attr.bool(default = False)} | _HOST_COMPILER_ATTRS,
     config_settings = {str(Label("//cc:compiler")): "gcc"},
     extra_target_under_test_aspects = [_link_aspect],
 )

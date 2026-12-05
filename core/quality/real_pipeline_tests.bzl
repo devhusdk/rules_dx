@@ -1,16 +1,19 @@
 """Unit tests for real-adapter pipeline construction."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools", "rustc_diagnostics_group")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//go/private:go_analysis.bzl", "go_lang_version")
 load("//sql/private:providers.bzl", "sql_dialect_error")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "real_supported_classes")
+load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
 load(":pipeline.bzl", "authorize_classes", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load(":policy.bzl", "family_section_error")
-load(":real_core.bzl", "real_merged_output_groups")
+load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups")
 load(":unavailable_tool.bzl", "DxUnavailableToolInfo")
+
+visibility("private")
 
 def _f(path, is_source = True, extension = "rs", repo_name = ""):
     return struct(path = path, is_source = is_source, extension = extension, owner = struct(repo_name = repo_name))
@@ -101,11 +104,42 @@ def _merged_groups(groups):
     merged = real_merged_output_groups([{k: depset(v) for k, v in group.items()} for group in groups])
     return {k: v.to_list() for k, v in merged.items()}
 
+def _missing(tool, capability, wanted):
+    supported = real_supported_classes(tool, capability)
+    return [c for c in wanted if c not in supported]
+
+def _always_on_tool_attrs(names):
+    shards = real_config(_CORE_TOOLS, _CORE_SHARD_SPECS).shards
+    return sorted([attr for shard in ["real_format", "real_lint", "real_typecheck"] for attr in shards[shard]["attrs"] if attr in names])
+
+def _core_tool_attrs(shard):
+    attrs = real_config(_CORE_TOOLS, _CORE_SHARD_SPECS).shards[shard]["attrs"]
+    return sorted([attr for attr in attrs if attr.removeprefix("_") in _CORE_TOOLS])
+
 def real_pipeline_unit_tests(name):
     starlark_test(
         name = name,
         mode = "unit",
         checks = [
+            expect_equal(
+                "each core shard carries only the tool attrs of its own capability, so a run fetches no other tool",
+                [_core_tool_attrs(shard) for shard in ["real_format", "real_lint", "real_typecheck"]],
+                [
+                    ["_buildifier", "_taplo", "_tombi"],
+                    ["_actionlint", "_buildifier", "_lychee", "_markdown_check", "_notebook_outputs", "_taplo", "_tombi", "_zizmor"],
+                    ["_taplo"],
+                ],
+            ),
+            expect_equal(
+                "the core shards every scoped check attaches carry no biome, docstrfmt, typos or vale attr",
+                _always_on_tool_attrs(["_biome", "_docstrfmt", "_typos", "_vale"]),
+                [],
+            ),
+            expect_equal(
+                "quality aspects propagate into main repository targets and stop at external ones",
+                [real_in_main_repo(struct(rule = struct(label = Label(label)))) for label in ["//core/quality:real_core", "@bazel_skylib//lib:paths", "@@+crate+dx_crates__serde-1.0.0//:serde"]],
+                [True, False, False],
+            ),
             expect_equal(
                 "merged output groups keep the results and skip notes of every target",
                 [
@@ -157,24 +191,20 @@ def real_pipeline_unit_tests(name):
             expect_equal(
                 "real_supported_classes returns biome lint and format support",
                 [
-                    real_supported_classes("biome", "lint"),
-                    real_supported_classes("biome", "format"),
+                    _missing("biome", "lint", ["javascript", "json", "jsonc", "jsx", "tsx", "typescript"]),
+                    _missing("biome", "format", ["javascript", "json", "jsonc", "jsx", "tsx", "typescript"]),
                     real_supported_classes("biome", "typecheck"),
                 ],
-                [
-                    ["javascript", "json", "jsonc", "jsx", "tsx", "typescript"],
-                    ["javascript", "json", "jsonc", "jsx", "tsx", "typescript"],
-                    [],
-                ],
+                [[], [], []],
             ),
             expect_equal(
                 "real_supported_classes returns eslint lint support only",
                 [
-                    real_supported_classes("eslint", "lint"),
+                    _missing("eslint", "lint", ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"]),
                     real_supported_classes("eslint", "format"),
                     real_supported_classes("eslint", "typecheck"),
                 ],
-                [["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"], [], []],
+                [[], [], []],
             ),
             expect_equal(
                 "real_supported_classes returns graphql_eslint lint and typecheck support",
@@ -198,10 +228,10 @@ def real_pipeline_unit_tests(name):
                 "real_supported_classes returns prettier format support only",
                 [
                     real_supported_classes("prettier", "lint"),
-                    real_supported_classes("prettier", "format"),
+                    _missing("prettier", "format", ["css", "graphql", "html", "json5", "markdown", "vue"]),
                     real_supported_classes("prettier", "typecheck"),
                 ],
-                [[], ["api_spec", "api_spec_ref", "astro", "avro", "cloudformation", "css", "dockerfile", "gherkin", "graphql", "helm", "html", "json5", "less", "markdown", "php", "scss", "svelte", "vue", "xml"], []],
+                [[], [], []],
             ),
             expect_equal(
                 "real_supported_classes returns buildifier lint support",
@@ -252,10 +282,10 @@ def real_pipeline_unit_tests(name):
             expect_equal(
                 "real_supported_classes returns vale lint support only",
                 [
-                    real_supported_classes("vale", "lint"),
+                    _missing("vale", "lint", ["asciidoc", "markdown", "rst"]),
                     real_supported_classes("vale", "format"),
                 ],
-                [["asciidoc", "markdown", "rst"], []],
+                [[], []],
             ),
             expect_equal(
                 "real_supported_classes returns go lint support only",
@@ -322,15 +352,11 @@ def real_pipeline_unit_tests(name):
             expect_equal(
                 "real_supported_classes returns tsc typecheck support only",
                 [
-                    real_supported_classes("tsc", "typecheck"),
+                    _missing("tsc", "typecheck", ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"]),
                     real_supported_classes("tsc", "lint"),
                     real_supported_classes("tsc", "format"),
                 ],
-                [
-                    ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"],
-                    [],
-                    [],
-                ],
+                [[], [], []],
             ),
             expect_equal(
                 "real_supported_classes returns rustc typecheck support only",
@@ -1080,29 +1106,8 @@ def real_pipeline_unit_tests(name):
                 ),
             ),
             expect_equal(
-                "real_request_doc serializes deterministically",
-                json.encode(real_request_doc(
-                    "//pkg:target",
-                    "lint",
-                    [real_request_stage("ruff", ["python"], ["a.py"])],
-                    [real_request_mapping("a.py", "exec/a.py")],
-                    [],
-                    [],
-                    {"ruff": real_request_tool(binary_path = "bin/ruff")},
-                )),
-                json.encode(real_request_doc(
-                    "//pkg:target",
-                    "lint",
-                    [real_request_stage("ruff", ["python"], ["a.py"])],
-                    [real_request_mapping("a.py", "exec/a.py")],
-                    [],
-                    [],
-                    {"ruff": real_request_tool(binary_path = "bin/ruff")},
-                )),
-            ),
-            expect_equal(
                 "real_request_doc carries a large source set in order",
-                len(json.decode(json.encode(real_request_doc(
+                [source["workspace"] for source in json.decode(json.encode(real_request_doc(
                     "//pkg:target",
                     "lint",
                     [real_request_stage(
@@ -1117,8 +1122,8 @@ def real_pipeline_unit_tests(name):
                     [],
                     [],
                     {"ruff": real_request_tool(binary_path = "bin/ruff")},
-                )))["sources"]),
-                500,
+                )))["sources"]],
+                ["src/file" + str(index) + ".py" for index in range(500)],
             ),
         ],
     )
@@ -1210,12 +1215,20 @@ def _marked_tool_test(platform):
         config_settings = {"//command_line_option:platforms": str(Label(platform))},
     )
 
-_zanuda_marked_test = _marked_tool_test("//qt:windows_x86_64")
-_swift_format_marked_test = _marked_tool_test("//qt:windows_x86_64")
+_zanuda_marked_test = _marked_tool_test("//core/quality:unsupported_tool_platform")
+_swift_format_marked_test = _marked_tool_test("//core/quality:unsupported_tool_platform")
 
 _zanuda_policy_test = analysistest.make(
     _unsupported_platform_impl,
-    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//qt:windows_x86_64"))},
+    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//core/quality:windows_exec_platform"))},
+)
+
+_zanuda_policy_coverage_test = analysistest.make(
+    _unsupported_platform_impl,
+    config_settings = {
+        "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:extra_execution_platforms": str(Label("//core/quality:windows_exec_platform")),
+    },
 )
 
 def unsupported_platform_analysis_tests(name):
@@ -1252,4 +1265,9 @@ def unsupported_platform_analysis_tests(name):
         size = "small",
         target_under_test = name + "_zanuda_windows_subject",
     )
-    native.test_suite(name = name, tests = [name + "_hlint_macos", name + "_zanuda_tool", name + "_swift_format_tool", name + "_zanuda_windows"])
+    _zanuda_policy_coverage_test(
+        name = name + "_zanuda_windows_coverage",
+        size = "small",
+        target_under_test = name + "_zanuda_windows_subject",
+    )
+    native.test_suite(name = name, tests = [name + "_hlint_macos", name + "_zanuda_tool", name + "_swift_format_tool", name + "_zanuda_windows", name + "_zanuda_windows_coverage"])

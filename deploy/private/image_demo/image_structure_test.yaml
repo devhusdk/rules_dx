@@ -1,6 +1,7 @@
 schemaVersion: "2.0.0"
 metadataTest:
   entrypoint: ["/app/hello"]
+  user: "65532"
 fileExistenceTests:
   - name: binary
     path: /app/hello

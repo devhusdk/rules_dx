@@ -1,12 +1,12 @@
 """Dart real quality aspects."""
 
-load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 load("//core/quality:dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_external_root", "dart_merge_packages", "dart_package_entries", "dart_pubspec_stubs")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//dart/private:dart_config.bzl", "DxDartConfigInfo")
-load("//core/quality/private:native_config_impl.bzl", "bound_config_targets")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_make_probe_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality/private:native_config_impl.bzl", "bound_config_targets")
+load("//dart/private:dart_config.bzl", "DartConfigInfo")
+load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 
 TOOLS = {
     "dart": {
@@ -33,7 +33,8 @@ SHARD_SPECS = {
         "capability": "typecheck",
         "doc": "Additive Dart typecheck family aspect (dart analyze).",
         "shard": "dart",
-    },}
+    },
+}
 
 _DART_PACKAGE_CONFIG_REL = ".dart_tool/package_config.json"
 _DART_OPTIONS_REL = "analysis_options.yaml"
@@ -69,10 +70,10 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
     config_files = []
     if capability != "format":
         dart_config = bound_config_targets(ctx.rule.attr, ctx.attr._policy[QualityPolicyInfo].configs, what).get("dart")
-        if dart_config and DxDartConfigInfo in dart_config:
-            config_packages.extend(dart_config[DxDartConfigInfo].packages.to_list())
-            config_files.extend(dart_config[DxDartConfigInfo].srcs.to_list())
-            config_files.extend(dart_config[DxDartConfigInfo].resources.to_list())
+        if dart_config and DartConfigInfo in dart_config:
+            config_packages.extend(dart_config[DartConfigInfo].packages.to_list())
+            config_files.extend(dart_config[DartConfigInfo].srcs.to_list())
+            config_files.extend(dart_config[DartConfigInfo].resources.to_list())
     (package_config, dart_options, stubs) = _dart_context(target, ctx, what, capability, config_packages)
 
     pairs = []
@@ -89,11 +90,9 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
                 continue
             pairs.append((ws_path, f, False))
         for (stub_path, _) in stubs:
-            reserved.append((stub_path, "generated pubspec.yaml stub collides with the staged source " + stub_path))
+            reserved.append((stub_path, "generated pubspec stub collides with the staged source " + stub_path))
 
     def _with_config(hint, config_rel):
-        # dart format reads `formatter:` from the nearest analysis_options.yaml, so the
-        # hinted config (or an empty one) sits at the scratch root and nowhere else.
         options = dart_options
         tool_files = []
         inputs = []
@@ -106,7 +105,7 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
         stage(tool_files, inputs, _DART_PACKAGE_CONFIG_REL, package_config)
         for (stub_path, stub) in stubs:
             if stub_path == config_rel:
-                fail(what + ": generated pubspec.yaml stub collides with the config " + stub_path)
+                fail(what + ": generated pubspec stub collides with the config " + stub_path)
             stage(tool_files, inputs, stub_path, stub)
         return struct(tool_files = tool_files, inputs = inputs)
 
@@ -123,22 +122,10 @@ _CFG = real_config(
     context_hooks = HOOKS,
 )
 
+MEMBER = real_member(_CFG)
+
 real_dart_format_aspect = real_make_aspect(_CFG, "real_dart_format")
 
 real_dart_lint_aspect = real_make_aspect(_CFG, "real_dart_lint")
 
 real_dart_typecheck_aspect = real_make_aspect(_CFG, "real_dart_typecheck")
-
-DartShardProbeInfo = provider(
-    doc = "Shard names the dart shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-real_dart_format_probe_aspect = real_make_probe_aspect(_CFG, "format", "dart", DartShardProbeInfo)
-
-real_dart_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "dart", DartShardProbeInfo)
-
-real_dart_typecheck_probe_aspect = real_make_probe_aspect(_CFG, "typecheck", "dart", DartShardProbeInfo)

@@ -1,0 +1,32 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//csharp:defs.bzl", "csharp_library", "csharp_test")
+
+# gazelle:dx_ignore_import csharp Xunit
+
+package(default_visibility = ["//:__subpackages__"])
+
+csharp_test(
+    name = "greet_test",
+    size = "small",
+    srcs = ["GreetTest.cs"],
+    deps = [
+        ":greet",
+        "@nuget//xunit.v3.assert",
+    ],  # keep
+)
+
+csharp_library(
+    name = "greet",
+    testonly = True,
+    srcs = [
+        "Greet.cs",
+        "Helper.cs",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

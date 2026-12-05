@@ -19,6 +19,8 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
+var cargoManifestFile = common.ManifestName("cargo")
+
 const (
 	languageName  = "rust"
 	libraryKind   = "rust_library"
@@ -28,7 +30,7 @@ const (
 	procMacroKind = "rust_proc_macro"
 	sharedKind    = "rust_shared_library"
 	staticKind    = "rust_static_library"
-	scriptKind    = "cargo_build_script"
+	scriptKind    = "rust_build_script"
 )
 
 var rustKinds = map[string]rule.KindInfo{
@@ -92,21 +94,17 @@ type rustConfig struct {
 }
 
 type targetImports struct {
-	production  []string
-	test        []string
-	mirrorPaths []string
-	// pathRefs are crate roots of qualified paths; they resolve like mirrorPaths.
-	pathRefs     []string
-	pathRefsTest []string
-	siblingLib   string
-	scriptDep    string
-	renames      map[string]string
-	gated        map[string]bool
-	gateTarget   map[string]string
-	// deferred are imports the manifest does not declare; Resolve finds them in the rule index.
-	deferred map[string]bool
-	// inheritedDeps are dependency labels of the existing crate rule that a
-	// self-contained unit test does not inherit through crate=.
+	production    []string
+	test          []string
+	mirrorPaths   []string
+	pathRefs      []string
+	pathRefsTest  []string
+	siblingLib    string
+	scriptDep     string
+	renames       map[string]string
+	gated         map[string]bool
+	gateTarget    map[string]string
+	deferred      map[string]bool
 	inheritedDeps []string
 }
 
@@ -201,7 +199,7 @@ func (*rustLang) Name() string { return languageName }
 func (*rustLang) Kinds() map[string]rule.KindInfo { return rustKinds }
 
 func (*rustLang) Loads() []rule.LoadInfo {
-	return rustLoads("rules_dx", "crates", "rules_rust")
+	return rustLoads("rules_dx", common.HubName("cargo"))
 }
 
 func (l *rustLang) ApparentLoads(moduleToApparentName func(string) string) []rule.LoadInfo {
@@ -209,21 +207,17 @@ func (l *rustLang) ApparentLoads(moduleToApparentName func(string) string) []rul
 	if repoName == "" {
 		repoName = "rules_dx"
 	}
-	cratesName := moduleToApparentName("crates")
+	cratesName := moduleToApparentName(common.HubName("cargo"))
 	if cratesName == "" {
-		cratesName = "crates"
+		cratesName = common.HubName("cargo")
 	}
-	rulesRustName := moduleToApparentName("rules_rust")
-	if rulesRustName == "" {
-		rulesRustName = "rules_rust"
-	}
-	return rustLoads(repoName, cratesName, rulesRustName)
+	return rustLoads(repoName, cratesName)
 }
 
-func rustLoads(rulesRepo, cratesRepo, rulesRustRepo string) []rule.LoadInfo {
+func rustLoads(rulesRepo, cratesRepo string) []rule.LoadInfo {
 	return []rule.LoadInfo{
 		{Name: "@" + rulesRepo + "//rust:defs.bzl", Symbols: []string{binaryKind, libraryKind, testKind, benchmarkKind, procMacroKind, sharedKind, staticKind}},
-		{Name: "@" + rulesRustRepo + "//cargo:defs.bzl", Symbols: []string{scriptKind}},
+		{Name: "@" + rulesRepo + "//rust:defs.bzl", Symbols: []string{scriptKind}},
 		{Name: "@" + cratesRepo + "//:crates.bzl", Symbols: []string{"aliases", "all_crate_deps"}},
 		corpusLoads(rulesRepo),
 	}
@@ -233,11 +227,51 @@ func (*rustLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve
 	if r.Kind() != libraryKind && r.Kind() != procMacroKind {
 		return nil
 	}
+	return []resolve.ImportSpec{{Lang: languageName, Imp: effectiveCrateName(r)}}
+}
+
+func effectiveCrateName(r *rule.Rule) string {
+	if name := r.AttrString("crate_name"); name != "" {
+		return name
+	}
+	return strings.NewReplacer("-", "_", "/", "_").Replace(r.Name())
+}
+
+func effectiveCrateRoot(r *rule.Rule) string {
+	if root := r.AttrString("crate_root"); root != "" {
+		return root
+	}
+	if r.Attr("crate") != nil {
+		return ""
+	}
+	srcs := plainStrings(r.Attr("srcs"))
+	if len(srcs) == 1 {
+		return srcs[0]
+	}
+	defaultRoot := "lib.rs"
+	if r.Kind() == binaryKind {
+		defaultRoot = "main.rs"
+	} else if r.Kind() == testKind {
+		if harness, ok := r.Attr("use_libtest_harness").(*bzl.Ident); ok && harness.Name == "False" {
+			defaultRoot = "main.rs"
+		}
+	}
 	crateName := r.AttrString("crate_name")
 	if crateName == "" {
 		crateName = r.Name()
 	}
-	return []resolve.ImportSpec{{Lang: languageName, Imp: crateName}}
+	for _, base := range []string{defaultRoot, r.Name() + ".rs", crateName + ".rs"} {
+		shortest := ""
+		for _, src := range srcs {
+			if path.Base(src) == base && (shortest == "" || len(path.Dir(src)) < len(path.Dir(shortest))) {
+				shortest = src
+			}
+		}
+		if shortest != "" {
+			return shortest
+		}
+	}
+	return ""
 }
 
 func (*rustLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
@@ -253,16 +287,18 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	for _, name := range args.RegularFiles {
-		if name == "Cargo.toml" {
-			return l.generateCargo(args, files)
-		}
+	files = withoutExcluded(files, args)
+	if hasCargoManifest(args) {
+		return l.generateCargo(args, files)
 	}
-	if len(files) == 0 {
+	if len(files) == 0 || (args.File == nil && ownedByAncestorCrate(args.Config, args.Rel)) {
 		return l.finish(args, language.GenerateResult{})
 	}
 
 	roots := DiscoverCrateRoots(args.Rel, files)
+	if args.Rel == "" && args.Config != nil {
+		roots.RootName = args.Config.RepoName
+	}
 	if !roots.HasRoots() {
 		return l.finish(args, language.GenerateResult{})
 	}
@@ -333,9 +369,15 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 	return l.finish(args, result)
 }
 
-// sourceOnlyTestImports returns the imports of a source-only unit test. A
-// self-contained test compiles the whole tree, so it needs the production
-// imports too; a crate= wrapper inherits those from its crate.
+func hasCargoManifest(args language.GenerateArgs) bool {
+	for _, name := range args.RegularFiles {
+		if name == cargoManifestFile {
+			return true
+		}
+	}
+	return false
+}
+
 func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targetImports {
 	imports := importsFor(tree)
 	if selfContained {
@@ -346,6 +388,9 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 
 func (l *rustLang) finish(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	renamed := adoptExistingNames(args.File, result.Gen)
+	if !hasCargoManifest(args) {
+		adoptExistingCrateNames(args.File, result.Gen)
+	}
 	inherited, err := inheritCrateAttrs(args.File, result.Gen)
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "%v", err)
@@ -394,15 +439,14 @@ func (l *rustLang) finish(args language.GenerateArgs, result language.GenerateRe
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	merged := mergeStale(args.File, result)
-	return merged
+	files, err := sourceFiles(args.Dir, args.Rel)
+	if err != nil {
+		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
+		return language.GenerateResult{}
+	}
+	return mergeStale(args.File, args.Rel, files, result)
 }
 
-// setCoverageLib points a self-contained unit test at its library, so
-// coverage counts the library's sources. A map_kind'ed rust_test may not
-// know the attribute, so it is never added there. Gazelle still merges it as
-// a rust_test attribute, so an existing coverage_lib is copied from the rule
-// in file to keep the merge from deleting it.
 func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
 	if mapped, ok := c.KindMap[testKind]; ok {
 		if file == nil {
@@ -444,8 +488,6 @@ func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
 	for _, r := range gen {
 		taken[r.Name()] = true
 	}
-	// adopt renames r to the one existing rule of its kind that match
-	// selects. It reports whether some existing rule matched at all.
 	adopt := func(r *rule.Rule, match func(*rule.Rule) bool) bool {
 		var found *rule.Rule
 		for _, existing := range file.Rules {
@@ -479,7 +521,7 @@ func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
 			continue
 		}
 		old := r.Name()
-		adopted[r] = adopt(r, func(existing *rule.Rule) bool { return existing.AttrString("crate_root") == root })
+		adopted[r] = adopt(r, func(existing *rule.Rule) bool { return effectiveCrateRoot(existing) == root })
 		if r.Name() != old {
 			renamed[old] = r.Name()
 		}
@@ -498,8 +540,6 @@ func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
 			r.SetPrivateAttr(unitTestOfAttr, of)
 		}
 		if r.AttrString("crate_root") != "" {
-			// A self-contained unit test also adopts the crate= wrapper
-			// it replaces.
 			if of != "" && !adopted[r] {
 				crate := ":" + of
 				adopt(r, func(existing *rule.Rule) bool {
@@ -519,28 +559,60 @@ func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
 		if adopt(r, func(existing *rule.Rule) bool { return existing.AttrString("crate") == crate }) {
 			continue
 		}
-		// A crate= unit test also adopts the self-contained test it
-		// replaces: same crate root and crate name as its crate target.
 		if lib := byName[crate[1:]]; lib != nil && of != "" {
-			root, name := lib.AttrString("crate_root"), lib.AttrString("crate_name")
+			root := lib.AttrString("crate_root")
+			names := map[string]bool{lib.AttrString("crate_name"): true}
+			for _, existing := range file.Rules {
+				if existing.Kind() == lib.Kind() && existing.Name() == lib.Name() {
+					names[effectiveCrateName(existing)] = true
+				}
+			}
 			adopt(r, func(existing *rule.Rule) bool {
 				return existing.Attr("crate") == nil && root != "" &&
-					existing.AttrString("crate_root") == root && existing.AttrString("crate_name") == name
+					effectiveCrateRoot(existing) == root && names[effectiveCrateName(existing)]
 			})
 		}
 	}
 	return renamed
 }
 
-// crateInheritedAttrs are attributes a crate= unit test inherits from its
-// crate target. A self-contained unit test has to carry them itself.
+func adoptExistingCrateNames(file *rule.File, gen []*rule.Rule) {
+	if file == nil {
+		return
+	}
+	existing := make(map[string]*rule.Rule, len(file.Rules))
+	for _, r := range file.Rules {
+		existing[r.Kind()+":"+r.Name()] = r
+	}
+	byName := make(map[string]*rule.Rule, len(gen))
+	for _, r := range gen {
+		byName[r.Name()] = r
+		if r.AttrString("crate_root") == "" || unitTestOf(r) != "" {
+			continue
+		}
+		old := existing[r.Kind()+":"+r.Name()]
+		if old == nil {
+			continue
+		}
+		if name := old.Attr("crate_name"); name != nil {
+			r.SetAttr("crate_name", name)
+		} else {
+			r.DelAttr("crate_name")
+		}
+	}
+	for _, r := range gen {
+		of := unitTestOf(r)
+		if of == "" || r.AttrString("crate_root") == "" {
+			continue
+		}
+		if crate := byName[of]; crate != nil {
+			r.SetAttr("crate_name", effectiveCrateName(crate))
+		}
+	}
+}
+
 var crateInheritedAttrs = []string{"compile_data", "crate_features", "edition", "proc_macro_deps", "rustc_env", "rustc_env_files", "rustc_flags"}
 
-// inheritCrateAttrs copies crateInheritedAttrs from each self-contained unit
-// test's existing crate rule, unless the generated test already sets them.
-// An existing test with a different value is an error: it would silently
-// change what the test compiles. It also returns, per test, the literal deps
-// labels of the existing crate rule, which include hand-maintained deps.
 func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]string, error) {
 	if file == nil {
 		return nil, nil
@@ -589,8 +661,6 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]stri
 	return deps, nil
 }
 
-// containsAll reports whether both are plain string lists and have holds every
-// entry of want.
 func containsAll(have, want bzl.Expr) bool {
 	haveSet := map[string]bool{}
 	for _, s := range plainStrings(have) {
@@ -630,4 +700,46 @@ const cratesHubDirective = "dx_rust_crates_hub"
 
 func validCratesHub(repo string) bool {
 	return repo != "" && !strings.ContainsAny(repo, "@/: \t")
+}
+
+func withoutExcluded(files []string, args language.GenerateArgs) []string {
+	subdirs := make(map[string]bool, len(args.Subdirs))
+	for _, name := range args.Subdirs {
+		subdirs[name] = true
+	}
+	kept := files[:0:0]
+	for _, name := range files {
+		local := strings.TrimPrefix(strings.TrimPrefix(name, args.Rel), "/")
+		first, _, nested := strings.Cut(local, "/")
+		if nested && !subdirs[first] {
+			continue
+		}
+		kept = append(kept, name)
+	}
+	return kept
+}
+
+func ownedByAncestorCrate(c *config.Config, rel string) bool {
+	if c == nil || rel == "" {
+		return false
+	}
+	for dir := path.Dir(rel); ; dir = path.Dir(dir) {
+		if dir == "." {
+			dir = ""
+		}
+		abs := filepath.Join(c.RepoRoot, filepath.FromSlash(dir))
+		for _, marker := range []string{cargoManifestFile, "src/lib.rs", "src/main.rs"} {
+			if isRegularFile(filepath.Join(abs, filepath.FromSlash(marker))) {
+				return true
+			}
+		}
+		if dir == "" || isRegularFile(filepath.Join(abs, "BUILD.bazel")) || isRegularFile(filepath.Join(abs, "BUILD")) {
+			return false
+		}
+	}
+}
+
+func isRegularFile(name string) bool {
+	info, err := os.Stat(name)
+	return err == nil && info.Mode().IsRegular()
 }

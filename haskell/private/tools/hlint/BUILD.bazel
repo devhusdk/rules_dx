@@ -1,22 +1,13 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//haskell:defs.bzl", "haskell_deps_resolve", "haskell_deps_resolve_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//:__subpackages__"])
 
 _PROJECT = ["cabal.project"]
 
-exports_files(_PROJECT + ["haskell_deps.json"])
-
-haskell_deps_resolve(
-    name = "resolve",
-    srcs = _PROJECT,
-    target = "exe:hlint",
-)
-
-haskell_deps_resolve_test(
-    name = "resolve_test",
-    srcs = _PROJECT,
-)
+exports_files(_PROJECT + ["cabal.lock.json"])
 
 build_test(
     name = "hlint_build_test",
@@ -26,4 +17,42 @@ build_test(
         "//conditions:default": ["@platforms//:incompatible"],
     }),
     targets = ["@haskell_hlint_hackage//:hlint-exe-hlint"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+build_test(
+    name = "hlint_clock_hsc2hs_build_test",
+    target_compatible_with = select({
+        "//haskell/private/toolchain:cell_linux_x86_64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    targets = ["@haskell_hlint_hackage//:clock"],
+)
+
+platform_transition_filegroup(
+    name = "clock_musl",
+    testonly = True,
+    srcs = ["@haskell_hlint_hackage//:clock"],
+    target_compatible_with = select({
+        "//haskell/private/toolchain:cell_linux_x86_64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    target_platform = "//tools/platforms:linux_x86_64_musl",
+)
+
+build_test(
+    name = "hlint_clock_hsc2hs_musl_build_test",
+    size = "small",
+    targets = [":clock_musl"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

@@ -1,0 +1,68 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+package(default_visibility = ["//visibility:private"])
+
+rust_library(
+    name = "ruby_lock_lib",
+    srcs = ["src/resolve.rs"],
+    compile_data = ["//ruby:pins.json"],
+    crate_name = "ruby_lock",
+    crate_root = "src/resolve.rs",
+    visibility = ["//cli/cli:__pkg__"],
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "@crates//:serde_json",
+    ],
+)
+
+rust_binary(
+    name = "ruby_lock",
+    srcs = ["src/main.rs"],
+    crate_root = "src/main.rs",
+    visibility = ["//visibility:public"],
+    deps = [":ruby_lock_lib"],
+)
+
+dx_subcommand(
+    name = "lock",
+    subcommand = "ruby_lock",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    crate_name = "resolve_test",
+    crate_root = "resolve_test.rs",
+    tags = ["block-network"],
+    deps = [
+        ":ruby_lock_lib",
+        "//cli/archive:dx_archive",
+        "//cli/archive:dx_archive_testing",
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock:dx_lock_testing",
+        "@crates//:serde_json",
+        "@crates//:tempfile",
+    ],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

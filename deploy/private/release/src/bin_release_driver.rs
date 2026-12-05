@@ -1,39 +1,31 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::BTreeMap;
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
+use core::fmt;
 use std::ffi::OsString;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dx_release_tools::candidate::{self, Candidate};
-use dx_release_tools::ledger::{ReleaseBackend, sync_assets};
-use dx_release_tools::{GitState, OpRecord, OpState, ledger_exit, render_ledger};
+use dx_release_tools::candidate::{self, Candidate, CandidateError, GitError};
+use dx_release_tools::ledger::{LedgerError, ReleaseBackend, sync_assets};
+use dx_release_tools::{GitState, OpRecord, OpState, ReleaseError, ledger_exit, render_ledger};
 
 const DRY_RUN_TAG: &str = "v0.0.0-dryrun";
 const DEFAULT_REPO: &str = "devhusdk/rules_dx";
 
-/// Releases API path for the repo the release job runs in, so forks work.
 fn release_api(repo: Option<String>) -> String {
     let repo = repo.filter(|r| !r.is_empty());
-    format!(
-        "repos/{}/releases/tags",
-        repo.as_deref().unwrap_or(DEFAULT_REPO)
-    )
+    format!("repos/{}/releases", repo.as_deref().unwrap_or(DEFAULT_REPO))
 }
 
 fn resolve_assets(argv: &[String]) -> &[String] {
     argv.get(3..).unwrap_or(&[])
 }
 
-const GH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+const GH_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(300);
 
 struct GhBackend {
     program: String,
@@ -42,15 +34,17 @@ struct GhBackend {
 }
 
 impl GhBackend {
-    fn call(&self, args: &[&str]) -> Result<String, String> {
+    fn call(&self, args: &[&str]) -> Result<String, LedgerError> {
         let mut command = Command::new(&self.program);
         command.args(args);
         let output = dx_process::capture::run_captured(&mut command, GH_TIMEOUT)
-            .map_err(|err| format!("cannot run gh: {err}"))?;
+            .map_err(LedgerError::GhRun)?;
         if output.success() {
             return Ok(output.stdout_text());
         }
-        Err(scrub(&output.stderr_text(), self.token.as_deref()))
+        Err(LedgerError::GhFailed {
+            stderr: scrub(&output.stderr_text(), self.token.as_deref()),
+        })
     }
 }
 
@@ -62,28 +56,75 @@ fn scrub(text: &str, secret: Option<&str>) -> String {
 }
 
 impl ReleaseBackend for GhBackend {
-    fn view(&self, tag: &str) -> Result<String, String> {
-        self.call(&["api", &format!("{}/{tag}", self.api)])
+    fn view(&self, tag: &str) -> Result<String, LedgerError> {
+        let filter = format!(".[] | select(.tag_name == \"{tag}\")");
+        let url = format!("{}?per_page=100", self.api);
+        let found = self.call(&["api", "--paginate", &url, "--jq", &filter])?;
+        if found.trim().is_empty() {
+            return Err(LedgerError::GhFailed {
+                stderr: format!("no release for {tag}; create the draft first"),
+            });
+        }
+        Ok(found)
     }
 
-    fn upload(&self, tag: &str, path: &str) -> Result<String, String> {
+    fn upload(&self, tag: &str, path: &str) -> Result<String, LedgerError> {
         self.call(&["release", "upload", tag, path])
     }
 }
 
 type StagedAssets = (Vec<(String, String)>, BTreeMap<String, String>);
 
-fn stage_assets(assets: &[String]) -> Result<StagedAssets, String> {
+#[derive(Debug)]
+enum StageError {
+    InvalidPath { asset: String },
+    Hash { asset: String, source: io::Error },
+}
+
+impl fmt::Display for StageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidPath { asset } => write!(f, "release: invalid asset path {asset}"),
+            Self::Hash { asset, source } => write!(f, "release: cannot hash {asset}: {source}"),
+        }
+    }
+}
+
+impl core::error::Error for StageError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
+
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::InvalidPath { .. } => None,
+            Self::Hash { source, .. } => Some(source),
+        }
+    }
+}
+
+fn stage_assets(assets: &[String]) -> Result<StagedAssets, StageError> {
     let mut staged = Vec::new();
     let mut paths = BTreeMap::new();
     for asset in assets {
         let name = Path::new(asset)
             .file_name()
             .and_then(|name| name.to_str())
-            .ok_or_else(|| format!("release: invalid asset path {asset}"))?
+            .ok_or_else(|| StageError::InvalidPath {
+                asset: asset.clone(),
+            })?
             .to_owned();
-        let sha = dx_digest::sha256_file_hex(Path::new(asset))
-            .map_err(|err| format!("release: cannot hash {asset}: {err}"))?;
+        let sha =
+            dx_digest::sha256_file_hex(Path::new(asset)).map_err(|source| StageError::Hash {
+                asset: asset.clone(),
+                source,
+            })?;
         staged.push((name.clone(), sha));
         paths.insert(name, asset.clone());
     }
@@ -98,7 +139,12 @@ fn asset_records(
 ) -> Vec<OpRecord> {
     let mut records = match stage_assets(assets) {
         Ok((staged, paths)) => sync_assets(backend, tag, &staged, &paths, approved),
-        Err(err) => vec![OpRecord::new("asset-stage", tag, OpState::Failed, &err)],
+        Err(err) => vec![OpRecord::new(
+            "asset-stage",
+            tag,
+            OpState::Failed,
+            &err.to_string(),
+        )],
     };
     records.push(OpRecord::new(
         "publish",
@@ -121,7 +167,7 @@ fn ledger_with(
 }
 
 fn resolve_tag(argv: &[String]) -> &str {
-    argv.get(1).map(String::as_str).unwrap_or(DRY_RUN_TAG)
+    argv.get(1).map_or(DRY_RUN_TAG, String::as_str)
 }
 
 fn resolve_commit(argv: &[String]) -> Option<&str> {
@@ -132,8 +178,8 @@ fn approve_of(value: Option<String>) -> String {
     value.unwrap_or_else(|| "0".to_owned())
 }
 
-fn dry_of(value: Option<String>) -> bool {
-    value.as_deref().unwrap_or("1") != "0"
+fn dry_of(value: Option<&str>) -> bool {
+    value.unwrap_or("1") != "0"
 }
 
 fn workspace_dir_of(value: Option<OsString>) -> Option<PathBuf> {
@@ -147,7 +193,7 @@ fn run_with(
     commit: Option<&str>,
     approve: &str,
     dry: bool,
-    git_state: impl FnOnce() -> Result<GitState, String>,
+    git_state: impl FnOnce() -> Result<GitState, CandidateError>,
 ) -> i32 {
     match dx_release_tools::release_run(tag, commit, approve, dry, git_state) {
         Ok(text) => {
@@ -162,11 +208,11 @@ fn live_with(
     tag: &str,
     commit: Option<&str>,
     approve: &str,
-    git_state: impl FnOnce() -> Result<GitState, String>,
-    ls_remote: impl FnOnce(&Candidate) -> Result<String, String>,
+    git_state: impl FnOnce() -> Result<GitState, CandidateError>,
+    ls_remote: impl FnOnce(&Candidate) -> Result<String, GitError>,
     backend: &dyn ReleaseBackend,
     assets: &[String],
-) -> Result<(String, i32), String> {
+) -> Result<(String, i32), ReleaseError> {
     let mut records = dx_release_tools::release_live_records(tag, commit, approve, git_state)?;
     if ledger_exit(&records) == 0 {
         let candidate = dx_release_tools::release_candidate(tag, commit)?;
@@ -179,12 +225,12 @@ fn live_with(
     Ok((render_ledger(&records), ledger_exit(&records)))
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process shim, issue: 1055
 fn run(argv: &[String]) -> i32 {
     let tag = resolve_tag(argv).to_owned();
     let commit = resolve_commit(argv).map(str::to_owned);
     let approve = approve_of(std::env::var("RELEASE_APPROVE").ok());
-    let dry = dry_of(std::env::var("RELEASE_DRY_RUN").ok());
+    let dry = dry_of(std::env::var("RELEASE_DRY_RUN").ok().as_deref());
     let dir = workspace_dir_of(std::env::var_os("BUILD_WORKSPACE_DIRECTORY"));
     if dry {
         return run_with(&tag, commit.as_deref(), &approve, dry, || {
@@ -193,7 +239,7 @@ fn run(argv: &[String]) -> i32 {
     }
     let backend = GhBackend {
         program: "gh".to_owned(),
-        token: std::env::var("GH_TOKEN").ok(),
+        token: dx_process::github_token(),
         api: release_api(
             std::env::var("GH_REPO")
                 .ok()
@@ -222,20 +268,21 @@ fn run(argv: &[String]) -> i32 {
 fn main() {
     std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_release_tools::TagError;
 
     #[test]
     fn release_api_defaults_and_follows_the_fork() {
-        let default = "repos/devhusdk/rules_dx/releases/tags";
+        let default = "repos/devhusdk/rules_dx/releases";
         assert_eq!(release_api(None), default);
         assert_eq!(release_api(Some(String::new())), default);
         assert_eq!(
             release_api(Some("me/rules_dx-forktest".to_owned())),
-            "repos/me/rules_dx-forktest/releases/tags"
+            "repos/me/rules_dx-forktest/releases"
         );
     }
 
@@ -269,21 +316,25 @@ mod tests {
     #[test]
     fn dry_run_defaults_to_dry() {
         assert!(dry_of(None));
-        assert!(dry_of(Some("1".to_owned())));
-        assert!(!dry_of(Some("0".to_owned())));
+        assert!(dry_of(Some("1")));
+        assert!(!dry_of(Some("0")));
     }
 
-    fn git_unread() -> Result<GitState, String> {
+    fn git_unread() -> Result<GitState, CandidateError> {
         panic!("git state read before the dry-run, approval, or placeholder gate")
     }
 
     #[test]
     #[should_panic(expected = "git state read")]
     fn live_dispatch_reads_git_after_the_gates() {
-        let _ = live("v1.2.3", Some(SHA), "1", git_unread);
+        drop(live("v1.2.3", Some(SHA), "1", git_unread));
     }
 
-    fn git_ok(tree_dirty: bool, head: &str, tag: Option<&str>) -> Result<GitState, String> {
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "matches the git state callback signature"
+    )]
+    fn git_ok(tree_dirty: bool, head: &str, tag: Option<&str>) -> Result<GitState, CandidateError> {
         Ok(GitState {
             tree_dirty,
             head: head.to_owned(),
@@ -308,8 +359,8 @@ mod tests {
         tag: &str,
         commit: Option<&str>,
         approve: &str,
-        git: impl FnOnce() -> Result<GitState, String>,
-    ) -> Result<(String, i32), String> {
+        git: impl FnOnce() -> Result<GitState, CandidateError>,
+    ) -> Result<(String, i32), ReleaseError> {
         live_with(
             tag,
             commit,
@@ -339,9 +390,22 @@ mod tests {
 
     #[test]
     fn live_dispatch_input_gates_are_errors() {
-        assert!(live("v1.2.3", Some(SHA), "0", git_unread).is_err());
-        assert!(live("v0.0.0-dryrun", Some(SHA), "1", git_unread).is_err());
-        assert!(live("v1.2.3", None, "1", git_unread).is_err());
+        let error = live("v1.2.3", Some(SHA), "0", git_unread).expect_err("approve");
+        assert!(matches!(error, ReleaseError::Tag(TagError::NotApproved)));
+        assert!(error.to_string().contains("RELEASE_APPROVE=1"), "{error}");
+        let error = live("v0.0.0-dryrun", Some(SHA), "1", git_unread).expect_err("placeholder");
+        assert!(matches!(error, ReleaseError::Tag(TagError::PlaceholderTag)));
+        let error = live("v1.2.3", None, "1", git_unread).expect_err("no commit");
+        assert!(matches!(
+            error,
+            ReleaseError::Tag(TagError::NoCommit { .. })
+        ));
+        assert!(
+            error
+                .to_string()
+                .starts_with("release: live release of v1.2.3"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -351,7 +415,9 @@ mod tests {
             git_ok(false, OTHER, Some(SHA)),
             git_ok(false, SHA, None),
             git_ok(false, SHA, Some(OTHER)),
-            Err("release: cannot read git state: x".to_owned()),
+            Err(CandidateError::BadHead {
+                head: "x".to_owned(),
+            }),
         ];
         for case in cases {
             let (text, code) = live("v1.2.3", Some(SHA), "1", || case).expect("ledger");
@@ -379,7 +445,10 @@ mod tests {
         for output in [
             Ok(format!("{OTHER}\trefs/tags/v1.2.3\n")),
             Ok(String::new()),
-            Err("fatal: offline".to_owned()),
+            Err(GitError::Exit {
+                command: "git ls-remote".to_owned(),
+                detail: "fatal: offline".to_owned(),
+            }),
         ] {
             let (text, code) = live_with(
                 "v1.2.3",
@@ -399,10 +468,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn failed_tag_check_uploads_nothing() {
-        let dir = std::env::temp_dir().join(format!("rd-noup-{}", std::process::id()));
+        let dir = dx_testing::scratch_dir("rd-noup");
         let mark = dir.join("called");
         let asset = dir.join("a.bin");
-        std::fs::create_dir_all(&dir).expect("dir");
         std::fs::write(&asset, b"x").expect("asset");
         let backend = GhBackend {
             program: fake_gh(&dir.join("bin"), &format!("touch {}", mark.display())),
@@ -422,7 +490,6 @@ mod tests {
         assert_eq!(code, 1);
         assert_eq!(states(&text), [("tag-local".into(), "failed".into())]);
         assert!(!mark.exists());
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -441,8 +508,8 @@ mod tests {
     fn assets_are_the_args_after_the_commit() {
         let argv: Vec<String> = ["d", "v1", SHA, "/o/a", "/o/b"].map(String::from).to_vec();
         assert_eq!(resolve_assets(&argv), ["/o/a", "/o/b"]);
-        assert!(resolve_assets(&argv[..3]).is_empty());
-        assert!(resolve_assets(&argv[..1]).is_empty());
+        assert_eq!(resolve_assets(&argv[..3]), [] as [String; 0]);
+        assert_eq!(resolve_assets(&argv[..1]), [] as [String; 0]);
     }
 
     #[cfg(unix)]
@@ -456,9 +523,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn gh_failure_output_never_leaks_the_token() {
-        let dir = std::env::temp_dir().join(format!("rd-leak-{}", std::process::id()));
+        let dir = dx_testing::scratch_dir("rd-leak");
         let asset = dir.join("a.bin");
-        std::fs::create_dir_all(&dir).expect("dir");
         std::fs::write(&asset, b"x").expect("asset");
         let backend = GhBackend {
             program: fake_gh(&dir.join("bin"), "echo \"token s3cret-token\" >&2; exit 1"),
@@ -474,15 +540,13 @@ mod tests {
         assert_eq!(code, 1);
         assert!(!text.contains("s3cret-token"));
         assert!(text.contains("***"));
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[cfg(unix)]
     #[test]
     fn matching_draft_release_validates_and_publish_stays_unauthorized() {
-        let dir = std::env::temp_dir().join(format!("rd-ok-{}", std::process::id()));
+        let dir = dx_testing::scratch_dir("rd-ok");
         let asset = dir.join("a.bin");
-        std::fs::create_dir_all(&dir).expect("dir");
         std::fs::write(&asset, b"x").expect("asset");
         let sha = dx_digest::sha256_file_hex(&asset).expect("sha");
         let json = format!(
@@ -502,7 +566,64 @@ mod tests {
         assert_eq!(code, 0);
         assert!(text.contains("\"state\": \"validated\""));
         assert!(text.contains("\"operation\": \"publish\""));
-        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn view_lists_releases_and_filters_by_tag() {
+        let dir = dx_testing::scratch_dir("rd-view");
+        let args = dir.join("args");
+        let backend = GhBackend {
+            program: fake_gh(
+                &dir.join("bin"),
+                &format!(
+                    "printf '%s\\n' \"$@\" > {}; echo '{{\"draft\":true}}'",
+                    args.display()
+                ),
+            ),
+            token: None,
+            api: release_api(None),
+        };
+        assert_eq!(
+            backend.view("v1.2.3").expect("view").trim(),
+            "{\"draft\":true}"
+        );
+        let seen = std::fs::read_to_string(&args).expect("args");
+        let seen: Vec<&str> = seen.lines().collect();
+        assert_eq!(seen.first(), Some(&"api"));
+        assert!(seen.contains(&"--paginate"), "{seen:?}");
+        assert!(
+            seen.iter()
+                .any(|arg| arg.starts_with("repos/devhusdk/rules_dx/releases")),
+            "{seen:?}"
+        );
+        assert!(seen.iter().any(|arg| arg.contains("v1.2.3")), "{seen:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn view_without_a_matching_release_fails_naming_the_tag() {
+        let dir = dx_testing::scratch_dir("rd-none");
+        let asset = dir.join("a.bin");
+        std::fs::write(&asset, b"x").expect("asset");
+        let backend = GhBackend {
+            program: fake_gh(&dir.join("bin"), "exit 0"),
+            token: None,
+            api: release_api(None),
+        };
+        let error = backend.view("v1.2.3").unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "no release for v1.2.3; create the draft first"
+        );
+        let (text, code) = ledger_with(
+            &backend,
+            "v1.2.3",
+            &[asset.to_string_lossy().into_owned()],
+            true,
+        );
+        assert_eq!(code, 1);
+        assert!(text.contains("no release for v1.2.3"), "{text}");
     }
 
     #[test]
@@ -519,5 +640,24 @@ mod tests {
         );
         assert_eq!(code, 1);
         assert!(text.contains("asset-stage"));
+        assert!(text.contains("release: cannot hash"), "{text}");
+    }
+
+    #[test]
+    fn stage_errors_keep_their_text() {
+        let error = stage_assets(&["..".to_owned()]).unwrap_err();
+        assert!(matches!(error, StageError::InvalidPath { .. }));
+        assert_eq!(error.to_string(), "release: invalid asset path ..");
+        let error = stage_assets(&["/nonexistent/a.bin".to_owned()]).unwrap_err();
+        assert!(matches!(
+            error,
+            StageError::Hash { .. }
+        ));
+        assert!(
+            error
+                .to_string()
+                .starts_with("release: cannot hash /nonexistent/a.bin: "),
+            "{error}"
+        );
     }
 }

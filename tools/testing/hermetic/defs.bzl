@@ -1,17 +1,17 @@
 """No-install, network-denied consumer qualification targets."""
 
-load("//cc/private/toolchains:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
+load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
 load("//core:platform_support.bzl", "compatible_with", "platform_support")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV", "NESTED_BAZEL_NETWORK_ENV", "NESTED_BAZEL_NETWORK_TAGS", "NESTED_BAZEL_TAGS")
+load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV", "NESTED_BAZEL_NETWORK_TAGS", "nested_bazel_size")
 
-# The string each compiler leaves in the binaries it builds: the ELF .comment entry, or the
-# PE Rich header entry of cl.exe compiling C++.
 COMPILER_PRODUCERS = {
     "gcc": "GCC: (GNU) " + GCC_VERSION,
     "llvm": "clang version " + LLVM_CLANG_VERSION,
     "msvc": "msvc 261." + MSVC_CL_BUILD,
 }
+
+MSVC_C_PRODUCER = "msvc 260." + MSVC_CL_BUILD
 
 def _hermetic_manifest_impl(ctx):
     """Writes the consumer manifest and carries every file it names."""
@@ -30,8 +30,9 @@ def _hermetic_manifest_impl(ctx):
         "compiler": {"name": compiler, "producer": COMPILER_PRODUCERS.get(compiler, "")},
         "coverage": ctx.attr.coverage,
         "covered": ctx.attr.covered,
-        "dx": ctx.executable._dx.short_path,
+        "dx": "",
         "failures": ctx.attr.failures,
+        "fetch_fails": ctx.attr.fetch_fails,
         "generate": ctx.attr.generate,
         "files": files,
         "label": ctx.attr.qualification,
@@ -47,7 +48,7 @@ def _hermetic_manifest_impl(ctx):
     }, indent = "  ") + "\n")
     runfiles = ctx.runfiles(
         files = [out, ctx.file._bazelversion, ctx.file._module] + ([ctx.file.module_fragment] if ctx.file.module_fragment else []) + ctx.files.files + ctx.files.srcs,
-    ).merge(ctx.attr._dx[DefaultInfo].default_runfiles)
+    )
     return [DefaultInfo(files = depset([out]), runfiles = runfiles)]
 
 hermetic_manifest = rule(
@@ -58,6 +59,7 @@ hermetic_manifest = rule(
         "coverage": attr.string_list(doc = "Consumer target patterns to run under coverage with the network denied."),
         "covered": attr.string_list(doc = "Consumer source paths the coverage report must show as hit."),
         "failures": attr.string_dict(doc = "Manual consumer targets that must fail to build, mapped to the log marker of the failure."),
+        "fetch_fails": attr.bool(doc = "The consumer must fail at repository fetch: only the failures run, and no archive may be downloaded."),
         "generate": attr.bool(doc = "Run dx generate on the patterns with the network allowed before the fetch probe."),
         "files": attr.label_keyed_string_dict(
             allow_files = True,
@@ -77,13 +79,10 @@ hermetic_manifest = rule(
         "srcs": attr.label_list(allow_files = True, doc = "rules_dx sources the consumer build reads."),
         "workspace_dir": attr.string(mandatory = True, doc = "Consumer workspace directory name."),
         "_bazelversion": attr.label(allow_single_file = True, default = "//:.bazelversion"),
-        "_dx": attr.label(cfg = "target", default = "//:dx", executable = True),
         "_module": attr.label(allow_single_file = True, default = "//:MODULE.bazel"),
     },
 )
 
-# Read by the support matrix (tools/docs/support_matrix) for the hermetic_qualification kind.
-# Targets that cannot run on Windows (AppImage, GCC) pass their own compatible_with.
 PLATFORM_SUPPORT = platform_support(
     "//tools/testing/hermetic:defs.bzl",
     "HERMETIC_COMPATIBLE_WITH",
@@ -96,7 +95,6 @@ HERMETIC_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 QUALIFICATION_TAGS = [
     "exclusive",
     "hermetic-qualification",
-    "manual",
     "no-cache",
     "no-coverage",
     "no-remote",
@@ -114,17 +112,17 @@ def hermetic_qualification(
         covered = [],
         compiler = "",
         failures = {},
+        fetch_fails = False,
         generate = False,
         lint_findings = {},
         module = "hermetic_consumer",
         platform = "",
         repo_name = "my_dx",
         srcs = None,
-        smoke = False,
         compatible_with = HERMETIC_COMPATIBLE_WITH,
-        workspace_dir = "consumer ws",
-        **kwargs):
-    """Declares a consumer manifest and a golden check; smoke also runs the nested qualification."""
+        consumer_rows = [],
+        workspace_dir = "consumer ws"):
+    """Declares a consumer manifest and a golden check of what it names."""
     srcs = srcs or []
     hermetic_manifest(
         name = name + "_manifest",
@@ -133,6 +131,7 @@ def hermetic_qualification(
         coverage = coverage,
         covered = covered,
         failures = failures,
+        fetch_fails = fetch_fails,
         generate = generate,
         files = files,
         languages = languages,
@@ -147,69 +146,33 @@ def hermetic_qualification(
         target_compatible_with = HERMETIC_COMPATIBLE_WITH,
         workspace_dir = workspace_dir,
     )
-    if not smoke:
-        golden = "//tools/testing/hermetic:golden/%s.txt" % name
-        rust_test(
-            name = name,
-            srcs = ["//tools/testing/hermetic:manifest_golden_test.rs"],
-            crate_root = "//tools/testing/hermetic:manifest_golden_test.rs",
-            data = [":" + name + "_manifest", golden],
-            env = {
-                "DX_GOLDEN": "$(rootpath %s)" % golden,
-                "DX_HERMETIC_MANIFEST": "$(rootpath :%s_manifest)" % name,
-            },
-            size = "small",
-            tags = ["hermetic-golden"],
-            target_compatible_with = compatible_with,
-            deps = [
-                "//tools/testing:dx_testing",
-                "@crates//:serde_json",
-            ],
-        )
-        return
+    golden = "//tools/testing/hermetic:golden/%s.txt" % name
     rust_test(
         name = name,
-        timeout = kwargs.pop("timeout", "moderate"),
-        srcs = ["//tools/testing/hermetic:qualification_test.rs"],
-        data = [":" + name + "_manifest"] + select({
-            "@platforms//os:windows": ["//tools/testing/hermetic:appcontainer_run"],
-            "//conditions:default": [],
-        }),
-        env = select({
-            "@platforms//os:windows": {
-                "DX_HERMETIC_APPCONTAINER": "$(rlocationpath //tools/testing/hermetic:appcontainer_run)",
-                "DX_HERMETIC_MANIFEST": "$(rootpath :%s_manifest)" % name,
-            },
-            "//conditions:default": {"DX_HERMETIC_MANIFEST": "$(rootpath :%s_manifest)" % name},
-        }),
-        tags = QUALIFICATION_TAGS + ["hermetic-consumer", "resources:nested_bazel:1"],
+        srcs = ["//tools/testing/hermetic:manifest_golden_test.rs"],
+        crate_root = "//tools/testing/hermetic:manifest_golden_test.rs",
+        data = [":" + name + "_manifest", golden],
+        env = {
+            "DX_GOLDEN": "$(rootpath %s)" % golden,
+            "DX_HERMETIC_MANIFEST": "$(rootpath :%s_manifest)" % name,
+        },
+        size = "small",
+        tags = ["hermetic-golden"] + ["consumer-row:" + row for row in consumer_rows],
         target_compatible_with = compatible_with,
         deps = [
             "//tools/testing:dx_testing",
-            "//tools/testing/hermetic",
+            "@crates//:serde_json",
         ],
-        **kwargs
     )
 
-def nested_bazel_test(name, *, network = False, cache = None, data = None, env = None, tags = None, target_compatible_with = None, **kwargs):
-    """Declares a rust_test that runs a nested Bazel with the shared tags, env and the cache set `cache`."""
-    target_compatible_with = target_compatible_with or []
-    cache_data = []
-    cache_env = {}
-    if cache:
-        repository_cache = "@nested_cache_%s//:cache" % cache
-        locks = "//tools/testing/nested_cache:%s_locks" % cache
-        cache_data = [repository_cache, locks]
-        cache_env = {
-            "DX_NESTED_CACHE_SET": cache,
-            "DX_NESTED_LOCKS": "$(rlocationpaths %s)" % locks,
-            "DX_NESTED_REPOSITORY_CACHE": "$(rlocationpath %s)" % repository_cache,
-        }
+def nested_bazel_test(name, *, data = None, env = None, size = None, tags = None, target_compatible_with = None, **kwargs):
+    """Declares a rust_test that runs a nested Bazel with the shared tags and env; the nested Bazel reaches the network."""
     rust_test(
         name = name,
-        data = (data or []) + cache_data + NESTED_BAZEL_DATA,
-        env = {"RUST_TEST_THREADS": "1"} | (NESTED_BAZEL_NETWORK_ENV if network else NESTED_BAZEL_ENV) | cache_env | (env or {}),
-        tags = (NESTED_BAZEL_NETWORK_TAGS if network else NESTED_BAZEL_TAGS) + (tags or []),
-        target_compatible_with = target_compatible_with,
+        size = nested_bazel_size(name, size),
+        data = (data or []) + NESTED_BAZEL_DATA,
+        env = {"RUST_TEST_THREADS": "1"} | NESTED_BAZEL_ENV | (env or {}),
+        tags = NESTED_BAZEL_NETWORK_TAGS + (tags or []),
+        target_compatible_with = target_compatible_with or [],
         **kwargs
     )

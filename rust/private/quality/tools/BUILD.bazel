@@ -1,7 +1,7 @@
 # gazelle:ignore
-# Quality tools built from Rust source through the dx_quality_crates hub.
 
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -10,7 +10,6 @@ exports_files([
     "Cargo.lock",
     "Cargo.toml",
     "cargo-bazel-lock.json",
-    "selene.BUILD.bazel",
 ])
 
 alias(
@@ -20,7 +19,7 @@ alias(
 
 alias(
     name = "progenitor",
-    actual = "//rust/private/quality/tools/progenitor:dx_progenitor",
+    actual = "//rust/private/tools/progenitor:dx_progenitor",
 )
 
 alias(
@@ -30,11 +29,9 @@ alias(
 
 alias(
     name = "topiary",
-    actual = "//rust/private/quality/tools/topiary:dx_topiary",
+    actual = "//rust/private/tools/topiary:dx_topiary",
 )
 
-# The dx_quality_crates hub has no windows_arm64 cell, so the aspect tool
-# attributes select a marked stub there and the stage is skipped with a note.
 config_setting(
     name = "windows_arm64",
     constraint_values = [
@@ -45,6 +42,11 @@ config_setting(
 
 alias(
     name = "deadnix_tool",
+    actual = "@dx_prebuilt//:deadnix",
+)
+
+alias(
+    name = "deadnix_source",
     actual = select({
         ":windows_arm64": ":deadnix_unsupported",
         "//conditions:default": ":deadnix",
@@ -58,6 +60,11 @@ dx_unavailable_tool(
 
 alias(
     name = "progenitor_tool",
+    actual = "@dx_prebuilt//:progenitor",
+)
+
+alias(
+    name = "progenitor_source",
     actual = select({
         ":windows_arm64": ":progenitor_unsupported",
         "//conditions:default": ":progenitor",
@@ -71,6 +78,11 @@ dx_unavailable_tool(
 
 alias(
     name = "selene_tool",
+    actual = "@dx_prebuilt//:selene",
+)
+
+alias(
+    name = "selene_source",
     actual = select({
         ":windows_arm64": ":selene_unsupported",
         "//conditions:default": ":selene",
@@ -84,6 +96,11 @@ dx_unavailable_tool(
 
 alias(
     name = "topiary_tool",
+    actual = "@dx_prebuilt//:topiary",
+)
+
+alias(
+    name = "topiary_source",
     actual = select({
         ":windows_arm64": ":topiary_unsupported",
         "//conditions:default": ":topiary",
@@ -95,9 +112,9 @@ dx_unavailable_tool(
     tool = "topiary",
 )
 
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

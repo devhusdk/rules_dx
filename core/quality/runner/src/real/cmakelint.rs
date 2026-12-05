@@ -1,22 +1,17 @@
+use quality_adapter::parsers::cmakelint::parse_cmakelint;
+use quality_adapter::parsers::common::FileFinding;
 use std::path::Path;
 
-use quality_adapter::parsers::FileFinding;
-use quality_adapter::{commands, parsers};
+use quality_adapter::commands;
 
 use super::check::ToolDef;
-use super::*;
+use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
 
 const DEFAULT_CONFIG_REL: &str = "dx-cmakelint-default/.cmakelintrc";
-const DEFAULT_CONFIG_BYTES: &[u8] = include_bytes!("../../../tiers/cmakelint/standard.cmakelintrc");
+const DEFAULT_CONFIG_BYTES: &[u8] = include_bytes!("../../../configs/cmakelint/config.cmakelintrc");
 
-/// The `.cmakelintrc` keys dx accepts. cmakelint silently ignores any other line, so an
-/// allowlist is the only way a typo can fail instead of passing as clean.
 const CONFIG_KEYS: &[&str] = &["filter=", "spaces=", "linelength="];
 
-/// Rejects a config cmakelint would half-read.
-///
-/// Only blank lines, `#` comments and the `CONFIG_KEYS` are allowed. `quiet` is rejected
-/// because it drops the `Total Errors` summary on clean runs, which the parser requires.
 fn check_config(text: &str) -> Result<(), String> {
     for (index, raw) in text.lines().enumerate() {
         let line = raw.trim();
@@ -46,7 +41,6 @@ pub(super) const TOOL: ToolDef = ToolDef {
 };
 
 impl RealBackend {
-    /// Lints every staged CMake file in one cmakelint run, with a preflighted config.
     pub(super) fn check_cmakelint(
         &self,
         tool_id: &str,
@@ -64,31 +58,24 @@ impl RealBackend {
             return Ok(Vec::new());
         }
         let scratch = &staged.scratch;
-        let config_path = match config {
-            Some(path) => {
-                let text = std::fs::read_to_string(path)
-                    .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
-                check_config(&text).map_err(|err| execution(tool_id, err))?;
-                path.to_path_buf()
-            }
-            None => {
-                let default = scratch
-                    .resolve(Path::new(DEFAULT_CONFIG_REL))
+        let config_path = if let Some(path) = config {
+            let text = std::fs::read_to_string(path)
+                .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
+            check_config(&text).map_err(|err| execution(tool_id, err))?;
+            path.to_path_buf()
+        } else {
+            let default = scratch
+                .resolve(Path::new(DEFAULT_CONFIG_REL))
+                .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
+            if let Some(parent) = default.parent() {
+                std::fs::create_dir_all(parent)
                     .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
-                if let Some(parent) = default.parent() {
-                    std::fs::create_dir_all(parent)
-                        .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
-                }
-                std::fs::write(&default, DEFAULT_CONFIG_BYTES)
-                    .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
-                default
             }
+            std::fs::write(&default, DEFAULT_CONFIG_BYTES)
+                .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
+            default
         };
-        let linted: Vec<&Path> = staged
-            .pairs
-            .iter()
-            .map(|(_, absolute)| absolute.as_path())
-            .collect();
+        let linted: Vec<&Path> = staged.pairs.iter().map(|pair| pair.1.as_path()).collect();
         let invocation = commands::cmakelint_check(&tool.binary, &linted, &config_path);
         let out = self.run(tool_id, tool, &invocation, scratch)?;
         let names: Vec<String> = linted
@@ -98,7 +85,7 @@ impl RealBackend {
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
         parsed(
             tool_id,
-            parsers::parse_cmakelint(&out.stdout, &out.stderr, out.code, &strs),
+            parse_cmakelint(&out.stdout, &out.stderr, out.code, &strs),
         )
     }
 }

@@ -1,13 +1,15 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:failure_test.bzl", "failure_test")
-load("//java:defs.bzl", "java_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//java:defs.bzl", "java_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":api_compat_tests.bzl", "api_compat_unit_tests")
 load(":archive.bzl", "archive_deploy")
 load(":archive_tests.bzl", "archive_unit_tests", "consumer_archive_unit_tests")
@@ -19,10 +21,10 @@ load(":cpan.bzl", "cpan_deploy")
 load(":cpan_tests.bzl", "cpan_unit_tests")
 load(":crates.bzl", "crates_deploy")
 load(":crates_tests.bzl", "crates_config_content_tests", "crates_unit_tests")
-load(":deploy_tests.bzl", "config_runfiles_tests", "deploy_analysis_test", "deploy_config_tests", "deploy_unit_tests")
-load(":deployment.bzl", "dx_deployment")
+load(":deploy_tests.bzl", "config_runfiles_tests", "deploy_analysis_test", "deploy_config_tests")
+load(":deployment.bzl", "deployment")
 load(":github.bzl", "github_deploy")
-load(":github_tests.bzl", "github_unit_tests")
+load(":github_tests.bzl", "github_attestation_tests", "github_unit_tests")
 load(":go_sdk.bzl", "dx_go_binary_file")
 load(":hackage.bzl", "hackage_deploy")
 load(":hackage_tests.bzl", "hackage_unit_tests")
@@ -37,7 +39,7 @@ load(":luarocks.bzl", "luarocks_deploy")
 load(":luarocks_tests.bzl", "luarocks_unit_tests")
 load(":maven.bzl", "maven_deploy")
 load(":maven_tests.bzl", "maven_unit_tests")
-load(":native_probe.bzl", "NATIVE_PROBE_COMPATIBLE", "NATIVE_PROBE_PLATFORM")
+load(":native_probe.bzl", "NATIVE_PROBE_COMPATIBLE", "NATIVE_PROBE_PLATFORM", "dx_native_probe_msvc_files")
 load(":native_runtime_tests.bzl", "native_runtime_unit_tests")
 load(":npm.bzl", "npm_deploy")
 load(":npm_tests.bzl", "npm_unit_tests")
@@ -54,15 +56,20 @@ load(":packagist_tests.bzl", "packagist_unit_tests")
 load(":pub.bzl", "pub_deploy")
 load(":pub_tests.bzl", "pub_config_content_tests", "pub_unit_tests")
 load(":pypi.bzl", "pypi_deploy")
-load(":pypi_tests.bzl", "pypi_unit_tests")
-load(":resources.bzl", "dx_resources")
+load(":pypi_tests.bzl", "pypi_attestations_tool_tests", "pypi_unit_tests")
+load(":resources.bzl", "resources")
 load(":resources_tests.bzl", "resources_plain_analysis_tests", "resources_processed_analysis_tests", "resources_unit_tests")
 load(":rubygems.bzl", "rubygems_deploy")
 load(":rubygems_tests.bzl", "rubygems_unit_tests")
 load(":standard_attrs_tests.bzl", "PROBE_COMPATIBLE", "PROBE_TAG", "PROBE_VISIBILITY", "standard_attrs_unit_tests")
 load(":validate_tests.bzl", "validate_unit_tests")
+load(":verify_test.bzl", "deploy_demo_verify_test", "deploy_verify_test")
 
-package(default_visibility = ["//deploy:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
+package(default_visibility = [
+    "//:__pkg__",
+    "//deploy:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files([
     "api_compat.bzl",
@@ -126,19 +133,13 @@ exports_files([
     "rubygems_tests.bzl",
     "src/api_compat.rs",
     "src/archive.rs",
-    "src/bin_archiver.rs",
-    "src/bin_cloudflare_verify.rs",
     "src/bin_deploy_tool.rs",
-    "src/bin_deploy_app.rs",
-    "src/bin_deploy_program.rs",
-    "src/bin_hasher.rs",
-    "src/bin_npm_pack.rs",
-    "src/bin_size_checker.rs",
     "src/cloudflare.rs",
     "src/config.rs",
     "src/conan.rs",
     "src/cpan.rs",
     "src/crates.rs",
+    "src/entry.rs",
     "src/github.rs",
     "src/go_api.rs",
     "src/hackage.rs",
@@ -161,6 +162,7 @@ exports_files([
     "src/registry.rs",
     "src/rubygems.rs",
     "src/run.rs",
+    "src/signing.rs",
     "src/stage.rs",
     "src/test_support.rs",
     "validate.bzl",
@@ -207,6 +209,7 @@ rust_library(
         "src/config.rs",
         "src/cpan.rs",
         "src/crates.rs",
+        "src/entry.rs",
         "src/github.rs",
         "src/go_api.rs",
         "src/hackage.rs",
@@ -230,6 +233,7 @@ rust_library(
         "src/registry.rs",
         "src/rubygems.rs",
         "src/run.rs",
+        "src/signing.rs",
         "src/stage.rs",
     ],
     aliases = aliases(
@@ -243,49 +247,25 @@ rust_library(
         package_name = "deploy/dx_deploy_tools",
         normal = True,
     ) + [
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/binfmt:dx_binfmt",
         "//cli/digest:dx_digest",
-        "//cli/path:dx_path",
+        "//cli/ecosystems:dx_ecosystems",
+        "//cli/error:dx_error",
+        "//cli/http:dx_http",
+        "//cli/output:dx_output",
         "//cli/process:dx_process",
         "//cli/sbom:dx_sbom",
+        "//cli/semver:dx_semver",
         "//cli/update:dx_update",
         "@crates//:serde",
         "@rules_rust//rust/runfiles",
-    ],
-)
-
-rust_binary(
-    name = "archiver",
-    srcs = ["src/bin_archiver.rs"],
-    aliases = aliases(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ),
-    crate_name = "archiver",
-    crate_root = "src/bin_archiver.rs",
-    visibility = ["//visibility:public"],
-    deps = all_crate_deps(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ) + [":dx_deploy_tools"],
-)
-
-rust_binary(
-    name = "cloudflare_verify",
-    srcs = ["src/bin_cloudflare_verify.rs"],
-    aliases = aliases(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ),
-    crate_name = "cloudflare_verify",
-    crate_root = "src/bin_cloudflare_verify.rs",
-    visibility = ["//visibility:public"],
-    deps = all_crate_deps(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ) + [":dx_deploy_tools"],
+    ] + select({
+        "@platforms//os:windows": ["//cli/path:dx_path"],
+        "//conditions:default": [],
+    }),
 )
 
 rust_binary(
@@ -298,46 +278,43 @@ rust_binary(
     crate_name = "deploy_tool",
     crate_root = "src/bin_deploy_tool.rs",
     visibility = ["//visibility:public"],
-    deps = all_crate_deps(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ) + [":dx_deploy_tools"],
+    deps = [":dx_deploy_tools"],
 )
 
 rust_binary(
-    name = "hasher",
-    srcs = ["src/bin_hasher.rs"],
+    name = "nfpm_stage",
+    srcs = ["src/bin_nfpm_stage.rs"],
     aliases = aliases(
         package_name = "deploy/dx_deploy_tools",
         normal = True,
     ),
-    crate_name = "hasher",
-    crate_root = "src/bin_hasher.rs",
+    crate_name = "nfpm_stage",
+    crate_root = "src/bin_nfpm_stage.rs",
     visibility = ["//visibility:public"],
-    deps = all_crate_deps(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ) + [":dx_deploy_tools"],
+    deps = [
+        ":dx_deploy_tools",
+        "//cli/process:dx_process",
+    ],
 )
 
-rust_binary(
-    name = "size_checker",
-    srcs = ["src/bin_size_checker.rs"],
-    aliases = aliases(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ),
-    crate_name = "size_checker",
-    crate_root = "src/bin_size_checker.rs",
+[rust_binary(
+    name = name,
+    srcs = ["src/bin_{}.rs".format(name)],
+    crate_name = name,
+    crate_root = "src/bin_{}.rs".format(name),
     visibility = ["//visibility:public"],
-    deps = all_crate_deps(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ) + [":dx_deploy_tools"],
-)
+    deps = [":dx_deploy_tools"],
+) for name in [
+    "archiver",
+    "cloudflare_verify",
+    "hasher",
+    "npm_packer",
+    "size_checker",
+]]
 
 rust_test(
     name = "dx_deploy_tools_test",
+    size = "small",
     srcs = [
         "src/api_compat.rs",
         "src/archive.rs",
@@ -346,6 +323,7 @@ rust_test(
         "src/config.rs",
         "src/cpan.rs",
         "src/crates.rs",
+        "src/entry.rs",
         "src/github.rs",
         "src/go_api.rs",
         "src/hackage.rs",
@@ -370,6 +348,7 @@ rust_test(
         "src/registry.rs",
         "src/rubygems.rs",
         "src/run.rs",
+        "src/signing.rs",
         "src/stage.rs",
         "src/test_support.rs",
     ],
@@ -391,9 +370,13 @@ rust_test(
         ":maven_api_new_lib",
         ":maven_api_old_lib",
         ":maven_demo_lib",
+        ":npm_demo_config",
         "//deploy/private/pins:apidiff",
         "//deploy/private/pins:cargo_semver_checks",
         "//deploy/private/pins:japicmp",
+        "//deploy/private/release:cosign",
+        "@ruby//:files",
+        "@ruby//:ruby_file",
         "@rules_java//toolchains:current_java_runtime",
         "@rules_rust//cargo:current_cargo_toolchain",
         "@rules_rust//rust/toolchain:current_rust_stdlib_files",
@@ -403,10 +386,14 @@ rust_test(
     env = {
         "APIDIFF_BIN": "$(rlocationpath //deploy/private/pins:apidiff)",
         "CARGO_SEMVER_CHECKS": "$(rlocationpaths //deploy/private/pins:cargo_semver_checks)",
+        "DX_COSIGN_BIN": "$(rootpath //deploy/private/release:cosign)",
+        "DX_NPM_CONFIG": "$(rlocationpath :npm_demo_config)",
         "DX_TEST_CARGO": "$(rlocationpath @rules_rust//cargo:current_cargo_toolchain)",
         "DX_TEST_GO": "$(rlocationpath :go_binary)",
+        "DX_TEST_RUBY": "$(rlocationpath @ruby//:ruby_file)",
         "DX_TEST_RUSTC": "$(rlocationpath @rules_rust//rust/toolchain:current_rustc_files)",
         "DX_TEST_RUSTDOC": "$(rlocationpath @rules_rust//rust/toolchain:current_rustdoc_files)",
+        "DX_TEST_RUST_STDLIB": "$(rlocationpaths @rules_rust//rust/toolchain:current_rust_stdlib_files)",
         "JAPICMP_JAR": "$(rlocationpath //deploy/private/pins:japicmp)",
         "MAVEN_API_JAVA": "$(rlocationpaths @rules_java//toolchains:current_java_runtime)",
         "MAVEN_API_NEW_JAR": "$(rlocationpath :maven_api_new_lib)",
@@ -417,108 +404,88 @@ rust_test(
         "MAVEN_GNUPG_PUBKEY": "$(rlocationpath testdata/maven/gnupg/pubkey.asc)",
         "MAVEN_GNUPG_SIGNATURE": "$(rlocationpath testdata/maven/gnupg/payload.txt.asc)",
     },
+    shard_count = 8,
     deps = all_crate_deps(
         package_name = "deploy/dx_deploy_tools",
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/archive:dx_archive",
+        "//cli/archive:dx_archive_testing",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/binfmt:dx_binfmt",
         "//cli/digest:dx_digest",
-        "//cli/path:dx_path",
+        "//cli/ecosystems:dx_ecosystems",
+        "//cli/error:dx_error",
+        "//cli/http:dx_http",
+        "//cli/output:dx_output",
         "//cli/process:dx_process",
         "//cli/sbom:dx_sbom",
+        "//cli/semver:dx_semver",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/update:dx_update",
         "//tools/testing:dx_testing",
         "@crates//:serde",
         "@rules_rust//rust/runfiles",
-    ],
+    ] + select({
+        "@platforms//os:windows": ["//cli/path:dx_path"],
+        "//conditions:default": [],
+    }),
 )
 
-exports_files(["Cargo.toml"])
-
-rust_binary(
-    name = "npm_packer",
-    srcs = ["src/bin_npm_pack.rs"],
-    aliases = aliases(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ),
-    crate_name = "npm_packer",
-    crate_root = "src/bin_npm_pack.rs",
-    visibility = ["//visibility:public"],
-    deps = all_crate_deps(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ) + [":dx_deploy_tools"],
-)
+exports_files([
+    "BUILD.bazel",
+    "Cargo.toml",
+])
 
 rust_binary(
     name = "deploy_program",
-    srcs = ["src/bin_deploy_program.rs"],
-    aliases = aliases(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ),
-    crate_name = "deploy_program",
-    crate_root = "src/bin_deploy_program.rs",
-    deps = all_crate_deps(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ) + [":dx_deploy_tools"],
+    srcs = ["deploy_fixture.rs"],
+    crate_root = "deploy_fixture.rs",
 )
 
 rust_binary(
     name = "deploy_app",
-    srcs = ["src/bin_deploy_app.rs"],
-    aliases = aliases(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ),
-    crate_name = "deploy_app",
-    crate_root = "src/bin_deploy_app.rs",
-    deps = all_crate_deps(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ) + [":dx_deploy_tools"],
+    srcs = ["deploy_fixture.rs"],
+    crate_root = "deploy_fixture.rs",
 )
 
-dx_deployment(
+deployment(
     name = "deploy_default",
-    visibility = ["//visibility:public"],
     deploy = ":deploy_program",
+    visibility = ["//visibility:public"],
 )
 
-dx_deployment(
+deployment(
     name = "deploy_debug",
     build_mode = "debug",
     deploy = ":deploy_program",
 )
 
-dx_deployment(
+deployment(
     name = "deploy_with_app",
     app = ":deploy_program",
     deploy = ":deploy_app",
 )
 
-deploy_unit_tests(name = "deploy_unit")
-
 deploy_analysis_test(
     name = "deploy_analysis",
+    file = "deploy_program",
     subject = "deploy_default",
 )
 
 deploy_analysis_test(
     name = "deploy_debug_analysis",
     build_mode = "debug",
+    file = "deploy_program",
     subject = "deploy_debug",
 )
 
 deploy_analysis_test(
     name = "deploy_app_analysis",
     app = "//deploy/private:deploy_program",
+    file = "deploy_app",
     subject = "deploy_with_app",
 )
 
@@ -527,7 +494,7 @@ filegroup(
     srcs = ["web_demo/index.html"],
 )
 
-dx_deployment(
+deployment(
     name = "deploy_web",
     artifacts = [
         ":web_dir",
@@ -536,7 +503,7 @@ dx_deployment(
     deploy = ":deploy_program",
 )
 
-dx_deployment(
+deployment(
     name = "deploy_web_budgeted",
     artifacts = [
         ":web_dir",
@@ -552,6 +519,7 @@ deploy_analysis_test(
         "//deploy/private:web_dir",
         "//deploy/private/release:notice_demo_a.txt",
     ],
+    file = "deploy_program",
     subject = "deploy_web",
 )
 
@@ -561,17 +529,78 @@ filegroup(
     tags = ["manual"],
 )
 
-dx_deployment(
+deployment(
     name = "deploy_empty_artifact",
     artifacts = [":empty_artifact"],
     deploy = ":deploy_program",
     tags = ["manual"],
 )
 
-dx_deployment(
+deployment(
     name = "deploy_non_executable_tool",
     deploy = ":pypi_demo_wheel",
     tags = ["manual"],
+)
+
+deployment(
+    name = "release_tag_only",
+    deploy = ":deploy_program",
+    tags = ["release"],
+)
+
+deployment(
+    name = "release_tag_listed",
+    deploy = ":deploy_program",
+    tags = [
+        "manual",
+        "release",
+    ],
+)
+
+deployment(
+    name = "release_tag_manual",
+    deploy = ":deploy_program",
+    tags = ["manual"],
+)
+
+deployment(
+    name = "release_tag_notes",
+    deploy = ":deploy_program",
+    tags = [
+        "manual",
+        "release-notes",
+    ],
+)
+
+genquery(
+    name = "release_tag_query",
+    expression = r'attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", set(//deploy/private:release_tag_listed //deploy/private:release_tag_manual //deploy/private:release_tag_notes //deploy/private:release_tag_only)))',
+    opts = ["--output=label"],
+    scope = [
+        "//deploy/private:release_tag_listed",
+        "//deploy/private:release_tag_manual",
+        "//deploy/private:release_tag_notes",
+        "//deploy/private:release_tag_only",
+    ],
+)
+
+genquery(
+    name = "release_tag_expected",
+    expression = "//deploy/private:release_tag_listed + //deploy/private:release_tag_only",
+    opts = ["--output=label"],
+    scope = [
+        "//deploy/private:release_tag_listed",
+        "//deploy/private:release_tag_manual",
+        "//deploy/private:release_tag_notes",
+        "//deploy/private:release_tag_only",
+    ],
+)
+
+diff_test(
+    name = "release_tag_query_test",
+    size = "small",
+    file1 = ":release_tag_expected",
+    file2 = ":release_tag_query",
 )
 
 failure_test(
@@ -621,7 +650,7 @@ config_runfiles_tests(
     },
 )
 
-dx_deployment(
+deployment(
     name = "deploy_untyped_config",
     config = ":web_dir",
     deploy = ":deploy_program",
@@ -634,10 +663,11 @@ failure_test(
     target = ":deploy_untyped_config",
 )
 
-sh_binary(
+rust_binary(
     name = "resources_demo_processor",
+    srcs = ["resources_demo/process.rs"],
+    crate_root = "resources_demo/process.rs",
     visibility = ["//visibility:public"],
-    srcs = ["resources_demo/process.sh"],
 )
 
 genrule(
@@ -646,25 +676,24 @@ genrule(
     cmd = "printf 'dx-generated-sprite-v1' > $@",
 )
 
-dx_resources(
+resources(
     name = "resources_demo_plain",
-    visibility = ["//visibility:public"],
     mappings = {
         "resources_demo/logo.txt": "logo.txt",
         ":resources_demo_generated": "generated/sprite.bin",
     },
+    visibility = ["//visibility:public"],
 )
 
-dx_resources(
+resources(
     name = "resources_demo_processed",
-    visibility = ["//visibility:public"],
     mappings = {
         "resources_demo/logo.txt": "logo.txt",
         ":resources_demo_generated": "generated/sprite.bin",
     },
     processor = ":resources_demo_processor",
     processor_args = ["--demo-stamp"],
-    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//visibility:public"],
 )
 
 resources_unit_tests(name = "resources_unit")
@@ -675,9 +704,9 @@ resources_plain_analysis_tests(name = "resources_plain_analysis")
 
 resources_processed_analysis_tests(name = "resources_processed_analysis")
 
-rust_test(
+deploy_verify_test(
     name = "resources_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":resources_demo_plain",
         ":resources_demo_processed",
@@ -685,11 +714,10 @@ rust_test(
     env = {
         "DX_RESOURCES_PLAIN": "$(rootpaths :resources_demo_plain)",
         "DX_RESOURCES_PROCESSED": "$(rootpaths :resources_demo_processed)",
-        "DX_VERIFY_MODE": "resources",
     },
+    harness = ":helm_demo_verify",
+    mode = "resources",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
 filegroup(
@@ -707,7 +735,7 @@ filegroup(
     tags = ["manual"],
 )
 
-dx_resources(
+resources(
     name = "resources_bad_duplicate",
     mappings = {
         "resources_demo/logo.txt": "logo.txt",
@@ -716,7 +744,7 @@ dx_resources(
     tags = ["manual"],
 )
 
-dx_resources(
+resources(
     name = "resources_bad_escape",
     mappings = {
         "resources_demo/logo.txt": "../evil.txt",
@@ -724,7 +752,7 @@ dx_resources(
     tags = ["manual"],
 )
 
-dx_resources(
+resources(
     name = "resources_bad_collision",
     mappings = {
         "resources_demo/logo.txt": "data",
@@ -733,7 +761,7 @@ dx_resources(
     tags = ["manual"],
 )
 
-dx_resources(
+resources(
     name = "resources_bad_processor",
     mappings = {
         "resources_demo/logo.txt": "logo.txt",
@@ -742,7 +770,7 @@ dx_resources(
     tags = ["manual"],
 )
 
-dx_resources(
+resources(
     name = "resources_bad_empty",
     mappings = {
         ":resources_empty_source": "logo.txt",
@@ -750,7 +778,7 @@ dx_resources(
     tags = ["manual"],
 )
 
-dx_resources(
+resources(
     name = "resources_bad_multi",
     mappings = {
         ":resources_two_sources": "logo.txt",
@@ -847,14 +875,19 @@ rust_test(
         "block-network",
         "no-coverage",
     ],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@crates//:flate2",
+        "@crates//:tar",
+    ],
 )
 
 helm_unit_tests(name = "helm_unit")
 
-rust_test(
+deploy_verify_test(
     name = "oci_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":oci_demo",
         ":oci_demo_config",
@@ -862,16 +895,15 @@ rust_test(
     env = {
         "DX_OCI_CONFIG": "$(rootpath :oci_demo_config)",
         "DX_OCI_PROG": "$(rootpath :oci_demo)",
-        "DX_VERIFY_MODE": "oci",
     },
+    harness = ":helm_demo_verify",
+    mode = "oci",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
-rust_test(
+deploy_verify_test(
     name = "oci_demo_layout_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":oci_demo",
         ":oci_demo_config",
@@ -884,16 +916,15 @@ rust_test(
         "DX_OCI_CONFIG": "$(rootpath :oci_demo_layout_config)",
         "DX_OCI_PROG": "$(rootpath :oci_demo_layout)",
         "DX_OCI_REF": "ghcr.io/oci_demo_layout:latest",
-        "DX_VERIFY_MODE": "oci",
     },
+    harness = ":helm_demo_verify",
+    mode = "oci",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
-rust_test(
+deploy_verify_test(
     name = "release_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":release_demo_archive",
         ":release_demo_checksum",
@@ -902,16 +933,15 @@ rust_test(
         "DX_ARCHIVE_CHECKSUM": "$(rootpath :release_demo_checksum)",
         "DX_ARCHIVE_MEMBER": "deploy_program",
         "DX_ARCHIVE_TARBALL": "$(rootpath :release_demo_archive)",
-        "DX_VERIFY_MODE": "archive",
     },
+    harness = ":helm_demo_verify",
+    mode = "archive",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
-rust_test(
+deploy_verify_test(
     name = "release_demo_debug_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":release_demo_debug_archive",
         ":release_demo_debug_checksum",
@@ -920,11 +950,10 @@ rust_test(
         "DX_ARCHIVE_CHECKSUM": "$(rootpath :release_demo_debug_checksum)",
         "DX_ARCHIVE_MEMBER": "deploy_program",
         "DX_ARCHIVE_TARBALL": "$(rootpath :release_demo_debug_archive)",
-        "DX_VERIFY_MODE": "archive",
     },
+    harness = ":helm_demo_verify",
+    mode = "archive",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
 test_suite(
@@ -939,13 +968,16 @@ test_suite(
         ":cloudflare_program_closure",
         ":cloudflare_unit",
         ":conan_analysis",
+        ":conan_demo_verify",
         ":conan_unit",
         ":config_runfiles",
         ":consumer_archive_unit",
         ":cpan_analysis",
+        ":cpan_demo_verify",
         ":cpan_unit",
         ":crates_analysis",
         ":crates_config_content",
+        ":crates_demo_verify",
         ":crates_unit",
         ":deploy_analysis",
         ":deploy_app_analysis",
@@ -953,7 +985,6 @@ test_suite(
         ":deploy_debug_analysis",
         ":deploy_empty_artifact_fails",
         ":deploy_non_executable_tool_fails",
-        ":deploy_unit",
         ":deploy_untyped_config_fails",
         ":deploy_web_analysis",
         ":dx_deploy_tools_test",
@@ -964,10 +995,12 @@ test_suite(
         ":github_unit",
         ":hackage_alias_analysis",
         ":hackage_analysis",
+        ":hackage_demo_verify",
         ":hackage_unit",
         ":helm_demo_verify",
         ":helm_unit",
         ":hex_analysis",
+        ":hex_demo_verify",
         ":hex_unit",
         ":homebrew_analysis",
         ":homebrew_demo_verify",
@@ -977,17 +1010,19 @@ test_suite(
         ":linux_package_unit",
         ":luarocks_alias_analysis",
         ":luarocks_analysis",
+        ":luarocks_demo_verify",
         ":luarocks_unit",
         ":maven_analysis",
+        ":maven_demo_verify",
         ":maven_unit",
         ":npm_alias_analysis",
         ":npm_analysis",
+        ":npm_demo_verify",
         ":npm_unit",
-        ":opam_analysis",
-        ":opam_unit",
         ":nuget_alias_analysis",
         ":nuget_analysis",
         ":nuget_config_content",
+        ":nuget_demo_verify",
         ":nuget_unit",
         ":oci_analysis",
         ":oci_demo_layout_verify",
@@ -995,19 +1030,26 @@ test_suite(
         ":oci_layout_analysis",
         ":oci_unit",
         ":octopus_analysis",
+        ":octopus_demo_verify",
         ":octopus_unit",
+        ":opam_analysis",
+        ":opam_demo_verify",
+        ":opam_unit",
         ":packagist_analysis",
+        ":packagist_demo_verify",
         ":packagist_unit",
         ":pub_analysis",
         ":pub_config_content",
         ":pub_unit",
         ":pypi_analysis",
+        ":pypi_attestations_tool",
         ":pypi_native_linked_verify",
         ":pypi_native_verify",
         ":pypi_probe_verify",
         ":pypi_unit",
         ":release_demo_debug_verify",
         ":release_demo_verify",
+        ":release_tag_query_test",
         ":resources_collision_fails",
         ":resources_demo_verify",
         ":resources_duplicate_fails",
@@ -1021,18 +1063,6 @@ test_suite(
         ":rubygems_analysis",
         ":rubygems_unit",
         ":rubygems_verify",
-        ":crates_demo_verify",
-        ":hex_demo_verify",
-        ":maven_demo_verify",
-        ":npm_demo_verify",
-        ":nuget_demo_verify",
-        ":octopus_demo_verify",
-        ":conan_demo_verify",
-        ":cpan_demo_verify",
-        ":hackage_demo_verify",
-        ":luarocks_demo_verify",
-        ":opam_demo_verify",
-        ":packagist_demo_verify",
         ":validate_unit",
     ],
 )
@@ -1046,6 +1076,20 @@ github_deploy(
 )
 
 github_unit_tests(name = "github_unit")
+
+github_deploy(
+    name = "github_attested",
+    artifacts = [":release_demo_archive"],
+    registry_deploys = [
+        ":crates_demo",
+        ":maven_demo",
+    ],
+)
+
+github_attestation_tests(
+    name = "github_attestation",
+    size = "small",
+)
 
 deploy_analysis_test(
     name = "github_analysis",
@@ -1086,9 +1130,9 @@ failure_test(
     target = ":github_dup_config",
 )
 
-rust_test(
+deploy_verify_test(
     name = "github_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":github_demo",
         ":github_demo_config",
@@ -1098,16 +1142,15 @@ rust_test(
         "DX_GITHUB_CONFIG": "$(rootpath :github_demo_config)",
         "DX_GITHUB_PROG": "$(rootpath :github_demo)",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
-        "DX_VERIFY_MODE": "github",
     },
+    harness = ":helm_demo_verify",
+    mode = "github",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
-rust_test(
+deploy_verify_test(
     name = "github_sbom_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         "//deploy/private/sbom_demo:app_release",
         "//deploy/private/sbom_demo:app_release_config",
@@ -1118,18 +1161,17 @@ rust_test(
         "DX_GITHUB_PROG": "$(rootpath //deploy/private/sbom_demo:app_release)",
         "DX_GITHUB_SBOM_PACKAGES": "2",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
-        "DX_VERIFY_MODE": "github",
     },
+    harness = ":helm_demo_verify",
+    mode = "github",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
 linux_package_unit_tests(name = "linux_package_unit")
 
-rust_test(
+deploy_verify_test(
     name = "linux_package_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         "//deploy/tests/fixtures/linux_package:demo",
         "//deploy/tests/fixtures/linux_package:demo_apk",
@@ -1146,11 +1188,10 @@ rust_test(
         "DX_PKG_DEB": "$(rootpath //deploy/tests/fixtures/linux_package:demo_deb)",
         "DX_PKG_FILES": "usr/bin/demo etc/demo/demo.conf",
         "DX_PKG_RPM": "$(rootpath //deploy/tests/fixtures/linux_package:demo_rpm)",
-        "DX_VERIFY_MODE": "linux_package",
     },
+    harness = ":helm_demo_verify",
+    mode = "linux_package",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
 genrule(
@@ -1189,9 +1230,9 @@ deploy_analysis_test(
     subject = "homebrew_demo",
 )
 
-rust_test(
+deploy_verify_test(
     name = "homebrew_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":homebrew_demo",
         ":homebrew_demo_config",
@@ -1203,11 +1244,10 @@ rust_test(
         "DX_HOMEBREW_LINUX": "$(rootpath :homebrew_demo_linux)",
         "DX_HOMEBREW_MAC": "$(rootpath :homebrew_demo_mac)",
         "DX_HOMEBREW_PROG": "$(rootpath :homebrew_demo)",
-        "DX_VERIFY_MODE": "homebrew",
     },
+    harness = ":helm_demo_verify",
+    mode = "homebrew",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
 genrule(
@@ -1391,9 +1431,9 @@ pypi_deploy(
     wheel = ":native_probe_nocore_wheel",
 )
 
-rust_test(
+deploy_verify_test(
     name = "pypi_native_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":dx_native_probe",
         ":dx_native_probe_config",
@@ -1414,14 +1454,14 @@ rust_test(
         "DX_NATIVE_WRONGABI_PROG": "$(rootpath :native_probe_wrongabi)",
         "DX_PYPI_PYTHON": "$(rootpath //cli/update:python_interpreter)",
         "DX_PYPI_UV": "$(rootpath @dx_tools//:uv)",
-        "DX_VERIFY_MODE": "pypi_native",
     },
+    harness = ":helm_demo_verify",
+    mode = "pypi_native",
     tags = [
         "block-network",
         "no-coverage",
     ],
     target_compatible_with = NATIVE_PROBE_COMPATIBLE,
-    deps = ["//tools/testing:dx_testing"],
 )
 
 _WINDOWS_X64 = [
@@ -1442,7 +1482,14 @@ py_wheel_rule(
     tags = ["manual"],
     target_compatible_with = _WINDOWS_X64,
     version = "1.4",
-    deps = ["//deploy/private/native_probe/dx_native_probe:msvc_srcs"],
+    deps = [":native_probe_msvc_srcs"],
+)
+
+dx_native_probe_msvc_files(
+    name = "native_probe_msvc_srcs",
+    srcs = ["//deploy/private/native_probe/dx_native_probe:msvc_srcs"],
+    tags = ["manual"],
+    target_compatible_with = _WINDOWS_X64,
 )
 
 pypi_deploy(
@@ -1450,34 +1497,33 @@ pypi_deploy(
     wheel = ":native_probe_msvc_wheel",
 )
 
-# Run with --//cc:compiler=msvc and the dx_msvc license accepted.
-rust_test(
+deploy_verify_test(
     name = "pypi_native_msvc_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":native_probe_msvc",
         ":native_probe_msvc_config",
         "//cli/update:python_files",
         "//cli/update:python_interpreter",
-        "//deploy/private:archiver",
         "//deploy/private/native_probe/dx_native_probe:msvc_vcruntime_notice",
+        "@dx_prebuilt//dx:archiver",
         "@dx_tools//:uv",
     ],
     env = {
-        "DX_ARCHIVER": "$(rootpath //deploy/private:archiver)",
+        "DX_ARCHIVER": "$(rootpath @dx_prebuilt//dx:archiver)",
         "DX_MSVC_CONFIG": "$(rootpath :native_probe_msvc_config)",
         "DX_MSVC_NOTICE": "$(rootpath //deploy/private/native_probe/dx_native_probe:msvc_vcruntime_notice)",
         "DX_MSVC_PROG": "$(rootpath :native_probe_msvc)",
         "DX_PYPI_PYTHON": "$(rootpath //cli/update:python_interpreter)",
         "DX_PYPI_UV": "$(rootpath @dx_tools//:uv)",
-        "DX_VERIFY_MODE": "pypi_native_msvc",
     },
+    harness = ":helm_demo_verify",
+    mode = "pypi_native_msvc",
     tags = [
         "block-network",
         "no-coverage",
     ],
     target_compatible_with = _WINDOWS_X64,
-    deps = ["//tools/testing:dx_testing"],
 )
 
 py_wheel_rule(
@@ -1529,9 +1575,9 @@ pypi_deploy(
     wheel = ":native_probe_nolib_wheel",
 )
 
-rust_test(
+deploy_verify_test(
     name = "pypi_native_linked_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":native_probe_linked",
         ":native_probe_linked_config",
@@ -1550,8 +1596,9 @@ rust_test(
         "DX_NOLIB_PROG": "$(rootpath :native_probe_nolib)",
         "DX_PYPI_PYTHON": "$(rootpath //cli/update:python_interpreter)",
         "DX_PYPI_UV": "$(rootpath @dx_tools//:uv)",
-        "DX_VERIFY_MODE": "pypi_native_linked",
     },
+    harness = ":helm_demo_verify",
+    mode = "pypi_native_linked",
     tags = [
         "block-network",
         "no-coverage",
@@ -1560,12 +1607,11 @@ rust_test(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
-    deps = ["//tools/testing:dx_testing"],
 )
 
-rust_test(
+deploy_verify_test(
     name = "pypi_probe_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":dx_pypi_probe",
         ":dx_pypi_probe_config",
@@ -1594,13 +1640,13 @@ rust_test(
         "DX_TYPED_NODATA_CONFIG": "$(rootpath :typed_probe_nodata_config)",
         "DX_TYPED_NODATA_PROG": "$(rootpath :typed_probe_nodata)",
         "DX_TYPED_PROG": "$(rootpath :dx_typed_probe)",
-        "DX_VERIFY_MODE": "pypi",
     },
+    harness = ":helm_demo_verify",
+    mode = "pypi",
     tags = [
         "block-network",
         "no-coverage",
     ],
-    deps = ["//tools/testing:dx_testing"],
 )
 
 sh_binary(
@@ -1610,9 +1656,9 @@ sh_binary(
 
 site_dir(
     name = "cloudflare_demo_site",
-    visibility = ["//visibility:public"],
     srcs = glob(["cloudflare_demo/site/**"]),
     strip = "deploy/private/cloudflare_demo/site",
+    visibility = ["//visibility:public"],
 )
 
 cloudflare_pages_deploy(
@@ -1661,9 +1707,9 @@ failure_test(
     target = ":cloudflare_not_a_directory_config",
 )
 
-rust_test(
+deploy_verify_test(
     name = "cloudflare_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":cloudflare_default_wrangler",
         ":cloudflare_default_wrangler_config",
@@ -1679,11 +1725,10 @@ rust_test(
         "DX_CLOUDFLARE_PRODUCTION_CONFIG": "$(rootpath :cloudflare_demo_production_config)",
         "DX_CLOUDFLARE_PRODUCTION_PROG": "$(rootpath :cloudflare_demo_production)",
         "DX_CLOUDFLARE_PROG": "$(rootpath :cloudflare_demo)",
-        "DX_VERIFY_MODE": "cloudflare",
     },
+    harness = ":helm_demo_verify",
+    mode = "cloudflare",
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
 cloudflare_unit_tests(name = "cloudflare_unit")
@@ -1697,6 +1742,11 @@ deploy_analysis_test(
 cloudflare_program_closure_tests(name = "cloudflare_program_closure")
 
 pypi_unit_tests(name = "pypi_unit")
+
+pypi_attestations_tool_tests(
+    name = "pypi_attestations_tool",
+    size = "small",
+)
 
 deploy_analysis_test(
     name = "pypi_analysis",
@@ -1812,14 +1862,6 @@ crates_config_content_tests(name = "crates_config_content")
 rubygems_deploy(
     name = "rubygems_demo",
     gem = "//deploy/tests/fixtures/ruby_gem:rubygems_demo_gem",
-    ruby = select({
-        "@platforms//os:linux": "@ruby//:ruby_file",
-        "//conditions:default": None,
-    }),
-    ruby_files = select({
-        "@platforms//os:linux": "@ruby//:files",
-        "//conditions:default": None,
-    }),
 )
 
 rubygems_unit_tests(name = "rubygems_unit")
@@ -1832,9 +1874,9 @@ deploy_analysis_test(
     subject = "rubygems_demo",
 )
 
-rust_test(
+deploy_verify_test(
     name = "rubygems_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    size = "small",
     data = [
         ":rubygems_demo",
         ":rubygems_demo_config",
@@ -1842,14 +1884,13 @@ rust_test(
     env = {
         "DX_RUBYGEMS_CONFIG": "$(rootpath :rubygems_demo_config)",
         "DX_RUBYGEMS_PROG": "$(rootpath :rubygems_demo)",
-        "DX_VERIFY_MODE": "rubygems",
     },
+    harness = ":helm_demo_verify",
+    mode = "rubygems",
     tags = [
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
 deploy_analysis_test(
@@ -2125,19 +2166,19 @@ dx_go_binary_file(name = "go_binary")
 # keep
 java_library(
     name = "maven_api_old_lib",
-    srcs = ["testdata/maven/api_old/Api.java"],
+    srcs = ["testdata/maven/api_old/com/example/api/Api.java"],
 )
 
 # keep
 java_library(
     name = "maven_api_new_lib",
-    srcs = ["testdata/maven/api_new/Api.java"],
+    srcs = ["testdata/maven/api_new/com/example/api/Api.java"],
 )
 
 # keep
 java_library(
     name = "maven_demo_lib",
-    srcs = ["testdata/maven/Demo.java"],
+    srcs = ["testdata/maven/com/example/maven_demo/Demo.java"],
 )
 
 genrule(
@@ -2214,16 +2255,16 @@ genrule(
     name = "oci_demo_app_layer",
     srcs = ["oci_demo_root/hello.txt"],
     outs = ["oci_demo_app_layer.tar.gz"],
-    cmd = "$(execpath :archiver) --members $@ app/hello.txt=$(location oci_demo_root/hello.txt)",
-    tools = [":archiver"],
+    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --members $@ app/hello.txt=$(location oci_demo_root/hello.txt)",
+    tools = ["@dx_prebuilt//dx:archiver"],
 )
 
 genrule(
     name = "oci_demo_etc_layer",
     srcs = ["oci_demo_root/demo.conf"],
     outs = ["oci_demo_etc_layer.tar.gz"],
-    cmd = "$(execpath :archiver) --members $@ etc/demo.conf=$(location oci_demo_root/demo.conf)",
-    tools = [":archiver"],
+    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --members $@ etc/demo.conf=$(location oci_demo_root/demo.conf)",
+    tools = ["@dx_prebuilt//dx:archiver"],
 )
 
 genrule(
@@ -2233,8 +2274,8 @@ genrule(
         ":oci_demo_etc_layer",
     ],
     outs = ["oci_demo.tar"],
-    cmd = "$(execpath :archiver) --image $@ linux/amd64 /app/hello $(location :oci_demo_app_layer) $(location :oci_demo_etc_layer)",
-    tools = [":archiver"],
+    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --image $@ linux/amd64 /app/hello $(location :oci_demo_app_layer) $(location :oci_demo_etc_layer)",
+    tools = ["@dx_prebuilt//dx:archiver"],
 )
 
 oci_deploy(
@@ -2341,6 +2382,7 @@ real_source_target(
         "pub_tests.bzl",
         "pypi.bzl",
         "pypi_tests.bzl",
+        "qt.bzl",
         "rubygems.bzl",
         "rubygems_tests.bzl",
         "native_probe.bzl",
@@ -2395,6 +2437,9 @@ real_source_target(
         "packagist_tests.bzl",
         "sbom.bzl",
         "standard_attrs_tests.bzl",
+        "image_providers.bzl",
+        "image_quality.bzl",
+        "verify_test.bzl",
     ],
     tags = ["corpus"],
 )
@@ -2422,7 +2467,7 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]) + ["//helm/private:module_srcs"],
+    srcs = module_srcs_glob() + ["//helm/private:module_srcs"],
     visibility = ["//:__subpackages__"],
 )
 
@@ -2468,254 +2513,74 @@ standard_attrs_unit_tests(
     ],
 )
 
-rust_test(
+deploy_demo_verify_test(
     name = "crates_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
-    data = [
-        ":crates_demo",
-        ":crates_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :crates_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :crates_demo)",
-        "DX_DEMO_WANT": "crates_deploy: staged crates_demo 0.0.0",
-        "DX_VERIFY_MODE": "demo",
-    },
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    demo = "crates_demo",
+    want = "crates_deploy: staged crates_demo 0.0.0",
 )
 
-rust_test(
+deploy_demo_verify_test(
     name = "hex_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
-    data = [
-        ":hex_demo",
-        ":hex_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :hex_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :hex_demo)",
-        "DX_DEMO_WANT": "hex_deploy: staged hex_demo ",
-        "DX_VERIFY_MODE": "demo",
-    },
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    demo = "hex_demo",
+    want = "hex_deploy: staged hex_demo ",
 )
 
-rust_test(
+deploy_demo_verify_test(
     name = "maven_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
-    data = [
-        ":maven_demo",
-        ":maven_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :maven_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :maven_demo)",
-        "DX_DEMO_WANT": "maven_deploy: staged com.example:maven_demo:0.0.0",
-        "DX_VERIFY_MODE": "demo",
-    },
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    demo = "maven_demo",
+    want = "maven_deploy: staged com.example:maven_demo:0.0.0",
 )
 
-rust_test(
+deploy_demo_verify_test(
     name = "npm_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
-    data = [
-        ":npm_demo",
-        ":npm_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :npm_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :npm_demo)",
-        "DX_DEMO_WANT": "npm_deploy: released npm-demo ",
-        "DX_VERIFY_MODE": "demo",
-    },
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    demo = "npm_demo",
+    want = "npm_deploy: released npm-demo ",
 )
 
-rust_test(
+deploy_demo_verify_test(
     name = "nuget_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
-    data = [
-        ":nuget_demo",
-        ":nuget_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :nuget_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :nuget_demo)",
-        "DX_DEMO_WANT": "nuget_deploy: staged ",
-        "DX_VERIFY_MODE": "demo",
-    },
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    demo = "nuget_demo",
+    want = "nuget_deploy: staged ",
 )
 
-rust_test(
+deploy_demo_verify_test(
     name = "octopus_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
-    data = [
-        ":octopus_demo",
-        ":octopus_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :octopus_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :octopus_demo)",
-        "DX_DEMO_WANT": "octopus_deploy: staged octopus_demo 0.0.0",
-        "DX_VERIFY_MODE": "demo",
-    },
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    demo = "octopus_demo",
+    want = "octopus_deploy: staged octopus_demo 0.0.0",
 )
 
-rust_test(
+deploy_demo_verify_test(
     name = "conan_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
-    data = [
-        ":conan_demo",
-        ":conan_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :conan_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :conan_demo)",
-        "DX_DEMO_WANT": "conan_deploy: staged conan_demo/0.0.0",
-        "DX_VERIFY_MODE": "demo",
-    },
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    demo = "conan_demo",
+    want = "conan_deploy: staged conan_demo/0.0.0",
 )
 
-rust_test(
+deploy_demo_verify_test(
     name = "cpan_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
-    data = [
-        ":cpan-demo",
-        ":cpan-demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :cpan-demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :cpan-demo)",
-        "DX_DEMO_WANT": "cpan_deploy: staged Cpan-Demo 0.01",
-        "DX_VERIFY_MODE": "demo",
-    },
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    demo = "cpan-demo",
+    want = "cpan_deploy: staged Cpan-Demo 0.01",
 )
 
-rust_test(
+deploy_demo_verify_test(
     name = "hackage_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
-    data = [
-        ":hackage-demo",
-        ":hackage-demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :hackage-demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :hackage-demo)",
-        "DX_DEMO_WANT": "hackage_deploy: staged hackage-demo 0.0.0",
-        "DX_VERIFY_MODE": "demo",
-    },
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    demo = "hackage-demo",
+    want = "hackage_deploy: staged hackage-demo 0.0.0",
 )
 
-rust_test(
+deploy_demo_verify_test(
     name = "luarocks_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
-    data = [
-        ":luarocks_demo",
-        ":luarocks_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :luarocks_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :luarocks_demo)",
-        "DX_DEMO_WANT": "luarocks_deploy: staged ",
-        "DX_VERIFY_MODE": "demo",
-    },
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    demo = "luarocks_demo",
+    want = "luarocks_deploy: staged ",
 )
 
-rust_test(
+deploy_demo_verify_test(
     name = "opam_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
-    data = [
-        ":opam-demo",
-        ":opam-demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :opam-demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :opam-demo)",
-        "DX_DEMO_WANT": "opam_deploy: would open a pull request",
-        "DX_VERIFY_MODE": "demo",
-    },
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    demo = "opam-demo",
+    want = "opam_deploy: would open a pull request",
 )
 
-rust_test(
+deploy_demo_verify_test(
     name = "packagist_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
-    data = [
-        ":packagist-demo",
-        ":packagist-demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :packagist-demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :packagist-demo)",
-        "DX_DEMO_WANT": "packagist_deploy: would request an update of acme/demo",
-        "DX_VERIFY_MODE": "demo",
-    },
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
+    demo = "packagist-demo",
+    want = "packagist_deploy: would request an update of acme/demo",
 )

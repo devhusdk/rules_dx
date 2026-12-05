@@ -1,5 +1,4 @@
-//! Renders TypeDoc type and signature JSON as TypeScript source text.
-
+use core::fmt::Write as _;
 use serde_json::Value;
 
 const FLAG_OPTIONAL: &str = "isOptional";
@@ -8,29 +7,25 @@ const FLAG_READONLY: &str = "isReadonly";
 const FLAG_STATIC: &str = "isStatic";
 const FLAG_ABSTRACT: &str = "isAbstract";
 
-/// Returns the string field `key` of `node`, or "".
-pub fn text<'a>(node: &'a Value, key: &str) -> &'a str {
+pub(crate) fn text<'input>(node: &'input Value, key: &str) -> &'input str {
     node.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-/// Returns the array field `key` of `node`, or an empty slice.
-pub fn list<'a>(node: &'a Value, key: &str) -> &'a [Value] {
+pub(crate) fn list<'input>(node: &'input Value, key: &str) -> &'input [Value] {
     node.get(key)
         .and_then(Value::as_array)
         .map(Vec::as_slice)
         .unwrap_or(&[])
 }
 
-/// Reports whether `node.flags[flag]` is true.
-pub fn flag(node: &Value, flag: &str) -> bool {
+pub(crate) fn flag(node: &Value, flag: &str) -> bool {
     node.get("flags")
         .and_then(|flags| flags.get(flag))
         .and_then(Value::as_bool)
         .unwrap_or(false)
 }
 
-/// Renders one TypeDoc type object.
-pub fn render_type(node: &Value) -> Result<String, String> {
+pub(crate) fn render_type(node: &Value) -> Result<String, String> {
     let kind = text(node, "type");
     match kind {
         "intrinsic" | "unknown" => Ok(text(node, "name").to_owned()),
@@ -105,16 +100,16 @@ pub fn render_type(node: &Value) -> Result<String, String> {
     }
 }
 
-fn field<'a>(node: &'a Value, key: &str) -> Result<&'a Value, String> {
+fn field<'input>(node: &'input Value, key: &str) -> Result<&'input Value, String> {
     node.get(key)
         .ok_or_else(|| format!("TypeDoc type '{}' has no '{key}'", text(node, "type")))
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Slot {
+    Intersection,
     Postfix,
     Union,
-    Intersection,
 }
 
 fn wrapped(node: &Value, slot: Slot) -> Result<String, String> {
@@ -123,8 +118,7 @@ fn wrapped(node: &Value, slot: Slot) -> Result<String, String> {
     let function = kind == "reflection"
         && node
             .get("declaration")
-            .map(|declaration| !list(declaration, "signatures").is_empty())
-            .unwrap_or(false);
+            .is_some_and(|declaration| !list(declaration, "signatures").is_empty());
     let needs = match slot {
         Slot::Postfix => {
             matches!(
@@ -159,11 +153,11 @@ fn joined(items: &[Value], separator: &str, slot: Slot) -> Result<String, String
 
 fn literal(node: &Value) -> Result<String, String> {
     match node.get("value") {
-        Some(Value::String(value)) => Ok(Value::String(value.clone()).to_string()),
-        Some(Value::Number(value)) => Ok(value.to_string()),
-        Some(Value::Bool(value)) => Ok(value.to_string()),
-        Some(Value::Null) | None => Ok("null".to_owned()),
-        Some(object @ Value::Object(_)) => {
+        Some(&Value::String(ref value)) => Ok(Value::String(value.clone()).to_string()),
+        Some(&Value::Number(ref value)) => Ok(value.to_string()),
+        Some(&Value::Bool(value)) => Ok(value.to_string()),
+        Some(&Value::Null) | None => Ok("null".to_owned()),
+        Some(object @ &Value::Object(_)) => {
             let sign = if object.get("negative").and_then(Value::as_bool) == Some(true) {
                 "-"
             } else {
@@ -171,7 +165,7 @@ fn literal(node: &Value) -> Result<String, String> {
             };
             Ok(format!("{sign}{}n", text(object, "value")))
         }
-        Some(Value::Array(_)) => Err("TypeDoc literal type holds an array".to_owned()),
+        Some(&Value::Array(_)) => Err("TypeDoc literal type holds an array".to_owned()),
     }
 }
 
@@ -245,11 +239,13 @@ fn template_literal(node: &Value) -> Result<String, String> {
         let (Some(part), Some(tail)) = (items.first(), items.get(1)) else {
             return Err("TypeDoc template literal tail is not a pair".to_owned());
         };
-        out.push_str(&format!(
+        write!(
+            out,
             "${{{}}}{}",
             render_type(part)?,
             tail.as_str().unwrap_or("")
-        ));
+        )
+        .unwrap_or_default();
     }
     out.push('`');
     Ok(out)
@@ -263,15 +259,14 @@ fn reflection(declaration: &Value) -> Result<String, String> {
         }
         let parts = signatures
             .iter()
-            .map(|signature| Ok(format!("{{ {} }}", call_signature(signature)?)))
+            .map(|overload| Ok(format!("{{ {} }}", call_signature(overload)?)))
             .collect::<Result<Vec<_>, String>>()?;
         return Ok(parts.join(" & "));
     }
     object_literal(declaration)
 }
 
-/// Renders the members of a declaration as an object literal type.
-pub fn object_literal(declaration: &Value) -> Result<String, String> {
+pub(crate) fn object_literal(declaration: &Value) -> Result<String, String> {
     let mut members = Vec::new();
     for child in list(declaration, "children") {
         members.push(member(child)?);
@@ -325,8 +320,7 @@ fn member_prefix(child: &Value) -> &'static str {
     }
 }
 
-/// Renders the type parameter list of a declaration or signature.
-pub fn type_parameters(node: &Value) -> Result<String, String> {
+pub(crate) fn type_parameters(node: &Value) -> Result<String, String> {
     let items = list(node, "typeParameters");
     if items.is_empty() {
         return Ok(String::new());
@@ -335,18 +329,17 @@ pub fn type_parameters(node: &Value) -> Result<String, String> {
     for item in items {
         let mut part = text(item, "name").to_owned();
         if let Some(constraint) = item.get("type") {
-            part.push_str(&format!(" extends {}", render_type(constraint)?));
+            write!(part, " extends {}", render_type(constraint)?).unwrap_or_default();
         }
         if let Some(default) = item.get("default") {
-            part.push_str(&format!(" = {}", render_type(default)?));
+            write!(part, " = {}", render_type(default)?).unwrap_or_default();
         }
         parts.push(part);
     }
     Ok(format!("<{}>", parts.join(", ")))
 }
 
-/// Renders the parameter list of one signature, with parentheses.
-pub fn parameters(signature: &Value) -> Result<String, String> {
+pub(crate) fn parameters(signature: &Value) -> Result<String, String> {
     let mut parts = Vec::new();
     for parameter in list(signature, "parameters") {
         let name = text(parameter, "name");
@@ -371,8 +364,7 @@ pub fn parameters(signature: &Value) -> Result<String, String> {
     Ok(format!("({})", parts.join(", ")))
 }
 
-/// Renders `name<T>(a: A): R` for one signature.
-pub fn call_signature(signature: &Value) -> Result<String, String> {
+pub(crate) fn call_signature(signature: &Value) -> Result<String, String> {
     let generics = type_parameters(signature)?;
     let params = parameters(signature)?;
     let returns = match signature.get("type") {
@@ -395,8 +387,7 @@ fn function_type(signature: &Value) -> Result<String, String> {
     Ok(format!("{generics}{params} => {returns}"))
 }
 
-/// Renders the modifier words that precede a class member name.
-pub fn modifiers(node: &Value) -> String {
+pub(crate) fn modifiers(node: &Value) -> String {
     let mut out = String::new();
     if flag(node, FLAG_STATIC) {
         out.push_str("static ");
@@ -410,8 +401,7 @@ pub fn modifiers(node: &Value) -> String {
     out
 }
 
-/// Renders a comment summary or block content as Markdown.
-pub fn comment_text(parts: &[Value]) -> String {
+pub(crate) fn comment_text(parts: &[Value]) -> String {
     let mut out = String::new();
     for part in parts {
         let body = text(part, "text");

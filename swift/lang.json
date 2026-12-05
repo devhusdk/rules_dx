@@ -15,6 +15,7 @@
     "Package.resolved"
   ],
   "setup": {
+    "cc_toolchains": true,
     "hubs": [
       {
         "ecosystem": "swiftpm",
@@ -24,10 +25,13 @@
         "extension": "@rules_dx//swift:extensions.bzl",
         "tag": "lock",
         "hub": "swiftpkg",
-        "resolver": "@rules_dx//swift:lock",
+        "resolver": "@rules_dx//swift/private/tools/lock",
         "imports": "provides"
       }
     ]
+  },
+  "commands": {
+    "swift": "@rules_dx//swift/private/tools:swift"
   },
   "tools": [
     "swift_format",
@@ -36,9 +40,41 @@
   "platforms": [
     "linux_arm64",
     "linux_x86_64",
-    "macos_arm64"
+    "macos_arm64",
+    "windows_arm64",
+    "windows_x86_64"
   ],
-  "pins": [],
+  "toolchains": {
+    "type": "@rules_swift//toolchains:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64"
+    ],
+    "external": [
+      "macos_arm64"
+    ],
+    "side": "both",
+    "pairs": "all",
+    "target": "@dx_swift_toolchain_impl//:swift_toolchain_{exec_swift}_{swift}",
+    "target_settings": [
+      "@rules_dx//config:toolchains_on"
+    ],
+    "extra": [
+      {
+        "name": "windows",
+        "type": "@rules_swift//toolchains:toolchain_type",
+        "side": "both",
+        "platforms": [
+          "windows_arm64",
+          "windows_x86_64"
+        ],
+        "target": "@dx_swift_windows_{swift}//:swift_toolchain_exec"
+      }
+    ]
+  },
+  "pins": [
+    "pins.json"
+  ],
   "entry_points": [
     "swift_interop_hint",
     "swift_library",
@@ -46,10 +82,25 @@
     "swift_binary",
     "swift_test",
     "swift_fuzz_test",
-    "swift_bench"
+    "swift_bench",
+    "swift_doc_shard"
   ],
   "quality": {
     "bzl": "swift/private/quality:swift.bzl",
+    "classes": [
+      "swift"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "swift_format"
+      ],
+      "lint": [
+        "swift_lint",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".swift"
     ],
@@ -62,17 +113,6 @@
       ],
       "typecheck": [
         "real_swift_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_swift_format_probe_aspect"
-      ],
-      "lint": [
-        "real_swift_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_swift_typecheck_probe_aspect"
       ]
     }
   },

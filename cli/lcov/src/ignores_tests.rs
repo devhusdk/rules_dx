@@ -13,10 +13,10 @@ fn file_lines(lines: &[String]) -> String {
 #[test]
 fn single_line_ignore_needs_same_line_reason() {
     let source = file_lines(&[
-        "pub fn f() -> u32 {".to_string(),
+        "pub fn f() -> u32 {".to_owned(),
         format!("    // {} - reason: fixture, issue: 1055.", marker("_LINE")),
-        "    1".to_string(),
-        "}".to_string(),
+        "    1".to_owned(),
+        "}".to_owned(),
     ]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert_eq!(ignores.singles.len(), 1);
@@ -29,9 +29,9 @@ fn single_line_ignore_needs_same_line_reason() {
 #[test]
 fn single_line_ignore_accepts_previous_line_reason() {
     let source = file_lines(&[
-        "    // reason: fixture explains the next line, issue: 1055.".to_string(),
+        "    // reason: fixture explains the next line, issue: 1055.".to_owned(),
         format!("    // {}", marker("_LINE")),
-        "    1".to_string(),
+        "    1".to_owned(),
     ]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert!(ignores.singles.contains_key(&2));
@@ -40,9 +40,9 @@ fn single_line_ignore_accepts_previous_line_reason() {
 #[test]
 fn single_line_ignore_accepts_marker_at_end_of_line() {
     let source = file_lines(&[
-        "    // reason: fixture, issue: 1055.".to_string(),
+        "    // reason: fixture, issue: 1055.".to_owned(),
         format!("    // {}", marker("_LINE")),
-        "    1".to_string(),
+        "    1".to_owned(),
     ]);
     assert!(
         find_ignores("t.rs", &source)
@@ -54,7 +54,7 @@ fn single_line_ignore_accepts_marker_at_end_of_line() {
 
 #[test]
 fn missing_reason_fails_on_first_line() {
-    let source = file_lines(&[format!("// {}", marker("_LINE")), "fn f() {}".to_string()]);
+    let source = file_lines(&[format!("// {}", marker("_LINE")), "fn f() {}".to_owned()]);
     let err = find_ignores("t.rs", &source).unwrap_err();
     assert!(
         err.to_string().contains("t.rs:1") && err.to_string().contains("reason"),
@@ -65,48 +65,48 @@ fn missing_reason_fails_on_first_line() {
 #[test]
 fn missing_reason_fails_with_unrelated_previous_line() {
     let source = file_lines(&[
-        "fn f() {".to_string(),
-        "    // nothing here.".to_string(),
+        "fn f() {".to_owned(),
+        "    // nothing here.".to_owned(),
         format!("    // {} - oops, no reason key.", marker("_LINE")),
-        "}".to_string(),
+        "}".to_owned(),
     ]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
 fn empty_reason_fails() {
     let source = file_lines(&[
-        "    // reason:   ".to_string(),
+        "    // reason:   ".to_owned(),
         format!("    // {}", marker("_LINE")),
-        "    1".to_string(),
+        "    1".to_owned(),
     ]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
 fn distant_reason_fails() {
     let source = file_lines(&[
-        "    // reason: too far above.".to_string(),
-        "    // filler.".to_string(),
+        "    // reason: too far above.".to_owned(),
+        "    // filler.".to_owned(),
         format!("    // {}", marker("_LINE")),
     ]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
 fn range_excludes_interior_and_boundaries() {
     let source = file_lines(&[
-        "fn f() {".to_string(),
+        "fn f() {".to_owned(),
         format!(
             "    // {} - reason: range opens, issue: 1055.",
             marker("_START")
         ),
-        "    1".to_string(),
+        "    1".to_owned(),
         format!(
             "    // {} - reason: range closes, issue: 1055.",
             marker("_STOP")
         ),
-        "}".to_string(),
+        "}".to_owned(),
     ]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert_eq!(ignores.ranges.len(), 1);
@@ -121,10 +121,10 @@ fn range_excludes_interior_and_boundaries() {
 fn stop_without_reason_fails() {
     let source = file_lines(&[
         format!("// {} - reason: opens, issue: 1055.", marker("_START")),
-        "code();".to_string(),
+        "code();".to_owned(),
         format!("// {}", marker("_STOP")),
     ]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
@@ -152,12 +152,12 @@ fn nested_start_fails() {
 #[test]
 fn unclosed_start_fails() {
     let source = file_lines(&[
-        "fn f() {".to_string(),
+        "fn f() {".to_owned(),
         format!(
             "    // {} - reason: never closed, issue: 1055.",
             marker("_START")
         ),
-        "}".to_string(),
+        "}".to_owned(),
     ]);
     let err = find_ignores("t.rs", &source).unwrap_err();
     assert!(
@@ -176,31 +176,31 @@ fn unrecognized_suffix_fails() {
 #[test]
 fn bare_prefix_fails() {
     let source = file_lines(&[format!("// {} - reason: bare.", marker(""))]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
 fn word_boundary_suffix_fails() {
     let source = file_lines(&[format!("// {}X - reason: glued.", marker("_LINE"))]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
 fn markers_inside_string_literals_are_ignored() {
     let tricky = format!("let s = \"code with // {} inside\";", marker("_LINE"));
-    let source = file_lines(&[tricky, "real();".to_string()]);
+    let source = file_lines(&[tricky, "real();".to_owned()]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert!(ignores.singles.is_empty());
-    assert!(ignores.ranges.is_empty());
+    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
 }
 
 #[test]
 fn lexer_survives_escapes_and_char_literals() {
     let source = file_lines(&[
-        "let s = \"a\\\"b\";".to_string(),
-        "let q = '\\'';".to_string(),
-        "let c = '/';".to_string(),
-        "code();".to_string(),
+        "let s = \"a\\\"b\";".to_owned(),
+        "let q = '\\'';".to_owned(),
+        "let c = '/';".to_owned(),
+        "code();".to_owned(),
     ]);
     assert!(find_ignores("t.rs", &source).unwrap().singles.is_empty());
 }
@@ -212,7 +212,7 @@ fn marker_after_a_rust_lifetime_is_recognized() {
             "fn name(&self) -> &'static str {{ // {} - reason: can't happen, issue: 1055.",
             marker("_LINE")
         ),
-        "let c = '\\u{2f}'; let d = '\\'';".to_string(),
+        "let c = '\\u{2f}'; let d = '\\'';".to_owned(),
     ]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert_eq!(ignores.singles.keys().copied().collect::<Vec<_>>(), [1]);
@@ -221,12 +221,12 @@ fn marker_after_a_rust_lifetime_is_recognized() {
 #[test]
 fn marker_after_string_state_is_recognized() {
     let source = file_lines(&[
-        "let s = \"a\\\"b\";".to_string(),
+        "let s = \"a\\\"b\";".to_owned(),
         format!(
             "// {} - reason: after strings, issue: 1055.",
             marker("_LINE")
         ),
-        "code();".to_string(),
+        "code();".to_owned(),
     ]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert!(ignores.singles.contains_key(&2));
@@ -235,12 +235,12 @@ fn marker_after_string_state_is_recognized() {
 #[test]
 fn hash_comment_markers_are_honored_for_python() {
     let source = file_lines(&[
-        "def f():".to_string(),
+        "def f():".to_owned(),
         format!(
             "    pass  # {} - reason: fixture defensive line, issue: 1055.",
             marker("_LINE")
         ),
-        "    return 1".to_string(),
+        "    return 1".to_owned(),
     ]);
     let ignores = find_ignores("t.py", &source).unwrap();
     assert!(ignores.singles.contains_key(&2));
@@ -250,10 +250,10 @@ fn hash_comment_markers_are_honored_for_python() {
 #[test]
 fn hash_markers_inside_python_strings_are_ignored() {
     let tricky = format!("s = \"code with # {} inside\";", marker("_LINE"));
-    let source = file_lines(&[tricky, "real();".to_string()]);
+    let source = file_lines(&[tricky, "real();".to_owned()]);
     let ignores = find_ignores("t.py", &source).unwrap();
     assert!(ignores.singles.is_empty());
-    assert!(ignores.ranges.is_empty());
+    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
 }
 
 #[test]
@@ -261,12 +261,12 @@ fn slash_markers_are_not_honored_for_python() {
     let source = file_lines(&[format!("// {} - reason: wrong style.", marker("_LINE"))]);
     let ignores = find_ignores("t.py", &source).unwrap();
     assert!(ignores.singles.is_empty());
-    assert!(ignores.ranges.is_empty());
+    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
 }
 
 #[test]
 fn hash_marker_without_reason_fails_for_python() {
-    let source = file_lines(&[format!("# {}", marker("_LINE")), "x = 1".to_string()]);
+    let source = file_lines(&[format!("# {}", marker("_LINE")), "x = 1".to_owned()]);
     let err = find_ignores("t.py", &source).unwrap_err();
     assert!(
         err.to_string().contains("t.py:1") && err.to_string().contains("reason"),
@@ -284,12 +284,12 @@ fn hash_malformed_directive_fails_for_python() {
 #[test]
 fn hash_range_excludes_boundaries_for_python() {
     let source = file_lines(&[
-        "def f():".to_string(),
+        "def f():".to_owned(),
         format!(
             "    # {} - reason: range opens, issue: 1055.",
             marker("_START")
         ),
-        "    pass".to_string(),
+        "    pass".to_owned(),
         format!(
             "    # {} - reason: range closes, issue: 1055.",
             marker("_STOP")
@@ -306,12 +306,12 @@ fn hash_range_excludes_boundaries_for_python() {
 #[test]
 fn dash_comment_markers_are_honored_for_haskell() {
     let source = file_lines(&[
-        "f = 1".to_string(),
+        "f = 1".to_owned(),
         format!(
             "g = 2 -- {} - reason: fixture, issue: 1055.",
             marker("_LINE")
         ),
-        "h = \"--\"".to_string(),
+        "h = \"--\"".to_owned(),
     ]);
     let ignores = find_ignores("t.hs", &source).unwrap();
     assert!(ignores.singles.contains_key(&2));
@@ -321,15 +321,15 @@ fn dash_comment_markers_are_honored_for_haskell() {
 #[test]
 fn paren_comment_markers_are_honored_for_ocaml() {
     let source = file_lines(&[
-        "let f = 1".to_string(),
+        "let f = 1".to_owned(),
         format!(
             "let g = 2 (* {} - issue: 1055 - reason: fixture. *)",
             marker("_LINE")
         ),
-        "let h = \"(*\"".to_string(),
+        "let h = \"(*\"".to_owned(),
     ]);
     let ignores = find_ignores("t.ml", &source).unwrap();
-    assert_eq!(ignores.singles[&2], "fixture.".to_string());
+    assert_eq!(ignores.singles[&2], "fixture.".to_owned());
     assert!(!is_ignored(&ignores, 3));
 }
 
@@ -337,12 +337,12 @@ fn paren_comment_markers_are_honored_for_ocaml() {
 fn percent_comment_markers_are_honored_for_erlang() {
     for (path, prefix) in [("t.erl", "%"), ("t.erl", "%%"), ("t.hrl", "%")] {
         let source = file_lines(&[
-            "f() ->".to_string(),
+            "f() ->".to_owned(),
             format!(
                 "    ok. {prefix} {} - reason: fixture, issue: 1055.",
                 marker("_LINE")
             ),
-            "    done.".to_string(),
+            "    done.".to_owned(),
         ]);
         let ignores = find_ignores(path, &source).unwrap();
         assert!(ignores.singles.contains_key(&2), "{path} {prefix}");
@@ -371,7 +371,7 @@ fn percent_markers_inside_erlang_strings_atoms_and_char_literals_are_ignored() {
 
 #[test]
 fn percent_marker_without_reason_fails_for_erlang() {
-    let source = file_lines(&[format!("% {}", marker("_LINE")), "x.".to_string()]);
+    let source = file_lines(&[format!("% {}", marker("_LINE")), "x.".to_owned()]);
     let err = find_ignores("t.erl", &source).unwrap_err();
     assert!(
         err.to_string().contains("t.erl:1") && err.to_string().contains("reason"),
@@ -384,14 +384,17 @@ fn slash_markers_are_not_honored_for_erlang() {
     let source = file_lines(&[format!("// {} - reason: wrong style.", marker("_LINE"))]);
     let ignores = find_ignores("t.erl", &source).unwrap();
     assert!(ignores.singles.is_empty());
-    assert!(ignores.ranges.is_empty());
+    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
 }
 
 #[test]
 fn hash_comment_markers_are_honored_for_ruby() {
     let source = file_lines(&[
-        "x = 1  # ".to_string() + &marker("_LINE") + " - reason: fixture, issue: 1055.",
-        "y = 2".to_string(),
+        format!(
+            "x = 1  # {} - reason: fixture, issue: 1055.",
+            marker("_LINE")
+        ),
+        "y = 2".to_owned(),
     ]);
     let ignores = find_ignores("t.rb", &source).unwrap();
     assert!(ignores.singles.contains_key(&1));
@@ -401,8 +404,11 @@ fn hash_comment_markers_are_honored_for_ruby() {
 #[test]
 fn hash_comment_markers_are_honored_for_perl() {
     let source = file_lines(&[
-        "my $x = 1;  # ".to_string() + &marker("_LINE") + " - reason: fixture, issue: 7324.",
-        "my $y = 2;".to_string(),
+        format!(
+            "my $x = 1;  # {} - reason: fixture, issue: 7324.",
+            marker("_LINE")
+        ),
+        "my $y = 2;".to_owned(),
     ]);
     let ignores = find_ignores("t.pm", &source).unwrap();
     assert!(ignores.singles.contains_key(&1));
@@ -413,8 +419,11 @@ fn hash_comment_markers_are_honored_for_perl() {
 fn hash_comment_markers_are_honored_for_powershell() {
     for path in ["t.ps1", "t.psm1"] {
         let source = file_lines(&[
-            "$x = 1  # ".to_string() + &marker("_LINE") + " - reason: fixture, issue: 7328.",
-            "$y = 2".to_string(),
+            format!(
+                "$x = 1  # {} - reason: fixture, issue: 7328.",
+                marker("_LINE")
+            ),
+            "$y = 2".to_owned(),
         ]);
         let ignores = find_ignores(path, &source).unwrap();
         assert!(ignores.singles.contains_key(&1), "{path}");
@@ -425,8 +434,11 @@ fn hash_comment_markers_are_honored_for_powershell() {
 #[test]
 fn slash_comment_markers_are_honored_for_kts() {
     let source = file_lines(&[
-        "val x = 1 // ".to_string() + &marker("_LINE") + " - reason: fixture, issue: 1055.",
-        "val y = 2".to_string(),
+        format!(
+            "val x = 1 // {} - reason: fixture, issue: 1055.",
+            marker("_LINE")
+        ),
+        "val y = 2".to_owned(),
     ]);
     let ignores = find_ignores("t.kts", &source).unwrap();
     assert!(ignores.singles.contains_key(&1));
@@ -437,11 +449,7 @@ fn slash_comment_markers_are_honored_for_kts() {
 fn comments_outside_covered_languages_are_never_scanned() {
     let hash = format!("# {} - reason: hash, issue: 1055.", marker("_LINE"));
     let html = format!("<!-- {} - reason: html, issue: 1055. -->", marker("_LINE"));
-    for (path, line) in [
-        ("t.bzl", hash.clone()),
-        ("t.pyi", hash.clone()),
-        ("t.md", html),
-    ] {
+    for (path, line) in [("t.bzl", hash.clone()), ("t.pyi", hash), ("t.md", html)] {
         let source = file_lines(&[line]);
         let ignores = find_ignores(path, &source).unwrap();
         assert!(ignores.singles.is_empty(), "{path}");
@@ -488,42 +496,42 @@ fn word_boundary_accepts_punctuation_suffix() {
         let source = if suffix == "_STOP" {
             file_lines(&[
                 format!("// {} - reason: opens, issue: 1055.", marker("_START")),
-                "code();".to_string(),
+                "code();".to_owned(),
                 format!("// {open} - reason: closes, issue: 1055."),
             ])
         } else if suffix == "_START" {
             file_lines(&[
                 format!("// {open} - reason: opens, issue: 1055."),
-                "code();".to_string(),
+                "code();".to_owned(),
                 format!("// {} - reason: closes, issue: 1055.", marker("_STOP")),
             ])
         } else {
             file_lines(&[format!("// {open} - reason: ok, issue: 1055.")])
         };
-        assert!(find_ignores("t.rs", &source).is_ok(), "{suffix}");
+        drop(find_ignores("t.rs", &source).unwrap_or_else(|err| panic!("{suffix}: {err}")));
     }
 }
 
 #[test]
 fn block_comment_markers_are_inert_wontfix() {
     let source = file_lines(&[
-        "fn f() {".to_string(),
+        "fn f() {".to_owned(),
         format!("    /* {} - reason: block. */", marker("_LINE")),
-        "    1".to_string(),
-        "}".to_string(),
+        "    1".to_owned(),
+        "}".to_owned(),
     ]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert!(ignores.singles.is_empty());
-    assert!(ignores.ranges.is_empty());
+    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
 }
 
 #[test]
 fn raw_string_markers_are_inert_wontfix() {
     let tricky = format!("let s = r#\"code with // {} inside\"#;", marker("_LINE"));
-    let source = file_lines(&[tricky, "real();".to_string()]);
+    let source = file_lines(&[tricky, "real();".to_owned()]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert!(ignores.singles.is_empty());
-    assert!(ignores.ranges.is_empty());
+    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
 }
 
 #[test]
@@ -539,9 +547,9 @@ fn bare_policy_without_reason_is_rejected() {
 #[test]
 fn bare_policy_on_previous_line_is_rejected() {
     let source = file_lines(&[
-        "    // policy: docs/cli/commands/build-test-coverage.md".to_string(),
+        "    // policy: docs/cli/commands/build-test-coverage.md".to_owned(),
         format!("    // {}", marker("_LINE")),
-        "    1".to_string(),
+        "    1".to_owned(),
     ]);
     let err = find_ignores("t.rs", &source).unwrap_err();
     assert!(err.to_string().contains("bare policy"), "{err}");
@@ -580,9 +588,9 @@ fn reason_plus_issue_plus_policy_is_accepted() {
 #[test]
 fn split_reason_and_issue_across_lines_is_accepted() {
     let source = file_lines(&[
-        "    // reason: thin shim.".to_string(),
+        "    // reason: thin shim.".to_owned(),
         format!("    // {} - issue: 1055.", marker("_LINE")),
-        "    1".to_string(),
+        "    1".to_owned(),
     ]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert!(ignores.singles.contains_key(&2));
@@ -605,7 +613,7 @@ fn long_reason_fails_for_range_start() {
     let long = "y".repeat(MAX_REASON_LEN + 40);
     let source = file_lines(&[
         format!("// {} - reason: {long}, issue: 1055", marker("_START")),
-        "code();".to_string(),
+        "code();".to_owned(),
         format!("// {} - reason: closes, issue: 1055.", marker("_STOP")),
     ]);
     let err = find_ignores("t.rs", &source).unwrap_err();
@@ -628,15 +636,15 @@ fn max_length_reason_passes_at_boundary() {
 #[test]
 fn multibyte_reason_at_the_character_limit_passes() {
     let suffix = ", issue: 1055";
-    let exact = "é".repeat(MAX_REASON_LEN - suffix.len());
+    let exact = "\u{e9}".repeat(MAX_REASON_LEN - suffix.len());
     let source = file_lines(&[format!("// {} - reason: {exact}{suffix}", marker("_LINE"))]);
-    assert!(find_ignores("t.rs", &source).is_ok());
+    drop(find_ignores("t.rs", &source).expect("expected success"));
 }
 
 #[test]
 fn multibyte_reason_reports_its_length_in_characters() {
     let suffix = ", issue: 1055";
-    let long = "é".repeat(MAX_REASON_LEN - suffix.len() + 1);
+    let long = "\u{e9}".repeat(MAX_REASON_LEN - suffix.len() + 1);
     let source = file_lines(&[format!("// {} - reason: {long}{suffix}", marker("_LINE"))]);
     let err = find_ignores("t.rs", &source).unwrap_err();
     assert!(
@@ -649,11 +657,11 @@ fn multibyte_reason_reports_its_length_in_characters() {
 #[test]
 fn empty_policy_reason_fails() {
     let source = file_lines(&[
-        "    // policy:   ".to_string(),
+        "    // policy:   ".to_owned(),
         format!("    // {}", marker("_LINE")),
-        "    1".to_string(),
+        "    1".to_owned(),
     ]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
@@ -678,5 +686,5 @@ fn reason_wins_when_line_carries_both_keys() {
     )]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert!(ignores.singles.contains_key(&1));
-    assert_eq!(ignores.singles[&1], "first policy: second.".to_string());
+    assert_eq!(ignores.singles[&1], "first policy: second.".to_owned());
 }

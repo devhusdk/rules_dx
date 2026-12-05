@@ -1,8 +1,18 @@
+#![expect(
+    clippy::unnecessary_wraps,
+    reason = "fakes implement the spawn function-pointer signature"
+)]
+
 use super::real_fixtures::*;
 use super::*;
 use crate::FileInput;
+use core::fmt::Write as _;
 use quality_result::encode_validated;
 use quality_result::proto::Convergence;
+use quality_result::proto::Diagnostic;
+use quality_result::proto::FileEdits;
+use std::env;
+use std::fs;
 
 pub(super) fn markdown_links(
     argv: &[OsString],
@@ -15,13 +25,13 @@ pub(super) fn markdown_links(
     while index < argv.len() {
         if argv[index] == "--source" {
             let mapping = argv[index + 1].to_string_lossy().into_owned();
-            let (workspace, absolute) = mapping.split_once('=').expect("--source maps WS=ABS");
-            let bytes = std::fs::read(absolute).expect("checked file is materialized");
-            let text = String::from_utf8(bytes).expect("checked bytes are UTF-8");
+            let (workspace, absolute) = mapping
+                .split_once('=')
+                .ok_or_else(|| io::Error::other("--source maps WS=ABS"))?;
+            let bytes = fs::read(absolute)?;
+            let text = String::from_utf8(bytes).map_err(io::Error::other)?;
             if text.contains("BROKEN") {
-                out.push_str(&format!(
-                    "{{\"path\":\"{workspace}\",\"line\":2,\"kind\":\"heading-hierarchy\",\"message\":\"link target nope.md does not match a checked source\"}}\n"
-                ));
+                writeln!(out, "{{\"path\":\"{workspace}\",\"line\":2,\"kind\":\"heading-hierarchy\",\"message\":\"link target nope.md does not match a checked source\"}}").map_err(io::Error::other)?;
             }
             index += 1;
         }
@@ -40,7 +50,7 @@ pub(super) fn markdown_broken(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let _ = last_file(argv);
+    let _unused: String = last_file(argv);
     Ok(ChildOutput {
         code: Some(2),
         stdout: Vec::new(),
@@ -99,7 +109,7 @@ pub(super) fn failing_fix(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let _ = last_file(argv);
+    let _unused: String = last_file(argv);
     Ok(ChildOutput {
         code: Some(1),
         stdout: Vec::new(),
@@ -113,7 +123,7 @@ pub(super) fn deleting_fix(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    std::fs::remove_file(last_file(argv)).expect("fix removes the file");
+    fs::remove_file(last_file(argv)).expect("fix removes the file");
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -127,7 +137,7 @@ pub(super) fn binary_fix(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    std::fs::write(last_file(argv), b"\xff").expect("fix writes bytes");
+    fs::write(last_file(argv), b"\xff").expect("fix writes bytes");
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -137,14 +147,12 @@ pub(super) fn binary_fix(
 
 #[test]
 pub(super) fn real_spawn_reports_missing_binaries() {
-    assert!(
-        real_spawn(
-            &[OsString::from("/nonexistent-dx-tool-binary")],
-            Path::new("/tmp"),
-            &[]
-        )
-        .is_err()
-    );
+    real_spawn(
+        &[OsString::from("/nonexistent-dx-tool-binary")],
+        Path::new("/tmp"),
+        &[],
+    )
+    .expect_err("missing binary fails");
 }
 
 #[test]
@@ -161,7 +169,7 @@ pub(super) fn rustfmt_pipeline_fixes_dirty_files_to_stable() {
     let files = vec![file("src/main.rs", "x  \ny\t")];
     let result = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect("real pipeline");
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     assert_eq!(result.completed_rounds, 2);
     assert_eq!(result.initial_diagnostics.len(), 1);
     assert_eq!(result.initial_diagnostics[0].tool_id, "rustfmt");
@@ -169,13 +177,13 @@ pub(super) fn rustfmt_pipeline_fixes_dirty_files_to_stable() {
         result.initial_diagnostics[0].message,
         "file is not formatted"
     );
-    assert!(result.terminal_diagnostics.is_empty());
-    assert!(result.initial_diagnostics.iter().all(|d| d.fixable));
+    assert_eq!(result.terminal_diagnostics, Vec::<Diagnostic>::new());
+    assert!(result.initial_diagnostics.iter().all(|item| item.fixable));
     assert_eq!(result.replacements.len(), 1);
     assert_eq!(result.replacements[0].edits[0].start_byte, 1);
     assert_eq!(result.replacements[0].edits[0].end_byte, 6);
     assert_eq!(result.replacements[0].edits[0].replacement, b"\ny");
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).expect("result encodes");
 }
 
 #[test]
@@ -188,9 +196,9 @@ pub(super) fn rustfmt_fix_keeps_module_siblings_available() {
     ];
     let result = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect("real pipeline");
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     assert_eq!(result.initial_diagnostics.len(), 1);
-    assert!(result.terminal_diagnostics.is_empty());
+    assert_eq!(result.terminal_diagnostics, Vec::<Diagnostic>::new());
     assert_eq!(result.replacements.len(), 1);
     assert_eq!(result.replacements[0].path, "src/lib.rs");
 }
@@ -207,16 +215,27 @@ pub(super) fn rustfmt_crate_root_with_unformatted_modules_is_fixable_for_every_p
         file("src/lib.rs", "pub mod candidate;\npub fn f( ){ }  \n"),
         file("src/candidate.rs", "pub fn candidate() {}  \n"),
     ];
-    let forwarder = run_real_pipeline("//deploy/private/release:x", "format", &stages, &files, &backend)
-        .expect("forwarder pipeline");
-    assert_eq!(forwarder.convergence, Convergence::Stable as i32);
+    let forwarder = run_real_pipeline(
+        "//deploy/private/release:x",
+        "format",
+        &stages,
+        &files,
+        &backend,
+    )
+    .expect("forwarder pipeline");
+    assert_eq!(forwarder.convergence, i32::from(Convergence::Stable));
     assert_eq!(forwarder.initial_diagnostics.len(), 2);
-    assert!(forwarder.initial_diagnostics.iter().all(|d| d.fixable));
-    assert!(forwarder.terminal_diagnostics.is_empty());
+    assert!(
+        forwarder
+            .initial_diagnostics
+            .iter()
+            .all(|item| item.fixable)
+    );
+    assert_eq!(forwarder.terminal_diagnostics, Vec::<Diagnostic>::new());
     let paths: BTreeSet<&str> = forwarder
         .replacements
         .iter()
-        .map(|r| r.path.as_str())
+        .map(|item| item.path.as_str())
         .collect();
     assert_eq!(paths, BTreeSet::from(["src/candidate.rs", "src/lib.rs"]));
     let upstream = run_real_pipeline(
@@ -227,7 +246,7 @@ pub(super) fn rustfmt_crate_root_with_unformatted_modules_is_fixable_for_every_p
         &backend,
     )
     .expect("upstream pipeline");
-    assert!(upstream.initial_diagnostics.iter().all(|d| d.fixable));
+    assert!(upstream.initial_diagnostics.iter().all(|item| item.fixable));
     assert_eq!(upstream.replacements, forwarder.replacements);
 }
 
@@ -249,10 +268,10 @@ pub(super) fn rustfmt_supporting_modules_resolve_but_are_never_owned() {
         &backend,
     )
     .expect("real pipeline");
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     assert_eq!(result.initial_diagnostics.len(), 1);
     assert_eq!(result.initial_diagnostics[0].path, "src/lib.rs");
-    assert!(result.terminal_diagnostics.is_empty());
+    assert_eq!(result.terminal_diagnostics, Vec::<Diagnostic>::new());
     assert_eq!(result.replacements.len(), 1);
     assert_eq!(result.replacements[0].path, "src/lib.rs");
 }
@@ -273,7 +292,8 @@ pub(super) fn rustfmt_missing_module_fails_with_rustfmt_stderr() {
     );
     assert!(text.starts_with(&head), "{text}");
     assert!(
-        text[head.len()..].starts_with(" (config rustfmt.toml): Error writing files"),
+        text.strip_prefix(head.as_str())
+            .is_some_and(|rest| rest.starts_with(" (config rustfmt.toml): Error writing files")),
         "{text}"
     );
 }
@@ -311,7 +331,7 @@ pub(super) fn rustfmt_fix_stages_child_modules_as_empty_placeholders() {
     ];
     let result = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect("lib.rs is fixed against a placeholder child");
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     let paths: Vec<&str> = result
         .replacements
         .iter()
@@ -355,7 +375,7 @@ pub(super) fn rustfmt_parent_relative_path_module_is_formatted() {
     ];
     let result = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect("path module is matched");
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     let paths: Vec<&str> = result
         .replacements
         .iter()
@@ -374,7 +394,7 @@ pub(super) fn rustfmt_syntax_errors_keep_the_input_and_stay_diagnostics() {
     ];
     let result = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect("syntax errors are diagnostics");
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     let paths: Vec<&str> = result
         .replacements
         .iter()
@@ -428,7 +448,7 @@ pub(super) fn vale_pipeline_reports_without_rewriting() {
     let files = vec![file("doc.md", "aaa cotton bbb\n")];
     let result = run_real_pipeline("//core/quality:test", "lint", &stages, &files, &backend)
         .expect("real pipeline");
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     assert_eq!(result.completed_rounds, 1);
     assert_eq!(result.initial_diagnostics.len(), 1);
     assert_eq!(result.initial_diagnostics[0].rule_id, "Test.Cotton");
@@ -441,16 +461,16 @@ pub(super) fn vale_pipeline_reports_without_rewriting() {
     );
     assert!(!result.initial_diagnostics[0].fixable);
     assert_eq!(result.terminal_diagnostics.len(), 1);
-    assert!(result.replacements.is_empty());
-    assert!(encode_validated(&result).is_ok());
+    assert_eq!(result.replacements, Vec::<FileEdits>::new());
+    encode_validated(&result).expect("result encodes");
 }
 
 #[test]
 pub(super) fn markdown_check_reports_workspace_keyed_findings() {
     let backend = backend_for("markdown_check", plain_tool(), markdown_links);
     let mut inputs = BTreeMap::new();
-    inputs.insert("doc/guide.md".to_owned(), "# Guide\n\nBROKEN\n".to_owned());
-    inputs.insert("README.md".to_owned(), "# Readme\n".to_owned());
+    let _guide = inputs.insert("doc/guide.md".to_owned(), "# Guide\n\nBROKEN\n".to_owned());
+    let _readme = inputs.insert("README.md".to_owned(), "# Readme\n".to_owned());
     let findings = backend
         .diagnose("markdown_check", "lint", &inputs)
         .expect("diagnosed");
@@ -470,13 +490,13 @@ pub(super) fn markdown_check_pipeline_is_stable_without_rewriting() {
     let files = vec![file("doc/guide.md", "# Guide\n\nBROKEN\n")];
     let result = run_real_pipeline("//core/quality:test", "lint", &stages, &files, &backend)
         .expect("real pipeline");
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     assert_eq!(result.completed_rounds, 1);
     assert_eq!(result.initial_diagnostics.len(), 1);
     assert_eq!(result.initial_diagnostics[0].tool_id, "markdown_check");
     assert_eq!(result.terminal_diagnostics.len(), 1);
-    assert!(result.replacements.is_empty());
-    assert!(encode_validated(&result).is_ok());
+    assert_eq!(result.replacements, Vec::<FileEdits>::new());
+    encode_validated(&result).expect("result encodes");
 }
 
 pub(super) fn markdown_sibling_links(
@@ -491,13 +511,13 @@ pub(super) fn markdown_sibling_links(
     while index < argv.len() {
         if argv[index] == "--source" {
             let mapping = argv[index + 1].to_string_lossy().into_owned();
-            let (workspace, absolute) = mapping.split_once('=').expect("--source maps WS=ABS");
-            let bytes = std::fs::read(absolute).expect("checked file is materialized");
-            let text = String::from_utf8(bytes).expect("checked bytes are UTF-8");
+            let (workspace, absolute) = mapping
+                .split_once('=')
+                .ok_or_else(|| io::Error::other("--source maps WS=ABS"))?;
+            let bytes = fs::read(absolute)?;
+            let text = String::from_utf8(bytes).map_err(io::Error::other)?;
             if text.contains("BROKEN") && !seen_sibling {
-                out.push_str(&format!(
-                    "{{\"path\":\"{workspace}\",\"line\":2,\"kind\":\"heading-hierarchy\",\"message\":\"link target nope.md does not match a checked source\"}}\n"
-                ));
+                writeln!(out, "{{\"path\":\"{workspace}\",\"line\":2,\"kind\":\"heading-hierarchy\",\"message\":\"link target nope.md does not match a checked source\"}}").map_err(io::Error::other)?;
             }
             index += 1;
         }
@@ -514,7 +534,7 @@ pub(super) fn markdown_sibling_links(
 pub(super) fn markdown_siblings_reach_the_checker_invocation() {
     let backend = backend_for("markdown_check", plain_tool(), markdown_sibling_links);
     let mut siblings = BTreeMap::new();
-    siblings.insert("LICENSE".to_owned(), "license text\n".to_owned());
+    let _unused = siblings.insert("LICENSE".to_owned(), "license text\n".to_owned());
     let without = backend
         .diagnose_with_siblings(
             "markdown_check",
@@ -532,7 +552,7 @@ pub(super) fn markdown_siblings_reach_the_checker_invocation() {
             &siblings,
         )
         .expect("diagnosed");
-    assert!(with.is_empty());
+    assert_eq!(with, Vec::<Diagnostic>::new());
 }
 
 #[test]
@@ -550,13 +570,13 @@ pub(super) fn markdown_siblings_stay_out_of_snapshots_and_stages() {
         &backend,
     )
     .expect("real pipeline");
-    assert!(result.initial_diagnostics.is_empty());
-    assert!(result.terminal_diagnostics.is_empty());
+    assert_eq!(result.initial_diagnostics, Vec::<Diagnostic>::new());
+    assert_eq!(result.terminal_diagnostics, Vec::<Diagnostic>::new());
     assert_eq!(result.original_snapshot.len(), 1);
     assert_eq!(result.original_snapshot[0].path, "doc/guide.md");
     assert_eq!(result.terminal_snapshot.len(), 1);
-    assert!(result.replacements.is_empty());
-    assert!(encode_validated(&result).is_ok());
+    assert_eq!(result.replacements, Vec::<FileEdits>::new());
+    encode_validated(&result).expect("result encodes");
 }
 
 #[test]
@@ -578,7 +598,7 @@ fn resolve_inputs_are_staged_but_never_become_quality_sources() {
     .expect("resolve pipeline");
     assert_eq!(result.original_snapshot.len(), 1);
     assert_eq!(result.original_snapshot[0].path, "doc/guide.md");
-    assert!(result.initial_diagnostics.is_empty());
+    assert_eq!(result.initial_diagnostics, Vec::<Diagnostic>::new());
     for duplicate in [
         vec![file("doc/guide.md", "duplicate")],
         vec![file("LICENSE", "duplicate")],
@@ -615,7 +635,8 @@ fn resolve_inputs_are_staged_but_never_become_quality_sources() {
             &backend
         ),
         Err(RunnerError::InvalidUtf8 {
-            path: "doc/target.md".to_owned()
+            path: "doc/target.md".to_owned(),
+            reason: "invalid utf-8 sequence of 1 bytes from index 0".to_owned(),
         })
     );
 }
@@ -661,6 +682,7 @@ pub(super) fn sibling_non_utf8_fails() {
         ),
         Err(RunnerError::InvalidUtf8 {
             path: "LICENSE".to_owned(),
+            reason: "invalid utf-8 sequence of 1 bytes from index 0".to_owned(),
         })
     );
 }
@@ -735,7 +757,7 @@ pub(super) fn buildifier_format_keeps_only_format_findings() {
         .diagnose("buildifier", "format", &single("a.bzl", "x = 1\n"))
         .expect("diagnosed");
     assert_eq!(findings.len(), 1);
-    assert!(findings[0].rule_id.is_empty());
+    assert_eq!(findings[0].rule_id, "");
     assert_eq!(findings[0].message, "file is not formatted");
 }
 
@@ -831,12 +853,12 @@ pub(super) fn taplo_pipeline_formats_a_config_source_to_stable() {
     let files = vec![file(".taplo.toml", "a=1\n")];
     let result = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect("real pipeline");
-    assert_eq!(result.convergence, Convergence::Stable as i32);
-    assert!(result.terminal_diagnostics.is_empty());
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
+    assert_eq!(result.terminal_diagnostics, Vec::<Diagnostic>::new());
     assert_eq!(result.initial_diagnostics.len(), 1);
-    assert!(result.initial_diagnostics.iter().all(|d| d.fixable));
+    assert!(result.initial_diagnostics.iter().all(|item| item.fixable));
     assert_eq!(result.replacements.len(), 1);
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).expect("result encodes");
 }
 
 #[test]
@@ -855,7 +877,7 @@ pub(super) fn rustfmt_hinted_config_reaches_the_tool() {
             &single("src/main.rs", "fn main() {}\n"),
         )
         .expect("diagnosed");
-    assert!(findings.is_empty());
+    assert_eq!(findings, Vec::<Diagnostic>::new());
 }
 
 #[test]
@@ -912,7 +934,7 @@ pub(super) fn rustfmt_caller_edition_reaches_the_tool() {
             &single("src/main.rs", "fn main() {}\n"),
         )
         .expect("diagnosed");
-    assert!(findings.is_empty());
+    assert_eq!(findings, Vec::<Diagnostic>::new());
 }
 
 #[test]
@@ -927,11 +949,11 @@ pub(super) fn rustfmt_without_edition_fails_the_action() {
         .expect_err("missing edition fails");
     assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("request tool edition"));
-    let err = backend
+    let fix_err = backend
         .apply_fix("rustfmt", "src/main.rs", "fn main() {}\n", "format")
         .expect_err("missing edition fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
-    assert!(err.to_string().contains("request tool edition"));
+    assert!(matches!(fix_err, RunnerError::ToolExecution { .. }));
+    assert!(fix_err.to_string().contains("request tool edition"));
 }
 
 pub(super) fn gofumpt_lang_passthrough(
@@ -958,8 +980,8 @@ pub(super) fn gofumpt_check_and_fix_share_the_caller_lang() {
     let findings = backend
         .diagnose("gofumpt", "format", &single("a.go", "package a\n"))
         .expect("diagnosed");
-    assert!(findings.is_empty());
-    backend
+    assert_eq!(findings, Vec::<Diagnostic>::new());
+    let _unused = backend
         .apply_fix("gofumpt", "a.go", "package a\n", "format")
         .expect("fixed");
 }
@@ -972,11 +994,11 @@ pub(super) fn gofumpt_without_lang_fails_the_action() {
         .expect_err("missing lang fails");
     assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("--tool-edition"));
-    let err = backend
+    let fix_err = backend
         .apply_fix("gofumpt", "a.go", "package a\n", "format")
         .expect_err("missing lang fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
-    assert!(err.to_string().contains("--tool-edition"));
+    assert!(matches!(fix_err, RunnerError::ToolExecution { .. }));
+    assert!(fix_err.to_string().contains("--tool-edition"));
 }
 
 pub(super) fn no_spawn(
@@ -999,7 +1021,7 @@ pub(super) fn clippy_delegated_parses_upstream_file_without_spawning() {
             &single("src/main.rs", "let y = v.len() == 0;\n"),
         )
         .expect("diagnosed");
-    std::fs::remove_file(&path).expect("remove upstream fixture");
+    fs::remove_file(&path).expect("remove upstream fixture");
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].rule_id, "clippy::len_zero");
     assert_eq!(
@@ -1022,11 +1044,11 @@ pub(super) fn clippy_delegated_related_context_resolves_against_declared_files()
     let path = fixture.path().to_path_buf();
     let backend = backend_for("clippy", delegated_tool(path.clone()), no_spawn);
     let mut files = single("src/a.rs", "let x;\n");
-    files.insert("src/b.rs".to_owned(), "a\r\n\u{e9}y\n".to_owned());
+    let _unused = files.insert("src/b.rs".to_owned(), "a\r\n\u{e9}y\n".to_owned());
     let findings = backend
         .diagnose("clippy", "lint", &files)
         .expect("diagnosed");
-    std::fs::remove_file(&path).expect("remove upstream fixture");
+    fs::remove_file(&path).expect("remove upstream fixture");
     assert_eq!(findings.len(), 1);
     let related = &findings[0].related;
     assert_eq!(related.len(), 3);
@@ -1049,7 +1071,7 @@ pub(super) fn clippy_delegated_fix_is_check_only() {
     let patched = backend
         .apply_fix("clippy", "src/main.rs", "let y = v.len() == 0;\n", "lint")
         .expect("check-only keeps input");
-    std::fs::remove_file(&path).expect("remove upstream fixture");
+    fs::remove_file(&path).expect("remove upstream fixture");
     assert_eq!(patched, "let y = v.len() == 0;\n");
 }
 
@@ -1057,11 +1079,11 @@ pub(super) fn clippy_delegated_fix_is_check_only() {
 pub(super) fn clippy_delegated_missing_file_fails_the_action() {
     let scratch = tempfile::Builder::new()
         .prefix("dx-delegated-clippy-")
-        .tempdir_in(std::env::temp_dir())
+        .tempdir_in(env::temp_dir())
         .expect("scratch");
     let missing = scratch.path().join("absent");
     let backend = backend_for("clippy", delegated_tool(missing), no_spawn);
-    backend
+    let _unused = backend
         .diagnose(
             "clippy",
             "lint",
@@ -1082,8 +1104,8 @@ pub(super) fn clippy_delegated_empty_file_reports_no_findings() {
             &single("src/main.rs", "let y = v.len() == 0;\n"),
         )
         .expect("diagnosed");
-    std::fs::remove_file(&path).expect("remove upstream fixture");
-    assert!(findings.is_empty());
+    fs::remove_file(&path).expect("remove upstream fixture");
+    assert_eq!(findings, Vec::<Diagnostic>::new());
 }
 
 #[test]
@@ -1098,7 +1120,7 @@ pub(super) fn rustc_delegated_parses_upstream_file_without_spawning() {
             &single("src/main.rs", "fn f(x: i32) {}\nfn g() { f(\"oops\"); }\n"),
         )
         .expect("diagnosed");
-    std::fs::remove_file(&path).expect("remove upstream fixture");
+    fs::remove_file(&path).expect("remove upstream fixture");
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].rule_id, "E0308");
     assert_eq!(
@@ -1118,7 +1140,7 @@ pub(super) fn rustc_delegated_fix_is_check_only() {
     let patched = backend
         .apply_fix("rustc", "src/main.rs", text, "typecheck")
         .expect("check-only keeps input");
-    std::fs::remove_file(&path).expect("remove upstream fixture");
+    fs::remove_file(&path).expect("remove upstream fixture");
     assert_eq!(patched, text);
 }
 
@@ -1143,35 +1165,35 @@ pub(super) fn clang_tidy_without_upstream_context_fails_closed() {
 }
 
 #[test]
-pub(super) fn xmllint_without_a_declared_binary_fails_closed() {
+pub(super) fn xml_check_without_a_declared_binary_fails_closed() {
     let scratch = tempfile::Builder::new()
-        .prefix("dx-xmllint-missing-")
-        .tempdir_in(std::env::temp_dir())
+        .prefix("dx-xml-check-missing-")
+        .tempdir_in(env::temp_dir())
         .expect("scratch");
     let tool = RealTool {
-        binary: scratch.path().join("xmllint"),
+        binary: scratch.path().join("quality_xml"),
         ..plain_tool()
     };
-    let backend = backend_for("xmllint", tool, real_spawn);
+    let backend = backend_for("xml_check", tool, real_spawn);
     let error = backend
-        .diagnose("xmllint", "lint", &single("a.xml", "<a/>\n"))
-        .expect_err("xmllint without a binary is rejected");
+        .diagnose("xml_check", "lint", &single("a.xml", "<a/>\n"))
+        .expect_err("xml_check without a binary is rejected");
     assert!(
         matches!(error, RunnerError::ToolExecution { .. }),
         "{error}"
     );
-    assert!(error.to_string().contains("xmllint"), "{error}");
+    assert!(error.to_string().contains("xml_check"), "{error}");
 }
 
 #[test]
 pub(super) fn rustc_delegated_missing_file_fails_the_action() {
     let scratch = tempfile::Builder::new()
         .prefix("dx-delegated-rustc-")
-        .tempdir_in(std::env::temp_dir())
+        .tempdir_in(env::temp_dir())
         .expect("scratch");
     let missing = scratch.path().join("absent");
     let backend = backend_for("rustc", delegated_tool(missing), no_spawn);
-    backend
+    let _unused = backend
         .diagnose(
             "rustc",
             "typecheck",
@@ -1192,8 +1214,8 @@ pub(super) fn rustc_delegated_empty_file_reports_no_findings() {
             &single("src/main.rs", "fn f(x: i32) {}\nfn g() { f(\"oops\"); }\n"),
         )
         .expect("diagnosed");
-    std::fs::remove_file(&path).expect("remove upstream fixture");
-    assert!(findings.is_empty());
+    fs::remove_file(&path).expect("remove upstream fixture");
+    assert_eq!(findings, Vec::<Diagnostic>::new());
 }
 
 #[test]
@@ -1205,7 +1227,7 @@ pub(super) fn rustc_apply_is_check_only() {
     let patched = backend
         .apply_fix("rustc", "src/main.rs", text, "typecheck")
         .expect("unchanged");
-    std::fs::remove_file(&path).expect("remove upstream fixture");
+    fs::remove_file(&path).expect("remove upstream fixture");
     assert_eq!(patched, text);
 }
 
@@ -1234,10 +1256,10 @@ pub(super) fn custom_tool_ids_have_no_dispatch() {
         .expect_err("no dispatch");
     assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("unsupported real tool"));
-    let err = backend
+    let fix_err = backend
         .apply_fix("custom", "src/main.rs", "x\n", "lint")
         .expect_err("no dispatch");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(fix_err, RunnerError::ToolExecution { .. }));
 }
 
 #[test]
@@ -1266,10 +1288,10 @@ pub(super) fn taplo_grammar_failure_fails_the_action() {
         .diagnose("taplo", "lint", &single("a.toml", "a = 1\n"))
         .expect_err("grammar fails");
     assert!(matches!(err, RunnerError::ToolOutput { .. }));
-    let err = backend
+    let fix_err = backend
         .apply_fix("clippy", "src/main.rs", "x\n", "lint")
         .expect_err("clippy without resolution fails");
-    assert!(matches!(err, RunnerError::UnknownTool { .. }));
+    assert!(matches!(fix_err, RunnerError::UnknownTool { .. }));
 }
 
 #[test]

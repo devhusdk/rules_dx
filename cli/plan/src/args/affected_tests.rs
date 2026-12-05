@@ -20,32 +20,55 @@ fn affected_is_accepted_by_the_scope_taking_commands() {
         let words = [command.name(), "--affected"];
         let invocation = parse(&strings(&words)).expect("parses");
         assert!(invocation.affected, "{}", command.name());
-        assert!(invocation.targets.is_empty());
+        assert_eq!(invocation.targets, Vec::<String>::new());
     }
 }
 
 #[test]
-fn affected_conflicts_with_scopes_and_here() {
-    assert_eq!(
-        parse(&strings(&["test", "--affected", "//a:b"])),
-        Err(ArgsError::ConflictingAffected)
-    );
-    assert_eq!(
-        parse(&strings(&["test", "//a:b", "--affected"])),
-        Err(ArgsError::ConflictingAffected)
-    );
+fn affected_takes_scopes_on_the_graph_commands() {
+    for command in [
+        Command::Build,
+        Command::Test,
+        Command::Coverage,
+        Command::Lint,
+        Command::Typecheck,
+        Command::Format,
+        Command::Check,
+    ] {
+        let name = command.name();
+        for words in [
+            [name, "--affected", "//a/..."],
+            [name, "//a/...", "--affected"],
+        ] {
+            let invocation = parse(&strings(&words)).expect("parses");
+            assert!(invocation.affected, "{name}");
+            assert_eq!(invocation.targets, ["//a/..."], "{name}");
+        }
+    }
+    for command in [Command::Security, Command::License, Command::Deploy] {
+        assert_eq!(
+            parse(&strings(&[command.name(), "--affected", "//a:b"])),
+            Err(ArgsError::ConflictingAffected),
+            "{}",
+            command.name()
+        );
+    }
+}
+
+#[test]
+fn affected_conflicts_with_here() {
     assert_eq!(
         parse(&strings(&["lint", "--affected", "--here"])),
         Err(ArgsError::AffectedWithHere)
     );
-    assert!(parse(&strings(&["test", "--affected=yes"])).is_err());
+    drop(parse(&strings(&["test", "--affected=yes"])).unwrap_err());
 }
 
 #[test]
 fn the_grammar_accepts_affected_exactly_for_the_affected_owners() {
     use crate::args::command::owners::AFFECTED_OWNERS;
     use crate::args::grammar::accepts_long;
-    use clap::ValueEnum;
+    use clap::ValueEnum as _;
     for command in Command::value_variants() {
         assert_eq!(
             accepts_long(*command, "affected"),
@@ -77,4 +100,83 @@ fn since_needs_affected() {
         parse(&strings(&["test", "--since", "HEAD~1"])),
         Err(ArgsError::SinceNeedsAffected)
     ));
+}
+
+#[test]
+fn deploy_takes_affected_and_since_but_no_label() {
+    let invocation = parse(&strings(&["deploy", "--affected", "--since=main"])).expect("parses");
+    assert!(invocation.affected);
+    assert_eq!(invocation.targets, Vec::<String>::new());
+    assert_eq!(
+        parse(&strings(&["deploy", "--affected", "//a:b"])),
+        Err(ArgsError::ConflictingAffected)
+    );
+    drop(parse(&strings(&["deploy", "--since=main"])).unwrap_err());
+}
+
+#[test]
+fn base_needs_affected_and_excludes_since() {
+    let got = parse(&strings(&[
+        "test",
+        "--affected",
+        "--base",
+        "origin/develop",
+    ]))
+    .expect("base");
+    assert_eq!(got.base.as_deref(), Some("origin/develop"));
+    assert_eq!(got.since, None);
+    assert!(matches!(
+        parse(&strings(&["test", "--base", "origin/develop"])),
+        Err(ArgsError::BaseNeedsAffected)
+    ));
+    drop(parse(&strings(&["test", "--affected", "--base=a", "--since=b"])).unwrap_err());
+    drop(parse(&strings(&["test", "--affected", "--base="])).unwrap_err());
+}
+
+#[test]
+fn lint_scope_needs_affected_and_only_lint_and_check_take_it() {
+    for command in ["lint", "check"] {
+        let closure =
+            parse(&strings(&[command, "--affected", "--lint-scope=closure"])).expect("closure");
+        assert!(closure.lint_closure, "{command}");
+        let direct =
+            parse(&strings(&[command, "--affected", "--lint-scope", "direct"])).expect("direct");
+        assert!(!direct.lint_closure, "{command}");
+        let default = parse(&strings(&[command, "--affected"])).expect("default");
+        assert!(!default.lint_closure, "{command}");
+        assert_eq!(
+            parse(&strings(&[command, "--lint-scope=closure"])),
+            Err(ArgsError::LintScopeNeedsAffected)
+        );
+        drop(parse(&strings(&[command, "--affected", "--lint-scope=all"])).unwrap_err());
+    }
+    for command in ["test", "format", "typecheck"] {
+        drop(parse(&strings(&[command, "--affected", "--lint-scope=closure"])).unwrap_err());
+    }
+}
+
+#[test]
+fn check_coverage_takes_the_affected_or_the_whole_repository_scope() {
+    for words in [
+        &["check", "--coverage"][..],
+        &["check", "--coverage", "//..."],
+        &["check", "--affected", "--coverage"],
+        &["check", "--affected", "--coverage", "//a/..."],
+    ] {
+        assert!(
+            parse(&strings(words)).expect("parses").coverage,
+            "{words:?}"
+        );
+    }
+    for words in [
+        &["check", "--coverage", "//a/..."][..],
+        &["check", "--coverage", "//...", "//a:x"],
+        &["check", "--coverage", "--here"],
+    ] {
+        assert_eq!(
+            parse(&strings(words)),
+            Err(ArgsError::CoverageNeedsAffected),
+            "{words:?}"
+        );
+    }
 }

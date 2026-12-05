@@ -1,17 +1,20 @@
 #include <memory>
 #include <string>
 
-#include <gtest/gtest.h>
 #include <grpcpp/grpcpp.h>
+#include <grpcpp/support/status.h>
+#include <gtest/gtest.h>
 
 #include "gazelle/protobuf/tests/roundtrip/grpc_app/greeter.grpc.pb.h"
+#include "gazelle/protobuf/tests/roundtrip/grpc_app/greeter.pb.h"
 
 namespace {
 
 class GreeterImpl final : public greeter::Greeter::Service {
- public:
-  grpc::Status SayHello(grpc::ServerContext*, const greeter::HelloRequest* request,
-                        greeter::HelloReply* reply) override {
+public:
+  grpc::Status SayHello(grpc::ServerContext * /*context*/,
+                        const greeter::HelloRequest *request,
+                        greeter::HelloReply *reply) override {
     reply->set_message("hello " + request->name());
     return grpc::Status::OK;
   }
@@ -24,7 +27,8 @@ TEST(GreeterTest, InProcessCall) {
   std::unique_ptr<grpc::Server> server = builder.BuildAndStart();
   ASSERT_NE(server, nullptr);
 
-  auto stub = greeter::Greeter::NewStub(server->InProcessChannel(grpc::ChannelArguments()));
+  auto stub = greeter::Greeter::NewStub(
+      server->InProcessChannel(grpc::ChannelArguments()));
   greeter::HelloRequest request;
   request.set_name("dx");
   greeter::HelloReply reply;
@@ -34,4 +38,4 @@ TEST(GreeterTest, InProcessCall) {
   server->Shutdown();
 }
 
-}  // namespace
+} // namespace

@@ -13,7 +13,7 @@ TOOLS = [
             suffixes = [".sqlfluff", ".cfg", ".ini"],
             files = [".sqlfluff"],
             ext = "cfg",
-            tier_active = True,
+            ships_config = True,
         ),
         severity = severity(
             default = "warning",
@@ -32,14 +32,12 @@ TOOLS = [
                 classes = ["sql"],
                 family = "sql",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
             ),
             row(
                 capability = "lint",
                 classes = ["sql"],
                 family = "sql",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
             ),
         ],
     ),

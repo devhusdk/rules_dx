@@ -1,10 +1,10 @@
-load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:cells.bzl", "cell_settings", "cells_compatible_with")
 load("//core/modules:cuda.bzl", "CUDA_CELLS", "cuda_qualified_cells")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":check.bzl", "cuda_toolkit_check")
-load(":settings.bzl", "CUDA_CELL_SETTINGS")
+load(":static_runtime.bzl", "cuda_windows_static_runtime")
+load(":toolkit_check.bzl", "cuda_toolkit_check")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -13,23 +13,8 @@ cell_settings(
     cells = CUDA_CELLS,
 )
 
-[
-    selects.config_setting_group(
-        name = "cell_%s_msvc" % cell,
-        match_all = [
-            ":cell_" + cell,
-            "//cc/private/toolchains:msvc_selected",
-        ],
-    )
-    for cell in CUDA_CELLS
-    if cell.startswith("windows_")
-]
-
 exports_files([
     "check.bzl",
-    "repos.bzl",
-    "extensions.bzl",
-    "pins.json",
     "settings.bzl",
     "transition.bzl",
 ])
@@ -44,11 +29,30 @@ config_setting(
     flag_values = {":static_runtime": "True"},
 )
 
-# rules_cuda ships a static cudart for Linux only; Windows links the import library.
+config_setting(
+    name = "windows_msvc",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"//cc:compiler": "msvc"},
+)
+
+write_file(
+    name = "empty_cu",
+    out = "empty.cu",
+    content = [""],
+)
+
+cuda_windows_static_runtime(
+    name = "runtime_windows_static",
+    files = "@cuda//:cudart_all_files",
+    runtime = "@cuda//:cuda_runtime",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
 alias(
     name = "runtime",
     actual = select({
-        "@platforms//os:windows": "@cuda//:cuda_runtime",
+        "@platforms//os:windows": ":runtime_windows_static",
         "//conditions:default": "@cuda//:cuda_runtime_static",
     }),
     tags = ["manual"],
@@ -60,7 +64,6 @@ cuda_toolkit_check(
         CUDA_CELLS,
         "//cuda/private/toolchain",
         cuda_qualified_cells(),
-        settings = CUDA_CELL_SETTINGS,
     ),
 )
 
@@ -69,9 +72,9 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "check.bzl",
-        "repos.bzl",
-        "extensions.bzl",
         "settings.bzl",
+        "static_runtime.bzl",
+        "toolkit_check.bzl",
         "transition.bzl",
     ],
     tags = ["corpus"],
@@ -79,9 +82,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob([
-        "*.bzl",
-        "BUILD.bazel",
-    ]),
+    srcs = glob(["*.bzl"]) + ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
 )

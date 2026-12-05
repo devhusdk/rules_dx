@@ -10,14 +10,17 @@ DxDeployConfigInfo = provider(
     },
 )
 
-DEPLOY_TOOL = Label("//deploy/private:deploy_tool")
+DxRegistryArtifactsInfo = provider(
+    doc = "The artifacts one registry deploy publishes, for the attestation lines of a github_deploy in the same release.",
+    fields = {
+        "registry": "String: 'crates' or 'maven'.",
+        "files": "List of Files: the maven files, or the crate source files.",
+        "crate_name": "String: the crate name, empty for maven.",
+        "version": "String: the crate version, empty to read it from the manifest.",
+    },
+)
 
-def rlocation_path(ctx, f):
-    """Returns the runfiles rlocation for one file."""
-    sp = f.short_path
-    if sp.startswith("../"):
-        return sp[3:]
-    return ctx.workspace_name + "/" + sp
+DEPLOY_TOOL = Label("@dx_prebuilt//:deploy_tool")
 
 def package_rlocation(ctx, name):
     """Returns the runfiles rlocation for one file name in the rule's package."""
@@ -40,7 +43,7 @@ def deploy_config(ctx, kind, values, runfiles):
     ]
 
 def deploy_identity(name, package, version, name_error, version_error):
-    """Returns the (package, version) a deploy macro publishes. The package defaults to the target name. An empty version means the launcher reads it from the manifest."""
+    """Returns the (package, version) a deploy macro publishes."""
     pkg = package or name
     where = " (in " + native.package_name() + ":" + name + ")"
     error = name_error(pkg)
@@ -53,7 +56,7 @@ def deploy_identity(name, package, version, name_error, version_error):
     return pkg, version
 
 def deployment_budget(name, size_budget, artifacts):
-    """Returns the dx_deployment size_budget and artifacts arguments, failing on a bad budget."""
+    """Returns the deployment size_budget and artifacts arguments, failing on a bad budget."""
     size_budget = size_budget or ""
     error = size_budget_error(size_budget)
     if error != "":

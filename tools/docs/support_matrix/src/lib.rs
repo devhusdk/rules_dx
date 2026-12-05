@@ -1,278 +1,501 @@
-//! Generates `docs/support-matrix.md` from CI workflows, test BUILD files and the quality registry.
+//! The crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+extern crate alloc;
 
+/// The `render` module.
 pub mod render;
+/// The `runfiles_source` module.
 pub mod runfiles_source;
-pub mod starlark;
+/// The `workflows` module.
 pub mod workflows;
 
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::error;
+use core::fmt::{self, Write as _};
+use dx_atomic_fs::path_io::PathIoError;
 
 use serde::Deserialize;
 
-/// The page this crate generates, relative to the workspace root.
-pub const MATRIX_PATH: &str = "docs/support-matrix.md";
+pub use workflows::WorkflowError;
 
-/// The skip reasons dx reads at run time, relative to the workspace root.
-pub const UNSUPPORTED_PATH: &str = "cli/cli/src/exec/unsupported.json";
+/// The `SupportMatrixError` enum.
+#[derive(Debug)]
+pub enum SupportMatrixError {
+    /// The `Facts` variant.
+    Facts(serde_json::Error),
+    /// The `FilteredConsumer` variant.
+    FilteredConsumer {
+        /// The `label` field.
+        label: String,
+    },
+    /// The `Json` variant.
+    Json {
+        /// The `path` field.
+        path: String,
+        /// The `source` field.
+        source: serde_json::Error,
+    },
+    /// The `ManifestEntries` variant.
+    ManifestEntries {
+        /// The `row` field.
+        row: String,
+        /// The `test` field.
+        test: String,
+        /// The `platform` field.
+        platform: String,
+        /// The `count` field.
+        count: usize,
+    },
+    /// The `NotInRunfiles` variant.
+    NotInRunfiles {
+        /// The `path` field.
+        path: String,
+    },
+    /// The `Read` variant.
+    Read {
+        /// The `path` field.
+        path: String,
+        /// The `source` field.
+        source: PathIoError,
+    },
+    /// The `Runfiles` variant.
+    Runfiles(runfiles::RunfilesError),
+    /// The `UndeclaredSuiteTest` variant.
+    UndeclaredSuiteTest {
+        /// The `row` field.
+        row: String,
+        /// The `test` field.
+        test: String,
+        /// The `platform` field.
+        platform: String,
+    },
+    /// The `UnknownPlatform` variant.
+    UnknownPlatform {
+        /// The `platform` field.
+        platform: String,
+    },
+    /// The `UnknownRow` variant.
+    UnknownRow {
+        /// The `labels_path` field.
+        labels_path: &'static str,
+        /// The `tag` field.
+        tag: &'static str,
+        /// The `row` field.
+        row: String,
+    },
+    /// The `UnknownWorkflow` variant.
+    UnknownWorkflow {
+        /// The `row` field.
+        row: String,
+        /// The `workflow` field.
+        workflow: String,
+    },
+    /// The `UnqueriedLabel` variant.
+    UnqueriedLabel {
+        /// The `row` field.
+        row: String,
+        /// The `label` field.
+        label: String,
+    },
+    /// The `Workflow` variant.
+    Workflow(WorkflowError),
+}
 
-/// The command that refreshes the page.
+impl fmt::Display for SupportMatrixError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Runfiles(ref source) => write!(f, "cannot open runfiles: {source}"),
+            Self::NotInRunfiles { ref path } => write!(f, "{path} is not in the runfiles"),
+            Self::Read { ref path, ref source } => write!(
+                f,
+                "{source}; add {path} to the support_matrix data and export it"
+            ),
+            Self::Facts(ref source) => write!(f, "facts JSON is invalid: {source}"),
+            Self::Json { ref path, ref source } => write!(f, "{path} is invalid: {source}"),
+            Self::Workflow(ref source) => source.fmt(f),
+            Self::UnknownPlatform { ref platform } => write!(
+                f,
+                "languages.bzl or {CI_WORKFLOW} names platform {platform}, which {} does not list",
+                workflows::HOSTS_TABLE
+            ),
+            Self::UnknownRow {
+                ref labels_path,
+                ref tag,
+                ref row,
+            } => write!(
+                f,
+                "{labels_path} lists {tag}{row}, which names no row in languages.bzl; run `{ROW_TESTS_COMMAND}`"
+            ),
+            Self::UnknownWorkflow { ref row, ref workflow } => {
+                write!(f, "row {row} names unknown workflow {workflow}")
+            }
+            Self::UnqueriedLabel { ref row, ref label } => write!(
+                f,
+                "{label} of row {row} is in no row_tests/<platform>.json; run `{ROW_TESTS_COMMAND}` on each platform"
+            ),
+            Self::FilteredConsumer { ref label } => write!(
+                f,
+                "{label} is filtered out of tag-selected CI jobs, so it cannot be a consumer test"
+            ),
+            Self::UndeclaredSuiteTest {
+                ref row,
+                ref test,
+                ref platform,
+            } => write!(
+                f,
+                "{row} {test} on {platform} runs but its suite declares no test; add a pending.bzl line or a not_applicable entry"
+            ),
+            Self::ManifestEntries {
+                ref row,
+                ref test,
+                ref platform,
+                ref count,
+            } => write!(
+                f,
+                "{row} {test} on {platform} has {count} conformance manifest entries, want 1; add a pending.bzl line or a not_applicable entry"
+            ),
+        }
+    }
+}
+
+impl error::Error for SupportMatrixError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        match *self {
+            Self::Runfiles(ref source) => Some(source),
+            Self::Read { ref source, .. } => Some(source),
+            Self::Facts(ref source) | Self::Json { ref source, .. } => Some(source),
+            Self::Workflow(ref source) => Some(source),
+            Self::NotInRunfiles { .. }
+            | Self::UnknownPlatform { .. }
+            | Self::UnknownRow { .. }
+            | Self::UnknownWorkflow { .. }
+            | Self::UnqueriedLabel { .. }
+            | Self::FilteredConsumer { .. }
+            | Self::UndeclaredSuiteTest { .. }
+            | Self::ManifestEntries { .. } => None,
+        }
+    }
+}
+
+impl From<WorkflowError> for SupportMatrixError {
+    #[inline]
+    fn from(source: WorkflowError) -> Self {
+        Self::Workflow(source)
+    }
+}
+
+/// The `UNSUPPORTED_PATH` constant.
+pub const UNSUPPORTED_PATH: &str = "cli/exec_reports/src/unsupported.json";
+
+/// The `UPDATE_COMMAND` constant.
 pub const UPDATE_COMMAND: &str = "bazel run //tools/docs/support_matrix:update";
 
 const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
 
-/// One CI platform from the language list.
+/// The `ROW_LABELS_PATH` constant.
+pub const ROW_LABELS_PATH: &str = "tools/docs/support_matrix/row_labels.json";
+/// The `CONSUMER_LABELS_PATH` constant.
+pub const CONSUMER_LABELS_PATH: &str = "tools/docs/support_matrix/consumer_labels.json";
+/// The `ROW_TESTS_COMMAND` constant.
+pub const ROW_TESTS_COMMAND: &str = "bazel run //tools/docs/support_matrix:row_tests -- <platform>";
+
+/// The `PlatformFact` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct PlatformFact {
-    pub id: String,
-    pub os: String,
-    pub cpu: String,
-    /// Constraint values the CI host platform adds beyond os and cpu.
+    /// The `constraints` field.
     #[serde(default)]
     pub constraints: Vec<String>,
+    /// The `cpu` field.
+    pub cpu: String,
+    /// The `id` field.
+    pub id: String,
+    /// The `os` field.
+    pub os: String,
 }
 
-/// One row of the language list.
+/// The `Row` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Row {
-    pub name: String,
-    pub title: String,
-    pub section: String,
-    pub families: Vec<String>,
-    /// The API doc tool; empty when the language has none, absent when docs do not apply.
-    #[serde(default)]
-    pub doc: Option<String>,
-    /// The unused-code tools and rules; empty when the language has none yet, absent when it does not apply.
+    /// The `dead_code` field.
     #[serde(default)]
     pub dead_code: Option<Vec<String>>,
+    /// The `doc` field.
+    #[serde(default)]
+    pub doc: Option<String>,
+    /// The `doc_not_applicable` field.
+    #[serde(default)]
+    pub doc_not_applicable: BTreeMap<String, String>,
+    /// The `families` field.
+    pub families: Vec<String>,
+    /// The `identity` field.
     #[serde(default)]
     pub identity: Identity,
-    /// The coverage collector; absent when coverage does not apply to the row.
-    #[serde(default)]
-    pub coverage: Option<Coverage>,
-    pub ci_tests: Vec<String>,
-    pub consumer_tests: Vec<String>,
+    /// The `name` field.
+    pub name: String,
+    /// The `section` field.
+    pub section: String,
+    /// The `title` field.
+    pub title: String,
+    /// The `workflows` field.
     pub workflows: Vec<String>,
 }
 
-/// The compiler identity of a compiler row; empty for other rows.
+/// The `Identity` struct.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Identity {
-    #[serde(default)]
-    pub driver: String,
+    /// The `coverage` field.
     #[serde(default)]
     pub coverage: String,
-    /// The identity test per platform where it differs from the row's probe.
+    /// The `driver` field.
+    #[serde(default)]
+    pub driver: String,
+    /// The `platform_probes` field.
     #[serde(default)]
     pub platform_probes: BTreeMap<String, String>,
 }
 
-/// The coverage collectors of a row with a note on them, or the reason it has none.
+/// The `ConformanceEntry` struct.
 #[derive(Clone, Debug, Deserialize)]
-pub struct Coverage {
-    pub collectors: Vec<String>,
+pub struct ConformanceEntry {
+    /// The `capability` field.
+    pub capability: String,
+    /// The `label` field.
+    #[serde(default)]
+    pub label: String,
+    /// The `lang` field.
+    pub lang: String,
+    /// The `platform` field.
+    pub platform: String,
+    /// The `reason` field.
     pub reason: String,
+    /// The `status` field.
+    pub status: String,
 }
 
-/// One explicit tool support record.
+/// The `Conformance` struct.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Conformance {
+    /// The `entries` field.
+    pub entries: Vec<ConformanceEntry>,
+    /// The `platforms` field.
+    pub platforms: BTreeMap<String, Vec<String>>,
+}
+
+/// The `Support` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Support {
-    pub family: String,
+    /// The `capability` field.
     pub capability: String,
-    pub tool: String,
+    /// The `family` field.
+    pub family: String,
+    /// The `platforms` field.
     pub platforms: Vec<String>,
+    /// The `tool` field.
+    pub tool: String,
 }
 
-/// The facts the Starlark rule writes.
+/// The `Facts` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Facts {
-    pub platforms: Vec<PlatformFact>,
-    pub sections: Vec<String>,
-    pub rows: Vec<Row>,
-    pub quality: BTreeMap<String, BTreeMap<String, Vec<String>>>,
-    pub support: Vec<Support>,
-    pub deferred_families: Vec<String>,
-    /// Capability, then family, then the reason the capability never applies.
-    #[serde(default)]
-    pub not_applicable: BTreeMap<String, BTreeMap<String, String>>,
-    /// Row name, then platform, then the reason the row cannot support that platform.
-    #[serde(default)]
-    pub platform_not_applicable: BTreeMap<String, BTreeMap<String, String>>,
-    /// Compiler row name, then platform, then what the row's evidence on that platform still waits on.
-    #[serde(default)]
-    pub compiler_blockers: BTreeMap<String, BTreeMap<String, String>>,
-    /// Family, capability, tool, then platform, then the reason the tool cannot run there.
-    #[serde(default)]
-    pub tool_not_applicable: ToolNotApplicable,
-    /// Row name to the label of its unsupported constraint_value.
-    #[serde(default)]
-    pub unsupported_constraints: BTreeMap<String, String>,
-    /// Language row name to the cell of its dependency sets, or none with the reason.
-    #[serde(default)]
-    pub dependencies: BTreeMap<String, String>,
-    /// Language row name to its `*_bench` macro.
-    #[serde(default)]
-    pub bench: BTreeMap<String, String>,
-    /// Language row name to its `*_fuzz_test` macro.
-    #[serde(default)]
-    pub fuzz: BTreeMap<String, String>,
-    /// Publishing rule to the tool its api_compat check runs, or "not available".
+    /// The `api_compat_tools` field.
     #[serde(default)]
     pub api_compat_tools: BTreeMap<String, String>,
+    /// The `bench` field.
+    #[serde(default)]
+    pub bench: BTreeMap<String, String>,
+    /// The `compiler_blockers` field.
+    #[serde(default)]
+    pub compiler_blockers: BTreeMap<String, BTreeMap<String, String>>,
+    /// The `conformance` field.
+    #[serde(default)]
+    pub conformance: Conformance,
+    /// The `dependencies` field.
+    #[serde(default)]
+    pub dependencies: BTreeMap<String, String>,
+    /// The `fuzz` field.
+    #[serde(default)]
+    pub fuzz: BTreeMap<String, String>,
+    /// The `not_applicable` field.
+    #[serde(default)]
+    pub not_applicable: BTreeMap<String, BTreeMap<String, String>>,
+    /// The `not_languages` field.
     pub not_languages: Vec<String>,
-    pub computed_constraints: BTreeMap<String, Vec<Vec<String>>>,
+    /// The `platform_not_applicable` field.
+    #[serde(default)]
+    pub platform_not_applicable: BTreeMap<String, BTreeMap<String, String>>,
+    /// The `platforms` field.
+    pub platforms: Vec<PlatformFact>,
+    /// The `quality` field.
+    pub quality: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+    /// The `rows` field.
+    pub rows: Vec<Row>,
+    /// The `sections` field.
+    pub sections: Vec<String>,
+    /// The `support` field.
+    pub support: Vec<Support>,
+    /// The `tool_not_applicable` field.
+    #[serde(default)]
+    pub tool_not_applicable: ToolNotApplicable,
+    /// The `unsupported_constraints` field.
+    #[serde(default)]
+    pub unsupported_constraints: BTreeMap<String, String>,
 }
 
-/// Reads workspace files by their repository-relative path.
+/// The `Source` trait.
 pub trait Source {
-    fn read(&self, path: &str) -> Result<String, String>;
+    /// The `read` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    fn read(&self, path: &str) -> Result<String, SupportMatrixError>;
 }
 
-/// The platforms each row is tested on.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// The `RowPlatforms` struct.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RowPlatforms {
+    /// The `build` field.
     pub build: Vec<String>,
+    /// The `consumer` field.
     pub consumer: Vec<String>,
 }
 
-/// Family, then capability, then tool, then platform, to the reason.
+/// The `ToolNotApplicable` type.
 pub type ToolNotApplicable =
     BTreeMap<String, BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>>;
 
-/// Parses the facts JSON.
-pub fn parse_facts(text: &str) -> Result<Facts, String> {
-    serde_json::from_str(text).map_err(|error| format!("facts JSON is invalid: {error}"))
+/// The `parse_facts` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn parse_facts(text: &str) -> Result<Facts, SupportMatrixError> {
+    serde_json::from_str(text).map_err(SupportMatrixError::Facts)
 }
 
-struct BuildLoader<'a> {
-    source: &'a dyn Source,
-    package: String,
-    computed: &'a BTreeMap<String, Vec<Vec<String>>>,
+/// The `RowTests` type.
+pub type RowTests = BTreeMap<String, Vec<String>>;
+
+/// The `read_row_tests` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn read_row_tests(
+    facts: &Facts,
+    source: &dyn Source,
+) -> Result<BTreeMap<String, RowTests>, SupportMatrixError> {
+    let mut out = BTreeMap::new();
+    for platform in &facts.platforms {
+        let path = format!("tools/docs/support_matrix/row_tests/{}.json", platform.id);
+        let tests: RowTests = serde_json::from_str(&source.read(&path)?)
+            .map_err(|source| SupportMatrixError::Json { path, source })?;
+        let _unused1 = out.insert(platform.id.clone(), tests);
+    }
+    Ok(out)
 }
 
-fn bzl_path(package: &str, label: &str) -> Result<String, String> {
-    let (pkg, file) = if let Some(rest) = label
-        .strip_prefix("@rules_dx//")
-        .or_else(|| label.strip_prefix("//"))
-    {
-        let (pkg, file) = rest
-            .split_once(':')
-            .ok_or_else(|| format!("load label {label} has no `:`"))?;
-        (pkg.to_owned(), file)
-    } else if let Some(file) = label.strip_prefix(':') {
-        (package.to_owned(), file)
-    } else {
-        return Err(format!("load label {label} is outside the main repository"));
-    };
-    Ok(if pkg.is_empty() {
-        file.to_owned()
-    } else {
-        format!("{pkg}/{file}")
+/// The `read_row_labels` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn read_row_labels(
+    source: &dyn Source,
+) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
+    read_labels(source, ROW_LABELS_PATH)
+}
+
+/// The `read_consumer_labels` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn read_consumer_labels(
+    source: &dyn Source,
+) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
+    read_labels(source, CONSUMER_LABELS_PATH)
+}
+
+fn read_labels(
+    source: &dyn Source,
+    path: &str,
+) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
+    let text = source.read(path)?;
+    serde_json::from_str(&text).map_err(|source| SupportMatrixError::Json {
+        path: path.to_owned(),
+        source,
     })
 }
 
-impl starlark::Loader for BuildLoader<'_> {
-    fn load(&self, label: &str) -> Result<starlark::File, String> {
-        let path = bzl_path(&self.package, label)?;
-        starlark::parse(&path, &self.source.read(&path)?)
-    }
-
-    fn computed(&self, label: &str, symbol: &str) -> Option<Vec<Vec<String>>> {
-        let label = label
-            .strip_prefix("@rules_dx")
-            .filter(|rest| rest.starts_with("//"))
-            .unwrap_or(label);
-        self.computed.get(&format!("{label}%{symbol}")).cloned()
-    }
-}
-
-fn split_label(label: &str) -> Result<(String, &str), String> {
-    let rest = label.strip_prefix("//").unwrap_or("");
-    rest.split_once(':')
-        .map(|(package, name)| (package.to_string(), name))
-        .ok_or_else(|| format!("test label {label} is not //package:name"))
-}
-
-struct Context<'a> {
-    source: &'a dyn Source,
-    computed: &'a BTreeMap<String, Vec<Vec<String>>>,
-    platforms: Vec<starlark::Platform>,
-    dogfood: Vec<String>,
-    tag_jobs: BTreeMap<String, Vec<String>>,
+struct Context {
+    check: workflows::CheckJob,
     extra: BTreeMap<String, (Vec<String>, String)>,
+    platforms: Vec<String>,
+    row_tests: BTreeMap<String, RowTests>,
+    tag_jobs: BTreeMap<String, Vec<String>>,
 }
 
-impl Context<'_> {
-    fn tested_on(
-        &self,
-        row: &Row,
-        labels: &[String],
-        consumer: bool,
-    ) -> Result<Vec<String>, String> {
+impl Context {
+    fn tested_on(&self, row: &Row, labels: &[String]) -> Result<Vec<String>, SupportMatrixError> {
         let mut on = BTreeSet::new();
         for label in labels {
-            let (package, name) = split_label(label)?;
-            let path = format!("{package}/BUILD.bazel");
-            let file = starlark::parse(&path, &self.source.read(&path)?)?;
-            let loader = BuildLoader {
-                source: self.source,
-                package: package.clone(),
-                computed: self.computed,
-            };
-            let facts = starlark::test_facts(&file, name, &loader)?;
-            if label.ends_with("_upstream")
-                && facts.tags.iter().any(|t| self.tag_jobs.contains_key(t))
-            {
-                return Err(format!(
-                    "{label} is filtered out of tag-selected CI jobs, so it cannot be a consumer test"
-                ));
-            }
-            if consumer
-                && row.section == "compilers"
-                && !facts.tags.iter().any(|tag| tag == "hermetic-consumer")
-            {
-                return Err(format!(
-                    "{label} is a consumer test of compiler row {} but lacks the hermetic-consumer tag, so it is not a nested qualification",
-                    row.name
-                ));
-            }
-            let manual = facts.tags.iter().any(|tag| tag == "manual");
+            let mut found_tags = None;
             for platform in &self.platforms {
-                if !starlark::compatible(&facts.compatible_with, platform)
-                    .map_err(|error| format!("{path} :{name}: {error}"))?
+                if let Some(found) = self
+                    .row_tests
+                    .get(platform)
+                    .and_then(|tests| tests.get(label))
+                {
+                    found_tags = Some(found);
+                }
+            }
+            let Some(tags) = found_tags else {
+                return Err(SupportMatrixError::UnqueriedLabel {
+                    row: row.name.clone(),
+                    label: label.clone(),
+                });
+            };
+            if label.ends_with("_upstream")
+                && tags.iter().any(|item| self.tag_jobs.contains_key(item))
+            {
+                return Err(SupportMatrixError::FilteredConsumer {
+                    label: label.clone(),
+                });
+            }
+            let manual = tags.iter().any(|tag| tag == "manual");
+            for platform in &self.platforms {
+                if !self
+                    .row_tests
+                    .get(platform)
+                    .is_some_and(|tests| tests.contains_key(label))
                 {
                     continue;
                 }
-                if !manual && self.dogfood.contains(&platform.id) {
-                    on.insert(platform.id.clone());
+                let skipped = tags.iter().any(|tag| self.check.skipped_tags.contains(tag));
+                if !manual && !skipped && self.check.platforms.contains(platform) {
+                    let _unused2 = on.insert(platform.clone());
                 }
-                for tag in &facts.tags {
+                for tag in tags {
                     if self
                         .tag_jobs
                         .get(tag)
-                        .is_some_and(|platforms| platforms.contains(&platform.id))
+                        .is_some_and(|platforms| platforms.contains(platform))
                     {
-                        on.insert(platform.id.clone());
+                        let _unused3 = on.insert(platform.clone());
                     }
                 }
                 for workflow in &row.workflows {
                     let Some((platforms, text)) = self.extra.get(workflow) else {
-                        return Err(format!(
-                            "row {} names unknown workflow {workflow}",
-                            row.name
-                        ));
+                        return Err(SupportMatrixError::UnknownWorkflow {
+                            row: row.name.clone(),
+                            workflow: workflow.clone(),
+                        });
                     };
-                    if platforms.contains(&platform.id) && text.contains(label.as_str()) {
-                        on.insert(platform.id.clone());
+                    if platforms.contains(platform) && text.contains(label.as_str()) {
+                        let _unused4 = on.insert(platform.clone());
                     }
                 }
             }
@@ -280,31 +503,56 @@ impl Context<'_> {
         Ok(self
             .platforms
             .iter()
-            .filter(|platform| on.contains(&platform.id))
-            .map(|platform| platform.id.clone())
+            .filter(|platform| on.contains(*platform))
+            .cloned()
             .collect())
     }
 }
 
-/// Reads every source and returns the platforms of each row.
+fn merge_tag_jobs(into: &mut BTreeMap<String, Vec<String>>, from: BTreeMap<String, Vec<String>>) {
+    for (tag, on) in from {
+        let entry = into.entry(tag).or_default();
+        for platform in on {
+            if !entry.contains(&platform) {
+                entry.push(platform);
+            }
+        }
+    }
+}
+
+/// The `row_platforms` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn row_platforms(
     facts: &Facts,
     source: &dyn Source,
-) -> Result<BTreeMap<String, RowPlatforms>, String> {
+) -> Result<BTreeMap<String, RowPlatforms>, SupportMatrixError> {
     let ci = source.read(CI_WORKFLOW)?;
-    let dogfood = workflows::dogfood_platforms(CI_WORKFLOW, &ci)?;
-    let runners = workflows::runner_platforms(CI_WORKFLOW, &ci)?;
-    let ids: Vec<&str> = facts.platforms.iter().map(|p| p.id.as_str()).collect();
-    for platform in dogfood.iter().chain(runners.values()) {
-        if !ids.contains(&platform.as_str()) {
-            return Err(format!(
-                "{CI_WORKFLOW} names platform {platform}, which languages.bzl does not list"
-            ));
+    let runners = workflows::runner_platforms(
+        workflows::HOSTS_TABLE,
+        &source.read(workflows::HOSTS_TABLE)?,
+    )?;
+    let check = workflows::check_job(CI_WORKFLOW, &ci)?;
+    let ids: Vec<&str> = facts
+        .platforms
+        .iter()
+        .map(|path_value| path_value.id.as_str())
+        .collect();
+    let hosts: Vec<&str> = runners.values().map(String::as_str).collect();
+    for platform in ids
+        .iter()
+        .copied()
+        .chain(check.platforms.iter().map(String::as_str))
+    {
+        if !hosts.contains(&platform) {
+            return Err(SupportMatrixError::UnknownPlatform {
+                platform: platform.to_owned(),
+            });
         }
     }
-    let lanes = workflows::preflight_quality(CI_WORKFLOW, &ci)?;
-    workflows::check_evidence_lanes(CI_WORKFLOW, &lanes, &ids)?;
-    let mut tag_jobs = workflows::tag_job_platforms(CI_WORKFLOW, &ci, &runners)?;
+    let mut tag_jobs = BTreeMap::new();
     let mut extra = BTreeMap::new();
     for workflow in facts.rows.iter().flat_map(|row| row.workflows.iter()) {
         if extra.contains_key(workflow) {
@@ -313,54 +561,118 @@ pub fn row_platforms(
         let path = format!(".github/workflows/{workflow}");
         let text = source.read(&path)?;
         let platforms = workflows::workflow_platforms(&path, &text, &runners)?;
-        for (tag, on) in workflows::tag_job_platforms(&path, &text, &runners)? {
-            let entry: &mut Vec<String> = tag_jobs.entry(tag).or_default();
-            for platform in on {
-                if !entry.contains(&platform) {
-                    entry.push(platform);
-                }
-            }
-        }
-        extra.insert(workflow.clone(), (platforms, text));
+        merge_tag_jobs(
+            &mut tag_jobs,
+            workflows::tag_job_platforms(&path, &text, &runners)?,
+        );
+        let _unused5 = extra.insert(workflow.clone(), (platforms, text));
     }
     let context = Context {
-        source,
-        computed: &facts.computed_constraints,
-        platforms: facts
-            .platforms
-            .iter()
-            .map(|platform| starlark::Platform {
-                id: platform.id.clone(),
-                os: platform.os.clone(),
-                cpu: platform.cpu.clone(),
-                constraints: platform.constraints.clone(),
-            })
-            .collect(),
-        dogfood,
-        tag_jobs,
+        check,
         extra,
+        platforms: ids.iter().map(|id| (*id).to_owned()).collect(),
+        row_tests: read_row_tests(facts, source)?,
+        tag_jobs,
     };
+    let row_labels = read_row_labels(source)?;
+    for name in row_labels.keys() {
+        if !facts.rows.iter().any(|row| &row.name == name) {
+            return Err(SupportMatrixError::UnknownRow {
+                labels_path: ROW_LABELS_PATH,
+                tag: "row:",
+                row: name.clone(),
+            });
+        }
+    }
+    let consumer_labels = read_consumer_labels(source)?;
+    for name in consumer_labels.keys() {
+        if !facts.rows.iter().any(|row| &row.name == name) {
+            return Err(SupportMatrixError::UnknownRow {
+                labels_path: CONSUMER_LABELS_PATH,
+                tag: "consumer-row:",
+                row: name.clone(),
+            });
+        }
+    }
     let mut out = BTreeMap::new();
     for row in &facts.rows {
-        out.insert(
+        let labels = row_labels.get(&row.name).map_or(&[][..], Vec::as_slice);
+        let consumers = consumer_labels
+            .get(&row.name)
+            .map_or(&[][..], Vec::as_slice);
+        let _unused6 = out.insert(
             row.name.clone(),
             RowPlatforms {
-                build: context.tested_on(row, &row.ci_tests, false)?,
-                consumer: context.tested_on(row, &row.consumer_tests, true)?,
+                build: context.tested_on(row, labels)?,
+                consumer: context.tested_on(row, consumers)?,
             },
         );
     }
     Ok(out)
 }
 
-/// Generates the page from the facts and the workspace sources.
-pub fn generate(facts_json: &str, source: &dyn Source) -> Result<String, String> {
+/// The `check_conformance` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn check_conformance(facts: &Facts) -> Result<(), SupportMatrixError> {
+    let every = vec!["*".to_owned()];
+    for row in facts.rows.iter().filter(|row| row.section == "languages") {
+        let platforms = match facts.conformance.platforms.get(&row.name) {
+            None => continue,
+            Some(ids) if ids.is_empty() => &every,
+            Some(ids) => ids,
+        };
+        for test in render::SUITE_TESTS {
+            for platform in platforms {
+                let entries: Vec<_> = facts
+                    .conformance
+                    .entries
+                    .iter()
+                    .filter(|err| {
+                        err.lang == row.name && err.capability == test && &err.platform == platform
+                    })
+                    .collect();
+                match *entries.as_slice() {
+                    [entry] if entry.status != "run" || !entry.label.is_empty() => {}
+                    [_] => {
+                        return Err(SupportMatrixError::UndeclaredSuiteTest {
+                            row: row.name.clone(),
+                            test: (*test).to_owned(),
+                            platform: platform.clone(),
+                        });
+                    }
+                    _ => {
+                        return Err(SupportMatrixError::ManifestEntries {
+                            row: row.name.clone(),
+                            test: (*test).to_owned(),
+                            platform: platform.clone(),
+                            count: entries.len(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The `generate` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn generate(facts_json: &str, source: &dyn Source) -> Result<String, SupportMatrixError> {
     let facts = parse_facts(facts_json)?;
+    check_conformance(&facts)?;
     let platforms = row_platforms(&facts, source)?;
     Ok(render::render(&facts, &platforms))
 }
 
-/// Renders the per-language skip reasons as JSON keyed by the unsupported constraint label.
+/// The `unsupported_json` function.
+#[must_use]
+#[inline]
 pub fn unsupported_json(facts: &Facts) -> String {
     let mut out = serde_json::Map::new();
     for row in &facts.rows {
@@ -378,7 +690,7 @@ pub fn unsupported_json(facts: &Facts) -> String {
                 Some((platform.id.clone(), reason.clone().into()))
             })
             .collect();
-        out.insert(
+        let _unused7 = out.insert(
             label.clone(),
             serde_json::json!({"title": row.title, "platforms": platforms}),
         );
@@ -388,7 +700,9 @@ pub fn unsupported_json(facts: &Facts) -> String {
     text
 }
 
-/// Returns a short line diff of `want` against `have`, or None when equal.
+/// The `diff` function.
+#[must_use]
+#[inline]
 pub fn diff(have: &str, want: &str) -> Option<String> {
     if have == want {
         return None;
@@ -401,11 +715,11 @@ pub fn diff(have: &str, want: &str) -> Option<String> {
         if old == new {
             continue;
         }
-        if let Some(old) = old {
-            out.push_str(&format!("-{}: {old}\n", index + 1));
+        if let Some(old_line) = old {
+            writeln!(out, "-{}: {old_line}", index + 1).unwrap_or_default();
         }
-        if let Some(new) = new {
-            out.push_str(&format!("+{}: {new}\n", index + 1));
+        if let Some(new_line) = new {
+            writeln!(out, "+{}: {new_line}", index + 1).unwrap_or_default();
         }
     }
     if out.is_empty() {
@@ -419,24 +733,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resolves_load_paths() {
-        assert_eq!(
-            bzl_path("a/b", "//tools/testing:nested_bazel.bzl").expect("path"),
-            "tools/testing/nested_bazel.bzl"
-        );
-        assert_eq!(bzl_path("a/b", ":x.bzl").expect("path"), "a/b/x.bzl");
-        assert_eq!(
-            bzl_path("a", "@rules_dx//tools/testing:x.bzl").expect("path"),
-            "tools/testing/x.bzl"
-        );
-        assert!(bzl_path("a", "@platforms//os:BUILD").is_err());
-        assert_eq!(
-            bzl_path("a", "@rules_dx//rust:defs.bzl").expect("path"),
-            "rust/defs.bzl"
-        );
-    }
-
-    #[test]
     fn unsupported_json_lists_declared_reasons() {
         let facts = parse_facts(
             r#"{
@@ -444,20 +740,20 @@ mod tests {
               "sections": [],
               "rows": [
                 {"name": "hs", "title": "Haskell", "section": "languages", "families": [],
-                 "ci_tests": [], "consumer_tests": [], "workflows": []},
+                 "workflows": []},
                 {"name": "go", "title": "Go", "section": "languages", "families": [],
-                 "ci_tests": [], "consumer_tests": [], "workflows": []}
+                 "workflows": []}
               ],
-              "quality": {}, "support": [], "deferred_families": [],
+              "quality": {}, "support": [],
               "platform_not_applicable": {"hs": {"b": "no bindist"}, "go": {"a": "x"}},
-              "unsupported_constraints": {"hs": "//haskell/private/toolchain:unsupported"},
-              "not_languages": [], "computed_constraints": {}
+              "unsupported_constraints": {"hs": "//core/platforms:haskell_unsupported"},
+              "not_languages": []
             }"#,
         )
         .expect("facts");
         assert_eq!(
             unsupported_json(&facts),
-            "{\n  \"//haskell/private/toolchain:unsupported\": {\n    \"platforms\": {\n      \"b\": \"no bindist\"\n    },\n    \"title\": \"Haskell\"\n  }\n}\n"
+            "{\n  \"//core/platforms:haskell_unsupported\": {\n    \"platforms\": {\n      \"b\": \"no bindist\"\n    },\n    \"title\": \"Haskell\"\n  }\n}\n"
         );
     }
 

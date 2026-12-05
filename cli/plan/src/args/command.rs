@@ -1,596 +1,3 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
-pub enum Command {
-    Security,
-    License,
-    Lint,
-    Typecheck,
-    Format,
-    Generate,
-    Build,
-    Test,
-    Coverage,
-    Bench,
-    Run,
-    Deploy,
-    Check,
-    Clean,
-    Update,
-    Sync,
-    Init,
-    Upgrade,
-    Status,
-    Watch,
-    Completion,
-    Docs,
-    Worktree,
-    Fuzz,
-    Config,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FirstSlot {
-    None,
-    UpdateSets,
-    WatchTasks,
-    CompletionShells,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LabelsPolicy {
-    Always,
-    Never,
-    OnlyEmpty,
-    OnlyNonEmpty,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WorkflowVerb {
-    Build,
-    Test,
-    Coverage,
-    Bench,
-    Run,
-}
-
-impl WorkflowVerb {
-    pub fn name(self) -> &'static str {
-        match self {
-            WorkflowVerb::Build => "build",
-            WorkflowVerb::Test => "test",
-            WorkflowVerb::Coverage => "coverage",
-            WorkflowVerb::Bench => "bench",
-            WorkflowVerb::Run => "run",
-        }
-    }
-
-    /// The Bazel command this verb runs; `bench` is `bazel test` over the tagged tests.
-    pub fn bazel_command(self) -> &'static str {
-        match self {
-            WorkflowVerb::Bench => "test",
-            other => other.name(),
-        }
-    }
-
-    pub fn collects_reports(self) -> bool {
-        matches!(
-            self,
-            WorkflowVerb::Test | WorkflowVerb::Coverage | WorkflowVerb::Bench
-        )
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CommandMeta {
-    pub command: Command,
-    pub name: &'static str,
-    pub scope_policy: &'static str,
-    pub describe: &'static str,
-    pub usage: &'static str,
-    pub scopes: &'static str,
-    pub is_managed: bool,
-    pub is_adoption: bool,
-    pub default_release: bool,
-    pub workflow_verb: Option<WorkflowVerb>,
-    pub first_slot: FirstSlot,
-    pub labels: LabelsPolicy,
-}
-
-/// Per-command output capabilities. `streamed` means JSON events are written while the command runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OutputCaps {
-    pub text: bool,
-    pub json: bool,
-    pub streamed: bool,
-}
-
-pub static COMMANDS: [CommandMeta; 25] = [
-    CommandMeta {
-        command: Command::Security,
-        name: "security",
-        scope_policy: "default-//...",
-        describe: "run security audit over resolved scopes (non-mutating; live Gitleaks plus advisory/vuln backends)",
-        usage: "Usage: dx security [--accept <advisory>[:<package>]|uncovered:<set> --reason <text> --expires <YYYY-MM-DD>] [--offline] [--frozen] [--here] [--affected [--since <ref>]] [scope ...]",
-        scopes: "Scopes: dependency-set/package/target selectors; With no scope, this command runs //...; pass --affected to run only what your changes reach. It audits secrets plus vulnerabilities. Pass --here for the current directory tree instead; --here cannot be combined with explicit scopes. --affected selects targets changed since the default branch merge-base (or the ref given with --since) plus their reverse dependencies; it cannot be combined with scopes or --here.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::License,
-        name: "license",
-        scope_policy: "default-//...",
-        describe: "run license audit over resolved scopes (non-mutating)",
-        usage: "Usage: dx license [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [--offline] [--frozen] [--here] [--affected [--since <ref>]] [scope ...]",
-        scopes: "Scopes: dependency-set/package/target selectors; With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead; --here cannot be combined with explicit scopes. --affected selects targets changed since the default branch merge-base (or the ref given with --since) plus their reverse dependencies; it cannot be combined with scopes or --here.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Lint,
-        name: "lint",
-        scope_policy: "default-//...",
-        describe: "run lint analysis over resolved scopes (check by default; --apply writes fixes)",
-        usage: "Usage: dx lint|typecheck|format [--apply] [--online] [--breaking-against[=REF]] [--here] [--affected [--since <ref>]] [scope ...] [-- bazel-options ...]",
-        scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the default branch merge-base (or the ref given with --since) plus their reverse dependencies; it cannot be combined with scopes or --here.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Typecheck,
-        name: "typecheck",
-        scope_policy: "default-//...",
-        describe: "run typecheck analysis over resolved scopes (check by default; --apply writes fixes)",
-        usage: "Usage: dx lint|typecheck|format [--apply] [--here] [--affected [--since <ref>]] [scope ...] [-- bazel-options ...]",
-        scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the default branch merge-base (or the ref given with --since) plus their reverse dependencies; it cannot be combined with scopes or --here.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Format,
-        name: "format",
-        scope_policy: "default-//...",
-        describe: "check or rewrite formatting over resolved scopes (check by default; --apply writes fixes)",
-        usage: "Usage: dx lint|typecheck|format [--apply] [--here] [--affected [--since <ref>]] [scope ...] [-- bazel-options ...]",
-        scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the default branch merge-base (or the ref given with --since) plus their reverse dependencies; it cannot be combined with scopes or --here.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Generate,
-        name: "generate",
-        scope_policy: "default-repo",
-        describe: "update BUILD declarations from source with Gazelle (check by default; --apply writes)",
-        usage: "Usage: dx generate [--apply] [--here] [--affected] [scope ...] [-- bazel-options ...]",
-        scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target; main-repository labels only), or workspace-relative files/dirs resolved via Bazel query. Graph-scope commands select //... when no scope is supplied. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes and never changes the no-flag default. A file or directory maps to its own package directory, so a new file or a directory without a BUILD file works. --affected generates the directories of files changed since the default branch merge-base; it cannot be combined with scopes or --here.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Build,
-        name: "build",
-        scope_policy: "default-//...",
-        describe: "run Bazel build over resolved targets",
-        usage: "Usage: dx build [--here] [--affected [--since <ref>]] [--debug|--release] [--timings] [--no-retry] [scope ...] [-- bazel-options ...]",
-        scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the default branch merge-base (or the ref given with --since) plus their reverse dependencies; it cannot be combined with scopes or --here.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: Some(WorkflowVerb::Build),
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Test,
-        name: "test",
-        scope_policy: "default-//...",
-        describe: "run Bazel test over resolved targets",
-        usage: "Usage: dx test [--here] [--affected [--since <ref>]] [--debug|--release] [--timings] [--no-retry] [scope ...] [-- bazel-options ...]",
-        scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the default branch merge-base (or the ref given with --since) plus their reverse dependencies; it cannot be combined with scopes or --here.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: Some(WorkflowVerb::Test),
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Coverage,
-        name: "coverage",
-        scope_policy: "default-//...",
-        describe: "collect LCOV coverage with optional threshold",
-        usage: "Usage: dx coverage [--here] [--affected [--since <ref>]] [--timings] [--no-retry] [--min-coverage <percent>] [--min-changed-line-coverage <percent>] [scope ...] [-- bazel-options ...]",
-        scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the default branch merge-base (or the ref given with --since) plus their reverse dependencies; it cannot be combined with scopes or --here.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: Some(WorkflowVerb::Coverage),
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Bench,
-        name: "bench",
-        scope_policy: "default-//...",
-        describe: "run dx-bench tagged tests and print their numbers",
-        usage: "Usage: dx bench [--compare <path|ref>] [--max-regression <pct>] [--here] [scope ...] [-- bazel-options ...]",
-        scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; only tests tagged dx-bench run. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: Some(WorkflowVerb::Bench),
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Run,
-        name: "run",
-        scope_policy: "require",
-        describe: "build and run runnable targets sequentially (labels/patterns; file/dir scopes need exactly one runnable)",
-        usage: "Usage: dx run [--debug|--release] [--timings] [--bazel-option <token>]... <label> ... [-- app-args ...]",
-        scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target, @repo//...), or workspace-relative files/dirs resolved via Bazel query. With no scope, runs the only executable target in the repo or lists up to 10 to choose from; file/dir scopes need exactly one runnable.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: Some(WorkflowVerb::Run),
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Deploy,
-        name: "deploy",
-        scope_policy: "require-label",
-        describe: "dry run one deploy target; --apply publishes it",
-        usage: "Usage: dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]",
-        scopes: "Scopes: exactly one main-workspace label (//pkg:target); patterns (//...), multiple labels, and file/path scopes are usage failures.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: true,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::OnlyEmpty,
-    },
-    CommandMeta {
-        command: Command::Check,
-        name: "check",
-        scope_policy: "default-//...",
-        describe: "run generate+format+lint+typecheck in order (check by default; --apply writes fixes, then verifies with a read-only check)",
-        usage: "Usage: dx check [--apply] [--no-retry] [--here] [--affected [--since <ref>]] [scope ...] [-- bazel-options ...]",
-        scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the default branch merge-base (or the ref given with --since) plus their reverse dependencies; it cannot be combined with scopes or --here.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Clean,
-        name: "clean",
-        scope_policy: "reject",
-        describe: "reset the rebuildable state in .dx/local now; --bazel also runs `bazel clean`, --expunge `bazel clean --expunge` (no scopes)",
-        usage: "Usage: dx clean [--bazel | --expunge]",
-        scopes: "Scopes: none (clean takes no scopes).",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Never,
-    },
-    CommandMeta {
-        command: Command::Update,
-        name: "update",
-        scope_policy: "selector-default-all",
-        describe: "update dependencies per set, or widen or add one package to a version (check by default; --apply writes)",
-        usage: "Usage: dx update [--apply [--prune] [--add-missing]] [--outdated] [--pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>]] [--offline] [--frozen] [selector ...] | <set:package> <version> [--floor --reason=<text>]",
-        scopes: "Scopes: dependency-set/package/target selectors (cargo|go|maven|npm|npm-adopt|npm-adopt-polyglot|npm-tools|nuget|powershell|ruby|uv|uv-adopt|uv-adopt-polyglot|uv-tools, set:package, labels/paths); bare run checks all sets. `<set:package> <version>` widens that one package, or adds it when missing (bazel|cargo|github-actions|go|maven|npm|nuget). With --apply, `set:package` alone declares a missing cargo, npm, uv or ruby package at its latest stable version.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::UpdateSets,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Sync,
-        name: "sync",
-        scope_policy: "default-repo|exact-label",
-        describe: "select the managed tools and generated source and refresh the IDE files",
-        usage: "Usage: dx sync [<label>] [-- bazel-options ...]",
-        scopes: "Scopes: none for repository-wide canonical selection, or exactly one exact // or @ label; patterns, paths, relative labels, empty values, and multiple labels are usage failures (see docs/cli/commands/sync.md).",
-        is_managed: true,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::OnlyEmpty,
-    },
-    CommandMeta {
-        command: Command::Init,
-        name: "init",
-        scope_policy: "optional-name",
-        describe: "start or adopt a dx workspace in this or a new directory (check by default; --apply scaffolds and is safe to re-run)",
-        usage: "Usage: dx init [--apply] [--agents <list>] [--ci <provider>] [dir]",
-        scopes: "Scopes: optional single directory, created by --apply when missing (defaults to the current directory); the module name is the directory name, or my_project for the current directory; Bazel labels/patterns are not scopes; extra positionals are usage failures.",
-        is_managed: false,
-        is_adoption: true,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Never,
-    },
-    CommandMeta {
-        command: Command::Upgrade,
-        name: "upgrade",
-        scope_policy: "reject",
-        describe: "move the pin to any version, newer or older, and refresh existing launchers and the AGENTS.md block (check by default; --apply moves)",
-        usage: "Usage: dx upgrade [--apply] [--to <version>]",
-        scopes: "Scopes: none (repository-wide: reads and writes .dx/pins, refreshes existing tools/dx launchers and an existing AGENTS.md block; --to must equal this binary's version; --to defaults to the newest rules_dx release in the registry; positional scopes rejected).",
-        is_managed: false,
-        is_adoption: true,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Never,
-    },
-    CommandMeta {
-        command: Command::Status,
-        name: "status",
-        scope_policy: "reject",
-        describe: "report workspace status; --capabilities adds command capabilities",
-        usage: "Usage: dx status",
-        scopes: "Scopes: none (status takes no scopes).",
-        is_managed: false,
-        is_adoption: true,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Never,
-    },
-    CommandMeta {
-        command: Command::Watch,
-        name: "watch",
-        scope_policy: "require",
-        describe: "watch for changes and rebuild (local only)",
-        usage: "Usage: dx watch [--apply] [--debug|--release] [flags] <build|test|run|lint|typecheck|format|check> [scope ...] [-- bazel-options|app-args ...]",
-        scopes: "Scopes: wrapped command plus its scopes, re-resolved each iteration (local only, refuses CI=true; only build|test|run|lint|typecheck|format|check are watchable). Args after `--` reach the wrapped command as its own command-options.",
-        is_managed: false,
-        is_adoption: true,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::WatchTasks,
-        labels: LabelsPolicy::OnlyNonEmpty,
-    },
-    CommandMeta {
-        command: Command::Completion,
-        name: "completion",
-        scope_policy: "require",
-        describe: "emit shell completions from the CLI grammar (bash|zsh|fish|powershell)",
-        usage: "Usage: dx completion <shell> bash|zsh|fish|powershell",
-        scopes: "Scopes: exactly one shell (bash|zsh|fish|powershell); unknown shells fail with unknown shell.",
-        is_managed: false,
-        is_adoption: true,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::CompletionShells,
-        labels: LabelsPolicy::Never,
-    },
-    CommandMeta {
-        command: Command::Docs,
-        name: "docs",
-        scope_policy: "default-repo",
-        describe: "build and serve the mdBook documentation site, or an API index of the Rust libraries in scope (non-mutating)",
-        usage: "Usage: dx docs [--serve [--port <n>] [--host <addr>] [--open]] [--here] [scope ...] [-- bazel-options ...]",
-        scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. Bare scope selects every docs site, shard and API target in the repository (//...). Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes and never changes the no-flag default.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Worktree,
-        name: "worktree",
-        scope_policy: "reject",
-        describe: "lease warm checkout slots (add, release, list, path, prune; prune checks by default, --apply deletes)",
-        usage: "Usage: dx worktree add <branch> [--create <ref>] [--force] | release [<path>|<slot-number>] [--force] | list [--disk] | path <branch> | prune [--apply] [--bases] | hook create|remove|stop|guard",
-        scopes: "Scopes: none (worktree takes a subcommand and its arguments, not scopes).",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Never,
-    },
-    CommandMeta {
-        command: Command::Fuzz,
-        name: "fuzz",
-        scope_policy: "default-//...",
-        describe: "run dx-fuzz targets for a time budget and store crashes under .dx/local/fuzz",
-        usage: "Usage: dx fuzz [--here] [--budget <duration>] [--jobs <n>] [scope ...]",
-        scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Only targets tagged dx-fuzz run.",
-        is_managed: false,
-        is_adoption: false,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Always,
-    },
-    CommandMeta {
-        command: Command::Config,
-        name: "config",
-        scope_policy: "reject",
-        describe: "list each tool root config file, the base it extends and whether you edited it; diff shows the change; override copies a base to the root file",
-        usage: "Usage: dx config [<tool> | diff <tool> | override <tool>] [--output=json]",
-        scopes: "Scopes: none (config takes a tool name, not scopes). Without a tool it lists every tool; with one it lists every file the tool reads, in order.",
-        is_managed: false,
-        is_adoption: true,
-        default_release: false,
-        workflow_verb: None,
-        first_slot: FirstSlot::None,
-        labels: LabelsPolicy::Never,
-    },
-];
-
-impl Command {
-    pub fn meta(self) -> &'static CommandMeta {
-        let entry = &COMMANDS[self as usize];
-        debug_assert_eq!(entry.command, self);
-        entry
-    }
-
-    pub fn pipe_list() -> String {
-        use clap::ValueEnum;
-        Self::value_variants()
-            .iter()
-            .map(|command| command.name())
-            .collect::<Vec<_>>()
-            .join("|")
-    }
-
-    pub fn scope_policy(self) -> &'static str {
-        self.meta().scope_policy
-    }
-
-    pub fn name(self) -> &'static str {
-        self.meta().name
-    }
-
-    pub fn parse(text: &str) -> Option<Self> {
-        use clap::ValueEnum;
-        Self::from_str(text, false).ok()
-    }
-
-    pub fn workflow_verb(self) -> Option<WorkflowVerb> {
-        self.meta().workflow_verb
-    }
-
-    pub fn is_managed(self) -> bool {
-        self.meta().is_managed
-    }
-
-    pub fn is_adoption(self) -> bool {
-        self.meta().is_adoption
-    }
-
-    /// The output formats the command offers.
-    pub fn output_caps(self) -> OutputCaps {
-        use Command::*;
-        let (json, streamed) = match self {
-            Completion | Deploy => (false, false),
-            Lint | Typecheck | Format | Generate | Build | Test | Coverage | Bench | Run
-            | Check | Update | Sync | Watch | Docs | Fuzz => (true, true),
-            Security | License | Clean | Init | Upgrade | Status | Worktree | Config => {
-                (true, false)
-            }
-        };
-        OutputCaps {
-            text: true,
-            json,
-            streamed,
-        }
-    }
-
-    /// Whether `dx <command> --output json` is accepted.
-    pub fn supports_json(self) -> bool {
-        self.output_caps().json
-    }
-
-    /// Whether the grammar lets `dx <command> --diff` parse.
-    pub fn supports_diff(self) -> bool {
-        super::grammar::accepts_long(self, "diff")
-    }
-
-    /// Whether `--here` applies; watch passes it to the command it wraps.
-    pub fn supports_here(self) -> bool {
-        super::grammar::accepts_long(self, "here") && self != Command::Watch
-    }
-
-    /// Whether the grammar lets `dx <command> --apply` parse.
-    pub fn supports_apply(self) -> bool {
-        super::grammar::accepts_long(self, "apply")
-    }
-
-    /// Whether `--fail-on` applies; watch passes it to the command it wraps.
-    pub fn supports_fail_on(self) -> bool {
-        super::grammar::accepts_long(self, "fail-on")
-            && !matches!(self, Command::Watch | Command::Bench)
-    }
-
-    pub fn describe(self) -> &'static str {
-        self.meta().describe
-    }
-
-    pub fn usage(self) -> &'static str {
-        self.meta().usage
-    }
-
-    /// The leading positionals the usage line spells with angle brackets, or none when it names none.
-    pub fn required_slot(self) -> Option<&'static str> {
-        let rest = self.usage().strip_prefix("Usage: dx ")?.split_once(' ')?.1;
-        let mut slot: Option<(usize, usize)> = None;
-        let mut offset = 0;
-        for word in rest.split(' ') {
-            if let Some(at) = word
-                .strip_prefix("[<")
-                .filter(|_| !word.contains(">]"))
-                .and_then(|inner| inner.find('>'))
-            {
-                slot = Some((offset + 1, offset + 3 + at));
-                break;
-            }
-            if word.starts_with('<') && !word.contains(']') {
-                let start = slot.map_or(offset, |(start, _)| start);
-                slot = Some((start, offset + word.len()));
-            } else if !(word.starts_with('[') && slot.is_none()) {
-                break;
-            }
-            offset += word.len() + 1;
-        }
-        let (start, end) = slot?;
-        let slot = rest.get(start..end)?.trim();
-        (!slot.is_empty()).then_some(slot)
-    }
-
-    pub fn scopes_text(self) -> &'static str {
-        self.meta().scopes
-    }
-
-    pub(crate) fn allows_labels(self, prior_len: usize) -> bool {
-        match self.meta().labels {
-            LabelsPolicy::Always => true,
-            LabelsPolicy::Never => false,
-            LabelsPolicy::OnlyEmpty => prior_len == 0,
-            LabelsPolicy::OnlyNonEmpty => prior_len > 0,
-        }
-    }
-}
-
-/// Explicit owner lists the tests pin parser behaviour against.
 #[cfg(test)]
 pub(crate) mod owners {
     use super::Command::{self, *};
@@ -598,9 +5,10 @@ pub(crate) mod owners {
     pub(crate) const APPLY_COMMANDS: [Command; 11] = [
         Lint, Typecheck, Format, Generate, Deploy, Check, Update, Init, Upgrade, Watch, Worktree,
     ];
-    pub(crate) const BUILD_MODE_OWNERS: [Command; 5] = [Build, Test, Run, Deploy, Watch];
-    pub(crate) const AFFECTED_OWNERS: [Command; 10] = [
-        Security, License, Lint, Typecheck, Format, Generate, Build, Test, Coverage, Check,
+    pub(crate) const BUILD_MODE_OWNERS: [Command; 6] = [Build, Test, Run, Deploy, Watch, Fetch];
+    pub(crate) const AFFECTED_OWNERS: [Command; 12] = [
+        Security, License, Lint, Typecheck, Format, Generate, Build, Test, Coverage, Deploy, Check,
+        Fetch,
     ];
 }
 
@@ -610,11 +18,11 @@ mod tests {
 
     #[test]
     fn every_json_command_writes_the_common_envelope() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants()
             .iter()
             .copied()
-            .filter(|c| c.output_caps().json)
+            .filter(|cmd| cmd.output_caps().json)
         {
             let name = command.name();
             let started = dx_output::command_started(name, "default").expect("started");
@@ -627,7 +35,7 @@ mod tests {
                 ),
                 "dx {name} command_started"
             );
-            for (code, status) in [(0, "ok"), (1, "failed"), (3, "failed")] {
+            for (code, status) in [(0i32, "ok"), (1i32, "failed"), (3i32, "failed")] {
                 let finished =
                     dx_output::command_finished(code, &dx_output::FinishedCounts::default());
                 assert_eq!(
@@ -645,15 +53,15 @@ mod tests {
 
     #[test]
     fn support_sets_are_pinned() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let all = Command::value_variants();
         let set = |pred: fn(Command) -> bool| -> Vec<Command> {
-            all.iter().copied().filter(|c| pred(*c)).collect()
+            all.iter().copied().filter(|cmd| pred(*cmd)).collect()
         };
         let json: Vec<Command> = all
             .iter()
             .copied()
-            .filter(|c| !matches!(c, Command::Deploy | Command::Completion))
+            .filter(|cmd| !matches!(cmd, Command::Deploy | Command::Completion))
             .collect();
         assert_eq!(set(Command::supports_json), json);
         for command in all {
@@ -666,7 +74,10 @@ mod tests {
             assert!(command.output_caps().json || !command.output_caps().streamed);
         }
         let in_order = |names: &[Command]| -> Vec<Command> {
-            all.iter().copied().filter(|c| names.contains(c)).collect()
+            all.iter()
+                .copied()
+                .filter(|cmd| names.contains(cmd))
+                .collect()
         };
         assert_eq!(
             set(Command::supports_diff),
@@ -694,7 +105,8 @@ mod tests {
                 Command::Bench,
                 Command::Check,
                 Command::Docs,
-                Command::Fuzz
+                Command::Fuzz,
+                Command::Fetch
             ])
         );
         assert_eq!(
@@ -715,7 +127,7 @@ mod tests {
     #[test]
     fn apply_commands_are_exactly_the_grammar_apply_owners() {
         use super::owners::APPLY_COMMANDS;
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             assert_eq!(
                 APPLY_COMMANDS.contains(command),
@@ -757,7 +169,7 @@ mod tests {
 
     #[test]
     fn command_names_are_clap_value_enum() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let commands = [
             Command::Security,
             Command::License,
@@ -784,6 +196,8 @@ mod tests {
             Command::Worktree,
             Command::Fuzz,
             Command::Config,
+            Command::Fetch,
+            Command::Lock,
         ];
         assert_eq!(commands.len(), Command::value_variants().len());
         for command in commands {
@@ -800,7 +214,7 @@ mod tests {
 
     #[test]
     fn registry_names_round_trip_and_reject_excluded_commands() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             assert_eq!(Command::parse(command.name()), Some(*command));
         }
@@ -854,7 +268,7 @@ mod tests {
 
     #[test]
     fn fallback_usage_registry_is_single_sourced() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let list = Command::pipe_list();
         let missing_text = super::super::ArgsError::MissingCommand.to_string();
         let unknown_text = super::super::help::unknown_command_text("bogus");
@@ -871,14 +285,14 @@ mod tests {
         }
         assert_eq!(
             list,
-            "security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config",
-            "pipe_list order must match declaration order"
+            "security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock",
+            "pipe_list order must match the command table order"
         );
     }
 
     #[test]
     fn scope_defaults_partition_covers_all_commands() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             let policy = command.scope_policy();
             assert!(
@@ -935,7 +349,7 @@ mod tests {
 
     #[test]
     fn value_sets_and_man_parity_are_pinned() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let bad_output = super::super::ArgsError::BadOutput {
             value: "yaml".to_owned(),
         }
@@ -988,10 +402,9 @@ mod tests {
         }
     }
 
-    /// The `dx_man` page ships one file; assert it sections every command.
     #[test]
     fn dx_man_page_sections_every_command() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let bytes = super::super::grammar::man_page().expect("man page renders");
         let page = String::from_utf8(bytes).expect("man page is utf-8");
         assert!(
@@ -1026,7 +439,7 @@ mod tests {
 
     #[test]
     fn required_slot_reads_whole_words_of_the_usage_tail() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             let Some(slot) = command.required_slot() else {
                 continue;
@@ -1056,7 +469,7 @@ mod tests {
 
     #[test]
     fn every_command_that_needs_a_positional_spells_it_in_its_usage() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let mut required: Vec<(&str, Option<&str>)> = Command::value_variants()
             .iter()
             .filter(|command| matches!(command, Command::Completion | Command::Watch))
@@ -1077,14 +490,16 @@ mod tests {
 
     #[test]
     fn table_covers_every_command_exactly_once() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         assert_eq!(COMMANDS.len(), Command::value_variants().len());
-        for (index, entry) in COMMANDS.iter().enumerate() {
+        for command in Command::value_variants() {
             assert_eq!(
-                entry.command,
-                Command::value_variants()[index],
-                "table order must match declaration order"
+                COMMANDS.iter().filter(|entry| entry.command == *command).count(),
+                1,
+                "{command:?} must appear in the table exactly once"
             );
+        }
+        for entry in &COMMANDS {
             assert_eq!(entry.name, entry.command.meta().name);
             assert_eq!(entry.describe, entry.command.describe());
             assert_eq!(entry.usage, entry.command.usage());
@@ -1092,13 +507,13 @@ mod tests {
             assert_eq!(entry.scope_policy, entry.command.scope_policy());
         }
         let mut seen: Vec<Command> = Vec::new();
-        for entry in COMMANDS.iter() {
+        for entry in &COMMANDS {
             assert!(!seen.contains(&entry.command), "duplicate table entry");
             seen.push(entry.command);
-            assert!(!entry.name.is_empty());
-            assert!(!entry.describe.is_empty());
-            assert!(!entry.usage.is_empty());
-            assert!(!entry.scopes.is_empty());
+            assert_ne!(entry.name, "");
+            assert_ne!(entry.describe, "");
+            assert_ne!(entry.usage, "");
+            assert_ne!(entry.scopes, "");
         }
     }
 
@@ -1119,7 +534,7 @@ mod tests {
 
     #[test]
     fn every_workflow_verb_is_the_command_it_runs() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let mut verbs: Vec<&'static str> = Vec::new();
         for command in Command::value_variants() {
             let Some(verb) = command.workflow_verb() else {
@@ -1135,10 +550,846 @@ mod tests {
             verbs.push(verb.name());
         }
         verbs.sort_unstable();
-        assert_eq!(verbs, ["bench", "build", "coverage", "run", "test"]);
+        assert_eq!(
+            verbs,
+            ["bench", "build", "coverage", "fetch", "run", "test"]
+        );
+        assert_eq!(WorkflowVerb::Vendor.bazel_command(), "vendor");
         assert!(WorkflowVerb::Test.collects_reports());
         assert!(WorkflowVerb::Coverage.collects_reports());
         assert!(!WorkflowVerb::Build.collects_reports());
         assert!(!WorkflowVerb::Run.collects_reports());
+        assert!(!WorkflowVerb::Fetch.collects_reports());
+        assert!(!WorkflowVerb::Vendor.collects_reports());
+    }
+}
+
+/// Commands.
+pub static COMMANDS: [&CommandMeta; 27] = [
+    &SECURITY,
+    &LICENSE,
+    &LINT,
+    &TYPECHECK,
+    &FORMAT,
+    &GENERATE,
+    &BUILD,
+    &TEST,
+    &COVERAGE,
+    &BENCH,
+    &RUN,
+    &DEPLOY,
+    &CHECK,
+    &CLEAN,
+    &UPDATE,
+    &SYNC,
+    &INIT,
+    &UPGRADE,
+    &STATUS,
+    &WATCH,
+    &COMPLETION,
+    &DOCS,
+    &WORKTREE,
+    &FUZZ,
+    &CONFIG,
+    &FETCH,
+    &LOCK,
+];
+
+static SECURITY: CommandMeta = CommandMeta {
+    command: Command::Security,
+    name: "security",
+    scope_policy: "default-//...",
+    describe: "run security audit over resolved scopes (non-mutating; live Gitleaks plus advisory/vuln backends)",
+    usage: "Usage: dx security [--accept <advisory>[:<package>]|uncovered:<set> --reason <text> --expires <YYYY-MM-DD>] [--offline] [--frozen] [--here] [--affected [--since <ref>|--base <ref>]] [scope ...] [-- bazel-options ...]\n       dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]",
+    scopes: "Scopes: dependency-set/package/target selectors; With no scope, this command runs //...; pass --affected to run only what your changes reach. It audits secrets plus vulnerabilities. Pass --here for the current directory tree instead; --here cannot be combined with explicit scopes. --affected selects targets changed since the merge-base with the default branch (or --base, or dx.toml [affected] base), or since the ref given with --since, plus their reverse dependencies; it cannot be combined with scopes or --here.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static LICENSE: CommandMeta = CommandMeta {
+    command: Command::License,
+    name: "license",
+    scope_policy: "default-//...",
+    describe: "run license audit over resolved scopes (non-mutating)",
+    usage: "Usage: dx license [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [--offline] [--frozen] [--here] [--affected [--since <ref>|--base <ref>]] [scope ...]",
+    scopes: "Scopes: dependency-set/package/target selectors; With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead; --here cannot be combined with explicit scopes. --affected selects targets changed since the merge-base with the default branch (or --base, or dx.toml [affected] base), or since the ref given with --since, plus their reverse dependencies; it cannot be combined with scopes or --here.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static LINT: CommandMeta = CommandMeta {
+    command: Command::Lint,
+    name: "lint",
+    scope_policy: "default-//...",
+    describe: "run lint analysis over resolved scopes (check by default; --apply writes fixes)",
+    usage: "Usage: dx lint|typecheck|format [--apply] [--online] [--breaking-against[=REF]] [--here] [--affected [--since <ref>|--base <ref>] [--lint-scope direct|closure]] [scope ...] [-- bazel-options ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects the targets that read a file changed since the merge-base with the default branch (or --base, or dx.toml [affected] base), or since the ref given with --since, plus their direct reverse dependencies, or all reverse dependencies with --lint-scope=closure or when a dependency version changed; scopes keep only the affected targets inside them, and it cannot be combined with --here. With --affected, --apply writes only the changed files and the BUILD file of each one's package; a fix to any other file is refused as outside_scope. Pick the tools and families in dx.toml: [families.<id>] sets lint, format and typecheck (a list starting with + or - edits the defaults) or disabled = true, and skip_tools drops a tool everywhere. Each tool reads its own config file at the repo root.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static TYPECHECK: CommandMeta = CommandMeta {
+    command: Command::Typecheck,
+    name: "typecheck",
+    scope_policy: "default-//...",
+    describe: "run typecheck analysis over resolved scopes (check by default; --apply writes fixes)",
+    usage: "Usage: dx lint|typecheck|format [--apply] [--here] [--affected [--since <ref>|--base <ref>]] [scope ...] [-- bazel-options ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the merge-base with the default branch (or --base, or dx.toml [affected] base), or since the ref given with --since, plus their reverse dependencies; scopes keep only the affected targets inside them, and it cannot be combined with --here. With --affected, --apply writes only the changed files and the BUILD file of each one's package; a fix to any other file is refused as outside_scope. Pick the tools and families in dx.toml: [families.<id>] sets lint, format and typecheck (a list starting with + or - edits the defaults) or disabled = true, and skip_tools drops a tool everywhere. Each tool reads its own config file at the repo root.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static FORMAT: CommandMeta = CommandMeta {
+    command: Command::Format,
+    name: "format",
+    scope_policy: "default-//...",
+    describe: "check or rewrite formatting over resolved scopes (check by default; --apply writes fixes)",
+    usage: "Usage: dx lint|typecheck|format [--apply] [--here] [--affected [--since <ref>|--base <ref>]] [scope ...] [-- bazel-options ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects the targets that read a file changed since the merge-base with the default branch (or --base, or dx.toml [affected] base), or since the ref given with --since; scopes keep only the affected targets inside them, and it cannot be combined with --here. With --affected, --apply writes only the changed files and the BUILD file of each one's package; a fix to any other file is refused as outside_scope. Pick the tools and families in dx.toml: [families.<id>] sets lint, format and typecheck (a list starting with + or - edits the defaults) or disabled = true, and skip_tools drops a tool everywhere. Each tool reads its own config file at the repo root.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static GENERATE: CommandMeta = CommandMeta {
+    command: Command::Generate,
+    name: "generate",
+    scope_policy: "default-repo",
+    describe: "update BUILD declarations from source with Gazelle (check by default; --apply writes)",
+    usage: "Usage: dx generate [--apply] [--here] [--affected] [scope ...] [-- bazel-options ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target; main-repository labels only), or workspace-relative files/dirs resolved via Bazel query. Graph-scope commands select //... when no scope is supplied. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes and never changes the no-flag default. A file maps to its own package directory and a directory to the tree under it, so a new file or a directory without a BUILD file works. --affected generates the directories of files changed since the default branch merge-base, without the packages below them; it cannot be combined with scopes or --here.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static BUILD: CommandMeta = CommandMeta {
+    command: Command::Build,
+    name: "build",
+    scope_policy: "default-//...",
+    describe: "run Bazel build over resolved targets",
+    usage: "Usage: dx build [--offline] [--here] [--affected [--since <ref>|--base <ref>]] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the merge-base with the default branch (or --base, or dx.toml [affected] base), or since the ref given with --since, plus their reverse dependencies; scopes keep only the affected targets inside them, and it cannot be combined with --here.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: Some(WorkflowVerb::Build),
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static TEST: CommandMeta = CommandMeta {
+    command: Command::Test,
+    name: "test",
+    scope_policy: "default-//...",
+    describe: "run Bazel test over resolved targets",
+    usage: "Usage: dx test [--offline] [--here] [--affected [--since <ref>|--base <ref>]] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the merge-base with the default branch (or --base, or dx.toml [affected] base), or since the ref given with --since, plus their reverse dependencies; scopes keep only the affected targets inside them, and it cannot be combined with --here.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: Some(WorkflowVerb::Test),
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static COVERAGE: CommandMeta = CommandMeta {
+    command: Command::Coverage,
+    name: "coverage",
+    scope_policy: "default-//...",
+    describe: "collect LCOV coverage and check the dx.toml [coverage] minimums",
+    usage: "Usage: dx coverage [--here] [--affected [--since <ref>|--base <ref>]] [--timings] [scope ...] [-- bazel-options ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the merge-base with the default branch (or --base, or dx.toml [affected] base), or since the ref given with --since, plus their reverse dependencies; scopes keep only the affected targets inside them, and it cannot be combined with --here.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: Some(WorkflowVerb::Coverage),
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static BENCH: CommandMeta = CommandMeta {
+    command: Command::Bench,
+    name: "bench",
+    scope_policy: "default-//...",
+    describe: "run dx-bench tagged tests and print their numbers",
+    usage: "Usage: dx bench [--compare <path|ref>] [--max-regression <pct>] [--here] [scope ...] [-- bazel-options ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; only tests tagged dx-bench run. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: Some(WorkflowVerb::Bench),
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static RUN: CommandMeta = CommandMeta {
+    command: Command::Run,
+    name: "run",
+    scope_policy: "require",
+    describe: "build and run runnable targets sequentially (labels/patterns; file/dir scopes need exactly one runnable)",
+    usage: "Usage: dx run [--debug|--release] [--timings] [--bazel-option <token>]... <label> ... [-- app-args ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target, @repo//...), or workspace-relative files/dirs resolved via Bazel query. With no scope, runs the only executable target in the repo or lists up to 10 to choose from; file/dir scopes need exactly one runnable.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: Some(WorkflowVerb::Run),
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static DEPLOY: CommandMeta = CommandMeta {
+    command: Command::Deploy,
+    name: "deploy",
+    scope_policy: "require-label",
+    describe: "dry run one deploy target; --apply publishes it",
+    usage: "Usage: dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]",
+    scopes: "Scopes: exactly one main-workspace label (//pkg:target); patterns (//...), multiple labels, and file/path scopes are usage failures.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: true,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::OnlyEmpty,
+};
+
+static CHECK: CommandMeta = CommandMeta {
+    command: Command::Check,
+    name: "check",
+    scope_policy: "default-//...",
+    describe: "run generate+format+lint+typecheck in order (check by default; --apply writes fixes, then verifies with a read-only check)",
+    usage: "Usage: dx check [--apply] [--here] [--coverage] [--affected [--since <ref>|--base <ref>] [--lint-scope direct|closure]] [scope ...] [-- bazel-options ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the merge-base with the default branch (or --base, or dx.toml [affected] base), or since the ref given with --since, plus their reverse dependencies; scopes keep only the affected targets inside them, and it cannot be combined with --here. With --affected, the format phase uses only the targets that read a changed file, and the lint phase adds their direct reverse dependencies, or all reverse dependencies with --lint-scope=closure or when a dependency version changed. The format, lint and typecheck phases leave out filegroup, genquery, genrule, starlark_doc_extract and test_suite targets, which report no findings. A format, lint or typecheck phase with no affected targets prints no affected targets and runs nothing. The generate phase writes only the BUILD files of packages in scope: a file or //pkg:target is its own package, //pkg/... or a directory the tree under it, and --affected the directories of the changed files. With --affected, the other phases write only the changed files and the BUILD file of each one's package; a fix to any other file is refused as outside_scope. Without --apply, --affected also runs the affected tests in a test phase. --coverage, with --affected or //..., splits them: tests that take coverage run once under coverage in a coverage phase, and tests tagged no-coverage, dx-no-coverage-collector, manual or resources:nested_bazel:1 run in the test phase. A phase with no tests left is skipped.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static CLEAN: CommandMeta = CommandMeta {
+    command: Command::Clean,
+    name: "clean",
+    scope_policy: "reject",
+    describe: "reset the rebuildable state in .dx/local now; --bazel also runs `bazel clean`, --expunge `bazel clean --expunge` (no scopes)",
+    usage: "Usage: dx clean [--bazel | --expunge]",
+    scopes: "Scopes: none (clean takes no scopes).",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Never,
+};
+
+static UPDATE: CommandMeta = CommandMeta {
+    command: Command::Update,
+    name: "update",
+    scope_policy: "selector-default-all",
+    describe: "update dependencies per set, or widen or add one package to a version (check by default; --apply writes)",
+    usage: "Usage: dx update [--apply [--prune] [--add-missing]] [--outdated] [--pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>]] [--offline] [--frozen] [selector ...] | <set:package> <version>",
+    scopes: "Scopes: dependency-set/package/target selectors (cargo|go|maven|npm|npm-adopt|npm-adopt-polyglot|npm-tools|nuget|powershell|ruby|uv|uv-adopt|uv-adopt-polyglot|uv-tools, set:package, labels/paths); bare run checks all sets. `<set:package> <version>` widens that one package, or adds it when missing (bazel|cargo|github-actions|go|maven|npm|nuget). With --apply, `set:package` alone declares a missing cargo, npm, uv or ruby package at its latest stable version.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::UpdateSets,
+    labels: LabelsPolicy::Always,
+};
+
+static SYNC: CommandMeta = CommandMeta {
+    command: Command::Sync,
+    name: "sync",
+    scope_policy: "default-repo|exact-label",
+    describe: "select the managed tools and generated source and refresh the IDE files",
+    usage: "Usage: dx sync [<label>] [-- bazel-options ...]",
+    scopes: "Scopes: none for repository-wide canonical selection, or exactly one exact // or @ label; patterns, paths, relative labels, empty values, and multiple labels are usage failures (see docs/cli/commands/sync.md).",
+    is_managed: true,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::OnlyEmpty,
+};
+
+static INIT: CommandMeta = CommandMeta {
+    command: Command::Init,
+    name: "init",
+    scope_policy: "optional-name",
+    describe: "start or adopt a dx workspace in this or a new directory (check by default; --apply scaffolds and is safe to re-run)",
+    usage: "Usage: dx init [--apply] [--agents <list>] [--ci <provider>] [--no-generate] [--accept-license <id>] [dir]",
+    scopes: "Scopes: optional single directory, created by --apply when missing (defaults to the current directory); the module name is the directory name, or my_project for the current directory; Bazel labels/patterns are not scopes; extra positionals are usage failures.",
+    is_managed: false,
+    is_adoption: true,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Never,
+};
+
+static UPGRADE: CommandMeta = CommandMeta {
+    command: Command::Upgrade,
+    name: "upgrade",
+    scope_policy: "reject",
+    describe: "move the pin to any version, newer or older, and refresh existing launchers and the AGENTS.md block (check by default; --apply moves)",
+    usage: "Usage: dx upgrade [--apply] [--to <version>]",
+    scopes: "Scopes: none (repository-wide: reads and writes .dx/pins, refreshes existing tools/dx launchers and an existing AGENTS.md block; a --to other than this binary's version hands off to that version's dx and returns its exit code; --to defaults to the newest rules_dx release in the registry; positional scopes rejected).",
+    is_managed: false,
+    is_adoption: true,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Never,
+};
+
+static STATUS: CommandMeta = CommandMeta {
+    command: Command::Status,
+    name: "status",
+    scope_policy: "reject",
+    describe: "report workspace status; --capabilities adds command capabilities",
+    usage: "Usage: dx status",
+    scopes: "Scopes: none (status takes no scopes).",
+    is_managed: false,
+    is_adoption: true,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Never,
+};
+
+static WATCH: CommandMeta = CommandMeta {
+    command: Command::Watch,
+    name: "watch",
+    scope_policy: "require",
+    describe: "watch for changes and rebuild (local only)",
+    usage: "Usage: dx watch [--apply] [--debug|--release] [flags] <build|test|run|lint|typecheck|format|check> [scope ...] [-- bazel-options|app-args ...]",
+    scopes: "Scopes: wrapped command plus its scopes, re-resolved each iteration (local only, refuses CI=true; only build|test|run|lint|typecheck|format|check are watchable). Args after `--` reach the wrapped command as its own command-options.",
+    is_managed: false,
+    is_adoption: true,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::WatchTasks,
+    labels: LabelsPolicy::OnlyNonEmpty,
+};
+
+static COMPLETION: CommandMeta = CommandMeta {
+    command: Command::Completion,
+    name: "completion",
+    scope_policy: "require",
+    describe: "emit shell completions from the CLI grammar (bash|zsh|fish|powershell)",
+    usage: "Usage: dx completion <shell> bash|zsh|fish|powershell",
+    scopes: "Scopes: exactly one shell (bash|zsh|fish|powershell); unknown shells fail with unknown shell.",
+    is_managed: false,
+    is_adoption: true,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::CompletionShells,
+    labels: LabelsPolicy::Never,
+};
+
+static DOCS: CommandMeta = CommandMeta {
+    command: Command::Docs,
+    name: "docs",
+    scope_policy: "default-repo",
+    describe: "build and serve the mdBook documentation site, or an API index of the Rust libraries in scope (non-mutating)",
+    usage: "Usage: dx docs [--serve [--port <n>] [--host <addr>] [--open]] [--here] [scope ...] [-- bazel-options ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. Bare scope selects every docs site, shard and API target in the repository (//...). Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes and never changes the no-flag default.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static WORKTREE: CommandMeta = CommandMeta {
+    command: Command::Worktree,
+    name: "worktree",
+    scope_policy: "reject",
+    describe: "lease warm checkout slots (add, release, list, path, prune; prune checks by default, --apply deletes)",
+    usage: "Usage: dx worktree add <branch> [--create <ref>] [--force] | release [<path>|<slot-number>] [--force] | list [--disk] | path <branch> | prune [--apply] [--bases] | hook create|remove|stop|guard|bazel [-- <bazel-args>]",
+    scopes: "Scopes: none (worktree takes a subcommand and its arguments, not scopes).",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Never,
+};
+
+static FUZZ: CommandMeta = CommandMeta {
+    command: Command::Fuzz,
+    name: "fuzz",
+    scope_policy: "default-//...",
+    describe: "run dx-fuzz targets for a time budget and store crashes under .dx/local/fuzz",
+    usage: "Usage: dx fuzz [--here] [--budget <duration>] [--jobs <n>] [scope ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Only targets tagged dx-fuzz run.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static CONFIG: CommandMeta = CommandMeta {
+    command: Command::Config,
+    name: "config",
+    scope_policy: "reject",
+    describe: "list each tool root config file, the base it extends and whether you edited it; diff shows the change; override copies a base to the root file",
+    usage: "Usage: dx config [<tool> | diff <tool> | override <tool>] [--output=json]",
+    scopes: "Scopes: none (config takes a tool name, not scopes). Without a tool it lists every tool; with one it lists every file the tool reads, in order.",
+    is_managed: false,
+    is_adoption: true,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Never,
+};
+
+static FETCH: CommandMeta = CommandMeta {
+    command: Command::Fetch,
+    name: "fetch",
+    scope_policy: "default-//...",
+    describe: "download what resolved targets need so build and test can run with --offline; --vendor also copies it into a directory",
+    usage: "Usage: dx fetch [--vendor[=DIR]] [--here] [--affected [--since <ref>|--base <ref>]] [--debug|--release] [scope ...] [-- bazel-options ...]",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //...; pass --affected to run only what your changes reach. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. --affected selects targets changed since the merge-base with the default branch (or --base, or dx.toml [affected] base), or since the ref given with --since, plus their reverse dependencies; scopes keep only the affected targets inside them, and it cannot be combined with --here.",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: Some(WorkflowVerb::Fetch),
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Always,
+};
+
+static LOCK: CommandMeta = CommandMeta {
+    command: Command::Lock,
+    name: "lock",
+    scope_policy: "reject",
+    describe: "update MODULE.bazel.lock now; --check only reports whether it is stale and never writes",
+    usage: "Usage: dx lock [--check]",
+    scopes: "Scopes: none (lock takes no scopes).",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Never,
+};
+/// Command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Command {
+    /// Bench.
+    Bench,
+    /// Build.
+    Build,
+    /// Check.
+    Check,
+    /// Clean.
+    Clean,
+    /// Completion.
+    Completion,
+    /// Config.
+    Config,
+    /// Coverage.
+    Coverage,
+    /// Deploy.
+    Deploy,
+    /// Docs.
+    Docs,
+    /// Fetch.
+    Fetch,
+    /// Format.
+    Format,
+    /// Fuzz.
+    Fuzz,
+    /// Generate.
+    Generate,
+    /// Init.
+    Init,
+    /// License.
+    License,
+    /// Lint.
+    Lint,
+    /// Lock.
+    Lock,
+    /// Run.
+    Run,
+    /// Security.
+    Security,
+    /// Status.
+    Status,
+    /// Sync.
+    Sync,
+    /// Test.
+    Test,
+    /// Typecheck.
+    Typecheck,
+    /// Update.
+    Update,
+    /// Upgrade.
+    Upgrade,
+    /// Watch.
+    Watch,
+    /// Worktree.
+    Worktree,
+}
+
+/// First slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirstSlot {
+    /// Completion shells.
+    CompletionShells,
+    /// None.
+    None,
+    /// Update sets.
+    UpdateSets,
+    /// Watch tasks.
+    WatchTasks,
+}
+
+/// Labels policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelsPolicy {
+    /// Always.
+    Always,
+    /// Never.
+    Never,
+    /// Only empty.
+    OnlyEmpty,
+    /// Only non empty.
+    OnlyNonEmpty,
+}
+
+/// Workflow verb.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkflowVerb {
+    /// Bench.
+    Bench,
+    /// Build.
+    Build,
+    /// Coverage.
+    Coverage,
+    /// Fetch.
+    Fetch,
+    /// Run.
+    Run,
+    /// Test.
+    Test,
+    /// Vendor.
+    Vendor,
+}
+
+impl WorkflowVerb {
+    /// Bazel command.
+    #[must_use]
+    #[inline]
+    pub const fn bazel_command(self) -> &'static str {
+        match self {
+            Self::Bench => "test",
+            other @ (Self::Build
+            | Self::Test
+            | Self::Coverage
+            | Self::Run
+            | Self::Fetch
+            | Self::Vendor) => other.name(),
+        }
+    }
+
+    /// Collects reports.
+    #[must_use]
+    #[inline]
+    pub const fn collects_reports(self) -> bool {
+        matches!(self, Self::Test | Self::Coverage | Self::Bench)
+    }
+    /// Name.
+    #[must_use]
+    #[inline]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Build => "build",
+            Self::Test => "test",
+            Self::Coverage => "coverage",
+            Self::Bench => "bench",
+            Self::Run => "run",
+            Self::Fetch => "fetch",
+            Self::Vendor => "vendor",
+        }
+    }
+}
+
+/// Command meta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandMeta {
+    /// Command.
+    pub command: Command,
+    /// Default release.
+    pub default_release: bool,
+    /// Str.
+    pub describe: &'static str,
+    /// First slot.
+    pub first_slot: FirstSlot,
+    /// Is adoption.
+    pub is_adoption: bool,
+    /// Is managed.
+    pub is_managed: bool,
+    /// Labels.
+    pub labels: LabelsPolicy,
+    /// Str.
+    pub name: &'static str,
+    /// Str.
+    pub scope_policy: &'static str,
+    /// Str.
+    pub scopes: &'static str,
+    /// Str.
+    pub usage: &'static str,
+    /// Workflow verb.
+    pub workflow_verb: Option<WorkflowVerb>,
+}
+
+/// Output caps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutputCaps {
+    /// Json.
+    pub json: bool,
+    /// Streamed.
+    pub streamed: bool,
+    /// Text.
+    pub text: bool,
+}
+
+impl Command {
+    pub(crate) fn allows_labels(self, prior_len: usize) -> bool {
+        match self.meta().labels {
+            LabelsPolicy::Always => true,
+            LabelsPolicy::Never => false,
+            LabelsPolicy::OnlyEmpty => prior_len == 0,
+            LabelsPolicy::OnlyNonEmpty => prior_len > 0,
+        }
+    }
+
+    /// Describe.
+    #[must_use]
+    #[inline]
+    pub fn describe(self) -> &'static str {
+        self.meta().describe
+    }
+
+    /// Is adoption.
+    #[must_use]
+    #[inline]
+    pub fn is_adoption(self) -> bool {
+        self.meta().is_adoption
+    }
+
+    /// Is managed.
+    #[must_use]
+    #[inline]
+    pub fn is_managed(self) -> bool {
+        self.meta().is_managed
+    }
+    /// Meta.
+    #[must_use]
+    #[inline]
+    pub fn meta(self) -> &'static CommandMeta {
+        match self {
+            Self::Security => &SECURITY,
+            Self::License => &LICENSE,
+            Self::Lint => &LINT,
+            Self::Typecheck => &TYPECHECK,
+            Self::Format => &FORMAT,
+            Self::Generate => &GENERATE,
+            Self::Build => &BUILD,
+            Self::Test => &TEST,
+            Self::Coverage => &COVERAGE,
+            Self::Bench => &BENCH,
+            Self::Run => &RUN,
+            Self::Deploy => &DEPLOY,
+            Self::Check => &CHECK,
+            Self::Clean => &CLEAN,
+            Self::Update => &UPDATE,
+            Self::Sync => &SYNC,
+            Self::Init => &INIT,
+            Self::Upgrade => &UPGRADE,
+            Self::Status => &STATUS,
+            Self::Watch => &WATCH,
+            Self::Completion => &COMPLETION,
+            Self::Docs => &DOCS,
+            Self::Worktree => &WORKTREE,
+            Self::Fuzz => &FUZZ,
+            Self::Config => &CONFIG,
+            Self::Fetch => &FETCH,
+            Self::Lock => &LOCK,
+        }
+    }
+
+    /// Name.
+    #[must_use]
+    #[inline]
+    pub fn name(self) -> &'static str {
+        self.meta().name
+    }
+
+    /// Output caps.
+    #[must_use]
+    #[inline]
+    pub const fn output_caps(self) -> OutputCaps {
+        use Command::{
+            Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Fetch, Format,
+            Fuzz, Generate, Init, License, Lint, Lock, Run, Security, Status, Sync, Test,
+            Typecheck, Update, Upgrade, Watch, Worktree,
+        };
+        let (json, streamed) = match self {
+            Completion | Deploy => (false, false),
+            Lint | Typecheck | Format | Generate | Build | Test | Coverage | Bench | Run
+            | Check | Update | Sync | Watch | Docs | Fuzz | Fetch => (true, true),
+            Security | License | Clean | Lock | Init | Upgrade | Status | Worktree | Config => {
+                (true, false)
+            }
+        };
+        OutputCaps {
+            text: true,
+            json,
+            streamed,
+        }
+    }
+
+    /// Parse.
+    #[must_use]
+    #[inline]
+    pub fn parse(text: &str) -> Option<Self> {
+        use clap::ValueEnum as _;
+        Self::from_str(text, false).ok()
+    }
+
+    /// Pipe list.
+    #[must_use]
+    #[inline]
+    pub fn pipe_list() -> String {
+        COMMANDS
+            .iter()
+            .map(|entry| entry.name)
+            .collect::<Vec<_>>()
+            .join("|")
+    }
+
+    /// Required slot.
+    #[must_use]
+    #[inline]
+    pub fn required_slot(self) -> Option<&'static str> {
+        let rest = self.usage().strip_prefix("Usage: dx ")?.split_once(' ')?.1;
+        let mut slot: Option<(usize, usize)> = None;
+        let mut offset: usize = 0;
+        for word in rest.split(' ') {
+            if let Some(at) = word
+                .strip_prefix("[<")
+                .filter(|_| !word.contains(">]"))
+                .and_then(|inner| inner.find('>'))
+            {
+                slot = Some((
+                    offset.saturating_add(1),
+                    offset.saturating_add(3).saturating_add(at),
+                ));
+                break;
+            }
+            let continues_slot = word.starts_with('<') && !word.contains(']');
+            if continues_slot {
+                let start = slot.map_or(offset, |(start, _)| start);
+                slot = Some((start, offset.saturating_add(word.len())));
+            }
+            if !continues_slot && (!word.starts_with('[') || slot.is_some()) {
+                break;
+            }
+            offset = offset.saturating_add(word.len()).saturating_add(1);
+        }
+        let (start, end) = slot?;
+        let slot_second = rest.get(start..end)?.trim();
+        (!slot_second.is_empty()).then_some(slot_second)
+    }
+
+    /// Scope policy.
+    #[must_use]
+    #[inline]
+    pub fn scope_policy(self) -> &'static str {
+        self.meta().scope_policy
+    }
+
+    /// Scopes text.
+    #[must_use]
+    #[inline]
+    pub fn scopes_text(self) -> &'static str {
+        self.meta().scopes
+    }
+
+    /// Supports apply.
+    #[must_use]
+    #[inline]
+    pub fn supports_apply(self) -> bool {
+        super::grammar::accepts_long(self, "apply")
+    }
+
+    /// Supports diff.
+    #[must_use]
+    #[inline]
+    pub fn supports_diff(self) -> bool {
+        super::grammar::accepts_long(self, "diff")
+    }
+
+    /// Supports fail on.
+    #[must_use]
+    #[inline]
+    pub fn supports_fail_on(self) -> bool {
+        super::grammar::accepts_long(self, "fail-on") && !matches!(self, Self::Watch | Self::Bench)
+    }
+
+    /// Supports here.
+    #[must_use]
+    #[inline]
+    pub fn supports_here(self) -> bool {
+        super::grammar::accepts_long(self, "here") && self != Self::Watch
+    }
+
+    /// Supports json.
+    #[must_use]
+    #[inline]
+    pub const fn supports_json(self) -> bool {
+        self.output_caps().json
+    }
+
+    /// Usage.
+    #[must_use]
+    #[inline]
+    pub fn usage(self) -> &'static str {
+        self.meta().usage
+    }
+
+    /// Workflow verb.
+    #[must_use]
+    #[inline]
+    pub fn workflow_verb(self) -> Option<WorkflowVerb> {
+        self.meta().workflow_verb
     }
 }

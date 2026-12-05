@@ -1,14 +1,12 @@
-"""Replays the compile actions of a Fortran, D, Haskell, OCaml, Swift or Zig target in a check-only form.
+"""Replays the compile actions of a Fortran, D, Haskell, OCaml, Swift or Zig target in a check-only form."""
 
-The aspect reads the real upstream compile action (flags, include paths, module
-directories, compiler), rewrites its command line so nothing is produced, and runs it in
-a sandboxed action that records stderr and the exit code. The runner only parses them.
-"""
-
-load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_context")
+load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
+load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
+load("//core/quality:sources.bzl", "single_target")
+
+visibility(["//core/...", "//d/...", "//fortran/...", "//haskell/...", "//ocaml/...", "//swift/...", "//zig/..."])
 
 CompileCheckInfo = provider(
     doc = "Check-only replays of the compile actions of one target.",
@@ -116,7 +114,6 @@ def zig_check_argv(argv, scratch):
         out.append("-fno-emit-bin")
     return struct(argv = out, error = "", source = source)
 
-# Flags that name an output or only matter to one: each is dropped, with its value when it takes one.
 _SWIFTC_DROP = ["-emit-object", "-enable-batch-mode", "-whole-module-optimization", "-wmo", "-index-ignore-system-modules", "-color-diagnostics", "-emit-module", "-emit-library", "-static"]
 
 _SWIFTC_DROP_WITH_VALUE = ["-output-file-map", "-emit-module-path", "-emit-const-values-path", "-index-store-path", "-emit-module-interface-path", "-emit-objc-header-path", "-emit-private-module-interface-path", "-emit-module-source-info-path", "-num-threads", "-o"]
@@ -148,7 +145,6 @@ def swiftc_check_argv(argv, scratch):
             i += 1
             continue
         if arg == "-Xfrontend" and i < len(argv) and argv[i] in _SWIFTC_FRONTEND_DROP:
-            # -const-gather-protocols-file also takes a value, behind its own -Xfrontend.
             i += 1
             if argv[i - 1] == "-const-gather-protocols-file":
                 i += 2
@@ -296,30 +292,25 @@ _SPECS = {
     "ZigBuildTest": struct(tool = "zig", rewrite = zig_check_argv, scratch = False),
 }
 
-# The quality tool ids whose logs the replay produces, derived from _SPECS.
 COMPILE_CHECK_TOOLS = sorted({spec.tool: True for spec in _SPECS.values()}.keys())
 
-def _first(value):
-    return value[0] if type(value) == "list" else value
+_LINKED_FORTRAN_KINDS = ["cc_binary", "cc_test"]
 
 def _forwarded(info):
     return [info, OutputGroupInfo(compile_check = depset(info.diagnostics + info.statuses))]
-
-_SH_TOOLCHAIN_TYPE = "//core/quality:compile_check_sh_toolchain_type"
 
 def _compile_check_impl(target, ctx):
     if target.label.repo_name != "":
         return []
     attrs = ctx.rule.attr
 
-    # A ppx module compiles generated code, so a position in it is not a position in the source.
     ppx = getattr(attrs, "ppx", None) != None
     actions = [a for a in getattr(target, "actions", []) if a.mnemonic in _SPECS and (_SPECS[a.mnemonic].tool != "zig" or zig_replayable(a.argv)) and not (ppx and _SPECS[a.mnemonic].tool == "ocaml")]
     if len(actions) == 0:
         upstream = None
         if hasattr(attrs, "upstream"):
-            upstream = _first(attrs.upstream)
-        elif ctx.rule.kind in ["cc_binary", "cc_test"]:
+            upstream = single_target(attrs.upstream)
+        elif ctx.rule.kind in _LINKED_FORTRAN_KINDS:
             for dep in getattr(attrs, "deps", []):
                 if dep.label.name == target.label.name + "_fortran" and CompileCheckInfo in dep:
                     upstream = dep
@@ -370,13 +361,12 @@ def _compile_check_impl(target, ctx):
             if n > 0:
                 command.append("--dx-next--")
             command += steps[n]
-        sh = ctx.toolchains[_SH_TOOLCHAIN_TYPE]
         ctx.actions.run(
             mnemonic = "CompileCheck",
             progress_message = "Check %{label}: " + source,
-            executable = sh.path,
-            arguments = [ctx.file._compile_check_exec.path] + command,
-            inputs = depset([ctx.file._compile_check_exec] + ([sh.executable] if getattr(sh, "executable", None) else []), transitive = [action.inputs]),
+            executable = ctx.executable._dx,
+            arguments = ["compile_check"] + command,
+            inputs = action.inputs,
             outputs = outputs + [log, status],
             env = action.env,
             execution_requirements = getattr(action, "execution_info", None),
@@ -387,21 +377,29 @@ def _compile_check_impl(target, ctx):
         sources.append(source)
     return _forwarded(CompileCheckInfo(diagnostics = diagnostics, sources = sources, scratch = scratch_dirs, statuses = statuses, tool = tool))
 
+def _compile_check_edges(ctx):
+    """Follows deps only from the cc_binary or cc_test that links a fortran_binary or fortran_test library."""
+    if ctx.rule.qualified_kind.rule_name in _LINKED_FORTRAN_KINDS:
+        return ["upstream", "deps"]
+    return ["upstream"]
+
 compile_check_aspect = aspect(
     implementation = _compile_check_impl,
     doc = "Replays the Fortran, D, Haskell, OCaml, Swift and Zig compile actions of a target without producing outputs.",
-    attr_aspects = ["upstream", "deps"],
+    attr_aspects = _compile_check_edges,
+    propagation_predicate = real_in_main_repo,
     attrs = {
-        "_compile_check_exec": attr.label(
-            default = "//core/quality:compile_check_exec.sh",
-            allow_single_file = True,
+        "_dx": attr.label(
+            default = "@dx_prebuilt//dx:compile_check",
+            executable = True,
+            cfg = "exec",
         ),
     },
-    toolchains = [_SH_TOOLCHAIN_TYPE],
 )
 
 def compile_check_hook(tool):
     """Returns the context hook that hands the replay logs of the tool to the runner."""
+
     def _hook(target, _ctx, resolved, _capability, _what, _shared):
         if CompileCheckInfo not in target or target[CompileCheckInfo].tool != tool:
             return without(resolved, tool)

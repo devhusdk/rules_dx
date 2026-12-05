@@ -1,21 +1,25 @@
-load("//qt/private/sdk:repos.bzl", "qualified_cells")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//qt/private:corpus.bzl", "qt_corpus")
+load("//qt/private:platform.bzl", "QT_MSVC_PLATFORM_FLAGS")
+load("//qt/private/toolchain:repos.bzl", "qualified_cells")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(["README.md"])
+exports_files([
+    "README.md",
+    "pins.json",
+])
 
 filegroup(
-    name = "module_srcs",
+    name = "extension_srcs",
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
-        "//:module_srcs",
-        "//qt/private/platforms:module_srcs",
+        "pins.json",
         "//qt/private:module_srcs",
-        "//qt/private/rust:module_srcs",
-        "//qt/private/sdk:module_srcs",
+        "//qt/private/platforms:module_srcs",
+        "//qt/private/toolchain:module_srcs",
+        "//qt/private/tools/rust:module_srcs",
     ],
 )
 
@@ -57,6 +61,7 @@ platform(
         "@platforms//cpu:arm64",
         "@platforms//os:windows",
     ],
+    flags = QT_MSVC_PLATFORM_FLAGS,
     visibility = ["//visibility:public"],
 )
 
@@ -67,25 +72,30 @@ platform(
         "@platforms//cpu:x86_64",
         "@platforms//os:windows",
     ],
+    flags = QT_MSVC_PLATFORM_FLAGS,
     visibility = ["//visibility:public"],
 )
 
 [
     alias(
         name = cell + "_cell",
-        actual = "//qt/private/sdk:" + cell + "_cell",
+        actual = "//qt/private/toolchain:" + cell + "_cell",
         visibility = ["//visibility:public"],
     )
     for cell in qualified_cells()
 ]
 
-real_source_target(
+qt_corpus(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+    ],
     tags = ["corpus"],
 )
 
-real_source_target(
+qt_corpus(
     name = "corpus_markdown",
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
@@ -96,3 +106,8 @@ exports_files([
     "extensions.bzl",
     "lang.json",
 ])
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tools/api:__pkg__"],
+)

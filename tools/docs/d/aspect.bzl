@@ -1,8 +1,8 @@
 """D documentation shard aspect."""
 
+load("@rules_d//d/private:providers.bzl", _DInfo = "DInfo")
 load("//tools/docs/d:defs.bzl", "D_TOOLCHAIN", "d_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
-load("@rules_d//d/private:providers.bzl", _DInfo = "DInfo")
 
 def _d_docs_shard(target, ctx):
     if _DInfo not in target or DocsShardInfo in target:
@@ -26,7 +26,7 @@ real_d_docs_aspect = aspect(
     attrs = {
         "_d_extract": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/d/extract:d_extract"),
+            default = Label("@dx_prebuilt//dx:d_extract"),
             executable = True,
         ),
     },

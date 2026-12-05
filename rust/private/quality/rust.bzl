@@ -1,12 +1,12 @@
 """Rust real quality aspects."""
 
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
-load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:pipeline.bzl", "generated_source_paths", "prune_tool_generated_sources")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_make_probe_aspect")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//rust/private:edition.bzl", "RUST_EDITION")
-load("//rust/private/toolchains:bindings.bzl", "RUST_TOOLCHAIN_TYPE", "rust_toolchain_rustc", "rust_toolchain_toolchains", "rust_toolchain_tools")
+load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
+load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE", "rust_toolchain_runtime_files", "rust_toolchain_rustc", "rust_toolchain_toolchains", "rust_toolchain_tools")
 
 TOOLS = {
     "clippy": {
@@ -29,25 +29,27 @@ TOOLS = {
     },
 }
 
+_SHARD_TOOLCHAINS = [config_common.toolchain_type(toolchain, mandatory = False) for toolchain in rust_toolchain_toolchains()]
+
 SHARD_SPECS = {
     "real_rust_format": {
         "capability": "format",
         "doc": "Additive Rust format family aspect (toolchain rustfmt).",
         "shard": "rust",
-        "toolchains": rust_toolchain_toolchains(),
+        "toolchains": _SHARD_TOOLCHAINS,
     },
     "real_rust_lint": {
         "capability": "lint",
         "doc": "Additive Rust lint family aspect (delegated Clippy).",
         "requires": [dx_clippy_aspect],
         "shard": "rust",
-        "toolchains": rust_toolchain_toolchains(),
+        "toolchains": _SHARD_TOOLCHAINS,
     },
     "real_rust_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Rust typecheck family aspect (delegated rustc).",
         "shard": "rust",
-        "toolchains": rust_toolchain_toolchains(),
+        "toolchains": _SHARD_TOOLCHAINS,
     },
 }
 
@@ -144,16 +146,16 @@ def _rust_sources(target, ctx):
     return upstream_files(getattr(ctx.rule.files, "srcs", None), "rust")
 
 def harness_sources(target, capability, direct_sources):
-    """Adds the sources of a Rust test crate's harness to a typecheck's direct sources."""
+    """Returns a typecheck's direct sources plus its Rust test crate harness sources, or None when there is no harness."""
     if not inherits_test_crate_sources(capability):
-        return direct_sources
+        return None
     harness = None
     if _rust_common.test_crate_info in target:
         harness = target[_rust_common.test_crate_info].crate
     elif _rust_common.crate_info in target and target[_rust_common.crate_info].is_test:
         harness = target[_rust_common.crate_info]
     if harness == None:
-        return direct_sources
+        return None
     return merge_inherited_sources(direct_sources, harness.srcs.to_list(), "rust")
 
 def _toolchain_file(ctx, name):
@@ -173,7 +175,7 @@ HOOKS = {
 
 RECOGNIZER = _rust_sources
 
-TOOLCHAIN = struct(type = RUST_TOOLCHAIN_TYPE, file = _toolchain_file)
+TOOLCHAIN = struct(type = RUST_TOOLCHAIN_TYPE, file = _toolchain_file, runtime_files = rust_toolchain_runtime_files)
 
 _CFG = real_config(
     tools = TOOLS,
@@ -185,22 +187,10 @@ _CFG = real_config(
     toolchain = TOOLCHAIN,
 )
 
+MEMBER = real_member(_CFG, follows_crate = True)
+
 real_rust_format_aspect = real_make_aspect(_CFG, "real_rust_format")
 
 real_rust_lint_aspect = real_make_aspect(_CFG, "real_rust_lint")
 
 real_rust_typecheck_aspect = real_make_aspect(_CFG, "real_rust_typecheck")
-
-RustShardProbeInfo = provider(
-    doc = "Shard names the rust shard probe found for one target and capability.",
-    fields = {
-        "capability": "lint, format or typecheck",
-        "shards": "sorted shard names whose tool filter keeps a resolved stage",
-    },
-)
-
-real_rust_format_probe_aspect = real_make_probe_aspect(_CFG, "format", "rust", RustShardProbeInfo)
-
-real_rust_lint_probe_aspect = real_make_probe_aspect(_CFG, "lint", "rust", RustShardProbeInfo)
-
-real_rust_typecheck_probe_aspect = real_make_probe_aspect(_CFG, "typecheck", "rust", RustShardProbeInfo)

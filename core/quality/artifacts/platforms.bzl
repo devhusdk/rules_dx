@@ -1,10 +1,13 @@
 """Canonical host, execution, and target platform identities."""
 
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 load(":hub.bzl", "TOOL_PLATFORMS")
 
-_OSES = ["linux", "macos", "windows"]
+visibility(["//cli/...", "//core/...", "//javascript/..."])
 
-_CPUS = ["x86_64", "arm64"]
+_OSES = sorted({PLATFORMS[name]["os"]: True for name in HOST_PLATFORMS}.keys())
+
+_CPUS = sorted({PLATFORMS[name]["cpu"]: True for name in HOST_PLATFORMS}.keys())
 
 def normalize_os(raw):
     """Returns the OS token if canonical, or empty when unknown."""
@@ -30,7 +33,7 @@ def _key_error(key, raw, role):
     """Returns the explicit diagnostic for one unknown platform key, or empty."""
     if key != "":
         return ""
-    return role + " platform: unknown os/cpu '" + raw + "'; want os in (linux, macos, windows) and cpu in (x86_64, arm64)"
+    return role + " platform: unknown os/cpu '" + raw + "'; want os in (" + ", ".join(_OSES) + ") and cpu in (" + ", ".join(_CPUS) + ")"
 
 def platform_key_error(os_raw, cpu_raw, role):
     """Returns the explicit diagnostic for unknown platform tokens, or empty."""

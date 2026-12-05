@@ -20,8 +20,29 @@ function Get-DxCoverageSource {
     }
     foreach ($line in Get-Content -LiteralPath (Join-Path $env:RUNFILES_DIR $env:DX_POWERSHELL_COVERAGE_SOURCES)) {
         $rlocation, $name = $line -split "`t", 2
-        [pscustomobject]@{ Path = Join-Path $env:RUNFILES_DIR $rlocation; Name = $name }
+        [pscustomobject]@{ Path = Get-DxRunfilesPath $rlocation; Name = $name }
     }
+}
+
+# Pester covers a file only under the path the script runs from, so this resolves an rlocation
+# as the rules_shell launcher does: through the runfiles manifest when one exists.
+function Get-DxRunfilesPath {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Rlocation
+    )
+    $manifest = @($env:RUNFILES_MANIFEST_FILE, "$env:RUNFILES_DIR/MANIFEST", "$($env:RUNFILES_DIR)_manifest") |
+        Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } |
+        Select-Object -First 1
+    if ($manifest) {
+        $prefix = "$Rlocation "
+        foreach ($entry in [System.IO.File]::ReadLines($manifest)) {
+            if ($entry.StartsWith($prefix, [System.StringComparison]::Ordinal)) {
+                return [System.IO.Path]::GetFullPath($entry.Substring($prefix.Length))
+            }
+        }
+    }
+    return Join-Path $env:RUNFILES_DIR $Rlocation
 }
 
 function Write-DxPesterCoverage {
@@ -36,7 +57,7 @@ function Write-DxPesterCoverage {
     $missed = @($Result.CodeCoverage.CommandsMissed)
     $out = [System.Collections.Generic.List[string]]::new()
     foreach ($source in Get-DxCoverageSource) {
-        $path = (Resolve-Path -LiteralPath $source.Path).ProviderPath
+        $path = $source.Path
         $hits = @{}
         foreach ($command in $missed | Where-Object { $_.File -eq $path }) {
             $hits[[int]$command.Line] = 0

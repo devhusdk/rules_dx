@@ -1,0 +1,47 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+package(default_visibility = ["//visibility:public"])
+
+# keep
+rust_binary(
+    name = "dx_runtime",
+    srcs = ["src/main.rs"],
+    crate_name = "dx_runtime",
+    deps = [
+        "//android/private/packaging/ops",
+        "//cli/fuzz_run:dx_fuzz_run",
+        "//cli/hpc_coverage:dx_hpc_coverage",
+        "//cli/lcov:dx_lcov",
+        "//d/private/tools/coverage:dx_d_coverage",
+        "//dotnet/private/tools/coverage:dx_coverlet",
+        "//php/private/coverage:dx_php_coverage",
+        "//rego/private/launcher:dx_opa_test",
+        "//rust/private/tools/bench_report:dx_bench_report",
+        "//rust/private/tools/shard_runner:dx_shard_runner",
+        "//tools/coverage/sancov:dx_sancov",
+    ] + select({
+        "@platforms//os:windows": [],
+        "//conditions:default": ["//apple/private/tools/ops"],
+    }),
+)
+
+# keep
+rust_test(
+    name = "dx_runtime_test",
+    size = "small",
+    crate = ":dx_runtime",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

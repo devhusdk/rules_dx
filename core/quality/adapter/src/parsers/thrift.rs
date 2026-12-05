@@ -1,22 +1,24 @@
-use super::{FileFinding, ParseError, check_output_size, code_name};
+//! Parser for thrift output.
+
+use super::common::same_drive_path;
+use super::common::{FileFinding, ParseError, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "thrift";
 
-/// What one `thrift -strict -v --gen json` run reported about one schema.
+/// Thrift report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThriftReport {
-    /// Errors and warnings the compiler printed for the checked files.
-    pub findings: Vec<FileFinding>,
-    /// Every file the compiler scanned for includes, in order, including the
-    /// checked file itself.
+    /// The dependencies.
     pub dependencies: Vec<String>,
+    /// The findings.
+    pub findings: Vec<FileFinding>,
 }
 
-struct Tagged<'a> {
-    path: &'a str,
+struct Tagged<'input> {
     line: u64,
-    rest: &'a str,
+    path: &'input str,
+    rest: &'input str,
 }
 
 fn number(text: &str) -> Option<u64> {
@@ -26,8 +28,7 @@ fn number(text: &str) -> Option<u64> {
     text.parse().ok()
 }
 
-/// Reads `[KIND:path:line] rest` for the given `KIND`.
-fn tagged<'a>(line: &'a str, kind: &str) -> Option<Tagged<'a>> {
+fn tagged<'input>(line: &'input str, kind: &str) -> Option<Tagged<'input>> {
     let body = line
         .strip_prefix('[')?
         .strip_prefix(kind)?
@@ -35,8 +36,8 @@ fn tagged<'a>(line: &'a str, kind: &str) -> Option<Tagged<'a>> {
     let (head, rest) = body.split_once(']')?;
     let (path, row) = head.rsplit_once(':')?;
     Some(Tagged {
-        path,
         line: number(row)?,
+        path,
         rest: rest.trim(),
     })
 }
@@ -66,49 +67,22 @@ fn finding(file: &str, severity: ToolSeverity, line: u64, message: &str) -> File
     }
 }
 
-/// The `Type "X" not defined` line the compiler prints on stdout (exit 1).
 fn undefined_type(line: &str) -> bool {
     line.strip_prefix("Type \"")
         .and_then(|rest| rest.strip_suffix("\" not defined"))
         .is_some_and(|name| !name.is_empty())
 }
 
-/// Parses stdout and stderr of one `thrift -strict -v --gen json` run over one
-/// schema.
-///
-/// Warnings go to stdout, errors to stderr. Findings in included schemas
-/// belong to their own targets, so only the checked files report here; an
-/// error in an include still fails the run through a finding on the first
-/// checked file. Output the grammar cannot read is never clean: exit 0 allows
-/// warnings only, exit 1 needs an error line (a usage error also exits 1 and
-/// has none), and anything else, including a signal, is a shape error.
-pub fn parse_thrift(
-    stdout: &[u8],
-    stderr: &[u8],
-    code: Option<i32>,
-    files: &[&str],
-) -> Result<ThriftReport, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
-    if !matches!(code, Some(0 | 1)) {
-        return Err(ParseError::shape(
-            TOOL,
-            format!("unexpected exit {}", code_name(code)),
-        ));
-    }
-    let out =
-        std::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
-    let err =
-        std::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
-    let first = files
-        .first()
-        .ok_or_else(|| ParseError::shape(TOOL, "no checked file".to_owned()))?;
-    let mut findings: Vec<FileFinding> = Vec::new();
-    let mut dependencies = Vec::new();
-    let mut errors = 0usize;
-    let mut own_errors = 0usize;
-    let mut foreign_error: Option<String> = None;
+#[derive(Default)]
+struct Scan {
+    dependencies: Vec<String>,
+    errors: usize,
+    findings: Vec<FileFinding>,
+    foreign_error: Option<String>,
+    own_errors: usize,
+}
 
+fn scan_stdout(out: &str, files: &[&str], first: &str, scan: &mut Scan) -> Result<(), ParseError> {
     for line in out.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty()
@@ -122,13 +96,14 @@ pub fn parse_thrift(
             .strip_prefix("Scanning ")
             .and_then(|rest| rest.strip_suffix(" for includes"))
         {
-            dependencies.push(path.to_owned());
+            scan.dependencies.push(path.to_owned());
             continue;
         }
         if undefined_type(trimmed) {
-            errors += 1;
-            own_errors += 1;
-            findings.push(finding(first, ToolSeverity::Error, 1, trimmed));
+            scan.errors += 1usize;
+            scan.own_errors += 1;
+            scan.findings
+                .push(finding(first, ToolSeverity::Error, 1, trimmed));
             continue;
         }
         let Some(found) = tagged(trimmed, "WARNING") else {
@@ -143,65 +118,70 @@ pub fn parse_thrift(
                 format!("malformed finding: {trimmed}"),
             ));
         }
-        let Some(file) = files.iter().find(|file| **file == found.path) else {
+        let Some(file) = files.iter().find(|file| same_drive_path(file, found.path)) else {
             continue;
         };
-        // The include pass and the type pass print the same warning.
-        let duplicate = findings.iter().any(|known| {
+        let duplicate = scan.findings.iter().any(|known| {
             known.file == **file
                 && known.finding.severity == ToolSeverity::Warning
                 && known.finding.start.line == found.line.max(1)
                 && known.finding.message == found.rest
         });
         if !duplicate {
-            findings.push(finding(file, ToolSeverity::Warning, found.line, found.rest));
+            scan.findings
+                .push(finding(file, ToolSeverity::Warning, found.line, found.rest));
         }
     }
+    Ok(())
+}
 
-    let mut pending: Option<(Tagged<'_>, String)> = None;
-    let mut flush = |pending: &mut Option<(Tagged<'_>, String)>,
-                     findings: &mut Vec<FileFinding>|
-     -> Result<(), ParseError> {
-        let Some((at, message)) = pending.take() else {
-            return Ok(());
-        };
-        let message = message.trim().to_owned();
-        if message.is_empty() {
-            return Err(ParseError::shape(
-                TOOL,
-                format!("error without a message at {}:{}", at.path, at.line),
-            ));
-        }
-        errors += 1;
-        if let Some(file) = files.iter().find(|file| **file == at.path) {
-            own_errors += 1;
-            findings.push(finding(file, ToolSeverity::Error, at.line, &message));
-        } else if foreign_error.is_none() {
-            foreign_error = Some(format!("{}:{}: {message}", at.path, at.line));
-        }
-        Ok(())
+fn flush_pending(
+    pending: &mut Option<(Tagged<'_>, String)>,
+    files: &[&str],
+    scan: &mut Scan,
+) -> Result<(), ParseError> {
+    let Some((at, raw)) = pending.take() else {
+        return Ok(());
     };
+    let text = raw.trim().to_owned();
+    if text.is_empty() {
+        return Err(ParseError::shape(
+            TOOL,
+            format!("error without a message at {}:{}", at.path, at.line),
+        ));
+    }
+    scan.errors += 1usize;
+    if let Some(file) = files.iter().find(|file| same_drive_path(file, at.path)) {
+        scan.own_errors += 1;
+        scan.findings
+            .push(finding(file, ToolSeverity::Error, at.line, &text));
+    } else if scan.foreign_error.is_none() {
+        scan.foreign_error = Some(format!("{}:{}: {text}", at.path, at.line));
+    }
+    Ok(())
+}
+
+fn scan_stderr(err: &str, files: &[&str], scan: &mut Scan) -> Result<(), ParseError> {
+    let mut pending: Option<(Tagged<'_>, String)> = None;
     for line in err.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
         }
         if let Some(found) = tagged(trimmed, "FAILURE") {
-            flush(&mut pending, &mut findings)?;
-            // A failure never has a continuation line, and `exit` follows it.
+            flush_pending(&mut pending, files, scan)?;
             let message = found.rest.to_owned();
             pending = Some((found, message));
-            flush(&mut pending, &mut findings)?;
+            flush_pending(&mut pending, files, scan)?;
             continue;
         }
         if let Some(found) = tagged(trimmed, "ERROR") {
-            flush(&mut pending, &mut findings)?;
-            // The message follows on the next line; the rest is the last token.
+            flush_pending(&mut pending, files, scan)?;
             pending = Some((found, String::new()));
             continue;
         }
         match pending.as_mut() {
-            Some((_, message)) => {
+            Some(&mut (_, ref mut message)) => {
                 if !message.is_empty() {
                     message.push(' ');
                 }
@@ -215,9 +195,46 @@ pub fn parse_thrift(
             }
         }
     }
-    flush(&mut pending, &mut findings)?;
+    flush_pending(&mut pending, files, scan)
+}
 
-    if code == Some(1) && own_errors == 0 {
+/// Parses thrift.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
+pub fn parse_thrift(
+    stdout: &[u8],
+    stderr: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+) -> Result<ThriftReport, ParseError> {
+    if !matches!(code, Some(0i32 | 1i32)) {
+        return Err(ParseError::shape(
+            TOOL,
+            format!("unexpected exit {}", code_name(code)),
+        ));
+    }
+    let out =
+        core::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
+    let err =
+        core::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
+    let first = files
+        .first()
+        .ok_or_else(|| ParseError::shape(TOOL, "no checked file".to_owned()))?;
+    let mut scan = Scan::default();
+    scan_stdout(out, files, first, &mut scan)?;
+    scan_stderr(err, files, &mut scan)?;
+    let Scan {
+        mut findings,
+        dependencies,
+        errors,
+        own_errors,
+        foreign_error,
+    } = scan;
+
+    if code == Some(1i32) && own_errors == 0 {
         let Some(detail) = foreign_error else {
             return Err(ParseError::shape(
                 TOOL,
@@ -231,21 +248,21 @@ pub fn parse_thrift(
             &format!("blocked by an error in an included schema: {detail}"),
         ));
     }
-    if code == Some(0) && errors > 0 {
+    if code == Some(0i32) && errors > 0usize {
         return Err(ParseError::shape(
             TOOL,
             format!("{errors} error(s) with exit 0"),
         ));
     }
-    if code == Some(0) && dependencies.is_empty() {
+    if code == Some(0i32) && dependencies.is_empty() {
         return Err(ParseError::shape(
             TOOL,
             "exit 0 without any scanned file".to_owned(),
         ));
     }
     Ok(ThriftReport {
-        findings,
         dependencies,
+        findings,
     })
 }
 
@@ -267,8 +284,8 @@ Generating \"json\"\n"
 
     #[test]
     fn clean_run_lists_every_scanned_file() {
-        let report = parse_thrift(&clean(), b"", Some(0), &[FILE]).expect("clean");
-        assert!(report.findings.is_empty());
+        let report = parse_thrift(&clean(), b"", Some(0i32), &[FILE]).expect("clean");
+        assert!(report.findings.is_empty(), "{:?}", report.findings);
         assert_eq!(report.dependencies, ["/s/pkg/a.thrift", "/s/pkg/b.thrift"]);
     }
 
@@ -281,7 +298,7 @@ Parsing /s/pkg/a.thrift for types\n\
 Program: /s/pkg/a.thrift\n"
             .to_vec();
         out.extend_from_slice(b"Generating \"json\"\n");
-        let report = parse_thrift(&out, b"", Some(0), &[FILE]).expect("warning");
+        let report = parse_thrift(&out, b"", Some(0i32), &[FILE]).expect("warning");
         assert_eq!(report.findings.len(), 1);
         let found = &report.findings[0];
         assert_eq!(found.file, FILE);
@@ -295,7 +312,7 @@ Program: /s/pkg/a.thrift\n"
         let out = b"Scanning /s/pkg/a.thrift for includes\n";
         let err = b"[ERROR:/s/pkg/a.thrift:2] (last token was '')\nsyntax error\n\
 [FAILURE:/s/pkg/a.thrift:2] Parser error during include pass.";
-        let report = parse_thrift(out, err, Some(1), &[FILE]).expect("findings");
+        let report = parse_thrift(out, err, Some(1i32), &[FILE]).expect("findings");
         assert_eq!(report.findings.len(), 2);
         assert_eq!(report.findings[0].finding.message, "syntax error");
         assert_eq!(report.findings[0].finding.start.line, 2);
@@ -303,10 +320,22 @@ Program: /s/pkg/a.thrift\n"
     }
 
     #[test]
+    fn drive_path_in_forward_slashes_is_the_checked_file() {
+        let file = r"D:\s\pkg\a.thrift";
+        let out = b"Scanning D:/s/pkg/a.thrift for includes\n";
+        let err = b"[ERROR:D:/s/pkg/a.thrift:2] (last token was '')\nsyntax error\n\
+[FAILURE:D:/s/pkg/a.thrift:2] Parser error during include pass.";
+        let report = parse_thrift(out, err, Some(1i32), &[file]).expect("findings");
+        assert_eq!(report.findings.len(), 2);
+        assert!(report.findings.iter().all(|found| found.file == file));
+        assert_eq!(report.findings[0].finding.message, "syntax error");
+    }
+
+    #[test]
     fn undefined_type_is_an_error_on_the_checked_file() {
         let mut out = clean();
         out.extend_from_slice(b"Type \"Nope\" not defined\n");
-        let report = parse_thrift(&out, b"", Some(1), &[FILE]).expect("findings");
+        let report = parse_thrift(&out, b"", Some(1i32), &[FILE]).expect("findings");
         assert_eq!(report.findings.len(), 1);
         assert_eq!(
             report.findings[0].finding.message,
@@ -318,7 +347,7 @@ Program: /s/pkg/a.thrift\n"
     #[test]
     fn missing_include_failure_is_a_finding() {
         let err = b"[FAILURE:/s/pkg/a.thrift:1] Could not find include file missing.thrift";
-        let report = parse_thrift(b"", err, Some(1), &[FILE]).expect("findings");
+        let report = parse_thrift(b"", err, Some(1i32), &[FILE]).expect("findings");
         assert_eq!(report.findings.len(), 1);
         assert!(
             report.findings[0]
@@ -331,7 +360,7 @@ Program: /s/pkg/a.thrift\n"
     #[test]
     fn error_in_an_include_blocks_the_checked_file() {
         let err = b"[ERROR:/s/pkg/b.thrift:4] (last token was '}')\nbad field\n";
-        let report = parse_thrift(b"", err, Some(1), &[FILE]).expect("findings");
+        let report = parse_thrift(b"", err, Some(1i32), &[FILE]).expect("findings");
         assert_eq!(report.findings.len(), 1);
         assert_eq!(report.findings[0].file, FILE);
         assert!(
@@ -346,35 +375,43 @@ Program: /s/pkg/a.thrift\n"
     fn unreadable_stdout_is_a_shape_error() {
         let mut out = clean();
         out.extend_from_slice(b"something new\n");
-        assert!(parse_thrift(&out, b"", Some(0), &[FILE]).is_err());
+        assert!(parse_thrift(&out, b"", Some(0i32), &[FILE]).err().is_some());
     }
 
     #[test]
     fn stray_stderr_with_exit_zero_is_a_shape_error() {
-        assert!(parse_thrift(&clean(), b"surprise\n", Some(0), &[FILE]).is_err());
+        assert!(
+            parse_thrift(&clean(), b"surprise\n", Some(0i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn error_with_exit_zero_is_a_shape_error() {
         let err = b"[ERROR:/s/pkg/a.thrift:1] (last token was 'x')\nboom\n";
-        assert!(parse_thrift(&clean(), err, Some(0), &[FILE]).is_err());
+        assert!(
+            parse_thrift(&clean(), err, Some(0i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn usage_error_with_exit_one_is_not_clean() {
         let err = b"Missing file name\nUsage: thrift [options] file\n\nUse thrift -help for a list of options\n";
-        assert!(parse_thrift(b"", err, Some(1), &[FILE]).is_err());
-        assert!(parse_thrift(b"", b"", Some(1), &[FILE]).is_err());
+        assert!(parse_thrift(b"", err, Some(1i32), &[FILE]).err().is_some());
+        assert!(parse_thrift(b"", b"", Some(1i32), &[FILE]).err().is_some());
     }
 
     #[test]
     fn empty_exit_zero_run_is_not_clean() {
-        assert!(parse_thrift(b"", b"", Some(0), &[FILE]).is_err());
+        assert!(parse_thrift(b"", b"", Some(0i32), &[FILE]).err().is_some());
     }
 
     #[test]
     fn process_errors_are_shape_errors() {
-        assert!(parse_thrift(b"", b"", None, &[FILE]).is_err());
-        assert!(parse_thrift(b"", b"", Some(2), &[FILE]).is_err());
+        assert!(parse_thrift(b"", b"", None, &[FILE]).err().is_some());
+        assert!(parse_thrift(b"", b"", Some(2i32), &[FILE]).err().is_some());
     }
 }

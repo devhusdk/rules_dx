@@ -1,6 +1,8 @@
 """Analysis test for the C/C++ tool identity of cargo build script actions."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@rules_dx//core:failure_test.bzl", "failure_test_rule")
 load("@rules_dx//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 
 def _relative(value):
@@ -33,6 +35,9 @@ def _host_env_impl(ctx):
     _assert_no_host_flags(env, action)
     for name in ["CC", "CXX", "AR"]:
         asserts.equals(env, action.env.get("TARGET_" + name), action.env.get("HOST_" + name), "HOST_{} is not TARGET_{}".format(name, name))
+    for name in _C_FLAGS + _CXX_FLAGS:
+        value = action.env.get(name, "")
+        asserts.equals(env, 1, len(_prefix_maps(value)), "{} has not exactly one of {}: {}".format(name, _PREFIX_MAPS, value))
     cxxflags = (action.env.get("CXXFLAGS", "") + " " + action.env.get("HOST_CXXFLAGS", "")).split(" ")
     libcxx = [part for part in cxxflags if "libcxx_headers_include_search_directory" in part]
     asserts.true(env, len(libcxx) <= 1, "libc++ headers are on the include path twice, which breaks #include_next: {}".format(libcxx))
@@ -40,7 +45,21 @@ def _host_env_impl(ctx):
 
 build_script_host_env_test = analysistest.make(_host_env_impl)
 
+def _hub_env_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = _run_action(env)
+    inputs = {f.path: True for f in action.inputs.to_list()}
+    for name in ["HOST_CC", "TARGET_CC"]:
+        value = _relative(action.env.get(name, ""))
+        asserts.true(env, value != "", "{} is not set".format(name))
+        asserts.true(env, value in inputs, "{} is not a declared input: {}".format(name, value))
+    _assert_no_target_flags(env, action)
+    return analysistest.end(env)
+
+build_script_hub_env_test = analysistest.make(_hub_env_impl)
+
 _COMPILER = str(Label("@rules_dx//cc:compiler"))
+_TOOLCHAINS = str(Label("@rules_dx//config:toolchains"))
 _LINKER_PREFERENCE = str(Label("@rules_rust//rust/settings:toolchain_linker_preference"))
 
 def _run_action(env):
@@ -61,8 +80,9 @@ def _gcc_impl(ctx):
         asserts.true(env, ctx.attr.gcc in value, "{} is not the pinned GCC: {}".format(name, value))
         asserts.false(env, "_cross" in value, "{} is a cross GCC: {}".format(name, value))
         asserts.true(env, value in inputs, "{} is not a declared input: {}".format(name, value))
-    for name in ["HOST_CFLAGS", "HOST_CXXFLAGS", "TARGET_CFLAGS", "TARGET_CXXFLAGS"]:
+    for name in ["HOST_CFLAGS", "HOST_CXXFLAGS"]:
         asserts.true(env, name in action.env, "{} is not set".format(name))
+    _assert_no_target_flags(env, action)
     for name, value in action.env.items():
         if name in ["CC", "CXX", "AR"]:
             continue
@@ -82,24 +102,34 @@ def _llvm_impl(ctx):
     return analysistest.end(env)
 
 _UNDEF_ISO_STDIO = "/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"
-_C_FLAGS = ["CFLAGS", "TARGET_CFLAGS"]
-_CXX_FLAGS = ["CXXFLAGS", "TARGET_CXXFLAGS"]
+_FILE_PREFIX_MAP = "-ffile-prefix-map=${pwd}=."
+_PREFIX_MAPS = [_FILE_PREFIX_MAP, "/clang:" + _FILE_PREFIX_MAP]
+_C_FLAGS = ["CFLAGS"]
+_CXX_FLAGS = ["CXXFLAGS"]
+
+def _prefix_maps(value):
+    return [part for part in value.split(" ") if part in _PREFIX_MAPS]
+
+def _assert_no_target_flags(env, action):
+    for name in ["TARGET_CFLAGS", "TARGET_CXXFLAGS"]:
+        asserts.false(env, name in action.env, "{} is set, so cc-rs adds CFLAGS twice: {}".format(name, action.env.get(name)))
 
 def _assert_no_host_flags(env, action):
     for name in ["HOST_CFLAGS", "HOST_CXXFLAGS"]:
         asserts.equals(env, "", action.env.get(name), "{} is not empty when HOST == TARGET".format(name))
 
 def _provisioned(path):
+    path = path.replace("\\", "/")
     return path.startswith("external/") or path.startswith("${pwd}/external/") or "dx_msvc" in path
 
 def _msvc_impl(ctx):
     env = analysistest.begin(ctx)
     action = _run_action(env)
-    inputs = {f.path: True for f in action.inputs.to_list()}
+    inputs = {f.path.lower(): True for f in action.inputs.to_list()}
     for name, tool in [("CC", "cl.exe"), ("CXX", "cl.exe"), ("AR", "lib.exe"), ("TARGET_CC", "cl.exe"), ("TARGET_CXX", "cl.exe"), ("TARGET_AR", "lib.exe")]:
         value = _relative(action.env.get(name, ""))
         asserts.true(env, value.lower().endswith(tool), "{} is not {}: {}".format(name, tool, value))
-        asserts.true(env, value in inputs, "{} is not a declared input: {}".format(name, value))
+        asserts.true(env, value.lower() in inputs, "{} is not a declared input: {}; inputs named {}: {}".format(name, value, tool, [p for p in inputs if p.endswith("/" + tool)]))
     include = action.env.get("INCLUDE", "")
     asserts.true(env, include != "", "INCLUDE is not set")
     for part in include.split(";"):
@@ -112,6 +142,7 @@ def _msvc_impl(ctx):
     for name in _C_FLAGS + _CXX_FLAGS:
         value = action.env.get(name, "")
         asserts.false(env, _UNDEF_ISO_STDIO in value.split(" "), "{} drops ISO wide stdio outside coverage: {}".format(name, value))
+        asserts.equals(env, [], _prefix_maps(value), "{} has a prefix map cl.exe does not take: {}".format(name, value))
     _assert_no_host_flags(env, action)
     return analysistest.end(env)
 
@@ -124,6 +155,7 @@ def _msvc_coverage_impl(ctx):
     for name in _CXX_FLAGS:
         value = action.env.get(name, "")
         asserts.false(env, _UNDEF_ISO_STDIO in value.split(" "), "{} drops ISO wide stdio for C++: {}".format(name, value))
+        asserts.false(env, _FILE_PREFIX_MAP in value.split(" "), "{} has the gcc prefix map under msvc: {}".format(name, value))
     _assert_no_host_flags(env, action)
     return analysistest.end(env)
 
@@ -160,12 +192,7 @@ def _libstdcxx_impl(ctx):
 _libstdcxx_test = analysistest.make(_libstdcxx_impl, config_settings = {_COMPILER: "gcc"}, attrs = _GCC_ATTRS)
 
 def build_script_libstdcxx_test(name, target):
-    """Asserts a binary using the C++ build script links libstdc++ from the pinned GCC.
-
-    Args:
-        name: Name of the test.
-        target: A rust_test or rust_binary that depends on the build script.
-    """
+    """Asserts a binary using the C++ build script links libstdc++ from the pinned GCC."""
     _libstdcxx_test(
         name = name,
         size = "small",
@@ -181,12 +208,7 @@ def build_script_libstdcxx_test(name, target):
     )
 
 def build_script_compiler_tests(name, target):
-    """Asserts the build script runs with the pinned GCC under gcc and with LLVM under llvm, also on Windows x64.
-
-    Args:
-        name: Name of the test suite.
-        target: A cargo_build_script that uses the cc toolchain.
-    """
+    """Asserts the build script runs with the pinned GCC and with LLVM."""
     tests = []
     for compiler, rule in [("gcc", _gcc_test), ("llvm", _llvm_test)]:
         test = "{}_{}".format(name, compiler)
@@ -238,9 +260,7 @@ def _cross_gcc_impl(ctx):
     for name in ["HOST_CFLAGS", "HOST_CXXFLAGS"]:
         value = action.env.get(name, "")
         asserts.false(env, "aarch64_cross" in value, "{} has target GCC paths: {}".format(name, value))
-    for name in ["TARGET_CFLAGS", "TARGET_CXXFLAGS"]:
-        value = action.env.get(name, "")
-        asserts.false(env, "dx_gcc_linux_x86_64" in value, "{} has exec GCC paths: {}".format(name, value))
+    _assert_no_target_flags(env, action)
     for name, value in action.env.items():
         for part in value.split(" "):
             asserts.false(env, part.startswith("/usr") or part.startswith("-L/usr"), "host path in {}: {}".format(name, value))
@@ -259,16 +279,14 @@ def _cross_llvm_impl(ctx):
     return analysistest.end(env)
 
 _CROSS = {"//command_line_option:platforms": str(Label("@rules_dx//appimage:linux_arm64"))}
-_cross_gcc_test = analysistest.make(_cross_gcc_impl, config_settings = dict(_CROSS, **{_COMPILER: "gcc"}))
+_cross_gcc_test = analysistest.make(_cross_gcc_impl, config_settings = dict(_CROSS, **{
+    _COMPILER: "gcc",
+    "//command_line_option:experimental_propagate_custom_flag": [_COMPILER, _TOOLCHAINS],
+}))
 _cross_llvm_test = analysistest.make(_cross_llvm_impl, config_settings = dict(_CROSS, **{_COMPILER: "llvm"}))
 
 def cross_build_script_identity_tests(name, target):
-    """Asserts a cross build script gets the target toolchain and HOST_* the exec toolchain.
-
-    Args:
-        name: Name of the test suite.
-        target: A cargo_build_script that uses the cc toolchain.
-    """
+    """Asserts a cross build script gets the target toolchain and HOST_* the exec toolchain."""
     tests = []
     for compiler, rule in [("gcc", _cross_gcc_test), ("llvm", _cross_llvm_test)]:
         test = "{}_{}".format(name, compiler)
@@ -282,12 +300,7 @@ def cross_build_script_identity_tests(name, target):
     native.test_suite(name = name, tests = tests)
 
 def build_script_msvc_test(name, target):
-    """Asserts the build script runs with the provisioned cl.exe and lib.exe on Windows x64.
-
-    Args:
-        name: Name of the test.
-        target: A cargo_build_script that uses the cc toolchain.
-    """
+    """Asserts the build script runs with the provisioned cl.exe and lib.exe on Windows x64."""
     _msvc_test(
         name = name,
         size = "small",
@@ -328,7 +341,7 @@ def _link_gcc_impl(ctx):
         asserts.true(env, link_args.index("-l:libgcc.a") > link_args.index("-l:libstdc++.a"), "libgcc.a must follow libstdc++.a: {}".format(link_args))
     for arg in link_args:
         if arg.startswith("-L") or arg.startswith("-B"):
-            asserts.true(env, arg[2:].startswith("external/+gcc+" + ctx.attr.gcc), "search path outside the pinned GCC: {}".format(arg))
+            asserts.true(env, arg[2:].startswith("external/+cc+" + ctx.attr.gcc), "search path outside the pinned GCC: {}".format(arg))
     for part in action.argv:
         for prefix in ["/usr", "/lib", "-L/usr", "-L/lib"]:
             asserts.false(env, part.startswith(prefix), "host path in rustc argv: {}".format(part))
@@ -356,6 +369,14 @@ def _link_windows_impl(ctx):
         for d in dirs:
             asserts.true(env, d.startswith("external/"), "Windows SDK lib dir is outside the execroot: {}".format(d))
             asserts.true(env, [p for p in inputs if p.startswith(d + "/")] != [], "Windows SDK lib dir is not an action input: {}".format(d))
+    lib = action.env.get("LIB", "")
+    asserts.false(env, "__hermetic_llvm_empty_lib__" in lib, "LIB is the empty marker: {}".format(lib))
+    lib_dirs = lib.split(";")
+    for suffix in ["/um/x64", "/ucrt/x64"]:
+        asserts.true(env, [d for d in lib_dirs if d.endswith(suffix)] != [], "no Windows SDK {} lib dir in LIB: {}".format(suffix, lib))
+    asserts.true(env, len(lib_dirs) >= 5, "LIB lacks the MSVC CRT and support lib dirs: {}".format(lib))
+    for d in lib_dirs:
+        asserts.true(env, d in libpaths, "LIB dir is not a -LIBPATH: of the Rust link: {}".format(d))
     default_libs = [arg[len("-DEFAULTLIB:"):].lower() for arg in link_args if arg.startswith("-DEFAULTLIB:")]
     asserts.true(env, "libc++.lib" in default_libs, "libc++.lib is not a default lib of the Rust link: {}".format(link_args))
     for crt in ["libcmt.lib", "msvcrt.lib"]:
@@ -375,12 +396,7 @@ _link_windows_test = analysistest.make(_link_windows_impl, config_settings = {
 })
 
 def rust_link_windows_test(name, target):
-    """Asserts the Rust link step uses rust-lld and not clang-cl on Windows x64.
-
-    Args:
-        name: Name of the test.
-        target: A rust_test or rust_binary that links native code.
-    """
+    """Asserts the Rust link step uses rust-lld and not clang-cl on Windows x64."""
     _link_windows_test(
         name = name,
         size = "small",
@@ -388,13 +404,27 @@ def rust_link_windows_test(name, target):
         target_under_test = target,
     )
 
-def rust_link_compiler_tests(name, target):
-    """Asserts the Rust link step uses the pinned GCC under gcc and not under llvm.
+def _static_archive_link_impl(ctx):
+    env = analysistest.begin(ctx)
+    _, link_args = _link_args(_rustc_action(env))
+    asserts.false(env, "-lnative_c_upstream" in link_args, "native_c_upstream is linked by name: {}".format(link_args))
+    archives = [arg for arg in link_args if arg.endswith("/libnative_c_upstream.a") or arg.endswith("/libnative_c_upstream.pic.a")]
+    asserts.true(env, len(archives) > 0, "native_c_upstream archive is not linked by path: {}".format(link_args))
+    return analysistest.end(env)
 
-    Args:
-        name: Name of the test suite.
-        target: A rust_test or rust_binary that links native code.
-    """
+_static_archive_link_test = analysistest.make(_static_archive_link_impl)
+
+def rust_static_archive_link_test(name, target, **kwargs):
+    """Asserts the Rust link step links the native static archive by path, not by name, on Linux."""
+    _static_archive_link_test(
+        name = name,
+        target_compatible_with = ["@platforms//os:linux"],
+        target_under_test = target,
+        **kwargs
+    )
+
+def rust_link_compiler_tests(name, target):
+    """Asserts the Rust link step uses the pinned GCC under gcc and not under llvm."""
     tests = []
     for compiler, rule in [("gcc", _link_gcc_test), ("llvm", _link_llvm_test)]:
         test = "{}_{}".format(name, compiler)
@@ -431,56 +461,65 @@ def _crt_ok_impl(ctx):
     env = analysistest.begin(ctx)
     return analysistest.end(env)
 
-def _crt_bad_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.expect_failure(env, "MSVC CRT mismatch")
-    return analysistest.end(env)
-
 _crt_ok_test = analysistest.make(_crt_ok_impl, config_settings = _CRT_CONFIG)
 _crt_target_flag_test = analysistest.make(_crt_ok_impl, config_settings = {_COMPILER: "msvc"})
-_crt_bad_test = analysistest.make(_crt_bad_impl, config_settings = _CRT_CONFIG, expect_failure = True)
+_crt_bad_test = failure_test_rule(_CRT_CONFIG)
+_crt_mixed_actions_test = failure_test_rule({_COMPILER: "msvc"})
 _crt_ok_llvm_test = analysistest.make(_crt_ok_impl, config_settings = _CRT_CONFIG_LLVM)
-_crt_bad_llvm_test = analysistest.make(_crt_bad_impl, config_settings = _CRT_CONFIG_LLVM, expect_failure = True)
+_crt_bad_llvm_test = failure_test_rule(_CRT_CONFIG_LLVM)
+
+_CRT_MISMATCH = {"expected_failure_substring": "MSVC CRT mismatch"}
+
+def _mixed_crt_actions_impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name + ".txt")
+    ctx.actions.write(out, "")
+    tool = ctx.actions.declare_file(ctx.label.name + ".tool")
+    ctx.actions.write(tool, "", is_executable = True)
+    ctx.actions.run(executable = tool, outputs = [ctx.actions.declare_file(ctx.label.name + ".obj")], arguments = ["/MD"], mnemonic = "CppCompile")
+    ctx.actions.run(executable = tool, outputs = [ctx.actions.declare_file(ctx.label.name + ".rlib")], arguments = ["-Ctarget-feature=+crt-static"], mnemonic = "Rustc")
+    return [CcInfo(), DefaultInfo(files = depset([out]))]
+
+mixed_crt_actions = rule(
+    implementation = _mixed_crt_actions_impl,
+    doc = "A target that registers a /MD CppCompile action before a +crt-static Rustc action.",
+)
+
+def rust_msvc_crt_mixed_actions_test(name, target):
+    """Asserts a /MD CppCompile action does not hide a later +crt-static Rustc action in the same target."""
+    _crt_mixed_actions_test(
+        name = name,
+        size = "small",
+        target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+        target_under_test = target,
+        **_CRT_MISMATCH
+    )
 
 def rust_msvc_crt_tests(name, ok, bad, target_flag):
-    """Asserts +crt-static Rust accepts /MT C deps and rejects /MD ones under cl.exe and clang-cl.
-
-    Args:
-        name: Name of the test suite.
-        ok: A rust_test whose C deps are compiled /MT.
-        bad: A rust_test with a C dep compiled /MD.
-        target_flag: A rust_test that sets +crt-static in its own rustc_flags.
-    """
+    """Asserts +crt-static Rust accepts /MT C deps and rejects /MD ones under cl.exe and clang-cl."""
     ok_name = name + "_ok"
     bad_name = name + "_bad"
     target_flag_name = name + "_target_flag"
     ok_llvm_name = name + "_ok_llvm"
     bad_llvm_name = name + "_bad_llvm"
     cases = [
-        (ok_name, _crt_ok_test, ok),
-        (bad_name, _crt_bad_test, bad),
-        (target_flag_name, _crt_target_flag_test, target_flag),
-        (ok_llvm_name, _crt_ok_llvm_test, ok),
-        (bad_llvm_name, _crt_bad_llvm_test, bad),
+        (ok_name, _crt_ok_test, ok, {}),
+        (bad_name, _crt_bad_test, bad, _CRT_MISMATCH),
+        (target_flag_name, _crt_target_flag_test, target_flag, {}),
+        (ok_llvm_name, _crt_ok_llvm_test, ok, {}),
+        (bad_llvm_name, _crt_bad_llvm_test, bad, _CRT_MISMATCH),
     ]
-    for test, rule, target in cases:
+    for test, rule, target, expected in cases:
         rule(
             name = test,
             size = "small",
             target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
             target_under_test = target,
+            **expected
         )
     native.test_suite(name = name, tests = [ok_name, bad_name, target_flag_name, ok_llvm_name, bad_llvm_name])
 
 def rust_msvc_crt_library_tests(name, shared, static, cc_consumer):
-    """Asserts +crt-static Rust shared and static libraries reject /MD C deps on MSVC.
-
-    Args:
-        name: Name of the test suite.
-        shared: A rust_shared_library with a C dep compiled /MD.
-        static: A rust_static_library with a C dep compiled /MD.
-        cc_consumer: A cc_binary compiled /MD that links a +crt-static rust_static_library.
-    """
+    """Asserts +crt-static Rust shared and static libraries reject /MD C deps on MSVC."""
     tests = []
     for kind, target in [("shared", shared), ("static", static), ("cc_consumer", cc_consumer)]:
         test = "{}_{}_bad".format(name, kind)
@@ -489,17 +528,13 @@ def rust_msvc_crt_library_tests(name, shared, static, cc_consumer):
             size = "small",
             target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
             target_under_test = target,
+            **_CRT_MISMATCH
         )
         tests.append(test)
     native.test_suite(name = name, tests = tests)
 
 def build_script_msvc_coverage_test(name, target):
-    """Asserts Windows coverage builds build-script C, not C++, without ISO wide stdio.
-
-    Args:
-        name: Name of the test.
-        target: A cargo_build_script that uses the cc toolchain.
-    """
+    """Asserts Windows coverage builds build-script C, not C++, without ISO wide stdio."""
     _msvc_coverage_test(
         name = name,
         size = "small",
@@ -516,16 +551,11 @@ def _absolute_tool_impl(ctx):
 
 _absolute_tool_test = analysistest.make(
     _absolute_tool_impl,
-    config_settings = {"//command_line_option:extra_toolchains": [str(Label("@rules_dx//cc/private/toolchains/external:fake_windows_cc_toolchain"))]},
+    config_settings = {"//command_line_option:extra_toolchains": [str(Label("@rules_dx//cc/tests/fixtures/external_toolchain:fake_windows_cc_toolchain"))]},
 )
 
 def build_script_absolute_tool_test(name, target):
-    """Asserts a Windows drive-letter cc tool path reaches the build script without a ${pwd}/ prefix.
-
-    Args:
-        name: Name of the test.
-        target: A cargo_build_script that uses the cc toolchain.
-    """
+    """Asserts a Windows drive-letter cc tool path reaches the build script without a ${pwd}/ prefix."""
     _absolute_tool_test(
         name = name,
         size = "small",

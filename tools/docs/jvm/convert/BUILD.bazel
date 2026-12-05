@@ -1,6 +1,7 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
@@ -10,7 +11,6 @@ exports_files(
         "Cargo.toml",
         "src/lib.rs",
         "src/lib_tests.rs",
-        "src/main.rs",
     ],
     visibility = VIS_TOOLS,
 )
@@ -24,6 +24,7 @@ rust_library(
     ),
     crate_name = "dx_docs_jvm_convert",
     crate_root = "src/lib.rs",
+    visibility = VIS_TOOLS_PUBLIC + ["//cli/cli:__pkg__"],
     deps = all_crate_deps(
         package_name = "tools/docs/jvm/jvm_convert",
         normal = True,
@@ -35,21 +36,16 @@ rust_library(
 
 rust_binary(
     name = "jvm_convert",
-    srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "tools/docs/jvm/jvm_convert",
-        normal = True,
-    ),
+    srcs = ["src/bin_jvm_convert.rs"],
     crate_name = "jvm_convert",
-    crate_root = "src/main.rs",
-    deps = all_crate_deps(
-        package_name = "tools/docs/jvm/jvm_convert",
-        normal = True,
-    ) + [":dx_docs_jvm_convert"],
+    crate_root = "src/bin_jvm_convert.rs",
+    visibility = ["//visibility:public"],
+    deps = [":dx_docs_jvm_convert"],
 )
 
 rust_test(
     name = "dx_docs_jvm_convert_test",
+    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
@@ -82,4 +78,10 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

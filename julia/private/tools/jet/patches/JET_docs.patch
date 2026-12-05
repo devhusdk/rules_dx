@@ -1,3 +1,4 @@
+Upstream: periareon/rules_julia#71, periareon/rules_julia#72
 --- a/src/toplevel/virtualprocess.jl
 +++ b/src/toplevel/virtualprocess.jl
 @@ -395,13 +395,6 @@

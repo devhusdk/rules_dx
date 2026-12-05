@@ -1,12 +1,36 @@
+#![expect(
+    clippy::unnecessary_wraps,
+    reason = "fakes implement the spawn function-pointer signature"
+)]
+
 use super::real_core::*;
 use super::real_fixtures::*;
 use super::*;
 use crate::{full_selection, run_convergence, synthetic::per_path};
+use core::cell::RefCell;
+use core::fmt::Write as _;
 use quality_adapter::exec::{MirrorContents, MirrorFile};
-use quality_adapter::parsers;
+use quality_adapter::parsers::buildifier::parse_buildifier;
+use quality_adapter::parsers::eslint::parse_eslint;
+use quality_adapter::parsers::ruff::parse_ruff;
 use quality_result::MAX_COMPLETED_ROUNDS;
 use quality_result::encode_validated;
 use quality_result::proto::Convergence;
+
+#[path = "real/tests/common.rs"]
+mod common;
+#[path = "real/tests/js.rs"]
+mod js;
+#[path = "real/tests/keep_sorted.rs"]
+mod keep_sorted;
+#[path = "real/tests/python.rs"]
+mod python;
+#[path = "real/tests/shell.rs"]
+mod shell;
+#[path = "real/tests/tombi.rs"]
+mod tombi;
+
+use common::*;
 
 #[test]
 fn escaping_paths_fail_the_action() {
@@ -42,10 +66,10 @@ fn unusable_scratch_parent_fails_the_action() {
         tools: BTreeMap::from([("rustfmt".to_owned(), rustfmt_tool())]),
         scratch_parent: PathBuf::from("/nonexistent-dx-scratch-parent"),
         spawn: roundtrip_rustfmt,
-        argv_limit: quality_adapter::commands::windows_argv_limit,
+        argv_limit: commands::windows_argv_limit,
         shard: String::new(),
         unsafe_fixes: false,
-        last_stderr: Default::default(),
+        last_stderr: RefCell::default(),
     };
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
@@ -139,18 +163,6 @@ fn rubocop_fix_fails_on_a_cop_crash_despite_exit_one() {
     assert!(err.to_string().contains("cop crashed"), "{err}");
 }
 
-#[test]
-fn error_display_reports_variants() {
-    let rendered = format!(
-        "{}",
-        RunnerError::ToolOutput {
-            tool_id: "taplo".to_owned(),
-            detail: "bad grammar".to_owned(),
-        }
-    );
-    assert!(rendered.contains("invalid tool output"));
-}
-
 fn buildifier_fix_ok(
     argv: &[OsString],
     _cwd: &Path,
@@ -205,7 +217,7 @@ fn check_ok_fix_poisons(
     if argv.iter().any(|arg| arg == "--check") {
         let bytes = std::fs::read(&file).expect("checked file is materialized");
         if bytes == b"POISON\n" {
-            return Err(io::Error::new(io::ErrorKind::Other, "poisoned terminal"));
+            return Err(io::Error::other("poisoned terminal"));
         }
         return Ok(ChildOutput {
             code: Some(0),
@@ -219,14 +231,6 @@ fn check_ok_fix_poisons(
         stdout: Vec::new(),
         stderr: Vec::new(),
     })
-}
-
-#[test]
-fn production_constructor_resolves_tools() {
-    let tools = BTreeMap::from([("rustfmt".to_owned(), plain_tool())]);
-    let backend = RealBackend::new(tools, std::env::temp_dir());
-    assert!(backend.supports("rustfmt"));
-    assert!(!backend.supports("nope"));
 }
 
 #[test]
@@ -245,592 +249,6 @@ fn taplo_fix_rewrites_the_file() {
         .apply_fix("taplo", "a.toml", "a=1\n", "lint")
         .expect("fixed");
     assert_eq!(fixed, "a = 1\n");
-}
-
-#[test]
-fn keep_sorted_lint_reports_and_fix_sorts() {
-    let backend = backend_for("keep_sorted", plain_tool(), keep_sorted_behavior);
-    let findings = backend
-        .diagnose(
-            "keep_sorted",
-            "lint",
-            &single("notes.txt", KEEP_SORTED_DIRTY),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "keep_sorted");
-    assert_eq!(findings[0].message, KEEP_SORTED_MESSAGE);
-    assert_eq!(findings[0].path, "notes.txt");
-    assert_eq!(
-        (findings[0].start_byte, findings[0].end_byte),
-        (Some(20), Some(20))
-    );
-    assert!(!findings[0].fixable);
-    assert!(
-        backend
-            .diagnose(
-                "keep_sorted",
-                "lint",
-                &single("notes.txt", KEEP_SORTED_CLEAN)
-            )
-            .expect("diagnosed")
-            .is_empty()
-    );
-    let fixed = backend
-        .apply_fix("keep_sorted", "notes.txt", KEEP_SORTED_DIRTY, "lint")
-        .expect("fixed");
-    assert_eq!(fixed, KEEP_SORTED_CLEAN);
-    assert!(
-        backend
-            .diagnose("keep_sorted", "lint", &single("notes.txt", &fixed))
-            .expect("diagnosed")
-            .is_empty()
-    );
-}
-
-#[test]
-fn keep_sorted_lint_pipeline_fixes_dirty_files_to_stable() {
-    let backend = backend_for("keep_sorted", plain_tool(), keep_sorted_behavior);
-    let stages = vec![stage("keep_sorted", &["text"], &["notes.txt"])];
-    let files = vec![file("notes.txt", KEEP_SORTED_DIRTY)];
-    let result = run_real_pipeline("//core/quality:test", "lint", &stages, &files, &backend)
-        .expect("real pipeline");
-    assert_eq!(result.convergence, Convergence::Stable as i32);
-    assert_eq!(result.completed_rounds, 2);
-    assert_eq!(result.initial_diagnostics.len(), 1);
-    assert_eq!(result.initial_diagnostics[0].tool_id, "keep_sorted");
-    assert!(result.terminal_diagnostics.is_empty());
-    assert_eq!(result.replacements.len(), 1);
-    assert_eq!(result.replacements[0].path, "notes.txt");
-    assert!(encode_validated(&result).is_ok());
-}
-
-fn keep_sorted_empty_exit(
-    _argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: Vec::new(),
-        stderr: Vec::new(),
-    })
-}
-
-fn keep_sorted_garbage(
-    _argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: b"not json".to_vec(),
-        stderr: Vec::new(),
-    })
-}
-
-fn keep_sorted_elsewhere(
-    _argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: b"[{\"path\":\"/elsewhere/notes.txt\",\"lines\":{\"start\":2,\"end\":4},\"message\":\"These lines are out of order.\"}]".to_vec(),
-        stderr: Vec::new(),
-    })
-}
-
-#[test]
-fn keep_sorted_delegated_fix_is_check_only() {
-    let fixture = upstream_file("keep-sorted-fix", "notes.txt:4: block is not sorted\n");
-    let path = fixture.path().to_path_buf();
-    let backend = backend_for("keep_sorted", delegated_tool(path.clone()), no_spawn);
-    let findings = backend
-        .diagnose(
-            "keep_sorted",
-            "lint",
-            &single("notes.txt", KEEP_SORTED_DIRTY),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    let patched = backend
-        .apply_fix("keep_sorted", "notes.txt", KEEP_SORTED_DIRTY, "lint")
-        .expect("check-only keeps input");
-    std::fs::remove_file(&path).expect("remove upstream fixture");
-    assert_eq!(patched, KEEP_SORTED_DIRTY);
-}
-
-#[test]
-fn keep_sorted_direct_failures_fail_the_action() {
-    for spawn in [
-        keep_sorted_empty_exit,
-        keep_sorted_garbage,
-        keep_sorted_elsewhere,
-    ] {
-        let backend = backend_for("keep_sorted", plain_tool(), spawn);
-        let err = backend
-            .diagnose(
-                "keep_sorted",
-                "lint",
-                &single("notes.txt", KEEP_SORTED_DIRTY),
-            )
-            .expect_err("direct failure fails");
-        assert!(
-            matches!(
-                err,
-                RunnerError::ToolOutput { .. } | RunnerError::UnplaceableFinding { .. }
-            ),
-            "unexpected error: {err}"
-        );
-    }
-}
-
-#[test]
-fn ruff_lint_reports_and_fix_rereads_on_exit_one() {
-    let backend = backend_for("ruff", plain_tool(), roundtrip_ruff);
-    let findings = backend
-        .diagnose("ruff", "lint", &single("a.py", "import os\n# UNFIXABLE\n"))
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "ruff");
-    assert_eq!(findings[0].rule_id, "F401");
-    assert_eq!(
-        findings[0].severity,
-        quality_result::proto::Severity::Warning as i32
-    );
-    let fixed = backend
-        .apply_fix("ruff", "a.py", "import os\n# UNFIXABLE\n", "lint")
-        .expect("fixed");
-    assert_eq!(fixed, "# UNFIXABLE\n");
-    assert!(
-        backend
-            .diagnose("ruff", "lint", &single("a.py", "x = 1\n"))
-            .expect("diagnosed")
-            .is_empty()
-    );
-}
-
-#[test]
-fn ruff_format_reports_and_rewrites() {
-    let backend = backend_for("ruff", plain_tool(), roundtrip_ruff);
-    let findings = backend
-        .diagnose("ruff", "format", &single("a.py", "x = 1  \n"))
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].rule_id, "unformatted");
-    let fixed = backend
-        .apply_fix("ruff", "a.py", "x = 1  \n", "format")
-        .expect("fixed");
-    assert_eq!(fixed, "x = 1\n");
-}
-
-#[test]
-fn ruff_fix_follows_the_running_capability() {
-    let backend = backend_for("ruff", plain_tool(), roundtrip_ruff);
-    let fixed = backend
-        .apply_fix("ruff", "a.py", "import os\nx = 1  \n", "lint")
-        .expect("fixed");
-    assert_eq!(fixed, "x = 1  \n");
-    let fixed = backend
-        .apply_fix("ruff", "a.py", "import os\nx = 1  \n", "format")
-        .expect("fixed");
-    assert_eq!(fixed, "import os\nx = 1\n");
-}
-
-#[test]
-fn ruff_hinted_config_reaches_the_tool() {
-    let tool = RealTool {
-        config_rel: Some("ruff.toml".to_owned()),
-        tool_files: vec![("ruff.toml".to_owned(), b"".to_vec())],
-        ..plain_tool()
-    };
-    let backend = backend_for("ruff", tool, roundtrip_ruff_hinted);
-    let findings = backend
-        .diagnose("ruff", "lint", &single("a.py", "import os\n"))
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].rule_id, "F401");
-}
-
-fn ruff_in_config_dir(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert!(cwd.ends_with("services/api"), "{cwd:?}");
-    roundtrip_ruff_hinted(argv, cwd, env)
-}
-
-fn ruff_at_scratch_root(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert!(!cwd.ends_with("services/api"), "{cwd:?}");
-    roundtrip_ruff(argv, cwd, env)
-}
-
-#[test]
-fn ruff_nested_config_runs_in_its_directory() {
-    let tool = RealTool {
-        config_rel: Some("services/api/ruff.toml".to_owned()),
-        tool_files: vec![("services/api/ruff.toml".to_owned(), b"".to_vec())],
-        ..plain_tool()
-    };
-    let backend = backend_for("ruff", tool, ruff_in_config_dir);
-    let path = "services/api/tests/test_app.py";
-    let lint = backend
-        .diagnose("ruff", "lint", &single(path, "import os\n"))
-        .expect("diagnosed");
-    assert_eq!(lint.len(), 1);
-    let format = backend
-        .diagnose("ruff", "format", &single(path, "x = 1  \n"))
-        .expect("diagnosed");
-    assert_eq!(format.len(), 1);
-    let fixed = backend
-        .apply_fix("ruff", path, "import os\nx = 1\n", "lint")
-        .expect("fixed");
-    assert_eq!(fixed, "x = 1\n");
-    let fixed = backend
-        .apply_fix("ruff", path, "x = 1  \n", "format")
-        .expect("fixed");
-    assert_eq!(fixed, "x = 1\n");
-}
-
-#[test]
-fn ruff_unhinted_runs_at_scratch_root() {
-    let backend = backend_for("ruff", plain_tool(), ruff_at_scratch_root);
-    backend
-        .diagnose("ruff", "lint", &single("services/api/a.py", "x = 1\n"))
-        .expect("diagnosed");
-}
-
-#[test]
-fn ruff_cwd_is_the_config_directory_unless_external() {
-    assert_eq!(
-        RealBackend::cwd_rel("ruff", Some("services/api/ruff.toml")),
-        "services/api"
-    );
-    assert_eq!(
-        RealBackend::cwd_rel("ruff", Some("_external/r/ruff.toml")),
-        ""
-    );
-    assert_eq!(RealBackend::cwd_rel("ruff", None), "");
-}
-
-fn ty_search_path_argv(
-    argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert!(
-        argv.windows(2)
-            .any(|pair| pair[0] == "--extra-search-path" && pair[1] == "/wheels/site-packages"),
-        "tool search path reaches ty"
-    );
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: Vec::new(),
-        stderr: Vec::new(),
-    })
-}
-
-#[test]
-fn ty_receives_tool_search_paths() {
-    let tool = RealTool {
-        search_paths: vec![PathBuf::from("/wheels/site-packages")],
-        ..plain_tool()
-    };
-    let backend = backend_for("ty", tool, ty_search_path_argv);
-    backend
-        .diagnose("ty", "typecheck", &single("a.py", "x: int = 1\n"))
-        .expect("diagnosed");
-}
-
-#[test]
-fn ty_reports_and_is_check_only() {
-    let backend = backend_for("ty", plain_tool(), roundtrip_ty);
-    let findings = backend
-        .diagnose("ty", "typecheck", &single("a.py", "x: int = BADTYPE\n"))
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "ty");
-    assert_eq!(findings[0].rule_id, "invalid-assignment");
-    assert_eq!(
-        findings[0].severity,
-        quality_result::proto::Severity::Error as i32
-    );
-    assert!(
-        backend
-            .diagnose("ty", "typecheck", &single("a.py", "x: int = 1\n"))
-            .expect("diagnosed")
-            .is_empty()
-    );
-    let text = "x: int = BADTYPE\n";
-    assert_eq!(
-        backend
-            .apply_fix("ty", "a.py", text, "typecheck")
-            .expect("check-only"),
-        text
-    );
-}
-
-#[test]
-fn pydoclint_reports_and_is_check_only() {
-    let backend = backend_for("pydoclint", plain_tool(), roundtrip_pydoclint);
-    let findings = backend
-        .diagnose(
-            "pydoclint",
-            "lint",
-            &single("a.py", "def foo():\n    NODOC\n"),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "pydoclint");
-    assert_eq!(findings[0].rule_id, "DOC201");
-    assert_eq!(findings[0].path, "a.py");
-    assert!(
-        backend
-            .diagnose(
-                "pydoclint",
-                "lint",
-                &single("a.py", "\"\"\"Module.\"\"\"\n")
-            )
-            .expect("diagnosed")
-            .is_empty()
-    );
-    let text = "def foo():\n    NODOC\n";
-    assert_eq!(
-        backend
-            .apply_fix("pydoclint", "a.py", text, "lint")
-            .expect("check-only"),
-        text
-    );
-}
-
-#[test]
-fn biome_lint_runs_with_the_bound_config() {
-    let backend = backend_for("biome", bound_tool("cfg/biome.json", b"{}"), biome_defaults);
-    let findings = backend
-        .diagnose(
-            "biome",
-            "lint",
-            &single("src/a.js", "const unusedVar = 1;\n"),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "biome");
-    assert_eq!(findings[0].rule_id, "lint/correctness/noUnusedVariables");
-    assert_eq!(findings[0].path, "src/a.js");
-    assert!(
-        backend
-            .diagnose("biome", "lint", &single("src/a.js", "const x = 1;\n"))
-            .expect("diagnosed")
-            .is_empty()
-    );
-}
-
-#[test]
-fn biome_hinted_config_wins_over_defaults() {
-    let tool = RealTool {
-        config_rel: Some("cfg/biome.json".to_owned()),
-        tool_files: vec![(
-            "cfg/biome.json".to_owned(),
-            b"{\"linter\":{\"enabled\":false}}".to_vec(),
-        )],
-        ..plain_tool()
-    };
-    let backend = backend_for("biome", tool, biome_hinted);
-    let findings = backend
-        .diagnose(
-            "biome",
-            "lint",
-            &single("src/a.js", "const unusedVar = 1;\n"),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].rule_id, "lint/correctness/noUnusedVariables");
-}
-
-#[test]
-fn biome_format_reports_and_fix_rewrites() {
-    let backend = backend_for(
-        "biome",
-        bound_tool("cfg/biome.json", b"{}"),
-        roundtrip_biome,
-    );
-    let findings = backend
-        .diagnose(
-            "biome",
-            "format",
-            &single("src/a.js", "const x = BADFMT;\n"),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "biome");
-    assert_eq!(findings[0].rule_id, "");
-    assert_eq!(findings[0].path, "src/a.js");
-    assert!(
-        backend
-            .diagnose("biome", "format", &single("src/a.js", "const x = 1;\n"))
-            .expect("diagnosed")
-            .is_empty()
-    );
-    assert_eq!(
-        backend
-            .apply_fix("biome", "src/a.js", "const x = BADFMT;\n", "format")
-            .expect("fixed"),
-        "const x = 1;\n"
-    );
-}
-
-fn eslint_tool() -> RealTool {
-    RealTool {
-        config_rel: Some("eslint.config.mjs".to_owned()),
-        tool_files: vec![(
-            "eslint.config.mjs".to_owned(),
-            b"export default [];".to_vec(),
-        )],
-        ..plain_tool()
-    }
-}
-
-#[test]
-fn eslint_reports_and_fix_rereads_on_exit_1() {
-    let backend = backend_for("eslint", eslint_tool(), roundtrip_eslint);
-    let findings = backend
-        .diagnose(
-            "eslint",
-            "lint",
-            &single("src/a.js", "const unusedVar = 1;\n"),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "eslint");
-    assert_eq!(findings[0].rule_id, "no-unused-vars");
-    assert_eq!(findings[0].path, "src/a.js");
-    assert!(
-        backend
-            .diagnose("eslint", "lint", &single("src/a.js", "const x = 1;\n"))
-            .expect("diagnosed")
-            .is_empty()
-    );
-    assert_eq!(
-        backend
-            .apply_fix("eslint", "src/a.js", "const unusedVar = 1;\n", "lint")
-            .expect("fixed"),
-        "const usedVar = 1;\n"
-    );
-}
-
-#[test]
-fn eslint_without_config_fails_the_action() {
-    let backend = backend_for("eslint", plain_tool(), roundtrip_eslint);
-    let err = backend
-        .diagnose("eslint", "lint", &single("src/a.js", "const x = 1;\n"))
-        .expect_err("missing config fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
-    assert!(err.to_string().contains("invariant"));
-    let err = backend
-        .apply_fix("eslint", "src/a.js", "const x = 1;\n", "lint")
-        .expect_err("missing config fails");
-    assert!(err.to_string().contains("invariant"));
-}
-
-fn graphql_eslint_tool() -> RealTool {
-    RealTool {
-        config_rel: Some("api/graphql.json".to_owned()),
-        tool_files: vec![(
-            "api/graphql.json".to_owned(),
-            br#"{"schema":"api/schema.graphql"}"#.to_vec(),
-        )],
-        ..plain_tool()
-    }
-}
-
-#[test]
-fn graphql_eslint_reports_findings_and_never_fixes() {
-    let backend = backend_for(
-        "graphql_eslint",
-        graphql_eslint_tool(),
-        roundtrip_graphql_eslint,
-    );
-    let findings = backend
-        .diagnose(
-            "graphql_eslint",
-            "lint",
-            &single("api/query.graphql", "{ user { email } }\n"),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "graphql_eslint");
-    assert_eq!(
-        findings[0].rule_id,
-        "@graphql-eslint/fields-on-correct-type"
-    );
-    assert_eq!(findings[0].path, "api/query.graphql");
-    assert!(
-        backend
-            .diagnose(
-                "graphql_eslint",
-                "lint",
-                &single("api/query.graphql", "{ user { id } }\n")
-            )
-            .expect("diagnosed")
-            .is_empty()
-    );
-    assert_eq!(
-        backend
-            .apply_fix(
-                "graphql_eslint",
-                "api/query.graphql",
-                "{ user { email } }\n",
-                "lint"
-            )
-            .expect("check-only"),
-        "{ user { email } }\n"
-    );
-}
-
-#[test]
-fn graphql_eslint_without_config_fails_the_action() {
-    let backend = backend_for("graphql_eslint", plain_tool(), roundtrip_graphql_eslint);
-    let err = backend
-        .diagnose(
-            "graphql_eslint",
-            "lint",
-            &single("api/q.graphql", "{ a }\n"),
-        )
-        .expect_err("missing config fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
-    assert!(err.to_string().contains("invariant"));
-    let err = backend
-        .apply_fix("graphql_eslint", "api/q.graphql", "{ a }\n", "lint")
-        .expect_err("missing config fails");
-    assert!(err.to_string().contains("invariant"));
-}
-
-#[test]
-fn graphql_eslint_usage_errors_are_never_clean() {
-    let backend = backend_for(
-        "graphql_eslint",
-        graphql_eslint_tool(),
-        roundtrip_graphql_eslint,
-    );
-    let err = backend
-        .diagnose(
-            "graphql_eslint",
-            "lint",
-            &single("api/q.graphql", "BROKEN\n"),
-        )
-        .expect_err("exit 2 fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
-    assert!(err.to_string().contains("exit 2"), "{err}");
-    assert!(err.to_string().contains("matches no file"), "{err}");
 }
 
 fn gplint_tool() -> RealTool {
@@ -854,15 +272,15 @@ fn gplint_reports_findings_with_the_bound_config_and_never_fixes() {
     assert_eq!(findings[0].tool_id, "gplint");
     assert_eq!(findings[0].rule_id, "no-unnamed-features");
     assert_eq!(findings[0].path, "features/a.feature");
-    assert!(
+    assert_eq!(
         backend
             .diagnose(
                 "gplint",
                 "lint",
                 &single("features/a.feature", "Feature: a\n  Scenario: s\n")
             )
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let dirty = "Feature:\n  Scenario: s\n    Given x\n";
     assert_eq!(
@@ -881,15 +299,15 @@ fn gplint_consumer_config_replaces_the_defaults() {
         ..plain_tool()
     };
     let backend = backend_for("gplint", tool, roundtrip_gplint);
-    assert!(
+    assert_eq!(
         backend
             .diagnose(
                 "gplint",
                 "lint",
                 &single("features/a.feature", "Feature:\n  Scenario: s\n")
             )
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -908,7 +326,11 @@ fn staged_file(rel: &str) -> MirrorFile {
 }
 
 fn shfmt_editorconfig_bytes(tool: &RealTool) -> Vec<u8> {
-    let mirrors = RealBackend::mirror_tool_files("shfmt", tool, &[], Path::new("/s"));
+    root_editorconfig_bytes("shfmt", tool, &[])
+}
+
+fn root_editorconfig_bytes(tool_id: &str, tool: &RealTool, staged: &[MirrorFile]) -> Vec<u8> {
+    let mirrors = RealBackend::mirror_tool_files(tool_id, tool, staged, Path::new("/s"));
     let found: Vec<_> = mirrors
         .iter()
         .filter(|mirror| mirror.mirror_rel == Path::new(".editorconfig"))
@@ -916,16 +338,35 @@ fn shfmt_editorconfig_bytes(tool: &RealTool) -> Vec<u8> {
     assert_eq!(found.len(), 1, "one .editorconfig");
     match &found[0].contents {
         MirrorContents::Bytes(bytes) => bytes.clone(),
-        _ => panic!("bytes"),
+        MirrorContents::Link(_) => panic!("bytes"),
     }
+}
+
+#[test]
+fn fantomas_gets_a_root_editorconfig_with_lf_newlines() {
+    assert_eq!(
+        root_editorconfig_bytes("fantomas", &plain_tool(), &[]),
+        b"root = true\n\n[*.{fs,fsi,fsx}]\nend_of_line = lf\n"
+    );
+    let mirrors = RealBackend::mirror_tool_files(
+        "fantomas",
+        &plain_tool(),
+        &[staged_file(".editorconfig")],
+        Path::new("/s"),
+    );
+    assert!(
+        mirrors
+            .iter()
+            .all(|mirror| mirror.mirror_rel != Path::new(".editorconfig"))
+    );
 }
 
 #[test]
 fn shfmt_gets_the_bound_config_as_its_only_root_editorconfig() {
     let bound = RealTool {
-        config_rel: Some("core/quality/tiers/shfmt/standard.editorconfig".to_owned()),
+        config_rel: Some("core/quality/configs/shfmt/config.editorconfig".to_owned()),
         tool_files: vec![(
-            "core/quality/tiers/shfmt/standard.editorconfig".to_owned(),
+            "core/quality/configs/shfmt/config.editorconfig".to_owned(),
             b"[*]\nindent_style = tab\n".to_vec(),
         )],
         ..plain_tool()
@@ -990,7 +431,7 @@ fn selene_user_shipped_std_is_not_shadowed() {
 
 #[test]
 fn tools_without_a_bound_config_never_get_a_runner_default() {
-    for &tool_id in super::staging::TIER_BASE_TOOLS {
+    for &tool_id in staging::BASE_TOOLS {
         let backend = backend_for(tool_id, plain_tool(), missing_spawn);
         let empty = BTreeMap::new();
         let staged = backend
@@ -1008,14 +449,14 @@ fn tools_without_a_bound_config_never_get_a_runner_default() {
 
 #[test]
 fn selene_embedded_std_is_the_merged_file() {
-    let std = std::str::from_utf8(SELENE_STD_BYTES).expect("utf8");
+    let std = core::str::from_utf8(SELENE_STD_BYTES).expect("utf8");
     assert!(!std.lines().any(|line| line.starts_with("base:")));
     assert!(std.contains("lua54"));
 }
 
 #[test]
-fn pmd_standard_tier_covers_unused_code() {
-    let text = std::str::from_utf8(include_bytes!("../../tiers/pmd/standard.xml")).expect("utf8");
+fn pmd_shipped_config_covers_unused_code() {
+    let text = core::str::from_utf8(include_bytes!("../../configs/pmd/config.xml")).expect("utf8");
     for rule in [
         "UnusedPrivateMethod",
         "UnusedPrivateField",
@@ -1038,431 +479,6 @@ fn gplint_crashes_are_never_clean() {
         .expect_err("empty stdout fails");
     assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
     assert!(err.to_string().contains("Error running gplint"), "{err}");
-}
-
-fn recording_eslint(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let program = argv
-        .first()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    assert!(
-        Path::new(&program).is_absolute(),
-        "the runner spells the binary absolutely"
-    );
-    let manifest = env
-        .iter()
-        .find(|(key, _)| key == "RUNFILES_MANIFEST_FILE")
-        .map(|(_, value)| value.to_string_lossy().into_owned());
-    assert_eq!(
-        manifest.as_deref(),
-        Some(format!("{program}.runfiles_manifest").as_str()),
-        "the launch names the manifest beside its own binary"
-    );
-    assert!(
-        env.iter()
-            .any(|(key, value)| key == "JS_BINARY__NO_CD_BINDIR" && value == "1"),
-        "declared tool env reaches the launch"
-    );
-    let file = last_file(argv);
-    assert!(
-        Path::new(&file).starts_with(cwd),
-        "checked files live under the launch cwd"
-    );
-    roundtrip_eslint(argv, cwd, env)
-}
-
-#[test]
-fn eslint_launch_keeps_argv_cwd_env_runfiles_and_diagnostics() {
-    let dir = tempfile::TempDir::new().expect("tempdir");
-    let binary = dir.path().join("eslint");
-    std::fs::write(&binary, "launcher\n").expect("stage launcher");
-    std::fs::write(
-        dir.path().join("eslint.runfiles_manifest"),
-        "_main/node/node /node\n",
-    )
-    .expect("stage manifest");
-    let tool = RealTool {
-        binary,
-        extra_env: vec![("JS_BINARY__NO_CD_BINDIR".to_owned(), "1".to_owned())],
-        ..eslint_tool()
-    };
-    let backend = backend_for("eslint", tool, recording_eslint);
-    let findings = backend
-        .diagnose(
-            "eslint",
-            "lint",
-            &single("src/a.js", "const unusedVar = 1;\n"),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "eslint");
-    assert_eq!(findings[0].rule_id, "no-unused-vars");
-    assert_eq!(findings[0].path, "src/a.js");
-}
-
-#[test]
-fn eslint_without_a_program_fails_before_any_spawn() {
-    let tool = RealTool {
-        binary: PathBuf::new(),
-        ..eslint_tool()
-    };
-    let backend = backend_for("eslint", tool, missing_spawn);
-    let err = backend
-        .diagnose("eslint", "lint", &single("src/a.js", "const x = 1;\n"))
-        .expect_err("no program fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
-    assert!(err.to_string().contains("names no executable"));
-}
-
-fn spaced_path_eslint(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    let file = last_file(argv);
-    assert!(
-        Path::new(&file).starts_with(cwd),
-        "the spaced file stays under the launch cwd: {file}"
-    );
-    assert!(
-        Path::new(&file).ends_with("src dir/my file.js"),
-        "the launch keeps the spaced path as one argv entry: {file}"
-    );
-    roundtrip_eslint(argv, cwd, env)
-}
-
-#[test]
-fn eslint_launch_carries_paths_with_spaces_end_to_end() {
-    let backend = backend_for("eslint", eslint_tool(), spaced_path_eslint);
-    let findings = backend
-        .diagnose(
-            "eslint",
-            "lint",
-            &single("src dir/my file.js", "const unusedVar = 1;\n"),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "eslint");
-    assert_eq!(findings[0].rule_id, "no-unused-vars");
-    assert_eq!(findings[0].path, "src dir/my file.js");
-}
-
-#[test]
-fn prettier_reports_relative_and_fix_rewrites() {
-    let backend = backend_for("prettier", plain_tool(), roundtrip_prettier);
-    let findings = backend
-        .diagnose(
-            "prettier",
-            "format",
-            &single("src/a.js", "const x = BADFMT;\n"),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "prettier");
-    assert_eq!(findings[0].rule_id, "");
-    assert_eq!(findings[0].path, "src/a.js");
-    assert!(
-        backend
-            .diagnose("prettier", "format", &single("src/a.js", "const x = 1;\n"))
-            .expect("diagnosed")
-            .is_empty()
-    );
-    assert_eq!(
-        backend
-            .apply_fix("prettier", "src/a.js", "const x = BADFMT;\n", "format")
-            .expect("fixed"),
-        "const x = 1;\n"
-    );
-}
-
-#[test]
-fn biome_root_level_config_resolves_to_scratch_root() {
-    let tool = RealTool {
-        config_rel: Some("biome.json".to_owned()),
-        tool_files: vec![("biome.json".to_owned(), b"{}".to_vec())],
-        ..plain_tool()
-    };
-    let backend = backend_for("biome", tool, roundtrip_biome);
-    let findings = backend
-        .diagnose(
-            "biome",
-            "lint",
-            &single("src/a.js", "const unusedVar = 1;\n"),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].rule_id, "lint/correctness/noUnusedVariables");
-}
-
-#[test]
-fn prettier_apply_fix_is_format_only() {
-    let backend = backend_for("prettier", plain_tool(), roundtrip_prettier);
-    let text = "const x = BADFMT;\n";
-    assert_eq!(
-        backend
-            .apply_fix("prettier", "src/a.js", text, "lint")
-            .expect("non-format fix is a no-op"),
-        text
-    );
-}
-
-#[test]
-fn biome_fix_failure_keeps_original_text() {
-    let backend = backend_for("biome", bound_tool("cfg/biome.json", b"{}"), failing_fix);
-    let text = "const x = BADFMT;\n";
-    assert_eq!(
-        backend
-            .apply_fix("biome", "src/a.js", text, "format")
-            .expect("failed fix keeps text"),
-        text
-    );
-}
-
-#[test]
-fn prettier_fix_failure_keeps_original_text() {
-    let backend = backend_for("prettier", plain_tool(), failing_fix);
-    let text = "const x = BADFMT;\n";
-    assert_eq!(
-        backend
-            .apply_fix("prettier", "src/a.js", text, "format")
-            .expect("failed fix keeps text"),
-        text
-    );
-}
-
-fn prettier_config_argv(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    prettier_config_argv_ending(argv, cwd, env, "cfg/.prettierrc.json")
-}
-
-fn prettier_external_config_argv(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    prettier_config_argv_ending(
-        argv,
-        cwd,
-        env,
-        "_external/shared_prettier+/cfg/.prettierrc.json",
-    )
-}
-
-fn never_spawned(
-    _argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    panic!("a config that escapes the scratch must fail before the tool starts");
-}
-
-fn prettier_config_argv_ending(
-    argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-    suffix: &str,
-) -> io::Result<ChildOutput> {
-    let args: Vec<String> = argv
-        .iter()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
-    let bound: Vec<&str> = args
-        .iter()
-        .filter_map(|arg| arg.strip_prefix("--dx-config="))
-        .collect();
-    assert_eq!(bound.len(), 1, "hinted config passes one --dx-config");
-    for reserved in ["--config", "--no-config", "--ignore-path"] {
-        assert!(
-            !args
-                .iter()
-                .any(|arg| arg == reserved || arg.starts_with(&format!("{reserved}="))),
-            "{reserved} is owned by the prettier shim"
-        );
-    }
-    let cfg = Path::new(bound[0]);
-    assert!(cfg.is_absolute());
-    assert!(cfg.ends_with(suffix));
-    assert!(cfg.exists());
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: Vec::new(),
-        stderr: Vec::new(),
-    })
-}
-
-#[test]
-fn prettier_hinted_config_reaches_the_tool() {
-    let tool = RealTool {
-        config_rel: Some("cfg/.prettierrc.json".to_owned()),
-        tool_files: vec![("cfg/.prettierrc.json".to_owned(), b"{}".to_vec())],
-        ..plain_tool()
-    };
-    let backend = backend_for("prettier", tool, prettier_config_argv);
-    let findings = backend
-        .diagnose("prettier", "format", &single("src/a.js", "const x = 1;\n"))
-        .expect("diagnosed");
-    assert!(findings.is_empty());
-}
-
-#[test]
-fn prettier_external_config_reaches_the_tool() {
-    let rel = "_external/shared_prettier+/cfg/.prettierrc.json";
-    let tool = RealTool {
-        config_rel: Some(rel.to_owned()),
-        tool_files: vec![(rel.to_owned(), b"{}".to_vec())],
-        ..plain_tool()
-    };
-    let backend = backend_for("prettier", tool, prettier_external_config_argv);
-    let findings = backend
-        .diagnose("prettier", "format", &single("src/a.js", "const x = 1;\n"))
-        .expect("diagnosed");
-    assert!(findings.is_empty());
-}
-
-#[test]
-fn prettier_raw_parent_dir_config_never_reaches_the_tool() {
-    let rel = "../shared_prettier+/cfg/.prettierrc.json";
-    let make = || RealTool {
-        config_rel: Some(rel.to_owned()),
-        tool_files: vec![(rel.to_owned(), b"{}".to_vec())],
-        ..plain_tool()
-    };
-    let backend = backend_for("prettier", make(), never_spawned);
-    let err = backend
-        .diagnose("prettier", "format", &single("src/a.js", "const x = 1;\n"))
-        .expect_err("escaping config must fail");
-    assert!(format!("{err:?}").contains("escapes scratch"), "{err:?}");
-    let backend = backend_for("prettier", make(), never_spawned);
-    let err = backend
-        .apply_fix("prettier", "src/a.js", "const x = 1;\n", "format")
-        .expect_err("escaping config must fail in fix too");
-    assert!(format!("{err:?}").contains("escapes scratch"), "{err:?}");
-}
-
-#[test]
-fn eslint_fix_failure_keeps_original_text() {
-    let backend = backend_for("eslint", eslint_tool(), fatal_fix);
-    let text = "const unusedVar = 1;\n";
-    assert_eq!(
-        backend
-            .apply_fix("eslint", "src/a.js", text, "lint")
-            .expect("failed fix keeps text"),
-        text
-    );
-}
-
-#[test]
-fn biome_prettier_identical_output_converges_stable() {
-    let stages = vec![
-        stage("biome", &["json"], &["config/data.json"]),
-        stage("prettier", &["json"], &["config/data.json"]),
-    ];
-    let mut initial = BTreeMap::new();
-    initial.insert("config/data.json".to_owned(), "{\"a\":1}\n".to_owned());
-    let agree = |_: &str, _: &str, _: &str| Ok("{\n  \"a\": 1\n}\n".to_owned());
-    let (terminal, completed, convergence) = run_convergence(
-        &initial,
-        &stages,
-        MAX_COMPLETED_ROUNDS,
-        &full_selection(&stages),
-        per_path(agree),
-    )
-    .expect("converged");
-    assert_eq!(convergence, Convergence::Stable);
-    assert_eq!(completed, 2);
-    assert_eq!(terminal["config/data.json"], "{\n  \"a\": 1\n}\n");
-}
-
-#[test]
-fn biome_prettier_conflicting_output_reports_oscillation() {
-    let stages = vec![
-        stage("biome", &["javascript"], &["src/app.js"]),
-        stage("prettier", &["javascript"], &["src/app.js"]),
-    ];
-    let mut initial = BTreeMap::new();
-    initial.insert("src/app.js".to_owned(), "compact\n".to_owned());
-    let normalize = |tool: &str, _: &str, text: &str| {
-        if tool == "biome" {
-            if text == "tabs\n" {
-                Ok(text.to_owned())
-            } else {
-                Ok("tabs\n".to_owned())
-            }
-        } else if text == "spaces\n" {
-            Ok(text.to_owned())
-        } else {
-            Ok("spaces\n".to_owned())
-        }
-    };
-    let (terminal, completed, convergence) = run_convergence(
-        &initial,
-        &stages,
-        MAX_COMPLETED_ROUNDS,
-        &full_selection(&stages),
-        per_path(normalize),
-    )
-    .expect("converged");
-    assert_eq!(convergence, Convergence::Oscillation);
-    assert_eq!(completed, 2);
-    assert_eq!(terminal["src/app.js"], "spaces\n");
-    assert_eq!(
-        normalize("biome", "javascript", "tabs\n").expect("idempotent"),
-        "tabs\n"
-    );
-    assert_eq!(
-        normalize("prettier", "javascript", "spaces\n").expect("idempotent"),
-        "spaces\n"
-    );
-}
-
-#[test]
-fn biome_prettier_reverse_order_reports_oscillation() {
-    let stages = vec![
-        stage("prettier", &["javascript"], &["src/app.js"]),
-        stage("biome", &["javascript"], &["src/app.js"]),
-    ];
-    let mut initial = BTreeMap::new();
-    initial.insert("src/app.js".to_owned(), "compact\n".to_owned());
-    let normalize = |tool: &str, _: &str, text: &str| {
-        if tool == "biome" {
-            if text == "tabs\n" {
-                Ok(text.to_owned())
-            } else {
-                Ok("tabs\n".to_owned())
-            }
-        } else if text == "spaces\n" {
-            Ok(text.to_owned())
-        } else {
-            Ok("spaces\n".to_owned())
-        }
-    };
-    let (terminal, completed, convergence) = run_convergence(
-        &initial,
-        &stages,
-        MAX_COMPLETED_ROUNDS,
-        &full_selection(&stages),
-        per_path(normalize),
-    )
-    .expect("converged");
-    assert_eq!(convergence, Convergence::Oscillation);
-    assert_eq!(completed, 2);
-    assert_eq!(terminal["src/app.js"], "tabs\n");
-    assert_eq!(
-        normalize("biome", "javascript", "tabs\n").expect("idempotent"),
-        "tabs\n"
-    );
-    assert_eq!(
-        normalize("prettier", "javascript", "spaces\n").expect("idempotent"),
-        "spaces\n"
-    );
 }
 
 #[test]
@@ -1498,81 +514,6 @@ fn terminal_check_failure_aborts_the_pipeline() {
     assert!(err.to_string().contains("spawn"));
 }
 
-fn ruff_fix_crashes(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    if argv.iter().any(|arg| arg == "--fix") {
-        assert_ruff_hermetic(argv, env);
-        return Ok(ChildOutput {
-            code: Some(2),
-            stdout: Vec::new(),
-            stderr: Vec::new(),
-        });
-    }
-    roundtrip_ruff(argv, cwd, env)
-}
-
-fn ty_garbage(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    assert!(
-        argv.iter().any(|arg| arg == "--no-respect-ignore-files"),
-        "ty never observes VCS state"
-    );
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: b"garbage\n".to_vec(),
-        stderr: Vec::new(),
-    })
-}
-
-#[test]
-fn ruff_format_clean_and_unterminated_fix() {
-    let backend = backend_for("ruff", plain_tool(), roundtrip_ruff);
-    assert!(
-        backend
-            .diagnose("ruff", "format", &single("a.py", "x = 1\n"))
-            .expect("diagnosed")
-            .is_empty()
-    );
-    let fixed = backend
-        .apply_fix("ruff", "a.py", "x = 1  ", "format")
-        .expect("fixed");
-    assert_eq!(fixed, "x = 1");
-}
-
-#[test]
-fn ruff_fix_failure_keeps_input() {
-    let backend = backend_for("ruff", plain_tool(), ruff_fix_crashes);
-    let text = "import os\n";
-    assert_eq!(
-        backend
-            .apply_fix("ruff", "a.py", text, "lint")
-            .expect("kept"),
-        text
-    );
-    assert_eq!(
-        backend
-            .apply_fix("ruff", "a.py", text, "format")
-            .expect("kept"),
-        text
-    );
-}
-
-#[test]
-fn ty_output_failure_aborts_diagnose() {
-    let backend = backend_for("ty", plain_tool(), ty_garbage);
-    let err = backend
-        .diagnose("ty", "typecheck", &single("a.py", "x: int = 1\n"))
-        .expect_err("parse fails");
-    assert!(matches!(err, RunnerError::ToolOutput { .. }));
-}
-
 #[test]
 fn reanchor_reports_unstaged_file_without_panicking() {
     let pairs = vec![("a.py".to_owned(), PathBuf::from("/scratch/a.py"))];
@@ -1595,7 +536,7 @@ fn json_reporting_fixtures_escape_a_path_that_names_a_backslash() {
     std::fs::write(&file, "import os\nlet unusedVar = 1;\n").expect("write backslash fixture");
     let absolute = file.to_string_lossy().into_owned();
     let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
-    let env = quality_adapter::exec::hermetic_env(dir.path(), &[], &ambient);
+    let env = exec::hermetic_env(dir.path(), &[], &ambient);
     let path = file.as_os_str().to_owned();
     let buildifier_argv = [OsString::from("buildifier"), path.clone()];
     let eslint_argv = [
@@ -1616,17 +557,17 @@ fn json_reporting_fixtures_escape_a_path_that_names_a_backslash() {
     let reports = [
         (
             "eslint",
-            parsers::parse_eslint(&eslint.stdout, Some(1), &[absolute.as_str()]),
+            parse_eslint(&eslint.stdout, Some(1), &[absolute.as_str()]),
             absolute.as_str(),
         ),
         (
             "buildifier",
-            parsers::parse_buildifier(&buildifier.stdout, &[], &[absolute.as_str()]),
+            parse_buildifier(&buildifier.stdout, &[], &[absolute.as_str()]),
             absolute.as_str(),
         ),
         (
             "ruff",
-            parsers::parse_ruff(&ruff.stdout, Some(1), &[absolute.as_str()], &[]),
+            parse_ruff(&ruff.stdout, Some(1), &[absolute.as_str()], &[]),
             absolute.as_str(),
         ),
     ];
@@ -1635,368 +576,6 @@ fn json_reporting_fixtures_escape_a_path_that_names_a_backslash() {
             parsed.unwrap_or_else(|err| panic!("{tool} fixture wrote unparseable JSON: {err}"));
         assert_eq!(findings[0].file, want, "{tool} lost the path");
     }
-}
-
-fn oversized_selection(count: usize) -> BTreeMap<String, String> {
-    padded_selection(count, 96)
-}
-
-fn padded_selection(count: usize, pad: usize) -> BTreeMap<String, String> {
-    let mut files = BTreeMap::new();
-    for index in 0..count {
-        let name = format!("notes-{index:04}-{}.txt", "n".repeat(pad));
-        let body = if index % 2 == 0 {
-            KEEP_SORTED_DIRTY
-        } else {
-            KEEP_SORTED_CLEAN
-        };
-        files.insert(name, body.to_owned());
-    }
-    files
-}
-
-/// A spawn counter per test thread, so tests running in parallel never see each other's spawns.
-struct SpawnCount(std::sync::Mutex<Vec<(std::thread::ThreadId, usize)>>);
-
-impl SpawnCount {
-    const fn new() -> Self {
-        Self(std::sync::Mutex::new(Vec::new()))
-    }
-
-    fn with<T>(&self, act: impl FnOnce(&mut usize) -> T) -> T {
-        let me = std::thread::current().id();
-        let mut all = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let at = match all.iter().position(|(id, _)| *id == me) {
-            Some(at) => at,
-            None => {
-                all.push((me, 0));
-                all.len() - 1
-            }
-        };
-        act(&mut all[at].1)
-    }
-
-    /// Counts one spawn and returns how many came before it.
-    fn bump(&self) -> usize {
-        self.with(|count| {
-            *count += 1;
-            *count - 1
-        })
-    }
-
-    fn reset(&self) {
-        self.with(|count| *count = 0);
-    }
-
-    fn get(&self) -> usize {
-        self.with(|count| *count)
-    }
-}
-
-fn batched_keep_sorted_spawns() -> usize {
-    BATCHED_SPAWNS.get()
-}
-
-static BATCHED_SPAWNS: SpawnCount = SpawnCount::new();
-
-fn batched_keep_sorted(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    BATCHED_SPAWNS.bump();
-    assert_within_budget(argv);
-    keep_sorted_multi_behavior(argv, cwd, env)
-}
-
-fn assert_within_budget(argv: &[OsString]) {
-    let budget = quality_adapter::commands::argv_budget(&argv[0]);
-    let (bytes, units) = quality_adapter::commands::argv_cost(argv);
-    assert!(bytes <= budget, "spawn carries {bytes} argv bytes");
-    assert!(units <= budget, "spawn carries {units} argv units");
-}
-
-fn python_selection(count: usize, pad: usize) -> BTreeMap<String, String> {
-    let mut files = BTreeMap::new();
-    for index in 0..count {
-        let name = format!("pkg/mod_{index:04}_{}.py", "p".repeat(pad));
-        let body = if index % 2 == 0 {
-            "import os \n"
-        } else {
-            "\"\"\"Module.\"\"\"\n"
-        };
-        files.insert(name, body.to_owned());
-    }
-    files
-}
-
-static RUFF_SPAWNS: SpawnCount = SpawnCount::new();
-
-fn batched_ruff(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    RUFF_SPAWNS.bump();
-    assert_within_budget(argv);
-    ruff_multi_behavior(argv, cwd, env)
-}
-
-static RUFF_EQUAL_SPAWNS: SpawnCount = SpawnCount::new();
-
-fn batched_ruff_equal(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    RUFF_EQUAL_SPAWNS.bump();
-    assert_within_budget(argv);
-    ruff_multi_behavior(argv, cwd, env)
-}
-
-static LAUNCHER_SPAWNS: SpawnCount = SpawnCount::new();
-
-fn batched_launcher(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    LAUNCHER_SPAWNS.bump();
-    assert_eq!(
-        quality_adapter::commands::argv_budget(&argv[0]),
-        quality_adapter::commands::LAUNCHER_BATCH_BUDGET
-    );
-    assert_within_budget(argv);
-    ruff_multi_behavior(argv, cwd, env)
-}
-
-static TY_SPAWNS: SpawnCount = SpawnCount::new();
-
-fn counting_ty(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    TY_SPAWNS.bump();
-    roundtrip_ty(argv, cwd, env)
-}
-
-#[test]
-fn ruff_large_selection_runs_batched() {
-    let files = python_selection(300, 96);
-    for (capability, kind) in [("lint", "F401"), ("format", "unformatted")] {
-        RUFF_SPAWNS.reset();
-        let backend = backend_for("ruff", plain_tool(), batched_ruff);
-        let first = backend
-            .diagnose("ruff", capability, &files)
-            .expect("batched ruff runs");
-        let spawns = RUFF_SPAWNS.get();
-        assert!(spawns > 1, "{capability} splits into {spawns} spawns");
-        assert_eq!(first.len(), 150, "every other file is dirty");
-        assert!(
-            first.iter().all(|found| found.rule_id.contains(kind)),
-            "{capability}"
-        );
-        let paths: Vec<&str> = first.iter().map(|found| found.path.as_str()).collect();
-        let mut ordered = paths.clone();
-        ordered.sort();
-        assert_eq!(paths, ordered, "merged findings stay ordered");
-        let second = backend
-            .diagnose("ruff", capability, &files)
-            .expect("batched ruff reruns");
-        assert_eq!(first, second, "rerun merges identically");
-    }
-}
-
-#[test]
-fn ruff_batches_count_the_source_roots_they_add() {
-    let mut files = BTreeMap::new();
-    for index in 0..200 {
-        files.insert(
-            format!("dir_{index:04}_{}/mod.py", "d".repeat(60)),
-            "import os \n".to_owned(),
-        );
-    }
-    RUFF_SPAWNS.reset();
-    let backend = backend_for("ruff", plain_tool(), batched_ruff);
-    let found = backend
-        .diagnose("ruff", "lint", &files)
-        .expect("batched ruff runs");
-    assert!(RUFF_SPAWNS.get() > 1);
-    assert_eq!(found.len(), 200);
-}
-
-#[test]
-fn ruff_batches_match_single_file_results() {
-    let files = python_selection(120, 200);
-    RUFF_EQUAL_SPAWNS.reset();
-    let batched = backend_for("ruff", plain_tool(), batched_ruff_equal);
-    let merged = batched
-        .diagnose("ruff", "lint", &files)
-        .expect("batched ruff runs");
-    assert!(
-        RUFF_EQUAL_SPAWNS.get() > 1,
-        "equivalence input spans batches"
-    );
-    let mut singles = Vec::new();
-    for (path, body) in &files {
-        let alone = backend_for("ruff", plain_tool(), roundtrip_ruff);
-        singles.extend(
-            alone
-                .diagnose("ruff", "lint", &single(path, body))
-                .expect("single runs"),
-        );
-    }
-    singles.sort_by(|left, right| left.path.cmp(&right.path));
-    assert_eq!(merged, singles);
-    assert_eq!(merged.len(), 60);
-}
-
-#[test]
-fn ty_over_budget_selection_fails_before_spawn() {
-    TY_SPAWNS.reset();
-    let files = python_selection(300, 120);
-    let backend = backend_for("ty", plain_tool(), counting_ty);
-    let err = backend
-        .diagnose("ty", "lint", &files)
-        .expect_err("oversized ty selection fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
-    assert!(
-        err.to_string()
-            .contains("selection too large for one ty spawn"),
-        "{err}"
-    );
-    assert_eq!(TY_SPAWNS.get(), 0);
-}
-
-#[test]
-fn batch_launcher_splits_at_launcher_budget() {
-    LAUNCHER_SPAWNS.reset();
-    let files = python_selection(120, 96);
-    let tool = RealTool {
-        binary: PathBuf::from("/fake/bin/ruff.bat"),
-        ..plain_tool()
-    };
-    let backend = backend_for("ruff", tool, batched_launcher);
-    let findings = backend
-        .diagnose("ruff", "lint", &files)
-        .expect("launcher batches stay under the guard");
-    assert!(LAUNCHER_SPAWNS.get() > 2);
-    assert_eq!(findings.len(), 60);
-}
-
-static FLAKY_SPAWNS: SpawnCount = SpawnCount::new();
-
-fn flaky_keep_sorted(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    let at = FLAKY_SPAWNS.bump();
-    if at == 1 {
-        return Err(io::Error::new(io::ErrorKind::Other, "terminal gone"));
-    }
-    keep_sorted_multi_behavior(argv, cwd, env)
-}
-
-static POISONED_SPAWNS: SpawnCount = SpawnCount::new();
-
-fn poisoned_keep_sorted(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    let at = POISONED_SPAWNS.bump();
-    if at == 1 {
-        return Ok(ChildOutput {
-            code: Some(1),
-            stdout: b"{<error".to_vec(),
-            stderr: Vec::new(),
-        });
-    }
-    keep_sorted_multi_behavior(argv, cwd, env)
-}
-
-#[test]
-fn keep_sorted_large_selection_runs_batched_with_a_stable_merge() {
-    BATCHED_SPAWNS.reset();
-    let files = oversized_selection(300);
-    let backend = backend_for("keep_sorted", plain_tool(), batched_keep_sorted);
-    let first = backend
-        .diagnose("keep_sorted", "lint", &files)
-        .expect("batched check runs");
-    let spawns = batched_keep_sorted_spawns();
-    assert!(
-        spawns > 1,
-        "oversized selection splits into {spawns} spawns"
-    );
-    assert_eq!(first.len(), 150, "every other file is dirty");
-    let paths: Vec<&str> = first.iter().map(|found| found.path.as_str()).collect();
-    let mut ordered = paths.clone();
-    ordered.sort();
-    assert_eq!(paths, ordered, "merged findings stay ordered");
-    let second = backend
-        .diagnose("keep_sorted", "lint", &files)
-        .expect("batched check reruns");
-    assert_eq!(first, second, "rerun merges identically");
-}
-
-#[test]
-fn keep_sorted_batches_match_single_file_results() {
-    let files = padded_selection(120, 200);
-    BATCHED_SPAWNS.reset();
-    let batched = backend_for("keep_sorted", plain_tool(), batched_keep_sorted);
-    let merged = batched
-        .diagnose("keep_sorted", "lint", &files)
-        .expect("batched check runs");
-    assert!(
-        batched_keep_sorted_spawns() > 1,
-        "equivalence input spans batches"
-    );
-    let mut singles = Vec::new();
-    for (path, body) in &files {
-        let alone = backend_for("keep_sorted", plain_tool(), keep_sorted_multi_behavior);
-        let mut one = BTreeMap::new();
-        one.insert(path.clone(), body.clone());
-        singles.extend(
-            alone
-                .diagnose("keep_sorted", "lint", &one)
-                .expect("single runs"),
-        );
-    }
-    let mut merged_paths: Vec<&str> = merged.iter().map(|found| found.path.as_str()).collect();
-    let mut single_paths: Vec<&str> = singles.iter().map(|found| found.path.as_str()).collect();
-    merged_paths.sort();
-    single_paths.sort();
-    assert_eq!(merged_paths, single_paths);
-    assert_eq!(merged.len(), 60);
-}
-
-#[test]
-fn keep_sorted_middle_batch_spawn_failure_aborts() {
-    FLAKY_SPAWNS.reset();
-    let files = oversized_selection(300);
-    let backend = backend_for("keep_sorted", plain_tool(), flaky_keep_sorted);
-    let err = backend
-        .diagnose("keep_sorted", "lint", &files)
-        .expect_err("middle batch fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
-    assert!(err.to_string().contains("batch 2/"), "{err}");
-}
-
-#[test]
-fn keep_sorted_middle_batch_garbage_aborts() {
-    POISONED_SPAWNS.reset();
-    let files = oversized_selection(300);
-    let backend = backend_for("keep_sorted", plain_tool(), poisoned_keep_sorted);
-    let err = backend
-        .diagnose("keep_sorted", "lint", &files)
-        .expect_err("middle batch fails");
-    assert!(matches!(err, RunnerError::ToolOutput { .. }));
-    assert!(err.to_string().contains("batch 2/"), "{err}");
 }
 
 #[test]
@@ -2009,7 +588,7 @@ fn qmllint_settings_replace_read_only_copies_and_links() {
     std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o444)).expect("chmod");
     let source = dir.path().join("app").join("Main.qml");
     std::fs::create_dir_all(source.parent().expect("parent")).expect("mkdir");
-    let sources = vec![("app/Main.qml".to_owned(), source.clone())];
+    let sources = vec![("app/Main.qml".to_owned(), source)];
     let target = dir.path().join("app").join(".qmllint.ini");
     for _ in 0..2 {
         staging::place_qmllint_settings("qmllint", &config, &sources).expect("place");
@@ -2104,6 +683,62 @@ fn buf_lint_names_a_broken_import() {
     assert!(!text.contains("unchecked file"), "{text}");
 }
 
+#[test]
+fn buf_refuses_bsr_deps_before_spawning() {
+    const PROTO: &str = "syntax = \"proto3\";\n\npackage a.v1;\n";
+    for capability in ["format", "lint", "typecheck"] {
+        let tool = bound_tool(
+            "buf.yaml",
+            b"version: v2\ndeps:\n  - buf.build/googleapis/googleapis\n",
+        );
+        let backend = backend_for("buf", tool, |_, _, _| {
+            Err(io::Error::other("buf must not be spawned"))
+        });
+        let err = backend
+            .diagnose("buf", capability, &single("a/v1/a.proto", PROTO))
+            .expect_err("deps are refused");
+        assert!(err.to_string().contains("proto_library deps"), "{err}");
+    }
+}
+
+fn buf_format_in_scratch_cache(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    assert_hermetic(env);
+    let cache = env
+        .iter()
+        .find(|(key, _)| key == "BUF_CACHE_DIR")
+        .map(|(_, value)| PathBuf::from(value))
+        .expect("BUF_CACHE_DIR is set");
+    assert!(cache.is_dir(), "{}", cache.display());
+    assert!(cache.ends_with("dx-buf/cache"), "{}", cache.display());
+    let file = argv
+        .iter()
+        .position(|arg| arg == "--path")
+        .and_then(|at| argv.get(at + 1))
+        .expect("--path");
+    Ok(ChildOutput {
+        code: Some(0),
+        stdout: std::fs::read(file)?,
+        stderr: Vec::new(),
+    })
+}
+
+#[test]
+fn buf_runs_with_a_scratch_cache_dir() {
+    let backend = backend_for("buf", plain_tool(), buf_format_in_scratch_cache);
+    let findings = backend
+        .diagnose(
+            "buf",
+            "format",
+            &single("a/v1/a.proto", "syntax = \"proto3\";\n"),
+        )
+        .expect("formatted file passes");
+    assert!(findings.is_empty(), "{findings:?}");
+}
+
 fn buf_breaking_fake(
     argv: &[OsString],
     _cwd: &Path,
@@ -2120,7 +755,10 @@ fn buf_breaking_fake(
     };
     assert!(Path::new(&argv[at + 1]).is_absolute(), "{argv:?}");
     let base = std::fs::read_to_string(&argv[at + 1])?;
-    let head_path = PathBuf::from(argv.last().expect("root")).join("hello/v1/hello.proto");
+    let head_path = PathBuf::from(argv.last().expect("root"))
+        .join("hello")
+        .join("v1")
+        .join("hello.proto");
     let head = std::fs::read_to_string(&head_path)?;
     if !base.contains("string name = 2;") || head.contains("name") {
         return Ok(clean);
@@ -2160,8 +798,14 @@ fn buf_breaking_runs_only_with_a_base_image_and_honours_reserved() {
     let found = run(REMOVED, Some(&image));
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].rule_id, "FIELD_NO_DELETE");
-    assert!(run(RESERVED, Some(&image)).is_empty());
-    assert!(run(REMOVED, None).is_empty());
+    assert_eq!(
+        run(RESERVED, Some(&image)),
+        [] as [quality_result::proto::Diagnostic; 0]
+    );
+    assert_eq!(
+        run(REMOVED, None),
+        [] as [quality_result::proto::Diagnostic; 0]
+    );
 }
 
 fn hadolint_config_arg(argv: &[OsString]) -> PathBuf {
@@ -2233,7 +877,12 @@ fn hadolint_bound(
     hadolint_report(argv, env)
 }
 
-const HADOLINT_DIRTY: &str =
+const HADOLINT_DIRTY: &str = concat!(
+    "FROM ubuntu:24.04@sha256:",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+    "RUN curl -sSL https://example.com/a.tgz | tar xz\n",
+);
+const HADOLINT_UNPINNED: &str =
     "FROM ubuntu:24.04\nRUN curl -sSL https://example.com/a.tgz | tar xz\n";
 
 #[test]
@@ -2254,15 +903,18 @@ fn hadolint_check_runs_with_the_bound_config_and_is_check_only() {
     assert_eq!(findings[0].tool_id, "hadolint");
     assert_eq!(findings[0].rule_id, "DL4006");
     assert_eq!(findings[0].path, "img/Dockerfile");
-    assert!(
+    assert_eq!(
         backend
             .diagnose(
                 "hadolint",
                 "lint",
-                &single("img/Dockerfile", "FROM ubuntu:24.04\n")
+                &single(
+                    "img/Dockerfile",
+                    HADOLINT_DIRTY.lines().next().expect("FROM line")
+                )
             )
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     assert_eq!(
         backend
@@ -2288,6 +940,29 @@ fn hadolint_bound_config_reaches_the_tool() {
         .expect("diagnosed");
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].rule_id, "DL4006");
+}
+
+#[test]
+fn hadolint_runs_the_dockerfile_guard() {
+    let tool = RealTool {
+        config_rel: Some("cfg/.hadolint.yaml".to_owned()),
+        tool_files: vec![(
+            "cfg/.hadolint.yaml".to_owned(),
+            b"ignored:\n  - DL3008\n".to_vec(),
+        )],
+        ..plain_tool()
+    };
+    let findings = backend_for("hadolint", tool, hadolint_bound)
+        .diagnose("hadolint", "lint", &single("Dockerfile", HADOLINT_UNPINNED))
+        .expect("diagnosed");
+    let rules: Vec<&str> = findings.iter().map(|f| f.rule_id.as_str()).collect();
+    assert_eq!(rules, ["DL4006", "guard/unpinned_image"], "{findings:?}");
+    let guard = &findings[1];
+    assert_eq!(guard.path, "Dockerfile");
+    assert_eq!(
+        guard.severity,
+        quality_result::proto::Severity::Error as i32
+    );
 }
 
 fn checkmake_config_arg(argv: &[OsString]) -> PathBuf {
@@ -2399,11 +1074,11 @@ fn checkmake_check_runs_with_the_bound_config_and_is_check_only() {
     assert_eq!(findings[0].tool_id, "checkmake");
     assert_eq!(findings[0].rule_id, "minphony");
     assert_eq!(findings[0].path, "Makefile");
-    assert!(
+    assert_eq!(
         backend
             .diagnose("checkmake", "lint", &single("Makefile", "X = 1\n"))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     assert_eq!(
         backend
@@ -2537,11 +1212,11 @@ fn gersemi_check_runs_with_the_bound_config_and_check_never_writes() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].tool_id, "gersemi");
     assert_eq!(findings[0].path, "CMakeLists.txt");
-    assert!(
+    assert_eq!(
         backend
             .diagnose("gersemi", "format", &single("CMakeLists.txt", "GOOD\n"))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -2556,11 +1231,11 @@ fn gersemi_fix_rewrites_and_a_recheck_is_clean() {
         .apply_fix("gersemi", "CMakeLists.txt", GERSEMI_DIRTY, "format")
         .expect("fixed");
     assert_eq!(fixed, "GOOD\n");
-    assert!(
+    assert_eq!(
         backend
             .diagnose("gersemi", "format", &single("CMakeLists.txt", &fixed))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -2722,11 +1397,11 @@ fn mbake_check_never_writes_fix_rewrites_and_a_recheck_is_clean() {
         .expect("diagnosed");
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].tool_id, "mbake");
-    assert!(
+    assert_eq!(
         backend
             .diagnose("mbake", "format", &single("Makefile", "GOOD\n"))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let fixed = backend
         .apply_fix("mbake", "Makefile", "BAD\n", "format")
@@ -2740,146 +1415,6 @@ fn mbake_failing_without_a_file_is_an_error_not_a_clean_run() {
     assert!(
         backend
             .diagnose("mbake", "format", &single("Makefile", "GOOD\n"))
-            .is_err()
-    );
-}
-
-/// Stands in for ffmt: a file holding `BAD` is unformatted, a fix run rewrites it to `GOOD`.
-fn ffmt_run(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-    config_dir: &str,
-    config_bytes: &[u8],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    assert!(cwd.ends_with(config_dir), "{cwd:?}");
-    assert_eq!(
-        std::fs::read(cwd.join("ffmt.toml")).expect("config is staged in the working directory"),
-        config_bytes
-    );
-    let flags: Vec<String> = argv[1..]
-        .iter()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
-    for flag in ["--no-cache", "--no-ignore", "--color", "never"] {
-        assert!(flags.iter().any(|arg| arg == flag), "{flag} is always set");
-    }
-    assert!(
-        !flags.iter().any(|arg| arg == "--config"),
-        "ffmt has no --config"
-    );
-    let files: Vec<&String> = flags.iter().filter(|arg| arg.starts_with('/')).collect();
-    assert!(!files.is_empty(), "ffmt is never run without a file");
-    for file in &files {
-        let lower = file.to_ascii_lowercase();
-        assert!(
-            !lower.ends_with(".f") && !lower.ends_with(".f08"),
-            "{file} never reaches ffmt"
-        );
-    }
-    let check = flags.iter().any(|arg| arg == "--check");
-    let mut dirty = String::new();
-    for file in files {
-        let text = std::fs::read_to_string(file).expect("read staged file");
-        if !text.contains("BAD") {
-            continue;
-        }
-        if check {
-            dirty.push_str(&format!("{file}\n"));
-        } else {
-            std::fs::write(file, text.replace("BAD", "GOOD")).expect("fix writes back");
-        }
-    }
-    Ok(ChildOutput {
-        code: Some(i32::from(!dirty.is_empty())),
-        stdout: dirty.into_bytes(),
-        stderr: Vec::new(),
-    })
-}
-
-fn ffmt_defaults(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    ffmt_run(argv, cwd, env, "cfg", b"")
-}
-
-fn ffmt_exit_two(
-    _argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    Ok(ChildOutput {
-        code: Some(2),
-        stdout: Vec::new(),
-        stderr: b"ffmt: parse error in ffmt.toml\n".to_vec(),
-    })
-}
-
-fn ffmt_files(names: &[&str]) -> BTreeMap<String, String> {
-    names
-        .iter()
-        .map(|name| ((*name).to_owned(), "BAD\n".to_owned()))
-        .collect()
-}
-
-#[test]
-fn ffmt_check_never_writes_fix_rewrites_and_a_recheck_is_clean() {
-    let backend = backend_for("ffmt", bound_tool("cfg/ffmt.toml", b""), ffmt_defaults);
-    let findings = backend
-        .diagnose("ffmt", "format", &single("a.f90", "BAD\n"))
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "ffmt");
-    assert!(
-        backend
-            .diagnose("ffmt", "format", &single("a.f90", "GOOD\n"))
-            .expect("diagnosed")
-            .is_empty()
-    );
-    let fixed = backend
-        .apply_fix("ffmt", "a.f90", "BAD\n", "format")
-        .expect("fixed");
-    assert_eq!(fixed, "GOOD\n");
-}
-
-#[test]
-fn ffmt_never_receives_fixed_form_or_f08_sources_on_check_or_fix() {
-    let backend = backend_for("ffmt", bound_tool("cfg/ffmt.toml", b""), ffmt_defaults);
-    let names = ["a.f", "b.F", "c.f08", "d.F08", "e.f90"];
-    let findings = backend
-        .diagnose("ffmt", "format", &ffmt_files(&names))
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1, "{findings:?}");
-    // Nothing left to format skips the run: the stand-in asserts it gets a file.
-    assert!(
-        backend
-            .diagnose("ffmt", "format", &ffmt_files(&["a.f", "b.F", "c.f08"]))
-            .expect("diagnosed")
-            .is_empty()
-    );
-    for name in ["a.f", "b.F", "c.f08", "d.F08"] {
-        let text = backend
-            .apply_fix("ffmt", name, "BAD\n", "format")
-            .expect("kept");
-        assert_eq!(text, "BAD\n", "{name} is returned untouched");
-    }
-    assert_eq!(
-        backend
-            .apply_fix("ffmt", "e.F90", "BAD\n", "format")
-            .expect("fixed"),
-        "GOOD\n"
-    );
-}
-
-#[test]
-fn ffmt_failing_is_an_error_not_a_clean_run() {
-    let backend = backend_for("ffmt", plain_tool(), ffmt_exit_two);
-    assert!(
-        backend
-            .diagnose("ffmt", "format", &single("a.f90", "GOOD\n"))
             .is_err()
     );
 }
@@ -2966,11 +1501,11 @@ fn elvis_check_runs_with_the_bound_config_and_is_check_only() {
     assert_eq!(findings[0].tool_id, "elvis");
     assert_eq!(findings[0].rule_id, "no_debug_call");
     assert_eq!(findings[0].path, "lib/src/sub/a.erl");
-    assert!(
+    assert_eq!(
         backend
             .diagnose("elvis", "lint", &single("lib/src/a.erl", "-module(a).\n"))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     assert_eq!(
         backend
@@ -3011,11 +1546,11 @@ fn redocly_reports_root_findings_and_never_fixes() {
         bound_tool("cfg/redocly.yaml", b""),
         roundtrip_redocly,
     );
-    assert!(
+    assert_eq!(
         backend
             .diagnose("redocly", "lint", &redocly_files(REDOCLY_ROOT))
-            .expect("clean")
-            .is_empty()
+            .expect("clean"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let dupe = format!("{REDOCLY_ROOT}# dupe\n");
     let findings = backend
@@ -3189,7 +1724,7 @@ fn multi_rustfmt(log: &SpawnLog, argv: &[OsString], cwd: &Path) -> io::Result<Ch
         let fixed = trimmed(&bytes);
         if fixed != bytes {
             if check {
-                stdout.push_str(&format!("Diff in {}:1:\n-x  \n+x\n", file.display()));
+                write!(stdout, "Diff in {}:1:\n-x  \n+x\n", file.display()).unwrap();
             } else {
                 std::fs::write(file, fixed).expect("fix writes back");
             }
@@ -3210,7 +1745,9 @@ fn session_rustfmt(
 
 #[test]
 fn rustfmt_fix_spawns_once_per_stage_per_round_in_one_scratch() {
-    let names: Vec<String> = (0..20).map(|index| format!("src/m{index:02}.rs")).collect();
+    let names: Vec<String> = (0_usize..20)
+        .map(|index| format!("src/m{index:02}.rs"))
+        .collect();
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let stages = vec![stage("rustfmt", &["rust"], &refs)];
     let files: Vec<crate::FileInput> = names
@@ -3233,98 +1770,6 @@ fn rustfmt_fix_spawns_once_per_stage_per_round_in_one_scratch() {
     assert_ne!(log[0].1, log[1].1, "diagnose keeps its own scratch");
 }
 
-static SHFMT_FALLBACK_SPAWNS: SpawnCount = SpawnCount::new();
-
-fn partial_shfmt(
-    argv: &[OsString],
-    _cwd: &Path,
-    _env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    SHFMT_FALLBACK_SPAWNS.bump();
-    let files = file_args(argv, "sh");
-    let broken = files.iter().any(|file| {
-        std::fs::read_to_string(file)
-            .expect("file is materialized")
-            .contains("BROKEN")
-    });
-    for file in &files {
-        let bytes = std::fs::read(file).expect("file is materialized");
-        let written = if broken {
-            b"PARTIAL\n".to_vec()
-        } else {
-            trimmed(&bytes)
-        };
-        std::fs::write(file, written).expect("fix writes back");
-    }
-    ok_output(i32::from(broken), String::new())
-}
-
-fn sh_stage(count: usize, pad: usize) -> (crate::StageSpec, BTreeMap<String, String>) {
-    let mut current = BTreeMap::new();
-    for index in 0..count {
-        current.insert(
-            format!("bin/s{index:04}{}.sh", "s".repeat(pad)),
-            "echo  \n".to_owned(),
-        );
-    }
-    let refs: Vec<&str> = current.keys().map(String::as_str).collect();
-    (stage("shfmt", &["shell"], &refs), current)
-}
-
-#[test]
-fn batch_fix_failure_falls_back_to_single_files() {
-    SHFMT_FALLBACK_SPAWNS.reset();
-    let (spec, mut current) = sh_stage(4, 0);
-    let broken = spec.source_paths[2].clone();
-    current.insert(broken.clone(), "BROKEN  \n".to_owned());
-    let backend = backend_for("shfmt", plain_tool(), partial_shfmt);
-    let known = BTreeSet::new();
-    let mut session = super::real_fix::FixSession::new(&backend, "format", &known);
-    let fixed = session
-        .fix(0, &spec, &current, &spec.source_paths)
-        .expect("fallback fixes");
-    session.close().expect("session closes");
-    assert_eq!(SHFMT_FALLBACK_SPAWNS.get(), 5);
-    for (path, text) in &fixed {
-        let want = if *path == broken {
-            "BROKEN  \n"
-        } else {
-            "echo\n"
-        };
-        assert_eq!(text, want, "{path}");
-    }
-    assert_eq!(fixed.len(), 4);
-}
-
-static SHFMT_BUDGET_SPAWNS: SpawnCount = SpawnCount::new();
-
-fn budget_shfmt(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    SHFMT_BUDGET_SPAWNS.bump();
-    assert_within_budget(argv);
-    partial_shfmt(argv, cwd, env)
-}
-
-#[test]
-fn large_fix_selection_splits_within_argv_budget() {
-    SHFMT_BUDGET_SPAWNS.reset();
-    let (spec, current) = sh_stage(300, 120);
-    let backend = backend_for("shfmt", plain_tool(), budget_shfmt);
-    let known = BTreeSet::new();
-    let mut session = super::real_fix::FixSession::new(&backend, "format", &known);
-    let fixed = session
-        .fix(0, &spec, &current, &spec.source_paths)
-        .expect("batches fix");
-    session.close().expect("session closes");
-    let spawns = SHFMT_BUDGET_SPAWNS.get();
-    assert!(spawns > 1 && spawns < 300, "{spawns} spawns");
-    assert_eq!(fixed.len(), 300);
-    assert!(fixed.values().all(|text| text == "echo\n"));
-}
-
 fn never_spawns(
     argv: &[OsString],
     _cwd: &Path,
@@ -3339,10 +1784,10 @@ fn assert_keeps_without_scratch(tool_id: &str, tool: RealTool, capability: &str)
         tools: BTreeMap::from([(tool_id.to_owned(), tool)]),
         scratch_parent: parent.path().to_path_buf(),
         spawn: never_spawns,
-        argv_limit: quality_adapter::commands::windows_argv_limit,
+        argv_limit: commands::windows_argv_limit,
         shard: String::new(),
         unsafe_fixes: false,
-        last_stderr: Default::default(),
+        last_stderr: RefCell::default(),
     };
     let spec = stage(tool_id, &["any"], &["a.txt", "b.txt"]);
     let current = BTreeMap::from([
@@ -3350,7 +1795,7 @@ fn assert_keeps_without_scratch(tool_id: &str, tool: RealTool, capability: &str)
         ("b.txt".to_owned(), "b  \n".to_owned()),
     ]);
     let known = BTreeSet::new();
-    let mut session = super::real_fix::FixSession::new(&backend, capability, &known);
+    let mut session = real_fix::FixSession::new(&backend, capability, &known);
     let fixed = session
         .fix(0, &spec, &current, &spec.source_paths)
         .expect("kept");
@@ -3373,7 +1818,7 @@ fn format_only_tool_outside_format_makes_no_scratch() {
     assert_keeps_without_scratch("prettier", plain_tool(), "lint");
     let backend = backend_for("graphql_eslint", plain_tool(), never_spawns);
     let known = BTreeSet::new();
-    let mut session = super::real_fix::FixSession::new(&backend, "lint", &known);
+    let mut session = real_fix::FixSession::new(&backend, "lint", &known);
     let spec = stage("graphql_eslint", &["graphql"], &["a.graphql"]);
     let current = single("a.graphql", "type A\n");
     let err = session
@@ -3427,15 +1872,15 @@ fn trivy_config_reports_a_dockerfile_without_a_user() {
     assert_eq!(findings[0].tool_id, "trivy_config");
     assert_eq!(findings[0].rule_id, "DS-0002");
     assert_eq!(findings[0].path, "Dockerfile");
-    assert!(
+    assert_eq!(
         backend
             .diagnose(
                 "trivy_config",
                 "lint",
                 &single("Dockerfile", "FROM scratch\nUSER 1000\n")
             )
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -3518,7 +1963,7 @@ fn deadnix_tool(
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    assert!(!files.is_empty());
+    assert_ne!(files, [] as [String; 0]);
     let edit = argv.iter().any(|arg| arg == "--edit");
     let mut lines = Vec::new();
     for file in &files {
@@ -3620,23 +2065,23 @@ fn kubeconform_fake(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     KUBECONFORM_SPAWNS.bump();
-    let args: Vec<String> = argv
+    let words: Vec<String> = argv
         .iter()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     assert_eq!(
-        args[..4],
+        words[..4],
         ["-output", "json", "-summary=false", "-kubernetes-version"]
     );
     assert!(
-        !args
+        !words
             .iter()
             .any(|arg| arg.contains("ignore-missing-schemas"))
     );
-    let locations: Vec<&String> = args
+    let locations: Vec<&String> = words
         .iter()
-        .zip(args.iter().skip(1))
+        .zip(words.iter().skip(1))
         .filter(|(flag, _)| *flag == "-schema-location")
         .map(|(_, value)| value)
         .collect();
@@ -3648,11 +2093,11 @@ fn kubeconform_fake(
         Path::new(core).join("pod-v1.json").is_file(),
         "schemas are staged beside the config: {core}"
     );
-    let docs: Vec<&String> = args
+    let docs: Vec<&String> = words
         .iter()
         .filter(|arg| arg.contains("dx-kubeconform"))
         .collect();
-    assert!(!docs.is_empty());
+    assert_ne!(docs, [] as [&String; 0]);
     let mut resources = Vec::new();
     for doc in docs {
         let body = std::fs::read_to_string(doc).expect("read staged document");
@@ -3738,7 +2183,7 @@ fn kubeconform_clean_manifests_are_clean() {
             &single("k8s/pod.yaml", "apiVersion: v1\nkind: Pod\n"),
         )
         .expect("diagnosed");
-    assert!(findings.is_empty());
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -3805,13 +2250,13 @@ fn cfn_lint_fake(
         assert!(env.iter().all(|(key, _)| key != denied), "{denied} leaked");
     }
     CFN_LINT_SPAWNS.bump();
-    let args: Vec<String> = argv
+    let words: Vec<String> = argv
         .iter()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     assert_eq!(
-        args[..5],
+        words[..5],
         [
             "--format",
             "json",
@@ -3820,13 +2265,14 @@ fn cfn_lint_fake(
             "--config-file"
         ]
     );
-    assert!(Path::new(&args[5]).is_file(), "config file exists");
-    assert_eq!(args[6], "--");
+    assert!(Path::new(&words[5]).is_file(), "config file exists");
+    assert_eq!(words[6], "--");
     let mut entries = Vec::new();
-    for name in &args[7..] {
+    for name in &words[7..] {
         if std::fs::read_to_string(name)?.contains("Bogus") {
             entries.push(format!(
-                r#"{{"Filename":"{name}","Level":"Error","Location":{{"End":{{"ColumnNumber":12,"LineNumber":6}},"Path":null,"Start":{{"ColumnNumber":7,"LineNumber":6}}}},"Message":"Additional properties are not allowed ('Bogus' was unexpected)","Rule":{{"Id":"E3002"}}}}"#
+                r#"{{"Filename":"{name}","Level":"Error","Location":{{"End":{{"ColumnNumber":12,"LineNumber":6}},"Path":null,"Start":{{"ColumnNumber":7,"LineNumber":6}}}},"Message":"Additional properties are not allowed ('Bogus' was unexpected)","Rule":{{"Id":"E3002"}}}}"#,
+name = json_escape(name)
             ));
         }
     }
@@ -3912,8 +2358,8 @@ fn cfn_lint_always_passes_a_config_file() {
     let backend = backend_for("cfn_lint", plain_tool(), cfn_lint_fake);
     let findings = backend
         .diagnose("cfn_lint", "lint", &single("infra/a.yaml", CFN_CLEAN))
-        .expect("the standard tier config is written when none is bound");
-    assert!(findings.is_empty());
+        .expect("the shipped config is written when none is bound");
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -3996,7 +2442,8 @@ fn bicep_sarif(file: &str, rule: &str, level: &str, line: u64, column: u64) -> S
         format!(r#""level":"{level}","#)
     };
     format!(
-        r#"{{"version":"2.1.0","runs":[{{"tool":{{"driver":{{"name":"bicep"}}}},"results":[{{"ruleId":"{rule}",{level}"message":{{"text":"{text}"}},"locations":[{{"physicalLocation":{{"artifactLocation":{{"uri":"file://{file}"}},"region":{{"startLine":{line},"charOffset":{column}}}}}}}]}}],"columnKind":"utf16CodeUnits"}}]}}"#
+        r#"{{"version":"2.1.0","runs":[{{"tool":{{"driver":{{"name":"bicep"}}}},"results":[{{"ruleId":"{rule}",{level}"message":{{"text":"{text}"}},"locations":[{{"physicalLocation":{{"artifactLocation":{{"uri":"file://{file}"}},"region":{{"startLine":{line},"charOffset":{column}}}}}}}]}}],"columnKind":"utf16CodeUnits"}}]}}"#,
+        file = json_escape(file)
     )
 }
 
@@ -4043,12 +2490,12 @@ fn bicep_fake(
     let config = std::fs::read_to_string(root.join("bicepconfig.json"))?;
     assert!(config.contains("cacheRootDirectory"), "{config}");
     assert!(config.contains("dx-bicep"), "{config}");
-    let args: Vec<String> = argv
+    let words: Vec<String> = argv
         .iter()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    let file = args.last().expect("one file").clone();
+    let file = words.last().expect("one file").clone();
     assert!(Path::new(&file).starts_with(&root), "file in scratch");
     let text = std::fs::read_to_string(&file)?;
     let ok = |stdout: String| {
@@ -4058,10 +2505,10 @@ fn bicep_fake(
             stderr: Vec::new(),
         })
     };
-    match args[0].as_str() {
+    match words[0].as_str() {
         "format" => {
             let formatted = text.replace("  ", " ");
-            if args.iter().any(|arg| arg == "--stdout") {
+            if words.iter().any(|arg| arg == "--stdout") {
                 ok(formatted)
             } else {
                 std::fs::write(&file, formatted)?;
@@ -4070,7 +2517,7 @@ fn bicep_fake(
         }
         "lint" => {
             assert_eq!(
-                args[..4],
+                words[..4],
                 ["lint", "--no-restore", "--diagnostics-format", "sarif"]
             );
             if text.contains("= \n") {
@@ -4219,7 +2666,7 @@ fn bicep_staged_registry_file_lands_in_the_home_cache() {
     let findings = backend_for("bicep", tool, cached)
         .diagnose("bicep", "lint", &single("infra/a.bicep", BICEP_CLEAN))
         .expect("diagnosed");
-    assert!(findings.is_empty());
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -4238,7 +2685,7 @@ fn bicep_bound_config_is_written_at_the_scratch_root() {
     let findings = backend
         .diagnose("bicep", "lint", &single("infra/a.bicep", BICEP_CLEAN))
         .expect("diagnosed");
-    assert!(findings.is_empty());
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -4248,11 +2695,11 @@ fn bicep_format_compares_stdout_and_fix_rewrites_the_file() {
         bound_tool("cfg/bicepconfig.json", b"{}"),
         bicep_fake,
     );
-    assert!(
+    assert_eq!(
         backend
             .diagnose("bicep", "format", &single("infra/a.bicep", BICEP_CLEAN))
-            .expect("clean")
-            .is_empty()
+            .expect("clean"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let findings = backend
         .diagnose("bicep", "format", &single("infra/a.bicep", BICEP_DIRTY))
@@ -4286,11 +2733,11 @@ fn bicep_format_fails_on_a_syntax_error_but_not_on_other_lint_errors() {
             .contains("infra/a.bicep:1:20 does not parse"),
         "{err}"
     );
-    assert!(
+    assert_eq!(
         backend
             .diagnose("bicep", "format", &single("infra/a.bicep", BICEP_REGISTRY))
-            .expect("registry")
-            .is_empty()
+            .expect("registry"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -4346,22 +2793,24 @@ fn cmakelint_fake(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     CMAKELINT_SPAWNS.bump();
-    let args: Vec<String> = argv
+    let words: Vec<String> = argv
         .iter()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    let config = args[0].strip_prefix("--config=").expect("config flag");
+    let config = words[0].strip_prefix("--config=").expect("config flag");
     assert!(Path::new(config).is_file(), "config file exists");
-    assert_eq!(args[1], "--");
+    assert_eq!(words[1], "--");
     let configured = std::fs::read_to_string(config)?;
     let mut stdout = String::new();
     let mut total = 0;
-    for name in &args[2..] {
+    for name in &words[2..] {
         if std::fs::read_to_string(name)?.contains("SET(") {
-            stdout.push_str(&format!(
-                "{name}:2: Command must be lowercase [readability/wonkycase]\n"
-            ));
+            writeln!(
+                stdout,
+                "{name}:2: Command must be lowercase [readability/wonkycase]"
+            )
+            .unwrap();
             total += 1;
         }
     }
@@ -4444,7 +2893,7 @@ fn cmakelint_lints_every_file_in_one_check_only_run() {
 }
 
 #[test]
-fn cmakelint_unbound_config_uses_the_standard_tier() {
+fn cmakelint_unbound_config_uses_the_shipped_config() {
     let backend = backend_for("cmakelint", plain_tool(), cmakelint_fake);
     let findings = backend
         .diagnose(
@@ -4452,8 +2901,8 @@ fn cmakelint_unbound_config_uses_the_standard_tier() {
             "lint",
             &single("CMakeLists.txt", CMAKELINT_CLEAN),
         )
-        .expect("the standard tier config is written when none is bound");
-    assert!(findings.is_empty());
+        .expect("the shipped config is written when none is bound");
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -4555,26 +3004,26 @@ fn sqlfluff_fake(
     assert_hermetic(env);
     assert!(env.iter().all(|(key, _)| key != "HOME"), "HOME leaked");
     SQLFLUFF_SPAWNS.bump();
-    let args: Vec<String> = argv
+    let words: Vec<String> = argv
         .iter()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    assert_eq!(args[..3], ["lint", "--format", "json"]);
-    let config_at = args
+    assert_eq!(words[..3], ["lint", "--format", "json"]);
+    let config_at = words
         .iter()
         .position(|arg| arg == "--config")
         .expect("--config");
     assert!(
-        Path::new(&args[config_at + 1]).is_file(),
+        Path::new(&words[config_at + 1]).is_file(),
         "config file exists"
     );
-    assert_eq!(args[config_at + 2], "--dialect");
-    assert_eq!(args[config_at + 4], "--ignore-local-config");
-    let separator = args.iter().position(|arg| arg == "--").expect("separator");
+    assert_eq!(words[config_at + 2], "--dialect");
+    assert_eq!(words[config_at + 4], "--ignore-local-config");
+    let separator = words.iter().position(|arg| arg == "--").expect("separator");
     let mut entries = Vec::new();
     let mut dirty = false;
-    for name in &args[separator + 1..] {
+    for name in &words[separator + 1..] {
         let violations = if std::fs::read_to_string(name)?.contains("a,b") {
             dirty = true;
             r#"{"start_line_no":1,"start_line_pos":9,"code":"LT01","description":"Expected single whitespace.","name":"layout.spacing","warning":false}"#
@@ -4582,7 +3031,8 @@ fn sqlfluff_fake(
             ""
         };
         entries.push(format!(
-            r#"{{"filepath":"{name}","violations":[{violations}],"statistics":{{}},"timings":{{}}}}"#
+            r#"{{"filepath":"{name}","violations":[{violations}],"statistics":{{}},"timings":{{}}}}"#,
+name = json_escape(name)
         ));
     }
     Ok(ChildOutput {
@@ -4719,7 +3169,9 @@ fn sqlfluff_has_no_delegated_mode() {
     assert!(err.to_string().contains("no delegated mode"), "{err}");
 }
 
-static SQLFLUFF_FORMAT_ARGV: std::sync::Mutex<Vec<Vec<String>>> = std::sync::Mutex::new(Vec::new());
+thread_local! {
+    static SQLFLUFF_FORMAT_ARGV: RefCell<Vec<Vec<String>>> = const { RefCell::new(Vec::new()) };
+}
 
 /// Records each argv, then behaves as `sqlfluff format` (rewrites `a,b`) or as the lint fake.
 fn sqlfluff_format_fake(
@@ -4727,23 +3179,20 @@ fn sqlfluff_format_fake(
     cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    let args: Vec<String> = argv
+    let words: Vec<String> = argv
         .iter()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    SQLFLUFF_FORMAT_ARGV
-        .lock()
-        .expect("lock")
-        .push(args.clone());
-    if args[0] != "format" {
+    SQLFLUFF_FORMAT_ARGV.with(|log| log.borrow_mut().push(words.clone()));
+    if words[0] != "format" {
         return sqlfluff_fake(argv, cwd, env);
     }
-    assert_eq!(args[1], "--config");
-    assert_eq!(args[3], "--dialect");
-    assert_eq!(args[5], "--ignore-local-config");
-    let separator = args.iter().position(|arg| arg == "--").expect("separator");
-    for name in &args[separator + 1..] {
+    assert_eq!(words[1], "--config");
+    assert_eq!(words[3], "--dialect");
+    assert_eq!(words[5], "--ignore-local-config");
+    let separator = words.iter().position(|arg| arg == "--").expect("separator");
+    for name in &words[separator + 1..] {
         let text = std::fs::read_to_string(name)?;
         std::fs::write(name, text.replace("a,b", "a, b"))?;
     }
@@ -4761,29 +3210,28 @@ fn sqlfluff_format_check_lints_with_only_the_format_rules() {
         sqlfluff_tool("[sqlfluff]\nexclude_rules = LT01\n"),
         sqlfluff_format_fake,
     );
-    SQLFLUFF_FORMAT_ARGV.lock().expect("lock").clear();
+    SQLFLUFF_FORMAT_ARGV.with(|log| log.borrow_mut().clear());
     let findings = backend
         .diagnose("sqlfluff", "format", &single("db/a.sql", SQL_DIRTY))
         .expect("diagnosed");
     assert_eq!(findings.len(), 1);
-    let calls = SQLFLUFF_FORMAT_ARGV.lock().expect("lock").clone();
+    let calls = SQLFLUFF_FORMAT_ARGV.with(|log| log.borrow().clone());
     let argv = calls.last().expect("spawned");
     let at = argv
         .iter()
         .position(|arg| arg == "--rules")
         .expect("--rules");
-    assert_eq!(
-        argv[at + 1],
-        quality_adapter::commands::SQLFLUFF_FORMAT_RULES
-    );
+    assert_eq!(argv[at + 1], commands::SQLFLUFF_FORMAT_RULES);
     let clean = backend
         .diagnose("sqlfluff", "format", &single("db/a.sql", SQL_CLEAN))
         .expect("diagnosed");
-    assert!(clean.is_empty());
+    assert_eq!(clean, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
-static SQLFLUFF_DIALECT_RUNS: std::sync::Mutex<Vec<(String, Vec<String>)>> =
-    std::sync::Mutex::new(Vec::new());
+thread_local! {
+    static SQLFLUFF_DIALECT_RUNS: RefCell<Vec<(String, Vec<String>)>> =
+        const { RefCell::new(Vec::new()) };
+}
 
 /// Records each run's `--dialect` and file names, and reports every file clean.
 fn sqlfluff_dialect_fake(
@@ -4791,30 +3239,30 @@ fn sqlfluff_dialect_fake(
     _cwd: &Path,
     _env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    let args: Vec<String> = argv
+    let words: Vec<String> = argv
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    let at = args
+    let at = words
         .iter()
         .position(|arg| arg == "--dialect")
         .expect("--dialect");
-    let separator = args.iter().position(|arg| arg == "--").expect("separator");
-    let names: Vec<String> = args[separator + 1..].to_vec();
+    let separator = words.iter().position(|arg| arg == "--").expect("separator");
+    let names: Vec<String> = words[separator + 1..].to_vec();
     let entries: Vec<String> = names
         .iter()
         .map(|name| {
-            format!(r#"{{"filepath":"{name}","violations":[],"statistics":{{}},"timings":{{}}}}"#)
+            format!(
+                r#"{{"filepath":"{name}","violations":[],"statistics":{{}},"timings":{{}}}}"#,
+                name = json_escape(name)
+            )
         })
         .collect();
     let files = names
         .iter()
-        .map(|name| name.rsplit('/').next().unwrap_or(name).to_owned())
+        .map(|name| name.rsplit(['/', '\\']).next().unwrap_or(name).to_owned())
         .collect();
-    SQLFLUFF_DIALECT_RUNS
-        .lock()
-        .expect("lock")
-        .push((args[at + 1].clone(), files));
+    SQLFLUFF_DIALECT_RUNS.with(|log| log.borrow_mut().push((words[at + 1].clone(), files)));
     Ok(ChildOutput {
         code: Some(0),
         stdout: format!("[{}]", entries.join(",")).into_bytes(),
@@ -4827,7 +3275,7 @@ fn sqlfluff_dialect_comes_from_the_tool_or_the_file_suffix() {
     let mut files = single("db/a.sql", SQL_CLEAN);
     files.insert("db/b.postgresql.sql".to_owned(), SQL_CLEAN.to_owned());
     files.insert("db/c.transactsql.sql".to_owned(), SQL_CLEAN.to_owned());
-    SQLFLUFF_DIALECT_RUNS.lock().expect("lock").clear();
+    SQLFLUFF_DIALECT_RUNS.with(|log| log.borrow_mut().clear());
     backend_for(
         "sqlfluff",
         sqlfluff_tool(SQLFLUFF_CONFIG),
@@ -4835,7 +3283,7 @@ fn sqlfluff_dialect_comes_from_the_tool_or_the_file_suffix() {
     )
     .diagnose("sqlfluff", "lint", &files)
     .expect("diagnosed");
-    let mut runs = SQLFLUFF_DIALECT_RUNS.lock().expect("lock").clone();
+    let mut runs = SQLFLUFF_DIALECT_RUNS.with(|log| log.borrow().clone());
     runs.sort();
     let want = |dialect: &str, file: &str| (dialect.to_owned(), vec![file.to_owned()]);
     assert_eq!(
@@ -4846,7 +3294,7 @@ fn sqlfluff_dialect_comes_from_the_tool_or_the_file_suffix() {
             want("tsql", "c.transactsql.sql"),
         ]
     );
-    SQLFLUFF_DIALECT_RUNS.lock().expect("lock").clear();
+    SQLFLUFF_DIALECT_RUNS.with(|log| log.borrow_mut().clear());
     let tool = RealTool {
         dialect: Some("sparksql".to_owned()),
         ..sqlfluff_tool(SQLFLUFF_CONFIG)
@@ -4854,7 +3302,7 @@ fn sqlfluff_dialect_comes_from_the_tool_or_the_file_suffix() {
     backend_for("sqlfluff", tool, sqlfluff_dialect_fake)
         .diagnose("sqlfluff", "lint", &files)
         .expect("diagnosed");
-    let runs = SQLFLUFF_DIALECT_RUNS.lock().expect("lock").clone();
+    let runs = SQLFLUFF_DIALECT_RUNS.with(|log| log.borrow().clone());
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].0, "sparksql");
     assert_eq!(runs[0].1.len(), 3);
@@ -4925,24 +3373,23 @@ fn sqlfluff_format_fix_rewrites_and_lint_fix_stays_check_only() {
     );
 }
 
-static SQLFLUFF_NESTED_ARGV: std::sync::Mutex<Vec<Vec<String>>> = std::sync::Mutex::new(Vec::new());
+thread_local! {
+    static SQLFLUFF_NESTED_ARGV: RefCell<Vec<Vec<String>>> = const { RefCell::new(Vec::new()) };
+}
 
 fn sqlfluff_nested_fake(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    let args: Vec<String> = argv
+    let words: Vec<String> = argv
         .iter()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    SQLFLUFF_NESTED_ARGV
-        .lock()
-        .expect("lock")
-        .push(args.clone());
-    assert!(args.iter().any(|arg| arg == "--ignore-local-config"));
-    if args[0] == "format" {
+    SQLFLUFF_NESTED_ARGV.with(|log| log.borrow_mut().push(words.clone()));
+    assert!(words.iter().any(|arg| arg == "--ignore-local-config"));
+    if words[0] == "format" {
         return sqlfluff_format_fake(argv, cwd, env);
     }
     sqlfluff_fake(argv, cwd, env)
@@ -4956,18 +3403,18 @@ fn sqlfluff_nested_tool(nested: &str) -> RealTool {
 }
 
 fn nested_config_args(files: &[&str]) -> Vec<Vec<String>> {
-    SQLFLUFF_NESTED_ARGV
-        .lock()
-        .expect("lock")
-        .iter()
-        .filter(|args| {
-            let separator = args.iter().position(|arg| arg == "--").expect("separator");
-            files
-                .iter()
-                .any(|file| args[separator + 1..].iter().any(|arg| arg.ends_with(file)))
-        })
-        .cloned()
-        .collect()
+    SQLFLUFF_NESTED_ARGV.with(|log| {
+        log.borrow()
+            .iter()
+            .filter(|args| {
+                let separator = args.iter().position(|arg| arg == "--").expect("separator");
+                files
+                    .iter()
+                    .any(|file| args[separator + 1..].iter().any(|arg| arg.ends_with(file)))
+            })
+            .cloned()
+            .collect()
+    })
 }
 
 #[test]
@@ -5061,116 +3508,24 @@ fn sqlfluff_format_fix_uses_the_merged_config_below_a_nested_config() {
     assert_eq!(merged, 1);
 }
 
-const NOTEBOOK_DIRTY: &str = "{\n  \"cells\": [\n    {\n      \"cell_type\": \"markdown\",\n      \"metadata\": {},\n      \"source\": [\"# Title\"]\n    },\n    {\n      \"cell_type\": \"code\",\n      \"execution_count\": 7,\n      \"metadata\": {\"tags\": [\"keep\"]},\n      \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\\n\"]}],\n      \"source\": [\n        \"import os\\n\",\n        \"print('hi')\"\n      ]\n    },\n    {\n      \"cell_type\": \"code\",\n      \"execution_count\": null,\n      \"metadata\": {},\n      \"outputs\": [],\n      \"source\": [\"x   =   1\"]\n    }\n  ],\n  \"metadata\": {\"language_info\": {\"name\": \"python\"}},\n  \"nbformat\": 4,\n  \"nbformat_minor\": 5\n}\n";
-
-fn notebook_backend() -> RealBackend {
-    backend_for("ruff", plain_tool(), ruff_notebook_behavior)
+#[test]
+fn latexindent_par_dir_sits_beside_the_scratch_and_outlives_it() {
+    let parent = tempfile::tempdir().expect("parent");
+    let scratch = Scratch::create(parent.path()).expect("scratch");
+    let dir = latexindent_par_dir("latexindent", &scratch).expect("par dir");
+    assert_eq!(dir.parent(), scratch.root().parent());
+    assert!(!dir.starts_with(scratch.root()));
+    scratch.close().expect("close");
+    assert!(dir.is_dir(), "the PAR unpack root survives scratch cleanup");
 }
 
 #[test]
-fn ruff_notebook_findings_name_the_cell_and_file_line() {
-    let backend = notebook_backend();
-    let before = single("n.ipynb", NOTEBOOK_DIRTY);
-    let findings = backend
-        .diagnose("ruff", "lint", &before)
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert!(
-        findings[0].message.starts_with("cell 2, line 1: "),
-        "{}",
-        findings[0].message
-    );
-    let os_at = NOTEBOOK_DIRTY.find("import os").expect("import") + "import ".len();
-    assert_eq!(findings[0].start_byte, Some(os_at as u64));
-    assert_eq!(before["n.ipynb"], NOTEBOOK_DIRTY, "check mode never writes");
-}
-
-#[test]
-fn ruff_notebook_fix_splices_only_the_edited_cell() {
-    let backend = notebook_backend();
-    let fixed = backend
-        .apply_fix("ruff", "n.ipynb", NOTEBOOK_DIRTY, "lint")
-        .expect("fixed");
-    let expected = NOTEBOOK_DIRTY.replace(
-        "\"source\": [\n        \"import os\\n\",\n        \"print('hi')\"\n      ]",
-        "\"source\": [\n        \"print('hi')\"\n      ]",
-    );
-    assert_eq!(fixed, expected);
-    assert!(serde_json::from_str::<serde_json::Value>(&fixed).is_ok());
-    assert!(
-        backend
-            .diagnose("ruff", "lint", &single("n.ipynb", &fixed))
-            .expect("diagnosed")
-            .is_empty()
-    );
-}
-
-#[test]
-fn ruff_notebook_batched_fix_handles_two_notebooks_and_a_python_file() {
-    let backend = notebook_backend();
-    let spec = stage(
-        "ruff",
-        &["jupyter", "python"],
-        &["a.ipynb", "b.ipynb", "c.py"],
-    );
-    let current = BTreeMap::from([
-        ("a.ipynb".to_owned(), NOTEBOOK_DIRTY.to_owned()),
-        (
-            "b.ipynb".to_owned(),
-            NOTEBOOK_DIRTY.replace("x   =   1", "y = 2"),
-        ),
-        ("c.py".to_owned(), "import os\nx = 1\n".to_owned()),
-    ]);
-    let known = BTreeSet::new();
-    let mut session = super::real_fix::FixSession::new(&backend, "lint", &known);
-    let fixed = session
-        .fix(0, &spec, &current, &spec.source_paths)
-        .expect("fixed");
-    session.close().expect("closes");
-    assert_eq!(fixed["c.py"], "x = 1\n");
-    for name in ["a.ipynb", "b.ipynb"] {
-        assert!(!fixed[name].contains("import os"), "{name}");
-        assert!(
-            fixed[name].starts_with("{\n  \"cells\""),
-            "{name} keeps its indent"
-        );
-        assert!(!fixed[name].contains("\"id\""), "{name} gains no ids");
-    }
-    assert!(fixed["b.ipynb"].contains("y = 2"));
-}
-
-#[test]
-fn ruff_notebook_in_another_language_fails_instead_of_reporting_clean() {
-    let backend = notebook_backend();
-    let r_notebook = NOTEBOOK_DIRTY.replace(
-        "{\"language_info\": {\"name\": \"python\"}}",
-        "{\"kernelspec\": {\"language\": \"R\"}}",
-    );
-    let err = backend
-        .diagnose("ruff", "lint", &single("n.ipynb", &r_notebook))
-        .expect_err("rejected");
-    assert!(err.to_string().contains("only Python notebooks"), "{err}");
-    let err = backend
-        .diagnose("ruff", "format", &single("n.ipynb", "{ not json"))
-        .expect_err("rejected");
-    assert!(err.to_string().contains("n.ipynb"), "{err}");
-}
-
-#[test]
-fn notebooks_only_settle_through_ruff() {
-    let err =
-        RealBackend::settle("prettier", "n.ipynb", "{}", "{}".to_owned()).expect_err("refused");
-    let text = err.to_string();
-    assert!(
-        text.contains("prettier") && text.contains("n.ipynb"),
-        "{text}"
-    );
-    let err = RealBackend::settle("ruff", "n.ipynb", "{}", "{}".to_owned()).expect_err("splice");
-    assert!(err.to_string().contains("n.ipynb"), "{err}");
-    assert_eq!(
-        RealBackend::settle("prettier", "a.md", "x", "y".to_owned()).expect("passes"),
-        "y"
-    );
+fn latexindent_crlf_settles_to_the_source_line_ending() {
+    let crlf = "a\r\n\tb\r\n";
+    let lf = RealBackend::settle("latexindent", "a.tex", "a\nb\n", crlf.to_owned());
+    assert_eq!(lf.expect("lf"), "a\n\tb\n");
+    let kept = RealBackend::settle("latexindent", "a.tex", "a\r\nb\r\n", crlf.to_owned());
+    assert_eq!(kept.expect("crlf"), crlf);
 }
 
 const TYPST_DIRTY: &str = "#let   x = 1\n";
@@ -5207,14 +3562,16 @@ fn typstyle_tool(
             .into_owned();
         let body = std::fs::read_to_string(path).expect("read staged typst file");
         if body.contains("erroneous") {
-            stderr.push_str(&format!(
-                "warn: Failed to parse {shown}. The source is erroneous.\n"
-            ));
+            writeln!(
+                stderr,
+                "warn: Failed to parse {shown}. The source is erroneous."
+            )
+            .unwrap();
         } else if body.contains("   ") {
             if write {
                 std::fs::write(path, body.replace("   ", " ")).expect("rewrite typst file");
             } else {
-                stdout.push_str(&format!("Would reformat: {shown}\n"));
+                writeln!(stdout, "Would reformat: {shown}").unwrap();
                 code = 1;
             }
         }
@@ -5261,11 +3618,11 @@ fn typstyle_check_reports_dirty_files_by_workspace_path() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].tool_id, "typstyle");
     assert_eq!(findings[0].path, "docs/a.typ");
-    assert!(
+    assert_eq!(
         backend
             .diagnose("typstyle", "format", &single("docs/b.typ", TYPST_CLEAN))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -5276,11 +3633,11 @@ fn typstyle_apply_rewrites_the_owned_file_and_the_recheck_is_clean() {
         .apply_fix("typstyle", "docs/a.typ", TYPST_DIRTY, "format")
         .expect("fixed");
     assert_eq!(fixed, TYPST_CLEAN);
-    assert!(
+    assert_eq!(
         backend
             .diagnose("typstyle", "format", &single("docs/a.typ", &fixed))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -5329,218 +3686,20 @@ fn fake_nixfmt(
         let name = file.to_string_lossy().into_owned();
         let text = std::fs::read_to_string(file)?;
         if text.contains("BROKEN") {
-            stderr.push_str(&format!(
-                "{name}:1:7:\n  |\n1 | {{ a = ; }}\n  |       ^^^^\nunexpected \";\"\nexpecting expression\n\n"
-            ));
+            write!(stderr, "{name}:1:7:\n  |\n1 | {{ a = ; }}\n  |       ^^^^\nunexpected \";\"\nexpecting expression\n\n").unwrap();
         } else if text != NIXFMT_CLEAN {
             if check {
-                stderr.push_str(&format!("{name}: not formatted\n"));
+                writeln!(stderr, "{name}: not formatted").unwrap();
             } else {
                 std::fs::write(file, NIXFMT_CLEAN)?;
             }
         }
     }
     Ok(ChildOutput {
-        code: Some(if stderr.is_empty() { 0 } else { 1 }),
+        code: Some(i32::from(!stderr.is_empty())),
         stdout: Vec::new(),
         stderr: stderr.into_bytes(),
     })
-}
-
-const HELMFMT_CLEAN: &str = "a:\n{{- if .x }}\n  b: 1\n{{- end }}\n";
-const HELMFMT_DIRTY: &str = "a:\n  {{- if .x }}\n  b: 1\n{{- end }}\n";
-
-/// A fake helmfmt that follows the real contract: it only ever sees `--files` paths of chart
-/// templates, `--check` never writes and lists `[UNFORMATTED]` records on stderr, a template syntax
-/// error is an `[ERROR]` record that leaves the file alone, and a fix rewrites unformatted files.
-fn fake_helmfmt(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic_scratch_home(env);
-    let check = argv.iter().any(|arg| arg == "--check");
-    let files: Vec<&OsString> = argv
-        .iter()
-        .skip(1)
-        .filter(|arg| *arg != "--check" && *arg != "--files")
-        .collect();
-    assert!(!files.is_empty(), "helmfmt is never run without files");
-    let mut stderr = String::new();
-    for file in files {
-        let name = file.to_string_lossy().replace('\\', "/");
-        assert!(
-            name.contains("/templates/") || name.ends_with(".tpl"),
-            "helmfmt was given {name}"
-        );
-        let name = file.to_string_lossy().into_owned();
-        let text = std::fs::read_to_string(file)?;
-        if text.contains("BROKEN") {
-            stderr.push_str(&format!(
-                "[ERROR]  Invalid syntax {name}: invalid template syntax: template: validation:2: unexpected EOF\n"
-            ));
-        } else if text != HELMFMT_CLEAN {
-            if check {
-                stderr.push_str(&format!("[UNFORMATTED] {name}\n"));
-            } else {
-                std::fs::write(file, HELMFMT_CLEAN)?;
-            }
-        }
-    }
-    Ok(ChildOutput {
-        code: Some(if stderr.is_empty() { 0 } else { 1 }),
-        stdout: Vec::new(),
-        stderr: stderr.into_bytes(),
-    })
-}
-
-fn bound_helmfmt() -> RealTool {
-    RealTool {
-        config_rel: Some("cfg/chart.helmfmt".to_owned()),
-        tool_files: vec![(
-            "cfg/chart.helmfmt".to_owned(),
-            b"{\"indent_size\": 4}".to_vec(),
-        )],
-        ..plain_tool()
-    }
-}
-
-fn fake_helmfmt_with_config(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_eq!(
-        std::fs::read(cwd.join(".helmfmt"))?,
-        b"{\"indent_size\": 4}",
-        "the bound config is ./.helmfmt of the working directory"
-    );
-    fake_helmfmt(argv, cwd, env)
-}
-
-#[test]
-fn helmfmt_runs_with_the_bound_config_as_its_working_directory_dotfile() {
-    let backend = backend_for("helmfmt", bound_helmfmt(), fake_helmfmt_with_config);
-    let findings = backend
-        .diagnose(
-            "helmfmt",
-            "format",
-            &chart_with("c/templates/d.yaml", HELMFMT_DIRTY),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-}
-
-#[test]
-fn helmfmt_unbound_stages_no_dotfile_and_a_source_one_cannot_override_the_bound() {
-    let none = RealBackend::mirror_tool_files("helmfmt", &plain_tool(), &[], Path::new("/s"));
-    assert!(none.iter().all(|m| m.mirror_rel != Path::new(".helmfmt")));
-    let bound = RealBackend::mirror_tool_files("helmfmt", &bound_helmfmt(), &[], Path::new("/s"));
-    assert_eq!(
-        bound
-            .iter()
-            .filter(|m| m.mirror_rel == Path::new(".helmfmt"))
-            .count(),
-        1
-    );
-}
-
-fn chart_with(template: &str, text: &str) -> BTreeMap<String, String> {
-    BTreeMap::from([
-        ("c/Chart.yaml".to_owned(), "name:   c\n".to_owned()),
-        ("c/values.yaml".to_owned(), "a:   1\n".to_owned()),
-        (template.to_owned(), text.to_owned()),
-    ])
-}
-
-#[test]
-fn helmfmt_formats_only_chart_templates() {
-    let backend = backend_for("helmfmt", plain_tool(), fake_helmfmt);
-    let findings = backend
-        .diagnose(
-            "helmfmt",
-            "format",
-            &chart_with("c/templates/d.yaml", HELMFMT_DIRTY),
-        )
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].tool_id, "helmfmt");
-    assert_eq!(findings[0].path, "c/templates/d.yaml");
-    assert!(
-        backend
-            .diagnose(
-                "helmfmt",
-                "format",
-                &chart_with("c/templates/d.yaml", HELMFMT_CLEAN)
-            )
-            .expect("diagnosed")
-            .is_empty()
-    );
-    assert!(
-        backend
-            .diagnose(
-                "helmfmt",
-                "format",
-                &chart_with("c/templates/_helpers.tpl", HELMFMT_DIRTY)
-            )
-            .expect("diagnosed")
-            .len()
-            == 1
-    );
-}
-
-#[test]
-fn helmfmt_leaves_files_outside_templates_alone() {
-    let backend = backend_for("helmfmt", plain_tool(), fake_helmfmt);
-    let files = chart_with("c/other/d.yaml", HELMFMT_DIRTY);
-    assert!(
-        backend
-            .diagnose("helmfmt", "format", &files)
-            .expect("diagnosed")
-            .is_empty()
-    );
-    assert_eq!(
-        backend
-            .apply_fix("helmfmt", "c/values.yaml", "a:   1\n", "format")
-            .expect("kept"),
-        "a:   1\n"
-    );
-}
-
-#[test]
-fn helmfmt_fix_rewrites_a_template_and_a_syntax_error_stays() {
-    let backend = backend_for("helmfmt", plain_tool(), fake_helmfmt);
-    let known = std::collections::BTreeSet::from(["c/Chart.yaml".to_owned()]);
-    assert_eq!(
-        backend
-            .apply_fix_in_context(
-                "helmfmt",
-                "c/templates/d.yaml",
-                HELMFMT_DIRTY,
-                "format",
-                &known
-            )
-            .expect("fixed"),
-        HELMFMT_CLEAN
-    );
-    let broken = chart_with("c/templates/e.yaml", "BROKEN\n");
-    let findings = backend
-        .diagnose("helmfmt", "format", &broken)
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1);
-    assert!(findings[0].message.contains("unexpected EOF"));
-    assert_eq!(
-        backend
-            .apply_fix_in_context(
-                "helmfmt",
-                "c/templates/e.yaml",
-                "BROKEN\n",
-                "format",
-                &known
-            )
-            .expect("kept"),
-        "BROKEN\n"
-    );
 }
 
 const TOPIARY_CLEAN: &str = "let x = 1\n";
@@ -5560,19 +3719,19 @@ fn fake_topiary(
         let name = file.to_string_lossy().into_owned();
         let text = std::fs::read_to_string(file)?;
         if text.contains("BROKEN") {
-            stderr.push_str(&format!("{name}:1:5: syntax error\n"));
+            writeln!(stderr, "{name}:1:5: syntax error").unwrap();
         } else if text != TOPIARY_CLEAN {
             if write {
                 std::fs::write(file, TOPIARY_CLEAN)?;
             } else {
-                dirty.push_str(&format!("{name}\n"));
+                writeln!(dirty, "{name}").unwrap();
             }
         }
     }
-    let code = if !stderr.is_empty() {
-        2
-    } else {
+    let code = if stderr.is_empty() {
         i32::from(!dirty.is_empty())
+    } else {
+        2
     };
     Ok(ChildOutput {
         code: Some(code),
@@ -5590,11 +3749,11 @@ fn topiary_reports_a_dirty_file_and_fix_rewrites_it() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].tool_id, "topiary");
     assert_eq!(findings[0].path, "a.ml");
-    assert!(
+    assert_eq!(
         backend
             .diagnose("topiary", "format", &single("a.mli", TOPIARY_CLEAN))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let fixed = backend
         .apply_fix("topiary", "a.ml", "let   x=1\n", "format")
@@ -5699,21 +3858,21 @@ fn nixfmt_reports_a_dirty_file_and_fix_rewrites_it() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].tool_id, "nixfmt");
     assert_eq!(findings[0].path, "a.nix");
-    assert!(
+    assert_eq!(
         backend
             .diagnose("nixfmt", "format", &single("a.nix", NIXFMT_CLEAN))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let fixed = backend
         .apply_fix("nixfmt", "a.nix", "{a=1;}\n", "format")
         .expect("fixed");
     assert_eq!(fixed, NIXFMT_CLEAN);
-    assert!(
+    assert_eq!(
         backend
             .diagnose("nixfmt", "format", &single("a.nix", &fixed))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -5823,13 +3982,19 @@ fn latexindent_tool(
     cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
+    assert_hermetic_scratch_home(env);
+    for name in ["HOME", "USERPROFILE"] {
+        let home = env.iter().find(|(key, _)| key == name).map_or_else(
+            || panic!("{name} names the scratch home"),
+            |(_, value)| PathBuf::from(value),
+        );
+        assert!(home.is_dir(), "{name} {home:?} exists");
+    }
     let write = argv.iter().any(|arg| arg == "-w");
     assert!(write || argv.iter().any(|arg| arg == "-k"));
     let flag = |prefix: &str| {
         argv.iter()
-            .filter_map(|arg| arg.to_str()?.strip_prefix(prefix).map(PathBuf::from))
-            .next()
+            .find_map(|arg| arg.to_str()?.strip_prefix(prefix).map(PathBuf::from))
     };
     let log = flag("-g=").expect("log goes to an explicit file");
     let cruft = flag("-c=").expect("backups go to an explicit directory");
@@ -5926,11 +4091,11 @@ fn latexindent_check_reports_dirty_files_by_workspace_path() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].tool_id, "latexindent");
     assert_eq!(findings[0].path, "docs/a.tex");
-    assert!(
+    assert_eq!(
         backend
             .diagnose("latexindent", "format", &single("docs/b.tex", LATEX_CLEAN))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -5941,11 +4106,11 @@ fn latexindent_apply_rewrites_the_owned_file_and_the_recheck_is_clean() {
         .apply_fix("latexindent", "docs/a.tex", LATEX_DIRTY, "format")
         .expect("fixed");
     assert_eq!(fixed, LATEX_CLEAN);
-    assert!(
+    assert_eq!(
         backend
             .diagnose("latexindent", "format", &single("docs/a.tex", &fixed))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -5990,11 +4155,20 @@ fn chktex_tool(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
+    // TEXMFCNF names the web2c dir of the TeX Live tree the binary sits in.
+    let texmfcnf: Vec<PathBuf> = env
+        .iter()
+        .filter(|(key, _)| key == "TEXMFCNF")
+        .map(|(_, value)| PathBuf::from(value))
+        .collect();
+    let binary = Path::new(argv.first().expect("binary"));
+    let root = binary.ancestors().nth(3).expect("TeX Live root");
+    assert_eq!(texmfcnf, [root.join("texmf-dist").join("web2c")]);
     let flag = |name: &str| argv.iter().position(|arg| arg == name);
     assert!(flag("-q").is_some() && flag("-I0").is_some());
     assert_eq!(
         argv[flag("-f").expect("format flag") + 1],
-        OsString::from(quality_adapter::commands::CHKTEX_FORMAT)
+        OsString::from(commands::CHKTEX_FORMAT)
     );
     let file = PathBuf::from(argv.last().expect("one file"));
     let dirty = std::fs::read_to_string(&file)?.contains("\\ref");
@@ -6064,11 +4238,11 @@ fn chktex_reports_findings_by_workspace_path_per_file() {
 #[test]
 fn chktex_clean_file_has_no_findings() {
     let backend = backend_for("chktex", plain_tool(), chktex_tool);
-    assert!(
+    assert_eq!(
         backend
             .diagnose("chktex", "lint", &single("docs/b.tex", LATEX_CLEAN))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -6093,10 +4267,10 @@ fn detekt_fake(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     let value = |flag: &str| {
-        argv.windows(2)
-            .find(|pair| pair[0] == flag)
-            .map(|pair| pair[1].to_string_lossy().into_owned())
-            .unwrap_or_else(|| panic!("detekt passes {flag}"))
+        argv.windows(2).find(|pair| pair[0] == flag).map_or_else(
+            || panic!("detekt passes {flag}"),
+            |pair| pair[1].to_string_lossy().into_owned(),
+        )
     };
     let config = value("--config");
     assert!(
@@ -6145,7 +4319,7 @@ fn detekt_reports_an_unused_private_function_as_warning() {
     let clean = backend
         .diagnose("detekt", "lint", &single("src/A.kt", "package a\n"))
         .expect("detekt clean");
-    assert!(clean.is_empty());
+    assert_eq!(clean, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 fn credo_fake(
@@ -6169,12 +4343,16 @@ fn credo_fake(
     let (issues, invalid) = if text.contains("broken") {
         (
             String::new(),
-            format!(r#"{{"path":"{file}","line":2,"column":8,"message":"missing terminator: )"}}"#),
+            format!(
+                r#"{{"path":"{file}","line":2,"column":8,"message":"missing terminator: )"}}"#,
+                file = json_escape(&file)
+            ),
         )
     } else if text.contains("IO.inspect") {
         (
             format!(
-                r#"{{"category":"warning","check":"Credo.Check.Warning.IoInspect","column":3,"filename":"{file}","line_no":2,"message":"There should be no calls to `IO.inspect/1`."}}"#
+                r#"{{"category":"warning","check":"Credo.Check.Warning.IoInspect","column":3,"filename":"{file}","line_no":2,"message":"There should be no calls to `IO.inspect/1`."}}"#,
+                file = json_escape(&file)
             ),
             String::new(),
         )
@@ -6201,7 +4379,7 @@ fn credo_reports_findings_as_warnings_with_the_bound_config() {
     let clean = backend
         .diagnose("credo", "lint", &single("lib/a.ex", "ok\n"))
         .expect("clean");
-    assert!(clean.is_empty());
+    assert_eq!(clean, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -6260,11 +4438,11 @@ fn notebook_outputs_fix_strips_only_outputs_and_counts() {
         .apply_fix("notebook_outputs", "n.ipynb", NOTEBOOK_DIRTY, "lint")
         .expect("fixed");
     assert_eq!(fixed, outputs_stripped());
-    assert!(
+    assert_eq!(
         backend
             .diagnose("notebook_outputs", "lint", &single("n.ipynb", &fixed))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -6340,6 +4518,20 @@ fn notebook_outputs_settles_only_the_exact_strip() {
     .expect_err("any other rewrite is refused");
 }
 
+fn dialyzer_listed_beams(text: &[String]) -> Vec<String> {
+    assert!(!text.iter().any(|a| a == "--"), "{text:?}");
+    let flag = text
+        .iter()
+        .position(|a| a == "--input_list_file")
+        .expect("input list flag");
+    assert_eq!(flag + 2, text.len(), "{text:?}");
+    std::fs::read_to_string(&text[flag + 1])
+        .expect("input list written before the spawn")
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
 fn dialyzer_report(
     argv: &[OsString],
     _cwd: &Path,
@@ -6359,8 +4551,7 @@ fn dialyzer_report(
         "{text:?}"
     );
     assert_eq!(text[plts + 3], "--no_check_plt");
-    let sep = text.iter().position(|a| a == "--").expect("separator");
-    let beams = &text[sep + 1..];
+    let beams = dialyzer_listed_beams(&text);
     assert_eq!(beams.len(), 2, "{beams:?}");
     assert!(beams[0].contains("dx-dialyzer/owned/") && beams[0].ends_with("/a.beam"));
     assert!(beams[1].contains("dx-dialyzer/aux/") && beams[1].ends_with("/dep.beam"));
@@ -6408,6 +4599,44 @@ fn dialyzer_orders_plts_keeps_owned_findings_and_maps_basenames() {
     );
 }
 
+fn dialyzer_many_aux_report(
+    argv: &[OsString],
+    _cwd: &Path,
+    _env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    let text: Vec<String> = argv
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(dialyzer_listed_beams(&text).len(), 602);
+    Ok(ChildOutput {
+        code: Some(0),
+        stdout: b"  Proceeding with analysis... done in 0m0.1s\ndone (passed successfully)\n"
+            .to_vec(),
+        stderr: Vec::new(),
+    })
+}
+
+#[test]
+fn dialyzer_many_aux_beams_fit_one_windows_spawn() {
+    let mut tool = dialyzer_tool();
+    tool.tool_files.extend((0_usize..600).map(|n| {
+        (
+            format!("dx-dialyzer/aux/{n}/{}{n:04}.beam", "m".repeat(55)),
+            b"d".to_vec(),
+        )
+    }));
+    let backend = backend_for("dialyzer", tool, dialyzer_many_aux_report);
+    let findings = backend
+        .diagnose(
+            "dialyzer",
+            "typecheck",
+            &single("lib/src/a.erl", DIALYZER_SRC),
+        )
+        .expect("one spawn analyses every aux beam");
+    assert!(findings.is_empty(), "{findings:?}");
+}
+
 #[test]
 fn dialyzer_shared_basenames_resolve_to_the_first_sorted_path() {
     let backend = backend_for("dialyzer", dialyzer_tool(), dialyzer_report);
@@ -6437,11 +4666,10 @@ fn dialyzer_elixir_report(
         .expect("code path flag");
     assert!(text[pa + 1].ends_with("dx-dialyzer/pa"), "{text:?}");
     assert!(text.iter().any(|a| a == "--fullpath"), "{text:?}");
-    let sep = text.iter().position(|a| a == "--").expect("separator");
-    let beams = &text[sep + 1..];
+    let beams = dialyzer_listed_beams(&text);
     assert_eq!(beams.len(), 2, "{beams:?}");
     assert!(
-        beams.iter().all(|b| b.ends_with(".beam")),
+        beams.iter().all(|b| has_extension(b, "beam")),
         "only beams are analysed: {beams:?}"
     );
     Ok(ChildOutput {
@@ -6500,7 +4728,7 @@ fn dialyzer_skips_an_app_without_beams() {
     let findings = backend
         .diagnose("dialyzer", "typecheck", &single("lib/a.ex", "x\n"))
         .expect("skipped");
-    assert!(findings.is_empty());
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -6533,7 +4761,7 @@ fn phpcs_report(
     } else {
         format!(
             r#"{{"totals":{{"errors":1,"warnings":0,"fixable":1}},"files":{{"{0}":{{"errors":1,"warnings":0,"messages":[{{"message":"Header blocks must be separated by a single blank line","source":"PSR12.Files.FileHeader.SpacingAfterTagBlock","severity":5,"fixable":true,"type":"ERROR","line":2,"column":1}}]}}}}}}"#,
-            paths[0]
+            json_escape(&paths[0])
         )
     };
     Ok(ChildOutput {
@@ -6560,11 +4788,11 @@ fn phpcs_passes_the_default_standard_and_maps_paths_back() {
             "phpcs/PSR12.Files.FileHeader.SpacingAfterTagBlock"
         )]
     );
-    assert!(
+    assert_eq!(
         backend
             .diagnose("phpcs", "lint", &single("lib/clean.php", "<?php\n"))
-            .expect("clean")
-            .is_empty()
+            .expect("clean"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -6601,7 +4829,8 @@ fn luals_report(
     assert!(flag("--logpath=").contains(".dx-luals"));
     assert!(flag("--metapath=").contains(".dx-luals"));
     let body = format!(
-        r#"{{"file://{root}/lib/bad.lua":[{{"code":"param-type-mismatch","message":"Cannot assign","range":{{"start":{{"line":2,"character":4}}}},"severity":2}}],"file://{root}/dx-luals/mod/dep.lua":[{{"code":"x","message":"dep","range":{{"start":{{"line":0,"character":0}}}},"severity":2}}]}}"#
+        r#"{{"file://{root}/lib/bad.lua":[{{"code":"param-type-mismatch","message":"Cannot assign","range":{{"start":{{"line":2,"character":4}}}},"severity":2}}],"file://{root}/dx-luals/mod/dep.lua":[{{"code":"x","message":"dep","range":{{"start":{{"line":0,"character":0}}}},"severity":2}}]}}"#,
+        root = json_escape(&root)
     );
     std::fs::write(flag("--check_out_path="), body)?;
     Ok(ChildOutput {
@@ -6613,7 +4842,11 @@ fn luals_report(
 
 fn luals_tool() -> RealTool {
     RealTool {
-        tool_files: vec![("dx-luals/mod/dep.lua".to_owned(), b"return {}\n".to_vec())],
+        config_rel: Some("cfg/luarc.json".to_owned()),
+        tool_files: vec![
+            ("cfg/luarc.json".to_owned(), b"{}".to_vec()),
+            ("dx-luals/mod/dep.lua".to_owned(), b"return {}\n".to_vec()),
+        ],
         ..plain_tool()
     }
 }
@@ -6686,12 +4919,25 @@ fn jet_report(
     assert!(after("--report").contains(".dx-jet"));
     let body = format!(
         concat!(
-            r#"{{"v":1,"kind":"UndefVarError","message":"x is not defined","frames":[{{"file":"{0}/lib/bad.jl","line":3}}]}}"#,
+            r#"{{"v":1,"kind":"UndefVarError","message":"x is not defined","frames":[{{"file":"{0}","line":3}}]}}"#,
             "\n",
-            r#"{{"v":1,"kind":"MethodError","message":"dep","frames":[{{"file":"{0}/dx-jet/rf/_main/dep.jl","line":1}}]}}"#,
+            r#"{{"v":1,"kind":"MethodError","message":"dep","frames":[{{"file":"{1}","line":1}}]}}"#,
             "\n"
         ),
-        root
+        json_escape(
+            &Path::new(&root)
+                .join("lib")
+                .join("bad.jl")
+                .to_string_lossy()
+        ),
+        json_escape(
+            &Path::new(&root)
+                .join("dx-jet")
+                .join("rf")
+                .join("_main")
+                .join("dep.jl")
+                .to_string_lossy()
+        )
     );
     std::fs::write(after("--report"), body)?;
     Ok(ChildOutput {
@@ -6777,11 +5023,14 @@ fn sorbet_report(
     let paths = &text[separator + 1..];
     let owned = paths
         .iter()
-        .find(|path| path.ends_with("lib/bad.rb"))
+        .find(|path| path.replace('\\', "/").ends_with("lib/bad.rb"))
         .expect("owned source");
     let dep = paths
         .iter()
-        .find(|path| path.contains("dx-sorbet/dep/") && path.ends_with("dep.rb"))
+        .find(|path| {
+            let path = path.replace('\\', "/");
+            path.contains("dx-sorbet/dep/") && path.ends_with("dep.rb")
+        })
         .expect("staged dependency");
     let body = format!(
         "{owned}:3: Method `g` does not exist on `A` https://srb.help/7003\n     3 |A.new.g\n\n{dep}:1: dep https://srb.help/5002\n     1 |x\n\nErrors: 2\n"
@@ -6874,7 +5123,7 @@ fn phpstan_report(
     } else {
         format!(
             r#"{{"totals":{{"errors":0,"file_errors":2}},"files":{{"{0}":{{"errors":1,"messages":[{{"message":"Method f() should return int.","line":3,"ignorable":true,"identifier":"return.type"}}]}},"/elsewhere/dep.php":{{"errors":1,"messages":[{{"message":"x","line":1,"ignorable":true}}]}}}},"errors":[]}}"#,
-            paths[0]
+            json_escape(&paths[0])
         )
     };
     Ok(ChildOutput {
@@ -6915,11 +5164,11 @@ fn phpstan_writes_its_config_keeps_owned_findings_and_maps_paths_back() {
         .map(|f| (f.path.as_str(), f.rule_id.as_str()))
         .collect();
     assert_eq!(seen, vec![("lib/bad.php", "phpstan/return.type")]);
-    assert!(
+    assert_eq!(
         backend
             .diagnose("phpstan", "typecheck", &single("lib/clean.php", "<?php\n"))
-            .expect("clean")
-            .is_empty()
+            .expect("clean"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -6994,7 +5243,7 @@ fn ansible_lint_collection_roots_reach_argv_from_external_repos() {
     let findings = backend
         .diagnose("ansible_lint", "lint", &single("site.yml", "---\n"))
         .expect("diagnosed");
-    assert!(findings.is_empty());
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -7003,7 +5252,7 @@ fn ansible_lint_without_collections_gets_no_flag() {
     let findings = backend
         .diagnose("ansible_lint", "lint", &single("site.yml", "---\n"))
         .expect("diagnosed");
-    assert!(findings.is_empty());
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -7079,19 +5328,19 @@ fn pkl_eval_fake(
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    let args: Vec<String> = argv[1..]
+    let words: Vec<String> = argv[1..]
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    assert_eq!(args[0], "eval");
+    assert_eq!(words[0], "eval");
     for flag in ["--no-cache", "--no-project", "--root-dir"] {
-        assert!(args.iter().any(|arg| arg == flag), "{flag} in {args:?}");
+        assert!(words.iter().any(|arg| arg == flag), "{flag} in {words:?}");
     }
-    let modules = &args[args.iter().position(|a| a == "--root-dir").unwrap() + 2..];
-    let load_only = args.iter().any(|arg| arg == "-x");
-    let module = PathBuf::from(args.last().expect("module"));
+    let modules = &words[words.iter().position(|a| a == "--root-dir").unwrap() + 2..];
+    let load_only = words.iter().any(|arg| arg == "-x");
+    let module = PathBuf::from(words.last().expect("module"));
     assert!(module.is_absolute() && module.extension().is_some_and(|e| e == "pkl"));
-    assert!(modules.len() == if load_only { 3 } else { 1 }, "{args:?}");
+    assert!(modules.len() == if load_only { 3 } else { 1 }, "{words:?}");
     for key in ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"] {
         assert!(
             env.iter()
@@ -7177,12 +5426,12 @@ fn pkl_typecheck_dependency_failure_is_an_execution_error() {
 }
 
 thread_local! {
-    static TERRAFORM_CALLS: std::cell::RefCell<Vec<Vec<String>>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+    static TERRAFORM_CALLS: RefCell<Vec<Vec<String>>> =
+        const { RefCell::new(Vec::new()) };
 }
 
 fn terraform_calls() -> Vec<Vec<String>> {
-    TERRAFORM_CALLS.with(|calls| std::mem::take(&mut *calls.borrow_mut()))
+    TERRAFORM_CALLS.with(|calls| core::mem::take(&mut *calls.borrow_mut()))
 }
 
 /// Stands in for `terraform`: `init -json` and `validate -json`, decided by the module text.
@@ -7191,11 +5440,11 @@ fn terraform_fake(
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    let args: Vec<String> = argv[1..]
+    let words: Vec<String> = argv[1..]
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    TERRAFORM_CALLS.with(|calls| calls.borrow_mut().push(args.clone()));
+    TERRAFORM_CALLS.with(|calls| calls.borrow_mut().push(words.clone()));
     assert_hermetic(env);
     let value = |key: &str| {
         env.iter()
@@ -7219,16 +5468,17 @@ fn terraform_fake(
             "socket-safe TMPDIR, got {tmp:?}"
         );
     }
-    let dir = PathBuf::from(args[0].strip_prefix("-chdir=").expect("chdir comes first"));
+    let dir = PathBuf::from(words[0].strip_prefix("-chdir=").expect("chdir comes first"));
     let text = std::fs::read_to_string(dir.join("main.tf")).unwrap_or_default();
     let located = |severity: &str, file: &str| {
         format!(
-            r#"{{"severity":"{severity}","summary":"Boom","detail":"d","range":{{"filename":"{file}","start":{{"line":2,"column":3,"byte":1}},"end":{{"line":2,"column":6,"byte":4}}}}}}"#
+            r#"{{"severity":"{severity}","summary":"Boom","detail":"d","range":{{"filename":"{file}","start":{{"line":2,"column":3,"byte":1}},"end":{{"line":2,"column":6,"byte":4}}}}}}"#,
+            file = json_escape(file)
         )
     };
-    match args[1].as_str() {
+    match words[1].as_str() {
         "init" => {
-            assert!(args.iter().any(|arg| arg == "-json"));
+            assert!(words.iter().any(|arg| arg == "-json"));
             if text.contains("NOPROVIDER") {
                 let line = r#"{"type":"diagnostic","diagnostic":{"severity":"error","summary":"Failed to query available provider packages","detail":"d"}}"#;
                 return Ok(ChildOutput {
@@ -7270,7 +5520,7 @@ fn terraform_fake(
                 count == 0
             );
             Ok(ChildOutput {
-                code: Some(count as i32),
+                code: Some(i32::try_from(count).unwrap()),
                 stdout: out.into_bytes(),
                 stderr: Vec::new(),
             })
@@ -7460,21 +5710,25 @@ fn cue_typecheck_vets_per_package_from_the_module_root() {
 #[test]
 fn typos_lint_reports_and_fix_corrects() {
     let backend = backend_for("typos", plain_tool(), typos_behavior);
+    let misspelled = format!("say {MISSPELLED} word\n");
     let findings = backend
-        .diagnose("typos", "lint", &single("notes.txt", "say teh word\n"))
+        .diagnose("typos", "lint", &single("notes.txt", &misspelled))
         .expect("diagnosed");
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].tool_id, "typos");
-    assert_eq!(findings[0].message, "`teh` should be `the`");
+    assert_eq!(
+        findings[0].message,
+        format!("`{MISSPELLED}` should be `the`")
+    );
     assert_eq!(findings[0].path, "notes.txt");
-    assert!(
+    assert_eq!(
         backend
             .diagnose("typos", "lint", &single("notes.txt", "say the word\n"))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let fixed = backend
-        .apply_fix("typos", "notes.txt", "say teh word\n", "lint")
+        .apply_fix("typos", "notes.txt", &misspelled, "lint")
         .expect("fixed");
     assert_eq!(fixed, "say the word\n");
 }
@@ -7497,9 +5751,8 @@ fn lychee_fake(
         if text.contains("BROKEN") {
             let name = file.to_string_lossy().replace('\\', "/");
             let slashes = if root.starts_with('/') { "//" } else { "///" };
-            broken.push_str(&format!(
-                "\"{name}\":[{{\"url\":\"file:{slashes}{root}/gone.md\",\"status\":{{\"text\":\"File not found\"}},\"span\":{{\"line\":2,\"column\":3}}}}]"
-            ));
+            write!(broken, "\"{name}\":[{{\"url\":\"file:{slashes}{root}/gone.md\",\"status\":{{\"text\":\"File not found\"}},\"span\":{{\"line\":2,\"column\":3}}}}]",
+name = json_escape(&name), root = json_escape(&root)).unwrap();
         }
     }
     let code = if broken.is_empty() { 0 } else { 2 };
@@ -7520,11 +5773,11 @@ fn lychee_reports_broken_links_with_scratch_free_messages() {
     assert_eq!(findings[0].tool_id, "lychee");
     assert_eq!(findings[0].path, "docs/a.md");
     assert_eq!(findings[0].message, "gone.md: File not found");
-    assert!(
+    assert_eq!(
         backend
             .diagnose("lychee", "lint", &single("docs/a.md", "fine\n"))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -7541,7 +5794,8 @@ fn actionlint_fake(
         return Ok(ChildOutput {
             code: Some(1),
             stdout: format!(
-                "[{{\"message\":\"property \\\"foo\\\" is not defined in object type {{}}\",\"filepath\":\"{name}\",\"line\":7,\"column\":14,\"kind\":\"expression\"}}]"
+                "[{{\"message\":\"property \\\"foo\\\" is not defined in object type {{}}\",\"filepath\":\"{name}\",\"line\":7,\"column\":14,\"kind\":\"expression\"}}]",
+name = json_escape(&name)
             )
             .into_bytes(),
             stderr: Vec::new(),
@@ -7570,11 +5824,11 @@ fn actionlint_reports_an_undefined_context_property() {
             .message
             .contains("property \"foo\" is not defined in object type")
     );
-    assert!(
+    assert_eq!(
         backend
             .diagnose("actionlint", "lint", &single(path, "name: ci\n"))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -7592,7 +5846,8 @@ fn zizmor_fake(
         return Ok(ChildOutput {
             code: Some(11),
             stdout: format!(
-                "[{{\"ident\":\"unpinned-uses\",\"desc\":\"unpinned action reference\",\"url\":\"u\",\"determinations\":{{\"confidence\":\"High\",\"severity\":\"Medium\"}},\"locations\":[{{\"symbolic\":{{\"key\":{{\"Local\":{{\"prefix\":\"/w\",\"given_path\":\"{name}\"}}}},\"annotation\":\"a\",\"kind\":\"Primary\"}},\"concrete\":{{\"location\":{{\"start_point\":{{\"row\":6,\"column\":14}},\"end_point\":{{\"row\":6,\"column\":35}}}},\"feature\":\"f\",\"comments\":[]}}}}],\"ignored\":false}}]"
+                "[{{\"ident\":\"unpinned-uses\",\"desc\":\"unpinned action reference\",\"url\":\"u\",\"determinations\":{{\"confidence\":\"High\",\"severity\":\"Medium\"}},\"locations\":[{{\"symbolic\":{{\"key\":{{\"Local\":{{\"prefix\":\"/w\",\"given_path\":\"{name}\"}}}},\"annotation\":\"a\",\"kind\":\"Primary\"}},\"concrete\":{{\"location\":{{\"start_point\":{{\"row\":6,\"column\":14}},\"end_point\":{{\"row\":6,\"column\":35}}}},\"feature\":\"f\",\"comments\":[]}}}}],\"ignored\":false}}]",
+name = json_escape(&name)
             )
             .into_bytes(),
             stderr: Vec::new(),
@@ -7617,11 +5872,11 @@ fn zizmor_reports_an_unpinned_action() {
     assert_eq!(findings[0].tool_id, "zizmor");
     assert_eq!(findings[0].path, path);
     assert_eq!(findings[0].rule_id, "unpinned-uses");
-    assert!(
+    assert_eq!(
         backend
             .diagnose("zizmor", "lint", &single(path, "name: ci\n"))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -7643,11 +5898,11 @@ fn lychee_goes_online_when_the_request_sets_the_env() {
     let mut tool = plain_tool();
     tool.extra_env = vec![("DX_LINT_ONLINE".to_owned(), "1".to_owned())];
     let backend = backend_for("lychee", tool, lychee_online_fake);
-    assert!(
+    assert_eq!(
         backend
             .diagnose("lychee", "lint", &single("docs/a.md", "fine\n"))
-            .expect("diagnosed")
-            .is_empty()
+            .expect("diagnosed"),
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -7753,13 +6008,15 @@ fn unsafe_fixes_reach_the_fixers_only_on_request() {
 
 fn trivy_image_config_tool(
     argv: &[OsString],
-    _cwd: &Path,
+    cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     assert_eq!(argv[1], OsString::from("image"));
     assert!(argv.contains(&OsString::from("--offline-scan")));
     let layout = argv.last().expect("layout").to_string_lossy().into_owned();
+    assert!(!Path::new(&layout).is_absolute(), "{layout}");
+    assert!(cwd.join(&layout).join("oci-layout").is_file(), "{layout}");
     let report = serde_json::json!({
         "SchemaVersion": 2,
         "Results": [{
@@ -7897,7 +6154,11 @@ fn container_structure_test_reports_failed_tests_on_the_build_file() {
         ],
         ..plain_tool()
     };
-    let backend = backend_for("container_structure_test", tool, container_structure_test_tool);
+    let backend = backend_for(
+        "container_structure_test",
+        tool,
+        container_structure_test_tool,
+    );
     let findings = backend
         .diagnose(
             "container_structure_test",

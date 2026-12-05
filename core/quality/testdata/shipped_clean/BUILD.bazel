@@ -1,0 +1,27 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:native_config.bzl", "yamlfmt_config")
+load("//sql:defs.bzl", "sql_library")
+
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+yamlfmt_config(
+    name = "yamlfmt_document_start",
+    src = "yamlfmt.yaml",
+)
+
+real_source_target(
+    name = "yaml",
+    aspect_hints = [":yamlfmt_document_start"],
+    yaml_srcs = ["clean.yaml"],
+)
+
+real_source_target(
+    name = "starlark",
+    starlark_srcs = ["clean.bzl"],
+)
+
+sql_library(
+    name = "sql",
+    srcs = ["clean.sql"],
+    dialect = "sqlite",
+)

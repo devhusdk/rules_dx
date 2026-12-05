@@ -1,23 +1,22 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY")
 
 package(default_visibility = VIS_CLI_DEPLOY_QUALITY)
+
+_SCHEMA_ENV = {
+    "DX_CYCLONEDX_1_6_SCHEMA": "$(execpath @dx_sbom_schemas//:bom-1.6.schema.json)",
+    "DX_CYCLONEDX_JSF_SCHEMA": "$(execpath @dx_sbom_schemas//:jsf-0.82.schema.json)",
+    "DX_CYCLONEDX_SPDX_SCHEMA": "$(execpath @dx_sbom_schemas//:spdx.schema.json)",
+    "DX_SPDX_2_3_SCHEMA": "$(execpath @dx_sbom_schemas//:spdx-schema.json)",
+}
 
 exports_files([
     "src/lib.rs",
 ])
 
-# spdx-schema.json is vendored verbatim from
-# https://raw.githubusercontent.com/spdx/spdx-spec/v2.3/schemas/spdx-schema.json
-# sha256 239208b7ac287b3cf5d9a9af23f9d69863971102a5e1587a27a398b43490b89b
-# bom-1.6.schema.json, spdx.schema.json and jsf-0.82.schema.json are vendored verbatim from
-# https://raw.githubusercontent.com/CycloneDX/specification/1.6/schema/<file>
-# sha256 3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93 bom-1.6.schema.json
-# sha256 baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e spdx.schema.json
-# sha256 8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae jsf-0.82.schema.json
-# Test-only: the validator must never ship inside dx or release_tool.
 rust_library(
     name = "dx_sbom_schema",
     testonly = True,
@@ -27,13 +26,14 @@ rust_library(
         normal = True,
     ),
     compile_data = [
-        "bom-1.6.schema.json",
-        "jsf-0.82.schema.json",
-        "spdx-schema.json",
-        "spdx.schema.json",
+        "@dx_sbom_schemas//:bom-1.6.schema.json",
+        "@dx_sbom_schemas//:jsf-0.82.schema.json",
+        "@dx_sbom_schemas//:spdx-schema.json",
+        "@dx_sbom_schemas//:spdx.schema.json",
     ],
     crate_name = "dx_sbom_schema",
     crate_root = "src/lib.rs",
+    rustc_env = _SCHEMA_ENV,
     deps = all_crate_deps(
         package_name = "cli/sbom/dx_sbom_schema",
         normal = True,
@@ -57,14 +57,15 @@ rust_test(
         normal_dev = True,
     ),
     compile_data = [
-        "bom-1.6.schema.json",
-        "jsf-0.82.schema.json",
-        "spdx-schema.json",
-        "spdx.schema.json",
+        "@dx_sbom_schemas//:bom-1.6.schema.json",
+        "@dx_sbom_schemas//:jsf-0.82.schema.json",
+        "@dx_sbom_schemas//:spdx-schema.json",
+        "@dx_sbom_schemas//:spdx.schema.json",
     ],
     coverage_lib = ":dx_sbom_schema",
     crate_name = "dx_sbom_schema",
     crate_root = "src/lib.rs",
+    rustc_env = _SCHEMA_ENV,
     deps = all_crate_deps(
         package_name = "cli/sbom/dx_sbom_schema",
         normal = True,
@@ -77,7 +78,10 @@ rust_test(
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "extensions.bzl",
+    ],
     tags = ["corpus"],
 )
 
@@ -90,4 +94,10 @@ real_source_target(
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

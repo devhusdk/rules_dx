@@ -17,7 +17,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-// UnresolvedHint tells users how to settle a module no rule defines.
 const UnresolvedHint = "add an erlang_app that defines that module, a # gazelle:resolve erlang mapping on the module (for example # gazelle:resolve erlang thoas @erlang_app_thoas//:erlang_app) or a dx_ignore_import"
 
 const unnamedHint = "name the handwritten erlang_app, for example name = \"erlang_app\", so dx generate can merge into it"
@@ -34,8 +33,12 @@ func kinds() map[string]rule.KindInfo {
 	app := ruleKind("srcs", "hdrs", "deps", "nifs", "extra_apps")
 	app.ResolveAttrs = map[string]bool{"deps": true}
 	return map[string]rule.KindInfo{
-		AppKind: app,
-		NifKind: ruleKind("srcs", "hdrs"),
+		AppKind:      app,
+		NifKind:      ruleKind("srcs", "hdrs"),
+		TestAppKind:  {MergeableAttrs: map[string]bool{"app_name": true, "app_version": true}},
+		OptsKind:     {MergeableAttrs: map[string]bool{"values": true}},
+		BytecodeKind: ruleKind("srcs", "outs", "erlc_opts", "deps"),
+		EunitKind:    {MergeableAttrs: map[string]bool{"compiled_suites": true, "target": true}},
 	}
 }
 
@@ -47,7 +50,7 @@ func NewLanguage() language.Language {
 	return &erlangLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    AppKind,
-		ExtraKinds:     []string{NifKind},
+		ExtraKinds:     []string{NifKind, TestAppKind, OptsKind, BytecodeKind, EunitKind},
 		Kinds:          kinds(),
 		DefsPackage:    "erlang:defs.bzl",
 		ImportAttr:     "srcs",
@@ -59,8 +62,6 @@ func NewLanguage() language.Language {
 	})}
 }
 
-// Imports skips unnamed rules: the macro names them erlang_app, which the
-// rule index cannot see.
 func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Name() == "" {
 		return nil
@@ -68,9 +69,6 @@ func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return l.SingleLang.Imports(c, r, f)
 }
 
-// listSources returns the files under dir that keep accepts, relative to root.
-// Directories that are another Erlang project are skipped. A symlinked dir is
-// walked through its target, because WalkDir does not descend into a link.
 func listSources(root, dir string, keep func(string) bool) ([]string, error) {
 	base := filepath.Join(root, dir)
 	if _, err := os.Stat(base); err != nil {
@@ -90,7 +88,6 @@ func listSources(root, dir string, keep func(string) bool) ([]string, error) {
 				if _, err := os.Stat(filepath.Join(p, RebarConfig)); err == nil {
 					return filepath.SkipDir
 				}
-				// A subdirectory with its own BUILD file is a separate package.
 				if hasBuildFile(p) {
 					return filepath.SkipDir
 				}
@@ -120,7 +117,6 @@ func hasBuildFile(dir string) bool {
 	return false
 }
 
-// buildOutputDirs are the directories rebar3 fills next to a rebar.config.
 var buildOutputDirs = []string{"deps", "_build"}
 
 func inBuildOutput(root, rel string) bool {
@@ -175,12 +171,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if err != nil {
 		return fail("%v", err)
 	}
+	eunits, err := listSources(args.Dir, TestDir, IsEunitSource)
+	if err != nil {
+		return fail("%v", err)
+	}
 	nifHdrs, err := listSources(args.Dir, NifDir, IsNifHeader)
 	if err != nil {
 		return fail("%v", err)
 	}
-	// rebar3 compiles src/*.xrl and src/*.yrl into modules, so their names are
-	// defined even though this generator does not list the files yet.
 	generated, err := listSources(args.Dir, SrcDir, func(s string) bool {
 		return isLocal(s) && (strings.HasSuffix(s, ".xrl") || strings.HasSuffix(s, ".yrl"))
 	})
@@ -188,7 +186,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return fail("%v", err)
 	}
 	if !slices.ContainsFunc(erls, IsErlSource) {
-		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, Owns)
+		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, func(r *rule.Rule) bool { return Owns(r, meta.Name) })
 	}
 	name := AppTarget
 	if args.File != nil {
@@ -294,10 +292,42 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	result.Gen = append(result.Gen, r)
 	result.Imports = append(result.Imports, common.WrapImportSet(imports))
-	return common.MergeStaleOwned(args.File, result, kinds, Owns)
+	if len(eunits) > 0 {
+		for _, t := range eunitRules(meta, name, eunits) {
+			result.Gen = append(result.Gen, t)
+			result.Imports = append(result.Imports, common.WrapImportSet(nil))
+		}
+	}
+	return common.MergeStaleOwned(args.File, result, kinds, func(r *rule.Rule) bool { return Owns(r, meta.Name) })
 }
 
-// scan merges the references of every file.
+var testErlcOpts = []string{"+deterministic", "+debug_info", "+warn_export_vars", "+warn_shadow_vars", "+warn_obsolete_guard", "-DTEST=1"}
+
+func eunitRules(meta AppSrc, app string, tests []string) []*rule.Rule {
+	testApp := rule.NewRule(TestAppKind, TestAppTarget)
+	testApp.SetAttr("app_name", meta.Name)
+	if meta.Version != "" {
+		testApp.SetAttr("app_version", meta.Version)
+	}
+	opts := rule.NewRule(OptsKind, TestOptsTarget)
+	opts.SetAttr("values", testErlcOpts)
+	outs := make([]string, len(tests))
+	for i, t := range tests {
+		outs[i] = strings.TrimSuffix(t, ".erl") + ".beam"
+	}
+	code := rule.NewRule(BytecodeKind, TestModules)
+	code.SetAttr("testonly", true)
+	code.SetAttr("srcs", tests)
+	code.SetAttr("outs", outs)
+	code.SetAttr("erlc_opts", ":"+TestOptsTarget)
+	code.SetAttr("deps", []string{":" + TestAppTarget})
+	run := rule.NewRule(EunitKind, meta.Name+"_test")
+	run.SetAttr("size", "small")
+	run.SetAttr("compiled_suites", []string{":" + TestModules})
+	run.SetAttr("target", ":"+TestAppTarget)
+	return []*rule.Rule{testApp, opts, code, run}
+}
+
 func scan(root string, files []string) (Refs, error) {
 	var out Refs
 	for _, file := range files {
@@ -316,6 +346,5 @@ func scan(root string, files []string) (Refs, error) {
 	}
 	return out, nil
 }
-
 
 func init() { common.RegisterLanguage(NewLanguage) }

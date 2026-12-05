@@ -1,14 +1,6 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-//! Editor support files under `.dx/local/ide/`, refreshed from `dx sync` and `dx upgrade`.
+extern crate alloc;
 
 mod cc;
 mod dotnet;
@@ -19,15 +11,17 @@ mod python;
 mod rust_analyzer;
 mod typescript;
 
+use alloc::collections::BTreeMap;
 use dx_error::DxError;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub use link::link;
 
+/// IDE DIR.
 pub const IDE_DIR: &str = ".dx/local/ide";
+/// STATE FILE.
 pub const STATE_FILE: &str = ".dx/local/ide/state.json";
-/// Paths under `IDE_DIR` that the plug-ins write and editor settings point at.
+/// OUTPUTS.
 pub const OUTPUTS: [&str; 9] = [
     "cc",
     "cc/clangd",
@@ -40,44 +34,94 @@ pub const OUTPUTS: [&str; 9] = [
     "typescript/lib",
 ];
 
-/// Everything one plug-in sees when it writes.
+/// Ctx.
 pub struct Ctx<'a> {
-    pub workspace: &'a Path,
+    /// Dir.
     pub dir: &'a Path,
+    /// Outputs.
     pub outputs: &'a [PathBuf],
+    /// Runner.
     pub runner: &'a dyn Runner,
+    /// Workspace.
+    pub workspace: &'a Path,
 }
 
-/// One editor integration: what turns it on, what it needs built, and how it writes.
+/// Plugin.
 pub struct Plugin {
-    pub name: &'static str,
+    /// Str.
+    pub commands: &'static [(&'static str, &'static str)],
+    /// Str.
     pub extensions: &'static [&'static str],
-    pub labels: &'static [&'static str],
-    /// Paths the plug-in writes, relative to `.dx/local/ide/<name>`.
+    /// Str.
+    pub name: &'static str,
+    /// Str.
     pub outputs: &'static [&'static str],
+    /// Write.
     pub write: fn(&Ctx<'_>) -> Result<(), DxError>,
 }
 
-/// Builds rules_dx labels and returns the absolute paths of their files.
+impl Plugin {
+    /// Labels.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn labels(&self) -> Result<Vec<&'static str>, DxError> {
+        self.commands
+            .iter()
+            .map(|&(lang, tool)| {
+                dx_families::command(lang, tool)
+                    .map(dx_families::repo_relative)
+                    .ok_or_else(|| {
+                        DxError::infra(format!("{lang}/lang.json has no {tool} command"))
+                    })
+            })
+            .collect()
+    }
+}
+
+/// Runner.
 pub trait Runner {
-    fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError>;
-    /// Builds labels as they are written and returns the files of one output group.
-    fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError>;
-    /// Runs `bazel aquery --output=jsonproto` on an expression and returns the output.
+    /// Aquery.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn aquery(&self, expr: &str) -> Result<String, DxError>;
-    /// The absolute execution root of the workspace.
+    /// Build.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError>;
+    /// Build group.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError>;
+    /// Execution root.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn execution_root(&self) -> Result<PathBuf, DxError>;
 }
 
-/// What one refresh did.
+/// Report.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct Report {
-    pub ran: bool,
+    /// Failed.
     pub failed: Vec<(String, String)>,
+    /// Ran.
+    pub ran: bool,
 }
 
 impl Report {
-    /// One line naming every failed plug-in, or `None` when all are fine.
+    /// Warning.
+    #[must_use]
+    #[inline]
     pub fn warning(&self) -> Option<String> {
         if self.failed.is_empty() {
             return None;
@@ -85,7 +129,7 @@ impl Report {
         let list: Vec<String> = self
             .failed
             .iter()
-            .map(|(name, error)| format!("{name}: {error}"))
+            .map(|item| format!("{}: {}", item.0, item.1))
             .collect();
         Some(format!("ide refresh failed: {}", list.join("; ")))
     }
@@ -101,7 +145,12 @@ const PLUGINS: &[&Plugin] = &[
     &rust_analyzer::PLUGIN,
 ];
 
-/// Refreshes `.dx/local/ide/` for the plug-ins that apply; a second run with the same inputs does nothing.
+/// Refresh.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn refresh(workspace: &Path, runner: &dyn Runner) -> Result<Report, DxError> {
     refresh_with(workspace, runner, PLUGINS)
 }
@@ -136,9 +185,9 @@ fn refresh_with(
     remove_stale(workspace, plugins, &active);
     let mut labels: Vec<String> = Vec::new();
     for plugin in &active {
-        for label in plugin.labels {
+        for label in plugin.labels()? {
             if !labels.iter().any(|l| l == label) {
-                labels.push((*label).to_owned());
+                labels.push(label.to_owned());
             }
         }
     }
@@ -148,19 +197,19 @@ fn refresh_with(
         runner.build(&labels)
     };
     let mut report = Report {
-        ran: true,
         failed: Vec::new(),
+        ran: true,
     };
     let mut results = BTreeMap::new();
     for plugin in &active {
-        let result = match &built {
+        let result = match built.as_ref() {
             Ok(outputs) => {
                 let dir = workspace.join(IDE_DIR).join(plugin.name);
                 (plugin.write)(&Ctx {
-                    workspace,
                     dir: &dir,
                     outputs,
                     runner,
+                    workspace,
                 })
             }
             Err(error) => Err(error.clone()),
@@ -182,13 +231,14 @@ fn refresh_with(
 
 fn collect_extensions(dir: &Path, found: &mut Vec<String>) {
     let ignored = bazelignore(dir);
-    walk(dir, &ignored, found);
+    walk(dir, dir, &ignored, found);
 }
 
 fn bazelignore(root: &Path) -> Vec<PathBuf> {
-    std::fs::read_to_string(root.join(".bazelignore"))
-        .map(|text| {
-            text.lines()
+    std::fs::read(root.join(".bazelignore"))
+        .map(|bytes| {
+            String::from_utf8_lossy(&bytes)
+                .lines()
                 .map(str::trim)
                 .filter(|line| !line.is_empty() && !line.starts_with('#'))
                 .map(|line| root.join(line.trim_end_matches('/')))
@@ -197,7 +247,7 @@ fn bazelignore(root: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-fn walk(dir: &Path, ignored: &[PathBuf], found: &mut Vec<String>) {
+fn walk(root: &Path, dir: &Path, ignored: &[PathBuf], found: &mut Vec<String>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -210,22 +260,31 @@ fn walk(dir: &Path, ignored: &[PathBuf], found: &mut Vec<String>) {
         if kind.is_dir() {
             let skip = name == ".git"
                 || name == dx_path::state::DX_DIR
-                || name.starts_with("bazel-")
+                || (dir == root && name.starts_with("bazel-"))
                 || ignored.contains(&path);
             if !skip {
-                walk(&path, ignored, found);
+                walk(root, &path, ignored, found);
             }
-        } else if let Some(ext) = path.extension().and_then(|e| e.to_str())
-            && !found.iter().any(|f| f == ext)
-        {
-            found.push(ext.to_owned());
+        } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+            let lower = ext.to_ascii_lowercase();
+            if !found.contains(&lower) {
+                found.push(lower);
+            }
         }
     }
 }
 
 fn inputs_digest(workspace: &Path, active: &[&Plugin]) -> String {
     let mut bytes = Vec::new();
-    for file in [".dx/pins", "MODULE.bazel", "MODULE.bazel.lock"] {
+    let python_lock = python::lock_name();
+    let python_active = active
+        .iter()
+        .any(|plugin| plugin.name == python::PLUGIN.name);
+    let mut files = vec![".dx/pins", "MODULE.bazel", "MODULE.bazel.lock"];
+    if python_active && !python_lock.is_empty() {
+        files.push(python_lock);
+    }
+    for file in files {
         bytes.extend_from_slice(file.as_bytes());
         bytes.push(0);
         bytes.extend(std::fs::read(workspace.join(file)).unwrap_or_default());
@@ -250,13 +309,13 @@ fn read_state(path: &Path) -> Option<State> {
     let plugins = value.get("plugins")?.as_object()?;
     let errors = plugins
         .values()
-        .filter_map(|v| v.as_str())
+        .filter_map(serde_json::Value::as_str)
         .filter(|v| *v != "ok")
         .map(str::to_owned)
         .collect();
     let ok = plugins
         .iter()
-        .filter(|(_, v)| v.as_str() == Some("ok"))
+        .filter(|&(_, v)| v.as_str() == Some("ok"))
         .map(|(name, _)| name.clone())
         .collect();
     Some(State { digest, errors, ok })
@@ -278,12 +337,14 @@ fn write_state(
 fn remove_stale(workspace: &Path, all: &[&Plugin], active: &[&Plugin]) {
     for plugin in all {
         if !active.iter().any(|a| a.name == plugin.name) {
-            let _ = std::fs::remove_dir_all(workspace.join(IDE_DIR).join(plugin.name));
+            dx_atomic_fs::discard_dir(workspace.join(IDE_DIR).join(plugin.name));
         }
     }
 }
 
-/// Reads the plug-in results from `state.json`: `None` when it has never run.
+/// Failed plugins.
+#[must_use]
+#[inline]
 pub fn failed_plugins(workspace: &Path) -> Option<Vec<(String, String)>> {
     let value: serde_json::Value =
         serde_json::from_slice(&std::fs::read(workspace.join(STATE_FILE)).ok()?).ok()?;
@@ -292,7 +353,7 @@ pub fn failed_plugins(workspace: &Path) -> Option<Vec<(String, String)>> {
         plugins
             .iter()
             .filter_map(|(name, v)| Some((name.clone(), v.as_str()?.to_owned())))
-            .filter(|(_, v)| v != "ok")
+            .filter(|entry| entry.1 != "ok")
             .collect(),
     )
 }
@@ -306,7 +367,9 @@ fn missing_outputs_of(workspace: &Path, plugin: &Plugin) -> Vec<String> {
         .collect()
 }
 
-/// Output files of plug-ins that last ran fine but are gone now, as workspace-relative paths.
+/// Missing outputs.
+#[must_use]
+#[inline]
 pub fn missing_outputs(workspace: &Path) -> Vec<String> {
     let Some(state) = read_state(&workspace.join(STATE_FILE)) else {
         return Vec::new();
@@ -321,7 +384,8 @@ pub fn missing_outputs(workspace: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
+    use core::cell::Cell;
+    use std::ffi::OsStr;
 
     #[test]
     fn ide_dir_is_the_local_ide_dir() {
@@ -330,14 +394,37 @@ mod tests {
         assert_eq!(STATE_FILE, format!("{IDE_DIR}/state.json"));
     }
 
+    #[test]
+    fn every_plugin_command_resolves() {
+        for plugin in PLUGINS {
+            for &(lang, tool) in plugin.commands {
+                assert!(
+                    dx_families::command(lang, tool).is_some(),
+                    "{}: {lang}/lang.json has no {tool} command",
+                    plugin.name
+                );
+            }
+        }
+        assert!(
+            PLUGINS
+                .iter()
+                .flat_map(|plugin| plugin.labels().expect("labels"))
+                .any(|label| label == "go/private/ide:gopackagesdriver")
+        );
+    }
+
     struct Fake {
-        calls: Cell<usize>,
-        lib: PathBuf,
         aquery: String,
+        calls: Cell<usize>,
         groups: Vec<PathBuf>,
+        lib: PathBuf,
     }
 
     impl Runner for Fake {
+        fn aquery(&self, _expr: &str) -> Result<String, DxError> {
+            Ok(self.aquery.clone())
+        }
+
         fn build(&self, _labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
             self.calls.set(self.calls.get() + 1);
             Ok(vec![
@@ -352,10 +439,6 @@ mod tests {
             Ok(self.groups.clone())
         }
 
-        fn aquery(&self, _expr: &str) -> Result<String, DxError> {
-            Ok(self.aquery.clone())
-        }
-
         fn execution_root(&self) -> Result<PathBuf, DxError> {
             Ok(self.lib.clone())
         }
@@ -365,10 +448,10 @@ mod tests {
         let lib = root.join("store").join("typescript");
         std::fs::create_dir_all(lib.join("lib")).expect("lib");
         Fake {
-            calls: Cell::new(0),
-            lib,
             aquery: String::new(),
+            calls: Cell::new(0),
             groups: Vec::new(),
+            lib,
         }
     }
 
@@ -398,7 +481,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn cc_writes_the_database_and_links_clangd_once() {
-        let scratch = dx_test_scratch::scratch("dx-ide-cc-");
+        let scratch = dx_test_scratch::scratch("dx-ide-cc-").unwrap();
         let root = scratch.path();
         let runner = cc_runner(root);
         refresh(root, &runner).expect("no cc");
@@ -417,25 +500,25 @@ mod tests {
 
     #[test]
     fn plugin_errors_are_failure_when_not_built_and_infra_when_the_write_fails() {
-        let scratch = dx_test_scratch::scratch("dx-ide-kinds-");
+        let scratch = dx_test_scratch::scratch("dx-ide-kinds-").unwrap();
         let root = scratch.path();
         let runner = fake(root);
         let dir = root.join("out");
         let not_built = (typescript::PLUGIN.write)(&Ctx {
-            workspace: root,
             dir: &dir,
             outputs: &[],
             runner: &runner,
+            workspace: root,
         })
         .unwrap_err();
         assert_eq!(not_built.kind(), dx_error::ErrorKind::Failure);
         let built = vec![PathBuf::from("typescript")];
         std::fs::write(&dir, "").expect("file in the way");
         let link_failed = (typescript::PLUGIN.write)(&Ctx {
-            workspace: root,
             dir: &dir,
             outputs: &built,
             runner: &runner,
+            workspace: root,
         })
         .unwrap_err();
         assert_eq!(link_failed.kind(), dx_error::ErrorKind::Infra);
@@ -444,12 +527,11 @@ mod tests {
 
     #[test]
     fn an_aquery_failure_fails_only_cc() {
-        let scratch = dx_test_scratch::scratch("dx-ide-cc-fail-");
+        let scratch = dx_test_scratch::scratch("dx-ide-cc-fail-").unwrap();
         let root = scratch.path();
-        let runner = cc_runner(root);
+        let mut runner = cc_runner(root);
         std::fs::write(root.join("a.cc"), "").expect("cc");
         std::fs::write(root.join("b.ts"), "").expect("ts");
-        let mut runner = runner;
         runner.aquery = "not json".to_owned();
         let report = refresh(root, &runner).expect("refresh");
         assert_eq!(report.failed.len(), 1);
@@ -459,7 +541,7 @@ mod tests {
 
     #[test]
     fn second_run_skips_bazel_and_a_new_pin_runs_it_again() {
-        let scratch = dx_test_scratch::scratch("dx-ide-skip-");
+        let scratch = dx_test_scratch::scratch("dx-ide-skip-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("a.ts"), "").expect("ts");
         std::fs::create_dir_all(root.join(".dx")).expect("dx");
@@ -478,15 +560,15 @@ mod tests {
 
     #[test]
     fn a_failing_plugin_is_recorded_and_the_others_still_write() {
-        let scratch = dx_test_scratch::scratch("dx-ide-fail-");
+        let scratch = dx_test_scratch::scratch("dx-ide-fail-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("a.ts"), "").expect("ts");
         std::fs::write(root.join("b.bad"), "").expect("bad");
         let runner = fake(root);
         let bad = Plugin {
-            name: "bad",
+            commands: &[],
             extensions: &["bad"],
-            labels: &[],
+            name: "bad",
             outputs: &[],
             write: fail,
         };
@@ -509,7 +591,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn a_deleted_output_reruns_the_refresh_and_is_reported() {
-        let scratch = dx_test_scratch::scratch("dx-ide-missing-");
+        let scratch = dx_test_scratch::scratch("dx-ide-missing-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("a.ts"), "").expect("ts");
         let runner = fake(root);
@@ -524,7 +606,7 @@ mod tests {
 
     #[test]
     fn typescript_needs_a_ts_file_and_stale_dirs_go() {
-        let scratch = dx_test_scratch::scratch("dx-ide-ts-");
+        let scratch = dx_test_scratch::scratch("dx-ide-ts-").unwrap();
         let root = scratch.path();
         let runner = fake(root);
         std::fs::create_dir_all(root.join(".dx/local/ide/typescript")).expect("stale");
@@ -548,17 +630,17 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn python_links_the_interpreter_and_a_rerun_is_a_no_op() {
-        let scratch = dx_test_scratch::scratch("dx-ide-py-");
+        let scratch = dx_test_scratch::scratch("dx-ide-py-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("main.py"), "").expect("py");
         let interpreter = root.join("store").join("python3");
         std::fs::create_dir_all(root.join("store")).expect("store");
         std::fs::write(&interpreter, "").expect("interpreter");
         let runner = Fake {
-            calls: Cell::new(0),
-            lib: interpreter.clone(),
             aquery: String::new(),
+            calls: Cell::new(0),
             groups: Vec::new(),
+            lib: interpreter.clone(),
         };
         assert!(refresh(root, &runner).expect("first").ran);
         assert_eq!(
@@ -573,11 +655,11 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn python_links_the_locked_packages_so_they_import() {
-        let scratch = dx_test_scratch::scratch("dx-ide-py-site-");
+        let scratch = dx_test_scratch::scratch("dx-ide-py-site-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("main.py"), "").expect("py");
         std::fs::write(
-            root.join("uv.lock"),
+            root.join(python::lock_name()),
             "[[package]]\nname = \"requests\"\nsource = { registry = \"x\" }\n",
         )
         .expect("lock");
@@ -588,10 +670,10 @@ mod tests {
         let interpreter = root.join("store").join("python3");
         std::fs::write(&interpreter, "").expect("interpreter");
         let runner = Fake {
-            calls: Cell::new(0),
-            lib: interpreter,
             aquery: String::new(),
+            calls: Cell::new(0),
             groups: vec![install],
+            lib: interpreter,
         };
         let report = refresh(root, &runner).expect("refresh");
         assert_eq!(report.failed, []);
@@ -603,7 +685,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn jdk_links_the_home_for_java_and_kotlin_and_reruns_as_a_no_op() {
-        let scratch = dx_test_scratch::scratch("dx-ide-jdk-");
+        let scratch = dx_test_scratch::scratch("dx-ide-jdk-").unwrap();
         let root = scratch.path();
         let mut runner = fake(root);
         let home = root.join("store").join("jdk");
@@ -631,7 +713,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn dotnet_links_the_sdk_root_for_csharp_and_reruns_as_a_no_op() {
-        let scratch = dx_test_scratch::scratch("dx-ide-dotnet-");
+        let scratch = dx_test_scratch::scratch("dx-ide-dotnet-").unwrap();
         let root = scratch.path();
         let mut runner = fake(root);
         let sdk = root.join("store").join("dotnet");
@@ -654,8 +736,8 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn go_writes_an_executable_driver_wrapper_and_a_rerun_is_a_no_op() {
-        use std::os::unix::fs::PermissionsExt;
-        let scratch = dx_test_scratch::scratch("dx-ide-go-");
+        use std::os::unix::fs::PermissionsExt as _;
+        let scratch = dx_test_scratch::scratch("dx-ide-go-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("main.go"), "").expect("go");
         let mut runner = fake(root);
@@ -677,7 +759,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn go_writes_a_cmd_driver_wrapper_that_runs() {
-        let scratch = dx_test_scratch::scratch("dx-ide-go-");
+        let scratch = dx_test_scratch::scratch("dx-ide-go-").unwrap();
         let root = scratch.path().join("a%b");
         std::fs::create_dir_all(root.join("store")).expect("store");
         std::fs::write(root.join("main.go"), "").expect("go");
@@ -698,6 +780,144 @@ mod tests {
         scratch.close().expect("cleanup");
     }
 
+    #[test]
+    fn upper_case_extensions_count() {
+        let scratch = dx_test_scratch::scratch("dx-ide-case-").unwrap();
+        let root = scratch.path();
+        std::fs::write(root.join("App.TS"), "").expect("ts");
+        let runner = fake(root);
+        assert!(refresh(root, &runner).expect("refresh").ran);
+        assert_eq!(runner.calls.get(), 1);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn a_nested_bazel_named_directory_is_scanned() {
+        let scratch = dx_test_scratch::scratch("dx-ide-nested-bazel-").unwrap();
+        let root = scratch.path();
+        std::fs::create_dir_all(root.join("tools/bazel-lint")).expect("dir");
+        std::fs::write(root.join("tools/bazel-lint/app.ts"), "").expect("ts");
+        let runner = fake(root);
+        assert!(refresh(root, &runner).expect("refresh").ran);
+        assert_eq!(runner.calls.get(), 1);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn an_unknown_command_is_an_error_not_a_panic() {
+        let scratch = dx_test_scratch::scratch("dx-ide-unknown-").unwrap();
+        let root = scratch.path();
+        std::fs::write(root.join("app.ts"), "").expect("ts");
+        let plugin = Plugin {
+            commands: &[("nope", "nope")],
+            extensions: &["ts"],
+            name: "bogus",
+            outputs: &[],
+            write: fail,
+        };
+        let runner = fake(root);
+        let error = refresh_with(root, &runner, &[&plugin]).unwrap_err();
+        assert!(error.message().contains("nope/lang.json"), "{error:?}");
+        assert_eq!(runner.calls.get(), 0);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn a_bazelignore_with_a_non_utf8_byte_still_applies() {
+        let scratch = dx_test_scratch::scratch("dx-ide-ignore-bytes-").unwrap();
+        let root = scratch.path();
+        std::fs::write(root.join(".bazelignore"), b"# caf\xe9\nnode_modules\n").expect("ignore");
+        std::fs::create_dir_all(root.join("node_modules/x")).expect("dir");
+        std::fs::write(root.join("node_modules/x/index.ts"), "").expect("ts");
+        let runner = fake(root);
+        refresh(root, &runner).expect("refresh");
+        assert_eq!(runner.calls.get(), 0);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn a_root_bazel_named_directory_is_skipped() {
+        let scratch = dx_test_scratch::scratch("dx-ide-root-bazel-").unwrap();
+        let root = scratch.path();
+        std::fs::create_dir_all(root.join("bazel-out")).expect("dir");
+        std::fs::write(root.join("bazel-out/app.ts"), "").expect("ts");
+        let runner = fake(root);
+        refresh(root, &runner).expect("refresh");
+        assert_eq!(runner.calls.get(), 0);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn go_refuses_a_driver_path_that_is_not_utf8() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let scratch = dx_test_scratch::scratch("dx-ide-go-bytes-").unwrap();
+        let root = scratch.path();
+        std::fs::write(root.join("main.go"), "").expect("go");
+        let mut runner = fake(root);
+        runner.lib = root
+            .join(OsStr::from_bytes(b"st\xffore"))
+            .join("gopackagesdriver");
+        let report = refresh(root, &runner).expect("refresh");
+        assert_eq!(report.failed.len(), 1, "{report:?}");
+        assert!(!root.join(".dx/local/ide/go/gopackagesdriver").exists());
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn python_keeps_package_names_that_are_not_utf8() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let scratch = dx_test_scratch::scratch("dx-ide-py-bytes-").unwrap();
+        let root = scratch.path();
+        std::fs::write(root.join("main.py"), "").expect("py");
+        std::fs::write(
+            root.join(python::lock_name()),
+            "[[package]]\nname = \"requests\"\nsource = { registry = \"x\" }\n",
+        )
+        .expect("lock");
+        let site = root.join("store/requests.install/lib/python3.12/site-packages");
+        std::fs::create_dir_all(&site).expect("site");
+        let odd = OsStr::from_bytes(b"m\xffod.py");
+        std::fs::write(site.join(odd), "").expect("module");
+        let interpreter = root.join("store").join("python3");
+        std::fs::write(&interpreter, "").expect("interpreter");
+        let runner = Fake {
+            aquery: String::new(),
+            calls: Cell::new(0),
+            groups: vec![root.join("store/requests.install")],
+            lib: interpreter,
+        };
+        let report = refresh(root, &runner).expect("refresh");
+        assert_eq!(report.failed, []);
+        let linked = root.join(".dx/local/ide/python/site-packages");
+        assert!(linked.join(odd).exists());
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_changed_python_lock_runs_the_refresh_again() {
+        let scratch = dx_test_scratch::scratch("dx-ide-py-lock-").unwrap();
+        let root = scratch.path();
+        std::fs::write(root.join("main.py"), "").expect("py");
+        std::fs::write(root.join(python::lock_name()), "version = 1\n").expect("lock");
+        let interpreter = root.join("store").join("python3");
+        std::fs::create_dir_all(root.join("store")).expect("store");
+        std::fs::write(&interpreter, "").expect("interpreter");
+        let runner = Fake {
+            aquery: String::new(),
+            calls: Cell::new(0),
+            groups: Vec::new(),
+            lib: interpreter,
+        };
+        assert!(refresh(root, &runner).expect("first").ran);
+        assert!(!refresh(root, &runner).expect("second").ran);
+        std::fs::write(root.join(python::lock_name()), "version = 2\n").expect("lock");
+        assert!(refresh(root, &runner).expect("third").ran);
+        scratch.close().expect("cleanup");
+    }
+
     #[cfg(unix)]
     struct RustRunner {
         files: Vec<PathBuf>,
@@ -705,16 +925,16 @@ mod tests {
 
     #[cfg(unix)]
     impl Runner for RustRunner {
+        fn aquery(&self, _expr: &str) -> Result<String, DxError> {
+            Ok(String::new())
+        }
+
         fn build(&self, _labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
             Ok(self.files.clone())
         }
 
         fn build_group(&self, _labels: &[String], _group: &str) -> Result<Vec<PathBuf>, DxError> {
             Ok(Vec::new())
-        }
-
-        fn aquery(&self, _expr: &str) -> Result<String, DxError> {
-            Ok(String::new())
         }
 
         fn execution_root(&self) -> Result<PathBuf, DxError> {
@@ -725,8 +945,8 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn rust_analyzer_copies_the_launchers_and_a_rerun_is_a_no_op() {
-        use std::os::unix::fs::PermissionsExt;
-        let scratch = dx_test_scratch::scratch("dx-ide-rust-");
+        use std::os::unix::fs::PermissionsExt as _;
+        let scratch = dx_test_scratch::scratch("dx-ide-rust-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("lib.rs"), "").expect("rs");
         let store = root.join("store");

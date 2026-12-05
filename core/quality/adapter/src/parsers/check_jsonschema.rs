@@ -1,22 +1,26 @@
+//! Parser for check jsonschema output.
+
 use std::collections::BTreeSet;
 
-use super::{FileFinding, ParseError, as_text, code_name, point};
+use super::common::{FileFinding, ParseError, as_text, code_name, point};
 use crate::json_schema::{self, Filetype};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "check_jsonschema";
-/// Rule id of a validation error.
 pub const RULE_VALIDATION: &str = "json-schema";
-/// Rule id of a file the tool could not read as its filetype.
 pub const RULE_PARSE: &str = "parse-error";
 
-/// One path `check-jsonschema` was handed, the owned file it stands for and that file's bytes.
+/// Check jsonschema target.
 #[derive(Debug, Clone, Copy)]
-pub struct CheckJsonschemaTarget<'a> {
-    pub reported: &'a str,
-    pub file: &'a str,
-    pub bytes: &'a [u8],
+pub struct CheckJsonschemaTarget<'input> {
+    /// The bytes.
+    pub bytes: &'input [u8],
+    /// The file.
+    pub file: &'input str,
+    /// The filetype.
     pub filetype: Filetype,
+    /// The reported.
+    pub reported: &'input str,
 }
 
 fn shape(detail: impl Into<String>) -> ParseError {
@@ -41,10 +45,10 @@ fn strings(report: &serde_json::Value, key: &str) -> Result<Option<Vec<String>>,
         .map(Some)
 }
 
-fn objects<'a>(
-    report: &'a serde_json::Value,
+fn objects<'input>(
+    report: &'input serde_json::Value,
     key: &str,
-) -> Result<&'a [serde_json::Value], ParseError> {
+) -> Result<&'input [serde_json::Value], ParseError> {
     report
         .get(key)
         .and_then(serde_json::Value::as_array)
@@ -52,23 +56,23 @@ fn objects<'a>(
         .ok_or_else(|| shape(format!("missing {key} (the report needs -vv)")))
 }
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
         .get(key)
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| shape(format!("{key} is missing or not a string")))
 }
 
-fn target<'a, 'b>(
-    targets: &'b [CheckJsonschemaTarget<'a>],
+fn target<'input, 'b>(
+    targets: &'b [CheckJsonschemaTarget<'input>],
     name: &str,
-) -> Result<&'b CheckJsonschemaTarget<'a>, ParseError> {
+) -> Result<&'b CheckJsonschemaTarget<'input>, ParseError> {
     targets
         .iter()
         .find(|target| target.reported == name)
         .ok_or_else(|| ParseError::UnknownFile {
-            tool: TOOL,
             path: name.to_owned(),
+            tool: TOOL,
         })
 }
 
@@ -100,77 +104,36 @@ fn finding(file: &str, rule: &str, message: String, line: u64, column: u64) -> F
     }
 }
 
-/// Parses `check-jsonschema --output-format json -vv`.
-///
-/// Fails closed: exit 0 needs `status: ok` over exactly the files handed in, exit 1 needs a
-/// failing report that accounts for every handed-in file, and exit 1 without a JSON report
-/// (an invalid schema or a failed `$ref`) is a process error carrying stderr.
-pub fn parse_check_jsonschema(
-    stdout: &[u8],
-    stderr: &[u8],
-    code: Option<i32>,
+fn check_clean_report(
+    value: &serde_json::Value,
     targets: &[CheckJsonschemaTarget<'_>],
-) -> Result<Vec<FileFinding>, ParseError> {
-    let stderr = String::from_utf8_lossy(stderr);
-    let stderr = stderr.trim();
-    if !matches!(code, Some(0 | 1)) {
-        return Err(shape(format!("exit {}: {stderr}", code_name(code))));
+    passed: &BTreeSet<&str>,
+) -> Result<(), ParseError> {
+    let errors = value.get("errors").and_then(serde_json::Value::as_array);
+    if errors.is_some_and(|errors| !errors.is_empty()) {
+        return Err(shape("exit 0 with errors"));
     }
-    let report = as_text(TOOL, stdout)?.trim();
-    if !report.starts_with('{') {
-        return Err(shape(format!(
-            "exit {} without a JSON report: {stderr}",
-            code_name(code)
-        )));
-    }
-    let value: serde_json::Value =
-        serde_json::from_str(report).map_err(|err| ParseError::Json {
-            tool: TOOL,
-            detail: err.to_string(),
-        })?;
-    let passed: BTreeSet<&str> = targets.iter().map(|target| target.reported).collect();
-    let status = text(&value, "status")?;
-    let mut findings = Vec::new();
-    match (code, status) {
-        (Some(0), "ok") => {
-            let errors = value.get("errors").and_then(serde_json::Value::as_array);
-            if errors.is_some_and(|errors| !errors.is_empty()) {
-                return Err(shape("exit 0 with errors"));
-            }
-            let checked = strings(&value, "checked_paths")?
-                .ok_or_else(|| shape("missing checked_paths (the report needs -vv)"))?;
-            for name in &checked {
-                target(targets, name)?;
-            }
-            let checked: BTreeSet<&str> = checked.iter().map(String::as_str).collect();
-            if checked != passed {
-                return Err(ParseError::Incomplete {
-                    tool: TOOL,
-                    detail: format!("checked {} of {} files", checked.len(), passed.len()),
-                });
-            }
-            return Ok(findings);
-        }
-        (Some(1), "fail") => {}
-        (_, other) => {
-            return Err(shape(format!(
-                "exit {} with status {other:?}",
-                code_name(code)
-            )));
-        }
-    }
-    let mut seen: BTreeSet<String> = strings(&value, "successes")?
-        .ok_or_else(|| shape("missing successes (the report needs -vv)"))?
-        .into_iter()
-        .collect();
-    for name in &seen {
+    let checked = strings(value, "checked_paths")?
+        .ok_or_else(|| shape("missing checked_paths (the report needs -vv)"))?;
+    for name in &checked {
         target(targets, name)?;
     }
-    let errors = objects(&value, "errors")?;
-    let parse_errors = objects(&value, "parse_errors")?;
-    if errors.is_empty() && parse_errors.is_empty() {
-        return Err(shape("exit 1 without an error"));
+    let checked_names: BTreeSet<&str> = checked.iter().map(String::as_str).collect();
+    if checked_names != *passed {
+        return Err(ParseError::Incomplete {
+            detail: format!("checked {} of {} files", checked_names.len(), passed.len()),
+            tool: TOOL,
+        });
     }
+    Ok(())
+}
+
+fn validation_findings(
+    errors: &[serde_json::Value],
+    targets: &[CheckJsonschemaTarget<'_>],
+    seen: &mut BTreeSet<String>,
+    findings: &mut Vec<FileFinding>,
+) -> Result<(), ParseError> {
     for error in errors {
         let name = text(error, "filename")?;
         let entry = target(targets, name)?;
@@ -194,6 +157,15 @@ pub fn parse_check_jsonschema(
             column,
         ));
     }
+    Ok(())
+}
+
+fn parse_error_findings(
+    parse_errors: &[serde_json::Value],
+    targets: &[CheckJsonschemaTarget<'_>],
+    seen: &mut BTreeSet<String>,
+    findings: &mut Vec<FileFinding>,
+) -> Result<(), ParseError> {
     for error in parse_errors {
         let name = text(error, "filename")?;
         let entry = target(targets, name)?;
@@ -206,15 +178,77 @@ pub fn parse_check_jsonschema(
         };
         findings.push(finding(entry.file, RULE_PARSE, message, line, column));
     }
-    let seen: BTreeSet<&str> = seen.iter().map(String::as_str).collect();
-    if seen != passed {
-        return Err(ParseError::Incomplete {
+    Ok(())
+}
+
+/// Parses check jsonschema.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
+pub fn parse_check_jsonschema(
+    stdout: &[u8],
+    stderr: &[u8],
+    code: Option<i32>,
+    targets: &[CheckJsonschemaTarget<'_>],
+) -> Result<Vec<FileFinding>, ParseError> {
+    let stderr_text = String::from_utf8_lossy(stderr);
+    let cause = stderr_text.trim();
+    if !matches!(code, Some(0i32 | 1i32)) {
+        return Err(shape(format!("exit {}: {cause}", code_name(code))));
+    }
+    let report = as_text(TOOL, stdout)?.trim();
+    if !report.starts_with('{') {
+        return Err(shape(format!(
+            "exit {} without a JSON report: {cause}",
+            code_name(code)
+        )));
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(report).map_err(|err| ParseError::Json {
+            detail: err.to_string(),
             tool: TOOL,
+        })?;
+    let passed: BTreeSet<&str> = targets.iter().map(|target| target.reported).collect();
+    let status = text(&value, "status")?;
+    let mut findings = Vec::new();
+    match (code, status) {
+        (Some(0i32), "ok") => {
+            check_clean_report(&value, targets, &passed)?;
+            return Ok(findings);
+        }
+        (Some(1i32), "fail") => {}
+        (_, other) => {
+            return Err(shape(format!(
+                "exit {} with status {other:?}",
+                code_name(code)
+            )));
+        }
+    }
+    let mut seen: BTreeSet<String> = strings(&value, "successes")?
+        .ok_or_else(|| shape("missing successes (the report needs -vv)"))?
+        .into_iter()
+        .collect();
+    for name in &seen {
+        target(targets, name)?;
+    }
+    let errors = objects(&value, "errors")?;
+    let parse_errors = objects(&value, "parse_errors")?;
+    if errors.is_empty() && parse_errors.is_empty() {
+        return Err(shape("exit 1 without an error"));
+    }
+    validation_findings(errors, targets, &mut seen, &mut findings)?;
+    parse_error_findings(parse_errors, targets, &mut seen, &mut findings)?;
+    let seen_names: BTreeSet<&str> = seen.iter().map(String::as_str).collect();
+    if seen_names != passed {
+        return Err(ParseError::Incomplete {
             detail: format!(
                 "the report accounts for {} of {} files",
-                seen.len(),
+                seen_names.len(),
                 passed.len()
             ),
+            tool: TOOL,
         });
     }
     Ok(findings)
@@ -224,19 +258,19 @@ pub fn parse_check_jsonschema(
 mod tests {
     use super::*;
 
-    fn targets<'a>(bytes: &'a [u8]) -> Vec<CheckJsonschemaTarget<'a>> {
+    fn targets(bytes: &[u8]) -> Vec<CheckJsonschemaTarget<'_>> {
         vec![
             CheckJsonschemaTarget {
-                reported: "/s/a.json",
-                file: "a.json",
                 bytes,
+                file: "a.json",
                 filetype: Filetype::Json,
+                reported: "/s/a.json",
             },
             CheckJsonschemaTarget {
-                reported: "/s/b.json",
-                file: "b.json",
                 bytes: b"{}",
+                file: "b.json",
                 filetype: Filetype::Json,
+                reported: "/s/b.json",
             },
         ]
     }
@@ -267,7 +301,7 @@ mod tests {
             Err(ParseError::UnknownFile { .. })
         ));
         let no_paths = r#"{"status":"ok","errors":[]}"#;
-        assert!(run(no_paths, 0, A).is_err());
+        assert!(run(no_paths, 0, A).err().is_some());
     }
 
     #[test]
@@ -314,12 +348,12 @@ mod tests {
             Err(ParseError::UnknownFile { .. })
         ));
         let none = r#"{"status":"fail","successes":["/s/a.json","/s/b.json"],"errors":[],"parse_errors":[]}"#;
-        assert!(run(none, 1, A).is_err());
-        assert!(run(CLEAN, 1, A).is_err());
+        assert!(run(none, 1, A).err().is_some());
+        assert!(run(CLEAN, 1, A).err().is_some());
         let dirty_zero = r#"{"status":"fail","successes":[],"errors":[],"parse_errors":[]}"#;
-        assert!(run(dirty_zero, 0, A).is_err());
-        assert!(run("{not json", 0, A).is_err());
-        assert!(run("[]", 0, A).is_err());
+        assert!(run(dirty_zero, 0, A).err().is_some());
+        assert!(run("{not json", 0, A).err().is_some());
+        assert!(run("[]", 0, A).err().is_some());
     }
 
     #[test]
@@ -327,22 +361,30 @@ mod tests {
         let err = parse_check_jsonschema(
             b"",
             b"Failure resolving $ref within schema\n",
-            Some(1),
+            Some(1i32),
             &targets(A),
         )
         .unwrap_err();
         assert!(err.to_string().contains("Failure resolving $ref"), "{err}");
         assert!(
-            parse_check_jsonschema(CLEAN.as_bytes(), b"boom", Some(2), &targets(A))
+            parse_check_jsonschema(CLEAN.as_bytes(), b"boom", Some(2i32), &targets(A))
                 .unwrap_err()
                 .to_string()
                 .contains("boom")
         );
-        assert!(parse_check_jsonschema(CLEAN.as_bytes(), b"", None, &targets(A)).is_err());
+        assert!(
+            parse_check_jsonschema(CLEAN.as_bytes(), b"", None, &targets(A))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn non_utf8_output_is_rejected() {
-        assert!(parse_check_jsonschema(&[0xff, 0xfe], b"", Some(0), &targets(A)).is_err());
+        assert!(
+            parse_check_jsonschema(&[0xff, 0xfe], b"", Some(0i32), &targets(A))
+                .err()
+                .is_some()
+        );
     }
 }

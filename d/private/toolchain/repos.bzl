@@ -1,16 +1,15 @@
 """Hermetic LDC acquisition, the pinned rules_d sources and toolchain registration."""
 
-load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "JAMMY_RUNTIME_MIRROR")
 load("//core:deb_closure.bzl", "deb_closure")
-load("//core:seven_zip.bzl", "seven_zip_extract", "seven_zip_fetch")
-load("//core:toolchain.bzl", "toolchain_target")
+load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "jammy_deb_urls")
+load("//core:repo.bzl", "fetch_pinned")
+load("//core:toolchain.bzl", "cell_repo")
+load("//qt/private/toolchain:seven_zip.bzl", "seven_zip_extract", "seven_zip_fetch")
 load(":pins.bzl", "LDC_CELLS", "LDC_VERSION")
 
 HUB_NAME = "dx_d_toolchains"
 
 CLOSURE_DIR = "dx_closure"
-
-LDC_PREFIX = "dx_d_ldc_"
 
 VERSION_FILE = "DX_LDC_VERSION"
 
@@ -25,32 +24,6 @@ ADDON_DIR = "_dx_addon"
 def ldc_required_paths(cell):
     """Returns the paths one LDC cell's archive must provide."""
     return [cell.ldc, cell.compiler, "etc/ldc2.conf", cell.druntime, cell.phobos]
-
-DROPPED_PATHS = [
-    ".bazelignore",
-    ".bazelrc",
-    ".bazelversion",
-    ".bcr",
-    ".github",
-    ".pre-commit-config.yaml",
-    "MODULE.bazel",
-    "MODULE.bazel.lock",
-    "REPO.bazel",
-    "WORKSPACE.bazel",
-    "_typos.toml",
-    "d/extensions.bzl",
-    "d/private/toolchains_repo.bzl",
-    "d/repositories.bzl",
-    "d/tests",
-    "docs",
-    "dub",
-    "e2e",
-    "renovate.json",
-    "tools",
-]
-
-ROOT_BUILD = """exports_files(["LICENSE"])
-"""
 
 DMD_FILEGROUP = """filegroup(
     name = "dmd",
@@ -111,7 +84,7 @@ filegroup(
 )
 
 d_toolchain(
-    name = "d_toolchain",
+    name = "toolchain",
     compiler_flags = {compiler_flags},
     d_compiler = ":dmd",
     druntime = ":druntime",
@@ -121,106 +94,9 @@ d_toolchain(
 )
 """
 
-_LIBDPARSE_BUILD = """load("@rules_d//d:defs.bzl", "d_library")
-
-package(default_visibility = ["//visibility:public"])
-
-d_library(
-    name = "dparse",
-    srcs = glob(["src/**/*.d"]),
-    imports = ["src"],
-)
-"""
-
-_CONTAINERS_BUILD = """load("@rules_d//d:defs.bzl", "d_library")
-
-package(default_visibility = ["//visibility:public"])
-
-d_library(
-    name = "containers",
-    srcs = glob(["src/**/*.d"]),
-    imports = ["src"],
-)
-"""
-
-_INIFILED_BUILD = """load("@rules_d//d:defs.bzl", "d_library")
-
-package(default_visibility = ["//visibility:public"])
-
-d_library(
-    name = "inifiled",
-    srcs = glob(["source/**/*.d"]),
-    imports = ["source"],
-)
-"""
-
-_DDOC_BUILD = """load("@rules_d//d:defs.bzl", "d_library")
-
-package(default_visibility = ["//visibility:public"])
-
-d_library(
-    name = "ddoc",
-    srcs = glob([
-        "src/**/*.d",
-        "common/source/**/*.d",
-    ]),
-    imports = [
-        "common/source",
-        "src",
-    ],
-    deps = ["@dx_d_libdparse//:dparse"],
-)
-"""
-
-_DSYMBOL_BUILD = """load("@rules_d//d:defs.bzl", "d_library")
-
-package(default_visibility = ["//visibility:public"])
-
-d_library(
-    name = "dsymbol",
-    srcs = glob(
-        ["dsymbol/src/**/*.d"],
-        exclude = ["dsymbol/src/dsymbol/tests.d"],
-    ),
-    imports = ["dsymbol/src"],
-    deps = [
-        "@dx_d_containers//:containers",
-        "@dx_d_libdparse//:dparse",
-    ],
-)
-"""
-
-TOOL_BUILDS = {
-    "dx_d_containers": _CONTAINERS_BUILD,
-    "dx_d_dcd": _DSYMBOL_BUILD,
-    "dx_d_inifiled": _INIFILED_BUILD,
-    "dx_d_libddoc": _DDOC_BUILD,
-    "dx_d_libdparse": _LIBDPARSE_BUILD,
-}
-
-# Source roots of each tool repository. The D sources they hold are the corpus
-# gazelle/d parses to catch grammar regressions.
-TOOL_SRC_ROOTS = {
-    "dx_d_containers": ["src"],
-    "dx_d_dcd": ["dsymbol/src"],
-    "dx_d_inifiled": ["source"],
-    "dx_d_libddoc": ["common/source", "src"],
-    "dx_d_libdparse": ["src"],
-}
-
-def tool_build(tool):
-    """Returns the BUILD file of one tool repository: its build plus the d_srcs corpus filegroup."""
-    globs = ", ".join(['"{}/**/*.d"'.format(root) for root in TOOL_SRC_ROOTS[tool]])
-    return TOOL_BUILDS[tool] + """
-filegroup(
-    name = "d_srcs",
-    srcs = glob([{}]),
-)
-""".format(globs)
-
 def ldc_repository_name(cell):
     """Returns the repository name one qualified cell's LDC is acquired into."""
-    return LDC_PREFIX + cell
+    return cell_repo(HUB_NAME, cell)
 
 def ldc_runtime(cell):
     """Returns the pinned runtime closure packages one LDC cell needs."""
@@ -233,13 +109,10 @@ def ldc_runtime(cell):
     return packages
 
 def _extract_7z(rctx, cell):
-    """Unpacks a .7z LDC archive with the pinned 7-Zip and drops the scratch archive.
-
-    The extractor stays in SEVEN_ZIP_DIR: Windows arm64 keeps the emulated 7zr.exe locked, so deleting it fails the fetch.
-    """
+    """Unpacks a .7z LDC archive with the pinned 7-Zip and drops the scratch archive."""
     seven_zip = seven_zip_fetch(rctx, SEVEN_ZIP_DIR)
     archive = SCRATCH_DIR + "/" + cell.archive
-    rctx.download(url = cell.urls, output = archive, sha256 = cell.sha256)
+    fetch_pinned(rctx, urls = cell.urls, sha256 = cell.sha256, canonical_id = " ".join(cell.urls), download_as = archive)
     seven_zip_extract(rctx, seven_zip, archive, SCRATCH_DIR + "/out")
     rctx.delete(archive)
     for child in rctx.path(SCRATCH_DIR + "/out/" + cell.strip_prefix).readdir():
@@ -248,7 +121,7 @@ def _extract_7z(rctx, cell):
 
 def _overlay_addon(rctx, addon):
     """Overlays the kept paths of an LDC addon package onto the repository root."""
-    rctx.download_and_extract(url = addon.urls, sha256 = addon.sha256, output = ADDON_DIR)
+    fetch_pinned(rctx, urls = addon.urls, sha256 = addon.sha256, canonical_id = " ".join(addon.urls), output = ADDON_DIR)
     for path in addon.keep:
         rctx.rename(ADDON_DIR + "/" + path, path)
     rctx.delete(ADDON_DIR)
@@ -258,17 +131,13 @@ def _ldc_impl(rctx):
     if cell.archive.endswith(".7z"):
         _extract_7z(rctx, cell)
     else:
-        rctx.download_and_extract(
-            url = cell.urls,
-            sha256 = cell.sha256,
-            stripPrefix = cell.strip_prefix,
-        )
+        fetch_pinned(rctx, urls = cell.urls, sha256 = cell.sha256, canonical_id = " ".join(cell.urls), strip_prefix = cell.strip_prefix)
     if cell.addon:
         _overlay_addon(rctx, cell.addon)
     for path in ldc_required_paths(cell):
         if not rctx.path(path).exists:
             fail("LDC archive " + cell.archive + " has no " + path)
-    deb_closure(rctx, JAMMY_RUNTIME_MIRROR, ldc_runtime(rctx.attr.cell), CLOSURE_DIR)
+    deb_closure(rctx, jammy_deb_urls, ldc_runtime(rctx.attr.cell), CLOSURE_DIR)
     if cell.wrapper and cell.runtime:
         rctx.file(CLOSURE_MARKER, "")
     rctx.file(VERSION_FILE, LDC_VERSION + "\n")
@@ -308,15 +177,26 @@ ldc_repo = repository_rule(
     },
 )
 
-def hub_build():
-    """Returns the hub BUILD file: one D toolchain per qualified cell."""
-    content = []
-    for cell in sorted(LDC_CELLS.keys()):
-        content.append(toolchain_target(
-            name = cell,
-            exec_compatible_with = LDC_CELLS[cell].exec_compatible_with,
-            target_compatible_with = LDC_CELLS[cell].exec_compatible_with,
-            toolchain = "@{}//:d_toolchain".format(ldc_repository_name(cell)),
-            toolchain_type = str(Label("@rules_d//d:toolchain_type")),
-        ))
-    return "\n".join(content)
+CROSS_BUILD = """load("@rules_d//d:toolchain.bzl", "d_toolchain")
+
+package(default_visibility = ["//visibility:public"])
+
+d_toolchain(
+    name = "toolchain",
+    compiler_flags = {compiler_flags},
+    d_compiler = "@{host}//:dmd",
+    druntime = "@{target}//:druntime",
+    dub_tool = "@{host}//:dub",
+    libphobos = "@{target}//:libphobos",
+    linker_flags = [],
+)
+"""
+
+def cross_build(cross):
+    """Renders the BUILD file of one cross cell."""
+    target_flags = [flag for flag in LDC_CELLS[cross.target].compiler_flags if not flag.startswith("-mtriple=")]
+    return CROSS_BUILD.format(
+        compiler_flags = repr(target_flags + ["-mtriple=" + cross.triple]),
+        host = ldc_repository_name(cross.host),
+        target = ldc_repository_name(cross.target),
+    )

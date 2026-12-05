@@ -1,11 +1,14 @@
 use super::{ExceptionProblem, FindingRef, RiskException};
 
-pub fn is_obsolete(exception: &RiskException, findings: &[FindingRef]) -> bool {
+#[must_use]
+pub(crate) fn is_obsolete(exception: &RiskException, findings: &[FindingRef]) -> bool {
     !findings.iter().any(|finding| {
         finding.advisory == exception.advisory && finding.package == exception.package
     })
 }
 
+/// Check applies.
+#[inline]
 pub fn check_applies(
     exception: &RiskException,
     findings: &[FindingRef],

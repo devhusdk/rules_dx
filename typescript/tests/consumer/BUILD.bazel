@@ -1,0 +1,32 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library")
+
+# dx: written once, yours to edit
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "greet",
+    srcs = ["greet.ts"],
+    declaration = True,
+    tsconfig = ":tsconfig",
+    visibility = ["//visibility:public"],
+)
+
+typescript_binary(
+    name = "main_bin",
+    srcs = ["main.ts"],
+    main = "main.ts",
+    tsconfig = ":tsconfig",
+    deps = [":greet"],
+)

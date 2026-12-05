@@ -1,13 +1,15 @@
-"""Generated from every <lang>/lang.json by //core/modules:lang_json_test; refresh with UPDATE_EXPECT=1."""
+"""Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`."""
+
+visibility(["//core/...", "//ruby/...", "//tools/..."])
 
 LANGS = json.decode("""{
   "android": {
     "ecosystems": [],
     "entry_points": [
-      "java_android_library",
-      "kotlin_android_library",
+      "android_java_library",
+      "android_kotlin_library",
       "android_native_library",
-      "rust_android_apk",
+      "android_rust_apk",
       "android_apk_set",
       "android_check",
       "android_sign",
@@ -19,12 +21,52 @@ LANGS = json.decode("""{
     "lockfiles": [],
     "manifests": [],
     "name": "android",
-    "pins": [],
-    "platforms": [],
+    "pins": [
+      "pins.json"
+    ],
+    "platforms": [
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "quality": {
+      "aspects": {
+        "lint": [
+          "android_sdk_aspect"
+        ],
+        "typecheck": [
+          "android_sdk_aspect"
+        ]
+      },
+      "bzl": "android/private/quality:android_sdk.bzl",
+      "file_extensions": [],
+      "licenses": [
+        "android-sdk-license"
+      ]
+    },
+    "setup": {
+      "cc_toolchains": true,
+      "licenses": [
+        {
+          "id": "android-sdk-license",
+          "platforms": [
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ]
+        }
+      ]
+    },
     "title": "Android",
-    "tools": []
+    "tools": [],
+    "unsupported": {
+      "linux_arm64": "Google ships no Linux arm64 Android build-tools, platform-tools or NDK"
+    }
   },
   "ansible": {
+    "depcheck": "ansible",
     "ecosystems": [
       "ansible"
     ],
@@ -32,9 +74,11 @@ LANGS = json.decode("""{
       "ansible_library"
     ],
     "family": "core",
-    "lockfiles": [],
+    "lockfiles": [
+      "ansible.lock.json"
+    ],
     "manifests": [
-      "MODULE.bazel"
+      "requirements.yml"
     ],
     "name": "ansible",
     "pins": [],
@@ -45,33 +89,39 @@ LANGS = json.decode("""{
     ],
     "quality": {
       "aspects": {
+        "format": [
+          "real_ansible_format_aspect"
+        ],
         "lint": [
           "real_ansible_lint_aspect"
         ]
       },
       "bzl": "ansible/private/quality:ansible.bzl",
-      "every_workspace": true,
+      "classes": [
+        "ansible"
+      ],
       "file_extensions": [
         ".yaml",
         ".yml"
       ]
     },
+    "semver": false,
     "setup": {
       "hubs": [
         {
           "ecosystem": "ansible",
           "extension": "@rules_dx//ansible:extensions.bzl",
           "hub": "ansible_collections",
-          "imports": "name",
-          "lock": null,
-          "manifest": "MODULE.bazel",
-          "resolver": null,
+          "imports": "provides",
+          "lock": "ansible.lock.json",
+          "manifest": "requirements.yml",
+          "resolver": "@rules_dx//ansible/private/tools/lock",
           "state": null,
-          "tag": null
+          "tag": "lock"
         }
       ]
     },
-    "title": "ansible",
+    "title": "Ansible",
     "tools": [
       "ansible_lint",
       "yamlfmt"
@@ -89,7 +139,12 @@ LANGS = json.decode("""{
     },
     "ecosystems": [],
     "entry_points": [
-      "api_spec_library"
+      "api_spec_go_client",
+      "api_spec_library",
+      "api_spec_python_client",
+      "api_spec_rust_client",
+      "api_spec_typescript_client",
+      "api_spec_protobuf_doc_shard"
     ],
     "family": "generation",
     "lockfiles": [],
@@ -115,23 +170,16 @@ LANGS = json.decode("""{
           "real_protobuf_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/protobuf.bzl",
+      "classes": [
+        "api_spec",
+        "api_spec_ref"
+      ],
       "file_extensions": [
         ".proto"
-      ],
-      "probes": {
-        "format": [
-          "real_generation_format_probe_aspect"
-        ],
-        "lint": [
-          "real_generation_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_generation_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
-    "title": "api_spec",
+    "title": "OpenAPI and AsyncAPI",
     "tools": [
       "prettier",
       "redocly"
@@ -148,20 +196,40 @@ LANGS = json.decode("""{
       "apple_macos_app",
       "apple_macos_sign",
       "apple_macos_notarize",
-      "apple_provisioning",
-      "apple_toolchain_probe",
       "apple_simulator_boot",
       "apple_simulator_install",
-      "apple_simulator_launch"
+      "apple_simulator_launch",
+      "apple_dynamic_xcframework_import"
     ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
     "name": "apple",
-    "pins": [],
-    "platforms": [],
+    "pins": [
+      "pins.json"
+    ],
+    "platforms": [
+      "macos_arm64"
+    ],
+    "setup": {
+      "cc_toolchains": true,
+      "licenses": [
+        {
+          "id": "apple-xcode-license",
+          "platforms": [
+            "macos_arm64"
+          ]
+        }
+      ]
+    },
     "title": "Apple",
-    "tools": []
+    "tools": [],
+    "unsupported": {
+      "linux_arm64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS",
+      "linux_x86_64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS",
+      "windows_arm64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS",
+      "windows_x86_64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS"
+    }
   },
   "asciidoc": {
     "ecosystems": [],
@@ -180,7 +248,18 @@ LANGS = json.decode("""{
       "windows_arm64",
       "windows_x86_64"
     ],
-    "title": "asciidoc",
+    "quality": {
+      "bzl": "core/quality:families/core.bzl",
+      "classes": [
+        "asciidoc"
+      ],
+      "file_extensions": [
+        ".adoc",
+        ".asc",
+        ".asciidoc"
+      ]
+    },
+    "title": "AsciiDoc",
     "tools": [
       "lychee",
       "vale"
@@ -200,7 +279,8 @@ LANGS = json.decode("""{
     "entry_points": [
       "astro_library",
       "astro_build",
-      "astro_test"
+      "astro_test",
+      "astro_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -220,6 +300,22 @@ LANGS = json.decode("""{
     ],
     "quality": {
       "bzl": "javascript/private/quality:js.bzl",
+      "classes": [
+        "astro"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "prettier"
+        ],
+        "lint": [
+          "eslint",
+          "typos"
+        ],
+        "typecheck": [
+          "tsc"
+        ]
+      },
       "file_extensions": [
         ".astro"
       ]
@@ -242,7 +338,10 @@ LANGS = json.decode("""{
     },
     "ecosystems": [],
     "entry_points": [
-      "avro_library"
+      "avro_library",
+      "avro_cc_library",
+      "avro_java_library",
+      "avro_doc_shard"
     ],
     "family": "generation",
     "lockfiles": [],
@@ -266,6 +365,9 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "core/quality:families/generation.bzl",
+      "classes": [
+        "avro"
+      ],
       "file_extensions": [
         ".avsc"
       ]
@@ -285,9 +387,11 @@ LANGS = json.decode("""{
       "bicep_registry_module"
     ],
     "family": "core",
-    "lockfiles": [],
+    "lockfiles": [
+      "bicep.lock.json"
+    ],
     "manifests": [
-      "MODULE.bazel"
+      "*.bicep"
     ],
     "name": "bicep",
     "pins": [],
@@ -308,12 +412,42 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "bicep/private/quality:bicep.bzl",
+      "classes": [
+        "bicep"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "bicep"
+        ],
+        "lint": [
+          "bicep",
+          "trivy_config",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".bicep",
         ".bicepparam"
       ]
     },
-    "title": "bicep",
+    "setup": {
+      "hubs": [
+        {
+          "ecosystem": "bicep",
+          "extension": "@rules_dx//bicep:extensions.bzl",
+          "hub": "bicep",
+          "imports": "provides",
+          "lock": "bicep.lock.json",
+          "manifest": "*.bicep",
+          "resolver": "@rules_dx//bicep/private/tools/lock",
+          "state": null,
+          "tag": "lock"
+        }
+      ]
+    },
+    "title": "Bicep",
     "tools": [
       "bicep",
       "trivy_config"
@@ -322,7 +456,10 @@ LANGS = json.decode("""{
   "capnproto": {
     "ecosystems": [],
     "entry_points": [
-      "capnp_library"
+      "capnproto_cc_library",
+      "capnproto_java_library",
+      "capnproto_library",
+      "capnproto_rust_library"
     ],
     "family": "generation",
     "lockfiles": [],
@@ -348,14 +485,23 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "core/quality:families/generation.bzl",
+      "classes": [
+        "capnp"
+      ],
+      "family": "capnp",
       "file_extensions": [
         ".capnp"
       ]
     },
-    "title": "capnproto",
+    "title": "Cap'n Proto",
     "tools": []
   },
   "cc": {
+    "commands": {
+      "clangd": "@rules_dx//cc/private/tools/context:clangd",
+      "identity": "@rules_dx//cc/private/tools/context:identity",
+      "identity_exec": "@rules_dx//cc/private/tools/context:identity_exec"
+    },
     "depcheck": "cc",
     "docs": {
       "aspects": [
@@ -379,20 +525,20 @@ LANGS = json.decode("""{
     },
     "ecosystems": [],
     "entry_points": [
-      "cc_coverage_settings",
       "cc_library",
-      "objc_library",
+      "cc_objc_library",
       "cc_binary",
       "cc_test",
       "cc_fuzz_test",
-      "cc_bench"
+      "cc_bench",
+      "cc_doc_shard"
     ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
     "name": "cc",
     "pins": [
-      "private/toolchains/pins.bzl"
+      "pins.json"
     ],
     "platforms": [
       "linux_arm64",
@@ -413,7 +559,22 @@ LANGS = json.decode("""{
           "real_cc_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/cc.bzl",
+      "bzl": "cc/private/quality:cc.bzl",
+      "classes": [
+        "c",
+        "cpp"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "clang_format"
+        ],
+        "lint": [
+          "clang_tidy",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".c",
         ".cc",
@@ -429,20 +590,21 @@ LANGS = json.decode("""{
         ".ipp",
         ".m",
         ".mm"
-      ],
-      "probes": {
-        "format": [
-          "real_cc_format_probe_aspect"
-        ],
-        "lint": [
-          "real_cc_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_cc_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
+    "setup": {
+      "cc_toolchains": true,
+      "licenses": [
+        {
+          "id": "visual-studio-build-tools",
+          "platforms": [
+            "windows_arm64",
+            "windows_x86_64"
+          ]
+        }
+      ]
+    },
     "title": "C and C++",
     "tools": [
       "clang_format",
@@ -474,14 +636,27 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "cloudformation/private/quality:cloudformation.bzl",
-      "every_workspace": true,
+      "classes": [
+        "cloudformation"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "cfn_lint",
+          "trivy_config",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".yaml",
         ".yml",
-        ".json"
+        ".json",
+        ".template"
       ]
     },
-    "title": "cloudformation",
+    "title": "CloudFormation",
     "tools": [
       "cfn_lint",
       "prettier",
@@ -517,18 +692,26 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "cmake/private/quality:cmake.bzl",
-      "every_workspace": true,
+      "classes": [
+        "cmake"
+      ],
       "file_extensions": [
         ".cmake"
+      ],
+      "file_names": [
+        "CMakeLists.txt"
       ]
     },
-    "title": "cmake",
+    "title": "CMake",
     "tools": [
       "cmakelint",
       "gersemi"
     ]
   },
   "csharp": {
+    "commands": {
+      "dotnet_tool": "@rules_dx//csharp/private/ide:dotnet_tool"
+    },
     "depcheck": "csharp",
     "ecosystems": [
       "nuget"
@@ -539,10 +722,12 @@ LANGS = json.decode("""{
       "csharp_binary",
       "csharp_test",
       "csharp_bench",
-      "csharp_fuzz_test"
+      "csharp_fuzz_test",
+      "csharp_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
+      "nuget.lock.json",
       "paket.lock"
     ],
     "manifests": [
@@ -557,7 +742,32 @@ LANGS = json.decode("""{
       "windows_arm64",
       "windows_x86_64"
     ],
+    "quality": {
+      "bzl": "dotnet/private/quality:dotnet.bzl",
+      "classes": [
+        "csharp"
+      ],
+      "file_extensions": [
+        ".cs",
+        ".csproj"
+      ]
+    },
     "semver": false,
+    "setup": {
+      "hubs": [
+        {
+          "ecosystem": "nuget",
+          "extension": "@rules_dx//csharp:extensions.bzl",
+          "hub": "nuget",
+          "imports": "provides",
+          "lock": "nuget.lock.json",
+          "manifest": "paket.dependencies",
+          "resolver": "@rules_dx//csharp/private/tools/lock",
+          "state": "paket.lock",
+          "tag": "lock"
+        }
+      ]
+    },
     "title": "C#",
     "tools": [
       "csc",
@@ -573,16 +783,62 @@ LANGS = json.decode("""{
       "cuda_test",
       "cuda_objects",
       "cuda_component_library",
-      "cuda_gpu_env"
+      "cuda_doc_shard"
     ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
     "name": "cuda",
-    "pins": [],
-    "platforms": [],
+    "pins": [
+      "pins.json"
+    ],
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "quality": {
+      "bzl": "cc/private/quality:cc.bzl",
+      "classes": [
+        "cuda"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "clang_format"
+        ],
+        "lint": [
+          "clang_tidy",
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": []
+    },
+    "setup": {
+      "cc_toolchains": true,
+      "licenses": [
+        {
+          "id": "cuda-eula",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "windows_arm64",
+            "windows_x86_64"
+          ]
+        }
+      ]
+    },
     "title": "CUDA",
-    "tools": []
+    "tools": [
+      "clang_format",
+      "clang_tidy",
+      "nvcc_syntax"
+    ],
+    "unsupported": {
+      "macos_arm64": "NVIDIA ships no CUDA toolkit for macOS"
+    }
   },
   "d": {
     "depcheck": "d",
@@ -603,7 +859,8 @@ LANGS = json.decode("""{
       "d_binary",
       "d_test",
       "d_fuzz_test",
-      "d_bench"
+      "d_bench",
+      "d_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -614,9 +871,15 @@ LANGS = json.decode("""{
     ],
     "name": "d",
     "pins": [
-      "private/toolchain/pins.json"
+      "pins.json"
     ],
-    "platforms": [],
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
     "quality": {
       "aspects": {
         "format": [
@@ -630,41 +893,89 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "d/private/quality:d.bzl",
+      "classes": [
+        "d"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "dscanner",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".d"
-      ],
-      "probes": {
-        "format": [
-          "real_d_format_probe_aspect"
-        ],
-        "lint": [
-          "real_d_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_d_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
+      "cc_toolchains": true,
       "hubs": [
         {
           "ecosystem": "dub",
           "extension": "@rules_dx//d:extensions.bzl",
           "hub": "dub",
-          "imports": "name",
-          "lock": "dub.selections.json",
+          "imports": "provides",
+          "lock": "dub.lock.json",
           "manifest": "dub.json",
-          "resolver": null,
-          "state": null,
+          "resolver": "@rules_dx//d/private/tools/lock",
+          "state": "dub.selections.json",
           "tag": "lock"
         }
       ]
     },
     "title": "D",
-    "tools": []
+    "toolchains": {
+      "constraints": {
+        "os": {
+          "windows": [
+            "@llvm//constraints/windows/abi:msvc"
+          ]
+        }
+      },
+      "cross": [
+        [
+          "linux_arm64",
+          "linux_x86_64"
+        ],
+        [
+          "linux_x86_64",
+          "linux_arm64"
+        ],
+        [
+          "macos_arm64",
+          "linux_arm64"
+        ],
+        [
+          "windows_arm64",
+          "windows_x86_64"
+        ],
+        [
+          "windows_x86_64",
+          "windows_arm64"
+        ]
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "side": "both",
+      "target": "@dx_d_toolchains__{platform}//:toolchain",
+      "type": "@rules_dx//d:toolchain_type"
+    },
+    "tools": [
+      "ldc"
+    ]
   },
   "dart": {
+    "commands": {
+      "dart": "@rules_dx//dart/private/tools:dart"
+    },
     "depcheck": "dart",
     "docs": {
       "aspects": [
@@ -680,12 +991,15 @@ LANGS = json.decode("""{
     ],
     "entry_points": [
       "dart_codegen",
+      "dart_package_metadata",
       "dart_library",
       "dart_binary",
       "dart_js_binary",
       "dart_wasm_binary",
       "dart_test",
-      "dart_bench"
+      "dart_bench",
+      "dart_config",
+      "dart_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -700,6 +1014,7 @@ LANGS = json.decode("""{
       "linux_arm64",
       "linux_x86_64",
       "macos_arm64",
+      "windows_arm64",
       "windows_x86_64"
     ],
     "quality": {
@@ -715,20 +1030,25 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "dart/private/quality:dart.bzl",
-      "file_extensions": [
-        ".dart"
+      "classes": [
+        "dart"
       ],
-      "probes": {
+      "defaults": {
+        "audit": [],
         "format": [
-          "real_dart_format_probe_aspect"
+          "dart"
         ],
         "lint": [
-          "real_dart_lint_probe_aspect"
+          "dart",
+          "typos"
         ],
         "typecheck": [
-          "real_dart_typecheck_probe_aspect"
+          "dart"
         ]
-      }
+      },
+      "file_extensions": [
+        ".dart"
+      ]
     },
     "semver": true,
     "setup": {
@@ -740,7 +1060,7 @@ LANGS = json.decode("""{
           "imports": "name",
           "lock": "pubspec.lock",
           "manifest": "pubspec.yaml",
-          "resolver": null,
+          "resolver": "@rules_dx//dart/private/tools/lock",
           "state": null,
           "tag": "from_lock"
         }
@@ -775,10 +1095,28 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "dockerfile/private/quality:dockerfile.bzl",
-      "every_workspace": true,
-      "file_extensions": []
+      "classes": [
+        "dockerfile"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "hadolint",
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".containerfile",
+        ".dockerfile"
+      ],
+      "file_names": [
+        "Containerfile",
+        "Dockerfile"
+      ]
     },
-    "title": "dockerfile",
+    "title": "Dockerfile",
     "tools": [
       "hadolint",
       "prettier"
@@ -807,8 +1145,16 @@ LANGS = json.decode("""{
       "paket.dependencies"
     ],
     "name": "dotnet",
-    "pins": [],
-    "platforms": [],
+    "pins": [
+      "pins.json"
+    ],
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
     "quality": {
       "aspects": {
         "format": [
@@ -821,30 +1167,35 @@ LANGS = json.decode("""{
           "real_dotnet_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/dotnet.bzl",
-      "file_extensions": [
-        ".cs",
-        ".csproj",
-        ".fs",
-        ".fsproj",
-        ".fsx"
-      ],
-      "probes": {
-        "format": [
-          "real_dotnet_format_probe_aspect"
-        ],
-        "lint": [
-          "real_dotnet_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_dotnet_typecheck_probe_aspect"
-        ]
-      }
+      "bzl": "dotnet/private/quality:dotnet.bzl",
+      "file_extensions": []
     },
-    "title": "dotnet",
+    "title": ".NET",
+    "toolchains": {
+      "extra": [
+        {
+          "name": "bootstrap",
+          "target": "@dotnet_bootstrap_toolchains//:{dotnet}",
+          "type": "@rules_dx//dotnet:bootstrap_toolchain_type"
+        }
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "target": "@dotnet_toolchains//:{dotnet}",
+      "type": "@rules_dx//dotnet:toolchain_type"
+    },
     "tools": []
   },
   "elixir": {
+    "commands": {
+      "mix": "@rules_dx//elixir/private/tools:mix"
+    },
     "depcheck": "elixir",
     "docs": {
       "aspects": [
@@ -860,22 +1211,23 @@ LANGS = json.decode("""{
       "hex"
     ],
     "entry_points": [
-      "escript_archive",
-      "escript_headers",
       "elixir_app",
+      "elixir_bench",
+      "elixir_escript_archive",
+      "elixir_escript_headers",
       "elixir_test",
-      "elixir_bench"
+      "elixir_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
-      "mix.lock"
+      "hex.lock.json"
     ],
     "manifests": [
       "mix.exs"
     ],
     "name": "elixir",
     "pins": [
-      "private/toolchain/pins.json"
+      "pins.json"
     ],
     "platforms": [
       "linux_arm64",
@@ -893,14 +1245,43 @@ LANGS = json.decode("""{
           "real_elixir_lint_aspect"
         ]
       },
-      "bzl": "core/quality:families/beam.bzl",
+      "bzl": "erlang/private/quality:beam.bzl",
+      "classes": [
+        "elixir"
+      ],
       "file_extensions": [
         ".ex",
         ".exs"
       ]
     },
     "semver": false,
+    "setup": {
+      "hubs": [
+        {
+          "ecosystem": "hex",
+          "extension": "@rules_dx//elixir:extensions.bzl",
+          "hub": "hex",
+          "imports": "provides",
+          "lock": "hex.lock.json",
+          "manifest": "mix.exs",
+          "resolver": "@rules_dx//elixir/private/tools/lock",
+          "state": "mix.lock",
+          "tag": "lock"
+        }
+      ]
+    },
     "title": "Elixir",
+    "toolchains": {
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "target": "@dx_elixir//:toolchain",
+      "type": "@rules_dx//elixir:toolchain_type"
+    },
     "tools": [
       "credo",
       "dialyzer",
@@ -909,6 +1290,9 @@ LANGS = json.decode("""{
     ]
   },
   "erlang": {
+    "commands": {
+      "rebar3": "@rules_dx//erlang/private/tools:rebar3"
+    },
     "depcheck": "erlang",
     "docs": {
       "aspects": [
@@ -924,17 +1308,18 @@ LANGS = json.decode("""{
       "hex"
     ],
     "entry_points": [
-      "erlc_opts",
-      "erlang_xrl_yrl",
-      "erlang_nif",
-      "erlang_release",
       "erlang_app",
-      "erlang_test_app",
+      "erlang_bench",
       "erlang_bytecode",
+      "erlang_ct_suite_test",
+      "erlang_erlc_opts",
       "erlang_escript_archive",
       "erlang_eunit_test",
-      "erlang_ct_suite_test",
-      "erlang_bench"
+      "erlang_nif",
+      "erlang_release",
+      "erlang_test_app",
+      "erlang_xrl_yrl",
+      "erlang_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -945,7 +1330,7 @@ LANGS = json.decode("""{
     ],
     "name": "erlang",
     "pins": [
-      "private/toolchain/pins.json"
+      "pins.json"
     ],
     "platforms": [
       "linux_arm64",
@@ -966,25 +1351,37 @@ LANGS = json.decode("""{
           "real_erlang_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/beam.bzl",
+      "bzl": "erlang/private/quality:beam.bzl",
+      "classes": [
+        "erlang"
+      ],
       "file_extensions": [
         ".erl",
         ".hrl"
-      ],
-      "probes": {
-        "format": [
-          "real_beam_format_probe_aspect"
-        ],
-        "lint": [
-          "real_beam_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_beam_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "title": "Erlang",
+    "toolchains": {
+      "extra": [
+        {
+          "name": "otp",
+          "side": "exec",
+          "target": "@dx_erlang_toolchains__{platform}//:toolchain",
+          "type": "@rules_dx//erlang:exec_toolchain_type"
+        }
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "side": "target",
+      "target": "@dx_erlang_toolchains__{platform}//:toolchain",
+      "type": "@rules_dx//erlang:toolchain_type"
+    },
     "tools": [
       "dialyzer",
       "elvis",
@@ -995,7 +1392,11 @@ LANGS = json.decode("""{
   "flatbuffers": {
     "ecosystems": [],
     "entry_points": [
-      "flatbuffers_library"
+      "flatbuffers_library",
+      "flatbuffers_cc_library",
+      "flatbuffers_java_library",
+      "flatbuffers_rust_library",
+      "flatbuffers_conform_test"
     ],
     "family": "generation",
     "lockfiles": [],
@@ -1021,11 +1422,14 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "core/quality:families/generation.bzl",
+      "classes": [
+        "flatbuffers"
+      ],
       "file_extensions": [
         ".fbs"
       ]
     },
-    "title": "flatbuffers",
+    "title": "FlatBuffers",
     "tools": [
       "flatc"
     ]
@@ -1039,6 +1443,8 @@ LANGS = json.decode("""{
       "flutter_library",
       "flutter_test",
       "flutter_application",
+      "flutter_font_family",
+      "flutter_font",
       "flutter_web_app",
       "flutter_web_bundle",
       "flutter_android_app",
@@ -1053,9 +1459,20 @@ LANGS = json.decode("""{
     ],
     "name": "flutter",
     "pins": [],
-    "platforms": [],
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_x86_64"
+    ],
+    "setup": {
+      "cc_toolchains": true
+    },
     "title": "Flutter",
-    "tools": []
+    "tools": [],
+    "unsupported": {
+      "windows_arm64": "rules_flutter 0.3.0 and Flutter 3.50.0 ship no Windows arm64 host SDK (flutter/private/toolchains_repo.bzl HOST_PLATFORMS)"
+    }
   },
   "fortran": {
     "depcheck": "fortran",
@@ -1078,25 +1495,27 @@ LANGS = json.decode("""{
     "entry_points": [
       "fortran_library",
       "fortran_binary",
-      "fortran_test"
+      "fortran_test",
+      "fortran_doc_shard"
     ],
     "family": "core",
-    "lockfiles": [],
+    "lockfiles": [
+      "fpm.lock.json"
+    ],
     "manifests": [
       "fpm.toml"
     ],
     "name": "fortran",
     "pins": [
-      "private/toolchain/pins.json"
+      "pins.json"
     ],
     "platforms": [
-      "linux_x86_64"
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64"
     ],
     "quality": {
       "aspects": {
-        "format": [
-          "real_fortran_format_aspect"
-        ],
         "lint": [
           "real_fortran_lint_aspect"
         ],
@@ -1105,33 +1524,65 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "fortran/private/quality:fortran.bzl",
+      "classes": [
+        "fortran"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "fortitude",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".f",
         ".f03",
         ".f08",
         ".f90",
         ".f95"
-      ],
-      "probes": {
-        "format": [
-          "real_fortran_format_probe_aspect"
-        ],
-        "lint": [
-          "real_fortran_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_fortran_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
+    "setup": {
+      "cc_toolchains": true,
+      "hubs": [
+        {
+          "ecosystem": "fpm",
+          "extension": "@rules_dx//fortran:extensions.bzl",
+          "hub": "fpm",
+          "imports": "provides",
+          "lock": "fpm.lock.json",
+          "manifest": "fpm.toml",
+          "resolver": "@rules_dx//fortran/private/tools/lock",
+          "state": null,
+          "tag": "lock"
+        }
+      ]
+    },
     "title": "Fortran",
+    "toolchains": {
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64"
+      ],
+      "side": "both",
+      "target": "@dx_fortran_toolchains__{platform}//:toolchain",
+      "type": "@rules_dx//fortran:toolchain_type"
+    },
     "tools": [
-      "ffmt",
       "fortitude"
-    ]
+    ],
+    "unsupported": {
+      "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build"
+    }
   },
   "fsharp": {
+    "commands": {
+      "dotnet_tool": "@rules_dx//fsharp/private/ide:dotnet_tool"
+    },
     "depcheck": "fsharp",
     "ecosystems": [
       "nuget"
@@ -1141,7 +1592,8 @@ LANGS = json.decode("""{
       "fsharp_binary",
       "fsharp_test",
       "fsharp_bench",
-      "fsharp_fuzz_test"
+      "fsharp_fuzz_test",
+      "fsharp_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -1159,6 +1611,17 @@ LANGS = json.decode("""{
       "windows_arm64",
       "windows_x86_64"
     ],
+    "quality": {
+      "bzl": "dotnet/private/quality:dotnet.bzl",
+      "classes": [
+        "fsharp"
+      ],
+      "file_extensions": [
+        ".fs",
+        ".fsproj",
+        ".fsx"
+      ]
+    },
     "semver": false,
     "title": "F#",
     "tools": [
@@ -1168,6 +1631,10 @@ LANGS = json.decode("""{
     ]
   },
   "go": {
+    "commands": {
+      "go": "@rules_dx//go/private/tools:go",
+      "gopackagesdriver": "@rules_dx//go/private/ide:gopackagesdriver"
+    },
     "depcheck": "go",
     "docs": {
       "aspects": [
@@ -1186,7 +1653,8 @@ LANGS = json.decode("""{
       "go_binary",
       "go_test",
       "go_fuzz_test",
-      "go_bench"
+      "go_bench",
+      "go_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -1217,22 +1685,44 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "go/private/quality:go.bzl",
-      "file_extensions": [
-        ".go"
+      "classes": [
+        "go"
       ],
-      "probes": {
+      "defaults": {
+        "audit": [],
         "format": [
-          "real_go_format_probe_aspect"
+          "gofumpt"
         ],
         "lint": [
-          "real_go_lint_probe_aspect"
+          "errcheck",
+          "govet",
+          "staticcheck",
+          "typos"
         ],
         "typecheck": [
-          "real_go_typecheck_probe_aspect"
+          "gotype"
         ]
-      }
+      },
+      "file_extensions": [
+        ".go"
+      ]
     },
     "semver": true,
+    "setup": {
+      "hubs": [
+        {
+          "ecosystem": "go",
+          "extension": "@rules_dx//go:extensions.bzl",
+          "hub": "*",
+          "imports": "name",
+          "lock": "go.sum",
+          "manifest": "go.mod",
+          "resolver": null,
+          "state": null,
+          "tag": "from_file"
+        }
+      ]
+    },
     "title": "Go",
     "tools": [
       "errcheck",
@@ -1260,7 +1750,8 @@ LANGS = json.decode("""{
       "haskell_library",
       "haskell_binary",
       "haskell_test",
-      "haskell_bench"
+      "haskell_bench",
+      "haskell_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -1271,13 +1762,13 @@ LANGS = json.decode("""{
     ],
     "name": "haskell",
     "pins": [
-      "private/toolchain/pins.bzl",
-      "private/toolchain/pins.json"
+      "pins.json"
     ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
-      "macos_arm64"
+      "macos_arm64",
+      "windows_x86_64"
     ],
     "quality": {
       "aspects": {
@@ -1292,33 +1783,98 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "haskell/private/quality:haskell.bzl",
+      "classes": [
+        "haskell"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".hs"
-      ],
-      "probes": {
-        "format": [
-          "real_haskell_format_probe_aspect"
-        ],
-        "lint": [
-          "real_haskell_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_haskell_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
+    "setup": {
+      "cc_toolchains": true,
+      "hubs": [
+        {
+          "ecosystem": "cabal",
+          "extension": "@rules_dx//haskell:extensions.bzl",
+          "hub": "hackage",
+          "imports": "name",
+          "lock": "cabal.lock.json",
+          "manifest": "cabal.project",
+          "resolver": "@rules_dx//haskell/private/tools/lock",
+          "state": "cabal.project.freeze",
+          "tag": "lock"
+        }
+      ]
+    },
     "title": "Haskell",
+    "toolchains": {
+      "cross": [
+        [
+          "linux_arm64",
+          "linux_x86_64"
+        ],
+        [
+          "linux_x86_64",
+          "linux_arm64"
+        ],
+        [
+          "macos_arm64",
+          "linux_arm64"
+        ]
+      ],
+      "extra": [
+        {
+          "name": "cc",
+          "platforms": [
+            "windows_x86_64"
+          ],
+          "side": "both",
+          "target": "@dx_haskell_toolchains__{platform}//:cc-compiler-mingw64",
+          "target_settings": [
+            "@rules_dx//config:toolchains_on",
+            "@rules_dx//haskell/private/toolchain:ghc_mingw_enabled"
+          ],
+          "type": "@bazel_tools//tools/cpp:toolchain_type"
+        }
+      ],
+      "libc": [
+        "musl"
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_x86_64"
+      ],
+      "side": "both",
+      "target": "@dx_haskell_toolchains__{platform}//:toolchain-impl",
+      "target_settings": [
+        "@rules_dx//config:toolchains_on"
+      ],
+      "type": "@rules_dx//haskell:toolchain_type"
+    },
     "tools": [
       "hlint",
       "ormolu",
       "weeder"
-    ]
+    ],
+    "unsupported": {
+      "windows_arm64": "GHC 9.10.3 ships no Windows arm64 bindist"
+    }
   },
   "helm": {
     "ecosystems": [],
     "entry_points": [
-      "helm_chart"
+      "helm_library"
     ],
     "family": "core",
     "lockfiles": [],
@@ -1334,7 +1890,27 @@ LANGS = json.decode("""{
       "windows_arm64",
       "windows_x86_64"
     ],
-    "title": "helm",
+    "quality": {
+      "bzl": "kubernetes/private/quality:kubernetes.bzl",
+      "classes": [
+        "helm"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "helm",
+          "trivy_config",
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": [],
+      "file_names": [
+        "Chart.yaml"
+      ]
+    },
+    "title": "Helm",
     "tools": [
       "helm",
       "prettier",
@@ -1342,6 +1918,9 @@ LANGS = json.decode("""{
     ]
   },
   "java": {
+    "commands": {
+      "java_tool": "@rules_dx//java/private/ide:java_tool"
+    },
     "depcheck": "java",
     "docs": {
       "aspects": [
@@ -1359,19 +1938,21 @@ LANGS = json.decode("""{
       "java_library",
       "java_binary",
       "java_test",
-      "java_jmh_test",
       "java_fuzz_test",
-      "java_bench"
+      "java_bench",
+      "java_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
       "maven_install.json"
     ],
     "manifests": [
-      "MODULE.bazel"
+      "libs.versions.toml"
     ],
     "name": "java",
-    "pins": [],
+    "pins": [
+      "pins.json"
+    ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
@@ -1385,29 +1966,55 @@ LANGS = json.decode("""{
           "real_jvm_format_aspect"
         ],
         "lint": [
-          "real_jvm_lint_aspect"
+          "real_jvm_lint_aspect",
+          "real_pkl_lint_aspect"
         ],
         "typecheck": [
           "real_jvm_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/jvm.bzl",
-      "file_extensions": [
-        ".java"
+      "bzl": "java/private/quality:jvm.bzl",
+      "classes": [
+        "java"
       ],
-      "probes": {
+      "defaults": {
+        "audit": [],
         "format": [
-          "real_jvm_format_probe_aspect"
+          "google_java_format"
         ],
         "lint": [
-          "real_jvm_lint_probe_aspect"
+          "pmd",
+          "spotbugs",
+          "typos"
         ],
         "typecheck": [
-          "real_jvm_typecheck_probe_aspect"
+          "javac"
         ]
-      }
+      },
+      "file_extensions": [
+        ".java"
+      ]
     },
     "semver": false,
+    "setup": {
+      "flags": [
+        "build --experimental_strict_java_deps=error",
+        "build --javacopt=-Xlint:all"
+      ],
+      "hubs": [
+        {
+          "ecosystem": "maven",
+          "extension": "@rules_dx//java:extensions.bzl",
+          "hub": "maven",
+          "imports": "provides",
+          "lock": "maven_install.json",
+          "manifest": "libs.versions.toml",
+          "resolver": "@rules_dx//java/private/tools/lock",
+          "state": null,
+          "tag": "from_toml"
+        }
+      ]
+    },
     "title": "Java",
     "tools": [
       "google_java_format",
@@ -1439,7 +2046,10 @@ LANGS = json.decode("""{
       "javascript_binary",
       "javascript_test",
       "javascript_bench",
-      "javascript_fuzz_test"
+      "javascript_fuzz_test",
+      "javascript_web_app",
+      "javascript_web_bundle",
+      "javascript_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -1460,33 +2070,43 @@ LANGS = json.decode("""{
     "quality": {
       "aspects": {
         "format": [
-          "real_js_format_aspect"
+          "real_js_prettier_format_aspect",
+          "real_js_remark_format_aspect"
         ],
         "lint": [
-          "real_js_lint_aspect"
+          "real_js_eslint_lint_aspect",
+          "real_js_gplint_lint_aspect",
+          "real_js_graphql_eslint_lint_aspect",
+          "real_js_redocly_lint_aspect",
+          "real_js_stylelint_lint_aspect"
         ],
         "typecheck": [
+          "real_js_graphql_eslint_typecheck_aspect",
           "real_js_typecheck_aspect"
         ]
       },
       "bzl": "javascript/private/quality:js.bzl",
+      "classes": [
+        "javascript",
+        "jsx"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "biome"
+        ],
+        "lint": [
+          "biome",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".cjs",
         ".js",
         ".jsx",
         ".mjs"
-      ],
-      "probes": {
-        "format": [
-          "real_js_format_probe_aspect"
-        ],
-        "lint": [
-          "real_js_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_js_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": true,
     "setup": {
@@ -1522,6 +2142,9 @@ LANGS = json.decode("""{
     ]
   },
   "julia": {
+    "commands": {
+      "pkg_update": "@rules_dx//julia/private/tools:pkg_update"
+    },
     "depcheck": "julia",
     "docs": {
       "aspects": [
@@ -1540,17 +2163,20 @@ LANGS = json.decode("""{
       "julia_binary",
       "julia_test",
       "julia_standalone_binary",
-      "julia_bench"
+      "julia_bench",
+      "julia_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
-      "Manifest.toml"
+      "Manifest.bazel.json"
     ],
     "manifests": [
       "Project.toml"
     ],
     "name": "julia",
-    "pins": [],
+    "pins": [
+      "pins.json"
+    ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
@@ -1570,33 +2196,55 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "julia/private/quality:julia.bzl",
+      "classes": [
+        "julia"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "julialint",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".jl"
-      ],
-      "probes": {
-        "format": [
-          "real_julia_format_probe_aspect"
-        ],
-        "lint": [
-          "real_julia_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_julia_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
+    "setup": {
+      "cc_toolchains": true,
+      "hubs": [
+        {
+          "ecosystem": "julia",
+          "extension": "@rules_dx//julia:extensions.bzl",
+          "hub": "julia",
+          "imports": "name",
+          "lock": "Manifest.bazel.json",
+          "manifest": "Project.toml",
+          "resolver": null,
+          "state": "Manifest.toml",
+          "tag": "from_manifest"
+        }
+      ]
+    },
     "title": "Julia",
     "tools": [
       "julia_format",
       "julialint"
-    ]
+    ],
+    "unsupported": {
+      "windows_arm64": "julialang.org and rules_julia 0.8.0 ship no Windows arm64 Julia build"
+    }
   },
   "kotlin": {
     "depcheck": "kotlin",
     "docs": {
-      "aspects": [],
-      "bzl": "tools/docs/jvm:aspect.bzl",
+      "aspects": [
+        "real_kotlin_docs_aspect"
+      ],
+      "bzl": "tools/docs/kotlin:aspect.bzl",
       "file_extensions": [
         ".kt"
       ]
@@ -1605,19 +2253,19 @@ LANGS = json.decode("""{
       "maven"
     ],
     "entry_points": [
-      "kotlin_warnings_as_errors_opts",
       "kotlin_library",
       "kotlin_binary",
       "kotlin_test",
       "kotlin_bench",
-      "kotlin_fuzz_test"
+      "kotlin_fuzz_test",
+      "kotlin_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
       "maven_install.json"
     ],
     "manifests": [
-      "MODULE.bazel"
+      "libs.versions.toml"
     ],
     "name": "kotlin",
     "pins": [],
@@ -1629,7 +2277,34 @@ LANGS = json.decode("""{
       "windows_x86_64"
     ],
     "quality": {
-      "bzl": "core/quality:families/jvm.bzl",
+      "aspects": {
+        "format": [
+          "real_kotlin_format_aspect"
+        ],
+        "lint": [
+          "real_kotlin_lint_aspect"
+        ],
+        "typecheck": [
+          "real_kotlin_typecheck_aspect"
+        ]
+      },
+      "bzl": "kotlin/private/quality:kotlin.bzl",
+      "classes": [
+        "kotlin"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "ktfmt"
+        ],
+        "lint": [
+          "detekt",
+          "typos"
+        ],
+        "typecheck": [
+          "kotlinc"
+        ]
+      },
       "file_extensions": [
         ".kt",
         ".kts"
@@ -1663,21 +2338,31 @@ LANGS = json.decode("""{
     ],
     "quality": {
       "aspects": {
-        "format": [
-          "real_kubernetes_format_aspect"
-        ],
         "lint": [
           "real_kubernetes_lint_aspect"
         ]
       },
       "bzl": "kubernetes/private/quality:kubernetes.bzl",
-      "every_workspace": true,
+      "classes": [
+        "kubernetes"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "kubeconform",
+          "trivy_config",
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
+        ".json",
         ".yaml",
         ".yml"
       ]
     },
-    "title": "kubernetes",
+    "title": "Kubernetes",
     "tools": [
       "kubeconform",
       "trivy_config",
@@ -1701,18 +2386,17 @@ LANGS = json.decode("""{
     "entry_points": [
       "lua_library",
       "lua_binary",
-      "lua_test"
+      "lua_test",
+      "lua_bench"
     ],
     "family": "core",
-    "lockfiles": [
-      "luarocks.lock"
-    ],
+    "lockfiles": [],
     "manifests": [
       "*.rockspec"
     ],
     "name": "lua",
     "pins": [
-      "private/toolchain/pins.json"
+      "pins.json"
     ],
     "platforms": [
       "linux_arm64",
@@ -1734,38 +2418,35 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "lua/private/quality:lua.bzl",
+      "classes": [
+        "lua"
+      ],
       "file_extensions": [
         ".lua"
-      ],
-      "probes": {
-        "format": [
-          "real_lua_format_probe_aspect"
-        ],
-        "lint": [
-          "real_lua_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_lua_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
+      "cc_toolchains": true,
       "hubs": [
         {
           "ecosystem": "luarocks",
           "extension": "@rules_dx//lua:extensions.bzl",
-          "hub": "luarocks",
-          "imports": "name",
-          "lock": "luarocks.lock",
+          "hub": "rocks",
+          "imports": "provides",
+          "lock": "luarocks.lock.json",
           "manifest": "*.rockspec",
-          "resolver": null,
+          "resolver": "@rules_dx//lua/private/tools/lock",
           "state": null,
           "tag": "lock"
         }
       ]
     },
     "title": "Lua",
+    "toolchains": {
+      "target": "@rules_dx//lua/private/toolchain:lua",
+      "type": "@rules_dx//lua:toolchain_type"
+    },
     "tools": [
       "selene",
       "stylua"
@@ -1782,7 +2463,11 @@ LANGS = json.decode("""{
     "name": "make",
     "pins": [],
     "platforms": [
-      "linux_x86_64"
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_arm64",
+      "windows_x86_64"
     ],
     "quality": {
       "aspects": {
@@ -1794,12 +2479,19 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "make/private/quality:make.bzl",
-      "every_workspace": true,
+      "classes": [
+        "make"
+      ],
       "file_extensions": [
         ".mk"
+      ],
+      "file_names": [
+        "GNUmakefile",
+        "Makefile",
+        "makefile"
       ]
     },
-    "title": "make",
+    "title": "Make",
     "tools": [
       "checkmake",
       "mbake"
@@ -1819,7 +2511,8 @@ LANGS = json.decode("""{
     "entry_points": [
       "mdx_library",
       "mdx_build",
-      "mdx_test"
+      "mdx_test",
+      "mdx_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -1839,6 +2532,23 @@ LANGS = json.decode("""{
     ],
     "quality": {
       "bzl": "javascript/private/quality:js.bzl",
+      "classes": [
+        "mdx"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "remark"
+        ],
+        "lint": [
+          "eslint",
+          "lychee",
+          "typos"
+        ],
+        "typecheck": [
+          "tsc"
+        ]
+      },
       "file_extensions": [
         ".mdx"
       ]
@@ -1861,16 +2571,43 @@ LANGS = json.decode("""{
     "manifests": [],
     "name": "msix",
     "pins": [
-      "private/pins.bzl"
+      "pins.json"
     ],
     "platforms": [
       "windows_arm64",
       "windows_x86_64"
     ],
+    "setup": {
+      "licenses": [
+        {
+          "id": "windows-sdk-buildtools",
+          "platforms": [
+            "windows_arm64",
+            "windows_x86_64"
+          ]
+        }
+      ]
+    },
     "title": "MSIX",
-    "tools": []
+    "toolchains": {
+      "platforms": [
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "target": "@dx_msix_tools//:{msix}",
+      "type": "@rules_dx//msix:toolchain_type"
+    },
+    "tools": [],
+    "unsupported": {
+      "linux_arm64": "MakeAppx and SignTool from the Windows SDK run only on Windows",
+      "linux_x86_64": "MakeAppx and SignTool from the Windows SDK run only on Windows",
+      "macos_arm64": "MakeAppx and SignTool from the Windows SDK run only on Windows"
+    }
   },
   "ocaml": {
+    "commands": {
+      "opam": "@rules_dx//ocaml/private/tools:opam"
+    },
     "depcheck": "ocaml",
     "docs": {
       "aspects": [
@@ -1886,7 +2623,7 @@ LANGS = json.decode("""{
       "opam"
     ],
     "entry_points": [
-      "ocamllex",
+      "ocaml_lex",
       "ocaml_module",
       "ocaml_signature",
       "ocaml_library",
@@ -1894,24 +2631,22 @@ LANGS = json.decode("""{
       "ocaml_test",
       "ocaml_fuzz_test",
       "ocaml_bench",
-      "dx_dune_library"
+      "ocaml_dune_library",
+      "ocaml_doc_shard"
     ],
     "family": "core",
     "lockfiles": [],
     "manifests": [
-      "dune-project",
       "*.opam"
     ],
     "name": "ocaml",
     "pins": [
-      "private/toolchain/pins.bzl",
-      "private/toolchain/pins.json"
+      "pins.json"
     ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
-      "macos_arm64",
-      "windows_x86_64"
+      "macos_arm64"
     ],
     "quality": {
       "aspects": {
@@ -1926,30 +2661,55 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "ocaml/private/quality:ocaml.bzl",
+      "classes": [
+        "ocaml"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "topiary"
+        ],
+        "lint": [
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".ml",
         ".mli"
-      ],
-      "probes": {
-        "format": [
-          "real_ocaml_format_probe_aspect"
-        ],
-        "lint": [
-          "real_ocaml_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_ocaml_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
+    "setup": {
+      "cc_toolchains": true,
+      "hubs": [
+        {
+          "ecosystem": "opam",
+          "extension": "@rules_dx//ocaml:extensions.bzl",
+          "hub": "opam",
+          "imports": "provides",
+          "lock": "opam.lock.json",
+          "manifest": "*.opam",
+          "resolver": "@rules_dx//ocaml/private/tools/lock",
+          "state": "*.opam.locked",
+          "tag": "lock"
+        }
+      ]
+    },
     "title": "OCaml",
     "tools": [
       "topiary",
       "zanuda"
-    ]
+    ],
+    "unsupported": {
+      "windows_arm64": "conda-forge ships no win-arm64 OCaml package",
+      "windows_x86_64": "conda-forge win-64 OCaml stops at 5.3.0, below the pinned 5.5.2"
+    }
   },
   "perl": {
+    "commands": {
+      "carton": "@rules_dx//perl/private/tools:carton"
+    },
     "depcheck": "perl",
     "docs": {
       "aspects": [
@@ -1968,7 +2728,8 @@ LANGS = json.decode("""{
       "perl_library",
       "perl_binary",
       "perl_test",
-      "perl_bench"
+      "perl_bench",
+      "perl_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -1978,11 +2739,14 @@ LANGS = json.decode("""{
       "cpanfile"
     ],
     "name": "perl",
-    "pins": [],
+    "pins": [
+      "pins.json"
+    ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
       "macos_arm64",
+      "windows_arm64",
       "windows_x86_64"
     ],
     "quality": {
@@ -1995,27 +2759,179 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "perl/private/quality:perl.bzl",
+      "classes": [
+        "perl"
+      ],
       "file_extensions": [
         ".pl",
         ".pm"
-      ],
-      "probes": {
-        "format": [
-          "real_perl_format_probe_aspect"
-        ],
-        "lint": [
-          "real_perl_lint_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
+    "setup": {
+      "hubs": [
+        {
+          "ecosystem": "cpan",
+          "extension": "@rules_dx//perl:extensions.bzl",
+          "hub": "cpan",
+          "imports": "provides",
+          "lock": "cpan.lock.json",
+          "manifest": "cpanfile",
+          "resolver": "@rules_dx//perl/private/tools/lock",
+          "state": "cpanfile.snapshot",
+          "tag": "lock"
+        }
+      ]
+    },
     "title": "Perl",
+    "toolchains": {
+      "extra": [
+        {
+          "name": "linux",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64"
+          ],
+          "side": "exec",
+          "target": "@dx_perl_toolchains//:{perl}_{flavor}",
+          "type": "@rules_dx//perl:exec_toolchain_type",
+          "variants": {
+            "flavor": {
+              "gnu": {
+                "target_settings": [
+                  "@rules_dx//perl:xs_enabled"
+                ]
+              },
+              "musl": {},
+              "musl_static": {
+                "target_settings": [
+                  "@rules_dx//perl:xs_disabled"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "macos",
+          "platforms": [
+            "macos_arm64",
+            "macos_x86_64"
+          ],
+          "side": "target",
+          "target": "@dx_perl_toolchains//:{perl}",
+          "type": "@rules_dx//perl:toolchain_type"
+        },
+        {
+          "name": "macos",
+          "platforms": [
+            "macos_arm64",
+            "macos_x86_64"
+          ],
+          "side": "exec",
+          "target": "@dx_perl_toolchains//:{perl}",
+          "type": "@rules_dx//perl:exec_toolchain_type"
+        },
+        {
+          "name": "windows_msvc",
+          "platforms": [
+            "windows_arm64",
+            "windows_x86_64"
+          ],
+          "side": "target",
+          "target": "@dx_perl_toolchains//:{perl}_msvc",
+          "type": "@rules_dx//perl:toolchain_type"
+        },
+        {
+          "name": "windows_msvc",
+          "platforms": [
+            "windows_arm64",
+            "windows_x86_64"
+          ],
+          "side": "exec",
+          "target": "@dx_perl_toolchains//:{perl}_msvc",
+          "type": "@rules_dx//perl:exec_toolchain_type"
+        },
+        {
+          "name": "windows_x86_64_gnu",
+          "platforms": [
+            "windows_x86_64"
+          ],
+          "side": "target",
+          "target": "@dx_perl_toolchains//:{perl}_gnu",
+          "type": "@rules_dx//perl:toolchain_type"
+        },
+        {
+          "name": "windows_x86_64_gnu",
+          "platforms": [
+            "windows_x86_64"
+          ],
+          "side": "exec",
+          "target": "@dx_perl_toolchains//:{perl}_gnu",
+          "type": "@rules_dx//perl:exec_toolchain_type"
+        },
+        {
+          "name": "windows_x86_64_strawberry",
+          "platforms": [
+            "windows_x86_64"
+          ],
+          "side": "target",
+          "target": "@dx_perl_toolchains//:{perl}_strawberry",
+          "target_settings": [
+            "@rules_dx//config:toolchains_on",
+            "@rules_dx//perl:distribution_strawberry"
+          ],
+          "type": "@rules_dx//perl:toolchain_type"
+        },
+        {
+          "name": "windows_x86_64_strawberry",
+          "platforms": [
+            "windows_x86_64"
+          ],
+          "side": "exec",
+          "target": "@dx_perl_toolchains//:{perl}_strawberry",
+          "target_settings": [
+            "@rules_dx//config:toolchains_on",
+            "@rules_dx//perl:distribution_strawberry"
+          ],
+          "type": "@rules_dx//perl:exec_toolchain_type"
+        }
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64"
+      ],
+      "side": "target",
+      "target": "@dx_perl_toolchains//:{perl}_{flavor}",
+      "target_settings": [
+        "@rules_dx//config:toolchains_on",
+        "@rules_dx//perl:distribution_perl"
+      ],
+      "type": "@rules_dx//perl:toolchain_type",
+      "variants": {
+        "flavor": {
+          "gnu": {
+            "target_settings": [
+              "@rules_dx//perl:xs_enabled"
+            ]
+          },
+          "musl": {},
+          "musl_static": {
+            "target_settings": [
+              "@rules_dx//perl:xs_disabled"
+            ]
+          }
+        }
+      }
+    },
     "tools": [
       "perlcritic",
       "perltidy"
     ]
   },
   "php": {
+    "commands": {
+      "composer": "@rules_dx//php/private/tools:composer"
+    },
     "depcheck": "php",
     "docs": {
       "aspects": [
@@ -2044,13 +2960,12 @@ LANGS = json.decode("""{
     ],
     "name": "php",
     "pins": [
-      "private/toolchain/pins.json"
+      "pins.json"
     ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
       "macos_arm64",
-      "windows_arm64",
       "windows_x86_64"
     ],
     "quality": {
@@ -2062,88 +2977,59 @@ LANGS = json.decode("""{
           "real_php_typecheck_aspect"
         ]
       },
-      "bzl": "php/private/quality:php.bzl",
+      "bzl": "core/quality:families/php.bzl",
+      "classes": [
+        "php"
+      ],
       "file_extensions": [
         ".php"
-      ],
-      "probes": {
-        "lint": [
-          "real_php_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_php_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
+      "cc_toolchains": true,
       "hubs": [
         {
           "ecosystem": "composer",
           "extension": "@rules_dx//php:extensions.bzl",
           "hub": "composer",
-          "imports": "name",
-          "lock": "composer.lock",
+          "imports": "provides",
+          "lock": "composer.lock.json",
           "manifest": "composer.json",
-          "resolver": null,
-          "state": null,
+          "resolver": "@rules_dx//php/private/tools/lock",
+          "state": "composer.lock",
           "tag": "lock"
         }
       ]
     },
     "title": "PHP",
+    "toolchains": {
+      "extra": [
+        {
+          "name": "php",
+          "side": "exec",
+          "target": "@dx_php_toolchains__{platform}//:toolchain",
+          "type": "@rules_dx//php:exec_toolchain_type"
+        }
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_x86_64"
+      ],
+      "side": "target",
+      "target": "@dx_php_toolchains__{platform}//:toolchain",
+      "type": "@rules_dx//php:toolchain_type"
+    },
     "tools": [
       "phpcs",
       "phpstan",
       "prettier"
-    ]
-  },
-  "pkl": {
-    "ecosystems": [],
-    "entry_points": [],
-    "family": "core",
-    "lockfiles": [],
-    "manifests": [],
-    "name": "pkl",
-    "pins": [],
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64",
-      "macos_arm64",
-      "windows_x86_64"
     ],
-    "quality": {
-      "aspects": {
-        "format": [
-          "real_pkl_format_aspect"
-        ],
-        "lint": [
-          "real_pkl_lint_aspect"
-        ],
-        "typecheck": [
-          "real_pkl_typecheck_aspect"
-        ]
-      },
-      "bzl": "pkl/private/quality:pkl.bzl",
-      "file_extensions": [
-        ".pkl"
-      ],
-      "probes": {
-        "format": [
-          "real_pkl_format_probe_aspect"
-        ],
-        "lint": [
-          "real_pkl_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_pkl_typecheck_probe_aspect"
-        ]
-      }
-    },
-    "title": "pkl",
-    "tools": [
-      "pkl"
-    ]
+    "unsupported": {
+      "windows_arm64": "static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build"
+    }
   },
   "powershell": {
     "depcheck": "powershell",
@@ -2164,18 +3050,19 @@ LANGS = json.decode("""{
     "entry_points": [
       "powershell_library",
       "powershell_binary",
-      "powershell_test"
+      "powershell_test",
+      "powershell_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
-      "PSGallery.lock.json"
+      "powershell.lock.json"
     ],
     "manifests": [
       "PSGallery.requirements.psd1"
     ],
     "name": "powershell",
     "pins": [
-      "private/toolchain/pins.json"
+      "pins.json"
     ],
     "platforms": [
       "linux_arm64",
@@ -2194,27 +3081,62 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "powershell/private/quality:powershell.bzl",
+      "classes": [
+        "powershell"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [],
+        "lint": [
+          "typos"
+        ],
+        "typecheck": []
+      },
       "file_extensions": [
         ".ps1",
         ".psd1",
         ".psm1"
-      ],
-      "probes": {
-        "format": [
-          "real_powershell_format_probe_aspect"
-        ],
-        "lint": [
-          "real_powershell_lint_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
+    "setup": {
+      "hubs": [
+        {
+          "ecosystem": "powershell",
+          "extension": "@rules_dx//powershell:extensions.bzl",
+          "hub": "psgallery",
+          "imports": "provides",
+          "lock": "powershell.lock.json",
+          "manifest": "PSGallery.requirements.psd1",
+          "resolver": "@rules_dx//powershell/private/tools/lock",
+          "state": null,
+          "tag": "lock"
+        }
+      ]
+    },
     "title": "PowerShell",
+    "toolchains": {
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "side": "target",
+      "target": "@dx_powershell_toolchains__{platform}//:toolchain",
+      "type": "@rules_dx//powershell:toolchain_type"
+    },
     "tools": [
       "psscriptanalyzer"
     ]
   },
   "python": {
+    "commands": {
+      "python_interpreter": "@rules_dx//cli/update:python_interpreter",
+      "python_tool": "@rules_dx//python/private/ide:python_tool"
+    },
     "depcheck": "python",
     "docs": {
       "aspects": [
@@ -2235,7 +3157,8 @@ LANGS = json.decode("""{
       "python_test",
       "python_fuzz_test",
       "python_bench",
-      "python_grpc_library"
+      "python_grpc_library",
+      "python_doc_shard"
     ],
     "family": "python",
     "lockfiles": [
@@ -2245,7 +3168,9 @@ LANGS = json.decode("""{
       "pyproject.toml"
     ],
     "name": "python",
-    "pins": [],
+    "pins": [
+      "pins.json"
+    ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
@@ -2266,24 +3191,34 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "python/private/quality:python.bzl",
+      "classes": [
+        "python",
+        "python_stub"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "ruff"
+        ],
+        "lint": [
+          "ruff",
+          "typos"
+        ],
+        "typecheck": [
+          "ty"
+        ]
+      },
       "file_extensions": [
         ".py",
         ".pyi"
-      ],
-      "probes": {
-        "format": [
-          "real_python_format_probe_aspect"
-        ],
-        "lint": [
-          "real_python_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_python_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
+      "flags": [
+        "common --modify_execution_info=PySdist.*=+block-network",
+        "build --test_env=PYTHONWARNINGS=error"
+      ],
       "hubs": [
         {
           "ecosystem": "uv",
@@ -2314,24 +3249,41 @@ LANGS = json.decode("""{
       "qt_cc_binary",
       "qt_cc_test",
       "qt_rust_cc_library",
-      "qt_bundle"
+      "qt_bundle",
+      "qt_rust_library"
     ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
     "name": "qt",
     "pins": [
-      "private/sdk/pins.bzl"
+      "pins.json"
     ],
-    "platforms": [],
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
     "quality": {
-      "bzl": "core/quality:families/cc.bzl",
+      "bzl": "cc/private/quality:cc.bzl",
+      "classes": [
+        "qml"
+      ],
+      "family": "qml",
       "file_extensions": [
         ".qml"
       ]
     },
-    "title": "qt",
-    "tools": []
+    "setup": {
+      "cc_toolchains": true
+    },
+    "title": "Qt",
+    "tools": [
+      "qmlformat",
+      "qmllint"
+    ]
   },
   "rego": {
     "ecosystems": [],
@@ -2344,7 +3296,13 @@ LANGS = json.decode("""{
     "manifests": [],
     "name": "rego",
     "pins": [],
-    "platforms": [],
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
     "quality": {
       "aspects": {
         "format": [
@@ -2358,11 +3316,14 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "rego/private/quality:rego.bzl",
+      "classes": [
+        "rego"
+      ],
       "file_extensions": [
         ".rego"
       ]
     },
-    "title": "rego",
+    "title": "Rego",
     "tools": [
       "opa",
       "regal"
@@ -2385,7 +3346,7 @@ LANGS = json.decode("""{
       "windows_arm64",
       "windows_x86_64"
     ],
-    "title": "rst",
+    "title": "reStructuredText",
     "tools": [
       "docstrfmt",
       "lychee",
@@ -2410,7 +3371,8 @@ LANGS = json.decode("""{
       "ruby_library",
       "ruby_binary",
       "ruby_test",
-      "ruby_bench"
+      "ruby_bench",
+      "ruby_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -2421,12 +3383,13 @@ LANGS = json.decode("""{
     ],
     "name": "ruby",
     "pins": [
-      "private/toolchain/pins.json"
+      "pins.json"
     ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
       "macos_arm64",
+      "windows_arm64",
       "windows_x86_64"
     ],
     "quality": {
@@ -2442,21 +3405,13 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "ruby/private/quality:ruby.bzl",
+      "classes": [
+        "ruby"
+      ],
       "file_extensions": [
         ".rb",
         ".rbs"
-      ],
-      "probes": {
-        "format": [
-          "real_ruby_format_probe_aspect"
-        ],
-        "lint": [
-          "real_ruby_lint_probe_aspect"
-        ],
-        "typecheck": [
-          "real_ruby_typecheck_probe_aspect"
-        ]
-      }
+      ]
     },
     "semver": false,
     "setup": {
@@ -2464,23 +3419,39 @@ LANGS = json.decode("""{
         {
           "ecosystem": "ruby",
           "extension": "@rules_dx//ruby:extensions.bzl",
-          "hub": "bundle",
-          "imports": "name",
-          "lock": "Gemfile.lock",
+          "hub": "gems",
+          "imports": "provides",
+          "lock": "ruby.lock.json",
           "manifest": "Gemfile",
-          "resolver": null,
-          "state": null,
-          "tag": "bundle_fetch"
+          "resolver": "@rules_dx//ruby/private/tools/lock",
+          "state": "Gemfile.lock",
+          "tag": "lock"
         }
       ]
     },
     "title": "Ruby",
+    "toolchains": {
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "target": "@dx_ruby_toolchains//:{ruby}",
+      "type": "@rules_dx//ruby:toolchain_type"
+    },
     "tools": [
       "rubocop",
       "sorbet"
     ]
   },
   "rust": {
+    "commands": {
+      "discover": "@rules_dx//rust/private/ide:discover",
+      "flycheck": "@rules_dx//rust/private/ide:flycheck"
+    },
     "depcheck": "rust",
     "docs": {
       "aspects": [
@@ -2502,7 +3473,9 @@ LANGS = json.decode("""{
       "rust_proc_macro",
       "rust_shared_library",
       "rust_static_library",
-      "rust_fuzz_test"
+      "rust_fuzz_test",
+      "rust_build_script",
+      "rust_docs_site"
     ],
     "family": "core",
     "lockfiles": [
@@ -2512,7 +3485,9 @@ LANGS = json.decode("""{
       "Cargo.toml"
     ],
     "name": "rust",
-    "pins": [],
+    "pins": [
+      "pins.json"
+    ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
@@ -2533,23 +3508,37 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "rust/private/quality:rust.bzl",
-      "file_extensions": [
-        ".rs"
+      "classes": [
+        "rust"
       ],
-      "probes": {
+      "defaults": {
+        "audit": [],
         "format": [
-          "real_rust_format_probe_aspect"
+          "rustfmt"
         ],
         "lint": [
-          "real_rust_lint_probe_aspect"
+          "clippy",
+          "typos"
         ],
         "typecheck": [
-          "real_rust_typecheck_probe_aspect"
+          "rustc"
         ]
-      }
+      },
+      "file_extensions": [
+        ".rs"
+      ]
     },
     "semver": true,
     "setup": {
+      "cc_toolchains": true,
+      "flags": [
+        "build --@rules_dx//config:clippy_output_diagnostics=true",
+        "build --@rules_dx//config:rustc_output_diagnostics=true",
+        "build:windows --@rules_dx//config:toolchain_linker_preference=rust",
+        "build:linux --@rules_dx//config:pipelined_compilation=true",
+        "build:macos --@rules_dx//config:pipelined_compilation=true",
+        "build --@rules_dx//config:extra_rustc_flags=--deny=warnings"
+      ],
       "hubs": [
         {
           "ecosystem": "cargo",
@@ -2574,8 +3563,10 @@ LANGS = json.decode("""{
   "scala": {
     "depcheck": "scala",
     "docs": {
-      "aspects": [],
-      "bzl": "tools/docs/jvm:aspect.bzl",
+      "aspects": [
+        "real_scala_docs_aspect"
+      ],
+      "bzl": "tools/docs/scala:aspect.bzl",
       "file_extensions": [
         ".scala"
       ]
@@ -2588,17 +3579,20 @@ LANGS = json.decode("""{
       "scala_binary",
       "scala_test",
       "scala_fuzz_test",
-      "scala_bench"
+      "scala_bench",
+      "scala_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
       "maven_install.json"
     ],
     "manifests": [
-      "MODULE.bazel"
+      "libs.versions.toml"
     ],
     "name": "scala",
-    "pins": [],
+    "pins": [
+      "pins.json"
+    ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
@@ -2613,9 +3607,28 @@ LANGS = json.decode("""{
         ],
         "lint": [
           "real_scala_lint_aspect"
+        ],
+        "typecheck": [
+          "real_scala_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/jvm.bzl",
+      "bzl": "scala/private/quality:scala.bzl",
+      "classes": [
+        "scala"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "scalafmt"
+        ],
+        "lint": [
+          "scalafix",
+          "typos"
+        ],
+        "typecheck": [
+          "scalac"
+        ]
+      },
       "file_extensions": [
         ".sc",
         ".scala"
@@ -2655,11 +3668,14 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "sql/private/quality:sql.bzl",
+      "classes": [
+        "sql"
+      ],
       "file_extensions": [
         ".sql"
       ]
     },
-    "title": "sql",
+    "title": "SQL",
     "tools": [
       "sqlfluff"
     ]
@@ -2678,7 +3694,8 @@ LANGS = json.decode("""{
     "entry_points": [
       "svelte_library",
       "svelte_build",
-      "svelte_test"
+      "svelte_test",
+      "svelte_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -2698,6 +3715,22 @@ LANGS = json.decode("""{
     ],
     "quality": {
       "bzl": "javascript/private/quality:js.bzl",
+      "classes": [
+        "svelte"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "prettier"
+        ],
+        "lint": [
+          "eslint",
+          "typos"
+        ],
+        "typecheck": [
+          "tsc"
+        ]
+      },
       "file_extensions": [
         ".svelte"
       ]
@@ -2708,6 +3741,9 @@ LANGS = json.decode("""{
     ]
   },
   "swift": {
+    "commands": {
+      "swift": "@rules_dx//swift/private/tools:swift"
+    },
     "depcheck": "swift",
     "docs": {
       "aspects": [
@@ -2728,7 +3764,8 @@ LANGS = json.decode("""{
       "swift_binary",
       "swift_test",
       "swift_fuzz_test",
-      "swift_bench"
+      "swift_bench",
+      "swift_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -2738,11 +3775,15 @@ LANGS = json.decode("""{
       "Package.swift"
     ],
     "name": "swift",
-    "pins": [],
+    "pins": [
+      "pins.json"
+    ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
-      "macos_arm64"
+      "macos_arm64",
+      "windows_arm64",
+      "windows_x86_64"
     ],
     "quality": {
       "aspects": {
@@ -2757,23 +3798,27 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "swift/private/quality:swift.bzl",
-      "file_extensions": [
-        ".swift"
+      "classes": [
+        "swift"
       ],
-      "probes": {
+      "defaults": {
+        "audit": [],
         "format": [
-          "real_swift_format_probe_aspect"
+          "swift_format"
         ],
         "lint": [
-          "real_swift_lint_probe_aspect"
+          "swift_lint",
+          "typos"
         ],
-        "typecheck": [
-          "real_swift_typecheck_probe_aspect"
-        ]
-      }
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".swift"
+      ]
     },
     "semver": false,
     "setup": {
+      "cc_toolchains": true,
       "hubs": [
         {
           "ecosystem": "swiftpm",
@@ -2782,13 +3827,41 @@ LANGS = json.decode("""{
           "imports": "provides",
           "lock": "swiftpm.lock.json",
           "manifest": "Package.swift",
-          "resolver": "@rules_dx//swift:lock",
+          "resolver": "@rules_dx//swift/private/tools/lock",
           "state": "Package.resolved",
           "tag": "lock"
         }
       ]
     },
     "title": "Swift",
+    "toolchains": {
+      "external": [
+        "macos_arm64"
+      ],
+      "extra": [
+        {
+          "name": "windows",
+          "platforms": [
+            "windows_arm64",
+            "windows_x86_64"
+          ],
+          "side": "both",
+          "target": "@dx_swift_windows_{swift}//:swift_toolchain_exec",
+          "type": "@rules_swift//toolchains:toolchain_type"
+        }
+      ],
+      "pairs": "all",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64"
+      ],
+      "side": "both",
+      "target": "@dx_swift_toolchain_impl//:swift_toolchain_{exec_swift}_{swift}",
+      "target_settings": [
+        "@rules_dx//config:toolchains_on"
+      ],
+      "type": "@rules_swift//toolchains:toolchain_type"
+    },
     "tools": [
       "swift_format",
       "swift_lint"
@@ -2797,10 +3870,12 @@ LANGS = json.decode("""{
   "terraform": {
     "ecosystems": [],
     "entry_points": [
-      "terraform_library"
+      "terraform_library",
+      "terraform_provider"
     ],
     "family": "core",
     "lockfiles": [
+      "terraform.lock.json",
       ".terraform.lock.hcl"
     ],
     "manifests": [
@@ -2828,12 +3903,30 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "terraform/private/quality:terraform.bzl",
+      "classes": [
+        "terraform"
+      ],
       "file_extensions": [
         ".tf",
         ".tfvars"
       ]
     },
-    "title": "terraform",
+    "setup": {
+      "hubs": [
+        {
+          "ecosystem": "terraform",
+          "extension": "@rules_dx//terraform:extensions.bzl",
+          "hub": "dx_terraform_providers",
+          "imports": "provides",
+          "lock": "terraform.lock.json",
+          "manifest": "*.tf",
+          "resolver": "@rules_dx//terraform/private/tools/lock",
+          "state": ".terraform.lock.hcl",
+          "tag": "lock"
+        }
+      ]
+    },
+    "title": "Terraform",
     "tools": [
       "terraform",
       "tflint",
@@ -2843,7 +3936,10 @@ LANGS = json.decode("""{
   "thrift": {
     "ecosystems": [],
     "entry_points": [
-      "thrift_library"
+      "thrift_library",
+      "thrift_cc_library",
+      "thrift_java_library",
+      "thrift_rust_library"
     ],
     "family": "generation",
     "lockfiles": [],
@@ -2869,16 +3965,22 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "core/quality:families/generation.bzl",
+      "classes": [
+        "thrift"
+      ],
       "file_extensions": [
         ".thrift"
       ]
     },
-    "title": "thrift",
+    "title": "Thrift",
     "tools": [
       "thrift"
     ]
   },
   "typescript": {
+    "commands": {
+      "tsdk": "@rules_dx//typescript/private/ide:tsdk"
+    },
     "depcheck": "ts",
     "docs": {
       "aspects": [
@@ -2902,18 +4004,21 @@ LANGS = json.decode("""{
       "typescript_test",
       "typescript_bench",
       "typescript_fuzz_test",
-      "typescript_playwright_test"
+      "typescript_playwright_test",
+      "typescript_config",
+      "typescript_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
       "pnpm-lock.yaml"
     ],
     "manifests": [
-      "package.json",
-      "tsconfig.json"
+      "package.json"
     ],
     "name": "typescript",
-    "pins": [],
+    "pins": [
+      "pins.json"
+    ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
@@ -2923,6 +4028,23 @@ LANGS = json.decode("""{
     ],
     "quality": {
       "bzl": "javascript/private/quality:js.bzl",
+      "classes": [
+        "tsx",
+        "typescript"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "biome"
+        ],
+        "lint": [
+          "biome",
+          "typos"
+        ],
+        "typecheck": [
+          "tsc"
+        ]
+      },
       "file_extensions": [
         ".cts",
         ".mts",
@@ -2931,21 +4053,6 @@ LANGS = json.decode("""{
       ]
     },
     "semver": true,
-    "setup": {
-      "hubs": [
-        {
-          "ecosystem": "typescript",
-          "extension": "@rules_dx//typescript:extensions.bzl",
-          "hub": "npm_typescript",
-          "imports": "name",
-          "lock": null,
-          "manifest": "tsconfig.json",
-          "resolver": null,
-          "state": null,
-          "tag": null
-        }
-      ]
-    },
     "title": "TypeScript",
     "tools": [
       "biome",
@@ -2968,7 +4075,8 @@ LANGS = json.decode("""{
     "entry_points": [
       "vue_library",
       "vue_build",
-      "vue_test"
+      "vue_test",
+      "vue_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -2988,6 +4096,22 @@ LANGS = json.decode("""{
     ],
     "quality": {
       "bzl": "javascript/private/quality:js.bzl",
+      "classes": [
+        "vue"
+      ],
+      "defaults": {
+        "audit": [],
+        "format": [
+          "prettier"
+        ],
+        "lint": [
+          "eslint",
+          "typos"
+        ],
+        "typecheck": [
+          "tsc"
+        ]
+      },
       "file_extensions": [
         ".vue"
       ]
@@ -2996,18 +4120,6 @@ LANGS = json.decode("""{
     "tools": [
       "eslint"
     ]
-  },
-  "wasi": {
-    "ecosystems": [],
-    "entry_points": [],
-    "family": "core",
-    "lockfiles": [],
-    "manifests": [],
-    "name": "wasi",
-    "pins": [],
-    "platforms": [],
-    "title": "wasi",
-    "tools": []
   },
   "zig": {
     "depcheck": "zig",
@@ -3027,7 +4139,8 @@ LANGS = json.decode("""{
       "zig_library",
       "zig_binary",
       "zig_test",
-      "zig_bench"
+      "zig_bench",
+      "zig_doc_shard"
     ],
     "family": "core",
     "lockfiles": [],
@@ -3035,7 +4148,9 @@ LANGS = json.decode("""{
       "build.zig.zon"
     ],
     "name": "zig",
-    "pins": [],
+    "pins": [
+      "pins.json"
+    ],
     "platforms": [
       "linux_arm64",
       "linux_x86_64",
@@ -3056,20 +4171,23 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "zig/private/quality:zig.bzl",
-      "file_extensions": [
-        ".zig"
+      "classes": [
+        "zig"
       ],
-      "probes": {
+      "defaults": {
+        "audit": [],
         "format": [
-          "real_zig_format_probe_aspect"
+          "zig_fmt"
         ],
         "lint": [
-          "real_zig_lint_probe_aspect"
+          "typos",
+          "zig_ast_check"
         ],
-        "typecheck": [
-          "real_zig_typecheck_probe_aspect"
-        ]
-      }
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".zig"
+      ]
     },
     "semver": false,
     "setup": {
@@ -3077,19 +4195,492 @@ LANGS = json.decode("""{
         {
           "ecosystem": "zig",
           "extension": "@rules_dx//zig:extensions.bzl",
-          "hub": "zig_deps",
-          "imports": "name",
-          "lock": "build.zig.zon",
+          "hub": "zig",
+          "imports": "provides",
+          "lock": "zig.lock.json",
           "manifest": "build.zig.zon",
-          "resolver": null,
+          "resolver": "@rules_dx//zig/private/tools/lock",
           "state": null,
           "tag": "lock"
         }
       ]
     },
     "title": "Zig",
+    "toolchains": {
+      "extra": [
+        {
+          "name": "default",
+          "side": "target",
+          "target": "@rules_zig//zig/target:{zig}-{zig_abi}",
+          "type": "@rules_dx//zig:target_toolchain_type"
+        },
+        {
+          "name": "abi_linux",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64"
+          ],
+          "side": "target",
+          "target": "@rules_zig//zig/target:{zig}-{abi}",
+          "type": "@rules_dx//zig:target_toolchain_type",
+          "variants": {
+            "abi": {
+              "gnu": {
+                "constraints": [
+                  "@rules_dx//zig:abi_gnu"
+                ]
+              },
+              "musl": {
+                "constraints": [
+                  "@rules_dx//zig:abi_musl"
+                ]
+              },
+              "none": {
+                "constraints": [
+                  "@rules_dx//zig:abi_none"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "abi_macos",
+          "platforms": [
+            "macos_arm64",
+            "macos_x86_64"
+          ],
+          "side": "target",
+          "target": "@rules_zig//zig/target:{zig}-{abi}",
+          "type": "@rules_dx//zig:target_toolchain_type",
+          "variants": {
+            "abi": {
+              "none": {
+                "constraints": [
+                  "@rules_dx//zig:abi_none"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "abi_windows",
+          "platforms": [
+            "windows_arm64",
+            "windows_x86_64"
+          ],
+          "side": "target",
+          "target": "@rules_zig//zig/target:{zig}-{abi}",
+          "type": "@rules_dx//zig:target_toolchain_type",
+          "variants": {
+            "abi": {
+              "gnu": {
+                "constraints": [
+                  "@rules_dx//zig:abi_gnu"
+                ]
+              },
+              "none": {
+                "constraints": [
+                  "@rules_dx//zig:abi_none"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "legacy_default",
+          "platforms": [],
+          "side": "target",
+          "target": "@rules_zig//zig/target:{triple}",
+          "type": "@rules_dx//zig:target_toolchain_type",
+          "variants": {
+            "triple": {
+              "x86_32-linux-gnu": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:x86_32"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "legacy_abi",
+          "platforms": [],
+          "side": "target",
+          "target": "@rules_zig//zig/target:{triple}",
+          "type": "@rules_dx//zig:target_toolchain_type",
+          "variants": {
+            "triple": {
+              "ppc-linux-gnu": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:ppc",
+                  "@rules_dx//zig:abi_gnu"
+                ]
+              },
+              "ppc-linux-musl": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:ppc",
+                  "@rules_dx//zig:abi_musl"
+                ]
+              },
+              "ppc-linux-none": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:ppc",
+                  "@rules_dx//zig:abi_none"
+                ]
+              },
+              "x86_32-linux-gnu": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:x86_32",
+                  "@rules_dx//zig:abi_gnu"
+                ]
+              },
+              "x86_32-linux-musl": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:x86_32",
+                  "@rules_dx//zig:abi_musl"
+                ]
+              },
+              "x86_32-linux-none": {
+                "constraints": [
+                  "@platforms//os:linux",
+                  "@platforms//cpu:x86_32",
+                  "@rules_dx//zig:abi_none"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "target": "@zig_0.17.1_{zig}//:zig_toolchain",
+      "target_settings": [
+        "@rules_dx//config:toolchains_on"
+      ],
+      "type": "@rules_dx//zig:toolchain_type"
+    },
     "tools": [
       "zig_fmt"
     ]
+  }
+}""")
+
+CORE_FAMILIES = json.decode("""{
+  "core": {
+    "classes": [
+      "github_workflow"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "yamlfmt"
+      ],
+      "lint": [
+        "actionlint",
+        "zizmor"
+      ],
+      "typecheck": []
+    },
+    "owner": "other"
+  },
+  "css": {
+    "classes": [
+      "css",
+      "less",
+      "scss"
+    ],
+    "owner": "javascript"
+  },
+  "cue": {
+    "classes": [
+      "cue"
+    ],
+    "owner": "core"
+  },
+  "gherkin": {
+    "classes": [
+      "gherkin"
+    ],
+    "owner": "core"
+  },
+  "go_module": {
+    "classes": [
+      "go_module"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "modfmt"
+      ],
+      "lint": [
+        "typos"
+      ],
+      "typecheck": []
+    },
+    "owner": "other"
+  },
+  "graphql": {
+    "classes": [
+      "graphql"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "prettier"
+      ],
+      "lint": [
+        "typos"
+      ],
+      "typecheck": []
+    },
+    "owner": "javascript"
+  },
+  "html": {
+    "classes": [
+      "html"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "prettier"
+      ],
+      "lint": [
+        "typos"
+      ],
+      "typecheck": []
+    },
+    "owner": "javascript"
+  },
+  "html_template": {
+    "classes": [
+      "html_template"
+    ],
+    "owner": "core"
+  },
+  "json": {
+    "classes": [
+      "json",
+      "json5",
+      "jsonc"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "biome"
+      ],
+      "lint": [
+        "biome"
+      ],
+      "typecheck": []
+    },
+    "owner": "other"
+  },
+  "jsonnet": {
+    "classes": [
+      "jsonnet"
+    ],
+    "owner": "core"
+  },
+  "jupyter": {
+    "classes": [
+      "jupyter"
+    ],
+    "owner": "core"
+  },
+  "latex": {
+    "classes": [
+      "latex"
+    ],
+    "owner": "core"
+  },
+  "markdown": {
+    "classes": [
+      "markdown"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "lychee",
+        "markdown_check",
+        "typos"
+      ],
+      "typecheck": []
+    },
+    "owner": "other"
+  },
+  "nix": {
+    "classes": [
+      "nix"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "deadnix",
+        "typos"
+      ],
+      "typecheck": []
+    },
+    "owner": "core"
+  },
+  "objc": {
+    "classes": [
+      "objc",
+      "objcpp"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "clang_format"
+      ],
+      "lint": [
+        "typos"
+      ],
+      "typecheck": [
+        "clang_syntax"
+      ]
+    },
+    "owner": "cc"
+  },
+  "oci_image": {
+    "classes": [
+      "oci_image"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "trivy_image_config"
+      ],
+      "typecheck": [
+        "container_structure_test"
+      ]
+    },
+    "owner": "deploy"
+  },
+  "pkl": {
+    "classes": [
+      "pkl"
+    ],
+    "owner": "core"
+  },
+  "protobuf": {
+    "classes": [
+      "protobuf"
+    ],
+    "owner": "other"
+  },
+  "rst": {
+    "classes": [
+      "rst"
+    ],
+    "owner": "rst"
+  },
+  "shell": {
+    "classes": [
+      "shell"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "shfmt"
+      ],
+      "lint": [
+        "shellcheck",
+        "typos"
+      ],
+      "typecheck": []
+    },
+    "owner": "other"
+  },
+  "starlark": {
+    "classes": [
+      "starlark"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "buildifier"
+      ],
+      "lint": [
+        "buildifier",
+        "typos"
+      ],
+      "typecheck": []
+    },
+    "owner": "other"
+  },
+  "text": {
+    "classes": [
+      "text"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "keep_sorted",
+        "typos"
+      ],
+      "typecheck": []
+    },
+    "owner": "other"
+  },
+  "toml": {
+    "classes": [
+      "toml"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "tombi"
+      ],
+      "lint": [
+        "tombi",
+        "typos"
+      ],
+      "typecheck": []
+    },
+    "owner": "other"
+  },
+  "typst": {
+    "classes": [
+      "typst"
+    ],
+    "owner": "core"
+  },
+  "xml": {
+    "classes": [
+      "xml"
+    ],
+    "owner": "core"
+  },
+  "yaml": {
+    "classes": [
+      "yaml"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [
+        "yamlfmt"
+      ],
+      "lint": [
+        "yamllint"
+      ],
+      "typecheck": []
+    },
+    "owner": "core"
   }
 }""")

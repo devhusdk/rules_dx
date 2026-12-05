@@ -1,7 +1,7 @@
 {
   "$schema": "../core/modules/lang.schema.json",
   "name": "cmake",
-  "title": "cmake",
+  "title": "CMake",
   "family": "core",
   "ecosystems": [],
   "manifests": [
@@ -25,9 +25,14 @@
   ],
   "quality": {
     "bzl": "cmake/private/quality:cmake.bzl",
-    "every_workspace": true,
+    "classes": [
+      "cmake"
+    ],
     "file_extensions": [
       ".cmake"
+    ],
+    "file_names": [
+      "CMakeLists.txt"
     ],
     "aspects": {
       "format": [

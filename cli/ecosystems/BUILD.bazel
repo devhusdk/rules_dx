@@ -1,16 +1,15 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
 
-package(default_visibility = VIS_CLI_TOOLS)
+package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
 
 rust_library(
     name = "dx_ecosystems",
-    srcs = [
-        "src/lib.rs",
-        "src/tests.rs",
-    ],
+    srcs = ["src/lib.rs"],
     aliases = aliases(
         package_name = "cli/dx_ecosystems",
         normal = True,
@@ -24,12 +23,19 @@ rust_library(
     deps = all_crate_deps(
         package_name = "cli/dx_ecosystems",
         normal = True,
-    ),
+    ) + [
+        "//cli/families:dx_families",
+        "@crates//:serde",
+    ],
 )
 
 rust_test(
     name = "dx_ecosystems_test",
     size = "small",
+    srcs = [
+        "src/lib.rs",
+        "src/tests.rs",
+    ],
     aliases = aliases(
         package_name = "cli/dx_ecosystems",
         normal = True,
@@ -39,12 +45,17 @@ rust_test(
         "ecosystems.json",
         "languages.json",
     ],
-    crate = ":dx_ecosystems",
+    coverage_lib = ":dx_ecosystems",
+    crate_name = "dx_ecosystems",
+    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         package_name = "cli/dx_ecosystems",
         normal = True,
         normal_dev = True,
-    ),
+    ) + [
+        "//cli/families:dx_families",
+        "@crates//:serde",
+    ],
 )
 
 real_source_target(
@@ -63,7 +74,6 @@ exports_files(
     [
         "Cargo.toml",
         "ecosystems.json",
-        "languages.json",
     ],
     visibility = ["//visibility:public"],
 )
@@ -73,4 +83,17 @@ exports_files(
         "src/lib.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+copy_file(
+    name = "languages_json",
+    src = "//core/modules:generated/ecosystems_languages.json",
+    out = "languages.json",
+    visibility = ["//visibility:public"],
 )

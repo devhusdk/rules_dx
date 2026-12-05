@@ -1,12 +1,16 @@
 """Layer-2 full-matrix runner tests (snapshot workflow)."""
 
+load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:canonical.bzl", "is_canonical", "strip_canonical")
+load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:pipeline.bzl", "real_request_stage")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
-load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel", "staged_config_rel", "tier_base_dirs")
-load("//rust/private/toolchains:bindings.bzl", "rust_toolchain_toolchains", "rust_toolchain_tools")
+load("//core/quality/private:native_config_impl.bzl", "base_dirs", "native_config_scratch_rel", "staged_config_rel")
+load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_runtime_files", "rust_toolchain_toolchains", "rust_toolchain_tools")
+
+visibility(["//core/..."])
 
 def _single_file(target):
     files = target[DefaultInfo].files.to_list()
@@ -66,6 +70,7 @@ def _runner_matrix_test_impl(ctx):
             sibling_staged[directory + f.short_path[at + len(marker):]] = f
 
     tools = {}
+    tool_runtime = []
     for i, name in enumerate(ctx.attr.tool_names):
         tools[name] = _tool_executable(ctx.attr.tool_binaries[i])
     if ctx.attr.rustfmt_from_toolchain:
@@ -73,6 +78,7 @@ def _runner_matrix_test_impl(ctx):
             fail("runner_matrix_test: rustfmt_from_toolchain with an explicit rustfmt binary")
         _clippy_driver, rustfmt = rust_toolchain_tools(ctx)
         tools["rustfmt"] = rustfmt
+        tool_runtime = rust_toolchain_runtime_files(ctx)
 
     tool_files = []
     for i, tool in enumerate(ctx.attr.toolfile_tools):
@@ -89,19 +95,19 @@ def _runner_matrix_test_impl(ctx):
         configs[tool] = _single_file(ctx.attr.config_files[i]).short_path
         if i < len(ctx.attr.config_rels) and ctx.attr.config_rels[i]:
             configs[tool] = ctx.attr.config_rels[i]
-    for i, tool in enumerate(ctx.attr.tier_base_tools):
+    for i, tool in enumerate(ctx.attr.base_tools):
         if tool in configs:
-            fail("runner_matrix_test: tool '" + tool + "' already has a config; tier base would bind it twice")
-        info = ctx.attr.tier_bases[i][DxNativeConfigInfo]
+            fail("runner_matrix_test: tool '" + tool + "' already has a config; its shipped config would bind it twice")
+        info = ctx.attr.bases[i][DxNativeConfigInfo]
         config_rel = native_config_scratch_rel(info.config.short_path)
         if config_rel == None:
-            fail("runner_matrix_test: tier base config " + info.config.short_path + " escapes the scratch")
+            fail("runner_matrix_test: shipped config " + info.config.short_path + " escapes the scratch")
         rel = staged_config_rel(tool, config_rel)
         configs[tool] = rel
         for f in sorted(info.closure.to_list(), key = lambda f: f.short_path):
             closure_rel = native_config_scratch_rel(f.short_path)
             if closure_rel == None:
-                fail("runner_matrix_test: tier base file " + f.short_path + " escapes the scratch")
+                fail("runner_matrix_test: shipped config file " + f.short_path + " escapes the scratch")
             tool_files.append((tool, rel if f == info.config else closure_rel, f))
     editions = {}
     for i, tool in enumerate(ctx.attr.edition_tools):
@@ -179,6 +185,7 @@ def _runner_matrix_test_impl(ctx):
         if owner not in manifest_tools:
             manifest_tools[owner] = {"env": [], "files": [], "upstream_keys": []}
         manifest_tools[owner].setdefault("path_tools", []).append({
+            "args": ctx.attr.path_tool_args.get(name, []),
             "binary_key": rlocation_path(ctx, _tool_executable(ctx.attr.path_tool_binaries[i])),
             "name": name,
         })
@@ -187,6 +194,9 @@ def _runner_matrix_test_impl(ctx):
     for launcher in ["julia_format", "pydoclint", "psscriptanalyzer"]:
         if launcher in tools:
             launcher_env.append({"key": "RUNFILES_DIR", "tool": launcher, "value": "$TEST_SRCDIR"})
+    for i, name in enumerate(ctx.attr.tool_names):
+        if JavaInfo in ctx.attr.tool_binaries[i]:
+            launcher_env.append({"key": "RUNFILES_DIR", "tool": name, "value": "$TEST_SRCDIR"})
     for launcher in ["eslint", "gplint", "graphql_eslint", "prettier", "redocly", "remark", "stylelint"]:
         if launcher in tools:
             launcher_env.append({"key": "JS_BINARY__NO_CD_BINDIR", "tool": launcher, "value": "1"})
@@ -210,6 +220,7 @@ def _runner_matrix_test_impl(ctx):
         "printer_key": rlocation_path(ctx, printer),
         "producer": producer,
         "runner_failure": ctx.attr.runner_failure,
+        "drop_messages": ctx.attr.drop_messages,
         "runner_key": rlocation_path(ctx, runner),
         "siblings": manifest_siblings,
         "sources": manifest_sources,
@@ -222,7 +233,7 @@ def _runner_matrix_test_impl(ctx):
     ctx.actions.write(output = manifest_file, content = json.encode(manifest) + "\n")
 
     executable = ctx.actions.declare_file(ctx.label.name)
-    # Bazel stats the target of an executable symlink, which fails when the target exists only remotely.
+
     ctx.actions.symlink(output = executable, target_file = harness)
 
     runfiles = ctx.runfiles(
@@ -231,6 +242,7 @@ def _runner_matrix_test_impl(ctx):
             list(staged.values()) +
             list(sibling_staged.values()) +
             list(tools.values()) +
+            tool_runtime +
             [_tool_executable(t) for t in ctx.attr.path_tool_binaries] +
             [f for (_tool, _rel, f) in tool_files] +
             [f for f in ctx.files.config_files] +
@@ -239,8 +251,6 @@ def _runner_matrix_test_impl(ctx):
     )
     runfiles = runfiles.merge(ctx.attr._runfiles_lib[DefaultInfo].default_runfiles)
 
-    # A path tool's launcher reads the runfiles tree beside its own binary,
-    # so each tool's tree is rebuilt next to the binary the test runfiles carry.
     path_tool_trees = {}
     for target in ctx.attr.path_tool_binaries:
         info = target[DefaultInfo]
@@ -267,7 +277,7 @@ def _runner_matrix_test_impl(ctx):
         ctx.attr.toolfile_group_srcs +
         ctx.attr.config_files +
         ctx.attr.upstream_srcs +
-        [ctx.attr._runner, ctx.attr._printer, ctx.attr._harness]
+        ctx.attr._runner + ctx.attr._printer + ctx.attr._harness
     ):
         if DefaultInfo in target:
             runfiles = runfiles.merge(target[DefaultInfo].default_runfiles)
@@ -300,7 +310,9 @@ _runner_matrix_test = rule(
             mandatory = True,
         ),
         "tool_names": attr.string_list(),
-        "tool_binaries": attr.label_list(),
+        "tool_binaries": attr.label_list(
+            cfg = no_coverage_transition,
+        ),
         "path_tool_owners": attr.string_list(
             doc = "Tool whose child PATH carries each path tool.",
         ),
@@ -310,6 +322,9 @@ _runner_matrix_test = rule(
         "path_tool_binaries": attr.label_list(
             cfg = "exec",
             doc = "Executable behind each path tool.",
+        ),
+        "path_tool_args": attr.string_list_dict(
+            doc = "Leading args the wrapper of each named path tool passes.",
         ),
         "toolfile_tools": attr.string_list(),
         "toolfile_rels": attr.string_list(
@@ -329,10 +344,10 @@ _runner_matrix_test = rule(
         "config_files": attr.label_list(
             allow_files = True,
         ),
-        "tier_base_tools": attr.string_list(
-            doc = "Runner tier-base tools bound to their standard tier base.",
+        "base_tools": attr.string_list(
+            doc = "Runner base tools bound to their shipped config.",
         ),
-        "tier_bases": attr.label_list(
+        "bases": attr.label_list(
             providers = [DxNativeConfigInfo],
         ),
         "config_rels": attr.string_list(
@@ -359,6 +374,9 @@ _runner_matrix_test = rule(
         "rustfmt_from_toolchain": attr.bool(
             default = False,
         ),
+        "drop_messages": attr.bool(
+            doc = "Whether the golden leaves out each diagnostic's message text, for tools whose wording changes between versions.",
+        ),
         "runner_failure": attr.bool(
             default = False,
         ),
@@ -368,17 +386,17 @@ _runner_matrix_test = rule(
         "_runner": attr.label(
             default = "//core/quality/runner:quality_runner",
             executable = True,
-            cfg = "target",
+            cfg = no_coverage_transition,
         ),
         "_printer": attr.label(
             default = "//core/quality/result:print_result",
             executable = True,
-            cfg = "target",
+            cfg = no_coverage_transition,
         ),
         "_harness": attr.label(
             default = "//core/quality/runner:matrix_harness",
             executable = True,
-            cfg = "target",
+            cfg = no_coverage_transition,
         ),
         "_runfiles_lib": attr.label(
             default = "@rules_shell//shell/runfiles",
@@ -388,7 +406,6 @@ _runner_matrix_test = rule(
 
 BIOME_BINARY = "@dx_tools//:biome"
 
-# Non-default platform ids, in `matrix_case_platforms` order; each is also the matrix case flag name.
 PLATFORM_FLAGS = ["linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"]
 
 def compatible(flags):
@@ -418,12 +435,12 @@ def matrix_case_platforms(case):
     """Returns the platform ids one matrix case runs on, per PLATFORM_FLAGS."""
     return ["linux_x86_64"] + [flag for flag in PLATFORM_FLAGS if case.get(flag, False)]
 
-def matrix_case_tools(case):
-    """Returns the tool names one matrix case really executes, mirroring the tool binding in the rule impl.
+def matrix_case_size(case):
+    """Returns the Bazel test size of one matrix case: its `size` key, else "small"."""
+    return case.get("size", "small")
 
-    `tool_names` run their binary; `rustfmt_from_toolchain` adds rustfmt. `upstream_tools` replay
-    recorded output and never run the tool, so they are not listed. Keep in sync with the impl.
-    """
+def matrix_case_tools(case):
+    """Returns the tool names one matrix case really executes, mirroring the tool binding in the rule impl."""
     tools = list(case.get("tool_names", []))
     if case.get("rustfmt_from_toolchain", False) and "rustfmt" not in tools:
         tools.append("rustfmt")
@@ -433,9 +450,9 @@ def matrix_platform_case_names(cases, platform):
     """Returns the names of the cases that run on `platform`, per `matrix_case_platforms`."""
     return [case["name"] for case in cases if platform in matrix_case_platforms(case)]
 
-def _tier_base_tools(case):
+def _base_tools(case):
     bound = case.get("config_tools", []) + case.get("upstream_tools", [])
-    return [t for t in matrix_case_tools(case) if t in tier_base_dirs() and t not in bound]
+    return [t for t in matrix_case_tools(case) if t in base_dirs() and t not in bound]
 
 _FORWARDED_DEFAULTS = {
     "srcs": [],
@@ -447,6 +464,7 @@ _FORWARDED_DEFAULTS = {
     "path_tool_owners": [],
     "path_tool_names": [],
     "path_tool_binaries": [],
+    "path_tool_args": {},
     "rustfmt_from_toolchain": False,
     "toolfile_tools": [],
     "toolfile_srcs": [],
@@ -469,49 +487,37 @@ _FORWARDED_DEFAULTS = {
     "upstream_generated": {},
     "expected": "",
     "runner_failure": False,
+    "drop_messages": False,
     "ambient_files": {},
 }
 
-def matrix_case(name, capability, tool, binary, source_class, src = None, generated = None, config = None, platforms = SUPPORT_PLATFORMS, **extra):
-    """Returns one matrix case row.
-
-    Args:
-      name: Test name; the expected file is `:matrix/<name>.expected.txt`.
-      capability: lint, format or typecheck.
-      tool: The one tool the stage runs; it is also the only `tool_names` entry.
-      binary: Label of the tool executable.
-      source_class: Source class of the stage.
-      src: Label in this package staged as the single source; the stage path derives from it.
-      generated: One-entry dict of workspace path to content; the stage path is its key.
-      config: Label bound as the tool's config and toolfile.
-      platforms: Platform ids the case runs on; linux_x86_64 always runs.
-      **extra: Further case keys, taken as given.
-
-    Returns:
-      The case dict.
-    """
-    if (src == None) == (generated == None):
-        fail("matrix_case " + name + ": set exactly one of src and generated")
+def matrix_case(name, capability, tool, source_class, binary = None, src = None, srcs = None, generated = None, path = None, config = None, platforms = SUPPORT_PLATFORMS, **extra):
+    """Returns one matrix case row; a list `tool` with a list `binary` makes one stage per tool."""
+    if len([x for x in [src, srcs, generated] if x != None]) != 1 or generated == {}:
+        fail("matrix_case " + name + ": set exactly one of src, srcs and generated")
+    tools = tool if type(tool) == "list" else [tool]
+    binaries = binary if type(binary) == "list" else ([binary] if binary else [])
     case = {
         "name": name,
         "capability": capability,
-        "tool_names": [tool],
-        "tool_binaries": [binary],
         "expected_file": ":matrix/" + name + ".expected.txt",
         "linux_arm64": "linux_arm64" in platforms,
         "macos_arm64": "macos_arm64" in platforms,
         "windows_x86_64": "windows_x86_64" in platforms,
         "windows_arm64": "windows_arm64" in platforms,
     }
+    if binaries:
+        case["tool_names"] = tools
+        case["tool_binaries"] = binaries
     if src != None:
         case["srcs"] = [src]
         path = "core/quality/testdata/" + src.removeprefix(":")
+    elif srcs != None:
+        case["srcs"] = srcs
     else:
-        if len(generated) != 1:
-            fail("matrix_case " + name + ": generated takes one file")
         case["generated"] = generated
-        path = generated.keys()[0]
-    case["stages"] = ["%s;%s;%s" % (tool, source_class, path)]
+        path = path or ",".join(sorted(generated.keys()))
+    case["stages"] = ["%s;%s;%s" % (t, source_class, path) for t in tools]
     if config != None:
         case["toolfile_tools"] = [tool]
         case["toolfile_srcs"] = [config]
@@ -524,26 +530,23 @@ def runner_matrix_suite(name, cases, extra_cases = []):
     """Instantiates one _runner_matrix_test per matrix case plus a suite; extra_cases are existing tests."""
     tests = []
     for case in cases:
-        tier_base_tools = _tier_base_tools(case)
+        base_tools = _base_tools(case)
         forwarded = {key: case.get(key, default) for key, default in _FORWARDED_DEFAULTS.items()}
         _runner_matrix_test(
             name = case["name"],
             capability = case["capability"],
             stages = case["stages"],
-            tier_base_tools = tier_base_tools,
-            tier_bases = ["//core/quality/tiers/%s:standard" % tier_base_dirs()[t] for t in tier_base_tools],
+            base_tools = base_tools,
+            bases = ["//core/quality/configs/%s:config" % base_dirs()[t] for t in base_tools],
             expected_file = case.get("expected_file"),
-            size = "small",
-            tags = ["no-coverage"] + case.get("tags", []),
+            size = matrix_case_size(case),
+            tags = ["no-coverage", "block-network"] + [tag for tag in case.get("tags", []) if tag != "block-network"],
             target_compatible_with = compatible(case),
             **forwarded
         )
         tests.append(":" + case["name"])
     native.test_suite(name = name, tests = tests + [":" + case["name"] for case in extra_cases])
 
-    # One evidence suite per non-default platform, derived from the same flags as
-    # `matrix_case_platforms`. The CI preflight lane for a platform runs exactly its suite.
-    # An empty `tests` list would make test_suite expand to every test in the package, so fail.
     for platform in SUPPORT_PLATFORMS:
         if platform == "linux_x86_64":
             continue

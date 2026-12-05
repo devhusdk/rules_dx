@@ -1,5 +1,6 @@
-//! The native `bazel` in each nested Bazel slot: runs the pinned Bazel with the slot's startup options.
+//! Nested bazel shim.
+use std::process::ExitCode;
 
-fn main() {
-    std::process::exit(dx_nested::shim_main());
+fn main() -> ExitCode {
+    u8::try_from(dx_nested::shim_main()).map_or(ExitCode::FAILURE, ExitCode::from)
 }

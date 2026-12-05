@@ -1,0 +1,32 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+
+rust_binary(
+    name = "tool_web",
+    srcs = ["web.rs"],
+    crate_root = "web.rs",
+    wasm = "browser",
+)
+
+rust_binary(
+    name = "tool_wasi",
+    srcs = ["main.rs"],
+    crate_root = "main.rs",
+    wasm = "wasi",
+)
+
+rust_test(
+    name = "wasm_test",
+    srcs = ["wasm_test.rs"],
+    data = [
+        ":tool_wasi",
+        ":tool_web",
+        "@rules_dx//rust:wasmtime",
+    ],
+    env = {
+        "WASI_WASM": "$(rootpath :tool_wasi)",
+        "WASMTIME": "$(rootpath @rules_dx//rust:wasmtime)",
+        "WEB_BUNDLE": "$(rootpaths :tool_web)",
+    },
+    tags = ["block-network"],
+    deps = ["@rules_dx//rust:wasi_run"],
+)

@@ -27,6 +27,7 @@ real_docs_shard_files(
 
 rust_test(
     name = "extract_test",
+    size = "small",
     srcs = ["extract_test.rs"],
     aliases = aliases(
         package_name = "tools/docs/docs_rust",
@@ -39,13 +40,13 @@ rust_test(
         ":fixture_rustdoc_json",
         ":fixture_srcs_file",
         "//core/quality/testdata:docs_fixture_aspect_shard",
-        "//tools/docs/rust/extract:rust_extract",
+        "@dx_prebuilt//dx:rust_extract",
     ],
     env = {
         "DX_ASPECT_SHARD": "$(rootpath //core/quality/testdata:docs_fixture_aspect_shard)",
         "DX_FIXTURE_RUSTDOC": "$(rootpath :fixture_rustdoc_json)",
         "DX_FIXTURE_SRCS": "$(rootpath :fixture_srcs_file)",
-        "DX_RUST_EXTRACT": "$(rootpath //tools/docs/rust/extract:rust_extract)",
+        "DX_RUST_EXTRACT": "$(rootpath @dx_prebuilt//dx:rust_extract)",
     },
     tags = ["no-coverage"],
     target_compatible_with = ["@platforms//os:linux"],
@@ -71,4 +72,13 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "Cargo.toml",
+    ] + glob(["*.bzl"]),
+    visibility = ["//:__subpackages__"],
 )

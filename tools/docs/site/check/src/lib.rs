@@ -1,48 +1,183 @@
 //! Checks that every link, anchor and API page a docs site names really exists.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+
+extern crate alloc;
 
 pub mod rendered;
 
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::error::Error;
+use core::fmt;
+use core::fmt::Display;
 use std::path::Path;
+use std::path::PathBuf;
+
+use documentation_ir::tool::{PathIoError, path_io};
 
 /// The required and repeated inputs for one aggregate.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Inputs {
-    pub book: Option<String>,
+    /// The api.
     pub api: Option<String>,
-    pub records: Option<String>,
-    pub shards: Vec<String>,
-    pub prose: Vec<String>,
+    /// The book.
+    pub book: Option<String>,
+    /// The data.
     pub data: Vec<String>,
+    /// The prose.
+    pub prose: Vec<String>,
+    /// The records.
+    pub records: Option<String>,
+    /// The shards.
+    pub shards: Vec<String>,
+}
+
+/// Runs `site_check` with the arguments after its name and returns the exit code.
+#[must_use]
+#[inline]
+pub fn run_process(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{}", usage());
+        return 0;
+    }
+    if args.iter().any(|arg| arg == "--rendered") {
+        return match parse_rendered(args) {
+            Ok((rendered, forbid)) => {
+                let findings = rendered::check_rendered(&rendered, &forbid);
+                let text: Vec<String> = findings.iter().map(ToString::to_string).collect();
+                report(&text.join("\n"))
+            }
+            Err(detail) => reject(detail, rendered::usage()),
+        };
+    }
+    match parse_args(args) {
+        Ok(inputs) => match check(&inputs) {
+            Ok(()) => 0,
+            Err(error) => report(&error.to_string()),
+        },
+        Err(detail) => reject(detail, usage()),
+    }
+}
+
+/// A rejected command line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ArgsError {
+    /// The missing value case.
+    MissingValue {
+        /// The flag.
+        flag: String,
+        /// The operand.
+        operand: &'static str,
+    },
+    /// The required case.
+    Required {
+        /// The flag.
+        flag: &'static str,
+        /// The operand.
+        operand: &'static str,
+    },
+    /// The unknown case.
+    Unknown {
+        /// The flag.
+        flag: String,
+    },
+}
+
+impl Display for ArgsError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::MissingValue {
+                ref flag,
+                ref operand,
+            } => write!(f, "{flag} needs a {operand}"),
+            Self::Unknown { ref flag } => write!(f, "unknown argument '{flag}'"),
+            Self::Required {
+                ref flag,
+                ref operand,
+            } => write!(f, "{flag} {operand} is required"),
+        }
+    }
+}
+
+impl Error for ArgsError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        None
+    }
+}
+
+fn parse_rendered(args: &[String]) -> Result<(rendered::Rendered, Vec<String>), ArgsError> {
+    let mut rendered = rendered::Rendered::default();
+    let mut forbid: Vec<String> = Vec::new();
+    let mut index = 0_usize;
+    while let Some(flag) = args.get(index).cloned() {
+        if flag == "--landing" {
+            rendered.landing = true;
+            index += 1;
+            continue;
+        }
+        let Some(value) = args.get(index + 1) else {
+            return Err(ArgsError::MissingValue {
+                flag,
+                operand: "DIR",
+            });
+        };
+        match flag.as_str() {
+            "--rendered" => rendered.root = PathBuf::from(value),
+            "--forbid" => forbid.push(value.clone()),
+            _ => return Err(ArgsError::Unknown { flag }),
+        }
+        index += 2;
+    }
+    if rendered.root.as_os_str().is_empty() {
+        return Err(ArgsError::Required {
+            flag: "--rendered",
+            operand: "DIR",
+        });
+    }
+    Ok((rendered, forbid))
+}
+
+fn report(refusal: &str) -> i32 {
+    if refusal.is_empty() {
+        return 0;
+    }
+    eprintln!("docs_site: {refusal}");
+    1
+}
+
+fn reject(detail: impl Display, usage: impl Display) -> i32 {
+    eprintln!("site_check: {detail}\n{usage}");
+    2
 }
 
 /// The usage line shown for a rejected invocation.
+#[must_use]
+#[inline]
 pub fn usage() -> String {
     let mut line = String::from("usage: site_check --book FILE --api FILE --shard FILE");
     line.push_str(" [--shard FILE] [--prose FILE] [--data FILE] [--records FILE]");
     line
 }
 
-/// Parses argv into inputs, or returns the usage rejection text.
-pub fn parse_args(args: &[String]) -> Result<Inputs, (String, String)> {
+/// Parses argv into inputs.
+///
+/// # Errors
+///
+/// Returns an error for an unknown flag, a flag without a value or a missing required flag.
+#[inline]
+pub fn parse_args(args: &[String]) -> Result<Inputs, ArgsError> {
     let mut inputs = Inputs::default();
-    let mut index = 0;
-    while index < args.len() {
-        let flag = args[index].as_str();
+    let mut index = 0_usize;
+    while let Some(flag) = args.get(index).map(String::as_str) {
         match flag {
             "--book" | "--api" | "--records" | "--shard" | "--prose" | "--data" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err((format!("{flag} needs a FILE"), usage()));
+                    return Err(ArgsError::MissingValue {
+                        flag: flag.to_owned(),
+                        operand: "FILE",
+                    });
                 };
                 match flag {
                     "--book" => inputs.book = Some(value.clone()),
@@ -54,147 +189,260 @@ pub fn parse_args(args: &[String]) -> Result<Inputs, (String, String)> {
                 }
             }
             _ => {
-                return Err((format!("unknown argument '{flag}'"), usage()));
+                return Err(ArgsError::Unknown {
+                    flag: flag.to_owned(),
+                });
             }
         }
         index += 2;
     }
-    if inputs.book.is_none() {
-        return Err(("--book FILE is required".to_string(), usage()));
-    }
-    if inputs.api.is_none() {
-        return Err(("--api FILE is required".to_string(), usage()));
-    }
-    if inputs.shards.is_empty() {
-        return Err(("--shard FILE is required".to_string(), usage()));
-    }
-    if inputs.prose.is_empty() {
-        return Err(("--prose FILE is required".to_string(), usage()));
+    for (flag, missing) in [
+        ("--book", inputs.book.is_none()),
+        ("--api", inputs.api.is_none()),
+        ("--shard", inputs.shards.is_empty()),
+        ("--prose", inputs.prose.is_empty()),
+    ] {
+        if missing {
+            return Err(ArgsError::Required {
+                flag,
+                operand: "FILE",
+            });
+        }
     }
     Ok(inputs)
 }
 
-/// Returns the check refusal text, or an empty string when the site holds together.
-pub fn check(inputs: &Inputs) -> String {
-    let book_text = read(inputs.book.as_deref().unwrap_or_default());
-    let api = inputs.api.as_deref().unwrap_or_default();
-    let prose_texts: Vec<String> = inputs.prose.iter().map(|p| read(p)).collect();
-    let api_text = read(api);
+/// Why a docs site does not hold together.
+#[derive(Debug)]
+pub enum CheckError {
+    /// The dangling anchor case.
+    DanglingAnchor {
+        /// The target.
+        target: String,
+    },
+    /// The dangling fragment case.
+    DanglingFragment {
+        /// The target.
+        target: String,
+    },
+    /// The dangling link case.
+    DanglingLink {
+        /// The target.
+        target: String,
+    },
+    /// The empty link target case.
+    EmptyLinkTarget,
+    /// The invalid shard case.
+    InvalidShard {
+        /// The path.
+        path: String,
+        /// The error.
+        error: documentation_ir::Error,
+    },
+    /// The missing api page case.
+    MissingApiPage {
+        /// The id.
+        id: String,
+    },
+    /// The no book title case.
+    NoBookTitle,
+    /// The no symbols case.
+    NoSymbols,
+    /// The prose title case.
+    ProseTitle {
+        /// The path.
+        path: String,
+    },
+    /// The read case.
+    Read(PathIoError),
+    /// The record url case.
+    RecordUrl {
+        /// The url.
+        url: String,
+    },
+}
+
+impl Display for CheckError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Read(ref error) => error.fmt(f),
+            Self::NoBookTitle => f.write_str("book has no title"),
+            Self::ProseTitle { ref path } => write!(f, "prose missing title '{path}'"),
+            Self::InvalidShard {
+                ref path,
+                ref error,
+            } => {
+                write!(f, "shard '{path}' is not a valid DocIr shard: {error:?}")
+            }
+            Self::NoSymbols => f.write_str("shard names no symbols"),
+            Self::MissingApiPage { ref id } => write!(f, "missing API page for {id}"),
+            Self::RecordUrl { ref url } => write!(f, "search record url '{url}' has no rendered page"),
+            Self::EmptyLinkTarget => f.write_str("empty link target"),
+            Self::DanglingAnchor { ref target } => write!(f, "dangling anchor '{target}'"),
+            Self::DanglingLink { ref target } => write!(f, "dangling link '{target}'"),
+            Self::DanglingFragment { ref target } => write!(f, "dangling fragment '{target}'"),
+        }
+    }
+}
+
+impl Error for CheckError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Read(ref error) => Some(error),
+            Self::NoBookTitle
+            | Self::ProseTitle { .. }
+            | Self::InvalidShard { .. }
+            | Self::NoSymbols
+            | Self::MissingApiPage { .. }
+            | Self::RecordUrl { .. }
+            | Self::EmptyLinkTarget
+            | Self::DanglingAnchor { .. }
+            | Self::DanglingLink { .. }
+            | Self::DanglingFragment { .. } => None,
+        }
+    }
+}
+
+/// Checks that the site holds together.
+///
+/// # Errors
+///
+/// Returns the first input that cannot be read or the first refusal found.
+#[inline]
+pub fn check(inputs: &Inputs) -> Result<(), CheckError> {
+    let book_text = read(inputs.book.as_deref().unwrap_or_default())?;
+    let prose_texts = inputs
+        .prose
+        .iter()
+        .map(|p| read(p))
+        .collect::<Result<Vec<_>, _>>()?;
+    let api_text = read(inputs.api.as_deref().unwrap_or_default())?;
     let pages = || prose_texts.iter().map(String::as_str).collect::<Vec<_>>();
 
     if !any_line(&book_text, |line| line.starts_with("title")) {
-        return "book has no title".to_string();
+        return Err(CheckError::NoBookTitle);
     }
     for (path, text) in inputs.prose.iter().zip(&prose_texts) {
         if !any_line(text, |line| line.starts_with("# ")) {
-            return format!("prose missing title '{path}'");
+            return Err(CheckError::ProseTitle { path: path.clone() });
         }
     }
 
     let mut ids = BTreeSet::new();
     for shard in &inputs.shards {
-        let bytes = std::fs::read(Path::new(shard)).unwrap_or_default();
-        let shard = match documentation_ir::decode_shard(&bytes) {
-            Ok(shard) => shard,
-            Err(error) => return format!("shard '{shard}' is not a valid DocIr shard: {error:?}"),
+        let bytes = path_io::read(Path::new(shard)).map_err(CheckError::Read)?;
+        let decoded = match documentation_ir::decode_shard(&bytes) {
+            Ok(decoded) => decoded,
+            Err(error) => {
+                return Err(CheckError::InvalidShard {
+                    path: shard.clone(),
+                    error,
+                });
+            }
         };
-        for symbol in shard.symbols {
-            if let Some(relations) = &symbol.relations {
+        for symbol in decoded.symbols {
+            if let Some(relations) = symbol.relations.as_ref() {
                 ids.extend(relations.reexported_as.iter().cloned());
             }
-            ids.insert(symbol.id);
+            let _unused1 = ids.insert(symbol.id);
         }
     }
     if ids.is_empty() {
-        return "shard names no symbols".to_string();
+        return Err(CheckError::NoSymbols);
     }
     let id_paths: Vec<(&String, String)> = ids
         .iter()
         .map(|id| (id, format!("api/{}.md", id.replace(':', "/"))))
         .collect();
-    for (id, path) in &id_paths {
+    for &(id, ref path) in &id_paths {
         if !api_text.contains(&format!("({path})")) {
-            return format!("missing API page for {id}");
+            return Err(CheckError::MissingApiPage { id: id.clone() });
         }
     }
     let api_paths: BTreeSet<String> = id_paths.into_iter().map(|(_, path)| path).collect();
 
-    if let Some(records) = &inputs.records {
-        for url in record_urls(&read(records)) {
+    if let Some(records) = inputs.records.as_ref() {
+        for url in record_urls(&read(records)?) {
             let page = url.strip_suffix(".html").map(|stem| format!("{stem}.md"));
             if !page.is_some_and(|page| api_paths.contains(&page)) {
-                return format!("search record url '{url}' has no rendered page");
+                return Err(CheckError::RecordUrl { url });
             }
         }
     }
 
     if pages().iter().any(|text| has_empty_link_target(text)) {
-        return "empty link target".to_string();
+        return Err(CheckError::EmptyLinkTarget);
     }
 
     let site = Site::new(inputs, &prose_texts, &api_text, &api_paths);
     for (source, target) in link_targets(&inputs.prose, &prose_texts, &site.root) {
-        if target.contains("://") || target.starts_with("mailto:") {
-            continue;
-        }
-        if let Some(fragment) = target.strip_prefix('#') {
-            if !site.has_anchor(&source, fragment) {
-                return format!("dangling anchor '{target}'");
-            }
-            continue;
-        }
-        let (base, fragment) = split_fragment(&target);
-        let (base, directory) = match base.strip_suffix('/') {
-            Some(trimmed) => (trimmed, true),
-            None => (base, false),
-        };
-        let resolved = resolve_route(&source, base).and_then(|route| {
-            let route = if directory {
-                if route.is_empty() {
-                    "README.md".to_string()
-                } else {
-                    format!("{route}/README.md")
-                }
-            } else {
-                route
-            };
-            let known = if directory {
-                site.prose.contains(&route)
-            } else {
-                site.pages.contains_key(&route)
-            };
-            known.then_some(route)
-        });
-        let Some(route) = resolved else {
-            return format!("dangling link '{target}'");
-        };
-        if !fragment.is_empty() && !site.has_anchor(&route, fragment) {
-            return format!("dangling fragment '{target}'");
-        }
+        check_target(&site, &source, target)?;
     }
-    String::new()
+    Ok(())
 }
 
-/// The `url` string values of a search records JSON array.
+fn check_target(site: &Site, source: &str, target: String) -> Result<(), CheckError> {
+    if target.contains("://") || target.starts_with("mailto:") {
+        return Ok(());
+    }
+    if let Some(fragment) = target.strip_prefix('#') {
+        if !site.has_anchor(source, fragment) {
+            return Err(CheckError::DanglingAnchor { target });
+        }
+        return Ok(());
+    }
+    let (raw, fragment) = split_fragment(&target);
+    let (base, directory) = match raw.strip_suffix('/') {
+        Some(trimmed) => (trimmed, true),
+        None => (raw, false),
+    };
+    let resolved = resolve_route(source, base).and_then(|route| {
+        let page = if directory {
+            if route.is_empty() {
+                "README.md".to_owned()
+            } else {
+                format!("{route}/README.md")
+            }
+        } else {
+            route
+        };
+        let known = if directory {
+            site.prose.contains(&page)
+        } else {
+            site.pages.contains_key(&page)
+        };
+        known.then_some(page)
+    });
+    let Some(route) = resolved else {
+        return Err(CheckError::DanglingLink { target });
+    };
+    if !fragment.is_empty() && !site.has_anchor(&route, fragment) {
+        return Err(CheckError::DanglingFragment { target });
+    }
+    Ok(())
+}
+
 fn record_urls(text: &str) -> Vec<String> {
     let mut urls = Vec::new();
     let mut rest = text;
-    while let Some(at) = rest.find("\"url\"") {
-        rest = &rest[at + 5..];
-        let Some(open) = rest.trim_start().strip_prefix(':') else {
+    while let Some((_, after)) = rest.split_once("\"url\"") {
+        rest = after;
+        let Some(colon) = rest.trim_start().strip_prefix(':') else {
             continue;
         };
-        let Some(open) = open.trim_start().strip_prefix('"') else {
+        let Some(quoted) = colon.trim_start().strip_prefix('"') else {
             continue;
         };
-        let end = open.find('"').unwrap_or(open.len());
-        urls.push(open[..end].to_string());
+        let value = quoted.split_once('"').map_or(quoted, |(value, _)| value);
+        urls.push(value.to_owned());
     }
     urls
 }
 
-fn read(path: &str) -> String {
-    std::fs::read_to_string(Path::new(path)).unwrap_or_default()
+fn read(path: &str) -> Result<String, CheckError> {
+    path_io::read_to_string(Path::new(path)).map_err(CheckError::Read)
 }
 
 fn any_line(text: &str, wanted: impl Fn(&str) -> bool) -> bool {
@@ -203,17 +451,12 @@ fn any_line(text: &str, wanted: impl Fn(&str) -> bool) -> bool {
 
 fn has_empty_link_target(text: &str) -> bool {
     let bytes = text.as_bytes();
-    for index in 0..bytes.len() {
-        if bytes[index] != b']' || index + 2 >= bytes.len() {
+    for (index, window) in bytes.windows(3).enumerate() {
+        let [b']', b'(', b')'] = *window else {
             continue;
-        }
-        if bytes[index + 1] != b'(' || bytes[index + 2] != b')' {
-            continue;
-        }
-        let mut back = index;
-        while back > 0 {
-            back -= 1;
-            match bytes[back] {
+        };
+        for byte in bytes.iter().take(index).rev() {
+            match *byte {
                 b']' => break,
                 b'[' => return true,
                 _ => {}
@@ -230,14 +473,20 @@ fn text_anchors(text: &str, prefix: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The pages of one site, keyed by their route relative to the book root.
 struct Site {
-    root: String,
-    prose: BTreeSet<String>,
     pages: BTreeMap<String, BTreeSet<String>>,
+    prose: BTreeSet<String>,
+    root: String,
 }
 
 impl Site {
+    fn has_anchor(&self, route: &str, fragment: &str) -> bool {
+        self.pages.get(route).is_some_and(|anchors| {
+            anchors.contains(fragment)
+                || rendered::decode_fragment(fragment).is_some_and(|d| anchors.contains(&d))
+        })
+    }
+
     fn new(
         inputs: &Inputs,
         prose_texts: &[String],
@@ -249,56 +498,60 @@ impl Site {
         let mut pages = BTreeMap::new();
         for (path, text) in inputs.prose.iter().zip(prose_texts) {
             let route = route_under(&root, path);
-            prose.insert(route.clone());
-            pages.insert(route, text_anchors(text, "#"));
+            let _unused2 = prose.insert(route.clone());
+            let _unused3 = pages.insert(route, text_anchors(text, "#"));
         }
         for path in &inputs.data {
-            pages.insert(route_under(&root, path), BTreeSet::new());
+            let _unused4 = pages.insert(route_under(&root, path), BTreeSet::new());
         }
         for path in api_paths {
-            pages.insert(path.clone(), BTreeSet::new());
+            let _unused5 = pages.insert(path.clone(), BTreeSet::new());
         }
-        pages.insert("api.md".to_string(), text_anchors(api_text, "## "));
-        pages.insert("SUMMARY.md".to_string(), BTreeSet::new());
-        Site { root, prose, pages }
-    }
-
-    fn has_anchor(&self, route: &str, fragment: &str) -> bool {
-        self.pages.get(route).is_some_and(|anchors| {
-            anchors.contains(fragment)
-                || rendered::decode_fragment(fragment).is_some_and(|d| anchors.contains(&d))
-        })
+        let _unused6 = pages.insert("api.md".to_owned(), text_anchors(api_text, "## "));
+        let _unused7 = pages.insert("SUMMARY.md".to_owned(), BTreeSet::new());
+        Self { pages, prose, root }
     }
 }
 
-/// Returns the longest directory that holds every path, "" when there is none.
+fn source_path(path: &str) -> &str {
+    let mut parts = path.splitn(4, '/');
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some("bazel-out"), Some(_), Some("bin"), Some(rest)) => rest,
+        _ => path,
+    }
+}
+
 fn common_root(paths: &[String]) -> String {
     let mut dirs = paths.iter().map(|p| {
-        let parts: Vec<&str> = p.split('/').collect();
-        parts[..parts.len() - 1].to_vec()
+        let mut parts: Vec<&str> = source_path(p).split('/').collect();
+        let _unused8 = parts.pop();
+        parts
     });
     let Some(mut common) = dirs.next() else {
         return String::new();
     };
     for dir in dirs {
-        let shared = common.iter().zip(&dir).take_while(|(a, b)| a == b).count();
+        let shared = common
+            .iter()
+            .zip(&dir)
+            .take_while(|&(a, b)| a == b)
+            .count();
         common.truncate(shared);
     }
     common.join("/")
 }
 
-/// Returns a path relative to the root directory.
 fn route_under(root: &str, path: &str) -> String {
+    let stripped = source_path(path);
     if root.is_empty() {
-        return path.to_string();
+        return stripped.to_owned();
     }
-    path.strip_prefix(root)
-        .map(|rest| rest.trim_start_matches('/'))
-        .unwrap_or(path)
-        .to_string()
+    stripped
+        .strip_prefix(root)
+        .map_or(stripped, |rest| rest.trim_start_matches('/'))
+        .to_owned()
 }
 
-/// Joins a link target to the directory of its page, or None above the root.
 fn resolve_route(from: &str, target: &str) -> Option<String> {
     let mut parts: Vec<&str> = match from.rsplit_once('/') {
         Some((dir, _)) => dir.split('/').collect(),
@@ -308,7 +561,7 @@ fn resolve_route(from: &str, target: &str) -> Option<String> {
         match segment {
             "" | "." => {}
             ".." => {
-                parts.pop()?;
+                let _unused9 = parts.pop()?;
             }
             other => parts.push(other),
         }
@@ -316,7 +569,6 @@ fn resolve_route(from: &str, target: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-/// Ports mdBook 0.4.52 `id_from_content` and `normalize_id` for a heading line.
 fn anchor_name(line: &str) -> String {
     let heading = line.trim().trim_start_matches('#').trim().replace('`', "");
     heading
@@ -348,10 +600,10 @@ fn link_targets(paths: &[String], prose: &[String], root: &str) -> BTreeSet<(Str
             }
             for inner in inline_targets(line) {
                 let tidied = tidy(&inner);
-                found.insert((source.clone(), first_field(tidied.as_str())));
+                let _unused10 = found.insert((source.clone(), first_field(tidied.as_str())));
             }
             if let Some((_, rest)) = split_reference(line) {
-                found.insert((
+                let _unused11 = found.insert((
                     source.clone(),
                     first_field(&trim_wrapping(rest.trim_start())),
                 ));
@@ -366,15 +618,13 @@ fn inline_targets(line: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut index = 0;
     while index < bytes.len() {
-        if bytes[index] != b']' || index + 1 >= bytes.len() || bytes[index + 1] != b'(' {
+        let (Some(&b']'), Some(&b'(')) = (bytes.get(index), bytes.get(index + 1)) else {
             index += 1;
             continue;
-        }
-        let mut back = index;
+        };
         let mut opened = false;
-        while back > 0 {
-            back -= 1;
-            match bytes[back] {
+        for byte in bytes.iter().take(index).rev() {
+            match *byte {
                 b']' => break,
                 b'[' => {
                     opened = true;
@@ -388,13 +638,11 @@ fn inline_targets(line: &str) -> Vec<String> {
             continue;
         }
         let start = index + 2;
-        match line[start..].find(')') {
-            Some(offset) => {
-                found.push(line[start..start + offset].to_string());
-                index = start + offset;
-            }
-            None => break,
-        }
+        let Some((target, _)) = line.get(start..).and_then(|tail| tail.split_once(')')) else {
+            break;
+        };
+        found.push(target.to_owned());
+        index = start + target.len();
     }
     found
 }
@@ -404,36 +652,33 @@ fn split_reference(line: &str) -> Option<(usize, &str)> {
     if !trimmed.starts_with('[') {
         return None;
     }
-    let close = trimmed.find(']')?;
-    if !trimmed[close + 1..].starts_with(':') {
-        return None;
-    }
-    Some((close + 1, &trimmed[close + 2..]))
+    let (head, tail) = trimmed.split_once(']')?;
+    let value = tail.strip_prefix(':')?;
+    Some((head.len() + 1, value))
 }
 
 fn tidy(value: &str) -> String {
     let trimmed = value.trim();
-    let unbracketed = trimmed.strip_prefix('<').unwrap_or(trimmed);
-    let unbracketed = unbracketed.strip_suffix('>').unwrap_or(unbracketed);
+    let open = trimmed.strip_prefix('<').unwrap_or(trimmed);
+    let unbracketed = open.strip_suffix('>').unwrap_or(open);
     if unbracketed.starts_with('"') {
         return String::new();
     }
-    let cut = match unbracketed.find('"') {
-        Some(at) => &unbracketed[..at],
-        None => unbracketed,
-    };
-    cut.trim().to_string()
+    let cut = unbracketed
+        .split_once('"')
+        .map_or(unbracketed, |(head, _)| head);
+    cut.trim().to_owned()
 }
 
 fn trim_wrapping(value: &str) -> String {
-    let unbracketed = value.strip_prefix('<').unwrap_or(value);
-    let unbracketed = unbracketed.strip_suffix('>').unwrap_or(unbracketed);
+    let open = value.strip_prefix('<').unwrap_or(value);
+    let unbracketed = open.strip_suffix('>').unwrap_or(open);
     let unquoted = unbracketed.strip_prefix('"').unwrap_or(unbracketed);
-    unquoted.strip_suffix('"').unwrap_or(unquoted).to_string()
+    unquoted.strip_suffix('"').unwrap_or(unquoted).to_owned()
 }
 
 fn first_field(value: &str) -> String {
-    value.split(' ').next().unwrap_or("").to_string()
+    value.split(' ').next().unwrap_or("").to_owned()
 }
 
 fn split_fragment(target: &str) -> (&str, &str) {

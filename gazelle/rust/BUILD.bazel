@@ -1,7 +1,10 @@
+# gazelle:ignore
+
 load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -10,6 +13,7 @@ go_library(
     srcs = [
         "cargo.go",
         "cargo_toml.go",
+        "cargolock.go",
         "corpus.go",
         "doc.go",
         "lang.go",
@@ -49,9 +53,9 @@ filegroup(
 
 exports_files(
     [
-        "testdata/source_only/crates/dx_release_consumer/BUILD.in",
-        "testdata/source_only/crates/dx_release_consumer/BUILD.out",
-        "testdata/source_only/crates/dx_release_consumer/src/lib.rs",
+        "testdata/consumer_root/BUILD.in",
+        "testdata/consumer_root/BUILD.out",
+        "testdata/consumer_root/src/lib.rs",
     ],
     visibility = ["//deploy/private/release:__pkg__"],
 )
@@ -64,36 +68,23 @@ gazelle_generation_test(
     test_data = [":generation_testdata"],
 )
 
-# keep
 rust_test(
-    name = "failure_test",
+    name = "harness_test",
+    testonly = True,
     srcs = ["harness_test.rs"],
+    crate_name = "harness_test",
+    crate_root = "harness_test.rs",
     data = [
         "@dx_gazelle//:gazelle",
     ],
     env = {
         "DX_GAZELLE_BIN": "$(rootpath @dx_gazelle//:gazelle)",
-        "DX_GAZELLE_CASE": "failure",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
-)
-
-# keep
-rust_test(
-    name = "idempotent_test",
-    srcs = ["harness_test.rs"],
-    data = [
-        "@dx_gazelle//:gazelle",
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
     ],
-    env = {
-        "DX_GAZELLE_BIN": "$(rootpath @dx_gazelle//:gazelle)",
-        "DX_GAZELLE_CASE": "idempotent",
-    },
-    tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
 go_test(
@@ -117,6 +108,7 @@ real_source_target(
     markdown_srcs = [
         "testdata/cargo/README.md",
         "testdata/cargo_workspace/README.md",
+        "testdata/consumer_root/README.md",
         "testdata/corpus/README.md",
         "testdata/corpus/sub/notes.md",
         "testdata/merge/README.md",
@@ -137,6 +129,7 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = [
+        "Cargo.toml",
         "testdata/cargo/crates/app/Cargo.toml",
         "testdata/cargo/crates/cdylib/Cargo.toml",
         "testdata/cargo/crates/proc_macro/Cargo.toml",
@@ -145,11 +138,18 @@ real_source_target(
         "testdata/cargo/crates/staticlib/Cargo.toml",
         "testdata/cargo/crates/suite/Cargo.toml",
         "testdata/cargo_hub/sub/Cargo.toml",
+        "testdata/cargo_lib_name/Cargo.toml",
         "testdata/cargo_workspace/Cargo.toml",
         "testdata/cargo_workspace/crates/api/Cargo.toml",
         "testdata/cargo_workspace/crates/app/Cargo.toml",
         "testdata/corpus/config.toml",
         "testdata/merge/crates/cargo_trim/Cargo.toml",
+        "testdata/merge/crates/excluded_src/Cargo.toml",
     ],
 )
 
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

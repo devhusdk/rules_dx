@@ -1,23 +1,24 @@
+//! Parser for nvcc syntax output.
+
 use super::clang_syntax::{diagnostic, include_entry, locate, split_rule};
-use super::{FileFinding, ParseError, finding, lines, require_findings};
+use super::common::{FileFinding, ParseError, finding, lines, require_findings};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "nvcc_syntax";
 
-/// One EDG (cudafe++/cicc front end) line: `path(LINE): error|warning|remark[ #NNN-D]: message`.
 fn edg_diagnostic(line: &str) -> Option<(&str, u64, Option<ToolSeverity>, String, &str)> {
     let mut from = 0;
-    while let Some(offset) = line[from..].find("): ") {
+    while let Some(offset) = line.get(from..).and_then(|tail| tail.find("): ")) {
         let end = from + offset;
         from = end + 1;
-        let Some((file, number)) = line[..end].rsplit_once('(') else {
+        let Some((file, number)) = line.get(..end).and_then(|head| head.rsplit_once('(')) else {
             continue;
         };
         let Ok(line_no) = number.parse::<u64>() else {
             continue;
         };
-        let rest = &line[end + 3..];
+        let rest = line.get(end + 3..)?;
         let (word, severity) = [
             ("catastrophic error", Some(ToolSeverity::Error)),
             ("error", Some(ToolSeverity::Error)),
@@ -26,11 +27,11 @@ fn edg_diagnostic(line: &str) -> Option<(&str, u64, Option<ToolSeverity>, String
             ("note", None),
         ]
         .into_iter()
-        .find(|(word, _)| {
+        .find(|&(word, _)| {
             rest.strip_prefix(word)
                 .is_some_and(|tail| tail.starts_with(':') || tail.starts_with(" #"))
         })?;
-        let tail = &rest[word.len()..];
+        let tail = rest.get(word.len()..)?;
         let (rule, message) = match tail.strip_prefix(" #") {
             Some(tail) => {
                 let (rule, message) = tail.split_once(": ")?;
@@ -43,7 +44,6 @@ fn edg_diagnostic(line: &str) -> Option<(&str, u64, Option<ToolSeverity>, String
     None
 }
 
-/// Whether the line is nvcc housekeeping that never carries a finding.
 fn is_noise(line: &str) -> bool {
     line.starts_with("Remark: The warnings can be suppressed")
         || (line.contains(" detected in the compilation of ")
@@ -53,11 +53,12 @@ fn is_noise(line: &str) -> bool {
             }))
 }
 
-/// Parses `nvcc -cuda` (EDG front end) text diagnostics, plus the clang-style lines the
-/// host preprocessor prints (a missing include, for example). Identical findings are
-/// reported once, because nvcc prints each device diagnostic once per `-gencode`.
-/// Diagnostics in files outside `files` are dropped (EDG prints no include chain); a
-/// failing exit with no located finding (`nvcc fatal`, an unlocated ptxas error) is an error.
+/// Parses nvcc syntax.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_nvcc_syntax(
     stderr: &[u8],
     code: Option<i32>,
@@ -90,31 +91,31 @@ pub fn parse_nvcc_syntax(
             chain.push(entry);
             continue;
         }
-        if let Some((file, line_no, severity, rule, message)) = edg_diagnostic(line) {
+        if let Some((file, line_no, level, rule, message)) = edg_diagnostic(line) {
             chain.clear();
-            let Some(severity) = severity else {
+            let Some(severity) = level else {
                 continue;
             };
-            let file = file.strip_prefix("./").unwrap_or(file);
-            if files.contains(&file) {
-                push(file, line_no, rule, message.trim().to_owned(), severity);
+            let relative = file.strip_prefix("./").unwrap_or(file);
+            if files.contains(&relative) {
+                push(relative, line_no, rule, message.trim().to_owned(), severity);
             }
             continue;
         }
-        let Some((file, line_no, column, severity, message)) = diagnostic(line) else {
+        let Some((path, row, column, level, text)) = diagnostic(line) else {
             continue;
         };
-        let included_from = std::mem::take(&mut chain);
-        let Some(severity) = severity else {
+        let included_from = core::mem::take(&mut chain);
+        let Some(severity) = level else {
             continue;
         };
-        let Some((file, line_no, _, message)) =
-            locate(file, line_no, column, message, &included_from, files)
+        let Some((located_file, located_line, _, located_message)) =
+            locate(path, row, column, text, &included_from, files)
         else {
             continue;
         };
-        let (message, rule) = split_rule(&message);
-        push(file, line_no, rule, message, severity);
+        let (message, rule) = split_rule(&located_message);
+        push(located_file, located_line, rule, message, severity);
     }
     require_findings(TOOL, &findings, code)?;
     Ok(findings)
@@ -160,25 +161,34 @@ mod tests {
 
     #[test]
     fn nvcc_fatal_without_a_finding_fails_closed() {
-        assert!(parse("nvcc fatal   : Unknown option '--bogus'\n", 1).is_err());
-        assert!(parse("ptxas /tmp/tmpxft_1.ptx, line 5; error   : bad\n", 1).is_err());
-        assert!(parse("", 0).expect("clean").is_empty());
+        assert!(
+            parse("nvcc fatal   : Unknown option '--bogus'\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse("ptxas /tmp/tmpxft_1.ptx, line 5; error   : bad\n", 1)
+                .err()
+                .is_some()
+        );
+        let actual = parse("", 0).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn a_header_in_the_target_set_is_reported() {
         let text = "cuda/b.cuh(2): error: expected a \";\"\n";
         let found =
-            parse_nvcc_syntax(text.as_bytes(), Some(1), &[FILE, "cuda/b.cuh"]).expect("parsed");
+            parse_nvcc_syntax(text.as_bytes(), Some(1i32), &[FILE, "cuda/b.cuh"]).expect("parsed");
         assert_eq!(found[0].file, "cuda/b.cuh");
     }
 
     #[test]
     fn a_foreign_header_is_dropped_and_fails_closed() {
         let text = "other/c.cuh(2): error: boom\n";
-        assert!(parse(text, 1).is_err());
+        assert!(parse(text, 1).err().is_some());
         let warned = parse(text.replace("error", "warning").as_str(), 0).expect("parsed");
-        assert!(warned.is_empty());
+        assert!(warned.is_empty(), "{warned:?}");
     }
 
     #[test]
@@ -192,6 +202,10 @@ mod tests {
 
     #[test]
     fn non_utf8_input_is_an_error() {
-        assert!(parse_nvcc_syntax(&[0xff], Some(1), &[FILE]).is_err());
+        assert!(
+            parse_nvcc_syntax(&[0xff], Some(1i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 }

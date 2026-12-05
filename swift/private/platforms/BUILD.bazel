@@ -1,5 +1,4 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":transition_tests.bzl", "transition_test_suite")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -48,22 +47,48 @@ package(default_visibility = ["//visibility:public"])
     ]
 ]
 
+[
+    config_setting(
+        name = "is_windows_" + cpu,
+        constraint_values = [
+            "@platforms//cpu:" + cpu,
+            "@platforms//os:windows",
+        ],
+    )
+    for cpu in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
 config_setting(
-    name = "is_windows_x86_64",
+    name = "is_macos_aarch64",
     constraint_values = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+        "@platforms//os:macos",
     ],
+)
+
+config_setting(
+    name = "is_windows_static_crt",
+    constraint_values = ["@platforms//os:windows"],
+    values = {"features": "static_link_msvcrt"},
 )
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "transition.bzl",
-        "transition_tests.bzl",
+        "support.bzl",
+        "settings.bzl",
     ],
     tags = ["corpus"],
 )
 
-transition_test_suite(name = "transition_tests")
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)

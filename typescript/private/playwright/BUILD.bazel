@@ -17,3 +17,16 @@ js_library(
     name = "chromium_env",
     srcs = ["chromium_env.cjs"],
 )
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+        "BUILD.bazel",
+    ]) + [
+        "chromium_env.cjs",
+        "pins.cjs",
+        "runner.cjs",
+    ],
+    visibility = ["//:__subpackages__"],
+)

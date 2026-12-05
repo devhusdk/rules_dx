@@ -1,56 +1,94 @@
-"""Creates @dx_prebuilt: the source dx when rules_dx is root, a pinned release binary otherwise.
+"""Creates @dx_prebuilt: every tool from source when rules_dx is root, pinned release assets otherwise."""
 
-A consumer platform whose release asset has no pinned sha256 falls back to the source dx.
-"""
-
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
 load("//core:repo.bzl", "hub_repo")
-load(":hub.bzl", "SOURCE_LABEL", "alias_build", "consumer_build", "plan_assets", "plan_root")
-load(":pins.bzl", "DX_VERSION", "SHA256", "URL_TEMPLATE")
+load(":hub.bzl", "plan_hub", "plan_root")
+load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
+load(":tools.bzl", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS")
+
+visibility("public")
+
+ASSET_ATTRS = {
+    "cpu": attr.string(doc = "The @platforms//cpu value the binary runs on; \"any\" for a jar tool.", mandatory = True),
+    "name": attr.string(doc = "The tool, as named in cli/prebuilt/tools.bzl.", mandatory = True),
+    "os": attr.string(doc = "The @platforms//os value the binary runs on; \"any\" for a jar tool.", mandatory = True),
+    "sha256": attr.string(doc = "The binary's sha256.", mandatory = True),
+    "url": attr.string(doc = "The binary's download URL.", mandatory = True),
+}
 
 _asset = tag_class(
-    doc = "Adds or replaces one dx binary; honoured only in the root module.",
+    doc = "Adds or replaces one prebuilt asset for one os and cpu; honoured only in the root module.",
+    attrs = ASSET_ATTRS,
+)
+
+def _declare_jars(jars):
+    for jar in jars:
+        if jar.repo:
+            http_file(
+                name = jar.repo,
+                downloaded_file_path = jar.asset,
+                sha256 = jar.sha256,
+                urls = [jar.url],
+            )
+
+def declare_downloads(assets):
+    """Declares one http_file per pinned download; platforms sharing a fallback share it."""
+    seen = {}
+    for asset in assets:
+        if asset.repo and asset.repo not in seen:
+            seen[asset.repo] = True
+            http_file(
+                name = asset.repo,
+                downloaded_file_path = asset.exe,
+                executable = asset.executable,
+                sha256 = asset.sha256,
+                urls = [asset.url],
+            )
+
+_BUNDLE_BUILD = """filegroup(
+    name = "files",
+    srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel", "WORKSPACE"]),
+    visibility = ["//visibility:public"],
+)
+"""
+
+def _declare_bundles(assets):
+    seen = {}
+    for asset in assets:
+        if asset.repo and asset.repo not in seen:
+            seen[asset.repo] = True
+            http_archive(
+                name = asset.repo,
+                build_file_content = _BUNDLE_BUILD,
+                sha256 = asset.sha256,
+                type = "tar.gz",
+                urls = [asset.url],
+            )
+
+_from_source = tag_class(
+    doc = "Builds the listed tools, or every tool when tools is empty, from source instead of the release pins; honoured only in the root module.",
     attrs = {
-        "cpu": attr.string(doc = "The @platforms//cpu value; defaults from a release asset name."),
-        "name": attr.string(doc = "The release asset name, or a new name with os and cpu.", mandatory = True),
-        "os": attr.string(doc = "The @platforms//os value; defaults from a release asset name."),
-        "sha256": attr.string(doc = "The binary's sha256.", mandatory = True),
-        "url": attr.string(doc = "The binary's download URL.", mandatory = True),
+        "tools": attr.string_list(doc = "The tools, as named in cli/prebuilt/tools.bzl; empty means every tool."),
     },
 )
 
-_from_source = tag_class(
-    doc = "Builds dx from source instead; honoured only in the root module.",
-    attrs = {},
-)
-
 def _dx_prebuilt_impl(module_ctx):
-    plan = plan_root(module_ctx.modules)
+    plan = plan_root(module_ctx.modules, tools = ["dx", "go"] + NATIVE_TOOLS + JAR_TOOLS + sorted(PYTHON_BUNDLE_TOOLS))
     if plan.error:
         fail(plan.error)
-    rules_dx_is_root = any([m.name == "rules_dx" and m.is_root for m in module_ctx.modules])
-    if plan.source:
-        hub_repo(name = "dx_prebuilt", files = {"BUILD.bazel": alias_build(SOURCE_LABEL)})
-    else:
-        assets = plan_assets(DX_VERSION, SHA256, URL_TEMPLATE, plan.overrides)
-        for asset in assets:
-            if asset.repo:
-                http_file(
-                    name = asset.repo,
-                    downloaded_file_path = asset.exe,
-                    executable = True,
-                    sha256 = asset.sha256,
-                    urls = [asset.url],
-                )
-        hub_repo(name = "dx_prebuilt", files = {"BUILD.bazel": consumer_build(assets)})
+    hub = plan_hub(plan, DX_VERSION, PINS, URL_TEMPLATE)
+    declare_downloads(hub.downloads)
+    _declare_jars(hub.jars)
+    _declare_bundles(hub.bundles)
+    hub_repo(name = "dx_prebuilt", files = hub.files)
     return module_ctx.extension_metadata(
         reproducible = True,
-        root_module_direct_deps = ["dx_prebuilt"] if rules_dx_is_root else [],
+        root_module_direct_deps = ["dx_prebuilt"] if plan.root else [],
         root_module_direct_dev_deps = [],
     )
 
 dx_prebuilt = module_extension(
-    doc = "Creates @dx_prebuilt, the dx binary behind @rules_dx//:dx.",
+    doc = "Creates @dx_prebuilt, the dx binary behind @rules_dx//dx/launch:dx and the native launcher.",
     implementation = _dx_prebuilt_impl,
     tag_classes = {
         "asset": _asset,

@@ -1,17 +1,17 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":wrapper_tests.bzl", "elixir_wrapper_contract_tests")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-package(default_visibility = ["//elixir:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
+package(default_visibility = [
+    "//:__pkg__",
+    "//elixir:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files([
     "defs.bzl",
     "hex.bzl",
     "kwargs.bzl",
-    "mix_lock.bzl",
-    "wrapper_tests.bzl",
 ])
-
-elixir_wrapper_contract_tests(name = "wrapper_contract_tests")
 
 real_source_target(
     name = "corpus_starlark",
@@ -20,15 +20,12 @@ real_source_target(
         "defs.bzl",
         "hex.bzl",
         "kwargs.bzl",
-        "mix_lock.bzl",
-        "wrapper_tests.bzl",
     ],
     tags = ["corpus"],
 )
 
-
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

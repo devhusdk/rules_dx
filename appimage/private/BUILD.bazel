@@ -1,28 +1,34 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":metadata_tests.bzl", "appimage_metadata_tests")
 
-package(default_visibility = ["//appimage:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
+package(default_visibility = [
+    "//:__pkg__",
+    "//appimage:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files([
     "defs.bzl",
-    "metadata_tests.bzl",
     "pins.bzl",
-    "pins.json",
     "repos.bzl",
     "validate.bzl",
 ])
-
-appimage_metadata_tests(name = "metadata")
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
-        "metadata_tests.bzl",
         "pins.bzl",
         "repos.bzl",
         "validate.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
 )

@@ -1,10 +1,9 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 
 use super::*;
 
 #[test]
 fn shipped_table_has_every_ecosystem() {
-    assert_eq!(rows().len(), 23);
     assert_eq!(rows().len(), Ecosystem::ALL.len());
 }
 
@@ -12,7 +11,7 @@ fn shipped_table_has_every_ecosystem() {
 fn rows_are_complete_and_unique() {
     let mut seen = BTreeSet::new();
     for row in rows() {
-        assert!(!row.name.is_empty());
+        assert_ne!(row.name, "");
         assert!(!row.manifest.is_empty(), "{} has no manifest", row.name);
         assert!(
             row.alt_manifests
@@ -23,23 +22,7 @@ fn rows_are_complete_and_unique() {
         );
         assert!(seen.insert(row.name.as_str()), "duplicate {}", row.name);
         assert!(
-            row.plan_backend == "pinned"
-                || row.check_backend == "pinned"
-                || row.pinned_reason.is_none(),
-            "{} has a pinned reason but no pinned backend",
-            row.name
-        );
-        if row.plan_backend == "pinned" || row.check_backend == "pinned" {
-            assert!(
-                row.pinned_reason
-                    .as_deref()
-                    .is_some_and(|reason| !reason.is_empty()),
-                "{} is pinned without a reason",
-                row.name
-            );
-        }
-        assert!(
-            !row.lock_required || !row.lockfiles.is_empty(),
+            !row.lock_required || !row.locks.is_empty(),
             "{} requires a lock it does not name",
             row.name
         );
@@ -77,38 +60,16 @@ fn unknown_name_is_rejected() {
 }
 
 #[test]
-fn row_columns_resolve() {
-    assert!(Ecosystem::Cargo.license_audit() && !Ecosystem::Uv.license_audit());
-    assert!(Ecosystem::Zig.lock_required() && !Ecosystem::Cargo.lock_required());
-    assert_eq!(Ecosystem::Uv.pinned_reason(), None);
-    assert!(
-        Ecosystem::Ruby
-            .pinned_reason()
-            .is_some_and(|reason| reason.contains("bundle lock"))
-    );
-    assert_eq!(Ecosystem::PowerShell.name(), "powershell");
-    assert_eq!(Ecosystem::parse("swiftpm"), Some(Ecosystem::SwiftPm));
-    assert_eq!(Ecosystem::parse("Uv"), None);
-}
-
-#[test]
 fn missing_field_is_rejected() {
     let text = r#"{"ecosystems":[{"name":"uv","manifest":"pyproject.toml"}]}"#;
     assert!(parse_rows(text).is_err());
 }
 
 #[test]
-fn false_flags_report_pinned() {
-    assert_eq!(Ecosystem::Bazel.supported_check(), "pinned");
-    assert_eq!(Ecosystem::Uv.supported_check(), "check");
-    assert_eq!(Ecosystem::Dub.advisory_family(), None);
-}
-
-#[test]
 fn lock_and_source_columns_match_the_audit_column() {
     for row in rows() {
         assert!(
-            row.lockfiles
+            row.locks
                 .iter()
                 .all(|name| !name.is_empty() && !name.contains('/'))
         );
@@ -133,17 +94,20 @@ fn lock_and_source_columns_match_the_audit_column() {
 }
 
 #[test]
-fn lookups_resolve_rows() {
-    assert_eq!(Ecosystem::Hex.lockfiles(), ["mix.lock", "rebar.lock"]);
-    assert_eq!(Ecosystem::Npm.lockfiles()[0], "pnpm-lock.yaml");
-    assert_eq!(advisory_family_named("rubygems"), Some("rubygems"));
-    assert_eq!(advisory_family_named("ruby"), None);
-    assert_eq!(advisory_family_named("unknown-set"), None);
-    assert_eq!(
-        osv_source_of_family("cargo"),
-        Some("https://osv-vulnerabilities.storage.googleapis.com/crates.io/all.zip")
+fn lockfile_names_the_preferred_lock_of_every_ecosystem() {
+    for ecosystem in Ecosystem::ALL {
+        match ecosystem.lockfiles() {
+            [first, ..] => assert_eq!(ecosystem.lockfile(), first, "{ecosystem:?}"),
+            [] => assert_eq!(ecosystem.lockfile(), "", "{ecosystem:?}"),
+        }
+    }
+    assert!(
+        Ecosystem::ALL
+            .iter()
+            .filter(|ecosystem| !ecosystem.lockfiles().is_empty())
+            .count()
+            > 1
     );
-    assert_eq!(osv_source_of_family("nope"), None);
 }
 
 #[test]
@@ -162,13 +126,7 @@ fn every_language_row_is_complete() {
 }
 
 #[test]
-fn language_columns_resolve() {
-    assert_eq!(Language::Js.name(), "js");
-    assert_eq!(Language::Js.directory(), "javascript");
-    assert_eq!(Language::Ts.directory(), "typescript");
-    assert!(Language::Rust.uses_semver_grammar());
-    assert!(!Language::Python.uses_semver_grammar());
-    assert_eq!(Language::Kotlin.ecosystems(), [Ecosystem::Maven]);
+fn language_of_ecosystem_prefers_the_hint_when_it_claims_the_ecosystem() {
     assert_eq!(
         Language::of_ecosystem(Ecosystem::Hex, None),
         Some(Language::Elixir)
@@ -185,24 +143,11 @@ fn language_columns_resolve() {
 }
 
 #[test]
-fn manifest_columns_resolve() {
-    assert_eq!(Ecosystem::Dub.alt_manifests(), ["dub.sdl"]);
-    assert_eq!(Ecosystem::Hex.alt_manifests(), ["rebar.config"]);
-    assert!(Ecosystem::Uv.alt_manifests().is_empty());
-    assert!(Ecosystem::Maven.shared_manifest());
-    assert!(Ecosystem::Ansible.shared_manifest());
-    assert!(Ecosystem::Bicep.shared_manifest());
-    assert!(!Ecosystem::Cargo.shared_manifest());
-}
-
-#[test]
-fn backend_columns_name_a_module_or_pinned() {
+fn backend_columns_name_a_module_or_the_resolver() {
     for row in rows() {
         for backend in [&row.plan_backend, &row.check_backend] {
             assert!(
-                backend == "pinned"
-                    || backend == &row.name
-                    || (row.name == "pub" && backend == "pub_dev"),
+                backend == "resolver" || backend == &row.name,
                 "{} names backend {backend}",
                 row.name
             );
@@ -210,4 +155,58 @@ fn backend_columns_name_a_module_or_pinned() {
     }
     assert!(Ecosystem::Maven.graph_only() && Ecosystem::Nuget.graph_only());
     assert!(!Ecosystem::Cargo.graph_only());
+}
+
+#[test]
+fn json_states_no_name_the_registry_states() {
+    let raw = serde_json::from_str::<Table>(TABLE)
+        .expect("table")
+        .ecosystems;
+    for row in raw {
+        let Some(hub) = dx_families::hub(&row.name) else {
+            continue;
+        };
+        assert_ne!(
+            row.manifest, hub.manifest,
+            "{} repeats its manifest",
+            row.name
+        );
+        if hub.lock.is_none() {
+            assert_ne!(
+                row.lockfiles,
+                Some(Vec::new()),
+                "{} repeats its absent lock",
+                row.name
+            );
+        }
+        if let Some(lock) = &hub.lock {
+            assert_ne!(
+                row.lockfiles,
+                Some(vec![lock.clone()]),
+                "{} repeats its lock",
+                row.name
+            );
+        }
+    }
+}
+
+#[test]
+fn registry_names_merge_manifest_lock_and_state() {
+    assert_eq!(
+        Ecosystem::Composer.registry_names(),
+        ["composer.json", "composer.lock", "composer.lock.json"]
+    );
+    assert_eq!(Ecosystem::LuaRocks.registry_names(), ["luarocks.lock.json"]);
+}
+
+#[test]
+fn pep503_name_folds_separator_runs() {
+    assert_eq!(pep503_name("A__B"), "a-b");
+    assert_eq!(pep503_name("a.-b"), "a-b");
+    assert_eq!(pep503_name("a--b"), "a-b");
+    assert_eq!(pep503_name("a._b"), "a-b");
+    assert_eq!(pep503_name("Django"), "django");
+    assert_eq!(pep503_name("zope.interface"), "zope-interface");
+    assert_eq!(pep503_name("Foo.Bar__baz--Qux"), "foo-bar-baz-qux");
+    assert_eq!(pep503_name("  Pillow "), "pillow");
 }

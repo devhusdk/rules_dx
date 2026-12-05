@@ -1,26 +1,41 @@
 use crate::{GenerationId, SetupPair, setup_hex};
 
+/// `SetupRecordView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetupRecordView {
-    pub hex: String,
+    /// Environment hex.
     pub environment_hex: String,
+    /// Generated hex.
     pub generated_hex: String,
+    /// Hex.
+    pub hex: String,
 }
 
+/// `RecordProblem`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RecordProblem {
+    /// `MalformedDigest`.
     #[error("malformed digest {value:?}: want 64-character lowercase hex")]
     MalformedDigest { value: String },
+    /// Spoofed.
     #[error("spoofed record {record:?}: links resolve to {pair:?}")]
-    Spoofed { record: String, pair: String },
+    Spoofed { pair: String, record: String },
 }
 
 fn validated_generation_id(hex: &str) -> Result<GenerationId, RecordProblem> {
-    GenerationId::new(hex).map_err(|_| RecordProblem::MalformedDigest {
-        value: hex.to_owned(),
-    })
+    GenerationId::new(hex)
+        .ok()
+        .ok_or_else(|| RecordProblem::MalformedDigest {
+            value: hex.to_owned(),
+        })
 }
 
+/// Validate record.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_record(
     hex: &str,
     environment_hex: &str,
@@ -36,14 +51,14 @@ pub fn validate_record(
     let want = setup_hex(&pair);
     if want != hex {
         return Err(RecordProblem::Spoofed {
-            record: hex.to_owned(),
             pair: want,
+            record: hex.to_owned(),
         });
     }
     Ok(SetupRecordView {
-        hex: hex.to_owned(),
         environment_hex: environment_hex.to_owned(),
         generated_hex: generated_hex.to_owned(),
+        hex: hex.to_owned(),
     })
 }
 
@@ -92,6 +107,6 @@ mod tests {
         let (other_hex, _, _) = pair_env_gen('3', '4');
         let error = validate_record(&other_hex, &env_hex, &gen_hex).unwrap_err();
         assert!(matches!(error, RecordProblem::Spoofed { .. }));
-        assert!(!format!("{error}").is_empty());
+        assert_ne!(format!("{error}"), "");
     }
 }

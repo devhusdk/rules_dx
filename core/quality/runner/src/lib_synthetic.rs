@@ -1,6 +1,11 @@
-use quality_result::proto::Severity;
+use alloc::collections::BTreeMap;
 
-use super::*;
+use quality_result::proto::{Diagnostic, QualityResult, Severity};
+
+use super::{
+    FileInput, RunnerError, StageSpec, Texts, assemble, full_selection, max_rounds_for_capability,
+    run_convergence, validate_request,
+};
 
 pub(crate) const SYNTHETIC_TOOLS: &[&str] = &["fmt-a", "lint-a", "lint-b"];
 
@@ -22,7 +27,6 @@ pub(crate) fn apply_synthetic(tool_id: &str, text: &str) -> String {
     match tool_id {
         "lint-a" => text.replace("BAD", "GOOD"),
         "fmt-a" => trim_trailing_whitespace(text),
-        "lint-b" => text.to_owned(),
         _ => text.to_owned(),
     }
 }
@@ -30,8 +34,16 @@ pub(crate) fn apply_synthetic(tool_id: &str, text: &str) -> String {
 pub(crate) fn collect_diagnostics(tool_id: &str, path: &str, text: &str) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let (needle, severity, message) = match tool_id {
-        "lint-a" => ("BAD", Severity::Warning as i32, "synthetic lint-a finding"),
-        "lint-b" => ("FAIL", Severity::Error as i32, "synthetic lint-b finding"),
+        "lint-a" => (
+            "BAD",
+            i32::from(Severity::Warning),
+            "synthetic lint-a finding",
+        ),
+        "lint-b" => (
+            "FAIL",
+            i32::from(Severity::Error),
+            "synthetic lint-b finding",
+        ),
         _ => return out,
     };
     for (offset, _) in text.match_indices(needle) {
@@ -40,29 +52,28 @@ pub(crate) fn collect_diagnostics(tool_id: &str, path: &str, text: &str) -> Vec<
             message: message.to_owned(),
             tool_id: tool_id.to_owned(),
             path: path.to_owned(),
-            start_byte: Some(offset as u64),
-            end_byte: Some((offset + needle.len()) as u64),
+            start_byte: u64::try_from(offset).ok(),
+            end_byte: u64::try_from(offset + needle.len()).ok(),
             fixable: false,
+            related: Vec::new(),
             unfixable_reason: String::new(),
             build_dep: None,
-            related: Vec::new(),
-            ..Default::default()
+            ..Diagnostic::default()
         });
     }
     out
 }
 
-/// Lifts a per-file fixer into a stage batch fixer that runs it once per target.
-pub(crate) fn per_path(
-    mut apply: impl FnMut(&str, &str, &str) -> Result<String, RunnerError>,
+pub(crate) fn per_path<F: FnMut(&str, &str, &str) -> Result<String, RunnerError>>(
+    mut apply: F,
 ) -> impl FnMut(usize, &StageSpec, &Texts, &[String]) -> Result<Texts, RunnerError> {
     move |_, stage, current, targets| {
         let mut out = BTreeMap::new();
         for path in targets {
             let body = current
                 .get(path)
-                .ok_or(RunnerError::MissingFile { path: path.clone() })?;
-            out.insert(path.clone(), apply(&stage.tool_id, path, body)?);
+                .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
+            let _unused = out.insert(path.clone(), apply(&stage.tool_id, path, body)?);
         }
         Ok(out)
     }
@@ -83,7 +94,7 @@ pub(crate) fn run_pipeline(
         for path in &stage.source_paths {
             let body = initial
                 .get(path)
-                .ok_or(RunnerError::MissingFile { path: path.clone() })?;
+                .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
             initial_diagnostics.extend(collect_diagnostics(&stage.tool_id, path, body));
         }
     }
@@ -102,7 +113,7 @@ pub(crate) fn run_pipeline(
             for path in &stage.source_paths {
                 let body = terminal
                     .get(path)
-                    .ok_or(RunnerError::MissingFile { path: path.clone() })?;
+                    .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
                 terminal_diagnostics.extend(collect_diagnostics(&stage.tool_id, path, body));
             }
         }

@@ -1,81 +1,116 @@
-//! Resolves one pinned tool label to the absolute artifact path CI exports.
+//! The crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+/// The `cli` module.
+pub mod cli;
 
+use core::time::Duration;
+use dx_process::capture;
+use dx_process::capture::RunError;
+use dx_process::capture::RunOptions;
+use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The `RESOLVE_CODE` constant.
 pub const RESOLVE_CODE: &str = "tool_resolve_failed";
 
-/// Every way resolving one tool label can fail.
+/// The `ResolveError` enum.
 #[derive(Debug, thiserror::Error)]
 pub enum ResolveError {
+    /// The `Usage` variant.
     #[error("{RESOLVE_CODE}: {detail}")]
     Usage { detail: String },
+    /// The `CqueryFailed` variant.
     #[error("{RESOLVE_CODE}: cquery for {label} failed: {detail}")]
     CqueryFailed { label: String, detail: String },
+    /// The `NoArtifact` variant.
     #[error("{RESOLVE_CODE}: cquery for {label} produced no artifact path")]
     NoArtifact { label: String },
+    /// The `InfoFailed` variant.
     #[error("{RESOLVE_CODE}: bazel info {key} failed: {detail}")]
     InfoFailed { key: String, detail: String },
+    /// The `MissingArtifact` variant.
     #[error("{RESOLVE_CODE}: resolved {path} for {label}, but no file is there")]
     MissingArtifact { label: String, path: String },
+    /// The `MissingOutput` variant.
     #[error(
         "{RESOLVE_CODE}: resolved {path} for {label}, but no file is there; build {label} first"
     )]
     MissingOutput { label: String, path: String },
+    /// The `EnvWrite` variant.
     #[error("{RESOLVE_CODE}: could not append {var} to {path}: {detail}")]
     EnvWrite {
+        /// The `var` field.
         var: String,
+        /// The `path` field.
         path: String,
+        /// The `detail` field.
         detail: String,
     },
 }
 
 impl From<ResolveError> for dx_error::DxError {
+    #[inline]
     fn from(error: ResolveError) -> Self {
         let message = error.to_string();
         match error {
             ResolveError::Usage { .. } => Self::usage(message),
-            _ => Self::infra(message),
+            ResolveError::CqueryFailed { .. }
+            | ResolveError::NoArtifact { .. }
+            | ResolveError::InfoFailed { .. }
+            | ResolveError::MissingArtifact { .. }
+            | ResolveError::MissingOutput { .. }
+            | ResolveError::EnvWrite { .. } => Self::infra(message),
         }
     }
 }
 
-/// How one resolution reaches the Bazel server.
+/// The `Bazel` trait.
 pub trait Bazel {
+    /// The `cquery_files` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError>;
-    fn output_base(&self) -> Result<String, ResolveError>;
+    /// The `execution_root` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     fn execution_root(&self) -> Result<String, ResolveError>;
+    /// The `output_base` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    fn output_base(&self) -> Result<String, ResolveError>;
 }
 
-/// The real Bazel child processes.
+/// The `CommandBazel` struct.
 pub struct CommandBazel {
+    /// The `bin` field.
     pub bin: PathBuf,
+    /// The `dir` field.
     pub dir: PathBuf,
 }
 
-const BAZEL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1800);
+const MAX_DETAIL_CHARS: usize = 400;
 
-fn run_detail(bin: &Path, error: &dx_process::capture::RunError) -> String {
+const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
+
+fn run_detail(bin: &Path, error: &RunError) -> String {
     match error {
-        dx_process::capture::RunError::Spawn { source, .. } => {
+        &RunError::Spawn { ref source, .. } => {
             format!("could not run {}: {source}", bin.display())
         }
-        other => other.to_string(),
+        other @ &(RunError::TimedOut { .. }
+        | RunError::OutputTooLarge { .. }
+        | RunError::Failed { .. }) => other.to_string(),
     }
 }
 
 impl Bazel for CommandBazel {
+    #[inline]
     fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError> {
         let mut argv = vec![
             "cquery".to_owned(),
@@ -83,11 +118,11 @@ impl Bazel for CommandBazel {
             label.to_owned(),
         ];
         argv.extend(args.iter().cloned());
-        let output = dx_process::capture::run_captured_with(
+        let output = capture::run_captured_with(
             Command::new(&self.bin).args(&argv).current_dir(&self.dir),
             None,
             BAZEL_TIMEOUT,
-            dx_process::capture::RunOptions {
+            RunOptions {
                 foreground: true,
                 ..Default::default()
             },
@@ -105,12 +140,14 @@ impl Bazel for CommandBazel {
         Ok(output.stdout_text())
     }
 
-    fn output_base(&self) -> Result<String, ResolveError> {
-        self.info("output_base")
-    }
-
+    #[inline]
     fn execution_root(&self) -> Result<String, ResolveError> {
         self.info("execution_root")
+    }
+
+    #[inline]
+    fn output_base(&self) -> Result<String, ResolveError> {
+        self.info("output_base")
     }
 }
 
@@ -120,13 +157,13 @@ impl CommandBazel {
             key: key.to_owned(),
             detail,
         };
-        let output = dx_process::capture::run_captured_with(
+        let output = capture::run_captured_with(
             Command::new(&self.bin)
                 .args(["info", key])
                 .current_dir(&self.dir),
             None,
             BAZEL_TIMEOUT,
-            dx_process::capture::RunOptions {
+            RunOptions {
                 foreground: true,
                 ..Default::default()
             },
@@ -143,15 +180,11 @@ impl CommandBazel {
     }
 }
 
-/// Returns the directory inner Bazel commands run in.
-///
-/// An explicit workspace wins. Otherwise `bazel run` publishes its invocation
-/// root as `BUILD_WORKSPACE_DIRECTORY`, which matters because the binary
-/// itself executes below `bazel-bin` and Bazel refuses output directories.
-/// The current directory is the last resort.
+/// The `context_dir` function.
+#[inline]
 pub fn context_dir(
     explicit: Option<&Path>,
-    build_workspace_dir: Option<&std::ffi::OsStr>,
+    build_workspace_dir: Option<&OsStr>,
     current: &Path,
 ) -> PathBuf {
     match explicit {
@@ -163,16 +196,19 @@ pub fn context_dir(
     }
 }
 
-/// Returns the first non-empty stderr line, the one-line failure summary.
+/// The `first_line` function.
+#[inline]
 pub fn first_line(stderr: &[u8]) -> Option<String> {
     String::from_utf8_lossy(stderr)
         .lines()
         .map(str::trim)
         .find(|line| !line.is_empty())
-        .map(str::to_owned)
+        .map(|line| line.chars().take(MAX_DETAIL_CHARS).collect())
 }
 
-/// Renders one inner Bazel failure as `exit <code>[: <first stderr line>]`.
+/// The `exit_detail` function.
+#[must_use]
+#[inline]
 pub fn exit_detail(code: Option<i32>, stderr: &[u8]) -> String {
     let code = code.unwrap_or(-1);
     match first_line(stderr) {
@@ -181,7 +217,9 @@ pub fn exit_detail(code: Option<i32>, stderr: &[u8]) -> String {
     }
 }
 
-/// Returns whether `name` is a plain environment variable name.
+/// The `is_var_name` function.
+#[must_use]
+#[inline]
 pub fn is_var_name(name: &str) -> bool {
     let mut chars = name.chars();
     match chars.next() {
@@ -191,7 +229,11 @@ pub fn is_var_name(name: &str) -> bool {
     chars.all(|char| char == '_' || char.is_ascii_alphanumeric())
 }
 
-/// Validates the exported variable name.
+/// The `validate_var` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_var(var: &str) -> Result<(), ResolveError> {
     if is_var_name(var) {
         Ok(())
@@ -202,9 +244,18 @@ pub fn validate_var(var: &str) -> Result<(), ResolveError> {
     }
 }
 
-/// Validates the tool label before Bazel ever runs.
+/// The `validate_label` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_label(label: &str) -> Result<(), ResolveError> {
-    if label.is_empty() || label.chars().any(char::is_whitespace) {
+    if label.is_empty()
+        || label.starts_with('-')
+        || label
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
         return Err(ResolveError::Usage {
             detail: format!("--label {label:?} is not a plain Bazel label"),
         });
@@ -212,7 +263,11 @@ pub fn validate_label(label: &str) -> Result<(), ResolveError> {
     Ok(())
 }
 
-/// Returns the last non-empty cquery output line, the artifact path.
+/// The `select_artifact` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn select_artifact(cquery_stdout: &str, label: &str) -> Result<String, ResolveError> {
     cquery_stdout
         .lines()
@@ -224,17 +279,33 @@ pub fn select_artifact(cquery_stdout: &str, label: &str) -> Result<String, Resol
         })
 }
 
-/// Joins one root directory with one cquery artifact path.
+/// The `join_under` function.
+#[must_use]
+#[inline]
 pub fn join_under(root: &str, rel: &str) -> PathBuf {
     rel.split('/')
         .fold(PathBuf::from(root), |path, part| path.join(part))
 }
 
-/// Renders one `NAME=value` environment file line.
+fn stays_under_root(rel: &str) -> bool {
+    !rel.starts_with(['/', '\\'])
+        && rel.as_bytes().get(1).is_none_or(|second| *second != b':')
+        && rel.split(['/', '\\']).all(|part| part != "..")
+}
+
+/// The `env_line` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn env_line(var: &str, path: &Path) -> Result<String, ResolveError> {
     validate_var(var)?;
-    let rendered = path.display().to_string();
-    if rendered.contains('\n') || rendered.contains('\r') {
+    let Some(rendered) = path.to_str() else {
+        return Err(ResolveError::Usage {
+            detail: format!("resolved path {path:?} is not valid UTF-8"),
+        });
+    };
+    if rendered.chars().any(char::is_control) {
         return Err(ResolveError::Usage {
             detail: format!("resolved path {rendered:?} cannot cross lines"),
         });
@@ -242,18 +313,44 @@ pub fn env_line(var: &str, path: &Path) -> Result<String, ResolveError> {
     Ok(format!("{var}={rendered}\n"))
 }
 
-/// Appends one line to the environment file, creating it when missing.
+/// The `append_env_file` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
     use std::fs::OpenOptions;
-    use std::io::Write;
+    use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
+    let body = line.strip_suffix('\n');
+    if body.is_none_or(|body| body.is_empty() || body.contains(['\n', '\r'])) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "an environment file entry must be exactly one newline-terminated line",
+        ));
+    }
     let mut handle = OpenOptions::new()
         .create(true)
+        .read(true)
         .append(true)
         .open(env_file)?;
-    handle.write_all(line.as_bytes())
+    let mut entry = String::with_capacity(line.len() + 1);
+    if handle.metadata()?.len() > 0 {
+        let mut last = [0u8; 1];
+        let _unused1 = handle.seek(SeekFrom::End(-1))?;
+        handle.read_exact(&mut last)?;
+        if last != *b"\n" {
+            entry.push('\n');
+        }
+    }
+    entry.push_str(line);
+    handle.write_all(entry.as_bytes())
 }
 
-/// Resolves one tool label to its absolute artifact path, failing closed.
+/// The `resolve` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn resolve(
     bazel: &dyn Bazel,
     label: &str,
@@ -268,14 +365,25 @@ pub fn resolve(
     } else {
         bazel.execution_root()?
     };
+    if !stays_under_root(&rel) {
+        return Err(ResolveError::CqueryFailed {
+            label: label.to_owned(),
+            detail: format!("artifact path {rel:?} is not relative to the Bazel root"),
+        });
+    }
     let path = join_under(&root, &rel);
     if !path.is_file() {
-        let label = label.to_owned();
-        let path = path.display().to_string();
+        let shown = path.display().to_string();
         return Err(if external {
-            ResolveError::MissingArtifact { label, path }
+            ResolveError::MissingArtifact {
+                label: label.to_owned(),
+                path: shown,
+            }
         } else {
-            ResolveError::MissingOutput { label, path }
+            ResolveError::MissingOutput {
+                label: label.to_owned(),
+                path: shown,
+            }
         });
     }
     Ok(path)

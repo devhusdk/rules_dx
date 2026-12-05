@@ -1,46 +1,48 @@
+use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 
 #[derive(Debug, Eq, PartialEq)]
 enum Token {
+    Close(char),
+    Open(char),
     Text(String),
     Word(String),
-    Open(char),
-    Close(char),
 }
 
-/// Reads the `depends:` list of an opam.locked file, keeping each package's `= "version"` pin.
-/// The OCaml compiler packages and `base-*` packages are skipped.
-pub fn parse_opam_locked(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+/// Parse opam locked.
+#[inline]
+pub fn parse_opam_locked(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let tokens = tokenize(text)?;
     let mut index = depends_start(&tokens)
         .ok_or_else(|| DxError::failure("invalid opam.locked: missing depends"))?;
     let mut out = Vec::new();
     while let Some(token) = tokens.get(index) {
-        let name = match token {
+        let name = match *token {
             Token::Close(']') => break,
-            Token::Text(name) => name,
-            _ => {
-                index += 1;
+            Token::Text(ref name) => name,
+            Token::Word(_) | Token::Open(_) | Token::Close(_) => {
+                index = index.saturating_add(1);
                 continue;
             }
         };
-        index += 1;
+        index = index.saturating_add(1);
         let mut version = None;
         if tokens.get(index) == Some(&Token::Open('{')) {
-            let mut depth = 0;
+            let mut depth: i32 = 0;
             let mut after_equals = false;
-            while let Some(token) = tokens.get(index) {
-                match token {
-                    Token::Open('{') => depth += 1,
-                    Token::Close('}') => depth -= 1,
-                    Token::Text(found) if after_equals && version.is_none() => {
+            while let Some(inner) = tokens.get(index) {
+                match *inner {
+                    Token::Open('{') => depth = depth.saturating_add(1),
+                    Token::Close('}') => depth = depth.saturating_sub(1),
+                    Token::Text(ref found) if after_equals && version.is_none() => {
                         version = Some(found.clone());
                     }
-                    _ => {}
+                    Token::Text(_) | Token::Word(_) | Token::Open(_) | Token::Close(_) => {}
                 }
-                after_equals = *token == Token::Word("=".to_owned());
-                index += 1;
+                after_equals = *inner == Token::Word("=".to_owned());
+                index = index.saturating_add(1);
                 if depth == 0 {
                     break;
                 }
@@ -49,13 +51,13 @@ pub fn parse_opam_locked(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         if is_toolchain(name) {
             continue;
         }
-        let version = version.ok_or_else(|| {
+        let version_checked = version.ok_or_else(|| {
             DxError::failure(format!("invalid opam.locked: {name} has no = version"))
         })?;
-        out.push(LockedPackage::new("opam", name, &version));
+        out.push(LockedPackage::new("opam", name, &version_checked));
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
     Ok(out)
 }
 
@@ -73,17 +75,17 @@ fn is_toolchain(name: &str) -> bool {
         .any(|prefix| name.starts_with(prefix))
 }
 
-/// The index of the first token after the top-level `depends: [`.
 fn depends_start(tokens: &[Token]) -> Option<usize> {
-    let mut depth = 0;
+    let mut depth: i32 = 0;
     for (index, token) in tokens.iter().enumerate() {
-        match token {
-            Token::Open(_) => depth += 1,
-            Token::Close(_) => depth -= 1,
-            Token::Word(word) if depth == 0 && word == "depends:" => {
-                return (tokens.get(index + 1) == Some(&Token::Open('['))).then_some(index + 2);
+        match *token {
+            Token::Open(_) => depth = depth.saturating_add(1),
+            Token::Close(_) => depth = depth.saturating_sub(1),
+            Token::Word(ref word) if depth == 0 && word == "depends:" => {
+                return (tokens.get(index.saturating_add(1)) == Some(&Token::Open('[')))
+                    .then_some(index.saturating_add(2));
             }
-            _ => {}
+            Token::Text(_) | Token::Word(_) => {}
         }
     }
     None
@@ -96,7 +98,7 @@ fn tokenize(text: &str) -> Result<Vec<Token>, DxError> {
         match char {
             '#' => while chars.next_if(|next| *next != '\n').is_some() {},
             '(' if chars.peek() == Some(&'*') => {
-                chars.next();
+                let _star = chars.next();
                 let mut previous = ' ';
                 loop {
                     let next = chars.next().ok_or_else(|| {
@@ -126,11 +128,11 @@ fn tokenize(text: &str) -> Result<Vec<Token>, DxError> {
             }
             '[' | '{' => out.push(Token::Open(char)),
             ']' | '}' => out.push(Token::Close(char)),
-            char if char.is_whitespace() => {}
+            current if current.is_whitespace() => {}
             first => {
                 let mut word = String::from(first);
-                while let Some(next) = chars.next_if(|next| {
-                    !next.is_whitespace() && !matches!(next, '"' | '[' | ']' | '{' | '}' | '#')
+                while let Some(next) = chars.next_if(|candidate| {
+                    !candidate.is_whitespace() && !matches!(*candidate, '"' | '[' | ']' | '{' | '}' | '#')
                 }) {
                     word.push(next);
                 }
@@ -144,6 +146,7 @@ fn tokenize(text: &str) -> Result<Vec<Token>, DxError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vuln;
 
     fn pins(text: &str) -> Vec<(String, String)> {
         parse_opam_locked(text)
@@ -183,8 +186,8 @@ mod tests {
         let locked =
             parse_opam_locked("depends: [ \"opam-client\" {= \"2.1.4\"} ]\n").expect("parsed");
         let snapshot = r#"[{"id":"OSV-TEST-opam","modified":"2026-09-18T00:00:00Z","affected":[{"package":{"ecosystem":"opam","name":"opam-client"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.1.5"}]}]}]}]"#;
-        let advisories = crate::vuln::parse_snapshot(snapshot).expect("snapshot");
-        let (findings, _) = crate::vuln::match_packages(&locked, &advisories);
+        let advisories = vuln::parse_snapshot(snapshot).expect("snapshot");
+        let (findings, _) = vuln::match_packages(&locked, &advisories);
         assert_eq!(findings.len(), 1);
     }
 

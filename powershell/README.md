@@ -1,96 +1,89 @@
 # PowerShell
 
-Build, run and test PowerShell with a pinned pwsh 7.5.13. Nothing is installed
-on the host and nothing is fetched until a target needs it. rules_dx registers
-the toolchain, so there is no setup in `MODULE.bazel`.
+This directory helps you build, run and test PowerShell code with rules_dx.
 
-## Start
+Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
+builds, from `@rules_dx//powershell:defs.bzl`.
+`extensions.bzl` holds the module extension: the part you call from
+`MODULE.bazel` to set up toolchains and dependencies.
+The tests live in `tests/`. The [PowerShell page](https://devhusdk.github.io/rules_dx/docs/languages/powershell.html) shows
+setup, every rule and the tools dx runs.
+
+Run the PowerShell tests from a rules_dx checkout:
 
 ```sh
-bazel run @rules_dx//:dx -- init --apply demo
-cd demo
+tools/dx test //powershell/...
 ```
 
-Add sources, then run `bazel run @rules_dx//:dx -- generate`. The language is
-wired when its sources appear.
+## Dependencies
 
-The targets are Linux only. They set `target_compatible_with` to
-`@platforms//os:linux`.
+### Gallery modules
 
-## Rules
+List each PowerShell Gallery module with its exact version in
+`PSGallery.requirements.psd1`:
 
-Load the rules from `@rules_dx//powershell:defs.bzl`. They wrap
-[rules_powershell](https://github.com/bazel-contrib/rules_powershell) and take
-the same attributes.
-
-```python
-load("@rules_dx//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
-
-powershell_library(
-    name = "hello_lib",
-    srcs = [
-        "Hello.psd1",
-        "Hello.psm1",
-    ],
-)
-
-powershell_binary(
-    name = "hello",
-    srcs = ["Main.ps1"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = [":hello_lib"],
-)
-
-powershell_test(
-    name = "hello_test",
-    srcs = ["Hello.Tests.ps1"],
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = [":hello_lib"],
-)
+```powershell
+@{
+    Pester = '5.7.1'
+}
 ```
 
-| Rule | What it makes |
-| --- | --- |
-| `powershell_library` | Module from `.ps1`, `.psm1` and `.psd1` files. `srcs` is optional |
-| `powershell_binary` | Script run with `bazel run`. `srcs` takes `.ps1` files and is optional |
-| `powershell_test` | Script run with `bazel test`. `srcs` takes `.ps1` files |
+1. Run `dx update --apply`. It writes `powershell.lock.json` with the digest
+   of each package. Nothing runs `Install-Module`.
+2. Load the lock in `MODULE.bazel`:
 
-## Gallery modules
+   ```python
+   powershell = use_extension("@rules_dx//powershell:extensions.bzl", "powershell")
+   powershell.lock(name = "psgallery", lock = "//:powershell.lock.json")
+   use_repo(powershell, "psgallery")
+   ```
 
-Pin each PowerShell Gallery module to a package URL and its digest. Nothing
-runs `Install-Module`.
+3. Depend on a module as `@psgallery//Pester`.
 
-```python
-psgallery_module = use_repo_rule("@rules_dx//powershell:extensions.bzl", "psgallery_module")
+A wrong digest fails the fetch.
 
-psgallery_module(
-    name = "psgallery_pester",
-    module = "Pester",
-    sha256 = "4a27904c6814a5fbe4758f8e49861f6a1994aee77b71165a5c43c0371ba6c580",
-    urls = ["https://www.powershellgallery.com/api/v2/package/Pester/5.7.1"],
-)
+### Runfiles
+
+Runfiles are the files Bazel places beside a program when it runs, such as
+its `data`. Put `@rules_dx//powershell:runfiles` in `deps` and look a file up
+by its runfiles path:
+
+```powershell
+Import-Module BazelRunfiles
+
+$path = Resolve-BazelRunfile '_main/app/data.txt'
 ```
 
-Depend on `@psgallery_pester//:pester`. The target name is the lowercased
-module name. A wrong digest fails the fetch.
+- `Resolve-BazelRunfile` works with a runfiles directory and with a manifest
+  only (`RUNFILES_MANIFEST_ONLY=1`).
+- It returns `$null` when the manifest does not list the path.
+- An apparent repository name, like `my_dep/file.txt`, maps through the repo
+  mapping. Pass `-SourceRepository` when the calling code lives in another
+  repository.
+- `Get-BazelRunfilesEnvironment` returns the environment a child Bazel
+  program needs to find the same runfiles.
 
-## Pester
+## Generate
 
-To test with the pinned Pester 5.7.1, add `@rules_dx//powershell:pester`
-to the `deps` of a `powershell_test` and import it by version:
+`dx generate --apply` writes a `powershell_library` per directory of `.psm1`
+modules and a `powershell_test` per `*.Tests.ps1` script. The
+`powershell/tests/fixtures/adopt_powershell` tree shows a full layout.
+
+## Quality
+
+### Pester
+
+To test with the pinned Pester 5.7.1, add `@rules_dx//powershell:pester` to
+the `deps` of a `powershell_test` and import it by version:
 
 ```powershell
 Import-Module Pester -RequiredVersion 5.7.1
 ```
 
-## Formatting and linting
+### Formatting and linting
 
-`psscriptanalyzer` formats and lints. Format runs `Invoke-Formatter`, and
-`dx check --apply` rewrites scripts that would change. A script that does not parse is
-reported and never rewritten. Lint is check-only. The default policy selects only
-`typos` for the `powershell` family. To run `psscriptanalyzer` format and lint, list the family in
-your `dx.toml`; on platforms without a PSScriptAnalyzer build they skip with a note. See the Quality page of the command reference for the
-config rules.
+The default policy runs only `typos` for the `powershell` family. To format
+and lint with `psscriptanalyzer`, list it in your `dx.toml`:
 
 ```toml
 [families.powershell]
@@ -99,23 +92,30 @@ lint = ["psscriptanalyzer"]
 ```
 
 ```sh
-bazel run @rules_dx//:dx -- format //scripts/...
-bazel run @rules_dx//:dx -- lint //scripts/...
+bazel run @rules_dx//dx/launch:dx -- format //scripts/...
+bazel run @rules_dx//dx/launch:dx -- lint //scripts/...
 ```
 
-## Generating BUILD files
+- Format runs `Invoke-Formatter`. `dx check --apply` rewrites scripts that
+  would change.
+- A script that does not parse is reported and never rewritten.
+- Lint only checks; it never rewrites.
 
-`dx generate --apply` writes a `powershell_library` per directory of `.psm1`
-modules and a `powershell_test` per `*.Tests.ps1` script. The
-`powershell/tests/fixtures/adopt-powershell` tree shows a full layout.
-
-## Platforms
-
-| Cell | Format | Lint |
-| --- | --- | --- |
-| `linux_x86_64` | Supported | Supported |
-| Other cells | Not supported | Not supported |
+The [quality commands page](../docs/cli/commands/quality.md) covers the
+config rules.
 
 ## Coverage
 
-Pester tests write LCOV under `bazel coverage` and `dx coverage`. Depend on `//powershell:dx_coverage` and build the Pester configuration with `New-DxPesterConfiguration`. After `Invoke-Pester`, call `Write-DxPesterCoverage -Result $result`. Only the first-party `.ps1` and `.psm1` sources the test depends on are measured, and a line counts as covered when Pester ran a command on it. A test that does not call these functions writes no coverage.
+Pester tests write LCOV under `bazel coverage` and `dx coverage`:
+
+1. Add `@rules_dx//powershell:dx_coverage` to the test's `deps`.
+2. Build the Pester configuration with `New-DxPesterConfiguration`.
+3. After `Invoke-Pester`, call `Write-DxPesterCoverage -Result $result`.
+
+Only the first-party `.ps1` and `.psm1` sources the test depends on are
+measured. A line counts as covered when Pester ran a command on it. A test
+that does not call these functions writes no coverage.
+
+## Platforms
+
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms.

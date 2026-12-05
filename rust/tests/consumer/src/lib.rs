@@ -1,4 +1,4 @@
-//! Greets by name.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 /// Returns the greeting for `name`.
 #[must_use]

@@ -5,15 +5,19 @@ const DIGEST_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 const DIGEST_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const ARCHIVE_SHA: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
 
-fn no_includes(label: &str) -> Result<String, dx_error::DxError> {
-    Err(dx_error::DxError::failure(format!("no include {label}")))
+const HTTP_FILE: &str = "@@bazel_tools//tools/build_defs/repo:http.bzl%http_file";
+const EXT_A: &str = "@@rules_a+//:ext.bzl%a";
+const EXT_B: &str = "@@rules_b+//:ext.bzl%b";
+
+fn no_includes(label: &str) -> Result<String, DxError> {
+    Err(DxError::failure(format!("no include {label}")))
 }
 
-fn inputs_of(module: &str, lock_text: &str) -> Result<Vec<BazelInput>, dx_error::DxError> {
+fn inputs_of(module: &str, lock_text: &str) -> Result<Vec<BazelInput>, DxError> {
     parse_bazel_inputs(module, lock_text, &no_includes).map(|inventory| inventory.inputs)
 }
 
-fn modules_of(module: &str, lock_text: &str) -> Result<Vec<LockedPackage>, dx_error::DxError> {
+fn modules_of(module: &str, lock_text: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(inputs_of(module, lock_text)?
         .iter()
         .map(BazelInput::locked)
@@ -22,21 +26,21 @@ fn modules_of(module: &str, lock_text: &str) -> Result<Vec<LockedPackage>, dx_er
 
 fn lock(modules: &[(&str, &str)]) -> String {
     let mut hashes = serde_json::Map::new();
-    hashes.insert(
+    hashes.extend([(
         format!("{REGISTRY}/bazel_registry.json"),
         serde_json::json!(DIGEST_B),
-    );
-    for (name, version) in modules {
-        hashes.insert(
+    )]);
+    for &(name, version) in modules {
+        hashes.extend([(
             format!("{REGISTRY}/modules/{name}/{version}/MODULE.bazel"),
             serde_json::json!(DIGEST_B),
-        );
-        hashes.insert(
+        )]);
+        hashes.extend([(
             format!("{REGISTRY}/modules/{name}/{version}/source.json"),
             serde_json::json!(DIGEST_A),
-        );
+        )]);
     }
-    serde_json::json!({"lockFileVersion": 28, "registryFileHashes": hashes}).to_string()
+    serde_json::json!({"lockFileVersion": 28u32, "registryFileHashes": hashes}).to_string()
 }
 
 #[test]
@@ -113,7 +117,7 @@ fn a_declared_version_above_the_selected_version_fails() {
 #[test]
 fn a_higher_selected_version_is_accepted() {
     let module = "bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\n";
-    inputs_of(module, &lock(&[("rules_cc", "0.2.1")])).expect("parses");
+    drop(inputs_of(module, &lock(&[("rules_cc", "0.2.1")])).expect("parses"));
 }
 
 #[test]
@@ -247,7 +251,7 @@ _custom(name = "not_an_archive")
     assert_eq!(inputs.len(), 2);
     let input = inputs
         .iter()
-        .find(|input| input.name == "tool_linux")
+        .find(|candidate| candidate.name == "tool_linux")
         .expect("tool_linux");
     assert_eq!(input.source, BazelSource::HttpArchive);
     assert_eq!(input.origin, "https://example.com/tool-1.0.tar.gz");
@@ -284,38 +288,38 @@ fn a_lock_without_registry_hashes_fails() {
         error.message().contains("missing registryFileHashes"),
         "{error}"
     );
-    let error = inputs_of("", "{}").expect_err("fails");
+    let error_2 = inputs_of("", "{}").expect_err("fails");
     assert!(
-        error.message().contains("missing lockFileVersion"),
-        "{error}"
+        error_2.message().contains("missing lockFileVersion"),
+        "{error_2}"
     );
-    let error = inputs_of("", "not json").expect_err("fails");
+    let error_3 = inputs_of("", "not json").expect_err("fails");
     assert!(
-        error.message().starts_with("invalid MODULE.bazel.lock"),
-        "{error}"
+        error_3.message().starts_with("invalid MODULE.bazel.lock"),
+        "{error_3}"
     );
 }
 
 #[test]
 fn a_source_entry_with_a_missing_digest_or_odd_shape_fails() {
     let text = serde_json::json!({
-        "lockFileVersion": 28,
+        "lockFileVersion": 28u32,
         "registryFileHashes": {format!("{REGISTRY}/modules/a/1.0/source.json"): null}
     })
     .to_string();
     let error = inputs_of("", &text).expect_err("fails");
     assert!(error.message().contains("no sha256 digest"), "{error}");
-    let text = serde_json::json!({
-        "lockFileVersion": 28,
+    let text_2 = serde_json::json!({
+        "lockFileVersion": 28u32,
         "registryFileHashes": {format!("{REGISTRY}/modules/a/source.json"): DIGEST_A}
     })
     .to_string();
-    let error = inputs_of("", &text).expect_err("fails");
+    let error_4 = inputs_of("", &text_2).expect_err("fails");
     assert!(
-        error
+        error_4
             .message()
             .contains("<registry>/modules/<name>/<version>/source.json"),
-        "{error}"
+        "{error_4}"
     );
 }
 
@@ -329,12 +333,12 @@ fn module_syntax_errors_fail_closed() {
 fn duplicate_deps_and_overrides_fail() {
     let module =
         "bazel_dep(name = \"a\", version = \"1\")\nbazel_dep(name = \"a\", version = \"1\")\n";
-    assert!(inputs_of(module, &lock(&[("a", "1")])).is_err());
-    let module = r#"
+    drop(inputs_of(module, &lock(&[("a", "1")])).unwrap_err());
+    let module_2 = r#"
 local_path_override(module_name = "a", path = "x")
 local_path_override(module_name = "a", path = "y")
 "#;
-    assert!(inputs_of(module, &lock(&[])).is_err());
+    drop(inputs_of(module_2, &lock(&[])).unwrap_err());
 }
 
 #[test]
@@ -384,7 +388,7 @@ _custom(name = "loose")
 #[test]
 fn included_segments_are_read() {
     let module = "include(\"//:deps.MODULE.bazel\")\n";
-    let read = |label: &str| -> Result<String, dx_error::DxError> {
+    let read = |label: &str| -> Result<String, DxError> {
         assert_eq!(label, "//:deps.MODULE.bazel");
         Ok("bazel_dep(name = \"rules_bar\", version = \"0.1.0\")\ngit_override(module_name = \"rules_bar\", remote = \"https://example.com/bar.git\", commit = \"abc123\")\n".to_owned())
     };
@@ -403,15 +407,15 @@ fn an_unreadable_or_repeated_include_fails() {
         error.message().contains("no include //:deps.MODULE.bazel"),
         "{error}"
     );
-    let read = |_: &str| -> Result<String, dx_error::DxError> { Ok(String::new()) };
+    let read = |_: &str| -> Result<String, DxError> { Ok(String::new()) };
     let twice = "include(\"//:a.MODULE.bazel\")\ninclude(\"//:a.MODULE.bazel\")\n";
-    let error = parse_bazel_inputs(twice, &lock(&[]), &read).expect_err("fails");
-    assert!(error.message().contains("more than once"), "{error}");
+    let error_5 = parse_bazel_inputs(twice, &lock(&[]), &read).expect_err("fails");
+    assert!(error_5.message().contains("more than once"), "{error_5}");
 }
 
 #[test]
 fn an_include_of_a_repo_label_is_rejected() {
-    let read = |label: &str| -> Result<String, dx_error::DxError> { panic!("read {label}") };
+    let read = |label: &str| -> Result<String, DxError> { panic!("read {label}") };
     let error = parse_bazel_inputs("include(\"@//:deps.MODULE.bazel\")\n", &lock(&[]), &read)
         .expect_err("fails");
     assert!(
@@ -429,7 +433,7 @@ fn a_single_version_override_pin_sets_the_declared_floor() {
 bazel_dep(name = "rules_cc", version = "2.0")
 single_version_override(module_name = "rules_cc", version = "1.5")
 "#;
-    inputs_of(module, &lock(&[("rules_cc", "1.5")])).expect("parses");
+    drop(inputs_of(module, &lock(&[("rules_cc", "1.5")])).expect("parses"));
 }
 
 #[test]
@@ -444,35 +448,29 @@ archive_override(module_name = "rules_foo", urls = "https://example.com/foo.tar.
     assert_eq!(inputs[0].origin, "https://example.com/foo.tar.gz");
 }
 
-const HTTP_FILE: &str = "@@bazel_tools//tools/build_defs/repo:http.bzl%http_file";
-const EXT_A: &str = "@@rules_a+//:ext.bzl%a";
-const EXT_B: &str = "@@rules_b+//:ext.bzl%b";
-
 fn lock_with_extensions(extensions: serde_json::Value) -> String {
     let mut root: serde_json::Value = serde_json::from_str(&lock(&[])).expect("json");
     root["moduleExtensions"] = extensions;
     root.to_string()
 }
 
-fn general(specs: serde_json::Value) -> serde_json::Value {
+fn general(specs: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({"general": {"bzlTransitiveDigest": "x", "generatedRepoSpecs": specs}})
 }
 
-fn spec(attributes: serde_json::Value) -> serde_json::Value {
+fn spec(attributes: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({"repoRuleId": HTTP_FILE, "attributes": attributes})
 }
 
-fn extension_inputs_of(
-    extensions: serde_json::Value,
-) -> Result<Vec<BazelInput>, dx_error::DxError> {
+fn extension_inputs_of(extensions: serde_json::Value) -> Result<Vec<BazelInput>, DxError> {
     inputs_of("", &lock_with_extensions(extensions))
 }
 
 #[test]
 fn extension_repos_with_urls_are_listed_with_origin_and_digest() {
     let inputs = extension_inputs_of(serde_json::json!({
-        EXT_A: general(serde_json::json!({
-            "tool_jar": spec(serde_json::json!({"urls": ["https://example.com/tool.jar"], "sha256": ARCHIVE_SHA})),
+        EXT_A: general(&serde_json::json!({
+            "tool_jar": spec(&serde_json::json!({"urls": ["https://example.com/tool.jar"], "sha256": ARCHIVE_SHA})),
             "custom": {"repoRuleId": "@@rules_a+//:repo.bzl%custom_repo", "attributes": {"url": "https://example.com/custom.tgz", "integrity": "sha256-abc="}},
         })),
     }))
@@ -495,10 +493,11 @@ fn extension_repos_with_urls_are_listed_with_origin_and_digest() {
 
 #[test]
 fn an_extension_repo_under_several_platform_keys_is_listed_once() {
-    let repo = spec(serde_json::json!({"url": "https://example.com/a.tgz", "sha256": ARCHIVE_SHA}));
+    let repo =
+        spec(&serde_json::json!({"url": "https://example.com/a.tgz", "sha256": ARCHIVE_SHA}));
     let inputs = extension_inputs_of(serde_json::json!({
         EXT_A: {
-            "os:linux": {"generatedRepoSpecs": {"tool": repo.clone()}},
+            "os:linux": {"generatedRepoSpecs": {"tool": repo}},
             "os:macos": {"generatedRepoSpecs": {"tool": repo}},
         },
     }))
@@ -509,9 +508,9 @@ fn an_extension_repo_under_several_platform_keys_is_listed_once() {
 #[test]
 fn an_extension_hub_without_a_url_is_skipped() {
     let inputs = extension_inputs_of(serde_json::json!({
-        EXT_A: general(serde_json::json!({
+        EXT_A: general(&serde_json::json!({
             "hub": {"repoRuleId": "@@rules_a+//:hub.bzl%hub", "attributes": {"repos": ["a"]}},
-            "empty_urls": spec(serde_json::json!({"urls": []})),
+            "empty_urls": spec(&serde_json::json!({"urls": []})),
         })),
     }))
     .expect("parses");
@@ -525,7 +524,7 @@ fn a_malformed_extension_digest_fails() {
         serde_json::json!({"url": "https://example.com/a.tgz", "integrity": "md5-abc"}),
     ] {
         let error = extension_inputs_of(serde_json::json!({
-            EXT_A: general(serde_json::json!({"bad": spec(attributes)})),
+            EXT_A: general(&serde_json::json!({"bad": spec(&attributes)})),
         }))
         .expect_err("fails");
         assert!(
@@ -539,7 +538,7 @@ fn a_malformed_extension_digest_fails() {
 #[test]
 fn an_extension_repo_without_a_rule_fails() {
     let error = extension_inputs_of(serde_json::json!({
-        EXT_A: general(serde_json::json!({"norule": {"attributes": {"url": "https://example.com/a"}}})),
+        EXT_A: general(&serde_json::json!({"norule": {"attributes": {"url": "https://example.com/a"}}})),
     }))
     .expect_err("fails");
     assert!(
@@ -551,9 +550,9 @@ fn an_extension_repo_without_a_rule_fails() {
 #[test]
 fn an_extension_repo_without_a_digest_is_unpinned_and_empty_integrity_is_absent() {
     let inputs = extension_inputs_of(serde_json::json!({
-        EXT_A: general(serde_json::json!({
-            "loose": spec(serde_json::json!({"url": "https://example.com/loose.tgz"})),
-            "pinned": spec(serde_json::json!({"url": "https://example.com/p.tgz", "urls": [], "integrity": "", "sha256": ARCHIVE_SHA})),
+        EXT_A: general(&serde_json::json!({
+            "loose": spec(&serde_json::json!({"url": "https://example.com/loose.tgz"})),
+            "pinned": spec(&serde_json::json!({"url": "https://example.com/p.tgz", "urls": [], "integrity": "", "sha256": ARCHIVE_SHA})),
         })),
     }))
     .expect("parses");
@@ -567,7 +566,7 @@ fn an_extension_repo_without_a_digest_is_unpinned_and_empty_integrity_is_absent(
 #[test]
 fn an_old_style_extension_spec_names_its_rule_by_file_and_class() {
     let inputs = extension_inputs_of(serde_json::json!({
-        EXT_A: general(serde_json::json!({
+        EXT_A: general(&serde_json::json!({
             "old": {"bzlFile": "@@bazel_tools//tools/build_defs/repo:http.bzl", "ruleClassName": "http_archive", "attributes": {"urls": ["https://example.com/old.tgz"], "sha256": ARCHIVE_SHA}},
         })),
     }))
@@ -579,8 +578,8 @@ fn an_old_style_extension_spec_names_its_rule_by_file_and_class() {
 #[test]
 fn two_extensions_generating_one_repo_from_different_urls_fail() {
     let error = extension_inputs_of(serde_json::json!({
-        EXT_A: general(serde_json::json!({"tool": spec(serde_json::json!({"url": "https://a.example/t.tgz", "sha256": ARCHIVE_SHA}))})),
-        EXT_B: general(serde_json::json!({"tool": spec(serde_json::json!({"url": "https://b.example/t.tgz", "sha256": ARCHIVE_SHA}))})),
+        EXT_A: general(&serde_json::json!({"tool": spec(&serde_json::json!({"url": "https://a.example/t.tgz", "sha256": ARCHIVE_SHA}))})),
+        EXT_B: general(&serde_json::json!({"tool": spec(&serde_json::json!({"url": "https://b.example/t.tgz", "sha256": ARCHIVE_SHA}))})),
     }))
     .expect_err("fails");
     assert!(error.message().contains(EXT_A), "{error}");
@@ -594,7 +593,7 @@ fn an_extension_repo_matching_a_module_download_fails_as_a_duplicate() {
         "http_archive = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_archive\")\nhttp_archive(name = \"tool\", urls = [\"https://a.example/t.tgz\"], sha256 = \"{ARCHIVE_SHA}\")\n"
     );
     let lock_text = lock_with_extensions(serde_json::json!({
-        EXT_A: general(serde_json::json!({"tool": spec(serde_json::json!({"url": "https://a.example/t.tgz", "sha256": ARCHIVE_SHA}))})),
+        EXT_A: general(&serde_json::json!({"tool": spec(&serde_json::json!({"url": "https://a.example/t.tgz", "sha256": ARCHIVE_SHA}))})),
     }));
     let error = inputs_of(&module, &lock_text).expect_err("fails");
     assert!(
@@ -622,9 +621,9 @@ fn a_lock_without_module_extensions_lists_no_extension_inputs() {
 #[test]
 fn patched_and_commit_pinned_extension_repos_keep_those_facts() {
     let inputs = extension_inputs_of(serde_json::json!({
-        EXT_A: general(serde_json::json!({
+        EXT_A: general(&serde_json::json!({
             "git_repo": {"repoRuleId": "@@bazel_tools//tools/build_defs/repo:git.bzl%git_repository", "attributes": {"remote": "https://example.com/r.git", "commit": "abc123"}},
-            "patched": spec(serde_json::json!({"url": "https://example.com/p.tgz", "sha256": ARCHIVE_SHA, "patches": ["//:fix.patch"]})),
+            "patched": spec(&serde_json::json!({"url": "https://example.com/p.tgz", "sha256": ARCHIVE_SHA, "patches": ["//:fix.patch"]})),
         })),
     }))
     .expect("parses");
@@ -661,13 +660,13 @@ x = use_extension(\"@a//:ext.bzl\", \"ext\")\n\
 y = use_extension(\"@rules_b//p:b.bzl\", \"b\")\n\
 z = use_extension(\"//:local.bzl\", \"local\")\n";
     let recorded = serde_json::json!({
-        "@@rules_a+//:ext.bzl%ext": general(serde_json::json!({})),
-        "@@rules_b+//p:b.bzl%b%isolated": general(serde_json::json!({})),
+        "@@rules_a+//:ext.bzl%ext": general(&serde_json::json!({})),
+        "@@rules_b+//p:b.bzl%b%isolated": general(&serde_json::json!({})),
     });
     assert_eq!(unrecorded_of(module, recorded), vec!["//:local.bzl%local"]);
     let tilde = serde_json::json!({
-        "@@rules_a~//:ext.bzl%ext": general(serde_json::json!({})),
-        "@@rules_b+//p:b.bzl%b": general(serde_json::json!({})),
+        "@@rules_a~//:ext.bzl%ext": general(&serde_json::json!({})),
+        "@@rules_b+//p:b.bzl%b": general(&serde_json::json!({})),
     });
     assert_eq!(
         unrecorded_of(module, tilde),

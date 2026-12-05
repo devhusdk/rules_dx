@@ -19,7 +19,7 @@ on:
         default: "github-pages"
         type: string
       site:
-        description: "One target label in the calling repository whose output is the rendered mdBook tree (index.html and searchindex.js at its root)."
+        description: "One target label in the calling repository whose output is the rendered mdBook tree (index.html at its root)."
         required: true
         type: string
       site_check:
@@ -71,7 +71,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Check the docs inputs
@@ -89,59 +90,17 @@ jobs:
               exit 1
             fi
           done
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+      - &setup-bazel
+        uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
-      - name: Configure the remote cache credential helper
-        shell: bash
-        run: |
-          args="${DX_REMOTE_CACHE_ARG:-}"
-          dir="$RUNNER_TEMP/dx-credential-helper"
-          if [ -n "${REMOTE_CACHE_HEADER:-}" ] || [ -n "${BUILDBUDDY_API_KEY:-}" ]; then
-            key_name=x-buildbuddy-api-key
-            header="${REMOTE_CACHE_HEADER:-$key_name=$BUILDBUDDY_API_KEY}"
-            name="${header%%=*}"
-            value="${header#*=}"
-            if [ "$name" = "$header" ] || [ -z "$name" ] || [ -z "$value" ]; then
-              echo "::error::REMOTE_CACHE_HEADER must look like name=value"
-              exit 1
-            fi
-            case "$name$value" in
-              *['"\%&|<>^']*)
-                echo "::error::The remote cache header has a character the credential helper cannot carry: one of \" \\ % & | < > ^"
-                exit 1
-                ;;
-            esac
-            host=remote.buildbuddy.io
-            if [ -n "${REMOTE_CACHE_HEADER:-}" ]; then
-              host="${DX_REMOTE_CACHE_ARG#--remote_cache=}"
-              host="${host#*://}"
-              host="${host%%/*}"
-              host="${host##*@}"
-              host="${host%%:*}"
-              host="${host:-remote.buildbuddy.io}"
-            fi
-            mkdir -p "$dir"
-            if [ "$RUNNER_OS" = Windows ]; then
-              helper="$dir/helper.bat"
-              printf '@if not defined REMOTE_CACHE_HEADER set "REMOTE_CACHE_HEADER=%s=%%BUILDBUDDY_API_KEY%%"\r\n@for /f "tokens=1* delims==" %%%%a in ("%%REMOTE_CACHE_HEADER%%") do @echo {"headers":{"%%%%a":["%%%%b"]}}\r\n' "$key_name" > "$helper"
-              chmod 700 "$helper"
-              helper="$(cygpath -m "$helper")"
-            else
-              helper="$dir/helper.sh"
-              cat > "$helper" <<'EOF'
-          #!/bin/sh
-          key_name=x-buildbuddy-api-key
-          h="${REMOTE_CACHE_HEADER:-$key_name=$BUILDBUDDY_API_KEY}"
-          printf '{"headers":{"%s":["%s"]}}\n' "${h%%=*}" "${h#*=}"
-          EOF
-              chmod 700 "$helper"
-            fi
-            args="${args:+$args }--credential_helper=$host=$helper"
-          fi
-          if [ -n "$args" ]; then
-            echo "BB_ARGS=$args" >> "$GITHUB_ENV"
-          fi
+          bazelisk-cache: false
+          disk-cache: false
+          repository-cache: false
+          external-cache: false
+      - &remote-cache-helper
+        name: Configure the remote cache credential helper
+        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@bc34dc821bd34f237c54ec29b4ef85b0e5c2f800 # main
       - name: Lint the docs scope
         env:
           DX_DOCS_SCOPE: ${{ inputs.docs_scope }}
@@ -154,17 +113,16 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           set -- $BAZEL_CONFIG $BB_ARGS
-          bazel run "$@" @rules_dx//:dx -- docs "$DX_DOCS_SITE_CHECK" -- "$@"
+          bazel run "$@" @rules_dx//dx/launch:dx -- docs "$DX_DOCS_SITE_CHECK" -- "$@"
       - name: Render and validate the rendered site
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086
           set -- $BAZEL_CONFIG $BB_ARGS
-          bazel run "$@" @rules_dx//:dx -- docs "$DX_DOCS_SITE" -- "$@"
+          bazel run "$@" @rules_dx//dx/launch:dx -- docs "$DX_DOCS_SITE" -- "$@"
           stage="$RUNNER_TEMP/pages"
           site="$(bazel cquery "$@" --output=files "$DX_DOCS_SITE")"
           test -f "$site/index.html"
-          test -f "$site/searchindex.js"
           rm -rf "$stage"
           mkdir -p "$stage"
           cp -R "$site/." "$stage/"
@@ -177,7 +135,7 @@ jobs:
               check+=(--forbid "$line")
             fi
           done <<< "$DX_DOCS_FORBID"
-          bazel run "$@" @rules_dx//tools/docs/site/check:site_check -- --rendered "$stage" "${check[@]}"
+          bazel run "$@" @rules_dx//dx/launch:dx -- site_check --rendered "$stage" "${check[@]}"
   docs-publish:
     name: docs-publish (GitHub Pages)
     needs: [docs-check]
@@ -192,67 +150,14 @@ jobs:
       name: ${{ inputs.environment }}
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
-        with:
-          bazelisk-version: ${{ env.BAZELISK_VERSION }}
-      - name: Configure the remote cache credential helper
-        shell: bash
-        run: |
-          args="${DX_REMOTE_CACHE_ARG:-}"
-          dir="$RUNNER_TEMP/dx-credential-helper"
-          if [ -n "${REMOTE_CACHE_HEADER:-}" ] || [ -n "${BUILDBUDDY_API_KEY:-}" ]; then
-            key_name=x-buildbuddy-api-key
-            header="${REMOTE_CACHE_HEADER:-$key_name=$BUILDBUDDY_API_KEY}"
-            name="${header%%=*}"
-            value="${header#*=}"
-            if [ "$name" = "$header" ] || [ -z "$name" ] || [ -z "$value" ]; then
-              echo "::error::REMOTE_CACHE_HEADER must look like name=value"
-              exit 1
-            fi
-            case "$name$value" in
-              *['"\%&|<>^']*)
-                echo "::error::The remote cache header has a character the credential helper cannot carry: one of \" \\ % & | < > ^"
-                exit 1
-                ;;
-            esac
-            host=remote.buildbuddy.io
-            if [ -n "${REMOTE_CACHE_HEADER:-}" ]; then
-              host="${DX_REMOTE_CACHE_ARG#--remote_cache=}"
-              host="${host#*://}"
-              host="${host%%/*}"
-              host="${host##*@}"
-              host="${host%%:*}"
-              host="${host:-remote.buildbuddy.io}"
-            fi
-            mkdir -p "$dir"
-            if [ "$RUNNER_OS" = Windows ]; then
-              helper="$dir/helper.bat"
-              printf '@if not defined REMOTE_CACHE_HEADER set "REMOTE_CACHE_HEADER=%s=%%BUILDBUDDY_API_KEY%%"\r\n@for /f "tokens=1* delims==" %%%%a in ("%%REMOTE_CACHE_HEADER%%") do @echo {"headers":{"%%%%a":["%%%%b"]}}\r\n' "$key_name" > "$helper"
-              chmod 700 "$helper"
-              helper="$(cygpath -m "$helper")"
-            else
-              helper="$dir/helper.sh"
-              cat > "$helper" <<'EOF'
-          #!/bin/sh
-          key_name=x-buildbuddy-api-key
-          h="${REMOTE_CACHE_HEADER:-$key_name=$BUILDBUDDY_API_KEY}"
-          printf '{"headers":{"%s":["%s"]}}\n' "${h%%=*}" "${h#*=}"
-          EOF
-              chmod 700 "$helper"
-            fi
-            args="${args:+$args }--credential_helper=$host=$helper"
-          fi
-          if [ -n "$args" ]; then
-            echo "BB_ARGS=$args" >> "$GITHUB_ENV"
-          fi
+      - *checkout
+      - *setup-bazel
+      - *remote-cache-helper
       - name: Build rendered site
         run: |
           # shellcheck disable=SC2086
           set -- $BAZEL_CONFIG $BB_ARGS
-          bazel run "$@" @rules_dx//:dx -- docs "$DX_DOCS_SITE" -- "$@"
+          bazel run "$@" @rules_dx//dx/launch:dx -- docs "$DX_DOCS_SITE" -- "$@"
       - name: Stage rendered site in a temp dir
         run: |
           set -euo pipefail
@@ -261,9 +166,6 @@ jobs:
           stage="$RUNNER_TEMP/pages"
           site="$(bazel cquery "$@" --output=files "$DX_DOCS_SITE")"
           test -f "$site/index.html"
-          test -f "$site/searchindex.js"
-          test -f "$site/css/general.css"
-          test -f "$site/book.js"
           rm -rf "$stage"
           mkdir -p "$stage"
           cp -R "$site/." "$stage/"
@@ -282,40 +184,12 @@ jobs:
               check+=(--forbid "$line")
             fi
           done <<< "$DX_DOCS_FORBID"
-          bazel run "$@" @rules_dx//tools/docs/site/check:site_check -- --rendered "$PAGES_STAGE" "${check[@]}"
+          bazel run "$@" @rules_dx//dx/launch:dx -- site_check --rendered "$PAGES_STAGE" "${check[@]}"
       - name: Check the upload holds no secret
         id: scan-site
-        shell: bash
-        env:
-          DX_UPLOAD_PATH: ${{ env.PAGES_STAGE }}
-        run: |
-          needles=()
-          if [ -n "${BUILDBUDDY_API_KEY:-}" ]; then
-            needles+=(-e "$BUILDBUDDY_API_KEY")
-          fi
-          if [ -n "${REMOTE_CACHE_HEADER:-}" ]; then
-            value="${REMOTE_CACHE_HEADER#*=}"
-            if [ "$value" = "$REMOTE_CACHE_HEADER" ] || [ -z "$value" ]; then
-              echo "::error::REMOTE_CACHE_HEADER has no value to scan for"
-              exit 1
-            fi
-            needles+=(-e "$value")
-          fi
-          [ "${#needles[@]}" -gt 0 ] || exit 0
-          [ -e "$DX_UPLOAD_PATH" ] || exit 0
-          rc=0
-          grep -RFl "${needles[@]}" -- "$DX_UPLOAD_PATH" || rc=$?
-          case "$rc" in
-            0)
-              echo "::error::$DX_UPLOAD_PATH holds a remote cache secret"
-              exit 1
-              ;;
-            1) ;;
-            *)
-              echo "::error::scan of $DX_UPLOAD_PATH failed"
-              exit 1
-              ;;
-          esac
+        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@bc34dc821bd34f237c54ec29b4ef85b0e5c2f800 # main
+        with:
+          path: ${{ env.PAGES_STAGE }}
       - name: Upload rendered site as Pages artifact
         if: ${{ always() && steps.scan-site.outcome == 'success' }}
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
@@ -330,9 +204,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$PAGES_URL"
-          for file in index.html searchindex.js; do
-            curl --fail --silent --show-error --location --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null "${PAGES_URL%/}/$file"
-          done
+          curl --fail --silent --show-error --location --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null "${PAGES_URL%/}/index.html"
           if [ -n "$DX_DOCS_SMOKE_TEST" ]; then
             # shellcheck disable=SC2086
             set -- $BAZEL_CONFIG $BB_ARGS

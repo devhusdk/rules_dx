@@ -1,7 +1,16 @@
+Upstream: none (rules_dx only: extracts RubyInstaller with the rules_dx 7-Zip)
 diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
+index 44706fbf..be4ad77b 100644
 --- a/ruby/private/download.bzl
 +++ b/ruby/private/download.bzl
-@@ -11,7 +11,9 @@
+@@ -1,5 +1,6 @@
+ "Repository rule for fetching Ruby interpreters"
+ 
++load("@rules_dx//qt/private/toolchain:seven_zip.bzl", "seven_zip_fetch")
+ load("//ruby/private:portable_ruby_checksums.bzl", "PORTABLE_RUBY_CHECKSUMS", "PORTABLE_RUBY_DEFAULT_SUFFIXES")
+ load(
+     "//ruby/private/toolchain:platforms.bzl",
+@@ -11,7 +12,15 @@ RUBY_BUILD_VERSION = "20260512"
  
  _JRUBY_BINARY_URL = "https://repo1.maven.org/maven2/org/jruby/jruby-dist/{version}/jruby-dist-{version}-bin.tar.gz"
  _RUBY_BUILD_URL = "https://github.com/rbenv/ruby-build/archive/refs/tags/v{version}.tar.gz"
@@ -9,39 +18,47 @@ diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
 +_RUBY_INSTALLER_ARCHIVE_URL = "https://github.com/oneclick/rubyinstaller2/releases/download/RubyInstaller-{version}-1/{artifact}"
 +_W64DEVKIT_NAME = "winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip"
 +_W64DEVKIT_URL = "https://github.com/brechtsanders/winlibs_mingw/releases/download/16.2.0posix-23.1.3-14.0.0-ucrt-r3/" + _W64DEVKIT_NAME
++_MSYS2_BASE_NAME = "msys2-base-x86_64-20260927.tar.zst"
++_MSYS2_BASE_URL = "https://github.com/msys2/msys2-installer/releases/download/2026-09-27/" + _MSYS2_BASE_NAME
++_MSYS2_MAKE_NAME = "make-4.4.1-3-x86_64.pkg.tar.zst"
++_MSYS2_MAKE_URL = "https://repo.msys2.org/msys/x86_64/" + _MSYS2_MAKE_NAME
++_LLVM_MINGW_NAME = "llvm-mingw-20261104-ucrt-aarch64.zip"
++_LLVM_MINGW_URL = "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/" + _LLVM_MINGW_NAME
  _PORTABLE_RUBY_NAME = "ruby-{version}.{platform}.tar.gz"
  _PORTABLE_RUBY_URL = "https://github.com/bazel-contrib/portable-ruby/releases/download/{release}/{name}"
  
-@@ -179,7 +199,7 @@
+@@ -180,7 +189,7 @@ def _rb_download_impl(repository_ctx):
          # Windows tarballs. Applies whether the platform was inferred from the
          # host (single-platform mode) or set explicitly via the `platform` attr
          # (multi-platform mode picking the Windows per-platform repo).
 -        _install_via_rubyinstaller(repository_ctx, version)
-+        _install_via_rubyinstaller(repository_ctx, version, platform, repository_ctx.attr.portable_ruby_checksums)
++        sha256 = _install_via_rubyinstaller(repository_ctx, version, platform, repository_ctx.attr.portable_ruby_checksums)
      elif repository_ctx.attr.portable_ruby:
-         _install_portable_ruby(
+         sha256 = _install_portable_ruby(
              repository_ctx,
-@@ -267,7 +287,7 @@
- 
-     Only portable Ruby is: it is a checksummed archive and writes no absolute
-     paths. System Ruby depends on the host, TruffleRuby records Homebrew
--    prefixes, and JRuby, Windows and ruby-build installs are not covered.
-+    prefixes, and JRuby and ruby-build installs are not covered.
+@@ -272,8 +281,8 @@ def is_reproducible(version, portable_ruby, is_windows_target, platform, sha256)
+     set explicitly rather than detected from the host. JRuby is, when its
+     archive is pinned by sha256; the archive is the same on every platform, so
+     neither `portable_ruby` nor `platform` matter. System Ruby depends on the
+-    host, TruffleRuby records Homebrew prefixes, and Windows and ruby-build
+-    installs are not covered.
++    host, TruffleRuby records Homebrew prefixes, and ruby-build installs are not
++    covered.
  
      Args:
          version: Ruby version string
-@@ -277,7 +297,7 @@
-     Returns:
-         bool
-     """
--    if not portable_ruby or is_windows_target:
-+    if not portable_ruby:
+@@ -289,7 +298,7 @@ def is_reproducible(version, portable_ruby, is_windows_target, platform, sha256)
          return False
-     if version == "system" or version.startswith("jruby") or version.startswith("truffleruby"):
+     if version.startswith("jruby"):
+         return True
+-    if not portable_ruby or is_windows_target or not platform:
++    if not portable_ruby or not platform:
          return False
-@@ -323,39 +343,43 @@
-     repository_ctx.symlink("dist/bin/bundle.bat", "dist/bin/bundle.cmd")
-     repository_ctx.symlink("dist/bin/jgem.bat", "dist/bin/jgem.cmd")
+     if version == "system" or version.startswith("truffleruby"):
+         return False
+@@ -343,47 +352,97 @@ def _install_jruby(repository_ctx, version):
+ 
+     return sha256
  
 -# https://github.com/oneclick/rubyinstaller2/wiki/FAQ#q-how-do-i-perform-a-silentunattended-install-with-the-rubyinstaller
 -def _install_via_rubyinstaller(repository_ctx, version):
@@ -61,7 +78,29 @@ diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
 +    artifact_name = stem + ".7z"
 +    if artifact_name not in checksums:
 +        fail("missing sha256 for {} in portable_ruby_checksums".format(artifact_name))
--    )
++    if arch == "x64":
++        toolchain_name = _W64DEVKIT_NAME
++        toolchain_url = _W64DEVKIT_URL
++        toolchain_dir = "dist/msys64/ucrt64"
++        toolchain_strip = "mingw64"
++    else:
++        toolchain_name = _LLVM_MINGW_NAME
++        toolchain_url = _LLVM_MINGW_URL
++        toolchain_dir = "dist/msys64/clangarm64"
++        toolchain_strip = _LLVM_MINGW_NAME[:-len(".zip")]
++
++    # RubyInstaller devkit layout: MSYS2 (make, sh, coreutils) at
++    # dist/msys64, the native gcc or clang toolchain below it.
++    for name in (_MSYS2_BASE_NAME, _MSYS2_MAKE_NAME, toolchain_name):
++        if name not in checksums:
++            fail("missing sha256 for {} in portable_ruby_checksums".format(name))
++    repository_ctx.report_progress("Extracting MSYS2")
++    repository_ctx.download_and_extract(
++        url = _MSYS2_BASE_URL,
++        sha256 = checksums[_MSYS2_BASE_NAME],
++        output = "dist/msys64",
++        stripPrefix = "msys64",
+     )
 -
 -    repository_ctx.report_progress("Installing Ruby %s" % version)
 -    _execute_command(repository_ctx, [
@@ -82,37 +121,70 @@ diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
 -            "-rruby_installer",
 -            "-e",
 -            "puts RubyInstaller::Runtime::Msys2Installation.new.mingw_package_prefix",
--        ])
--
++    repository_ctx.download_and_extract(
++        url = _MSYS2_MAKE_URL,
++        sha256 = checksums[_MSYS2_MAKE_NAME],
++        output = "dist/msys64",
++    )
++    repository_ctx.report_progress("Extracting " + toolchain_name)
++    repository_ctx.download_and_extract(
++        url = toolchain_url,
++        sha256 = checksums[toolchain_name],
++        output = toolchain_dir,
++        stripPrefix = toolchain_strip,
++    )
++    for path in (
++        "dist/msys64/usr/share",
++        "dist/msys64/usr/lib/terminfo",
++        "dist/msys64/var",
++        "dist/msys64/.PKGINFO",
++        "dist/msys64/.MTREE",
++        "dist/msys64/.BUILDINFO",
++    ):
++        repository_ctx.delete(path)
++    repository_ctx.report_progress("Extracting RubyInstaller " + version)
++    archive_url = _RUBY_INSTALLER_ARCHIVE_URL.format(version = version, artifact = artifact_name)
++    if arch == "x64":
++        repository_ctx.download_and_extract(
++            url = archive_url,
++            sha256 = checksums[artifact_name],
++            output = "dist",
++            stripPrefix = stem,
++        )
++    else:
++        seven_zip = seven_zip_fetch(repository_ctx, "_seven_zip")
++        repository_ctx.download(
++            url = archive_url,
++            sha256 = checksums[artifact_name],
++            output = artifact_name,
++        )
++        _execute_command(repository_ctx, [
++            seven_zip,
++            "x",
++            "-y",
++            "-bd",
++            "-o_rubyinstaller",
++            artifact_name,
+         ])
++        for child in repository_ctx.path("_rubyinstaller/" + stem).readdir():
++            repository_ctx.rename(child, "dist/" + child.basename)
++        for path in (artifact_name, "_rubyinstaller"):
++            repository_ctx.delete(path)
+ 
 -        packages = ["%s-%s" % (mingw_package_prefix, package) for package in repository_ctx.attr.msys2_packages]
 -        _execute_command(repository_ctx, ["./dist/bin/ridk.cmd", "exec", "pacman", "--sync", "--noconfirm"] + packages)
 -
 -    # Ruby 3.0 compatibility
-+    if arch == "x64":
-+        # RubyInstaller ships no compiler or make; native gems (json, racc) need
-+        # them. A sha256-pinned winlibs (ucrt gcc, mingw32-make) is unpacked
-+        # into dist/ first so Ruby's own files win on any overlap, and its bin/
-+        # is on PATH wherever the Ruby toolchain's is.
-+        if _W64DEVKIT_NAME not in checksums:
-+            fail("missing sha256 for {} in portable_ruby_checksums".format(_W64DEVKIT_NAME))
-+        repository_ctx.report_progress("Extracting winlibs gcc")
-+        repository_ctx.download_and_extract(
-+            url = _W64DEVKIT_URL,
-+            sha256 = checksums[_W64DEVKIT_NAME],
-+            output = "dist",
-+            stripPrefix = "mingw64",
-+        )
-+    repository_ctx.report_progress("Extracting RubyInstaller " + version)
-+    repository_ctx.download_and_extract(
-+        url = _RUBY_INSTALLER_ARCHIVE_URL.format(version = version, artifact = artifact_name),
-+        sha256 = checksums[artifact_name],
-+        output = "dist",
-+        stripPrefix = stem,
-+    )
-+    if arch == "x64":
-+        # mkmf looks for `make`; winlibs names it mingw32-make.
-+        repository_ctx.symlink("dist/bin/mingw32-make.exe", "dist/bin/make.exe")
-+
      binpath = repository_ctx.path("dist/bin")
      if not binpath.get_child("bundle.cmd").exists:
-         repository_ctx.symlink(
+-        repository_ctx.symlink(
+-            "{}/bundle.bat".format(binpath),
+-            "{}/bundle.cmd".format(binpath),
+-        )
++        repository_ctx.file("dist/bin/bundle.cmd", repository_ctx.read("dist/bin/bundle.bat"), executable = True)
+     if not binpath.get_child("bundle").exists:
+         repository_ctx.file("dist/bin/bundle", _BUNDLE_BINSTUB)
++    return checksums[artifact_name]
+ 
+ def _install_via_ruby_build(repository_ctx, version):
+     repository_ctx.report_progress("Downloading ruby-build %s" % repository_ctx.attr.ruby_build_version)

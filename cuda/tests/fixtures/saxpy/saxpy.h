@@ -6,8 +6,8 @@ extern "C" {
 #endif
 
 int dx_saxpy_device_count(void);
-int dx_saxpy_gpu(int n, float a, const float *x, float *y);
-void dx_saxpy_cpu(int n, float a, const float *x, float *y);
+int dx_saxpy_gpu(int n, const float *x_values, float *y_values, float alpha);
+void dx_saxpy_cpu(int n, const float *x_values, float *y_values, float alpha);
 
 #ifdef __cplusplus
 }

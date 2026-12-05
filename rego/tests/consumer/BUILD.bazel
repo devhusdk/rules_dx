@@ -1,0 +1,16 @@
+load("@rules_dx//rego:defs.bzl", "rego_library", "rego_test")
+
+# dx: written once, yours to edit
+
+rego_library(
+    name = "my_project",
+    srcs = ["greet.rego"],
+    visibility = ["//visibility:public"],
+)
+
+rego_test(
+    name = "greet_test",
+    size = "small",
+    srcs = ["greet_test.rego"],
+    deps = [":my_project"],
+)

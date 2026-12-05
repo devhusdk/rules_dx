@@ -1,7 +1,9 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//rust/private:wrapper_tests.bzl", "dx_test_srcs_split_tests")
+load("//rust/tests:defs_tests.bzl", "rust_test_srcs_split_tests")
+load("//rust/tests:lint_test.bzl", "lint_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
 
 package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
@@ -10,38 +12,30 @@ rust_library(
     name = "dx_process",
     srcs = [
         "src/bazel_sh.rs",
-        "src/capture.rs",
-        "src/groups.rs",
         "src/lib.rs",
-        "src/lifecycle.rs",
         "src/rc.rs",
         "src/rc_sections.rs",
+        "src/root_lock.rs",
         "src/runner.rs",
         "src/slot_pool.rs",
         "src/stderr_tail.rs",
-    ] + select({
-        "@platforms//os:windows": [
-            "src/lifecycle_windows.rs",
-            "src/procs_windows.rs",
-        ],
-        "//conditions:default": [
-            "src/lifecycle_unix.rs",
-            "src/procs.rs",
-            "src/terminal.rs",
-        ],
-    }),  # keep: Gazelle cannot express the per-OS srcs
+    ],
     aliases = aliases(
         package_name = "cli/dx_process",
         normal = True,
     ),
     crate_name = "dx_process",
     crate_root = "src/lib.rs",
+    visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + ["//dx:__subpackages__"],
     deps = all_crate_deps(
         package_name = "cli/dx_process",
         normal = True,
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/os_sys:dx_os_sys",
+        "//cli/process_core:dx_process_core",
     ],
 )
 
@@ -51,36 +45,20 @@ rust_test(
     srcs = [
         "src/bazel_sh.rs",
         "src/bazel_sh_tests.rs",
-        "src/capture.rs",
-        "src/capture_tests.rs",
-        "src/groups.rs",
-        "src/groups_tests.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
-        "src/lifecycle.rs",
-        "src/lifecycle_tests.rs",
-        "src/procs_tests.rs",
         "src/rc.rs",
         "src/rc_sections.rs",
         "src/rc_sections_tests.rs",
         "src/rc_tests.rs",
+        "src/root_lock.rs",
+        "src/root_lock_tests.rs",
         "src/runner.rs",
         "src/runner_tests.rs",
         "src/slot_pool.rs",
         "src/slot_pool_tests.rs",
         "src/stderr_tail.rs",
-        "src/terminal_tests.rs",
-    ] + select({
-        "@platforms//os:windows": [
-            "src/lifecycle_windows.rs",
-            "src/procs_windows.rs",
-        ],
-        "//conditions:default": [
-            "src/lifecycle_unix.rs",
-            "src/procs.rs",
-            "src/terminal.rs",
-        ],
-    }),  # keep: Gazelle cannot express the per-OS srcs
+    ],
     aliases = aliases(
         package_name = "cli/dx_process",
         normal = True,
@@ -102,13 +80,26 @@ rust_test(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/os_sys:dx_os_sys",
+        "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
     ],
 )
 
-dx_test_srcs_split_tests(
+lint_test(
+    name = "lint_test",
+    size = "small",
+    targets = [
+        ":dx_process",
+        ":dx_process_test",
+    ],
+)
+
+rust_test_srcs_split_tests(
     name = "test_srcs_split_test",
     lib = ":dx_process",
     test = ":dx_process_test",
@@ -136,4 +127,10 @@ exports_files([
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

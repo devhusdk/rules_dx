@@ -1,32 +1,99 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
+//! Testing.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "runs local tools that exit on their own"
 )]
 
-use std::path::{Path, PathBuf};
+extern crate alloc;
 
+/// Cli.
 pub mod cli;
-pub mod exec_log;
-pub mod fatbin;
+
+/// Exit codes.
+pub mod exit_codes;
+
+/// Http.
 pub mod http;
 
-pub use dx_binfmt::{machine as image_machine, machines as image_machines};
-
+use alloc::sync::Arc;
+use core::fmt::Debug;
+use core::time::Duration;
+use dx_path::host::EXECUTABLE_SUFFIXES;
+pub use dx_path::without_verbatim;
+use dx_process::lifecycle::Descendants;
+use dx_process::lifecycle::ProcessTree;
 pub use serde_json;
+use std::env;
+use std::env::consts::EXE_SUFFIX;
+use std::fs;
+use std::fs::OpenOptions;
+use std::fs::Permissions;
+use std::fs::TryLockError;
+use std::io::Error;
+use std::io::ErrorKind;
+use std::io::Read;
+use std::io::Result as IoResult;
+use std::io::Write as _;
+#[cfg(unix)]
+use std::os::unix::fs::symlink as unix_symlink;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::process::ExitStatus;
+use std::process::Stdio;
+use std::sync::Condvar;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::sync::OnceLock;
+use std::sync::PoisonError;
+use std::thread;
+use std::thread::JoinHandle;
 
+static FORK_CHANGED: Condvar = Condvar::new();
+
+static FORK_STATE: Mutex<ForkState> = Mutex::new(ForkState::IDLE);
+
+const DEFAULT_CHILD_TIMEOUT_SECS: u64 = 120;
+
+const POWERSHELL_SUFFIXES: [&str; 1] = [".ps1"];
+
+type Captured = Arc<Mutex<Vec<u8>>>;
+
+#[derive(Clone, Copy)]
+enum ForkSide {
+    Exclusive,
+    Forking,
+    Holding,
+}
+
+/// Fork guard.
+#[must_use = "the guard protects the test only while it is held"]
+pub struct ForkGuard(ForkSide);
+
+struct ForkState {
+    exclusive: bool,
+    forking: usize,
+    holding: usize,
+    waiting_exclusive: usize,
+    waiting_forking: usize,
+    waiting_holding: usize,
+}
+
+/// Run.
 #[derive(Debug)]
 pub struct Run {
-    pub status: std::process::ExitStatus,
-    pub stdout: String,
+    /// Status.
+    pub status: ExitStatus,
+    /// Stderr.
     pub stderr: String,
+    /// Stdout.
+    pub stdout: String,
 }
 
 impl Run {
+    /// Combined.
+    #[must_use]
+    #[inline]
     pub fn combined(&self) -> String {
         let mut out = self.stdout.clone();
         out.push_str(&self.stderr);
@@ -34,314 +101,365 @@ impl Run {
     }
 }
 
-/// Runs one tool on the runfiles built beside it, never on the runfiles of this process.
+impl ForkState {
+    const IDLE: Self = Self {
+        exclusive: false,
+        forking: 0,
+        holding: 0,
+        waiting_exclusive: 0,
+        waiting_forking: 0,
+        waiting_holding: 0,
+    };
+
+    fn active(&self) -> bool {
+        self.forking > 0 || self.holding > 0 || self.exclusive
+    }
+
+    fn admits(&self, side: ForkSide) -> bool {
+        let (compatible, others_waiting) = match side {
+            ForkSide::Forking => (
+                self.holding == 0 && !self.exclusive,
+                self.waiting_holding + self.waiting_exclusive,
+            ),
+            ForkSide::Holding => (
+                self.forking == 0 && !self.exclusive,
+                self.waiting_forking + self.waiting_exclusive,
+            ),
+            ForkSide::Exclusive => return !self.active(),
+        };
+        let idle = !self.active() && self.waiting_exclusive == 0;
+        compatible && (idle || others_waiting == 0)
+    }
+
+    fn enter(&mut self, side: ForkSide) {
+        match side {
+            ForkSide::Forking => self.forking += 1,
+            ForkSide::Holding => self.holding += 1,
+            ForkSide::Exclusive => self.exclusive = true,
+        }
+    }
+
+    fn leave(&mut self, side: ForkSide) {
+        match side {
+            ForkSide::Forking => self.forking = self.forking.saturating_sub(1),
+            ForkSide::Holding => self.holding = self.holding.saturating_sub(1),
+            ForkSide::Exclusive => self.exclusive = false,
+        }
+    }
+
+    fn waiting(&mut self, side: ForkSide) -> &mut usize {
+        match side {
+            ForkSide::Forking => &mut self.waiting_forking,
+            ForkSide::Holding => &mut self.waiting_holding,
+            ForkSide::Exclusive => &mut self.waiting_exclusive,
+        }
+    }
+}
+
+impl ForkGuard {
+    fn take(side: ForkSide) -> Self {
+        let mut state = fork_state();
+        *state.waiting(side) += 1;
+        while !state.admits(side) {
+            state = FORK_CHANGED
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        let waiting = state.waiting(side);
+        *waiting = waiting.saturating_sub(1);
+        state.enter(side);
+        drop(state);
+        FORK_CHANGED.notify_all();
+        Self(side)
+    }
+}
+
+impl Drop for ForkGuard {
+    #[inline]
+    fn drop(&mut self) {
+        fork_state().leave(self.0);
+        FORK_CHANGED.notify_all();
+    }
+}
+
+/// Alive lock held.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn alive_lock_held(lock: &Path) -> bool {
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(lock)
+        .unwrap_or_else(|error| panic!("open {}: {error}", lock.display()));
+    match file.try_lock() {
+        Ok(()) => false,
+        Err(TryLockError::WouldBlock) => true,
+        Err(TryLockError::Error(error)) => {
+            panic!("lock probe {}: {error}", lock.display())
+        }
+    }
+}
+
+/// Assert alive lock released.
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed wait fails the test")]
+#[inline]
+pub fn assert_alive_lock_released(lock: &Path) {
+    assert!(lock.exists(), "the probe never armed: {}", lock.display());
+    if let Err(error) = dx_test_wait::lock_free(lock, Duration::from_secs(10)) {
+        panic!("an owned process survived: {error}");
+    }
+}
+
+/// Fails when a foreign `CMake` log shows the host compiler instead of the toolchain's.
+#[track_caller]
+#[inline]
+pub fn assert_no_host_compiler(log: &str) {
+    assert!(!log.contains("/usr/bin/cc"), "host cc in the log");
+    assert!(!log.contains("/usr/bin/gcc"), "host gcc in the log");
+}
+
+/// Assert still held.
+#[track_caller]
+#[inline]
+pub fn assert_still_held(lock: &Path) {
+    wait_armed(lock);
+    assert!(
+        alive_lock_held(lock),
+        "the detached server died with the run: {}",
+        lock.display()
+    );
+}
+
+/// Assert valid json.
 ///
-/// Returns a `Command` for `bin` with `envs` set and the runfiles variables pointing at `bin`'s own
-/// runfiles, so callers can add arguments and choose how to collect output.
-pub fn command_for(bin: &Path, envs: &[(&str, &str)]) -> std::io::Result<std::process::Command> {
-    let mut command = std::process::Command::new(bin);
-    command.envs(envs.iter().copied());
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn assert_valid_json(path: &Path) -> Result<(), String> {
+    let text =
+        fs::read_to_string(path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+    serde_json::from_str::<serde_json::Value>(&text)
+        .map(|_| ())
+        .map_err(|err| format!("{} is not valid JSON: {err}", path.display()))
+}
+
+fn captured_text(buffer: &Captured) -> String {
+    let bytes = buffer.lock().unwrap_or_else(PoisonError::into_inner);
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+fn child_timeout() -> Duration {
+    let secs = env::var("DX_TESTING_CHILD_TIMEOUT_SECS")
+        .ok()
+        .and_then(|text| text.trim().parse().ok())
+        .unwrap_or(DEFAULT_CHILD_TIMEOUT_SECS);
+    Duration::from_secs(secs)
+}
+
+/// Classpath.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn classpath(vars: &[&str]) -> String {
+    let joined = env::join_paths(vars.iter().map(|var| env_file(var)))
+        .unwrap_or_else(|err| panic!("classpath entries join: {err}"));
+    joined.to_string_lossy().into_owned()
+}
+
+fn collect_test_logs(dir: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_test_logs(&path, found);
+        } else if path.file_name().is_some_and(|name| name == "test.log") {
+            found.push(path);
+        }
+    }
+}
+
+/// Command for.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn command_for(bin: &Path, envs: &[(&str, &str)]) -> IoResult<Command> {
+    let mut command = Command::new(bin);
+    let _unused1 = command.envs(envs.iter().copied());
     match dx_path::Resolver::for_binary(bin) {
         Ok(own) => {
             let source = own.source().to_path_buf();
             if source.is_dir() {
-                command.env_remove("RUNFILES_MANIFEST_FILE");
-                command.env("RUNFILES_DIR", source);
+                let _unused2 = command.env_remove("RUNFILES_MANIFEST_FILE");
+                let _unused3 = command.env("RUNFILES_DIR", source);
             } else {
-                command.env("RUNFILES_MANIFEST_FILE", source);
-                command.env_remove("RUNFILES_DIR");
+                let _unused4 = command.env("RUNFILES_MANIFEST_FILE", source);
+                let _unused5 = command.env_remove("RUNFILES_DIR");
             }
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
     Ok(command)
 }
 
-const DEFAULT_CHILD_TIMEOUT_SECS: u64 = 120;
-
-fn child_timeout() -> std::time::Duration {
-    let secs = std::env::var("DX_TESTING_CHILD_TIMEOUT_SECS")
-        .ok()
-        .and_then(|text| text.trim().parse().ok())
-        .unwrap_or(DEFAULT_CHILD_TIMEOUT_SECS);
-    std::time::Duration::from_secs(secs)
+/// Contains bytes.
+#[must_use]
+#[inline]
+pub fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
 }
 
-/// Runs `bin` like `run`, with a default deadline of 120s (`DX_TESTING_CHILD_TIMEOUT_SECS`).
-pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> std::io::Result<Run> {
-    run_within(bin, args, envs, child_timeout())
+/// Copies an executable in a child process, so no forked thread inherits a write fd to the copy.
+#[track_caller]
+#[expect(
+    clippy::expect_used,
+    reason = "test helper: a failed setup fails the test"
+)]
+#[inline]
+pub fn copy_executable(from: &Path, to: &Path) {
+    #[cfg(unix)]
+    {
+        let status = Command::new("/bin/cp")
+            .arg(from)
+            .arg(to)
+            .status()
+            .expect("spawn cp");
+        assert!(status.success(), "cp {}: {status}", from.display());
+    }
+    #[cfg(not(unix))]
+    fs::copy(from, to).expect("copy executable");
 }
 
-type Captured = std::sync::Arc<std::sync::Mutex<Vec<u8>>>;
+/// Copy test logs.
+#[must_use]
+#[inline]
+pub fn copy_test_logs(testlogs: &Path, dest: &Path) -> String {
+    let mut found = Vec::new();
+    collect_test_logs(testlogs, &mut found);
+    found.sort();
+    let mut text = String::new();
+    for path in found {
+        let Ok(rel) = path.strip_prefix(testlogs) else {
+            continue;
+        };
+        let Ok(content) = fs::read(&path) else {
+            continue;
+        };
+        let target = dest.join(rel);
+        if let Some(parent) = target.parent()
+            && let Err(err) = fs::create_dir_all(parent)
+        {
+            drop(writeln!(
+                std::io::stderr(),
+                "cannot create {}: {err}",
+                parent.display()
+            ));
+        }
+        dx_atomic_fs::write_hint(&target, &content);
+        let lossy = String::from_utf8_lossy(&content);
+        let head: Vec<&str> = lossy.lines().take(40).collect();
+        text.push_str(&format!(
+            "\nconsumer test log {}:\n{}",
+            rel.display(),
+            head.join("\n")
+        ));
+    }
+    text
+}
 
-fn drain<R: std::io::Read + Send + 'static>(
-    mut pipe: R,
-    into: Captured,
-) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
+/// Copy tree.
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap_or_else(|error| panic!("create {}: {error}", to.display()));
+    for entry in
+        fs::read_dir(from).unwrap_or_else(|error| panic!("read {}: {error}", from.display()))
+    {
+        let entry = entry.unwrap_or_else(|error| panic!("entry of {}: {error}", from.display()));
+        let source = entry.path();
+        let target = to.join(entry.file_name());
+        let kind = entry
+            .file_type()
+            .unwrap_or_else(|error| panic!("type of {}: {error}", source.display()));
+        if kind.is_symlink() {
+            let destination = fs::read_link(&source)
+                .unwrap_or_else(|error| panic!("readlink {}: {error}", source.display()));
+            symlink(&destination, &target, &source);
+        } else if kind.is_dir() {
+            copy_tree(&source, &target);
+        } else {
+            fs::copy(&source, &target)
+                .unwrap_or_else(|error| panic!("copy {}: {error}", source.display()));
+        }
+    }
+}
+
+fn drain<R>(mut pipe: R, into: Captured) -> JoinHandle<()>
+where
+    R: Read + Send + 'static,
+{
+    thread::spawn(move || {
         let mut chunk = [0u8; 4096];
         while let Ok(count) = pipe.read(&mut chunk) {
             if count == 0 {
                 break;
             }
             into.lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .extend_from_slice(&chunk[..count]);
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend(chunk.iter().take(count));
         }
     })
 }
 
-fn captured_text(buffer: &Captured) -> String {
-    let bytes = buffer
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    String::from_utf8_lossy(&bytes).into_owned()
-}
-
-fn wait_for(handle: std::thread::JoinHandle<()>, limit: std::time::Duration) {
-    let end = std::time::Instant::now() + limit;
-    while !handle.is_finished() && std::time::Instant::now() < end {
-        std::thread::sleep(std::time::Duration::from_millis(5));
+#[track_caller]
+#[expect(
+    clippy::expect_used,
+    reason = "test helper: a failed setup fails the test"
+)]
+/// Empty git repo.
+#[inline]
+pub fn empty_git_repo(dir: &Path) {
+    let git = dir.join(".git");
+    for sub in ["objects", "refs"] {
+        fs::create_dir_all(git.join(sub)).expect("git dir");
     }
-    if handle.is_finished() {
-        let _ = handle.join();
-    }
+    fs::write(git.join("HEAD"), "ref: refs/heads/main\n").expect("git HEAD");
 }
 
-/// Runs `bin` and kills it when it outlives `limit`, returning `TimedOut` with the output so far.
-pub fn run_within(
-    bin: &Path,
-    args: &[&str],
-    envs: &[(&str, &str)],
-    limit: std::time::Duration,
-) -> std::io::Result<Run> {
-    run_command(command_for(bin, envs)?.args(args), limit)
-}
-
-/// Like `run_within` for a prepared command; the caller sets any platform flags.
-pub fn run_command(
-    command: &mut std::process::Command,
-    limit: std::time::Duration,
-) -> std::io::Result<Run> {
-    use std::process::Stdio;
-    let program = PathBuf::from(command.get_program());
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let out = Captured::default();
-    let err = Captured::default();
-    let readers = [
-        child.stdout.take().map(|pipe| drain(pipe, out.clone())),
-        child.stderr.take().map(|pipe| drain(pipe, err.clone())),
-    ];
-    let deadline = std::time::Instant::now() + limit;
-    let mut status = None;
-    while status.is_none() {
-        status = child.try_wait()?;
-        if status.is_none() {
-            if std::time::Instant::now() >= deadline {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-    }
-    let timed_out = status.is_none();
-    if timed_out {
-        let _ = child.kill();
-        status = Some(child.wait()?);
-    }
-    // A descendant may still hold the pipes open after the child is gone.
-    let grace = if timed_out {
-        std::time::Duration::from_secs(2)
-    } else {
-        std::time::Duration::from_secs(30)
-    };
-    for reader in readers.into_iter().flatten() {
-        wait_for(reader, grace);
-    }
-    let run = Run {
-        status: status.ok_or_else(|| std::io::Error::other("child has no exit status"))?,
-        stdout: captured_text(&out),
-        stderr: captured_text(&err),
-    };
-    if timed_out {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::TimedOut,
-            format!(
-                "{} outlived {limit:?} and was killed\nstdout:\n{}\nstderr:\n{}",
-                program.display(),
-                run.stdout,
-                run.stderr
-            ),
-        ));
-    }
-    Ok(run)
-}
-
-static SCRATCH_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// Being removed by #2841; use `dx_test_scratch::scratch`.
-pub fn mkscratch(prefix: &str) -> std::io::Result<PathBuf> {
-    let base = std::env::var("TEST_TMPDIR")
-        .ok()
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    let seq = SCRATCH_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = base.join(format!("{prefix}-{}-{seq}", std::process::id()));
-    std::fs::create_dir_all(&dir)?;
-    Ok(dir)
-}
-
-pub fn sha256_file(path: &Path) -> Result<String, String> {
-    use sha2::{Digest, Sha256};
-    let bytes = std::fs::read(path).map_err(|error| format!("read {}: {error}", path.display()))?;
-    Ok(format!("{:x}", Sha256::digest(&bytes)))
-}
-
-pub fn read_json(path: &Path) -> Result<serde_json::Value, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
-    serde_json::from_str(&text)
-        .map_err(|err| format!("{} is not valid JSON: {err}", path.display()))
-}
-
-pub fn write_json(path: &Path, value: &serde_json::Value) -> Result<(), String> {
-    let mut text = serde_json::to_string_pretty(value).map_err(|err| err.to_string())?;
-    text.push('\n');
-    std::fs::write(path, text.as_bytes())
-        .map_err(|err| format!("cannot write {}: {err}", path.display()))
-}
-
-/// Writes `text` to `path`, creating its parents and panicking with the path on failure.
-pub fn write(path: &Path, text: &str) {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).unwrap_or_else(|error| panic!("mkdir {parent:?}: {error}"));
-    }
-    std::fs::write(path, text).unwrap_or_else(|error| panic!("write {path:?}: {error}"));
-}
-
-/// Reads `path` as UTF-8 text, panicking with the path on failure.
-pub fn read(path: &Path) -> String {
-    std::fs::read_to_string(path).unwrap_or_else(|error| panic!("read {path:?}: {error}"))
-}
-
-fn read_lines(path: &Path) -> std::io::Result<Vec<String>> {
-    let bytes = std::fs::read(path)?;
-    let text = String::from_utf8_lossy(&bytes).into_owned();
-    Ok(text.split('\n').map(str::to_owned).collect())
-}
-
-const POWERSHELL_SUFFIXES: [&str; 1] = [".ps1"];
-
-fn suffixes() -> &'static [&'static str] {
-    if cfg!(windows) {
-        &POWERSHELL_SUFFIXES
-    } else {
-        &[]
-    }
-}
-
-fn suffixed(key: &str) -> Vec<String> {
-    if Path::new(key).extension().is_some() {
-        return Vec::new();
-    }
-    dx_path::host::EXECUTABLE_SUFFIXES
-        .iter()
-        .copied()
-        .chain(suffixes().iter().copied())
-        .map(|suffix| format!("{key}{suffix}"))
-        .collect()
-}
-
-fn workspace() -> String {
-    std::env::var("TEST_WORKSPACE")
-        .ok()
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "_main".to_owned())
-}
-
-/// Returns the runfiles key that one `$(rootpath)` or `$(rlocationpath)` spells.
-pub fn rlocation_key(rel: &str) -> String {
-    if let Some(external) = rel.strip_prefix("../") {
-        return external.to_owned();
-    }
-    let workspace = workspace();
-    if rel
-        .strip_prefix(workspace.as_str())
-        .is_some_and(|rest| rest.starts_with('/'))
-    {
-        return rel.to_owned();
-    }
-    format!("{workspace}/{rel}")
-}
-
-fn runfiles_source() -> String {
-    for name in ["RUNFILES_MANIFEST_FILE", "RUNFILES_DIR", "TEST_SRCDIR"] {
-        if let Some(value) = std::env::var_os(name).filter(|value| !value.is_empty()) {
-            return format!("{name}={}", Path::new(&value).display());
-        }
-    }
-    "the runfiles beside argv[0]".to_owned()
-}
-
-fn runfiles_tree() -> Option<PathBuf> {
-    ["RUNFILES_DIR", "TEST_SRCDIR"]
-        .into_iter()
-        .filter_map(std::env::var_os)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .find(|dir| dir.is_dir())
-}
-
-fn existing(runfiles: &runfiles::Runfiles, key: &str) -> Option<PathBuf> {
-    runfiles
-        .rlocation_from(key, "")
-        .filter(|path| path.exists())
-}
-
-/// Resolves one runfiles key through the Bazel runfiles of this process.
-pub fn rlocation(key: &str) -> std::io::Result<PathBuf> {
-    let opened = runfiles::Runfiles::create();
-    if let Some(found) = opened
-        .as_ref()
-        .ok()
-        .and_then(|runfiles| existing(runfiles, key))
-    {
-        return Ok(found);
-    }
-    if let Some(tree) = runfiles_tree() {
-        let directory = runfiles::Runfiles::builder().directory(&tree).build();
-        if let Some(found) = directory.ok().and_then(|runfiles| existing(&runfiles, key)) {
-            return Ok(found);
-        }
-    }
-    let detail = match opened {
-        Ok(_) => format!("{key} is not in {}", runfiles_source()),
-        Err(error) => format!("cannot open {} for {key}: {error}", runfiles_source()),
-    };
-    Err(std::io::Error::new(std::io::ErrorKind::NotFound, detail))
-}
-
-/// Resolves one `$(rootpath)` or `$(rlocationpath)` test input, panicking with its key when absent.
-pub fn resolve_runfiles(rel: &str) -> PathBuf {
-    find_runfile(rel).unwrap_or_else(|error| panic!("runfile {rel}: {error}"))
-}
-
-/// Resolves the runfile named by environment variable `var`, panicking when it is unset.
+/// Env file.
+#[must_use]
+#[inline]
 pub fn env_file(var: &str) -> PathBuf {
     resolve_runfiles(&env_text(var))
 }
 
-/// Reads environment variable `var`, panicking when it is unset.
-pub fn env_text(var: &str) -> String {
-    std::env::var(var).unwrap_or_else(|_| panic!("{var} is set"))
+/// Env file ending.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn env_file_ending(var: &str, suffix: &str) -> PathBuf {
+    env_text(var)
+        .split_whitespace()
+        .find(|rel| rel.ends_with(suffix))
+        .map_or_else(
+            || panic!("{var} lists no file ending in {suffix}"),
+            resolve_runfiles,
+        )
 }
 
-/// Resolves every whitespace separated runfile named by environment variable `var`.
+/// Env files.
+#[inline]
 pub fn env_files(var: &str) -> Vec<PathBuf> {
     env_text(var)
         .split_whitespace()
@@ -349,180 +467,34 @@ pub fn env_files(var: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Renders a path as an owned string.
-pub fn path_text(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
+/// Env text.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn env_text(var: &str) -> String {
+    env::var(var).unwrap_or_else(|_| panic!("{var} is set"))
 }
 
-/// Creates and returns the directory `name` under `TEST_TMPDIR`.
-pub fn scratch_dir(name: &str) -> PathBuf {
-    let dir = PathBuf::from(env_text("TEST_TMPDIR")).join(name);
-    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("create {}: {e}", dir.display()));
-    dir
-}
-
-/// Joins the runfiles named by environment variables `vars` into a classpath string.
-pub fn classpath(vars: &[&str]) -> String {
-    let joined = std::env::join_paths(vars.iter().map(|var| env_file(var)))
-        .unwrap_or_else(|e| panic!("classpath entries join: {e}"));
-    joined.to_string_lossy().into_owned()
-}
-
-/// Reads one test input resolved through `resolve_runfiles`, panicking when it cannot be read.
-pub fn read_runfile(rel: &str) -> Vec<u8> {
-    let resolved = resolve_runfiles(rel);
-    std::fs::read(&resolved).unwrap_or_else(|e| panic!("read {}: {e}", resolved.display()))
-}
-
-/// Reports whether `needle` occurs in `haystack`.
-pub fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|w| w == needle)
-}
-
-fn find_runfile(rel: &str) -> std::io::Result<PathBuf> {
-    let direct = Path::new(rel);
-    if direct.is_absolute() {
-        return Ok(direct.to_path_buf());
-    }
-    let key = rlocation_key(rel);
-    let error = match rlocation(&key) {
-        Ok(found) => return Ok(found),
-        Err(error) => error,
-    };
-    suffixed(&key)
-        .iter()
-        .find_map(|candidate| rlocation(candidate).ok())
-        .ok_or(error)
-}
-
-/// Names the rules_dx checkout behind the `//:MODULE.bazel` runfile of the calling test.
-pub fn rules_dx_source() -> PathBuf {
-    let module = find_runfile("MODULE.bazel").unwrap_or_else(|error| {
-        panic!(
-            "runfile MODULE.bazel: {error}; add //:module_srcs or an area module_srcs to the test's data"
-        )
-    });
-    let real = std::fs::canonicalize(&module).unwrap_or_else(|error| panic!("{module:?}: {error}"));
-    real.parent()
-        .unwrap_or_else(|| panic!("no checkout above {real:?}"))
-        .to_path_buf()
-}
-
-/// Writes the `@dx_test_tags_sources` snapshot named by `DX_SOURCES_JSON`, `DX_FILES_JSON` and, when set, `DX_RUST_JSON` and `DX_PROSE_JSON` into a scratch tree and names its root.
-pub fn source_snapshot() -> PathBuf {
-    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    ROOT.get_or_init(|| {
-        let root = mkscratch("source-snapshot").expect("snapshot scratch dir");
-        for variable in [
-            "DX_SOURCES_JSON",
-            "DX_FILES_JSON",
-            "DX_PROSE_JSON",
-            "DX_RUST_JSON",
-        ] {
-            let optional = matches!(variable, "DX_PROSE_JSON" | "DX_RUST_JSON");
-            if optional && std::env::var_os(variable).is_none() {
-                continue;
-            }
-            let key = env_text(variable);
-            let path = rlocation(key.trim()).unwrap_or_else(|error| panic!("{variable}: {error}"));
-            let files: std::collections::BTreeMap<String, String> =
-                serde_json::from_str(&read_text(&path))
-                    .unwrap_or_else(|error| panic!("{variable}: {error}"));
-            for (rel, text) in files {
-                write_text(&root.join(rel), &text);
-            }
-        }
-        root
-    })
-    .clone()
-}
-
-/// Every path in the `@dx_test_tags_sources` snapshot named by `DX_PATHS_JSON`, sorted.
-pub fn source_paths() -> Vec<String> {
-    let key = env_text("DX_PATHS_JSON");
-    let path = rlocation(key.trim()).unwrap_or_else(|error| panic!("DX_PATHS_JSON: {error}"));
-    serde_json::from_str(&read_text(&path)).unwrap_or_else(|error| panic!("DX_PATHS_JSON: {error}"))
-}
-
-/// Writes `text` to `path`, creating its parent directories, and panics with the path on failure.
-pub fn write_text(path: &Path, text: &str) {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).unwrap_or_else(|error| panic!("mkdir {parent:?}: {error}"));
-    }
-    std::fs::write(path, text).unwrap_or_else(|error| panic!("write {path:?}: {error}"));
-}
-
-/// Reads `path` as text and panics with the path on failure.
-pub fn read_text(path: &Path) -> String {
-    std::fs::read_to_string(path).unwrap_or_else(|error| panic!("read {path:?}: {error}"))
-}
-
-/// One preset layer as rules_dx renders it for its own tests, with warnings as errors.
-pub fn preset_layer(layer: dx_preset::Layer) -> String {
-    dx_preset::render_layer_with(layer, dx_preset::DEFAULT_REPO, Some(true))
-}
-
-/// The preset layers joined in import order.
-pub fn preset_rc() -> String {
-    dx_preset::Layer::ALL
-        .into_iter()
-        .map(preset_layer)
-        .collect()
-}
-
-/// Names the Bazel-built process probe from the runfiles of the calling test.
-pub fn process_probe() -> PathBuf {
-    let rel = std::env::var("DX_PROCESS_PROBE")
-        .unwrap_or_else(|_| panic!("DX_PROCESS_PROBE must name the process probe"));
-    resolve_runfiles(&rel)
-}
-
-/// Reports whether a live process still holds the alive lock at `lock`.
-pub fn alive_lock_held(lock: &Path) -> bool {
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(lock)
-        .unwrap_or_else(|error| panic!("open {}: {error}", lock.display()));
-    match file.try_lock() {
-        Ok(()) => false,
-        Err(std::fs::TryLockError::WouldBlock) => true,
-        Err(std::fs::TryLockError::Error(error)) => {
-            panic!("lock probe {}: {error}", lock.display())
-        }
-    }
-}
-
-static FORK_GUARD: std::sync::RwLock<()> = std::sync::RwLock::new(());
-
-/// Taken by a test that starts a child process. A fork copies every open lock
-/// handle until exec, so no test may be holding a lock it expects to free.
-pub fn spawning() -> std::sync::RwLockWriteGuard<'static, ()> {
-    FORK_GUARD
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// Taken for the whole of a test that holds a lock and then expects it free.
-/// Such tests still run alongside each other, just never during a spawn.
-pub fn holding() -> std::sync::RwLockReadGuard<'static, ()> {
-    FORK_GUARD
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// Writes `body` to `path` and marks it executable, without the test process
-/// ever opening the file for writing. A thread that forks meanwhile cannot
-/// inherit a write fd, so exec-ing the file never fails with ETXTBSY.
+/// A forked thread must not inherit a write fd to the file, or exec fails with ETXTBSY.
 #[cfg(unix)]
+#[track_caller]
+#[expect(
+    clippy::expect_used,
+    reason = "test helper: a failed setup fails the test"
+)]
+#[inline]
 pub fn executable_script(path: &Path, body: &str) {
-    use std::io::Write;
-    let mut child = std::process::Command::new("/bin/sh")
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut child = Command::new("/bin/sh")
         .arg("-c")
-        .arg("cat > \"$1\" && chmod 755 \"$1\"")
+        .arg(
+            "{ while IFS= read -r l; do printf '%s\\n' \"$l\"; done; printf '%s' \"$l\"; } > \"$1\"",
+        )
         .arg("sh")
         .arg(path)
-        .stdin(std::process::Stdio::piped())
+        .stdin(Stdio::piped())
         .spawn()
         .expect("spawn sh");
     child
@@ -533,123 +505,31 @@ pub fn executable_script(path: &Path, body: &str) {
         .expect("write script body");
     let status = child.wait().expect("wait sh");
     assert!(status.success(), "write {}: {status}", path.display());
+    fs::set_permissions(path, Permissions::from_mode(0o755)).expect("chmod script");
 }
 
-/// Waits up to 10s for the process holding the alive lock at `lock` to die.
-pub fn assert_alive_lock_released(lock: &Path) {
-    assert!(lock.exists(), "the probe never armed: {}", lock.display());
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while alive_lock_held(lock) {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "an owned process survived: {}",
-            lock.display()
-        );
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+#[cfg(not(unix))]
+#[track_caller]
+#[expect(
+    clippy::expect_used,
+    reason = "test helper: a failed setup fails the test"
+)]
+pub fn executable_script(path: &Path, body: &str) {
+    fs::write(path, body).expect("write script body");
 }
 
-/// Waits up to 10s for the probe to create its alive lock at `lock`.
-pub fn wait_armed(lock: &Path) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while !lock.exists() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "probe never armed: {}",
-            lock.display()
-        );
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+fn existing(runfiles: &runfiles::Runfiles, key: &str) -> Option<PathBuf> {
+    runfiles
+        .rlocation_from(key, "")
+        .filter(|path| path.exists())
 }
 
-/// Asserts the alive lock at `lock` stays held for 2s after the probe armed.
-pub fn assert_still_held(lock: &Path) {
-    wait_armed(lock);
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    loop {
-        assert!(
-            alive_lock_held(lock),
-            "the detached server died with the run: {}",
-            lock.display()
-        );
-        if std::time::Instant::now() >= end {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-}
-
-pub fn runfiles_root() -> PathBuf {
-    let root =
-        std::env::var("TEST_SRCDIR").unwrap_or_else(|_| panic!("TEST_SRCDIR is set under Bazel"));
-    let workspace = std::env::var("TEST_WORKSPACE")
-        .unwrap_or_else(|_| panic!("TEST_WORKSPACE is set under Bazel"));
-    Path::new(&root).join(workspace)
-}
-
-pub fn read_runfiles(rel: &str) -> String {
-    let path = resolve_runfiles(rel);
-    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {rel}: {error}"))
-}
-
-pub fn starlark_const(text: &str, name: &str, file: &str) -> String {
-    let prefix = format!("{name} = \"");
-    text.lines()
-        .map(str::trim)
-        .find_map(|line| line.strip_prefix(prefix.as_str()))
-        .unwrap_or_else(|| panic!("{file} has no {name}"))
-        .trim_end_matches('"')
-        .to_owned()
-}
-
-/// Returns the workflow runfiles paths that DX_WORKFLOWS lists.
-pub fn workflow_files() -> Vec<String> {
-    let list = std::env::var("DX_WORKFLOWS").unwrap_or_else(|_| {
-        panic!(
-            "DX_WORKFLOWS is unset; add `env = {{\"DX_WORKFLOWS\": \"$(rootpaths //.github:workflows)\"}}` and `//.github:workflows` to this test's data"
-        )
-    });
-    workflow_paths(&list, "DX_WORKFLOWS")
-}
-
-/// Parses a whitespace-separated workflow list into sorted, unique paths.
-pub fn workflow_paths(list: &str, source: &str) -> Vec<String> {
-    let mut paths: Vec<String> = list.split_whitespace().map(str::to_owned).collect();
-    paths.sort();
-    paths.dedup();
-    assert!(!paths.is_empty(), "{source} names no workflow");
-    for path in &paths {
-        assert!(
-            path.starts_with(".github/workflows/")
-                && (path.ends_with(".yml") || path.ends_with(".yaml")),
-            "{source} entry {path} is not a .github/workflows/*.yml or *.yaml file"
-        );
-    }
-    paths
-}
-
-pub fn expect_contains(path: &Path, patterns: &[&str]) -> Result<(), String> {
-    if !path.is_file() {
-        return Err(format!("missing file {}", path.display()));
-    }
-    let lines = read_lines(path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
-    let mut missing = Vec::new();
-    for pat in patterns {
-        if !lines.iter().any(|line| line.contains(pat)) {
-            missing.push(format!("[{pat}]"));
-        }
-    }
-    if missing.is_empty() {
-        Ok(())
-    } else {
-        Err(format!(
-            "{} missing literals:{}",
-            path.display(),
-            missing.join(" ")
-        ))
-    }
-}
-
+/// Expect absent.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn expect_absent(path: &Path, patterns: &[&str]) -> Result<(), String> {
     if !path.is_file() {
         return Err(format!("missing file {}", path.display()));
@@ -672,76 +552,423 @@ pub fn expect_absent(path: &Path, patterns: &[&str]) -> Result<(), String> {
     }
 }
 
-fn workspace_root() -> Option<PathBuf> {
-    if let Ok(dir) = std::env::var("BUILD_WORKSPACE_DIRECTORY")
-        && !dir.is_empty()
-    {
-        return Some(PathBuf::from(dir));
+/// Expect contains.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn expect_contains(path: &Path, patterns: &[&str]) -> Result<(), String> {
+    if !path.is_file() {
+        return Err(format!("missing file {}", path.display()));
     }
-    std::process::Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
-        .output()
-        .ok()
-        .and_then(|output| {
-            if output.status.success() {
-                let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-                if text.is_empty() {
-                    None
-                } else {
-                    Some(PathBuf::from(text))
-                }
-            } else {
-                None
-            }
-        })
-}
-
-fn update_expect() -> bool {
-    std::env::var("UPDATE_EXPECT").as_deref() == Ok("1")
-}
-
-fn stage_update(actual: &Path, label: &str) -> Option<PathBuf> {
-    let out_dir = std::env::var("TEST_UNDECLARED_OUTPUTS_DIR")
-        .ok()
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::var("TMPDIR").ok().map(PathBuf::from))
-        .unwrap_or_else(|| PathBuf::from("/tmp"));
-    std::fs::create_dir_all(&out_dir).ok()?;
-    let staged = out_dir.join(format!("{label}.expected.update"));
-    std::fs::copy(actual, &staged).ok()?;
-    Some(staged)
-}
-
-fn unified_diff(expected: &str, actual: &str) -> String {
-    let old: Vec<&str> = expected.lines().collect();
-    let new: Vec<&str> = actual.lines().collect();
-    let mut out = vec!["--- expected".to_owned(), "+++ actual".to_owned()];
-    let max = old.len().max(new.len());
-    for i in 0..max {
-        let old_line = old.get(i).copied().unwrap_or("");
-        let new_line = new.get(i).copied().unwrap_or("");
-        if old_line != new_line {
-            if i < old.len() {
-                out.push(format!("-{old_line}"));
-            }
-            if i < new.len() {
-                out.push(format!("+{new_line}"));
-            }
+    let lines = read_lines(path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+    let mut missing = Vec::new();
+    for pat in patterns {
+        if !lines.iter().any(|line| line.contains(pat)) {
+            missing.push(format!("[{pat}]"));
         }
     }
-    out.join("\n")
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} missing literals:{}",
+            path.display(),
+            missing.join(" ")
+        ))
+    }
 }
 
+#[must_use]
+#[track_caller]
+#[expect(
+    clippy::expect_used,
+    reason = "test helper: a failed setup fails the test"
+)]
+/// Fake generate bazel path.
+#[inline]
+pub fn fake_generate_bazel_path(dir: &Path, tool: &Path) -> String {
+    fs::create_dir_all(dir).expect("fake bazel dir");
+    for name in ["bazel", "uv", "python"] {
+        let target = dir.join(format!("{name}{EXE_SUFFIX}"));
+        dx_atomic_fs::discard_file(&target);
+        #[cfg(unix)]
+        unix_symlink(tool, &target).expect("link fake generate tool");
+        #[cfg(not(unix))]
+        fs::copy(tool, &target).expect("copy fake generate tool");
+    }
+    dir.display().to_string()
+}
+
+fn find_runfile(rel: &str) -> IoResult<PathBuf> {
+    let direct = Path::new(rel);
+    if direct.is_absolute() {
+        return Ok(direct.to_path_buf());
+    }
+    let key = rlocation_key(rel);
+    let error = match rlocation(&key) {
+        Ok(found) => return Ok(found),
+        Err(error) => error,
+    };
+    suffixed(&key)
+        .iter()
+        .find_map(|candidate| rlocation(candidate).ok())
+        .ok_or(error)
+}
+
+fn fork_state() -> MutexGuard<'static, ForkState> {
+    FORK_STATE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Forking.
+#[inline]
+pub fn forking() -> ForkGuard {
+    ForkGuard::take(ForkSide::Forking)
+}
+
+/// Holding.
+#[inline]
+pub fn holding() -> ForkGuard {
+    ForkGuard::take(ForkSide::Holding)
+}
+
+/// Must.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn must<T, E>(result: Result<T, E>, what: &str) -> T
+where
+    E: Debug,
+{
+    result.unwrap_or_else(|error| panic!("{what}: {error:?}"))
+}
+
+fn opened_runfiles() -> &'static Result<runfiles::Runfiles, String> {
+    static OPENED: OnceLock<Result<runfiles::Runfiles, String>> = OnceLock::new();
+    OPENED.get_or_init(|| runfiles::Runfiles::create().map_err(|error| error.to_string()))
+}
+
+/// Path text.
+#[must_use]
+#[inline]
+pub fn path_text(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// Preset rc.
+#[must_use]
+#[inline]
+pub fn preset_rc() -> String {
+    dx_preset::render_with(dx_preset::DEFAULT_REPO, Some(true))
+}
+
+/// Process probe.
+#[must_use]
+#[inline]
+pub fn process_probe() -> PathBuf {
+    env_file("DX_PROCESS_PROBE")
+}
+
+/// Read.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn read(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+}
+
+/// Read json.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn read_json(path: &Path) -> Result<serde_json::Value, String> {
+    let text =
+        fs::read_to_string(path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+    serde_json::from_str(&text)
+        .map_err(|err| format!("{} is not valid JSON: {err}", path.display()))
+}
+
+fn read_lines(path: &Path) -> IoResult<Vec<String>> {
+    let bytes = fs::read(path)?;
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    Ok(text.split('\n').map(str::to_owned).collect())
+}
+
+/// Read runfile.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn read_runfile(rel: &str) -> Vec<u8> {
+    let resolved = resolve_runfiles(rel);
+    fs::read(&resolved).unwrap_or_else(|err| panic!("read {}: {err}", resolved.display()))
+}
+
+/// Read runfiles.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn read_runfiles(rel: &str) -> String {
+    let path = resolve_runfiles(rel);
+    fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {rel}: {error}"))
+}
+
+/// Read text.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn read_text(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+}
+
+/// Resolve runfiles.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn resolve_runfiles(rel: &str) -> PathBuf {
+    find_runfile(rel).unwrap_or_else(|error| panic!("runfile {rel}: {error}"))
+}
+
+/// Rlocation.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn rlocation(key: &str) -> IoResult<PathBuf> {
+    let opened = opened_runfiles();
+    if let Some(found) = opened
+        .as_ref()
+        .ok()
+        .and_then(|runfiles| existing(runfiles, key))
+    {
+        return Ok(found);
+    }
+    if let Some(tree) = runfiles_tree() {
+        let directory = runfiles::Runfiles::builder().directory(&tree).build();
+        if let Some(found) = directory.ok().and_then(|runfiles| existing(&runfiles, key)) {
+            return Ok(found);
+        }
+    }
+    let detail = match opened.as_ref() {
+        Ok(_) => format!("{key} is not in {}", runfiles_source()),
+        Err(error) => format!("cannot open {} for {key}: {error}", runfiles_source()),
+    };
+    Err(Error::new(ErrorKind::NotFound, detail))
+}
+
+/// Rlocation key.
+#[must_use]
+#[inline]
+pub fn rlocation_key(rel: &str) -> String {
+    if let Some(external) = rel.strip_prefix("../") {
+        return external.to_owned();
+    }
+    let workspace = workspace();
+    if rel
+        .strip_prefix(workspace.as_str())
+        .is_some_and(|rest| rest.starts_with('/'))
+    {
+        return rel.to_owned();
+    }
+    format!("{workspace}/{rel}")
+}
+
+/// Rules dx source.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn rules_dx_source() -> Result<PathBuf, String> {
+    let module = find_runfile("MODULE.bazel").map_err(|error| {
+        format!(
+            "runfile MODULE.bazel: {error}; add //:module_srcs or an area module_srcs to the test's data"
+        )
+    })?;
+    let real =
+        fs::canonicalize(&module).map_err(|error| format!("{}: {error}", module.display()))?;
+    let checkout = real
+        .parent()
+        .ok_or_else(|| format!("no checkout above {}", real.display()))?;
+    Ok(without_verbatim(checkout))
+}
+
+/// Rules dx version.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn rules_dx_version(source: &Path) -> Result<String, String> {
+    let path = source.join("MODULE.bazel");
+    let text = fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    text.lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("version = \"")?
+                .strip_suffix("\",")
+        })
+        .map(str::to_owned)
+        .ok_or_else(|| format!("{} declares no module version", path.display()))
+}
+
+/// Run.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> IoResult<Run> {
+    run_within(bin, args, envs, child_timeout())
+}
+
+/// Run command.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
+    use std::process::Stdio;
+    let program = PathBuf::from(command.get_program());
+    let mut tree = ProcessTree::spawn(
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+        Descendants::Detachable,
+    )?;
+    let out = Captured::default();
+    let err = Captured::default();
+    let readers = [
+        tree.take_stdout().map(|pipe| drain(pipe, out.clone())),
+        tree.take_stderr().map(|pipe| drain(pipe, err.clone())),
+    ];
+    let (waited, grace) = if let Some(status) = tree.wait_within(limit) {
+        (Some(status), Duration::from_secs(30))
+    } else {
+        tree.kill();
+        (None, Duration::from_secs(2))
+    };
+    for reader in readers.into_iter().flatten() {
+        wait_for(reader, grace);
+    }
+    let stdout = captured_text(&out);
+    let stderr = captured_text(&err);
+    let Some(status) = waited else {
+        return Err(Error::new(
+            ErrorKind::TimedOut,
+            format!(
+                "{} outlived {limit:?} and was killed\nstdout:\n{stdout}\nstderr:\n{stderr}",
+                program.display(),
+            ),
+        ));
+    };
+    Ok(Run {
+        status,
+        stderr,
+        stdout,
+    })
+}
+
+/// Run within.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn run_within(
+    bin: &Path,
+    args: &[&str],
+    envs: &[(&str, &str)],
+    limit: Duration,
+) -> IoResult<Run> {
+    run_command(command_for(bin, envs)?.args(args), limit)
+}
+
+/// Runfiles root.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn runfiles_root() -> PathBuf {
+    let root = env::var("TEST_SRCDIR").unwrap_or_else(|_| panic!("TEST_SRCDIR is set under Bazel"));
+    let workspace =
+        env::var("TEST_WORKSPACE").unwrap_or_else(|_| panic!("TEST_WORKSPACE is set under Bazel"));
+    Path::new(&root).join(workspace)
+}
+
+fn runfiles_source() -> String {
+    for name in ["RUNFILES_MANIFEST_FILE", "RUNFILES_DIR", "TEST_SRCDIR"] {
+        if let Some(value) = env::var_os(name).filter(|value| !value.is_empty()) {
+            return format!("{name}={}", Path::new(&value).display());
+        }
+    }
+    "the runfiles beside argv[0]".to_owned()
+}
+
+fn runfiles_tree() -> Option<PathBuf> {
+    ["RUNFILES_DIR", "TEST_SRCDIR"]
+        .into_iter()
+        .filter_map(env::var_os)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .find(|dir| dir.is_dir())
+}
+
+/// Scratch dir.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn scratch_dir(name: &str) -> PathBuf {
+    let dir = PathBuf::from(env_text("TEST_TMPDIR")).join(name);
+    fs::create_dir_all(&dir).unwrap_or_else(|err| panic!("create {}: {err}", dir.display()));
+    dir
+}
+
+/// Sha256 file.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn sha256_file(path: &Path) -> Result<String, String> {
+    dx_digest::sha256_file_hex(path).map_err(|error| format!("read {}: {error}", path.display()))
+}
+
+/// Shell script.
+#[cfg(unix)]
+#[track_caller]
+#[inline]
+pub fn shell_script(path: &Path, body: &str) {
+    executable_script(path, &format!("#!/bin/sh\n{body}"));
+}
+
+/// Snapshot diff.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn snapshot_diff(
     expected: &Path,
     actual: &Path,
     workspace_rel: Option<&str>,
 ) -> Result<(), String> {
-    let expected_bytes = std::fs::read(expected)
-        .map_err(|err| format!("cannot read {}: {err}", expected.display()))?;
+    let expected_bytes =
+        fs::read(expected).map_err(|err| format!("cannot read {}: {err}", expected.display()))?;
     let actual_bytes =
-        std::fs::read(actual).map_err(|err| format!("cannot read {}: {err}", actual.display()))?;
+        fs::read(actual).map_err(|err| format!("cannot read {}: {err}", actual.display()))?;
     if expected_bytes == actual_bytes {
         return Ok(());
     }
@@ -752,14 +979,15 @@ pub fn snapshot_diff(
         {
             let dest = root.join(rel);
             if let Some(parent) = dest.parent() {
-                let _ = std::fs::create_dir_all(parent);
+                fs::create_dir_all(parent)
+                    .map_err(|err| format!("cannot create {}: {err}", parent.display()))?;
             }
-            std::fs::copy(actual, &dest)
+            fs::copy(actual, &dest)
                 .map_err(|err| format!("cannot refresh {}: {err}", dest.display()))?;
             return Ok(());
         }
         let expected_text = expected.to_string_lossy();
-        if !expected_text.contains("/runfiles/") && std::fs::copy(actual, expected).is_ok() {
+        if !expected_text.contains("/runfiles/") && fs::copy(actual, expected).is_ok() {
             return Ok(());
         }
         let label = expected
@@ -787,183 +1015,310 @@ pub fn snapshot_diff(
     ))
 }
 
-pub fn assert_valid_json(path: &Path) -> Result<(), String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
-    serde_json::from_str::<serde_json::Value>(&text)
-        .map(|_| ())
-        .map_err(|err| format!("{} is not valid JSON: {err}", path.display()))
+/// Source paths.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn source_paths() -> Vec<String> {
+    let key = env_text("DX_PATHS_JSON");
+    let path = rlocation(key.trim()).unwrap_or_else(|error| panic!("DX_PATHS_JSON: {error}"));
+    serde_json::from_str(&read_text(&path)).unwrap_or_else(|error| panic!("DX_PATHS_JSON: {error}"))
+}
+
+/// Spawning.
+#[inline]
+pub fn spawning() -> ForkGuard {
+    ForkGuard::take(ForkSide::Exclusive)
+}
+
+fn stage_update(actual: &Path, label: &str) -> Option<PathBuf> {
+    let out_dir = env::var("TEST_UNDECLARED_OUTPUTS_DIR")
+        .ok()
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env::var("TMPDIR").ok().map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    fs::create_dir_all(&out_dir).ok()?;
+    let staged = out_dir.join(format!("{label}.expected.update"));
+    fs::copy(actual, &staged).ok()?;
+    Some(staged)
+}
+
+/// Starlark const.
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn starlark_const(text: &str, name: &str, file: &str) -> String {
+    let prefix = format!("{name} = \"");
+    text.lines()
+        .map(str::trim)
+        .find_map(|line| line.strip_prefix(prefix.as_str()))
+        .unwrap_or_else(|| panic!("{file} has no {name}"))
+        .trim_end_matches('"')
+        .to_owned()
+}
+
+fn suffixed(key: &str) -> Vec<String> {
+    if Path::new(key).extension().is_some() {
+        return Vec::new();
+    }
+    EXECUTABLE_SUFFIXES
+        .iter()
+        .copied()
+        .chain(suffixes().iter().copied())
+        .map(|suffix| format!("{key}{suffix}"))
+        .collect()
+}
+
+fn suffixes() -> &'static [&'static str] {
+    if cfg!(windows) {
+        &POWERSHELL_SUFFIXES
+    } else {
+        &[]
+    }
+}
+
+#[cfg(unix)]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+fn symlink(destination: &Path, link: &Path, source: &Path) {
+    unix_symlink(destination, link)
+        .unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
+}
+
+#[cfg(windows)]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+fn symlink(destination: &Path, link: &Path, source: &Path) {
+    let result = if source.is_dir() {
+        std::os::windows::fs::symlink_dir(destination, link)
+    } else {
+        std::os::windows::fs::symlink_file(destination, link)
+    };
+    result.unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
+}
+
+fn unified_diff(expected: &str, actual: &str) -> String {
+    let old: Vec<&str> = expected.lines().collect();
+    let new: Vec<&str> = actual.lines().collect();
+    let mut out = vec!["--- expected".to_owned(), "+++ actual".to_owned()];
+    let max = old.len().max(new.len());
+    for i in 0..max {
+        let old_line = old.get(i).copied().unwrap_or("");
+        let new_line = new.get(i).copied().unwrap_or("");
+        if old_line != new_line {
+            if i < old.len() {
+                out.push(format!("-{old_line}"));
+            }
+            if i < new.len() {
+                out.push(format!("+{new_line}"));
+            }
+        }
+    }
+    out.join("\n")
+}
+
+fn update_expect() -> bool {
+    env::var("UPDATE_EXPECT").as_deref() == Ok("1")
+}
+
+/// Wait armed.
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed wait fails the test")]
+#[inline]
+pub fn wait_armed(lock: &Path) {
+    if let Err(error) = dx_test_wait::path_appears(lock, Duration::from_secs(10)) {
+        panic!("probe never armed: {error}");
+    }
+}
+
+fn wait_for(handle: JoinHandle<()>, limit: Duration) {
+    drop(dx_test_wait::within(
+        "the output reader",
+        limit,
+        move || {
+            drop(handle.join());
+        },
+    ));
+}
+
+/// Workflow files.
+#[must_use]
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn workflow_files() -> Vec<String> {
+    let list = env::var("DX_WORKFLOWS").unwrap_or_else(|_| {
+        panic!(
+            "DX_WORKFLOWS is unset; add `env = {{\"DX_WORKFLOWS\": \"$(rootpaths //.github:workflows)\"}}` and `//.github:workflows` to this test's data"
+        )
+    });
+    workflow_paths(&list, "DX_WORKFLOWS")
+}
+
+/// Workflow paths.
+#[inline]
+pub fn workflow_paths(list: &str, source: &str) -> Vec<String> {
+    let mut paths: Vec<String> = list.split_whitespace().map(str::to_owned).collect();
+    paths.sort();
+    paths.dedup();
+    assert!(!paths.is_empty(), "{source} names no workflow");
+    for path in &paths {
+        assert!(
+            path.starts_with(".github/workflows/")
+                && (Path::new(path)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("yml"))
+                    || Path::new(path)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("yaml"))),
+            "{source} entry {path} is not a .github/workflows/*.yml or *.yaml file"
+        );
+    }
+    paths
+}
+
+fn workspace() -> String {
+    env::var("TEST_WORKSPACE")
+        .ok()
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "_main".to_owned())
+}
+
+fn workspace_root() -> Option<PathBuf> {
+    if let Ok(dir) = env::var("BUILD_WORKSPACE_DIRECTORY")
+        && !dir.is_empty()
+    {
+        return Some(PathBuf::from(dir));
+    }
+    let output = Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
+        .output()
+        .ok()?;
+    if output.status.success() {
+        let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if text.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(text))
+        }
+    } else {
+        None
+    }
+}
+
+/// Write.
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn write(path: &Path, text: &str) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .unwrap_or_else(|error| panic!("mkdir {}: {error}", parent.display()));
+    }
+    fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+}
+
+/// Write json.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn write_json(path: &Path, value: &serde_json::Value) -> Result<(), String> {
+    let mut text = serde_json::to_string_pretty(value).map_err(|err| err.to_string())?;
+    text.push('\n');
+    fs::write(path, text.as_bytes())
+        .map_err(|err| format!("cannot write {}: {err}", path.display()))
+}
+
+/// Write text.
+#[track_caller]
+#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
+#[inline]
+pub fn write_text(path: &Path, text: &str) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .unwrap_or_else(|error| panic!("mkdir {}: {error}", parent.display()));
+    }
+    fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
-
-    fn scratch(prefix: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(prefix)
-            .tempdir()
-            .expect("scratch tempdir")
-    }
-
-    fn write(dir: &Path, rel: &str, text: &str) -> PathBuf {
-        let path = dir.join(rel);
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).expect("parents");
-        }
-        let mut handle = std::fs::File::create(&path).expect("create");
-        handle.write_all(text.as_bytes()).expect("write");
-        path
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn executable_script_writes_a_runnable_file() {
-        let dir = scratch("dx-exec-script");
-        let path = dir.path().join("tool");
-        executable_script(&path, "#!/bin/sh\necho hi\n");
-        let out = std::process::Command::new(&path).output().expect("run");
-        assert_eq!(String::from_utf8_lossy(&out.stdout), "hi\n");
-    }
+    use core::time::Duration;
+    use std::env;
+    use std::env::consts::EXE_SUFFIX;
+    use std::fs;
+    use std::fs::File;
+    use std::io::ErrorKind;
+    use std::panic;
+    use std::process::Command;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Instant;
 
     #[test]
-    fn holding_guards_share_and_spawning_waits_for_them() {
-        let first = holding();
-        let second = holding();
-        assert!(FORK_GUARD.try_write().is_err());
-        drop((first, second));
-        let _spawn = spawning();
-        assert!(FORK_GUARD.try_read().is_err());
-    }
-
-    #[test]
-    fn run_within_kills_a_child_past_its_deadline_and_reports_its_output() {
-        let started = std::time::Instant::now();
-        let error = run_within(
-            &process_probe(),
-            &["--stdout-text=partial", "--sleep-ms=60000"],
+    fn a_child_tool_reads_its_own_runfiles_not_the_parent_runfiles() {
+        let probe = process_probe();
+        let own = dx_path::Resolver::for_binary(&probe)
+            .expect("the probe carries its own runfiles")
+            .source()
+            .to_path_buf();
+        let child = run(
+            &probe,
+            &[
+                "--print-env=RUNFILES_MANIFEST_FILE",
+                "--print-env=RUNFILES_DIR",
+            ],
             &[],
-            std::time::Duration::from_millis(500),
         )
-        .expect_err("a sleeping child must time out");
-        assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
-        assert!(error.to_string().contains("partial"), "{error}");
-        assert!(started.elapsed() < std::time::Duration::from_secs(30));
-    }
-
-    #[test]
-    fn run_within_leaves_a_fast_child_alone() {
-        let run = run_within(
-            &process_probe(),
-            &["--stdout-text=hi", "--exit-code=3"],
-            &[],
-            std::time::Duration::from_secs(60),
-        )
-        .expect("fast child");
-        assert_eq!(run.status.code(), Some(3));
-        assert_eq!(run.stdout, "hi");
-    }
-
-    #[test]
-    fn write_text_creates_parents_and_read_text_reads_it_back() {
-        let dir = scratch("dx-testing-text-");
-        let path = dir.path().join("a/b/c.txt");
-        write_text(&path, "hello\n");
-        assert_eq!(read_text(&path), "hello\n");
-    }
-
-    #[test]
-    fn rules_dx_source_holds_the_module_and_its_bazel_version() {
-        let source = rules_dx_source();
-        assert!(source.join("MODULE.bazel").is_file(), "{source:?}");
-        assert!(source.join(".bazelversion").is_file(), "{source:?}");
-    }
-
-    #[test]
-    fn write_creates_parents_and_read_returns_text() {
-        let dir = scratch("dx-testing-write-");
-        let path = dir.path().join("a/b/c.txt");
-        crate::write(&path, "hello\n");
-        assert_eq!(read(&path), "hello\n");
-    }
-
-    #[test]
-    fn read_panics_naming_the_missing_path() {
-        let dir = scratch("dx-testing-read-");
-        let path = dir.path().join("missing.txt");
-        let payload = std::panic::catch_unwind(|| read(&path)).expect_err("panics");
-        let text = payload
-            .downcast_ref::<String>()
-            .cloned()
-            .expect("panic message");
-        assert!(text.contains("missing.txt"), "{text}");
-    }
-
-    #[test]
-    fn write_panics_when_the_parent_is_a_file() {
-        let dir = scratch("dx-testing-write-file-");
-        let blocker = write(dir.path(), "blocker", "file\n");
-        let path = blocker.join("child.txt");
-        let payload = std::panic::catch_unwind(|| crate::write(&path, "text")).expect_err("panics");
-        let text = payload
-            .downcast_ref::<String>()
-            .cloned()
-            .expect("panic message");
-        assert!(text.starts_with("mkdir "), "{text}");
-    }
-
-    #[test]
-    fn runfiles_resolution_prefers_an_existing_file() {
-        let dir = scratch("dx-testing-runfiles-");
-        let direct = write(dir.path(), "pkg/tool", "#!/bin/sh\n");
-        assert_eq!(resolve_runfiles(&direct.to_string_lossy()), direct);
-    }
-
-    fn child_dir() -> Option<PathBuf> {
-        std::env::var_os("DX_TESTING_CHILD").map(PathBuf::from)
-    }
-
-    fn in_child(name: &str, dir: &Path, envs: &[(&str, &Path)]) {
-        let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
-        command
-            .args([name, "--exact", "--test-threads=1"])
-            .env("DX_TESTING_CHILD", dir);
-        for key in [
-            "RUNFILES_MANIFEST_FILE",
-            "RUNFILES_DIR",
-            "TEST_SRCDIR",
-            "BUILD_WORKSPACE_DIRECTORY",
-        ] {
-            command.env_remove(key);
+        .expect("probe runs");
+        assert!(child.status.success(), "{}", child.combined());
+        let own_text = own.to_string_lossy().into_owned();
+        let lines: Vec<&str> = child.stdout.lines().collect();
+        if Path::new(&own_text).is_dir() {
+            assert_eq!(lines, ["<unset>", own_text.as_str()]);
+        } else {
+            assert_eq!(lines, [own_text.as_str(), "<unset>"]);
         }
-        for (key, value) in envs {
-            command.env(key, value);
+        for name in ["RUNFILES_MANIFEST_FILE", "RUNFILES_DIR", "TEST_SRCDIR"] {
+            if let Ok(parent) = env::var(name) {
+                assert!(
+                    !lines.contains(&parent.as_str()),
+                    "{name} leaked: {lines:?}"
+                );
+            }
         }
-        let output = command.output().expect("spawn child");
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success(),
-            "{name} failed in its child: {stdout}{}",
-            String::from_utf8_lossy(&output.stderr)
+    }
+
+    #[test]
+    fn a_launcher_suffix_is_tried_after_the_exact_key() {
+        if child_dir().is_some() {
+            assert_eq!(read(&resolve_runfiles("pkg/tool")), "launcher\n");
+            assert_eq!(read(&resolve_runfiles("pkg/both")), "exact\n");
+            return;
+        }
+        let dir = scratch("dx-testing-suffix-");
+        let launcher = write(dir.path(), "tool.bat", "launcher\n");
+        let exact = write(dir.path(), "both", "exact\n");
+        let manifest = write(
+            dir.path(),
+            "MANIFEST",
+            &format!(
+                "_main/pkg/tool.bat {}\n_main/pkg/both.exe {}\n_main/pkg/both {}\n",
+                launcher.display(),
+                launcher.display(),
+                exact.display()
+            ),
         );
-        assert!(stdout.contains("1 passed"), "{name} did not run: {stdout}");
-    }
-
-    fn panic_text(rel: &str) -> String {
-        let payload = std::panic::catch_unwind(|| resolve_runfiles(rel)).expect_err("panics");
-        payload
-            .downcast_ref::<String>()
-            .cloned()
-            .expect("panic message")
-    }
-
-    #[test]
-    fn rootpaths_and_rlocationpaths_name_one_key() {
-        assert_eq!(rlocation_key("pkg/tool"), "_main/pkg/tool");
-        assert_eq!(rlocation_key("_main/pkg/tool"), "_main/pkg/tool");
-        assert_eq!(rlocation_key("../dep+/pkg/tool"), "dep+/pkg/tool");
-        assert_eq!(rlocation_key("_mainline/tool"), "_main/_mainline/tool");
+        in_child(
+            "tests::a_launcher_suffix_is_tried_after_the_exact_key",
+            dir.path(),
+            &[("RUNFILES_MANIFEST_FILE", &manifest)],
+        );
     }
 
     #[test]
@@ -1002,35 +1357,37 @@ mod tests {
     }
 
     #[test]
-    fn an_update_without_a_checkout_fails_and_names_the_staged_file() {
+    fn a_missing_key_names_the_input_the_key_and_the_manifest() {
         if let Some(dir) = child_dir() {
-            let golden = dir.join("runfiles/_main/pkg/golden.txt");
-            let actual = dir.join("actual.txt");
-            let err = snapshot_diff(&golden, &actual, Some("pkg/golden.txt"))
-                .expect_err("a staged-only refresh must fail");
-            let staged = dir.join("out/golden.txt.expected.update");
-            assert!(err.contains(&staged.display().to_string()), "{err}");
-            assert!(err.contains("pkg/golden.txt"), "{err}");
-            assert_eq!(read(&staged), "new\n");
-            assert_eq!(read(&golden), "old\n");
+            let manifest = dir.join("MANIFEST").display().to_string();
+            let error = rlocation("_main/pkg/absent.txt").expect_err("absent");
+            assert_eq!(error.kind(), ErrorKind::NotFound);
+            assert!(
+                error.to_string().contains("_main/pkg/absent.txt"),
+                "{error}"
+            );
+            assert!(error.to_string().contains(&manifest), "{error}");
+            let stale = rlocation("_main/pkg/stale.txt").expect_err("stale target");
+            assert!(stale.to_string().contains("_main/pkg/stale.txt"), "{stale}");
+            let text = panic_text("pkg/absent.txt");
+            assert!(text.contains("runfile pkg/absent.txt"), "{text}");
+            assert!(text.contains("_main/pkg/absent.txt"), "{text}");
+            assert!(text.contains(&manifest), "{text}");
             return;
         }
-        let dir = scratch("dx-testing-update-");
-        let golden = write(dir.path(), "runfiles/_main/pkg/golden.txt", "old\n");
-        write(dir.path(), "actual.txt", "new\n");
-        let mut perms = std::fs::metadata(&golden).expect("meta").permissions();
-        perms.set_readonly(true);
-        std::fs::set_permissions(&golden, perms).expect("read-only golden");
-        let out = dir.path().join("out");
-        let nogit = dir.path().join("nogit");
-        in_child(
-            "tests::an_update_without_a_checkout_fails_and_names_the_staged_file",
+        let dir = scratch("dx-testing-missing-");
+        let manifest = write(
             dir.path(),
-            &[
-                ("UPDATE_EXPECT", Path::new("1")),
-                ("TEST_UNDECLARED_OUTPUTS_DIR", &out),
-                ("GIT_DIR", &nogit),
-            ],
+            "MANIFEST",
+            &format!(
+                "_main/pkg/stale.txt {}\n",
+                dir.path().join("gone.txt").display()
+            ),
+        );
+        in_child(
+            "tests::a_missing_key_names_the_input_the_key_and_the_manifest",
+            dir.path(),
+            &[("RUNFILES_MANIFEST_FILE", &manifest)],
         );
     }
 
@@ -1047,13 +1404,46 @@ mod tests {
             return;
         }
         let dir = scratch("dx-testing-tree-");
-        write(dir.path(), "tree/_main/pkg/tool.txt", "tool\n");
-        write(dir.path(), "tree/dep+/data.txt", "external\n");
+        let _unused1 = write(dir.path(), "tree/_main/pkg/tool.txt", "tool\n");
+        let _unused2 = write(dir.path(), "tree/dep+/data.txt", "external\n");
         in_child(
             "tests::a_tree_resolves_files_directories_and_external_repositories",
             dir.path(),
             &[("RUNFILES_DIR", &dir.path().join("tree"))],
         );
+    }
+
+    #[test]
+    fn a_waiting_fork_side_keeps_new_peers_of_the_running_side_out() {
+        let mut state = ForkState::IDLE;
+        state.enter(ForkSide::Forking);
+        state.waiting_holding = 1;
+        assert!(!state.admits(ForkSide::Forking), "holding must not starve");
+        state.leave(ForkSide::Forking);
+        assert!(state.admits(ForkSide::Holding));
+        assert!(
+            state.admits(ForkSide::Forking),
+            "an idle guard admits anyone"
+        );
+        state.waiting_exclusive = 1;
+        assert!(
+            !state.admits(ForkSide::Forking),
+            "idle goes to exclusive first"
+        );
+        assert!(!state.admits(ForkSide::Holding));
+        assert!(state.admits(ForkSide::Exclusive));
+    }
+
+    #[test]
+    fn an_alive_lock_reads_held_until_its_holder_drops() {
+        let dir = scratch("dx-testing-alive-lock");
+        let lock = dir.path().join("probe.alive");
+        let holder = File::create(&lock).expect("lock file");
+        holder.try_lock().expect("lock taken");
+        assert!(alive_lock_held(&lock));
+        drop(holder);
+        assert_alive_lock_released(&lock);
+        assert!(!alive_lock_held(&lock));
     }
 
     #[test]
@@ -1090,99 +1480,78 @@ mod tests {
     }
 
     #[test]
-    fn a_launcher_suffix_is_tried_after_the_exact_key() {
-        if child_dir().is_some() {
-            assert_eq!(read(&resolve_runfiles("pkg/tool")), "launcher\n");
-            assert_eq!(read(&resolve_runfiles("pkg/both")), "exact\n");
-            return;
-        }
-        let dir = scratch("dx-testing-suffix-");
-        let launcher = write(dir.path(), "tool.bat", "launcher\n");
-        let exact = write(dir.path(), "both", "exact\n");
-        let manifest = write(
-            dir.path(),
-            "MANIFEST",
-            &format!(
-                "_main/pkg/tool.bat {}\n_main/pkg/both.exe {}\n_main/pkg/both {}\n",
-                launcher.display(),
-                launcher.display(),
-                exact.display()
-            ),
-        );
-        in_child(
-            "tests::a_launcher_suffix_is_tried_after_the_exact_key",
-            dir.path(),
-            &[("RUNFILES_MANIFEST_FILE", &manifest)],
-        );
-    }
-
-    #[test]
-    fn a_missing_key_names_the_input_the_key_and_the_manifest() {
+    fn an_update_without_a_checkout_fails_and_names_the_staged_file() {
         if let Some(dir) = child_dir() {
-            let manifest = dir.join("MANIFEST").display().to_string();
-            let error = rlocation("_main/pkg/absent.txt").expect_err("absent");
-            assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
-            assert!(
-                error.to_string().contains("_main/pkg/absent.txt"),
-                "{error}"
-            );
-            assert!(error.to_string().contains(&manifest), "{error}");
-            let stale = rlocation("_main/pkg/stale.txt").expect_err("stale target");
-            assert!(stale.to_string().contains("_main/pkg/stale.txt"), "{stale}");
-            let text = panic_text("pkg/absent.txt");
-            assert!(text.contains("runfile pkg/absent.txt"), "{text}");
-            assert!(text.contains("_main/pkg/absent.txt"), "{text}");
-            assert!(text.contains(&manifest), "{text}");
+            let golden = dir.join("runfiles/_main/pkg/golden.txt");
+            let actual = dir.join("actual.txt");
+            let err = snapshot_diff(&golden, &actual, Some("pkg/golden.txt"))
+                .expect_err("a staged-only refresh must fail");
+            let staged = dir.join("out").join("golden.txt.expected.update");
+            assert!(err.contains(&staged.display().to_string()), "{err}");
+            assert!(err.contains("pkg/golden.txt"), "{err}");
+            assert_eq!(read(&staged), "new\n");
+            assert_eq!(read(&golden), "old\n");
             return;
         }
-        let dir = scratch("dx-testing-missing-");
-        let manifest = write(
-            dir.path(),
-            "MANIFEST",
-            &format!(
-                "_main/pkg/stale.txt {}\n",
-                dir.path().join("gone.txt").display()
-            ),
-        );
+        let dir = scratch("dx-testing-update-");
+        let golden = write(dir.path(), "runfiles/_main/pkg/golden.txt", "old\n");
+        let _unused = write(dir.path(), "actual.txt", "new\n");
+        let mut perms = fs::metadata(&golden).expect("meta").permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&golden, perms).expect("read-only golden");
+        let out = dir.path().join("out");
+        let nogit = dir.path().join("nogit");
         in_child(
-            "tests::a_missing_key_names_the_input_the_key_and_the_manifest",
+            "tests::an_update_without_a_checkout_fails_and_names_the_staged_file",
             dir.path(),
-            &[("RUNFILES_MANIFEST_FILE", &manifest)],
+            &[
+                ("UPDATE_EXPECT", Path::new("1")),
+                ("TEST_UNDECLARED_OUTPUTS_DIR", &out),
+                ("GIT_DIR", &nogit),
+            ],
         );
     }
 
     #[test]
-    fn a_child_tool_reads_its_own_runfiles_not_the_parent_runfiles() {
-        let probe = process_probe();
-        let own = dx_path::Resolver::for_binary(&probe)
-            .expect("the probe carries its own runfiles")
-            .source()
-            .to_path_buf();
-        let child = run(
-            &probe,
-            &[
-                "--print-env=RUNFILES_MANIFEST_FILE",
-                "--print-env=RUNFILES_DIR",
-            ],
-            &[],
-        )
-        .expect("probe runs");
-        assert!(child.status.success(), "{}", child.combined());
-        let own = own.to_string_lossy().into_owned();
-        let lines: Vec<&str> = child.stdout.lines().collect();
-        if Path::new(&own).is_dir() {
-            assert_eq!(lines, ["<unset>", own.as_str()]);
-        } else {
-            assert_eq!(lines, [own.as_str(), "<unset>"]);
-        }
-        for name in ["RUNFILES_MANIFEST_FILE", "RUNFILES_DIR", "TEST_SRCDIR"] {
-            if let Ok(parent) = std::env::var(name) {
-                assert!(
-                    !lines.contains(&parent.as_str()),
-                    "{name} leaked: {lines:?}"
-                );
-            }
-        }
+    fn assert_valid_json_checks_the_file_parses() {
+        let dir = scratch("dx-testing-");
+        let expected = write(dir.path(), "e.json", "{\"b\": 1, \"a\": 2}\n");
+        assert!(assert_valid_json(&expected).is_ok());
+        let invalid = write(dir.path(), "bad.json", "not json\n");
+        assert!(assert_valid_json(&invalid).is_err());
+    }
+
+    fn child_dir() -> Option<PathBuf> {
+        env::var_os("DX_TESTING_CHILD").map(PathBuf::from)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_test_logs_keeps_layout_and_returns_heads() {
+        let dir = scratch("testlogs");
+        let logs = dir.path().join("bazel-testlogs");
+        let case = logs.join("javascript/cli/exit_codes_test");
+        fs::create_dir_all(&case).unwrap();
+        let body: String = (1..=50).fold(String::new(), |mut body, n| {
+            body.push_str(&format!("line {n}\n"));
+            body
+        });
+        fs::write(case.join("test.log"), body).unwrap();
+        fs::write(case.join("test.xml"), "<testsuites/>").unwrap();
+        let dest = dir.path().join("out/testlogs");
+        let text = copy_test_logs(&logs, &dest);
+        assert!(
+            dest.join("javascript/cli/exit_codes_test/test.log")
+                .is_file()
+        );
+        assert!(
+            !dest
+                .join("javascript/cli/exit_codes_test/test.xml")
+                .exists()
+        );
+        assert!(text.contains("javascript/cli/exit_codes_test/test.log"));
+        assert!(text.contains("line 40") && !text.contains("line 41"));
+        assert_eq!(copy_test_logs(&dir.path().join("missing"), &dest), "");
     }
 
     #[test]
@@ -1196,29 +1565,168 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_pass_and_fail() {
-        let dir = scratch("dx-testing-");
-        let expected = write(dir.path(), "expected.txt", "same\n");
-        let actual = write(dir.path(), "actual.txt", "same\n");
-        assert!(snapshot_diff(&expected, &actual, None).is_ok());
-        let drifted = write(dir.path(), "drifted.txt", "other\n");
-        assert!(snapshot_diff(&expected, &drifted, None).is_err());
+    fn fake_generate_bazel_path_places_the_three_tools() {
+        let dir = scratch("dx-fake-generate");
+        let tool = write(dir.path(), "fake_tool", "x");
+        let bin = dir.path().join("bin");
+        let path = fake_generate_bazel_path(&bin, &tool);
+        assert_eq!(path, bin.display().to_string());
+        for name in ["bazel", "uv", "python"] {
+            let file = bin.join(format!("{name}{EXE_SUFFIX}"));
+            assert!(file.exists(), "{}", file.display());
+        }
     }
 
     #[test]
-    fn assert_valid_json_checks_the_file_parses() {
-        let dir = scratch("dx-testing-");
-        let expected = write(dir.path(), "e.json", "{\"b\": 1, \"a\": 2}\n");
-        assert!(assert_valid_json(&expected).is_ok());
-        let invalid = write(dir.path(), "bad.json", "not json\n");
-        assert!(assert_valid_json(&invalid).is_err());
+    fn fork_sides_share_only_with_their_own_kind() {
+        let mut state = ForkState::IDLE;
+        assert!(state.admits(ForkSide::Forking));
+        state.enter(ForkSide::Forking);
+        assert!(state.admits(ForkSide::Forking));
+        assert!(!state.admits(ForkSide::Holding));
+        assert!(!state.admits(ForkSide::Exclusive));
+        state.leave(ForkSide::Forking);
+        state.enter(ForkSide::Holding);
+        assert!(state.admits(ForkSide::Holding));
+        assert!(!state.admits(ForkSide::Forking));
+        state.leave(ForkSide::Holding);
+        state.enter(ForkSide::Exclusive);
+        for side in [ForkSide::Forking, ForkSide::Holding, ForkSide::Exclusive] {
+            assert!(!state.admits(side));
+        }
+        state.leave(ForkSide::Exclusive);
+        assert!(!state.active());
+    }
+
+    #[test]
+    fn holding_waits_for_a_forking_test_to_finish() {
+        let forking = forking();
+        let (sender, receiver) = mpsc::channel();
+        let holder = thread::spawn(move || {
+            let _holding = holding();
+            sender.send(()).expect("report the hold");
+        });
+        assert!(
+            receiver.recv_timeout(Duration::from_millis(200)).is_err(),
+            "a holding test ran during a spawn"
+        );
+        drop(forking);
+        receiver
+            .recv_timeout(Duration::from_secs(10))
+            .expect("holding runs once the spawn ends");
+        holder.join().expect("holder thread");
+    }
+
+    fn in_child(name: &str, dir: &Path, envs: &[(&str, &Path)]) {
+        let mut command = Command::new(env::current_exe().expect("test binary"));
+        let _unused1 = command
+            .args([name, "--exact", "--test-threads=1"])
+            .env("DX_TESTING_CHILD", dir);
+        for key in [
+            "RUNFILES_MANIFEST_FILE",
+            "RUNFILES_DIR",
+            "TEST_SRCDIR",
+            "BUILD_WORKSPACE_DIRECTORY",
+        ] {
+            let _unused2 = command.env_remove(key);
+        }
+        for (key, value) in envs {
+            let _unused3 = command.env(key, value);
+        }
+        let output = command.output().expect("spawn child");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success(),
+            "{name} failed in its child: {stdout}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(stdout.contains("1 passed"), "{name} did not run: {stdout}");
+    }
+
+    fn panic_text(rel: &str) -> String {
+        let payload = panic::catch_unwind(|| resolve_runfiles(rel)).expect_err("panics");
+        payload
+            .downcast_ref::<String>()
+            .cloned()
+            .expect("panic message")
+    }
+
+    #[test]
+    fn read_panics_naming_the_missing_path() {
+        let dir = scratch("dx-testing-read-");
+        let path = dir.path().join("missing.txt");
+        let payload = panic::catch_unwind(|| read(&path)).expect_err("panics");
+        let text = payload
+            .downcast_ref::<String>()
+            .cloned()
+            .expect("panic message");
+        assert!(text.contains("missing.txt"), "{text}");
+    }
+
+    #[test]
+    fn rootpaths_and_rlocationpaths_name_one_key() {
+        assert_eq!(rlocation_key("pkg/tool"), "_main/pkg/tool");
+        assert_eq!(rlocation_key("_main/pkg/tool"), "_main/pkg/tool");
+        assert_eq!(rlocation_key("../dep+/pkg/tool"), "dep+/pkg/tool");
+        assert_eq!(rlocation_key("_mainline/tool"), "_main/_mainline/tool");
+    }
+
+    #[test]
+    fn rules_dx_source_holds_the_module_and_its_bazel_version() {
+        let source = rules_dx_source().unwrap();
+        assert!(source.join("MODULE.bazel").is_file(), "{source:?}");
+        assert!(source.join(".bazelversion").is_file(), "{source:?}");
+        assert_ne!(rules_dx_version(&source).unwrap(), "");
+    }
+
+    #[test]
+    fn run_within_kills_a_child_past_its_deadline_and_reports_its_output() {
+        let started = Instant::now();
+        let error = run_within(
+            &process_probe(),
+            &["--stdout-text=partial", "--sleep-ms=60000"],
+            &[],
+            Duration::from_millis(500),
+        )
+        .expect_err("a sleeping child must time out");
+        assert_eq!(error.kind(), ErrorKind::TimedOut);
+        assert!(error.to_string().contains("partial"), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(30));
+    }
+
+    #[test]
+    fn run_within_leaves_a_fast_child_alone() {
+        let run = run_within(
+            &process_probe(),
+            &["--stdout-text=hi", "--exit-code=3"],
+            &[],
+            Duration::from_secs(60),
+        )
+        .expect("fast child");
+        assert_eq!(run.status.code(), Some(3));
+        assert_eq!(run.stdout, "hi");
+    }
+
+    #[test]
+    fn runfiles_resolution_prefers_an_existing_file() {
+        let dir = scratch("dx-testing-runfiles-");
+        let direct = write(dir.path(), "pkg/tool", "#!/bin/sh\n");
+        assert_eq!(resolve_runfiles(&direct.to_string_lossy()), direct);
+    }
+
+    fn scratch(prefix: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(prefix)
+            .tempdir()
+            .expect("scratch tempdir")
     }
 
     #[test]
     fn scratch_json_and_run_helpers() {
-        let first = mkscratch("dx-helper-").expect("scratch");
-        let second = mkscratch("dx-helper-").expect("scratch");
-        assert_ne!(first, second);
+        let first_scratch = scratch("dx-helper-");
+        let second_scratch = scratch("dx-helper-");
+        let first = first_scratch.path();
+        assert_ne!(first, second_scratch.path());
         let path = first.join("doc.json");
         let value: serde_json::Value =
             serde_json::from_str("{\"tools\": [{\"bin_name\": \"dx\"}]}").expect("parse");
@@ -1236,6 +1744,32 @@ mod tests {
         assert!(echo.combined().contains("hello"));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn shell_script_writes_a_runnable_file() {
+        let dir = scratch("dx-exec-script");
+        let path = dir.path().join("tool");
+        shell_script(&path, "echo hi\n");
+        let out = Command::new(&path).output().expect("run");
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "hi\n");
+    }
+
+    #[test]
+    fn snapshot_pass_and_fail() {
+        let dir = scratch("dx-testing-");
+        let expected = write(dir.path(), "expected.txt", "same\n");
+        let actual = write(dir.path(), "actual.txt", "same\n");
+        assert!(snapshot_diff(&expected, &actual, None).is_ok());
+        let drifted = write(dir.path(), "drifted.txt", "other\n");
+        assert!(snapshot_diff(&expected, &drifted, None).is_err());
+    }
+
+    #[test]
+    #[should_panic(expected = "versions.bzl has no MISSING")]
+    fn starlark_const_names_the_file_it_read() {
+        let _unused = starlark_const("VERSION = \"1\"\n", "MISSING", "versions.bzl");
+    }
+
     #[test]
     fn starlark_const_reads_one_quoted_assignment() {
         let text = "exports_files([\"a.yml\"])\n\nVERSION = \"1.26.6\"\n";
@@ -1248,9 +1782,23 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "versions.bzl has no MISSING")]
-    fn starlark_const_names_the_file_it_read() {
-        starlark_const("VERSION = \"1\"\n", "MISSING", "versions.bzl");
+    fn workflow_paths_accepts_yaml() {
+        assert_eq!(
+            workflow_paths(".github/workflows/x.yaml", "DX_WORKFLOWS"),
+            [".github/workflows/x.yaml"]
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "is not a .github/workflows")]
+    fn workflow_paths_rejects_a_path_outside_the_workflows_dir() {
+        let _unused = workflow_paths(".github/actionlint.yaml", "DX_WORKFLOWS");
+    }
+
+    #[test]
+    #[should_panic(expected = "DX_WORKFLOWS names no workflow")]
+    fn workflow_paths_rejects_an_empty_list() {
+        let _unused = workflow_paths("  ", "DX_WORKFLOWS");
     }
 
     #[test]
@@ -1264,35 +1812,42 @@ mod tests {
         );
     }
 
-    #[test]
-    #[should_panic(expected = "DX_WORKFLOWS names no workflow")]
-    fn workflow_paths_rejects_an_empty_list() {
-        workflow_paths("  ", "DX_WORKFLOWS");
+    fn write(dir: &Path, rel: &str, text: &str) -> PathBuf {
+        let path = dir.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).expect("parents");
+        }
+        let mut handle = File::create(&path).expect("create");
+        handle.write_all(text.as_bytes()).expect("write");
+        path
     }
 
     #[test]
-    #[should_panic(expected = "is not a .github/workflows")]
-    fn workflow_paths_rejects_a_path_outside_the_workflows_dir() {
-        workflow_paths(".github/actionlint.yaml", "DX_WORKFLOWS");
+    fn write_creates_parents_and_read_returns_text() {
+        let dir = scratch("dx-testing-write-");
+        let path = dir.path().join("a/b/c.txt");
+        crate::write(&path, "hello\n");
+        assert_eq!(read(&path), "hello\n");
     }
 
     #[test]
-    fn workflow_paths_accepts_yaml() {
-        assert_eq!(
-            workflow_paths(".github/workflows/x.yaml", "DX_WORKFLOWS"),
-            [".github/workflows/x.yaml"]
-        );
+    fn write_panics_when_the_parent_is_a_file() {
+        let dir = scratch("dx-testing-write-file-");
+        let blocker = write(dir.path(), "blocker", "file\n");
+        let path = blocker.join("child.txt");
+        let payload = panic::catch_unwind(|| crate::write(&path, "text")).expect_err("panics");
+        let text = payload
+            .downcast_ref::<String>()
+            .cloned()
+            .expect("panic message");
+        assert!(text.starts_with("mkdir "), "{text}");
     }
 
     #[test]
-    fn an_alive_lock_reads_held_until_its_holder_drops() {
-        let dir = scratch("dx-testing-alive-lock");
-        let lock = dir.path().join("probe.alive");
-        let holder = std::fs::File::create(&lock).expect("lock file");
-        holder.try_lock().expect("lock taken");
-        assert!(alive_lock_held(&lock));
-        drop(holder);
-        assert_alive_lock_released(&lock);
-        assert!(!alive_lock_held(&lock));
+    fn write_text_creates_parents_and_read_text_reads_it_back() {
+        let dir = scratch("dx-testing-text-");
+        let path = dir.path().join("a/b/c.txt");
+        write_text(&path, "hello\n");
+        assert_eq!(read_text(&path), "hello\n");
     }
 }

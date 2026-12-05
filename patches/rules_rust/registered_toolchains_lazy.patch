@@ -1,0 +1,96 @@
+Upstream: none (rules_dx only: rules_dx registers the Rust toolchains through @dx_rust_toolchains)
+
+diff --git a/cargo/BUILD.bazel b/cargo/BUILD.bazel
+--- a/cargo/BUILD.bazel
++++ b/cargo/BUILD.bazel
+@@ -5,8 +5,9 @@
+     glob(["*.bzl"]) + ["Cargo.toml"],
+ )
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//rust/toolchain:cargo",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -46,12 +46,8 @@
+ 
+ rust = use_extension("//rust:extensions.bzl", "rust")
+-rust.toolchain(edition = "2021")
++rust.toolchain(versions = [])
+ use_repo(rust, "rust_toolchains")
+ 
+-register_toolchains(
+-    "@rust_toolchains//:all",
+-)
+-
+ rust_host_tools = use_extension("//rust:extensions.bzl", "rust_host_tools")
+ rust_host_tools.host_tools(
+     name = "rust_host_tools",
+diff --git a/rust/BUILD.bazel b/rust/BUILD.bazel
+--- a/rust/BUILD.bazel
++++ b/rust/BUILD.bazel
+@@ -7,8 +7,10 @@
+     "toolchain.bzl",
+ ])
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//rust/toolchain:rust",
++    visibility = ["//visibility:public"],
+ )
+ 
+ alias(
+diff --git a/rust/clippy/BUILD.bazel b/rust/clippy/BUILD.bazel
+--- a/rust/clippy/BUILD.bazel
++++ b/rust/clippy/BUILD.bazel
+@@ -1,5 +1,7 @@
+ package(default_visibility = ["//visibility:public"])
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//rust/toolchain:clippy",
++    visibility = ["//visibility:public"],
+ )
+diff --git a/rust/rust_analyzer/BUILD.bazel b/rust/rust_analyzer/BUILD.bazel
+--- a/rust/rust_analyzer/BUILD.bazel
++++ b/rust/rust_analyzer/BUILD.bazel
+@@ -1,5 +1,7 @@
+ package(default_visibility = ["//visibility:public"])
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//rust/toolchain:rust_analyzer",
++    visibility = ["//visibility:public"],
+ )
+diff --git a/rust/rustdoc/BUILD.bazel b/rust/rustdoc/BUILD.bazel
+--- a/rust/rustdoc/BUILD.bazel
++++ b/rust/rustdoc/BUILD.bazel
+@@ -1,5 +1,7 @@
+ package(default_visibility = ["//visibility:public"])
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//rust/toolchain:rustdoc",
++    visibility = ["//visibility:public"],
+ )
+diff --git a/rust/rustfmt/BUILD.bazel b/rust/rustfmt/BUILD.bazel
+--- a/rust/rustfmt/BUILD.bazel
++++ b/rust/rustfmt/BUILD.bazel
+@@ -1,5 +1,7 @@
+ package(default_visibility = ["//visibility:public"])
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//rust/toolchain:rustfmt",
++    visibility = ["//visibility:public"],
+ )

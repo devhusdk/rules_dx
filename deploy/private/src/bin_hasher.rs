@@ -1,29 +1,27 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! Process shim for the hasher subcommand.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-// LCOV_EXCL_START - reason: thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
-use std::path::Path;
+use core::iter;
+use std::env;
+use std::io::{self, Write as _};
+use std::process;
 
-fn run(argv: &[String]) -> i32 {
-    if argv.len() != 3 {
-        return dx_deploy_tools::bin_usage("hasher", "<src> <out>");
-    }
-    let src = Path::new(&argv[1]);
-    let dst = Path::new(&argv[2]);
-    // LCOV_EXCL_STOP - reason: end thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
-    match dx_deploy_tools::hash_file(src, dst) {
-        Ok(()) => 0,
-        Err(error) => dx_deploy_tools::bin_cannot("hasher", "hash", src, error),
-    }
-}
+const SUBCOMMAND: &str = "hasher";
+const EXIT_USAGE: i32 = 2;
 
+// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() {
-    std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
+    let mut args = env::args_os().skip(1);
+    if args.next().is_none_or(|arg| arg != SUBCOMMAND) {
+        drop(writeln!(
+            io::stderr(),
+            "{SUBCOMMAND}: the first argument must be {SUBCOMMAND}"
+        ));
+        process::exit(EXIT_USAGE);
+    }
+    let named: Vec<String> = iter::once(SUBCOMMAND.to_owned())
+        .chain(args.map(|arg| arg.to_string_lossy().into_owned()))
+        .collect();
+    process::exit(dx_deploy_tools::entry::hasher(&named));
 }
+// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

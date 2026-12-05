@@ -1,0 +1,17 @@
+package(default_visibility = ["//visibility:public"])
+
+alias(
+    name = "binary",
+    actual = "{binary}",
+)
+
+filegroup(
+    name = "tree",
+    srcs = glob(
+        ["**"],
+        exclude = [
+            "BUILD.bazel",
+            "REPO.bazel",
+        ],
+    ),
+)

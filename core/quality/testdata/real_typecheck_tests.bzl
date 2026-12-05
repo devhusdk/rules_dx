@@ -1,6 +1,8 @@
 """Real typecheck aspect evidence tests."""
 
-load("//core:defs.bzl", "starlark_test")
+load("//core/private/testing:defs.bzl", "starlark_test")
+
+visibility("private")
 
 EXPECTED_TYPECHECK_OBSERVATIONS = """subject //core/quality/testdata:fixture_real_python_no_typecheck_subject
 field dx_count=0

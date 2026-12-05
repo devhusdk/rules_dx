@@ -1,0 +1,6 @@
+---
+formatter:
+  indent: 2
+  retain_line_breaks: false
+  type: basic
+line_ending: lf

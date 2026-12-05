@@ -1,15 +1,27 @@
 {
   "$schema": "../core/modules/lang.schema.json",
   "name": "qt",
-  "title": "qt",
+  "title": "Qt",
   "family": "core",
   "ecosystems": [],
   "manifests": [],
   "lockfiles": [],
-  "tools": [],
-  "platforms": [],
+  "setup": {
+    "cc_toolchains": true
+  },
+  "tools": [
+    "qmlformat",
+    "qmllint"
+  ],
+  "platforms": [
+    "linux_arm64",
+    "linux_x86_64",
+    "macos_arm64",
+    "windows_arm64",
+    "windows_x86_64"
+  ],
   "pins": [
-    "private/sdk/pins.bzl"
+    "pins.json"
   ],
   "entry_points": [
     "qt_frameworks",
@@ -18,10 +30,15 @@
     "qt_cc_binary",
     "qt_cc_test",
     "qt_rust_cc_library",
-    "qt_bundle"
+    "qt_bundle",
+    "qt_rust_library"
   ],
   "quality": {
-    "bzl": "core/quality:families/cc.bzl",
+    "bzl": "cc/private/quality:cc.bzl",
+    "family": "qml",
+    "classes": [
+      "qml"
+    ],
     "file_extensions": [
       ".qml"
     ]

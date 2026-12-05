@@ -1,40 +1,60 @@
+use dx_path::spelling;
+use dx_path::verbatim;
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The finding.
 pub struct Finding {
+    /// The tool.
     pub tool: String,
+    /// The rule.
     pub rule: String,
+    /// The path.
     pub path: String,
+    /// The target.
     pub target: String,
+    /// The message.
     pub message: String,
+    /// The context.
     pub context: Option<[u8; 32]>,
 }
 
+#[must_use]
+/// Implements normalize message.
+#[inline]
 pub fn normalize_message(message: &str) -> String {
     message.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+#[must_use]
+/// Implements line context digest.
+#[inline]
 pub fn line_context_digest(file_bytes: &[u8], start_byte: u64) -> Option<[u8; 32]> {
-    if file_bytes.is_empty() {
-        return None;
-    }
     let start: usize = start_byte.try_into().ok()?;
     if start > file_bytes.len() {
         return None;
     }
-    let mut line_start = start;
-    while line_start > 0 && file_bytes[line_start - 1] != b'\n' {
-        line_start -= 1;
+    let (head, tail) = file_bytes.split_at_checked(start)?;
+    let line_start = head
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |at| at + 1);
+    let line_end = start
+        + tail
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .unwrap_or(tail.len());
+    let mut line = file_bytes.get(line_start..line_end)?;
+    if line_start == 0 {
+        line = line.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(line);
     }
-    let mut line_end = start;
-    while line_end < file_bytes.len() && file_bytes[line_end] != b'\n' {
-        line_end += 1;
-    }
-    let mut line = &file_bytes[line_start..line_end];
-    while line.last() == Some(&b'\r') {
-        line = &line[..line.len() - 1];
+    while let Some(rest) = line.strip_suffix(b"\r") {
+        line = rest;
     }
     Some(dx_digest::blake3(line))
 }
 
+#[must_use]
+/// Implements finding key.
+#[inline]
 pub fn finding_key(finding: &Finding) -> Option<String> {
     let context = finding.context?;
     Some(key_of(
@@ -47,6 +67,9 @@ pub fn finding_key(finding: &Finding) -> Option<String> {
     ))
 }
 
+#[must_use]
+/// Implements finding fingerprint.
+#[inline]
 pub fn finding_fingerprint(finding: &Finding) -> Option<String> {
     finding_key(finding).map(|key| dx_digest::to_hex(&dx_digest::blake3(key.as_bytes())))
 }
@@ -59,15 +82,50 @@ fn key_of(
     message: &str,
     context: &[u8; 32],
 ) -> String {
-    let mut key = format!(
-        "{tool}\0{rule}\0{path}\0{message}\0{}",
-        dx_digest::to_hex(context)
-    );
+    let normalized = path_key(path);
+    let context_hex = dx_digest::to_hex(context);
+    let mut key = String::new();
+    for field in [tool, rule, normalized.as_str(), message, context_hex.as_str()] {
+        push_field(&mut key, field);
+    }
     if !target.is_empty() {
-        key.push('\0');
-        key.push_str(target);
+        push_field(&mut key, target);
     }
     key
+}
+
+fn path_key(path: &str) -> String {
+    let path = spelling::posix_str(&verbatim::without_verbatim_str(path));
+    let mut key = if path.starts_with("//") {
+        "//".to_owned()
+    } else if path.starts_with('/') {
+        "/".to_owned()
+    } else {
+        String::new()
+    };
+    let segments = path
+        .split('/')
+        .filter(|segment| !segment.is_empty() && *segment != ".");
+    for (index, segment) in segments.enumerate() {
+        if index > 0 {
+            key.push('/');
+        }
+        if index == 0 && dx_path::drive_prefix(segment) {
+            let mut chars = segment.chars();
+            key.extend(chars.next().map(|letter| letter.to_ascii_lowercase()));
+            key.push_str(chars.as_str());
+        } else {
+            key.push_str(segment);
+        }
+    }
+    key
+}
+
+fn push_field(key: &mut String, field: &str) {
+    key.push_str(&field.len().to_string());
+    key.push(':');
+    key.push_str(field);
+    key.push('\0');
 }
 
 #[cfg(test)]
@@ -117,7 +175,7 @@ mod tests {
         let again = line_context_digest(body, 0).expect("line start");
         assert_eq!(first, again);
         assert!(line_context_digest(body, 100).is_none());
-        assert!(line_context_digest(b"", 0).is_none());
+        assert!(line_context_digest(b"", 1).is_none());
     }
 
     #[test]
@@ -125,5 +183,117 @@ mod tests {
         let unix = line_context_digest(b"a\r\nb", 0).expect("crlf");
         let plain = line_context_digest(b"a\nb", 0).expect("lf");
         assert_eq!(unix, plain);
+    }
+
+    #[test]
+    fn path_spelling_does_not_change_the_fingerprint() {
+        let posix = finding("t", "r", "src/a.rs", "m", b"x");
+        let windows = finding("t", "r", "src\\a.rs", "m", b"x");
+        let dotted = finding("t", "r", "./src/a.rs", "m", b"x");
+        assert_eq!(finding_fingerprint(&posix), finding_fingerprint(&windows));
+        assert_eq!(finding_fingerprint(&posix), finding_fingerprint(&dotted));
+    }
+
+    #[test]
+    fn fields_cannot_bleed_into_each_other() {
+        let left = finding("t", "r\0p", "x", "m", b"x");
+        let right = finding("t", "r", "p\0x", "m", b"x");
+        assert_ne!(finding_fingerprint(&left), finding_fingerprint(&right));
+        let mut with_target = finding("t", "r", "p", "m", b"x");
+        with_target.target = "u".to_owned();
+        let mut in_message = finding("t", "r", "p", "m", b"x");
+        in_message.message = format!("m\0{}\0u", dx_digest::to_hex(&dx_digest::blake3(b"x")));
+        assert_ne!(
+            finding_fingerprint(&with_target),
+            finding_fingerprint(&in_message)
+        );
+    }
+
+    #[test]
+    fn redundant_path_segments_do_not_change_the_fingerprint() {
+        let plain = finding_fingerprint(&finding("t", "r", "src/a.rs", "m", b"x"));
+        for spelling in [
+            "././src/a.rs",
+            ".//src/a.rs",
+            "src//a.rs",
+            "src/./a.rs",
+            ".\\.\\src\\a.rs",
+        ] {
+            assert_eq!(
+                finding_fingerprint(&finding("t", "r", spelling, "m", b"x")),
+                plain,
+                "{spelling}"
+            );
+        }
+        assert_ne!(
+            finding_fingerprint(&finding("t", "r", "/src/a.rs", "m", b"x")),
+            plain
+        );
+        assert_ne!(
+            finding_fingerprint(&finding("t", "r", "src/../a.rs", "m", b"x")),
+            finding_fingerprint(&finding("t", "r", "a.rs", "m", b"x"))
+        );
+    }
+
+    #[test]
+    fn windows_drive_and_verbatim_spellings_share_a_fingerprint() {
+        let plain = finding_fingerprint(&finding("t", "r", "c:/repo/a.rs", "m", b"x"));
+        for spelling in [
+            "C:\\repo\\a.rs",
+            "\\\\?\\C:\\repo\\a.rs",
+            "//?/c:/repo/a.rs",
+        ] {
+            assert_eq!(
+                finding_fingerprint(&finding("t", "r", spelling, "m", b"x")),
+                plain,
+                "{spelling}"
+            );
+        }
+        let share = finding_fingerprint(&finding("t", "r", "\\\\srv\\share\\a.rs", "m", b"x"));
+        assert_eq!(
+            finding_fingerprint(&finding(
+                "t",
+                "r",
+                "\\\\?\\UNC\\srv\\share\\a.rs",
+                "m",
+                b"x"
+            )),
+            share
+        );
+        assert_ne!(
+            finding_fingerprint(&finding("t", "r", "/srv/share/a.rs", "m", b"x")),
+            share
+        );
+    }
+
+    #[test]
+    fn byte_order_mark_does_not_change_the_first_line() {
+        let plain = line_context_digest(b"a\nb", 0).expect("plain");
+        let marked = line_context_digest(b"\xEF\xBB\xBFa\nb", 3).expect("bom");
+        assert_eq!(plain, marked);
+        let inner = line_context_digest(b"x\n\xEF\xBB\xBFa", 2).expect("inner");
+        assert_ne!(inner, plain);
+    }
+
+    #[test]
+    fn offset_at_end_of_file_is_the_last_line() {
+        let unterminated = line_context_digest(b"a", 1).expect("end of file");
+        assert_eq!(Some(unterminated), line_context_digest(b"a", 0));
+        assert_eq!(unterminated, dx_digest::blake3(b"a"));
+        let trailing = line_context_digest(b"a\n", 2).expect("after newline");
+        assert_eq!(trailing, dx_digest::blake3(b""));
+        assert_eq!(line_context_digest(b"", 0), Some(dx_digest::blake3(b"")));
+        assert_eq!(
+            line_context_digest(b"a\r\n", 3),
+            Some(dx_digest::blake3(b""))
+        );
+    }
+
+    #[test]
+    fn offset_past_end_of_file_has_no_line() {
+        assert!(line_context_digest(b"a\n", 3).is_none());
+        assert!(line_context_digest(b"a", 2).is_none());
+        assert!(line_context_digest(b"", 1).is_none());
+        assert!(line_context_digest(b"a", u64::MAX).is_none());
     }
 }

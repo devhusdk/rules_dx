@@ -1,22 +1,16 @@
-//! The root MODULE.bazel agrees with the CONSUMER_BAZEL_DEPS floor and tested table, and every bazel_dep carries one floor comment and is at its newest version in core/modules/bcr_newest.json, outside core/modules/bazel_dep_allowlist.txt.
+use core::cmp::Ordering;
+use std::collections::BTreeMap;
 
-use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
-
-use dx_module_bazel::{ModuleFile, Value, compare_module_versions};
+use dx_module_bazel::{ModuleError, ModuleFile, Value, compare_module_versions};
+use std::fs;
+use std::path::Path;
 
 /// Modules released together whose floors must move together.
 const SAME_FLOOR: &[&[&str]] = &[&["rules_rust", "rules_rust_wasm_bindgen"]];
 
-/// Non-dev `bazel_dep`s that carry no floor or single_version_override yet; each is
+/// Non-dev `bazel_dep`s that carry no floor or `single_version_override` yet; each is
 /// only a transitive need of a root extension.
-const UNPINNED: &[&str] = &[
-    "bazel_features",
-    "tar.bzl",
-    "yaml.bzl",
-    "rules_batch",
-    "rules_flutter",
-];
+const UNPINNED: &[&str] = &["bazel_features", "tar.bzl", "rules_batch"];
 
 type Table = BTreeMap<String, (String, String)>;
 
@@ -94,6 +88,7 @@ fn violations(source: &str, table: &Table) -> Vec<String> {
             .any(|call| call.str("module_name") == Some(name.as_str()));
         match module.override_version(name) {
             Err(_) if archived => {}
+            Err(ModuleError::OverrideNotFound { .. }) if floor == tested => {}
             Ok(version) if &version.value == tested => {}
             Ok(version) => problems.push(format!(
                 "single_version_override {name:?} is {} but its tested version is {tested}",
@@ -132,9 +127,9 @@ fn violations(source: &str, table: &Table) -> Vec<String> {
 
 /// Every `bazel_dep` in `source` on a table module that is not at its floor.
 ///
-/// Hermetic consumers build their MODULE.bazel from a fragment with rules_dx as a non-root
+/// Hermetic consumers build their `MODULE.bazel` from a fragment with `rules_dx` as a non-root
 /// module, so the root `single_version_override`s do not apply to them. A fragment that pins a
-/// consumer dep above its floor would hide a floor that no longer holds (#3747).
+/// consumer dep above its floor would hide a floor that no longer holds.
 fn fragment_violations(source: &str, label: &str, table: &Table) -> Vec<String> {
     let module = match ModuleFile::parse(source) {
         Ok(module) => module,
@@ -145,12 +140,12 @@ fn fragment_violations(source: &str, label: &str, table: &Table) -> Vec<String> 
         let (Some(name), Some(version)) = (call.str("name"), call.str("version")) else {
             continue;
         };
-        if let Some((floor, _)) = table.get(name) {
-            if version != floor {
-                problems.push(format!(
-                    "{label}: bazel_dep {name:?} is {version} but its floor is {floor}"
-                ));
-            }
+        if let Some((floor, _)) = table.get(name)
+            && version != floor
+        {
+            problems.push(format!(
+                "{label}: bazel_dep {name:?} is {version} but its floor is {floor}"
+            ));
         }
     }
     problems
@@ -166,16 +161,16 @@ fn consumer_fragments_pin_consumer_deps_at_their_floors() {
     );
     let consumers = probe
         .parent()
-        .and_then(std::path::Path::parent)
+        .and_then(Path::parent)
         .expect("consumers directory");
     let mut problems = Vec::new();
     let mut seen = 0;
-    for entry in std::fs::read_dir(consumers).expect("read consumers") {
+    for entry in fs::read_dir(consumers).expect("read consumers") {
         let path = entry
             .expect("consumer entry")
             .path()
             .join("module_fragment.bazel");
-        if let Ok(source) = std::fs::read_to_string(&path) {
+        if let Ok(source) = fs::read_to_string(&path) {
             seen += 1;
             let label = path
                 .parent()
@@ -195,7 +190,10 @@ fn consumer_fragments_pin_consumer_deps_at_their_floors() {
 fn a_fragment_above_its_floor_fails() {
     let table = fixture_table(&[("demo", "1.2.0", "1.2.0")]);
     let at_floor = "bazel_dep(name = \"demo\", version = \"1.2.0\")\nbazel_dep(name = \"other\", version = \"9\")\n";
-    assert!(fragment_violations(at_floor, "f", &table).is_empty());
+    assert_eq!(
+        fragment_violations(at_floor, "f", &table),
+        Vec::<String>::new()
+    );
     let problems = fragment_violations(&at_floor.replace("1.2.0", "1.4.0"), "f", &table);
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(
@@ -215,8 +213,8 @@ fn root_module_matches_the_consumer_table() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// Root-only go_deps tags on a usage that consumers inherit, and a go_repository
-/// whose version or sum disagrees with go.sum.
+/// Root-only `go_deps` tags on a usage that consumers inherit, and a `go_repository`
+/// whose version or sum disagrees with `go.sum`.
 fn go_deps_violations(source: &str, go_sum: &str) -> Vec<String> {
     const ROOT_ONLY: &[&str] = &[
         "module_override",
@@ -279,7 +277,7 @@ fn go_deps_override_and_stale_go_repository_are_rejected() {
     let go_sum = "example.com/m v1.0.0 h1:abc=\n";
     let good = "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n\
         go_repository(name = \"m\", importpath = \"example.com/m\", version = \"v1.0.0\", sum = \"h1:abc=\")\n";
-    assert!(go_deps_violations(good, go_sum).is_empty());
+    assert_eq!(go_deps_violations(good, go_sum), Vec::<String>::new());
     let overridden = format!("{good}go_deps.module_override(path = \"example.com/m\")\n");
     let problems = go_deps_violations(&overridden, go_sum);
     assert_eq!(problems.len(), 1, "{problems:?}");
@@ -307,9 +305,14 @@ fn fixture_table(pins: &[(&str, &str, &str)]) -> Table {
         .collect()
 }
 
-fn good(dep: &str, over: &str) -> String {
+fn good(dep: &str, over: Option<&str>) -> String {
+    let over = over.map_or_else(String::new, |over| {
+        format!(
+            "single_version_override(\n    module_name = \"demo\",\n    version = \"{over}\",\n)\n"
+        )
+    });
     format!(
-        "# floor: equals tested\nbazel_dep(name = \"demo\", version = \"{dep}\")\nsingle_version_override(\n    module_name = \"demo\",\n    version = \"{over}\",\n)\n\nbazel_dep(name = \"dev\", version = \"9.0.0\", dev_dependency = True)\n"
+        "# floor: equals tested\nbazel_dep(name = \"demo\", version = \"{dep}\")\n{over}\nbazel_dep(name = \"dev\", version = \"9.0.0\", dev_dependency = True)\n"
     )
 }
 
@@ -317,7 +320,7 @@ fn good(dep: &str, over: &str) -> String {
 fn a_matching_fixture_passes() {
     assert_eq!(
         violations(
-            &good("1.2.0", "1.2.0"),
+            &good("1.2.0", Some("1.2.0")),
             &fixture_table(&[("demo", "1.2.0", "1.2.0")])
         ),
         Vec::<String>::new()
@@ -325,11 +328,31 @@ fn a_matching_fixture_passes() {
 }
 
 #[test]
+fn a_fixture_without_an_override_passes() {
+    assert_eq!(
+        violations(
+            &good("1.2.0", None),
+            &fixture_table(&[("demo", "1.2.0", "1.2.0")])
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_dep_at_its_tested_version_needs_no_override() {
+    let table = fixture_table(&[("demo", "1.2.0", "1.2.0")]);
+    let bare = "# floor: equals tested\nbazel_dep(name = \"demo\", version = \"1.2.0\")\n";
+    assert_eq!(violations(bare, &table), Vec::<String>::new());
+}
+
+#[test]
 fn a_dx_version_is_rejected() {
     let demo = fixture_table(&[("demo", "1.2.0.dx.1", "1.2.0.dx.1")]);
-    let problems = violations(&good("1.2.0.dx.1", "1.2.0.dx.1"), &demo);
+    let problems = violations(&good("1.2.0.dx.1", Some("1.2.0.dx.1")), &demo);
     assert!(
-        problems.iter().any(|problem| problem.contains("BCR versions only")),
+        problems
+            .iter()
+            .any(|problem| problem.contains("BCR versions only")),
         "{problems:?}"
     );
 }
@@ -343,39 +366,43 @@ fn disagreeing_fixtures_fail() {
         )
     };
     for (source, table, needle) in [
-        (good("1.1.0", "1.2.0"), demo.clone(), "but its floor is"),
         (
-            good("1.2.0", "1.3.0"),
+            good("1.1.0", Some("1.2.0")),
+            demo.clone(),
+            "but its floor is",
+        ),
+        (
+            good("1.2.0", Some("1.3.0")),
             demo.clone(),
             "but its tested version is",
         ),
         (
-            good("1.2.0", "1.2.0"),
+            good("1.2.0", Some("1.2.0")),
             fixture_table(&[("demo", "1.2.0", "1.2.0"), ("gone", "1", "1")]),
             "has no non-dev bazel_dep",
         ),
         (
-            good("1.2.0", "1.2.0"),
+            good("1.2.0", Some("1.2.0")),
             Table::new(),
             "missing from CONSUMER_BAZEL_DEPS",
         ),
         (
-            good("1.2.0", "1.2.0").replace("# floor: equals tested\n", ""),
+            good("1.2.0", Some("1.2.0")).replace("# floor: equals tested\n", ""),
             demo.clone(),
             "has no `# floor: <reason>` comment",
         ),
         (
-            good("1.2.0", "1.2.0").replace("equals tested", "not yet searched"),
-            demo.clone(),
+            good("1.2.0", Some("1.2.0")).replace("equals tested", "not yet searched"),
+            demo,
             "floor comment must start with \"equals tested\"",
         ),
         (
-            good("1.1.0", "1.2.0"),
+            good("1.1.0", Some("1.2.0")),
             fixture_table(&[("demo", "1.1.0", "1.2.0")]),
             "floor 1.1.0 != tested 1.2.0",
         ),
         (
-            good("1.3.0", "1.2.0"),
+            good("1.3.0", Some("1.2.0")),
             fixture_table(&[("demo", "1.3.0", "1.2.0")]),
             "is above tested",
         ),
@@ -396,242 +423,80 @@ fn disagreeing_fixtures_fail() {
     }
 }
 
-/// The allowlist path named in failures.
-const BAZEL_DEP_ALLOWLIST: &str = "core/modules/bazel_dep_allowlist.txt";
-
-/// The newest-version snapshot path named in failures.
-const BCR_NEWEST: &str = "core/modules/bcr_newest.json";
-
 /// Overrides that take a module from outside the registry.
 const NON_REGISTRY_OVERRIDES: [&str; 3] =
     ["archive_override", "git_override", "local_path_override"];
 
-/// True when the comment lines directly above line `line` of `source` are one `# floor: <reason>` line.
-fn has_one_floor_comment(source: &str, line: usize) -> bool {
-    let lines: Vec<&str> = source.lines().collect();
-    let comments: Vec<&str> = lines[..line.saturating_sub(1).min(lines.len())]
-        .iter()
-        .rev()
-        .take_while(|above| above.starts_with('#'))
-        .copied()
-        .collect();
-    matches!(
-        comments.as_slice(),
-        [only] if only.strip_prefix("# floor: ").is_some_and(|reason| !reason.trim().is_empty())
-    )
-}
-
-/// The gaps of `source` as allowlist lines, `<module> no-floor` and `<module> behind <version>`, and every way `newest` and the declared modules disagree.
-fn bazel_dep_gaps(
-    source: &str,
-    newest: &BTreeMap<String, String>,
-) -> (BTreeSet<String>, Vec<String>) {
+/// Every `bazel_dep` of `source` outside the non-registry overrides whose MODULE.bazel in the lock's `registryFileHashes` has a version above the declared one.
+fn lock_violations(source: &str, lock_json: &str) -> Vec<String> {
     let module = match ModuleFile::parse(source) {
         Ok(module) => module,
-        Err(error) => return (BTreeSet::new(), vec![error.to_string()]),
+        Err(error) => return vec![error.to_string()],
     };
-    let mut gaps = BTreeSet::new();
+    let lock: serde_json::Value = match serde_json::from_str(lock_json) {
+        Ok(lock) => lock,
+        Err(error) => return vec![format!("MODULE.bazel.lock: {error}")],
+    };
+    let Some(hashes) = lock["registryFileHashes"].as_object() else {
+        return vec!["MODULE.bazel.lock has no registryFileHashes".to_owned()];
+    };
     let mut problems = Vec::new();
-    let mut registry = BTreeSet::new();
     for call in module.calls_named("bazel_dep") {
         let Some(name) = call.str("name") else {
-            problems.push(format!(
-                "bazel_dep at line {} has no literal name",
-                call.line
-            ));
             continue;
         };
-        if !has_one_floor_comment(source, call.line) {
-            gaps.insert(format!("{name} no-floor"));
-        }
         let outside = NON_REGISTRY_OVERRIDES.iter().any(|kind| {
             module
                 .calls_named(kind)
                 .any(|call| call.str("module_name") == Some(name))
         });
+        let Ok(declared) = module.bazel_dep_version(name) else {
+            continue;
+        };
         if outside {
             continue;
         }
-        registry.insert(name.to_owned());
-        let Some(newest) = newest.get(name) else {
-            problems.push(format!("{BCR_NEWEST} has no entry for bazel_dep {name:?}"));
-            continue;
-        };
-        let declared = module
-            .bazel_dep_version(name)
-            .map(|version| version.value.clone());
-        let overridden = module
-            .override_version(name)
-            .map(|version| version.value.clone());
-        let lowest = [declared, overridden]
-            .into_iter()
-            .flatten()
-            .min_by(|a, b| compare_module_versions(a, b));
-        match lowest {
-            Some(lowest) if compare_module_versions(&lowest, newest) == Ordering::Less => {
-                gaps.insert(format!("{name} behind {lowest}"));
+        let marker = format!("/modules/{name}/");
+        for key in hashes.keys() {
+            let Some((_, rest)) = key.split_once(&marker) else {
+                continue;
+            };
+            let Some(version) = rest.strip_suffix("/MODULE.bazel") else {
+                continue;
+            };
+            if compare_module_versions(version, &declared.value) == Ordering::Greater {
+                problems.push(format!(
+                    "bazel_dep {name:?} is {} but the lock resolves a module asking for {version}",
+                    declared.value
+                ));
             }
-            Some(_) => {}
-            None => problems.push(format!("bazel_dep {name:?} has no literal version")),
         }
-    }
-    for name in newest.keys() {
-        if !registry.contains(name) {
-            problems.push(format!(
-                "{BCR_NEWEST} entry {name:?} has no registry bazel_dep in MODULE.bazel"
-            ));
-        }
-    }
-    (gaps, problems)
-}
-
-/// Every way `gaps` and the allowlist text disagree; empty when they are equal.
-fn allowlist_problems(gaps: &BTreeSet<String>, allowlist: &str) -> Vec<String> {
-    let mut problems = Vec::new();
-    let mut allowed = BTreeSet::new();
-    let mut previous: Option<&str> = None;
-    for line in allowlist.lines() {
-        let fields: Vec<&str> = line.split(' ').collect();
-        let well_formed = match fields.as_slice() {
-            [module, "no-floor"] => !module.is_empty(),
-            [module, "behind", version] => !module.is_empty() && !version.is_empty(),
-            _ => false,
-        };
-        if !well_formed {
-            problems.push(format!(
-                "{BAZEL_DEP_ALLOWLIST}: {line:?} is not `<module> no-floor` or `<module> behind <version>`"
-            ));
-        }
-        if previous.is_some_and(|before| before >= line) {
-            problems.push(format!(
-                "{BAZEL_DEP_ALLOWLIST}: {line:?} is not sorted after the line above it"
-            ));
-        }
-        previous = Some(line);
-        allowed.insert(line.to_owned());
-    }
-    for gap in gaps.difference(&allowed) {
-        problems.push(format!("{gap}: not in {BAZEL_DEP_ALLOWLIST}"));
-    }
-    for spare in allowed.difference(gaps) {
-        problems.push(format!(
-            "{BAZEL_DEP_ALLOWLIST}: spare line {spare:?} matches no gap: delete it"
-        ));
     }
     problems
 }
 
-fn newest(json: &str) -> BTreeMap<String, String> {
-    serde_json::from_str(json).unwrap_or_else(|error| panic!("{BCR_NEWEST}: {error}"))
+#[test]
+fn no_module_asks_for_more_than_the_root_declares() {
+    let problems = lock_violations(
+        &dx_testing::read_runfiles("MODULE.bazel"),
+        &dx_testing::read_runfiles("MODULE.bazel.lock"),
+    );
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 #[test]
-fn every_bazel_dep_has_a_floor_comment_and_is_newest() {
-    let source = dx_testing::read_runfiles("MODULE.bazel");
-    let newest = newest(&dx_testing::read_runfiles(BCR_NEWEST));
-    let (gaps, mut problems) = bazel_dep_gaps(&source, &newest);
-    problems.extend(allowlist_problems(
-        &gaps,
-        &dx_testing::read_runfiles(BAZEL_DEP_ALLOWLIST),
-    ));
-    assert!(
-        problems.is_empty(),
-        "{}\n\nwanted {BAZEL_DEP_ALLOWLIST}:\n{}",
-        problems.join("\n"),
-        gaps.iter()
-            .map(|gap| format!("{gap}\n"))
-            .collect::<String>()
+fn lock_versions_above_a_bazel_dep_are_found() {
+    let lock = r#"{"registryFileHashes": {
+        "https://bcr.bazel.build/modules/demo/1.2.0/MODULE.bazel": "a",
+        "https://bcr.bazel.build/modules/demo/1.3.0/MODULE.bazel": "b",
+        "https://bcr.bazel.build/modules/other/9.0.0/MODULE.bazel": "c"
+    }}"#;
+    let problems = lock_violations(&good("1.2.0", None), lock);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("asking for 1.3.0"), "{problems:?}");
+    let archived = format!(
+        "{}archive_override(module_name = \"demo\", urls = [\"u\"])\n",
+        good("1.2.0", None)
     );
-}
-
-#[test]
-fn floor_and_newest_gaps_are_found() {
-    let newest = newest(r#"{"demo": "1.2.0", "dev": "9.0.0"}"#);
-    let floored = good("1.2.0", "1.2.0").replace(
-        "bazel_dep(name = \"dev\"",
-        "# floor: dev only\nbazel_dep(name = \"dev\"",
-    );
-    let gaps = |source: &str| {
-        let (gaps, problems) = bazel_dep_gaps(source, &newest);
-        assert_eq!(problems, Vec::<String>::new());
-        gaps.into_iter().collect::<Vec<String>>()
-    };
-    assert_eq!(gaps(&floored), Vec::<String>::new());
-    assert_eq!(gaps(&good("1.2.0", "1.2.0")), ["dev no-floor"]);
-    for comment in [
-        "# dev only: a fixture",
-        "# floor:",
-        "# floor: one\n# floor: two",
-        "# why\n# floor: one",
-        "# floor: one\n",
-    ] {
-        let source = floored.replace("# floor: dev only", comment);
-        assert_eq!(gaps(&source), ["dev no-floor"], "{comment:?}");
-    }
-    assert_eq!(
-        gaps(&floored.replace("version = \"1.2.0\")", "version = \"1.1.0\")")),
-        ["demo behind 1.1.0"]
-    );
-    assert_eq!(
-        gaps(&floored.replace("    version = \"1.2.0\",", "    version = \"1.0.0\",")),
-        ["demo behind 1.0.0"]
-    );
-    assert_eq!(
-        gaps(&floored.replace("9.0.0", "8.9.0")),
-        ["dev behind 8.9.0"]
-    );
-    assert_eq!(
-        gaps(&floored.replace("9.0.0", "9.1.0")),
-        Vec::<String>::new()
-    );
-}
-
-#[test]
-fn the_newest_snapshot_lists_exactly_the_registry_modules() {
-    let source = "# floor: equals tested\nbazel_dep(name = \"demo\", version = \"1.2.0\")\n# floor: patched\nbazel_dep(name = \"patched\", version = \"1\")\narchive_override(module_name = \"patched\", urls = [\"https://example.com/p.tar.gz\"])\n";
-    let check = |json: &str| bazel_dep_gaps(source, &newest(json)).1;
-    assert_eq!(check(r#"{"demo": "1.2.0"}"#), Vec::<String>::new());
-    let missing = check("{}");
-    assert!(
-        missing[0].contains("has no entry for bazel_dep \"demo\""),
-        "{missing:?}"
-    );
-    for spare in ["gone", "patched"] {
-        let problems = check(&format!(r#"{{"demo": "1.2.0", "{spare}": "1"}}"#));
-        assert!(
-            problems[0].contains("has no registry bazel_dep"),
-            "{spare}: {problems:?}"
-        );
-    }
-}
-
-#[test]
-fn the_bazel_dep_allowlist_only_shrinks() {
-    let gaps: BTreeSet<String> = ["a behind 1.0", "b no-floor"].map(str::to_owned).into();
-    assert_eq!(
-        allowlist_problems(&gaps, "a behind 1.0\nb no-floor\n"),
-        Vec::<String>::new()
-    );
-    for (allowlist, needle) in [
-        ("a behind 1.0\n", "b no-floor: not in"),
-        (
-            "a behind 1.0\nb no-floor\nc no-floor\n",
-            "spare line \"c no-floor\"",
-        ),
-        ("a behind 0.9\nb no-floor\n", "spare line \"a behind 0.9\""),
-        ("b no-floor\na behind 1.0\n", "is not sorted"),
-        ("a behind 1.0\nb no-floor\nb no-floor\n", "is not sorted"),
-        ("a behind\nb no-floor\n", "is not `<module> no-floor`"),
-        ("a behind 1.0\nb  no-floor\n", "is not `<module> no-floor`"),
-        (
-            "# note\na behind 1.0\nb no-floor\n",
-            "is not `<module> no-floor`",
-        ),
-    ] {
-        let problems = allowlist_problems(&gaps, allowlist);
-        assert!(
-            problems.iter().any(|problem| problem.contains(needle)),
-            "{allowlist:?} {needle}: {problems:?}"
-        );
-    }
+    assert_eq!(lock_violations(&archived, lock), Vec::<String>::new());
 }

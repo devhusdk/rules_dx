@@ -6,7 +6,7 @@ TOOLS = [
     tool(
         id = "clippy",
         adapters = {"lint": ["rust"]},
-        config = config(kind = "flags", tier_active = True),
+        config = config(kind = "flags", ships_config = True),
         severity = severity(categories = {
             "clippy::": "warning",
             "clippy::absurd_extreme_comparisons": "error",
@@ -84,7 +84,6 @@ TOOLS = [
                 context = "target_coupled",
                 family = "rust",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
@@ -98,21 +97,19 @@ TOOLS = [
                 context = "target_coupled",
                 family = "rust",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),
     tool(
         id = "rustfmt",
         adapters = {"format": ["rust"]},
-        config = config(suffixes = [".toml"], files = ["rustfmt.toml", ".rustfmt.toml"], tier_active = True),
+        config = config(suffixes = [".toml"], files = ["rustfmt.toml", ".rustfmt.toml"], ships_config = True),
         support = [
             row(
                 capability = "format",
                 classes = ["rust"],
                 family = "rust",
                 fix = "supported",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
             ),
         ],
     ),

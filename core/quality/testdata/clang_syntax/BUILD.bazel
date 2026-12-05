@@ -1,5 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
-load("//cc:defs.bzl", "objc_library")
+load("//cc:defs.bzl", "cc_objc_library", dx_cc_library = "cc_library")
 load("//core/quality:native_config.bzl", "clang_tidy_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 
@@ -27,17 +27,16 @@ workspace_policy(
 
 quality_family(
     name = "objc_family",
-    disabled = [
-        "audit",
-        "format",
-        "lint",
-    ],
+    disabled = ["audit"],
     family_id = "objc",
+    format = ["clang_format"],
+    lint = ["clang_tidy"],
     typecheck = ["clang_syntax"],
 )
 
 workspace_policy(
     name = "objc_policy",
+    configs = ["//core/quality/configs/clang_format:config","//core/quality/configs/clang_tidy:config"],
     families = [":objc_family"],
 )
 
@@ -74,9 +73,75 @@ cc_library(
 )
 
 cc_library(
+    name = "header_only",
+    hdrs = [
+        "dep.h",
+        ":generated_h",
+    ],
+    aspect_hints = [":tidy_config"],
+    visibility = ["//core/quality:__pkg__"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "cpp_dep",
+    srcs = ["cpp_dep.cc"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "header_only_cpp_dep",
+    hdrs = ["widget.h"],
+    visibility = ["//core/quality:__pkg__"],
+    tags = ["manual"],
+    deps = [":cpp_dep"],
+)
+
+cc_library(
+    name = "header_only_cpp_std",
+    hdrs = ["widget.h"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
+    visibility = ["//core/quality:__pkg__"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "c_impl",
+    implementation_deps = [":cpp_dep"],
+)
+
+cc_library(
+    name = "header_only_c_api",
+    hdrs = ["dep.h"],
+    visibility = ["//core/quality:__pkg__"],
+    deps = [":c_impl"],
+)
+
+genrule(
+    name = "generated_h",
+    outs = ["generated.h"],
+    cmd = "printf '#define GENERATED 1\\n' > $@",
+)
+
+dx_cc_library(
+    name = "forwarded",
+    srcs = ["clean.c"],
+    hdrs = [
+        "dep.h",
+        ":generated_h",
+    ],
+    copts = ["-DCLEAN_OFFSET=1"],
+    visibility = ["//core/quality:__pkg__"],
+)
+
+cc_library(
     name = "windows_param_file",
     visibility = ["//core/quality:__pkg__"],
     srcs = ["clean.c"],
+    tags = ["manual"],
 )
 
 cc_library(
@@ -116,16 +181,23 @@ cc_library(
     deps = [":dep"],
 )
 
-objc_library(
+cc_objc_library(
     name = "clean_objc",
     srcs = ["clean.m"],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )
 
-objc_library(
+cc_objc_library(
     name = "dirty_objc",
     srcs = ["dirty.m"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+cc_objc_library(
+    name = "tidy_dirty_objc",
+    srcs = ["tidy_dirty.m"],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )

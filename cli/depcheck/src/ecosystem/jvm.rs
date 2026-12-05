@@ -1,18 +1,32 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the jvm ecosystem.
+
+use alloc::collections::BTreeMap;
+use regex::Regex;
+use serde_json::Value;
+use std::fs;
 use std::path::Path;
+use toml::Value as TomlValue;
+
+use dx_ecosystems::Ecosystem;
 
 use crate::toml_util::{toml_bool, toml_string};
 use crate::{DepInfo, DepcheckError};
 
 use super::normalize_lower;
 
+/// Parses the jvm manifest at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_jvm_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let data: toml::Value = toml::from_str(&text).map_err(DepcheckError::ManifestToml)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let data: TomlValue = toml::from_str(&text).map_err(DepcheckError::ManifestToml)?;
     let mut deps = BTreeMap::new();
     let items = data
         .get("dep")
-        .and_then(|v| v.as_array())
+        .and_then(|found| found.as_array())
         .cloned()
         .unwrap_or_default();
     for item in items {
@@ -49,81 +63,143 @@ pub fn parse_jvm_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
             "prod"
         };
         let key = normalize_lower(&format!("{grp}:{art}"));
-        deps.insert(
+        let _previous = deps.insert(
             key,
             DepInfo {
-                spec: ver,
                 category: category.to_owned(),
-                optional: item.get("optional").map(toml_bool).unwrap_or(false),
-                platform: item.get("platform").map(toml_bool).unwrap_or(false),
-                raw: format!("{grp}:{art}"),
-                peer: false,
-                sha256: String::new(),
+                optional: item.get("optional").is_some_and(toml_bool),
                 package: String::new(),
+                peer: false,
+                platform: item.get("platform").is_some_and(toml_bool),
+                raw: format!("{grp}:{art}"),
+                sha256: String::new(),
+                spec: ver,
             },
         );
     }
     Ok(deps)
 }
 
+/// Parses the jvm lock file at `path` into package versions.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
+#[inline]
 pub fn parse_jvm_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: serde_json::Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
     let mut pkgs = BTreeMap::new();
-    if let Some(arts) = data.get("artifacts").and_then(|v| v.as_object()) {
+    if let Some(arts) = data.get("artifacts").and_then(|found| found.as_object()) {
         for (coord, info) in arts {
             let ver = info
                 .get("version")
-                .and_then(|v| v.as_str())
+                .and_then(|found| found.as_str())
                 .unwrap_or("")
                 .to_owned();
-            pkgs.insert(normalize_lower(coord), ver);
+            let _previous = pkgs.insert(normalize_lower(coord), ver);
         }
     }
     Ok(pkgs)
 }
 
-const MAVEN_LOCK_LABEL: &str = "\"//third_party/jvm:maven_install.json\"";
+fn maven_lock_label() -> String {
+    let lock = Ecosystem::Maven
+        .registry_names()
+        .into_iter()
+        .find(|name| {
+            Path::new(name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+        })
+        .unwrap_or_default();
+    format!("\"//third_party/jvm:{lock}\"")
+}
 
 fn maven_install_artifacts(text: &str) -> Option<&str> {
+    let label = maven_lock_label();
     let mut rest = text;
-    while let Some(at) = rest.find("maven.install(") {
-        let body = &rest[at + "maven.install(".len()..];
+    while let Some((_, body)) = rest.split_once("maven.install(") {
         let mut depth = 1usize;
         let mut end = body.len();
-        for (i, c) in body.char_indices() {
-            match c {
-                '(' => depth += 1,
+        for (at, ch) in body.char_indices() {
+            match ch {
+                '(' => depth = depth.saturating_add(1),
                 ')' => {
-                    depth -= 1;
+                    depth = depth.saturating_sub(1);
                     if depth == 0 {
-                        end = i;
+                        end = at;
                         break;
                     }
                 }
                 _ => {}
             }
         }
-        let call = &body[..end];
-        if call.contains(MAVEN_LOCK_LABEL) {
-            let list = &call[call.find("artifacts")?..];
+        let (call, tail) = body.split_at_checked(end).unwrap_or((body, ""));
+        if call.contains(&label) {
+            let list = call.get(call.find("artifacts")?..)?;
             let open = list.find('[')?;
-            let close = open + list[open..].find(']')?;
-            return Some(&list[open..close]);
+            let close = open.saturating_add(list.get(open..)?.find(']')?);
+            return list.get(open..close);
         }
-        rest = &body[end..];
+        rest = tail;
     }
     None
 }
 
+fn catalog_coords(text: &str) -> Result<Vec<String>, DepcheckError> {
+    let data: TomlValue = toml::from_str(text).map_err(DepcheckError::ManifestToml)?;
+    let versions = data.get("versions").and_then(TomlValue::as_table);
+    let Some(libraries) = data.get("libraries").and_then(TomlValue::as_table) else {
+        return Ok(Vec::new());
+    };
+    let mut coords = Vec::new();
+    for entry in libraries.values() {
+        if let Some(coord) = entry.as_str() {
+            coords.push(coord.to_owned());
+            continue;
+        }
+        let module = entry.get("module").and_then(TomlValue::as_str).map_or_else(
+            || {
+                let group = entry.get("group").and_then(TomlValue::as_str)?;
+                let name = entry.get("name").and_then(TomlValue::as_str)?;
+                Some(format!("{group}:{name}"))
+            },
+            |module| Some(module.to_owned()),
+        );
+        let version = entry.get("version").and_then(|value| {
+            value.as_str().map(str::to_owned).or_else(|| {
+                let name = value.get("ref")?.as_str()?;
+                versions?.get(name)?.as_str().map(str::to_owned)
+            })
+        });
+        if let (Some(artifact), Some(release)) = (module, version) {
+            coords.push(format!("{artifact}:{release}"));
+        }
+    }
+    Ok(coords)
+}
+
+/// Parses a maven artifacts list or version catalog at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_maven_artifacts_list(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let text = maven_install_artifacts(&text).ok_or(DepcheckError::NoMavenCoords)?;
-    let re = regex::Regex::new(r#""([^":\s]+:[^":\s]+:[^":\s]+)""#)
-        .map_err(DepcheckError::ManifestRegex)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let coords = if path.extension().is_some_and(|ext| ext == "toml") {
+        catalog_coords(&text)?
+    } else {
+        let list = maven_install_artifacts(&text).ok_or(DepcheckError::NoMavenCoords)?;
+        let re = Regex::new(r#""([^":\s]+:[^":\s]+:[^":\s]+)""#)
+            .map_err(DepcheckError::ManifestRegex)?;
+        re.captures_iter(list)
+            .map(|caps| caps[1].to_owned())
+            .collect()
+    };
     let mut deps = BTreeMap::new();
-    for caps in re.captures_iter(text) {
-        let coord = caps[1].to_owned();
+    for coord in coords {
         let mut parts = coord.split(':');
         let (Some(group), Some(artifact), Some(version)) =
             (parts.next(), parts.next(), parts.next())
@@ -133,17 +209,17 @@ pub fn parse_maven_artifacts_list(path: &Path) -> Result<BTreeMap<String, DepInf
         if parts.next().is_some() {
             continue;
         }
-        deps.insert(
+        let _previous = deps.insert(
             normalize_lower(&format!("{group}:{artifact}")),
             DepInfo {
-                spec: version.to_owned(),
                 category: "prod".to_owned(),
                 optional: false,
+                package: String::new(),
+                peer: false,
                 platform: false,
                 raw: format!("{group}:{artifact}"),
-                peer: false,
                 sha256: String::new(),
-                package: String::new(),
+                spec: version.to_owned(),
             },
         );
     }

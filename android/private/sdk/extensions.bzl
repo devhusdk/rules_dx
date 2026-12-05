@@ -1,9 +1,9 @@
-"""The android_sdk module extension."""
+"""The android module extension."""
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
-load("//core:license.bzl", "license_tag", "root_accepts")
+load("//core:license.bzl", "accepted_ids")
 load("//core:repo.bzl", "hub_repo")
-load(":repos.bzl", "APP_SDK_FILES_NAME", "APP_SDK_HUB_NAME", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "DEFAULT_MIRROR", "EMULATOR_ARTIFACTS", "HUB_NAME", "NDK_ARTIFACTS", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "android_app_sdk_hub_repo", "android_app_sdk_repo", "android_build_tools_repo", "android_emulator_repo", "android_ndk_repo", "android_platform_repo", "android_platform_tools_repo", "app_sdk_hub_build", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "bundletool_url", "canonical_id_for", "hub_build", "package_repositories", "request_errors", "sdk_level", "url_for")
+load(":repos.bzl", "APP_SDK_FILES_NAME", "APP_SDK_HUB_NAME", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "DEFAULT_MIRROR", "EMULATOR_ARTIFACTS", "HUB_NAME", "NDK_ARTIFACTS", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "SDK_HOSTS", "android_app_sdk_hub_repo", "android_app_sdk_repo", "android_build_tools_repo", "android_emulator_repo", "android_ndk_repo", "android_platform_repo", "android_platform_tools_repo", "app_sdk_hub_build", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_repository_name", "bundletool_url", "canonical_id_for", "default_request", "hub_build", "license_errors", "package_repositories", "platform_tools_repository_name", "request_errors", "sdk_level", "select_request", "url_for")
 
 def _configure_tag(request, accept_licenses):
     return struct(
@@ -14,7 +14,7 @@ def _configure_tag(request, accept_licenses):
         mirror = request.mirror,
     )
 
-def _declare(rule, name, artifact, kind, mirror):
+def _declare(rule, name, artifact, kind, mirror, license_error, **kwargs):
     """Declares one pinned archive repository."""
     url = url_for(artifact, mirror)
     rule(
@@ -23,20 +23,27 @@ def _declare(rule, name, artifact, kind, mirror):
         archive = artifact.archive,
         canonical_id = canonical_id_for(url, kind),
         directory = artifact.directory,
+        license_error = license_error,
         sha256 = artifact.sha256,
         url = url,
+        **kwargs
     )
 
-def _declare_app_sdk(request):
+def _declare_app_sdk(request, license_error):
     """Declares the @androidsdk replacement rules_android's SDK template builds on."""
-    dirs = {}
+    host_dirs = {}
     mirror = request.mirror if request.mirror != "" else DEFAULT_MIRROR
-    for entry in app_sdk_layout(request):
-        url = url_for(entry.artifact, mirror)
-        dirs[entry.dest] = [url, entry.artifact.sha256, canonical_id_for(url, entry.kind), entry.artifact.directory]
+    for host in sorted(SDK_HOSTS.keys()):
+        dirs = {}
+        for entry in app_sdk_layout(request, host):
+            url = url_for(entry.artifact, mirror)
+            dirs[entry.dest] = [url, entry.artifact.sha256, canonical_id_for(url, entry.kind), entry.artifact.directory]
+        if len(dirs) > 0:
+            host_dirs[host] = json.encode(dirs)
     android_app_sdk_repo(
         name = APP_SDK_FILES_NAME,
-        dirs = dirs,
+        host_dirs = host_dirs,
+        license_error = license_error,
         substitutions = app_sdk_substitutions(request),
     )
     android_app_sdk_hub_repo(
@@ -44,9 +51,9 @@ def _declare_app_sdk(request):
         build = app_sdk_hub_build(APP_SDK_FILES_NAME, sdk_level(request)) if request.enabled else "",
     )
 
-def _android_sdk_impl(module_ctx):
+def _android_impl(module_ctx):
     if len(module_ctx.modules) == 0:
-        fail("android_sdk: the extension is only reachable from a module graph")
+        fail("android: the extension is only reachable from a module graph")
     errors = (
         artifact_errors() +
         artifact_errors(BUILD_TOOLS_ARTIFACTS, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR) +
@@ -55,7 +62,7 @@ def _android_sdk_impl(module_ctx):
         artifact_errors(EMULATOR_ARTIFACTS, "")
     )
     if len(errors) > 0:
-        fail("android_sdk: " + "; ".join(errors))
+        fail("android: " + "; ".join(errors))
     http_file(
         name = BUNDLETOOL_REPOSITORY,
         canonical_id = canonical_id_for(bundletool_url(), "bundletool"),
@@ -63,33 +70,35 @@ def _android_sdk_impl(module_ctx):
         sha256 = BUNDLETOOL_SHA256,
         urls = [bundletool_url()],
     )
-    requests = []
-    accepted = root_accepts(module_ctx.modules)
+    root_requests = []
+    other_requests = []
+    accepted = accepted_ids(module_ctx)
     for module in module_ctx.modules:
         for tag in module.tags.configure:
-            requests.append(_configure_tag(tag, accepted))
-    if len(requests) > 1:
-        fail("android_sdk: configure the Android SDK once")
-    repos = {}
-    if len(requests) == 1:
-        request = requests[0]
-        failures = request_errors(request)
-        if len(failures) > 0:
-            fail("android_sdk: " + "; ".join(failures))
-        repos = package_repositories(request)
-        if request.enabled:
-            mirror = request.mirror if request.mirror != "" else DEFAULT_MIRROR
-            for platform in sorted(repos["ndk"].keys()):
-                _declare(android_ndk_repo, repos["ndk"][platform], NDK_ARTIFACTS[platform], "ndk", mirror)
-            for platform in sorted(repos["build_tools"].keys()):
-                _declare(android_build_tools_repo, repos["build_tools"][platform], BUILD_TOOLS_ARTIFACTS[platform], "build-tools", mirror)
-            for level in sorted(repos["platform"].keys()):
-                _declare(android_platform_repo, repos["platform"][level], PLATFORM_ARTIFACTS[level], "platform", mirror)
-            for host in sorted(repos.get("platform_tools", {}).keys()):
-                _declare(android_platform_tools_repo, repos["platform_tools"][host], PLATFORM_TOOLS_ARTIFACTS[host], "platform-tools", mirror)
-            for host in sorted(repos.get("emulator", {}).keys()):
-                _declare(android_emulator_repo, repos["emulator"][host], EMULATOR_ARTIFACTS[host], "emulator", mirror)
-    _declare_app_sdk(requests[0] if len(requests) == 1 else struct(enabled = False, mirror = "", api_level = 0))
+            (root_requests if module.is_root else other_requests).append(_configure_tag(tag, accepted))
+    selected = select_request(root_requests, other_requests, _configure_tag(default_request(), accepted))
+    if selected.error != "":
+        fail(selected.error)
+    request = selected.request
+    license_error = "; ".join(license_errors(request))
+    request = _configure_tag(request, default_request().accept_licenses)
+    failures = request_errors(request)
+    if len(failures) > 0:
+        fail("android: " + "; ".join(failures))
+    repos = package_repositories(request)
+    if request.enabled:
+        mirror = request.mirror if request.mirror != "" else DEFAULT_MIRROR
+        for platform in sorted(repos["ndk"].keys()):
+            _declare(android_ndk_repo, repos["ndk"][platform], NDK_ARTIFACTS[platform], "ndk", mirror, license_error, host = platform)
+        for host in sorted({SDK_HOSTS[cell]: True for cell in repos["build_tools"].keys()}.keys()):
+            _declare(android_build_tools_repo, build_tools_repository_name(host), BUILD_TOOLS_ARTIFACTS[host], "build-tools", mirror, license_error, host = host)
+        for level in sorted(repos["platform"].keys()):
+            _declare(android_platform_repo, repos["platform"][level], PLATFORM_ARTIFACTS[level], "platform", mirror, license_error)
+        for host in sorted({SDK_HOSTS[cell]: True for cell in repos.get("platform_tools", {}).keys()}.keys()):
+            _declare(android_platform_tools_repo, platform_tools_repository_name(host), PLATFORM_TOOLS_ARTIFACTS[host], "platform-tools", mirror, license_error, host = host)
+        for host in sorted(repos.get("emulator", {}).keys()):
+            _declare(android_emulator_repo, repos["emulator"][host], EMULATOR_ARTIFACTS[host], "emulator", mirror, license_error, host = host)
+    _declare_app_sdk(request, license_error)
     platform_repos = repos.get("platform", {})
     hub_repo(
         name = HUB_NAME,
@@ -104,10 +113,9 @@ def _android_sdk_impl(module_ctx):
     )
     return module_ctx.extension_metadata(reproducible = True)
 
-android_sdk = module_extension(
-    implementation = _android_sdk_impl,
+android = module_extension(
+    implementation = _android_impl,
     tag_classes = {
-        "license": license_tag("Accepts Android SDK licenses."),
         "configure": tag_class(attrs = {
             "api_level": attr.int(
                 doc = "Platform API level to configure, zero for the default.",

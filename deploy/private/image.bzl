@@ -4,8 +4,10 @@ load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index", "oci_load")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:providers.bzl", "PackageFilesInfo")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("//core:platform.bzl", "msvc_crt_static_flag")
+load("//core/quality:sources.bzl", "single_target")
 load(":image_quality.bzl", "oci_image_quality")
-load(":validate_image.bzl", "IMAGE_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_PLATFORM_LABELS", "IMAGE_RUNTIMES", "image_options_error")
+load(":validate_image.bzl", "IMAGE_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
 
 _RUNTIME_LAYOUT = {
     "dotnet": {"include": ["dotnet", "host/", "shared/Microsoft.NETCore.App/"], "strip": ""},
@@ -59,13 +61,18 @@ def image_entrypoint(base, app, main = None, main_class = None, runtime = False)
         return [("/opt/java" if runtime else "/usr") + "/bin/java", "-cp", "/app/lib/*", main_class or "@/app/lib/main.args"], {}
     return ["/app/" + app], {}
 
-def _platform_transition_impl(_settings, attr):
-    return {"//command_line_option:platforms": str(attr.platform)}
+_EXTRA_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_rustc_flag"))
+
+def _platform_transition_impl(settings, attr):
+    return {
+        "//command_line_option:platforms": str(attr.platform),
+        _EXTRA_RUSTC_FLAG: [flag for flag in settings[_EXTRA_RUSTC_FLAG] if not msvc_crt_static_flag(flag)],
+    }
 
 _platform_transition = transition(
     implementation = _platform_transition_impl,
-    inputs = [],
-    outputs = ["//command_line_option:platforms"],
+    inputs = [_EXTRA_RUSTC_FLAG],
+    outputs = ["//command_line_option:platforms", _EXTRA_RUSTC_FLAG],
 )
 
 def _for_platform_impl(ctx):
@@ -138,13 +145,13 @@ MainClassInfo = provider(
     fields = {"main_class": "Main class name, or empty."},
 )
 
-def _main_class_aspect_impl(target, ctx):
+def _main_class_aspect_impl(_target, ctx):
     main_class = getattr(ctx.rule.attr, "main_class", "")
     if main_class:
         return [MainClassInfo(main_class = main_class)]
     upstream = getattr(ctx.rule.attr, "upstream", None)
     if upstream != None:
-        upstream = upstream[0] if type(upstream) == "list" else upstream
+        upstream = single_target(upstream)
         if MainClassInfo in upstream:
             return [upstream[MainClassInfo]]
     return [MainClassInfo(main_class = "")]
@@ -189,7 +196,7 @@ _jars_for_platform = rule(
 )
 
 def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx//deploy:linux_amd64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None):
-    """Builds an OCI image holding binary and its runfiles under /app, ready for oci_deploy; structure_tests lists container-structure-test configs that dx typecheck runs against each image with the tar driver."""
+    """Builds an OCI image holding binary and its runfiles under /app."""
     if not main and type(binary) == "string":
         main = image_default_main(base, binary, native.package_name())
     if type(platforms) == "list":
@@ -261,12 +268,13 @@ def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx
         image = name if single else name + "_image" + suffix
         oci_image(
             name = image,
-            base = IMAGE_BASES["cc" if runtime else base],
+            base = str(Label(IMAGE_BASES["cc" if runtime else base][platform])),
             entrypoint = entrypoint,
             env = env,
             tags = tags or [],
             tars = layers,
             testonly = testonly,
+            user = "65532",
             visibility = visibility if single else None,
         )
         oci_image_quality(

@@ -1,5 +1,6 @@
-load("@dx_pins_data//:pins.bzl", "DATA")
+load("//core/private:pins_data.bzl", "DATA")
 load("//deploy/private:go_sdk.bzl", "dx_go_binary_file")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 _ARCHIVES = DATA["dx_deploy"]["archives"]
 
@@ -7,14 +8,14 @@ SEMVER_CHECKS_PLATFORMS = {name[len("semver_checks_"):]: pin for name, pin in _A
 
 CONAN_PLATFORMS = {name[len("conan_"):]: pin for name, pin in _ARCHIVES.items() if name.startswith("conan_")}
 
+GH_PLATFORMS = {name[len("gh_"):]: pin for name, pin in _ARCHIVES.items() if name.startswith("gh_")}
+
 OPAM_PLATFORMS = {name[len("opam_"):]: pin for name, pin in _ARCHIVES.items() if name.startswith("opam_")}
 
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
-    "extensions.bzl",
     "pins.json",
-    "repos.bzl",
 ])
 
 [
@@ -87,6 +88,7 @@ alias(
 filegroup(
     name = "conan_none",
     srcs = [],
+    target_compatible_with = ["@platforms//:incompatible"],
 )
 
 alias(
@@ -105,6 +107,39 @@ alias(
     } | {"//conditions:default": ":conan_none"}),
 )
 
+[
+    config_setting(
+        name = "gh_" + key,
+        constraint_values = [
+            "@platforms//os:" + pin["os"],
+            "@platforms//cpu:" + pin["cpu"],
+        ],
+    )
+    for key, pin in GH_PLATFORMS.items()
+]
+
+filegroup(
+    name = "gh_none",
+    srcs = [],
+    target_compatible_with = ["@platforms//:incompatible"],
+)
+
+alias(
+    name = "gh",
+    actual = select({
+        ":gh_" + key: "@gh_" + key + "//:" + pin["exe"]
+        for key, pin in GH_PLATFORMS.items()
+    } | {"//conditions:default": ":gh_none"}),
+)
+
+alias(
+    name = "gh_files",
+    actual = select({
+        ":gh_" + key: "@gh_" + key + "//:files"
+        for key in GH_PLATFORMS
+    } | {"//conditions:default": ":gh_none"}),
+)
+
 alias(
     name = "apicompat",
     actual = "@apicompat_tool//:files",
@@ -121,3 +156,9 @@ alias(
 )
 
 dx_go_binary_file(name = "go")
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

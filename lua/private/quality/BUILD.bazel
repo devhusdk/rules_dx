@@ -1,11 +1,15 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
-    "lua54.yml",
-    "selene.toml",
-])
+exports_files(
+    [
+        "lua54.yml",
+        "selene.toml",
+    ],
+    visibility = ["//:__subpackages__"],
+)
 
 filegroup(
     name = "selene_config",
@@ -15,10 +19,22 @@ filegroup(
     ],
 )
 
-exports_files([
-    "lua.bzl",
-    "lua_tools.bzl",
-])
+exports_files(
+    [
+        "lua.bzl",
+        "lua_tools.bzl",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_markdown",
+    markdown_siblings = [
+        "//docs:cli/commands/config.md",
+    ],
+    markdown_srcs = ["//lua:README.md"],
+    tags = ["corpus"],
+)
 
 real_source_target(
     name = "corpus_starlark",
@@ -26,6 +42,24 @@ real_source_target(
         "BUILD.bazel",
         "lua.bzl",
         "lua_tools.bzl",
+        "//lua:BUILD.bazel",
+        "//lua:defs.bzl",
+        "//lua:extensions.bzl",
+        "//lua/private:BUILD.bazel",
+        "//lua/private:defs.bzl",
+        "//lua/private:ldoc.BUILD.bazel",
+        "//lua/private:lua.bzl",
+        "//lua/private:luacov.BUILD.bazel",
+        "//lua/private:luacov_reporter_lcov.BUILD.bazel",
+        "//lua/private:luafilesystem.BUILD.bazel",
+        "//lua/private:luals.BUILD.bazel",
+        "//lua/private:penlight.BUILD.bazel",
+        "//lua/private:providers.bzl",
+        "//lua/private/lock:BUILD.bazel",
+        "//lua/private/lock:hub.bzl",
+        "//lua/private/runtime:BUILD.bazel",
+        "//lua/private/toolchain:BUILD.bazel",
+        "//lua/private/toolchain:toolchain.bzl",
     ],
     tags = ["corpus"],
 )
@@ -38,9 +72,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob([
-        "*.bzl",
-        "BUILD.bazel",
-    ]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

@@ -1,9 +1,13 @@
-package hello
+package core.quality.testdata
 
-object Hello {
-    fun hello(name: String): String = "hello " + name
+/** Builds greetings. */
+object Greeter {
+    /** Returns a greeting for [name]. */
+    fun greet(name: String): String = "hello $name"
 }
 
-object World {
-    fun world(): String = "world"
+/** Names the planet. */
+object Planet {
+    /** The planet name. */
+    const val NAME: String = "world"
 }

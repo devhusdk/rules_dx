@@ -1,15 +1,17 @@
-"""Analysis tests pinning the frozen quality settings defaults.
+"""Analysis tests pinning the frozen quality settings defaults."""
 
-The workspace flag reads rules_dx's own policy because .bazelrc selects it."""
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load(":runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS")
 
-load("//core:defs.bzl", "expect_equal", "starlark_test")
+visibility("private")
 
 _CANONICAL_PREFIX = "@@"  # buildifier: disable=canonical-repository
 
 EXPECTED_OBSERVATIONS = """subject //config:settings_under_test
+field python_version=3.12
 field workspace={prefix}//.dx:policy
 aspect_field aspect_seen=True
-aspect_field field_count=1
+aspect_field field_count=2
 aspect_field has_subject=True
 aspect_field subject_label=//config:settings_under_test
 aspect_field transitive_count=0""".format(prefix = _CANONICAL_PREFIX)
@@ -23,9 +25,10 @@ def settings_tests(name):
     )
 
 EXEC_EXPECTED_OBSERVATIONS = """subject //config:exec_settings_under_test
+field exec_python_version=3.12
 field exec_workspace={prefix}//config:default_workspace_policy
 aspect_field aspect_seen=True
-aspect_field field_count=1
+aspect_field field_count=2
 aspect_field has_subject=True
 aspect_field subject_label=//config:exec_settings_under_test
 aspect_field transitive_count=0""".format(prefix = _CANONICAL_PREFIX)
@@ -39,7 +42,7 @@ def exec_settings_tests(name):
     )
 
 def tool_flag_scope_tests(name):
-    """Declares a test that every tool label_flag declared before it in the package keeps its value in the exec configuration."""
+    """Declares a test that every tool label_flag declared before it in the package keeps its value in the exec."""
     unscoped = sorted([
         rule_name
         for rule_name, rule in native.existing_rules().items()
@@ -52,73 +55,75 @@ def tool_flag_scope_tests(name):
     )
 
 EXPECTED_WORKSPACE_POLICY_OBSERVATIONS = """subject //config:workspace_policy_under_test
-field config.ansible_lint=core/quality/tiers/ansible_lint/strict.yaml
-field config.bicep=core/quality/tiers/bicep/strict.bicepconfig.json
+field config.ansible_lint=core/quality/configs/ansible_lint/config.yaml
+field config.bicep=core/quality/configs/bicep/config.bicepconfig.json
 field config.biome=biome.json
-field config.buf=core/quality/tiers/buf/strict.yaml
+field config.buf=core/quality/configs/buf/config.yaml
 field config.buildifier=.buildifier.json
-field config.cfn_lint=core/quality/tiers/cfn_lint/strict.yaml
-field config.checkmake=core/quality/tiers/checkmake/strict.ini
+field config.cfn_lint=core/quality/configs/cfn_lint/config.yaml
+field config.checkmake=core/quality/configs/checkmake/config.ini
 field config.clang_format=.clang-format
-field config.clang_tidy=core/quality/tiers/clang_tidy/strict.clang-tidy
-field config.cmakelint=core/quality/tiers/cmakelint/strict.cmakelintrc
-field config.credo=core/quality/tiers/credo/strict.exs
-field config.dart=core/quality/tiers/dart/strict.yaml
-field config.detekt=core/quality/tiers/detekt/standard.yml
-field config.docstrfmt=core/quality/tiers/docstrfmt/strict.toml
-field config.elvis=core/quality/tiers/elvis/strict.config
-field config.errcheck=core/quality/tiers/errcheck/standard.txt
-field config.eslint=core/quality/tiers/eslint/strict.mjs
-field config.ffmt=core/quality/tiers/ffmt/strict.toml
-field config.fortitude=core/quality/tiers/fortitude/strict.toml
-field config.fsharplint=core/quality/tiers/fsharplint/strict.json
-field config.gersemi=core/quality/tiers/gersemi/strict.yaml
-field config.govet=core/quality/tiers/govet/standard.json
-field config.gplint=core/quality/tiers/gplint/strict.json
-field config.graphql_eslint=core/quality/tiers/graphql_eslint/strict.json
-field config.hadolint=core/quality/tiers/hadolint/strict.yaml
-field config.hlint=core/quality/tiers/hlint/strict.yaml
-field config.luals=core/quality/tiers/luals/strict.json
-field config.lychee=core/quality/tiers/lychee/strict.toml
-field config.markdown_check=core/quality/tiers/markdown_check/strict.txt
-field config.mbake=core/quality/tiers/mbake/strict.toml
-field config.mix_format=core/quality/tiers/mix_format/strict.exs
-field config.perlcritic=core/quality/tiers/perlcritic/strict.perlcriticrc
-field config.perltidy=core/quality/tiers/perltidy/strict.perltidyrc
-field config.phpcs=core/quality/tiers/phpcs/strict.xml
-field config.phpstan=core/quality/tiers/phpstan/strict.neon
-field config.pmd=core/quality/tiers/pmd/standard.xml
-field config.psscriptanalyzer=core/quality/tiers/psscriptanalyzer/strict.psd1
-field config.pydoclint=core/quality/tiers/pydoclint/strict.toml
-field config.qmlformat=core/quality/tiers/qmlformat/strict.qmlformat.ini
-field config.qmllint=core/quality/tiers/qmllint/strict.qmllint.ini
-field config.redocly=core/quality/tiers/redocly/strict.yaml
-field config.regal=core/quality/tiers/regal/strict.yaml
-field config.roslyn=core/quality/tiers/roslyn/strict.globalconfig
-field config.rubocop=core/quality/tiers/rubocop/strict.yml
+field config.clang_tidy=core/quality/configs/clang_tidy/config.clang-tidy
+field config.cmakelint=core/quality/configs/cmakelint/config.cmakelintrc
+field config.credo=core/quality/configs/credo/config.exs
+field config.dart=core/quality/configs/dart/config.yaml
+field config.detekt=core/quality/configs/detekt/config.yml
+field config.docstrfmt=core/quality/configs/docstrfmt/config.toml
+field config.dscanner=core/quality/configs/dscanner/config.ini
+field config.elvis=core/quality/configs/elvis/config.config
+field config.errcheck=core/quality/configs/errcheck/config.txt
+field config.eslint=core/quality/configs/eslint/config.mjs
+field config.fortitude=core/quality/configs/fortitude/config.toml
+field config.fsharplint=core/quality/configs/fsharplint/config.json
+field config.gersemi=core/quality/configs/gersemi/config.yaml
+field config.govet=core/quality/configs/govet/config.json
+field config.gplint=core/quality/configs/gplint/config.json
+field config.graphql_eslint=core/quality/configs/graphql_eslint/config.json
+field config.hadolint=core/quality/configs/hadolint/config.yaml
+field config.hlint=core/quality/configs/hlint/config.yaml
+field config.julialint=core/quality/configs/julialint/config.toml
+field config.luals=core/quality/configs/luals/config.json
+field config.lychee=lychee.toml
+field config.markdown_check=core/quality/configs/markdown_check/config.txt
+field config.mbake=core/quality/configs/mbake/config.toml
+field config.mix_format=core/quality/configs/mix_format/config.exs
+field config.perlcritic=core/quality/configs/perlcritic/config.perlcriticrc
+field config.perltidy=core/quality/configs/perltidy/config.perltidyrc
+field config.phpcs=core/quality/configs/phpcs/config.xml
+field config.phpstan=core/quality/configs/phpstan/config.neon
+field config.pmd=core/quality/configs/pmd/config.xml
+field config.psscriptanalyzer=core/quality/configs/psscriptanalyzer/config.psd1
+field config.pydoclint=core/quality/configs/pydoclint/config.toml
+field config.qmlformat=core/quality/configs/qmlformat/config.qmlformat.ini
+field config.qmllint=core/quality/configs/qmllint/config.qmllint.ini
+field config.redocly=core/quality/configs/redocly/config.yaml
+field config.regal=core/quality/configs/regal/config.yaml
+field config.roslyn=core/quality/configs/roslyn/config.globalconfig
+field config.rubocop=core/quality/configs/rubocop/config.yml
 field config.ruff=ruff.toml
 field config.rustfmt=rustfmt.toml
-field config.scalafix=core/quality/tiers/scalafix/strict.conf
+field config.scalafix=core/quality/configs/scalafix/config.conf
 field config.scalafmt=.scalafmt.conf
-field config.selene=core/quality/tiers/selene/strict.toml
+field config.selene=core/quality/configs/selene/config.toml
 field config.shellcheck=.shellcheckrc
 field config.shfmt=.editorconfig
-field config.spotbugs=core/quality/tiers/spotbugs/standard.xml
-field config.sqlfluff=core/quality/tiers/sqlfluff/strict.cfg
-field config.staticcheck=core/quality/tiers/staticcheck/standard.conf
-field config.stylelint=core/quality/tiers/stylelint/strict.json
-field config.stylua=core/quality/tiers/stylua/strict.toml
-field config.swift_format=core/quality/tiers/swift_format/strict.json
-field config.swift_lint=core/quality/tiers/swift_lint/strict.json
-field config.taplo=core/quality/tiers/taplo/strict.toml
-field config.tflint=core/quality/tiers/tflint/strict.hcl
-field config.trivy_config=core/quality/tiers/trivy_config/strict.txt
-field config.ty=core/quality/tiers/ty/standard.toml
-field config.typos=core/quality/tiers/typos/strict.toml
-field config.vale=core/quality/tiers/vale/strict.ini
-field config.yamlfmt=core/quality/tiers/yamlfmt/strict.yaml
-field config.yamllint=core/quality/tiers/yamllint/standard.yaml
-field config.zizmor=core/quality/tiers/zizmor/strict.txt
+field config.spotbugs=core/quality/configs/spotbugs/config.xml
+field config.sqlfluff=core/quality/configs/sqlfluff/config.cfg
+field config.staticcheck=core/quality/configs/staticcheck/config.conf
+field config.stylelint=core/quality/configs/stylelint/config.json
+field config.stylua=core/quality/configs/stylua/config.toml
+field config.swift_format=core/quality/configs/swift_format/config.json
+field config.swift_lint=core/quality/configs/swift_lint/config.json
+field config.taplo=core/quality/configs/taplo/config.toml
+field config.tflint=core/quality/configs/tflint/config.hcl
+field config.tombi=core/quality/configs/tombi/config.toml
+field config.trivy_config=core/quality/configs/trivy_config/config.txt
+field config.ty=core/quality/configs/ty/config.toml
+field config.typos=typos.toml
+field config.vale=core/quality/configs/vale/config.ini
+field config.yamlfmt=core/quality/configs/yamlfmt/config.yaml
+field config.yamllint=core/quality/configs/yamllint/config.yaml
+field config.zizmor=core/quality/configs/zizmor/config.txt
 field disabled.astro.audit=True
 field disabled.astro.format=False
 field disabled.astro.lint=False
@@ -139,6 +144,10 @@ field disabled.core.audit=True
 field disabled.core.format=False
 field disabled.core.lint=False
 field disabled.core.typecheck=True
+field disabled.cuda.audit=True
+field disabled.cuda.format=False
+field disabled.cuda.lint=False
+field disabled.cuda.typecheck=True
 field disabled.d.audit=True
 field disabled.d.format=True
 field disabled.d.lint=False
@@ -152,7 +161,7 @@ field disabled.dockerfile.format=True
 field disabled.dockerfile.lint=False
 field disabled.dockerfile.typecheck=True
 field disabled.fortran.audit=True
-field disabled.fortran.format=False
+field disabled.fortran.format=True
 field disabled.fortran.lint=False
 field disabled.fortran.typecheck=True
 field disabled.go.audit=True
@@ -215,6 +224,10 @@ field disabled.nix.audit=True
 field disabled.nix.format=True
 field disabled.nix.lint=False
 field disabled.nix.typecheck=True
+field disabled.objc.audit=True
+field disabled.objc.format=False
+field disabled.objc.lint=False
+field disabled.objc.typecheck=False
 field disabled.ocaml.audit=True
 field disabled.ocaml.format=False
 field disabled.ocaml.lint=False
@@ -252,7 +265,7 @@ field disabled.svelte.format=False
 field disabled.svelte.lint=False
 field disabled.svelte.typecheck=False
 field disabled.swift.audit=True
-field disabled.swift.format=True
+field disabled.swift.format=False
 field disabled.swift.lint=False
 field disabled.swift.typecheck=True
 field disabled.text.audit=True
@@ -285,7 +298,7 @@ field family.astro.lint=typos
 field family.astro.typecheck=tsc
 field family.bicep.audit=
 field family.bicep.format=bicep
-field family.bicep.lint=bicep,typos
+field family.bicep.lint=bicep,trivy_config,typos
 field family.bicep.typecheck=
 field family.cc.audit=
 field family.cc.format=clang_format
@@ -293,15 +306,19 @@ field family.cc.lint=clang_tidy,typos
 field family.cc.typecheck=
 field family.cloudformation.audit=
 field family.cloudformation.format=
-field family.cloudformation.lint=cfn_lint,typos
+field family.cloudformation.lint=cfn_lint,trivy_config,typos
 field family.cloudformation.typecheck=
 field family.core.audit=
 field family.core.format=yamlfmt
 field family.core.lint=actionlint,zizmor
 field family.core.typecheck=
+field family.cuda.audit=
+field family.cuda.format=clang_format
+field family.cuda.lint=clang_tidy,typos
+field family.cuda.typecheck=
 field family.d.audit=
 field family.d.format=
-field family.d.lint=typos
+field family.d.lint=dscanner,typos
 field family.d.typecheck=
 field family.dart.audit=
 field family.dart.format=dart
@@ -312,7 +329,7 @@ field family.dockerfile.format=
 field family.dockerfile.lint=hadolint,typos
 field family.dockerfile.typecheck=
 field family.fortran.audit=
-field family.fortran.format=ffmt
+field family.fortran.format=
 field family.fortran.lint=fortitude,typos
 field family.fortran.typecheck=
 field family.go.audit=
@@ -333,7 +350,7 @@ field family.haskell.lint=typos
 field family.haskell.typecheck=
 field family.helm.audit=
 field family.helm.format=
-field family.helm.lint=helm,typos
+field family.helm.lint=helm,trivy_config,typos
 field family.helm.typecheck=
 field family.html.audit=
 field family.html.format=prettier
@@ -361,7 +378,7 @@ field family.kotlin.lint=detekt,typos
 field family.kotlin.typecheck=kotlinc
 field family.kubernetes.audit=
 field family.kubernetes.format=
-field family.kubernetes.lint=kubeconform,typos
+field family.kubernetes.lint=kubeconform,trivy_config,typos
 field family.kubernetes.typecheck=
 field family.markdown.audit=
 field family.markdown.format=
@@ -375,6 +392,10 @@ field family.nix.audit=
 field family.nix.format=
 field family.nix.lint=deadnix,typos
 field family.nix.typecheck=
+field family.objc.audit=
+field family.objc.format=clang_format
+field family.objc.lint=typos
+field family.objc.typecheck=clang_syntax
 field family.ocaml.audit=
 field family.ocaml.format=topiary
 field family.ocaml.lint=typos
@@ -412,8 +433,8 @@ field family.svelte.format=prettier
 field family.svelte.lint=typos
 field family.svelte.typecheck=tsc
 field family.swift.audit=
-field family.swift.format=
-field family.swift.lint=typos
+field family.swift.format=swift_format
+field family.swift.lint=swift_lint,typos
 field family.swift.typecheck=
 field family.text.audit=
 field family.text.format=
@@ -439,14 +460,8 @@ field family.zig.audit=
 field family.zig.format=zig_fmt
 field family.zig.lint=typos,zig_ast_check
 field family.zig.typecheck=
-field tier.go=standard
-field tier.java=standard
-field tier.kotlin=standard
-field tier.python=standard
-field tier.rust=standard
-field tier.yaml=standard
 aspect_field aspect_seen=True
-aspect_field field_count=393
+aspect_field field_count=404
 aspect_field has_subject=True
 aspect_field subject_label=//config:workspace_policy_under_test
 aspect_field transitive_count=0"""
@@ -457,4 +472,23 @@ def workspace_policy_tests(name):
         mode = "analysis",
         subjects = [":workspace_policy_under_test"],
         expected_observations = EXPECTED_WORKSPACE_POLICY_OBSERVATIONS,
+    )
+
+def runtime_reset_tests(name):
+    """Declares a test that every setting the llvm runtime transitions reset has a carried value other than its default."""
+    starlark_test(
+        name = name,
+        mode = "unit",
+        checks = [
+            expect_equal(
+                "runtime_reset_carried_settings",
+                sorted([str(setting) for setting in RUNTIME_RESET_CARRIED]),
+                sorted([str(setting) for setting in RUNTIME_RESET_SETTINGS]),
+            ),
+            expect_equal(
+                "runtime_reset_carried_defaults",
+                sorted([str(setting) for setting, value in RUNTIME_RESET_CARRIED.items() if RUNTIME_RESET_SETTINGS.get(setting) == value]),
+                [],
+            ),
+        ],
     )

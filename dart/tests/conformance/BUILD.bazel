@@ -1,0 +1,132 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata", "dart_test")
+load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+dart_package_metadata(
+    name = "conformance-metadata",
+    package_name = "conformance",
+)
+
+dart_package_metadata(
+    name = "conformance_lint_dirty-metadata",
+    package_name = "conformance_lint_dirty",
+)
+
+dart_package_metadata(
+    name = "conformance_format_dirty-metadata",
+    package_name = "conformance_format_dirty",
+)
+
+dart_library(
+    name = "conformance",
+    srcs = ["lib/greet.dart"],
+    package = ":conformance-metadata",
+)
+
+dart_library(
+    name = "lint_dirty",
+    srcs = ["lib/lint_dirty.dart"],
+    package = ":conformance_lint_dirty-metadata",
+    tags = ["manual"],
+)
+
+dart_library(
+    name = "format_dirty",
+    srcs = ["lib/format_dirty.dart"],
+    package = ":conformance_format_dirty-metadata",
+    tags = ["manual"],
+)
+
+dart_binary(
+    name = "hello",
+    main = "main.dart",
+    deps = [":conformance"],
+)
+
+dart_binary(
+    name = "lock_hello",
+    main = "lock_main.dart",
+    deps = ["@dx_dart_deps//:collection"],
+)
+
+dart_test(
+    name = "pass_subject_test",
+    size = "small",
+    main = "pass_test.dart",
+    target_compatible_with = subject_compatible_with() + DART_COMPATIBLE_WITH,
+    deps = [
+        ":conformance",
+        "@dx_dart_deps//:test",
+    ],
+)
+
+dart_test(
+    name = "fail_subject_test",
+    size = "small",
+    main = "fail_test.dart",
+    target_compatible_with = subject_compatible_with() + DART_COMPATIBLE_WITH,
+    deps = [
+        ":conformance",
+        "@dx_dart_deps//:test",
+    ],
+)
+
+dart_binary(
+    name = "runfiles_hello",
+    data = ["data.txt"],
+    main = "runfiles_main.dart",
+    deps = ["//dart:runfiles"],
+)
+
+dx_conformance_suite(
+    name = "",
+    size = "small",
+    binary = ":hello",
+    covered_source = "greet.dart",
+    expected = "hello world",
+    failing_case = "failing_case",
+    failing_pattern = "{case} [E]",
+    failing_test = ":fail_subject_test",
+    lang = "dart",
+    lock = {
+        "binary": ":lock_hello",
+        "ecosystem": "dart",
+        "expected": "hello lock",
+        "lockfile": "//third_party/dart:pubspec.lock",
+        "manifest": "//third_party/dart:pubspec.yaml",
+        "package": "collection",
+        "stale": "pubspec.stale.lock",
+    },
+    not_applicable = {
+        "cross_test:windows_arm64": "dart cross-compiles to linux only from a windows host",
+        "cross_test:windows_x86_64": "dart cross-compiles to linux only from a windows host",
+    },
+    passing_test = ":pass_subject_test",
+    quality = {
+        "clean": ":conformance",
+        "format_dirty": ":format_dirty",
+        "format_source": "lib/format_dirty.dart",
+        "lint_dirty": ":lint_dirty",
+        "lint_line": 2,
+        "lint_rule": "unused_local_variable",
+        "lint_source": "lib/lint_dirty.dart",
+    },
+    runfiles = {
+        "binary": ":runfiles_hello",
+        "data": "data.txt",
+        "expected": "hello runfiles",
+    },
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

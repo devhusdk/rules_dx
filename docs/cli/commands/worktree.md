@@ -1,7 +1,9 @@
 # `dx worktree`
 
-Gives each AI agent session its own warm checkout. A slot keeps its Bazel
-server, output base and caches between branches.
+Use `dx worktree` to give each AI agent session its own warm checkout, called a slot.
+A slot keeps its Bazel server, its output base and its caches between branches. The
+Bazel server is the background process that keeps build state in memory. The output
+base is the directory where Bazel keeps build outputs.
 
 ```sh
 tools/dx worktree add feature-x
@@ -12,17 +14,21 @@ tools/dx worktree list --disk
 tools/dx worktree prune --apply
 ```
 
+## Usage
+
 ```text
 dx worktree add <branch> [--create <ref>] [--force] [--path-only]
 dx worktree release [<path>|<slot-number>] [--force]
 dx worktree list [--disk]
 dx worktree path <branch>
 dx worktree prune [--apply] [--bases]
-dx worktree hook create|remove|stop|guard
+dx worktree hook create|remove|stop|guard|bazel [-- <bazel-args>]
 ```
 
 A bare `dx worktree` runs `list`. Slots live in `<cache>/dx/worktrees/<repo>/<n>`.
 `<cache>` is `$XDG_CACHE_HOME`, else `$HOME/.cache`, else `%LOCALAPPDATA%`.
+
+## Flags
 
 | Flag | What it does |
 | --- | --- |
@@ -32,28 +38,36 @@ A bare `dx worktree` runs `list`. Slots live in `<cache>/dx/worktrees/<repo>/<n>
 | `--disk` | Measure disk use per slot and mark surplus slots `prunable`. `list` only, slow. |
 | `--apply` | Delete what `prune` lists. `prune` only. |
 | `--bases` | List every free slot's output base. `prune` only. |
-| `-o`, `--output text\|json` | Output format. |
-| `--workspace <dir>` | Run in another workspace. |
-| `-q`, `--quiet` | Hide summaries. |
-| `-v`, `--verbose` | Show more logs. |
-| `--color auto\|always\|never` | Color output. |
-| `--build-slots auto\|<n>\|off` | Build slots for this run. |
+| `-o, --output text\|json` | Choose the output format. |
+| `--workspace <dir>` | Use this workspace directory. |
+| `-q, --quiet` | Hide summaries. |
+| `-v, --verbose` | Show more logs. |
+| `--color auto\|always\|never` | Set color output. |
+| `--build-slots <auto\|n\|off>` | Set build slots: `auto`, a count, or `off`. |
 | `--build-slots-wait <duration>` | Give up waiting for a build slot after this long. `0` fails at once. |
-| `--bazel-startup-option <token>` | Bazel startup option. Repeatable. |
+| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
 
-A flag on the wrong subcommand exits `2`. Scopes: none. Reports: none.
+A flag on the wrong subcommand exits `2`.
+
+## Scopes
+
+None. `dx worktree` takes a subcommand and its arguments. It writes no reports.
 
 ## Subcommands
 
 `add <branch>` leases a slot and checks out `<branch>`. It prints where the
 slot is. Files matched by `.worktreeinclude` in the main checkout are copied
-in. Without `--create`, it uses the local `<branch>`, then `origin/<branch>`,
+in; the copy of `user.bazelrc` leaves out `startup` lines that set
+`--output_base`. Without `--create`, it uses the local `<branch>`, then `origin/<branch>`,
 then starts `<branch>` from `origin/HEAD`, `origin/main` or `origin/master`.
 It refuses a branch checked out by another holder or outside the pool. It
 returns your own slot for `<branch>` as is. It takes over a held slot only
 when its holder is gone, the tree is clean, nothing is unpushed and no `dx`
 command runs in it and no process other than `git` has it as its working
 directory. If `git fetch origin` fails, it uses local refs and warns.
+It deletes the main checkout's `reference-transaction` git hook when its second
+line is `# Written by dx worktree add, which rewrites it.`, and warns with
+`git_hook_failed` when it cannot.
 
 `release [<path>|<slot-number>]` frees the slot at `<path>`, the slot numbered
 `<slot-number>` when the argument is only digits and no such path exists, or the
@@ -64,7 +78,17 @@ Another holder's slot is freed only when it is reclaimable or with `--force`. It
 this repository it removes the checkout and keeps the branch.
 
 Commands that run Bazel inside a slot start its server with
-`--max_idle_secs=300`, so an idle slot's server exits after five minutes.
+`--max_idle_secs=3600` and a `--host_jvm_args=-Xmx<n>g` heap ceiling, so an idle
+slot's server exits after an hour (sooner under memory pressure). `<n>` is half
+the machine memory (or the cgroup limit if lower), at most 18. A 30 GiB machine
+gets `-Xmx15g`.
+
+dx adds no heap flag when a `startup` line in your bazelrc sets
+`--host_jvm_args=-Xmx...`, or when `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` or
+`JDK_JAVA_OPTIONS` contains `-Xmx...`. Your value is used.
+
+The JVM grows into the ceiling only on large builds, so each slot is planned
+at 3 GiB and host memory pressure holds back runs when servers do grow.
 `--build-slots <n>` limits how many run at once and `DX_BUILD_SLOT_MEMORY` sets
 the memory each is planned to use.
 
@@ -140,12 +164,15 @@ optional `slot`, `branch`, `holder`, `reason`, `base`, `disk_bytes`, `entries`,
 `servers`, `servers_rss_bytes`, `disk_cache_bytes` and, with `--disk`,
 `disk_bytes`.
 
-| Exit code | Meaning |
+## Exit codes
+
+| Code | Meaning |
 | --- | --- |
 | `0` | Success. |
 | `1` | Operational failure: branch checked out elsewhere, dirty or unpushed slot on `release`, `slot_busy`, `lease_changed`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure. |
 | `2` | Usage error: unknown subcommand or hook, wrong arguments, `invalid_branch`, `not_a_slot`, a flag on the wrong subcommand, an unknown `--create` ref, `release` of another holder's slot without `--force`, or any other `dx` command in a slot leased to another session. |
-| `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `list --disk` or `prune`. |
+| `77` | `hook bazel` refused the Bazel call. |
+| `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `list --disk`, `prune` or the memory wait of `hook bazel`. |
 
 ## Shared disk cache
 
@@ -169,7 +196,7 @@ common --experimental_disk_cache_gc_max_age=30d
 
 ## Hooks
 
-Hooks read one JSON object from stdin: the hook input of Claude Code, Codex,
+Agent hooks read one JSON object from stdin: the hook input of Claude Code, Codex,
 Cursor or Gemini CLI. They ignore `DX_*` variables and print text.
 
 | Hook | Reads | What it does |
@@ -177,7 +204,8 @@ Cursor or Gemini CLI. They ignore `DX_*` variables and print text.
 | `create` | `name`, `cwd` | Leases a slot on branch `worktree-<name>` and prints the path. |
 | `remove` | `worktree_path` | Releases that slot. Paths outside the pool are ignored. |
 | `stop` | `agent_id` | Marks the slots that agent holds as held by a gone holder and stops their Bazel servers. |
-| `guard` | `tool_input.command` | Exits `2` for `git worktree add`, `remove` or `prune`. Exits `2` for `git checkout`, `switch`, `reset`, `rebase`, `fetch`, `pull`, `stash` or `commit`, `bazel`, and `dx build`, `test` or `check` in a slot another agent holds. Exits `2` for the same commands in the primary checkout when the caller holds a slot; the message names the slot. Read-only git, `gh` and `dx worktree add`, `release` and `list` stay allowed. |
+| `bazel` | nothing; the Bazel arguments follow `--` | Exits `77` for `bazel clean` in a slot. Otherwise waits for [memory admission](#memory-admission). The [Bazel wrapper](init.md#bazel-wrapper) runs it before every Bazel call. |
+| `guard` | `tool_input.command` | Exits `2` for `git worktree add`, `remove` or `prune`. Exits `2` for `git checkout`, `switch`, `reset`, `rebase`, `fetch`, `pull`, `stash` or `commit`, `bazel`, and `dx build`, `test` or `check` in a slot another agent holds. For the same commands in the main checkout, lets them run and prints `hookSpecificOutput.additionalContext` set to `tip: tools/dx worktree add <branch> gives you an isolated slot`. Read-only git, `gh` and `dx worktree add`, `release` and `list` stay allowed. |
 
 `create`, `remove` and `stop` exit `1` on any failure, including empty or
 invalid stdin. `guard` exits `0` on empty or invalid stdin. For Cursor and
@@ -194,7 +222,7 @@ not need to be on `PATH`:
     "WorktreeCreate": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook create"}]}],
     "WorktreeRemove": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook remove"}]}],
     "SubagentStop": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook stop"}]}],
-    "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook guard"}]}]
+    "PreToolUse": [{"matcher": "Bash|Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook guard"}]}]
   },
   "permissions": {
     "allow": [
@@ -211,7 +239,7 @@ not need to be on `PATH`:
 
 Codex and Gemini CLI get only the guard: `.codex/hooks.json` with event
 `PreToolUse` and matcher `Bash`, and `.gemini/settings.json` with event
-`BeforeTool` and matcher `run_shell_command`. Codex runs project hooks after
+`BeforeTool` and matcher `run_shell_command|write_file|replace`. Codex runs project hooks after
 you trust them with `/hooks`. Gemini CLI runs them in a trusted folder.
 GitHub Copilot gets `.github/hooks/dx.json` with version 1 and event
 `PreToolUse` (the Claude Code spelling, so Copilot sends the Claude payload)
@@ -232,10 +260,53 @@ hook entries. It also writes the launcher and the agent commands block in
 reports the `agents` check as `warn` when a hook is missing or `CLAUDE.md` does
 not import `AGENTS.md`.
 
+## Memory admission
+
+Before a Bazel call can start a new Bazel server, `dx worktree hook bazel` and
+dx commands that take a [build slot](README.md#build-slots) wait until the
+machine has room for it. A workspace whose server runs, `bazel shutdown` and a
+call without a command go ahead at once.
+
+A new server starts when both hold:
+
+- free memory (`MemAvailable` in `/proc/meminfo`) is at least one slot's
+  memory, plus the memory kept for nested Bazel, plus 2 GiB;
+- fewer Bazel servers are busy than there are build slots.
+
+A busy server runs a command now. An idle server does not count against the
+build slots, though its memory still counts in `MemAvailable`. A server younger
+than 3 minutes counts at a full slot's memory. So does a server admitted in the
+last 3 minutes that has not started yet. When no other server runs, the server
+starts at once. Admissions take turns under a lock. Outside Linux only the
+server count applies.
+
+Before it waits, admission stops idle Bazel servers of other workspaces, as a
+[build slot](README.md#build-slots) wait does. It waits at most
+`--build-slots-wait` (`DX_BUILD_SLOTS_WAIT` for `dx worktree hook bazel`), or
+60 seconds when that is unset. A dx command's wait for its build slot counts
+against `--build-slots-wait`. Then the server starts anyway, and dx prints:
+
+```text
+dx: starting a Bazel server without waiting longer for memory: <a> GiB free, <n>/<max> servers
+```
+
+While it waits, dx prints once to stderr:
+
+```text
+dx: waiting for memory to start a Bazel server: <a> GiB free, <n>/<max> servers
+```
+
+Ctrl-C ends the wait. `--build-slots off` or `DX_BUILD_SLOTS=off` turns
+admission off, and `--build-slots <n>` or `DX_BUILD_SLOTS=<n>` caps the servers
+at `n`. Admission follows the build-slot default: on in a slot, off elsewhere.
+In CI, `DX_BUILD_SLOTS` is ignored. Bazel runs inside a Bazel test or inside a
+build slot dx holds skip admission.
+
 ## Agent sessions
 
-When `CLAUDECODE`, `CODEX_THREAD_ID`, `CURSOR_AGENT`, `GEMINI_CLI`, `AI_AGENT`,
-`AGENT`, `GOOSE_TERMINAL`, `OPENCODE` or `AMP_CURRENT_THREAD_ID` is set, the default output is `json` for commands that support it,
+When `CLAUDECODE`, `CODEX_THREAD_ID`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI`,
+`QWEN_CODE`, `AMP_CURRENT_THREAD_ID`, `AUGMENT_AGENT`, `OPENCODE`, `COPILOT_CLI`,
+`AI_AGENT`, `AGENT` or `GOOSE_TERMINAL` is set, the default output is `json` for commands that support it,
 and Bazel progress stays off stderr. `--output` and `DX_OUTPUT` still win. In CI
 these variables are ignored.
 

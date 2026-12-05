@@ -1,4 +1,20 @@
-use super::*;
+use super::resolver::resolver;
+use super::{BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Selection, UvClosure, bazel};
+
+fn resolver_argv(
+    workspace: &Path,
+    set: &ResolvedSet,
+    head: &dx_process::BazelHead,
+    check: bool,
+) -> Result<Vec<String>, BackendError> {
+    let dir = workspace.join(&set.dir);
+    let dir_text = dir.to_string_lossy();
+    let mut args = vec![resolver(set)?, "--", "--dir", &dir_text];
+    if check {
+        args.push("--check");
+    }
+    Ok(bazel(head, "run", &args))
+}
 
 pub(super) fn plan(
     workspace: &Path,
@@ -9,7 +25,7 @@ pub(super) fn plan(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => {
             if offline {
                 return Err(BackendError::OfflineRequired {
@@ -21,22 +37,14 @@ pub(super) fn plan(
                     set: set.name.clone(),
                 });
             }
-            let Some(resolve) =
-                dependency_sets::julia_target_label(workspace, set, "haskell_deps_resolve")
-            else {
-                return Err(BackendError::Unsupported {
-                    set: set.name.clone(),
-                    reason: "add a haskell_deps_resolve next to cabal.project; it keeps cabal.project.freeze and haskell_deps.json in step",
-                });
-            };
             Ok(BackendPlan::Run {
-                argv: bazel(head, "run", &[resolve.as_str()]),
+                argv: resolver_argv(workspace, set, head, false)?,
                 env: Vec::new(),
             })
         }
         Selection::Packages(_) => Err(BackendError::Unsupported {
             set: set.name.clone(),
-            reason: "haskell_deps_resolve resolves the whole cabal project again; select the set without a package",
+            reason: "the cabal lock step resolves the whole cabal project again; select the set without a package",
         }),
     }
 }
@@ -49,29 +57,21 @@ pub(super) fn check(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => {
             if offline {
                 return Err(BackendError::OfflineRequired {
                     set: set.name.clone(),
                 });
             }
-            let Some(test) =
-                dependency_sets::julia_target_label(workspace, set, "haskell_deps_resolve_test")
-            else {
-                return Err(BackendError::Unsupported {
-                    set: set.name.clone(),
-                    reason: "add a haskell_deps_resolve_test next to cabal.project; dx checks the set by running it",
-                });
-            };
             Ok(CheckPlan::Run {
-                argv: bazel(head, "test", &[test.as_str()]),
+                argv: resolver_argv(workspace, set, head, true)?,
                 env: Vec::new(),
             })
         }
         Selection::Packages(_) => Err(BackendError::Unsupported {
             set: set.name.clone(),
-            reason: "haskell_deps_resolve_test checks the whole cabal project; select the set without a package",
+            reason: "the cabal lock step checks the whole cabal project; select the set without a package",
         }),
     }
 }

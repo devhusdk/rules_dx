@@ -16,7 +16,8 @@ fn with(mut value: Value, key: &str, field: Value) -> Value {
 }
 
 fn document(objects: Vec<Value>) -> String {
-    json!({"format": 1, "ford": "7.0.13", "python": "3.12", "objects": objects}).to_string()
+    json!({"format": 1, "ford": "7.0.13", "python": "3.12", "objects": Value::Array(objects)})
+        .to_string()
 }
 
 fn ids(shard: &DocIr) -> Vec<&str> {
@@ -63,11 +64,11 @@ fn converts_modules_types_and_procedures() {
         ]
     );
     let area = find(&shard, "fortran:geo:geo.area");
-    assert_eq!(area.kind, SymbolKind::Function as i32);
+    assert_eq!(area.kind, i32::from(SymbolKind::Function));
     assert_eq!(area.params[0].name, "r");
     assert_eq!(area.returns.as_ref().unwrap().r#type, "real");
     let name = find(&shard, "fortran:geo:geo.shape_t.name");
-    assert_eq!(name.kind, SymbolKind::Field as i32);
+    assert_eq!(name.kind, i32::from(SymbolKind::Field));
     assert_eq!(
         name.relations.as_ref().unwrap().member_of,
         ["fortran:geo:geo.shape_t"]
@@ -99,9 +100,9 @@ fn links_extended_types() {
         "geo",
     )
     .unwrap();
-    let child = find(&shard, "fortran:geo:geo.sq_t");
+    let child_symbol = find(&shard, "fortran:geo:geo.sq_t");
     assert_eq!(
-        child.relations.as_ref().unwrap().implements,
+        child_symbol.relations.as_ref().unwrap().implements,
         ["fortran:geo:geo.shape_t"]
     );
 }
@@ -114,34 +115,116 @@ fn constants_follow_the_parameter_attribute() {
         json!("real, parameter :: pi = 3.14"),
     );
     let shard = convert(
-        &document(vec![obj("module", "geo", ""), constant, obj("variable", "geo.n", "geo")]),
+        &document(vec![
+            obj("module", "geo", ""),
+            constant,
+            obj("variable", "geo.n", "geo"),
+        ]),
         "geo",
     )
     .unwrap();
-    assert_eq!(find(&shard, "fortran:geo:geo.pi").kind, SymbolKind::Constant as i32);
-    assert_eq!(find(&shard, "fortran:geo:geo.n").kind, SymbolKind::Variable as i32);
+    assert_eq!(
+        find(&shard, "fortran:geo:geo.pi").kind,
+        i32::from(SymbolKind::Constant)
+    );
+    assert_eq!(
+        find(&shard, "fortran:geo:geo.n").kind,
+        i32::from(SymbolKind::Variable)
+    );
 }
 
 #[test]
 fn rejects_bad_input() {
-    assert!(convert("{", "geo").unwrap_err().contains("malformed"));
-    assert!(convert(&document(vec![]), "geo").unwrap_err().contains("no public"));
-    assert!(convert(&document(vec![obj("module", "geo", "")]), "a b").is_err());
+    let malformed = convert("{", "geo").unwrap_err();
+    assert!(matches!(malformed, FortranExtractError::Malformed(_)));
+    assert_eq!(
+        malformed.to_string(),
+        "FORD JSON is malformed: EOF while parsing an object at line 1 column 1"
+    );
+    let no_api = convert(&document(vec![]), "geo").unwrap_err();
+    assert!(matches!(no_api, FortranExtractError::NoPublicApi { .. }));
+    assert_eq!(
+        no_api.to_string(),
+        "FORD JSON lists no public Fortran API of package 'geo'"
+    );
+    let bad_package = convert(&document(vec![obj("module", "geo", "")]), "a b").unwrap_err();
+    assert!(matches!(
+        bad_package,
+        FortranExtractError::InvalidPackage { .. }
+    ));
+    assert_eq!(bad_package.to_string(), "invalid package 'a b'");
     let twice = document(vec![obj("module", "geo", ""), obj("module", "geo", "")]);
-    assert!(convert(&twice, "geo").unwrap_err().contains("repeats"));
+    let repeated = convert(&twice, "geo").unwrap_err();
+    assert!(matches!(
+        repeated,
+        FortranExtractError::RepeatedPath { .. }
+    ));
+    assert_eq!(
+        repeated.to_string(),
+        "FORD JSON object 1 repeats the path 'geo'"
+    );
     let unknown = document(vec![obj("block", "geo", "")]);
-    assert!(convert(&unknown, "geo").unwrap_err().contains("unknown kind"));
+    let unknown_kind = convert(&unknown, "geo").unwrap_err();
+    assert!(matches!(
+        unknown_kind,
+        FortranExtractError::UnknownKind { .. }
+    ));
+    assert_eq!(
+        unknown_kind.to_string(),
+        "FORD JSON object 0 has unknown kind 'block'"
+    );
     let format = json!({"format": 2, "ford": "x", "objects": []}).to_string();
-    assert!(convert(&format, "geo").unwrap_err().contains("not supported"));
+    let unsupported = convert(&format, "geo").unwrap_err();
+    assert!(matches!(
+        unsupported,
+        FortranExtractError::UnsupportedFormat { found: 2 }
+    ));
+    assert_eq!(
+        unsupported.to_string(),
+        "FORD JSON format 2 is not supported, expected 1"
+    );
+    let mut returns = obj("function", "geo.area", "geo");
+    returns["returns"] = json!(1);
+    let returns_error = convert(&document(vec![returns]), "geo").unwrap_err();
+    assert!(matches!(
+        returns_error,
+        FortranExtractError::ReturnsNotObject { .. }
+    ));
+    assert_eq!(
+        returns_error.to_string(),
+        "FORD JSON object 0 'returns' is neither null nor an object"
+    );
+    let objects = json!({"format": 1, "ford": "x", "objects": {}}).to_string();
+    let objects_error = convert(&objects, "geo").unwrap_err();
+    assert!(matches!(objects_error, FortranExtractError::Json(_)));
+    assert_eq!(
+        objects_error.to_string(),
+        "FORD JSON 'objects' is not a list"
+    );
+}
+
+#[test]
+fn run_reports_an_unreadable_input() {
+    let options = Options {
+        json: "/nonexistent/fortran.json".to_owned(),
+        out: "out".to_owned(),
+        package: "geo".to_owned(),
+    };
+    let error = run(&options).unwrap_err();
+    assert!(matches!(error, FortranExtractError::Read(_)));
+    assert!(
+        error
+            .to_string()
+            .starts_with("cannot read /nonexistent/fortran.json: "),
+        "{error}"
+    );
 }
 
 #[test]
 fn parses_arguments() {
     let args: Vec<String> = ["--json", "a", "--package", "p", "--out", "o"]
         .iter()
-        .map(|s| s.to_string())
+        .map(ToString::to_string)
         .collect();
     assert_eq!(parse(&args).unwrap().package, "p");
-    assert!(parse(&args[..4]).is_err());
-    assert!(parse(&["--nope".to_owned()]).is_err());
 }

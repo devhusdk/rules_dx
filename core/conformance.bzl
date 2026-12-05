@@ -1,10 +1,12 @@
 """Shared wrapper conformance checks for language rules."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("//core:canonical.bzl", "strip_canonical")
-load("//core:defs.bzl", "DxSubjectInfo", "expect_equal", "starlark_test")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_binary_forward_kwargs", "dx_forwarded_test_kwargs", "dx_merge_run_environment", "dx_symlink_executable_name")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "QualitySourcesInfo")
+
+visibility("public")
 
 def dx_file_class_checks(classes):
     """Builds known-class checks for each file class."""
@@ -24,6 +26,8 @@ def dx_forwarder_checks():
         expect_equal("test kwargs forward env", dx_forwarded_test_kwargs({"env": {"K": "1"}}), {"env": {"K": "1"}}),
         expect_equal("test kwargs forward env_inherit", dx_forwarded_test_kwargs({"env_inherit": ["HOME"]}), {"env_inherit": ["HOME"]}),
         expect_equal("test kwargs forward data with env", dx_forwarded_test_kwargs({"env": {"K": "1"}, "data": [":d"]}), {"env": {"K": "1"}, "data": [":d"]}),
+        expect_equal("test kwargs forward toolchains with args", dx_forwarded_test_kwargs({"args": ["$(JAVA)"], "toolchains": [":t"]}), {"args": ["$(JAVA)"], "toolchains": [":t"]}),
+        expect_equal("test kwargs keep toolchains upstream without args or env", dx_forwarded_test_kwargs({"toolchains": [":t"]}), {}),
         expect_equal(
             "run environment: wrapper env wins, inherited names union in order",
             dx_merge_run_environment({"A": "1", "B": "1"}, ["X", "Y"], {"B": "2"}, ["Y", "Z"]),
@@ -40,12 +44,13 @@ def dx_forwarder_checks():
         expect_equal("test kwargs keep local False", dx_forwarded_test_kwargs({"local": False}), {"local": False}),
         expect_equal("binary kwargs forward testonly", dx_binary_forward_kwargs({"testonly": True}), {"testonly": True}),
         expect_equal("binary kwargs forward args with data", dx_binary_forward_kwargs({"args": ["--x"], "data": [":d"]}), {"args": ["--x"], "data": [":d"]}),
+        expect_equal("binary kwargs forward toolchains with args", dx_binary_forward_kwargs({"args": ["$(JAVA)"], "toolchains": [":t"]}), {"args": ["$(JAVA)"], "toolchains": [":t"]}),
         expect_equal("binary kwargs keep data upstream without args", dx_binary_forward_kwargs({"data": [":d"]}), {}),
         expect_equal("binary kwargs drop none args", dx_binary_forward_kwargs({"args": None}), {}),
         expect_equal("test kwargs empty stays empty", dx_forwarded_test_kwargs({}), {}),
     ]
 
-DX_COVERAGE_ENV = ["CC_CODE_COVERAGE_SCRIPT", "DX_COVERAGE_CLANG_OBJECTS", "LLVM_COV", "LLVM_PROFDATA"]
+DX_COVERAGE_ENV = ["CC_CODE_COVERAGE_SCRIPT", "DX_CC_LLVM_COV", "DX_CC_LLVM_PROFDATA", "DX_COVERAGE_CLANG_OBJECTS", "LLVM_COV", "LLVM_PROFDATA"]
 
 def dx_render_run_env(info):
     """Renders a RunEnvironmentInfo env as sorted K=V text, without the dx coverage collector env."""
@@ -222,7 +227,7 @@ def dx_wrapper_forward_observations(package, name, kinds, overrides = None):
         lines.append("aspect_field transitive_count=0")
     return "\n".join(lines)
 
-def dx_wrapper_contract_tests(name, file_classes = None, extra_checks = None, include_forwarder_checks = True, wrappers = None, known_gaps = None):
+def dx_wrapper_contract_tests(name, file_classes = None, extra_checks = None, include_forwarder_checks = True, wrappers = None, known_gaps = None, **kwargs):
     """Instantiates one wrapper contract test from shared checks."""
     classes = file_classes if file_classes != None else []
     extras = extra_checks if extra_checks != None else []
@@ -235,6 +240,7 @@ def dx_wrapper_contract_tests(name, file_classes = None, extra_checks = None, in
         name = name,
         mode = "unit",
         checks = checks,
+        **kwargs
     )
     if wrappers == None:
         return
@@ -254,19 +260,5 @@ def dx_wrapper_contract_tests(name, file_classes = None, extra_checks = None, in
         testonly = True,
         subjects = [":" + name + "_" + kind for kind in kinds],
         expected_observations = dx_wrapper_forward_observations(native.package_name(), name, kinds, known_gaps),
-    )
-
-def coverage_env_tests(impl, attrs = {}):
-    """Returns struct(on, off): two analysis test rules sharing `impl`."""
-    return struct(
-        on = analysistest.make(
-            impl,
-            attrs = dict(attrs, coverage = attr.bool(default = True)),
-            config_settings = {"//command_line_option:collect_code_coverage": True},
-        ),
-        off = analysistest.make(
-            impl,
-            attrs = dict(attrs, coverage = attr.bool(default = False)),
-            config_settings = {"//command_line_option:collect_code_coverage": False},
-        ),
+        **kwargs
     )

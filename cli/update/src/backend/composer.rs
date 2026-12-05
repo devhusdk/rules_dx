@@ -1,4 +1,8 @@
-use super::*;
+use super::resolver::resolver;
+use super::{
+    BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Selection, UvClosure, bazel,
+    composer_argv, composer_env, lang_command,
+};
 
 pub(super) fn plan(
     workspace: &Path,
@@ -9,53 +13,28 @@ pub(super) fn plan(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
-    match request {
-        Selection::Full => Ok(BackendPlan::Noop),
-        Selection::Packages(packages) => {
-            if offline {
-                return Err(BackendError::OfflineRequired {
-                    set: set.name.clone(),
-                });
-            }
-            if frozen {
-                return Err(BackendError::FrozenLocked {
-                    set: set.name.clone(),
-                });
-            }
-            let mut command = vec!["update"];
-            command.extend(packages.iter().map(String::as_str));
-            command.extend(["--with-all-dependencies", "--no-install"]);
-            let mut runs = vec![Run {
-                argv: composer_argv(
-                    workspace,
-                    set,
-                    head,
-                    "@rules_dx//php/private/tools:composer",
-                    &command,
-                )?,
-                env: composer_env(),
-            }];
-            let digests = set
-                .locks
-                .iter()
-                .find(|lock| lock.ends_with(".json"))
-                .and_then(|lock| Path::new(lock).file_name())
-                .and_then(|name| name.to_str());
-            if let Some(digests) = digests {
-                runs.push(Run {
-                    argv: composer_argv(
-                        workspace,
-                        set,
-                        head,
-                        "@rules_dx//php/private/tools/digests:refresh_digests",
-                        &["composer.lock", digests],
-                    )?,
-                    env: composer_env(),
-                });
-            }
-            Ok(BackendPlan::Sequence(runs))
+    if offline {
+        return Err(BackendError::OfflineRequired {
+            set: set.name.clone(),
+        });
+    }
+    if frozen {
+        return Err(BackendError::FrozenLocked {
+            set: set.name.clone(),
+        });
+    }
+    let dir = workspace.join(&set.dir);
+    let dir_text = dir.to_string_lossy();
+    let mut args = vec![resolver(set)?, "--", "--dir", &dir_text];
+    if let Selection::Packages(ref packages) = *request {
+        for package in packages {
+            args.extend(["--upgrade", package]);
         }
     }
+    Ok(BackendPlan::Run {
+        argv: bazel(head, "run", &args),
+        env: Vec::new(),
+    })
 }
 
 pub(super) fn check(
@@ -66,20 +45,20 @@ pub(super) fn check(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => Ok(CheckPlan::Run {
             argv: composer_argv(
                 workspace,
                 set,
                 head,
-                "@rules_dx//php/private/tools:composer",
+                lang_command(set, "php", "composer")?,
                 &["validate", "--check-lock", "--no-check-publish"],
             )?,
-            env: composer_env(),
+            env: composer_env(set)?,
         }),
         Selection::Packages(_) => Err(BackendError::Unsupported {
             set: set.name.clone(),
-            reason: "composer validates the whole composer.lock; select the set without a package",
+            reason: "composer validates the whole lock; select the set without a package",
         }),
     }
 }

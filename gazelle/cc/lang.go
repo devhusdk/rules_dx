@@ -1,6 +1,7 @@
 package cc
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -12,8 +13,8 @@ import (
 
 const languageName = "cc"
 
-var ccKinds = map[string]rule.KindInfo{
-	LibraryKind: rule.KindInfo{
+func libraryKindInfo() rule.KindInfo {
+	return rule.KindInfo{
 		MatchAttrs:    []string{"srcs", "hdrs"},
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
 		MergeableAttrs: map[string]bool{
@@ -22,8 +23,14 @@ var ccKinds = map[string]rule.KindInfo{
 			"deps": true,
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
-	},
-	TestKind: common.TestKindInfo(),
+	}
+}
+
+var ccKinds = map[string]rule.KindInfo{
+	LibraryKind:   libraryKindInfo(),
+	QtLibraryKind: libraryKindInfo(),
+	TestKind:      common.TestKindInfo(),
+	QtTestKind:    common.TestKindInfo(),
 	CudaKind: rule.KindInfo{
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
 		MergeableAttrs: map[string]bool{
@@ -35,7 +42,9 @@ var ccKinds = map[string]rule.KindInfo{
 	},
 }
 
-const archsDirective = "dx_cuda_archs"
+const archsDirective = "dx_cuda_gpu_archs"
+
+var defaultCudaArchs = []string{"sm_89"}
 
 func configureCuda(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
 	if f == nil {
@@ -56,13 +65,17 @@ func configureCuda(c *config.Config, rel string, f *rule.File, rep common.Report
 
 func NewLanguage() language.Language {
 	return common.NewSingleLang(common.SingleLangSpec{
-		LanguageName:   languageName,
-		LibraryKind:    LibraryKind,
-		Kinds:          ccKinds,
-		DefsPackage:    "cc:defs.bzl",
-		ExtraKinds:     []string{CudaKind, TestKind},
-		KindDefs:       map[string]string{CudaKind: "@rules_dx//cuda:defs.bzl"},
-		IndexKinds:     []string{CudaKind},
+		LanguageName: languageName,
+		LibraryKind:  LibraryKind,
+		Kinds:        ccKinds,
+		DefsPackage:  "cc:defs.bzl",
+		ExtraKinds:   []string{CudaKind, TestKind, QtLibraryKind, QtTestKind},
+		KindDefs: map[string]string{
+			CudaKind:      "@rules_dx//cuda:defs.bzl",
+			QtLibraryKind: "@rules_dx//qt:defs.bzl",
+			QtTestKind:    "@rules_dx//qt:defs.bzl",
+		},
+		IndexKinds:     []string{CudaKind, QtLibraryKind},
 		Directives:     []string{archsDirective},
 		ConfigureExt:   configureCuda,
 		ImportAttr:     "hdrs",
@@ -78,13 +91,9 @@ func NewLanguage() language.Language {
 	})
 }
 
-// isCudaLibraryHeader reports whether a cuda_library hdrs entry is indexed for
-// includes: plain C/C++ headers and .cuh headers both count.
 func isCudaLibraryHeader(name string) bool { return IsHeader(name) || IsCudaHeader(name) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	// An Erlang app lists its c_src sources in its own erlang_nif rule.
-	// Gazelle owns only <dir>_cuda, so MergeStale must never see cuda_library.
 	owned := make(map[string]rule.KindInfo, len(kinds))
 	for k, v := range kinds {
 		if k != CudaKind {
@@ -100,6 +109,33 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	res.Imports = append(res.Imports, cuda.Imports...)
 	res.Empty = append(res.Empty, cuda.Empty...)
 	return res
+}
+
+func qtLibraryAttrs(r *rule.Rule, contents map[string][]byte) error {
+	modules, err := QtModules(contents)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(modules, []string{"core"}) {
+		r.SetAttr("modules", modules)
+	}
+	var hdrs, moc []string
+	for _, h := range r.AttrStrings("hdrs") {
+		if DefinesQtMeta(contents[h]) {
+			moc = append(moc, h)
+		} else {
+			hdrs = append(hdrs, h)
+		}
+	}
+	if len(moc) > 0 {
+		r.SetAttr("moc_hdrs", moc)
+		if len(hdrs) > 0 {
+			r.SetAttr("hdrs", hdrs)
+		} else {
+			r.DelAttr("hdrs")
+		}
+	}
+	return nil
 }
 
 func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
@@ -126,13 +162,43 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep 
 			}
 			return r
 		},
-		Extend: androidAttrs,
+		Extend: func(r *rule.Rule, files []string, contents map[string][]byte) error {
+			if err := androidAttrs(r, files, contents); err != nil {
+				return err
+			}
+			if usesQt(contents) {
+				r.SetKind(QtLibraryKind)
+				if err := qtLibraryAttrs(r, contents); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
 		Tests: &common.TestSpec{
 			Kind:     TestKind,
+			AltKinds: []string{QtTestKind},
+			Make: func(name, src string, content []byte) (*rule.Rule, error) {
+				kind := TestKind
+				if usesQt(map[string][]byte{src: content}) {
+					kind = QtTestKind
+				}
+				r := rule.NewRule(kind, name)
+				r.SetAttr("srcs", []string{src})
+				if kind == QtTestKind {
+					modules, err := QtModules(map[string][]byte{src: content})
+					if err != nil {
+						return nil, err
+					}
+					if !slices.Equal(modules, []string{"core", "test"}) {
+						r.SetAttr("modules", modules)
+					}
+				}
+				return r, nil
+			},
 			IsSource: func(name string) bool { return IsSource(name) && IsTestSource(name) },
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedSrcExts) },
 		},
-		Wrap:   common.WrapImportSet,
+		Wrap: common.WrapImportSet,
 	}, rep)
 }
 

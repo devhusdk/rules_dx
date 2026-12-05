@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::path::Path;
 
 use dx_adopt::StatusCheck;
@@ -6,15 +6,17 @@ use dx_path::state::LOCAL_DIR;
 use dx_setup::{CURRENT_LINK_NAME, CommitError, ENVIRONMENTS_DIR_NAME, SETUPS_DIR_NAME};
 
 use crate::exec::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
+use dx_path::state;
+use std::fs;
 
 const REFRESH: &str = "dx sync";
 
 fn tools(status: &str, detail: String, hint: &str) -> StatusCheck {
     StatusCheck {
-        name: "tools".to_owned(),
-        status: status.to_owned(),
         detail,
         hint: hint.to_owned(),
+        name: "tools".to_owned(),
+        status: status.to_owned(),
     }
 }
 
@@ -32,10 +34,10 @@ fn selection_error(error: &CommitError, workspace: &Path) -> StatusCheck {
 }
 
 fn leaf_problem(leaf: &Path, key: &str) -> Option<String> {
-    match std::fs::symlink_metadata(leaf) {
+    match fs::symlink_metadata(leaf) {
         Err(_) => Some(format!("{key} is missing")),
         Ok(meta) if !meta.file_type().is_symlink() => Some(format!("{key} is not a managed link")),
-        Ok(_) if std::fs::metadata(leaf).is_err() => {
+        Ok(_) if fs::metadata(leaf).is_err() => {
             Some(format!("{key} points at a missing Bazel artifact"))
         }
         Ok(_) => None,
@@ -58,7 +60,7 @@ pub(crate) fn managed_tools_check(workspace: &Path) -> StatusCheck {
     };
     let id = pair.environment.as_str();
     let short = id.get(..12).unwrap_or(id);
-    let dir = dx_path::state::local_dir(workspace)
+    let dir = state::local_dir(workspace)
         .join(ENVIRONMENTS_DIR_NAME)
         .join(id);
     if !dir.is_dir() {
@@ -70,15 +72,12 @@ pub(crate) fn managed_tools_check(workspace: &Path) -> StatusCheck {
             REFRESH,
         );
     }
-    let values = match std::fs::read_to_string(dir.join(ENV_VALUES_FILE)) {
-        Ok(text) => text,
-        Err(_) => {
-            return tools(
-                "error",
-                format!("unavailable: environment {short} has no readable {ENV_VALUES_FILE}"),
-                REFRESH,
-            );
-        }
+    let Ok(values) = fs::read_to_string(dir.join(ENV_VALUES_FILE)) else {
+        return tools(
+            "error",
+            format!("unavailable: environment {short} has no readable {ENV_VALUES_FILE}"),
+            REFRESH,
+        );
     };
     let keys: BTreeMap<String, String> = match serde_json::from_str(&values) {
         Ok(keys) => keys,
@@ -125,6 +124,8 @@ pub(crate) fn managed_tools_check(workspace: &Path) -> StatusCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use std::path::PathBuf;
 
     const ENV: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const GEN: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -150,12 +151,12 @@ mod tests {
         std::os::windows::fs::symlink_file(target, link).expect("symlink");
     }
 
-    fn select(root: &Path) -> std::path::PathBuf {
+    fn select(root: &Path) -> PathBuf {
         let env = root.join(".dx/local/environments").join(ENV);
-        std::fs::create_dir_all(env.join("artifacts")).expect("env");
-        std::fs::create_dir_all(root.join(".dx/local/generated").join(GEN)).expect("gen");
+        fs::create_dir_all(env.join("artifacts")).expect("env");
+        fs::create_dir_all(root.join(".dx/local/generated").join(GEN)).expect("gen");
         let record = root.join(".dx/local/setups").join(SETUP);
-        std::fs::create_dir_all(&record).expect("record");
+        fs::create_dir_all(&record).expect("record");
         link_dir(
             Path::new(&format!("../../environments/{ENV}/")),
             &record.join("environment"),
@@ -168,16 +169,16 @@ mod tests {
         env
     }
 
-    fn install(env: &Path, root: &Path, key: &str) -> std::path::PathBuf {
+    fn install(env: &Path, root: &Path, key: &str) -> PathBuf {
         let artifact = root.join(format!("bazel-out-{key}"));
-        std::fs::write(&artifact, "#!/bin/sh\n").expect("artifact");
+        fs::write(&artifact, "#!/bin/sh\n").expect("artifact");
         link_file(&artifact, &env.join("artifacts").join(key));
         artifact
     }
 
     #[test]
     fn unselected_environment_is_unknown() {
-        let scratch = dx_test_scratch::scratch("dx-status-tools-none-");
+        let scratch = dx_test_scratch::scratch("dx-status-tools-none-").unwrap();
         let check = managed_tools_check(scratch.path());
         assert_eq!(check.status, "warn");
         assert!(check.detail.starts_with("unknown:"), "{}", check.detail);
@@ -186,18 +187,18 @@ mod tests {
 
     #[test]
     fn selected_tools_are_available() {
-        let scratch = dx_test_scratch::scratch("dx-status-tools-ok-");
+        let scratch = dx_test_scratch::scratch("dx-status-tools-ok-").unwrap();
         let root = scratch.path();
         let env = select(root);
         install(&env, root, "tool");
-        std::fs::write(env.join("values.json"), r#"{"tool":"v"}"#).expect("values");
+        fs::write(env.join("values.json"), r#"{"tool":"v"}"#).expect("values");
         let check = managed_tools_check(root);
         assert_eq!(check.status, "ok", "{}", check.detail);
         assert_eq!(
             check.detail,
             "available: 1 managed tool in environment aaaaaaaaaaaa"
         );
-        std::fs::write(env.join("values.json"), "{}").expect("values");
+        fs::write(env.join("values.json"), "{}").expect("values");
         let empty = managed_tools_check(root);
         assert_eq!(empty.status, "ok");
         assert!(
@@ -209,13 +210,13 @@ mod tests {
 
     #[test]
     fn missing_and_corrupt_tools_fail() {
-        let scratch = dx_test_scratch::scratch("dx-status-tools-bad-");
+        let scratch = dx_test_scratch::scratch("dx-status-tools-bad-").unwrap();
         let root = scratch.path();
         let env = select(root);
         let artifact = install(&env, root, "gone");
-        std::fs::remove_file(&artifact).expect("rm artifact");
-        std::fs::write(env.join("artifacts/plain"), "copied").expect("plain");
-        std::fs::write(
+        fs::remove_file(&artifact).expect("rm artifact");
+        fs::write(env.join("artifacts/plain"), "copied").expect("plain");
+        fs::write(
             env.join("values.json"),
             r#"{"absent":"v","gone":"v","plain":"v"}"#,
         )
@@ -227,7 +228,7 @@ mod tests {
             "unavailable: environment aaaaaaaaaaaa: absent is missing; gone points at a missing Bazel artifact; plain is not a managed link"
         );
         assert_eq!(check.hint, "dx sync");
-        std::fs::write(env.join("values.json"), "not json").expect("values");
+        fs::write(env.join("values.json"), "not json").expect("values");
         let corrupt = managed_tools_check(root);
         assert_eq!(corrupt.status, "error");
         assert!(
@@ -235,13 +236,13 @@ mod tests {
             "{}",
             corrupt.detail
         );
-        std::fs::remove_file(env.join("values.json")).expect("rm values");
+        fs::remove_file(env.join("values.json")).expect("rm values");
         assert!(
             managed_tools_check(root)
                 .detail
                 .contains("no readable values.json")
         );
-        std::fs::remove_dir_all(&env).expect("rm env");
+        fs::remove_dir_all(&env).expect("rm env");
         let pruned = managed_tools_check(root);
         assert_eq!(pruned.status, "error");
         assert!(
@@ -255,9 +256,9 @@ mod tests {
 
     #[test]
     fn foreign_selection_fails_without_absolute_paths() {
-        let scratch = dx_test_scratch::scratch("dx-status-tools-foreign-");
+        let scratch = dx_test_scratch::scratch("dx-status-tools-foreign-").unwrap();
         let root = scratch.path();
-        std::fs::create_dir_all(root.join(".dx/local/setups/current")).expect("foreign dir");
+        fs::create_dir_all(root.join(".dx/local/setups/current")).expect("foreign dir");
         let check = managed_tools_check(root);
         assert_eq!(check.status, "error");
         assert!(check.detail.starts_with("unavailable:"), "{}", check.detail);

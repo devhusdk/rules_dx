@@ -1,84 +1,99 @@
-//! Drops outdated packages that the pull request policy skips.
-
 use crate::discover::Candidate;
 use crate::pr::GroupPlan;
+use dx_semver::Version;
 
-/// How big an update is.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+/// The level type.
 pub enum Level {
-    Patch,
-    Minor,
-    Major,
+    /// The major case.
+    Major = 2,
+    /// The minor case.
+    Minor = 1,
+    /// The patch case.
+    Patch = 0,
 }
 
 impl Level {
-    /// Reads `patch`, `minor` or `all`. `none` and anything else give `None`.
-    pub fn limit(text: &str) -> Option<Level> {
+    #[must_use]
+    /// Limit.
+    #[inline]
+    pub fn limit(text: &str) -> Option<Self> {
         match text {
-            "patch" => Some(Level::Patch),
-            "minor" => Some(Level::Minor),
-            "all" => Some(Level::Major),
+            "patch" => Some(Self::Patch),
+            "minor" => Some(Self::Minor),
+            "all" => Some(Self::Major),
             _ => None,
         }
     }
 }
 
-fn numbers(version: &str) -> Option<(u64, u64)> {
-    let start = version.find(|c: char| c.is_ascii_digit())?;
-    let end = version[start..]
-        .find(|c: char| !c.is_ascii_digit() && c != '.')
-        .map_or(version.len(), |i| start + i);
-    let mut parts = version[start..end]
-        .split('.')
-        .map(|part| part.parse::<u64>().ok());
-    let major = parts.next()??;
-    let minor = parts.next().unwrap_or(Some(0))?;
-    Some((major, minor))
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+/// The policy type.
+pub struct Policy {
+    /// The allow major field.
+    pub allow_major: bool,
+    /// The cutoff field.
+    pub cutoff: Option<String>,
 }
 
-/// Sizes the move from `current` to `latest`. Zero-major versions treat a minor bump as major.
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The skip type.
+pub struct Skip {
+    /// The candidate field.
+    pub candidate: Candidate,
+    /// The reason field.
+    pub reason: &'static str,
+}
+
+fn numbers(version: &str) -> Option<(u64, u64)> {
+    let start = version.find(|ch: char| ch.is_ascii_digit())?;
+    let tail = version.get(start..)?;
+    let end = tail
+        .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
+        .unwrap_or(tail.len());
+    let dotted = tail.get(..end)?.trim_end_matches('.');
+    let parsed = Version::parse(dotted).ok()?;
+    Some((parsed.major(), parsed.minor()))
+}
+
+#[must_use]
+/// Level.
+#[inline]
 pub fn level(current: &str, latest: &str) -> Level {
-    let (Some((cm, cn)), Some((lm, ln))) = (numbers(current), numbers(latest)) else {
+    let (Some((cur_major, cur_minor)), Some((new_major, new_minor))) =
+        (numbers(current), numbers(latest))
+    else {
         return Level::Major;
     };
-    if cm != lm || (cm == 0 && cn != ln) {
+    if cur_major != new_major || (cur_major == 0 && cur_minor != new_minor) {
         Level::Major
-    } else if cn != ln {
+    } else if cur_minor != new_minor {
         Level::Minor
     } else {
         Level::Patch
     }
 }
 
-/// What to drop.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Policy {
-    pub allow_major: bool,
-    pub cutoff: Option<String>,
-}
-
-/// A dropped package and why.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Skip {
-    pub candidate: Candidate,
-    pub reason: &'static str,
-}
-
-/// Splits candidates into the ones to update and the ones skipped.
-pub fn filter(candidates: &[Candidate], policy: &Policy) -> (Vec<Candidate>, Vec<Skip>) {
+#[must_use]
+/// Filter.
+#[inline]
+pub fn filter(
+    candidates: &[Candidate],
+    policy: &Policy,
+    urgent: &mut dyn FnMut(&Candidate) -> bool,
+) -> (Vec<Candidate>, Vec<Skip>) {
     let mut kept = Vec::new();
     let mut skipped = Vec::new();
     for candidate in candidates {
-        let reason = if !policy.allow_major
+        let verdict = if !policy.allow_major
             && level(&candidate.current, &candidate.latest) == Level::Major
         {
             Some("major")
-        } else if too_new(candidate, policy.cutoff.as_deref()) {
-            Some("too new")
         } else {
-            None
+            (too_new(candidate, policy.cutoff.as_deref()) && !urgent(candidate))
+                .then_some("too new")
         };
-        match reason {
+        match verdict {
             Some(reason) => skipped.push(Skip {
                 candidate: candidate.clone(),
                 reason,
@@ -90,31 +105,33 @@ pub fn filter(candidates: &[Candidate], policy: &Policy) -> (Vec<Candidate>, Vec
 }
 
 fn too_new(candidate: &Candidate, cutoff: Option<&str>) -> bool {
-    let (Some(cutoff), Some(published)) = (cutoff, candidate.published.as_deref()) else {
+    let (Some(limit), Some(published)) = (cutoff, candidate.published.as_deref()) else {
         return false;
     };
     let Some(date) = published.get(..10) else {
         return false;
     };
     let iso = date.len() == 10
-        && date.bytes().enumerate().all(|(i, b)| {
-            if i == 4 || i == 7 {
-                b == b'-'
+        && date.bytes().enumerate().all(|(index, byte)| {
+            if index == 4 || index == 7 {
+                byte == b'-'
             } else {
-                b.is_ascii_digit()
+                byte.is_ascii_digit()
             }
         });
-    iso && date > cutoff
+    iso && date > limit
 }
 
-/// Says whether every package in the group is within `limit`. `None` means never.
+#[must_use]
+/// Automerge.
+#[inline]
 pub fn automerge(limit: Option<Level>, plan: &GroupPlan) -> bool {
-    let Some(limit) = limit else {
+    let Some(ceiling) = limit else {
         return false;
     };
     plan.items.iter().all(|item| {
         !item.candidate.prerelease
-            && level(&item.candidate.current, &item.candidate.latest) <= limit
+            && level(&item.candidate.current, &item.candidate.latest) <= ceiling
     })
 }
 
@@ -149,6 +166,9 @@ mod tests {
         assert_eq!(level("v1.2.3", "v1.3.0"), Level::Minor);
         assert_eq!(level("latest", "1.0.0"), Level::Major);
         assert_eq!(level("1.0.0", ""), Level::Major);
+        assert_eq!(level("1.2", "1.2.0"), Level::Patch);
+        assert_eq!(level("1.3.0-rc1", "1.3.0"), Level::Patch);
+        assert_eq!(level("1.2.0", "1.3.0-rc1"), Level::Minor);
     }
 
     #[test]
@@ -164,10 +184,10 @@ mod tests {
             allow_major: false,
             cutoff: Some("2026-01-31".into()),
         };
-        let (kept, skipped) = filter(&all, &policy);
-        let kept: Vec<_> = kept.iter().map(|c| c.package.as_str()).collect();
-        assert_eq!(kept, ["a", "b", "e"]);
-        let why: Vec<_> = skipped.iter().map(|s| s.reason).collect();
+        let (kept, skipped) = filter(&all, &policy, &mut |_| false);
+        let names: Vec<_> = kept.iter().map(|item| item.package.as_str()).collect();
+        assert_eq!(names, ["a", "b", "e"]);
+        let why: Vec<_> = skipped.iter().map(|skip| skip.reason).collect();
         assert_eq!(why, ["major", "too new"]);
     }
 
@@ -180,24 +200,49 @@ mod tests {
         let policy = Policy {
             allow_major: true,
             cutoff: Some("2026-01-31".into()),
-            ..Policy::default()
         };
-        let (kept, skipped) = filter(&all, &policy);
+        let (kept, skipped) = filter(&all, &policy, &mut |_| false);
         assert_eq!(kept.len(), 1);
         assert_eq!(skipped[0].candidate.package, "b");
+    }
+
+    #[test]
+    fn an_urgent_candidate_ignores_the_min_age_but_not_the_major_rule() {
+        let all = [
+            candidate("a", "1.0.0", "1.0.1", Some("2026-02-01")),
+            candidate("b", "1.0.0", "1.0.1", Some("2026-02-01")),
+            candidate("c", "1.0.0", "2.0.0", Some("2026-02-01")),
+        ];
+        let policy = Policy {
+            allow_major: false,
+            cutoff: Some("2026-01-31".into()),
+        };
+        let mut asked = Vec::new();
+        let (kept, skipped) = filter(&all, &policy, &mut |item| {
+            asked.push(item.package.clone());
+            item.package != "b"
+        });
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].package, "a");
+        let why: Vec<_> = skipped
+            .iter()
+            .map(|skip| (skip.candidate.package.as_str(), skip.reason))
+            .collect();
+        assert_eq!(why, [("b", "too new"), ("c", "major")]);
+        assert_eq!(asked, ["a", "b"]);
     }
 
     #[test]
     fn automerge_checks_every_package() {
         let items: Vec<Item> = [("a", "1.0.0", "1.0.1"), ("b", "1.0.0", "1.2.0")]
             .into_iter()
-            .map(|(p, c, l)| Item {
-                candidate: candidate(p, c, l, None),
+            .map(|(package, current, latest)| Item {
+                candidate: candidate(package, current, latest, None),
                 registry: Registry::Crates,
                 untagged: false,
             })
             .collect();
-        let plans = plan(&items);
+        let plans = plan(&items, &[]);
         assert!(!automerge(Some(Level::Patch), &plans[0]));
         assert!(automerge(Some(Level::Minor), &plans[0]));
         assert!(!automerge(None, &plans[0]));
@@ -214,7 +259,7 @@ mod tests {
             registry: Registry::Crates,
             untagged: false,
         }];
-        let plans = plan(&items);
+        let plans = plan(&items, &[]);
         assert!(!automerge(Some(Level::Major), &plans[0]));
     }
 }

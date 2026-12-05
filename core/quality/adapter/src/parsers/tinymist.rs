@@ -1,34 +1,36 @@
-use super::{FileFinding, ParseError, as_text, code_name, finding, known_spelled};
+//! Parser for tinymist output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, known_spelled};
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "tinymist";
 const RULE_ID: &str = "tinymist/lint";
 
-/// Findings from one `tinymist lint --diagnostic-format short` run over a single file.
+/// Parses tinymist.
 ///
-/// Every diagnostic is a `<path>:<line>:<col>: <severity>: <message>` line on stderr, and the
-/// tool exits 1 when it printed any. Diagnostics for files outside `files` (modules the file
-/// imports) are dropped, but they still count as output. Exit 0 with output, exit 1 without
-/// output, any other exit and any line outside the format are errors, never a clean run.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_tinymist(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let stdout = as_text(TOOL, stdout)?;
-    let stderr = as_text(TOOL, stderr)?;
-    if stdout.contains('\u{1b}') || stderr.contains('\u{1b}') {
+    let stdout_text = as_text(TOOL, stdout)?;
+    let stderr_text = as_text(TOOL, stderr)?;
+    if stdout_text.contains('\u{1b}') || stderr_text.contains('\u{1b}') {
         return Err(ParseError::shape(TOOL, "unexpected ANSI escape in output"));
     }
     let mut findings: Vec<FileFinding> = Vec::new();
-    let mut lines = 0;
-    for line in stdout.lines().chain(stderr.lines()) {
-        let line = line.trim_end();
+    let mut lines = 0usize;
+    for raw in stdout_text.lines().chain(stderr_text.lines()) {
+        let line = raw.trim_end();
         if line.is_empty() {
             continue;
         }
-        lines += 1;
+        lines += 1usize;
         let diagnostic = split_diagnostic(line).ok_or_else(|| {
             ParseError::shape(TOOL, format!("line outside the short format: {line}"))
         })?;
@@ -62,36 +64,34 @@ pub fn parse_tinymist(
     }
 }
 
-struct Diagnostic<'a> {
-    path: &'a str,
-    line: u64,
+struct Diagnostic<'input> {
     column: u64,
+    line: u64,
+    message: &'input str,
+    path: &'input str,
     severity: ToolSeverity,
-    message: &'a str,
 }
 
-/// Splits at the first `:<line>:<col>: <severity>: ` so drive letters and colons in the message
-/// are left alone. The line is 1-based and the column a 0-based count of characters.
 fn split_diagnostic(text: &str) -> Option<Diagnostic<'_>> {
     text.match_indices(':').find_map(|(at, _)| {
-        let rest = &text[at + 1..];
-        let (line, rest) = rest.split_once(':')?;
-        let (column, rest) = rest.split_once(": ")?;
-        let (severity, message) = rest.split_once(": ")?;
-        let severity = match severity {
+        let rest = text.get(at + 1..)?;
+        let (line_text, after_line) = rest.split_once(':')?;
+        let (column_text, after_column) = after_line.split_once(": ")?;
+        let (severity_text, message) = after_column.split_once(": ")?;
+        let severity = match severity_text {
             "error" => ToolSeverity::Error,
             "warning" => ToolSeverity::Warning,
             "hint" | "info" | "note" => ToolSeverity::Info,
             _ => return None,
         };
-        let line: u64 = line.parse().ok().filter(|value| *value > 0)?;
-        let column: u64 = column.parse::<u64>().ok()?.checked_add(1)?;
+        let line: u64 = line_text.parse().ok().filter(|value| *value > 0)?;
+        let column: u64 = column_text.parse::<u64>().ok()?.checked_add(1)?;
         Some(Diagnostic {
-            path: &text[..at],
-            line,
             column,
-            severity,
+            line,
             message,
+            path: text.get(..at)?,
+            severity,
         })
     })
 }
@@ -108,7 +108,8 @@ mod tests {
 
     #[test]
     fn tinymist_clean_is_empty() {
-        assert!(parse("", 0).expect("parsed").is_empty());
+        let actual = parse("", 0).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
@@ -136,7 +137,7 @@ mod tests {
         let out = parse_tinymist(
             b"",
             b"C:\\s\\a.typ:1:2: error: bad: thing\n",
-            Some(1),
+            Some(1i32),
             &files,
         )
         .expect("parsed");
@@ -146,17 +147,25 @@ mod tests {
     #[test]
     fn tinymist_drops_files_that_were_not_passed() {
         let out = parse("/s/lib.typ:1:1: error: bad\n", 1).expect("parsed");
-        assert!(out.is_empty());
+        assert!(out.is_empty(), "{out:?}");
     }
 
     #[test]
     fn tinymist_fails_closed() {
-        assert!(parse("", 1).is_err());
-        assert!(parse("/s/a.typ:1:1: error: bad\n", 0).is_err());
-        assert!(parse("", 2).is_err());
-        assert!(parse_tinymist(b"", b"", None, &FILES).is_err());
-        assert!(parse("error: file not found (searched at /s/b.typ)\n", 1).is_err());
-        assert!(parse("/s/a.typ:0:0: error: bad\n", 1).is_err());
-        assert!(parse("\u{1b}[31m/s/a.typ:1:1: error: bad\n", 1).is_err());
+        assert!(parse("", 1).err().is_some());
+        assert!(parse("/s/a.typ:1:1: error: bad\n", 0).err().is_some());
+        assert!(parse("", 2).err().is_some());
+        assert!(parse_tinymist(b"", b"", None, &FILES).err().is_some());
+        assert!(
+            parse("error: file not found (searched at /s/b.typ)\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(parse("/s/a.typ:0:0: error: bad\n", 1).err().is_some());
+        assert!(
+            parse("\u{1b}[31m/s/a.typ:1:1: error: bad\n", 1)
+                .err()
+                .is_some()
+        );
     }
 }

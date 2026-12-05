@@ -1,7 +1,7 @@
 {
   "$schema": "../core/modules/lang.schema.json",
   "name": "cloudformation",
-  "title": "cloudformation",
+  "title": "CloudFormation",
   "family": "core",
   "ecosystems": [],
   "manifests": [],
@@ -24,11 +24,24 @@
   ],
   "quality": {
     "bzl": "cloudformation/private/quality:cloudformation.bzl",
-    "every_workspace": true,
+    "classes": [
+      "cloudformation"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "cfn_lint",
+        "trivy_config",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".yaml",
       ".yml",
-      ".json"
+      ".json",
+      ".template"
     ],
     "aspects": {
       "lint": [

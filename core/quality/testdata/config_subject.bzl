@@ -2,6 +2,8 @@
 
 load(":test_configs.bzl", "TEST_CONFIGS", "TEST_CONFIG_SETTINGS")
 
+visibility(["//android/...", "//avro/...", "//core/...", "//flutter/...", "//php/...", "//qt/...", "//tools/..."])
+
 def _config_transition_impl(_settings, attr):
     """Writes the settings of the configuration named by the config attribute."""
     return TEST_CONFIGS[attr.config]
@@ -20,8 +22,20 @@ def config_attr():
         values = sorted(TEST_CONFIGS.keys()),
     )
 
+SubjectResultsInfo = provider(
+    doc = "Real aspect results of a subject's target, kept out of its output groups so dx check skips dirty fixtures.",
+    fields = {
+        "results": "depset of File: the dx_results output group of the target.",
+    },
+)
+
+def _subject_results(subject):
+    if SubjectResultsInfo in subject:
+        return subject[SubjectResultsInfo].results
+    return subject[OutputGroupInfo].dx_results
+
 def _config_results_impl(ctx):
-    files = depset(transitive = [subject[OutputGroupInfo].dx_results for subject in ctx.attr.subject])
+    files = depset(transitive = [_subject_results(subject) for subject in ctx.attr.subject])
     if not ctx.attr.allow_empty and not files.to_list():
         fail("%s: no result files" % ctx.label)
     return [DefaultInfo(files = files, runfiles = ctx.runfiles(transitive_files = files))]
@@ -36,25 +50,29 @@ config_results = rule(
     },
 )
 
-def config_subject_rule(aspects = [], providers = []):
+def config_subject_rule(aspects = [], providers = [], cfg = None):
     """Returns a rule that builds its target under one TEST_CONFIGS entry and forwards the listed providers.
 
     Args:
-        aspects: aspects applied to the target under the entry.
-        providers: providers of the target, with its aspects, that the subject forwards.
+      aspects: Aspects applied to the target.
+      providers: Providers of the target the rule forwards.
+      cfg: Incoming transition of the rule, applied before the TEST_CONFIGS entry.
 
     Returns:
-        A rule with the config and target attributes.
+      The rule.
     """
 
     def _impl(ctx):
         target = ctx.attr.target[0]
         forwarded = [target[provider] for provider in providers if provider in target]
-        return [DefaultInfo(files = target[DefaultInfo].files)] + forwarded
+        groups = target[OutputGroupInfo] if OutputGroupInfo in target else {}
+        results = SubjectResultsInfo(results = groups["dx_results"] if "dx_results" in groups else depset())
+        return [DefaultInfo(files = target[DefaultInfo].files), results] + forwarded
 
     return rule(
         implementation = _impl,
         doc = "Builds the target under one TEST_CONFIGS entry.",
+        cfg = cfg,
         attrs = {
             "config": config_attr(),
             "target": attr.label(doc = "Target built under the entry.", mandatory = True, cfg = config_transition, aspects = aspects),

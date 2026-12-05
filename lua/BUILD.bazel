@@ -1,6 +1,24 @@
 exports_files([
+    "BUILD.bazel",
     "README.md",
     "defs.bzl",
     "extensions.bzl",
     "lang.json",
+    "pins.json",
 ])
+
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + [
+        "BUILD.bazel",
+        "pins.json",
+    ],
+    visibility = ["//:__subpackages__"],
+)

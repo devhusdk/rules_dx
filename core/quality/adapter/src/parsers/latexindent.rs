@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name, unformatted_at};
+//! Parser for latexindent output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, unformatted_at};
 use crate::ColumnEncoding;
 
 const HOME_WARNING: &str = "Use of uninitialized value $homeDir in concatenation";
@@ -6,13 +8,12 @@ const TOOL: &str = "latexindent";
 
 const FATAL: &str = "FATAL:";
 
-/// `latexindent -k FILE` prints the re-indented document on stdout and exits 0 when the document
-/// body is unchanged and 1 when it would change. Nothing is written in check mode. A fatal
-/// condition (a missing file, say) prints `FATAL: ...` and exits 3. The check runs on one file
-/// per process, so the single checked file is the one a dirty exit names.
+/// Parses latexindent.
 ///
-/// Exit 0 is only clean with an empty stderr, so a crash that still ends at exit 0 is never read
-/// as clean, and exit 1 needs a document on stdout.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_latexindent(
     stdout: &[u8],
     stderr: &[u8],
@@ -34,12 +35,10 @@ pub fn parse_latexindent(
         .find(|line| line.starts_with(FATAL))
     {
         return Err(ParseError::Incomplete {
-            tool: TOOL,
             detail: line.to_owned(),
+            tool: TOOL,
         });
     }
-    // The hermetic runner environment has no HOME, so latexindent warns once while it looks for
-    // a user settings file. That warning is expected and carries no result.
     let unexpected = diagnostics
         .lines()
         .map(str::trim)
@@ -83,8 +82,10 @@ mod tests {
 
     #[test]
     fn latexindent_exit_zero_is_clean_even_for_an_empty_document() {
-        assert!(parse(DOC, "", 0).expect("parsed").is_empty());
-        assert!(parse("", "", 0).expect("parsed").is_empty());
+        let actual = parse(DOC, "", 0).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
+        let empty = parse("", "", 0).expect("parsed");
+        assert!(empty.is_empty(), "{empty:?}");
     }
 
     #[test]
@@ -97,16 +98,19 @@ mod tests {
 
     #[test]
     fn latexindent_exit_one_without_a_document_is_malformed() {
-        assert!(parse("", "", 1).is_err());
-        assert!(parse(" \n", "", 1).is_err());
+        assert!(parse("", "", 1).err().is_some());
+        assert!(parse(" \n", "", 1).err().is_some());
     }
 
     #[test]
     fn latexindent_fatal_is_an_incomplete_run_at_any_exit() {
         let fatal = "FATAL: I couldn't find a.tex, are you sure it exists?\n  Exiting\n";
-        for code in [0, 1, 3] {
+        for code in [0i32, 1i32, 3i32] {
             let error = parse(fatal, "", code).expect_err("fatal");
-            assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
+            assert!(
+                matches!(error, ParseError::Incomplete { .. }),
+                "{error}"
+            );
         }
         assert!(matches!(
             parse("", fatal, 3).expect_err("fatal"),
@@ -116,16 +120,20 @@ mod tests {
 
     #[test]
     fn latexindent_unknown_exit_stderr_and_signals_are_never_clean() {
-        assert!(parse(DOC, "", 2).is_err());
-        assert!(parse("", "", 3).is_err());
-        assert!(parse(DOC, "Can't locate Foo.pm\n", 0).is_err());
-        assert!(parse(DOC, "warning\n", 1).is_err());
-        assert!(parse_latexindent(b"", b"", None, &FILES).is_err());
+        assert!(parse(DOC, "", 2).err().is_some());
+        assert!(parse("", "", 3).err().is_some());
+        assert!(parse(DOC, "Can't locate Foo.pm\n", 0).err().is_some());
+        assert!(parse(DOC, "warning\n", 1).err().is_some());
+        assert!(parse_latexindent(b"", b"", None, &FILES).err().is_some());
     }
 
     #[test]
     fn latexindent_checks_exactly_one_file() {
-        assert!(parse_latexindent(b"", b"", Some(0), &[]).is_err());
-        assert!(parse_latexindent(b"", b"", Some(0), &["a.tex", "b.tex"]).is_err());
+        assert!(parse_latexindent(b"", b"", Some(0i32), &[]).err().is_some());
+        assert!(
+            parse_latexindent(b"", b"", Some(0i32), &["a.tex", "b.tex"])
+                .err()
+                .is_some()
+        );
     }
 }

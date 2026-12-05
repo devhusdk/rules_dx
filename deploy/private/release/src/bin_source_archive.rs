@@ -1,34 +1,43 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+
+use dx_atomic_fs::path_io;
+use dx_release_tools::ReleaseError;
+use dx_release_tools::candidate::{PINS_PATH, RUNTIMES_PATH};
+
+const TOOL: &str = "source_archive";
 
 struct SourceArchiveInputs<'a> {
     tag: &'a str,
     commit: &'a str,
     out_dir: PathBuf,
-    pins: Option<PathBuf>,
+    overrides: Vec<(&'static str, PathBuf)>,
 }
 
+const FLAGS: [(&str, &str); 2] = [("--pins", PINS_PATH), ("--runtimes", RUNTIMES_PATH)];
+
 fn parse_source_archive_args(argv: &[String]) -> Option<SourceArchiveInputs<'_>> {
-    let pins = match argv.len() {
-        4 => None,
-        6 if argv[4] == "--pins" => Some(PathBuf::from(&argv[5])),
-        _ => return None,
+    let [_, tag, commit, out_dir, flags @ ..] = argv else {
+        return None;
     };
+    let mut overrides = Vec::new();
+    for pair in flags.chunks(2) {
+        let [flag, file] = pair else {
+            return None;
+        };
+        let (_, path) = FLAGS.iter().find(|(name, _)| name == flag)?;
+        if overrides.iter().any(|(seen, _)| seen == path) {
+            return None;
+        }
+        overrides.push((*path, PathBuf::from(file)));
+    }
     Some(SourceArchiveInputs {
-        tag: &argv[1],
-        commit: &argv[2],
-        out_dir: PathBuf::from(&argv[3]),
-        pins,
+        tag,
+        commit,
+        out_dir: PathBuf::from(out_dir),
+        overrides,
     })
 }
 
@@ -38,24 +47,30 @@ fn workspace_dir_of(value: Option<OsString>) -> Option<PathBuf> {
         .filter(|path| !path.as_os_str().is_empty() && path.is_absolute())
 }
 
-fn write_with(inputs: &SourceArchiveInputs<'_>, repo: Option<PathBuf>) -> Result<String, String> {
-    let repo = repo.ok_or_else(|| {
-        "source_archive: BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)"
-            .to_owned()
-    })?;
+fn write_with(
+    inputs: &SourceArchiveInputs<'_>,
+    repo: Option<PathBuf>,
+) -> Result<String, ReleaseError> {
+    let repo = repo.ok_or(ReleaseError::NoWorkspace { tool: TOOL })?;
     let candidate = dx_release_tools::release_candidate(inputs.tag, Some(inputs.commit))?;
-    let pins =
-        match &inputs.pins {
-            Some(path) => Some(std::fs::read(path).map_err(|error| {
-                format!("source_archive: cannot read {}: {error}", path.display())
-            })?),
-            None => None,
-        };
+    let contents = inputs
+        .overrides
+        .iter()
+        .map(|(path, file)| {
+            path_io::read(file)
+                .map(|data| (*path, data))
+                .map_err(|source| ReleaseError::Io { tool: TOOL, source })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let overrides: Vec<(&str, &[u8])> = contents
+        .iter()
+        .map(|(path, data)| (*path, data.as_slice()))
+        .collect();
     let built = dx_release_tools::candidate::write_release_source(
         &repo,
         &candidate,
         &inputs.out_dir,
-        pins.as_deref(),
+        &overrides,
     )?;
     Ok(format!(
         "source_archive: wrote {} sha256 {} to {}\n",
@@ -65,12 +80,12 @@ fn write_with(inputs: &SourceArchiveInputs<'_>, repo: Option<PathBuf>) -> Result
     ))
 }
 
-// LCOV_EXCL_START - reason: process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_START - reason: process shim, issue: 1055
 fn run(argv: &[String]) -> i32 {
     let Some(inputs) = parse_source_archive_args(argv) else {
         return dx_release_tools::bin_usage(
             "source_archive",
-            "<tag> <commit> <out-dir> [--pins FILE]",
+            "<tag> <commit> <out-dir> [--pins FILE] [--runtimes FILE]",
         );
     };
     let repo = workspace_dir_of(std::env::var_os("BUILD_WORKSPACE_DIRECTORY"));
@@ -86,7 +101,7 @@ fn run(argv: &[String]) -> i32 {
 fn main() {
     std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
 }
-// LCOV_EXCL_STOP - reason: end process shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
 #[cfg(test)]
 mod tests {
@@ -111,6 +126,12 @@ mod tests {
             parse_source_archive_args(&argv_of(&["s", "v1", "abc", "/o", "--pins", "f", "g"]))
                 .is_none()
         );
+        assert!(
+            parse_source_archive_args(&argv_of(&[
+                "s", "v1", "abc", "/o", "--pins", "f", "--pins", "g"
+            ]))
+            .is_none()
+        );
     }
 
     #[test]
@@ -120,21 +141,29 @@ mod tests {
         assert_eq!(parsed.tag, "v1.0.0");
         assert_eq!(parsed.commit, "abc");
         assert_eq!(parsed.out_dir, PathBuf::from("/out"));
-        assert_eq!(parsed.pins, None);
+        assert_eq!(parsed.overrides, [] as [(&str, PathBuf); 0]);
     }
 
     #[test]
-    fn parse_reads_the_pins_file() {
+    fn parse_maps_each_flag_to_the_file_it_replaces() {
         let argv = argv_of(&[
             "source_archive",
             "v1.0.0",
             "abc",
             "/out",
+            "--runtimes",
+            "/r.json",
             "--pins",
             "/p.bzl",
         ]);
         let parsed = parse_source_archive_args(&argv).expect("parsed");
-        assert_eq!(parsed.pins, Some(PathBuf::from("/p.bzl")));
+        assert_eq!(
+            parsed.overrides,
+            [
+                (RUNTIMES_PATH, PathBuf::from("/r.json")),
+                (PINS_PATH, PathBuf::from("/p.bzl"))
+            ]
+        );
     }
 
     #[test]
@@ -143,7 +172,13 @@ mod tests {
         let argv = argv_of(&["s", "v1.0.0", &commit, "/out", "--pins", "/nope/p.bzl"]);
         let parsed = parse_source_archive_args(&argv).expect("parsed");
         let error = write_with(&parsed, Some(PathBuf::from("/ws"))).expect_err("no file");
-        assert!(error.contains("cannot read /nope/p.bzl"), "{error}");
+        assert!(matches!(error, ReleaseError::Io { .. }));
+        assert!(
+            error
+                .to_string()
+                .starts_with("source_archive: cannot read /nope/p.bzl: "),
+            "{error}"
+        );
     }
 
     #[test]
@@ -151,9 +186,10 @@ mod tests {
         assert_eq!(workspace_dir_of(None), None);
         assert_eq!(workspace_dir_of(Some(OsString::new())), None);
         assert_eq!(workspace_dir_of(Some(OsString::from("rel"))), None);
+        let absolute = std::env::temp_dir();
         assert_eq!(
-            workspace_dir_of(Some(OsString::from("/ws"))),
-            Some(PathBuf::from("/ws"))
+            workspace_dir_of(Some(absolute.clone().into_os_string())),
+            Some(absolute)
         );
     }
 
@@ -162,12 +198,24 @@ mod tests {
         let argv = argv_of(&["source_archive", "v1.0.0", "abc", "/out"]);
         let parsed = parse_source_archive_args(&argv).expect("parsed");
         let error = write_with(&parsed, None).expect_err("no workspace");
-        assert!(error.contains("BUILD_WORKSPACE_DIRECTORY"), "{error}");
+        assert!(matches!(error, ReleaseError::NoWorkspace { .. }));
+        assert_eq!(
+            error.to_string(),
+            "source_archive: BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)"
+        );
         let error = write_with(&parsed, Some(PathBuf::from("/ws"))).expect_err("bad commit");
-        assert!(error.contains("invalid commit"), "{error}");
+        assert!(matches!(
+            error,
+            ReleaseError::Tag(dx_release_tools::TagError::Candidate(_))
+        ));
+        assert!(error.to_string().contains("invalid commit"), "{error}");
         let argv = argv_of(&["source_archive", "1.0.0", &"a".repeat(40), "/out"]);
         let parsed = parse_source_archive_args(&argv).expect("parsed");
         let error = write_with(&parsed, Some(PathBuf::from("/ws"))).expect_err("bad tag");
-        assert!(error.contains("must be v<SemVer>"), "{error}");
+        assert!(matches!(
+            error,
+            ReleaseError::Tag(dx_release_tools::TagError::NotVPrefixed { .. })
+        ));
+        assert!(error.to_string().contains("must be v<SemVer>"), "{error}");
     }
 }

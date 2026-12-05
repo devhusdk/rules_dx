@@ -1,26 +1,12 @@
-//! Converts a JVM doc adapter's "jvm api v1" JSON into one validated DocIr shard.
-//!
-//! Id rules: Kotlin top-level declarations use the Kotlin FQ name, never `FileKt`. An
-//! overload list holds erased simple types without `?` or generics. An extension's receiver
-//! type comes first, so `fun Circle.grow(by: Double)` is `grow(Circle,Double)`. A companion
-//! object is `Circle.Companion`. A Kotlin extension property carries a `receiver` type and gets
-//! `a.area@Circle`, so `val Circle.area` and `val Square.area` stay distinct. A Scala object
-//! is named `Name$` in `qualified`, so a class and its companion get distinct ids. Kinds `object`, `trait`, `typealias`, `function` and
-//! `property` are accepted only for the languages that have them.
+//! JVM documentation JSON converter.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::{BTreeMap, BTreeSet};
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
 use std::fs;
-use std::path::Path;
 
 use documentation_ir::escape_segment;
 use documentation_ir::json::{field, string};
@@ -30,123 +16,6 @@ use documentation_ir::proto::{
 use serde_json::{Map, Value};
 
 const FORMAT: u64 = 1;
-const LANGUAGES: [&str; 3] = ["java", "kotlin", "scala"];
-
-/// The inputs of one conversion.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub json: String,
-    pub language: String,
-    pub package: String,
-    pub srcs_manifest: String,
-    pub dep_shards: Vec<String>,
-    pub out: String,
-}
-
-/// The usage line shown for a rejected invocation.
-pub fn usage() -> &'static str {
-    "usage: jvm_convert --json FILE --language java|kotlin|scala --package NAME \
-     --srcs-manifest FILE [--dep-shard FILE]... --out FILE"
-}
-
-/// Parses argv into inputs, or returns the rejection text.
-pub fn parse(args: &[String]) -> Result<Options, String> {
-    let mut options = Options::default();
-    let mut index = 0;
-    while index < args.len() {
-        let flag = args[index].as_str();
-        let Some(value) = args.get(index + 1) else {
-            return Err(format!("{flag} needs a value"));
-        };
-        if value.is_empty() {
-            return Err(format!("{flag} must not be empty"));
-        }
-        if flag == "--dep-shard" {
-            options.dep_shards.push(value.clone());
-            index += 2;
-            continue;
-        }
-        let slot = match flag {
-            "--json" => &mut options.json,
-            "--language" => &mut options.language,
-            "--package" => &mut options.package,
-            "--srcs-manifest" => &mut options.srcs_manifest,
-            "--out" => &mut options.out,
-            _ => return Err(format!("unknown argument '{flag}'")),
-        };
-        if !slot.is_empty() {
-            return Err(format!("{flag} given more than once"));
-        }
-        *slot = value.clone();
-        index += 2;
-    }
-    for (flag, value) in [
-        ("--json", &options.json),
-        ("--language", &options.language),
-        ("--package", &options.package),
-        ("--srcs-manifest", &options.srcs_manifest),
-        ("--out", &options.out),
-    ] {
-        if value.is_empty() {
-            return Err(format!("{flag} is required"));
-        }
-    }
-    if !LANGUAGES.contains(&options.language.as_str()) {
-        return Err(format!(
-            "--language '{}' is not supported",
-            options.language
-        ));
-    }
-    Ok(options)
-}
-
-/// Reads, converts, validates and writes one shard, leaving no output on failure.
-pub fn run(options: &Options) -> Result<(), String> {
-    let read = |path: &str| fs::read(path).map_err(|error| format!("cannot read {path}: {error}"));
-    let json = String::from_utf8(read(&options.json)?)
-        .map_err(|_| format!("{} is not UTF-8", options.json))?;
-    let manifest = String::from_utf8(read(&options.srcs_manifest)?)
-        .map_err(|_| format!("{} is not UTF-8", options.srcs_manifest))?;
-    let mut deps = Vec::new();
-    for path in &options.dep_shards {
-        let shard = documentation_ir::decode_shard(&read(path)?)
-            .map_err(|error| format!("cannot decode dep shard {path}: {error:?}"))?;
-        deps.push(shard);
-    }
-    let shard = convert(&json, &options.language, &options.package, &manifest, &deps)?;
-    let bytes = documentation_ir::encode_shard(&shard)
-        .map_err(|error| format!("cannot encode IR: {error:?}"))?;
-    let out = Path::new(&options.out);
-    let temp = out.with_extension("tmp");
-    fs::write(&temp, bytes).map_err(|error| format!("cannot write {}: {error}", temp.display()))?;
-    fs::rename(&temp, out).map_err(|error| {
-        let _ = fs::remove_file(&temp);
-        format!("cannot write {}: {error}", options.out)
-    })
-}
-
-fn optional<'a>(object: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
-    object.get(key).filter(|value| !value.is_null())
-}
-
-fn strings(value: &Value, what: &str, at: &str) -> Result<Vec<String>, String> {
-    value
-        .as_array()
-        .ok_or_else(|| format!("{at} '{what}' is not a list"))?
-        .iter()
-        .map(|item| {
-            item.as_str()
-                .map(str::to_owned)
-                .ok_or_else(|| format!("{at} '{what}' holds a non-string"))
-        })
-        .collect()
-}
-
-struct Kind {
-    kind: SymbolKind,
-    callable: bool,
-}
-
 const JAVA_KINDS: &[&str] = &[
     "constructor",
     "method",
@@ -185,6 +54,160 @@ const SCALA_KINDS: &[&str] = &[
     "enum_constant",
     "package",
 ];
+const LANGUAGES: [&str; 3] = ["java", "kotlin", "scala"];
+
+struct Kind {
+    callable: bool,
+    kind: SymbolKind,
+}
+
+struct Manifest(BTreeMap<String, (String, bool)>);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Options {
+    dep_shards: Vec<String>,
+    json: String,
+    language: String,
+    out: String,
+    package: String,
+    srcs_manifest: String,
+}
+
+struct Record {
+    doc: String,
+    id: String,
+    implements: Vec<String>,
+    key: String,
+    member_of: Option<String>,
+    symbol: Symbol,
+}
+
+struct Resolver {
+    keys: BTreeMap<String, String>,
+}
+
+impl Resolver {
+    fn resolve(&self, target: &str) -> Option<&String> {
+        self.keys.get(target.trim())
+    }
+
+    fn rewrite(&self, doc: &str) -> String {
+        let mut out = String::with_capacity(doc.len());
+        let mut opens: Vec<usize> = Vec::new();
+        let mut rest = doc;
+        while let Some(ch) = rest.chars().next() {
+            match ch {
+                '[' => opens.push(out.len()),
+                ']' => {
+                    let popped = opens.pop();
+                    if let (Some(open), Some(after)) = (
+                        popped,
+                        rest.strip_prefix(']')
+                            .and_then(|tail| tail.strip_prefix("(jvm:")),
+                    ) && let Some(end) = target_end(after)
+                        && let Some(target) = after.get(..end)
+                        && let Some(label) = out
+                            .get(open.saturating_add(1)..)
+                            .map(|text| text.replace('`', ""))
+                        && let Some(next) = after.get(end.saturating_add(1)..)
+                    {
+                        out.truncate(open);
+                        match self.resolve(target) {
+                            Some(id) => write!(out, "[{label}](dx:{id})").unwrap_or_default(),
+                            None => write!(out, "`{label}`").unwrap_or_default(),
+                        }
+                        rest = next;
+                        continue;
+                    }
+                }
+                _ => {}
+            }
+            out.push(ch);
+            rest = rest.get(ch.len_utf8()..).unwrap_or_default();
+        }
+        out
+    }
+}
+
+/// Runs the converter with command line arguments.
+#[inline]
+#[must_use]
+pub fn run_process(args: &[String]) -> i32 {
+    documentation_ir::tool::run_process("jvm_convert", usage(), parse, run, args)
+}
+
+const fn usage() -> &'static str {
+    "usage: jvm_convert --json FILE --language java|kotlin|scala --package NAME \
+     --srcs-manifest FILE [--dep-shard FILE]... --out FILE"
+}
+
+fn parse(args: &[String]) -> Result<Options, String> {
+    let mut flags = documentation_ir::tool::flags(
+        args,
+        &[
+            "--json",
+            "--language",
+            "--package",
+            "--srcs-manifest",
+            "--dep-shard",
+            "--out",
+        ],
+    )?;
+    let json = flags.one("--json")?;
+    let language = flags.one("--language")?;
+    let package = flags.one("--package")?;
+    let srcs_manifest = flags.one("--srcs-manifest")?;
+    let dep_shards = flags.many("--dep-shard");
+    let out = flags.one("--out")?;
+    let options = Options {
+        dep_shards,
+        json,
+        language,
+        out,
+        package,
+        srcs_manifest,
+    };
+    if !LANGUAGES.contains(&options.language.as_str()) {
+        return Err(format!(
+            "--language '{}' is not supported",
+            options.language
+        ));
+    }
+    Ok(options)
+}
+
+fn run(options: &Options) -> Result<(), String> {
+    let read = |path: &str| fs::read(path).map_err(|error| format!("cannot read {path}: {error}"));
+    let json = String::from_utf8(read(&options.json)?)
+        .map_err(|error| format!("{} is not UTF-8: {error}", options.json))?;
+    let manifest = String::from_utf8(read(&options.srcs_manifest)?)
+        .map_err(|error| format!("{} is not UTF-8: {error}", options.srcs_manifest))?;
+    let mut deps = Vec::new();
+    for path in &options.dep_shards {
+        let shard = documentation_ir::decode_shard(&read(path)?)
+            .map_err(|error| format!("cannot decode dep shard {path}: {error:?}"))?;
+        deps.push(shard);
+    }
+    let shard = convert(&json, &options.language, &options.package, &manifest, &deps)?;
+    documentation_ir::tool::write_shard(&options.out, &shard).map_err(String::from)
+}
+
+fn optional<'obj>(object: &'obj Map<String, Value>, key: &str) -> Option<&'obj Value> {
+    object.get(key).filter(|value| !value.is_null())
+}
+
+fn strings(value: &Value, what: &str, at: &str) -> Result<Vec<String>, String> {
+    value
+        .as_array()
+        .ok_or_else(|| format!("{at} '{what}' is not a list"))?
+        .iter()
+        .map(|item| {
+            item.as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| format!("{at} '{what}' holds a non-string"))
+        })
+        .collect()
+}
 
 fn kind_of(name: &str, language: &str, at: &str) -> Result<Kind, String> {
     let (kind, callable) = match name {
@@ -209,10 +232,9 @@ fn kind_of(name: &str, language: &str, at: &str) -> Result<Kind, String> {
     if !allowed.contains(&name) {
         return Err(format!("{at} has kind '{name}', not valid for {language}"));
     }
-    Ok(Kind { kind, callable })
+    Ok(Kind { callable, kind })
 }
 
-/// The reader-facing key of a symbol: `a.B.m(int,String)`.
 fn key_of(qualified: &str, overload: Option<&[String]>, receiver: Option<&str>) -> String {
     match (overload, receiver) {
         (Some(types), _) => format!("{qualified}({})", types.join(",")),
@@ -241,21 +263,19 @@ fn id_of(
 fn unescape(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'~' {
-            let hex = text.get(index + 1..index + 3)?;
+    let mut index = 0usize;
+    while let Some(&byte) = bytes.get(index) {
+        if byte == b'~' {
+            let hex = text.get(index.saturating_add(1)..index.saturating_add(3))?;
             out.push(u8::from_str_radix(hex, 16).ok()?);
-            index += 3;
+            index = index.saturating_add(3);
         } else {
-            out.push(bytes[index]);
-            index += 1;
+            out.push(byte);
+            index = index.saturating_add(1);
         }
     }
     String::from_utf8(out).ok()
 }
-
-struct Manifest(BTreeMap<String, (String, bool)>);
 
 fn parse_manifest(text: &str) -> Result<Manifest, String> {
     let mut map = BTreeMap::new();
@@ -264,88 +284,90 @@ fn parse_manifest(text: &str) -> Result<Manifest, String> {
             continue;
         }
         let parts: Vec<&str> = line.split('\t').collect();
-        let [exec, rel, generated] = parts.as_slice() else {
-            return Err(format!("srcs manifest line {} is malformed", index + 1));
+        let &[exec, rel, generated] = parts.as_slice() else {
+            return Err(format!(
+                "srcs manifest line {} is malformed",
+                index.saturating_add(1)
+            ));
         };
-        map.insert(
-            (*exec).replace('\\', "/"),
-            ((*rel).replace('\\', "/"), *generated == "1"),
-        );
+        drop(map.insert(
+            exec.replace('\\', "/"),
+            (rel.replace('\\', "/"), generated == "1"),
+        ));
     }
     Ok(Manifest(map))
-}
-
-struct Resolver {
-    keys: BTreeMap<String, String>,
-}
-
-impl Resolver {
-    fn resolve(&self, target: &str) -> Option<&String> {
-        self.keys.get(target.trim())
-    }
-
-    /// Rewrites `[label](jvm:target)` links to `dx:` links or code spans.
-    fn rewrite(&self, doc: &str) -> String {
-        let mut out = String::with_capacity(doc.len());
-        let mut opens: Vec<usize> = Vec::new();
-        let mut rest = doc;
-        while let Some(ch) = rest.chars().next() {
-            if ch == '[' {
-                opens.push(out.len());
-            } else if ch == ']' {
-                let open = opens.pop();
-                if let (Some(open), Some(after)) = (open, rest[1..].strip_prefix("(jvm:"))
-                    && let Some(end) = target_end(after)
-                {
-                    let target = &after[..end];
-                    let label = out[open + 1..].replace('`', "");
-                    out.truncate(open);
-                    match self.resolve(target) {
-                        Some(id) => out.push_str(&format!("[{label}](dx:{id})")),
-                        None => out.push_str(&format!("`{label}`")),
-                    }
-                    rest = &after[end + 1..];
-                    continue;
-                }
-            }
-            out.push(ch);
-            rest = &rest[ch.len_utf8()..];
-        }
-        out
-    }
 }
 
 fn target_end(after: &str) -> Option<usize> {
     let mut depth = 0usize;
     for (index, ch) in after.char_indices() {
         match ch {
-            '(' => depth += 1,
+            '(' => depth = depth.saturating_add(1),
             ')' if depth == 0 => return Some(index),
-            ')' => depth -= 1,
+            ')' => depth = depth.saturating_sub(1),
             _ => {}
         }
     }
     None
 }
 
-struct Record {
-    id: String,
-    key: String,
-    symbol: Symbol,
-    member_of: Option<String>,
-    implements: Vec<String>,
-    doc: String,
+fn params_of(item: &Map<String, Value>, at: &str) -> Result<Vec<Param>, String> {
+    let mut params = Vec::new();
+    if let Some(list) = optional(item, "params") {
+        for param in list
+            .as_array()
+            .ok_or_else(|| format!("{at} 'params' is not a list"))?
+        {
+            let entry = param
+                .as_object()
+                .ok_or_else(|| format!("{at} 'params' holds a non-object"))?;
+            params.push(Param {
+                name: string(entry, "name", at)?,
+                r#type: string(entry, "type", at)?,
+                doc: string(entry, "doc", at)?,
+            });
+        }
+    }
+    Ok(params)
+}
+
+fn returns_of(item: &Map<String, Value>, at: &str) -> Result<Option<Returns>, String> {
+    Ok(match optional(item, "returns") {
+        Some(value) => {
+            let object = value
+                .as_object()
+                .ok_or_else(|| format!("{at} 'returns' is not an object"))?;
+            Some(Returns {
+                r#type: string(object, "type", at)?,
+                doc: string(object, "doc", at)?,
+            })
+        }
+        None => None,
+    })
+}
+
+fn receiver_of(item: &Map<String, Value>, at: &str) -> Result<Option<String>, String> {
+    Ok(match optional(item, "receiver") {
+        Some(value) => Some(
+            value
+                .as_str()
+                .filter(|text| !text.is_empty())
+                .ok_or_else(|| format!("{at} 'receiver' is not a non-empty string"))?
+                .to_owned(),
+        ),
+        None => None,
+    })
 }
 
 fn record(
-    item: &Value,
+    raw: &Value,
     index: usize,
     prefix: &str,
     language: &str,
     manifest: &Manifest,
 ) -> Result<Record, String> {
     let at = format!("JVM doc JSON symbol {index}");
-    let item = item
+    let item = raw
         .as_object()
         .ok_or_else(|| format!("{at} is not an object"))?;
     let qualified = string(item, "qualified", &at)?;
@@ -362,16 +384,7 @@ fn record(
             "{at} '{qualified}' has an overload list that does not match its kind"
         ));
     }
-    let receiver = match optional(item, "receiver") {
-        Some(value) => Some(
-            value
-                .as_str()
-                .filter(|text| !text.is_empty())
-                .ok_or_else(|| format!("{at} 'receiver' is not a non-empty string"))?
-                .to_owned(),
-        ),
-        None => None,
-    };
+    let receiver = receiver_of(item, &at)?;
     if receiver.is_some() && !(language == "kotlin" && kind.kind == SymbolKind::Property) {
         return Err(format!(
             "{at} '{qualified}' has a receiver, valid only for a kotlin property"
@@ -387,7 +400,7 @@ fn record(
         }
     }
     let file = string(item, "file", &at)?.replace('\\', "/");
-    let Some((rel, generated)) = manifest.0.get(&file) else {
+    let Some(&(ref rel, generated)) = manifest.0.get(&file) else {
         return Err(format!(
             "{at} '{qualified}' names {file}, not in the srcs manifest"
         ));
@@ -399,38 +412,12 @@ fn record(
     let types = overload.as_deref();
     let key = key_of(&qualified, types, receiver.as_deref());
     let id = id_of(prefix, &qualified, types, receiver.as_deref());
-    let display_name = match types {
-        Some(types) => format!("{qualified}({})", types.join(", ")),
-        None => qualified.clone(),
-    };
-    let mut params = Vec::new();
-    if let Some(list) = optional(item, "params") {
-        for param in list
-            .as_array()
-            .ok_or_else(|| format!("{at} 'params' is not a list"))?
-        {
-            let param = param
-                .as_object()
-                .ok_or_else(|| format!("{at} 'params' holds a non-object"))?;
-            params.push(Param {
-                name: string(param, "name", &at)?,
-                r#type: string(param, "type", &at)?,
-                doc: string(param, "doc", &at)?,
-            });
-        }
-    }
-    let returns = match optional(item, "returns") {
-        Some(value) => {
-            let object = value
-                .as_object()
-                .ok_or_else(|| format!("{at} 'returns' is not an object"))?;
-            Some(Returns {
-                r#type: string(object, "type", &at)?,
-                doc: string(object, "doc", &at)?,
-            })
-        }
-        None => None,
-    };
+    let display_name = format!(
+        "{qualified}{}",
+        types.map_or_else(String::new, |list| format!("({})", list.join(", ")))
+    );
+    let params = params_of(item, &at)?;
+    let returns = returns_of(item, &at)?;
     let member_of = match optional(item, "member_of") {
         Some(value) => Some(
             value
@@ -444,42 +431,43 @@ fn record(
         Some(value) => strings(value, "implements", &at)?,
         None => Vec::new(),
     };
+    let signature_text = string(item, "signature", &at)?;
+    let doc = string(item, "doc", &at)?;
     let symbol = Symbol {
         id: id.clone(),
-        kind: kind.kind as i32,
-        signature_text: string(item, "signature", &at)?,
+        kind: i32::from(kind.kind),
+        signature_text,
         params,
         returns,
         source: Some(SourceRef {
             file: rel.clone(),
             line,
-            generated: *generated,
+            generated,
         }),
-        visibility: Visibility::Public as i32,
+        visibility: i32::from(Visibility::Public),
         display_name,
         ..Symbol::default()
     };
     Ok(Record {
+        doc,
         id,
-        key,
-        symbol,
-        member_of,
         implements,
-        doc: string(item, "doc", &at)?,
+        key,
+        member_of,
+        symbol,
     })
 }
 
-/// Converts one adapter JSON document into a validated IR shard.
-pub fn convert(
+fn convert(
     json: &str,
     language: &str,
     package: &str,
     srcs_manifest: &str,
     deps: &[DocIr],
 ) -> Result<DocIr, String> {
-    let root: Value = serde_json::from_str(json)
+    let parsed: Value = serde_json::from_str(json)
         .map_err(|error| format!("JVM doc JSON is malformed: {error}"))?;
-    let root = root.as_object().ok_or("JVM doc JSON is not an object")?;
+    let root = parsed.as_object().ok_or("JVM doc JSON is not an object")?;
     let at = "JVM doc JSON";
     match field(root, "format", at)?.as_u64() {
         Some(FORMAT) => {}
@@ -495,8 +483,8 @@ pub fn convert(
             "JVM doc JSON language '{found}' does not match '{language}'"
         ));
     }
-    string(root, "tool", at)?;
-    string(root, "tool_version", at)?;
+    drop(string(root, "tool", at)?);
+    drop(string(root, "tool_version", at)?);
     if package.is_empty() || package.contains(':') {
         return Err(format!("invalid package '{package}'"));
     }
@@ -531,12 +519,12 @@ pub fn convert(
         let dep_prefix = format!("{}:{}:", dep.language, dep.package);
         for symbol in &dep.symbols {
             if let Some(key) = symbol.id.strip_prefix(&dep_prefix).and_then(unescape) {
-                keys.insert(key, symbol.id.clone());
+                drop(keys.insert(key, symbol.id.clone()));
             }
         }
     }
     for record in &records {
-        keys.insert(record.key.clone(), record.id.clone());
+        drop(keys.insert(record.key.clone(), record.id.clone()));
     }
     let resolver = Resolver { keys };
     let mut symbols = Vec::new();
@@ -561,7 +549,7 @@ pub fn convert(
         record.symbol.doc_markdown = resolver.rewrite(&record.doc);
         symbols.push(record.symbol);
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language: language.to_owned(),
         package: package.to_owned(),

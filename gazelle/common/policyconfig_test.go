@@ -15,13 +15,12 @@ func TestInitOwnedConfigs(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	build := `load("@rules_dx//core/quality:native_config.bzl", "eslint_config", "ruff_config")
-load("@rules_dx//core/quality/private:generated_policy.bzl", "dx_generated_policy")
+	build := `load("@rules_dx//core:defs.bzl", "dx_generated_policy", "eslint_config", "ruff_config")
 
 ruff_config(
     name = "ruff",
     src = "//:ruff.toml",
-    data = ["ruff/standard.toml"],
+    data = ["ruff/config.toml"],
 )
 
 eslint_config(
@@ -35,7 +34,6 @@ dx_generated_policy(
         ":ruff",
         ":eslint",
     ],
-    tier = "standard",
 )
 `
 	if err := os.WriteFile(filepath.Join(dir, "BUILD.bazel"), []byte(build), 0o644); err != nil {

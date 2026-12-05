@@ -1,13 +1,18 @@
 package rust
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/rule"
 )
@@ -43,7 +48,6 @@ func corpusKinds() map[string]rule.KindInfo {
 				"toml_srcs":         true,
 				"json_srcs":         true,
 				"markdown_siblings": true,
-				"aspect_hints":      true,
 				"tags":              true,
 			},
 		},
@@ -58,8 +62,8 @@ func corpusLoads(rulesRepo string) rule.LoadInfo {
 }
 
 type corpusPlan struct {
-	gen   []*rule.Rule
-	errs  []error
+	gen  []*rule.Rule
+	errs []error
 }
 
 func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
@@ -68,6 +72,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 	if rel == "node_modules" || strings.Contains(rel, "/node_modules/") || strings.HasPrefix(rel, "node_modules/") {
 		return plan
 	}
+	hasOtherGen = hasOtherGen || len(args.OtherGen) > 0
 	if args.File == nil && !hasOtherGen {
 		return plan
 	}
@@ -94,6 +99,13 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 				fixtureOwned[src] = true
 			}
 		}
+	}
+	foreign, err := foreignCorpusFiles(args.Config, rel)
+	if err != nil {
+		plan.errs = append(plan.errs, err)
+	}
+	for src := range foreign {
+		fixtureOwned[src] = true
 	}
 	siblingSet := map[string]bool{}
 	if r, ok := existing["corpus_markdown"]; ok && r.Kind() == corpusKind {
@@ -166,7 +178,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 			return nil
 		}
 		switch {
-		case base == "BUILD.bazel" || base == "MODULE.bazel" || strings.HasSuffix(base, ".bzl"):
+		case base == "BUILD.bazel" || strings.HasSuffix(base, ".BUILD.bazel") || base == "MODULE.bazel" || strings.HasSuffix(base, ".bzl"):
 			add("starlark", slash)
 		case strings.HasSuffix(base, ".md"):
 			add("markdown", slash)
@@ -188,6 +200,16 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 			if !seen["json\x00"+src] {
 				seen["json\x00"+src] = true
 				collected["json"] = append(collected["json"], src)
+			}
+		}
+	}
+	for typ, attr := range map[string]string{"markdown": "markdown_srcs", "starlark": "starlark_srcs", "toml": "toml_srcs", "json": "json_srcs"} {
+		if r, ok := existing["corpus_"+typ]; ok && r.Kind() == corpusKind {
+			for _, src := range r.AttrStrings(attr) {
+				if strings.HasPrefix(src, "//") && !seen[typ+"\x00"+src] {
+					seen[typ+"\x00"+src] = true
+					collected[typ] = append(collected[typ], src)
+				}
 			}
 		}
 	}
@@ -213,13 +235,17 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 	if onlySelf && args.File == nil && !hasOtherGen {
 		return plan
 	}
+	ownedElsewhere := func(typ string) bool {
+		r, ok := existing["corpus_"+typ]
+		return ok && r.Kind() != corpusKind
+	}
 	emit := func(typ, attr string, srcs []string) {
-		if len(srcs) == 0 {
+		if len(srcs) == 0 || ownedElsewhere(typ) {
 			return
 		}
 		r := rule.NewRule(corpusKind, "corpus_"+typ)
 		r.SetAttr(attr, srcs)
-		r.SetAttr("tags", []string{corpusTag})
+		r.SetAttr("tags", corpusTags(existing["corpus_"+typ]))
 		if typ == "markdown" {
 			if len(siblings) > 0 {
 				r.SetAttr("markdown_siblings", siblings)
@@ -228,14 +254,111 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 		plan.gen = append(plan.gen, r)
 	}
 	emit("markdown", "markdown_srcs", collected["markdown"])
-	if len(collected["markdown"]) == 0 && len(siblings) > 0 {
+	if len(collected["markdown"]) == 0 && len(siblings) > 0 && !ownedElsewhere("markdown") {
 		r := rule.NewRule(corpusKind, "corpus_markdown")
 		r.SetAttr("markdown_siblings", siblings)
-		r.SetAttr("tags", []string{corpusTag})
+		r.SetAttr("tags", corpusTags(existing["corpus_markdown"]))
 		plan.gen = append(plan.gen, r)
 	}
 	emit("starlark", "starlark_srcs", collected["starlark"])
 	emit("toml", "toml_srcs", collected["toml"])
 	emit("json", "json_srcs", collected["json"])
 	return plan
+}
+
+func corpusTags(existing *rule.Rule) []string {
+	set := map[string]bool{corpusTag: true}
+	if existing != nil && existing.Kind() == corpusKind {
+		for _, tag := range existing.AttrStrings("tags") {
+			set[tag] = true
+		}
+	}
+	tags := make([]string, 0, len(set))
+	for tag := range set {
+		tags = append(tags, tag)
+	}
+	sort.Strings(tags)
+	return tags
+}
+
+var (
+	foreignCorpusMu  sync.Mutex
+	foreignCorpusIdx = map[string]map[string]map[string]bool{}
+)
+
+func foreignCorpusFiles(c *config.Config, rel string) (map[string]bool, error) {
+	if c == nil || c.RepoRoot == "" {
+		return nil, nil
+	}
+	foreignCorpusMu.Lock()
+	defer foreignCorpusMu.Unlock()
+	index, ok := foreignCorpusIdx[c.RepoRoot]
+	if !ok {
+		var err error
+		index, err = indexForeignCorpus(c.RepoRoot)
+		if err != nil {
+			return nil, err
+		}
+		foreignCorpusIdx[c.RepoRoot] = index
+	}
+	return index[rel], nil
+}
+
+func indexForeignCorpus(root string) (map[string]map[string]bool, error) {
+	index := map[string]map[string]bool{}
+	err := filepath.WalkDir(root, func(name string, entry os.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return fmt.Errorf("rust: cannot index corpus rules under %s: %w", name, err)
+		}
+		base := entry.Name()
+		if entry.IsDir() {
+			if name != root && (strings.HasPrefix(base, ".") || strings.HasPrefix(base, "bazel-") || base == "node_modules") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if base != "BUILD.bazel" && base != "BUILD" {
+			return nil
+		}
+		data, err := os.ReadFile(name)
+		if err != nil {
+			return fmt.Errorf("rust: cannot read %s: %w", name, err)
+		}
+		if !bytes.Contains(data, []byte("_corpus(")) && !bytes.Contains(data, []byte("\"corpus_")) {
+			return nil
+		}
+		file, err := rule.LoadData(name, "", data)
+		if err != nil {
+			return nil
+		}
+		for _, r := range file.Rules {
+			if r.Kind() == corpusKind {
+				if !isGeneratedCorpusName(r.Name()) {
+					continue
+				}
+			} else if !strings.HasSuffix(r.Kind(), "_corpus") {
+				continue
+			}
+			for _, attr := range r.AttrKeys() {
+				if !strings.HasSuffix(attr, "_srcs") {
+					continue
+				}
+				for _, src := range r.AttrStrings(attr) {
+					pkg, target, ok := strings.Cut(strings.TrimPrefix(src, "//"), ":")
+					if !strings.HasPrefix(src, "//") || !ok || target == "" {
+						continue
+					}
+					if index[pkg] == nil {
+						index[pkg] = map[string]bool{}
+					}
+					index[pkg][target] = true
+				}
+			}
+		}
+		return nil
+	})
+	return index, err
 }

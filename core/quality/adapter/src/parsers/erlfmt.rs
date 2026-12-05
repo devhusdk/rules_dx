@@ -1,7 +1,9 @@
+//! Parser for erlfmt output.
+
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::{
+use super::common::{
     FileFinding, ParseError, as_text, code_name, finding, known, prefixed, unformatted_at,
 };
 
@@ -13,7 +15,12 @@ const NOISE: &[&str] = &[
     "[warn] Code style issues found in the above file(s). Forgot to run erlfmt?",
 ];
 
-/// Findings from `erlfmt --check`: `[warn] path` lines are unformatted files, `path:line:col: message` lines are errors.
+/// Parses erlfmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_erlfmt(
     stdout: &[u8],
     stderr: &[u8],
@@ -42,9 +49,9 @@ pub fn parse_erlfmt(
         }
     }
     let shaped = match code {
-        Some(0) => unformatted.is_empty(),
-        Some(1) => !unformatted.is_empty(),
-        Some(4) => !errors.is_empty(),
+        Some(0i32) => unformatted.is_empty(),
+        Some(1i32) => !unformatted.is_empty(),
+        Some(4i32) => !errors.is_empty(),
         _ => false,
     };
     if !shaped {
@@ -77,15 +84,15 @@ fn located_error(line: &str, files: &[&str]) -> Option<FileFinding> {
         ),
         (None, _) => (1, 1, rest, "file"),
     };
-    let message = message.trim();
-    if message.is_empty() {
+    let trimmed = message.trim();
+    if trimmed.is_empty() {
         return None;
     }
     Some(finding(
         TOOL,
         file,
         rule.to_owned(),
-        message.to_owned(),
+        trimmed.to_owned(),
         ToolSeverity::Error,
         TextPosition {
             line: row,
@@ -109,30 +116,44 @@ mod tests {
     #[test]
     fn erlfmt_reports_listed_files() {
         let files = ["src/dirty.erl", "src/clean.erl"];
-        let findings = parse_erlfmt(b"", DIRTY.as_bytes(), Some(1), &files).expect("parsed");
+        let findings = parse_erlfmt(b"", DIRTY.as_bytes(), Some(1i32), &files).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "src/dirty.erl");
         assert_eq!(findings[0].finding.message, "file is not formatted");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
+        let actual = parse_erlfmt(b"", CLEAN.as_bytes(), Some(0i32), &files).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
         assert!(
-            parse_erlfmt(b"", CLEAN.as_bytes(), Some(0), &files)
-                .expect("parsed")
-                .is_empty()
+            parse_erlfmt(b"", CLEAN.as_bytes(), Some(1i32), &files)
+                .err()
+                .is_some()
         );
-        assert!(parse_erlfmt(b"", CLEAN.as_bytes(), Some(1), &files).is_err());
-        assert!(parse_erlfmt(b"", DIRTY.as_bytes(), Some(0), &files).is_err());
+        assert!(
+            parse_erlfmt(b"", DIRTY.as_bytes(), Some(0i32), &files)
+                .err()
+                .is_some()
+        );
         assert!(matches!(
-            parse_erlfmt(b"", b"[warn] other.erl\n", Some(1), &files),
+            parse_erlfmt(b"", b"[warn] other.erl\n", Some(1i32), &files),
             Err(ParseError::UnknownFile { path, .. }) if path == "other.erl"
         ));
-        assert!(parse_erlfmt(b"-module(x).\n", CLEAN.as_bytes(), Some(0), &files).is_err());
-        assert!(parse_erlfmt(b"", &[0xff], Some(0), &files).is_err());
+        assert!(
+            parse_erlfmt(b"-module(x).\n", CLEAN.as_bytes(), Some(0i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_erlfmt(b"", &[0xff], Some(0i32), &files)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn erlfmt_reports_a_skipped_form_even_when_the_exit_is_clean() {
         let files = ["src/bad.erl"];
-        let findings = parse_erlfmt(b"", SKIPPED_FORM.as_bytes(), Some(0), &files).expect("parsed");
+        let findings =
+            parse_erlfmt(b"", SKIPPED_FORM.as_bytes(), Some(0i32), &files).expect("parsed");
         assert_eq!(findings.len(), 1);
         let error = &findings[0].finding;
         assert_eq!(findings[0].file, "src/bad.erl");
@@ -151,27 +172,47 @@ mod tests {
     #[test]
     fn erlfmt_reports_fatal_errors_and_rejects_unpinned_exits() {
         let files = ["src/bad.erl", "src/dirty.erl"];
-        let findings = parse_erlfmt(b"", FATAL.as_bytes(), Some(4), &files).expect("parsed");
+        let findings = parse_erlfmt(b"", FATAL.as_bytes(), Some(4i32), &files).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(
             findings[0].finding.message,
             "unterminated string starting with \"x\\n\""
         );
         let read = "src/dirty.erl: no such file or directory\n";
-        let findings = parse_erlfmt(b"", read.as_bytes(), Some(4), &files).expect("parsed");
-        assert_eq!(findings[0].finding.rule_id, "file");
+        let read_findings = parse_erlfmt(b"", read.as_bytes(), Some(4i32), &files).expect("parsed");
+        assert_eq!(read_findings[0].finding.rule_id, "file");
         assert_eq!(
-            findings[0].finding.start,
+            read_findings[0].finding.start,
             TextPosition { line: 1, column: 1 }
         );
         let lined = "src/bad.erl:7: bad attribute\n";
-        let findings = parse_erlfmt(b"", lined.as_bytes(), Some(4), &files).expect("parsed");
-        assert_eq!(findings[0].finding.start.line, 7);
-        assert_eq!(findings[0].finding.message, "bad attribute");
-        assert!(parse_erlfmt(b"", b"Checking formatting...\n", Some(4), &files).is_err());
-        assert!(parse_erlfmt(b"", FATAL.as_bytes(), Some(2), &files).is_err());
-        assert!(parse_erlfmt(b"", b"erlfmt Internal Error\n", Some(127), &files).is_err());
-        assert!(parse_erlfmt(b"", FATAL.as_bytes(), None, &files).is_err());
-        assert!(parse_erlfmt(b"", FATAL.as_bytes(), Some(4), &["src/other.erl"]).is_err());
+        let lined_findings = parse_erlfmt(b"", lined.as_bytes(), Some(4i32), &files).expect("parsed");
+        assert_eq!(lined_findings[0].finding.start.line, 7);
+        assert_eq!(lined_findings[0].finding.message, "bad attribute");
+        assert!(
+            parse_erlfmt(b"", b"Checking formatting...\n", Some(4i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_erlfmt(b"", FATAL.as_bytes(), Some(2i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_erlfmt(b"", b"erlfmt Internal Error\n", Some(127i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_erlfmt(b"", FATAL.as_bytes(), None, &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_erlfmt(b"", FATAL.as_bytes(), Some(4i32), &["src/other.erl"])
+                .err()
+                .is_some()
+        );
     }
 }

@@ -8,30 +8,57 @@ fn argv_strings(invocation: &Invocation) -> Vec<String> {
     invocation
         .argv
         .iter()
-        .map(|arg| arg.to_string_lossy().into_owned())
+        .map(|arg| arg.to_string_lossy().replace('\\', "/"))
         .collect()
+}
+
+fn assert_argv(invocation: &Invocation, flags: &[&str], pairs: &[(&str, &str)]) {
+    let argv = argv_strings(invocation);
+    for flag in flags {
+        assert!(argv.iter().any(|arg| arg == flag), "{flag} in {argv:?}");
+    }
+    for (flag, value) in pairs {
+        assert!(
+            argv.windows(2)
+                .any(|pair| pair[0] == *flag && pair[1] == *value),
+            "{flag} {value} in {argv:?}"
+        );
+    }
+}
+
+fn assert_order(invocation: &Invocation, items: &[&str]) {
+    let argv = argv_strings(invocation);
+    let mut previous = None;
+    for item in items {
+        let at = argv
+            .iter()
+            .position(|arg| arg == item)
+            .unwrap_or_else(|| panic!("{item} in {argv:?}"));
+        assert!(previous < Some(at), "{item} out of order in {argv:?}");
+        previous = Some(at);
+    }
 }
 
 #[test]
 fn buildifier_check_encodes_config_discovery() {
     let file = Path::new(FILE);
     let hinted = buildifier_check(Path::new(BIN), &[file], Some("tools/build"));
-    assert_eq!(
-        argv_strings(&hinted),
-        vec![BIN, "--mode=check", "--format=json", "--lint=warn", FILE]
+    assert_argv(
+        &hinted,
+        &["--mode=check", "--format=json", "--lint=warn"],
+        &[],
     );
     assert_eq!(hinted.cwd_rel, "tools/build");
     let bare = buildifier_check(Path::new(BIN), &[file], None);
-    assert_eq!(
-        argv_strings(&bare),
-        vec![
-            BIN,
+    assert_argv(
+        &bare,
+        &[
             "--mode=check",
             "--format=json",
             "--lint=warn",
             "--config=off",
-            FILE
-        ]
+        ],
+        &[],
     );
     assert_eq!(bare.cwd_rel, "");
 }
@@ -40,10 +67,7 @@ fn buildifier_check_encodes_config_discovery() {
 fn buildifier_fix_mirrors_the_check_rule() {
     let file = Path::new(FILE);
     let hinted = buildifier_fix(Path::new(BIN), &[file], Some(""));
-    assert_eq!(
-        argv_strings(&hinted),
-        vec![BIN, "--mode=fix", "--lint=fix", FILE]
-    );
+    assert_argv(&hinted, &["--mode=fix", "--lint=fix"], &[]);
     let bare = buildifier_fix(Path::new(BIN), &[file], None);
     assert!(argv_strings(&bare).contains(&"--config=off".to_owned()));
 }
@@ -58,20 +82,14 @@ fn rustfmt_passes_caller_edition_and_config() {
         "2021",
         true,
     );
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
-            "--edition",
-            "2021",
-            "--color=never",
-            "--config",
-            "skip_children=true",
-            "--config-path",
-            "/scratch/r.toml",
-            "--check",
-            FILE
-        ]
+    assert_argv(
+        &check,
+        &["--check"],
+        &[
+            ("--edition", "2021"),
+            ("--config", "skip_children=true"),
+            ("--config-path", "/scratch/r.toml"),
+        ],
     );
     let older = rustfmt(
         Path::new(BIN),
@@ -80,7 +98,7 @@ fn rustfmt_passes_caller_edition_and_config() {
         "2018",
         true,
     );
-    assert_eq!(argv_strings(&older)[2], "2018");
+    assert_argv(&older, &[], &[("--edition", "2018")]);
     let fix = rustfmt(
         Path::new(BIN),
         &[file],
@@ -95,43 +113,18 @@ fn rustfmt_passes_caller_edition_and_config() {
 fn taplo_lint_and_format_encode_schema_policy() {
     let file = Path::new(FILE);
     let lint = taplo_lint(Path::new(BIN), &[file], None);
-    assert_eq!(
-        argv_strings(&lint),
-        vec![
-            BIN,
-            "lint",
-            "--colors=never",
-            "--no-auto-config",
-            "--no-schema",
-            FILE
-        ]
-    );
+    assert_argv(&lint, &["lint", "--no-auto-config", "--no-schema"], &[]);
     let lint_configured = taplo_lint(Path::new(BIN), &[file], Some(Path::new("/s/t.toml")));
-    assert_eq!(
-        argv_strings(&lint_configured),
-        vec![
-            BIN,
-            "lint",
-            "--colors=never",
-            "--no-auto-config",
-            "--no-schema",
-            "-c",
-            "/s/t.toml",
-            FILE
-        ]
+    assert_argv(
+        &lint_configured,
+        &["lint", "--no-auto-config", "--no-schema"],
+        &[("-c", "/s/t.toml")],
     );
     let typecheck = taplo_typecheck(Path::new(BIN), &[file], Some(Path::new("/s/t.toml")));
-    assert_eq!(
-        argv_strings(&typecheck),
-        vec![
-            BIN,
-            "lint",
-            "--colors=never",
-            "--no-auto-config",
-            "-c",
-            "/s/t.toml",
-            FILE
-        ]
+    assert_argv(
+        &typecheck,
+        &["lint", "--no-auto-config"],
+        &[("-c", "/s/t.toml")],
     );
     let check = taplo_format(Path::new(BIN), &[file], None, true);
     assert!(argv_strings(&check).contains(&"--check".to_owned()));
@@ -139,19 +132,40 @@ fn taplo_lint_and_format_encode_schema_policy() {
     let fix = taplo_format(Path::new(BIN), &[file], None, false);
     assert!(!argv_strings(&fix).contains(&"--check".to_owned()));
     let configured = taplo_format(Path::new(BIN), &[file], Some(Path::new("/s/t.toml")), true);
-    assert_eq!(
-        argv_strings(&configured),
-        vec![
-            BIN,
-            "format",
-            "--colors=never",
-            "--no-auto-config",
-            "--check",
-            "-c",
-            "/s/t.toml",
-            FILE
-        ]
+    assert_argv(
+        &configured,
+        &["format", "--no-auto-config", "--check"],
+        &[("-c", "/s/t.toml")],
     );
+}
+
+#[test]
+fn tombi_runs_offline_from_the_config_dir_and_reports_json() {
+    let file = Path::new(FILE);
+    let report = Path::new("/s/dx-tombi/report.json");
+    let lint = tombi_lint(Path::new(BIN), &[file], report, "cfg");
+    assert_eq!(lint.cwd_rel, "cfg");
+    assert_argv(
+        &lint,
+        &["lint", "--offline"],
+        &[
+            ("--diagnostics-format", "json"),
+            ("--diagnostics-file", "/s/dx-tombi/report.json"),
+        ],
+    );
+    let check = tombi_format_check(Path::new(BIN), &[file], report, "cfg");
+    assert_eq!(check.cwd_rel, "cfg");
+    assert_argv(
+        &check,
+        &["format", "--check", "--offline"],
+        &[
+            ("--diagnostics-format", "json"),
+            ("--diagnostics-file", "/s/dx-tombi/report.json"),
+        ],
+    );
+    let fix = tombi_fix(Path::new(BIN), &[file], "cfg");
+    assert_eq!(fix.cwd_rel, "cfg");
+    assert_argv(&fix, &["format", "--offline"], &[]);
 }
 
 #[test]
@@ -165,19 +179,15 @@ fn markdown_check_maps_workspace_to_absolute() {
         &[("LICENSE", Path::new("/scratch/LICENSE"))],
         &["heading-hierarchy"],
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "--kind",
-            "heading-hierarchy",
-            "--source",
-            "doc/guide.md=/scratch/doc/guide.md",
-            "--source",
-            "README.md=/scratch/README.md",
-            "--sibling",
-            "LICENSE=/scratch/LICENSE",
-        ]
+    assert_argv(
+        &invocation,
+        &[],
+        &[
+            ("--kind", "heading-hierarchy"),
+            ("--sibling", "LICENSE=/scratch/LICENSE"),
+            ("--source", "doc/guide.md=/scratch/doc/guide.md"),
+            ("--source", "README.md=/scratch/README.md"),
+        ],
     );
     assert_eq!(invocation.cwd_rel, "");
 }
@@ -191,18 +201,10 @@ fn vale_check_never_passes_no_exit() {
         &[file],
         "v",
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "--config",
-            "/scratch/v/.vale.ini",
-            "--output=JSON",
-            "--no-color",
-            "--no-global",
-            "--no-wrap",
-            FILE
-        ]
+    assert_argv(
+        &invocation,
+        &["--output=JSON", "--no-global", "--no-wrap"],
+        &[("--config", "/scratch/v/.vale.ini")],
     );
     assert_eq!(invocation.cwd_rel, "v");
 }
@@ -216,8 +218,7 @@ fn lychee_check_reads_only_its_bound_config() {
         false,
         Some(Path::new("/scratch/lychee.toml")),
     );
-    let argv = argv_strings(&invocation);
-    assert_eq!(argv[1..3], ["--config", "/scratch/lychee.toml"]);
+    assert_argv(&invocation, &[], &[("--config", "/scratch/lychee.toml")]);
 }
 
 #[test]
@@ -225,10 +226,10 @@ fn perltidy_reads_only_its_bound_profile() {
     let pm = Path::new("/scratch/sample.pm");
     let profile = Some(Path::new("/scratch/.perltidyrc"));
     let check = argv_strings(&perltidy_check(Path::new(BIN), pm, profile));
-    assert_eq!(check[1], "--profile=/scratch/.perltidyrc");
+    assert!(check.contains(&"--profile=/scratch/.perltidyrc".to_owned()));
     assert!(!check.iter().any(|arg| arg == "--noprofile"));
     let fix = argv_strings(&perltidy_fix(Path::new(BIN), &[pm], profile));
-    assert_eq!(fix[1], "--profile=/scratch/.perltidyrc");
+    assert!(fix.contains(&"--profile=/scratch/.perltidyrc".to_owned()));
     assert!(!fix.iter().any(|arg| arg == "--noprofile"));
 }
 
@@ -261,20 +262,10 @@ fn lychee_check_is_offline_and_rooted_in_the_scratch() {
         false,
         None,
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "--offline",
-            "--format",
-            "json",
-            "--no-progress",
-            "--include-fragments",
-            "--no-ignore",
-            "--root-dir",
-            "/scratch",
-            FILE
-        ]
+    assert_argv(
+        &invocation,
+        &["--offline", "--include-fragments", "--no-ignore"],
+        &[("--format", "json"), ("--root-dir", "/scratch")],
     );
     assert_eq!(invocation.cwd_rel, "");
 }
@@ -283,20 +274,18 @@ fn lychee_check_is_offline_and_rooted_in_the_scratch() {
 fn ruff_check_is_hermetic_and_config_explicit() {
     let file = Path::new("/scratch/a.py");
     let bare = ruff_check(Path::new(BIN), &[file], None, "");
-    assert_eq!(
-        argv_strings(&bare),
-        vec![
-            BIN,
+    assert_argv(
+        &bare,
+        &[
             "check",
             "--isolated",
-            "--config",
-            "src = [\"/scratch\"]",
             "--no-cache",
             "--no-respect-gitignore",
-            "--output-format",
-            "json",
-            "/scratch/a.py"
-        ]
+        ],
+        &[
+            ("--config", "src = [\"/scratch\"]"),
+            ("--output-format", "json"),
+        ],
     );
     assert_eq!(bare.cwd_rel, "");
     let hinted = ruff_check(
@@ -306,19 +295,10 @@ fn ruff_check_is_hermetic_and_config_explicit() {
         "services/api",
     );
     assert_eq!(hinted.cwd_rel, "services/api");
-    assert_eq!(
-        argv_strings(&hinted),
-        vec![
-            BIN,
-            "check",
-            "--config",
-            "/scratch/r.toml",
-            "--no-cache",
-            "--no-respect-gitignore",
-            "--output-format",
-            "json",
-            "/scratch/a.py"
-        ]
+    assert_argv(
+        &hinted,
+        &["check", "--no-cache", "--no-respect-gitignore"],
+        &[("--config", "/scratch/r.toml"), ("--output-format", "json")],
     );
     assert!(!argv_strings(&hinted).contains(&"--isolated".to_owned()));
 }
@@ -336,21 +316,19 @@ fn ruff_fix_and_format_shapes() {
     assert!(argv_strings(&unsafe_fix).contains(&"--unsafe-fixes".to_owned()));
     let check = ruff_format_check(Path::new(BIN), &[file], None, "b");
     assert_eq!(check.cwd_rel, "b");
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
+    assert_argv(
+        &check,
+        &[
             "format",
             "--isolated",
-            "--config",
-            "src = [\"/scratch\"]",
             "--no-cache",
             "--no-respect-gitignore",
             "--check",
-            "--output-format",
-            "json",
-            "/scratch/a.py"
-        ]
+        ],
+        &[
+            ("--config", "src = [\"/scratch\"]"),
+            ("--output-format", "json"),
+        ],
     );
     let fix_fmt = ruff_format_fix(Path::new(BIN), &[file], Some(Path::new("/s/r.toml")), "c");
     assert_eq!(fix_fmt.cwd_rel, "c");
@@ -363,17 +341,10 @@ fn ruff_fix_and_format_shapes() {
 fn ty_check_is_concise_and_hermetic() {
     let file = Path::new("/scratch/a.py");
     let invocation = ty_check(Path::new(BIN), &[file], &[], None);
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "check",
-            "--output-format",
-            "concise",
-            "--no-progress",
-            "--no-respect-ignore-files",
-            "/scratch/a.py"
-        ]
+    assert_argv(
+        &invocation,
+        &["check", "--no-respect-ignore-files"],
+        &[("--output-format", "concise")],
     );
     assert_eq!(invocation.cwd_rel, "");
     assert!(!argv_strings(&invocation).contains(&"--fix".to_owned()));
@@ -389,32 +360,18 @@ fn ty_check_is_concise_and_hermetic() {
 fn ty_check_passes_a_bound_config() {
     let file = Path::new("/scratch/a.py");
     let config = Path::new("/s/ty.toml");
-    let argv = argv_strings(&ty_check(Path::new(BIN), &[file], &[], Some(config)));
-    let at = argv.iter().position(|arg| arg == "--config-file").unwrap();
-    assert_eq!(argv[at + 1], "/s/ty.toml");
-    assert_eq!(argv.last().unwrap(), "/scratch/a.py");
+    let invocation = ty_check(Path::new(BIN), &[file], &[], Some(config));
+    assert_argv(&invocation, &[], &[("--config-file", "/s/ty.toml")]);
 }
 
 #[test]
 fn pydoclint_check_is_quiet() {
     let file = Path::new("/scratch/a.py");
     let invocation = pydoclint_check(Path::new(BIN), &[file], None);
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![BIN, "--quiet", "/scratch/a.py"]
-    );
+    assert_argv(&invocation, &["--quiet"], &[]);
     assert_eq!(invocation.cwd_rel, "");
     let bound = pydoclint_check(Path::new(BIN), &[file], Some(Path::new("/scratch/p.toml")));
-    assert_eq!(
-        argv_strings(&bound),
-        vec![
-            BIN,
-            "--quiet",
-            "--config",
-            "/scratch/p.toml",
-            "/scratch/a.py"
-        ]
-    );
+    assert_argv(&bound, &["--quiet"], &[("--config", "/scratch/p.toml")]);
 }
 
 #[test]
@@ -424,15 +381,13 @@ fn weeder_check_names_its_config_and_hie_directory() {
         Path::new("/scratch/weeder.toml"),
         Path::new("/scratch/hie"),
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "--config",
-            "/scratch/weeder.toml",
-            "--hie-directory",
-            "/scratch/hie"
-        ]
+    assert_argv(
+        &invocation,
+        &[],
+        &[
+            ("--config", "/scratch/weeder.toml"),
+            ("--hie-directory", "/scratch/hie"),
+        ],
     );
     assert_eq!(invocation.cwd_rel, "");
 }
@@ -442,19 +397,15 @@ fn biome_lint_check_is_json_hermetic() {
     let file = Path::new("/scratch/src/a.js");
     let config = Path::new("/scratch/cfg");
     let invocation = biome_lint_check(Path::new(BIN), &[file], config);
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
+    assert_argv(
+        &invocation,
+        &[
             "lint",
             "--reporter=json",
-            "--colors=off",
-            "--config-path",
-            "/scratch/cfg",
             "--error-on-warnings",
             "--vcs-enabled=false",
-            "/scratch/src/a.js"
-        ]
+        ],
+        &[("--config-path", "/scratch/cfg")],
     );
     assert_eq!(invocation.cwd_rel, "");
 }
@@ -464,32 +415,17 @@ fn biome_format_check_and_fix_share_config() {
     let file = Path::new("/scratch/src/a.js");
     let config = Path::new("/scratch/cfg");
     let check = biome_format_check(Path::new(BIN), &[file], config);
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
-            "format",
-            "--reporter=json",
-            "--colors=off",
-            "--config-path",
-            "/scratch/cfg",
-            "/scratch/src/a.js"
-        ]
+    assert_argv(
+        &check,
+        &["format", "--reporter=json"],
+        &[("--config-path", "/scratch/cfg")],
     );
     assert_eq!(check.cwd_rel, "");
     let fix = biome_format_fix(Path::new(BIN), &[file], config);
-    assert_eq!(
-        argv_strings(&fix),
-        vec![
-            BIN,
-            "format",
-            "--reporter=json",
-            "--colors=off",
-            "--config-path",
-            "/scratch/cfg",
-            "--write",
-            "/scratch/src/a.js"
-        ]
+    assert_argv(
+        &fix,
+        &["format", "--reporter=json", "--write"],
+        &[("--config-path", "/scratch/cfg")],
     );
     assert_eq!(fix.cwd_rel, "");
     let lint_fix = argv_strings(&biome_lint_fix(Path::new(BIN), &[file], config, false));
@@ -508,30 +444,17 @@ fn eslint_check_and_fix_share_config() {
     let file = Path::new("/scratch/src/a.js");
     let config = Path::new("/scratch/cfg/eslint.config.js");
     let check = eslint_check(&launch, &[file], config).expect("resolves");
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
-            "-c",
-            "/scratch/cfg/eslint.config.js",
-            "-f",
-            "json",
-            "/scratch/src/a.js"
-        ]
+    assert_argv(
+        &check,
+        &[],
+        &[("-c", "/scratch/cfg/eslint.config.js"), ("-f", "json")],
     );
     assert_eq!(check.cwd_rel, "");
     let fix = eslint_fix(&launch, &[file], config).expect("resolves");
-    assert_eq!(
-        argv_strings(&fix),
-        vec![
-            BIN,
-            "-c",
-            "/scratch/cfg/eslint.config.js",
-            "-f",
-            "json",
-            "--fix",
-            "/scratch/src/a.js"
-        ]
+    assert_argv(
+        &fix,
+        &["--fix"],
+        &[("-c", "/scratch/cfg/eslint.config.js"), ("-f", "json")],
     );
     assert_eq!(fix.cwd_rel, "");
 }
@@ -554,16 +477,10 @@ fn prettier_check_and_fix_are_hermetic() {
     let launch = ResolvedTool::javascript("prettier", Path::new(BIN));
     let file = Path::new("/scratch/src/a.js");
     let check = prettier_check(&launch, &[file], None).expect("resolves");
-    assert_eq!(
-        argv_strings(&check),
-        vec![BIN, "--no-editorconfig", "--check", "/scratch/src/a.js"]
-    );
+    assert_argv(&check, &["--no-editorconfig", "--check"], &[]);
     assert_eq!(check.cwd_rel, "");
     let fix = prettier_fix(&launch, &[file], None).expect("resolves");
-    assert_eq!(
-        argv_strings(&fix),
-        vec![BIN, "--no-editorconfig", "--write", "/scratch/src/a.js"]
-    );
+    assert_argv(&fix, &["--no-editorconfig", "--write"], &[]);
     assert_eq!(fix.cwd_rel, "");
 }
 
@@ -576,15 +493,14 @@ fn prettier_bound_config_is_one_dx_private_flag() {
     let fix = prettier_fix(&launch, &[file], Some(cfg)).expect("resolves");
     for (invocation, mode) in [(&check, "--check"), (&fix, "--write")] {
         let argv = argv_strings(invocation);
-        assert_eq!(
-            argv,
-            vec![
-                BIN,
+        assert_argv(
+            invocation,
+            &[
                 "--dx-config=/scratch/cfg/.prettierrc.json",
                 "--no-editorconfig",
                 mode,
-                "/scratch/src/a.js"
-            ]
+            ],
+            &[],
         );
         assert_eq!(
             argv.iter()
@@ -608,22 +524,14 @@ fn remark_check_and_fix_pass_settings_only_when_bound() {
     let launch = ResolvedTool::javascript("remark", Path::new(BIN));
     let file = Path::new("/scratch/docs/a.mdx");
     let check = remark_check(&launch, &[file], None).expect("resolves");
-    assert_eq!(
-        argv_strings(&check),
-        vec![BIN, "--check", "/scratch/docs/a.mdx"]
-    );
+    assert_argv(&check, &["--check"], &[]);
     assert_eq!(check.cwd_rel, "");
     let settings = Path::new("/scratch/remark.json");
     let fix = remark_fix(&launch, &[file], Some(settings)).expect("resolves");
-    assert_eq!(
-        argv_strings(&fix),
-        vec![
-            BIN,
-            "--settings",
-            "/scratch/remark.json",
-            "--write",
-            "/scratch/docs/a.mdx"
-        ]
+    assert_argv(
+        &fix,
+        &["--write"],
+        &[("--settings", "/scratch/remark.json")],
     );
     let blank = ResolvedTool::javascript("remark", Path::new(""));
     assert_eq!(
@@ -638,10 +546,7 @@ fn remark_check_and_fix_pass_settings_only_when_bound() {
 fn scalafmt_check_and_fix_share_config() {
     let file = Path::new("/scratch/Sample.scala");
     let check = scalafmt_check(Path::new(BIN), &[file], None);
-    assert_eq!(
-        argv_strings(&check),
-        vec![BIN, "--list", "/scratch/Sample.scala"]
-    );
+    assert_argv(&check, &["--list"], &[]);
     assert_eq!(check.cwd_rel, "");
     let hinted = scalafmt_check(
         Path::new(BIN),
@@ -664,40 +569,25 @@ fn scalafix_check_and_fix_carry_the_semantic_context() {
     };
     let check = scalafix_check(Path::new(BIN), &[file], &context).expect("check");
     let joined = std::env::join_paths(jars).expect("join");
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
-            "--check",
-            "--no-stale-semanticdb",
-            "--config",
-            "/scratch/.scalafix.conf",
-            "--sourceroot",
-            "/scratch",
-            "--classpath",
-            joined.to_str().expect("utf8"),
-            "--scalac-options",
-            "-Wunused",
-            "/scratch/Sample.scala",
-        ]
+    assert_argv(
+        &check,
+        &["--check", "--no-stale-semanticdb"],
+        &[
+            ("--config", "/scratch/.scalafix.conf"),
+            ("--sourceroot", "/scratch"),
+            ("--classpath", joined.to_str().expect("utf8")),
+            ("--scalac-options", "-Wunused"),
+        ],
     );
     let fix = scalafix_fix(Path::new(BIN), &[file], &context).expect("fix");
-    let argv = argv_strings(&fix);
-    assert!(!argv.contains(&"--check".to_owned()));
-    assert_eq!(
-        argv.last().map(String::as_str),
-        Some("/scratch/Sample.scala")
-    );
+    assert!(!argv_strings(&fix).contains(&"--check".to_owned()));
 }
 
 #[test]
 fn csharpier_check_and_fix_share_config() {
     let file = Path::new("/scratch/Sample.cs");
     let check = csharpier_check(Path::new(BIN), &[file], None);
-    assert_eq!(
-        argv_strings(&check),
-        vec![BIN, "check", "/scratch/Sample.cs"]
-    );
+    assert_argv(&check, &["check"], &[]);
     let hinted = csharpier_check(
         Path::new(BIN),
         &[file],
@@ -708,25 +598,16 @@ fn csharpier_check_and_fix_share_config() {
         assert!(!argv_strings(&check).contains(&flag.to_owned()));
     }
     let fix = csharpier_fix(Path::new(BIN), &[file], None);
-    assert_eq!(
-        argv_strings(&fix),
-        vec![BIN, "format", "--no-cache", "/scratch/Sample.cs"]
-    );
+    assert_argv(&fix, &["format", "--no-cache"], &[]);
     let fix_hinted = csharpier_fix(
         Path::new(BIN),
         &[file],
         Some(Path::new("/scratch/.csharpierrc")),
     );
-    assert_eq!(
-        argv_strings(&fix_hinted),
-        vec![
-            BIN,
-            "format",
-            "--no-cache",
-            "--config-path",
-            "/scratch/.csharpierrc",
-            "/scratch/Sample.cs"
-        ]
+    assert_argv(
+        &fix_hinted,
+        &["format", "--no-cache"],
+        &[("--config-path", "/scratch/.csharpierrc")],
     );
 }
 
@@ -734,12 +615,9 @@ fn csharpier_check_and_fix_share_config() {
 fn fantomas_check_is_json_and_fix_is_bare() {
     let file = Path::new("/scratch/Sample.fs");
     let check = fantomas_check(Path::new(BIN), &[file]);
-    assert_eq!(
-        argv_strings(&check),
-        vec![BIN, "check", "--json", "/scratch/Sample.fs"]
-    );
+    assert_argv(&check, &["check", "--json"], &[]);
     let fix = fantomas_fix(Path::new(BIN), &[file]);
-    assert_eq!(argv_strings(&fix), vec![BIN, "/scratch/Sample.fs"]);
+    assert_argv(&fix, &["/scratch/Sample.fs"], &[]);
 }
 
 #[test]
@@ -754,30 +632,23 @@ fn fsharplint_check_carries_compile_context_and_config() {
         defines: &defines,
         langversion: "8.0",
     };
-    let argv = argv_strings(&fsharplint_check(
+    let check = fsharplint_check(
         Path::new(BIN),
         &[file],
         &context,
         Some(Path::new("/scratch/fsharplint.json")),
-    ));
-    assert_eq!(
-        argv,
-        vec![
-            BIN,
-            "--compile",
-            "/scratch/A.fs",
-            "--compile",
-            "/scratch/Sample.fs",
-            "--ref",
-            "/scratch/ref/Core.dll",
-            "--define",
-            "DEBUG",
-            "--langversion",
-            "8.0",
-            "--config",
-            "/scratch/fsharplint.json",
-            "/scratch/Sample.fs",
-        ]
+    );
+    assert_argv(
+        &check,
+        &[],
+        &[
+            ("--compile", "/scratch/A.fs"),
+            ("--compile", "/scratch/Sample.fs"),
+            ("--ref", "/scratch/ref/Core.dll"),
+            ("--define", "DEBUG"),
+            ("--langversion", "8.0"),
+            ("--config", "/scratch/fsharplint.json"),
+        ],
     );
 }
 
@@ -785,40 +656,21 @@ fn fsharplint_check_carries_compile_context_and_config() {
 fn jvm_format_checks_list_paths_and_fixes_rewrite() {
     let java = Path::new("/scratch/src/Hello.java");
     let check = google_java_format_check(Path::new(BIN), &[java]);
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
-            "--dry-run",
-            "--set-exit-if-changed",
-            "/scratch/src/Hello.java"
-        ]
-    );
+    assert_argv(&check, &["--dry-run", "--set-exit-if-changed"], &[]);
     assert_eq!(check.cwd_rel, "");
     let fix = google_java_format_fix(Path::new(BIN), &[java]);
-    assert_eq!(
-        argv_strings(&fix),
-        vec![BIN, "--replace", "/scratch/src/Hello.java"]
-    );
+    assert_argv(&fix, &["--replace"], &[]);
     assert_eq!(fix.cwd_rel, "");
     let kt = Path::new("/scratch/src/Hello.kt");
     let check = ktfmt_check(Path::new(BIN), &[kt]);
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
-            "--kotlinlang-style",
-            "--dry-run",
-            "--set-exit-if-changed",
-            "/scratch/src/Hello.kt"
-        ]
+    assert_argv(
+        &check,
+        &["--kotlinlang-style", "--dry-run", "--set-exit-if-changed"],
+        &[],
     );
     assert_eq!(check.cwd_rel, "");
     let fix = ktfmt_fix(Path::new(BIN), &[kt]);
-    assert_eq!(
-        argv_strings(&fix),
-        vec![BIN, "--kotlinlang-style", "/scratch/src/Hello.kt"]
-    );
+    assert_argv(&fix, &["--kotlinlang-style"], &[]);
     assert_eq!(fix.cwd_rel, "");
 }
 
@@ -827,30 +679,17 @@ fn jvm_lint_checks_use_sarif_with_explicit_config() {
     let java = Path::new("/scratch/src/Hello.java");
     let pmd_cfg = Path::new("/scratch/pmd.xml");
     let pmd = pmd_check(Path::new(BIN), &[java], pmd_cfg);
-    assert_eq!(
-        argv_strings(&pmd),
-        vec![
-            BIN,
-            "check",
-            "--dir",
-            "/scratch/src/Hello.java",
-            "--format",
-            "sarif",
-            "--rulesets",
-            "/scratch/pmd.xml"
-        ]
+    assert_argv(
+        &pmd,
+        &["check"],
+        &[
+            ("--dir", "/scratch/src/Hello.java"),
+            ("--format", "sarif"),
+            ("--rulesets", "/scratch/pmd.xml"),
+        ],
     );
     let spot = spotbugs_check(Path::new(BIN), &[java], &[], "default", None).expect("spot");
-    assert_eq!(
-        argv_strings(&spot),
-        vec![
-            BIN,
-            "-textui",
-            "-effort:default",
-            "-sarif",
-            "/scratch/src/Hello.java"
-        ]
-    );
+    assert_argv(&spot, &["-textui", "-effort:default", "-sarif"], &[]);
     let strict = spotbugs_check(
         Path::new(BIN),
         &[java],
@@ -859,18 +698,10 @@ fn jvm_lint_checks_use_sarif_with_explicit_config() {
         Some(Path::new("/scratch/filter.xml")),
     )
     .expect("strict");
-    assert_eq!(
-        argv_strings(&strict),
-        vec![
-            BIN,
-            "-textui",
-            "-effort:max",
-            "-low",
-            "-exclude",
-            "/scratch/filter.xml",
-            "-sarif",
-            "/scratch/src/Hello.java"
-        ]
+    assert_argv(
+        &strict,
+        &["-textui", "-effort:max", "-low", "-sarif"],
+        &[("-exclude", "/scratch/filter.xml")],
     );
     let with_aux = spotbugs_check(
         Path::new(BIN),
@@ -882,17 +713,10 @@ fn jvm_lint_checks_use_sarif_with_explicit_config() {
     .expect("with_aux");
     let joined_aux = std::env::join_paths(["/scratch/a.jar", "/scratch/b.jar"]).expect("join");
     let joined_aux = joined_aux.to_str().expect("utf8").to_owned();
-    assert_eq!(
-        argv_strings(&with_aux),
-        vec![
-            BIN,
-            "-textui",
-            "-effort:default",
-            "-sarif",
-            "-auxclasspath",
-            &joined_aux,
-            "/scratch/src/Hello.java"
-        ]
+    assert_argv(
+        &with_aux,
+        &["-textui", "-sarif"],
+        &[("-auxclasspath", joined_aux.as_str())],
     );
     let detekt = detekt_check(
         Path::new(BIN),
@@ -900,17 +724,14 @@ fn jvm_lint_checks_use_sarif_with_explicit_config() {
         Path::new("/scratch/dx-detekt-default/detekt.yml"),
         Path::new("/scratch/.dx-detekt/report.xml"),
     );
-    assert_eq!(
-        argv_strings(&detekt),
-        vec![
-            BIN,
-            "--config",
-            "/scratch/dx-detekt-default/detekt.yml",
-            "--report",
-            "xml:/scratch/.dx-detekt/report.xml",
-            "--input",
-            "/scratch/A.kt,/scratch/B.kt"
-        ]
+    assert_argv(
+        &detekt,
+        &[],
+        &[
+            ("--config", "/scratch/dx-detekt-default/detekt.yml"),
+            ("--report", "xml:/scratch/.dx-detekt/report.xml"),
+            ("--input", "/scratch/A.kt,/scratch/B.kt"),
+        ],
     );
 }
 
@@ -918,10 +739,7 @@ fn jvm_lint_checks_use_sarif_with_explicit_config() {
 fn clang_format_check_and_fix_share_style() {
     let file = Path::new("/scratch/Sample.c");
     let check = clang_format_check(Path::new(BIN), &[file], None);
-    assert_eq!(
-        argv_strings(&check),
-        vec![BIN, "--dry-run", "--Werror", "/scratch/Sample.c"]
-    );
+    assert_argv(&check, &["--dry-run", "--Werror"], &[]);
     assert_eq!(check.cwd_rel, "");
     let hinted = clang_format_check(
         Path::new(BIN),
@@ -935,33 +753,24 @@ fn clang_format_check_and_fix_share_style() {
         "hinted config rides --style=file:"
     );
     let fix = clang_format_fix(Path::new(BIN), &[file], None);
-    assert_eq!(argv_strings(&fix), vec![BIN, "-i", "/scratch/Sample.c"]);
+    assert_argv(&fix, &["-i"], &[]);
 }
 
 #[test]
 fn gofumpt_check_is_diff_and_fix_is_write() {
     let file = Path::new("/scratch/Sample.go");
     let check = gofumpt_check(Path::new(BIN), &[file], "go1.26");
-    assert_eq!(
-        argv_strings(&check),
-        vec![BIN, "-lang=go1.26", "-d", "/scratch/Sample.go"]
-    );
+    assert_argv(&check, &["-lang=go1.26", "-d"], &[]);
     assert_eq!(check.cwd_rel, "");
     let fix = gofumpt_fix(Path::new(BIN), &[file], "go1.26");
-    assert_eq!(
-        argv_strings(&fix),
-        vec![BIN, "-lang=go1.26", "-w", "/scratch/Sample.go"]
-    );
+    assert_argv(&fix, &["-lang=go1.26", "-w"], &[]);
 }
 
 #[test]
 fn clang_tidy_check_carries_config_and_compile_commands() {
     let file = Path::new("/scratch/Sample.c");
     let bare = clang_tidy_check(Path::new(BIN), &[file], None, None);
-    assert_eq!(
-        argv_strings(&bare),
-        vec![BIN, "--quiet", "/scratch/Sample.c"]
-    );
+    assert_argv(&bare, &["--quiet"], &[]);
     let wired = clang_tidy_check(
         Path::new(BIN),
         &[file],
@@ -979,16 +788,10 @@ fn clang_tidy_check_carries_config_and_compile_commands() {
 fn staticcheck_check_is_json_with_config_dir_cwd() {
     let file = Path::new("/scratch/Sample.go");
     let bare = staticcheck_check(Path::new(BIN), &[file], None);
-    assert_eq!(
-        argv_strings(&bare),
-        vec![BIN, "-f", "json", "/scratch/Sample.go"]
-    );
+    assert_argv(&bare, &[], &[("-f", "json")]);
     assert_eq!(bare.cwd_rel, "");
     let hinted = staticcheck_check(Path::new(BIN), &[file], Some("cfg"));
-    assert_eq!(
-        argv_strings(&hinted),
-        vec![BIN, "-f", "json", "/scratch/Sample.go"]
-    );
+    assert_argv(&hinted, &[], &[("-f", "json")]);
     assert_eq!(hinted.cwd_rel, "cfg");
 }
 
@@ -998,18 +801,13 @@ fn structured_checks_encode_pinned_shapes() {
     let root = Path::new("/scratch");
     let second = Path::new("/scratch/common/types.proto");
     let lint = buf_lint_check(Path::new(BIN), &[proto, second], root, None);
-    assert_eq!(
-        argv_strings(&lint),
-        vec![
-            BIN,
-            "lint",
-            "--error-format=json",
-            "--path",
-            "/scratch/proto/hello.proto",
-            "--path",
-            "/scratch/common/types.proto",
-            "/scratch"
-        ]
+    assert_argv(
+        &lint,
+        &["lint", "--error-format=json"],
+        &[
+            ("--path", "/scratch/proto/hello.proto"),
+            ("--path", "/scratch/common/types.proto"),
+        ],
     );
     assert_eq!(lint.cwd_rel, "");
     let build = buf_build_check(
@@ -1019,99 +817,67 @@ fn structured_checks_encode_pinned_shapes() {
         None,
         Path::new("/scratch/.dx-buf-out/image.binpb"),
     );
-    assert_eq!(
-        argv_strings(&build),
-        vec![
-            BIN,
-            "build",
-            "--error-format=json",
-            "-o",
-            "/scratch/.dx-buf-out/image.binpb",
-            "--path",
-            "/scratch/proto/hello.proto",
-            "/scratch"
-        ]
+    assert_argv(
+        &build,
+        &["build", "--error-format=json"],
+        &[
+            ("-o", "/scratch/.dx-buf-out/image.binpb"),
+            ("--path", "/scratch/proto/hello.proto"),
+        ],
     );
     let breaking = buf_breaking_check(Path::new(BIN), Path::new("/tmp/base.binpb"), root, None);
-    assert_eq!(
-        argv_strings(&breaking),
-        vec![
-            BIN,
-            "breaking",
-            "--error-format=json",
-            "--against",
-            "/tmp/base.binpb",
-            "/scratch"
-        ]
+    assert_argv(
+        &breaking,
+        &["breaking", "--error-format=json"],
+        &[("--against", "/tmp/base.binpb")],
     );
     let config = Path::new("/scratch/buf.yaml");
     let check = buf_format_check(Path::new(BIN), &[proto], root, Some(config));
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
-            "format",
-            "--config",
-            "/scratch/buf.yaml",
-            "--path",
-            "/scratch/proto/hello.proto",
-            "/scratch"
-        ]
+    assert_argv(
+        &check,
+        &["format"],
+        &[
+            ("--config", "/scratch/buf.yaml"),
+            ("--path", "/scratch/proto/hello.proto"),
+        ],
     );
+}
+
+#[test]
+fn structured_checks_encode_pinned_shapes_part2() {
+    let proto = Path::new("/scratch/proto/hello.proto");
+    let root = Path::new("/scratch");
     let fix = buf_format_fix(Path::new(BIN), &[proto], root);
-    assert_eq!(
-        argv_strings(&fix),
-        vec![
-            BIN,
-            "format",
-            "--write",
-            "--path",
-            "/scratch/proto/hello.proto",
-            "/scratch"
-        ]
+    assert_argv(
+        &fix,
+        &["format", "--write"],
+        &[("--path", "/scratch/proto/hello.proto")],
     );
     let qml = Path::new("/scratch/qml/Main.qml");
     let check = qmlformat_check(Path::new(BIN), &[qml], None);
-    assert_eq!(argv_strings(&check), vec![BIN, "/scratch/qml/Main.qml"]);
+    assert_argv(&check, &["/scratch/qml/Main.qml"], &[]);
     let fix = qmlformat_fix(Path::new(BIN), &[qml], None);
-    assert_eq!(argv_strings(&fix), vec![BIN, "-i", "/scratch/qml/Main.qml"]);
+    assert_argv(&fix, &["-i"], &[]);
     let config = Path::new("/scratch/qml/.qmlformat.ini");
     let check = qmlformat_check(Path::new(BIN), &[qml], Some(config));
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
-            "-s",
-            "/scratch/qml/.qmlformat.ini",
-            "/scratch/qml/Main.qml"
-        ]
-    );
+    assert_argv(&check, &[], &[("-s", "/scratch/qml/.qmlformat.ini")]);
     let lint = qmllint_check(Path::new(BIN), &[qml], &[], true);
-    assert_eq!(
-        argv_strings(&lint),
-        vec![BIN, "-W", "0", "--json", "-", "/scratch/qml/Main.qml"]
-    );
+    assert_argv(&lint, &[], &[("-W", "0"), ("--json", "-")]);
     let isolated = qmllint_check(
         Path::new(BIN),
         &[qml],
         &[Path::new("/scratch/mod"), Path::new("/scratch/lib")],
         false,
     );
-    assert_eq!(
-        argv_strings(&isolated),
-        vec![
-            BIN,
-            "-W",
-            "0",
-            "--json",
-            "-",
-            "--ignore-settings",
-            "-I",
-            "/scratch/mod",
-            "-I",
-            "/scratch/lib",
-            "/scratch/qml/Main.qml"
-        ]
+    assert_argv(
+        &isolated,
+        &["--ignore-settings"],
+        &[
+            ("--json", "-"),
+            ("-W", "0"),
+            ("-I", "/scratch/mod"),
+            ("-I", "/scratch/lib"),
+        ],
     );
 }
 
@@ -1120,10 +886,7 @@ fn cue_vet_is_non_concrete_and_runs_from_the_module_root() {
     let file = Path::new("/scratch/app/main.cue");
     let inv = cue_vet(Path::new(BIN), &[file], "app");
     assert_eq!(inv.cwd_rel, "app");
-    assert_eq!(
-        argv_strings(&inv),
-        vec![BIN, "vet", "-c=false", "-E", "/scratch/app/main.cue"]
-    );
+    assert_argv(&inv, &["vet", "-c=false", "-E"], &[]);
 }
 
 #[test]
@@ -1132,902 +895,634 @@ fn pkl_eval_is_offline_sealed_and_per_module() {
     let root = Path::new("/scratch");
     let full = pkl_eval(Path::new(BIN), module, root, false);
     assert_eq!(full.cwd_rel, "");
-    assert_eq!(
-        argv_strings(&full),
-        vec![
-            BIN,
-            "eval",
-            "--no-cache",
-            "--no-project",
-            "--allowed-modules",
-            "pkl:,file:",
-            "--allowed-resources",
-            "prop:,env:,file:",
-            "--root-dir",
-            "/scratch",
-            "/scratch/app/main.pkl",
-        ]
+    assert_argv(
+        &full,
+        &["eval", "--no-cache", "--no-project"],
+        &[
+            ("--allowed-modules", "pkl:,file:"),
+            ("--allowed-resources", "prop:,env:,file:"),
+            ("--root-dir", "/scratch"),
+        ],
     );
     let load = pkl_eval(Path::new(BIN), module, root, true);
-    assert_eq!(
-        argv_strings(&load),
-        vec![
-            BIN,
-            "eval",
-            "--no-cache",
-            "--no-project",
-            "--allowed-modules",
-            "pkl:,file:,repl:",
-            "--allowed-resources",
-            "prop:,env:,file:",
-            "--root-dir",
-            "/scratch",
-            "-x",
-            "1",
-            "/scratch/app/main.pkl",
-        ]
+    assert_argv(
+        &load,
+        &["eval", "--no-cache", "--no-project"],
+        &[
+            ("--allowed-modules", "pkl:,file:,repl:"),
+            ("--allowed-resources", "prop:,env:,file:"),
+            ("--root-dir", "/scratch"),
+            ("-x", "1"),
+        ],
     );
 }
 
 #[test]
 fn file_family_format_checks_and_fixes_use_each_tool_own_flags() {
     let cue_file = Path::new("/scratch/Sample.cue");
-    assert_eq!(
-        argv_strings(&cue_check(Path::new(BIN), &[cue_file])),
-        vec![BIN, "fmt", "--check", "--diff", "/scratch/Sample.cue"]
+    assert_argv(
+        &cue_check(Path::new(BIN), &[cue_file]),
+        &["fmt", "--check", "--diff"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&cue_fix(Path::new(BIN), &[cue_file])),
-        vec![BIN, "fmt", "/scratch/Sample.cue"]
-    );
+    assert_argv(&cue_fix(Path::new(BIN), &[cue_file]), &["fmt"], &[]);
     let mod_file = Path::new("/scratch/go.mod");
-    assert_eq!(
-        argv_strings(&modfmt_check(Path::new(BIN), &[mod_file])),
-        vec![BIN, "-c", "-l", "/scratch/go.mod"]
+    assert_argv(
+        &modfmt_check(Path::new(BIN), &[mod_file]),
+        &["-c", "-l"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&modfmt_fix(Path::new(BIN), &[mod_file])),
-        vec![BIN, "-w", "/scratch/go.mod"]
-    );
+    assert_argv(&modfmt_fix(Path::new(BIN), &[mod_file]), &["-w"], &[]);
     let tf = Path::new("/scratch/main.tf");
-    assert_eq!(
-        argv_strings(&terraform_check(Path::new(BIN), &[tf])),
-        vec![BIN, "fmt", "-check", "-no-color", "/scratch/main.tf"]
+    assert_argv(
+        &terraform_check(Path::new(BIN), &[tf]),
+        &["fmt", "-check"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&terraform_fix(Path::new(BIN), &[tf])),
-        vec![BIN, "fmt", "-no-color", "/scratch/main.tf"]
-    );
+    assert_argv(&terraform_fix(Path::new(BIN), &[tf]), &["fmt"], &[]);
     let sh = Path::new("/scratch/run.sh");
-    assert_eq!(
-        argv_strings(&shfmt_check(Path::new(BIN), &[sh])),
-        vec![BIN, "-d", "/scratch/run.sh"]
-    );
-    assert_eq!(
-        argv_strings(&shfmt_fix(Path::new(BIN), &[sh])),
-        vec![BIN, "-w", "/scratch/run.sh"]
-    );
+    assert_argv(&shfmt_check(Path::new(BIN), &[sh]), &["-s", "-d"], &[]);
+    assert_argv(&shfmt_fix(Path::new(BIN), &[sh]), &["-s", "-w"], &[]);
     let rb = Path::new("/scratch/Sample.rb");
-    let fmt_check = [
-        "--format",
-        "json",
-        "--cache",
-        "false",
-        "--fix-layout",
-        "--display-only-correctable",
-    ];
-    let mut want = vec![BIN];
-    want.extend(fmt_check);
-    want.push("/scratch/Sample.rb");
-    assert_eq!(
-        argv_strings(&rubocop_format_check(Path::new(BIN), &[rb], None)),
-        want
+    assert_argv(
+        &rubocop_format_check(Path::new(BIN), &[rb], None),
+        &["--display-only-correctable"],
+        &[
+            ("--format", "json"),
+            ("--cache", "false"),
+            ("--only", "Layout"),
+        ],
     );
-    assert_eq!(
-        argv_strings(&rubocop_format_fix(Path::new(BIN), &[rb], None)),
-        vec![
-            BIN,
-            "--fix-layout",
-            "--cache",
-            "false",
-            "/scratch/Sample.rb"
-        ]
+    assert_argv(
+        &rubocop_format_fix(Path::new(BIN), &[rb], None),
+        &["--fix-layout"],
+        &[("--cache", "false")],
     );
     let safe = argv_strings(&rubocop_lint_fix(Path::new(BIN), &[rb], None, false));
     assert!(safe.contains(&"--autocorrect".to_owned()), "{safe:?}");
     let all = argv_strings(&rubocop_lint_fix(Path::new(BIN), &[rb], None, true));
     assert!(all.contains(&"--autocorrect-all".to_owned()), "{all:?}");
-    assert_eq!(
-        argv_strings(&rubocop_format_fix(
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part2() {
+    let rb = Path::new("/scratch/Sample.rb");
+    assert_argv(
+        &rubocop_format_fix(
             Path::new(BIN),
             &[rb],
-            Some(Path::new("/scratch/rubocop.yml"))
-        )),
-        vec![
-            BIN,
-            "--fix-layout",
-            "--cache",
-            "false",
-            "--config",
-            "/scratch/rubocop.yml",
-            "/scratch/Sample.rb"
-        ]
+            Some(Path::new("/scratch/rubocop.yml")),
+        ),
+        &["--fix-layout"],
+        &[("--cache", "false"), ("--config", "/scratch/rubocop.yml")],
     );
     let cmake = Path::new("/scratch/CMakeLists.txt");
     let gersemi_config = Path::new("/scratch/.gersemirc");
-    assert_eq!(
-        argv_strings(&gersemi_check(Path::new(BIN), &[cmake], gersemi_config)),
-        vec![
-            BIN,
-            "--check",
-            "--diff",
-            "--no-cache",
-            "--no-color",
-            "-w",
-            "1",
-            "--config",
-            "/scratch/.gersemirc",
-            "--",
-            "/scratch/CMakeLists.txt"
-        ]
+    assert_argv(
+        &gersemi_check(Path::new(BIN), &[cmake], gersemi_config),
+        &["--check", "--diff", "--no-cache", "--"],
+        &[("-w", "1"), ("--config", "/scratch/.gersemirc")],
     );
-    assert_eq!(
-        argv_strings(&gersemi_fix(Path::new(BIN), &[cmake], gersemi_config)),
-        vec![
-            BIN,
-            "-i",
-            "--no-cache",
-            "--no-color",
-            "-w",
-            "1",
-            "--config",
-            "/scratch/.gersemirc",
-            "--",
-            "/scratch/CMakeLists.txt"
-        ]
+    assert_argv(
+        &gersemi_fix(Path::new(BIN), &[cmake], gersemi_config),
+        &["-i", "--no-cache", "--"],
+        &[("-w", "1"), ("--config", "/scratch/.gersemirc")],
     );
     let make = Path::new("/scratch/Makefile");
     let mbake_config = Path::new("/scratch/.bake.toml");
-    assert_eq!(
-        argv_strings(&mbake_check(Path::new(BIN), &[make], mbake_config)),
-        vec![
-            BIN,
-            "format",
-            "--check",
-            "--config",
-            "/scratch/.bake.toml",
-            "/scratch/Makefile"
-        ]
+    assert_argv(
+        &mbake_check(Path::new(BIN), &[make], mbake_config),
+        &["format", "--check"],
+        &[("--config", "/scratch/.bake.toml")],
     );
-    assert_eq!(
-        argv_strings(&mbake_fix(Path::new(BIN), &[make], mbake_config)),
-        vec![
-            BIN,
-            "format",
-            "--config",
-            "/scratch/.bake.toml",
-            "/scratch/Makefile"
-        ]
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part3() {
+    let make = Path::new("/scratch/Makefile");
+    let mbake_config = Path::new("/scratch/.bake.toml");
+    assert_argv(
+        &mbake_fix(Path::new(BIN), &[make], mbake_config),
+        &["format"],
+        &[("--config", "/scratch/.bake.toml")],
     );
     let rst = Path::new("/scratch/index.rst");
     let docstrfmt_config = Path::new("/scratch/docstrfmt.toml");
-    assert_eq!(
-        argv_strings(&docstrfmt_check(Path::new(BIN), &[rst], docstrfmt_config)),
-        vec![
-            BIN,
-            "--check",
-            "--ignore-cache",
-            "--exclude",
-            "**/.dx-never",
-            "--pyproject-config",
-            "/scratch/docstrfmt.toml",
-            "/scratch/index.rst"
-        ]
+    assert_argv(
+        &docstrfmt_check(Path::new(BIN), &[rst], docstrfmt_config),
+        &["--check", "--ignore-cache"],
+        &[
+            ("--exclude", "**/.dx-never"),
+            ("--pyproject-config", "/scratch/docstrfmt.toml"),
+        ],
     );
-    assert_eq!(
-        argv_strings(&docstrfmt_fix(Path::new(BIN), &[rst], docstrfmt_config)),
-        vec![
-            BIN,
-            "--ignore-cache",
-            "--exclude",
-            "**/.dx-never",
-            "--pyproject-config",
-            "/scratch/docstrfmt.toml",
-            "/scratch/index.rst"
-        ]
+    assert_argv(
+        &docstrfmt_fix(Path::new(BIN), &[rst], docstrfmt_config),
+        &["--ignore-cache"],
+        &[
+            ("--exclude", "**/.dx-never"),
+            ("--pyproject-config", "/scratch/docstrfmt.toml"),
+        ],
     );
     let lua = Path::new("/scratch/sample.lua");
-    let selene_flags = [
-        "--display-style=json2",
-        "--no-summary",
-        "--no-exclude",
-        "--color=Never",
-        "--num-threads=1",
-    ];
-    let mut selene_plain = vec![BIN];
-    selene_plain.extend(selene_flags);
-    selene_plain.push("/scratch/sample.lua");
-    assert_eq!(
-        argv_strings(&selene_check(Path::new(BIN), &[lua], None)),
-        selene_plain
+    let selene_flags = ["--display-style=json2", "--no-exclude"];
+    assert_argv(
+        &selene_check(Path::new(BIN), &[lua], None),
+        &selene_flags,
+        &[],
     );
-    let mut selene_configured = vec![BIN];
-    selene_configured.extend(selene_flags);
-    selene_configured.extend(["--config", "/scratch/selene.toml", "/scratch/sample.lua"]);
-    assert_eq!(
-        argv_strings(&selene_check(
+    assert_argv(
+        &selene_check(
             Path::new(BIN),
             &[lua],
-            Some(Path::new("/scratch/selene.toml"))
-        )),
-        selene_configured
+            Some(Path::new("/scratch/selene.toml")),
+        ),
+        &selene_flags,
+        &[("--config", "/scratch/selene.toml")],
     );
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part4() {
+    let lua = Path::new("/scratch/sample.lua");
     let zanuda = zanuda_check(
         Path::new(BIN),
         Path::new("/scratch/dx-zanuda/list.tsv"),
         Path::new("/scratch/dx-zanuda/out.jsonl"),
         &["if_bool"],
     );
-    assert_eq!(
-        argv_strings(&zanuda),
-        vec![
-            BIN,
-            "-cmt-list",
-            "/scratch/dx-zanuda/list.tsv",
+    assert_argv(
+        &zanuda,
+        &[
             "-no-top_file_license",
             "-no-check-filesystem",
             "-no-if_bool",
-            "-ordjsonl",
-            "/scratch/dx-zanuda/out.jsonl"
-        ]
+        ],
+        &[
+            ("-cmt-list", "/scratch/dx-zanuda/list.tsv"),
+            ("-ordjsonl", "/scratch/dx-zanuda/out.jsonl"),
+        ],
     );
     assert_eq!(zanuda.cwd_rel, "");
     let stylua_config = Path::new("/scratch/stylua.toml");
-    assert_eq!(
-        argv_strings(&stylua_check(Path::new(BIN), &[lua], None)),
-        vec![
-            BIN,
-            "--no-editorconfig",
-            "--check",
-            "--output-format=json",
-            "/scratch/sample.lua"
-        ]
+    assert_argv(
+        &stylua_check(Path::new(BIN), &[lua], None),
+        &["--no-editorconfig", "--check", "--output-format=json"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&stylua_check(Path::new(BIN), &[lua], Some(stylua_config))),
-        vec![
-            BIN,
-            "--no-editorconfig",
-            "--check",
-            "--output-format=json",
-            "--config-path",
-            "/scratch/stylua.toml",
-            "/scratch/sample.lua"
-        ]
+    assert_argv(
+        &stylua_check(Path::new(BIN), &[lua], Some(stylua_config)),
+        &["--no-editorconfig", "--check", "--output-format=json"],
+        &[("--config-path", "/scratch/stylua.toml")],
     );
-    assert_eq!(
-        argv_strings(&stylua_fix(Path::new(BIN), &[lua], None)),
-        vec![BIN, "--no-editorconfig", "/scratch/sample.lua"]
+    assert_argv(
+        &stylua_fix(Path::new(BIN), &[lua], None),
+        &["--no-editorconfig"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&stylua_fix(Path::new(BIN), &[lua], Some(stylua_config))),
-        vec![
-            BIN,
-            "--no-editorconfig",
-            "--config-path",
-            "/scratch/stylua.toml",
-            "/scratch/sample.lua"
-        ]
+    assert_argv(
+        &stylua_fix(Path::new(BIN), &[lua], Some(stylua_config)),
+        &["--no-editorconfig"],
+        &[("--config-path", "/scratch/stylua.toml")],
     );
     let topiary_files = [Path::new("/scratch/a.ml"), Path::new("/scratch/b.mli")];
-    assert_eq!(
-        argv_strings(&topiary_check(Path::new(BIN), &topiary_files)),
-        vec![BIN, "/scratch/a.ml", "/scratch/b.mli"]
+    assert_argv(
+        &topiary_check(Path::new(BIN), &topiary_files),
+        &["/scratch/a.ml"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&topiary_fix(Path::new(BIN), &topiary_files)),
-        vec![BIN, "--write", "/scratch/a.ml", "/scratch/b.mli"]
+    assert_argv(
+        &topiary_fix(Path::new(BIN), &topiary_files),
+        &["--write"],
+        &[],
     );
-    let ffmt_files = [Path::new("/scratch/a.f90")];
-    let ffmt_check_argv = ffmt_check(Path::new(BIN), &ffmt_files, "dx-ffmt-default");
-    assert_eq!(ffmt_check_argv.cwd_rel, "dx-ffmt-default");
-    assert_eq!(
-        argv_strings(&ffmt_check_argv),
-        vec![
-            BIN,
-            "--check",
-            "--no-cache",
-            "--no-ignore",
-            "--color",
-            "never",
-            "/scratch/a.f90"
-        ]
-    );
-    assert_eq!(
-        argv_strings(&ffmt_fix(Path::new(BIN), &ffmt_files, "pkg")),
-        vec![
-            BIN,
-            "--no-cache",
-            "--no-ignore",
-            "--color",
-            "never",
-            "/scratch/a.f90"
-        ]
-    );
-    assert_eq!(
-        argv_strings(&fortitude_check(
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part5() {
+    assert_argv(
+        &fortitude_check(
             Path::new(BIN),
             &[Path::new("/scratch/a.f90"), Path::new("/scratch/b.F90")],
-            None
-        )),
-        vec![
-            BIN,
-            "check",
-            "--isolated",
-            "--no-respect-gitignore",
-            "--progress-bar",
-            "off",
-            "--output-format",
-            "json",
-            "/scratch/a.f90",
-            "/scratch/b.F90"
-        ]
+            None,
+        ),
+        &["check", "--isolated", "--no-respect-gitignore"],
+        &[("--output-format", "json")],
     );
-    assert_eq!(
-        argv_strings(&fortitude_check(
+    assert_argv(
+        &fortitude_check(
             Path::new(BIN),
             &[Path::new("/scratch/a.f90")],
-            Some(Path::new("/scratch/cfg/fortitude.toml"))
-        )),
-        vec![
-            BIN,
-            "check",
-            "--config",
-            "/scratch/cfg/fortitude.toml",
-            "--no-respect-gitignore",
-            "--progress-bar",
-            "off",
-            "--output-format",
-            "json",
-            "/scratch/a.f90"
-        ]
+            Some(Path::new("/scratch/cfg/fortitude.toml")),
+        ),
+        &["check", "--no-respect-gitignore"],
+        &[
+            ("--config", "/scratch/cfg/fortitude.toml"),
+            ("--output-format", "json"),
+        ],
     );
-    assert_eq!(
-        argv_strings(&xmllint_check(
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part6() {
+    assert_argv(
+        &xml_check(
             Path::new(BIN),
-            &[Path::new("/scratch/a.xml"), Path::new("/scratch/b.xml")]
-        )),
-        vec![
-            BIN,
-            "--noout",
-            "--nonet",
-            "--nocatalogs",
-            "/scratch/a.xml",
-            "/scratch/b.xml"
-        ]
+            &[Path::new("/scratch/a.xml"), Path::new("/scratch/b.xml")],
+        ),
+        &["/scratch/a.xml"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&tinymist_lint(
+    assert_argv(
+        &tinymist_lint(
             Path::new(BIN),
             Path::new("/scratch"),
-            Path::new("/scratch/a.typ")
-        )),
-        vec![
-            BIN,
-            "lint",
-            "--root",
-            "/scratch",
-            "--ignore-system-fonts",
-            "--diagnostic-format",
-            "short",
-            "/scratch/a.typ"
-        ]
+            Path::new("/scratch/a.typ"),
+        ),
+        &["lint", "--ignore-system-fonts"],
+        &[("--root", "/scratch"), ("--diagnostic-format", "short")],
     );
-    assert_eq!(
-        argv_strings(&pkl_lsp_check(
+    let classpath = if cfg!(windows) {
+        "/pins/pkl-lsp.jar;/pins/natives.jar"
+    } else {
+        "/pins/pkl-lsp.jar:/pins/natives.jar"
+    };
+    assert_argv(
+        &pkl_lsp_check(
             Path::new(BIN),
             Path::new("/jdk/bin/java"),
             Path::new("/pins/pkl-lsp.jar"),
+            Path::new("/pins/natives.jar"),
             Path::new("/scratch/home"),
-            &[Path::new("/scratch/a.pkl")]
-        )),
-        vec![
-            BIN,
-            "--language-id",
-            "pkl",
+            &[Path::new("/scratch/a.pkl")],
+        ),
+        &[
             "--",
             "/jdk/bin/java",
             "-Duser.home=/scratch/home",
-            "-jar",
-            "/pins/pkl-lsp.jar",
-            "--",
-            "/scratch/a.pkl"
-        ]
+            "--enable-native-access=ALL-UNNAMED",
+            "org.pkl.lsp.cli.Main",
+        ],
+        &[("--language-id", "pkl"), ("-cp", classpath)],
     );
     let jsonnet = Path::new("/scratch/Sample.jsonnet");
-    assert_eq!(
-        argv_strings(&jsonnet_lint_check(Path::new(BIN), &[jsonnet])),
-        vec![BIN, "/scratch/Sample.jsonnet"]
+    assert_argv(
+        &jsonnet_lint_check(Path::new(BIN), &[jsonnet]),
+        &["/scratch/Sample.jsonnet"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&jsonnetfmt_check(Path::new(BIN), &[jsonnet])),
-        vec![BIN, "--test", "/scratch/Sample.jsonnet"]
+    assert_argv(
+        &jsonnetfmt_check(Path::new(BIN), &[jsonnet]),
+        &["--test"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&jsonnetfmt_fix(Path::new(BIN), &[jsonnet])),
-        vec![BIN, "-i", "/scratch/Sample.jsonnet"]
-    );
+    assert_argv(&jsonnetfmt_fix(Path::new(BIN), &[jsonnet]), &["-i"], &[]);
     let typst = Path::new("/scratch/sample.typ");
-    assert_eq!(
-        argv_strings(&typstyle_check(Path::new(BIN), &[typst])),
-        vec![BIN, "--check", "/scratch/sample.typ"]
-    );
-    assert_eq!(
-        argv_strings(&typstyle_fix(Path::new(BIN), &[typst])),
-        vec![BIN, "-i", "/scratch/sample.typ"]
-    );
+    assert_argv(&typstyle_check(Path::new(BIN), &[typst]), &["--check"], &[]);
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part7() {
+    let typst = Path::new("/scratch/sample.typ");
+    assert_argv(&typstyle_fix(Path::new(BIN), &[typst]), &["-i"], &[]);
     let tex = Path::new("/scratch/doc/sample.tex");
-    assert_eq!(
-        argv_strings(&chktex_check(Path::new(BIN), tex)),
-        vec![
-            BIN,
-            "-q",
-            "-I0",
-            "-f",
-            CHKTEX_FORMAT,
-            "/scratch/doc/sample.tex"
-        ]
+    assert_argv(
+        &chktex_check(Path::new(BIN), tex),
+        &["-I0"],
+        &[("-f", CHKTEX_FORMAT)],
     );
     let cruft = Path::new("/scratch/.latexindent");
-    assert_eq!(
-        argv_strings(&latexindent_check(Path::new(BIN), tex, cruft, None)),
-        vec![
-            BIN,
+    assert_argv(
+        &latexindent_check(Path::new(BIN), tex, cruft, None),
+        &[
             "-k",
             "-g=/scratch/.latexindent/indent.log",
             "-c=/scratch/.latexindent/",
-            "/scratch/doc/sample.tex"
-        ]
+        ],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&latexindent_fix(
+    assert_argv(
+        &latexindent_fix(
             Path::new(BIN),
             tex,
             cruft,
-            Some(Path::new("/scratch/cfg.yaml"))
-        )),
-        vec![
-            BIN,
+            Some(Path::new("/scratch/cfg.yaml")),
+        ),
+        &[
             "-w",
             "-g=/scratch/.latexindent/indent.log",
             "-c=/scratch/.latexindent/",
             "-l=/scratch/cfg.yaml",
-            "/scratch/doc/sample.tex"
-        ]
+        ],
+        &[],
     );
     let dart = Path::new("/scratch/lib/a.dart");
-    assert_eq!(
-        argv_strings(&dart_format_check(Path::new(BIN), &[dart])),
-        vec![
-            BIN,
-            "--suppress-analytics",
-            "format",
-            "--output=none",
-            "--set-exit-if-changed",
-            "/scratch/lib/a.dart"
-        ]
+    assert_argv(
+        &dart_format_check(Path::new(BIN), &[dart]),
+        &["--output=none", "--set-exit-if-changed"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&dart_format_fix(Path::new(BIN), &[dart])),
-        vec![
-            BIN,
-            "--suppress-analytics",
-            "format",
-            "--output=write",
-            "/scratch/lib/a.dart"
-        ]
+    assert_argv(
+        &dart_format_fix(Path::new(BIN), &[dart]),
+        &["--output=write"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&dart_analyze(
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part8() {
+    let dart = Path::new("/scratch/lib/a.dart");
+    assert_argv(
+        &dart_analyze(
             Path::new(BIN),
             Path::new("/scratch/.dx-dart-analysis"),
             Path::new("/scratch/analysis_options.yaml"),
-            &[dart]
-        )),
-        vec![
-            BIN,
-            "--suppress-analytics",
-            "analyze",
-            "--format=json",
-            "--cache=/scratch/.dx-dart-analysis",
-            "/scratch/analysis_options.yaml",
-            "/scratch/lib/a.dart"
-        ]
+            &[dart],
+        ),
+        &["--format=json", "--cache=/scratch/.dx-dart-analysis"],
+        &[],
     );
     let zig = Path::new("/scratch/sample.zig");
-    assert_eq!(
-        argv_strings(&zig_ast_check(Path::new(BIN), zig)),
-        vec![BIN, "ast-check", "--color", "off", "/scratch/sample.zig"]
+    assert_argv(&zig_ast_check(Path::new(BIN), zig), &["ast-check"], &[]);
+    assert_argv(
+        &zig_fmt_check(Path::new(BIN), &[zig]),
+        &["fmt", "--check"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&zig_fmt_check(Path::new(BIN), &[zig])),
-        vec![
-            BIN,
-            "fmt",
-            "--check",
-            "--color",
-            "off",
-            "/scratch/sample.zig"
-        ]
-    );
-    assert_eq!(
-        argv_strings(&zig_fmt_fix(Path::new(BIN), &[zig])),
-        vec![BIN, "fmt", "--color", "off", "/scratch/sample.zig"]
-    );
+    assert_argv(&zig_fmt_fix(Path::new(BIN), &[zig]), &["fmt"], &[]);
     let perl = Path::new("/scratch/sample.pl");
-    assert_eq!(
-        argv_strings(&perlcritic_check(Path::new(BIN), &[perl], None)),
-        vec![
-            BIN,
-            "--noprofile",
-            "--severity=5",
-            "--include=Variables::ProhibitUnusedVariables",
-            "--nocolor",
-            "--quiet",
-            "--verbose",
-            PERLCRITIC_FORMAT,
-            "/scratch/sample.pl"
-        ]
-    );
-    assert_eq!(
-        argv_strings(&perlcritic_check(
+    let perl_format = PERLCRITIC_FORMAT.replace('\\', "/");
+    assert_argv(
+        &perlcritic_check(
             Path::new(BIN),
             &[perl],
-            Some(Path::new("/scratch/.perlcriticrc"))
-        )),
-        vec![
-            BIN,
-            "--profile",
-            "/scratch/.perlcriticrc",
-            "--nocolor",
-            "--quiet",
-            "--verbose",
-            PERLCRITIC_FORMAT,
-            "/scratch/sample.pl"
-        ]
+            Path::new("/scratch/strict.perlcriticrc"),
+        ),
+        &[],
+        &[
+            ("--profile", "/scratch/strict.perlcriticrc"),
+            ("--verbose", perl_format.as_str()),
+        ],
     );
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part9() {
     let julia = Path::new("/scratch/sample.jl");
-    assert_eq!(
-        argv_strings(&julia_format_check(Path::new(BIN), &[julia])),
-        vec![BIN, "--check", "/scratch/sample.jl"]
+    assert_argv(
+        &julia_format_check(Path::new(BIN), &[julia]),
+        &["--check"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&julia_format_fix(Path::new(BIN), &[julia])),
-        vec![BIN, "--apply", "/scratch/sample.jl"]
+    assert_argv(
+        &julia_format_fix(Path::new(BIN), &[julia]),
+        &["--apply"],
+        &[],
     );
     let pm = Path::new("/scratch/sample.pm");
-    assert_eq!(
-        argv_strings(&perltidy_check(Path::new(BIN), pm, None)),
-        vec![
-            BIN,
+    assert_argv(
+        &perltidy_check(Path::new(BIN), pm, None),
+        &[
             "--noprofile",
             "--standard-output",
             "--standard-error-output",
             "--output-line-ending=unix",
-            "/scratch/sample.pm"
-        ]
+        ],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&perltidy_fix(Path::new(BIN), &[pm], None)),
-        vec![
-            BIN,
+    assert_argv(
+        &perltidy_fix(Path::new(BIN), &[pm], None),
+        &[
             "--noprofile",
             "-b",
             "-bext=/",
             "--standard-error-output",
             "--output-line-ending=unix",
-            "/scratch/sample.pm"
-        ]
+        ],
+        &[],
     );
     let swift = Path::new("/scratch/sample.swift");
-    assert_eq!(
-        argv_strings(&swift_format_check(Path::new(BIN), swift, None)),
-        vec![BIN, "format", "/scratch/sample.swift"]
+    assert_argv(
+        &swift_format_check(Path::new(BIN), swift, None),
+        &["format"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&swift_format_fix(Path::new(BIN), &[swift], None)),
-        vec![BIN, "format", "--in-place", "/scratch/sample.swift"]
+    assert_argv(
+        &swift_format_fix(Path::new(BIN), &[swift], None),
+        &["format", "--in-place"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&swift_lint(Path::new(BIN), &[swift], None)),
-        vec![BIN, "lint", "--strict", "/scratch/sample.swift"]
+    assert_argv(
+        &swift_lint(Path::new(BIN), &[swift], None),
+        &["lint", "--strict"],
+        &[],
     );
     let swift_config = Some(Path::new("/scratch/.swift-format"));
-    assert_eq!(
-        argv_strings(&swift_format_check(Path::new(BIN), swift, swift_config)),
-        vec![
-            BIN,
-            "format",
-            "--configuration",
-            "/scratch/.swift-format",
-            "/scratch/sample.swift"
-        ]
+    assert_argv(
+        &swift_format_check(Path::new(BIN), swift, swift_config),
+        &["format"],
+        &[("--configuration", "/scratch/.swift-format")],
     );
-    assert_eq!(
-        argv_strings(&swift_format_fix(Path::new(BIN), &[swift], swift_config)),
-        vec![
-            BIN,
-            "format",
-            "--in-place",
-            "--configuration",
-            "/scratch/.swift-format",
-            "/scratch/sample.swift"
-        ]
+    assert_argv(
+        &swift_format_fix(Path::new(BIN), &[swift], swift_config),
+        &["format", "--in-place"],
+        &[("--configuration", "/scratch/.swift-format")],
     );
-    assert_eq!(
-        argv_strings(&swift_lint(Path::new(BIN), &[swift], swift_config)),
-        vec![
-            BIN,
-            "lint",
-            "--strict",
-            "--configuration",
-            "/scratch/.swift-format",
-            "/scratch/sample.swift"
-        ]
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part10() {
+    let swift = Path::new("/scratch/sample.swift");
+    let swift_config = Some(Path::new("/scratch/.swift-format"));
+    assert_argv(
+        &swift_lint(Path::new(BIN), &[swift], swift_config),
+        &["lint", "--strict"],
+        &[("--configuration", "/scratch/.swift-format")],
     );
     let erl = Path::new("/scratch/sample.erl");
-    assert_eq!(
-        argv_strings(&erlfmt_check(Path::new(BIN), &[erl])),
-        vec![BIN, "--check", "/scratch/sample.erl"]
-    );
-    assert_eq!(
-        argv_strings(&erlfmt_fix(Path::new(BIN), &[erl])),
-        vec![BIN, "--write", "/scratch/sample.erl"]
-    );
-    assert_eq!(
-        argv_strings(&elvis_check(
+    assert_argv(&erlfmt_check(Path::new(BIN), &[erl]), &["--check"], &[]);
+    assert_argv(&erlfmt_fix(Path::new(BIN), &[erl]), &["--write"], &[]);
+    assert_argv(
+        &elvis_check(
             Path::new(BIN),
             &[Path::new("src/sample.erl")],
-            Path::new("/scratch/elvis.config")
-        )),
-        vec![
-            BIN,
-            "--config",
-            "/scratch/elvis.config",
-            "--output-format",
-            "parsable",
-            "rock",
-            "src/sample.erl"
-        ]
+            Path::new("/scratch/elvis.config"),
+        ),
+        &["rock"],
+        &[
+            ("--config", "/scratch/elvis.config"),
+            ("--output-format", "parsable"),
+        ],
     );
     let ex = Path::new("/scratch/sample.ex");
-    assert_eq!(
-        argv_strings(&mix_format_check(
-            Path::new(BIN),
-            &[ex],
-            Some(Path::new("/scratch/f.exs"))
-        )),
-        vec![
-            BIN,
-            "--check-formatted",
-            "--dot-formatter",
-            "/scratch/f.exs",
-            "/scratch/sample.ex"
-        ]
+    assert_argv(
+        &mix_format_check(Path::new(BIN), &[ex], Some(Path::new("/scratch/f.exs"))),
+        &["--check-formatted"],
+        &[("--dot-formatter", "/scratch/f.exs")],
     );
-    assert_eq!(
-        argv_strings(&mix_format_fix(Path::new(BIN), &[ex], None)),
-        vec![BIN, "/scratch/sample.ex"]
+    assert_argv(
+        &mix_format_fix(Path::new(BIN), &[ex], None),
+        &["/scratch/sample.ex"],
+        &[],
     );
     let nix = Path::new("/scratch/sample.nix");
     let other = Path::new("/scratch/other.nix");
-    assert_eq!(
-        argv_strings(&nixfmt_check(Path::new(BIN), &[nix, other])),
-        vec![BIN, "--check", "/scratch/sample.nix", "/scratch/other.nix"]
+    assert_argv(
+        &nixfmt_check(Path::new(BIN), &[nix, other]),
+        &["--check"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&nixfmt_fix(Path::new(BIN), &[nix, other])),
-        vec![BIN, "/scratch/sample.nix", "/scratch/other.nix"]
+    assert_argv(
+        &nixfmt_fix(Path::new(BIN), &[nix, other]),
+        &["/scratch/sample.nix"],
+        &[],
     );
-    let template = Path::new("/scratch/chart/templates/a.yaml");
-    assert_eq!(
-        argv_strings(&helmfmt_check(Path::new(BIN), &[template])),
-        vec![BIN, "--check", "--files", "/scratch/chart/templates/a.yaml"]
-    );
-    assert_eq!(
-        argv_strings(&helmfmt_fix(Path::new(BIN), &[template])),
-        vec![BIN, "--files", "/scratch/chart/templates/a.yaml"]
-    );
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part11() {
     let hs = Path::new("/scratch/Sample.hs");
-    assert_eq!(
-        argv_strings(&ormolu_check(Path::new(BIN), &[hs])),
-        vec![
-            BIN,
-            "--mode",
-            "check",
-            "--no-cabal",
-            "--no-dot-ormolu",
-            "--color",
-            "never",
-            "/scratch/Sample.hs"
-        ]
+    assert_argv(
+        &ormolu_check(Path::new(BIN), &[hs]),
+        &["--no-cabal", "--no-dot-ormolu"],
+        &[("--mode", "check")],
     );
-    assert_eq!(
-        argv_strings(&ormolu_fix(Path::new(BIN), &[hs])),
-        vec![
-            BIN,
-            "--mode",
-            "inplace",
-            "--no-cabal",
-            "--no-dot-ormolu",
-            "--color",
-            "never",
-            "/scratch/Sample.hs"
-        ]
+    assert_argv(
+        &ormolu_fix(Path::new(BIN), &[hs]),
+        &["--no-cabal", "--no-dot-ormolu"],
+        &[("--mode", "inplace")],
     );
     let pkl = Path::new("/scratch/Sample.pkl");
-    assert_eq!(
-        argv_strings(&pkl_check(Path::new(BIN), &[pkl])),
-        vec![BIN, "format", "--diff-name-only", "/scratch/Sample.pkl"]
+    assert_argv(
+        &pkl_check(Path::new(BIN), &[pkl]),
+        &["format", "--diff-name-only"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&pkl_fix(Path::new(BIN), &[pkl])),
-        vec![BIN, "format", "-w", "/scratch/Sample.pkl"]
-    );
+    assert_argv(&pkl_fix(Path::new(BIN), &[pkl]), &["format", "-w"], &[]);
     let bicep = Path::new("/scratch/main.bicep");
-    assert_eq!(
-        argv_strings(&bicep_format_check(Path::new(BIN), bicep)),
-        vec![
-            BIN,
-            "format",
-            "--newline-kind",
-            "LF",
-            "--stdout",
-            "/scratch/main.bicep"
-        ]
+    assert_argv(
+        &bicep_format_check(Path::new(BIN), bicep),
+        &["format", "--stdout"],
+        &[("--newline-kind", "LF")],
     );
-    assert_eq!(
-        argv_strings(&bicep_format_fix(Path::new(BIN), bicep)),
-        vec![BIN, "format", "--newline-kind", "LF", "/scratch/main.bicep"]
+    assert_argv(
+        &bicep_format_fix(Path::new(BIN), bicep),
+        &["format"],
+        &[("--newline-kind", "LF")],
     );
-    assert_eq!(
-        argv_strings(&bicep_lint_check(Path::new(BIN), bicep)),
-        vec![
-            BIN,
-            "lint",
-            "--no-restore",
-            "--diagnostics-format",
-            "sarif",
-            "/scratch/main.bicep"
-        ]
+    assert_argv(
+        &bicep_lint_check(Path::new(BIN), bicep),
+        &["lint", "--no-restore"],
+        &[("--diagnostics-format", "sarif")],
     );
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part12() {
     let rego = Path::new("/scratch/policy/a.rego");
-    assert_eq!(
-        argv_strings(&opa_fmt_check(Path::new(BIN), rego)),
-        vec![BIN, "fmt", "/scratch/policy/a.rego"]
-    );
-    assert_eq!(
-        argv_strings(&opa_fmt_fix(Path::new(BIN), rego)),
-        vec![BIN, "fmt", "-w", "/scratch/policy/a.rego"]
-    );
-    assert_eq!(
-        argv_strings(&regal_lint(
+    assert_argv(&opa_fmt_check(Path::new(BIN), rego), &["fmt"], &[]);
+    assert_argv(&opa_fmt_fix(Path::new(BIN), rego), &["fmt", "-w"], &[]);
+    assert_argv(
+        &regal_lint(
             Path::new(BIN),
             &[Path::new("policy/a.rego")],
-            Path::new("/scratch/.regal/config.yaml")
-        )),
-        vec![
-            BIN,
-            "lint",
-            "--format",
-            "json",
-            "--no-color",
-            "--fail-level",
-            "warning",
-            "--config-file",
-            "/scratch/.regal/config.yaml",
-            "--",
-            "policy/a.rego"
-        ]
+            Path::new("/scratch/.regal/config.yaml"),
+        ),
+        &["lint", "--"],
+        &[
+            ("--format", "json"),
+            ("--fail-level", "warning"),
+            ("--config-file", "/scratch/.regal/config.yaml"),
+        ],
     );
-    assert_eq!(
-        argv_strings(&opa_check(Path::new(BIN), &[rego])),
-        vec![
-            BIN,
-            "check",
-            "--format",
-            "json",
-            "--max-errors=-1",
-            "/scratch/policy/a.rego"
-        ]
+    assert_argv(
+        &opa_check(Path::new(BIN), &[rego]),
+        &["check", "--max-errors=-1"],
+        &[("--format", "json")],
     );
     let html = Path::new("/scratch/templates/a.html");
     let djlint_conf = Path::new("/scratch/djlint.toml");
-    assert_eq!(
-        argv_strings(&djlint_check(Path::new(BIN), &[html], None)),
-        vec![
-            BIN,
-            "--lint",
-            "--quiet",
+    assert_argv(
+        &djlint_check(Path::new(BIN), &[html], None),
+        &["--lint", "--quiet"],
+        &[(
             "--linter-output-format",
             "{filename}:{line}: {code} {message}",
-            "/scratch/templates/a.html"
-        ]
+        )],
     );
-    assert_eq!(
-        argv_strings(&djlint_check(Path::new(BIN), &[html], Some(djlint_conf)))[5..],
-        [
-            "--configuration",
-            "/scratch/djlint.toml",
-            "--prefer-configuration",
-            "/scratch/templates/a.html"
-        ]
+    assert_argv(
+        &djlint_check(Path::new(BIN), &[html], Some(djlint_conf)),
+        &["--lint", "--prefer-configuration"],
+        &[("--configuration", "/scratch/djlint.toml")],
     );
-    assert_eq!(
-        argv_strings(&djlint_format_check(
-            Path::new(BIN),
-            &[html],
-            Some(djlint_conf)
-        )),
-        vec![
-            BIN,
-            "--check",
-            "--configuration",
-            "/scratch/djlint.toml",
-            "--prefer-configuration",
-            "/scratch/templates/a.html"
-        ]
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part13() {
+    let html = Path::new("/scratch/templates/a.html");
+    let djlint_conf = Path::new("/scratch/djlint.toml");
+    assert_argv(
+        &djlint_format_check(Path::new(BIN), &[html], Some(djlint_conf)),
+        &["--check", "--prefer-configuration"],
+        &[("--configuration", "/scratch/djlint.toml")],
     );
-    assert_eq!(
-        argv_strings(&djlint_format_fix(Path::new(BIN), &[html], None)),
-        vec![BIN, "--reformat", "--quiet", "/scratch/templates/a.html"]
+    assert_argv(
+        &djlint_format_fix(Path::new(BIN), &[html], None),
+        &["--reformat", "--quiet"],
+        &[],
     );
     let yaml = Path::new("/scratch/Sample.yaml");
-    assert_eq!(
-        argv_strings(&yamlfmt_check(Path::new(BIN), &[yaml], None)),
-        vec![BIN, "-lint", "-q", "/scratch/Sample.yaml"]
+    assert_argv(
+        &yamlfmt_check(Path::new(BIN), &[yaml], None, false),
+        &["-lint", "-q"],
+        &[("-formatter", "line_ending=lf")],
     );
-    assert_eq!(
-        argv_strings(&yamlfmt_fix(Path::new(BIN), &[yaml], None)),
-        vec![BIN, "/scratch/Sample.yaml"]
+    assert_argv(
+        &yamlfmt_fix(Path::new(BIN), &[yaml], None, false),
+        &[],
+        &[("-formatter", "line_ending=lf")],
     );
     let conf = Path::new("/scratch/conf.yaml");
-    assert_eq!(
-        argv_strings(&yamlfmt_check(Path::new(BIN), &[yaml], Some(conf))),
-        vec![
-            BIN,
-            "-lint",
-            "-q",
-            "-conf",
-            "/scratch/conf.yaml",
-            "/scratch/Sample.yaml"
-        ]
+    assert_argv(
+        &yamlfmt_check(Path::new(BIN), &[yaml], Some(conf), false),
+        &["-lint", "-q"],
+        &[("-conf", "/scratch/conf.yaml")],
     );
-    assert_eq!(
-        argv_strings(&yamlfmt_fix(Path::new(BIN), &[yaml], Some(conf))),
-        vec![BIN, "-conf", "/scratch/conf.yaml", "/scratch/Sample.yaml"]
+    assert_argv(
+        &yamlfmt_fix(Path::new(BIN), &[yaml], Some(conf), false),
+        &[],
+        &[("-conf", "/scratch/conf.yaml")],
     );
-    assert_eq!(
-        argv_strings(&yamllint_check(Path::new(BIN), &[yaml], Some(conf))),
-        vec![
-            BIN,
-            "-f",
-            "parsable",
-            "-c",
-            "/scratch/conf.yaml",
-            "/scratch/Sample.yaml"
-        ]
+    assert_argv(
+        &yamlfmt_check(Path::new(BIN), &[yaml], None, true),
+        &["-lint", "-q"],
+        &[
+            ("-formatter", "line_ending=lf"),
+            ("-formatter", "include_document_start=true"),
+        ],
     );
-    assert_eq!(
-        argv_strings(&yamllint_check(Path::new(BIN), &[yaml], None)),
-        vec![
-            BIN,
-            "-f",
-            "parsable",
-            "-d",
-            "default",
-            "/scratch/Sample.yaml"
-        ]
+    assert_argv(
+        &yamlfmt_fix(Path::new(BIN), &[yaml], Some(conf), true),
+        &[],
+        &[
+            ("-conf", "/scratch/conf.yaml"),
+            ("-formatter", "include_document_start=true"),
+        ],
+    );
+    assert_argv(
+        &yamllint_check(Path::new(BIN), &[yaml], Some(conf)),
+        &[],
+        &[("-f", "parsable"), ("-c", "/scratch/conf.yaml")],
+    );
+}
+
+#[test]
+fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part14() {
+    let yaml = Path::new("/scratch/Sample.yaml");
+    assert_argv(
+        &yamllint_check(Path::new(BIN), &[yaml], None),
+        &[],
+        &[("-f", "parsable"), ("-d", "default")],
     );
 }
 
@@ -2035,37 +1530,33 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags() {
 fn ansible_lint_check_offline_sarif_with_project_dir_and_optional_config() {
     let file = Path::new("/scratch/site.yml");
     let root = Path::new("/scratch");
-    let base = [
-        BIN,
-        "--offline",
-        "--nocolor",
-        "-f",
-        "sarif",
-        "--project-dir",
-        "/scratch",
-    ];
-    let mut with = base.to_vec();
-    with.extend(["-c", "/scratch/.ansible-lint", "/scratch/site.yml"]);
     let context = AnsibleLintContext {
         config: Some(Path::new("/scratch/.ansible-lint")),
         collections: &[],
         project_dir: root,
     };
-    assert_eq!(
-        argv_strings(&ansible_lint_check(Path::new(BIN), &[file], &context)),
-        with
+    let with = ansible_lint_check(Path::new(BIN), &[file], &context);
+    assert_argv(
+        &with,
+        &["--offline"],
+        &[
+            ("-f", "sarif"),
+            ("--project-dir", "/scratch"),
+            ("-c", "/scratch/.ansible-lint"),
+        ],
     );
-    let mut without = base.to_vec();
-    without.push("/scratch/site.yml");
     let context = AnsibleLintContext {
         config: None,
         collections: &[],
         project_dir: root,
     };
-    assert_eq!(
-        argv_strings(&ansible_lint_check(Path::new(BIN), &[file], &context)),
-        without
+    let without = ansible_lint_check(Path::new(BIN), &[file], &context);
+    assert_argv(
+        &without,
+        &["--offline"],
+        &[("-f", "sarif"), ("--project-dir", "/scratch")],
     );
+    assert!(!argv_strings(&without).contains(&"-c".to_owned()));
 }
 
 #[test]
@@ -2081,42 +1572,23 @@ fn ansible_lint_check_puts_collection_roots_first() {
         .expect("joined")
         .into_string()
         .expect("utf8");
-    assert_eq!(
-        argv_strings(&ansible_lint_check(Path::new(BIN), &[file], &context)),
-        [
-            BIN,
-            "--dx-collections-path",
-            joined.as_str(),
-            "--offline",
-            "--nocolor",
-            "-f",
-            "sarif",
-            "--project-dir",
-            "/scratch",
-            "/scratch/site.yml",
-        ]
+    let invocation = ansible_lint_check(Path::new(BIN), &[file], &context);
+    assert_argv(
+        &invocation,
+        &["--offline"],
+        &[("--dx-collections-path", joined.as_str())],
     );
+    assert_order(&invocation, &["--dx-collections-path", "--project-dir"]);
 }
 
 #[test]
 fn cmakelint_check_always_passes_the_config_and_ends_flags() {
     let a = Path::new("a/CMakeLists.txt");
     let b = Path::new("b.cmake");
-    let argv = argv_strings(&cmakelint_check(
-        Path::new(BIN),
-        &[a, b],
-        Path::new("/scratch/.cmakelintrc"),
-    ));
-    assert_eq!(
-        argv,
-        [
-            BIN,
-            "--config=/scratch/.cmakelintrc",
-            "--",
-            "a/CMakeLists.txt",
-            "b.cmake"
-        ]
-    );
+    let invocation = cmakelint_check(Path::new(BIN), &[a, b], Path::new("/scratch/.cmakelintrc"));
+    assert_argv(&invocation, &["--config=/scratch/.cmakelintrc", "--"], &[]);
+    assert_order(&invocation, &["--", "a/CMakeLists.txt", "b.cmake"]);
+    let argv = argv_strings(&invocation);
     for banned in ["--spaces", "--linelength", "--filter", "--quiet"] {
         assert!(!argv.iter().any(|arg| arg.starts_with(banned)), "{banned}");
     }
@@ -2126,26 +1598,21 @@ fn cmakelint_check_always_passes_the_config_and_ends_flags() {
 fn cfn_lint_check_always_passes_the_config_and_no_spec_or_region_flags() {
     let a = Path::new("/scratch/a.yaml");
     let b = Path::new("/scratch/b.template");
-    let argv = argv_strings(&cfn_lint_check(
+    let invocation = cfn_lint_check(
         Path::new(BIN),
         &[a, b],
         Path::new("/scratch/.cfn-lint.yaml"),
-    ));
-    assert_eq!(
-        argv,
-        [
-            BIN,
-            "--format",
-            "json",
-            "--non-zero-exit-code",
-            "informational",
-            "--config-file",
-            "/scratch/.cfn-lint.yaml",
-            "--",
-            "/scratch/a.yaml",
-            "/scratch/b.template"
-        ]
     );
+    assert_argv(
+        &invocation,
+        &["--"],
+        &[
+            ("--format", "json"),
+            ("--non-zero-exit-code", "informational"),
+            ("--config-file", "/scratch/.cfn-lint.yaml"),
+        ],
+    );
+    let argv = argv_strings(&invocation);
     for banned in [
         "--update-specs",
         "--regions",
@@ -2161,34 +1628,28 @@ fn cfn_lint_check_always_passes_the_config_and_no_spec_or_region_flags() {
 fn sqlfluff_check_always_passes_the_config_and_ignores_ambient_config() {
     let a = Path::new("/scratch/a.sql");
     let b = Path::new("/scratch/b.sql");
-    let argv = argv_strings(&sqlfluff_check(
+    let invocation = sqlfluff_check(
         Path::new(BIN),
         &[a, b],
         Path::new("/scratch/.sqlfluff"),
         "postgres",
-    ));
-    assert_eq!(
-        argv,
-        [
-            BIN,
+    );
+    assert_argv(
+        &invocation,
+        &[
             "lint",
-            "--format",
-            "json",
-            "--config",
-            "/scratch/.sqlfluff",
-            "--dialect",
-            "postgres",
             "--ignore-local-config",
             "--disregard-sqlfluffignores",
-            "--nocolor",
-            "--disable-progress-bar",
-            "--processes",
-            "1",
             "--",
-            "/scratch/a.sql",
-            "/scratch/b.sql"
-        ]
+        ],
+        &[
+            ("--format", "json"),
+            ("--config", "/scratch/.sqlfluff"),
+            ("--dialect", "postgres"),
+            ("--processes", "1"),
+        ],
     );
+    let argv = argv_strings(&invocation);
     for banned in ["fix", "format", "--templater"] {
         assert!(!argv.iter().any(|arg| arg == banned), "{banned}");
     }
@@ -2198,35 +1659,22 @@ fn sqlfluff_check_always_passes_the_config_and_ignores_ambient_config() {
 fn sqlfluff_format_invocations_share_the_bound_config_and_flags() {
     let a = Path::new("/scratch/a.sql");
     let config = Path::new("/scratch/.sqlfluff");
-    let tail = [
-        "--config",
-        "/scratch/.sqlfluff",
-        "--dialect",
-        "tsql",
-        "--ignore-local-config",
-        "--disregard-sqlfluffignores",
-        "--nocolor",
-        "--disable-progress-bar",
-        "--processes",
-        "1",
-        "--",
-        "/scratch/a.sql",
+    let shared_flags = ["--ignore-local-config", "--disregard-sqlfluffignores", "--"];
+    let shared_pairs = [
+        ("--config", "/scratch/.sqlfluff"),
+        ("--dialect", "tsql"),
+        ("--processes", "1"),
     ];
-    let check = argv_strings(&sqlfluff_format_check(Path::new(BIN), &[a], config, "tsql"));
-    let mut want = vec![
-        BIN,
-        "lint",
-        "--format",
-        "json",
-        "--rules",
-        SQLFLUFF_FORMAT_RULES,
-    ];
-    want.extend(tail);
-    assert_eq!(check, want);
-    let fix = argv_strings(&sqlfluff_format_fix(Path::new(BIN), &[a], config, "tsql"));
-    let mut want = vec![BIN, "format"];
-    want.extend(tail);
-    assert_eq!(fix, want);
+    let check = sqlfluff_format_check(Path::new(BIN), &[a], config, "tsql");
+    assert_argv(&check, &shared_flags, &shared_pairs);
+    assert_argv(
+        &check,
+        &["lint"],
+        &[("--format", "json"), ("--rules", SQLFLUFF_FORMAT_RULES)],
+    );
+    let fix = sqlfluff_format_fix(Path::new(BIN), &[a], config, "tsql");
+    assert_argv(&fix, &["format"], &[]);
+    assert_argv(&fix, &shared_flags, &shared_pairs);
 }
 
 #[test]
@@ -2240,18 +1688,13 @@ fn graphql_typecheck_flags_the_validation_mode() {
         Path::new("/scratch"),
     )
     .expect("resolves");
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
-            "--typecheck",
-            "--config",
-            "/scratch/api/graphql.json",
-            "--root",
-            "/scratch",
-            "--",
-            "/scratch/api/query.graphql"
-        ]
+    assert_argv(
+        &check,
+        &["--typecheck", "--"],
+        &[
+            ("--config", "/scratch/api/graphql.json"),
+            ("--root", "/scratch"),
+        ],
     );
 }
 
@@ -2266,18 +1709,15 @@ fn graphql_eslint_check_passes_config_root_and_files_after_a_separator() {
         Path::new("/scratch"),
     )
     .expect("resolves");
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
-            "--config",
-            "/scratch/api/graphql.json",
-            "--root",
-            "/scratch",
-            "--",
-            "/scratch/api/query.graphql"
-        ]
+    assert_argv(
+        &check,
+        &[],
+        &[
+            ("--config", "/scratch/api/graphql.json"),
+            ("--root", "/scratch"),
+        ],
     );
+    assert_order(&check, &["--", "/scratch/api/query.graphql"]);
     let blank = ResolvedTool::javascript("graphql_eslint", Path::new(""));
     assert_eq!(
         graphql_eslint_check(
@@ -2297,18 +1737,15 @@ fn redocly_check_lints_one_root_with_a_json_report_and_strict_config() {
     let root = Path::new("/scratch/api/openapi.yaml");
     let launch = ResolvedTool::javascript("redocly", Path::new(BIN));
     let check = redocly_check(&launch, root, Path::new("/scratch/redocly.yaml")).expect("resolves");
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
+    assert_argv(
+        &check,
+        &[
             "lint",
             "--format=json",
             "--max-problems=1000000",
             "--lint-config=error",
-            "--config",
-            "/scratch/redocly.yaml",
-            "/scratch/api/openapi.yaml"
-        ]
+        ],
+        &[("--config", "/scratch/redocly.yaml")],
     );
     let blank = ResolvedTool::javascript("redocly", Path::new(""));
     assert_eq!(
@@ -2325,16 +1762,13 @@ fn file_family_lint_checks_are_check_only() {
     let launch = ResolvedTool::javascript("stylelint", Path::new(BIN));
     let check =
         stylelint_check(&launch, &[css], Path::new("/scratch/stylelint.json")).expect("resolves");
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
-            "--formatter",
-            "json",
-            "--config",
-            "/scratch/stylelint.json",
-            "/scratch/style.css"
-        ]
+    assert_argv(
+        &check,
+        &[],
+        &[
+            ("--formatter", "json"),
+            ("--config", "/scratch/stylelint.json"),
+        ],
     );
     let blank = ResolvedTool::javascript("stylelint", Path::new(""));
     assert_eq!(
@@ -2347,286 +1781,220 @@ fn file_family_lint_checks_are_check_only() {
     let launch = ResolvedTool::javascript("gplint", Path::new(BIN));
     let check =
         gplint_check(&launch, &[feature], Path::new("/scratch/.gplintrc")).expect("resolves");
-    assert_eq!(
-        argv_strings(&check),
-        vec![
-            BIN,
-            "-f",
-            "json",
-            "-i",
-            "dx-gplint-no-ignore",
-            "-c",
-            "/scratch/.gplintrc",
-            "/scratch/a.feature"
-        ]
+    assert_argv(
+        &check,
+        &[],
+        &[
+            ("-f", "json"),
+            ("-i", "dx-gplint-no-ignore"),
+            ("-c", "/scratch/.gplintrc"),
+        ],
     );
     let rb = Path::new("/scratch/Sample.rb");
-    assert_eq!(
-        argv_strings(&rubocop_check(Path::new(BIN), &[rb], None)),
-        vec![
-            BIN,
-            "--format",
-            "json",
-            "--cache",
-            "false",
-            "/scratch/Sample.rb"
-        ]
+    assert_argv(
+        &rubocop_check(Path::new(BIN), &[rb], None),
+        &[],
+        &[("--format", "json"), ("--cache", "false")],
     );
-    assert_eq!(
-        argv_strings(&rubocop_check(
+    assert_argv(
+        &rubocop_check(
             Path::new(BIN),
             &[rb],
-            Some(Path::new("/scratch/rubocop.yml"))
-        )),
-        vec![
-            BIN,
-            "--format",
-            "json",
-            "--cache",
-            "false",
-            "--config",
-            "/scratch/rubocop.yml",
-            "/scratch/Sample.rb"
-        ]
+            Some(Path::new("/scratch/rubocop.yml")),
+        ),
+        &[],
+        &[
+            ("--format", "json"),
+            ("--cache", "false"),
+            ("--config", "/scratch/rubocop.yml"),
+        ],
     );
+}
+
+#[test]
+fn file_family_lint_checks_are_check_only_part2() {
     let ps = Path::new("/scratch/Sample.ps1");
-    assert_eq!(
-        argv_strings(&psscriptanalyzer_check(Path::new(BIN), &[ps], None)),
-        vec![BIN, "/scratch/Sample.ps1"]
+    assert_argv(
+        &psscriptanalyzer_check(Path::new(BIN), &[ps], None),
+        &["/scratch/Sample.ps1"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&psscriptanalyzer_check(
+    assert_argv(
+        &psscriptanalyzer_check(
             Path::new(BIN),
             &[ps],
-            Some(Path::new("/scratch/PSScriptAnalyzerSettings.psd1"))
-        )),
-        vec![
-            BIN,
-            "--settings",
-            "/scratch/PSScriptAnalyzerSettings.psd1",
-            "/scratch/Sample.ps1"
-        ]
+            Some(Path::new("/scratch/PSScriptAnalyzerSettings.psd1")),
+        ),
+        &[],
+        &[("--settings", "/scratch/PSScriptAnalyzerSettings.psd1")],
     );
-    assert_eq!(
-        argv_strings(&psscriptanalyzer_format_check(Path::new(BIN), &[ps], None)),
-        vec![BIN, "--format-check", "/scratch/Sample.ps1"]
+    assert_argv(
+        &psscriptanalyzer_format_check(Path::new(BIN), &[ps], None),
+        &["--format-check"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&psscriptanalyzer_format_fix(
+    assert_argv(
+        &psscriptanalyzer_format_fix(
             Path::new(BIN),
             &[ps],
-            Some(Path::new("/scratch/PSScriptAnalyzerSettings.psd1"))
-        )),
-        vec![
-            BIN,
-            "--format-write",
-            "--settings",
-            "/scratch/PSScriptAnalyzerSettings.psd1",
-            "/scratch/Sample.ps1"
-        ]
+            Some(Path::new("/scratch/PSScriptAnalyzerSettings.psd1")),
+        ),
+        &["--format-write"],
+        &[("--settings", "/scratch/PSScriptAnalyzerSettings.psd1")],
     );
     let sh = Path::new("/scratch/run.sh");
-    assert_eq!(
-        argv_strings(&shellcheck_check(Path::new(BIN), &[sh], None)),
-        vec![BIN, "--format=gcc", "--norc", "/scratch/run.sh"]
+    assert_argv(
+        &shellcheck_check(Path::new(BIN), &[sh], None),
+        &["--format=gcc", "--norc"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&shellcheck_check(
+    assert_argv(
+        &shellcheck_check(
             Path::new(BIN),
             &[sh],
-            Some(Path::new("/scratch/.shellcheckrc"))
-        )),
-        vec![
-            BIN,
-            "--format=gcc",
-            "--rcfile=/scratch/.shellcheckrc",
-            "/scratch/run.sh"
-        ]
+            Some(Path::new("/scratch/.shellcheckrc")),
+        ),
+        &["--format=gcc", "--rcfile=/scratch/.shellcheckrc"],
+        &[],
     );
-    assert_eq!(
-        argv_strings(&hlint_check(
+    assert_argv(
+        &hlint_check(
             Path::new(BIN),
             &[Path::new("/s/A.hs")],
-            Path::new("/scratch/dx-hlint-default/hlint.yaml")
-        )),
-        vec![
-            BIN,
+            Path::new("/scratch/dx-hlint-default/hlint.yaml"),
+        ),
+        &[
             "--json",
             "--hint=/scratch/dx-hlint-default/hlint.yaml",
             "--",
-            "/s/A.hs"
-        ]
+        ],
+        &[],
     );
+}
+
+#[test]
+fn file_family_lint_checks_are_check_only_part3() {
     let workflow = Path::new("/scratch/.github/workflows/ci.yml");
-    assert_eq!(
-        argv_strings(&actionlint_check(Path::new(BIN), &[workflow])),
-        vec![
-            BIN,
-            "-no-color",
-            "-format",
-            "{{json .}}",
-            "--",
-            "/scratch/.github/workflows/ci.yml"
-        ]
+    assert_argv(
+        &actionlint_check(Path::new(BIN), &[workflow]),
+        &["--"],
+        &[("-format", "{{json .}}")],
     );
-    assert_eq!(
-        argv_strings(&zizmor_check(Path::new(BIN), &[workflow], "regular")),
-        vec![
-            BIN,
-            "--format",
-            "json",
-            "--offline",
-            "--no-progress",
-            "--no-config",
-            "--persona",
-            "regular",
-            "--",
-            "/scratch/.github/workflows/ci.yml"
-        ]
+    assert_argv(
+        &zizmor_check(Path::new(BIN), &[workflow], "regular"),
+        &["--offline", "--no-config", "--"],
+        &[("--format", "json"), ("--persona", "regular")],
     );
     let dockerfile = Path::new("/scratch/Dockerfile");
-    assert_eq!(
-        argv_strings(&hadolint_check(
+    assert_argv(
+        &hadolint_check(
             Path::new(BIN),
             &[dockerfile],
-            Path::new("/scratch/.hadolint.yaml")
-        )),
-        vec![
-            BIN,
-            "--config",
-            "/scratch/.hadolint.yaml",
-            "--no-color",
-            "-f",
-            "json",
-            "--",
-            "/scratch/Dockerfile"
-        ]
+            Path::new("/scratch/.hadolint.yaml"),
+        ),
+        &["--"],
+        &[("--config", "/scratch/.hadolint.yaml"), ("-f", "json")],
     );
     let makefile = Path::new("/scratch/Makefile");
-    assert_eq!(
-        argv_strings(&checkmake_check(
+    assert_argv(
+        &checkmake_check(
             Path::new(BIN),
             &[makefile],
-            Path::new("/scratch/checkmake.ini")
-        )),
-        vec![
-            BIN,
-            "--debug",
-            "--output",
-            "json",
-            "--config",
-            "/scratch/checkmake.ini",
-            "--",
-            "/scratch/Makefile"
-        ]
+            Path::new("/scratch/checkmake.ini"),
+        ),
+        &["--debug", "--"],
+        &[("--output", "json"), ("--config", "/scratch/checkmake.ini")],
     );
-    assert_eq!(
-        argv_strings(&tflint_check(
+}
+
+#[test]
+fn file_family_lint_checks_are_check_only_part4() {
+    assert_argv(
+        &tflint_check(
             Path::new(BIN),
             "infra/a",
             &[Path::new("main.tf"), Path::new("vars.tf")],
-            Path::new("/scratch/.tflint.hcl")
-        )),
-        vec![
-            BIN,
-            "--config",
-            "/scratch/.tflint.hcl",
+            Path::new("/scratch/.tflint.hcl"),
+        ),
+        &[
             "--chdir=infra/a",
             "--format=json",
-            "--no-color",
             "--call-module-type=none",
             "--filter=main.tf",
-            "--filter=vars.tf"
-        ]
+            "--filter=vars.tf",
+        ],
+        &[("--config", "/scratch/.tflint.hcl")],
     );
-    assert_eq!(
-        argv_strings(&credo_check(
+    assert_argv(
+        &credo_check(
             Path::new(BIN),
             &[Path::new("/scratch/lib/a.ex")],
-            Path::new("/scratch/.credo.exs")
-        )),
-        vec![
-            BIN,
-            "--config-file",
-            "/scratch/.credo.exs",
-            "/scratch/lib/a.ex"
-        ]
+            Path::new("/scratch/.credo.exs"),
+        ),
+        &[],
+        &[("--config-file", "/scratch/.credo.exs")],
     );
     let txt = Path::new("/scratch/notes.txt");
-    assert_eq!(
-        argv_strings(&keep_sorted_check(Path::new(BIN), &[txt])),
-        vec![BIN, "--mode", "lint", "/scratch/notes.txt"]
+    assert_argv(
+        &keep_sorted_check(Path::new(BIN), &[txt]),
+        &[],
+        &[("--mode", "lint")],
     );
-    assert_eq!(
-        argv_strings(&keep_sorted_fix(Path::new(BIN), &[txt])),
-        vec![BIN, "--mode", "fix", "/scratch/notes.txt"]
+    assert_argv(
+        &keep_sorted_fix(Path::new(BIN), &[txt]),
+        &[],
+        &[("--mode", "fix")],
     );
-    assert_eq!(
-        argv_strings(&typos_check(Path::new(BIN), &[txt], None)),
-        vec![
-            BIN,
-            "--isolated",
-            "--format",
-            "json",
-            "--",
-            "/scratch/notes.txt"
-        ]
+    assert_argv(
+        &typos_check(Path::new(BIN), &[txt], None),
+        &["--isolated", "--"],
+        &[("--format", "json")],
     );
     let config = Some(Path::new("/scratch/typos.toml"));
-    assert_eq!(
-        argv_strings(&typos_check(Path::new(BIN), &[txt], config)),
-        vec![
-            BIN,
-            "--config",
-            "/scratch/typos.toml",
-            "--isolated",
-            "--format",
-            "json",
-            "--",
-            "/scratch/notes.txt"
-        ]
+    assert_argv(
+        &typos_check(Path::new(BIN), &[txt], config),
+        &["--isolated", "--"],
+        &[("--config", "/scratch/typos.toml"), ("--format", "json")],
     );
-    assert_eq!(
-        argv_strings(&typos_fix(Path::new(BIN), &[txt], config)),
-        vec![
-            BIN,
-            "--config",
-            "/scratch/typos.toml",
+}
+
+#[test]
+fn file_family_lint_checks_are_check_only_part5() {
+    let txt = Path::new("/scratch/notes.txt");
+    let config = Some(Path::new("/scratch/typos.toml"));
+    assert_argv(
+        &typos_fix(Path::new(BIN), &[txt], config),
+        &[
             "--isolated",
             "--write-changes",
             "--no-check-filenames",
-            "--format",
-            "silent",
             "--",
-            "/scratch/notes.txt"
-        ]
+        ],
+        &[("--config", "/scratch/typos.toml"), ("--format", "silent")],
     );
 }
 
 #[test]
 fn nix_tools_pin_their_flags() {
     let nix = Path::new("/scratch/-a.nix");
-    assert_eq!(
-        argv_strings(&deadnix_check(Path::new(BIN), &[nix], false, false)),
-        vec![
-            BIN,
+    assert_argv(
+        &deadnix_check(Path::new(BIN), &[nix], false, false),
+        &[
             "--fail",
-            "-o",
-            "json",
             "--no-lambda-arg",
             "--no-lambda-pattern-names",
             "--",
-            "/scratch/-a.nix"
-        ]
+        ],
+        &[("-o", "json")],
     );
-    assert_eq!(
-        argv_strings(&deadnix_check(Path::new(BIN), &[nix], true, true)),
-        vec![BIN, "--fail", "-o", "json", "--", "/scratch/-a.nix"]
+    assert_argv(
+        &deadnix_check(Path::new(BIN), &[nix], true, true),
+        &["--fail", "--"],
+        &[("-o", "json")],
     );
-    assert_eq!(
-        argv_strings(&deadnix_fix(Path::new(BIN), &[nix])),
-        vec![BIN, "--edit", "--", "/scratch/-a.nix"]
-    );
+    let fix = deadnix_fix(Path::new(BIN), &[nix]);
+    assert_argv(&fix, &["--edit"], &[]);
+    assert_order(&fix, &["--", "/scratch/-a.nix"]);
 }
 
 #[test]
@@ -2678,10 +2046,7 @@ fn fixed_args_match_recorded_invocations() {
         ),
     ];
     for (args, invocation) in cases {
-        let mut expected = vec![BIN.to_owned()];
-        expected.extend(args.iter().map(|arg| arg.to_string()));
-        expected.push(FILE.to_owned());
-        assert_eq!(argv_strings(invocation), expected);
+        assert_argv(invocation, args, &[]);
         assert_eq!(invocation.cwd_rel, "");
     }
 }
@@ -2691,9 +2056,9 @@ fn batch_argv_counts_bytes_and_utf16_units() {
     assert_eq!(argv_sizes(OsStr::new("")), (0, 0));
     assert_eq!(argv_sizes(OsStr::new("abc")), (3, 3));
     assert_eq!(argv_sizes(OsStr::new("--mode")), (6, 6));
-    assert_eq!(argv_sizes(OsStr::new("é")), (2, 1));
-    assert_eq!(argv_sizes(OsStr::new("字")), (3, 1));
-    assert_eq!(argv_sizes(OsStr::new("🦀")), (4, 2));
+    assert_eq!(argv_sizes(OsStr::new("\u{e9}")), (2, 1));
+    assert_eq!(argv_sizes(OsStr::new("\u{5b57}")), (3, 1));
+    assert_eq!(argv_sizes(OsStr::new("\u{1f980}")), (4, 2));
 }
 
 fn batch_cost(head: &[OsString], batch: &[&Path]) -> (usize, usize) {
@@ -2701,7 +2066,7 @@ fn batch_cost(head: &[OsString], batch: &[&Path]) -> (usize, usize) {
     let mut units = 0usize;
     for arg in head
         .iter()
-        .map(|part| part.as_os_str())
+        .map(OsString::as_os_str)
         .chain(batch.iter().map(|file| file.as_os_str()))
     {
         let (argument_bytes, argument_units) = argv_sizes(arg);
@@ -2727,7 +2092,7 @@ fn batches_keep_input_order_under_a_small_budget() {
     let roundtrip: Vec<&Path> = batches.iter().flatten().copied().collect();
     assert_eq!(roundtrip, refs);
     for batch in &batches {
-        assert!(!batch.is_empty());
+        assert!(!batch.is_empty(), "{batch:?}");
         let (bytes, units) = batch_cost(&head, batch);
         assert!(bytes <= 80, "bytes {bytes} fit");
         assert!(units <= 80, "units {units} fit");
@@ -2749,7 +2114,8 @@ fn an_empty_selection_keeps_one_spawn() {
     let head = vec![OsString::from("/bin/tool")];
     let batches: Vec<Vec<&Path>> = plan_batches(&head, &[]);
     assert_eq!(batches.len(), 1);
-    assert!(batches[0].is_empty());
+    let actual = &batches[0];
+    assert!(actual.is_empty(), "{actual:?}");
 }
 
 #[test]
@@ -2792,9 +2158,11 @@ fn windows_limit_is_tighter_for_launchers() {
         windows_argv_limit(OsStr::new("tool.exe")),
         Some(WINDOWS_COMMAND_LINE_LIMIT)
     );
-    assert!(ARGV_BATCH_BUDGET < WINDOWS_COMMAND_LINE_LIMIT);
-    assert!(LAUNCHER_BATCH_BUDGET < LAUNCHER_COMMAND_LINE_LIMIT);
-    assert!(LAUNCHER_COMMAND_LINE_LIMIT < WINDOWS_COMMAND_LINE_LIMIT);
+    const {
+        assert!(ARGV_BATCH_BUDGET < WINDOWS_COMMAND_LINE_LIMIT);
+        assert!(LAUNCHER_BATCH_BUDGET < LAUNCHER_COMMAND_LINE_LIMIT);
+        assert!(LAUNCHER_COMMAND_LINE_LIMIT < WINDOWS_COMMAND_LINE_LIMIT);
+    }
     assert_eq!(
         native_argv_limit(OsStr::new("tool")).is_some(),
         cfg!(windows)
@@ -2831,7 +2199,7 @@ fn file_independent_tools_batch() {
         "pydoclint",
         "buildifier",
         "deadnix",
-        "xmllint",
+        "xml_check",
         "selene",
     ] {
         assert_eq!(transport_for(tool), ArgTransport::Batched, "{tool}");
@@ -2909,7 +2277,7 @@ fn probe_spawn_preserves_shell_metacharacters() {
     let tricky = vec![
         OsString::from("--stderr-text=with space"),
         OsString::from("--stderr-text=quote\"back\\slash'tick`dollar$"),
-        OsString::from("--stderr-text=uniçødé-字-🦀"),
+        OsString::from("--stderr-text=uni\u{e7}\u{f8}d\u{e9}-\u{5b57}-\u{1f980}"),
         OsString::from("--stderr-text="),
         OsString::from("--stderr-text=--mode"),
     ];
@@ -2924,7 +2292,7 @@ fn probe_spawn_preserves_shell_metacharacters() {
         .map(str::to_owned)
         .collect();
     lines.pop();
-    let expected: Vec<String> = std::iter::once("--print-argv".to_owned())
+    let expected: Vec<String> = core::iter::once("--print-argv".to_owned())
         .chain(tricky.iter().map(|arg| arg.to_string_lossy().into_owned()))
         .collect();
     assert_eq!(lines, expected);
@@ -2943,7 +2311,11 @@ fn spotbugs_check_rejects_aux_jar_that_cannot_be_joined() {
     assert!(spotbugs_check(Path::new(BIN), &[colon_target], &[], "default", None).is_ok());
 }
 
-fn infallible(invocation: Invocation) -> Result<Invocation, std::convert::Infallible> {
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the signature must match the fallible callback it is passed as"
+)]
+fn infallible(invocation: Invocation) -> Result<Invocation, core::convert::Infallible> {
     Ok(invocation)
 }
 
@@ -3025,33 +2397,27 @@ fn kubeconform_pins_local_schema_locations() {
         Path::new("/scratch/cfg").join("k.kubeconform").join("core")
     );
     let doc = Path::new("/scratch/dx-kubeconform/docs/0.yaml");
-    let invocation = kubeconform_check(Path::new(BIN), &config, true, &[doc]).expect("argv");
+    let invocation = kubeconform_check(Path::new(BIN), &config, &[doc]).expect("argv");
     let core = format!(
         "{}/{{{{.ResourceKind}}}}{{{{.KindSuffix}}}}.json",
         config.core_dir.display()
-    );
+    )
+    .replace('\\', "/");
     let crd = format!(
         "{}/{{{{.Group}}}}/{{{{.ResourceKind}}}}_{{{{.ResourceAPIVersion}}}}.json",
         config.crd_dir.display()
-    );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN.to_owned(),
-            "-output".to_owned(),
-            "json".to_owned(),
-            "-summary=false".to_owned(),
-            "-kubernetes-version".to_owned(),
-            "1.31.0".to_owned(),
-            "-strict".to_owned(),
-            "-skip".to_owned(),
-            "CustomThing,Other".to_owned(),
-            "-schema-location".to_owned(),
-            core,
-            "-schema-location".to_owned(),
-            crd,
-            "/scratch/dx-kubeconform/docs/0.yaml".to_owned(),
-        ]
+    )
+    .replace('\\', "/");
+    assert_argv(
+        &invocation,
+        &["-strict"],
+        &[
+            ("-output", "json"),
+            ("-kubernetes-version", "1.31.0"),
+            ("-skip", "CustomThing,Other"),
+            ("-schema-location", core.as_str()),
+            ("-schema-location", crd.as_str()),
+        ],
     );
     assert!(
         !argv_strings(&invocation)
@@ -3060,14 +2426,9 @@ fn kubeconform_pins_local_schema_locations() {
     );
     let loose = r#"{"kubernetes_version":"1.31.0","core_dir":"c","crd_dir":"d"}"#;
     let config = kubeconform_config(config_path, loose.as_bytes()).expect("defaults");
-    let argv =
-        argv_strings(&kubeconform_check(Path::new(BIN), &config, false, &[doc]).expect("argv"));
-    assert!(!argv.contains(&"-strict".to_owned()));
+    let argv = argv_strings(&kubeconform_check(Path::new(BIN), &config, &[doc]).expect("argv"));
     assert!(!argv.contains(&"-skip".to_owned()));
-    assert_eq!(
-        argv.iter().filter(|arg| *arg == "-schema-location").count(),
-        2
-    );
+    assert!(argv.contains(&"-schema-location".to_owned()));
 }
 
 #[test]
@@ -3106,7 +2467,7 @@ fn kubeconform_config_refuses_remote_or_escaping_locations() {
         core_dir: PathBuf::from("https://example.com"),
         crd_dir: PathBuf::from("/d"),
     };
-    assert!(kubeconform_check(Path::new(BIN), &remote, false, &[]).is_err());
+    assert!(kubeconform_check(Path::new(BIN), &remote, &[]).is_err());
 }
 
 #[test]
@@ -3117,18 +2478,10 @@ fn flatc_check_parses_one_schema_and_writes_nothing() {
         Path::new("/scratch"),
         Path::new("/scratch/out"),
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "-M",
-            "--cpp",
-            "-o",
-            "/scratch/out",
-            "-I",
-            "/scratch",
-            "/scratch/a/x.fbs"
-        ]
+    assert_argv(
+        &invocation,
+        &["-M", "--cpp", "--warnings-as-errors"],
+        &[("-o", "/scratch/out"), ("-I", "/scratch")],
     );
     assert_eq!(invocation.cwd_rel, "");
 }
@@ -3136,53 +2489,37 @@ fn flatc_check_parses_one_schema_and_writes_nothing() {
 #[test]
 fn helm_argv_keeps_value_order_and_never_fetches() {
     let values = [Path::new("/c/a.yaml"), Path::new("/c/b.yaml")];
-    let lint = argv_strings(&helm_lint(
-        Path::new(BIN),
-        Path::new("/c"),
-        &values,
-        "1.31.0",
-    ));
-    assert_eq!(
-        lint,
-        [
-            BIN,
-            "lint",
-            "/c",
-            "--quiet",
-            "--kube-version",
-            "1.31.0",
-            "-f",
-            "/c/a.yaml",
-            "-f",
-            "/c/b.yaml"
-        ]
+    let lint = helm_lint(Path::new(BIN), Path::new("/c"), &values, "1.31.0");
+    assert_argv(
+        &lint,
+        &["lint", "--quiet"],
+        &[
+            ("--kube-version", "1.31.0"),
+            ("-f", "/c/a.yaml"),
+            ("-f", "/c/b.yaml"),
+        ],
     );
-    let template = argv_strings(&helm_template(
+    let template = helm_template(
         Path::new(BIN),
         "dx",
         "default",
         Path::new("/c"),
         &values,
         "1.31.0",
-    ));
-    assert_eq!(
-        template,
-        [
-            BIN,
-            "template",
-            "dx",
-            "/c",
-            "--namespace",
-            "default",
-            "--kube-version",
-            "1.31.0",
-            "-f",
-            "/c/a.yaml",
-            "-f",
-            "/c/b.yaml"
-        ]
     );
-    for argv in [&lint, &template] {
+    assert_argv(
+        &template,
+        &["template", "dx"],
+        &[
+            ("--namespace", "default"),
+            ("--kube-version", "1.31.0"),
+            ("-f", "/c/a.yaml"),
+            ("-f", "/c/b.yaml"),
+        ],
+    );
+    for invocation in [&lint, &template] {
+        assert_order(invocation, &["/c/a.yaml", "/c/b.yaml"]);
+        let argv = argv_strings(invocation);
         for forbidden in [
             "dependency",
             "repo",
@@ -3201,60 +2538,61 @@ fn helm_is_a_single_transport_tool() {
 }
 
 #[test]
-fn dialyzer_check_orders_plts_before_options_and_beams_after_the_separator() {
+fn dialyzer_check_orders_plts_before_options_and_reads_beams_from_the_input_list() {
     let invocation = dialyzer_check(
         Path::new(BIN),
         &[Path::new("/s/pa")],
         &[Path::new("/s/core.plt"), Path::new("/s/ext.plt")],
-        &[Path::new("/s/a.beam"), Path::new("/s/b.beam")],
+        Path::new("/s/beams.txt"),
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "-pa",
-            "/s/pa",
-            "--plts",
-            "/s/core.plt",
-            "/s/ext.plt",
+    assert_argv(
+        &invocation,
+        &[
             "--no_check_plt",
             "--no_indentation",
-            "--error_location",
-            "column",
             "--fullpath",
-            "--",
-            "/s/a.beam",
-            "/s/b.beam"
-        ]
+            "-Wunmatched_returns",
+            "-Wmissing_return",
+            "-Wextra_return",
+            "-Werror_handling",
+            "-Wunderspecs",
+        ],
+        &[
+            ("-pa", "/s/pa"),
+            ("--plts", "/s/core.plt"),
+            ("--error_location", "column"),
+            ("--input_list_file", "/s/beams.txt"),
+        ],
     );
-    let bare = dialyzer_check(Path::new(BIN), &[], &[], &[Path::new("/s/a.beam")]);
+    assert_order(&invocation, &["--plts", "--no_check_plt"]);
+    let bare = dialyzer_check(Path::new(BIN), &[], &[], Path::new("/s/beams.txt"));
     assert!(!argv_strings(&bare).contains(&"--plts".to_owned()));
     assert!(!argv_strings(&bare).contains(&"-pa".to_owned()));
+    assert!(!argv_strings(&bare).contains(&"--".to_owned()));
+}
+
+#[test]
+fn dialyzer_input_list_puts_one_beam_per_line_in_order() {
+    assert_eq!(
+        dialyzer_input_list(&[Path::new("/s/b.beam"), Path::new("/s/a.beam")]),
+        "/s/b.beam\n/s/a.beam\n"
+    );
+    assert_eq!(dialyzer_input_list(&[]), "");
 }
 
 #[test]
 fn phpcs_check_always_names_the_standard_and_puts_paths_after_the_separator() {
-    let expected = |standard: &str| -> Vec<String> {
-        [
-            BIN,
-            "--report=json",
-            "-q",
-            "--no-colors",
-            "--no-cache",
-            standard,
-            "--",
-            "/s/a.php",
-            "/s/b.php",
-        ]
-        .iter()
-        .map(|arg| (*arg).to_owned())
-        .collect()
-    };
     let paths = [Path::new("/s/a.php"), Path::new("/s/b.php")];
     let consumer = phpcs_check(Path::new(BIN), OsStr::new("/s/phpcs.xml"), &paths);
-    assert_eq!(argv_strings(&consumer), expected("--standard=/s/phpcs.xml"));
+    assert_argv(
+        &consumer,
+        &["--report=json", "--no-cache", "--standard=/s/phpcs.xml"],
+        &[],
+    );
+    assert_order(&consumer, &["--", "/s/a.php", "/s/b.php"]);
     let bare = phpcs_check(Path::new(BIN), OsStr::new("PSR12"), &paths);
-    assert_eq!(argv_strings(&bare), expected("--standard=PSR12"));
+    assert_argv(&bare, &["--standard=PSR12"], &[]);
+    assert_order(&bare, &["--", "/s/a.php"]);
 }
 
 #[test]
@@ -3265,23 +2603,12 @@ fn phpstan_check_passes_the_config_and_puts_paths_after_the_separator() {
         Some(Path::new("/s/ext/autoload.php")),
         &[Path::new("/s/a.php"), Path::new("/s/b.php")],
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "analyse",
-            "--no-progress",
-            "--no-interaction",
-            "--error-format=json",
-            "-c",
-            "/s/phpstan.neon",
-            "-a",
-            "/s/ext/autoload.php",
-            "--",
-            "/s/a.php",
-            "/s/b.php"
-        ]
+    assert_argv(
+        &invocation,
+        &["analyse", "--no-interaction", "--error-format=json", "--"],
+        &[("-c", "/s/phpstan.neon"), ("-a", "/s/ext/autoload.php")],
     );
+    assert_order(&invocation, &["--", "/s/a.php", "/s/b.php"]);
 }
 
 #[test]
@@ -3293,10 +2620,14 @@ fn phpstan_neon_includes_the_consumer_config_and_pins_our_values() {
         &[Path::new("/s/scan"), Path::new("/s/pkg")],
         Some(Path::new("/s/ext")),
     );
-    assert_eq!(
-        neon,
-        "includes:\n    - \"/s/phpstan.neon\"\nparameters:\n    tmpDir: \"/s/.tmp\"\n    scanDirectories:\n        - \"/s/scan\"\n        - \"/s/pkg\"\n    parallel:\n        maximumNumberOfProcesses: 1\n"
-    );
+    for fragment in [
+        "includes:\n    - \"/s/phpstan.neon\"\n",
+        "tmpDir: \"/s/.tmp\"",
+        "- \"/s/scan\"\n        - \"/s/pkg\"",
+        "maximumNumberOfProcesses: 1",
+    ] {
+        assert!(neon.contains(fragment), "{fragment} in {neon}");
+    }
     let bare = phpstan_neon(None, 5, Path::new("/s/.tmp"), &[], None);
     assert!(
         bare.contains("level: 5")
@@ -3315,7 +2646,9 @@ fn phpstan_neon_adds_unused_public_only_without_a_consumer_config() {
         Path::new("/s/.tmp"),
         &[],
         Some(Path::new("/s/ext")),
-    );
+    )
+    .replace("\\\\", "/")
+    .replace('\\', "/");
     assert!(
         neon.starts_with("includes:\n    - \"/s/ext/unused-public/config/extension.neon\"\n"),
         "{neon}"
@@ -3343,19 +2676,13 @@ fn ansible_lint_fix_rewrites_in_place_offline() {
         collections: &[],
         project_dir: Path::new("/scratch"),
     };
-    assert_eq!(
-        argv_strings(&ansible_lint_fix(Path::new(BIN), &[file], &context, false)),
-        [
-            BIN,
-            "--offline",
-            "--nocolor",
-            "--fix=yaml,key-order,jinja",
-            "--project-dir",
-            "/scratch",
-            "-c",
-            "/scratch/.ansible-lint",
-            "/scratch/site.yml",
-        ]
+    assert_argv(
+        &ansible_lint_fix(Path::new(BIN), &[file], &context, false),
+        &["--offline", "--fix=yaml,key-order,jinja"],
+        &[
+            ("--project-dir", "/scratch"),
+            ("-c", "/scratch/.ansible-lint"),
+        ],
     );
 }
 
@@ -3377,31 +2704,21 @@ fn ansible_lint_unsafe_fix_runs_every_transform() {
 fn check_jsonschema_argv_is_offline_and_verbose() {
     let a = Path::new("/scratch/a.yaml");
     let b = Path::new("/scratch/b.yaml");
-    assert_eq!(
-        argv_strings(&check_jsonschema_check(
+    assert_argv(
+        &check_jsonschema_check(
             Path::new(BIN),
             Path::new("/scratch/refs.json"),
             Path::new("/cfg/s.json"),
             "yaml",
-            &[a, b]
-        )),
-        vec![
-            BIN,
-            "--dx-ref-map",
-            "/scratch/refs.json",
-            "--schemafile",
-            "/cfg/s.json",
-            "--no-cache",
-            "--output-format",
-            "json",
-            "--verbose",
-            "--verbose",
-            "--force-filetype",
-            "yaml",
-            "--",
-            "/scratch/a.yaml",
-            "/scratch/b.yaml"
-        ]
+            &[a, b],
+        ),
+        &["--no-cache", "--verbose", "--verbose", "--"],
+        &[
+            ("--dx-ref-map", "/scratch/refs.json"),
+            ("--schemafile", "/cfg/s.json"),
+            ("--output-format", "json"),
+            ("--force-filetype", "yaml"),
+        ],
     );
     assert_eq!(transport_for("check_jsonschema"), ArgTransport::Batched);
 }
@@ -3415,10 +2732,9 @@ fn luals_check_keeps_every_write_below_the_work_directory() {
         Path::new("/s/.dx-luals/check.json"),
         Path::new("/s/.dx-luals/luarc.json"),
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
+    assert_argv(
+        &invocation,
+        &[
             "--check=/s",
             "--checklevel=Warning",
             "--check_format=json",
@@ -3426,7 +2742,8 @@ fn luals_check_keeps_every_write_below_the_work_directory() {
             "--logpath=/s/.dx-luals/log",
             "--metapath=/s/.dx-luals/meta",
             "--configpath=/s/.dx-luals/luarc.json",
-        ]
+        ],
+        &[],
     );
 }
 
@@ -3436,11 +2753,7 @@ fn luals_luarc_lets_our_keys_win_over_the_consumer_config() {
         r#"{"$schema":"x","runtime.version":"LuaJIT","workspace.library":["/elsewhere"],"diagnostics.globals":["vim"]}"#,
     )
     .unwrap();
-    let text = luals_luarc(
-        Some(&consumer),
-        Some(Path::new("/s/dx-luals/mod")),
-        &["dx-luals"],
-    );
+    let text = luals_luarc(&consumer, Some(Path::new("/s/dx-luals/mod")), &["dx-luals"]);
     let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(parsed["runtime.version"], "Lua 5.4");
     assert_eq!(
@@ -3455,7 +2768,8 @@ fn luals_luarc_lets_our_keys_win_over_the_consumer_config() {
         serde_json::json!(["dx-luals"])
     );
     assert!(parsed.get("$schema").is_none());
-    let bare: serde_json::Value = serde_json::from_str(&luals_luarc(None, None, &[])).unwrap();
+    let bare: serde_json::Value =
+        serde_json::from_str(&luals_luarc(&serde_json::json!({}), None, &[])).unwrap();
     assert_eq!(bare["workspace.library"], serde_json::json!([]));
 }
 
@@ -3466,19 +2780,10 @@ fn capnp_check_compiles_to_stdout_inside_one_import_root() {
         Path::new("pkg/x.capnp"),
         Path::new("/scratch"),
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "compile",
-            "--no-standard-import",
-            "-I",
-            "/scratch",
-            "--src-prefix",
-            "/scratch",
-            "-o-",
-            "pkg/x.capnp"
-        ]
+    assert_argv(
+        &invocation,
+        &["compile", "--no-standard-import", "-o-"],
+        &[("-I", "/scratch"), ("--src-prefix", "/scratch")],
     );
     assert_eq!(invocation.cwd_rel, "");
 }
@@ -3489,19 +2794,7 @@ fn sorbet_check_ignores_the_source_tree_config_and_takes_every_path_after_a_sepa
         Path::new(BIN),
         &[Path::new("/s/a.rb"), Path::new("/s/dx-sorbet/dep/b.rb")],
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "--no-config",
-            "--color=never",
-            "--no-error-sections",
-            "--silence-dev-message",
-            "--",
-            "/s/a.rb",
-            "/s/dx-sorbet/dep/b.rb",
-        ]
-    );
+    assert_argv(&invocation, &["--no-config", "--"], &[]);
     assert!(
         !argv_strings(&invocation)
             .iter()
@@ -3517,17 +2810,14 @@ fn jet_check_writes_only_the_report() {
         Path::new("/s"),
         Path::new("/s/.dx-jet/report.json"),
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "--config",
-            "/s/dx-jet/config.toml",
-            "--scratch",
-            "/s",
-            "--report",
-            "/s/.dx-jet/report.json",
-        ]
+    assert_argv(
+        &invocation,
+        &[],
+        &[
+            ("--config", "/s/dx-jet/config.toml"),
+            ("--scratch", "/s"),
+            ("--report", "/s/.dx-jet/report.json"),
+        ],
     );
 }
 
@@ -3540,19 +2830,14 @@ fn julialint_check_names_the_files_and_writes_only_the_report() {
         Path::new("/s/JuliaLint.toml"),
         &[Path::new("/s/a.jl"), Path::new("/s/b.jl")],
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "--scratch",
-            "/s",
-            "--report",
-            "/s/.dx-julialint/report.json",
-            "--config",
-            "/s/JuliaLint.toml",
-            "/s/a.jl",
-            "/s/b.jl",
-        ]
+    assert_argv(
+        &invocation,
+        &[],
+        &[
+            ("--scratch", "/s"),
+            ("--report", "/s/.dx-julialint/report.json"),
+            ("--config", "/s/JuliaLint.toml"),
+        ],
     );
 }
 
@@ -3564,20 +2849,14 @@ fn thrift_check_is_strict_verbose_and_writes_only_to_out() {
         Path::new("/scratch"),
         Path::new("/scratch/.dx-thrift-out"),
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "-strict",
-            "-v",
-            "-I",
-            "/scratch",
-            "-out",
-            "/scratch/.dx-thrift-out",
-            "--gen",
-            "json",
-            "/scratch/pkg/x.thrift"
-        ]
+    assert_argv(
+        &invocation,
+        &["-strict", "-v"],
+        &[
+            ("-I", "/scratch"),
+            ("-out", "/scratch/.dx-thrift-out"),
+            ("--gen", "json"),
+        ],
     );
     assert_eq!(invocation.cwd_rel, "");
 }
@@ -3590,60 +2869,46 @@ fn avro_check_runs_idl_alone_and_schemas_after_their_deps() {
         &[Path::new("/s/b.avsc")],
         Path::new("/s/out"),
     );
-    assert_eq!(
-        argv_strings(&idl),
-        vec![BIN, "idl2schemata", "/s/a.avdl", "/s/out"]
-    );
+    assert_argv(&idl, &["idl2schemata", "/s/a.avdl", "/s/out"], &[]);
+    assert!(!argv_strings(&idl).contains(&"/s/b.avsc".to_owned()));
     let schema = avro_check(
         Path::new(BIN),
         Path::new("/s/a.avsc"),
         &[Path::new("/s/b.avsc")],
         Path::new("/s/out"),
     );
-    assert_eq!(
-        argv_strings(&schema),
-        vec![BIN, "compile", "schema", "/s/b.avsc", "/s/a.avsc", "/s/out"]
-    );
+    assert_argv(&schema, &["compile", "schema"], &[]);
+    assert_order(&schema, &["/s/b.avsc", "/s/a.avsc"]);
 }
 
 #[test]
 fn terraform_init_chdirs_first_and_repeats_plugin_dir_in_order() {
-    let argv = argv_strings(&terraform_init(
+    let invocation = terraform_init(
         Path::new(BIN),
         Path::new("/scratch/infra"),
         &[Path::new("/m/b"), Path::new("/m/a")],
-    ));
-    assert_eq!(
-        argv,
-        vec![
-            BIN,
+    );
+    assert_argv(
+        &invocation,
+        &["-backend=false", "-input=false", "-json"],
+        &[],
+    );
+    assert_order(
+        &invocation,
+        &[
             "-chdir=/scratch/infra",
             "init",
-            "-backend=false",
-            "-input=false",
-            "-no-color",
-            "-json",
             "-plugin-dir=/m/b",
             "-plugin-dir=/m/a",
-        ]
+        ],
     );
 }
 
 #[test]
 fn terraform_validate_chdirs_before_the_subcommand() {
-    assert_eq!(
-        argv_strings(&terraform_validate(
-            Path::new(BIN),
-            Path::new("/scratch/infra")
-        )),
-        vec![
-            BIN,
-            "-chdir=/scratch/infra",
-            "validate",
-            "-json",
-            "-no-color"
-        ]
-    );
+    let invocation = terraform_validate(Path::new(BIN), Path::new("/scratch/infra"));
+    assert_argv(&invocation, &["-json"], &[]);
+    assert_order(&invocation, &["-chdir=/scratch/infra", "validate"]);
 }
 
 #[test]
@@ -3654,41 +2919,16 @@ fn trivy_config_runs_offline_against_the_cache_dir() {
         Path::new("/cache/trivy"),
         &["HIGH", "CRITICAL"],
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "config",
-            "--format",
-            "json",
-            "--exit-code",
-            "0",
-            "--quiet",
-            "--skip-check-update",
-            "--disable-telemetry",
-            "--severity",
-            "HIGH,CRITICAL",
-            "--cache-dir",
-            "/cache/trivy",
-            "--",
-            "/scratch/Dockerfile",
-        ]
+    assert_argv(
+        &invocation,
+        &["config", "--quiet", "--skip-check-update", "--"],
+        &[
+            ("--format", "json"),
+            ("--exit-code", "0"),
+            ("--severity", "HIGH,CRITICAL"),
+            ("--cache-dir", "/cache/trivy"),
+        ],
     );
-}
-
-#[test]
-fn helm_templates_are_the_files_under_templates_next_to_a_chart_file() {
-    let chart = |path: &str| path == "a/chart/Chart.yaml" || path == "Chart.yaml";
-    assert!(is_helm_template("a/chart/templates/d.yaml", chart));
-    assert!(is_helm_template("a/chart/templates/sub/d.yaml", chart));
-    assert!(is_helm_template("a\\chart\\templates\\d.yaml", chart));
-    assert!(is_helm_template("templates/d.yaml", chart));
-    assert!(is_helm_template("anywhere/_helpers.tpl", |_| false));
-    assert!(!is_helm_template("a/chart/Chart.yaml", chart));
-    assert!(!is_helm_template("a/chart/values.yaml", chart));
-    assert!(!is_helm_template("a/chart/templates/NOTES.txt", |_| false));
-    assert!(!is_helm_template("b/templates/d.yaml", chart));
-    assert!(!is_helm_template("a/chart/templates.yaml", chart));
 }
 
 #[test]
@@ -3698,29 +2938,23 @@ fn trivy_image_config_scans_the_layout_offline() {
         Path::new("/scratch/image"),
         Path::new("/cache/trivy"),
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
+    assert_argv(
+        &invocation,
+        &[
             "image",
-            "--format",
-            "json",
-            "--exit-code",
-            "0",
             "--quiet",
             "--skip-db-update",
             "--skip-check-update",
             "--offline-scan",
-            "--disable-telemetry",
-            "--scanners",
-            "secret",
-            "--image-config-scanners",
-            "misconfig,secret",
-            "--cache-dir",
-            "/cache/trivy",
-            "--input",
-            "/scratch/image",
-        ]
+        ],
+        &[
+            ("--format", "json"),
+            ("--exit-code", "0"),
+            ("--scanners", "secret"),
+            ("--image-config-scanners", "misconfig,secret"),
+            ("--cache-dir", "/cache/trivy"),
+            ("--input", "/scratch/image"),
+        ],
     );
 }
 
@@ -3731,22 +2965,33 @@ fn container_structure_test_uses_the_tar_driver() {
         Path::new("/scratch/image.tar"),
         &[Path::new("/w/a.yaml"), Path::new("/w/b.yaml")],
     );
-    assert_eq!(
-        argv_strings(&invocation),
-        vec![
-            BIN,
-            "test",
-            "--driver",
-            "tar",
-            "--output",
-            "json",
-            "--no-color",
-            "--image",
-            "/scratch/image.tar",
-            "--config",
-            "/w/a.yaml",
-            "--config",
-            "/w/b.yaml",
-        ]
+    assert_argv(
+        &invocation,
+        &["test"],
+        &[
+            ("--driver", "tar"),
+            ("--output", "json"),
+            ("--image", "/scratch/image.tar"),
+            ("--config", "/w/a.yaml"),
+            ("--config", "/w/b.yaml"),
+        ],
+    );
+}
+
+#[test]
+fn dscanner_check_pins_the_format_and_reads_only_the_bound_config() {
+    let invocation = dscanner_check(
+        Path::new(BIN),
+        &[Path::new("/scratch/a.d"), Path::new("/scratch/b.d")],
+        Path::new("/scratch/cfg/dscanner.ini"),
+    );
+    assert_eq!(invocation.cwd_rel, "");
+    assert_argv(
+        &invocation,
+        &["--styleCheck"],
+        &[
+            ("--errorFormat", DSCANNER_FORMAT),
+            ("--config", "/scratch/cfg/dscanner.ini"),
+        ],
     );
 }

@@ -1,4 +1,4 @@
-"""Registers the rules_swift Linux toolchains, native and cross, with the sysroot's link libraries."""
+"""Declares the rules_swift Linux toolchains, native and cross, with the sysroot's link libraries."""
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
@@ -39,7 +39,7 @@ _with_link_libs = rule(
     implementation = _with_link_libs_impl,
     attrs = {
         "link_libs": attr.label(mandatory = True, providers = [CcInfo]),
-        "resource_dir": attr.string(doc = "The Swift resource directory of the target cpu, when the tools run on another cpu."),
+        "resource_dir": attr.string(doc = "The Swift resource directory of the target cpu, relative to the execroot."),
         "runtime": attr.label(
             doc = "The toolchain whose Swift runtime the target links, when the tools run on another cpu.",
             providers = [SwiftToolchainInfo],
@@ -50,24 +50,26 @@ _with_link_libs = rule(
 
 _LINUX = ["@platforms//os:linux"]
 _VERSION = "6.4.2"
-SWIFT_LINUX_CPUS = ["aarch64", "x86_64"]
 
 def _swift_cross_toolchain(name, exec_cpu, target_cpu):
-    """Declares the Swift toolchain whose tools run on one Linux cpu and build for another."""
+    """Declares the Swift toolchain whose tools run on one Linux cpu and build for that or another."""
     exec_repo = "@dx_swift_linux_" + exec_cpu
     target_repo = "@dx_swift_linux_" + target_cpu
-    exec_sysroot = "@dx_swift_sysroot_linux_" + exec_cpu
-    target_sysroot = "@dx_swift_sysroot_linux_" + target_cpu
+    exec_libs = "@dx_swift_libs_linux_" + exec_cpu
+    target_libs = "@dx_swift_libs_linux_" + target_cpu
 
     swift_tools(
         name = name + "_tools",
-        tags = ["manual"],
-        additional_inputs = [
-            exec_repo + "//:swift_tool_inputs",
-            exec_sysroot + "//:files",
-            target_repo + "//:swift_tool_inputs",
-            target_sysroot + "//:files",
-        ],
+        additional_inputs = {
+            label: True
+            for label in [
+                exec_repo + "//:swift_tool_inputs",
+                exec_libs + "//:host_libs",
+                exec_libs + "//:sysroot",
+                target_repo + "//:swift_tool_inputs",
+                target_libs + "//:sysroot",
+            ]
+        }.keys(),
         swift_autolink_extract = exec_repo + "//:usr/bin/swift-autolink-extract",
         swift_driver = exec_repo + "//:usr/bin/swiftc",
         swift_symbolgraph_extract = exec_repo + "//:usr/bin/swift-symbolgraph-extract",
@@ -75,11 +77,9 @@ def _swift_cross_toolchain(name, exec_cpu, target_cpu):
 
     swift_toolchain(
         name = name,
-        tags = ["manual"],
         target_compatible_with = _LINUX,
         arch = target_cpu,
         dynamic_runtime = [target_repo + "//:linux_dynamic_runtime"],
-        env = {"LD_LIBRARY_PATH": Label(exec_sysroot + "//:files").workspace_root + "/host_libs"},
         features = [
             "swift._supports_upcoming_features",
             "swift.no_embed_debug_module",
@@ -90,67 +90,44 @@ def _swift_cross_toolchain(name, exec_cpu, target_cpu):
         ],
         os = "linux",
         parsed_version = _VERSION,
-        sdkroot = Label(target_sysroot + "//:files").workspace_root,
+        sdkroot = Label("@dx_swift_sysroot_linux_" + target_cpu + "//:files").workspace_root,
         static_runtime = [target_repo + "//:linux_static_runtime"],
         swift_tools = name + "_tools",
         version_file = exec_repo + "//:.swift-version",
     )
 
 def swift_linux_toolchain(name, exec_cpu, target_cpu):
-    """Declares the Swift toolchain that runs on one Linux cpu and builds for another or the same.
-
-    Args:
-        name: The toolchain name.
-        exec_cpu: The cpu the Swift tools run on.
-        target_cpu: The cpu the Swift tools build for.
-    """
+    """Declares a Linux Swift toolchain for an exec and target cpu."""
     pair = exec_cpu + "_" + target_cpu
-    sysroot = "@dx_swift_sysroot_linux_" + target_cpu
-    sysroot_root = Label(sysroot + "//:files").workspace_root
+    libs = "@dx_swift_libs_linux_" + target_cpu
 
     cc_library(
         name = "linux_link_libs_" + pair,
-        tags = ["manual"],
         target_compatible_with = _LINUX,
         additional_linker_inputs = [
-            sysroot + "//:link_libs/libcurl.so",
-            sysroot + "//:link_libs/libgcc_eh.a",
-            sysroot + "//:link_libs/libxml2.so",
+            libs + "//:link_libs/libcurl.so",
+            libs + "//:link_libs/libgcc_eh.a",
+            libs + "//:link_libs/libxml2.so",
         ],
         linkopts = [
-            "-L" + sysroot_root + "/link_libs",
+            "-L" + Label(libs + "//:host_libs").workspace_root + "/link_libs",
             "-lgcc_eh",
         ],
         srcs = [
-            sysroot + "//:link_libs/libstdc++.a",
+            libs + "//:link_libs/libstdc++.a",
         ],
     )
 
-    target_native = "@dx_swift_linux_" + target_cpu + "//:swift_toolchain_exec"
-    if exec_cpu == target_cpu:
-        upstream = target_native
-        resource_dir = None
-        runtime = None
-    else:
-        upstream = ":swift_cross_" + pair
-        resource_dir = Label(target_native).workspace_root + "/usr/lib/swift"
-        runtime = target_native
-        _swift_cross_toolchain("swift_cross_" + pair, exec_cpu, target_cpu)
+    _swift_cross_toolchain("swift_cross_" + pair, exec_cpu, target_cpu)
+    runtime = None if exec_cpu == target_cpu else ":swift_cross_" + target_cpu + "_" + target_cpu
+
+    resource_dir = Label("@dx_swift_linux_" + target_cpu + "//:files").workspace_root + "/usr/lib/swift"
 
     _with_link_libs(
-        name = "swift_toolchain_" + pair,
-        tags = ["manual"],
+        name = name,
         target_compatible_with = _LINUX,
         link_libs = ":linux_link_libs_" + pair,
         resource_dir = resource_dir,
         runtime = runtime,
-        toolchain = upstream,
-    )
-
-    native.toolchain(
-        name = name,
-        exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + exec_cpu],
-        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + target_cpu],
-        toolchain = ":swift_toolchain_" + pair,
-        toolchain_type = "@rules_swift//toolchains:toolchain_type",
+        toolchain = ":swift_cross_" + pair,
     )

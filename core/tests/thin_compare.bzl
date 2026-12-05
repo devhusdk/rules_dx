@@ -2,8 +2,9 @@
 
 load("//core:canonical.bzl", "strip_canonical")
 load("//core:conformance.bzl", "dx_render_run_env", "dx_render_run_inherited")
-load("//core:defs.bzl", "DxSubjectInfo", "starlark_test")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_library_forward_rule")
+load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule")
+load("//core/private/testing:defs.bzl", "starlark_test")
+load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
 def _render_direct_sources(info):
@@ -81,23 +82,24 @@ run_env_compare_subject = rule(
     },
 )
 
+_THIN = dx_language_spec(what = "thin_demo", quality_specs = [("text", ["txt"])], allow_files = [".txt"])
+
 thin_demo_library_forward = dx_library_forward_rule(
-    provides = [DefaultInfo, QualitySourcesInfo],
-    required_providers = [(QualitySourcesInfo, "QualitySourcesInfo")],
-    quality_specs = [("text", ["txt"])],
-    what = "thin_demo",
-    allow_files = [".txt"],
-    upstream_providers = None,
+    _THIN,
+    dx_forward_spec(
+        provides = [DefaultInfo, QualitySourcesInfo],
+        required_providers = [(QualitySourcesInfo, "QualitySourcesInfo")],
+        upstream_providers = None,
+    ),
 )
 
 thin_demo_executable_forward = dx_executable_forward_rule(
-    kind = "executable",
-    provides = [DefaultInfo, QualitySourcesInfo],
-    required_providers = [],
-    quality_specs = [("text", ["txt"])],
-    what = "thin_demo",
-    allow_files = [".txt"],
-    upstream_providers = None,
+    _THIN,
+    "executable",
+    dx_forward_spec(
+        provides = [DefaultInfo, QualitySourcesInfo],
+        runtime = "mandatory",
+    ),
 )
 
 def thin_compare_cc_tests(name):
@@ -162,7 +164,7 @@ field thin_env=
 field thin_inherited=
 field thin_label=//cc/tests/fixtures/hello:hello_test_upstream
 field wrapper_env=DX_HELLO_ENV=1
-field wrapper_inherited=HOME
+field wrapper_inherited=
 field wrapper_label=//cc/tests/fixtures/hello:hello_test
 aspect_field aspect_seen=True
 aspect_field field_count=7

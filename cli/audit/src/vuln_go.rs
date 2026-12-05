@@ -5,14 +5,18 @@ pub(crate) fn strip_go_v(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for (index, current) in chars.iter().enumerate() {
         if *current == 'v' || *current == 'V' {
-            let prev_ok = index == 0
-                || matches!(
-                    chars[index - 1],
-                    ' ' | '\t' | ',' | '<' | '>' | '=' | '~' | '^' | '!' | '('
-                );
+            let prev_ok = index
+                .checked_sub(1)
+                .and_then(|prev| chars.get(prev).copied())
+                .is_none_or(|prev| {
+                    matches!(
+                        prev,
+                        ' ' | '\t' | ',' | '<' | '>' | '=' | '~' | '^' | '!' | '('
+                    )
+                });
             let next_ok = chars
-                .get(index + 1)
-                .is_some_and(|next| next.is_ascii_digit());
+                .get(index.saturating_add(1))
+                .is_some_and(char::is_ascii_digit);
             if prev_ok && next_ok {
                 continue;
             }
@@ -22,11 +26,15 @@ pub(crate) fn strip_go_v(text: &str) -> String {
     out
 }
 
-pub fn go_in_scope(scope: &str, version: &str) -> bool {
+#[cfg(test)]
+#[must_use]
+/// Go in scope.
+#[inline]
+pub(crate) fn go_in_scope(scope: &str, version: &str) -> bool {
     go_assess(scope, version) == VersionScope::Affected
 }
 
-pub fn go_assess(scope: &str, version: &str) -> VersionScope {
+pub(crate) fn go_assess(scope: &str, version: &str) -> VersionScope {
     if scope.trim().is_empty() {
         return VersionScope::Unaffected;
     }
@@ -35,7 +43,7 @@ pub fn go_assess(scope: &str, version: &str) -> VersionScope {
     let Ok(requirements) = semver::VersionReq::parse(&scope_norm) else {
         return VersionScope::Incomplete;
     };
-    let Ok(version) = semver::Version::parse(&version_norm) else {
+    let Ok(version_parsed) = semver::Version::parse(&version_norm) else {
         return VersionScope::Incomplete;
     };
     if !requirements.comparators.iter().all(go_op_is_known) {
@@ -44,7 +52,7 @@ pub fn go_assess(scope: &str, version: &str) -> VersionScope {
     if requirements
         .comparators
         .iter()
-        .all(|comparator| go_matches_impl(comparator, &version))
+        .all(|comparator| go_matches_impl(comparator, &version_parsed))
     {
         VersionScope::Affected
     } else {

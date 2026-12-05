@@ -1,7 +1,74 @@
 """Unit tests for the curated defaults."""
 
-load("//core:defs.bzl", "expect_equal", "starlark_test")
-load(":curated_defaults.bzl", "CURATED_DEFAULTS", "curated_schema_error")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load(":adapters.bzl", "REAL_CLASS_TO_FAMILY")
+load(":curated_defaults.bzl", "CORE_DEFAULTS", "CURATED_DEFAULTS", "LANG_JSON_DEFAULTS", "curated_schema_error")
+load(":tools.bzl", "TOOLS")
+
+visibility("private")
+
+_OPT_IN = "opt-in family with no curated defaults"
+
+# Families whose default lint is typos alone or that have no defaults, and why. Remove an
+# entry when the family gets a real default linter; never add one.
+LINT_DEBT = {
+    "ansible": _OPT_IN,
+    "api_spec": _OPT_IN,
+    "asciidoc": _OPT_IN,
+    "avro": _OPT_IN,
+    "capnp": _OPT_IN,
+    "cmake": _OPT_IN,
+    "csharp": _OPT_IN,
+    "css": _OPT_IN,
+    "cue": _OPT_IN,
+    "elixir": _OPT_IN,
+    "erlang": _OPT_IN,
+    "flatbuffers": _OPT_IN,
+    "fsharp": _OPT_IN,
+    "gherkin": _OPT_IN,
+    "go_module": "modfmt formats go.mod; no go.mod linter is pinned",
+    "graphql": "graphql_eslint is opt-in",
+    "haskell": "hlint is opt-in",
+    "html": "no plain HTML linter is pinned",
+    "html_template": _OPT_IN,
+    "jsonnet": _OPT_IN,
+    "jupyter": _OPT_IN,
+    "latex": _OPT_IN,
+    "lua": _OPT_IN,
+    "make": _OPT_IN,
+    "objc": "clang_tidy is opt-in for Objective-C",
+    "ocaml": "zanuda is opt-in",
+    "perl": _OPT_IN,
+    "php": _OPT_IN,
+    "pkl": _OPT_IN,
+    "powershell": "psscriptanalyzer is opt-in",
+    "protobuf": _OPT_IN,
+    "qml": _OPT_IN,
+    "rego": _OPT_IN,
+    "rst": _OPT_IN,
+    "ruby": _OPT_IN,
+    "sql": _OPT_IN,
+    "terraform": _OPT_IN,
+    "thrift": _OPT_IN,
+    "typst": _OPT_IN,
+    "xml": _OPT_IN,
+}
+
+def _families():
+    found = {family: True for family in CURATED_DEFAULTS}
+    for tool in TOOLS:
+        for classes in tool.adapters.values():
+            for class_id in classes:
+                found[REAL_CLASS_TO_FAMILY[class_id]] = True
+    return sorted(found.keys())
+
+def _lint_debt():
+    """Returns the families with no default linter besides typos."""
+    return [
+        family
+        for family in _families()
+        if not [tool for tool in CURATED_DEFAULTS.get(family, {"lint": []})["lint"] if tool != "typos"]
+    ]
 
 def curated_defaults_unit_tests(name):
     starlark_test(
@@ -9,9 +76,39 @@ def curated_defaults_unit_tests(name):
         mode = "unit",
         checks = [
             expect_equal(
+                "every family's default lint holds more than typos, or is lint debt",
+                [family for family in _lint_debt() if family not in LINT_DEBT],
+                [],
+            ),
+            expect_equal(
+                "every lint debt entry is still needed",
+                [family for family in LINT_DEBT if family not in _lint_debt()],
+                [],
+            ),
+            expect_equal(
                 "curated manifest schema validates",
                 curated_schema_error(),
                 "",
+            ),
+            expect_equal(
+                "lang.json curated rows and the core rows do not overlap",
+                [family for family in LANG_JSON_DEFAULTS if family in CORE_DEFAULTS],
+                [],
+            ),
+            expect_equal(
+                "curated defaults hold every lang.json and core row",
+                len(CURATED_DEFAULTS),
+                len(LANG_JSON_DEFAULTS) + len(CORE_DEFAULTS),
+            ),
+            expect_equal(
+                "cuda curated defaults come from lang.json",
+                ["cuda" in LANG_JSON_DEFAULTS, CURATED_DEFAULTS["cuda"]],
+                [True, {
+                    "audit": [],
+                    "format": ["clang_format"],
+                    "lint": ["clang_tidy", "typos"],
+                    "typecheck": [],
+                }],
             ),
             expect_equal(
                 "python curated defaults are Ruff + Ty",
@@ -89,17 +186,17 @@ def curated_defaults_unit_tests(name):
                 {
                     "audit": [],
                     "format": ["prettier"],
-                    "lint": ["typos"],
+                    "lint": ["eslint", "typos"],
                     "typecheck": ["tsc"],
                 },
             ),
             expect_equal(
-                "mdx curated defaults are remark format, lychee links, tsc typecheck",
+                "mdx curated defaults are remark format, eslint and lychee lint, tsc typecheck",
                 CURATED_DEFAULTS["mdx"],
                 {
                     "audit": [],
                     "format": ["remark"],
-                    "lint": ["lychee", "typos"],
+                    "lint": ["eslint", "lychee", "typos"],
                     "typecheck": ["tsc"],
                 },
             ),
@@ -109,7 +206,7 @@ def curated_defaults_unit_tests(name):
                 {
                     "audit": [],
                     "format": ["prettier"],
-                    "lint": ["typos"],
+                    "lint": ["eslint", "typos"],
                     "typecheck": ["tsc"],
                 },
             ),
@@ -119,7 +216,7 @@ def curated_defaults_unit_tests(name):
                 {
                     "audit": [],
                     "format": ["prettier"],
-                    "lint": ["typos"],
+                    "lint": ["eslint", "typos"],
                     "typecheck": ["tsc"],
                 },
             ),
@@ -154,11 +251,11 @@ def curated_defaults_unit_tests(name):
                 },
             ),
             expect_equal(
-                "fortran curated defaults are ffmt + fortitude",
+                "fortran curated defaults are fortitude",
                 CURATED_DEFAULTS["fortran"],
                 {
                     "audit": [],
-                    "format": ["ffmt"],
+                    "format": [],
                     "lint": ["fortitude", "typos"],
                     "typecheck": [],
                 },
@@ -184,12 +281,12 @@ def curated_defaults_unit_tests(name):
                 },
             ),
             expect_equal(
-                "d curated defaults are typos only",
+                "d curated defaults lint with dscanner and typos",
                 CURATED_DEFAULTS["d"],
                 {
                     "audit": [],
                     "format": [],
-                    "lint": ["typos"],
+                    "lint": ["dscanner", "typos"],
                     "typecheck": [],
                 },
             ),
@@ -214,12 +311,12 @@ def curated_defaults_unit_tests(name):
                 },
             ),
             expect_equal(
-                "swift curated defaults are typos only; swift-format and swift_lint are opt-in",
+                "swift curated defaults are swift_format, swift_lint and typos",
                 CURATED_DEFAULTS["swift"],
                 {
                     "audit": [],
-                    "format": [],
-                    "lint": ["typos"],
+                    "format": ["swift_format"],
+                    "lint": ["swift_lint", "typos"],
                     "typecheck": [],
                 },
             ),
@@ -252,6 +349,19 @@ def curated_defaults_unit_tests(name):
                     "lint": ["clang_tidy", "typos"],
                     "typecheck": [],
                 },
+            ),
+            expect_equal(
+                "objc curated defaults are clang-format, typos and clang_syntax",
+                (CURATED_DEFAULTS["objc"], "objc" in CORE_DEFAULTS),
+                (
+                    {
+                        "audit": [],
+                        "format": ["clang_format"],
+                        "lint": ["typos"],
+                        "typecheck": ["clang_syntax"],
+                    },
+                    True,
+                ),
             ),
             expect_equal(
                 "java curated defaults",

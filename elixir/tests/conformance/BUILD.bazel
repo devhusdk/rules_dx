@@ -1,0 +1,141 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_escript_headers", "elixir_test")
+load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+elixir_app(
+    name = "greet_app",
+    testonly = True,
+    srcs = ["lib/greet.ex"],
+    app_description = "Conformance greeting.",
+    app_name = "greet",
+    app_version = "1.0.0",
+)
+
+elixir_app(
+    name = "hello_app",
+    testonly = True,
+    srcs = ["lib/hello.ex"],
+    app_description = "Conformance entry point.",
+    app_name = "hello",
+    app_version = "1.0.0",
+    deps = [":greet_app"],
+)
+
+elixir_app(
+    name = "lint_dirty",
+    testonly = True,
+    srcs = ["quality/lint_dirty.ex"],
+    app_description = "Conformance lint fixture.",
+    app_name = "lint_dirty",
+    app_version = "1.0.0",
+    tags = ["manual"],
+)
+
+elixir_app(
+    name = "format_dirty",
+    testonly = True,
+    srcs = ["quality/format_dirty.ex"],
+    app_description = "Conformance format fixture.",
+    app_name = "format_dirty",
+    app_version = "1.0.0",
+    tags = ["manual"],
+)
+
+elixir_escript_archive(
+    name = "hello",
+    testonly = True,
+    app = ":hello_app",
+    data = ["data.txt"],
+    headers = elixir_escript_headers("Hello"),
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+elixir_test(
+    name = "pass_subject_test",
+    size = "small",
+    srcs = [
+        "pass_test.exs",
+        "test_helper.exs",
+    ],
+    target_compatible_with = subject_compatible_with() + ELIXIR_COMPATIBLE_WITH,
+    deps = [":hello_app"],
+)
+
+elixir_test(
+    name = "fail_subject_test",
+    size = "small",
+    srcs = [
+        "fail_test.exs",
+        "test_helper.exs",
+    ],
+    target_compatible_with = subject_compatible_with() + ELIXIR_COMPATIBLE_WITH,
+    deps = [":greet_app"],
+)
+
+elixir_app(
+    name = "lock_hello_app",
+    testonly = True,
+    srcs = ["lock/lock_hello.ex"],
+    app_description = "Conformance locked package.",
+    app_name = "lock_hello",
+    app_version = "1.0.0",
+    deps = ["@elixir_app_deps//jason"],
+)
+
+elixir_escript_archive(
+    name = "lock_hello",
+    testonly = True,
+    app = ":lock_hello_app",
+    headers = elixir_escript_headers("LockHello"),
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+dx_conformance_suite(
+    name = "",
+    size = "small",
+    binary = ":hello",
+    covered_source = "greet.ex",
+    cross_runfile = "escript",
+    expected = "hello world",
+    failing_case = "failing_case",
+    failing_pattern = "test {case} (FailTest)",
+    failing_test = ":fail_subject_test",
+    lang = "elixir",
+    lock = {
+        "binary": ":lock_hello",
+        "ecosystem": "elixir",
+        "expected": "hello lock",
+        "lockfile": "//elixir/tests/fixtures/elixir_app:hex.lock.json",
+        "manifest": "//elixir/tests/fixtures/elixir_app:mix.exs",
+        "package": "jason",
+        "stale": "hex.lock.stale.json",
+    },
+    passing_test = ":pass_subject_test",
+    quality = {
+        "clean": ":greet_app",
+        "format_dirty": ":format_dirty",
+        "format_source": "quality/format_dirty.ex",
+        "lint_dirty": ":lint_dirty",
+        "lint_line": 5,
+        "lint_rule": "credo/Warning.IoInspect",
+        "lint_source": "quality/lint_dirty.ex",
+    },
+    runfiles = {
+        "binary": ":hello",
+        "data": "data.txt",
+        "expected": "hello runfiles",
+    },
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

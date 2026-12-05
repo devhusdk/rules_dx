@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       deployables:
-        description: 'JSON array of dx_deployment labels to publish, in order. Empty publishes every dx_deployment tagged release.'
+        description: 'JSON array of deployment labels to publish, in order. Empty publishes every deployment tagged release.'
         required: false
         default: ""
         type: string
@@ -27,6 +27,9 @@ on:
 permissions:
   contents: read
 
+env:
+  BAZELISK_VERSION: "1.29.0"
+
 concurrency:
   group: dx-release-${{ github.ref }}
   cancel-in-progress: false
@@ -46,11 +49,18 @@ jobs:
     env:
       DX_DEPLOYABLES: ${{ inputs.deployables }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-cache: false
+          disk-cache: false
+          repository-cache: false
+          external-cache: false
       - name: Validate platforms
         id: platforms
         env:
@@ -64,12 +74,16 @@ jobs:
           if [ -n "$DX_DEPLOYABLES" ]; then
             bazel run --lockfile_mode=error @rules_dx//tools/ci/input_validation:input_validation_bin -- deployables > "$RUNNER_TEMP/deployables.txt"
           else
-            bazel query --output=label 'attr(tags, "[\\[ ]release[,\\]]", kind(dx_deployment, //...))' > "$RUNNER_TEMP/deployables.txt"
+            bazel query --output=label 'attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))' > "$RUNNER_TEMP/deployables.txt"
           fi
           if [ ! -s "$RUNNER_TEMP/deployables.txt" ]; then
-            echo "dx-release: no dx_deployment is tagged release; tag one or pass deployables." >&2
+            echo "dx-release: no deployment is tagged release; tag one or pass deployables." >&2
             exit 1
           fi
+          registry_deploys="$(bazel query --output=label "labels(registry_deploys, deps(set($(tr '\n' ' ' < "$RUNNER_TEMP/deployables.txt")), 1))")"
+          awk 'NR == FNR { registry[$0] = 1; next } $0 in registry { print; next } { rest[++n] = $0 } END { for (i = 1; i <= n; i++) print rest[i] }' \
+            <(printf '%s\n' "$registry_deploys") "$RUNNER_TEMP/deployables.txt" > "$RUNNER_TEMP/deployables.ordered.txt"
+          mv "$RUNNER_TEMP/deployables.ordered.txt" "$RUNNER_TEMP/deployables.txt"
           echo "Deployables for ${GITHUB_REF_NAME}:"
           cat "$RUNNER_TEMP/deployables.txt"
           echo "labels=$(tr '\n' ' ' < "$RUNNER_TEMP/deployables.txt")" >> "$GITHUB_OUTPUT"
@@ -85,11 +99,16 @@ jobs:
       matrix:
         platform: ${{ fromJSON(needs.plan.outputs.platforms) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - *checkout
+      - &setup-bazel
+        uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
         with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-cache: false
+          disk-cache: false
+          repository-cache: false
+          external-cache: false
+          bazelrc: ${{ runner.os == 'Windows' && 'common --repository_cache=../_bazel-repo' || '' }}
       - name: Dry run
         shell: bash
         env:
@@ -118,11 +137,8 @@ jobs:
       attestations: write
       packages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+      - *checkout
+      - *setup-bazel
       - name: Publish
         shell: bash
         env:
@@ -196,7 +212,8 @@ jobs:
                 echo
                 echo "Failed on ${remaining[0]}. Resume with the remaining labels:"
                 echo '```'
-                echo "gh workflow run release.yml --ref ${GITHUB_REF_NAME} -f deployables='[${json%,}]'"
+                caller="${GITHUB_WORKFLOW_REF%@*}"
+                echo "gh workflow run ${caller##*/} --ref ${GITHUB_REF_NAME} -f deployables='[${json%,}]'"
                 echo '```'
               fi
             } >> "$GITHUB_STEP_SUMMARY"
@@ -212,3 +229,41 @@ jobs:
             echo "::endgroup::"
             published+=("$label")
           done
+      - name: Collect release asset checksums
+        id: checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release-assets"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
+            --jq ".[] | select(.tag_name == \"${GITHUB_REF_NAME}\") | .assets[] | \"\(.id)\t\(.name)\"" |
+            while IFS=$'\t' read -r id name; do
+              gh api -H "Accept: application/octet-stream" "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" \
+                > "$RUNNER_TEMP/release-assets/${name}"
+            done
+          if command -v sha256sum > /dev/null; then
+            hash=(sha256sum)
+          else
+            hash=(shasum -a 256)
+          fi
+          (
+            cd "$RUNNER_TEMP/release-assets"
+            for name in *; do
+              if [ -f "$name" ] && [[ "$name" != *.sigstore.json ]]; then
+                "${hash[@]}" "$name"
+              fi
+            done
+          ) > "$RUNNER_TEMP/release-checksums.txt"
+          echo "file=$RUNNER_TEMP/release-checksums.txt" >> "$GITHUB_OUTPUT"
+          if [ -s "$RUNNER_TEMP/release-checksums.txt" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Attest release assets
+        if: ${{ steps.checksums.outputs.present == 'true' }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ steps.checksums.outputs.file }}

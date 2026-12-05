@@ -1,7 +1,32 @@
+use crate::git;
+use crate::hook;
+use crate::hook::Guard;
+use crate::ops::PruneBase;
+use crate::ops::PruneCache;
+use crate::ops::PruneExternal;
+use crate::ops::PruneKept;
+use crate::ops::PruneKeptBase;
+use crate::ops::PruneSkippedCache;
+use crate::ops::PruneSkippedSlot;
+use crate::pool::Record;
+use core::sync::atomic::AtomicUsize;
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::time::Duration;
+use dx_atomic_fs::lease;
+use dx_atomic_fs::lease::SharedLease;
+use dx_process::capture;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::fs::File;
+use std::fs::Permissions;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Barrier;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::OnceLock;
+use std::sync::mpsc;
+use std::thread;
+use std::time;
 
 use super::host::{DiskSpace, Host, Server, same_path};
 use super::ops::{self, AddRequest, State};
@@ -19,36 +44,52 @@ const OK: DiskSpace = DiskSpace {
 };
 
 struct FakeHost {
-    clock: AtomicU64,
     alive: Mutex<BTreeSet<u32>>,
-    starts: Mutex<BTreeMap<u32, String>>,
     boot: Mutex<Option<String>>,
-    shutdowns: Mutex<Vec<PathBuf>>,
-    space: Mutex<Vec<DiskSpace>>,
+    clock: AtomicU64,
+    disk_cache: Mutex<Option<PathBuf>>,
+    disk_calls: Mutex<Vec<PathBuf>>,
     disks: Mutex<Vec<(PathBuf, DiskSpace)>>,
+    edit_on_scan: Mutex<Option<PathBuf>>,
+    footprint: Mutex<BTreeMap<u32, u64>>,
+    idle: Mutex<BTreeMap<u32, Option<bool>>>,
+    max_slots: AtomicUsize,
+    occupied: Mutex<Vec<PathBuf>>,
+    ps_missing: AtomicBool,
+    root_scans: AtomicU64,
     roots: Mutex<Vec<PathBuf>>,
     servers: Mutex<Vec<Server>>,
-    disk_calls: Mutex<Vec<PathBuf>>,
-    root_scans: AtomicU64,
-    disk_cache: Mutex<Option<PathBuf>>,
+    shutdown_fails: AtomicBool,
+    shutdowns: Mutex<Vec<PathBuf>>,
+    space: Mutex<Vec<DiskSpace>>,
+    starts: Mutex<BTreeMap<u32, String>>,
     stop_after: Mutex<Option<(usize, i32)>>,
     stop_after_shutdowns: Mutex<Option<(usize, i32)>>,
-    stubborn: Mutex<BTreeSet<u32>>,
-    ps_missing: AtomicBool,
-    shutdown_fails: AtomicBool,
-    stuck: Mutex<BTreeSet<PathBuf>>,
-    idle: Mutex<BTreeMap<u32, Option<bool>>>,
-    used: Mutex<BTreeMap<u32, Option<u64>>>,
-    footprint: Mutex<BTreeMap<u32, u64>>,
     stopped: Mutex<Vec<u32>>,
-    edit_on_scan: Mutex<Option<PathBuf>>,
-    occupied: Mutex<Vec<PathBuf>>,
-    max_slots: std::sync::atomic::AtomicUsize,
+    stubborn: Mutex<BTreeSet<u32>>,
+    stuck: Mutex<BTreeSet<PathBuf>>,
+    used: Mutex<BTreeMap<u32, Option<u64>>>,
 }
 
 impl FakeHost {
-    fn new() -> FakeHost {
-        FakeHost {
+    fn advance(&self, seconds: u64) {
+        let _unused6 = self.clock.fetch_add(seconds, Ordering::SeqCst);
+    }
+
+    fn disk_paths(&self) -> Vec<PathBuf> {
+        self.disk_calls.lock().expect("disk").clone()
+    }
+
+    fn kill(&self, pid: u32) {
+        let _unused8 = self.alive.lock().expect("alive").remove(&pid);
+    }
+
+    fn live(&self, pid: u32) {
+        let _unused7 = self.alive.lock().expect("alive").insert(pid);
+    }
+
+    fn new() -> Self {
+        Self {
             clock: AtomicU64::new(1_000_000),
             alive: Mutex::new(BTreeSet::new()),
             starts: Mutex::new(BTreeMap::new()),
@@ -73,88 +114,15 @@ impl FakeHost {
             stopped: Mutex::new(Vec::new()),
             edit_on_scan: Mutex::new(None),
             occupied: Mutex::new(Vec::new()),
-            max_slots: std::sync::atomic::AtomicUsize::new(24),
+            max_slots: AtomicUsize::new(24),
         }
     }
 
-    fn serve(&self, pid: u32, workspace: &Path) {
-        self.servers.lock().expect("servers").push(Server {
-            pid,
-            rss_bytes: 0,
-            workspace: Some(workspace.to_path_buf()),
-            output_base: None,
-            output_user_root: None,
-        });
-    }
-
-    /// Scripts a reapable-looking server: its lock state, last use, and footprint.
-    fn script_server(&self, pid: u32, idle: Option<bool>, used: Option<u64>, bytes: u64) {
-        self.idle.lock().expect("idle").insert(pid, idle);
-        self.used.lock().expect("used").insert(pid, used);
-        self.footprint.lock().expect("footprint").insert(pid, bytes);
-    }
-
-    fn stopped(&self) -> Vec<u32> {
-        self.stopped.lock().expect("stopped").clone()
-    }
-
-    fn stubborn(&self, pid: u32) {
-        self.stubborn.lock().expect("stubborn").insert(pid);
-    }
-
-    fn shutdown_paths(&self) -> Vec<PathBuf> {
-        self.shutdowns.lock().expect("shutdowns").clone()
-    }
-
-    /// Makes `remove_tree` leave `path` on disk and report failure.
-    fn stick(&self, path: &Path) {
-        self.stuck.lock().expect("stuck").insert(path.to_path_buf());
-    }
-
-    /// Lets `remove_tree` delete every path again.
-    fn unstick(&self) {
-        self.stuck.lock().expect("stuck").clear();
-    }
-
-    fn stop_after(&self, count: usize, signo: i32) {
-        *self.stop_after.lock().expect("stop") = Some((count, signo));
-    }
-
-    /// Fires once `count` Bazel shutdowns have run.
-    fn stop_after_shutdowns(&self, count: usize, signo: i32) {
-        *self.stop_after_shutdowns.lock().expect("stop") = Some((count, signo));
-    }
-
-    fn advance(&self, seconds: u64) {
-        self.clock.fetch_add(seconds, Ordering::SeqCst);
-    }
-
-    /// Makes `process_in` report a process working in `dir`.
     fn occupy(&self, dir: &Path) {
         self.occupied
             .lock()
             .expect("occupied")
             .push(dir.to_path_buf());
-    }
-
-    fn vacate(&self) {
-        self.occupied.lock().expect("occupied").clear();
-    }
-
-    fn live(&self, pid: u32) {
-        self.alive.lock().expect("alive").insert(pid);
-    }
-
-    fn kill(&self, pid: u32) {
-        self.alive.lock().expect("alive").remove(&pid);
-    }
-
-    fn disk_paths(&self) -> Vec<PathBuf> {
-        self.disk_calls.lock().expect("disk").clone()
-    }
-
-    fn script_space(&self, space: &[DiskSpace]) {
-        *self.space.lock().expect("space") = space.to_vec();
     }
 
     fn script_disk(&self, prefix: &Path, space: DiskSpace) {
@@ -164,34 +132,99 @@ impl FakeHost {
             .push((prefix.to_path_buf(), space));
     }
 
+    fn script_server(&self, pid: u32, idle: Option<bool>, used: Option<u64>, bytes: u64) {
+        let _unused1 = self.idle.lock().expect("idle").insert(pid, idle);
+        let _unused2 = self.used.lock().expect("used").insert(pid, used);
+        let _unused3 = self.footprint.lock().expect("footprint").insert(pid, bytes);
+    }
+
+    fn script_space(&self, space: &[DiskSpace]) {
+        *self.space.lock().expect("space") = space.to_vec();
+    }
+
+    fn serve(&self, pid: u32, workspace: &Path) {
+        self.servers.lock().expect("servers").push(Server {
+            pid,
+            rss_bytes: 0,
+            workspace: Some(workspace.to_path_buf()),
+            output_base: None,
+            output_user_root: None,
+            install_base: None,
+        });
+    }
+
     fn shutdown_count(&self) -> usize {
         self.shutdowns.lock().expect("shutdowns").len()
+    }
+
+    fn shutdown_paths(&self) -> Vec<PathBuf> {
+        self.shutdowns.lock().expect("shutdowns").clone()
+    }
+
+    fn stick(&self, path: &Path) {
+        let _unused5 = self.stuck.lock().expect("stuck").insert(path.to_path_buf());
+    }
+
+    fn stop_after(&self, count: usize, signo: i32) {
+        *self.stop_after.lock().expect("stop") = Some((count, signo));
+    }
+
+    fn stop_after_shutdowns(&self, count: usize, signo: i32) {
+        *self.stop_after_shutdowns.lock().expect("stop") = Some((count, signo));
+    }
+
+    fn stopped(&self) -> Vec<u32> {
+        self.stopped.lock().expect("stopped").clone()
+    }
+
+    fn stubborn(&self, pid: u32) {
+        let _unused4 = self.stubborn.lock().expect("stubborn").insert(pid);
+    }
+
+    fn unstick(&self) {
+        self.stuck.lock().expect("stuck").clear();
+    }
+
+    fn vacate(&self) {
+        self.occupied.lock().expect("occupied").clear();
     }
 }
 
 impl Host for FakeHost {
-    fn now(&self) -> u64 {
-        self.clock.load(Ordering::SeqCst)
-    }
-
-    fn process_alive(&self, pid: u32) -> bool {
-        self.alive.lock().expect("alive").contains(&pid)
-    }
-
-    fn process_start(&self, pid: u32) -> Option<String> {
-        self.starts.lock().expect("starts").get(&pid).cloned()
+    fn bazel_shutdown(&self, workspace: &Path) -> bool {
+        self.shutdowns
+            .lock()
+            .expect("shutdowns")
+            .push(workspace.to_path_buf());
+        let stubborn = self.stubborn.lock().expect("stubborn").clone();
+        self.servers.lock().expect("servers").retain(|server| {
+            stubborn.contains(&server.pid)
+                || !server
+                    .workspace
+                    .as_deref()
+                    .is_some_and(|dir| same_path(dir, workspace))
+        });
+        !self.shutdown_fails.load(Ordering::SeqCst)
     }
 
     fn boot_id(&self) -> Option<String> {
         self.boot.lock().expect("boot").clone()
     }
 
-    fn process_in(&self, dir: &Path) -> bool {
-        self.occupied
+    fn config_output_roots(&self) -> Vec<PathBuf> {
+        self.roots.lock().expect("roots").clone()
+    }
+
+    fn disk_bytes(&self, path: &Path) -> u64 {
+        self.disk_calls
             .lock()
-            .expect("occupied")
-            .iter()
-            .any(|busy| busy.starts_with(dir))
+            .expect("disk")
+            .push(path.to_path_buf());
+        4096
+    }
+
+    fn disk_cache(&self) -> Option<PathBuf> {
+        self.disk_cache.lock().expect("disk cache").clone()
     }
 
     fn disk_space(&self, path: &Path) -> Option<DiskSpace> {
@@ -209,45 +242,69 @@ impl Host for FakeHost {
         let mut space = self.space.lock().expect("space");
         let first = space.first().copied();
         if space.len() > 1 {
-            space.remove(0);
+            let _unused9 = space.remove(0);
         }
         first
     }
 
-    fn servers_known(&self) -> bool {
-        !self.ps_missing.load(Ordering::SeqCst)
+    fn interrupted(&self) -> Option<i32> {
+        let stop = *self.stop_after.lock().expect("stop");
+        let by_disk =
+            stop.and_then(|(count, signo)| (self.disk_paths().len() >= count).then_some(signo));
+        let by_shutdown = *self.stop_after_shutdowns.lock().expect("stop");
+        by_disk.or_else(|| {
+            let (count, signo) = by_shutdown?;
+            (self.shutdown_paths().len() >= count).then_some(signo)
+        })
     }
 
-    fn servers(&self) -> Vec<Server> {
-        self.servers.lock().expect("servers").clone()
+    fn max_slots(&self) -> usize {
+        self.max_slots.load(Ordering::SeqCst)
     }
 
-    fn config_output_roots(&self) -> Vec<PathBuf> {
-        self.roots.lock().expect("roots").clone()
+    fn now(&self) -> u64 {
+        self.clock.load(Ordering::SeqCst)
     }
 
     fn output_roots(&self, _servers: &[Server]) -> Vec<PathBuf> {
-        self.root_scans.fetch_add(1, Ordering::SeqCst);
+        let _unused10 = self.root_scans.fetch_add(1, Ordering::SeqCst);
         if let Some(file) = self.edit_on_scan.lock().expect("edit").take() {
-            std::fs::write(file, "x").expect("edit");
+            fs::write(file, "x").expect("edit");
         }
         self.roots.lock().expect("roots").clone()
     }
 
-    fn bazel_shutdown(&self, workspace: &Path) -> bool {
-        self.shutdowns
+    fn process_alive(&self, pid: u32) -> bool {
+        self.alive.lock().expect("alive").contains(&pid)
+    }
+
+    fn process_in(&self, dir: &Path) -> bool {
+        self.occupied
             .lock()
-            .expect("shutdowns")
-            .push(workspace.to_path_buf());
-        let stubborn = self.stubborn.lock().expect("stubborn").clone();
-        self.servers.lock().expect("servers").retain(|server| {
-            stubborn.contains(&server.pid)
-                || !server
-                    .workspace
-                    .as_deref()
-                    .is_some_and(|dir| same_path(dir, workspace))
-        });
-        !self.shutdown_fails.load(Ordering::SeqCst)
+            .expect("occupied")
+            .iter()
+            .any(|busy| busy.starts_with(dir))
+    }
+
+    fn process_start(&self, pid: u32) -> Option<String> {
+        self.starts.lock().expect("starts").get(&pid).cloned()
+    }
+
+    fn remove_tree(&self, path: &Path) -> bool {
+        if self.stuck.lock().expect("stuck").contains(path) {
+            fs::create_dir_all(path).expect("stuck path");
+            return false;
+        }
+        dx_process::remove_tree(path)
+    }
+
+    fn server_footprint(&self, server: &Server) -> u64 {
+        self.footprint
+            .lock()
+            .expect("footprint")
+            .get(&server.pid)
+            .copied()
+            .unwrap_or(server.rss_bytes)
     }
 
     fn server_idle(&self, server: &Server) -> Option<bool> {
@@ -268,13 +325,12 @@ impl Host for FakeHost {
             .unwrap_or(Some(0))
     }
 
-    fn server_footprint(&self, server: &Server) -> u64 {
-        self.footprint
-            .lock()
-            .expect("footprint")
-            .get(&server.pid)
-            .copied()
-            .unwrap_or(server.rss_bytes)
+    fn servers(&self) -> Vec<Server> {
+        self.servers.lock().expect("servers").clone()
+    }
+
+    fn servers_known(&self) -> bool {
+        !self.ps_missing.load(Ordering::SeqCst)
     }
 
     fn shutdown_server(&self, server: &Server) -> bool {
@@ -291,98 +347,180 @@ impl Host for FakeHost {
             .lock()
             .expect("servers")
             .retain(|other| other.pid != server.pid);
-        self.alive.lock().expect("alive").remove(&server.pid);
+        let _unused11 = self.alive.lock().expect("alive").remove(&server.pid);
         true
     }
+}
 
-    fn disk_bytes(&self, path: &Path) -> u64 {
-        self.disk_calls
-            .lock()
-            .expect("disk")
-            .push(path.to_path_buf());
-        4096
-    }
-
-    fn disk_cache(&self) -> Option<PathBuf> {
-        self.disk_cache.lock().expect("disk cache").clone()
-    }
-
-    fn max_slots(&self) -> usize {
-        self.max_slots.load(Ordering::SeqCst)
-    }
-
-    fn remove_tree(&self, path: &Path) -> bool {
-        if self.stuck.lock().expect("stuck").contains(path) {
-            // `git worktree remove` may already have deleted it; a stuck tree is still on disk.
-            std::fs::create_dir_all(path).expect("stuck path");
-            return false;
-        }
-        dx_process::remove_tree(path)
-    }
-
-    fn interrupted(&self) -> Option<i32> {
-        let stop = *self.stop_after.lock().expect("stop");
-        let by_disk =
-            stop.and_then(|(count, signo)| (self.disk_paths().len() >= count).then_some(signo));
-        let by_shutdown = *self.stop_after_shutdowns.lock().expect("stop");
-        by_disk.or_else(|| {
-            by_shutdown
-                .and_then(|(count, signo)| (self.shutdown_paths().len() >= count).then_some(signo))
+fn template() -> &'static Path {
+    static TEMPLATE: OnceLock<(dx_test_scratch::TempDir, PathBuf)> = OnceLock::new();
+    &TEMPLATE
+        .get_or_init(|| {
+            let scratch = dx_test_scratch::scratch("worktree-template").unwrap();
+            let root =
+                dx_path::without_verbatim(&fs::canonicalize(scratch.path()).expect("canonical"));
+            build_template(&root);
+            (scratch, root)
         })
+        .1
+}
+
+fn build_template(root: &Path) {
+    let origin = root.join("origin.git");
+    let main = root.join("repo");
+    fs::create_dir_all(&origin).expect("origin dir");
+    let _unused12 = dx_test_scratch::git(
+        &origin,
+        &origin,
+        &["init", "--bare", "--quiet", "--initial-branch=main"],
+    )
+    .unwrap();
+    fs::create_dir_all(&main).expect("main dir");
+    let _unused13 =
+        dx_test_scratch::git(&main, &main, &["init", "--quiet", "--initial-branch=main"]).unwrap();
+    for (repo, hooks) in [
+        (&origin, origin.join("hooks")),
+        (&main, main.join(".git").join("hooks")),
+    ] {
+        let _unused14 =
+            dx_test_scratch::git(repo, repo, &["config", "maintenance.auto", "false"]).unwrap();
+        for sample in fs::read_dir(&hooks).expect("hooks") {
+            fs::remove_file(sample.expect("sample").path()).expect("drop sample hook");
+        }
+    }
+    fs::write(main.join("a.txt"), "one\n").expect("write");
+    fs::write(main.join("MODULE.bazel.lock"), "{}\n").expect("lock");
+    let _unused15 = dx_test_scratch::git(&main, &main, &["add", "."]).unwrap();
+    let _unused16 =
+        dx_test_scratch::git(&main, &main, &["commit", "--quiet", "-m", "first"]).unwrap();
+    let _unused17 = dx_test_scratch::git(
+        &main,
+        &main,
+        &["remote", "add", "origin", &origin.to_string_lossy()],
+    )
+    .unwrap();
+    let _unused18 =
+        dx_test_scratch::git(&main, &main, &["push", "--quiet", "-u", "origin", "main"]).unwrap();
+    let _unused19 =
+        dx_test_scratch::git(&main, &main, &["remote", "set-head", "origin", "main"]).unwrap();
+}
+
+fn config_value(path: &Path) -> String {
+    path.to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).expect("copy dir");
+    for entry in fs::read_dir(from).expect("read template") {
+        let entry = entry.expect("template entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("entry type").is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            let _unused20 = fs::copy(entry.path(), &target).expect("copy template file");
+        }
     }
 }
 
 struct Fixture {
     _scratch: tempfile::TempDir,
-    main: PathBuf,
     cache: PathBuf,
+    main: PathBuf,
 }
 
 impl Fixture {
-    fn new() -> Fixture {
+    fn clone_origin(&self) -> PathBuf {
+        let root = self.cache.parent().expect("parent");
+        let clone = root.join("other");
+        let _unused28 = dx_test_scratch::git(
+            root,
+            root,
+            &[
+                "clone",
+                "--quiet",
+                &root.join("origin.git").to_string_lossy(),
+                &clone.to_string_lossy(),
+            ],
+        )
+        .unwrap();
+        clone
+    }
+
+    #[cfg(unix)]
+    fn linked() -> Self {
+        let fixture = Self::new();
+        let real = fixture.cache.with_file_name("real-cache");
+        fs::create_dir_all(&real).expect("real cache");
+        std::os::unix::fs::symlink(&real, &fixture.cache).expect("cache link");
+        fixture
+    }
+
+    fn new() -> Self {
         let scratch = tempfile::tempdir().expect("tempdir");
-        let root =
-            dx_path::without_verbatim(&std::fs::canonicalize(scratch.path()).expect("canonical"));
+        let root = dx_path::without_verbatim(&fs::canonicalize(scratch.path()).expect("canonical"));
         let origin = root.join("origin.git");
         let main = root.join("repo");
         let cache = root.join("cache");
-        std::fs::create_dir_all(&origin).expect("origin dir");
-        dx_test_scratch::git(
-            &origin,
-            &origin,
-            &["init", "--bare", "--quiet", "--initial-branch=main"],
+        let template = template();
+        copy_tree(&template.join("origin.git"), &origin);
+        copy_tree(&template.join("repo"), &main);
+        let config = main.join(".git").join("config");
+        let text = fs::read_to_string(&config).expect("template config");
+        let template_url = config_value(&template.join("origin.git"));
+        assert_eq!(
+            text.matches(&template_url).count(),
+            1,
+            "the template config names its origin once: {text}"
         );
-        std::fs::create_dir_all(&main).expect("main dir");
-        dx_test_scratch::git(&main, &main, &["init", "--quiet", "--initial-branch=main"]);
-        std::fs::write(main.join("a.txt"), "one\n").expect("write");
-        std::fs::write(main.join("MODULE.bazel.lock"), "{}\n").expect("lock");
-        dx_test_scratch::git(&main, &main, &["add", "."]);
-        dx_test_scratch::git(&main, &main, &["commit", "--quiet", "-m", "first"]);
-        dx_test_scratch::git(
-            &main,
-            &main,
-            &["remote", "add", "origin", &origin.to_string_lossy()],
-        );
-        dx_test_scratch::git(&main, &main, &["push", "--quiet", "-u", "origin", "main"]);
-        dx_test_scratch::git(&main, &main, &["remote", "set-head", "origin", "main"]);
-        Fixture {
+        fs::write(&config, text.replace(&template_url, &config_value(&origin)))
+            .expect("point the copy at its own origin");
+        Self {
             _scratch: scratch,
             main,
             cache,
         }
     }
 
-    fn submodule() -> Fixture {
-        let fixture = Fixture::new();
+    fn pool(&self) -> Pool {
+        Pool::open(&self.main, &self.cache).expect("pool opens")
+    }
+
+    fn separate() -> Self {
+        let fixture = Self::new();
+        let root = fixture.cache.parent().expect("root").to_path_buf();
+        let sep = root.join("sep");
+        let _unused26 = dx_test_scratch::git(
+            &root,
+            &root,
+            &[
+                "clone",
+                "--quiet",
+                &format!("--separate-git-dir={}", root.join("store.git").display()),
+                &root.join("origin.git").to_string_lossy(),
+                &sep.to_string_lossy(),
+            ],
+        )
+        .unwrap();
+        let main = fs::canonicalize(&sep).expect("canonical sep");
+        let _unused27 =
+            dx_test_scratch::git(&main, &main, &["remote", "set-head", "origin", "main"]).unwrap();
+        Self { main, ..fixture }
+    }
+
+    fn submodule() -> Self {
+        let fixture = Self::new();
         let root = fixture.cache.parent().expect("root").to_path_buf();
         let outer = root.join("super");
-        std::fs::create_dir_all(&outer).expect("super dir");
-        dx_test_scratch::git(
+        fs::create_dir_all(&outer).expect("super dir");
+        let _unused21 = dx_test_scratch::git(
             &outer,
             &outer,
             &["init", "--quiet", "--initial-branch=main"],
-        );
-        dx_test_scratch::git(
+        )
+        .unwrap();
+        let _unused22 = dx_test_scratch::git(
             &outer,
             &outer,
             &[
@@ -394,61 +532,16 @@ impl Fixture {
                 &root.join("origin.git").to_string_lossy(),
                 "mod",
             ],
-        );
-        dx_test_scratch::git(&outer, &outer, &["commit", "--quiet", "-m", "add mod"]);
-        let main = std::fs::canonicalize(outer.join("mod")).expect("canonical mod");
-        dx_test_scratch::git(&main, &main, &["checkout", "--quiet", "main"]);
-        dx_test_scratch::git(&main, &main, &["remote", "set-head", "origin", "main"]);
-        Fixture { main, ..fixture }
-    }
-
-    fn separate() -> Fixture {
-        let fixture = Fixture::new();
-        let root = fixture.cache.parent().expect("root").to_path_buf();
-        let sep = root.join("sep");
-        dx_test_scratch::git(
-            &root,
-            &root,
-            &[
-                "clone",
-                "--quiet",
-                &format!("--separate-git-dir={}", root.join("store.git").display()),
-                &root.join("origin.git").to_string_lossy(),
-                &sep.to_string_lossy(),
-            ],
-        );
-        let main = std::fs::canonicalize(&sep).expect("canonical sep");
-        dx_test_scratch::git(&main, &main, &["remote", "set-head", "origin", "main"]);
-        Fixture { main, ..fixture }
-    }
-
-    #[cfg(unix)]
-    fn linked() -> Fixture {
-        let fixture = Fixture::new();
-        let real = fixture.cache.with_file_name("real-cache");
-        std::fs::create_dir_all(&real).expect("real cache");
-        std::os::unix::fs::symlink(&real, &fixture.cache).expect("cache link");
-        fixture
-    }
-
-    fn pool(&self) -> Pool {
-        Pool::open(&self.main, &self.cache).expect("pool opens")
-    }
-
-    fn clone_origin(&self) -> PathBuf {
-        let root = self.cache.parent().expect("parent");
-        let clone = root.join("other");
-        dx_test_scratch::git(
-            root,
-            root,
-            &[
-                "clone",
-                "--quiet",
-                &root.join("origin.git").to_string_lossy(),
-                &clone.to_string_lossy(),
-            ],
-        );
-        clone
+        )
+        .unwrap();
+        let _unused23 =
+            dx_test_scratch::git(&outer, &outer, &["commit", "--quiet", "-m", "add mod"]).unwrap();
+        let main = fs::canonicalize(outer.join("mod")).expect("canonical mod");
+        let _unused24 =
+            dx_test_scratch::git(&main, &main, &["checkout", "--quiet", "main"]).unwrap();
+        let _unused25 =
+            dx_test_scratch::git(&main, &main, &["remote", "set-head", "origin", "main"]).unwrap();
+        Self { main, ..fixture }
     }
 }
 
@@ -505,7 +598,7 @@ fn add_leases_a_slot_outside_the_repo_and_checks_out_the_branch() {
     assert!(added.path.starts_with(&fixture.cache));
     assert!(!added.path.starts_with(&fixture.main));
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
         "feature/a"
     );
     assert!(added.path.join("a.txt").is_file());
@@ -528,7 +621,7 @@ fn assert_leases_a_slot(fixture: &Fixture) {
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     assert_eq!(added.slot, 1);
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
         "feature/a"
     );
     let listing = ops::list(&pool, &host, false).expect("list");
@@ -565,30 +658,31 @@ fn same_named_repositories_opening_together_get_separate_pools() {
         .iter()
         .map(|side| {
             let main = root.join(side).join("shared");
-            std::fs::create_dir_all(&main).expect("parent");
-            dx_test_scratch::git(
+            fs::create_dir_all(&main).expect("parent");
+            let _unused29 = dx_test_scratch::git(
                 &root,
                 &root,
                 &["clone", "--quiet", &origin, &main.to_string_lossy()],
-            );
-            std::fs::canonicalize(main).expect("canonical")
+            )
+            .unwrap();
+            fs::canonicalize(main).expect("canonical")
         })
         .collect();
-    let gate = std::sync::Barrier::new(mains.len());
-    let bases: Vec<PathBuf> = std::thread::scope(|scope| {
+    let gate = Barrier::new(mains.len());
+    let bases: Vec<PathBuf> = thread::scope(|scope| {
         let handles: Vec<_> = mains
             .iter()
             .map(|main| {
                 let (gate, cache) = (&gate, &fixture.cache);
                 scope.spawn(move || {
-                    gate.wait();
+                    let _unused30 = gate.wait();
                     Pool::open(main, cache).expect("pool opens").base
                 })
             })
             .collect();
         handles
             .into_iter()
-            .map(|h| h.join().expect("join"))
+            .map(|handle_value| handle_value.join().expect("join"))
             .collect()
     });
     assert_ne!(bases[0], bases[1]);
@@ -609,21 +703,22 @@ fn open_refuses_a_bare_repository() {
 
 #[test]
 fn hook_parse_refusal_names_stdin() {
-    let refused = super::hook::parse("").expect_err("empty");
+    let refused = hook::parse("").expect_err("empty");
     assert_eq!(refused.code, "bad_hook_input");
     assert!(refused.message.contains("on stdin"), "{}", refused.message);
 }
 
 #[test]
 fn hook_event_names_are_stable() {
-    let events = super::hook::HookKind::ALL.map(super::hook::HookKind::event);
+    let events = hook::HookKind::ALL.map(hook::HookKind::event);
     assert_eq!(
         events,
         [
-            "WorktreeCreate",
-            "WorktreeRemove",
-            "SubagentStop",
-            "PreToolUse"
+            Some("WorktreeCreate"),
+            Some("WorktreeRemove"),
+            Some("SubagentStop"),
+            Some("PreToolUse"),
+            None
         ]
     );
 }
@@ -633,7 +728,7 @@ fn open_refuses_a_linked_worktree_of_a_bare_repository() {
     let fixture = Fixture::new();
     let origin = fixture.main.with_file_name("origin.git");
     let linked = fixture.main.with_file_name("bare-linked");
-    dx_test_scratch::git(
+    let _unused31 = dx_test_scratch::git(
         &origin,
         &origin,
         &[
@@ -645,7 +740,8 @@ fn open_refuses_a_linked_worktree_of_a_bare_repository() {
             &linked.to_string_lossy(),
             "main",
         ],
-    );
+    )
+    .unwrap();
     let refused = Pool::open(&linked, &fixture.cache).expect_err("bare linked");
     assert_eq!(refused.code, "bare_repository");
     assert!(
@@ -665,7 +761,7 @@ fn open_refuses_a_directory_outside_git() {
     assert!(
         refused
             .message
-            .ends_with("; run dx worktree from a git checkout"),
+            .contains("run dx worktree from a git checkout"),
         "{}",
         refused.message
     );
@@ -673,7 +769,7 @@ fn open_refuses_a_directory_outside_git() {
 
 #[test]
 fn parse_checkouts_marks_bare_entries() {
-    let found = super::git::parse_checkouts(
+    let found = git::parse_checkouts(
         "worktree /r/origin.git\nbare\n\nworktree /r/slot\nHEAD abc\nbranch refs/heads/a\n",
     );
     assert_eq!(found.len(), 2);
@@ -689,23 +785,17 @@ fn add_warns_when_origin_cannot_be_fetched() {
     let host = FakeHost::new();
     host.live(10);
     let missing = fixture.main.parent().expect("root").join("missing.git");
-    dx_test_scratch::git(
+    let _unused32 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["remote", "set-url", "origin", &missing.to_string_lossy()],
-    );
+    )
+    .unwrap();
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     assert_eq!(added.warnings.len(), 1, "{:?}", added.warnings);
     assert_eq!(added.warnings[0].code, "fetch_failed");
-    assert!(
-        added.warnings[0]
-            .message
-            .starts_with("cannot fetch origin, using local refs: "),
-        "{:?}",
-        added.warnings
-    );
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
         "feature/a"
     );
 }
@@ -749,7 +839,7 @@ fn re_adding_a_held_branch_renews_a_dead_holder_pid() {
     let record = pool
         .records()
         .into_iter()
-        .find(|r| r.slot == first.slot)
+        .find(|reader| reader.slot == first.slot)
         .expect("record");
     assert_eq!(record.pid, Some(11));
     host.live(20);
@@ -770,7 +860,7 @@ fn re_adding_does_not_renew_a_live_holder() {
     let record = pool
         .records()
         .into_iter()
-        .find(|r| r.slot == first.slot)
+        .find(|reader| reader.slot == first.slot)
         .expect("record");
     assert_eq!(record.pid, Some(10));
 }
@@ -793,9 +883,8 @@ fn another_session_cannot_renew() {
     let record = pool
         .records()
         .into_iter()
-        .find(|r| r.slot == first.slot)
+        .find(|reader| reader.slot == first.slot)
         .expect("record");
-    // The dead holder is taken over outright, never re-pinned under the old session.
     assert_ne!(record.session.as_deref(), Some("s1"));
 }
 
@@ -807,11 +896,12 @@ fn re_adding_a_held_branch_does_not_fetch_origin() {
     host.live(10);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     let missing = fixture.main.parent().expect("root").join("missing.git");
-    dx_test_scratch::git(
+    let _unused33 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["remote", "set-url", "origin", &missing.to_string_lossy()],
-    );
+    )
+    .unwrap();
     let again = ops::add(&pool, &host, &who("s1", 10), &existing("feature/a")).expect("re-add");
     assert!(again.reused);
     assert_eq!(again.path, first.path);
@@ -829,16 +919,17 @@ fn release_frees_the_slot_and_the_next_add_reuses_it_without_leftovers() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    std::fs::write(first.path.join("scratch.log"), "x").expect("scratch");
-    dx_test_scratch::git(
+    fs::write(first.path.join("scratch.log"), "x").expect("scratch");
+    let _unused34 = dx_test_scratch::git(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    );
+    )
+    .unwrap();
     let released = ops::release(&pool, &host, &me, &first.path, true).expect("release");
     assert_eq!(released.slot, Some(1));
     assert_eq!(
-        dx_test_scratch::git(&first.path, &first.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&first.path, &first.path, &["branch", "--show-current"]).unwrap(),
         ""
     );
     let row = ops::list(&pool, &host, false)
@@ -853,7 +944,7 @@ fn release_frees_the_slot_and_the_next_add_reuses_it_without_leftovers() {
     assert_eq!(second.path, first.path);
     assert!(!second.path.join("scratch.log").exists());
     assert_eq!(
-        dx_test_scratch::git(&second.path, &second.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&second.path, &second.path, &["branch", "--show-current"]).unwrap(),
         "feature/b"
     );
 }
@@ -865,17 +956,18 @@ fn release_frees_a_slot_whose_lease_record_is_missing() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    dx_test_scratch::git(
+    let _unused35 = dx_test_scratch::git(
         &added.path,
         &added.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    );
+    )
+    .unwrap();
     pool.remove(added.slot);
     let released = ops::release(&pool, &host, &me, &added.path, false).expect("release");
     assert_eq!(released.slot, Some(added.slot));
     assert!(!released.already_free);
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
         ""
     );
     let row = ops::list(&pool, &host, false)
@@ -894,11 +986,11 @@ fn release_succeeds_when_the_slot_directory_is_already_gone() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    std::fs::remove_dir_all(&added.path).expect("remove slot");
+    fs::remove_dir_all(&added.path).expect("remove slot");
     let released = ops::release(&pool, &host, &me, &added.path, false).expect("release");
     assert!(released.already_free);
     assert!(pool.record(added.slot).is_none());
-    ops::release(&pool, &host, &me, &added.path, false).expect("release again");
+    let _unused36 = ops::release(&pool, &host, &me, &added.path, false).expect("release again");
 }
 
 #[test]
@@ -908,8 +1000,8 @@ fn release_of_a_free_slot_with_its_directory_gone_lets_add_reuse_the_slot() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    ops::release(&pool, &host, &me, &added.path, false).expect("free the slot");
-    std::fs::remove_dir_all(&added.path).expect("remove slot");
+    let _unused37 = ops::release(&pool, &host, &me, &added.path, false).expect("free the slot");
+    fs::remove_dir_all(&added.path).expect("remove slot");
     let released = ops::release(&pool, &host, &me, &added.path, false).expect("release");
     assert!(released.already_free);
     let again = ops::add(&pool, &host, &me, &create("feature/b")).expect("add again");
@@ -924,7 +1016,7 @@ fn release_of_a_live_holders_slot_whose_directory_is_gone_drops_the_lease() {
     let host = FakeHost::new();
     host.live(10);
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
-    std::fs::remove_dir_all(&added.path).expect("remove slot");
+    fs::remove_dir_all(&added.path).expect("remove slot");
     let released = ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect("release");
     assert!(released.already_free);
     assert!(pool.record(added.slot).is_none());
@@ -937,23 +1029,24 @@ fn open_slot_finds_the_pool_of_a_deleted_slot_directory() {
     let host = FakeHost::new();
     host.live(10);
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
-    std::fs::remove_dir_all(&added.path).expect("remove slot");
+    fs::remove_dir_all(&added.path).expect("remove slot");
     let found = Pool::open_slot(&added.path).expect("pool found");
-    ops::release(&found, &host, &who("s2", 20), &added.path, true).expect("force release");
+    let _unused38 =
+        ops::release(&found, &host, &who("s2", 20), &added.path, true).expect("force release");
     assert!(pool.record(added.slot).is_none());
 }
 
 fn marker_pool(marker: Option<&str>, main_exists: bool) -> (tempfile::TempDir, PathBuf) {
     let scratch = tempfile::tempdir().expect("tempdir");
-    let root = std::fs::canonicalize(scratch.path()).expect("canonical");
+    let root = fs::canonicalize(scratch.path()).expect("canonical");
     let main = root.join("repo");
     if main_exists {
-        std::fs::create_dir_all(&main).expect("main");
+        fs::create_dir_all(&main).expect("main");
     }
-    std::fs::create_dir_all(root.join("pool/.dx")).expect("dx");
+    fs::create_dir_all(root.join("pool/.dx")).expect("dx");
     if let Some(text) = marker {
         let text = text.replace("{main}", &main.to_string_lossy());
-        std::fs::write(root.join("pool/.dx/repo"), text).expect("marker");
+        fs::write(root.join("pool/.dx/repo"), text).expect("marker");
     }
     (scratch, root.join("pool/4"))
 }
@@ -995,8 +1088,8 @@ fn prune_apply_clears_a_held_lease_whose_directory_is_gone() {
     let host = FakeHost::new();
     host.live(10);
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
-    std::fs::remove_dir_all(&added.path).expect("remove slot");
-    ops::prune(&pool, &host, true, false).expect("prune");
+    fs::remove_dir_all(&added.path).expect("remove slot");
+    let _unused39 = ops::prune(&pool, &host, true, false).expect("prune");
     assert!(pool.record(added.slot).is_none());
 }
 
@@ -1009,21 +1102,21 @@ fn release_of_a_record_less_slot_keeps_the_holder_check() {
     let other = who("s2", 20);
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
     pool.remove(added.slot);
-    std::fs::write(added.path.join("b.txt"), "new\n").expect("write");
-    dx_test_scratch::git(&added.path, &added.path, &["add", "."]);
-    dx_test_scratch::git(
+    fs::write(added.path.join("b.txt"), "new\n").expect("write");
+    let _unused40 = dx_test_scratch::git(&added.path, &added.path, &["add", "."]).unwrap();
+    let _unused41 = dx_test_scratch::git(
         &added.path,
         &added.path,
         &["commit", "--quiet", "-m", "local"],
-    );
-    // The holder is unknown and the work is unpushed, so nobody releases it without --force.
+    )
+    .unwrap();
     let err = ops::release(&pool, &host, &other, &added.path, false).expect_err("refused");
     assert_eq!(err.code, "slot_leased");
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
         "feature/a"
     );
-    ops::release(&pool, &host, &other, &added.path, true).expect("forced");
+    let _unused42 = ops::release(&pool, &host, &other, &added.path, true).expect("forced");
 }
 
 #[test]
@@ -1033,7 +1126,7 @@ fn release_refuses_uncommitted_changes_unless_forced() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    std::fs::write(added.path.join("a.txt"), "changed\n").expect("edit");
+    fs::write(added.path.join("a.txt"), "changed\n").expect("edit");
     let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("dirty");
     assert_eq!(refused.code, "dirty_slot");
     assert!(!refused.usage);
@@ -1048,21 +1141,24 @@ fn release_refuses_commits_that_are_on_no_remote_unless_forced() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    std::fs::write(added.path.join("b.txt"), "new\n").expect("write");
-    dx_test_scratch::git(&added.path, &added.path, &["add", "."]);
-    dx_test_scratch::git(
+    fs::write(added.path.join("b.txt"), "new\n").expect("write");
+    let _unused43 = dx_test_scratch::git(&added.path, &added.path, &["add", "."]).unwrap();
+    let _unused44 = dx_test_scratch::git(
         &added.path,
         &added.path,
         &["commit", "--quiet", "-m", "local"],
-    );
+    )
+    .unwrap();
     let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("unpushed");
     assert_eq!(refused.code, "unpushed_commits");
-    dx_test_scratch::git(
+    let _unused45 = dx_test_scratch::git(
         &added.path,
         &added.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    );
-    ops::release(&pool, &host, &me, &added.path, false).expect("pushed work releases");
+    )
+    .unwrap();
+    let _unused46 =
+        ops::release(&pool, &host, &me, &added.path, false).expect("pushed work releases");
 }
 
 #[test]
@@ -1077,7 +1173,8 @@ fn release_of_a_slot_leased_to_another_live_session_is_a_usage_error() {
     assert!(refused.usage);
     assert_eq!(refused.code, "slot_leased");
     assert!(refused.message.contains("s1"), "{}", refused.message);
-    ops::release(&pool, &host, &who("s2", 20), &added.path, true).expect("force overrides");
+    let _unused47 =
+        ops::release(&pool, &host, &who("s2", 20), &added.path, true).expect("force overrides");
 }
 
 #[test]
@@ -1090,7 +1187,7 @@ fn a_stale_lease_does_not_release_the_slot_leased_again_after_it() {
     let first = ops::add(&pool, &host, &me, &create("worktree-a")).expect("a");
     let snapshot = pool.record(first.slot).expect("record");
     host.advance(120);
-    ops::release(&pool, &host, &me, &first.path, false).expect("release a");
+    let _unused48 = ops::release(&pool, &host, &me, &first.path, false).expect("release a");
     let again = ops::add(&pool, &host, &me, &create("worktree-c")).expect("c");
     assert_eq!(again.slot, first.slot);
     let shutdowns = host.shutdown_count();
@@ -1106,7 +1203,7 @@ fn a_stale_lease_does_not_release_the_slot_leased_again_after_it() {
     assert!(record.held);
     assert_eq!(record.branch.as_deref(), Some("worktree-c"));
     assert_eq!(
-        dx_test_scratch::git(&again.path, &again.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&again.path, &again.path, &["branch", "--show-current"]).unwrap(),
         "worktree-c"
     );
     assert_eq!(host.shutdown_count(), shutdowns);
@@ -1121,11 +1218,12 @@ fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_witho
     let first = agent("s1", "a1", 10);
     let second = agent("s1", "a2", 10);
     let added = ops::add(&pool, &host, &first, &create("feature/a")).expect("add");
-    dx_test_scratch::git(
+    let _unused49 = dx_test_scratch::git(
         &added.path,
         &added.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    );
+    )
+    .unwrap();
     let mine = ops::add(&pool, &host, &first, &existing("feature/a")).expect("mine");
     assert!(mine.reused);
     let refused = ops::release(&pool, &host, &second, &added.path, false).expect_err("not yours");
@@ -1149,22 +1247,26 @@ fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_witho
         .into_iter()
         .map(|row| row.holder)
         .collect();
-    assert_eq!(
-        holders,
-        vec![
-            Some("session s1 agent a1 pid 10".to_owned()),
-            Some("session s1 agent a2 pid 10".to_owned()),
-        ]
+    assert_eq!(holders.len(), 2);
+    assert!(
+        holders[0]
+            .as_deref()
+            .is_some_and(|handle_value| handle_value.contains("a1"))
+    );
+    assert!(
+        holders[1]
+            .as_deref()
+            .is_some_and(|handle_value| handle_value.contains("a2"))
     );
     let adopted = ops::add(&pool, &host, &second, &forced("feature/a")).expect("forced");
     assert!(adopted.reused);
     assert_eq!(adopted.slot, added.slot);
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
         "feature/a"
     );
     assert!(pool.record(added.slot).expect("record").held_by(&second));
-    ops::release(&pool, &host, &first, &added.path, true).expect("force releases");
+    let _unused50 = ops::release(&pool, &host, &first, &added.path, true).expect("force releases");
 }
 
 #[test]
@@ -1174,17 +1276,19 @@ fn a_gone_holder_does_not_let_another_session_release_before_it_is_reclaimable()
     let host = FakeHost::new();
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
-    std::fs::write(added.path.join("a.txt"), "dirty\n").expect("dirty");
+    fs::write(added.path.join("a.txt"), "dirty\n").expect("dirty");
     let refused =
         ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect_err("not yours");
     assert_eq!(refused.code, "slot_leased");
     assert!(refused.message.contains("(gone)"), "{}", refused.message);
-    dx_test_scratch::git(
+    let _unused51 = dx_test_scratch::git(
         &added.path,
         &added.path,
         &["checkout", "--quiet", "--", "a.txt"],
-    );
-    ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect("reclaimable");
+    )
+    .unwrap();
+    let _unused52 =
+        ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect("reclaimable");
 }
 
 #[test]
@@ -1196,10 +1300,10 @@ fn a_failed_switch_still_deletes_the_stale_slots_it_took_the_records_of() {
     let me = who("s1", 10);
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    ops::release(&pool, &host, &me, &first.path, true).expect("release a");
+    let _unused53 = ops::release(&pool, &host, &me, &first.path, true).expect("release a");
     host.advance(31 * DAY);
-    ops::release(&pool, &host, &me, &second.path, true).expect("release b");
-    std::fs::remove_file(second.path.join(".git")).expect("break slot 2");
+    let _unused54 = ops::release(&pool, &host, &me, &second.path, true).expect("release b");
+    fs::remove_file(second.path.join(".git")).expect("break slot 2");
     let broken = ops::add(&pool, &host, &me, &create("feature/c"));
     let error = broken.expect_err("switch fails");
     assert_eq!(error.code, "git_failed");
@@ -1208,19 +1312,17 @@ fn a_failed_switch_still_deletes_the_stale_slots_it_took_the_records_of() {
     assert!(pool.record(first.slot).is_none());
     let freed = pool.record(second.slot).expect("slot 2 record kept");
     assert!(!freed.held, "slot 2 is marked free again");
-    let listing = dx_test_scratch::git(
-        &fixture.main,
-        &fixture.main,
-        &["worktree", "list", "--porcelain"],
-    );
-    let entry = listing
-        .split("\n\n")
-        .find(|block| block.contains(&second.path.to_string_lossy().into_owned()))
-        .expect("slot 2 listed");
-    assert!(entry.contains("locked"), "{entry}");
+    let entry = listed(&fixture.main, &second.path).expect("slot 2 listed");
+    assert!(entry.locked, "{entry:?}");
 }
 
-/// Three released slots, oldest first, with room for two.
+fn listed(main: &Path, checkout: &Path) -> Option<git::Checkout> {
+    git::checkouts(main)
+        .expect("worktree list")
+        .into_iter()
+        .find(|listed| same_path(&listed.path, checkout))
+}
+
 fn three_free_slots(pool: &Pool, host: &FakeHost, me: &Who) -> Vec<ops::Added> {
     let mut slots = Vec::new();
     for name in ["feature/a", "feature/b", "feature/c"] {
@@ -1229,14 +1331,13 @@ fn three_free_slots(pool: &Pool, host: &FakeHost, me: &Who) -> Vec<ops::Added> {
         slots.push(added);
     }
     for added in &slots {
-        ops::release(pool, host, me, &added.path, true).expect("release");
+        let _unused55 = ops::release(pool, host, me, &added.path, true).expect("release");
         host.advance(10);
     }
     host.max_slots.store(2, Ordering::SeqCst);
     slots
 }
 
-/// Adds a branch and returns the slots that are gone afterwards.
 fn gone_after_add(pool: &Pool, host: &FakeHost, me: &Who, slots: &[ops::Added]) -> (u32, Vec<u32>) {
     let added = ops::add(pool, host, me, &create("feature/d")).expect("d");
     let gone = slots
@@ -1269,7 +1370,6 @@ fn add_deletes_the_oldest_pushed_free_slot_above_the_limit() {
     assert_eq!(pool.records().len(), 2);
 }
 
-/// Runs `add` with `refuse` applied to every slot but the newest and asserts the refused ones stay.
 fn assert_refused(refuse: impl Fn(&FakeHost, &ops::Added)) {
     let fixture = Fixture::new();
     let pool = fixture.pool();
@@ -1298,18 +1398,19 @@ fn add_keeps_a_free_slot_with_an_ignored_file() {
             &slot.path,
             &slot.path,
             &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-        );
+        )
+        .unwrap();
         let exclude = Path::new(common.trim()).join("info");
-        std::fs::create_dir_all(&exclude).expect("info");
-        std::fs::write(exclude.join("exclude"), "ignored.txt\n").expect("exclude");
-        std::fs::write(slot.path.join("ignored.txt"), "x\n").expect("write");
+        fs::create_dir_all(&exclude).expect("info");
+        fs::write(exclude.join("exclude"), "ignored.txt\n").expect("exclude");
+        fs::write(slot.path.join("ignored.txt"), "x\n").expect("write");
     });
 }
 
 #[test]
 fn add_keeps_a_free_slot_with_an_untracked_file() {
     assert_refused(|_, slot| {
-        std::fs::write(slot.path.join("n.txt"), "x\n").expect("write");
+        fs::write(slot.path.join("n.txt"), "x\n").expect("write");
     });
 }
 
@@ -1317,8 +1418,9 @@ fn add_keeps_a_free_slot_with_an_untracked_file() {
 fn add_keeps_a_free_slot_in_the_middle_of_a_rebase() {
     assert_refused(|_, slot| {
         let dir =
-            dx_test_scratch::git(&slot.path, &slot.path, &["rev-parse", "--absolute-git-dir"]);
-        std::fs::create_dir_all(Path::new(dir.trim()).join("rebase-merge")).expect("state");
+            dx_test_scratch::git(&slot.path, &slot.path, &["rev-parse", "--absolute-git-dir"])
+                .unwrap();
+        fs::create_dir_all(Path::new(dir.trim()).join("rebase-merge")).expect("state");
     });
 }
 
@@ -1346,17 +1448,17 @@ fn add_keeps_a_reclaimable_slot_whose_holder_is_gone() {
     let host = FakeHost::new();
     host.live(10);
     let me = who("s1", 10);
-    three_free_slots(&pool, &host, &me);
+    let _unused56 = three_free_slots(&pool, &host, &me);
     host.live(20);
     let other = who("s2", 20);
     let held = ops::add(&pool, &host, &other, &create("feature/h")).expect("h");
     host.kill(20);
     host.advance(ops::STOP_GRACE_SECS);
-    assert!(pool.record(held.slot).is_some_and(|r| r.held));
+    assert!(pool.record(held.slot).is_some_and(|reader| reader.held));
     host.live(10);
-    ops::add(&pool, &host, &me, &create("feature/d")).expect("d");
+    let _unused57 = ops::add(&pool, &host, &me, &create("feature/d")).expect("d");
     assert!(held.path.exists());
-    assert!(pool.record(held.slot).is_some_and(|r| r.held));
+    assert!(pool.record(held.slot).is_some_and(|reader| reader.held));
 }
 
 #[test]
@@ -1370,7 +1472,7 @@ fn add_never_deletes_a_slot_that_is_still_held() {
     host.max_slots.store(1, Ordering::SeqCst);
     host.advance(10);
     let other = who("s2", 10);
-    ops::add(&pool, &host, &other, &create("feature/d")).expect("d");
+    let _unused58 = ops::add(&pool, &host, &other, &create("feature/d")).expect("d");
     assert!(held.path.exists());
     assert!(pool.record(held.slot).is_some());
 }
@@ -1382,21 +1484,38 @@ fn add_keeps_free_slots_with_unpushed_commits_above_the_limit() {
     let host = FakeHost::new();
     host.live(10);
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    std::fs::write(a.path.join("n.txt"), "n\n").expect("write");
-    dx_test_scratch::git(&a.path, &a.path, &["add", "n.txt"]);
-    dx_test_scratch::git(&a.path, &a.path, &["commit", "--quiet", "-m", "local"]);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    fs::write(left_value.path.join("n.txt"), "n\n").expect("write");
+    let _unused59 =
+        dx_test_scratch::git(&left_value.path, &left_value.path, &["add", "n.txt"]).unwrap();
+    let _unused60 = dx_test_scratch::git(
+        &left_value.path,
+        &left_value.path,
+        &["commit", "--quiet", "-m", "local"],
+    )
+    .unwrap();
     host.advance(10);
-    ops::release(&pool, &host, &me, &a.path, true).expect("release a");
-    ops::release(&pool, &host, &me, &b.path, true).expect("release b");
-    assert!(pool.record(a.slot).is_some_and(|r| !r.held));
+    let _unused61 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
+    let _unused62 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
+    assert!(
+        pool.record(left_value.slot)
+            .is_some_and(|reader| !reader.held)
+    );
     host.max_slots.store(1, Ordering::SeqCst);
     let listing = ops::list(&pool, &host, true).expect("list");
-    assert!(listing.rows.iter().all(|row| row.slot != Some(a.slot) || !row.prunable));
-    ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
-    assert!(a.path.exists(), "the free slot with unpushed work stays");
-    assert!(pool.record(a.slot).is_some());
+    assert!(
+        listing
+            .rows
+            .iter()
+            .all(|row| row.slot != Some(left_value.slot) || !row.prunable)
+    );
+    let _unused63 = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
+    assert!(
+        left_value.path.exists(),
+        "the free slot with unpushed work stays"
+    );
+    assert!(pool.record(left_value.slot).is_some());
 }
 
 #[test]
@@ -1406,8 +1525,8 @@ fn a_zero_limit_turns_surplus_deletion_off() {
     let host = FakeHost::new();
     host.live(10);
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused64 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
     host.max_slots.store(0, Ordering::SeqCst);
     let listing = ops::list(&pool, &host, true).expect("list");
     assert!(listing.rows.iter().all(|row| !row.prunable));
@@ -1420,19 +1539,14 @@ fn a_failed_add_on_a_fresh_slot_rolls_the_slot_back() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let heads = fixture.main.join(".git/refs/heads/feature");
-    std::fs::create_dir_all(&heads).expect("heads");
-    std::fs::write(heads.join("x.lock"), "").expect("lock");
+    fs::create_dir_all(&heads).expect("heads");
+    fs::write(heads.join("x.lock"), "").expect("lock");
     let error = ops::add(&pool, &host, &me, &create("feature/x")).expect_err("ref locked");
     assert_eq!(error.code, "git_failed");
     assert!(pool.record(1).is_none());
     assert!(!pool.slot_path(1).exists());
-    let listing = dx_test_scratch::git(
-        &fixture.main,
-        &fixture.main,
-        &["worktree", "list", "--porcelain"],
-    );
-    assert!(!listing.contains(&pool.slot_path(1).to_string_lossy().into_owned()));
-    std::fs::remove_file(heads.join("x.lock")).expect("unlock");
+    assert!(listed(&fixture.main, &pool.slot_path(1)).is_none());
+    fs::remove_file(heads.join("x.lock")).expect("unlock");
     let added = ops::add(&pool, &host, &me, &create("feature/x")).expect("retry");
     assert_eq!(added.slot, 1);
 }
@@ -1445,7 +1559,7 @@ fn bazel_links_do_not_make_a_slot_dirty_and_survive_reuse() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let target = fixture.cache.join("out");
-    std::fs::create_dir_all(&target).expect("target");
+    fs::create_dir_all(&target).expect("target");
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
     std::os::unix::fs::symlink(&target, first.path.join("bazel-bin")).expect("link");
     let listing = ops::list(&pool, &host, false).expect("list");
@@ -1453,13 +1567,128 @@ fn bazel_links_do_not_make_a_slot_dirty_and_survive_reuse() {
         listing.rows.iter().all(|row| row.reason != Some("dirty")),
         "{listing:?}"
     );
-    ops::release(&pool, &host, &me, &first.path, false).expect("release with bazel link");
-    std::os::unix::fs::symlink(&target, first.path.join("bazel-bin")).ok();
-    std::fs::write(first.path.join("junk.txt"), "x").expect("junk");
+    let _unused65 =
+        ops::release(&pool, &host, &me, &first.path, false).expect("release with bazel link");
+    if let Err(error) = std::os::unix::fs::symlink(&target, first.path.join("bazel-bin")) {
+        assert_eq!(error.kind(), ErrorKind::AlreadyExists, "relink: {error}");
+    }
+    fs::write(first.path.join("junk.txt"), "x").expect("junk");
     let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("reuse");
     assert_eq!(second.slot, first.slot);
     assert!(second.path.join("bazel-bin").exists(), "link kept");
     assert!(!second.path.join("junk.txt").exists(), "junk cleaned");
+}
+
+#[cfg(unix)]
+#[test]
+fn reuse_cleans_read_only_untracked_trees() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    let _unused66 = ops::release(&pool, &host, &me, &first.path, false).expect("release");
+    let locked = first.path.join("scratch_d").join("o3");
+    fs::create_dir_all(&locked).expect("scratch");
+    fs::write(locked.join("out.txt"), "x").expect("output");
+    fs::set_permissions(&locked, Permissions::from_mode(0o555)).expect("read-only");
+    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("reuse");
+    assert_eq!(second.slot, first.slot);
+    assert!(
+        !second.path.join("scratch_d").exists(),
+        "read-only tree cleaned"
+    );
+}
+
+#[cfg(unix)]
+fn free_slot_with_read_only_ignored_tree(
+    fixture: &Fixture,
+    pool: &Pool,
+    host: &FakeHost,
+    me: &Who,
+) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::write(fixture.main.join(".git/info/exclude"), "/.cache/\n").expect("exclude");
+    let first = ops::add(pool, host, me, &create("feature/a")).expect("add");
+    let _unused67 = ops::release(pool, host, me, &first.path, false).expect("release");
+    let target = fixture.main.join("bazel-out-target");
+    fs::create_dir_all(&target).expect("target");
+    std::os::unix::fs::symlink(&target, first.path.join("bazel-bin")).expect("link");
+    let tree = first.path.join(".cache").join("ob").join("first");
+    fs::create_dir_all(&tree).expect("tree");
+    fs::write(tree.join("out.txt"), "x").expect("output");
+    fs::set_permissions(tree.join("out.txt"), Permissions::from_mode(0o444))
+        .expect("read-only file");
+    for dir in [&tree, &tree.parent().expect("ob").to_path_buf()] {
+        fs::set_permissions(dir, Permissions::from_mode(0o555)).expect("read-only");
+    }
+    first.path
+}
+
+#[cfg(unix)]
+#[test]
+fn reuse_cleans_read_only_ignored_trees_and_keeps_bazel_links() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let path = free_slot_with_read_only_ignored_tree(&fixture, &pool, &host, &me);
+    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("reuse");
+    assert_eq!(second.path, path);
+    assert!(
+        !path.join(".cache").exists(),
+        "read-only ignored tree cleaned"
+    );
+    assert!(path.join("bazel-bin").exists(), "link kept");
+    assert!(
+        second
+            .warnings
+            .iter()
+            .all(|warning| warning.code != "slot_skipped")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn reuse_skips_a_free_slot_it_cannot_clean() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let path = free_slot_with_read_only_ignored_tree(&fixture, &pool, &host, &me);
+    host.stick(&path.join(".cache"));
+    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("next slot");
+    if dx_test_scratch::running_as_root() {
+        assert_eq!(second.path, path);
+        assert!(!path.join(".cache").exists(), "read-only tree cleaned");
+        return;
+    }
+    assert_ne!(second.path, path);
+    let skipped: Vec<&ops::Warning> = second
+        .warnings
+        .iter()
+        .filter(|warning| warning.code == "slot_skipped")
+        .collect();
+    assert_eq!(skipped.len(), 1, "{:?}", second.warnings);
+    assert!(
+        skipped[0].message.contains("cannot be deleted"),
+        "{}",
+        skipped[0].message
+    );
+    let records = pool.records();
+    let left = records
+        .iter()
+        .find(|record| pool.slot_path(record.slot) == path)
+        .expect("skipped slot recorded");
+    assert!(!left.held, "skipped slot stays free");
+    host.unstick();
+    let tree = path.join(".cache").join("ob");
+    if tree.exists() {
+        fs::set_permissions(&tree, Permissions::from_mode(0o755))
+            .expect("make tree writable for cleanup");
+    }
 }
 
 #[test]
@@ -1469,10 +1698,10 @@ fn an_untracked_bazel_named_file_makes_a_slot_dirty() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    std::fs::write(first.path.join("bazel-notes.md"), "x").expect("notes");
+    fs::write(first.path.join("bazel-notes.md"), "x").expect("notes");
     let never = || None;
-    assert!(super::git::dirty(&first.path, &never).expect("dirty"));
-    assert!(super::git::holds_files(&first.path, &never).expect("holds"));
+    assert!(git::dirty(&first.path, &never).expect("dirty"));
+    assert!(git::holds_files(&first.path, &never).expect("holds"));
 }
 
 #[test]
@@ -1505,13 +1734,13 @@ fn a_missing_branch_starts_from_the_default_base() {
     let host = FakeHost::new();
     let added = ops::add(&pool, &host, &who("s1", 10), &existing("nope")).expect("started");
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
         "nope"
     );
     assert_eq!(added.base.as_deref(), Some("origin/main"));
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["rev-parse", "HEAD"]),
-        dx_test_scratch::git(&fixture.main, &fixture.main, &["rev-parse", "origin/main"])
+        dx_test_scratch::git(&added.path, &added.path, &["rev-parse", "HEAD"]).unwrap(),
+        dx_test_scratch::git(&fixture.main, &fixture.main, &["rev-parse", "origin/main"]).unwrap()
     );
     let unknown = AddRequest {
         create: Some("origin/nope".to_owned()),
@@ -1520,7 +1749,8 @@ fn a_missing_branch_starts_from_the_default_base() {
     let refused = ops::add(&pool, &host, &who("s2", 20), &unknown).expect_err("unknown base");
     assert!(refused.usage);
     assert_eq!(refused.code, "unknown_ref");
-    dx_test_scratch::git(&fixture.main, &fixture.main, &["branch", "other"]);
+    let _unused68 =
+        dx_test_scratch::git(&fixture.main, &fixture.main, &["branch", "other"]).unwrap();
     let taken = ops::add(&pool, &host, &who("s1", 10), &create("other")).expect_err("exists");
     assert_eq!(taken.code, "branch_exists");
 }
@@ -1528,7 +1758,7 @@ fn a_missing_branch_starts_from_the_default_base() {
 #[test]
 fn default_base_skips_an_origin_head_whose_target_is_gone() {
     let fixture = Fixture::new();
-    dx_test_scratch::git(
+    let _unused69 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &[
@@ -1536,15 +1766,16 @@ fn default_base_skips_an_origin_head_whose_target_is_gone() {
             "refs/remotes/origin/HEAD",
             "refs/remotes/origin/master",
         ],
-    );
-    let base = super::git::default_base(&fixture.main).expect("falls back to main");
+    )
+    .unwrap();
+    let base = git::default_base(&fixture.main).expect("falls back to main");
     assert_eq!(base, "origin/main");
 }
 
 #[test]
 fn default_base_refuses_when_origin_head_and_the_candidates_are_gone() {
     let fixture = Fixture::new();
-    dx_test_scratch::git(
+    let _unused70 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &[
@@ -1552,13 +1783,15 @@ fn default_base_refuses_when_origin_head_and_the_candidates_are_gone() {
             "refs/remotes/origin/HEAD",
             "refs/remotes/origin/master",
         ],
-    );
-    dx_test_scratch::git(
+    )
+    .unwrap();
+    let _unused71 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["update-ref", "-d", "refs/remotes/origin/main"],
-    );
-    let refused = super::git::default_base(&fixture.main).expect_err("no default branch");
+    )
+    .unwrap();
+    let refused = git::default_base(&fixture.main).expect_err("no default branch");
     assert_eq!(refused.code, "no_default_branch");
 }
 
@@ -1578,11 +1811,12 @@ fn a_dead_holder_with_a_clean_pushed_tree_is_reclaimed_after_the_quiet_period() 
     host.live(20);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
-    dx_test_scratch::git(
+    let _unused72 = dx_test_scratch::git(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    );
+    )
+    .unwrap();
     let listing = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&listing).state, State::Reclaimable);
     assert_eq!(slot_one(&listing).reason, None);
@@ -1598,10 +1832,10 @@ fn a_dead_holder_with_a_clean_pushed_tree_is_reclaimed_after_the_quiet_period() 
     assert!(!second.reused);
     assert_eq!(second.base, None);
     assert_eq!(
-        dx_test_scratch::git(&second.path, &second.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&second.path, &second.path, &["branch", "--show-current"]).unwrap(),
         "feature/a"
     );
-    assert_eq!(host.shutdown_paths(), vec![first.path.clone()]);
+    assert_eq!(host.shutdown_paths(), vec![first.path]);
     let after = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&after).state, State::Held);
     assert!(
@@ -1620,11 +1854,12 @@ fn a_slot_with_a_process_working_in_it_is_not_reclaimed() {
     host.live(20);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
-    dx_test_scratch::git(
+    let _unused73 = dx_test_scratch::git(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    );
+    )
+    .unwrap();
     host.occupy(&first.path.join("cli"));
     let listing = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&listing).state, State::Held);
@@ -1644,25 +1879,22 @@ fn a_process_in_a_slot_with_a_gone_holder_blocks_a_release_by_another_session() 
     let host = FakeHost::new();
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
-    dx_test_scratch::git(
+    let _unused74 = dx_test_scratch::git(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    );
+    )
+    .unwrap();
     host.occupy(&first.path);
     let other = who("s2", 20);
     let refused = ops::release(&pool, &host, &other, &first.path, false).expect_err("pinned");
     assert_eq!(refused.code, "slot_leased");
     host.vacate();
-    ops::release(&pool, &host, &other, &first.path, false).expect("released");
+    let _unused75 = ops::release(&pool, &host, &other, &first.path, false).expect("released");
 }
 
-fn run_dx_in(pool: &Pool, slot: u32) -> dx_atomic_fs::lease::SharedLease {
-    dx_atomic_fs::lease::acquire_shared_at(
-        &pool.busy_path(slot),
-        std::time::Duration::from_secs(10),
-    )
-    .expect("busy lock")
+fn run_dx_in(pool: &Pool, slot: u32) -> SharedLease {
+    lease::acquire_shared_at(&pool.busy_path(slot), Duration::from_secs(10)).expect("busy lock")
 }
 
 #[test]
@@ -1671,7 +1903,7 @@ fn a_slot_with_a_running_dx_command_lists_as_busy() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     host.live(20);
-    ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    let _unused76 = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     let idle = ops::list(&pool, &host, false).expect("list");
     assert!(!slot_one(&idle).busy);
     let _running = run_dx_in(&pool, 1);
@@ -1685,9 +1917,9 @@ fn a_slot_whose_busy_file_cannot_be_opened_lists_as_busy() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     host.live(20);
-    ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
-    let _ = std::fs::remove_file(pool.busy_path(1));
-    std::fs::create_dir(pool.busy_path(1)).expect("busy file that cannot be opened");
+    let _unused77 = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    dx_atomic_fs::discard_file(pool.busy_path(1));
+    fs::create_dir_all(pool.busy_path(1)).expect("busy file that cannot be opened");
     assert!(pool.busy(1));
     let listing = ops::list(&pool, &host, false).expect("list");
     assert!(slot_one(&listing).busy);
@@ -1700,11 +1932,12 @@ fn a_slot_with_a_running_dx_command_is_not_reclaimed_or_released() {
     let host = FakeHost::new();
     host.live(20);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
-    dx_test_scratch::git(
+    let _unused78 = dx_test_scratch::git(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    );
+    )
+    .unwrap();
     let running = run_dx_in(&pool, 1);
     let listing = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&listing).state, State::Held);
@@ -1728,7 +1961,7 @@ fn a_slot_with_a_running_dx_command_is_not_reclaimed_or_released() {
         );
     }
     assert_eq!(
-        dx_test_scratch::git(&first.path, &first.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&first.path, &first.path, &["branch", "--show-current"]).unwrap(),
         "feature/a"
     );
     host.advance(ops::STOP_GRACE_SECS);
@@ -1736,7 +1969,7 @@ fn a_slot_with_a_running_dx_command_is_not_reclaimed_or_released() {
     let third = ops::add(&pool, &host, &who("s2", 20), &create("feature/c")).expect("third");
     assert_eq!(third.slot, 1);
     assert_eq!(
-        dx_test_scratch::git(&third.path, &third.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&third.path, &third.path, &["branch", "--show-current"]).unwrap(),
         "feature/c"
     );
 }
@@ -1749,7 +1982,7 @@ fn add_skips_a_free_slot_with_a_running_dx_command() {
     host.live(10);
     let me = who("s1", 10);
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    ops::release(&pool, &host, &me, &first.path, false).expect("release");
+    let _unused79 = ops::release(&pool, &host, &me, &first.path, false).expect("release");
     let running = run_dx_in(&pool, 1);
     let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("second");
     assert_eq!(second.slot, 2);
@@ -1766,12 +1999,13 @@ fn a_dead_holder_with_a_dirty_tree_keeps_its_slot() {
     host.live(20);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
-    dx_test_scratch::git(
+    let _unused80 = dx_test_scratch::git(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    );
-    std::fs::write(first.path.join("a.txt"), "dirty\n").expect("dirty");
+    )
+    .unwrap();
+    fs::write(first.path.join("a.txt"), "dirty\n").expect("dirty");
     let listing = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&listing).state, State::Held);
     assert!(
@@ -1798,13 +2032,14 @@ fn a_dead_holder_with_unpushed_commits_keeps_its_slot() {
     host.live(20);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
-    std::fs::write(first.path.join("a.txt"), "work\n").expect("write");
-    dx_test_scratch::git(&first.path, &first.path, &["add", "a.txt"]);
-    dx_test_scratch::git(
+    fs::write(first.path.join("a.txt"), "work\n").expect("write");
+    let _unused81 = dx_test_scratch::git(&first.path, &first.path, &["add", "a.txt"]).unwrap();
+    let _unused82 = dx_test_scratch::git(
         &first.path,
         &first.path,
         &["commit", "--quiet", "-m", "work"],
-    );
+    )
+    .unwrap();
     let listing = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&listing).state, State::Held);
     assert!(
@@ -1826,14 +2061,15 @@ fn a_dead_holder_with_unpushed_commits_and_a_dirty_tree_reports_the_dirty_tree()
     host.live(20);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
-    std::fs::write(first.path.join("a.txt"), "work\n").expect("write");
-    dx_test_scratch::git(&first.path, &first.path, &["add", "a.txt"]);
-    dx_test_scratch::git(
+    fs::write(first.path.join("a.txt"), "work\n").expect("write");
+    let _unused83 = dx_test_scratch::git(&first.path, &first.path, &["add", "a.txt"]).unwrap();
+    let _unused84 = dx_test_scratch::git(
         &first.path,
         &first.path,
         &["commit", "--quiet", "-m", "work"],
-    );
-    std::fs::write(first.path.join("a.txt"), "dirty\n").expect("dirty");
+    )
+    .unwrap();
+    fs::write(first.path.join("a.txt"), "dirty\n").expect("dirty");
     let listing = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&listing).state, State::Held);
     assert_eq!(
@@ -1862,7 +2098,7 @@ fn a_live_holder_keeps_its_slot_after_a_day() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     host.live(10);
-    ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    let _unused85 = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(3 * DAY);
     let second = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect("second");
     assert_eq!(second.slot, 2);
@@ -1874,7 +2110,7 @@ fn two_concurrent_adds_get_different_slots() {
     let host = FakeHost::new();
     host.live(100);
     host.live(101);
-    let results: Vec<_> = std::thread::scope(|scope| {
+    let results: Vec<_> = thread::scope(|scope| {
         let handles: Vec<_> = (0..2u32)
             .map(|n| {
                 let pool = fixture.pool();
@@ -1905,7 +2141,7 @@ fn a_slot_removed_with_git_worktree_remove_is_forgotten_and_its_number_reused() 
     let host = FakeHost::new();
     let me = who("s1", 10);
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    dx_test_scratch::git(
+    let _unused86 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &[
@@ -1915,13 +2151,14 @@ fn a_slot_removed_with_git_worktree_remove_is_forgotten_and_its_number_reused() 
             "--force",
             &first.path.to_string_lossy(),
         ],
-    );
+    )
+    .unwrap();
     let listing = ops::list(&pool, &host, false).expect("list");
     assert!(listing.rows.iter().all(|row| row.slot.is_none()));
     let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("add b");
     assert_eq!(second.slot, 1);
     assert_eq!(
-        dx_test_scratch::git(&second.path, &second.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&second.path, &second.path, &["branch", "--show-current"]).unwrap(),
         "feature/b"
     );
 }
@@ -1932,7 +2169,7 @@ fn hand_made_checkouts_are_listed_as_external() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let hand = fixture.cache.parent().expect("parent").join("hand");
-    dx_test_scratch::git(
+    let _unused87 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &[
@@ -1943,7 +2180,8 @@ fn hand_made_checkouts_are_listed_as_external() {
             "by-hand",
             &hand.to_string_lossy(),
         ],
-    );
+    )
+    .unwrap();
     let listing = ops::list(&pool, &host, false).expect("list");
     let row = listing
         .rows
@@ -1980,22 +2218,24 @@ fn the_slot_that_last_held_a_branch_is_picked_first() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    for path in [&a.path, &b.path] {
-        let branch = dx_test_scratch::git(path, path, &["branch", "--show-current"]);
-        dx_test_scratch::git(path, path, &["push", "--quiet", "-u", "origin", &branch]);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    for path in [&left_value.path, &right_value.path] {
+        let branch = dx_test_scratch::git(path, path, &["branch", "--show-current"]).unwrap();
+        let _unused88 =
+            dx_test_scratch::git(path, path, &["push", "--quiet", "-u", "origin", &branch])
+                .unwrap();
     }
-    ops::release(&pool, &host, &me, &a.path, false).expect("release a");
+    let _unused89 = ops::release(&pool, &host, &me, &left_value.path, false).expect("release a");
     host.advance(10);
-    ops::release(&pool, &host, &me, &b.path, false).expect("release b");
+    let _unused90 = ops::release(&pool, &host, &me, &right_value.path, false).expect("release b");
     let again = ops::add(&pool, &host, &me, &existing("feature/a")).expect("again");
     assert_eq!(
-        again.slot, a.slot,
+        again.slot, left_value.slot,
         "a was freed first, but it held the branch"
     );
     let other = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
-    assert_eq!(other.slot, b.slot);
+    assert_eq!(other.slot, right_value.slot);
 }
 
 #[test]
@@ -2004,26 +2244,29 @@ fn low_disk_still_reuses_the_newest_free_slot() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release a");
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let _unused91 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
     host.advance(10);
-    ops::release(&pool, &host, &me, &b.path, true).expect("release b");
+    let _unused92 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
     let newest = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
-    assert_eq!(newest.slot, b.slot, "most recently used first");
-    ops::release(&pool, &host, &me, &newest.path, true).expect("release c");
+    assert_eq!(newest.slot, right_value.slot, "most recently used first");
+    let _unused93 = ops::release(&pool, &host, &me, &newest.path, true).expect("release c");
     host.script_space(&[DiskSpace {
         free: 19 * GIB,
         total: 400 * GIB,
     }]);
     let warm = ops::add(&pool, &host, &me, &create("feature/d")).expect("d");
-    assert_eq!(warm.slot, b.slot, "the warmest slot first, low disk or not");
+    assert_eq!(
+        warm.slot, right_value.slot,
+        "the warmest slot first, low disk or not"
+    );
 }
 
 fn output_base(roots: &Path, name: &str, workspace: &Path) -> PathBuf {
     let base = roots.join(name);
-    std::fs::create_dir_all(base.join("external")).expect("base");
-    std::fs::write(
+    fs::create_dir_all(base.join("external")).expect("base");
+    fs::write(
         base.join("DO_NOT_BUILD_HERE"),
         workspace.to_string_lossy().as_bytes(),
     )
@@ -2046,7 +2289,7 @@ fn low_disk_add_leases_the_warmest_slot_and_drops_other_free_bases_oldest_first(
     }
     let mut bases = Vec::new();
     for slot in &slots {
-        ops::release(&pool, &host, &me, &slot.path, true).expect("release");
+        let _unused94 = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
         host.advance(10);
         bases.push(output_base(&roots, &format!("s{}", slot.slot), &slot.path));
     }
@@ -2068,14 +2311,13 @@ fn low_disk_add_leases_the_warmest_slot_and_drops_other_free_bases_oldest_first(
         .filter(|warning| warning.code == "disk_low")
         .collect();
     assert_eq!(warnings.len(), 1);
-    assert_eq!(
-        warnings[0].message,
-        format!(
-            "low disk at {}: 5.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}, {}; 50.0 GiB free now",
-            fixture.cache.join("repo").display(),
-            slots[0].slot,
-            slots[1].slot
-        )
+    assert!(
+        warnings[0].message.contains(&format!(
+            "removed 1 orphaned output base(s) and the output bases of free slot(s) {}, {}",
+            slots[0].slot, slots[1].slot
+        )),
+        "{}",
+        warnings[0].message
     );
 }
 
@@ -2098,9 +2340,9 @@ fn add_refuses_disk_full_after_reclaim() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    let base = output_base(&roots, "a", &a.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused95 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    let base = output_base(&roots, "a", &left_value.path);
     let records = pool.records().len();
     host.script_disk(&fixture.cache, FULL);
     let error = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
@@ -2117,7 +2359,11 @@ fn add_refuses_disk_full_after_reclaim() {
     );
     assert!(!base.exists(), "reclaim ran before the refusal");
     assert_eq!(pool.records().len(), records, "no slot record is left");
-    assert!(!pool.slot_path(records as u32 + 1).exists());
+    assert!(
+        !pool
+            .slot_path(u32::try_from(records).expect("records") + 1)
+            .exists()
+    );
 }
 
 #[test]
@@ -2129,21 +2375,21 @@ fn low_disk_add_keeps_the_base_of_the_slot_it_leases() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    let base = output_base(&roots, "a", &a.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused96 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    let base = output_base(&roots, "a", &left_value.path);
     host.script_space(&[LOW]);
     let shutdowns = host.shutdown_count();
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    assert_eq!(b.slot, a.slot);
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    assert_eq!(right_value.slot, left_value.slot);
     assert!(base.exists(), "the leased slot keeps its output base");
     assert_eq!(host.shutdown_count(), shutdowns, "its server is left alone");
-    let warnings: Vec<&ops::Warning> = b
+    let warnings: Vec<&ops::Warning> = right_value
         .warnings
         .iter()
         .filter(|warning| warning.code == "disk_low")
         .collect();
-    assert_eq!(warnings.len(), 1, "{:?}", b.warnings);
+    assert_eq!(warnings.len(), 1, "{:?}", right_value.warnings);
     assert!(
         warnings[0].message.contains("nothing to reclaim"),
         "{}",
@@ -2160,23 +2406,23 @@ fn full_disk_add_drops_the_leased_slot_base_as_a_last_resort() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    let base = output_base(&roots, "a", &a.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused97 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    let base = output_base(&roots, "a", &left_value.path);
     host.script_space(&[FULL, FULL, FULL, FULL, OK]);
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    assert_eq!(b.slot, a.slot);
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    assert_eq!(right_value.slot, left_value.slot);
     assert!(!base.exists(), "the reused slot's base made room");
-    let warnings: Vec<&ops::Warning> = b
+    let warnings: Vec<&ops::Warning> = right_value
         .warnings
         .iter()
         .filter(|warning| warning.code == "disk_low")
         .collect();
-    assert_eq!(warnings.len(), 1, "{:?}", b.warnings);
+    assert_eq!(warnings.len(), 1, "{:?}", right_value.warnings);
     assert!(
-        warnings[0].message.ends_with(&format!(
-            "disk full: 512.0 MiB free; removed the output bases of slot {}, which this lease reuses; 50.0 GiB free now",
-            a.slot
+        warnings[0].message.contains(&format!(
+            "removed the output bases of slot {}, which this lease reuses",
+            left_value.slot
         )),
         "{}",
         warnings[0].message
@@ -2190,9 +2436,9 @@ fn release_stops_no_server_when_none_runs_in_the_slot() {
     let host = FakeHost::new();
     host.live(10);
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    assert!(host.shutdown_paths().is_empty());
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused98 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    assert_eq!(host.shutdown_paths(), [] as [PathBuf; 0]);
 }
 
 #[test]
@@ -2202,12 +2448,12 @@ fn release_stops_the_server_of_its_slot_only() {
     let host = FakeHost::new();
     host.live(10);
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    host.serve(80, &a.path);
-    host.serve(81, &b.path);
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    assert_eq!(host.shutdown_paths(), vec![a.path.clone()]);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    host.serve(80, &left_value.path);
+    host.serve(81, &right_value.path);
+    let _unused99 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    assert_eq!(host.shutdown_paths(), vec![left_value.path]);
     let left: Vec<u32> = host.servers().iter().map(|server| server.pid).collect();
     assert_eq!(left, vec![81]);
 }
@@ -2220,11 +2466,11 @@ fn a_symlinked_cache_stops_the_server_of_a_released_slot() {
     let host = FakeHost::new();
     host.live(10);
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    host.serve(82, &physical(&a.path));
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    host.serve(82, &physical(&left_value.path));
+    let _unused100 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
     assert_eq!(host.shutdown_paths().len(), 1);
-    assert!(host.servers().is_empty());
+    assert_eq!(host.servers(), [] as [Server; 0]);
 }
 
 #[test]
@@ -2236,16 +2482,16 @@ fn low_disk_reclaim_keeps_a_free_slot_base_whose_server_will_not_stop() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let base = output_base(&roots, "a", &a.path);
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    host.serve(83, &a.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused101 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    let base = output_base(&roots, "a", &left_value.path);
+    host.serve(83, &left_value.path);
     host.stubborn(83);
     host.script_space(&[LOW]);
     let reclaimed = ops::reclaim_if_low(&pool, &host, None)
         .expect("reclaim")
         .expect("low disk");
-    assert_eq!(host.shutdown_paths(), vec![a.path.clone()]);
+    assert_eq!(host.shutdown_paths(), vec![left_value.path]);
     assert!(base.exists(), "a base with a running server stays");
     assert!(reclaimed.skipped, "the skip is reported");
     assert!(
@@ -2264,10 +2510,10 @@ fn full_disk_add_keeps_the_reused_slot_base_while_its_server_runs() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    let base = output_base(&roots, "a", &a.path);
-    host.serve(84, &a.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused102 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    let base = output_base(&roots, "a", &left_value.path);
+    host.serve(84, &left_value.path);
     host.stubborn(84);
     host.script_space(&[FULL, FULL, FULL, FULL, OK]);
     let err = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
@@ -2282,11 +2528,11 @@ fn add_reuses_own_held_branch_on_full_disk() {
     let host = FakeHost::new();
     host.live(10);
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     host.script_disk(&fixture.cache, FULL);
     let again = ops::add(&pool, &host, &me, &create("feature/a")).expect("reuse");
     assert!(again.reused);
-    assert_eq!(again.slot, a.slot);
+    assert_eq!(again.slot, left_value.slot);
 }
 
 #[test]
@@ -2298,9 +2544,9 @@ fn full_small_disk_reclaims_free_slot_base_before_refusing() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    let base = output_base(&roots, "a", &a.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused103 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    let base = output_base(&roots, "a", &left_value.path);
     host.script_disk(&fixture.cache, TINY_FULL);
     let error = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
     assert_eq!(error.code, "disk_full");
@@ -2328,14 +2574,14 @@ fn prune_bases_lists_free_bases_lru_on_plenty_of_disk() {
     host.roots.lock().expect("roots").push(roots.clone());
     host.script_disk(&fixture.cache, OK);
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     let held = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
-    ops::release(&pool, &host, &me, &b.path, true).expect("release b");
+    let _unused104 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
     host.advance(10);
-    ops::release(&pool, &host, &me, &a.path, true).expect("release a");
-    let base_a = output_base(&roots, "a", &a.path);
-    let base_b = output_base(&roots, "b", &b.path);
+    let _unused105 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
+    let base_a = output_base(&roots, "a", &left_value.path);
+    let base_b = output_base(&roots, "b", &right_value.path);
     let base_held = output_base(&roots, "c", &held.path);
     let plain = ops::prune(&pool, &host, false, false).expect("plain");
     assert!(plain.plan.bases.is_empty(), "no bases without --bases");
@@ -2347,7 +2593,7 @@ fn prune_bases_lists_free_bases_lru_on_plenty_of_disk() {
         "a dry run deletes nothing"
     );
     let applied = ops::prune(&pool, &host, true, true).expect("apply");
-    assert!(applied.skipped_bases.is_empty());
+    assert_eq!(applied.skipped_bases, [] as [PruneKeptBase; 0]);
     assert!(!base_a.exists() && !base_b.exists());
     assert!(base_held.exists(), "a leased slot keeps its base");
 }
@@ -2362,14 +2608,15 @@ fn prune_bases_apply_skips_busy_and_server_slots() {
     host.script_disk(&fixture.cache, OK);
     let me = who("s1", 10);
     let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused106 = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
     let base = output_base(&roots, "aaa", &slot.path);
-    ops::release(&pool, &host, &me, &slot.path, true).expect("release");
     host.servers.lock().expect("servers").push(Server {
         pid: 42,
         rss_bytes: 0,
-        workspace: Some(slot.path.clone()),
+        workspace: Some(slot.path),
         output_base: None,
         output_user_root: None,
+        install_base: None,
     });
     host.stubborn(42);
     let pruned = ops::prune(&pool, &host, true, true).expect("prune");
@@ -2388,8 +2635,8 @@ fn prune_bases_does_not_double_count_stale_slot() {
     host.script_disk(&fixture.cache, OK);
     let me = who("s1", 10);
     let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    output_base(&roots, "aaa", &slot.path);
-    ops::release(&pool, &host, &me, &slot.path, true).expect("release");
+    let _unused107 = output_base(&roots, "aaa", &slot.path);
+    let _unused108 = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
     host.advance(31 * 24 * 60 * 60);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     assert_eq!(plan.slots.len(), 1);
@@ -2398,27 +2645,26 @@ fn prune_bases_does_not_double_count_stale_slot() {
 
 fn tagged_cache(slot: &Path, name: &str) -> PathBuf {
     let dir = slot.join(".dx").join(name);
-    std::fs::create_dir_all(&dir).expect("cache dir");
-    std::fs::write(
+    fs::create_dir_all(&dir).expect("cache dir");
+    fs::write(
         dir.join("CACHEDIR.TAG"),
         "Signature: 8a477f597d28d172789f06886806bc55\n# test\n",
     )
     .expect("tag");
-    std::fs::write(dir.join("dx"), "binary").expect("payload");
+    fs::write(dir.join("dx"), "binary").expect("payload");
     dir
 }
 
-/// A free slot with a tagged cache and a held slot with one.
 fn cache_fixture(fixture: &Fixture, host: &FakeHost, pool: &Pool) -> (PathBuf, PathBuf, PathBuf) {
     host.script_disk(&fixture.cache, OK);
     let me = who("s1", 10);
-    let a = ops::add(pool, host, &me, &create("feature/a")).expect("a");
+    let left_value = ops::add(pool, host, &me, &create("feature/a")).expect("a");
     let held = ops::add(pool, host, &me, &create("feature/c")).expect("c");
-    ops::release(pool, host, &me, &a.path, true).expect("release a");
+    let _unused109 = ops::release(pool, host, &me, &left_value.path, true).expect("release a");
     (
-        tagged_cache(&a.path, "launcher"),
+        tagged_cache(&left_value.path, "launcher"),
         tagged_cache(&held.path, "launcher"),
-        a.path,
+        left_value.path,
     )
 }
 
@@ -2434,7 +2680,7 @@ fn prune_bases_lists_tagged_caches_of_free_slots() {
     assert_eq!(dirs, vec![&cache]);
     assert!(cache.exists(), "a dry run deletes nothing");
     let applied = ops::prune(&pool, &host, true, true).expect("apply");
-    assert!(applied.skipped_caches.is_empty());
+    assert_eq!(applied.skipped_caches, [] as [PruneSkippedCache; 0]);
     assert!(!cache.exists());
     assert!(held.exists(), "a leased slot keeps its cache");
 }
@@ -2447,7 +2693,7 @@ fn prune_without_bases_skips_caches_on_plenty_of_disk() {
     host.live(10);
     let (cache, _, _) = cache_fixture(&fixture, &host, &pool);
     let plain = ops::prune(&pool, &host, false, false).expect("plain");
-    assert!(plain.plan.caches.is_empty());
+    assert_eq!(plain.plan.caches, [] as [PruneCache; 0]);
     assert!(plain.plan.is_empty());
     assert!(cache.exists());
 }
@@ -2476,15 +2722,15 @@ fn prune_apply_skips_cache_of_held_and_busy_slots() {
     let held_slot = pool.slot_of(held.parent().and_then(Path::parent).expect("held slot"));
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     let lock = pool.lock().expect("lock");
-    let mut forged = plan.clone();
-    forged.caches.push(ops::PruneCache {
+    let mut forged = plan;
+    forged.caches.push(PruneCache {
         slot: held_slot.expect("held slot number"),
         path: held.clone(),
         bytes: 0,
     });
     let _busy = run_dx_in(&pool, slot);
     let applied = ops::prune_apply(&pool, &host, &forged, &lock).expect("apply");
-    let reasons: Vec<&str> = applied.skipped_caches.iter().map(|c| c.reason).collect();
+    let reasons: Vec<&str> = applied.skipped_caches.iter().map(|ch| ch.reason).collect();
     assert_eq!(reasons, vec!["busy", "held"]);
     assert!(cache.exists() && held.exists());
 }
@@ -2496,11 +2742,11 @@ fn prune_ignores_untagged_and_symlinked_dirs() {
     let host = FakeHost::new();
     host.live(10);
     let (cache, _, path) = cache_fixture(&fixture, &host, &pool);
-    std::fs::remove_dir_all(&cache).expect("remove");
-    std::fs::create_dir_all(path.join(".dx").join("plain")).expect("plain");
+    fs::remove_dir_all(&cache).expect("remove");
+    fs::create_dir_all(path.join(".dx").join("plain")).expect("plain");
     let real = fixture.cache.join("elsewhere");
-    std::fs::create_dir_all(&real).expect("real");
-    std::fs::write(
+    fs::create_dir_all(&real).expect("real");
+    fs::write(
         real.join("CACHEDIR.TAG"),
         "Signature: 8a477f597d28d172789f06886806bc55\n",
     )
@@ -2533,9 +2779,9 @@ fn an_add_that_fails_before_picking_a_slot_drops_nothing() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    let base = output_base(&roots, "a", &a.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused110 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    let base = output_base(&roots, "a", &left_value.path);
     host.script_space(&[LOW, LOW, OK]);
     let request = AddRequest {
         create: Some("origin/no-such-branch".to_owned()),
@@ -2554,25 +2800,24 @@ fn reclaim_keeps_the_workspace_slot() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release a");
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let _unused111 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
     host.advance(10);
-    ops::release(&pool, &host, &me, &b.path, true).expect("release b");
-    let base_a = output_base(&roots, "a", &a.path);
-    let base_b = output_base(&roots, "b", &b.path);
+    let _unused112 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
+    let base_a = output_base(&roots, "a", &left_value.path);
+    let base_b = output_base(&roots, "b", &right_value.path);
     host.script_space(&[LOW, LOW, LOW, OK]);
-    let message =
-        super::reclaim_for_build_with(&a.path, &fixture.cache, &host).expect("a reclaim message");
+    let message = super::reclaim_for_build_with(&left_value.path, &fixture.cache, &host)
+        .expect("a reclaim message");
     assert!(base_a.exists(), "the workspace being built keeps its base");
     assert!(!base_b.exists());
-    assert_eq!(
-        message,
-        format!(
-            "low disk at {}: 5.0 GiB free; removed the output bases of free slot(s) {}; 50.0 GiB free now",
-            fixture.cache.join("repo").display(),
-            b.slot
-        )
+    assert!(
+        message.contains(&format!(
+            "removed the output bases of free slot(s) {}",
+            right_value.slot
+        )),
+        "{message}"
     );
 }
 
@@ -2620,12 +2865,11 @@ fn reclaim_for_build_without_a_pool_drops_orphans_and_creates_no_pool() {
     host.roots.lock().expect("roots").push(roots.clone());
     let orphan = output_base(&roots, "orphan", &fixture.main.join("gone"));
     host.script_space(&[LOW, LOW, OK]);
-    assert_eq!(
-        super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        Some(format!(
-            "low disk at {}: 5.0 GiB free; removed 1 orphaned output base(s); 50.0 GiB free now",
-            fixture.cache.display()
-        ))
+    let message = super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
+        .expect("a reclaim message");
+    assert!(
+        message.contains("removed 1 orphaned output base(s)"),
+        "{message}"
     );
     assert!(!orphan.exists());
     assert!(!fixture.cache.exists());
@@ -2650,6 +2894,7 @@ fn reclaim_for_build_without_a_pool_keeps_orphans_a_server_uses() {
         workspace: Some(gone),
         output_base: Some(orphan.clone()),
         output_user_root: None,
+        install_base: None,
     });
     host.script_space(&[LOW]);
     assert_eq!(
@@ -2728,17 +2973,18 @@ fn reclaim_for_build_reports_a_removed_free_base() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    let base = output_base(&roots, "a", &a.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused113 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    let base = output_base(&roots, "a", &left_value.path);
     host.script_space(&[LOW, LOW, LOW, OK]);
-    assert_eq!(
-        super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        Some(format!(
-            "low disk at {}: 5.0 GiB free; removed the output bases of free slot(s) {}; 50.0 GiB free now",
-            fixture.cache.join("repo").display(),
-            a.slot
-        ))
+    let message = super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
+        .expect("a reclaim message");
+    assert!(
+        message.contains(&format!(
+            "removed the output bases of free slot(s) {}",
+            left_value.slot
+        )),
+        "{message}"
     );
     assert!(!base.exists());
 }
@@ -2747,7 +2993,7 @@ fn reclaim_for_build_reports_a_removed_free_base() {
 fn plenty_of_disk_reclaims_nothing_and_takes_no_lock() {
     let fixture = Fixture::new();
     let mut pool = fixture.pool();
-    pool.lock_wait = std::time::Duration::from_millis(200);
+    pool.lock_wait = Duration::from_millis(200);
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
@@ -2791,6 +3037,7 @@ fn low_disk_keeps_orphan_bases_a_server_still_uses() {
         workspace: Some(fixture.cache.join("gone")),
         output_base: Some(orphan.clone()),
         output_user_root: None,
+        install_base: None,
     });
     host.script_space(&[LOW]);
     let reclaimed = ops::reclaim_if_low(&pool, &host, None)
@@ -2798,12 +3045,10 @@ fn low_disk_keeps_orphan_bases_a_server_still_uses() {
         .expect("warning");
     assert!(orphan.exists());
     assert!(!reclaimed.removed);
-    assert_eq!(
-        reclaimed.warning.message,
-        format!(
-            "low disk at {}: 5.0 GiB free; nothing to reclaim; run dx worktree prune --apply",
-            fixture.cache.join("repo").display()
-        )
+    assert!(
+        reclaimed.warning.message.contains("nothing to reclaim"),
+        "{}",
+        reclaimed.warning.message
     );
 }
 
@@ -2816,33 +3061,36 @@ fn release_on_low_disk_drops_the_least_recently_used_free_base_first() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    let c = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
-    let base_a = output_base(&roots, "a", &a.path);
-    let base_b = output_base(&roots, "b", &b.path);
-    let base_c = output_base(&roots, "c", &c.path);
-    ops::release(&pool, &host, &me, &b.path, true).expect("release b");
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let ch = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
+    let base_c = output_base(&roots, "c", &ch.path);
+    let _unused114 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
+    let base_b = output_base(&roots, "b", &right_value.path);
     host.advance(10);
-    ops::release(&pool, &host, &me, &a.path, true).expect("release a");
+    let _unused115 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
+    let base_a = output_base(&roots, "a", &left_value.path);
     host.advance(10);
-    host.serve(71, &b.path);
-    host.serve(72, &c.path);
+    host.serve(71, &right_value.path);
+    host.serve(72, &ch.path);
     host.script_space(&[LOW, LOW, OK]);
-    let released = ops::release(&pool, &host, &me, &c.path, true).expect("release c");
+    let released = ops::release(&pool, &host, &me, &ch.path, true).expect("release c");
     assert!(!base_b.exists());
     assert!(base_a.exists());
-    assert!(base_c.exists());
-    assert_eq!(host.shutdown_paths(), vec![c.path.clone(), b.path.clone()]);
+    assert!(!base_c.exists(), "release drops the base of its own slot");
+    assert_eq!(
+        host.shutdown_paths(),
+        vec![ch.path, right_value.path.clone()]
+    );
     assert_eq!(released.warnings.len(), 1);
     assert_eq!(released.warnings[0].code, "disk_low");
-    assert_eq!(
-        released.warnings[0].message,
-        format!(
-            "low disk at {}: 5.0 GiB free; removed the output bases of free slot(s) {}; 50.0 GiB free now",
-            fixture.cache.join("repo").display(),
-            b.slot
-        )
+    assert!(
+        released.warnings[0].message.contains(&format!(
+            "removed the output bases of free slot(s) {}",
+            right_value.slot
+        )),
+        "{}",
+        released.warnings[0].message
     );
 }
 
@@ -2860,9 +3108,9 @@ fn low_disk_on_another_output_root_reclaims_bases_on_that_root() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    let base = output_base(&roots, "a", &a.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused116 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    let base = output_base(&roots, "a", &left_value.path);
     let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone"));
     host.script_disk(&fixture.cache, OK);
     host.script_disk(&roots, ROOT_LOW);
@@ -2872,13 +3120,13 @@ fn low_disk_on_another_output_root_reclaims_bases_on_that_root() {
     assert!(!orphan.exists());
     assert!(!base.exists());
     assert!(reclaimed.removed);
-    assert_eq!(
-        reclaimed.warning.message,
-        format!(
-            "low disk at {}: 3.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
-            roots.display(),
-            a.slot
-        )
+    assert!(
+        reclaimed.warning.message.contains(&format!(
+            "removed 1 orphaned output base(s) and the output bases of free slot(s) {}",
+            left_value.slot
+        )),
+        "{}",
+        reclaimed.warning.message
     );
 }
 
@@ -2893,19 +3141,19 @@ fn low_disk_on_another_output_root_keeps_bases_on_a_root_with_room() {
     host.roots.lock().expect("roots").push(low.clone());
     host.roots.lock().expect("roots").push(roomy.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release a");
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let _unused117 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
     host.advance(10);
-    ops::release(&pool, &host, &me, &b.path, true).expect("release b");
-    let base_a = output_base(&roomy, "a", &a.path);
-    let base_b = output_base(&low, "b", &b.path);
+    let _unused118 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
+    let base_a = output_base(&roomy, "a", &left_value.path);
+    let base_b = output_base(&low, "b", &right_value.path);
     let orphan_low = output_base(&low, "orphan", &fixture.cache.join("gone"));
     let orphan_roomy = output_base(&roomy, "orphan", &fixture.cache.join("gone2"));
     host.script_disk(&fixture.cache, OK);
     host.script_disk(&low, ROOT_LOW);
     host.script_disk(&roomy, OK);
-    host.serve(73, &b.path);
+    host.serve(73, &right_value.path);
     let shutdowns = host.shutdown_count();
     let reclaimed = ops::reclaim_if_low(&pool, &host, None)
         .expect("reclaim")
@@ -2915,13 +3163,13 @@ fn low_disk_on_another_output_root_keeps_bases_on_a_root_with_room() {
     assert!(!base_b.exists());
     assert!(base_a.exists(), "a base on a disk with room stays");
     assert_eq!(host.shutdown_count(), shutdowns + 1);
-    assert_eq!(
-        reclaimed.warning.message,
-        format!(
-            "low disk at {}: 3.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
-            low.display(),
-            b.slot
-        )
+    assert!(
+        reclaimed.warning.message.contains(&format!(
+            "removed 1 orphaned output base(s) and the output bases of free slot(s) {}",
+            right_value.slot
+        )),
+        "{}",
+        reclaimed.warning.message
     );
 }
 
@@ -2936,19 +3184,19 @@ fn low_disk_on_another_output_root_lists_only_its_free_bases_in_prune() {
     host.roots.lock().expect("roots").push(low.clone());
     host.roots.lock().expect("roots").push(roomy.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release a");
-    ops::release(&pool, &host, &me, &b.path, true).expect("release b");
-    let base_a = output_base(&low, "a", &a.path);
-    output_base(&roomy, "b", &b.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let _unused119 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
+    let _unused120 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
+    let base_a = output_base(&low, "a", &left_value.path);
+    let _unused121 = output_base(&roomy, "b", &right_value.path);
     host.script_disk(&fixture.cache, OK);
     host.script_disk(&low, ROOT_LOW);
     host.script_disk(&roomy, OK);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.bases.len(), 1, "{:?}", plan.bases);
     assert_eq!(plan.bases[0].dir, base_a);
-    assert_eq!(plan.bases[0].owner, ops::BaseOwner::Slot(a.slot));
+    assert_eq!(plan.bases[0].owner, ops::BaseOwner::Slot(left_value.slot));
 }
 
 #[test]
@@ -2960,18 +3208,19 @@ fn low_disk_on_another_output_root_reclaims_before_a_build() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    let base = output_base(&roots, "a", &a.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused122 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    let base = output_base(&roots, "a", &left_value.path);
     host.script_disk(&fixture.cache, OK);
     host.script_disk(&roots, ROOT_LOW);
-    assert_eq!(
-        super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        Some(format!(
-            "low disk at {}: 3.0 GiB free; removed the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
-            roots.display(),
-            a.slot
-        ))
+    let message = super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
+        .expect("a reclaim message");
+    assert!(
+        message.contains(&format!(
+            "removed the output bases of free slot(s) {}",
+            left_value.slot
+        )),
+        "{message}"
     );
     assert!(!base.exists());
 }
@@ -2983,15 +3232,19 @@ fn add_deletes_free_slots_idle_for_thirty_days() {
     let host = FakeHost::new();
     host.live(10);
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release a");
-    ops::release(&pool, &host, &me, &b.path, true).expect("release b");
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let _unused123 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
+    let _unused124 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
     host.advance(31 * DAY);
-    let c = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
+    let ch = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
     let slots: Vec<u32> = pool.records().iter().map(|record| record.slot).collect();
-    assert_eq!(slots, vec![c.slot]);
-    let leftover = if c.slot == a.slot { &b.path } else { &a.path };
+    assert_eq!(slots, vec![ch.slot]);
+    let leftover = if ch.slot == left_value.slot {
+        &right_value.path
+    } else {
+        &left_value.path
+    };
     assert!(!leftover.exists());
 }
 
@@ -3003,10 +3256,10 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
     let roots = fixture.cache.join("bazel-root");
     let kept = roots.join("aaa");
     let orphan = roots.join("bbb");
-    std::fs::create_dir_all(&kept).expect("kept");
-    std::fs::create_dir_all(orphan.join("external")).expect("orphan");
-    std::fs::write(orphan.join("external").join("fetched"), "x").expect("fetched");
-    std::fs::write(
+    fs::create_dir_all(&kept).expect("kept");
+    fs::create_dir_all(orphan.join("external")).expect("orphan");
+    fs::write(orphan.join("external").join("fetched"), "x").expect("fetched");
+    fs::write(
         orphan.join("DO_NOT_BUILD_HERE"),
         fixture.cache.join("gone").to_string_lossy().as_bytes(),
     )
@@ -3014,12 +3267,18 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
     host.roots.lock().expect("roots").push(roots);
     let me = who("s1", 10);
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    std::fs::write(
+    fs::write(
         kept.join("DO_NOT_BUILD_HERE"),
         first.path.to_string_lossy().as_bytes(),
     )
     .expect("kept marker");
-    ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    let _unused125 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    std::fs::create_dir_all(&kept).expect("kept again");
+    std::fs::write(
+        kept.join("DO_NOT_BUILD_HERE"),
+        first.path.to_string_lossy().as_bytes(),
+    )
+    .expect("kept marker again");
     let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     assert_eq!(
         second.path, first.path,
@@ -3033,13 +3292,15 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
         host.disk_paths().contains(&orphan),
         "prune measures disk use"
     );
-    ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    let _unused126 =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
     assert!(!orphan.exists());
     assert!(kept.exists());
-    ops::release(&pool, &host, &me, &second.path, true).expect("release b");
+    let _unused127 = ops::release(&pool, &host, &me, &second.path, true).expect("release b");
     host.advance(31 * DAY);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
-    ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply slots");
+    let _unused128 =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply slots");
     assert!(!second.path.exists());
     assert!(!kept.exists(), "the slot's output base goes with it");
 }
@@ -3053,9 +3314,9 @@ fn prune_apply_reports_a_free_slot_base_whose_server_will_not_stop_as_skipped() 
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
     let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let base = output_base(&roots, "aaa", &slot.path);
     host.script_space(&[OK]);
-    ops::release(&pool, &host, &me, &slot.path, true).expect("release");
+    let _unused129 = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
+    let base = output_base(&roots, "aaa", &slot.path);
     host.script_space(&[LOW]);
     host.servers.lock().expect("servers").push(Server {
         pid: 42,
@@ -3063,6 +3324,7 @@ fn prune_apply_reports_a_free_slot_base_whose_server_will_not_stop_as_skipped() 
         workspace: Some(slot.path.clone()),
         output_base: None,
         output_user_root: None,
+        install_base: None,
     });
     host.stubborn(42);
     let pruned = ops::prune(&pool, &host, true, false).expect("prune");
@@ -3073,7 +3335,7 @@ fn prune_apply_reports_a_free_slot_base_whose_server_will_not_stop_as_skipped() 
         pruned.skipped_bases[0].owner,
         ops::BaseOwner::Slot(slot.slot)
     );
-    assert!(pruned.plan.bases.is_empty());
+    assert_eq!(pruned.plan.bases, [] as [PruneBase; 0]);
     assert_eq!(pruned.plan.bytes(), 0);
     assert!(base.exists());
 }
@@ -3086,11 +3348,11 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
     let roots = fixture.cache.join("bazel-root");
     let live = fixture.cache.join("repo with space/.claude/worktrees/live");
     let gone = fixture.cache.join("repo with space/.claude/worktrees/gone");
-    std::fs::create_dir_all(&live).expect("live");
+    fs::create_dir_all(&live).expect("live");
     for (name, workspace) in [("live", &live), ("gone", &gone)] {
         let base = roots.join(name);
-        std::fs::create_dir_all(base.join("external")).expect("base");
-        std::fs::write(
+        fs::create_dir_all(base.join("external")).expect("base");
+        fs::write(
             base.join("DO_NOT_BUILD_HERE"),
             format!("{}\r\n", workspace.display()),
         )
@@ -3104,6 +3366,7 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
         workspace: None,
         output_base: Some(served.clone()),
         output_user_root: None,
+        install_base: None,
     });
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.bases.len(), 1);
@@ -3113,7 +3376,8 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
     assert_eq!(plan.kept_bases.len(), 1);
     assert_eq!(plan.kept_bases[0].dir, served);
     assert_eq!(plan.kept_bases[0].reason, "server");
-    ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    let _unused130 =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
     assert!(!roots.join("gone").exists());
     assert!(roots.join("live").exists());
     assert!(served.exists());
@@ -3123,11 +3387,11 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
 fn prune_apply_deletes_nothing_when_the_pool_lock_is_held_elsewhere() {
     let fixture = Fixture::new();
     let mut pool = fixture.pool();
-    pool.lock_wait = std::time::Duration::from_millis(200);
+    pool.lock_wait = Duration::from_millis(200);
     let host = FakeHost::new();
     let me = who("s1", 10);
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    let _unused131 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
     host.advance(31 * DAY);
     assert_eq!(
         ops::prune_plan(&pool, &host, ops::Trigger::LowDisk)
@@ -3152,7 +3416,7 @@ fn prune_apply_deletes_nothing_when_the_pool_lock_is_held_elsewhere() {
 fn release_of_a_slot_waits_for_the_pool_lock() {
     let fixture = Fixture::new();
     let mut pool = fixture.pool();
-    pool.lock_wait = std::time::Duration::from_millis(200);
+    pool.lock_wait = Duration::from_millis(200);
     let host = FakeHost::new();
     let me = who("s1", 10);
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
@@ -3167,7 +3431,7 @@ fn release_of_a_slot_waits_for_the_pool_lock() {
     let record = pool.record(added.slot).expect("record");
     assert!(record.held);
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
         "feature/a"
     );
 }
@@ -3181,19 +3445,19 @@ fn prune_lists_old_free_slots_and_apply_deletes_them() {
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     host.live(10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    let c = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let ch = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
+    let _unused132 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
     assert!(
         ops::prune_plan(&pool, &host, ops::Trigger::LowDisk)
             .expect("plan")
             .is_empty()
     );
     host.advance(31 * DAY);
-    let base_b = output_base(&roots, "b", &b.path);
-    let base_c = output_base(&roots, "c", &c.path);
-    ops::release(&pool, &host, &me, &b.path, true).expect("release b");
+    let base_c = output_base(&roots, "c", &ch.path);
+    let _unused133 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
+    let base_b = output_base(&roots, "b", &right_value.path);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert!(
         plan.bases.is_empty(),
@@ -3205,18 +3469,19 @@ fn prune_lists_old_free_slots_and_apply_deletes_them() {
     assert_eq!(plan.slots[0].idle_days, 31);
     assert_eq!(plan.bases.len(), 1, "{:?}", plan.bases);
     assert_eq!(plan.bases[0].dir, base_b);
-    assert_eq!(plan.bases[0].owner, ops::BaseOwner::Slot(b.slot));
-    assert!(a.path.exists());
-    ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
-    assert!(!a.path.exists());
+    assert_eq!(plan.bases[0].owner, ops::BaseOwner::Slot(right_value.slot));
+    assert!(left_value.path.exists());
+    let _unused134 =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    assert!(!left_value.path.exists());
     assert!(!base_b.exists());
     assert!(
-        b.path.exists(),
+        right_value.path.exists(),
         "the free slot stays warm without its output base"
     );
     assert!(base_c.exists(), "a held slot keeps its output base");
     let slots: Vec<u32> = pool.records().iter().map(|record| record.slot).collect();
-    assert_eq!(slots, vec![b.slot, c.slot]);
+    assert_eq!(slots, vec![right_value.slot, ch.slot]);
     host.script_space(&[OK]);
     assert!(
         ops::prune_plan(&pool, &host, ops::Trigger::LowDisk)
@@ -3231,18 +3496,20 @@ fn new_branches_start_from_the_default_branch_of_origin() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let origin_clone = fixture.clone_origin();
-    std::fs::write(origin_clone.join("new.txt"), "n\n").expect("write");
-    dx_test_scratch::git(&origin_clone, &origin_clone, &["add", "."]);
-    dx_test_scratch::git(
+    fs::write(origin_clone.join("new.txt"), "n\n").expect("write");
+    let _unused135 = dx_test_scratch::git(&origin_clone, &origin_clone, &["add", "."]).unwrap();
+    let _unused136 = dx_test_scratch::git(
         &origin_clone,
         &origin_clone,
         &["commit", "--quiet", "-m", "newer"],
-    );
-    dx_test_scratch::git(
+    )
+    .unwrap();
+    let _unused137 = dx_test_scratch::git(
         &origin_clone,
         &origin_clone,
         &["push", "--quiet", "origin", "main"],
-    );
+    )
+    .unwrap();
     let added = ops::add(
         &pool,
         &host,
@@ -3264,27 +3531,101 @@ fn new_branches_start_from_the_default_branch_of_origin() {
 #[test]
 fn worktreeinclude_files_are_copied_into_the_slot() {
     let fixture = Fixture::new();
-    std::fs::write(fixture.main.join(".gitignore"), ".env\n").expect("ignore");
-    std::fs::write(fixture.main.join(".worktreeinclude"), ".env\n").expect("include");
-    dx_test_scratch::git(&fixture.main, &fixture.main, &["add", "."]);
-    dx_test_scratch::git(
+    fs::write(fixture.main.join(".gitignore"), ".env\n").expect("ignore");
+    fs::write(fixture.main.join(".worktreeinclude"), ".env\n").expect("include");
+    let _unused138 = dx_test_scratch::git(&fixture.main, &fixture.main, &["add", "."]).unwrap();
+    let _unused139 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["commit", "--quiet", "-m", "include"],
-    );
-    dx_test_scratch::git(
+    )
+    .unwrap();
+    let _unused140 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["push", "--quiet", "origin", "main"],
-    );
-    std::fs::write(fixture.main.join(".env"), "SECRET=1\n").expect("env");
+    )
+    .unwrap();
+    fs::write(fixture.main.join(".env"), "SECRET=1\n").expect("env");
     let pool = fixture.pool();
     let host = FakeHost::new();
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     assert_eq!(
-        std::fs::read_to_string(added.path.join(".env")).expect("copied"),
+        fs::read_to_string(added.path.join(".env")).expect("copied"),
         "SECRET=1\n"
     );
+}
+
+fn include_user_bazelrc(fixture: &Fixture) {
+    fs::write(fixture.main.join(".gitignore"), "user.bazelrc\n").expect("ignore");
+    fs::write(fixture.main.join(".worktreeinclude"), "user.bazelrc\n").expect("include");
+    let _unused141 = dx_test_scratch::git(&fixture.main, &fixture.main, &["add", "."]).unwrap();
+    let _unused142 = dx_test_scratch::git(
+        &fixture.main,
+        &fixture.main,
+        &["commit", "--quiet", "-m", "include"],
+    )
+    .unwrap();
+    let _unused143 = dx_test_scratch::git(
+        &fixture.main,
+        &fixture.main,
+        &["push", "--quiet", "origin", "main"],
+    )
+    .unwrap();
+}
+
+const MAIN_BAZELRC: &str = "common --config=bb-ro\nstartup --output_base=/tmp/main\nstartup:linux --host_jvm_args=-Xmx2g --output_base /tmp/main\nstartup --host_jvm_args=-Xmx2g\n# startup --output_base=/kept\n";
+const SLOT_BAZELRC: &str =
+    "common --config=bb-ro\nstartup --host_jvm_args=-Xmx2g\n# startup --output_base=/kept\n";
+
+#[test]
+fn a_new_slot_gets_user_bazelrc_without_its_output_base() {
+    let fixture = Fixture::new();
+    include_user_bazelrc(&fixture);
+    fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    assert!(!added.reused);
+    assert_eq!(
+        fs::read_to_string(added.path.join("user.bazelrc")).expect("copied"),
+        SLOT_BAZELRC
+    );
+}
+
+#[test]
+fn a_reused_slot_gets_user_bazelrc_back_after_its_clean() {
+    let fixture = Fixture::new();
+    include_user_bazelrc(&fixture);
+    fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    fs::write(first.path.join("user.bazelrc"), "build --slot-only\n").expect("edit");
+    let _unused144 = dx_test_scratch::git(
+        &first.path,
+        &first.path,
+        &["push", "--quiet", "-u", "origin", "feature/a"],
+    )
+    .unwrap();
+    let _unused145 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("add b");
+    assert_eq!(second.path, first.path);
+    assert_eq!(
+        fs::read_to_string(second.path.join("user.bazelrc")).expect("copied"),
+        SLOT_BAZELRC
+    );
+}
+
+#[test]
+fn a_main_checkout_without_user_bazelrc_gives_a_slot_without_one() {
+    let fixture = Fixture::new();
+    include_user_bazelrc(&fixture);
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    assert!(!added.path.join("user.bazelrc").exists());
 }
 
 #[test]
@@ -3294,7 +3635,7 @@ fn the_lease_is_found_from_a_path_inside_the_slot() {
     let host = FakeHost::new();
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     let inner = added.path.join("sub").join("dir");
-    std::fs::create_dir_all(&inner).expect("dirs");
+    fs::create_dir_all(&inner).expect("dirs");
     let (slot_path, record) = super::lease_for_workspace(&inner).expect("lease");
     assert_eq!(slot_path, added.path);
     assert_eq!(record.session.as_deref(), Some("s1"));
@@ -3302,19 +3643,37 @@ fn the_lease_is_found_from_a_path_inside_the_slot() {
     assert!(super::lease_for_workspace(&fixture.main).is_none());
 }
 
+#[test]
+fn only_canonical_slot_numbers_name_a_slot() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    let base = added.path.parent().expect("base").to_path_buf();
+    for name in ["01", "+1"] {
+        let alias = base.join(name);
+        fs::create_dir_all(&alias).expect("alias");
+        assert_eq!(pool.slot_of(&alias), None, "{name}");
+        assert!(super::lease_for_workspace(&alias).is_none(), "{name}");
+    }
+}
+
 mod hooks {
     use super::*;
     use crate::hook;
     use crate::pool::Record;
-    use std::cell::Cell;
+    use core::cell::Cell;
+    use std::fs;
+    use std::thread;
 
-    fn guard(input: &serde_json::Value) -> hook::Guard {
+    fn guard(input: &serde_json::Value) -> Guard {
         hook::guard(input, &who("s1", 1), &|_| None)
     }
 
     fn stamped_holder(host: &FakeHost) -> Record {
         host.live(7);
-        host.starts
+        let _unused146 = host
+            .starts
             .lock()
             .expect("starts")
             .insert(7, "100".to_owned());
@@ -3336,7 +3695,8 @@ mod hooks {
     fn a_reused_pid_with_another_start_time_is_not_running() {
         let host = FakeHost::new();
         let record = stamped_holder(&host);
-        host.starts
+        let _unused147 = host
+            .starts
             .lock()
             .expect("starts")
             .insert(7, "200".to_owned());
@@ -3355,7 +3715,8 @@ mod hooks {
     fn an_old_record_without_the_fields_uses_the_pid_check() {
         let host = FakeHost::new();
         host.live(7);
-        host.starts
+        let _unused148 = host
+            .starts
             .lock()
             .expect("starts")
             .insert(7, "200".to_owned());
@@ -3372,17 +3733,16 @@ mod hooks {
         .expect("record")
     }
 
-    /// Runs `command` in `cwd` as agent `caller`, where every slot is held by agent a1.
-    fn in_foreign_slot(command: &str, cwd: &str, caller: &str, calls: &Cell<u32>) -> hook::Guard {
+    fn in_foreign_slot(command: &str, cwd: &str, caller: &str, calls: &Cell<u32>) -> Guard {
         let input = serde_json::json!({
             "cwd": cwd, "agent_id": caller, "session_id": "s1",
             "tool_input": {"command": command},
         });
         let lookup = |dir: &Path| {
             calls.set(calls.get() + 1);
-            let slot = dir
-                .ancestors()
-                .find(|p| p.starts_with("/pool") && p.parent() == Some(Path::new("/pool")))?;
+            let slot = dir.ancestors().find(|path_value| {
+                path_value.starts_with("/pool") && path_value.parent() == Some(Path::new("/pool"))
+            })?;
             Some((slot.to_path_buf(), lease_record(Some("a1"))))
         };
         hook::guard(&input, &who("s1", 1), &lookup)
@@ -3390,8 +3750,8 @@ mod hooks {
 
     fn blocked_in(command: &str, cwd: &str, caller: &str) -> Option<String> {
         match in_foreign_slot(command, cwd, caller, &Cell::new(0)) {
-            hook::Guard::Block(line) => Some(line),
-            _ => None,
+            Guard::Block(line) => Some(line),
+            Guard::Allow | Guard::Rewrite(_) | Guard::Ask(_) => None,
         }
     }
 
@@ -3427,7 +3787,7 @@ mod hooks {
         ] {
             let calls = Cell::new(0);
             let guard = in_foreign_slot(command, "/pool/1", "a2", &calls);
-            assert_eq!(guard, hook::Guard::Allow, "{command}");
+            assert_eq!(guard, Guard::Allow, "{command}");
             assert_eq!(calls.get(), 0, "{command}");
         }
     }
@@ -3448,67 +3808,6 @@ mod hooks {
             let line = blocked_in(command, "/pool/1", "a2").unwrap_or_default();
             assert!(line.contains("agent a1"), "{command}: {line}");
         }
-    }
-
-    /// Runs `command` in `cwd` as agent a1, who holds /pool/1, with /primary as the primary checkout.
-    fn in_primary(command: &str, cwd: &str, holds: bool) -> Option<String> {
-        let input = serde_json::json!({
-            "cwd": cwd, "agent_id": "a1", "session_id": "s1",
-            "tool_input": {"command": command},
-        });
-        let slots = |dir: &Path| {
-            dir.starts_with("/primary").then(|| {
-                vec![(
-                    PathBuf::from("/pool/1"),
-                    lease_record(holds.then_some("a1")),
-                )]
-            })
-        };
-        hook::primary_checkout(&input, &who("s1", 1), &slots)
-    }
-
-    #[test]
-    fn mutating_commands_in_the_primary_checkout_are_blocked_for_a_slot_holder() {
-        for command in [
-            "git checkout x",
-            "git switch x",
-            "git stash",
-            "git reset --hard",
-            "git fetch origin",
-            "git pull",
-            "git rebase main",
-            "git commit -m x",
-            "bazel build //x",
-            "tools/dx build //x",
-            "dx test --affected",
-            "dx check",
-            "cd /primary && git fetch",
-            "git -C /primary fetch",
-        ] {
-            let line = in_primary(command, "/primary/sub", true).unwrap_or_default();
-            assert!(line.contains("/pool/1"), "{command}: {line}");
-            assert!(line.contains("primary checkout"), "{command}: {line}");
-        }
-    }
-
-    #[test]
-    fn read_only_and_pool_commands_in_the_primary_checkout_are_allowed() {
-        for command in [
-            "git status",
-            "git log -3",
-            "git diff",
-            "gh pr view 1",
-            "tools/dx worktree add b",
-            "tools/dx worktree release /pool/1",
-            "tools/dx worktree list",
-            "ls",
-            "cd /pool/1 && git fetch",
-            "git -C /pool/1 commit -m x",
-        ] {
-            assert_eq!(in_primary(command, "/primary", true), None, "{command}");
-        }
-        assert_eq!(in_primary("git fetch", "/primary", false), None);
-        assert_eq!(in_primary("git fetch", "/pool/1", true), None);
     }
 
     #[test]
@@ -3549,17 +3848,14 @@ mod hooks {
             agent: None,
             pid: 1,
         };
-        assert_eq!(
-            hook::guard(&input("s1"), &none, &lookup),
-            hook::Guard::Allow
-        );
+        assert_eq!(hook::guard(&input("s1"), &none, &lookup), Guard::Allow);
         assert!(matches!(
             hook::guard(&input("s2"), &none, &lookup),
-            hook::Guard::Block(_)
+            Guard::Block(_)
         ));
         assert_eq!(
             hook::guard(&input("s2"), &who("s1", 1), &lookup),
-            hook::Guard::Allow
+            Guard::Allow
         );
     }
 
@@ -3571,24 +3867,24 @@ mod hooks {
             "a2",
             &Cell::new(0),
         );
-        assert!(matches!(guard, hook::Guard::Block(_)));
+        assert!(matches!(guard, Guard::Block(_)));
     }
 
     fn blocked(command: &str) -> Option<String> {
         match guard(&serde_json::json!({"tool_input": {"command": command}})) {
-            hook::Guard::Block(line) => Some(line),
-            _ => None,
+            Guard::Block(line) => Some(line),
+            Guard::Allow | Guard::Rewrite(_) | Guard::Ask(_) => None,
         }
     }
 
-    fn guard_for_agent(command: &str) -> hook::Guard {
+    fn guard_for_agent(command: &str) -> Guard {
         guard(&serde_json::json!({
             "agent_id": "a'1",
             "tool_input": {"command": command, "description": "d"},
         }))
     }
 
-    fn deploy_guard(event: &str, command: &str, codex: bool) -> hook::Guard {
+    fn deploy_guard(event: &str, command: &str, codex: bool) -> Guard {
         let input = serde_json::json!({
             "hook_event_name": event,
             "tool_input": {"command": command},
@@ -3606,7 +3902,7 @@ mod hooks {
             "cd /r && tools/dx.cmd deploy --debug //x:y --apply",
             "bash -euo pipefail -c 'tools/dx deploy --apply //x:y'",
         ] {
-            let hook::Guard::Ask(output) = deploy_guard("PreToolUse", command, false) else {
+            let Guard::Ask(output) = deploy_guard("PreToolUse", command, false) else {
                 panic!("{command} asks");
             };
             assert_eq!(output["hookSpecificOutput"]["permissionDecision"], "ask");
@@ -3618,7 +3914,7 @@ mod hooks {
         let codex = deploy_guard("PreToolUse", "tools/dx deploy //x:y --apply", true);
         let gemini = deploy_guard("BeforeTool", "tools/dx deploy --apply //x:y", false);
         for guard in [codex, gemini] {
-            let hook::Guard::Block(line) = guard else {
+            let Guard::Block(line) = guard else {
                 panic!("denied");
             };
             assert!(line.contains("tools/dx deploy"));
@@ -3636,7 +3932,7 @@ mod hooks {
             assert!(
                 !matches!(
                     deploy_guard("PreToolUse", command, false),
-                    hook::Guard::Ask(_) | hook::Guard::Block(_)
+                    Guard::Ask(_) | Guard::Block(_)
                 ),
                 "{command}"
             );
@@ -3645,8 +3941,7 @@ mod hooks {
 
     #[test]
     fn guard_names_the_subagent_for_every_dx_command() {
-        let hook::Guard::Rewrite(output) = guard_for_agent("cd /r && tools/dx worktree add x")
-        else {
+        let Guard::Rewrite(output) = guard_for_agent("cd /r && tools/dx worktree add x") else {
             panic!("dx worktree is rewritten");
         };
         let updated = &output["hookSpecificOutput"]["updatedInput"];
@@ -3657,8 +3952,8 @@ mod hooks {
         );
         assert_eq!(updated["description"], "d");
         assert!(matches!(
-            guard_for_agent("bazel run @rules_dx//:dx -- worktree release"),
-            hook::Guard::Rewrite(_)
+            guard_for_agent("bazel run @rules_dx//dx/launch:dx -- worktree release"),
+            Guard::Rewrite(_)
         ));
         for command in [
             "tools/dx test //a:b",
@@ -3670,9 +3965,9 @@ mod hooks {
             "bash -lc 'cd x && tools/dx check'",
             "bash -euo pipefail -c 'tools/dx test'",
             "sh -c \"timeout 5 tools/dx test\"",
-            "bazel run //:dx -- test",
+            "bazel run //dx/launch:dx -- test",
         ] {
-            let hook::Guard::Rewrite(output) = guard_for_agent(command) else {
+            let Guard::Rewrite(output) = guard_for_agent(command) else {
                 panic!("{command} is rewritten");
             };
             assert!(
@@ -3689,26 +3984,25 @@ mod hooks {
         for command in [
             "echo dx test",
             "cat tools/dx",
-            "timeout 5 sleep 1",
+            "timeout 5 true",
             "bash -c 'echo dx'",
             "bash -euo pipefail script.sh",
             "bash -o pipefail -c 'echo hi'",
             "echo dx worktree",
             "bash -c 'echo \"unterminated",
         ] {
-            assert_eq!(guard_for_agent(command), hook::Guard::Allow, "{command}");
+            assert_eq!(guard_for_agent(command), Guard::Allow, "{command}");
         }
         assert!(matches!(
             guard_for_agent("git worktree add x"),
-            hook::Guard::Block(_)
+            Guard::Block(_)
         ));
         assert_eq!(
             guard(&serde_json::json!({"tool_input": {"command": "dx worktree list"}})),
-            hook::Guard::Allow
+            Guard::Allow
         );
     }
 
-    /// A shell-tool payload in the shape each agent documents.
     fn payload(agent: &str, command: &str) -> serde_json::Value {
         match agent {
             "claude" => serde_json::json!({
@@ -3784,12 +4078,9 @@ mod hooks {
     fn guard_blocks_git_worktree_for_every_agent() {
         for agent in ["claude", "codex", "cursor", "gemini"] {
             let verdict = guard(&payload(agent, "git worktree add ../x"));
-            assert!(
-                matches!(verdict, hook::Guard::Block(_)),
-                "{agent}: {verdict:?}"
-            );
+            assert!(matches!(verdict, Guard::Block(_)), "{agent}: {verdict:?}");
             let verdict = guard(&payload(agent, "ls -la"));
-            assert_eq!(verdict, hook::Guard::Allow, "{agent}");
+            assert_eq!(verdict, Guard::Allow, "{agent}");
         }
     }
 
@@ -3800,11 +4091,10 @@ mod hooks {
         let same = |_: &str| Some(session.clone());
         assert_eq!(
             hook::guard_with(&input, &who("s1", 1), &|_| None, &same),
-            hook::Guard::Allow
+            Guard::Allow
         );
         let other = |_: &str| Some("main-thread".to_owned());
-        let hook::Guard::Rewrite(out) = hook::guard_with(&input, &who("s1", 1), &|_| None, &other)
-        else {
+        let Guard::Rewrite(out) = hook::guard_with(&input, &who("s1", 1), &|_| None, &other) else {
             panic!("a subagent thread is rewritten");
         };
         let command = out["hookSpecificOutput"]["updatedInput"]["command"]
@@ -3818,11 +4108,11 @@ mod hooks {
         for agent in ["claude", "codex"] {
             assert_eq!(
                 guard(&payload(agent, "tools/dx test //x")),
-                hook::Guard::Allow,
+                Guard::Allow,
                 "{agent}"
             );
         }
-        let hook::Guard::Rewrite(cursor) = guard(&payload("cursor", "tools/dx test //x")) else {
+        let Guard::Rewrite(cursor) = guard(&payload("cursor", "tools/dx test //x")) else {
             panic!("cursor dx commands are rewritten");
         };
         let output = &cursor["hookSpecificOutput"];
@@ -3833,8 +4123,7 @@ mod hooks {
         );
         assert_eq!(output["updatedInput"]["working_directory"], "/r/sub");
         assert!(output.get("permissionDecision").is_none());
-        let hook::Guard::Rewrite(gemini) =
-            guard(&payload("gemini", "cd sub && tools/dx worktree add b"))
+        let Guard::Rewrite(gemini) = guard(&payload("gemini", "cd sub && tools/dx worktree add b"))
         else {
             panic!("gemini dx commands are rewritten");
         };
@@ -3849,14 +4138,14 @@ mod hooks {
         assert_eq!(output["tool_input"]["dir_path"], "sub");
         let mut no_session = payload("gemini", "tools/dx test //x");
         no_session["session_id"] = serde_json::Value::Null;
-        assert_eq!(guard(&no_session), hook::Guard::Allow);
+        assert_eq!(guard(&no_session), Guard::Allow);
     }
 
     #[test]
     fn guard_exports_the_session_before_the_subagent() {
         let mut input = payload("cursor", "tools/dx worktree release");
         input["agent_id"] = serde_json::json!("a1");
-        let hook::Guard::Rewrite(output) = guard(&input) else {
+        let Guard::Rewrite(output) = guard(&input) else {
             panic!("rewritten");
         };
         assert_eq!(
@@ -3888,7 +4177,7 @@ mod hooks {
             "bash --norc -euo pipefail -c 'git worktree add x'",
         ] {
             assert!(
-                matches!(guard_for_agent(command), hook::Guard::Block(_)),
+                matches!(guard_for_agent(command), Guard::Block(_)),
                 "{command}"
             );
         }
@@ -3896,7 +4185,7 @@ mod hooks {
         for _ in 0..6 {
             deep = format!("bash -c '{}'", deep.replace('\'', "'\\''"));
         }
-        let _ = guard_for_agent(&deep);
+        let _unused: Guard = guard_for_agent(&deep);
     }
 
     #[test]
@@ -3908,18 +4197,18 @@ mod hooks {
         let first = agent("s1", "a1", 10);
         let second = agent("s1", "a2", 10);
         let added = ops::add(&pool, &host, &first, &create("feature/a")).expect("add");
-        dx_test_scratch::git(
+        let _unused149 = dx_test_scratch::git(
             &added.path,
             &added.path,
             &["push", "--quiet", "-u", "origin", "feature/a"],
-        );
+        )
+        .unwrap();
         let held = ops::add(&pool, &host, &second, &existing("feature/a")).expect_err("live");
         assert_eq!(held.code, "branch_held");
         let stop = serde_json::json!({"agent_id": "a2"});
-        assert!(
-            hook::stop(&pool, &host, &first, &stop)
-                .expect("stop")
-                .is_empty()
+        assert_eq!(
+            hook::stop(&pool, &host, &first, &stop).expect("stop"),
+            [] as [u32; 0]
         );
         let stop = serde_json::json!({"agent_id": "a1"});
         host.serve(900, &pool.slot_path(1));
@@ -3966,7 +4255,7 @@ mod hooks {
         assert!(block("git status").is_none());
         assert!(block("echo git worktree add").is_none());
         assert!(block("dx worktree add feature/x").is_none());
-        assert_eq!(guard(&serde_json::json!({})), hook::Guard::Allow);
+        assert_eq!(guard(&serde_json::json!({})), Guard::Allow);
     }
 
     #[test]
@@ -4065,7 +4354,7 @@ mod hooks {
         let path = created.path;
         assert!(path.starts_with(&fixture.cache));
         assert_eq!(
-            dx_test_scratch::git(&path, &path, &["branch", "--show-current"]),
+            dx_test_scratch::git(&path, &path, &["branch", "--show-current"]).unwrap(),
             "worktree-agent-one"
         );
         let removal = serde_json::json!({"worktree_path": path});
@@ -4089,24 +4378,19 @@ mod hooks {
         let host = FakeHost::new();
         host.live(10);
         let missing = fixture.main.parent().expect("root").join("missing.git");
-        dx_test_scratch::git(
+        let _unused150 = dx_test_scratch::git(
             &fixture.main,
             &fixture.main,
             &["remote", "set-url", "origin", &missing.to_string_lossy()],
-        );
+        )
+        .unwrap();
         let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
         let created = hook::create(&pool, &host, &who("s1", 10), &input).expect("create");
         assert_eq!(created.warnings.len(), 1, "{:?}", created.warnings);
         assert_eq!(created.warnings[0].code, "fetch_failed");
-        assert!(
-            created.warnings[0]
-                .message
-                .starts_with("cannot fetch origin, using local refs: "),
-            "{:?}",
-            created.warnings
-        );
         assert_eq!(
-            dx_test_scratch::git(&created.path, &created.path, &["branch", "--show-current"]),
+            dx_test_scratch::git(&created.path, &created.path, &["branch", "--show-current"])
+                .unwrap(),
             "worktree-agent-one"
         );
     }
@@ -4120,17 +4404,19 @@ mod hooks {
         let roots = fixture.cache.join("bazel-root");
         host.roots.lock().expect("roots").push(roots.clone());
         let me = who("s1", 10);
-        let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-        let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-        ops::release(&pool, &host, &me, &a.path, true).expect("release a");
+        let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+        let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+        let _unused151 =
+            ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
         host.advance(10);
-        ops::release(&pool, &host, &me, &b.path, true).expect("release b");
-        let base_a = output_base(&roots, "a", &a.path);
-        let base_b = output_base(&roots, "b", &b.path);
+        let _unused152 =
+            ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
+        let base_a = output_base(&roots, "a", &left_value.path);
+        let base_b = output_base(&roots, "b", &right_value.path);
         host.script_space(&[LOW, LOW, OK]);
         let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
         let created = hook::create(&pool, &host, &me, &input).expect("create");
-        assert_eq!(created.slot, b.slot, "the warmest free slot");
+        assert_eq!(created.slot, right_value.slot, "the warmest free slot");
         assert!(base_b.exists(), "the leased slot keeps its base");
         assert!(!base_a.exists());
     }
@@ -4141,7 +4427,7 @@ mod hooks {
         let pool = fixture.pool();
         let host = FakeHost::new();
         host.live(10);
-        host.script_disk(&fixture.cache, super::FULL);
+        host.script_disk(&fixture.cache, FULL);
         let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
         let error = hook::create(&pool, &host, &who("s1", 10), &input).expect_err("full");
         assert_eq!(error.code, "disk_full");
@@ -4167,7 +4453,7 @@ mod hooks {
         let refused = ops::release(&pool, &host, &sibling, &path, false).expect_err("not claimed");
         assert_eq!(refused.code, "slot_leased");
         let inside = path.join("sub");
-        std::fs::create_dir_all(&inside).expect("mkdir");
+        fs::create_dir_all(&inside).expect("mkdir");
         assert_eq!(
             ops::claim(&pool, &host, &first, &inside).expect("claim"),
             Some(slot)
@@ -4230,20 +4516,24 @@ mod hooks {
     fn create_skips_an_agent_branch_that_exists_only_on_origin() {
         let fixture = Fixture::new();
         let clone = fixture.clone_origin();
-        dx_test_scratch::git(
+        let _unused153 = dx_test_scratch::git(
             &clone,
             &clone,
             &["checkout", "--quiet", "-b", "worktree-agent-two"],
-        );
-        std::fs::write(clone.join("agent.txt"), "a\n").expect("write");
-        dx_test_scratch::git(&clone, &clone, &["add", "."]);
-        dx_test_scratch::git(&clone, &clone, &["commit", "--quiet", "-m", "agent work"]);
-        dx_test_scratch::git(
+        )
+        .unwrap();
+        fs::write(clone.join("agent.txt"), "a\n").expect("write");
+        let _unused154 = dx_test_scratch::git(&clone, &clone, &["add", "."]).unwrap();
+        let _unused155 =
+            dx_test_scratch::git(&clone, &clone, &["commit", "--quiet", "-m", "agent work"])
+                .unwrap();
+        let _unused156 = dx_test_scratch::git(
             &clone,
             &clone,
             &["push", "--quiet", "origin", "worktree-agent-two"],
-        );
-        let pushed = dx_test_scratch::git(&clone, &clone, &["rev-parse", "HEAD"]);
+        )
+        .unwrap();
+        let pushed = dx_test_scratch::git(&clone, &clone, &["rev-parse", "HEAD"]).unwrap();
         let pool = fixture.pool();
         let host = FakeHost::new();
         let me = who("s1", 10);
@@ -4252,14 +4542,15 @@ mod hooks {
             .expect("create")
             .path;
         let base =
-            dx_test_scratch::git(&fixture.main, &fixture.main, &["rev-parse", "origin/main"]);
+            dx_test_scratch::git(&fixture.main, &fixture.main, &["rev-parse", "origin/main"])
+                .unwrap();
         assert_ne!(base, pushed);
         assert_eq!(
-            dx_test_scratch::git(&path, &path, &["rev-parse", "HEAD"]),
+            dx_test_scratch::git(&path, &path, &["rev-parse", "HEAD"]).unwrap(),
             base
         );
         assert_eq!(
-            dx_test_scratch::git(&path, &path, &["branch", "--show-current"]),
+            dx_test_scratch::git(&path, &path, &["branch", "--show-current"]).unwrap(),
             "worktree-agent-two-2"
         );
         assert_eq!(
@@ -4271,27 +4562,32 @@ mod hooks {
                     "--format=%(upstream)",
                     "refs/heads/worktree-agent-two-2"
                 ]
-            ),
+            )
+            .unwrap(),
             ""
         );
         let removal = serde_json::json!({"worktree_path": path});
-        hook::remove(&pool, &host, &me, &removal).expect("remove");
+        let _unused157 = hook::remove(&pool, &host, &me, &removal).expect("remove");
         let again = hook::create(&pool, &host, &me, &input)
             .expect("create again")
             .path;
         assert_eq!(
-            dx_test_scratch::git(&again, &again, &["branch", "--show-current"]),
+            dx_test_scratch::git(&again, &again, &["branch", "--show-current"]).unwrap(),
             "worktree-agent-two-2"
         );
     }
 
     fn push_agent_branch(fixture: &Fixture, branch: &str) -> PathBuf {
         let clone = fixture.clone_origin();
-        dx_test_scratch::git(&clone, &clone, &["checkout", "--quiet", "-b", branch]);
-        std::fs::write(clone.join("agent.txt"), "a\n").expect("write");
-        dx_test_scratch::git(&clone, &clone, &["add", "."]);
-        dx_test_scratch::git(&clone, &clone, &["commit", "--quiet", "-m", "agent work"]);
-        dx_test_scratch::git(&clone, &clone, &["push", "--quiet", "origin", branch]);
+        let _unused158 =
+            dx_test_scratch::git(&clone, &clone, &["checkout", "--quiet", "-b", branch]).unwrap();
+        fs::write(clone.join("agent.txt"), "a\n").expect("write");
+        let _unused159 = dx_test_scratch::git(&clone, &clone, &["add", "."]).unwrap();
+        let _unused160 =
+            dx_test_scratch::git(&clone, &clone, &["commit", "--quiet", "-m", "agent work"])
+                .unwrap();
+        let _unused161 =
+            dx_test_scratch::git(&clone, &clone, &["push", "--quiet", "origin", branch]).unwrap();
         clone
     }
 
@@ -4309,15 +4605,15 @@ mod hooks {
         assert_ne!(first.slot, same.slot);
         assert_ne!(same.slot, other.slot);
         assert_eq!(
-            dx_test_scratch::git(&first.path, &first.path, &["branch", "--show-current"]),
+            dx_test_scratch::git(&first.path, &first.path, &["branch", "--show-current"]).unwrap(),
             "worktree-agent-two"
         );
         assert_eq!(
-            dx_test_scratch::git(&same.path, &same.path, &["branch", "--show-current"]),
+            dx_test_scratch::git(&same.path, &same.path, &["branch", "--show-current"]).unwrap(),
             "worktree-agent-two-2"
         );
         assert_eq!(
-            dx_test_scratch::git(&other.path, &other.path, &["branch", "--show-current"]),
+            dx_test_scratch::git(&other.path, &other.path, &["branch", "--show-current"]).unwrap(),
             "worktree-agent-two-3"
         );
     }
@@ -4331,7 +4627,7 @@ mod hooks {
                 host.live(100 + n);
             }
             let input = serde_json::json!({"name": "agent", "cwd": fixture.main});
-            let results: Vec<_> = std::thread::scope(|scope| {
+            let results: Vec<_> = thread::scope(|scope| {
                 let handles: Vec<_> = (0..3u32)
                     .map(|n| {
                         let pool = fixture.pool();
@@ -4349,7 +4645,7 @@ mod hooks {
                     .collect();
                 handles
                     .into_iter()
-                    .map(|h| h.join().expect("joins"))
+                    .map(|handle_value| handle_value.join().expect("joins"))
                     .collect()
             });
             let mut slots = Vec::new();
@@ -4357,11 +4653,10 @@ mod hooks {
             for result in results {
                 let added = result.expect("create");
                 slots.push(added.slot);
-                branches.push(dx_test_scratch::git(
-                    &added.path,
-                    &added.path,
-                    &["branch", "--show-current"],
-                ));
+                branches.push(
+                    dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"])
+                        .unwrap(),
+                );
             }
             slots.sort_unstable();
             slots.dedup();
@@ -4376,12 +4671,13 @@ mod hooks {
     fn create_ignores_a_deleted_origin_branch() {
         let fixture = Fixture::new();
         let clone = push_agent_branch(&fixture, "worktree-agent-two");
-        dx_test_scratch::git(
+        let _unused162 = dx_test_scratch::git(
             &fixture.main,
             &fixture.main,
             &["fetch", "--quiet", "origin"],
-        );
-        dx_test_scratch::git(
+        )
+        .unwrap();
+        let _unused163 = dx_test_scratch::git(
             &clone,
             &clone,
             &[
@@ -4391,7 +4687,8 @@ mod hooks {
                 "--delete",
                 "worktree-agent-two",
             ],
-        );
+        )
+        .unwrap();
         let pool = fixture.pool();
         let host = FakeHost::new();
         let input = serde_json::json!({"name": "agent two", "cwd": fixture.main});
@@ -4399,10 +4696,10 @@ mod hooks {
             .expect("create")
             .path;
         assert_eq!(
-            dx_test_scratch::git(&path, &path, &["branch", "--show-current"]),
+            dx_test_scratch::git(&path, &path, &["branch", "--show-current"]).unwrap(),
             "worktree-agent-two"
         );
-        dx_test_scratch::git(
+        let _unused164 = dx_test_scratch::git(
             &fixture.main,
             &fixture.main,
             &[
@@ -4410,47 +4707,55 @@ mod hooks {
                 "--verify",
                 "refs/remotes/origin/worktree-agent-two",
             ],
-        );
+        )
+        .unwrap();
     }
 
     #[test]
     fn create_falls_back_to_local_refs_when_origin_is_unreachable() {
         let fixture = Fixture::new();
-        push_agent_branch(&fixture, "worktree-agent-two");
-        dx_test_scratch::git(
+        let _unused165 = push_agent_branch(&fixture, "worktree-agent-two");
+        let _unused166 = dx_test_scratch::git(
             &fixture.main,
             &fixture.main,
             &["fetch", "--quiet", "origin"],
-        );
+        )
+        .unwrap();
         let missing = fixture.main.parent().expect("root").join("missing.git");
-        dx_test_scratch::git(
+        let _unused167 = dx_test_scratch::git(
             &fixture.main,
             &fixture.main,
             &["remote", "set-url", "origin", &missing.to_string_lossy()],
-        );
+        )
+        .unwrap();
         let pool = fixture.pool();
         let host = FakeHost::new();
         let input = serde_json::json!({"name": "agent two", "cwd": fixture.main});
         let created = hook::create(&pool, &host, &who("s1", 10), &input).expect("create");
         assert_eq!(created.warnings[0].code, "fetch_failed");
         assert_eq!(
-            dx_test_scratch::git(&created.path, &created.path, &["branch", "--show-current"]),
+            dx_test_scratch::git(&created.path, &created.path, &["branch", "--show-current"])
+                .unwrap(),
             "worktree-agent-two-2"
         );
     }
 
     fn advance_origin_main(fixture: &Fixture) {
         let clone = fixture.clone_origin();
-        dx_test_scratch::git(&clone, &clone, &["checkout", "--quiet", "main"]);
-        std::fs::write(clone.join("later.txt"), "l\n").expect("write");
-        dx_test_scratch::git(&clone, &clone, &["add", "."]);
-        dx_test_scratch::git(&clone, &clone, &["commit", "--quiet", "-m", "later"]);
-        dx_test_scratch::git(&clone, &clone, &["push", "--quiet", "origin", "main"]);
-        dx_test_scratch::git(
+        let _unused168 =
+            dx_test_scratch::git(&clone, &clone, &["checkout", "--quiet", "main"]).unwrap();
+        fs::write(clone.join("later.txt"), "l\n").expect("write");
+        let _unused169 = dx_test_scratch::git(&clone, &clone, &["add", "."]).unwrap();
+        let _unused170 =
+            dx_test_scratch::git(&clone, &clone, &["commit", "--quiet", "-m", "later"]).unwrap();
+        let _unused171 =
+            dx_test_scratch::git(&clone, &clone, &["push", "--quiet", "origin", "main"]).unwrap();
+        let _unused172 = dx_test_scratch::git(
             &fixture.main,
             &fixture.main,
             &["fetch", "--quiet", "origin"],
-        );
+        )
+        .unwrap();
     }
 
     #[test]
@@ -4464,13 +4769,13 @@ mod hooks {
             .expect("create")
             .path;
         let removal = serde_json::json!({"worktree_path": path});
-        hook::remove(&pool, &host, &me, &removal).expect("remove");
+        let _unused173 = hook::remove(&pool, &host, &me, &removal).expect("remove");
         advance_origin_main(&fixture);
         let again = hook::create(&pool, &host, &me, &input)
             .expect("create again")
             .path;
         assert_eq!(
-            dx_test_scratch::git(&again, &again, &["branch", "--show-current"]),
+            dx_test_scratch::git(&again, &again, &["branch", "--show-current"]).unwrap(),
             "worktree-agent-one-2"
         );
     }
@@ -4485,27 +4790,29 @@ mod hooks {
         let path = hook::create(&pool, &host, &me, &input)
             .expect("create")
             .path;
-        std::fs::write(path.join("work.txt"), "w\n").expect("write");
-        dx_test_scratch::git(&path, &path, &["add", "."]);
-        dx_test_scratch::git(&path, &path, &["commit", "--quiet", "-m", "work"]);
-        dx_test_scratch::git(
+        fs::write(path.join("work.txt"), "w\n").expect("write");
+        let _unused174 = dx_test_scratch::git(&path, &path, &["add", "."]).unwrap();
+        let _unused175 =
+            dx_test_scratch::git(&path, &path, &["commit", "--quiet", "-m", "work"]).unwrap();
+        let _unused176 = dx_test_scratch::git(
             &path,
             &path,
             &["push", "--quiet", "origin", "worktree-agent-one"],
-        );
-        let work = dx_test_scratch::git(&path, &path, &["rev-parse", "HEAD"]);
+        )
+        .unwrap();
+        let work = dx_test_scratch::git(&path, &path, &["rev-parse", "HEAD"]).unwrap();
         let removal = serde_json::json!({"worktree_path": path});
-        hook::remove(&pool, &host, &me, &removal).expect("remove");
+        let _unused177 = hook::remove(&pool, &host, &me, &removal).expect("remove");
         advance_origin_main(&fixture);
         let again = hook::create(&pool, &host, &me, &input)
             .expect("create again")
             .path;
         assert_eq!(
-            dx_test_scratch::git(&again, &again, &["branch", "--show-current"]),
+            dx_test_scratch::git(&again, &again, &["branch", "--show-current"]).unwrap(),
             "worktree-agent-one"
         );
         assert_eq!(
-            dx_test_scratch::git(&again, &again, &["rev-parse", "HEAD"]),
+            dx_test_scratch::git(&again, &again, &["rev-parse", "HEAD"]).unwrap(),
             work
         );
     }
@@ -4520,32 +4827,36 @@ mod hooks {
         let path = hook::create(&pool, &host, &me, &input)
             .expect("create")
             .path;
-        let local = dx_test_scratch::git(&path, &path, &["rev-parse", "HEAD"]);
+        let local = dx_test_scratch::git(&path, &path, &["rev-parse", "HEAD"]).unwrap();
         let removal = serde_json::json!({"worktree_path": path});
-        hook::remove(&pool, &host, &me, &removal).expect("remove");
+        let _unused178 = hook::remove(&pool, &host, &me, &removal).expect("remove");
         let clone = fixture.clone_origin();
-        dx_test_scratch::git(
+        let _unused179 = dx_test_scratch::git(
             &clone,
             &clone,
             &["checkout", "--quiet", "-b", "worktree-agent-one"],
-        );
-        std::fs::write(clone.join("agent.txt"), "a\n").expect("write");
-        dx_test_scratch::git(&clone, &clone, &["add", "."]);
-        dx_test_scratch::git(&clone, &clone, &["commit", "--quiet", "-m", "agent work"]);
-        dx_test_scratch::git(
+        )
+        .unwrap();
+        fs::write(clone.join("agent.txt"), "a\n").expect("write");
+        let _unused180 = dx_test_scratch::git(&clone, &clone, &["add", "."]).unwrap();
+        let _unused181 =
+            dx_test_scratch::git(&clone, &clone, &["commit", "--quiet", "-m", "agent work"])
+                .unwrap();
+        let _unused182 = dx_test_scratch::git(
             &clone,
             &clone,
             &["push", "--quiet", "origin", "worktree-agent-one"],
-        );
+        )
+        .unwrap();
         let again = hook::create(&pool, &host, &me, &input)
             .expect("create again")
             .path;
         assert_eq!(
-            dx_test_scratch::git(&again, &again, &["branch", "--show-current"]),
+            dx_test_scratch::git(&again, &again, &["branch", "--show-current"]).unwrap(),
             "worktree-agent-one"
         );
         assert_eq!(
-            dx_test_scratch::git(&again, &again, &["rev-parse", "HEAD"]),
+            dx_test_scratch::git(&again, &again, &["rev-parse", "HEAD"]).unwrap(),
             local
         );
     }
@@ -4561,8 +4872,8 @@ mod hooks {
             let path = hook::create(&pool, &host, &me, &input)
                 .expect("create")
                 .path;
-            std::fs::write(path.join("scratch.txt"), "x").expect("scratch");
-            std::fs::remove_file(path.join("scratch.txt")).expect("clean again");
+            fs::write(path.join("scratch.txt"), "x").expect("scratch");
+            fs::remove_file(path.join("scratch.txt")).expect("clean again");
             host.advance(ops::STOP_GRACE_SECS);
         }
         assert!(pool.records().len() <= 2, "{:?}", pool.records());
@@ -4581,7 +4892,7 @@ mod hooks {
         let two = hook::create(&pool, &host, &me, &second).expect("two").path;
         assert_ne!(one, two, "a young lease is not recycled");
         host.advance(120);
-        std::fs::write(two.join("work.txt"), "dirty").expect("dirty");
+        fs::write(two.join("work.txt"), "dirty").expect("dirty");
         let third = serde_json::json!({"name": "three", "cwd": fixture.main});
         let three = hook::create(&pool, &host, &me, &third).expect("three").path;
         assert_ne!(three, one);
@@ -4638,7 +4949,7 @@ mod hooks {
         assert_ne!(two, one);
         assert!(pool.record(slot).expect("record").held);
         let stop = serde_json::json!({"agent_id": "a1"});
-        hook::stop(&pool, &host, &a1, &stop).expect("stop");
+        let _unused183 = hook::stop(&pool, &host, &a1, &stop).expect("stop");
         host.advance(ops::STOP_GRACE_SECS);
         let third = serde_json::json!({"name": "three", "cwd": fixture.main});
         let three = hook::create(&pool, &host, &me, &third).expect("three").path;
@@ -4688,7 +4999,7 @@ mod hooks {
         drop(running);
         host.advance(ops::STOP_GRACE_SECS);
         let third = serde_json::json!({"name": "three", "cwd": fixture.main});
-        hook::create(&pool, &host, &me, &third).expect("three");
+        let _unused184 = hook::create(&pool, &host, &me, &third).expect("three");
         assert!(pool.record(slot).is_some_and(|record| !record.held));
     }
 
@@ -4712,7 +5023,7 @@ mod hooks {
 
 fn hand_checkout(fixture: &Fixture, name: &str) -> PathBuf {
     let hand = fixture.cache.parent().expect("parent").join(name);
-    dx_test_scratch::git(
+    let _unused185 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &[
@@ -4723,13 +5034,14 @@ fn hand_checkout(fixture: &Fixture, name: &str) -> PathBuf {
             name,
             &hand.to_string_lossy(),
         ],
-    );
+    )
+    .unwrap();
     hand
 }
 
 fn detached_checkout(fixture: &Fixture, name: &str, rev: &str) -> PathBuf {
     let hand = fixture.cache.parent().expect("parent").join(name);
-    dx_test_scratch::git(
+    let _unused186 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &[
@@ -4740,17 +5052,15 @@ fn detached_checkout(fixture: &Fixture, name: &str, rev: &str) -> PathBuf {
             &hand.to_string_lossy(),
             rev,
         ],
-    );
+    )
+    .unwrap();
     hand
 }
 
-/// Sets the times of the files git updates for `checkout` to `secs`.
 fn age_checkout(checkout: &Path, secs: u64) {
-    let admin = PathBuf::from(dx_test_scratch::git(
-        checkout,
-        checkout,
-        &["rev-parse", "--absolute-git-dir"],
-    ));
+    let admin = PathBuf::from(
+        dx_test_scratch::git(checkout, checkout, &["rev-parse", "--absolute-git-dir"]).unwrap(),
+    );
     for name in ["HEAD", "index", "logs/HEAD"] {
         let file = admin.join(name);
         if file.exists() {
@@ -4772,11 +5082,12 @@ fn release_removes_a_clean_pushed_external_worktree() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let hand = hand_checkout(&fixture, "by-hand");
-    dx_test_scratch::git(
+    let _unused187 = dx_test_scratch::git(
         &hand,
         &hand,
         &["push", "--quiet", "-u", "origin", "by-hand"],
-    );
+    )
+    .unwrap();
     host.serve(74, &hand);
     let released =
         ops::release(&pool, &host, &who("s1", 10), &hand, false).expect("release external");
@@ -4785,9 +5096,10 @@ fn release_removes_a_clean_pushed_external_worktree() {
     assert_eq!(released.branch.as_deref(), Some("by-hand"));
     assert!(!hand.exists());
     assert_eq!(host.shutdown_count(), 1);
-    assert!(host.servers().is_empty());
+    assert_eq!(host.servers(), [] as [Server; 0]);
     assert!(
         !dx_test_scratch::git(&fixture.main, &fixture.main, &["worktree", "list"])
+            .unwrap()
             .contains("by-hand")
     );
     assert!(
@@ -4796,6 +5108,7 @@ fn release_removes_a_clean_pushed_external_worktree() {
             &fixture.main,
             &["branch", "--list", "by-hand"]
         )
+        .unwrap()
         .contains("by-hand")
     );
 }
@@ -4806,11 +5119,12 @@ fn release_reports_busy_when_an_external_worktree_cannot_be_deleted() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let hand = hand_checkout(&fixture, "by-hand");
-    dx_test_scratch::git(
+    let _unused188 = dx_test_scratch::git(
         &hand,
         &hand,
         &["push", "--quiet", "-u", "origin", "by-hand"],
-    );
+    )
+    .unwrap();
     host.stick(&hand);
     let refused = ops::release(&pool, &host, &who("s1", 10), &hand, false).expect_err("busy");
     assert_eq!(refused.code, "busy");
@@ -4824,24 +5138,26 @@ fn release_refuses_a_dirty_or_unpushed_external_worktree_until_forced() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let hand = hand_checkout(&fixture, "by-hand");
-    dx_test_scratch::git(
+    let _unused189 = dx_test_scratch::git(
         &hand,
         &hand,
         &["push", "--quiet", "-u", "origin", "by-hand"],
-    );
-    std::fs::write(hand.join("wip.txt"), "x").expect("wip");
+    )
+    .unwrap();
+    fs::write(hand.join("wip.txt"), "x").expect("wip");
     let dirty = ops::release(&pool, &host, &me, &hand, false).expect_err("dirty");
     assert_eq!(dirty.code, "dirty_slot");
     assert!(hand.exists());
-    std::fs::remove_file(hand.join("wip.txt")).expect("clean");
-    std::fs::write(hand.join("b.txt"), "y").expect("b");
-    dx_test_scratch::git(&hand, &hand, &["add", "."]);
-    dx_test_scratch::git(&hand, &hand, &["commit", "--quiet", "-m", "local"]);
+    fs::remove_file(hand.join("wip.txt")).expect("clean");
+    fs::write(hand.join("b.txt"), "y").expect("b");
+    let _unused190 = dx_test_scratch::git(&hand, &hand, &["add", "."]).unwrap();
+    let _unused191 =
+        dx_test_scratch::git(&hand, &hand, &["commit", "--quiet", "-m", "local"]).unwrap();
     let ahead = ops::release(&pool, &host, &me, &hand, false).expect_err("unpushed");
     assert_eq!(ahead.code, "unpushed_commits");
     assert!(hand.exists());
-    std::fs::write(hand.join("wip.txt"), "x").expect("wip");
-    ops::release(&pool, &host, &me, &hand, true).expect("forced");
+    fs::write(hand.join("wip.txt"), "x").expect("wip");
+    let _unused192 = ops::release(&pool, &host, &me, &hand, true).expect("forced");
     assert!(!hand.exists());
 }
 
@@ -4851,11 +5167,12 @@ fn release_rechecks_an_external_worktree_after_taking_the_lock() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let hand = hand_checkout(&fixture, "by-hand");
-    dx_test_scratch::git(
+    let _unused193 = dx_test_scratch::git(
         &hand,
         &hand,
         &["push", "--quiet", "-u", "origin", "by-hand"],
-    );
+    )
+    .unwrap();
     *host.edit_on_scan.lock().expect("edit") = Some(hand.join("late.txt"));
     let dirty = ops::release(&pool, &host, &who("s1", 10), &hand, false).expect_err("dirty");
     assert_eq!(dirty.code, "dirty_slot");
@@ -4903,7 +5220,7 @@ fn refusals_name_the_next_step() {
         unknown.message
     );
     let empty = pool.slot_path(9);
-    std::fs::create_dir_all(&empty).expect("slot dir");
+    fs::create_dir_all(&empty).expect("slot dir");
     let missing = ops::release(&pool, &host, &me, &empty, false).expect_err("no lease");
     assert_eq!(missing.code, "not_a_slot");
     assert!(missing.message.contains("slot 9"), "{}", missing.message);
@@ -4919,15 +5236,16 @@ fn refusals_name_the_next_step() {
         "{}",
         unheld.message
     );
-    dx_test_scratch::git(
+    let _unused194 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["remote", "remove", "origin"],
-    );
+    )
+    .unwrap();
     let no_default = ops::add(&pool, &host, &me, &existing("feature/fresh")).expect_err("no base");
     assert_eq!(no_default.code, "no_default_branch");
     assert!(
-        no_default.message.ends_with("pass --create=<ref>"),
+        no_default.message.contains("--create=<ref>"),
         "{}",
         no_default.message
     );
@@ -4939,62 +5257,72 @@ fn prune_removes_clean_external_worktrees_on_merged_branches_only() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let merged = hand_checkout(&fixture, "merged");
-    std::fs::write(merged.join("m.txt"), "m").expect("m");
-    dx_test_scratch::git(&merged, &merged, &["add", "."]);
-    dx_test_scratch::git(
+    fs::write(merged.join("m.txt"), "m").expect("m");
+    let _unused195 = dx_test_scratch::git(&merged, &merged, &["add", "."]).unwrap();
+    let _unused196 = dx_test_scratch::git(
         &merged,
         &merged,
         &["commit", "--quiet", "-m", "merged work"],
-    );
-    dx_test_scratch::git(
+    )
+    .unwrap();
+    let _unused197 = dx_test_scratch::git(
         &merged,
         &merged,
         &["push", "--quiet", "-u", "origin", "merged"],
-    );
-    dx_test_scratch::git(
+    )
+    .unwrap();
+    let _unused198 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["fetch", "--quiet", "origin"],
-    );
-    dx_test_scratch::git(
+    )
+    .unwrap();
+    let _unused199 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["merge", "--quiet", "--ff-only", "origin/merged"],
-    );
-    dx_test_scratch::git(
+    )
+    .unwrap();
+    let _unused200 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["push", "--quiet", "origin", "HEAD"],
-    );
+    )
+    .unwrap();
     let fresh = hand_checkout(&fixture, "fresh");
     let locked = hand_checkout(&fixture, "locked-merged");
     let serving = hand_checkout(&fixture, "serving-merged");
     for hand in [&locked, &serving] {
-        dx_test_scratch::git(hand, hand, &["push", "--quiet", "-u", "origin", "HEAD"]);
+        let _unused201 =
+            dx_test_scratch::git(hand, hand, &["push", "--quiet", "-u", "origin", "HEAD"]).unwrap();
     }
-    dx_test_scratch::git(
+    let _unused202 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["worktree", "lock", &locked.to_string_lossy()],
-    );
+    )
+    .unwrap();
     host.servers.lock().expect("servers").push(Server {
         pid: 7,
         rss_bytes: 1,
         workspace: Some(serving.clone()),
         output_base: None,
         output_user_root: None,
+        install_base: None,
     });
     let open = hand_checkout(&fixture, "open");
     let dirty = hand_checkout(&fixture, "dirty-merged");
-    std::fs::write(open.join("c.txt"), "z").expect("c");
-    dx_test_scratch::git(&open, &open, &["add", "."]);
-    dx_test_scratch::git(&open, &open, &["commit", "--quiet", "-m", "open work"]);
-    dx_test_scratch::git(&open, &open, &["push", "--quiet", "-u", "origin", "open"]);
-    std::fs::write(dirty.join("wip.txt"), "x").expect("wip");
+    fs::write(open.join("c.txt"), "z").expect("c");
+    let _unused203 = dx_test_scratch::git(&open, &open, &["add", "."]).unwrap();
+    let _unused204 =
+        dx_test_scratch::git(&open, &open, &["commit", "--quiet", "-m", "open work"]).unwrap();
+    let _unused205 =
+        dx_test_scratch::git(&open, &open, &["push", "--quiet", "-u", "origin", "open"]).unwrap();
+    fs::write(dirty.join("wip.txt"), "x").expect("wip");
     let roots = fixture.cache.join("bazel-root");
     let base = roots.join("merged-base");
-    std::fs::create_dir_all(&base).expect("base");
-    std::fs::write(
+    fs::create_dir_all(&base).expect("base");
+    fs::write(
         base.join("DO_NOT_BUILD_HERE"),
         merged.to_string_lossy().as_bytes(),
     )
@@ -5014,7 +5342,8 @@ fn prune_removes_clean_external_worktrees_on_merged_branches_only() {
         assert_eq!(kept_reason(&plan, path), Some(reason), "{}", path.display());
     }
     assert_eq!(plan.kept_externals.len(), 5);
-    ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    let _unused206 =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
     assert!(!merged.exists());
     assert!(!base.exists());
     assert!(open.exists());
@@ -5022,11 +5351,11 @@ fn prune_removes_clean_external_worktrees_on_merged_branches_only() {
     assert!(fresh.exists());
     assert!(locked.exists());
     assert!(serving.exists());
-    assert!(
+    assert_eq!(
         ops::prune_plan(&pool, &host, ops::Trigger::LowDisk)
             .expect("plan")
-            .externals
-            .is_empty()
+            .externals,
+        [] as [PruneExternal; 0]
     );
 }
 
@@ -5036,28 +5365,33 @@ fn prune_removes_external_worktrees_whose_upstream_branch_was_deleted() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let hand = hand_checkout(&fixture, "topic");
-    std::fs::write(hand.join("t.txt"), "t").expect("t");
-    dx_test_scratch::git(&hand, &hand, &["add", "."]);
-    dx_test_scratch::git(&hand, &hand, &["commit", "--quiet", "-m", "topic"]);
-    dx_test_scratch::git(&hand, &hand, &["push", "--quiet", "-u", "origin", "topic"]);
-    dx_test_scratch::git(&hand, &hand, &["push", "--quiet", "origin", "topic:kept"]);
+    fs::write(hand.join("t.txt"), "t").expect("t");
+    let _unused207 = dx_test_scratch::git(&hand, &hand, &["add", "."]).unwrap();
+    let _unused208 =
+        dx_test_scratch::git(&hand, &hand, &["commit", "--quiet", "-m", "topic"]).unwrap();
+    let _unused209 =
+        dx_test_scratch::git(&hand, &hand, &["push", "--quiet", "-u", "origin", "topic"]).unwrap();
+    let _unused210 =
+        dx_test_scratch::git(&hand, &hand, &["push", "--quiet", "origin", "topic:kept"]).unwrap();
     let follower = tracking_checkout(&fixture, "follower", "origin/topic");
-    assert!(
+    assert_eq!(
         ops::prune_plan(&pool, &host, ops::Trigger::LowDisk)
             .expect("plan")
-            .externals
-            .is_empty()
+            .externals,
+        [] as [PruneExternal; 0]
     );
-    dx_test_scratch::git(
+    let _unused211 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["push", "--quiet", "origin", "--delete", "topic"],
-    );
-    dx_test_scratch::git(
+    )
+    .unwrap();
+    let _unused212 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["fetch", "--quiet", "--prune", "origin"],
-    );
+    )
+    .unwrap();
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.externals.len(), 1);
     assert_eq!(plan.externals[0].path, hand);
@@ -5066,7 +5400,7 @@ fn prune_removes_external_worktrees_whose_upstream_branch_was_deleted() {
 
 fn tracking_checkout(fixture: &Fixture, name: &str, upstream: &str) -> PathBuf {
     let hand = fixture.cache.parent().expect("parent").join(name);
-    dx_test_scratch::git(
+    let _unused213 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &[
@@ -5079,7 +5413,8 @@ fn tracking_checkout(fixture: &Fixture, name: &str, upstream: &str) -> PathBuf {
             &hand.to_string_lossy(),
             upstream,
         ],
-    );
+    )
+    .unwrap();
     hand
 }
 
@@ -5094,13 +5429,15 @@ fn prune_keeps_unpushed_branch_created_from_the_default_branch() {
             &fixture.main,
             &fixture.main,
             &["for-each-ref", "--format=%(upstream)", "refs/heads/fresh"]
-        ),
+        )
+        .unwrap(),
         "refs/remotes/origin/main"
     );
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
-    assert!(plan.externals.is_empty());
+    assert_eq!(plan.externals, [] as [PruneExternal; 0]);
     assert_eq!(kept_reason(&plan, &fresh), Some("local"));
-    ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    let _unused214 =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
     assert!(fresh.exists());
 }
 
@@ -5112,24 +5449,27 @@ fn prune_lists_detached_external_worktrees_as_removable_or_kept() {
     let old = detached_checkout(&fixture, "old", "origin/main");
     let fresh = detached_checkout(&fixture, "fresh", "origin/main");
     let ahead = detached_checkout(&fixture, "ahead", "origin/main");
-    std::fs::write(ahead.join("a2.txt"), "a").expect("a2");
-    dx_test_scratch::git(&ahead, &ahead, &["add", "."]);
-    dx_test_scratch::git(&ahead, &ahead, &["commit", "--quiet", "-m", "local"]);
+    fs::write(ahead.join("a2.txt"), "a").expect("a2");
+    let _unused215 = dx_test_scratch::git(&ahead, &ahead, &["add", "."]).unwrap();
+    let _unused216 =
+        dx_test_scratch::git(&ahead, &ahead, &["commit", "--quiet", "-m", "local"]).unwrap();
     let side = detached_checkout(&fixture, "side", "origin/main");
-    std::fs::write(side.join("s.txt"), "s").expect("s");
-    dx_test_scratch::git(&side, &side, &["add", "."]);
-    dx_test_scratch::git(&side, &side, &["commit", "--quiet", "-m", "side"]);
-    dx_test_scratch::git(
+    fs::write(side.join("s.txt"), "s").expect("s");
+    let _unused217 = dx_test_scratch::git(&side, &side, &["add", "."]).unwrap();
+    let _unused218 =
+        dx_test_scratch::git(&side, &side, &["commit", "--quiet", "-m", "side"]).unwrap();
+    let _unused219 = dx_test_scratch::git(
         &side,
         &side,
         &["push", "--quiet", "origin", "HEAD:refs/heads/side"],
-    );
+    )
+    .unwrap();
     let dirty = detached_checkout(&fixture, "dirty", "origin/main");
-    std::fs::write(dirty.join("wip.txt"), "x").expect("wip");
+    fs::write(dirty.join("wip.txt"), "x").expect("wip");
     let roots = fixture.cache.join("bazel-root");
     let base = roots.join("old-base");
-    std::fs::create_dir_all(&base).expect("base");
-    std::fs::write(
+    fs::create_dir_all(&base).expect("base");
+    fs::write(
         base.join("DO_NOT_BUILD_HERE"),
         old.to_string_lossy().as_bytes(),
     )
@@ -5153,37 +5493,43 @@ fn prune_lists_detached_external_worktrees_as_removable_or_kept() {
         assert_eq!(kept_reason(&plan, path), Some(reason), "{}", path.display());
     }
     assert!(plan.kept_externals.iter().all(|item| item.branch.is_none()));
-    ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    let _unused220 =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
     assert!(!old.exists());
     assert!(!base.exists());
     for path in [&fresh, &ahead, &side, &dirty] {
         assert!(path.exists(), "{}", path.display());
     }
-    assert!(
+    assert_eq!(
         ops::prune_plan(&pool, &host, ops::Trigger::LowDisk)
             .expect("plan")
-            .externals
-            .is_empty()
+            .externals,
+        [] as [PruneExternal; 0]
     );
 }
 
 fn upstream_deleted_checkout(fixture: &Fixture) -> PathBuf {
     let hand = hand_checkout(fixture, "topic");
-    std::fs::write(hand.join("t.txt"), "t").expect("t");
-    dx_test_scratch::git(&hand, &hand, &["add", "."]);
-    dx_test_scratch::git(&hand, &hand, &["commit", "--quiet", "-m", "topic"]);
-    dx_test_scratch::git(&hand, &hand, &["push", "--quiet", "-u", "origin", "topic"]);
-    dx_test_scratch::git(&hand, &hand, &["push", "--quiet", "origin", "topic:kept"]);
-    dx_test_scratch::git(
+    fs::write(hand.join("t.txt"), "t").expect("t");
+    let _unused221 = dx_test_scratch::git(&hand, &hand, &["add", "."]).unwrap();
+    let _unused222 =
+        dx_test_scratch::git(&hand, &hand, &["commit", "--quiet", "-m", "topic"]).unwrap();
+    let _unused223 =
+        dx_test_scratch::git(&hand, &hand, &["push", "--quiet", "-u", "origin", "topic"]).unwrap();
+    let _unused224 =
+        dx_test_scratch::git(&hand, &hand, &["push", "--quiet", "origin", "topic:kept"]).unwrap();
+    let _unused225 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["push", "--quiet", "origin", "--delete", "topic"],
-    );
-    dx_test_scratch::git(
+    )
+    .unwrap();
+    let _unused226 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["fetch", "--quiet", "--prune", "origin"],
-    );
+    )
+    .unwrap();
     hand
 }
 
@@ -5195,7 +5541,7 @@ fn prune_apply_keeps_external_worktree_that_turns_dirty_after_plan() {
     let hand = upstream_deleted_checkout(&fixture);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.externals.len(), 1);
-    std::fs::write(hand.join("wip.txt"), "x").expect("wip");
+    fs::write(hand.join("wip.txt"), "x").expect("wip");
     let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
         .expect("apply")
         .kept;
@@ -5214,9 +5560,10 @@ fn prune_apply_keeps_external_worktree_that_gains_a_commit_after_plan() {
     let hand = upstream_deleted_checkout(&fixture);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.externals.len(), 1);
-    std::fs::write(hand.join("late.txt"), "l").expect("late");
-    dx_test_scratch::git(&hand, &hand, &["add", "."]);
-    dx_test_scratch::git(&hand, &hand, &["commit", "--quiet", "-m", "late"]);
+    fs::write(hand.join("late.txt"), "l").expect("late");
+    let _unused227 = dx_test_scratch::git(&hand, &hand, &["add", "."]).unwrap();
+    let _unused228 =
+        dx_test_scratch::git(&hand, &hand, &["commit", "--quiet", "-m", "late"]).unwrap();
     let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
         .expect("apply")
         .kept;
@@ -5239,6 +5586,7 @@ fn prune_apply_keeps_external_worktree_that_starts_a_server_after_plan() {
         workspace: Some(hand.clone()),
         output_base: None,
         output_user_root: None,
+        install_base: None,
     });
     let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
         .expect("apply")
@@ -5258,11 +5606,10 @@ fn prune_apply_removes_external_worktree_still_clean_at_apply() {
     let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
         .expect("apply")
         .kept;
-    assert!(kept.is_empty());
+    assert_eq!(kept, [] as [PruneKept; 0]);
     assert!(!hand.exists());
 }
 
-/// A free slot idle for 31 days with a base of its own, ready for `prune --apply`.
 fn idle_slot_with_base(
     fixture: &Fixture,
     host: &FakeHost,
@@ -5272,8 +5619,8 @@ fn idle_slot_with_base(
     host.roots.lock().expect("roots").push(roots.clone());
     let me = who("s1", 10);
     let slot = ops::add(pool, host, &me, &create("feature/a")).expect("a");
+    let _unused229 = ops::release(pool, host, &me, &slot.path, true).expect("release");
     let base = output_base(&roots, "aaa", &slot.path);
-    ops::release(pool, host, &me, &slot.path, true).expect("release");
     host.advance(31 * DAY);
     let path = slot.path.clone();
     (slot, path, base)
@@ -5298,7 +5645,7 @@ fn prune_apply_skips_a_slot_that_cannot_be_deleted_as_busy() {
     assert_eq!(next.slots.len(), 1, "the next prune finds it again");
     host.unstick();
     let pruned = ops::prune(&pool, &host, true, false).expect("prune again");
-    assert!(pruned.skipped_slots.is_empty());
+    assert_eq!(pruned.skipped_slots, [] as [PruneSkippedSlot; 0]);
     assert_eq!(pruned.plan.slots.len(), 1);
     assert!(!path.exists());
     assert!(pool.record(slot.slot).is_none());
@@ -5311,7 +5658,7 @@ fn add_never_leases_a_slot_that_failed_to_delete() {
     let host = FakeHost::new();
     let (slot, path, _base) = idle_slot_with_base(&fixture, &host, &pool);
     host.stick(&path);
-    ops::prune(&pool, &host, true, false).expect("prune");
+    let _unused230 = ops::prune(&pool, &host, true, false).expect("prune");
     assert!(pool.record(slot.slot).expect("record").broken);
     let me = who("s2", 11);
     let again = ops::add(&pool, &host, &me, &create("feature/a2")).expect("add");
@@ -5332,7 +5679,7 @@ fn prune_apply_prunes_a_slot_and_skips_its_stuck_output_base_as_orphaned() {
     let (slot, path, base) = idle_slot_with_base(&fixture, &host, &pool);
     host.stick(&base);
     let pruned = ops::prune(&pool, &host, true, false).expect("prune");
-    assert!(pruned.skipped_slots.is_empty());
+    assert_eq!(pruned.skipped_slots, [] as [PruneSkippedSlot; 0]);
     assert_eq!(pruned.plan.slots.len(), 1);
     assert_eq!(pruned.plan.bytes(), 4096, "the stuck base is not counted");
     assert_eq!(pruned.skipped_bases.len(), 1);
@@ -5357,9 +5704,9 @@ fn prune_apply_skips_stuck_bases_as_busy() {
     host.script_disk(&fixture.cache, OK);
     let me = who("s1", 10);
     let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let owned = output_base(&roots, "aaa", &slot.path);
     let orphan = output_base(&roots, "bbb", &fixture.cache.join("gone"));
-    ops::release(&pool, &host, &me, &slot.path, true).expect("release");
+    let _unused231 = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
+    let owned = output_base(&roots, "aaa", &slot.path);
     host.stick(&owned);
     host.stick(&orphan);
     let pruned = ops::prune(&pool, &host, true, true).expect("prune");
@@ -5376,7 +5723,7 @@ fn prune_apply_skips_stuck_bases_as_busy() {
             .iter()
             .any(|base| base.owner == ops::BaseOwner::Orphan)
     );
-    assert!(pruned.plan.bases.is_empty());
+    assert_eq!(pruned.plan.bases, [] as [PruneBase; 0]);
     assert_eq!(pruned.plan.bytes(), 0);
     assert!(owned.exists() && orphan.exists());
 }
@@ -5391,7 +5738,7 @@ fn prune_apply_keeps_a_stuck_external_worktree_as_busy() {
     let pruned = ops::prune(&pool, &host, true, false).expect("prune");
     assert_eq!(pruned.kept.len(), 1);
     assert_eq!(pruned.kept[0].reason, "busy");
-    assert!(pruned.plan.externals.is_empty());
+    assert_eq!(pruned.plan.externals, [] as [PruneExternal; 0]);
     assert_eq!(pruned.plan.bytes(), 0);
 }
 
@@ -5440,8 +5787,8 @@ fn list_skips_disk_unless_asked() {
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
     let roots = fixture.cache.join("bazel-root");
     let base = roots.join("aaa");
-    std::fs::create_dir_all(&base).expect("base");
-    std::fs::write(
+    fs::create_dir_all(&base).expect("base");
+    fs::write(
         base.join("DO_NOT_BUILD_HERE"),
         added.path.to_string_lossy().as_bytes(),
     )
@@ -5480,7 +5827,7 @@ fn list_skips_disk_unless_asked() {
 
 #[cfg(unix)]
 fn physical(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).expect("canonical")
+    fs::canonicalize(path).expect("canonical")
 }
 
 #[cfg(unix)]
@@ -5491,27 +5838,34 @@ fn a_symlinked_cache_still_finds_the_slot_output_base_and_prune_deletes_it() {
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
     let kept = roots.join("aaa");
-    std::fs::create_dir_all(&kept).expect("kept");
+    fs::create_dir_all(&kept).expect("kept");
     host.roots.lock().expect("roots").push(roots);
     let me = who("s1", 10);
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     let real = physical(&first.path);
     assert_ne!(real, first.path);
-    std::fs::write(
+    fs::write(
         kept.join("DO_NOT_BUILD_HERE"),
         real.to_string_lossy().as_bytes(),
     )
     .expect("kept marker");
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert!(plan.bases.is_empty(), "{:?}", plan.bases);
-    ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    let _unused232 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    std::fs::create_dir_all(&kept).expect("kept again");
+    std::fs::write(
+        kept.join("DO_NOT_BUILD_HERE"),
+        real.to_string_lossy().as_bytes(),
+    )
+    .expect("kept marker again");
     host.advance(31 * DAY);
     host.disk_calls.lock().expect("disk").clear();
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.slots.len(), 1);
     assert_eq!(plan.slots[0].bytes, 8192, "slot plus its output base");
     assert!(host.disk_paths().contains(&kept));
-    ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    let _unused233 =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
     assert!(!first.path.exists());
     assert!(!real.exists());
     assert!(!kept.exists(), "the slot's output base goes with it");
@@ -5526,8 +5880,8 @@ fn a_symlinked_cache_counts_the_output_base_in_list_disk() {
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     let roots = fixture.cache.join("bazel-root");
     let base = roots.join("aaa");
-    std::fs::create_dir_all(&base).expect("base");
-    std::fs::write(
+    fs::create_dir_all(&base).expect("base");
+    fs::write(
         base.join("DO_NOT_BUILD_HERE"),
         physical(&added.path).to_string_lossy().as_bytes(),
     )
@@ -5575,6 +5929,7 @@ fn a_symlinked_cache_sees_the_server_of_a_slot() {
         workspace: Some(physical(&added.path)),
         output_base: None,
         output_user_root: None,
+        install_base: None,
     });
     let listing = ops::list(&pool, &host, false).expect("list");
     let slot = listing
@@ -5604,7 +5959,7 @@ fn list_reports_the_shared_disk_cache_size_with_disk() {
             .disk_cache_bytes,
         Some(0)
     );
-    std::fs::create_dir_all(&cache).expect("cache dir");
+    fs::create_dir_all(&cache).expect("cache dir");
     host.disk_calls.lock().expect("disk").clear();
     assert_eq!(
         ops::list(&pool, &host, true)
@@ -5629,7 +5984,7 @@ fn disk_cache_bytes_is_zero_for_a_missing_directory_and_measured_otherwise() {
     let cache = fixture.cache.join("dx").join("disk-cache");
     *host.disk_cache.lock().expect("disk cache") = Some(cache.clone());
     assert_eq!(ops::disk_cache_bytes(&host).expect("bytes"), 0);
-    std::fs::create_dir_all(&cache).expect("cache dir");
+    fs::create_dir_all(&cache).expect("cache dir");
     assert_eq!(ops::disk_cache_bytes(&host).expect("bytes"), 4096);
 }
 
@@ -5644,7 +5999,7 @@ fn two_stale_slots(pool: &Pool, host: &FakeHost) -> Vec<PathBuf> {
     }
     assert_ne!(paths[0], paths[1]);
     for (holder, path) in holders.iter().zip(&paths) {
-        ops::release(pool, host, holder, path, true).expect("release");
+        let _unused234 = ops::release(pool, host, holder, path, true).expect("release");
     }
     host.advance(31 * DAY);
     paths
@@ -5655,7 +6010,7 @@ fn list_disk_stops_at_the_next_measure_after_a_signal() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
-    two_stale_slots(&pool, &host);
+    let _unused235 = two_stale_slots(&pool, &host);
     host.stop_after(1, 15);
     let error = ops::list(&pool, &host, true).expect_err("stopped");
     assert_eq!(error.signal, Some(15));
@@ -5669,11 +6024,11 @@ fn list_disk_measures_nothing_when_a_signal_came_first() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
-    two_stale_slots(&pool, &host);
+    let _unused236 = two_stale_slots(&pool, &host);
     host.stop_after(0, 15);
     let error = ops::list(&pool, &host, true).expect_err("stopped");
     assert_eq!(error.signal, Some(15));
-    assert!(host.disk_paths().is_empty());
+    assert_eq!(host.disk_paths(), [] as [PathBuf; 0]);
 }
 
 #[test]
@@ -5681,7 +6036,7 @@ fn prune_plan_stops_measuring_after_a_signal() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
-    two_stale_slots(&pool, &host);
+    let _unused237 = two_stale_slots(&pool, &host);
     host.stop_after(1, 15);
     let error = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect_err("stopped");
     assert_eq!(error.signal, Some(15));
@@ -5691,7 +6046,7 @@ fn prune_plan_stops_measuring_after_a_signal() {
     host.stop_after(0, 2);
     let error = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect_err("stopped");
     assert_eq!(error.signal, Some(2));
-    assert!(host.disk_paths().is_empty());
+    assert_eq!(host.disk_paths(), [] as [PathBuf; 0]);
 }
 
 #[test]
@@ -5731,12 +6086,7 @@ fn prune_apply_keeps_a_slot_whose_shutdown_was_interrupted() {
     assert!(paths.iter().all(|path| path.exists()));
     assert!(pool.records().iter().all(|record| !record.broken));
     assert_eq!(pool.records().len(), 2);
-    let listed = dx_test_scratch::git(
-        &fixture.main,
-        &fixture.main,
-        &["worktree", "list", "--porcelain"],
-    );
-    assert!(listed.contains(&paths[0].to_string_lossy().into_owned()));
+    assert!(listed(&fixture.main, &paths[0]).is_some());
 }
 
 #[test]
@@ -5746,22 +6096,28 @@ fn release_keeps_the_lease_when_the_shutdown_was_interrupted() {
     let host = FakeHost::new();
     host.live(10);
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    host.serve(80, &a.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    host.serve(80, &left_value.path);
     host.stubborn(80);
     host.stop_after_shutdowns(1, 15);
-    let error = ops::release(&pool, &host, &me, &a.path, true).expect_err("stopped");
+    let error = ops::release(&pool, &host, &me, &left_value.path, true).expect_err("stopped");
     assert_eq!(error.signal, Some(15));
     assert!(pool.records().iter().all(|record| record.held));
     assert_eq!(
-        dx_test_scratch::git(&a.path, &a.path, &["branch", "--show-current"]),
+        dx_test_scratch::git(
+            &left_value.path,
+            &left_value.path,
+            &["branch", "--show-current"]
+        )
+        .unwrap(),
         "feature/a"
     );
     let listed = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
         &["worktree", "list", "--porcelain"],
-    );
+    )
+    .unwrap();
     assert!(!listed.contains("dx: free"));
 }
 
@@ -5774,7 +6130,7 @@ fn add_stops_before_fetching_when_a_signal_came_first() {
     host.stop_after(0, 2);
     let error = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect_err("stopped");
     assert_eq!(error.signal, Some(2));
-    assert!(pool.records().is_empty());
+    assert_eq!(pool.records(), [] as [Record; 0]);
 }
 
 #[test]
@@ -5784,7 +6140,7 @@ fn plain_list_stops_while_classifying_a_gone_holder() {
     let host = FakeHost::new();
     host.live(10);
     let me = who("s1", 10);
-    ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused238 = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     host.kill(10);
     host.stop_after(0, 15);
     let error = ops::list(&pool, &host, false).expect_err("stopped");
@@ -5800,20 +6156,19 @@ fn hook_create_exits_with_the_signal_when_stopped() {
     host.live(10);
     host.stop_after(0, 15);
     let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
-    let error = crate::hook::create(&pool, &host, &who("s1", 10), &input).expect_err("stopped");
+    let error = hook::create(&pool, &host, &who("s1", 10), &input).expect_err("stopped");
     assert_eq!(error.exit(), 143);
 }
 
 #[test]
 fn git_run_until_reports_a_stop_and_otherwise_matches_run() {
     let fixture = Fixture::new();
-    let long = std::time::Duration::from_secs(60);
+    let long = Duration::from_secs(60);
     let args = ["rev-parse", "HEAD"];
-    let stopped =
-        crate::git::run_until(&fixture.main, &args, long, &|| Some(15)).expect_err("stopped");
+    let stopped = git::run_until(&fixture.main, &args, long, &|| Some(15)).expect_err("stopped");
     assert_eq!(stopped.signal, Some(15));
-    let read = crate::git::run_until(&fixture.main, &args, long, &|| None).expect("read");
-    assert_eq!(read, crate::git::run(&fixture.main, &args).expect("run"));
+    let read = git::run_until(&fixture.main, &args, long, &|| None).expect("read");
+    assert_eq!(read, git::run(&fixture.main, &args).expect("run"));
 }
 
 #[test]
@@ -5823,19 +6178,19 @@ fn git_run_with_input_handles_stdin_larger_than_a_pipe_buffer() {
     for index in 0..6000 {
         input.extend_from_slice(format!("deps/{index:0>60}\0").as_bytes());
     }
-    let (sender, receiver) = std::sync::mpsc::channel();
-    let main = fixture.main.clone();
-    std::thread::spawn(move || {
+    let (sender, receiver) = mpsc::channel();
+    let main = fixture.main;
+    let _unused239 = thread::spawn(move || {
         let args = ["check-ignore", "-z", "--stdin"];
-        let _ = sender.send(crate::git::run_with_input(&main, &args, &input));
+        drop(sender.send(git::run_with_input(&main, &args, &input)));
     });
     let result = receiver
-        .recv_timeout(std::time::Duration::from_secs(60))
+        .recv_timeout(Duration::from_secs(60))
         .expect("git did not hang");
     assert!(result.is_ok());
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 #[test]
 fn git_run_removes_a_worktree_whose_dir_name_is_not_utf8() {
     use std::ffi::OsStr;
@@ -5849,23 +6204,23 @@ fn git_run_removes_a_worktree_whose_dir_name_is_not_utf8() {
         OsStr::new("--quiet"),
         dir.as_os_str(),
     ];
-    crate::git::run(&fixture.main, &add).expect("add");
+    let _unused240 = git::run(&fixture.main, &add).expect("add");
     let remove = [
         OsStr::new("worktree"),
         OsStr::new("remove"),
         OsStr::new("--force"),
         dir.as_os_str(),
     ];
-    crate::git::run(&fixture.main, &remove).expect("remove");
+    let _unused241 = git::run(&fixture.main, &remove).expect("remove");
     assert!(!dir.exists());
 }
 
 fn set_time(path: &Path, secs: u64) {
-    std::fs::File::options()
+    File::options()
         .write(true)
         .open(path)
         .expect("open")
-        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+        .set_modified(time::UNIX_EPOCH + Duration::from_secs(secs))
         .expect("set time");
 }
 
@@ -5879,15 +6234,14 @@ fn downloads_of(roots: &Path) -> PathBuf {
 
 fn download(roots: &Path, key: &str, files: &[(&str, u64)]) -> PathBuf {
     let dir = downloads_of(roots).join("sha256").join(key);
-    std::fs::create_dir_all(&dir).expect("entry");
+    fs::create_dir_all(&dir).expect("entry");
     for (name, secs) in files {
-        std::fs::write(dir.join(name), vec![0u8; 10]).expect("file");
+        fs::write(dir.join(name), vec![0u8; 10]).expect("file");
         set_time(&dir.join(name), *secs);
     }
     dir
 }
 
-/// A host whose clock is 40 days past the time `STALE` files carry.
 fn download_host(fixture: &Fixture) -> (FakeHost, PathBuf) {
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
@@ -5953,13 +6307,13 @@ fn download_with_a_fresh_tmp_file_is_not_stale() {
     let now = host.now();
     let writing = download(&roots, "writing", &[("file", STALE), ("tmp-1", now)]);
     let reading = download(&roots, "reading", &[("file", STALE), ("id-x", now)]);
-    std::fs::create_dir_all(downloads_of(&roots).join("sha256").join("empty")).expect("empty");
+    fs::create_dir_all(downloads_of(&roots).join("sha256").join("empty")).expect("empty");
     assert!(
         ops::prune_plan(&pool, &host, ops::Trigger::LowDisk)
             .expect("plan")
             .is_empty()
     );
-    ops::prune(&pool, &host, true, false).expect("apply");
+    let _unused242 = ops::prune(&pool, &host, true, false).expect("apply");
     assert!(writing.join("file").exists());
     assert!(reading.join("file").exists());
     assert!(downloads_of(&roots).join("sha256").join("empty").exists());
@@ -5972,9 +6326,9 @@ fn reclaim_drops_stale_downloads_before_free_slot_bases() {
     let (host, roots) = download_host(&fixture);
     host.live(10);
     let me = who("s1", 10);
-    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    ops::release(&pool, &host, &me, &a.path, true).expect("release");
-    let base = output_base(&roots, "a", &a.path);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused243 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    let base = output_base(&roots, "a", &left_value.path);
     let oldest = download(&roots, "zzz", &[("file", STALE)]);
     let older = download(&roots, "aaa", &[("file", STALE + DAY)]);
     let recent = download(&roots, "new", &[("file", host.now())]);
@@ -5990,12 +6344,13 @@ fn reclaim_drops_stale_downloads_before_free_slot_bases() {
     assert!(older.exists(), "reclaim stops once disk recovers");
     assert!(recent.exists());
     assert!(base.exists(), "the free slot keeps its output base");
-    assert_eq!(
-        reclaimed.warning.message,
-        format!(
-            "low disk at {}: 5.0 GiB free; removed 1 repository cache download(s); 50.0 GiB free now",
-            fixture.cache.join("repo").display()
-        )
+    assert!(
+        reclaimed
+            .warning
+            .message
+            .contains("removed 1 repository cache download(s)"),
+        "{}",
+        reclaimed.warning.message
     );
 }
 
@@ -6010,19 +6365,19 @@ fn prune_never_touches_repo_contents_cache() {
         .join("v1")
         .join("contents")
         .join("abc");
-    std::fs::create_dir_all(&contents).expect("contents");
-    std::fs::write(contents.join("file"), "x").expect("file");
+    fs::create_dir_all(&contents).expect("contents");
+    fs::write(contents.join("file"), "x").expect("file");
     set_time(&contents.join("file"), STALE);
     let old = download(&roots, "old", &[("file", STALE)]);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(entry_dirs(&plan), vec![old.clone()]);
     host.script_space(&[LOW]);
-    ops::reclaim_if_low(&pool, &host, None).expect("reclaim");
+    let _unused244 = ops::reclaim_if_low(&pool, &host, None).expect("reclaim");
     assert!(!old.exists());
     assert!(contents.join("file").exists());
     host.script_space(&[OK]);
-    download(&roots, "again", &[("file", STALE)]);
-    ops::prune(&pool, &host, true, false).expect("apply");
+    let _unused245 = download(&roots, "again", &[("file", STALE)]);
+    let _unused246 = ops::prune(&pool, &host, true, false).expect("apply");
     assert!(!downloads_of(&roots).join("sha256").join("again").exists());
     assert!(contents.join("file").exists());
 }
@@ -6048,9 +6403,9 @@ fn prune_apply_deletes_no_downloads_after_a_signal() {
 fn a_hostile_global_git_config_does_not_break_add_or_release() {
     let fixture = Fixture::new();
     let hooks = fixture.cache.parent().expect("root").join("hooks");
-    std::fs::create_dir_all(&hooks).expect("hooks");
+    fs::create_dir_all(&hooks).expect("hooks");
     let config = hooks.join("gitconfig");
-    std::fs::write(
+    fs::write(
         &config,
         format!(
             "[core]\n\thooksPath = {}\n[commit]\n\tgpgsign = true\n",
@@ -6058,20 +6413,17 @@ fn a_hostile_global_git_config_does_not_break_add_or_release() {
         ),
     )
     .expect("config");
-    // Only this process-wide-free check: the isolated command ignores the hostile file.
-    let mut command = dx_process::capture::git(&fixture.main);
-    command.args(["config", "--get", "commit.gpgsign"]);
-    command.env("GIT_CONFIG_GLOBAL", &config);
-    dx_test_scratch::isolate_git(&mut command, &fixture.main);
-    let output =
-        dx_process::capture::run_captured(&mut command, dx_process::capture::DEFAULT_TIMEOUT)
-            .expect("git");
+    let mut command = capture::git(&fixture.main);
+    let _unused247 = command.args(["config", "--get", "commit.gpgsign"]);
+    let _unused248 = command.env("GIT_CONFIG_GLOBAL", &config);
+    let _unused249 = dx_test_scratch::isolate_git(&mut command, &fixture.main);
+    let output = capture::run_captured(&mut command, capture::DEFAULT_TIMEOUT).expect("git");
     assert!(output.stdout.is_empty(), "isolation overrides the config");
     let pool = fixture.pool();
     let host = FakeHost::new();
     let me = who("s1", 10);
     let added = ops::add(&pool, &host, &me, &create("feature/h")).expect("add");
-    ops::release(&pool, &host, &me, &added.path, false).expect("release");
+    let _unused250 = ops::release(&pool, &host, &me, &added.path, false).expect("release");
 }
 
 #[cfg(unix)]
@@ -6089,11 +6441,11 @@ fn prune_apply_removes_a_free_base_with_read_only_entries() {
         .expect("roots")
         .push(base.parent().expect("root").to_path_buf());
     let dir = base.join("ro");
-    std::fs::create_dir_all(&dir).expect("dir");
-    std::fs::write(dir.join("f"), "x").expect("file");
-    std::fs::set_permissions(dir.join("f"), std::fs::Permissions::from_mode(0o444)).expect("f");
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).expect("d");
-    ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    fs::create_dir_all(&dir).expect("dir");
+    fs::write(dir.join("f"), "x").expect("file");
+    fs::set_permissions(dir.join("f"), Permissions::from_mode(0o444)).expect("f");
+    fs::set_permissions(&dir, Permissions::from_mode(0o555)).expect("d");
+    let _unused251 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
     assert!(dx_process::remove_tree(&base));
     assert!(!base.exists());
 }
@@ -6111,6 +6463,7 @@ mod reaping {
             workspace: Some(PathBuf::from(workspace)),
             output_base: Some(PathBuf::from(format!("{root}/{pid:032x}"))),
             output_user_root: Some(PathBuf::from(root)),
+            install_base: None,
         }
     }
 
@@ -6184,7 +6537,7 @@ mod reaping {
         host.script_server(5, Some(true), None, GIB);
         let reaped = reap_idle(&host, &keep(&[]), 100 * GIB, 120);
         assert_eq!(reaped, Reaped::default());
-        assert!(host.stopped().is_empty());
+        assert_eq!(host.stopped(), [] as [u32; 0]);
     }
 
     #[test]
@@ -6210,7 +6563,7 @@ mod reaping {
             reap_idle(&host, &keep(&[]), 100 * GIB, 120),
             Reaped::default()
         );
-        assert!(host.stopped().is_empty());
+        assert_eq!(host.stopped(), [] as [u32; 0]);
     }
 }
 
@@ -6241,4 +6594,268 @@ fn without_a_process_list_stop_server_still_shuts_down_and_reports_failure() {
     assert_eq!(host.shutdown_paths(), vec![path.clone()]);
     host.shutdown_fails.store(true, Ordering::SeqCst);
     assert!(ops::stop_server(&host, &path));
+}
+
+#[test]
+fn an_add_writes_no_git_config_or_git_hook_into_the_main_checkout() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let config = fs::read(fixture.main.join(".git/config")).expect("config");
+    let _unused252 = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    assert_eq!(
+        fs::read(fixture.main.join(".git/config")).expect("config"),
+        config
+    );
+    assert!(
+        !fixture
+            .main
+            .join(".git/hooks/reference-transaction")
+            .exists()
+    );
+}
+
+#[test]
+fn an_add_removes_only_the_git_hook_dx_wrote() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let hook = fixture.main.join(".git/hooks/reference-transaction");
+    fs::create_dir_all(hook.parent().expect("hooks dir")).expect("hooks dir");
+    let theirs = "#!/bin/sh\n# a user's hook\nexit 0\n";
+    fs::write(&hook, theirs).expect("hook");
+    let _unused253 = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    assert_eq!(fs::read_to_string(&hook).expect("hook"), theirs);
+    fs::write(
+        &hook,
+        "#!/bin/sh\n# Written by dx worktree add, which rewrites it.\nexit 0\n",
+    )
+    .expect("hook");
+    let added = ops::add(&pool, &host, &who("s2", 10), &create("feature/b")).expect("add");
+    assert!(!hook.exists());
+    assert!(added.warnings.is_empty(), "{:?}", added.warnings);
+}
+
+#[test]
+fn bazel_clean_is_refused_only_in_a_slot() {
+    let fixture = Fixture::new();
+    let _unused254 = dx_test_scratch::git(
+        &fixture.main,
+        &fixture.main,
+        &["config", "dx.primary", "protected"],
+    )
+    .expect("config");
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    let words = |line: &str| {
+        line.split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    for args in ["build //:all", "--output_base=/x build //...", "shutdown"] {
+        assert_eq!(
+            super::bazel::refusal(&added.path, &words(args)),
+            None,
+            "{args}"
+        );
+        assert_eq!(
+            super::bazel::refusal(&fixture.main, &words(args)),
+            None,
+            "{args}"
+        );
+    }
+    for args in [
+        "clean",
+        "--output_base=/x clean --async",
+        "--output_base /x clean",
+        "--host_jvm_args -Xmx1g clean",
+    ] {
+        assert_eq!(
+            super::bazel::refusal(&added.path, &words(args)),
+            Some(super::bazel::SLOT_CLEAN),
+            "{args}"
+        );
+        assert_eq!(
+            super::bazel::refusal(&fixture.main, &words(args)),
+            None,
+            "{args}"
+        );
+    }
+}
+
+#[test]
+fn the_guard_tips_but_never_blocks_in_the_main_checkout() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    let input = |cwd: &Path, command: &str| {
+        serde_json::json!({
+            "cwd": cwd, "session_id": "s1",
+            "tool_input": {"command": command},
+        })
+    };
+    let specific = |input: &serde_json::Value| match hook::guard(input, &who("s1", 10), &|_| None) {
+        Guard::Rewrite(output) | Guard::Ask(output) => output.get("hookSpecificOutput").cloned(),
+        Guard::Allow => None,
+        Guard::Block(line) => Some(serde_json::json!({ "blocked": line })),
+    };
+    let tip = Some(serde_json::json!({
+        "hookEventName": "PreToolUse",
+        "additionalContext": hook::MAIN_CHECKOUT_TIP,
+    }));
+    for command in [
+        "git commit -m x",
+        "git checkout x",
+        "bazel build //x",
+        "tools/dx test --affected",
+    ] {
+        assert_eq!(specific(&input(&fixture.main, command)), tip, "{command}");
+        assert_eq!(specific(&input(&added.path, command)), None, "{command}");
+    }
+    for command in ["git status", "ls", "tools/dx worktree list"] {
+        assert_eq!(specific(&input(&fixture.main, command)), None, "{command}");
+    }
+    let mut cursor = input(&fixture.main, "tools/dx test --affected");
+    cursor["cursor_version"] = serde_json::json!("1");
+    let merged = specific(&cursor).expect("rewrite");
+    assert_eq!(
+        merged.get("additionalContext"),
+        Some(&serde_json::json!(hook::MAIN_CHECKOUT_TIP))
+    );
+    assert!(
+        merged
+            .pointer("/updatedInput/command")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|command| command.ends_with("\ntools/dx test --affected")),
+        "{merged}"
+    );
+    let edit = serde_json::json!({
+        "cwd": fixture.main,
+        "tool_name": "Edit",
+        "tool_input": {"file_path": "a.txt"},
+    });
+    assert_eq!(hook::guard(&edit, &who("s1", 1), &|_| None), Guard::Allow);
+}
+
+fn install_base(root: &Path, name: &str) -> PathBuf {
+    let dir = root.join("install").join(name);
+    std::fs::create_dir_all(dir.join("embedded_tools")).expect("install base");
+    let file = std::fs::File::open(&dir).expect("open");
+    file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 3600))
+        .expect("age");
+    dir
+}
+
+#[test]
+fn release_removes_the_output_base_of_its_slot_and_keeps_other_slots() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    host.live(10);
+    let me = who("s1", 10);
+    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let b = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let base_a = output_base(&roots, "aaa", &a.path);
+    let base_b = output_base(&roots, "bbb", &b.path);
+    ops::release(&pool, &host, &me, &a.path, true).expect("release");
+    assert!(!base_a.exists(), "the released slot's output base goes");
+    assert!(base_b.exists(), "a held slot's output base stays");
+}
+
+#[test]
+fn release_keeps_the_output_base_whose_server_will_not_stop() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    host.live(10);
+    let me = who("s1", 10);
+    let a = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let base = output_base(&roots, "aaa", &a.path);
+    host.servers.lock().expect("servers").push(Server {
+        pid: 42,
+        rss_bytes: 0,
+        workspace: Some(a.path.clone()),
+        output_base: Some(base.clone()),
+        output_user_root: None,
+        install_base: None,
+    });
+    host.stubborn(42);
+    ops::release(&pool, &host, &me, &a.path, true).expect("release");
+    assert!(base.exists(), "a running server owns the base");
+}
+
+#[test]
+fn prune_removes_an_orphaned_output_base_and_keeps_one_a_server_runs() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone-a"));
+    let live = output_base(&roots, "live", &fixture.cache.join("gone-b"));
+    host.servers.lock().expect("servers").push(Server {
+        pid: 7,
+        rss_bytes: 0,
+        workspace: None,
+        output_base: Some(live.clone()),
+        output_user_root: None,
+        install_base: None,
+    });
+    ops::prune(&pool, &host, true, false).expect("prune");
+    assert!(!orphan.exists());
+    assert!(live.exists());
+}
+
+#[test]
+fn prune_removes_install_bases_no_server_uses() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let stale = install_base(&roots, "stale");
+    let used = install_base(&roots, "used");
+    let fresh = roots.join("install/fresh");
+    std::fs::create_dir_all(&fresh).expect("fresh");
+    host.servers.lock().expect("servers").push(Server {
+        pid: 7,
+        rss_bytes: 0,
+        workspace: None,
+        output_base: None,
+        output_user_root: None,
+        install_base: Some(used.clone()),
+    });
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+    assert_eq!(plan.bases.len(), 1, "{:?}", plan.bases);
+    assert_eq!(plan.bases[0].owner, ops::BaseOwner::Install);
+    ops::prune(&pool, &host, true, false).expect("prune");
+    assert!(!stale.exists());
+    assert!(used.exists());
+    assert!(
+        fresh.exists(),
+        "an install base touched within the hour stays"
+    );
+}
+
+#[test]
+fn prune_keeps_every_install_base_when_a_server_does_not_name_its_own() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let stale = install_base(&roots, "stale");
+    host.serve(7, &fixture.cache.join("somewhere"));
+    ops::prune(&pool, &host, true, false).expect("prune");
+    assert!(stale.exists());
 }

@@ -1,10 +1,11 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
-load("//dart:defs.bzl", "DART_COMPATIBLE_WITH")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":dart_tool.bzl", "dart_tool")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//:__subpackages__"])
 
 dart_tool(
     name = "dart",
@@ -13,6 +14,7 @@ dart_tool(
 
 rust_test(
     name = "format_cli_test",
+    size = "small",
     srcs = ["format_cli_test.rs"],
     aliases = aliases(
         package_name = "dart/private/dart_tools",
@@ -28,11 +30,15 @@ rust_test(
         package_name = "dart/private/dart_tools",
         normal = True,
         normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
+    ) + [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_test(
     name = "analyze_cli_test",
+    size = "small",
     srcs = ["analyze_cli_test.rs"],
     aliases = aliases(
         package_name = "dart/private/dart_tools",
@@ -64,4 +70,10 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

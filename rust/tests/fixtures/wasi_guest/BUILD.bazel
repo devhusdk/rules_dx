@@ -1,0 +1,29 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
+load("//rust/tests:defs_tests.bzl", "rust_wasi_test_tests")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_test(
+    name = "wasi_guest_test",
+    size = "small",
+    srcs = ["wasi_guest_test.rs"],
+    crate_root = "wasi_guest_test.rs",
+    env = {"DX_WASI_DECLARED": "declared"},
+    preopens = {"/data": ":input.txt"},
+    tags = ["row:wasi"],
+    wasm = "wasi",
+)
+
+rust_wasi_test_tests(
+    name = "wasi_guest_analysis_test",
+    size = "small",
+    tags = ["row:wasi"],
+    target = ":wasi_guest_test",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

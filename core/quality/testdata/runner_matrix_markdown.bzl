@@ -1,10 +1,13 @@
 """Matrix Markdown cases."""
 
+load(":runner_matrix_tests.bzl", "matrix_case")
+
+visibility("private")
+
 _VALE_STYLE_FILES = [
     "Cliches.yml",
     "E-Prime.yml",
     "Illusions.yml",
-    "LICENSE",
     "Passive.yml",
     "So.yml",
     "ThereIs.yml",
@@ -13,303 +16,280 @@ _VALE_STYLE_FILES = [
     "meta.json",
 ]
 
-def _vale_profile_case(name, profile, family, path, text):
-    styles = ["write-good/" + f for f in _VALE_STYLE_FILES]
-    ini = ":vale_profile/%s/.vale.ini" % profile
-    root = "core/quality/testdata/vale_profile/%s/" % profile
+_VALE_TEST_CONFIG = {
+    "toolfile_tools": ["vale", "vale"],
+    "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
+    "config_tools": ["vale"],
+    "config_files": [":vale_test.ini"],
+}
+
+_MARKDOWN_VALE = ["markdown_check", "vale"]
+_MARKDOWN_VALE_BINARIES = ["//core/quality/markdown:quality_markdown", "@dx_tools//:vale"]
+
+_DX_STYLE_FILES = [
+    "Filler.yml",
+    "Markers.yml",
+    "Placeholders.yml",
+]
+
+def _vale_profile_files():
+    styles = ["write-good/" + f for f in _VALE_STYLE_FILES] + ["Dx/" + f for f in _DX_STYLE_FILES]
+    ini = ":vale_profile/.vale.ini"
+    root = "core/quality/testdata/vale_profile/"
     return {
-        "name": name,
-        "generated": {path: text},
-        "capability": "lint",
-        "stages": ["vale;%s;%s" % (family, path)],
-        "tool_names": ["vale"],
-        "tool_binaries": ["@dx_tools//:vale"],
         "toolfile_tools": ["vale"] * (1 + len(styles)),
-        "toolfile_srcs": [ini] + ["//core/quality/tiers/vale:styles/" + s for s in styles],
+        "toolfile_srcs": [ini] + ["//core/quality/configs/vale:styles/" + s for s in styles],
         "toolfile_rels": [""] + [root + ".dx/config/vale/styles/" + s for s in styles],
         "config_tools": ["vale"],
         "config_files": [ini],
-        "path_tool_owners": ["vale"] if family == "rst" else [],
-        "path_tool_names": ["rst2html"] if family == "rst" else [],
-        "path_tool_binaries": ["//core/quality/tools/python:rst2html"] if family == "rst" else [],
-        "expected_file": ":matrix/%s.expected.txt" % name,
-        "linux_arm64": True,
-        "macos_arm64": True,
-        "windows_x86_64": True,
-        "windows_arm64": True,
     }
 
-def _clean_tier_case(profile):
-    name = "matrix_markdown_lint_clean_" + profile
-    path = "matrix/clean_%s.md" % profile
-    case = _vale_profile_case(name, profile, "markdown", path, "# Clean\n\n```sh\nls\n```\n\n## Part\n")
-    case["stages"] = ["markdown_check;markdown;" + path] + case["stages"]
-    case["tool_names"] = ["markdown_check", "vale"]
-    case["tool_binaries"] = ["//core/quality/markdown:quality_markdown", "@dx_tools//:vale"]
-    case["config_tools"] = ["vale", "markdown_check"]
-    kinds = "//core/quality/tiers/markdown_check:%s.txt" % profile
-    case["config_files"] = case["config_files"] + [kinds]
-    case["toolfile_tools"] = case["toolfile_tools"] + ["markdown_check"]
-    case["toolfile_srcs"] = case["toolfile_srcs"] + [kinds]
-    case["toolfile_rels"] = case["toolfile_rels"] + [""]
-    return case
+def _vale_profile_case(name, family, path, text):
+    extra = {}
+    if family == "rst":
+        extra = {
+            "path_tool_owners": ["vale"],
+            "path_tool_names": ["rst2html"],
+            "path_tool_binaries": ["//core/quality/tools/python:rst2html"],
+        }
+    return matrix_case(
+        name = name,
+        capability = "lint",
+        tool = "vale",
+        binary = "@dx_tools//:vale",
+        source_class = family,
+        generated = {path: text},
+        **dict(_vale_profile_files(), **extra)
+    )
+
+def _clean_case():
+    kinds = "//core/quality/configs/markdown_check:config.txt"
+    files = _vale_profile_files()
+    return matrix_case(
+        name = "matrix_markdown_lint_clean",
+        capability = "lint",
+        tool = _MARKDOWN_VALE,
+        binary = _MARKDOWN_VALE_BINARIES,
+        source_class = "markdown",
+        generated = {"matrix/clean.md": "# Clean\n\n```sh\nls\n```\n\n## Part\n"},
+        toolfile_tools = files["toolfile_tools"] + ["markdown_check"],
+        toolfile_srcs = files["toolfile_srcs"] + [kinds],
+        toolfile_rels = files["toolfile_rels"] + [""],
+        config_tools = ["vale", "markdown_check"],
+        config_files = files["config_files"] + [kinds],
+    )
 
 MARKDOWN_CASES = [
-    {
-        "name": "matrix_markdown_lint_pass",
-        "srcs": [":real_clean.md"],
-        "capability": "lint",
-        "stages": ["markdown_check;markdown;core/quality/testdata/real_clean.md", "vale;markdown;core/quality/testdata/real_clean.md"],
-        "tool_names": ["markdown_check", "vale"],
-        "tool_binaries": ["//core/quality/markdown:quality_markdown", "@dx_tools//:vale"],
-        "toolfile_tools": ["vale", "vale"],
-        "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
-        "config_tools": ["vale"],
-        "config_files": [":vale_test.ini"],
-        "expected_file": ":matrix/matrix_markdown_lint_pass.expected.txt",
-        "linux_arm64": True,
-        "macos_arm64": True,
-        "windows_x86_64": True,
-        "windows_arm64": True,
-    },
-    {
-        "name": "matrix_markdown_lint_fail",
-        "generated": {
+    matrix_case(
+        name = "matrix_markdown_lint_pass",
+        capability = "lint",
+        tool = _MARKDOWN_VALE,
+        binary = _MARKDOWN_VALE_BINARIES,
+        source_class = "markdown",
+        src = ":real_clean.md",
+        **_VALE_TEST_CONFIG
+    ),
+    matrix_case(
+        name = "matrix_markdown_lint_fail",
+        capability = "lint",
+        tool = _MARKDOWN_VALE,
+        binary = _MARKDOWN_VALE_BINARIES,
+        source_class = "markdown",
+        generated = {
             "matrix/markdown_dirty.md": "# Matrix dirty\n\n# Again\n",
         },
-        "capability": "lint",
-        "stages": ["markdown_check;markdown;matrix/markdown_dirty.md", "vale;markdown;matrix/markdown_dirty.md"],
-        "tool_names": ["markdown_check", "vale"],
-        "tool_binaries": ["//core/quality/markdown:quality_markdown", "@dx_tools//:vale"],
-        "toolfile_tools": ["vale", "vale"],
-        "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
-        "config_tools": ["vale"],
-        "config_files": [":vale_test.ini"],
-        "expected_file": ":matrix/matrix_markdown_lint_fail.expected.txt",
-        "linux_arm64": True,
-        "macos_arm64": True,
-        "windows_x86_64": True,
-        "windows_arm64": True,
-    },
-    {
-        "name": "matrix_markdown_lychee_pass",
-        "generated": {
+        **_VALE_TEST_CONFIG
+    ),
+    matrix_case(
+        name = "matrix_markdown_lychee_pass",
+        capability = "lint",
+        tool = "lychee",
+        binary = "@dx_tools//:lychee",
+        source_class = "markdown",
+        generated = {
             "matrix/lychee_clean/README.md": "See <https://example.com/docs>.\n",
         },
-        "capability": "lint",
-        "stages": ["lychee;markdown;matrix/lychee_clean/README.md"],
-        "tool_names": ["lychee"],
-        "tool_binaries": ["@dx_tools//:lychee"],
-        "expected_file": ":matrix/matrix_markdown_lychee_pass.expected.txt",
-        "linux_arm64": True,
-        "macos_arm64": True,
-        "windows_x86_64": True,
-        "windows_arm64": True,
-    },
-    {
-        "name": "matrix_markdown_lychee_fail",
-        "generated": {
+    ),
+    matrix_case(
+        name = "matrix_markdown_lychee_fail",
+        capability = "lint",
+        tool = "lychee",
+        binary = "@dx_tools//:lychee",
+        source_class = "markdown",
+        generated = {
             "matrix/lychee_dirty/README.md": "See [gone](missing.md).\n",
         },
-        "capability": "lint",
-        "stages": ["lychee;markdown;matrix/lychee_dirty/README.md"],
-        "tool_names": ["lychee"],
-        "tool_binaries": ["@dx_tools//:lychee"],
-        "expected_file": ":matrix/matrix_markdown_lychee_fail.expected.txt",
-        "linux_arm64": True,
-        "macos_arm64": True,
-        "windows_x86_64": True,
-        "windows_arm64": True,
-    },
-    {
-        "name": "matrix_markdown_sibling_pass",
-        "srcs": [":sibling_clean.md"],
-        "siblings": [":sibling_license.txt"],
-        "capability": "lint",
-        "stages": ["markdown_check;markdown;core/quality/testdata/sibling_clean.md", "vale;markdown;core/quality/testdata/sibling_clean.md"],
-        "tool_names": ["markdown_check", "vale"],
-        "tool_binaries": ["//core/quality/markdown:quality_markdown", "@dx_tools//:vale"],
-        "toolfile_tools": ["vale", "vale"],
-        "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
-        "config_tools": ["vale"],
-        "config_files": [":vale_test.ini"],
-        "expected_file": ":matrix/matrix_markdown_sibling_pass.expected.txt",
-    },
-    {
-        "name": "matrix_vale_rst_lint_pass",
-        "generated": {
+    ),
+    matrix_case(
+        name = "matrix_markdown_sibling_pass",
+        capability = "lint",
+        tool = _MARKDOWN_VALE,
+        binary = _MARKDOWN_VALE_BINARIES,
+        source_class = "markdown",
+        src = ":sibling_clean.md",
+        siblings = [":sibling_license.txt"],
+        platforms = ["linux_x86_64"],
+        **_VALE_TEST_CONFIG
+    ),
+    matrix_case(
+        name = "matrix_vale_rst_lint_pass",
+        capability = "lint",
+        tool = "vale",
+        binary = "@dx_tools//:vale",
+        source_class = "rst",
+        generated = {
             "matrix/rst_clean.rst": "Title\n=====\n\nA clean paragraph with æøå.\n",
         },
-        "capability": "lint",
-        "tool_names": ["vale"],
-        "tool_binaries": ["@dx_tools//:vale"],
-        "toolfile_tools": ["vale", "vale"],
-        "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
-        "config_tools": ["vale"],
-        "config_files": [":vale_test.ini"],
-        "stages": ["vale;rst;matrix/rst_clean.rst"],
-        "path_tool_owners": ["vale"],
-        "path_tool_names": ["rst2html"],
-        "path_tool_binaries": ["//core/quality/tools/python:rst2html"],
-        "expected_file": ":matrix/matrix_vale_rst_lint_pass.expected.txt",
-        "linux_arm64": True,
-        "macos_arm64": True,
-        "windows_x86_64": True,
-        "windows_arm64": True,
-    },
-    {
-        "name": "matrix_vale_rst_lint_fail",
-        "generated": {
+        toolfile_tools = ["vale", "vale"],
+        toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
+        config_tools = ["vale"],
+        config_files = [":vale_test.ini"],
+        path_tool_owners = ["vale"],
+        path_tool_names = ["rst2html"],
+        path_tool_binaries = ["//core/quality/tools/python:rst2html"],
+    ),
+    matrix_case(
+        name = "matrix_vale_rst_lint_fail",
+        capability = "lint",
+        tool = "vale",
+        binary = "@dx_tools//:vale",
+        source_class = "rst",
+        generated = {
             "matrix/rst_dirty.rst": "Title\n=====\n\nSecond line.\nFix this TODO before merging.\n",
         },
-        "capability": "lint",
-        "tool_names": ["vale"],
-        "tool_binaries": ["@dx_tools//:vale"],
-        "toolfile_tools": ["vale", "vale"],
-        "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
-        "config_tools": ["vale"],
-        "config_files": [":vale_test.ini"],
-        "stages": ["vale;rst;matrix/rst_dirty.rst"],
-        "path_tool_owners": ["vale"],
-        "path_tool_names": ["rst2html"],
-        "path_tool_binaries": ["//core/quality/tools/python:rst2html"],
-        "expected_file": ":matrix/matrix_vale_rst_lint_fail.expected.txt",
-        "linux_arm64": True,
-        "macos_arm64": True,
-        "windows_x86_64": True,
-        "windows_arm64": True,
-    },
-    {
-        "name": "matrix_vale_rst_lint_multi",
-        "generated": {
+        toolfile_tools = ["vale", "vale"],
+        toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
+        config_tools = ["vale"],
+        config_files = [":vale_test.ini"],
+        path_tool_owners = ["vale"],
+        path_tool_names = ["rst2html"],
+        path_tool_binaries = ["//core/quality/tools/python:rst2html"],
+    ),
+    matrix_case(
+        name = "matrix_vale_rst_lint_multi",
+        capability = "lint",
+        tool = "vale",
+        binary = "@dx_tools//:vale",
+        source_class = "rst",
+        generated = {
             "matrix/rst_a.rst": "First\n=====\n\nAll clean here.\n",
             "matrix/rst_b.rst": "Second\n======\n\nSection\n-------\n\n* item one\n* item FIXME two\n",
         },
-        "capability": "lint",
-        "tool_names": ["vale"],
-        "tool_binaries": ["@dx_tools//:vale"],
-        "toolfile_tools": ["vale", "vale"],
-        "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
-        "config_tools": ["vale"],
-        "config_files": [":vale_test.ini"],
-        "stages": ["vale;rst;matrix/rst_a.rst,matrix/rst_b.rst"],
-        "path_tool_owners": ["vale"],
-        "path_tool_names": ["rst2html"],
-        "path_tool_binaries": ["//core/quality/tools/python:rst2html"],
-        "expected_file": ":matrix/matrix_vale_rst_lint_multi.expected.txt",
-    },
-    {
-        "name": "matrix_vale_rst_lint_no_converter",
-        "generated": {
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["vale", "vale"],
+        toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
+        config_tools = ["vale"],
+        config_files = [":vale_test.ini"],
+        path_tool_owners = ["vale"],
+        path_tool_names = ["rst2html"],
+        path_tool_binaries = ["//core/quality/tools/python:rst2html"],
+    ),
+    matrix_case(
+        name = "matrix_vale_rst_lint_no_converter",
+        capability = "lint",
+        tool = "vale",
+        binary = "@dx_tools//:vale",
+        source_class = "rst",
+        generated = {
             "matrix/rst_nc.rst": "Title\n=====\n\nA clean paragraph.\n",
         },
-        "capability": "lint",
-        "tool_names": ["vale"],
-        "tool_binaries": ["@dx_tools//:vale"],
-        "toolfile_tools": ["vale", "vale"],
-        "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
-        "config_tools": ["vale"],
-        "config_files": [":vale_test.ini"],
-        "stages": ["vale;rst;matrix/rst_nc.rst"],
-        "runner_failure": True,
-        "expected_file": ":matrix/matrix_vale_rst_lint_no_converter.expected.txt",
-    },
-    {
-        "name": "matrix_vale_asciidoc_lint_pass",
-        "generated": {
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["vale", "vale"],
+        toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
+        config_tools = ["vale"],
+        config_files = [":vale_test.ini"],
+        runner_failure = True,
+    ),
+    matrix_case(
+        name = "matrix_vale_asciidoc_lint_pass",
+        capability = "lint",
+        tool = "vale",
+        binary = "@dx_tools//:vale",
+        source_class = "asciidoc",
+        generated = {
             "matrix/asciidoc_clean.adoc": "= Title\n\nA clean paragraph with æøå.\n",
         },
-        "capability": "lint",
-        "tool_names": ["vale"],
-        "tool_binaries": ["@dx_tools//:vale"],
-        "toolfile_tools": ["vale", "vale"],
-        "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
-        "config_tools": ["vale"],
-        "config_files": [":vale_test.ini"],
-        "stages": ["vale;asciidoc;matrix/asciidoc_clean.adoc"],
-        "path_tool_owners": ["vale"],
-        "path_tool_names": ["asciidoctor"],
-        "path_tool_binaries": ["//javascript/private/quality/bin:asciidoctor"],
-        "expected_file": ":matrix/matrix_vale_asciidoc_lint_pass.expected.txt",
-        "linux_arm64": True,
-        "macos_arm64": True,
-        "windows_x86_64": True,
-        "windows_arm64": True,
-    },
-    {
-        "name": "matrix_vale_asciidoc_lint_fail",
-        "generated": {
+        toolfile_tools = ["vale", "vale"],
+        toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
+        config_tools = ["vale"],
+        config_files = [":vale_test.ini"],
+        path_tool_owners = ["vale"],
+        path_tool_names = ["asciidoctor"],
+        path_tool_binaries = ["//javascript/private/quality/bin:asciidoctor"],
+    ),
+    matrix_case(
+        name = "matrix_vale_asciidoc_lint_fail",
+        capability = "lint",
+        tool = "vale",
+        binary = "@dx_tools//:vale",
+        source_class = "asciidoc",
+        generated = {
             "matrix/asciidoc_dirty.adoc": "= Title\n\nSecond line.\nFix this TODO before merging.\n",
         },
-        "capability": "lint",
-        "tool_names": ["vale"],
-        "tool_binaries": ["@dx_tools//:vale"],
-        "toolfile_tools": ["vale", "vale"],
-        "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
-        "config_tools": ["vale"],
-        "config_files": [":vale_test.ini"],
-        "stages": ["vale;asciidoc;matrix/asciidoc_dirty.adoc"],
-        "path_tool_owners": ["vale"],
-        "path_tool_names": ["asciidoctor"],
-        "path_tool_binaries": ["//javascript/private/quality/bin:asciidoctor"],
-        "expected_file": ":matrix/matrix_vale_asciidoc_lint_fail.expected.txt",
-    },
-    {
-        "name": "matrix_vale_asciidoc_lint_multi",
-        "generated": {
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["vale", "vale"],
+        toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
+        config_tools = ["vale"],
+        config_files = [":vale_test.ini"],
+        path_tool_owners = ["vale"],
+        path_tool_names = ["asciidoctor"],
+        path_tool_binaries = ["//javascript/private/quality/bin:asciidoctor"],
+    ),
+    matrix_case(
+        name = "matrix_vale_asciidoc_lint_multi",
+        capability = "lint",
+        tool = "vale",
+        binary = "@dx_tools//:vale",
+        source_class = "asciidoc",
+        generated = {
             "matrix/asciidoc_a.adoc": "= First\n\nAll clean here.\n",
             "matrix/asciidoc_b.adoc": "= Second\n\n== Section\n\n* item one\n* item FIXME two\n",
         },
-        "capability": "lint",
-        "tool_names": ["vale"],
-        "tool_binaries": ["@dx_tools//:vale"],
-        "toolfile_tools": ["vale", "vale"],
-        "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
-        "config_tools": ["vale"],
-        "config_files": [":vale_test.ini"],
-        "stages": ["vale;asciidoc;matrix/asciidoc_a.adoc,matrix/asciidoc_b.adoc"],
-        "path_tool_owners": ["vale"],
-        "path_tool_names": ["asciidoctor"],
-        "path_tool_binaries": ["//javascript/private/quality/bin:asciidoctor"],
-        "expected_file": ":matrix/matrix_vale_asciidoc_lint_multi.expected.txt",
-    },
-    {
-        "name": "matrix_vale_asciidoc_lint_code_block",
-        "generated": {
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["vale", "vale"],
+        toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
+        config_tools = ["vale"],
+        config_files = [":vale_test.ini"],
+        path_tool_owners = ["vale"],
+        path_tool_names = ["asciidoctor"],
+        path_tool_binaries = ["//javascript/private/quality/bin:asciidoctor"],
+    ),
+    matrix_case(
+        name = "matrix_vale_asciidoc_lint_code_block",
+        capability = "lint",
+        tool = "vale",
+        binary = "@dx_tools//:vale",
+        source_class = "asciidoc",
+        generated = {
             "matrix/asciidoc_code.adoc": "= Title\n\nA clean paragraph.\n\n----\nTODO inside a listing block\n----\n",
         },
-        "capability": "lint",
-        "tool_names": ["vale"],
-        "tool_binaries": ["@dx_tools//:vale"],
-        "toolfile_tools": ["vale", "vale"],
-        "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
-        "config_tools": ["vale"],
-        "config_files": [":vale_test.ini"],
-        "stages": ["vale;asciidoc;matrix/asciidoc_code.adoc"],
-        "path_tool_owners": ["vale"],
-        "path_tool_names": ["asciidoctor"],
-        "path_tool_binaries": ["//javascript/private/quality/bin:asciidoctor"],
-        "expected_file": ":matrix/matrix_vale_asciidoc_lint_code_block.expected.txt",
-    },
-    {
-        "name": "matrix_vale_asciidoc_lint_no_converter",
-        "generated": {
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["vale", "vale"],
+        toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
+        config_tools = ["vale"],
+        config_files = [":vale_test.ini"],
+        path_tool_owners = ["vale"],
+        path_tool_names = ["asciidoctor"],
+        path_tool_binaries = ["//javascript/private/quality/bin:asciidoctor"],
+    ),
+    matrix_case(
+        name = "matrix_vale_asciidoc_lint_no_converter",
+        capability = "lint",
+        tool = "vale",
+        binary = "@dx_tools//:vale",
+        source_class = "asciidoc",
+        generated = {
             "matrix/asciidoc_nc.adoc": "= Title\n\nA clean paragraph.\n",
         },
-        "capability": "lint",
-        "tool_names": ["vale"],
-        "tool_binaries": ["@dx_tools//:vale"],
-        "toolfile_tools": ["vale", "vale"],
-        "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
-        "config_tools": ["vale"],
-        "config_files": [":vale_test.ini"],
-        "stages": ["vale;asciidoc;matrix/asciidoc_nc.adoc"],
-        "runner_failure": True,
-        "expected_file": ":matrix/matrix_vale_asciidoc_lint_no_converter.expected.txt",
-    },
-    _vale_profile_case("matrix_markdown_lint_profile_standard", "standard", "markdown", "matrix/vale_profile_standard.md", "# Profile\n\nThe ball was kicked.\n"),
-    _vale_profile_case("matrix_markdown_lint_profile_strict", "strict", "markdown", "matrix/vale_profile_strict.md", "# Profile\n\nThe ball was kicked.\n"),
-    _clean_tier_case("standard"),
-    _clean_tier_case("strict"),
-    _vale_profile_case("matrix_rst_lint_profile_strict", "strict", "rst", "matrix/vale_profile_strict.rst", "Profile\n=======\n\nThe ball was kicked.\n"),
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["vale", "vale"],
+        toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
+        config_tools = ["vale"],
+        config_files = [":vale_test.ini"],
+        runner_failure = True,
+    ),
+    _vale_profile_case("matrix_markdown_lint_profile", "markdown", "matrix/vale_profile.md", "# Profile\n\nThe ball was kicked.\n"),
+    _clean_case(),
+    _vale_profile_case("matrix_markdown_lint_profile_guard", "markdown", "matrix/vale_profile_guard.md", "# Guard\n\nTODO: delve into lorem ipsum in order to ship.\n"),
+    _vale_profile_case("matrix_rst_lint_profile", "rst", "matrix/vale_profile.rst", "Profile\n=======\n\nThe ball was kicked.\n"),
 ]

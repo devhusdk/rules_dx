@@ -1,6 +1,7 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_GENERATION")
 
 # gazelle:resolve rust proto //core/codegen/proto:codegen_proto_rs
@@ -20,28 +21,35 @@ rust_library(
     ),
     crate_name = "codegen_shard",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cli/codegen_shard",
-        normal = True,
-    ) + [
+    # keep
+    deps = [
+        "//cli/output:dx_output",
         "//cli/path:dx_path",
-        "//core/codegen/proto:codegen_proto_rs",
         "//cli/shard_writer:dx_shard_writer",
-        "@rules_rust_prost//private/3rdparty/crates:prost",
+        "//core/codegen/proto:codegen_proto_rs",
+        "@crates//:thiserror",
     ],
 )
 
 rust_binary(
     name = "codegen_shard_writer",
     srcs = ["src/main.rs"],
+    aliases = aliases(
+        package_name = "cli/codegen_shard",
+        normal = True,
+    ),
     crate_name = "codegen_shard_writer",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
-    deps = [":codegen_shard"],
+    # keep
+    deps = [
+        "//cli/codegen_shard",
+    ],
 )
 
 rust_test(
     name = "codegen_shard_test",
+    size = "small",
     aliases = aliases(
         package_name = "cli/codegen_shard",
         normal = True,
@@ -53,8 +61,9 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/shard_writer:dx_shard_writer",
         "//core/codegen/proto:codegen_proto_rs",
-        "@rules_rust_prost//private/3rdparty/crates:prost",
+        "//rust:prost",
     ],
 )
 
@@ -75,4 +84,10 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

@@ -1,17 +1,10 @@
 """Hermetic PHP, Composer and PHPUnit acquisition and toolchain registration."""
 
-load("//core:toolchain.bzl", "toolchain_target")
-load(":cells.bzl", "PHP_CELLS")
+load("//core:repo.bzl", "fetch_pinned")
 
 HUB_NAME = "dx_php_toolchains"
 
-RUNTIME_PREFIX = "dx_php_"
-
 VERSION_FILE = "DX_PHP_VERSION"
-
-TOOLCHAIN_TYPE = str(Label("//php/private/toolchain:toolchain_type"))
-
-EXEC_TOOLCHAIN_TYPE = str(Label("//php/private/toolchain:exec_toolchain_type"))
 
 _RUNTIME_BUILD = """load("{php_bzl}", "php_toolchain")
 
@@ -20,56 +13,24 @@ package(default_visibility = ["//visibility:public"])
 exports_files(["{interpreter}", "{version_file}"])
 
 php_toolchain(
-    name = "php_toolchain",
+    name = "toolchain",
     interpreter = "{interpreter}",
-    pcov = {pcov},
     version = "{version}",
 )
 """
 
-PCOV_LABEL = "@dx_php_pcov//:pcov.so"
-
-HEADERS_BUILD = """load("@rules_cc//cc:defs.bzl", "cc_library")
-
-package(default_visibility = ["//visibility:public"])
-
-cc_library(
-    name = "headers",
-    hdrs = glob(["include/**/*.h"]),
-    includes = {includes},
-)
-"""
-
-def runtime_build(version, interpreter = "php", pcov = False):
-    """Returns the BUILD file of one runtime repository; pcov names the PCOV extension it can load."""
+def runtime_build(version, interpreter = "php"):
+    """Returns the BUILD file of one runtime repository."""
     return _RUNTIME_BUILD.format(
         interpreter = interpreter,
-        pcov = repr(PCOV_LABEL) if pcov else "None",
         php_bzl = str(Label("//php/private/toolchain:php.bzl")),
         version = version,
         version_file = VERSION_FILE,
     )
 
-def hub_build(cells):
-    """Returns the hub BUILD file: a runtime and an exec toolchain per cell."""
-    content = []
-    for cell in sorted(cells):
-        constraints = PHP_CELLS[cell].exec_compatible_with
-        content.append("\n".join([
-            toolchain_target(
-                name = cell,
-                target_compatible_with = constraints,
-                toolchain = "@{}//:php_toolchain".format(RUNTIME_PREFIX + cell),
-                toolchain_type = TOOLCHAIN_TYPE,
-            ),
-            toolchain_target(
-                name = cell + "_exec",
-                exec_compatible_with = constraints,
-                toolchain = "@{}//:php_toolchain".format(RUNTIME_PREFIX + cell),
-                toolchain_type = EXEC_TOOLCHAIN_TYPE,
-            ),
-        ]))
-    return "\n".join(content)
+def runtime_repository_name(cell):
+    """Returns the repository name one cell's runtime is acquired into."""
+    return HUB_NAME + "__" + cell
 
 SOURCES_BUILD = """package(default_visibility = ["//visibility:public"])
 
@@ -82,3 +43,42 @@ filegroup(
 def phar_build(file):
     """Returns the BUILD file that exports one downloaded phar."""
     return 'package(default_visibility = ["//visibility:public"])\n\nexports_files([{}])\n'.format(repr(file))
+
+def _archive_impl(rctx):
+    fetch_pinned(
+        rctx,
+        urls = rctx.attr.urls,
+        sha256 = rctx.attr.sha256,
+        canonical_id = " ".join(rctx.attr.urls),
+        download_as = rctx.attr.download_as,
+        strip_prefix = rctx.attr.strip_prefix,
+        type = rctx.attr.type,
+    )
+    for inner in rctx.attr.inner:
+        rctx.extract(inner)
+        rctx.delete(inner)
+    missing = [path for path in rctx.attr.required if not rctx.path(path).exists]
+    if missing:
+        fail("{} archive does not ship {}".format(rctx.name, ", ".join(missing)))
+    rctx.file("REPO.bazel", "")
+    for path, content in rctx.attr.files.items():
+        rctx.file(path, content)
+    for patch in rctx.attr.patches:
+        rctx.patch(patch, strip = 1)
+    return rctx.repo_metadata(reproducible = True)
+
+php_archive = repository_rule(
+    implementation = _archive_impl,
+    doc = "Fetches one pinned archive, checks the required paths, writes rendered files and applies patches.",
+    attrs = {
+        "download_as": attr.string(doc = "File name to download to without extracting."),
+        "files": attr.string_dict(doc = "Repository path to file content."),
+        "inner": attr.string_list(doc = "Archives inside the downloaded one, extracted into the repository and then deleted."),
+        "patches": attr.label_list(doc = "Patches applied last with strip 1."),
+        "required": attr.string_list(doc = "Paths the archive must ship."),
+        "sha256": attr.string(mandatory = True, doc = "Archive digest."),
+        "strip_prefix": attr.string(doc = "Archive directory prefix to strip."),
+        "type": attr.string(doc = "Archive type when the URL does not show it."),
+        "urls": attr.string_list(mandatory = True, doc = "Archive URLs, tried in order."),
+    },
+)

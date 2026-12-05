@@ -1,7 +1,5 @@
 """TypeScript DocIr shard action shared by the rule and the docs aspect."""
 
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
-
 TYPEDOC_JSON_SCHEMA = "2.0"
 
 def typedoc_arguments(tsconfig, package, json, entry_points, options, base_path = "."):
@@ -30,6 +28,7 @@ def typescript_shard_action(ctx, typedoc_json, package, source_prefix, config, s
     """Converts one project's TypeDoc JSON into a DocIr shard."""
     shard = ctx.actions.declare_file(stem + ".ir.pb")
     args = ctx.actions.args()
+    args.add("typescript_extract")
     args.add("--typedoc", typedoc_json)
     args.add("--out", shard)
     args.add("--package", package)

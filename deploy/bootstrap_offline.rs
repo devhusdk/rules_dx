@@ -1,40 +1,35 @@
-//! Installs Bazel and vendored advisory snapshots from an offline bundle.
+//! Runs the offline bootstrap.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
-
+use dx_bootstrap::{Command, parse_args, run, usage};
+use std::env::{self, consts};
+use std::io::{self, Write as _};
 use std::process::ExitCode;
 
+fn report(message: &str) {
+    let _ignored: io::Result<()> = writeln!(io::stderr(), "{message}");
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let options = match dx_bootstrap::parse_args(&args) {
-        Ok(dx_bootstrap::Command::Help) => {
-            println!("{}", dx_bootstrap::usage());
+    let args: Vec<String> = env::args().skip(1).collect();
+    let options = match parse_args(&args) {
+        Ok(Command::Help) => {
+            let _ignored: io::Result<()> = writeln!(io::stdout(), "{}", usage());
             return ExitCode::SUCCESS;
         }
-        Ok(dx_bootstrap::Command::Bootstrap(options)) => options,
+        Ok(Command::Bootstrap(options)) => options,
+        Ok(_) => return ExitCode::FAILURE,
         Err(detail) => {
-            eprintln!("bootstrap-offline: {detail}");
-            eprintln!("{}", dx_bootstrap::usage());
+            report(&format!("bootstrap-offline: {detail}"));
+            report(&usage());
             return ExitCode::FAILURE;
         }
     };
-    let refusal = dx_bootstrap::run(
-        &options,
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        &dx_bootstrap::today_utc(),
-    );
-    if refusal.is_empty() {
-        return ExitCode::SUCCESS;
+    match run(&options, consts::OS, consts::ARCH) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(refusal) => {
+            report(&format!("bootstrap-offline: {refusal}"));
+            ExitCode::FAILURE
+        }
     }
-    eprintln!("bootstrap-offline: {refusal}");
-    ExitCode::FAILURE
 }

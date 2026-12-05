@@ -1,7 +1,8 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":defs.bzl", "COREUTILS_APPLETS", "applet_file_name", "coreutils_applet_probe")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":defs.bzl", "COREUTILS_APPLETS", "applet_file_name", "coreutils_applet_probe", "coreutils_applets")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -12,6 +13,15 @@ exports_files([
 ])
 
 toolchain_type(name = "toolchain_type")
+
+coreutils_applets(
+    name = "applets",
+)
+
+coreutils_applets(
+    name = "chmod",
+    applets = ["chmod"],
+)
 
 coreutils_applet_probe(
     name = "applet_probe",
@@ -25,12 +35,24 @@ build_test(
 
 starlark_test(
     name = "metadata",
-    mode = "unit",
     checks = [
-        expect_equal("applets are sorted and unique", COREUTILS_APPLETS, sorted({applet: True for applet in COREUTILS_APPLETS}.keys())),
-        expect_equal("unix applet name", applet_file_name("dirname", "coreutils"), "dirname"),
-        expect_equal("windows applet name", applet_file_name("dirname", "coreutils.exe"), "dirname.exe"),
+        expect_equal(
+            "applets are sorted and unique",
+            COREUTILS_APPLETS,
+            sorted({applet: True for applet in COREUTILS_APPLETS}.keys()),
+        ),
+        expect_equal(
+            "unix applet name",
+            applet_file_name("dirname", "coreutils"),
+            "dirname",
+        ),
+        expect_equal(
+            "windows applet name",
+            applet_file_name("dirname", "coreutils.exe"),
+            "dirname.exe",
+        ),
     ],
+    mode = "unit",
 )
 
 real_source_target(
@@ -44,6 +66,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )

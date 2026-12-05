@@ -1,31 +1,55 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
-load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
+load("//core/private:pins_data.bzl", "PINS")
+load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
+load("//php/private/quality:corpus.bzl", "php_corpus")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":coverage.bzl", "php_pcov_runtimes")
 
-package(default_visibility = VIS_TOOLS_PUBLIC)
+package(default_visibility = ["//:__subpackages__"])
 
-real_source_target(
+php_corpus(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "coverage.bzl",
+        "extensions.bzl",
+        "repos.bzl",
+    ],
     tags = ["corpus"],
 )
 
-rust_binary(
-    name = "coverage_run",
-    srcs = ["src/main.rs"],
-    crate_name = "coverage",
-    crate_root = "src/main.rs",
-    deps = ["//cli/lcov:dx_lcov"],
+php_pcov_runtimes(
+    name = "runtime",
+    coverage_cells = PINS["dx_php"]["coverage"].keys(),
+    target_compatible_with = PHP_COMPATIBLE_WITH,
+)
+
+rust_library(
+    name = "dx_php_coverage",
+    srcs = ["src/lib.rs"],
+    crate_root = "src/lib.rs",
+    visibility = ["//cli/runtime:__pkg__"],
+    deps = [
+        "//cli/lcov:dx_lcov",
+        "//cli/path:dx_path",
+    ],
 )
 
 exports_files(
     [
-        "src/main.rs",
+        "src/lib.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
 )
 
 rust_test(
-    name = "coverage_test",
-    crate = ":coverage_run",
+    name = "dx_php_coverage_test",
+    size = "small",
+    crate = ":dx_php_coverage",
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

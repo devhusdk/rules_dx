@@ -1,8 +1,10 @@
+//! Parser for go analysis output.
+
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, known, require_findings};
+use super::common::{FileFinding, ParseError, known, require_findings};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
@@ -14,13 +16,12 @@ enum Analyzer {
 
 #[derive(Debug, Deserialize)]
 struct Diagnostic {
-    posn: String,
     message: String,
+    posn: String,
 }
 
 type Report = BTreeMap<String, BTreeMap<String, Analyzer>>;
 
-/// Splits a unitchecker `file:line:col` position, keeping drive colons in the file.
 fn split_posn(posn: &str) -> Option<(&str, u64, u64)> {
     let mut parts = posn.rsplitn(3, ':');
     let column = parts.next()?.parse().ok()?;
@@ -29,9 +30,12 @@ fn split_posn(posn: &str) -> Option<(&str, u64, u64)> {
     (line > 0 && column > 0 && !file.is_empty()).then_some((file, line, column))
 }
 
-/// Parses the `-json` output of a stock unitchecker driver (govet, staticcheck, errcheck).
+/// Parses go analysis.
 ///
-/// The rule id is the analyzer name. An analyzer `{error}` entry is a parse error, never clean.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_go_analysis(
     tool: &'static str,
     stdout: &[u8],
@@ -41,7 +45,12 @@ pub fn parse_go_analysis(
     parse_report(tool, stdout, code, files, ToolSeverity::Warning)
 }
 
-/// Parses the `dx_gotype` driver report, whose `syntax` and `typecheck` entries are errors.
+/// Parses gotype.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_gotype(
     tool: &'static str,
     stdout: &[u8],
@@ -58,15 +67,14 @@ fn parse_report(
     files: &[&str],
     severity: ToolSeverity,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(tool, stdout)?;
     let mut findings = Vec::new();
     let stream = serde_json::Deserializer::from_slice(stdout).into_iter::<Report>();
     for report in stream {
-        let report = report.map_err(|err| ParseError::Json {
-            tool,
+        let parsed = report.map_err(|err| ParseError::Json {
             detail: err.to_string(),
+            tool,
         })?;
-        for (package, analyzers) in report {
+        for (package, analyzers) in parsed {
             for (analyzer, result) in analyzers {
                 let diagnostics = match result {
                     Analyzer::Failure { error } => {
@@ -117,7 +125,7 @@ mod tests {
     #[test]
     fn reports_analyzer_diagnostics() {
         let findings =
-            parse_go_analysis("govet", DIRTY.as_bytes(), Some(0), &["go/a.go"]).expect("parsed");
+            parse_go_analysis("govet", DIRTY.as_bytes(), Some(0i32), &["go/a.go"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "go/a.go");
         assert_eq!(findings[0].finding.rule_id, "printf");
@@ -127,40 +135,58 @@ mod tests {
 
     #[test]
     fn clean_and_empty_are_clean_only_on_zero() {
+        let actual = parse_go_analysis("govet", b"", Some(0i32), &[]).unwrap();
+        assert!(actual.is_empty(), "{actual:?}");
+        let nested = parse_go_analysis("govet", br#"{"p":{}}"#, Some(0i32), &[]).unwrap();
+        assert!(nested.is_empty(), "{nested:?}");
         assert!(
-            parse_go_analysis("govet", b"", Some(0), &[])
-                .unwrap()
-                .is_empty()
+            parse_go_analysis("govet", b"", Some(1i32), &[])
+                .err()
+                .is_some()
         );
-        assert!(
-            parse_go_analysis("govet", br#"{"p":{}}"#, Some(0), &[])
-                .unwrap()
-                .is_empty()
-        );
-        assert!(parse_go_analysis("govet", b"", Some(1), &[]).is_err());
-        assert!(parse_go_analysis("govet", b"", None, &[]).is_err());
+        assert!(parse_go_analysis("govet", b"", None, &[]).err().is_some());
     }
 
     #[test]
     fn analyzer_error_is_never_clean() {
         let out = br#"{"p":{"printf":{"error":"typecheck failed"}}}"#;
-        assert!(parse_go_analysis("govet", out, Some(0), &[]).is_err());
+        assert!(
+            parse_go_analysis("govet", out, Some(0i32), &[])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn rejects_unknown_files_bad_positions_and_bad_json() {
-        assert!(parse_go_analysis("govet", DIRTY.as_bytes(), Some(0), &["other.go"]).is_err());
+        assert!(
+            parse_go_analysis("govet", DIRTY.as_bytes(), Some(0i32), &["other.go"])
+                .err()
+                .is_some()
+        );
         let bad = br#"{"p":{"x":[{"posn":"nope","message":"m"}]}}"#;
-        assert!(parse_go_analysis("govet", bad, Some(0), &["nope"]).is_err());
-        assert!(parse_go_analysis("govet", b"{", Some(0), &[]).is_err());
-        assert!(parse_go_analysis("govet", &[0xff], Some(0), &[]).is_err());
+        assert!(
+            parse_go_analysis("govet", bad, Some(0i32), &["nope"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_go_analysis("govet", b"{", Some(0i32), &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_go_analysis("govet", &[0xff], Some(0i32), &[])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn reads_drive_rooted_paths() {
         let out = br#"{"p":{"errcheck":[{"posn":"C:\\tmp\\a.go:3:1","message":"m"}]}}"#;
         let findings =
-            parse_go_analysis("errcheck", out, Some(0), &["C:\\tmp\\a.go"]).expect("parsed");
+            parse_go_analysis("errcheck", out, Some(0i32), &["C:\\tmp\\a.go"]).expect("parsed");
         assert_eq!(findings[0].finding.start.column, 1);
     }
 
@@ -169,7 +195,7 @@ mod tests {
     #[test]
     fn gotype_reports_errors_with_stable_rule_ids() {
         let findings =
-            parse_gotype("gotype", TYPED.as_bytes(), Some(0), &["go/a.go"]).expect("parsed");
+            parse_gotype("gotype", TYPED.as_bytes(), Some(0i32), &["go/a.go"]).expect("parsed");
         let ids: Vec<_> = findings
             .iter()
             .map(|f| f.finding.rule_id.as_str())
@@ -184,17 +210,14 @@ mod tests {
 
     #[test]
     fn gotype_clean_and_context_failures() {
-        assert!(
-            parse_gotype("gotype", br#"{"p":{}}"#, Some(0), &[])
-                .unwrap()
-                .is_empty()
-        );
-        assert!(parse_gotype("gotype", b"", Some(1), &[]).is_err());
+        let actual = parse_gotype("gotype", br#"{"p":{}}"#, Some(0i32), &[]).unwrap();
+        assert!(actual.is_empty(), "{actual:?}");
+        assert!(parse_gotype("gotype", b"", Some(1i32), &[]).err().is_some());
         let err = br#"{"p":{"typecheck":{"error":"missing export data"}}}"#;
-        assert!(parse_gotype("gotype", err, Some(0), &[]).is_err());
+        assert!(parse_gotype("gotype", err, Some(0i32), &[]).err().is_some());
         let drive = br#"{"p":{"typecheck":[{"posn":"C:\\t\\a.go:3:1","message":"m"}]}}"#;
         assert_eq!(
-            parse_gotype("gotype", drive, Some(0), &["C:\\t\\a.go"])
+            parse_gotype("gotype", drive, Some(0i32), &["C:\\t\\a.go"])
                 .unwrap()
                 .len(),
             1

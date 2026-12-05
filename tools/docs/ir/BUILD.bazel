@@ -5,6 +5,7 @@ package(default_visibility = VIS_TOOLS)
 
 exports_files(
     [
+        "dx_extract_test.bzl",
         "shard.bzl",
     ],
     visibility = VIS_TOOLS,
@@ -14,7 +15,14 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "dx_extract_test.bzl",
         "shard.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
+    visibility = ["//:__subpackages__"],
 )

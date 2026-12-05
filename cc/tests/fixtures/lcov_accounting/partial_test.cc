@@ -1,12 +1,22 @@
 // Partial-coverage fixture test; covers PartialAdd and PartialClamp only.
-#include <cassert>
+#include <cstdlib>
 
 #include "cc/tests/fixtures/lcov_accounting/partial.h"
 
+namespace {
+void Check(bool holds) {
+  if (!holds) {
+    std::abort();
+  }
+}
+} // namespace
+
+constexpr int kSum = 5;
+
 int main() {
-  assert(PartialAdd(2, 3) == 5);
-  assert(PartialAdd(-1, 1) == 0);
-  assert(PartialClamp(4) == 4);
-  assert(PartialClamp(-2) == 0);
+  Check(PartialAdd(2, 3) == kSum);
+  Check(PartialAdd(-1, 1) == 0);
+  Check(PartialClamp(4) == 4);
+  Check(PartialClamp(-2) == 0);
   return 0;
 }

@@ -1,10 +1,12 @@
-use super::{FileFinding, ParseError, check_output_size, code_name, known};
+//! Parser for staticcheck output.
+
+use super::common::{FileFinding, ParseError, code_name, known};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "staticcheck";
 
 fn json_fail(tool: &'static str, detail: String) -> ParseError {
-    ParseError::Json { tool, detail }
+    ParseError::Json { detail, tool }
 }
 
 fn position(value: &serde_json::Value, what: &str) -> Result<TextPosition, ParseError> {
@@ -25,22 +27,27 @@ fn position(value: &serde_json::Value, what: &str) -> Result<TextPosition, Parse
     Ok(TextPosition { line, column })
 }
 
+/// Parses staticcheck.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_staticcheck(
     stdout: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     let text =
-        std::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
+        core::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let mut findings = Vec::new();
     for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
             continue;
         }
         let item: serde_json::Value =
-            serde_json::from_str(line).map_err(|err| json_fail(TOOL, err.to_string()))?;
+            serde_json::from_str(trimmed).map_err(|err| json_fail(TOOL, err.to_string()))?;
         if !item.is_object() {
             return Err(ParseError::shape(TOOL, "staticcheck line is not an object"));
         }
@@ -62,7 +69,6 @@ pub fn parse_staticcheck(
             ));
         }
         let severity = match item.get("severity").and_then(serde_json::Value::as_str) {
-            Some(_) if rule == "U1000" => ToolSeverity::Info,
             Some("error") => ToolSeverity::Error,
             Some("warning") => ToolSeverity::Warning,
             Some(other) => {
@@ -108,7 +114,7 @@ pub fn parse_staticcheck(
             },
         });
     }
-    if findings.is_empty() && code != Some(0) {
+    if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} with no findings", code_name(code)),
@@ -137,7 +143,7 @@ mod tests {
     fn staticcheck_reports_json_findings() {
         let findings = parse_staticcheck(
             DIRTY.as_bytes(),
-            Some(1),
+            Some(1i32),
             &["go/tests/fixtures/staticcheck/Sample.go"],
         )
         .expect("parsed");
@@ -156,21 +162,39 @@ mod tests {
         let trailed = format!("{DIRTY}\n");
         let retrailed = parse_staticcheck(
             trailed.as_bytes(),
-            Some(1),
+            Some(1i32),
             &["go/tests/fixtures/staticcheck/Sample.go"],
         )
         .expect("parsed");
         assert_eq!(retrailed.len(), 1);
-        let clean = parse_staticcheck(b"", Some(0), &["go/tests/fixtures/staticcheck/Sample.go"])
-            .expect("parsed");
-        assert!(clean.is_empty());
+        let clean = parse_staticcheck(
+            b"",
+            Some(0i32),
+            &["go/tests/fixtures/staticcheck/Sample.go"],
+        )
+        .expect("parsed");
+        assert!(clean.is_empty(), "{clean:?}");
         assert!(
-            parse_staticcheck(b"", Some(1), &["go/tests/fixtures/staticcheck/Sample.go"]).is_err()
+            parse_staticcheck(
+                b"",
+                Some(1i32),
+                &["go/tests/fixtures/staticcheck/Sample.go"]
+            )
+            .err()
+            .is_some()
         );
-        assert!(parse_staticcheck(DIRTY.as_bytes(), Some(1), &["other.go"]).is_err());
-        assert!(parse_staticcheck(b"{}", Some(1), &["x"]).is_err());
-        assert!(parse_staticcheck(b"[]", Some(0), &["x"]).is_err());
-        assert!(parse_staticcheck(&[0xff], Some(1), &["x"]).is_err());
+        assert!(
+            parse_staticcheck(DIRTY.as_bytes(), Some(1i32), &["other.go"])
+                .err()
+                .is_some()
+        );
+        assert!(parse_staticcheck(b"{}", Some(1i32), &["x"]).err().is_some());
+        assert!(parse_staticcheck(b"[]", Some(0i32), &["x"]).err().is_some());
+        assert!(
+            parse_staticcheck(&[0xff], Some(1i32), &["x"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -178,7 +202,7 @@ mod tests {
         let both = format!("{DIRTY}\n{SECOND}\n");
         let findings = parse_staticcheck(
             both.as_bytes(),
-            Some(1),
+            Some(1i32),
             &[
                 "go/tests/fixtures/staticcheck/Sample.go",
                 "go/tests/fixtures/staticcheck/dep.go",
@@ -192,31 +216,35 @@ mod tests {
 
     #[test]
     fn staticcheck_rejects_build_failures() {
-        let err = parse_staticcheck(COMPILE.as_bytes(), Some(1), &["app/app.go"])
+        let err = parse_staticcheck(COMPILE.as_bytes(), Some(1i32), &["app/app.go"])
             .expect_err("compile is not a finding");
         assert!(err.to_string().contains("build failure"));
-        assert!(parse_staticcheck(COMPILE.as_bytes(), Some(0), &["app/app.go"]).is_err());
+        assert!(
+            parse_staticcheck(COMPILE.as_bytes(), Some(0i32), &["app/app.go"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn staticcheck_keeps_findings_without_an_end() {
         let findings = parse_staticcheck(
             UNUSED.as_bytes(),
-            Some(1),
+            Some(1i32),
             &["go/tests/fixtures/staticcheck/Sample.go"],
         )
         .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "U1000");
         assert!(findings[0].finding.end.is_none());
-        assert_eq!(findings[0].finding.severity, ToolSeverity::Info);
+        assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
     }
 
     #[test]
     fn staticcheck_columns_are_utf8_bytes() {
-        let text = "package main\n\nfunc f() {\n\tx := \"éé\"; fmt.Sprintf(\"hi\")\n}\n";
-        let findings =
-            parse_staticcheck(AFTER_ACCENT.as_bytes(), Some(1), &["app/main.go"]).expect("parsed");
+        let text = "package main\n\nfunc f() {\n\tx := \"\u{e9}\u{e9}\"; fmt.Sprintf(\"hi\")\n}\n";
+        let findings = parse_staticcheck(AFTER_ACCENT.as_bytes(), Some(1i32), &["app/main.go"])
+            .expect("parsed");
         let placed =
             crate::place_finding(&findings[0].finding, "app/main.go", text).expect("placed");
         let call = "fmt.Sprintf(\"hi\")";
@@ -228,8 +256,8 @@ mod tests {
     #[test]
     fn staticcheck_byte_column_past_scalar_width_places() {
         let text = "\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\n";
-        let findings =
-            parse_staticcheck(PAST_SCALARS.as_bytes(), Some(1), &["app/main.go"]).expect("parsed");
+        let findings = parse_staticcheck(PAST_SCALARS.as_bytes(), Some(1i32), &["app/main.go"])
+            .expect("parsed");
         let placed =
             crate::place_finding(&findings[0].finding, "app/main.go", text).expect("placed");
         assert_eq!(placed.start_byte, Some(8));

@@ -1,14 +1,15 @@
 """Unit tests for the repository rule helpers."""
 
-load("//core:defs.bzl", "expect_equal", "starlark_test")
-load("//core:repo.bzl", "crlf_text", "digest_error", "gem_extract")
+load("//core:deb_closure.bzl", "deb_closure")
+load("//core:repo.bzl", "digest_error", "fetch_pinned", "gem_extract", "output_error")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _fake_rctx(gem_files):
     calls = []
     present = {}
 
-    def download_and_extract(url, output, sha256, type, canonical_id):
-        calls.append(["download", url, output, sha256, type, canonical_id])
+    def download_and_extract(url, output, sha256, integrity, canonical_id, stripPrefix, type, **_options):
+        calls.append(["download", url, output, sha256, integrity, type, canonical_id, stripPrefix])
         present[output + "/data.tar.gz"] = True
 
     def extract(archive, output = "."):
@@ -44,9 +45,96 @@ def _gem_extract_checks():
     )
     return [
         expect_equal("gem unpacks data.tar.gz into the output and drops the scratch dir", rctx.calls, [
-            ["download", "https://example.test/demo-1.gem", "_gem", "abc", "tar", "dx-demo:https://example.test/demo-1.gem"],
+            ["download", "https://example.test/demo-1.gem", "_gem", "abc", "", "tar", "dx-demo:https://example.test/demo-1.gem", ""],
             ["extract", "_gem/data.tar.gz", "demo-1"],
             ["delete", "_gem"],
+        ]),
+    ]
+
+def _fetch_fake():
+    calls = []
+
+    def download(url, output, sha256, integrity, executable, canonical_id, headers, auth, allow_fail):
+        calls.append(["download", url, output, sha256, integrity, executable, canonical_id, headers, auth, allow_fail])
+        return struct(success = not allow_fail)
+
+    def download_and_extract(url, output, sha256, integrity, canonical_id, stripPrefix, type, headers, auth, allow_fail):
+        calls.append(["download_and_extract", url, output, sha256, integrity, canonical_id, stripPrefix, type, headers, auth, allow_fail])
+        return struct(success = not allow_fail)
+
+    return struct(name = "fake", calls = calls, download = download, download_and_extract = download_and_extract)
+
+def _fetch_pinned_checks():
+    rctx = _fetch_fake()
+    fetch_pinned(rctx, urls = ["https://a.test/x.tgz", "https://b.test/x.tgz"], sha256 = "abc", canonical_id = "dx-x:1", strip_prefix = "x-1", type = "tar.gz")
+    fetch_pinned(rctx, urls = ["https://a.test/tool"], integrity = "sha512-abc", canonical_id = "dx-tool:1", download_as = "tool", executable = True)
+    probe = fetch_pinned(rctx, urls = "https://ghcr.test/blob", sha256 = "def", canonical_id = "dx-blob:1", download_as = "blob", allow_fail = True)
+    retry = fetch_pinned(rctx, urls = "https://ghcr.test/blob", sha256 = "def", canonical_id = "dx-blob:1", headers = {"Authorization": ["Bearer t"]}, auth = {"https://ghcr.test/blob": {"type": "basic"}})
+    return [
+        expect_equal("fetch_pinned passes the digest, canonical id, mirror order, headers, auth and allow_fail to the downloader", rctx.calls, [
+            ["download_and_extract", ["https://a.test/x.tgz", "https://b.test/x.tgz"], "", "abc", "", "dx-x:1", "x-1", "tar.gz", {}, {}, False],
+            ["download", ["https://a.test/tool"], "tool", "", "sha512-abc", True, "dx-tool:1", {}, {}, False],
+            ["download", "https://ghcr.test/blob", "blob", "def", "", False, "dx-blob:1", {}, {}, True],
+            ["download_and_extract", "https://ghcr.test/blob", "", "def", "", "dx-blob:1", "", "", {"Authorization": ["Bearer t"]}, {"https://ghcr.test/blob": {"type": "basic"}}, False],
+        ]),
+        expect_equal("fetch_pinned returns the result of an allowed failure so callers can fall back", probe.success, False),
+        expect_equal("fetch_pinned returns the download result", retry.success, True),
+    ]
+
+def _deb_fake():
+    calls = []
+    present = {}
+
+    def download_and_extract(url, output, sha256, canonical_id, type, **_options):
+        calls.append(["download", url, output, sha256, canonical_id, type])
+        present[output + "/data.tar.zst"] = True
+
+    def extract(archive, output):
+        calls.append(["extract", archive.basename, output])
+        present[output + "/lib/libdemo.so.1"] = True
+        present[output + "/usr/share/doc/demo/copyright"] = True
+
+    def path(p):
+        def readdir():
+            return [path(entry) for entry in present if entry.startswith(p + "/") and "/" not in entry[len(p) + 1:]]
+
+        return struct(basename = p.rpartition("/")[2], exists = p in present, realpath = p, readdir = readdir)
+
+    def rename(source, target):
+        calls.append(["rename", source, target])
+
+    def read(source):
+        return "license of " + source.basename
+
+    def file(target, content, executable):
+        calls.append(["file", target, content, executable])
+
+    def delete(target):
+        calls.append(["delete", target])
+
+    return struct(name = "fake", calls = calls, download_and_extract = download_and_extract, extract = extract, path = path, rename = rename, read = read, file = file, delete = delete)
+
+def _deb_closure_checks():
+    rctx = _deb_fake()
+    package = struct(
+        copyright = "usr/share/doc/demo/copyright",
+        deb = "debian/20240701T000000Z/pool/main/d/demo/demo_1.0_amd64.deb",
+        libraries = {"libdemo.so.1": "lib/libdemo.so.1"},
+        package = "demo",
+        sha256 = "abc",
+    )
+
+    def urls(package):
+        return ["https://fast.test/" + package.deb, "https://slow.test/" + package.deb]
+
+    deb_closure(rctx, urls, [package], "closure")
+    return [
+        expect_equal("deb_closure fetches each .deb by digest and a mirror-independent canonical id, then unpacks it", rctx.calls, [
+            ["download", ["https://fast.test/" + package.deb, "https://slow.test/" + package.deb], "_debs/demo", "abc", "dx-deb:demo_1.0_amd64.deb", "deb"],
+            ["extract", "data.tar.zst", "_debs/demo/data"],
+            ["rename", "_debs/demo/data/lib/libdemo.so.1", "closure/lib/libdemo.so.1"],
+            ["file", "closure/licenses/demo", "license of copyright", False],
+            ["delete", "_debs"],
         ]),
     ]
 
@@ -55,11 +143,12 @@ def repo_unit_tests(name):
         name = name,
         mode = "unit",
         checks = [
-            expect_equal("mixed endings", crlf_text("a\nb\r\nc"), "a\r\nb\r\nc"),
-            expect_equal("already crlf", crlf_text("x\r\n"), "x\r\n"),
-            expect_equal("empty", crlf_text(""), ""),
             expect_equal("sha256 pins", digest_error("demo", "abc", ""), ""),
             expect_equal("integrity pins", digest_error("demo", "", "sha512-abc"), ""),
             expect_equal("no digest is rejected", digest_error("demo", "", ""), "demo: set sha256 or integrity; an archive without a digest is not pinned"),
-        ] + _gem_extract_checks(),
+            expect_equal("a file pin with output is rejected", output_error("demo", "file", "sub"), "demo: output is for archives only, not type file"),
+            expect_equal("a jar pin with output is rejected", output_error("demo", "jar", "sub"), "demo: output is for archives only, not type jar"),
+            expect_equal("an archive pin with output is accepted", output_error("demo", "zip", "sub"), ""),
+            expect_equal("a file pin without output is accepted", output_error("demo", "file", ""), ""),
+        ] + _gem_extract_checks() + _fetch_pinned_checks() + _deb_closure_checks(),
     )

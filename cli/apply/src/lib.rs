@@ -1,18 +1,17 @@
-// LCOV_EXCL_START - reason: re-export only, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+//! Apply.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+extern crate alloc;
 
+// LCOV_EXCL_START - reason: re-export only, issue: 1055
+
+/// Applier.
 pub mod applier;
+/// Consensus.
 pub mod consensus;
+/// Envelope.
 pub mod envelope;
+/// Validators.
 pub mod validators;
 
 pub use applier::{
@@ -23,5 +22,7 @@ pub use consensus::{ConsensusError, merge};
 pub use envelope::{
     ENVELOPE_VERSION, Envelope, EnvelopeError, FileOperation, emit_envelope, parse_envelope,
 };
-pub use validators::{BLOCKED_EXTENSIONS, MAX_OPERATION_BYTES, ValidationError, validate};
-// LCOV_EXCL_STOP - reason: end re-export only, issue: 1055, policy: docs/cli/commands/build-test-coverage.md
+pub use validators::{
+    BLOCKED_EXTENSIONS, MAX_OPERATION_BYTES, ValidationError, validate, validate_path,
+};
+// LCOV_EXCL_STOP - reason: end re-export only, issue: 1055

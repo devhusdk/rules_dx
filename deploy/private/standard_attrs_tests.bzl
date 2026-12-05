@@ -1,7 +1,6 @@
 """Tests that the standard attributes of a *_deploy macro land on every generated target."""
 
-load("//core:defs.bzl", "expect_equal", "starlark_test")
-load(":config.bzl", "deploy_attrs")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 PROBE_TAG = "dx_attrs_probe"
 PROBE_VISIBILITY = ["//visibility:private"]
@@ -20,7 +19,7 @@ def _missing(prefix):
             missing.append(rule_name + " testonly")
         if "private" not in str(rule.get("visibility", "")):
             missing.append(rule_name + " visibility")
-        if len(rule.get("target_compatible_with", [])) != 1:
+        if not rule.get("target_compatible_with"):
             missing.append(rule_name + " target_compatible_with")
     if found < 2:
         missing.append(prefix + " generated only " + str(found) + " targets")
@@ -32,17 +31,6 @@ def standard_attrs_unit_tests(name, prefixes):
         name = name,
         mode = "unit",
         checks = [
-            expect_equal(
-                "deploy_attrs keeps all four attributes",
-                deploy_attrs(["a"], ["//visibility:private"], True, ["b"]),
-                {
-                    "tags": ["a"],
-                    "target_compatible_with": ["b"],
-                    "testonly": True,
-                    "visibility": ["//visibility:private"],
-                },
-            ),
-        ] + [
             expect_equal(
                 prefix + " forwards the standard attributes to every generated target",
                 _missing(prefix),

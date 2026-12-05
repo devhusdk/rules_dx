@@ -1,4 +1,6 @@
-use super::{
+//! Parser for actionlint output.
+
+use super::common::{
     FileFinding, ParseError, as_text, code_name, known_relative, known_spelled, point,
     require_findings,
 };
@@ -7,7 +9,7 @@ use std::path::Path;
 
 const TOOL: &str = "actionlint";
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
         .get(key)
         .and_then(serde_json::Value::as_str)
@@ -22,8 +24,12 @@ fn position(value: &serde_json::Value, key: &str) -> Result<u64, ParseError> {
         .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
 }
 
-/// Parses `actionlint -format '{{json .}}'`: one JSON array, or `null` when nothing was found.
-/// Exit 1 means findings; 2 and 3 are usage and fatal errors. Paths are spelled from `cwd`.
+/// Parses actionlint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_actionlint(
     stdout: &[u8],
     stderr: &[u8],
@@ -31,7 +37,7 @@ pub fn parse_actionlint(
     files: &[&str],
     cwd: &Path,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -44,15 +50,15 @@ pub fn parse_actionlint(
     let report = as_text(TOOL, stdout)?.trim();
     let entries: Vec<serde_json::Value> = serde_json::from_str::<Option<Vec<_>>>(report)
         .map_err(|err| ParseError::Json {
-            tool: TOOL,
             detail: format!("stdout must be one JSON array ({err})"),
+            tool: TOOL,
         })?
         .unwrap_or_default();
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {
         let path = text(entry, "filepath")?;
-        let checked = known_spelled(TOOL, files, path)
-            .or_else(|_| known_relative(TOOL, files, cwd, path))?;
+        let checked =
+            known_spelled(TOOL, files, path).or_else(|_| known_relative(TOOL, files, cwd, path))?;
         let message = text(entry, "message")?.trim();
         if message.is_empty() {
             return Err(ParseError::shape(TOOL, "missing message"));
@@ -90,21 +96,18 @@ mod tests {
 
     #[test]
     fn actionlint_clean_run_is_clean() {
-        assert!(
-            parse_actionlint(b"null", b"", Some(0), &[FILE], Path::new(""))
-                .expect("parsed")
-                .is_empty()
-        );
-        assert!(
-            parse_actionlint(b"[]\n", b"", Some(0), &[FILE], Path::new(""))
-                .expect("parsed")
-                .is_empty()
-        );
+        let from_null =
+            parse_actionlint(b"null", b"", Some(0i32), &[FILE], Path::new("")).expect("parsed");
+        assert!(from_null.is_empty(), "{from_null:?}");
+        let from_empty =
+            parse_actionlint(b"[]\n", b"", Some(0i32), &[FILE], Path::new("")).expect("parsed");
+        assert!(from_empty.is_empty(), "{from_empty:?}");
     }
 
     #[test]
     fn actionlint_reports_kind_as_rule() {
-        let findings = parse_actionlint(DIRTY.as_bytes(), b"", Some(1), &[FILE], Path::new("")).expect("parsed");
+        let findings = parse_actionlint(DIRTY.as_bytes(), b"", Some(1i32), &[FILE], Path::new(""))
+            .expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, FILE);
         assert_eq!(findings[0].finding.rule_id, "expression");
@@ -116,19 +119,52 @@ mod tests {
 
     #[test]
     fn actionlint_failures_are_errors() {
-        assert!(parse_actionlint(b"", b"bad flag", Some(2), &[FILE], Path::new("")).is_err());
-        assert!(parse_actionlint(b"", b"", Some(3), &[FILE], Path::new("")).is_err());
-        assert!(parse_actionlint(b"null", b"", Some(1), &[FILE], Path::new("")).is_err());
-        assert!(parse_actionlint(b"", b"", Some(0), &[FILE], Path::new("")).is_err());
-        assert!(parse_actionlint(b"{}", b"", Some(1), &[FILE], Path::new("")).is_err());
-        assert!(parse_actionlint(&[0xff], b"", Some(0), &[FILE], Path::new("")).is_err());
+        assert!(
+            parse_actionlint(b"", b"bad flag", Some(2i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(b"", b"", Some(3i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(b"null", b"", Some(1i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(b"", b"", Some(0i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(b"{}", b"", Some(1i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(&[0xff], b"", Some(0i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn actionlint_rejects_unknown_files() {
-        let err = parse_actionlint(DIRTY.as_bytes(), b"", Some(1), &["other.yml"], Path::new(""))
-            .expect_err("unknown file");
-        assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
+        let err = parse_actionlint(
+            DIRTY.as_bytes(),
+            b"",
+            Some(1i32),
+            &["other.yml"],
+            Path::new(""),
+        )
+        .expect_err("unknown file");
+        assert!(
+            matches!(err, ParseError::UnknownFile { .. }),
+            "{err}"
+        );
     }
 
     #[test]
@@ -137,15 +173,22 @@ mod tests {
         let findings = parse_actionlint(
             DIRTY.as_bytes(),
             b"",
-            Some(1),
+            Some(1i32),
             &[absolute],
             Path::new("/scratch"),
         )
         .expect("parsed");
         assert_eq!(findings[0].file, absolute);
         assert!(
-            parse_actionlint(DIRTY.as_bytes(), b"", Some(1), &[absolute], Path::new("/other"))
-                .is_err()
+            parse_actionlint(
+                DIRTY.as_bytes(),
+                b"",
+                Some(1i32),
+                &[absolute],
+                Path::new("/other")
+            )
+            .err()
+            .is_some()
         );
     }
 }

@@ -1,7 +1,9 @@
 """The JVM API reference shard action shared by the rules and the docs aspect."""
 
+load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//tools/docs/ir:shard.bzl", "repo_relative", "srcs_manifest_line")
+load("//core:rlocation.bzl", "repo_relative_path")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
 
 JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
 KOTLIN_TOOLCHAIN = "@rules_kotlin//kotlin/internal:kt_toolchain_type"
@@ -12,64 +14,50 @@ JVM_LANGUAGES = {
     "scala": struct(extension = "scala", mnemonic = "DxDocsScaladoc"),
 }
 
+def _path(file):
+    return file.path
+
 def jvm_shard_action(ctx, language, java_info, own, package, dep_shards, stem, adapter_tool, convert_tool):
-    """Runs the language adapter and the DocIr converter for one JVM library.
-
-    Args:
-      ctx: The rule or aspect context.
-      language: One of java, kotlin and scala.
-      java_info: The JavaInfo of the documented library.
-      own: The library's direct source files.
-      package: Package segment of the symbol ids.
-      dep_shards: DocIr shards of libraries this one links to.
-      stem: Output name prefix, relative to the target's package.
-      adapter_tool: The language's extraction executable.
-      convert_tool: The DocIr converter executable.
-
-    Returns:
-      A struct with the DocIr `shard`, `api_json` and `manifest` files.
-    """
-    own_jars = {}
+    """Runs the language adapter and the DocIr converter for one JVM library."""
+    own_jars = []
     compiled = []
     for output in java_info.java_outputs:
         if output.compile_jar:
-            own_jars[output.compile_jar.path] = True
+            own_jars.append(output.compile_jar.path)
             compiled.append(output.compile_jar)
         if output.class_jar:
-            own_jars[output.class_jar.path] = True
+            own_jars.append(output.class_jar.path)
 
-    # The adapter reads the sources alone. The library's own compile jar is only an input, so a
-    # library that does not compile fails the build before extraction, in every language.
-    classpath_jars = {f.path: f for f in java_info.transitive_compile_time_jars.to_list()}
+    jar_sets = [java_info.transitive_compile_time_jars]
     if language == "kotlin":
-        # The Kotlin toolchain adds its stdlib to a library's compile classpath only privately.
-        for f in ctx.toolchains[KOTLIN_TOOLCHAIN].jvm_stdlibs.transitive_compile_time_jars.to_list():
-            classpath_jars[f.path] = f
-    classpath = sorted([
-        f
-        for path, f in classpath_jars.items()
-        if path not in own_jars
-    ], key = lambda f: f.path)
+        jar_sets.append(ctx.toolchains[KOTLIN_TOOLCHAIN].jvm_stdlibs.transitive_compile_time_jars)
+    classpath = depset(transitive = jar_sets)
 
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
     ctx.actions.write(manifest, "".join(sorted([
-        srcs_manifest_line(f.path, repo_relative(f.short_path), not f.is_source)
+        srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source)
         for f in own
     ])))
     classpath_file = ctx.actions.declare_file(stem + ".classpath.txt")
-    ctx.actions.write(classpath_file, "".join([f.path + "\n" for f in classpath]))
+    classpath_lines = ctx.actions.args()
+    classpath_lines.set_param_file_format("multiline")
+    classpath_lines.add_all(classpath, map_each = _path, uniquify = True)
+    ctx.actions.write(classpath_file, classpath_lines)
+    own_jars_file = ctx.actions.declare_file(stem + ".own_jars.txt")
+    ctx.actions.write(own_jars_file, "".join([path + "\n" for path in sorted(own_jars)]))
 
     api_json = ctx.actions.declare_file(stem + ".api.json")
     release = ctx.toolchains[JAVA_TOOLCHAIN].java.source_version
     adapter = ctx.actions.args()
     adapter.add("--srcs-manifest", manifest)
     adapter.add("--classpath-file", classpath_file)
+    adapter.add("--own-jars-file", own_jars_file)
     adapter.add("--release", release)
     adapter.add("--out", api_json)
     ctx.actions.run(
         executable = adapter_tool,
         arguments = [adapter],
-        inputs = own + classpath + compiled + [manifest, classpath_file],
+        inputs = depset(own + compiled + [manifest, classpath_file, own_jars_file], transitive = [classpath]),
         outputs = [api_json],
         mnemonic = JVM_LANGUAGES[language].mnemonic,
         toolchain = None,
@@ -80,6 +68,7 @@ def jvm_shard_action(ctx, language, java_info, own, package, dep_shards, stem, a
 
     shard = ctx.actions.declare_file(stem + ".ir.pb")
     convert = ctx.actions.args()
+    convert.add("jvm_convert")
     convert.add("--json", api_json)
     convert.add("--language", language)
     convert.add("--package", package)
@@ -97,3 +86,21 @@ def jvm_shard_action(ctx, language, java_info, own, package, dep_shards, stem, a
         progress_message = "Converting " + language + " API docs for %{label}",
     )
     return struct(api_json = api_json, manifest = manifest, shard = shard)
+
+def jvm_docs_aspect_result(target, ctx, language):
+    """Returns the docs aspect output groups for a library written only in `language`."""
+    if JavaInfo not in target or DocsShardInfo in target:
+        return []
+    if ctx.rule.kind.endswith("_test") or ctx.rule.kind.endswith("_binary") or ctx.label.name.endswith("_upstream"):
+        return []
+    srcs = sorted(getattr(ctx.rule.files, "srcs", []), key = lambda f: f.path)
+    if not srcs or getattr(ctx.rule.attr, "plugins", []):
+        return []
+    extension = JVM_LANGUAGES[language].extension
+    if not all([f.extension == extension for f in srcs]):
+        return []
+    if ctx.toolchains[JAVA_TOOLCHAIN] == None:
+        return []
+    adapter = getattr(ctx.executable, "_" + language + "_extract")
+    action = jvm_shard_action(ctx, language, target[JavaInfo], srcs, ctx.label.name, [], "_dx_docs/" + ctx.label.name, adapter, ctx.executable._jvm_convert)
+    return [OutputGroupInfo(dx_results = depset([action.shard]), dx_docs_shards = depset([action.shard]))]

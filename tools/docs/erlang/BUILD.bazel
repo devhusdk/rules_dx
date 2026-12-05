@@ -11,7 +11,6 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-# The shard rule runs the driver itself on the pinned OTP.
 # gazelle:exclude edoc_dump.escript
 
 real_source_target(
@@ -21,4 +20,10 @@ real_source_target(
         "defs.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
+    visibility = ["//:__subpackages__"],
 )

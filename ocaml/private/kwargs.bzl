@@ -1,25 +1,20 @@
-load("//core:platform_support.bzl", "cells_support", "compatible_with")
-load("//core:wrapper.bzl", "dx_language_kwargs", "dx_upstream_tags")
+"""Default attributes for the OCaml macros."""
+
+load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_support")
+load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS")
 
-PLATFORM_SUPPORT = cells_support("//ocaml:defs.bzl", "OCAML_COMPATIBLE_WITH", OCAML_CELLS, sorted(OCAML_CELLS.keys()), "//ocaml/private/toolchain", unsupported = False)
+PLATFORM_SUPPORT = lang_support("ocaml", OCAML_CELLS, lang_cells("ocaml"), "//ocaml/private/toolchain")
 
 OCAML_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 
-COVERAGE_ACTIVE = str(Label("//ocaml/private/coverage:coverage_active"))
+COVERAGE_ACTIVE = str(Label("//ocaml/coverage:coverage_active"))
 
-BISECT_DRIVER = str(Label("//ocaml/private/coverage:bisect_driver"))
+BISECT_DRIVER = str(Label("//ocaml/coverage:bisect_driver"))
 
-BISECT_RUNTIME = str(Label("//ocaml/private/coverage:bisect_runtime"))
+BISECT_RUNTIME = str(Label("//ocaml/coverage:bisect_runtime"))
 
 OCAML_LINK_OPTS = ["-without-runtime"]
-
-LOCAL_TAGS = ["no-remote-exec"]
-
-def ocaml_upstream_tags(tags):
-    """Returns private upstream tags that keep OCaml actions on this host."""
-    out = dx_upstream_tags(tags)
-    return out + [tag for tag in LOCAL_TAGS if tag not in out]
 
 def ocaml_with_defaults(kwargs):
     """Returns kwargs with the qualified OCaml cell appended to target_compatible_with."""

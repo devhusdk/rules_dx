@@ -1,16 +1,16 @@
-use super::{FileFinding, ParseError, as_text, code_name, point};
+//! Parser for cmakelint output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "cmakelint";
 
-/// The summary cmakelint writes to stderr unless `quiet` is set.
 const TOTAL: &str = "Total Errors: ";
 
-/// Splits one finding line `path:line: message [category]` against the run's own file set.
-///
-/// The path is matched against the known `files` (longest first) rather than split on the
-/// first `:`, so a path that itself holds a colon cannot be misread.
-fn split_line<'a>(line: &'a str, files: &[&'a str]) -> Option<(&'a str, u64, &'a str, &'a str)> {
+fn split_line<'input>(
+    line: &'input str,
+    files: &[&'input str],
+) -> Option<(&'input str, u64, &'input str, &'input str)> {
     let mut best: Option<(&str, u64, &str, &str)> = None;
     for file in files {
         let Some(rest) = line.strip_prefix(file).and_then(|r| r.strip_prefix(':')) else {
@@ -22,7 +22,7 @@ fn split_line<'a>(line: &'a str, files: &[&'a str]) -> Option<(&'a str, u64, &'a
         if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
             continue;
         }
-        let Ok(number) = number.parse::<u64>() else {
+        let Ok(parsed) = number.parse::<u64>() else {
             continue;
         };
         let Some(body) = tail.trim_end().strip_suffix(']') else {
@@ -35,40 +35,37 @@ fn split_line<'a>(line: &'a str, files: &[&'a str]) -> Option<(&'a str, u64, &'a
             continue;
         }
         if best.is_none_or(|(name, ..)| name.len() < file.len()) {
-            best = Some((file, number, message.trim(), category));
+            best = Some((file, parsed, message.trim(), category));
         }
     }
     best
 }
 
-/// Parses `cmakelint --config=<config> -- <files>`.
+/// Parses cmakelint.
 ///
-/// Findings are line-only: cmakelint reports no column, so each finding is anchored at column
-/// 1 of its line (line 0 file-level findings clamp to line 1), counted in Unicode scalars as
-/// for checkmake (#3931).
+/// # Errors
 ///
-/// cmakelint exits 0 quietly in several broken situations (a file it does not recognise
-/// prints `Ignoring file:` and is skipped, an unreadable `--config` is ignored), so this never
-/// decides from the exit code alone. The run only counts when stderr carries exactly one
-/// `Total Errors: N` summary, N equals the number of parsed findings, the exit code agrees
-/// with that count, and every stdout line is a finding for one of the known files.
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_cmakelint(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let stderr = String::from_utf8_lossy(stderr);
-    if !matches!(code, Some(0 | 1)) {
+    let stderr_text = String::from_utf8_lossy(stderr);
+    if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit {}: {}", code_name(code), stderr.trim()),
+            format!("exit {}: {}", code_name(code), stderr_text.trim()),
         ));
     }
-    if stderr.contains("Traceback (most recent call last)") || stderr.contains("FATAL ERROR") {
+    if stderr_text.contains("Traceback (most recent call last)")
+        || stderr_text.contains("FATAL ERROR")
+    {
         return Err(ParseError::shape(
             TOOL,
-            format!("cmakelint crashed: {}", stderr.trim()),
+            format!("cmakelint crashed: {}", stderr_text.trim()),
         ));
     }
     let text = as_text(TOOL, stdout)?;
@@ -105,23 +102,25 @@ pub fn parse_cmakelint(
             },
         });
     }
-    let totals: Vec<&str> = stderr
+    let totals: Vec<&str> = stderr_text
         .lines()
         .filter_map(|line| line.strip_prefix(TOTAL))
         .collect();
-    let [total] = totals.as_slice() else {
+    let [total_text] = totals.as_slice() else {
         return Err(ParseError::shape(
             TOOL,
             format!(
                 "stderr must carry exactly one {TOTAL}N summary (stderr: {})",
-                stderr.trim().chars().take(200).collect::<String>()
+                stderr_text.trim().chars().take(200).collect::<String>()
             ),
         ));
     };
-    let total: usize = total
-        .trim()
-        .parse()
-        .map_err(|_| ParseError::shape(TOOL, format!("malformed {TOTAL}summary: {total:?}")))?;
+    let total: usize = total_text.trim().parse().map_err(|error| {
+        ParseError::shape(
+            TOOL,
+            format!("malformed {TOTAL}summary: {total_text:?}: {error}"),
+        )
+    })?;
     if total != findings.len() {
         return Err(ParseError::shape(
             TOOL,
@@ -151,16 +150,13 @@ mod tests {
 
     #[test]
     fn cmakelint_clean_run_is_clean() {
-        assert!(
-            run("", "Total Errors: 0\n", Some(0))
-                .expect("clean")
-                .is_empty()
-        );
+        let actual = run("", "Total Errors: 0\n", Some(0i32)).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn cmakelint_reports_line_only_findings() {
-        let findings = run(DIRTY, "Total Errors: 2\n", Some(1)).expect("parsed");
+        let findings = run(DIRTY, "Total Errors: 2\n", Some(1i32)).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "CMakeLists.txt");
         assert_eq!(findings[0].finding.rule_id, "readability/wonkycase");
@@ -175,50 +171,79 @@ mod tests {
     #[test]
     fn cmakelint_matches_paths_against_known_files() {
         let findings =
-            run("w:x/b.cmake:3: m [a/b]\n", "Total Errors: 1\n", Some(1)).expect("parsed");
+            run("w:x/b.cmake:3: m [a/b]\n", "Total Errors: 1\n", Some(1i32)).expect("parsed");
         assert_eq!(findings[0].file, "w:x/b.cmake");
-        assert!(run("other.cmake:3: m [a/b]\n", "Total Errors: 1\n", Some(1)).is_err());
+        assert!(
+            run("other.cmake:3: m [a/b]\n", "Total Errors: 1\n", Some(1i32))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn cmakelint_requires_a_matching_total() {
-        assert!(run("", "", Some(0)).is_err());
-        assert!(run(DIRTY, "", Some(1)).is_err());
-        assert!(run(DIRTY, "Total Errors: 1\n", Some(1)).is_err());
-        assert!(run(DIRTY, "Total Errors: x\n", Some(1)).is_err());
-        assert!(run("", "Total Errors: 0\nTotal Errors: 0\n", Some(0)).is_err());
-        assert!(run("", "Total Errors: 3\n", Some(0)).is_err());
+        assert!(run("", "", Some(0i32)).err().is_some());
+        assert!(run(DIRTY, "", Some(1i32)).err().is_some());
+        assert!(run(DIRTY, "Total Errors: 1\n", Some(1i32)).err().is_some());
+        assert!(run(DIRTY, "Total Errors: x\n", Some(1i32)).err().is_some());
+        assert!(
+            run("", "Total Errors: 0\nTotal Errors: 0\n", Some(0i32))
+                .err()
+                .is_some()
+        );
+        assert!(run("", "Total Errors: 3\n", Some(0i32)).err().is_some());
     }
 
     #[test]
     fn cmakelint_exit_code_must_agree_with_findings() {
-        assert!(run(DIRTY, "Total Errors: 2\n", Some(0)).is_err());
-        assert!(run("", "Total Errors: 0\n", Some(1)).is_err());
+        assert!(run(DIRTY, "Total Errors: 2\n", Some(0i32)).err().is_some());
+        assert!(run("", "Total Errors: 0\n", Some(1i32)).err().is_some());
     }
 
     #[test]
     fn cmakelint_rejects_other_exit_codes_and_crashes() {
-        assert!(run("", "Total Errors: 0\n", Some(32)).is_err());
-        assert!(run("", "Total Errors: 0\n", Some(2)).is_err());
-        assert!(run("", "Total Errors: 0\n", None).is_err());
+        assert!(run("", "Total Errors: 0\n", Some(32i32)).err().is_some());
+        assert!(run("", "Total Errors: 0\n", Some(2i32)).err().is_some());
+        assert!(run("", "Total Errors: 0\n", None).err().is_some());
         let crash = "Traceback (most recent call last):\n  boom\nTotal Errors: 0\n";
-        assert!(run("", crash, Some(0)).is_err());
+        assert!(run("", crash, Some(0i32)).err().is_some());
     }
 
     #[test]
     fn cmakelint_ignored_files_and_odd_lines_are_errors() {
-        assert!(run("Ignoring file: x.txt\n", "Total Errors: 0\n", Some(0)).is_err());
+        assert!(
+            run("Ignoring file: x.txt\n", "Total Errors: 0\n", Some(0i32))
+                .err()
+                .is_some()
+        );
         assert!(
             run(
                 "Exception occurred while processing 'CMakeLists.txt:1':\n",
                 "Total Errors: 0\n",
-                Some(0)
+                Some(0i32)
             )
-            .is_err()
+            .err()
+            .is_some()
         );
-        assert!(run("CMakeLists.txt:x: m [a/b]\n", "Total Errors: 1\n", Some(1)).is_err());
-        assert!(run("CMakeLists.txt:1: m\n", "Total Errors: 1\n", Some(1)).is_err());
-        assert!(run("\n", "Total Errors: 0\n", Some(0)).is_err());
-        assert!(parse_cmakelint(&[0xff], b"Total Errors: 0\n", Some(0), FILES).is_err());
+        assert!(
+            run(
+                "CMakeLists.txt:x: m [a/b]\n",
+                "Total Errors: 1\n",
+                Some(1i32)
+            )
+            .err()
+            .is_some()
+        );
+        assert!(
+            run("CMakeLists.txt:1: m\n", "Total Errors: 1\n", Some(1i32))
+                .err()
+                .is_some()
+        );
+        assert!(run("\n", "Total Errors: 0\n", Some(0i32)).err().is_some());
+        assert!(
+            parse_cmakelint(&[0xff], b"Total Errors: 0\n", Some(0i32), FILES)
+                .err()
+                .is_some()
+        );
     }
 }

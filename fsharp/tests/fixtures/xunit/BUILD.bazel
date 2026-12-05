@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//csharp/private:coverage_check.bzl", "dx_dotnet_coverage_tests")
 load("//fsharp:defs.bzl", "fsharp_library", "fsharp_test")
@@ -9,9 +8,9 @@ package(
 )
 
 fsharp_library(
-    name = "greeter_lib",
+    name = "xunit",
+    testonly = True,
     srcs = ["Greeter.fs"],
-    deps = ["@paket.main//fsharp.core"],
 )
 
 fsharp_test(
@@ -22,27 +21,27 @@ fsharp_test(
         "XunitEntryPoint.fs",
     ],
     deps = [
-        ":greeter_lib",
-        "@paket.main//fsharp.core",
-        "@paket.main//microsoft.testing.extensions.telemetry",
-        "@paket.main//microsoft.testing.extensions.trxreport.abstractions",
-        "@paket.main//microsoft.testing.platform",
-        "@paket.main//microsoft.testing.platform.msbuild",
-        "@paket.main//xunit.analyzers",
-        "@paket.main//xunit.v3",
-        "@paket.main//xunit.v3.assert",
-        "@paket.main//xunit.v3.common",
-        "@paket.main//xunit.v3.core.mtp-v2",
-        "@paket.main//xunit.v3.extensibility.core",
-        "@paket.main//xunit.v3.mtp-v2",
-        "@paket.main//xunit.v3.runner.common",
-        "@paket.main//xunit.v3.runner.inproc.console",
+        ":xunit",
+        "@nuget//fsharp.core",
+        "@nuget//microsoft.testing.extensions.telemetry",
+        "@nuget//microsoft.testing.extensions.trxreport.abstractions",
+        "@nuget//microsoft.testing.platform",
+        "@nuget//microsoft.testing.platform.msbuild",
+        "@nuget//xunit.analyzers",
+        "@nuget//xunit.v3",
+        "@nuget//xunit.v3.assert",
+        "@nuget//xunit.v3.common",
+        "@nuget//xunit.v3.core.mtp-v2",
+        "@nuget//xunit.v3.extensibility.core",
+        "@nuget//xunit.v3.mtp-v2",
+        "@nuget//xunit.v3.runner.common",
+        "@nuget//xunit.v3.runner.inproc.console",
     ],
 )
 
 dx_dotnet_coverage_tests(
     name = "fsharp_coverage_test",
-    library = "greeter_lib_upstream",
+    library = "xunit_upstream",
     source = "fsharp/tests/fixtures/xunit/Greeter.fs",
     target = ":greeter_test",
 )

@@ -1,0 +1,285 @@
+# gazelle:ignore
+load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "platform_settings")
+load("//core/env/private:defs.bzl", "env_config", "env_metadata", "env_tool", "env_tree")
+load("//core/env/private:plan.bzl", "dx_env_shard", "env_plan_subject", "rust_env_shard")
+load("//core/env/tests:defs_tests.bzl", "env_config_analysis_tests", "env_default_config_analysis_tests", "env_default_tree_analysis_tests", "env_defs_unit_tests", "env_tree_analysis_tests")
+load("//core/env/tests:plan_tests.bzl", "env_plan_analysis_tests", "env_plan_defs_unit_tests", "env_shard_argv_test")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//visibility:public"])
+
+alias(
+    name = "tool_sh",
+    actual = "//core/env/private/stubs:tool_sh",
+)
+
+env_tool(
+    name = "tool_alpha",
+    aliases = ["a"],
+    bin_name = "alpha",
+    executable = ":tool_sh",
+)
+
+env_tool(
+    name = "tool_beta",
+    bin_name = "beta",
+    executable = ":tool_sh",
+)
+
+env_tool(
+    name = "tool_dup_bin",
+    aliases = ["alpha"],
+    bin_name = "alpha",
+    executable = ":tool_sh",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "tool_dup_bin_test",
+    expected_failure_substring = "duplicate host name 'alpha'",
+    target = ":tool_dup_bin",
+)
+
+env_tool(
+    name = "tool_dup_alias",
+    aliases = [
+        "a",
+        "a",
+    ],
+    bin_name = "alpha",
+    executable = ":tool_sh",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "tool_dup_alias_test",
+    expected_failure_substring = "duplicate host name 'a'",
+    target = ":tool_dup_alias",
+)
+
+env_tool(
+    name = "tool_dup_case",
+    aliases = ["Alpha"],
+    bin_name = "alpha",
+    executable = ":tool_sh",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "tool_dup_case_test",
+    expected_failure_substring = "duplicate host name 'Alpha'",
+    target = ":tool_dup_case",
+)
+
+env_config(
+    name = "config_inner",
+    tools = [":tool_beta"],
+)
+
+env_config(
+    name = "config_under_test",
+    tools = [
+        ":config_inner",
+        ":tool_alpha",
+    ],
+)
+
+env_metadata(
+    name = "posix_metadata",
+    config = ":config_under_test",
+)
+
+env_metadata(
+    name = "windows_metadata",
+    config = ":config_under_test",
+    windows = True,
+)
+
+env_defs_unit_tests(name = "env_defs_unit")
+
+env_config_analysis_tests(name = "env_config_analysis")
+
+env_tree(
+    name = "tree_under_test",
+    config = ":config_under_test",
+)
+
+env_tree_analysis_tests(name = "env_tree_analysis")
+
+env_default_config_analysis_tests(name = "env_default_config_analysis")
+
+env_default_tree_analysis_tests(name = "env_default_tree_analysis")
+
+env_plan_defs_unit_tests(name = "env_plan_defs_unit")
+
+dx_env_shard(
+    name = "env_shard_alpha",
+    entries = ["runtime|stable-x86_64"],
+    integration = "rust",
+)
+
+dx_env_shard(
+    name = "env_shard_beta",
+    entries = ["abi|gnu"],
+    integration = "rust",
+    deps = [":env_shard_alpha"],
+)
+
+rust_env_shard(
+    name = "env_rust_fixture",
+    entries = ["runtime|stable-x86_64|env/private/tools/env_shard/src/lib.rs"],
+    integration = "rust",
+    target = "//core/env/private/tools/env_shard",
+)
+
+env_plan_subject(
+    name = "env_plan_chain_subject",
+    target = ":env_shard_beta",
+)
+
+env_plan_subject(
+    name = "env_plan_rust_subject",
+    target = ":env_rust_fixture",
+)
+
+env_plan_analysis_tests(name = "env_plan_analysis")
+
+env_shard_argv_test(
+    name = "env_shard_alpha_argv_test",
+    expected = [
+        "--producer",
+        "//core/env:env_shard_alpha",
+        "--integration",
+        "rust",
+        "--entry",
+        "runtime|stable-x86_64",
+        "--output",
+    ],
+    output = "env/env_shard_alpha.dxenv.pb",
+    target_under_test = ":env_shard_alpha",
+)
+
+env_shard_argv_test(
+    name = "env_rust_fixture_argv_test",
+    expected = [
+        "--producer",
+        "//core/env:env_rust_fixture",
+        "--integration",
+        "rust",
+        "--entry",
+        "runtime|stable-x86_64|env/private/tools/env_shard/src/lib.rs",
+        "--output",
+    ],
+    output = "env/env_rust_fixture.dxenv.pb",
+    target_under_test = ":env_rust_fixture",
+)
+
+alias(
+    name = "doctor",
+    actual = "//core/env/private/stubs:doctor",
+)
+
+env_tool(
+    name = "doctor_tool",
+    bin_name = "doctor",
+    executable = ":doctor",
+)
+
+env_tool(
+    name = "dx_tool",
+    bin_name = "dx",
+    executable = "@dx_prebuilt//:dx",
+)
+
+env_tool(
+    name = "quality_markdown_tool",
+    bin_name = "quality_markdown",
+    executable = "@dx_prebuilt//:quality_markdown",
+)
+
+env_tool(
+    name = "biome_tool",
+    bin_name = "biome",
+    executable = "@dx_tools//:biome",
+)
+
+env_tool(
+    name = "clangd_tool",
+    bin_name = "clangd",
+    executable = "@llvm//tools:clangd",
+)
+
+platform_settings(names = HOST_PLATFORMS)
+
+alias(
+    name = "node",
+    actual = select({
+        ":linux_arm64": "@nodejs_linux_arm64//:node_bin",
+        ":linux_x86_64": "@nodejs_linux_amd64//:node_bin",
+        ":macos_arm64": "@nodejs_darwin_arm64//:node_bin",
+        ":macos_x86_64": "@nodejs_darwin_amd64//:node_bin",
+        ":windows_x86_64": "@nodejs_windows_amd64//:node_bin",
+        ":windows_arm64": "@nodejs_windows_arm64//:node_bin",
+    }),
+)
+
+env_tool(
+    name = "node_tool",
+    bin_name = "node",
+    executable = ":node",
+)
+
+env_tool(
+    name = "ruff_tool",
+    bin_name = "ruff",
+    executable = "@dx_tools//:ruff",
+)
+
+env_tool(
+    name = "shellcheck_tool",
+    bin_name = "shellcheck",
+    executable = "@dx_tools//:shellcheck",
+)
+
+env_config(
+    name = "default_config",
+    tools = [
+        ":biome_tool",
+        ":clangd_tool",
+        ":doctor_tool",
+        ":dx_tool",
+        ":node_tool",
+        ":quality_markdown_tool",
+        ":ruff_tool",
+        ":shellcheck_tool",
+    ],
+)
+
+env_tree(
+    name = "default_tree",
+    config = ":default_config",
+)
+
+test_suite(
+    name = "all",
+    tests = [
+        ":env_config_analysis",
+        ":env_default_config_analysis",
+        ":env_default_tree_analysis",
+        ":env_defs_unit",
+        ":env_plan_analysis",
+        ":env_plan_defs_unit",
+        ":env_tree_analysis",
+        ":tool_dup_alias_test",
+        ":tool_dup_bin_test",
+        ":tool_dup_case_test",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

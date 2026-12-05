@@ -1,24 +1,14 @@
 """Hermetic OCaml acquisition and toolchain registration."""
 
-load("//core:toolchain.bzl", "toolchain_target")
+load("//core:repo.bzl", "fetch_pinned")
+load("//core:toolchain.bzl", "cell_repo", "exec_alias_hub", "pins_hub")
 load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 
 HUB_NAME = "dx_ocaml_toolchains"
 
-DIST_PREFIX = "dx_ocaml_"
-
 VERSION_FILE = "DX_OCAML_VERSION"
 
-DROPPED_PATHS = [
-    ".bazelignore",
-    ".bazelrc",
-    ".gitignore",
-    "MODULE.bazel",
-    "README.adoc",
-    "docs",
-    "stardoc",
-    "tools",
-]
+EXEC_TOOLCHAIN_TYPE = str(Label("//ocaml:exec_toolchain_type"))
 
 EMITTERS = {
     "sys": struct(
@@ -78,28 +68,6 @@ ocaml_import(
 )
 """
 
-_CELL = """config_setting(
-    name = "{cell}",
-    constraint_values = {constraints},
-)
-"""
-
-_OCAMLRUN = """alias(
-    name = "ocamlrun",
-    actual = select({cases}),
-    visibility = ["//visibility:public"],
-)
-"""
-
-_ALIAS = """alias(
-    name = "{name}",
-    actual = select({cases}),
-    visibility = ["//visibility:public"],
-)
-"""
-
-# Aliases that also resolve on exec platforms without an OCaml cell, to an empty filegroup, so an
-# aspect that lists them as implicit dependencies still analyzes there.
 EMPTY_DEFAULT_ALIASES = ["stdlib_cmis"]
 
 _NONE = """filegroup(
@@ -108,7 +76,6 @@ _NONE = """filegroup(
 )
 """
 
-# Aliases of the hub that select the target cell's own label: name -> label in the dist repository.
 CELL_ALIASES = {
     "stdlib": "//:stdlib",
     "stdlib_cmi": "//:lib/ocaml/stdlib.cmi",
@@ -131,6 +98,10 @@ def placeholder_files(paths, mode):
         if entry.get("prefix_placeholder") and entry.get("file_mode", "text") == mode
     ])
 
+def softlink_paths(paths):
+    """Returns the softlink entries of a conda paths.json."""
+    return sorted([entry["_path"] for entry in paths if entry.get("path_type") == "softlink"])
+
 def conda_stem(url):
     """Returns the package file name without its .conda suffix."""
     name = url.split("/")[-1]
@@ -140,7 +111,7 @@ def conda_stem(url):
 
 def _install_package(rctx, package):
     stem = conda_stem(package.archive.urls[0])
-    rctx.download(url = package.archive.urls, output = "_conda/" + stem + ".conda", sha256 = package.archive.sha256)
+    fetch_pinned(rctx, urls = package.archive.urls, download_as = "_conda/" + stem + ".conda", sha256 = package.archive.sha256, canonical_id = " ".join(package.archive.urls))
     rctx.extract("_conda/" + stem + ".conda", output = "_conda/" + stem, type = "zip")
     rctx.extract("_conda/" + stem + "/pkg-" + stem + ".tar.zst", output = ".")
     rctx.extract("_conda/" + stem + "/info-" + stem + ".tar.zst", output = "_conda/" + stem + "/info")
@@ -155,6 +126,18 @@ def _install_package(rctx, package):
             continue
         path = entry["_path"]
         rctx.file(path, rctx.read(path).replace(placeholder, relative_prefix(path)), executable = path.startswith("bin/"))
+    root = str(rctx.path("."))
+    for path in softlink_paths(paths):
+        target = rctx.path(path).realpath
+        real = str(target)
+        if not real.startswith(root + "/") or target.is_dir:
+            continue
+        content = rctx.read(real, watch = "no")
+        rctx.delete(path)
+        rctx.file(path, content, executable = path.startswith("bin/"))
+    missing = [entry["_path"] for entry in paths if not rctx.path(entry["_path"]).exists]
+    if missing:
+        fail("OCaml package " + package.name + " is missing " + repr(missing) + " after extraction")
     rctx.file(package.license_file, rctx.read(info + "licenses/LICENSE"))
 
 def _dist_impl(rctx):
@@ -179,61 +162,42 @@ dist_repo = repository_rule(
     },
 )
 
+def dist_repository_name(cell):
+    """Returns the repository name one cell's OCaml distribution is installed into."""
+    return cell_repo(HUB_NAME, cell)
+
+def toolchains_build():
+    """Returns the ocaml package of the dx_toolchains hub: toolchains per cell and emitter."""
+    return pins_hub(
+        HUB_NAME,
+        OCAML_CELLS.keys(),
+        str(Label("//ocaml:toolchain_type")),
+        "both",
+        variants = EMITTERS,
+        companion_types = {"profile": str(Label("//ocaml:profile_toolchain_type"))},
+        exec_toolchain_type = EXEC_TOOLCHAIN_TYPE,
+        target = "vm",
+    )
+
 def hub_build():
-    """Returns the hub BUILD file: toolchains per cell and emitter, and the target cell aliases."""
-    content = []
-    for cell in sorted(OCAML_CELLS.keys()):
-        for emitter in OCAML_CELLS[cell].emitters:
-            exec_constraints = OCAML_CELLS[cell].exec_compatible_with + EMITTERS[emitter].exec_compatible_with
-            target_constraints = OCAML_CELLS[cell].exec_compatible_with + EMITTERS[emitter].target_compatible_with
-            content.append("\n".join([
-                toolchain_target(
-                    name = "{}_{}".format(cell, emitter),
-                    exec_compatible_with = exec_constraints,
-                    target_compatible_with = target_constraints,
-                    toolchain = "@{}{}//:{}".format(DIST_PREFIX, cell, emitter),
-                    toolchain_type = str(Label("@rules_ocaml//toolchain/type:std")),
-                ),
-                toolchain_target(
-                    name = "{}_{}_profile".format(cell, emitter),
-                    exec_compatible_with = exec_constraints,
-                    target_compatible_with = target_constraints,
-                    toolchain = "@{}{}//:{}_profile".format(DIST_PREFIX, cell, emitter),
-                    toolchain_type = str(Label("@rules_ocaml//toolchain/type:profile")),
-                ),
-            ]))
-    for cell in sorted(OCAML_CELLS.keys()):
-        content.append(_CELL.format(cell = cell, constraints = repr(OCAML_CELLS[cell].exec_compatible_with)))
-    content.append(_OCAMLRUN.format(cases = repr({":" + cell: "@" + DIST_PREFIX + cell + "//:ocamlrun" for cell in sorted(OCAML_CELLS.keys())})))
-    content.append(_NONE)
-    for alias in sorted(CELL_ALIASES.keys()):
-        cases = {":" + cell: "@" + DIST_PREFIX + cell + CELL_ALIASES[alias] for cell in sorted(OCAML_CELLS.keys())}
-        if alias in EMPTY_DEFAULT_ALIASES:
-            cases["//conditions:default"] = ":none"
-        content.append(_ALIAS.format(name = alias, cases = repr(cases)))
-    return "\n".join(content)
-
-def package_repo_name(group, package):
-    """Returns the repository name of one opam package in a packages group."""
-    return "dx_opam_{}_{}".format(group, package.replace("-", "_").replace(".", "_"))
-
-def packages_hub_build(group, packages):
-    """Returns the BUILD file of a packages hub with one alias per package."""
+    """Returns the hub BUILD file: the aliases of the exec cell's OCaml files."""
     return "\n".join([
-        'alias(name = "{p}", actual = "@{repo}//:{p}", visibility = ["//visibility:public"])\n'.format(
-            p = package,
-            repo = package_repo_name(group, package),
-        )
-        for package in sorted(packages)
+        exec_alias_hub(
+            HUB_NAME,
+            OCAML_CELLS.keys(),
+            {"ocamlrun": "//:ocamlrun"} | {alias: CELL_ALIASES[alias] for alias in sorted(CELL_ALIASES)},
+            alias_defaults = {alias: ":none" for alias in EMPTY_DEFAULT_ALIASES},
+        ),
+        _NONE,
     ])
 
-def dune_package_build(package, library, dune, rule, deps = [], hub = ""):
+def dune_package_build(package, library, dune, rule, deps = []):
     """Returns the BUILD file that builds one dune package of an opam archive."""
-    return """load("{rule}", "dx_dune_library")
+    return """load("{rule}", "ocaml_dune_library")
 
 package(default_visibility = ["//visibility:public"])
 
-dx_dune_library(
+ocaml_dune_library(
     name = "{package}",
     srcs = glob(["**"], exclude = ["**/BUILD", "**/BUILD.bazel"]),
     deps = {deps},
@@ -242,12 +206,4 @@ dx_dune_library(
     package = "{package}",
     workspace = "dune-project",
 )
-""".format(package = package, library = library, dune = dune, rule = rule, deps = repr(["@{}//:{}".format(hub, d) for d in deps]))
-
-DUNE_BUILD = """package(default_visibility = ["//visibility:public"])
-
-filegroup(
-    name = "srcs",
-    srcs = glob(["**"], exclude = ["**/BUILD", "**/BUILD.bazel"]),
-)
-"""
+""".format(package = package, library = library, dune = dune, rule = rule, deps = repr(["//{}".format(d) for d in deps]))

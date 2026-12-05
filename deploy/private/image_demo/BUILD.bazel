@@ -1,12 +1,16 @@
+# gazelle:ignore
+
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary")
 load("//cc:defs.bzl", "cc_binary")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private:image.bzl", "oci_image_from_binary")
 load("//deploy/private:oci.bzl", "oci_deploy")
 load("//go:defs.bzl", "go_binary")
 load("//java:defs.bzl", "java_binary")
 load("//python:defs.bzl", "python_binary")
 load("//rust:defs.bzl", "rust_binary")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//zig:defs.bzl", "zig_binary")
 
 rust_binary(
@@ -158,4 +162,16 @@ oci_image_from_binary(
     binary = ":hello_dotnet",
     runtime = True,
     tags = ["manual"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

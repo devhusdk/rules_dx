@@ -1,0 +1,48 @@
+load("//core/private:pins_data.bzl", "ARCHIVES")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/tests:toolchain_tests.bzl", "toolchain_tests")
+load("//deploy/private:nuget_tests.bzl", "nuget_unit_tests")
+load("//tools/coverage:sh_test.bzl", "sh_test")
+load(":fsc_tests.bzl", "fsc_unit_tests")
+
+toolchain_tests(
+    name = "toolchain",
+    size = "small",
+)
+
+nuget_unit_tests(
+    name = "nuget_unit",
+    size = "small",
+)
+
+fsc_unit_tests(
+    name = "fsc_unit",
+    size = "small",
+)
+
+[
+    sh_test(
+        name = "%s_version_test" % tool,
+        size = "small",
+        srcs = ["tool_version_test.sh"],
+        args = [
+            "$(rootpath //dotnet/private/quality/tools:%s)" % tool,
+            ARCHIVES["dx_%s" % tool]["version"],
+        ],
+        data = ["//dotnet/private/quality/tools:%s" % tool],
+    )
+    for tool in [
+        "csharpier",
+        "fantomas",
+    ]
+]
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "fsc_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

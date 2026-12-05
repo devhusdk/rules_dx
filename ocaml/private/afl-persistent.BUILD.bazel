@@ -1,0 +1,27 @@
+load("@rules_dx//ocaml/private:defs.bzl", "ocaml_module", "ocaml_signature")
+
+package(default_visibility = ["//visibility:public"])
+
+_OPTS = [
+    "-w",
+    "-a",
+]
+
+ocaml_signature(
+    name = "afl_persistent_sig",
+    src = "aflPersistent.mli",
+    opts = _OPTS,
+)
+
+ocaml_module(
+    name = "afl_persistent",
+    opts = _OPTS,
+    sig = ":afl_persistent_sig",
+    struct = "aflPersistent.ml",
+    deps = ["@dx_ocaml_toolchains//:unix"],
+)
+
+alias(
+    name = "afl-persistent",
+    actual = ":afl_persistent",
+)

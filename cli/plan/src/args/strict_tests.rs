@@ -40,11 +40,6 @@ fn strict_missing_values_fail_with_bare_flag() {
         })
     );
     assert_usage(
-        ["coverage", "--min-coverage"],
-        parse(&strings(&["coverage", "--min-coverage"])).unwrap_err(),
-        &["--min-coverage"],
-    );
-    assert_usage(
         ["docs", "--port"],
         parse(&strings(&["docs", "--port"])).unwrap_err(),
         &["--port"],
@@ -103,16 +98,6 @@ fn strict_bad_values_fail_with_contract_shapes() {
         let words = ["lint", &format!("--report={bad}")];
         assert_usage(words, parse(&strings(&words)).unwrap_err(), &["report"]);
     }
-    for words in [
-        vec!["coverage", "--min-coverage=eighty"],
-        vec!["coverage", "--min-coverage=101"],
-    ] {
-        assert_usage(
-            &words,
-            parse(&strings(&words)).unwrap_err(),
-            &["min-coverage"],
-        );
-    }
     assert_eq!(
         parse(&strings(&["lint", "--color=bright"])),
         Err(ArgsError::BadColor {
@@ -130,7 +115,7 @@ fn strict_bad_values_fail_with_contract_shapes() {
 fn strict_typo_suggestions_come_from_the_same_grammar() {
     for (words, needle) in [
         (vec!["lintt"], "subcommands exist"),
-        (vec!["lint", "--ouptut=json"], "--output"),
+        (vec!["lint", "--outpt=json"], "--output"),
     ] {
         assert_usage(&words, parse(&strings(&words)).unwrap_err(), &[needle]);
     }
@@ -187,9 +172,6 @@ fn strict_typed_values_map_to_dx_errors_in_either_flag_order() {
         assert_usage(&words, parse(&strings(&words)).unwrap_err(), &["--debug"]);
     }
     for (words, needle) in [
-        (vec!["coverage", "--min-coverage=eighty"], "min-coverage"),
-        (vec!["coverage", "--min-coverage=101"], "min-coverage"),
-        (vec!["coverage", "--min-coverage=-1"], "min-coverage"),
         (vec!["lint", "--report=sarif"], "report"),
         (vec!["lint", "--report=sarif="], "report"),
         (vec!["docs", "--serve", "--port=0"], "port"),
@@ -218,7 +200,10 @@ fn strict_here_conflicts_stay_imperative_and_ordered() {
     assert!(
         matches!(
             parse(&strings(&["status", "--here", "//pkg:target"])),
-            Err(ArgsError::UnsupportedOption { .. })
+            Err(ArgsError::UnsupportedOption {
+                command: _command,
+                option: _option
+            })
         ),
         "the command gate must outrank the scope conflict"
     );
@@ -253,10 +238,10 @@ fn strict_help_verb_redirects_to_generated_help() {
         other => panic!("lint --help: want Help, got {other:?}"),
     };
     assert_eq!(verb, flag, "help verb must redirect to per-command help");
-    for flag in ["--help", "-h"] {
-        match parse(&strings(&[flag])) {
-            Err(ArgsError::Help { .. }) => {}
-            other => panic!("{flag}: want Help, got {other:?}"),
+    for switch in ["--help", "-h"] {
+        match parse(&strings(&[switch])) {
+            Err(ArgsError::Help { text: _text }) => {}
+            other => panic!("{switch}: want Help, got {other:?}"),
         }
     }
     for argv in [
@@ -265,7 +250,7 @@ fn strict_help_verb_redirects_to_generated_help() {
         vec!["clean", "-h"],
     ] {
         match parse(&strings(&argv)) {
-            Err(ArgsError::Help { .. }) => {}
+            Err(ArgsError::Help { text: _text }) => {}
             other => panic!("{argv:?}: want Help, got {other:?}"),
         }
     }
@@ -273,7 +258,8 @@ fn strict_help_verb_redirects_to_generated_help() {
 
 #[test]
 fn strict_help_is_generated_from_the_same_grammar() {
-    use clap::ValueEnum;
+    const GLOBAL_LONGS: [&str; 4] = ["workspace", "quiet", "verbose", "color"];
+    use clap::ValueEnum as _;
     let text = match parse(&strings(&["--help"])) {
         Err(ArgsError::Help { text }) => text,
         other => panic!("want Help, got {other:?}"),
@@ -289,7 +275,6 @@ fn strict_help_is_generated_from_the_same_grammar() {
         );
     }
     let grammar = super::super::grammar::cli_command();
-    const GLOBAL_LONGS: [&str; 4] = ["workspace", "quiet", "verbose", "color"];
     for command in Command::value_variants() {
         let sub = grammar
             .find_subcommand(command.name())
@@ -313,16 +298,16 @@ fn strict_help_is_generated_from_the_same_grammar() {
         assert!(text.contains(needle), "top help missing env {needle:?}");
     }
     for argv in [vec!["lint", "--help"], vec!["status", "--help"]] {
-        let text = match parse(&strings(&argv)) {
-            Err(ArgsError::Help { text }) => text,
+        let text_second = match parse(&strings(&argv)) {
+            Err(ArgsError::Help { text: help }) => help,
             other => panic!("{argv:?}: want Help, got {other:?}"),
         };
         for needle in ["Usage:", "Scopes:", "Exit codes:", "Output:"] {
-            assert!(text.contains(needle), "{argv:?}: missing {needle:?}");
+            assert!(text_second.contains(needle), "{argv:?}: missing {needle:?}");
         }
         for long in GLOBAL_LONGS {
             assert!(
-                text.contains(&format!("--{long}")),
+                text_second.contains(&format!("--{long}")),
                 "{argv:?}: missing --{long}"
             );
         }
@@ -337,12 +322,14 @@ fn strict_known_flags_on_wrong_commands_fail_as_unsupported() {
         vec!["build", "--port=8080"],
         vec!["build", "--host=example.test"],
         vec!["build", "--open"],
-        vec!["lint", "--min-coverage=80"],
     ] {
         assert!(
             matches!(
                 parse(&strings(&words)),
-                Err(ArgsError::UnsupportedOption { .. })
+                Err(ArgsError::UnsupportedOption {
+                    command: _command,
+                    option: _option
+                })
             ),
             "words: {words:?} must fail as unsupported, got {:?}",
             parse(&strings(&words))
@@ -352,7 +339,7 @@ fn strict_known_flags_on_wrong_commands_fail_as_unsupported() {
 
 #[test]
 fn strict_every_command_help_pins_usage_scopes_exits_output() {
-    use clap::ValueEnum;
+    use clap::ValueEnum as _;
     for command in Command::value_variants() {
         let argv: Vec<String> = strings(&[command.name(), "--help"]);
         let text = match parse(&argv) {
@@ -378,7 +365,7 @@ fn strict_every_command_help_pins_usage_scopes_exits_output() {
 #[test]
 fn strict_non_utf8_argv_fails_as_invalid_scope() {
     use std::ffi::OsString;
-    use std::os::unix::ffi::OsStringExt;
+    use std::os::unix::ffi::OsStringExt as _;
     let raw = OsString::from_vec(vec![0xff]);
     let lossy = raw.to_string_lossy().into_owned();
     assert!(raw.to_str().is_none(), "fixture must be non-UTF8");
@@ -389,15 +376,14 @@ fn strict_non_utf8_argv_fails_as_invalid_scope() {
             scope: lossy.clone(),
         })
     );
-    let argv = vec![
-        OsString::from("lint"),
-        OsString::from("--workspace"),
-        raw.clone(),
-    ];
-    assert_eq!(parse(&argv), Err(ArgsError::InvalidScope { scope: lossy }));
+    let argv_second = vec![OsString::from("lint"), OsString::from("--workspace"), raw];
+    assert_eq!(
+        parse(&argv_second),
+        Err(ArgsError::InvalidScope { scope: lossy })
+    );
 }
 
 #[test]
 fn init_rejects_profile() {
-    assert!(parse(&strings(&["init", "--profile=strict"])).is_err());
+    drop(parse(&strings(&["init", "--profile=strict"])).unwrap_err());
 }

@@ -1,31 +1,29 @@
-//! Places rustc's `unused_crate_dependencies` warnings on the BUILD file entry that causes them.
-//!
-//! The Rust aspect writes one `dx_crate_deps` line per crate next to the compiler diagnostics. It
-//! maps each dependency's crate name to its target name, which is all the BUILD file needs.
+//! Parser for rust unused deps output.
 
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::ParseError;
+use super::common::ParseError;
 
+/// Rule id of rustc's unused crate dependency lint.
 pub const RULE_ID: &str = "unused_crate_dependencies";
 
 const DEPS_MESSAGE_TYPE: &str = "dx_crate_deps";
 
 #[derive(Debug, Deserialize)]
 struct CrateDeps {
-    package: String,
-    target: String,
     #[serde(rename = "crate")]
     crate_name: String,
     deps: BTreeMap<String, String>,
+    package: String,
+    target: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct Diagnostic {
-    message: String,
     code: Option<Code>,
+    message: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -33,16 +31,21 @@ struct Code {
     code: String,
 }
 
-/// A dependency of one rule that its sources never use.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnusedDependency {
-    pub package: String,
-    pub target: String,
-    pub dependency: String,
+    /// The external crate that no source uses.
     pub crate_name: String,
+    /// The dependency entry recorded for the crate.
+    pub dependency: String,
+    /// The package that declares the dependency.
+    pub package: String,
+    /// The build target that declares the dependency.
+    pub target: String,
 }
 
 impl UnusedDependency {
+    /// Human-readable description of this unused dependency.
+    #[must_use]
     pub fn message(&self) -> String {
         format!(
             "`{}` is in deps of `{}` but no source uses it",
@@ -51,20 +54,20 @@ impl UnusedDependency {
     }
 }
 
-/// Reads the diagnostics and `dx_crate_deps` lines and names every unused dependency once.
+/// Parses the unused-dependency diagnostics from rustc JSON output.
 pub fn parse_unused_dependencies(stream: &[u8]) -> Result<Vec<UnusedDependency>, ParseError> {
     let tool = "rustc";
-    let text = std::str::from_utf8(stream).map_err(|err| ParseError::Shape {
-        tool,
+    let text = core::str::from_utf8(stream).map_err(|err| ParseError::Shape {
         detail: err.to_string(),
+        tool,
     })?;
     let mut crates = Vec::new();
     let mut unused: Vec<(String, String)> = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let value: serde_json::Value =
             serde_json::from_str(line).map_err(|err| ParseError::Shape {
-                tool,
                 detail: format!("unparsable line: {err}"),
+                tool,
             })?;
         match value
             .get("$message_type")
@@ -73,16 +76,16 @@ pub fn parse_unused_dependencies(stream: &[u8]) -> Result<Vec<UnusedDependency>,
             Some(DEPS_MESSAGE_TYPE) => {
                 crates.push(serde_json::from_value::<CrateDeps>(value).map_err(|err| {
                     ParseError::Shape {
-                        tool,
                         detail: format!("malformed {DEPS_MESSAGE_TYPE}: {err}"),
+                        tool,
                     }
                 })?);
             }
             Some("diagnostic") => {
                 let diagnostic: Diagnostic =
                     serde_json::from_value(value).map_err(|err| ParseError::Shape {
-                        tool,
                         detail: format!("malformed diagnostic: {err}"),
+                        tool,
                     })?;
                 if diagnostic.code.is_some_and(|code| code.code == RULE_ID)
                     && let Some(names) = unused_names(&diagnostic.message)
@@ -98,10 +101,10 @@ pub fn parse_unused_dependencies(stream: &[u8]) -> Result<Vec<UnusedDependency>,
         for entry in crates.iter().filter(|entry| entry.crate_name == in_crate) {
             if let Some(dependency) = entry.deps.get(&extern_crate) {
                 let item = UnusedDependency {
+                    crate_name: extern_crate.clone(),
+                    dependency: dependency.clone(),
                     package: entry.package.clone(),
                     target: entry.target.clone(),
-                    dependency: dependency.clone(),
-                    crate_name: extern_crate.clone(),
                 };
                 if !found.contains(&item) {
                     found.push(item);
@@ -112,12 +115,11 @@ pub fn parse_unused_dependencies(stream: &[u8]) -> Result<Vec<UnusedDependency>,
     Ok(found)
 }
 
-/// Splits "external crate `a` unused in `b`: ..." into the dependency and the crate using it.
 fn unused_names(message: &str) -> Option<(String, String)> {
     let rest = message.strip_prefix("external crate `")?;
-    let (extern_crate, rest) = rest.split_once('`')?;
-    let rest = rest.strip_prefix(" unused in `")?;
-    let (in_crate, _) = rest.split_once('`')?;
+    let (extern_crate, after_name) = rest.split_once('`')?;
+    let after_marker = after_name.strip_prefix(" unused in `")?;
+    let (in_crate, _) = after_marker.split_once('`')?;
     Some((extern_crate.to_owned(), in_crate.to_owned()))
 }
 
@@ -153,6 +155,6 @@ mod tests {
     #[test]
     fn ignores_crates_without_a_dep_entry() {
         let found = parse_unused_dependencies(stream("other").as_bytes()).expect("parsed");
-        assert!(found.is_empty());
+        assert!(found.is_empty(), "{found:?}");
     }
 }

@@ -1,0 +1,60 @@
+# gazelle:ignore
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//android:defs.bzl", "android_java_library", "android_kotlin_library")
+load(":android_library_tests.bzl", "android_library_providers_test", "android_sdk_classpath_tests")
+
+package(default_visibility = ["//android/tests:__pkg__"])
+
+android_java_library(
+    name = "java_screen",
+    testonly = True,
+    srcs = ["java/Screen.java"],
+    custom_package = "com.example.dxjava",
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+android_kotlin_library(
+    name = "kotlin_screen",
+    testonly = True,
+    srcs = ["kotlin/Screen.kt"],
+    custom_package = "com.example.dxkotlin",
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+build_test(
+    name = "android_libraries_build",
+    size = "small",
+    testonly = True,
+    targets = [
+        ":java_screen",
+        ":kotlin_screen",
+    ],
+)
+
+android_library_providers_test(
+    name = "java_screen_providers_test",
+    size = "small",
+    kotlin = False,
+    library = "java_screen",
+)
+
+android_library_providers_test(
+    name = "kotlin_screen_providers_test",
+    size = "small",
+    kotlin = True,
+    library = "kotlin_screen",
+)
+
+android_sdk_classpath_tests(
+    name = "java_screen_javac",
+    size = "small",
+    library = "java_screen",
+    mnemonic = "JavacCheck",
+)
+
+android_sdk_classpath_tests(
+    name = "kotlin_screen_kotlinc",
+    size = "small",
+    library = "kotlin_screen",
+    mnemonic = "KotlincCheck",
+)

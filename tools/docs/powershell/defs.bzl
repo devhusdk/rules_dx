@@ -1,6 +1,9 @@
 """PowerShell API reference shards parsed by the pinned pwsh runtime."""
 
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "repo_relative")
+load("//core:rlocation.bzl", "repo_relative_path")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+
+visibility(["//..."])
 
 _SOURCE_EXTENSIONS = [".ps1", ".psm1"]
 
@@ -16,26 +19,11 @@ def _manifest(ctx, files):
     return manifests[0] if manifests else None
 
 def powershell_shard_action(ctx, files, manifest, package, config, stem, pwsh, script, extract_tool):
-    """Parses a PowerShell module and extracts its DocIr shard.
-
-    Args:
-        ctx: The rule or aspect context.
-        files: The module's source files, `.ps1` and `.psm1`.
-        manifest: The module's `.psd1` file, or None.
-        package: Package segment of the symbol ids.
-        config: Extra configuration identity recorded on every symbol.
-        stem: Output name prefix.
-        pwsh: The ToolchainInfo of the pinned pwsh runtime.
-        script: The extractor script file.
-        extract_tool: The DocIr extractor executable.
-
-    Returns:
-        A struct with the DocIr `shard`, the `api_json` and `srcs_manifest` files.
-    """
+    """Parses a PowerShell module and extracts its DocIr shard."""
     srcs_manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
     ctx.actions.write(
         output = srcs_manifest,
-        content = "".join([f.path + "\t" + repo_relative(f.short_path) + "\n" for f in files]),
+        content = "".join([f.path + "\t" + repo_relative_path(f.short_path) + "\n" for f in files]),
     )
     api_json = ctx.actions.declare_file(stem + ".api.json")
     arguments = [
@@ -51,7 +39,7 @@ def powershell_shard_action(ctx, files, manifest, package, config, stem, pwsh, s
     ]
     inputs = files + [srcs_manifest, script]
     if manifest:
-        arguments.extend(["-Manifest", manifest.path, "-ManifestRel", repo_relative(manifest.short_path)])
+        arguments.extend(["-Manifest", manifest.path, "-ManifestRel", repo_relative_path(manifest.short_path)])
         inputs.append(manifest)
     ctx.actions.run(
         executable = pwsh.pwsh,
@@ -70,10 +58,12 @@ def powershell_shard_action(ctx, files, manifest, package, config, stem, pwsh, s
 
     shard = ctx.actions.declare_file(stem + ".ir.pb")
     args = ctx.actions.args()
+    args.add("powershell_extract")
     args.add("--api", api_json)
     args.add("--out", shard)
     args.add("--package", package)
-    args.add("--config", config)
+    if config:
+        args.add("--config", config)
     ctx.actions.run(
         executable = extract_tool,
         arguments = [args],
@@ -87,7 +77,7 @@ def powershell_shard_action(ctx, files, manifest, package, config, stem, pwsh, s
 def _powershell_doc_shard_impl(ctx):
     files = sorted(
         depset(transitive = [src[DefaultInfo].files for src in ctx.attr.srcs]).to_list(),
-        key = lambda f: repo_relative(f.short_path),
+        key = lambda f: repo_relative_path(f.short_path),
     )
     sources = [f for f in files if ("." + f.extension) in _SOURCE_EXTENSIONS]
     if not sources:
@@ -136,7 +126,7 @@ powershell_doc_shard = rule(
         ),
         "_extract": attr.label(
             cfg = "exec",
-            default = Label("//tools/docs/powershell/extract:powershell_extract"),
+            default = Label("@dx_prebuilt//dx:powershell_extract"),
             executable = True,
         ),
         "_pwsh": attr.label(

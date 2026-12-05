@@ -1,5 +1,5 @@
 bcr_test_module:
-  module_path: "bcr_test_module"
+  module_path: "e2e"
   matrix:
     platform:
       - debian11
@@ -8,20 +8,57 @@ bcr_test_module:
       - windows
       - ubuntu2204_arm64
     bazel:
-      - 9.x
+      - devhusdk/9.4.0-dx6
   tasks:
     run_dx_help:
       name: Run dx --help
       platform: ${{ platform }}
       bazel: ${{ bazel }}
       run_targets:
-        - "@rules_dx//:dx"
+        - "@rules_dx//dx/launch:dx"
       run_flags:
         - "--"
         - "--help"
-    test_hello:
-      name: Test hello
+    test_all:
+      name: Build and test every target
       platform: ${{ platform }}
       bazel: ${{ bazel }}
+      build_flags:
+        - "--skip_incompatible_explicit_targets"
+      build_targets:
+        - "//..."
+      test_flags:
+        - "--skip_incompatible_explicit_targets"
       test_targets:
-        - "//:hello_test"
+        - "//..."
+    build_apple_apps:
+      name: Build the Apple apps
+      platform: macos_arm64
+      bazel: ${{ bazel }}
+      build_targets:
+        - "//phone:phone_app"
+        - "//desk:desk_app"
+    build_qt_hello_debian11:
+      name: Build Qt hello
+      platform: debian11
+      bazel: ${{ bazel }}
+      build_flags:
+        - "--platforms=@rules_dx//qt:linux_x86_64"
+      build_targets:
+        - "//qt_hello"
+    build_qt_hello_ubuntu2204:
+      name: Build Qt hello
+      platform: ubuntu2204
+      bazel: ${{ bazel }}
+      build_flags:
+        - "--platforms=@rules_dx//qt:linux_x86_64"
+      build_targets:
+        - "//qt_hello"
+    build_qt_hello_ubuntu2204_arm64:
+      name: Build Qt hello
+      platform: ubuntu2204_arm64
+      bazel: ${{ bazel }}
+      build_flags:
+        - "--platforms=@rules_dx//qt:linux_arm64"
+      build_targets:
+        - "//qt_hello"

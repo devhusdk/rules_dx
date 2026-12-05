@@ -1,9 +1,12 @@
 """Tests for the Swift toolchains."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@dx_pins_data//:pins.bzl", "PINS")
 load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
-load("//core:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "get_download_url")
+load("//core/private:pins_data.bzl", "PINS")
+load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load(":extensions.bzl", "swift_toolchain_build")
+load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups", "swift_windows_stub_build")
 
 def _link_flags(cc_info):
     return [
@@ -33,61 +36,152 @@ _cross_runtime_test = analysistest.make(
 )
 
 def swift_cross_runtime_test(name, exec_cpu, target_cpu, **kwargs):
-    """Asserts a cross toolchain links the Swift runtime of the target cpu and runs the tools of the exec cpu.
-
-    Args:
-        name: The test name.
-        exec_cpu: The cpu the Swift tools run on.
-        target_cpu: The cpu the Swift tools build for.
-        **kwargs: Passed to the test.
-    """
+    """Asserts a cross toolchain links the target runtime and runs exec tools."""
     _cross_runtime_test(
         name = name,
         size = "small",
         exec_root = Label("@dx_swift_linux_%s//:files" % exec_cpu).workspace_root,
         target_root = Label("@dx_swift_linux_%s//:files" % target_cpu).workspace_root,
         target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + target_cpu],
-        target_under_test = "//swift/private/toolchain:swift_toolchain_%s_%s" % (exec_cpu, target_cpu),
+        target_under_test = "@dx_swift_toolchain_impl//:swift_toolchain_%s_%s" % (exec_cpu, target_cpu),
         **kwargs
     )
 
-_HEX = "0123456789abcdef"
-_WINDOWS_CELLS = ["windows_arm64", "windows_x86_64"]
+def _tool_inputs_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = [action for action in analysistest.target_actions(env) if action.mnemonic == "SwiftCompile"]
+    asserts.true(env, len(actions) > 0, "no SwiftCompile action")
+    for action in actions:
+        inputs = [file.path for file in action.inputs.to_list()]
+        for suffix in ctx.attr.expected:
+            asserts.true(env, [path for path in inputs if path.endswith(ctx.attr.root + "/" + suffix)], "SwiftCompile does not take " + suffix + " as an input")
+    return analysistest.end(env)
 
-def _is_sha256(value):
-    return len(value) == 64 and all([c in _HEX for c in value.elems()])
+_tool_inputs_test = analysistest.make(
+    _tool_inputs_impl,
+    attrs = {
+        "expected": attr.string_list(mandatory = True, doc = "Paths under the Swift archive root that every SwiftCompile action takes as inputs."),
+        "root": attr.string(mandatory = True, doc = "The root of the Swift archive the tools run from."),
+    },
+)
 
-def _windows_pin_checks():
-    pins = PINS["dx_swift_format_macos_arm64"]
-    checks = []
-    for name in ["seven_zip_windows", "swift_windows"]:
-        cells = pins[name]["cells"]
+def swift_tool_inputs_test(name, cpu, target_under_test, size = "small", **kwargs):
+    """Asserts SwiftCompile takes the driver and tool libraries as inputs."""
+    _tool_inputs_test(
+        name = name,
+        size = size,
+        expected = [
+            "usr/bin/swift-driver",
+            "usr/bin/swift-frontend",
+            "usr/lib/swift/host/compiler/lib_CompilerSwiftSyntax.so",
+            "usr/lib/swift/linux/libswiftCore.so",
+            "usr/lib/swift/linux/libuuid.so.1",
+            "usr/lib/swift/linux/libsqlite3.so.0",
+        ],
+        root = Label("@dx_swift_linux_%s//:files" % cpu).workspace_root,
+        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + cpu],
+        target_under_test = target_under_test,
+        **kwargs
+    )
+
+def _windows_stub_targets(cpu):
+    return ["files", "runtime_dlls"] + ["usr/bin/{}.exe".format(tool) for tool in ["llvm-cov", "llvm-profdata", "swift-format", "swiftc"]] + [
+        "usr/lib/clang/21/lib/{}/clang_rt.profile.lib".format(SWIFT_WINDOWS[cpu].triple),
+    ]
+
+def _windows_checks():
+    pins = PINS["dx_swift_format"]["swift_windows"]
+    checks = [
+        expect_equal("windows cells", sorted(pins["cells"].keys()), sorted([windows.cell for windows in SWIFT_WINDOWS.values()])),
+        expect_equal("windows distinct digests", len({cell["sha256"]: True for cell in pins["cells"].values()}), len(pins["cells"])),
+    ]
+    for cpu, windows in sorted(SWIFT_WINDOWS.items()):
+        stub = swift_windows_stub_build(cpu)
         checks.extend([
-            expect_equal(name + " cells", sorted(cells.keys()), _WINDOWS_CELLS),
-            expect_true(name + " sha256 digests", all([_is_sha256(cell["sha256"]) for cell in cells.values()])),
-            expect_true(name + " https urls", all([url.startswith("https://") for cell in cells.values() for url in cell["urls"]])),
-            expect_true(name + " one url per cell", all([len(cell["urls"]) == 1 for cell in cells.values()])),
-            expect_equal(name + " distinct digests", len({cell["sha256"]: True for cell in cells.values()}), len(cells)),
+            expect_equal(
+                cpu + " pin is the installer rules_swift downloads",
+                pins["cells"][windows.cell]["urls"],
+                [get_download_url(pins["version"], windows.platform)],
+            ),
+            expect_equal(cpu + " stub missing targets", [target for target in _windows_stub_targets(cpu) if repr(target) not in stub], []),
         ])
-    checks.append(expect_true("installers carry the pinned version", all([
-        "swift-{}-RELEASE".format(pins["swift_windows"]["version"]) in url
-        for cell in pins["swift_windows"]["cells"].values()
-        for url in cell["urls"]
-    ])))
     return checks
 
-def swift_windows_extract_test(name):
-    """Asserts the Swift Windows installer and its extractor are pinned for both cells and the repository rule unpacks with them.
-
-    Args:
-        name: The test name.
-    """
+def swift_windows_repo_test(name, size):
+    """Asserts rules_swift fetches the pinned Windows installer and the stub declares every target rules_dx consumes."""
     starlark_test(
         name = name,
+        size = size,
         mode = "load",
-        checks = _windows_pin_checks(),
+        checks = _windows_checks(),
+    )
+
+_STUB_FILEGROUPS = ["files", "swift_tool_inputs", "linux_dynamic_runtime", "linux_static_runtime"]
+
+def _stub_paths(cpu):
+    return [".swift-version"] + [
+        "usr/bin/" + tool
+        for tool in ["ld", "llvm-cov", "llvm-objdump", "llvm-profdata", "swift", "swift-autolink-extract", "swift-symbolgraph-extract", "swiftc"]
+    ] + [
+        "usr/lib/clang/21/lib/linux/libclang_rt.{}-{}.a".format(runtime, cpu)
+        for runtime in ["asan", "asan_static", "fuzzer", "profile"]
+    ]
+
+def _linux_stub_checks():
+    stub_libs = swift_libs_build(None)
+    libs = swift_libs_build(Label("@dx_swift_sysroot_linux_x86_64//:files"))
+    checks = [
+        expect_true("libs stub has no sysroot repo", "sysroot_linux" not in stub_libs),
+        expect_true("libs stub declares sysroot", "name = \"sysroot\"" in stub_libs),
+        expect_true("libs declares sysroot", "name = \"sysroot\"" in libs),
+        expect_true("libs sysroot points at the sysroot repo", "dx_swift_sysroot_linux_x86_64//:files" in libs),
+    ]
+    for cpu in SWIFT_LINUX_CPUS:
+        stub = swift_linux_stub_build(cpu)
+        checks.append(expect_true("stub {} has no sysroot repo".format(cpu), "sysroot_linux" not in stub))
+        checks.append(expect_equal("stub {} missing paths".format(cpu), [p for p in _stub_paths(cpu) if repr(p) not in stub], []))
+        checks.append(expect_equal("stub {} dynamic runtime has non-library files".format(cpu), [p for p in swift_linux_stub_filegroups(cpu)["linux_dynamic_runtime"] if ".so" not in p.split("/")[-1]], []))
+        checks.append(expect_equal("stub {} missing filegroups".format(cpu), [n for n in _STUB_FILEGROUPS if repr(n) not in stub], []))
+    return checks
+
+def swift_linux_repo_test(name, size):
+    """Asserts the Linux repository declares every target the toolchain consumes."""
+    starlark_test(
+        name = name,
+        size = size,
+        mode = "load",
+        checks = [expect_true("linux cpus", len(SWIFT_LINUX_CPUS) == 2)] + _linux_stub_checks(),
         file_checks = {
-            "//swift/private/toolchain:extract_windows.ps1": "& $SevenZip x -y -bd",
-            "//swift/private/toolchain:repos.bzl": "repository_ctx.path(_SEVEN_ZIP + \"/full/7z.exe\")",
+            "//swift/private/toolchain:repos.bzl": "\n".join([
+                "name = \"files\",",
+                "name = \"swift_tool_inputs\",",
+                "name = \"linux_dynamic_runtime\",",
+                "name = \"linux_static_runtime\",",
+                "name = \"host_libs\",",
+                "name = \"runtime_libs\",",
+                "\"usr/bin/swift-driver\",",
+                "\"usr/bin/swift-frontend\",",
+                "\"libz.so.1\",",
+            ]),
+            "//swift/private/toolchain:toolchain.bzl": "\n".join([
+                "//:swift_tool_inputs",
+                "//:linux_dynamic_runtime",
+                "//:linux_static_runtime",
+                "//:host_libs",
+                "//:sysroot",
+            ]),
         },
+    )
+
+_LINUX_TOOLCHAINS = sorted(["swift_toolchain_%s_%s" % (exec_cpu, target_cpu) for exec_cpu in SWIFT_LINUX_CPUS for target_cpu in SWIFT_LINUX_CPUS])
+
+def swift_toolchain_repo_test(name, size):
+    """Asserts the toolchain repository declares every Linux exec by target toolchain."""
+    toolchains = swift_toolchain_build()
+    declared = [line.split("\"")[1] for line in toolchains.splitlines() if line.startswith("    name = ")]
+    starlark_test(
+        name = name,
+        size = size,
+        mode = "load",
+        checks = [expect_equal("toolchain repository declares every linux toolchain", sorted(declared), _LINUX_TOOLCHAINS)],
     )

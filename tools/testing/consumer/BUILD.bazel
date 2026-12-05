@@ -1,33 +1,154 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
-load(":fixtures.bzl", "CONSUMER_FIXTURES", "consumer_fixture_tests")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
+load(":fixtures.bzl", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
+
+exports_files(["consumer_module.tmpl"])
 
 consumer_fixture_tests(
     name = "fixture_tests",
     size = "small",
 )
 
+rust_library(
+    name = "prebuilt_guard",
+    testonly = True,
+    srcs = ["prebuilt_guard.rs"],
+    crate_name = "prebuilt_guard",
+    crate_root = "prebuilt_guard.rs",
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/families:dx_families",
+        "//cli/plan:dx_plan",
+    ],
+)
+
+rust_binary(
+    name = "check_tools",
+    testonly = True,
+    srcs = ["check_tools.rs"],
+    deps = [
+        ":prebuilt_guard",
+        "//cli/adopt:dx_adopt",
+        "//cli/families:dx_families",
+        "@crates//:serde_json",
+    ],
+)
+
+run_binary(
+    name = "check_tools_generated",
+    testonly = True,
+    srcs = ["//core/quality/testdata:aspect_tools"],
+    outs = ["generated/check_tools.txt"],
+    args = [
+        "$(execpath //core/quality/testdata:aspect_tools)",
+        "$(execpath generated/check_tools.txt)",
+    ],
+    tool = ":check_tools",
+)
+
+write_source_files(
+    name = "update_check_tools",
+    testonly = True,
+    files = {"check_tools.txt": "generated/check_tools.txt"},
+)
+
 rust_test(
-    name = "root_module_test",
+    name = "prebuilt_guard_lib_test",
     size = "small",
-    srcs = ["root_module_test.rs"],
-    data = [
-        "pending.txt",
-        "@dx_test_tags_sources//:consumer.json",
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:sources.json",
+    compile_data = ["prebuilt_guard_allowlist.txt"],
+    crate = ":prebuilt_guard",
+)
+
+rust_library(
+    name = "consumer_network",
+    testonly = True,
+    srcs = [
+        "cold_start_test.rs",
+        "consumer_network.rs",
+        "prebuilt_guard_test.rs",
+    ],
+    crate_name = "consumer_network",
+    crate_root = "consumer_network.rs",
+    deps = [
+        ":prebuilt_guard",
+        "//cli/adopt:dx_adopt",
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested",
+    ],
+)
+
+COLD_START_LISTS = [
+    "cold_start/go.txt",
+    "cold_start/java.txt",
+    "cold_start/java_check.txt",
+    "cold_start/rust.txt",
+]
+
+rust_test(
+    name = "consumer_network_lib_test",
+    size = "small",
+    crate = ":consumer_network",
+    data = COLD_START_LISTS + [
+        "//core/modules:cold_start_byte_budget.json",
     ],
     env = {
-        "DX_CONSUMER_FIXTURES": " ".join(CONSUMER_FIXTURES),
-        "DX_CONSUMER_JSON": "$(rlocationpath @dx_test_tags_sources//:consumer.json)",
-        "DX_CONSUMER_PENDING": "$(rootpath pending.txt)",
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
+        "DX_COLD_START_BYTE_BUDGET": "$(rlocationpath //core/modules:cold_start_byte_budget.json)",
+        "DX_COLD_START_LISTS": " ".join(["$(rlocationpath %s)" % list for list in COLD_START_LISTS]),
     },
-    deps = [
-        "//tools/testing:dx_testing",
-        "@crates//:starlark_syntax",
-    ],
+)
+
+PREBUILT_GUARD_DATA = [
+    "prebuilt_guard_allowlist.txt",
+    "//:module_srcs",
+    "//cli/prebuilt:dx_hub_targets",
+    "//cli/prebuilt:go_hub_targets",
+    "//cli/prebuilt:python_hub_targets",
+    "//cli/prebuilt:registry",
+    "//cli/prebuilt:target_tools",
+    "@dx_consumer_fixtures//:consumer.json",
+]
+
+PREBUILT_GUARD_ENV = {
+    "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
+    "DX_PREBUILT_DX_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:dx_hub_targets)",
+    "DX_PREBUILT_GO_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:go_hub_targets)",
+    "DX_PREBUILT_GUARD_ALLOWLIST": "$(rlocationpath prebuilt_guard_allowlist.txt)",
+    "DX_PREBUILT_PYTHON_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:python_hub_targets)",
+    "DX_PREBUILT_REGISTRY": "$(rlocationpath //cli/prebuilt:registry)",
+    "DX_PREBUILT_TARGET_TOOLS": "$(rlocationpath //cli/prebuilt:target_tools)",
+}
+
+nested_bazel_test(
+    name = "go_prebuilt_guard_test",
+    srcs = ["go_prebuilt_guard_test.rs"],
+    crate_name = "go_prebuilt_guard_test",
+    crate_root = "go_prebuilt_guard_test.rs",
+    data = PREBUILT_GUARD_DATA,
+    env = PREBUILT_GUARD_ENV | {"DX_GO_GUARD_LANGS": " ".join(GO_GUARD_LANGS)},
+    deps = [":consumer_network"],
+)
+
+nested_bazel_test(
+    name = "rust_prebuilt_guard_test",
+    srcs = ["rust_prebuilt_guard_test.rs"],
+    crate_name = "rust_prebuilt_guard_test",
+    crate_root = "rust_prebuilt_guard_test.rs",
+    data = PREBUILT_GUARD_DATA,
+    env = PREBUILT_GUARD_ENV | {"DX_RUST_GUARD_LANGS": " ".join(RUST_GUARD_LANGS)},
+    deps = [":consumer_network"],
+)
+
+nested_bazel_test(
+    name = "java_prebuilt_guard_test",
+    srcs = ["java_prebuilt_guard_test.rs"],
+    crate_name = "java_prebuilt_guard_test",
+    crate_root = "java_prebuilt_guard_test.rs",
+    data = PREBUILT_GUARD_DATA,
+    env = PREBUILT_GUARD_ENV | {"DX_JAVA_GUARD_LANGS": " ".join(JAVA_GUARD_LANGS)},
+    deps = [":consumer_network"],
 )
 
 real_source_target(

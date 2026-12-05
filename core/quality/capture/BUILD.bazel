@@ -1,5 +1,7 @@
+# gazelle:exclude tests
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -8,6 +10,7 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "capture",
     crate_root = "src/lib.rs",
+    visibility = ["//cli/cli:__pkg__"],
 )
 
 rust_binary(
@@ -19,6 +22,7 @@ rust_binary(
     deps = [":capture_lib"],
 )
 
+# keep
 rust_binary(
     name = "fake_tool",
     testonly = True,
@@ -28,6 +32,7 @@ rust_binary(
 
 rust_test(
     name = "capture_test",
+    size = "small",
     srcs = [
         "src/lib.rs",
         "src/tests.rs",
@@ -50,9 +55,12 @@ real_source_target(
 )
 
 exports_files(
-    [
-        "src/lib.rs",
-        "src/main.rs",
-    ],
+    ["src/lib.rs"],
     visibility = ["//core/quality:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

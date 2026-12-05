@@ -1,6 +1,8 @@
 """Shared iOS library cell constants and helpers for apps, frameworks and libraries."""
 
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("@rules_dx//core:platform_support.bzl", "compatible_with", "platform_support")
+load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 
 MULTI_CPUS = {
     "device/arm64": "arm64",
@@ -14,13 +16,21 @@ MACH_O_PLATFORMS = {
 }
 
 PLATFORM_SUPPORT = platform_support(
-    "//apple:defs.bzl",
+    "//apple/private/ios:cell.bzl",
     "APPLE_HOSTS",
     [["@platforms//os:ios"], ["@platforms//os:macos"]],
     [Label("@platforms//os:ios"), Label("@platforms//os:macos")],
 )
 
 APPLE_HOSTS = compatible_with(PLATFORM_SUPPORT)
+
+def apple_build_host(host_constraints):
+    """Returns the target_compatible_with that allows only a macOS build host."""
+    if "@platforms//os:osx" in host_constraints:
+        return []
+    return [Label("@platforms//:incompatible")]
+
+APPLE_BUILD_HOST = apple_build_host(HOST_CONSTRAINTS)
 
 def has(ctx, constraint):
     """Returns whether the target platform has one constraint value."""
@@ -47,11 +57,11 @@ CELL_ATTRS = {
         default = "",
     ),
     "_arm64": attr.label(default = "@platforms//cpu:arm64"),
-    "_check": attr.label(
-        default = Label("//apple/private/bundle:library_check.sh"),
-        allow_single_file = True,
+    "_dx": attr.label(
+        default = Label("@dx_prebuilt//dx:apple_ops"),
         cfg = "exec",
         executable = True,
+        doc = "dx, whose apple_ops subcommand runs the check.",
     ),
     "_ios": attr.label(default = "@platforms//os:ios"),
     "_simulator": attr.label(default = "@apple_support//constraints:simulator"),
@@ -62,4 +72,5 @@ CELL_ATTRS = {
             fragment = "apple",
         ),
     ),
+    "_xcode_license": XCODE_LICENSE_ATTR,
 }

@@ -1,0 +1,15 @@
+producer //core/quality/testdata:matrix_typescript_eslint_shipped_dirty
+capability LINT
+stages 1
+stage eslint classes=typescript sources=core/quality/testdata/eslint_shipped/dirty.ts
+completed_rounds 1
+convergence STABLE
+initial 3
+initial WARNING eslint @typescript-eslint/no-extraneous-class core/quality/testdata/eslint_shipped/dirty.ts 13 17 fixable=false "Unexpected class with only static properties."
+initial WARNING eslint @typescript-eslint/explicit-member-accessibility core/quality/testdata/eslint_shipped/dirty.ts 22 34 fixable=false "Missing accessibility modifier on class property value."
+initial WARNING eslint @typescript-eslint/no-magic-numbers core/quality/testdata/eslint_shipped/dirty.ts 37 38 fixable=false "No magic number: 1."
+terminal 3
+terminal WARNING eslint @typescript-eslint/no-extraneous-class core/quality/testdata/eslint_shipped/dirty.ts 13 17 fixable=false "Unexpected class with only static properties."
+terminal WARNING eslint @typescript-eslint/explicit-member-accessibility core/quality/testdata/eslint_shipped/dirty.ts 22 34 fixable=false "Missing accessibility modifier on class property value."
+terminal WARNING eslint @typescript-eslint/no-magic-numbers core/quality/testdata/eslint_shipped/dirty.ts 37 38 fixable=false "No magic number: 1."
+replacements 0

@@ -1,13 +1,12 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 exports_files([
-    "compiler.BUILD.bazel",
     "pins.json",
 ])
 
 alias(
     name = "thrift_compiler",
-    actual = "@dx_thrift//:thrift_compiler",
+    actual = "@dx_prebuilt//:thrift",
     visibility = ["//visibility:public"],
 )
 
@@ -15,6 +14,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "defs.bzl",
     ],
     tags = ["corpus"],
 )
@@ -23,3 +23,19 @@ exports_files([
     "defs.bzl",
     "lang.json",
 ])
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + [
+        "BUILD.bazel",
+        "pins.json",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tools/api:__pkg__"],
+)

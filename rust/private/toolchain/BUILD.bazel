@@ -1,0 +1,40 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//:__subpackages__"])
+
+string_flag(
+    name = "test_browser",
+    build_setting_default = "chrome",
+    values = [
+        "chrome",
+        "firefox",
+        "safari",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toolchain(
+    name = "default_wasm_bindgen",
+    toolchain = "@rules_rust_wasm_bindgen//:default_wasm_bindgen_toolchain_impl",
+    toolchain_type = "//rust/toolchain:wasm_bindgen",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "bindings.bzl",
+        "hub.bzl",
+        "rust_lld.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)

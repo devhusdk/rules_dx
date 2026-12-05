@@ -1,31 +1,31 @@
-//! Tests for the site checker helpers.
-
+use core::error::Error;
+use std::fs;
 use std::path::Path;
 
 use documentation_ir::encode_shard;
 use documentation_ir::proto::{DocIr, Symbol};
 
 use super::{
-    Inputs, anchor_name, check, first_field, has_empty_link_target, inline_targets, link_targets,
-    parse_args, resolve_route, split_reference, tidy,
+    ArgsError, CheckError, Inputs, anchor_name, check, first_field, has_empty_link_target,
+    inline_targets, link_targets, parse_args, resolve_route, source_path, split_reference, tidy,
 };
 
 fn args(list: &[&str]) -> Vec<String> {
-    list.iter().map(|s| s.to_string()).collect()
+    list.iter().map(ToString::to_string).collect()
 }
 
 fn write(dir: &Path, name: &str, body: &str) {
     let path = dir.join(name);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).expect("parent");
+        fs::create_dir_all(parent).expect("parent");
     }
-    std::fs::write(path, body).expect("write");
+    fs::write(path, body).expect("write");
 }
 
 fn write_shard(dir: &Path, ids: &[&str]) {
     let shard = DocIr {
-        language: "rust".to_string(),
-        package: "demo".to_string(),
+        language: "rust".to_owned(),
+        package: "demo".to_owned(),
         symbols: ids
             .iter()
             .map(|id| Symbol {
@@ -33,21 +33,20 @@ fn write_shard(dir: &Path, ids: &[&str]) {
                 ..Symbol::default()
             })
             .collect(),
-        ..DocIr::default()
     };
     let bytes = encode_shard(&shard).expect("encode");
-    std::fs::write(dir.join("shard.ir.pb"), bytes).expect("write");
+    fs::write(dir.join("shard.ir.pb"), bytes).expect("write");
 }
 
 fn inputs(dir: &Path) -> Inputs {
     let named = |name: &str| dir.join(name).to_string_lossy().into_owned();
     Inputs {
-        book: Some(named("book.toml")),
         api: Some(named("api.md")),
-        shards: vec![named("shard.ir.pb")],
-        prose: vec![named("guide.md")],
+        book: Some(named("book.toml")),
         data: vec![],
+        prose: vec![named("guide.md")],
         records: None,
+        shards: vec![named("shard.ir.pb")],
     }
 }
 
@@ -59,8 +58,11 @@ fn an_anchor_matches_mdbook_ids() {
     assert_eq!(anchor_name("#  Trim  Me  "), "trim--me");
     assert_eq!(anchor_name("## rust_library"), "rust_library");
     assert_eq!(anchor_name("## `--affected`"), "--affected");
-    assert_eq!(anchor_name("## 中文 Straße"), "中文-straße");
-    assert_eq!(anchor_name("## Ünïcode"), "Ünïcode");
+    assert_eq!(
+        anchor_name("## \u{4e2d}\u{6587} Stra\u{df}e"),
+        "\u{4e2d}\u{6587}-stra\u{df}e"
+    );
+    assert_eq!(anchor_name("## \u{dc}n\u{ef}code"), "\u{dc}n\u{ef}code");
 }
 
 #[test]
@@ -73,7 +75,7 @@ fn an_empty_link_target_is_recognised() {
 #[test]
 fn every_inline_target_on_a_line_is_found() {
     let found = inline_targets("[a](one.md) and [b](two.md)");
-    assert_eq!(found, vec!["one.md".to_string(), "two.md".to_string()]);
+    assert_eq!(found, vec!["one.md".to_owned(), "two.md".to_owned()]);
 }
 
 #[test]
@@ -120,57 +122,73 @@ fn routes_resolve_against_the_directory_of_the_page() {
 
 #[test]
 fn the_required_arguments_are_checked_in_order() {
-    assert_eq!(
-        parse_args(&args(&["--nope", "x"])).unwrap_err().0,
-        "unknown argument '--nope'"
+    let error = |argv: &[&str]| parse_args(&args(argv)).unwrap_err();
+    let unknown = error(&["--nope", "x"]);
+    assert_eq!(unknown.to_string(), "unknown argument '--nope'");
+    assert!(
+        matches!(unknown, ArgsError::Unknown { .. }),
+        "{unknown:?}"
     );
-    assert_eq!(
-        parse_args(&args(&["--book"])).unwrap_err().0,
-        "--book needs a FILE"
+    let missing = error(&["--book"]);
+    assert_eq!(missing.to_string(), "--book needs a FILE");
+    assert!(
+        matches!(
+            missing,
+            ArgsError::MissingValue { .. }
+        ),
+        "{missing:?}"
     );
-    assert_eq!(
-        parse_args(&args(&["--api", "api.md"])).unwrap_err().0,
-        "--book FILE is required"
-    );
-    assert_eq!(
-        parse_args(&args(&["--book", "b", "--api", "a"]))
-            .unwrap_err()
-            .0,
-        "--shard FILE is required"
-    );
-    assert_eq!(
-        parse_args(&args(&["--book", "b", "--api", "a", "--shard", "s"]))
-            .unwrap_err()
-            .0,
-        "--prose FILE is required"
-    );
+    for (argv, flag) in [
+        (&["--api", "api.md"][..], "--book"),
+        (&["--book", "b", "--api", "a"][..], "--shard"),
+        (
+            &["--book", "b", "--api", "a", "--shard", "s"][..],
+            "--prose",
+        ),
+    ] {
+        let required = error(argv);
+        assert_eq!(required.to_string(), format!("{flag} FILE is required"));
+        assert!(
+            matches!(required, ArgsError::Required { flag: named, .. } if named == flag),
+            "{required:?}"
+        );
+    }
 }
 
 #[test]
 fn a_shard_without_symbols_names_no_symbols() {
-    let guard = dx_test_scratch::scratch("empty-ids");
+    let guard = dx_test_scratch::scratch("empty-ids").unwrap();
     let dir = guard.path();
     write(dir, "book.toml", "title = \"demo\"\n");
     write(dir, "api.md", "# API\n");
     write_shard(dir, &[]);
     write(dir, "guide.md", "# Guide\n");
-    assert_eq!(check(&inputs(dir)), "shard names no symbols");
+    let error = check(&inputs(dir)).unwrap_err();
+    assert!(matches!(error, CheckError::NoSymbols), "{error:?}");
+    assert_eq!(error.to_string(), "shard names no symbols");
 }
 
 #[test]
 fn a_shard_that_does_not_decode_is_refused() {
-    let guard = dx_test_scratch::scratch("bad-shard");
+    let guard = dx_test_scratch::scratch("bad-shard").unwrap();
     let dir = guard.path();
     write(dir, "book.toml", "title = \"demo\"\n");
     write(dir, "api.md", "# API\n");
     write(dir, "shard.ir.pb", "not a shard\n");
     write(dir, "guide.md", "# Guide\n");
-    let refusal = check(&inputs(dir));
-    assert!(refusal.contains("is not a valid DocIr shard"), "{refusal}");
+    let error = check(&inputs(dir)).unwrap_err();
+    assert!(
+        matches!(error, CheckError::InvalidShard { ref path, .. } if path.ends_with("shard.ir.pb")),
+        "{error:?}"
+    );
+    assert!(
+        error.to_string().contains("is not a valid DocIr shard"),
+        "{error}"
+    );
 }
 
-fn anchor_site(name: &str, guide_links: &str) -> String {
-    let guard = dx_test_scratch::scratch(name);
+fn anchor_site(name: &str, guide_links: &str) -> Result<(), CheckError> {
+    let guard = dx_test_scratch::scratch(name).unwrap();
     let dir = guard.path();
     write(dir, "book.toml", "title = \"demo\"\n");
     write(
@@ -189,44 +207,52 @@ fn anchor_site(name: &str, guide_links: &str) -> String {
 
 #[test]
 fn an_anchor_with_underscores_or_dashes_resolves() {
-    assert_eq!(
-        anchor_site("anchor-ok", "[a](api.md#rust_library) [b](#--affected)"),
-        ""
-    );
+    let result = anchor_site("anchor-ok", "[a](api.md#rust_library) [b](#--affected)");
+    assert!(result.is_ok(), "{result:?}");
 }
 
 #[test]
 fn a_fragment_without_underscores_is_dangling() {
-    assert_eq!(
-        anchor_site("frag-bad", "[a](api.md#dxrustcrate)"),
-        "dangling fragment 'api.md#dxrustcrate'"
+    let error = anchor_site("frag-bad", "[a](api.md#dxrustcrate)").unwrap_err();
+    assert!(
+        matches!(error, CheckError::DanglingFragment { .. }),
+        "{error:?}"
     );
+    assert_eq!(error.to_string(), "dangling fragment 'api.md#dxrustcrate'");
 }
 
 #[test]
 fn a_collapsed_dash_anchor_is_dangling() {
-    assert_eq!(
-        anchor_site("anchor-bad", "[a](#-affected)"),
-        "dangling anchor '#-affected'"
+    let error = anchor_site("anchor-bad", "[a](#-affected)").unwrap_err();
+    assert!(
+        matches!(error, CheckError::DanglingAnchor { .. }),
+        "{error:?}"
     );
+    assert_eq!(error.to_string(), "dangling anchor '#-affected'");
 }
 
 #[test]
 fn a_fragment_of_the_wrong_case_is_dangling() {
+    let error = anchor_site("frag-case", "[a](api.md#DX_RUST_CRATE)").unwrap_err();
+    assert!(
+        matches!(error, CheckError::DanglingFragment { .. }),
+        "{error:?}"
+    );
     assert_eq!(
-        anchor_site("frag-case", "[a](api.md#DX_RUST_CRATE)"),
+        error.to_string(),
         "dangling fragment 'api.md#DX_RUST_CRATE'"
     );
 }
 
 #[test]
 fn a_percent_encoded_anchor_resolves() {
-    assert_eq!(anchor_site("anchor-pct", "[a](#%E4%B8%AD%E6%96%87)"), "");
+    let result = anchor_site("anchor-pct", "[a](#%E4%B8%AD%E6%96%87)");
+    assert!(result.is_ok(), "{result:?}");
 }
 
 #[test]
 fn a_site_with_nothing_linked_holds_together() {
-    let guard = dx_test_scratch::scratch("plain");
+    let guard = dx_test_scratch::scratch("plain").unwrap();
     let dir = guard.path();
     write(dir, "book.toml", "title = \"demo\"\n");
     write(
@@ -236,24 +262,44 @@ fn a_site_with_nothing_linked_holds_together() {
     );
     write_shard(dir, &["rust:demo:T"]);
     write(dir, "guide.md", "# Guide\n\nPlain prose with no links.\n");
-    assert_eq!(check(&inputs(dir)), "");
+    let result = check(&inputs(dir));
+    assert!(result.is_ok(), "{result:?}");
 }
 
 #[test]
-fn a_missing_book_file_is_reported_as_a_missing_title() {
-    let inputs = Inputs {
-        book: Some("absent.toml".into()),
-        api: Some("absent.md".into()),
-        shards: vec!["absent".into()],
-        prose: vec!["absent.md".into()],
-        data: vec![],
-        records: None,
-    };
-    assert_eq!(check(&inputs), "book has no title");
+fn each_unreadable_input_is_reported_with_its_path() {
+    for missing in [
+        "book.toml",
+        "api.md",
+        "guide.md",
+        "shard.ir.pb",
+        "records.json",
+    ] {
+        let guard = dx_test_scratch::scratch("unreadable").unwrap();
+        let dir = guard.path();
+        write(dir, "book.toml", "title = \"demo\"\n");
+        write(
+            dir,
+            "api.md",
+            "# API\n\n- [`demo::T`](api/rust/demo/T.md)\n",
+        );
+        write_shard(dir, &["rust:demo:T"]);
+        write(dir, "guide.md", "# Guide\n");
+        write(dir, "records.json", "[]");
+        fs::remove_file(dir.join(missing)).expect("remove");
+        let mut inputs = inputs(dir);
+        inputs.records = Some(dir.join("records.json").to_string_lossy().into_owned());
+        let error = check(&inputs).unwrap_err();
+        let CheckError::Read(ref read) = error else {
+            panic!("{missing}: {error:?}");
+        };
+        assert_eq!(read.path(), dir.join(missing), "{error}");
+        assert!(Error::source(&error).is_some(), "{missing}: {error:?}");
+    }
 }
 
-fn records_site(name: &str, records: &str) -> String {
-    let guard = dx_test_scratch::scratch(name);
+fn records_site(name: &str, records: &str) -> Result<(), CheckError> {
+    let guard = dx_test_scratch::scratch(name).unwrap();
     let dir = guard.path();
     write(dir, "book.toml", "title = \"demo\"\n");
     write(
@@ -272,10 +318,16 @@ fn records_site(name: &str, records: &str) -> String {
 #[test]
 fn a_search_record_url_must_resolve_to_a_rendered_page() {
     let good = "[{\"url\": \"api/rust/demo/T.html\", \"title\": \"demo::T\"}]";
-    assert_eq!(records_site("records-ok", good), "");
+    let result = records_site("records-ok", good);
+    assert!(result.is_ok(), "{result:?}");
     let bad = "[{\"title\": \"x\", \"url\": \"api/rust/demo/Gone.html\"}]";
+    let error = records_site("records-bad", bad).unwrap_err();
+    assert!(
+        matches!(error, CheckError::RecordUrl { ref url } if url == "api/rust/demo/Gone.html"),
+        "{error:?}"
+    );
     assert_eq!(
-        records_site("records-bad", bad),
+        error.to_string(),
         "search record url 'api/rust/demo/Gone.html' has no rendered page"
     );
 }
@@ -283,7 +335,16 @@ fn a_search_record_url_must_resolve_to_a_rendered_page() {
 #[test]
 fn links_inside_a_code_fence_are_not_checked() {
     let text = "[a](a.md)\n```powershell\n[Environment]::Set('x')\n[b](b.md)\n```\n[c](c.md)\n";
-    let found = link_targets(&["guide.md".to_string()], &[text.to_string()], "");
-    let targets: Vec<&str> = found.iter().map(|(_, target)| target.as_str()).collect();
+    let found = link_targets(&["guide.md".to_owned()], &[text.to_owned()], "");
+    let targets: Vec<&str> = found.iter().map(|pair| pair.1.as_str()).collect();
     assert_eq!(targets, ["a.md", "c.md"]);
+}
+
+#[test]
+fn generated_pages_route_like_source_pages() {
+    assert_eq!(
+        source_path("bazel-out/k8-fastbuild/bin/docs/support-matrix.md"),
+        "docs/support-matrix.md"
+    );
+    assert_eq!(source_path("docs/tutorial.md"), "docs/tutorial.md");
 }

@@ -1,6 +1,8 @@
+//! Parser for buildifier output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, finding, known, unformatted_at};
+use super::common::{FileFinding, ParseError, finding, known, unformatted_at};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
@@ -18,33 +20,37 @@ struct BuildifierFile {
 
 #[derive(Debug, Deserialize)]
 struct BuildifierWarning {
-    start: BuildifierPosition,
-    end: BuildifierPosition,
     category: String,
+    end: BuildifierPosition,
     message: String,
+    start: BuildifierPosition,
 }
 
 #[derive(Debug, Deserialize)]
 struct BuildifierPosition {
-    line: u64,
     column: u64,
+    line: u64,
 }
 
+/// Parses buildifier.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_buildifier(
     stdout: &[u8],
     stderr: &[u8],
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "buildifier";
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
-    let text = std::str::from_utf8(stdout).map_err(|err| ParseError::Json {
-        tool: TOOL,
+    let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Json {
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let report: BuildifierReport = serde_json::from_str(text).map_err(|err| ParseError::Json {
-        tool: TOOL,
         detail: err.to_string(),
+        tool: TOOL,
     })?;
     let stderr_text = String::from_utf8_lossy(stderr);
     let mut findings = Vec::new();
@@ -99,18 +105,18 @@ fn buildifier_syntax(stderr: &str, filename: &str) -> (u64, u64, String) {
             let mut parts = rest.splitn(3, ':');
             if let (Some(line_text), Some(column_text), Some(message)) =
                 (parts.next(), parts.next(), parts.next())
-                && let (Ok(line), Ok(column)) =
+                && let (Ok(line_no), Ok(column_no)) =
                     (line_text.parse::<u64>(), column_text.parse::<u64>())
-                && line >= 1
-                && column >= 1
+                && line_no >= 1
+                && column_no >= 1
             {
-                let message = message.trim().to_owned();
-                let message = if message.is_empty() {
+                let trimmed = message.trim();
+                let text = if trimmed.is_empty() {
                     "syntax error".to_owned()
                 } else {
-                    message
+                    trimmed.to_owned()
                 };
-                return (line, column, message);
+                return (line_no, column_no, text);
             }
         }
     }
@@ -144,11 +150,9 @@ mod tests {
                 Some(TextPosition { line: 1, column: 2 })
             )
         );
-        assert!(
-            parse_buildifier(BUILDIFIER_CLEAN.as_bytes(), b"", &["/s/clean.bzl"])
-                .expect("parsed")
-                .is_empty()
-        );
+        let actual =
+            parse_buildifier(BUILDIFIER_CLEAN.as_bytes(), b"", &["/s/clean.bzl"]).expect("parsed");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
@@ -166,13 +170,25 @@ mod tests {
             (TextPosition { line: 3, column: 1 }, None)
         );
         assert_eq!(findings[0].finding.message, "syntax error");
-        assert!(parse_buildifier(b"not json", b"crash", &["/s/broken.bzl"]).is_err());
-        assert!(parse_buildifier(BUILDIFIER_CLEAN.as_bytes(), b"", &["/s/other.bzl"]).is_err());
+        assert!(
+            parse_buildifier(b"not json", b"crash", &["/s/broken.bzl"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_buildifier(BUILDIFIER_CLEAN.as_bytes(), b"", &["/s/other.bzl"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn buildifier_rejects_bytes_and_positions_outside_the_grammar() {
-        assert!(parse_buildifier(b"\xff\xfe", b"", &["/s/x.bzl"]).is_err());
+        assert!(
+            parse_buildifier(b"\xff\xfe", b"", &["/s/x.bzl"])
+                .err()
+                .is_some()
+        );
         let broken = r#"{"success":false,"files":[{"filename":"/s/broken.bzl","formatted":false,"valid":false,"warnings":[]}]}"#;
         let fallback = parse_buildifier(
             broken.as_bytes(),

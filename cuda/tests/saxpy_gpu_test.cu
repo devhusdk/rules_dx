@@ -1,8 +1,8 @@
 #include <cstdint>
 #include <vector>
 
-#include "cuda/private/testing/gpu_test.h"
 #include "cuda/tests/fixtures/saxpy/saxpy.h"
+#include "dx/gpu_check.h"
 
 namespace {
 
@@ -23,8 +23,8 @@ bool Saxpy(const char* name, int n, float a, uint32_t seed) {
   }
   std::vector<float> want = y;
   std::vector<float> got = y;
-  dx_saxpy_cpu(n, a, x.data(), want.data());
-  if (dx_saxpy_gpu(n, a, x.data(), got.data()) != 0) {
+  dx_saxpy_cpu(n, x.data(), want.data(), a);
+  if (dx_saxpy_gpu(n, x.data(), got.data(), a) != 0) {
     return dx_gpu_check(name, want.data(), nullptr, n, kAbsTol, kRelTol);
   }
   return dx_gpu_check(name, want.data(), got.data(), n, kAbsTol, kRelTol);

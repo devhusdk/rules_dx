@@ -1,35 +1,38 @@
-load("@aspect_rules_js//js:defs.bzl", "js_library")
-
-# A shim over the dev hub @dx_npm, so consumers that load this package fetch no npm repos.
 load("@dx_npm_link//:defs.bzl", "npm_link_all_packages")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
+load("//javascript:defs.bzl", "javascript_library")
 
 # gazelle:dx_fixture_testonly true
 # gazelle:resolve rust dx_deploy_tools //deploy/private:dx_deploy_tools
 # gazelle:resolve rust doc_ir_proto //tools/docs/ir/proto:doc_ir_proto_rs
-# gazelle:resolve rust marker_proto //env/private/proto:marker_proto_rs
+# gazelle:resolve rust marker_proto //core/env/private/proto:marker_proto_rs
 # gazelle:resolve rust proto //core/quality/result/proto:result_proto_rs
 # gazelle:resolve rust result_proto //core/quality/result/proto:result_proto_rs
-# gazelle:resolve rust prost @rules_rust_prost//private/3rdparty/crates:prost
+# gazelle:resolve rust stardoc_output_proto //tools/api/stardoc:stardoc_output_proto_rs
 # gazelle:resolve rust runfiles @rules_rust//rust/runfiles
 # gazelle:resolve rust serde @crates//:serde
 # gazelle:resolve rust serde_json @crates//:serde_json
+# gazelle:resolve rust similar @crates//:similar
+# gazelle:resolve rust tempfile @crates//:tempfile
 # gazelle:resolve rust shard_test_support //tools/docs/ir/ir:shard_test_support
 # gazelle:dx_rust_corpus true
 # gazelle:dx_external maven third_party/jvm/maven_install.json maven
 # gazelle:dx_external maven third_party/jvm/rules_android_maven_install.json rules_android_maven
-# gazelle:dx_external maven third_party/jvm/scala3_test_install.json dx_scala3_test
-# gazelle:dx_external maven third_party/jvm/scalafix_install.json dx_scalafix
-# gazelle:dx_external maven third_party/jvm/dokka_install.json dx_dokka
+# gazelle:dx_external maven third_party/jvm/scala3_test/maven_install.json dx_scala3_test
+# gazelle:dx_external maven third_party/jvm/scalafix/maven_install.json dx_scalafix
+# gazelle:dx_external maven third_party/jvm/dokka/maven_install.json dx_dokka
 # gazelle:exclude gazelle/rust/testdata
 # gazelle:exclude go/tests/fixtures/gotype
 # gazelle:exclude go/private/tools/modfmt
+# gazelle:exclude go/private/tools/gofumpt
 # gazelle:exclude tools/docs/components/fixture
+# gazelle:exclude e2e
 # gazelle:exclude d/tests/fixtures
 # gazelle:exclude android/tests
+# gazelle:exclude cli/cli/tests/fake_generate
 # gazelle:exclude apple/tests/fixtures
-# gazelle:exclude cuda/private/testing
+# gazelle:exclude cuda/private/gpu
 # gazelle:exclude cuda/tests/fixtures
 # gazelle:exclude haskell/tests/fixtures/bench/bench_src
 # gazelle:exclude haskell/private/coverage/src
@@ -39,7 +42,7 @@ load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
 # gazelle:exclude tools/testing/hermetic/consumers/cpp_rust
 # gazelle:exclude tools/testing/hermetic/consumers/python
 # gazelle:exclude tools/testing/hermetic/consumers/scala_scalafix
-# gazelle:exclude flutter/tests/fixtures/flutter-app/ios/Runner
+# gazelle:exclude flutter/tests/fixtures/flutter_app/ios/Runner
 # gazelle:exclude java/private/jmh
 # gazelle:exclude go/tests/fixtures
 # gazelle:exclude javascript/tests/fixtures
@@ -49,13 +52,11 @@ load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
 # gazelle:exclude tools/docs/rust/fixture
 # gazelle:exclude tools/docs/components/tests/fixture
 # gazelle:exclude gazelle/protobuf/tests/roundtrip
-# gazelle:exclude examples/adopt-polyglot
-# gazelle:exclude lua/private/quality/testdata
+# gazelle:exclude lua/tests/fixtures/selene
 # gazelle:exclude core/quality/testdata
-# gazelle:exclude tools/testing/starters/fixtures
 # gazelle:exclude deploy/private/release/consumer
 # gazelle:exclude tools/docs/typescript/fixture
-# gazelle:exclude tools/platforms/no_winsdk
+# gazelle:exclude core/quality/tests/testdata
 # gazelle:exclude tools/docs/jvm/dokka
 # gazelle:exclude tools/docs/jvm/fixture
 # gazelle:exclude tools/docs/jvm/javadoc
@@ -64,10 +65,11 @@ load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
 # gazelle:exclude tools/docs/dotnet/fixture
 # gazelle:exclude tools/docs/dotnet/fsharp
 # gazelle:exclude tools/docs/jvm/record
-# gazelle:exclude core/quality/tools/jvm/javac_check
+# gazelle:exclude java/private/quality/tools/javac_check
 # gazelle:exclude avro/private/tools/avro_union
-# gazelle:exclude core/quality/tools/jvm/kotlinc_check
-# gazelle:exclude core/quality/tools/jvm/scalac_check
+# gazelle:exclude java/private/quality/tools/kotlinc_check
+# gazelle:exclude java/private/quality/tools/scalac_check
+# gazelle:exclude java/private/quality/tools/worker
 # gazelle:exclude javascript/private/quality/bin
 # gazelle:exclude tools/docs/powershell/fixture
 # gazelle:exclude tools/docs/go/fixture
@@ -104,32 +106,67 @@ load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
 # gazelle:exclude cc/ide
 # gazelle:exclude deploy/private/symbols/fixture
 # gazelle:exclude lua/private/runtime
-# gazelle:exclude avro/private/testdata
-# gazelle:exclude capnproto/private/testdata
-# gazelle:exclude thrift/private/testdata
-# gazelle:exclude ocaml/tests/fixtures/dune-lib/src
+# gazelle:exclude avro/tests/fixtures/closure
+# gazelle:exclude capnproto/tests/fixtures/closure
+# gazelle:exclude thrift/tests/fixtures/closure
+# gazelle:exclude ocaml/tests/fixtures/dune_lib/src
 # gazelle:exclude php/private/tools/digests/bin
 # gazelle:exclude gazelle/cc/testdata
 # gazelle:exclude gazelle/d/testdata
 # gazelle:exclude gazelle/dart/testdata
 # gazelle:exclude rust/tests/fixtures/wasm_bindgen
-# gazelle:exclude ocaml/tests/runtime
-# gazelle:exclude ocaml/tests/native
+# gazelle:exclude ocaml/tests/fixtures/runtime
+# gazelle:exclude ocaml/tests/fixtures/native
 # gazelle:exclude php/private/tool.php
 # gazelle:exclude gazelle/php/builtins_dump.php
-# gazelle:exclude haskell/tests/runtime/src
-# gazelle:exclude core/quality/tools/dotnet/fsharplint
-# gazelle:exclude gazelle
+# gazelle:exclude haskell/tests/fixtures/runtime/src
+# gazelle:exclude dotnet/private/quality/tools/fsharplint
+# gazelle:exclude dotnet/private/quality/tools/roslyn_worker
+# gazelle:exclude gazelle/astro
+# gazelle:exclude gazelle/avro
+# gazelle:exclude gazelle/capnproto
+# gazelle:exclude gazelle/cc
+# gazelle:exclude gazelle/common
+# gazelle:exclude gazelle/csharp
+# gazelle:exclude gazelle/d
+# gazelle:exclude gazelle/dart
+# gazelle:exclude gazelle/dispatch
+# gazelle:exclude gazelle/dotnetplatform
+# gazelle:exclude gazelle/elixir
+# gazelle:exclude gazelle/erlang
+# gazelle:exclude gazelle/flatbuffers
+# gazelle:exclude gazelle/fsharp
+# gazelle:exclude gazelle/go
+# gazelle:exclude gazelle/haskell
+# gazelle:exclude gazelle/java
+# gazelle:exclude gazelle/javascript
+# gazelle:exclude gazelle/julia
+# gazelle:exclude gazelle/kotlin
+# gazelle:exclude gazelle/lua
+# gazelle:exclude gazelle/mdx
+# gazelle:exclude gazelle/ocaml
+# gazelle:exclude gazelle/ownership
+# gazelle:exclude gazelle/perl
+# gazelle:exclude gazelle/php
+# gazelle:exclude gazelle/powershell
+# gazelle:exclude gazelle/protobuf
+# gazelle:exclude gazelle/python
+# gazelle:exclude gazelle/rego
+# gazelle:exclude gazelle/ruby
+# gazelle:exclude gazelle/scala
+# gazelle:exclude gazelle/svelte
+# gazelle:exclude gazelle/swift
+# gazelle:exclude gazelle/thrift
+# gazelle:exclude gazelle/typescript
+# gazelle:exclude gazelle/vue
+# gazelle:exclude gazelle/zig
 # gazelle:exclude examples/shared-rust
-# gazelle:exclude swift/tests/fixtures/swift-app
-# gazelle:exclude haskell/tests/fixtures/haskell-app
-# gazelle:exclude qt/tests/fixtures/qt-app
-# gazelle:exclude ocaml/tests/fixtures/ocaml-app
-# gazelle:exclude qt/tests/fixtures/qt-rust
-# gazelle:exclude qt/tests/fixtures/qt-tasks
-# gazelle:exclude appimage/tests/fixtures/appimage-app
-# gazelle:exclude examples/adopt-polyglot/native_cpp/main
+# gazelle:exclude swift/tests/fixtures/swift_app
+# gazelle:exclude haskell/tests/fixtures/haskell_app
+# gazelle:exclude ocaml/tests/fixtures/ocaml_app
+# gazelle:exclude appimage/tests/fixtures/appimage_app
 # gazelle:exclude go/tests/fixtures/hello
+# gazelle:exclude cuda/tests/consumer
 # gazelle:exclude go/tests/consumer
 # gazelle:exclude lua/tests/consumer
 # gazelle:exclude rust/tests/consumer
@@ -140,17 +177,62 @@ load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
 # gazelle:exclude julia/tests/consumer
 # gazelle:exclude php/tests/consumer
 # gazelle:exclude erlang/tests/consumer
+# gazelle:exclude elixir/tests/consumer
+# gazelle:exclude java/tests/consumer
+# gazelle:exclude haskell/tests/consumer
+# gazelle:exclude ocaml/tests/consumer
+# gazelle:exclude kotlin/tests/consumer
+# gazelle:exclude scala/tests/consumer
+# gazelle:exclude csharp/tests/consumer
+# gazelle:exclude fsharp/tests/consumer
+# gazelle:exclude dart/tests/consumer
+# gazelle:exclude swift/tests/consumer
+# gazelle:exclude powershell/tests/consumer
+# gazelle:exclude thrift/tests/consumer
+# gazelle:exclude rego/tests/consumer
+# gazelle:exclude flatbuffers/tests/consumer
+# gazelle:exclude capnproto/tests/consumer
+# gazelle:exclude bicep/tests/consumer
+# gazelle:exclude ansible/tests/consumer
+# gazelle:exclude dockerfile/tests/consumer
+# gazelle:exclude asciidoc/tests/consumer
+# gazelle:exclude avro/tests/consumer
+# gazelle:exclude astro/tests/consumer
+# gazelle:exclude svelte/tests/consumer
+# gazelle:exclude vue/tests/consumer
+# gazelle:exclude mdx/tests/consumer
+# gazelle:exclude javascript/tests/consumer
+# gazelle:exclude typescript/tests/consumer
+# gazelle:exclude rst/tests/consumer
+# gazelle:exclude sql/tests/consumer
+# gazelle:exclude cloudformation/tests/consumer
+# gazelle:exclude cmake/tests/consumer
+# gazelle:exclude cc/tests/consumer
+# gazelle:exclude python/tests/consumer
+# gazelle:exclude qt/tests/consumer
+# gazelle:exclude api_spec/tests/consumer
+# gazelle:exclude helm/tests/consumer
+# gazelle:exclude kubernetes/tests/consumer
+# gazelle:exclude make/tests/consumer
+# gazelle:exclude terraform/tests/consumer
+# gazelle:exclude fortran/tests/consumer
+# gazelle:exclude flutter/tests/consumer
+# gazelle:exclude make/tests/fixtures
+# gazelle:exclude terraform/tests/fixtures
+# gazelle:exclude kubernetes/tests/fixtures
+# gazelle:exclude core/quality/testdata/api_spec
+# gazelle:exclude helm/tests/fixtures
+# gazelle:exclude api_spec/tests/openapi.yaml
+# gazelle:exclude api_spec/tests/petstore.yaml
 # gazelle:exclude go/tests/fixtures/no_srcs
 # gazelle:exclude javascript/tests/fixtures/web_app
 # gazelle:exclude deploy/private/*.rs
 # gazelle:exclude deploy/private/cloudflare_demo
-# gazelle:exclude deploy/private/image_demo
 # gazelle:exclude deploy/private/native_probe
 # gazelle:exclude deploy/private/npm_demo
 # gazelle:exclude deploy/private/pins
 # gazelle:exclude deploy/private/pypi_probe
 # gazelle:exclude deploy/private/resources_demo
-# gazelle:exclude deploy/private/sbom_demo
 # gazelle:exclude deploy/private/testdata
 # gazelle:exclude deploy/private/typed_probe
 # gazelle:exclude deploy/private/web_demo
@@ -161,39 +243,51 @@ load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
 # gazelle:exclude core/quality/tools/python
 # gazelle:exclude go/tests/fixtures/staticcheck
 # gazelle:exclude swift/tests/fixtures/hello
+# gazelle:exclude swift/tests/fixtures/rust_link
 # gazelle:exclude d/tests/fixtures/hello
 # gazelle:exclude core/quality/tests/fixtures/strict_preset
 # gazelle:exclude core/quality/tests/fixtures/consumer_policy
-# gazelle:exclude astro/tests/app
-# gazelle:exclude astro/tests/app_config/configs
-# gazelle:exclude astro/tests/app_config/src
-# gazelle:exclude astro/tests/fixtures/hello
-# gazelle:exclude astro/tests/typecheck
-# gazelle:exclude mdx/tests/app
-# gazelle:exclude mdx/tests/fixtures/hello
-# gazelle:exclude mdx/tests/typecheck
-# gazelle:exclude svelte/tests/app
-# gazelle:exclude svelte/tests/app_errors
-# gazelle:exclude svelte/tests/fixtures/hello
-# gazelle:exclude svelte/tests/typecheck
+# gazelle:exclude astro/tests/fixtures/app
+# gazelle:exclude astro/tests/fixtures/app_config/configs
+# gazelle:exclude astro/tests/fixtures/app_config/src
+# gazelle:exclude astro/tests/fixtures/typecheck
+# gazelle:exclude mdx/tests/fixtures/app
+# gazelle:exclude mdx/tests/fixtures/typecheck
+# gazelle:exclude svelte/tests/fixtures/app
+# gazelle:exclude svelte/tests/fixtures/app_errors
+# gazelle:exclude svelte/tests/fixtures/typecheck
 # gazelle:exclude typescript/tests/tags
 # gazelle:exclude typescript/tests/fixtures/declarations
 # gazelle:exclude typescript/tests/fixtures/hello
 # gazelle:exclude typescript/tests/fixtures/proto/stripped
 # gazelle:exclude typescript/tests/fixtures/proto/v1
-# gazelle:exclude vue/tests/app
-# gazelle:exclude vue/tests/fixtures/hello
-# gazelle:exclude vue/tests/typecheck
+# gazelle:exclude vue/tests/fixtures/app
+# gazelle:exclude vue/tests/fixtures/typecheck
+# gazelle:exclude .github/actions/assert-clean-tree
+# gazelle:exclude .github/actions/assert-no-secret
+# gazelle:exclude .github/actions/remote-cache-helper
+# gazelle:exclude asciidoc/tests/fixtures
+# gazelle:exclude bicep/tests/fixtures
+# gazelle:exclude dockerfile/tests/fixtures
+# gazelle:exclude erlang/tests/fixtures/erlang_app/checksum/c_src
+# gazelle:exclude haskell/tests/fixtures/coverage
+# gazelle:exclude haskell/tests/fixtures/bench/src
+# gazelle:exclude java/tests/fixtures/hello/src/test/java/hello
+# gazelle:exclude lua/private/bench
+# gazelle:exclude lua/tests/analysis/a
+# gazelle:exclude lua/tests/analysis/b
+# gazelle:exclude lua/tests/runtime/pkg
+# gazelle:exclude php/tests/fixtures/hello/bin
+# gazelle:exclude tools/docs/d/fixture/geometry
+# gazelle:exclude tools/docs/haskell/fixture/src
+# gazelle:exclude tools/docs/javascript/fixture/src
+# gazelle:exclude tools/docs/swift/fixture/src
+# gazelle:exclude tools/docs/zig/fixture/geometry
+# gazelle:exclude tools/docs/zig/fixture/units
 
 package(default_visibility = ["//:__subpackages__"])
 
-alias(
-    name = "dx",
-    actual = "@dx_prebuilt//:dx",
-    visibility = ["//visibility:public"],
-)
-
-js_library(
+javascript_library(
     name = "package_json",
     srcs = ["package.json"],
     visibility = ["//visibility:public"],
@@ -202,6 +296,9 @@ js_library(
 npm_link_all_packages(name = "node_modules")
 
 exports_files([
+    "AGENTS.md",
+    ".claude/settings.json",
+    "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
     "LICENSE",
     "RELEASING.md",
@@ -220,15 +317,18 @@ exports_files([
     "MODULE.bazel.lock",
     "README.md",
     "cargo-bazel-lock.json",
+    "deny.toml",
     "package.json",
     "pnpm-lock.yaml",
     ".vale.ini",
     "biome.json",
     "ruff.toml",
     "rustfmt.toml",
+    "clippy.toml",
     "pnpm-workspace.yaml",
     "license.toml",
     "security.toml",
+    "dx.toml",
 ])
 
 filegroup(
@@ -237,62 +337,760 @@ filegroup(
 )
 
 filegroup(
+    name = "lang_json",
+    srcs = [
+        "//android:lang.json",
+        "//ansible:lang.json",
+        "//api_spec:lang.json",
+        "//appimage:lang.json",
+        "//apple:lang.json",
+        "//asciidoc:lang.json",
+        "//astro:lang.json",
+        "//avro:lang.json",
+        "//bicep:lang.json",
+        "//capnproto:lang.json",
+        "//cc:lang.json",
+        "//cloudformation:lang.json",
+        "//cmake:lang.json",
+        "//csharp:lang.json",
+        "//cuda:lang.json",
+        "//d:lang.json",
+        "//dart:lang.json",
+        "//dockerfile:lang.json",
+        "//dotnet:lang.json",
+        "//elixir:lang.json",
+        "//erlang:lang.json",
+        "//flatbuffers:lang.json",
+        "//flutter:lang.json",
+        "//fortran:lang.json",
+        "//fsharp:lang.json",
+        "//go:lang.json",
+        "//haskell:lang.json",
+        "//helm:lang.json",
+        "//java:lang.json",
+        "//javascript:lang.json",
+        "//julia:lang.json",
+        "//kotlin:lang.json",
+        "//kubernetes:lang.json",
+        "//lua:lang.json",
+        "//make:lang.json",
+        "//mdx:lang.json",
+        "//msix:lang.json",
+        "//ocaml:lang.json",
+        "//perl:lang.json",
+        "//php:lang.json",
+        "//powershell:lang.json",
+        "//python:lang.json",
+        "//qt:lang.json",
+        "//rego:lang.json",
+        "//rst:lang.json",
+        "//ruby:lang.json",
+        "//rust:lang.json",
+        "//scala:lang.json",
+        "//sql:lang.json",
+        "//svelte:lang.json",
+        "//swift:lang.json",
+        "//terraform:lang.json",
+        "//thrift:lang.json",
+        "//typescript:lang.json",
+        "//vue:lang.json",
+        "//zig:lang.json",
+    ],
+)
+
+filegroup(
     name = "module_srcs",
     srcs = [
+        ".bazelignore",
         ".bazelversion",
+        ".npmrc",
         "BUILD.bazel",
         "MODULE.bazel",
         "MODULE.bazel.lock",
+        "cargo-bazel-lock.json",
+        "license.toml",
+        "security.toml",
+        ":lang_json",
+        "//.devcontainer:module_srcs",
+        "//.github:module_srcs",
+        "//android:module_srcs",
+        "//ansible:module_srcs",
         "//ansible/private/quality:module_srcs",
+        "//ansible/private/tools/lock:module_srcs",
+        "//api:module_srcs",
+        "//api_spec:module_srcs",
+        "//api_spec/private:module_srcs",
+        "//api_spec/private/codegen:module_srcs",
+        "//api_spec/tests:module_srcs",
+        "//appimage:module_srcs",
+        "//appimage/private:module_srcs",
+        "//appimage/private/tools/packer:module_srcs",
+        "//appimage/tests:module_srcs",
+        "//apple:module_srcs",
+        "//apple/tests:module_srcs",
+        "//asciidoc:module_srcs",
+        "//astro:module_srcs",
+        "//avro:module_srcs",
+        "//avro/private:module_srcs",
+        "//bicep:module_srcs",
+        "//bicep/private:module_srcs",
         "//bicep/private/quality:module_srcs",
+        "//bicep/private/tools/lock:module_srcs",
+        "//capnproto:module_srcs",
+        "//capnproto/private:module_srcs",
+        "//capnproto/private/tools/capnpc_rust_dx:module_srcs",
+        "//capnproto/tests:module_srcs",
         "//cc:module_srcs",
+        "//cc/llvm:module_srcs",
         "//cc/private:module_srcs",
-        "//cc/private/toolchains:module_srcs",
+        "//cc/private/quality:module_srcs",
+        "//cc/private/toolchain:module_srcs",
+        "//cc/private/toolchain/clang_cl:module_srcs",
+        "//cc/private/toolchain/gcc_features:module_srcs",
+        "//cc/private/toolchain/gcc_repo:module_srcs",
+        "//cc/private/toolchain/msvc:module_srcs",
+        "//cc/private/tools/context:module_srcs",
+        "//cc/tests:module_srcs",
+        "//cc/tests/fixtures/c_app:module_srcs",
+        "//cc/tests/fixtures/cpp_app:module_srcs",
+        "//cc/tests/fixtures/hello_main:module_srcs",
+        "//cc/tests/gcc_linux_arm64:module_srcs",
+        "//cc/tests/gcc_linux_x86_64:module_srcs",
+        "//cc/tests/msvc_x86_64:module_srcs",
+        "//cli/adopt:module_srcs",
+        "//cli/apply:module_srcs",
+        "//cli/archive:module_srcs",
+        "//cli/atomic_fs:module_srcs",
+        "//cli/audit:module_srcs",
+        "//cli/bep:module_srcs",
+        "//cli/binfmt:module_srcs",
+        "//cli/cli:module_srcs",
+        "//cli/codegen:module_srcs",
+        "//cli/codegen_shard:module_srcs",
+        "//cli/compile_check:module_srcs",
+        "//cli/coverage_summary:module_srcs",
+        "//cli/depcheck:module_srcs",
+        "//cli/diff:module_srcs",
+        "//cli/digest:module_srcs",
+        "//cli/docs_serve:module_srcs",
+        "//cli/dx_config:module_srcs",
+        "//cli/ecosystems:module_srcs",
+        "//cli/env:module_srcs",
+        "//cli/env_plan:module_srcs",
+        "//cli/error:module_srcs",
+        "//cli/exec_audit:module_srcs",
+        "//cli/exec_bench:module_srcs",
+        "//cli/exec_core:module_srcs",
+        "//cli/exec_deploy:module_srcs",
+        "//cli/exec_docs:module_srcs",
+        "//cli/exec_os:module_srcs",
+        "//cli/exec_quality:module_srcs",
+        "//cli/exec_reports:module_srcs",
+        "//cli/exec_test_reports:module_srcs",
+        "//cli/exec_update:module_srcs",
+        "//cli/exec_worktree:module_srcs",
+        "//cli/families:module_srcs",
+        "//cli/fingerprint:module_srcs",
         "//cli/fuzz_run:module_srcs",
+        "//cli/generate:module_srcs",
+        "//cli/generation_result:module_srcs",
+        "//cli/gomod:module_srcs",
         "//cli/hpc_coverage:module_srcs",
+        "//cli/http:module_srcs",
+        "//cli/ide:module_srcs",
         "//cli/launcher:module_srcs",
+        "//cli/lcov:module_srcs",
+        "//cli/lock:module_srcs",
+        "//cli/merge:module_srcs",
+        "//cli/module_bazel:module_srcs",
         "//cli/ocaml_cc_driver:module_srcs",
+        "//cli/os_sys:module_srcs",
+        "//cli/output:module_srcs",
+        "//cli/path:module_srcs",
+        "//cli/plan:module_srcs",
         "//cli/prebuilt:module_srcs",
+        "//cli/process:module_srcs",
+        "//cli/process_core:module_srcs",
         "//cli/release_tree:module_srcs",
+        "//cli/roots:module_srcs",
+        "//cli/runtime:module_srcs",
+        "//cli/sbom:module_srcs",
+        "//cli/sbom/schema:module_srcs",
+        "//cli/semver:module_srcs",
+        "//cli/setup:module_srcs",
+        "//cli/shard_writer:module_srcs",
+        "//cli/shim:module_srcs",
+        "//cli/test_scratch:module_srcs",
+        "//cli/test_wait:module_srcs",
+        "//cli/tests/entrypoint:module_srcs",
+        "//cli/tool_resolve:module_srcs",
+        "//cli/update:module_srcs",
+        "//cli/web_server:module_srcs",
+        "//cli/worktree:module_srcs",
+        "//cloudformation:module_srcs",
         "//cloudformation/private/quality:module_srcs",
+        "//cmake:module_srcs",
         "//cmake/private/quality:module_srcs",
         "//config:module_srcs",
         "//core:module_srcs",
+        "//core/codegen:module_srcs",
+        "//core/codegen/proto:module_srcs",
         "//core/coreutils:module_srcs",
+        "//core/env/private:module_srcs",
+        "//core/env/private/proto:module_srcs",
+        "//core/env/private/stubs:module_srcs",
+        "//core/env/private/tools/env_shard:module_srcs",
+        "//core/hermetic_launcher:module_srcs",
         "//core/modules:module_srcs",
+        "//core/patchelf:module_srcs",
+        "//core/platforms:module_srcs",
+        "//core/private:module_srcs",
+        "//core/private/testing:module_srcs",
+        "//core/proto:module_srcs",
         "//core/quality:module_srcs",
+        "//core/quality/adapter:module_srcs",
+        "//core/quality/artifacts:module_srcs",
+        "//core/quality/artifacts/tests/hub:module_srcs",
+        "//core/quality/capture:module_srcs",
+        "//core/quality/configs:module_srcs",
+        "//core/quality/configs/ansible_lint:module_srcs",
+        "//core/quality/configs/bicep:module_srcs",
+        "//core/quality/configs/biome:module_srcs",
+        "//core/quality/configs/buf:module_srcs",
+        "//core/quality/configs/buildifier:module_srcs",
+        "//core/quality/configs/cfn_lint:module_srcs",
+        "//core/quality/configs/checkmake:module_srcs",
+        "//core/quality/configs/clang_format:module_srcs",
+        "//core/quality/configs/clang_tidy:module_srcs",
+        "//core/quality/configs/clippy:module_srcs",
+        "//core/quality/configs/cmakelint:module_srcs",
+        "//core/quality/configs/credo:module_srcs",
+        "//core/quality/configs/dart:module_srcs",
+        "//core/quality/configs/deadnix:module_srcs",
+        "//core/quality/configs/detekt:module_srcs",
+        "//core/quality/configs/docstrfmt:module_srcs",
+        "//core/quality/configs/dscanner:module_srcs",
+        "//core/quality/configs/elvis:module_srcs",
+        "//core/quality/configs/errcheck:module_srcs",
+        "//core/quality/configs/errorprone:module_srcs",
+        "//core/quality/configs/eslint:module_srcs",
+        "//core/quality/configs/fortitude:module_srcs",
+        "//core/quality/configs/fsharplint:module_srcs",
+        "//core/quality/configs/gersemi:module_srcs",
+        "//core/quality/configs/gitleaks:module_srcs",
+        "//core/quality/configs/gopls:module_srcs",
+        "//core/quality/configs/govet:module_srcs",
+        "//core/quality/configs/gplint:module_srcs",
+        "//core/quality/configs/graphql_eslint:module_srcs",
+        "//core/quality/configs/hadolint:module_srcs",
+        "//core/quality/configs/hlint:module_srcs",
+        "//core/quality/configs/julialint:module_srcs",
+        "//core/quality/configs/luals:module_srcs",
+        "//core/quality/configs/lychee:module_srcs",
+        "//core/quality/configs/markdown_check:module_srcs",
+        "//core/quality/configs/mbake:module_srcs",
+        "//core/quality/configs/mix_format:module_srcs",
+        "//core/quality/configs/perlcritic:module_srcs",
+        "//core/quality/configs/perltidy:module_srcs",
+        "//core/quality/configs/phpcs:module_srcs",
+        "//core/quality/configs/phpstan:module_srcs",
+        "//core/quality/configs/pmd:module_srcs",
+        "//core/quality/configs/prettier:module_srcs",
+        "//core/quality/configs/psscriptanalyzer:module_srcs",
+        "//core/quality/configs/pydoclint:module_srcs",
+        "//core/quality/configs/qmlformat:module_srcs",
+        "//core/quality/configs/qmllint:module_srcs",
+        "//core/quality/configs/redocly:module_srcs",
+        "//core/quality/configs/regal:module_srcs",
+        "//core/quality/configs/roslyn:module_srcs",
+        "//core/quality/configs/rubocop:module_srcs",
+        "//core/quality/configs/ruff:module_srcs",
+        "//core/quality/configs/rustfmt:module_srcs",
+        "//core/quality/configs/scalafix:module_srcs",
+        "//core/quality/configs/scalafmt:module_srcs",
+        "//core/quality/configs/selene:module_srcs",
+        "//core/quality/configs/shellcheck:module_srcs",
+        "//core/quality/configs/shfmt:module_srcs",
+        "//core/quality/configs/spotbugs:module_srcs",
+        "//core/quality/configs/sqlfluff:module_srcs",
+        "//core/quality/configs/staticcheck:module_srcs",
+        "//core/quality/configs/stylelint:module_srcs",
+        "//core/quality/configs/stylua:module_srcs",
+        "//core/quality/configs/swift_format:module_srcs",
+        "//core/quality/configs/swift_lint:module_srcs",
+        "//core/quality/configs/taplo:module_srcs",
+        "//core/quality/configs/tflint:module_srcs",
+        "//core/quality/configs/tombi:module_srcs",
+        "//core/quality/configs/trivy_config:module_srcs",
+        "//core/quality/configs/tsconfig:module_srcs",
+        "//core/quality/configs/ty:module_srcs",
+        "//core/quality/configs/typos:module_srcs",
+        "//core/quality/configs/vale:module_srcs",
+        "//core/quality/configs/wartremover:module_srcs",
+        "//core/quality/configs/yamlfmt:module_srcs",
+        "//core/quality/configs/yamllint:module_srcs",
+        "//core/quality/configs/zanuda:module_srcs",
+        "//core/quality/configs/zizmor:module_srcs",
+        "//core/quality/lsp_check:module_srcs",
+        "//core/quality/markdown:module_srcs",
+        "//core/quality/notebook:module_srcs",
         "//core/quality/private:module_srcs",
+        "//core/quality/result:module_srcs",
+        "//core/quality/result/proto:module_srcs",
+        "//core/quality/runner:module_srcs",
+        "//core/quality/testdata:module_srcs",
+        "//core/quality/tests:module_srcs",
+        "//core/quality/tests/testdata:module_srcs",
+        "//core/quality/tests/testdata/scalafix_aux:module_srcs",
+        "//core/quality/tests/testdata/spotbugs_owned:module_srcs",
+        "//core/quality/tools/diff:module_srcs",
+        "//core/quality/tools/nixfmt:module_srcs",
+        "//core/quality/tools/nixfmt/bin:module_srcs",
+        "//core/quality/tools/python:module_srcs",
+        "//core/quality/tools/python/docstrfmt:module_srcs",
+        "//core/quality/tools/python/pytest_deps:module_srcs",
+        "//core/quality/tools/python/sqlfluff:module_srcs",
+        "//core/quality/tools/xml:module_srcs",
+        "//core/tests:module_srcs",
+        "//core/tests/negative:module_srcs",
+        "//csharp:module_srcs",
+        "//csharp/private/tools/lock:module_srcs",
+        "//csharp/tests/fixtures/roslyn:module_srcs",
+        "//cuda:module_srcs",
+        "//cuda/tests:module_srcs",
+        "//d:module_srcs",
+        "//d/private:module_srcs",
+        "//d/private/lock:module_srcs",
         "//d/private/quality:module_srcs",
+        "//d/private/toolchain:module_srcs",
+        "//d/private/tools/coverage:module_srcs",
+        "//d/private/tools/lock:module_srcs",
+        "//dart:module_srcs",
         "//dart/private:module_srcs",
+        "//dart/private/bench:module_srcs",
         "//dart/private/quality:module_srcs",
+        "//dart/private/toolchain:module_srcs",
+        "//dart/private/tools:module_srcs",
+        "//dart/private/tools/dart_apitool:module_srcs",
+        "//dart/private/tools/lock:module_srcs",
+        "//deploy:module_srcs",
+        "//deploy/private/image_demo:module_srcs",
+        "//deploy/private/install:module_srcs",
+        "//deploy/private/oci_toolchains:module_srcs",
+        "//deploy/private/offline:module_srcs",
+        "//deploy/private/offline/bootstrap:module_srcs",
+        "//deploy/private/pins:module_srcs",
+        "//deploy/private/pypi_attestations:module_srcs",
+        "//deploy/private/release:module_srcs",
+        "//deploy/private/sbom_demo:module_srcs",
+        "//deploy/private/symbols:module_srcs",
+        "//deploy/private/tools:module_srcs",
+        "//deploy/tests/cross:module_srcs",
+        "//deploy/tests/runfiles:module_srcs",
+        "//dockerfile:module_srcs",
         "//dockerfile/private/quality:module_srcs",
+        "//docs:module_srcs",
+        "//dotnet:module_srcs",
+        "//dotnet/private:module_srcs",
+        "//dotnet/private/coverage:module_srcs",
+        "//dotnet/private/quality:module_srcs",
+        "//dotnet/private/tools/coverage:module_srcs",
+        "//dx:module_srcs",
+        "//dx/launch:module_srcs",
+        "//elixir:module_srcs",
         "//elixir/private:module_srcs",
+        "//elixir/private/bench:module_srcs",
+        "//elixir/private/lock:module_srcs",
+        "//elixir/private/toolchain:module_srcs",
+        "//elixir/private/tools/lock:module_srcs",
+        "//erlang:extension_srcs",
+        "//erlang/private/quality:module_srcs",
+        "//examples/shared-rust:module_srcs",
+        "//flatbuffers:module_srcs",
+        "//flatbuffers/private:module_srcs",
+        "//flatbuffers/tests:module_srcs",
+        "//flutter:module_srcs",
+        "//flutter/private:module_srcs",
+        "//flutter/private/toolchain:module_srcs",
+        "//fortran:module_srcs",
+        "//fortran/private:module_srcs",
+        "//fortran/private/lock:module_srcs",
         "//fortran/private/quality:module_srcs",
+        "//fortran/private/toolchain:module_srcs",
+        "//fortran/private/tools/lock:module_srcs",
+        "//fsharp:BUILD.bazel",
+        "//gazelle:module_srcs",
+        "//gazelle/astro:module_srcs",
+        "//gazelle/avro:module_srcs",
+        "//gazelle/capnproto:module_srcs",
+        "//gazelle/cc:module_srcs",
+        "//gazelle/common:module_srcs",
+        "//gazelle/common/treesitter:module_srcs",
+        "//gazelle/csharp:module_srcs",
+        "//gazelle/d:module_srcs",
+        "//gazelle/dart:module_srcs",
+        "//gazelle/dispatch:module_srcs",
+        "//gazelle/elixir:module_srcs",
+        "//gazelle/erlang:module_srcs",
+        "//gazelle/flatbuffers:module_srcs",
+        "//gazelle/fsharp:module_srcs",
+        "//gazelle/go:module_srcs",
+        "//gazelle/haskell:module_srcs",
+        "//gazelle/java:module_srcs",
+        "//gazelle/javascript:module_srcs",
+        "//gazelle/julia:module_srcs",
+        "//gazelle/kotlin:module_srcs",
+        "//gazelle/lua:module_srcs",
+        "//gazelle/mdx:module_srcs",
+        "//gazelle/ocaml:module_srcs",
+        "//gazelle/ownership:module_srcs",
+        "//gazelle/perl:module_srcs",
+        "//gazelle/php:module_srcs",
+        "//gazelle/powershell:module_srcs",
+        "//gazelle/protobuf:module_srcs",
+        "//gazelle/protobuf/tests/grpc:module_srcs",
+        "//gazelle/python:module_srcs",
+        "//gazelle/rego:module_srcs",
+        "//gazelle/ruby:module_srcs",
+        "//gazelle/rust:module_srcs",
+        "//gazelle/scala:module_srcs",
+        "//gazelle/svelte:module_srcs",
+        "//gazelle/swift:module_srcs",
+        "//gazelle/thrift:module_srcs",
+        "//gazelle/typescript:module_srcs",
+        "//gazelle/vue:module_srcs",
+        "//gazelle/zig:module_srcs",
+        "//go:module_srcs",
+        "//go/private:module_srcs",
+        "//go/private/ide:module_srcs",
         "//go/private/quality:module_srcs",
+        "//go/private/tools:module_srcs",
+        "//haskell:extension_srcs",
+        "//haskell/private/coverage:module_srcs",
         "//haskell/private/quality:module_srcs",
+        "//haskell/private/tools/ghc_musl:module_srcs",
+        "//haskell/private/tools/hlint:module_srcs",
+        "//haskell/private/tools/lock:module_srcs",
+        "//haskell/private/tools/ormolu:module_srcs",
+        "//haskell/private/tools/weeder:module_srcs",
+        "//helm:module_srcs",
+        "//java:module_srcs",
+        "//java/private:module_srcs",
+        "//java/private/ide:module_srcs",
+        "//java/private/quality:module_srcs",
+        "//java/private/quality/tools:module_srcs",
+        "//java/private/toolchain:module_srcs",
+        "//java/private/tools/lock:module_srcs",
+        "//java/tests:module_srcs",
+        "//java/tests/fixtures/java_app/cli:module_srcs",
+        "//javascript:module_srcs",
+        "//javascript/private:module_srcs",
         "//javascript/private/quality:module_srcs",
+        "//javascript/private/quality/bin:module_srcs",
+        "//javascript/private/quality/launcher:module_srcs",
+        "//julia:module_srcs",
+        "//julia/private:module_srcs",
+        "//julia/private/coverage:module_srcs",
         "//julia/private/quality:module_srcs",
+        "//julia/private/runtime:module_srcs",
+        "//julia/private/tools:module_srcs",
+        "//julia/private/tools/docs:module_srcs",
+        "//julia/private/tools/docs/patches:module_srcs",
+        "//julia/private/tools/jet:module_srcs",
+        "//julia/private/tools/jet/patches:module_srcs",
+        "//julia/private/tools/lint:module_srcs",
+        "//julia/private/tools/lint/patches:module_srcs",
+        "//julia/private/tools/patches:module_srcs",
+        "//kotlin:module_srcs",
+        "//kotlin/private:module_srcs",
+        "//kotlin/private/quality:module_srcs",
+        "//kotlin/tests/fixtures/kotlin_app/cli:module_srcs",
+        "//kotlin/toolchain:module_srcs",
+        "//kubernetes:module_srcs",
         "//kubernetes/private/quality:module_srcs",
+        "//lua:module_srcs",
+        "//lua/private:module_srcs",
+        "//lua/private/coverage:module_srcs",
+        "//lua/private/lock:module_srcs",
         "//lua/private/quality:module_srcs",
+        "//lua/private/runtime:module_srcs",
+        "//lua/private/toolchain:module_srcs",
+        "//lua/private/tools:module_srcs",
+        "//lua/private/tools/lock:module_srcs",
+        "//make:module_srcs",
         "//make/private/quality:module_srcs",
+        "//mdx:module_srcs",
+        "//msix:module_srcs",
+        "//msix/private:module_srcs",
+        "//ocaml:module_srcs",
+        "//ocaml/private:module_srcs",
         "//ocaml/private/quality:module_srcs",
+        "//ocaml/private/toolchain:module_srcs",
+        "//ocaml/private/toolchain/platform/emitter:module_srcs",
+        "//ocaml/private/toolchain/platform/executor:module_srcs",
+        "//ocaml/private/tools/lock:module_srcs",
+        "//patches:module_srcs",
+        "//patches/apple_support:module_srcs",
+        "//patches/aspect_bazel_lib:module_srcs",
+        "//patches/aspect_tools_telemetry:module_srcs",
+        "//patches/avro-cpp:module_srcs",
+        "//patches/capnproto:module_srcs",
+        "//patches/elfutils:module_srcs",
+        "//patches/elvis:module_srcs",
+        "//patches/gcc_toolchain:module_srcs",
+        "//patches/gomod-parser:module_srcs",
+        "//patches/gotreesitter:module_srcs",
+        "//patches/grpc:module_srcs",
+        "//patches/julia:module_srcs",
+        "//patches/kcov:module_srcs",
+        "//patches/libfuzzer_dotnet:module_srcs",
+        "//patches/llvm:module_srcs",
+        "//patches/protobuf:module_srcs",
+        "//patches/ring:module_srcs",
+        "//patches/rules_android:module_srcs",
+        "//patches/rules_apple:module_srcs",
+        "//patches/rules_cc:module_srcs",
+        "//patches/rules_cuda:module_srcs",
+        "//patches/rules_d:module_srcs",
+        "//patches/rules_dart:module_srcs",
+        "//patches/rules_dotnet:module_srcs",
+        "//patches/rules_elixir:module_srcs",
+        "//patches/rules_erlang:module_srcs",
+        "//patches/rules_flutter:module_srcs",
+        "//patches/rules_foreign_cc:module_srcs",
+        "//patches/rules_fortran:module_srcs",
+        "//patches/rules_go:module_srcs",
+        "//patches/rules_haskell:module_srcs",
+        "//patches/rules_java:module_srcs",
+        "//patches/rules_js:module_srcs",
+        "//patches/rules_julia:module_srcs",
+        "//patches/rules_kotlin:module_srcs",
+        "//patches/rules_ocaml:module_srcs",
+        "//patches/rules_oci:module_srcs",
+        "//patches/rules_perl:module_srcs",
+        "//patches/rules_powershell:module_srcs",
+        "//patches/rules_py:module_srcs",
+        "//patches/rules_python:module_srcs",
+        "//patches/rules_ruby:module_srcs",
+        "//patches/rules_rust:module_srcs",
+        "//patches/rules_rust_prost:module_srcs",
+        "//patches/rules_rust_wasm_bindgen:module_srcs",
+        "//patches/rules_scala:module_srcs",
+        "//patches/rules_swift:module_srcs",
+        "//patches/rules_zig:module_srcs",
+        "//patches/windows_support:module_srcs",
+        "//perl:module_srcs",
+        "//perl/private:module_srcs",
+        "//perl/private/lock:module_srcs",
         "//perl/private/quality:module_srcs",
+        "//perl/private/tools:module_srcs",
+        "//perl/private/tools/lock:module_srcs",
+        "//php:module_srcs",
+        "//php/private:module_srcs",
+        "//php/private/coverage:module_srcs",
+        "//php/private/lock:module_srcs",
         "//php/private/quality:module_srcs",
-        "//pkl/private/quality:module_srcs",
+        "//php/private/toolchain:module_srcs",
+        "//php/private/tools/lock:module_srcs",
+        "//platforms:module_srcs",
+        "//platforms/private:module_srcs",
+        "//platforms/tests:module_srcs",
+        "//powershell:module_srcs",
+        "//powershell/private:module_srcs",
+        "//powershell/private/lock:module_srcs",
         "//powershell/private/quality:module_srcs",
+        "//powershell/private/tools/lock:module_srcs",
+        "//python:module_srcs",
+        "//python/private:module_srcs",
+        "//python/private/coverage:module_srcs",
+        "//python/private/grpc_tools:module_srcs",
+        "//python/private/ide:module_srcs",
         "//python/private/quality:module_srcs",
+        "//qt:extension_srcs",
+        "//qt/tests:module_srcs",
+        "//rego:module_srcs",
+        "//rego/private:module_srcs",
+        "//rego/private/launcher:module_srcs",
         "//rego/private/quality:module_srcs",
+        "//rego/tests:module_srcs",
+        "//rst:module_srcs",
+        "//ruby:module_srcs",
+        "//ruby/private:module_srcs",
+        "//ruby/private/coverage:module_srcs",
         "//ruby/private/quality:module_srcs",
+        "//ruby/private/tools/lock:module_srcs",
         "//rust:module_srcs",
         "//rust/private:module_srcs",
+        "//rust/private/ide:module_srcs",
         "//rust/private/quality:module_srcs",
+        "//rust/private/quality/tools:module_srcs",
+        "//rust/private/toolchain:module_srcs",
+        "//rust/private/tools/bench_report:module_srcs",
+        "//rust/private/tools/clippy_findings:module_srcs",
+        "//rust/private/tools/msvc_paths:module_srcs",
+        "//rust/private/tools/progenitor:module_srcs",
+        "//rust/private/tools/shard_runner:module_srcs",
+        "//rust/private/tools/topiary:module_srcs",
+        "//rust/tests:module_srcs",
+        "//rust/tests/tonic:module_srcs",
+        "//rust/toolchain:module_srcs",
+        "//scala:module_srcs",
+        "//scala/private:module_srcs",
+        "//scala/private/quality:module_srcs",
+        "//scala/private/toolchain:module_srcs",
+        "//scala/private/toolchain/hub:module_srcs",
+        "//sql:module_srcs",
+        "//sql/private:module_srcs",
         "//sql/private/quality:module_srcs",
+        "//svelte:module_srcs",
+        "//swift:module_srcs",
+        "//swift/private:module_srcs",
+        "//swift/private/lock:module_srcs",
+        "//swift/private/platforms:module_srcs",
         "//swift/private/quality:module_srcs",
+        "//swift/private/toolchain:module_srcs",
+        "//swift/private/tools:module_srcs",
+        "//swift/private/tools/lock:module_srcs",
+        "//terraform:module_srcs",
+        "//terraform/private:module_srcs",
         "//terraform/private/quality:module_srcs",
+        "//terraform/private/tools/lock:module_srcs",
+        "//third_party/dotnet:module_srcs",
+        "//third_party/go:module_srcs",
+        "//third_party/jvm:module_srcs",
+        "//third_party/powershell:module_srcs",
+        "//third_party/ruby:module_srcs",
+        "//third_party/rules_rust/crate_universe:module_srcs",
+        "//thrift:module_srcs",
+        "//thrift/private:module_srcs",
+        "//thrift/private/crates:module_srcs",
+        "//thrift/tests:module_srcs",
+        "//toolchains/d:module_srcs",
+        "//toolchains/dotnet:module_srcs",
+        "//toolchains/elixir:module_srcs",
+        "//toolchains/erlang:module_srcs",
+        "//toolchains/fortran:module_srcs",
+        "//toolchains/haskell:module_srcs",
+        "//toolchains/lua:module_srcs",
+        "//toolchains/msix:module_srcs",
+        "//toolchains/perl:module_srcs",
+        "//toolchains/php:module_srcs",
+        "//toolchains/powershell:module_srcs",
+        "//toolchains/ruby:module_srcs",
+        "//toolchains/swift:module_srcs",
+        "//toolchains/zig:module_srcs",
+        "//tools/api:module_srcs",
+        "//tools/api/stardoc:module_srcs",
+        "//tools/bazelisk:module_srcs",
+        "//tools/bazelrc:module_srcs",
+        "//tools/ci:module_srcs",
+        "//tools/ci/ci_workflow:module_srcs",
+        "//tools/ci/docs_scope:module_srcs",
+        "//tools/ci/e2e_scope:module_srcs",
+        "//tools/ci/evidence_inputs:module_srcs",
+        "//tools/ci/fill_pins:module_srcs",
+        "//tools/ci/input_validation:module_srcs",
+        "//tools/ci/producers:module_srcs",
+        "//tools/coverage:module_srcs",
+        "//tools/coverage/collect:module_srcs",
+        "//tools/coverage/kcov:module_srcs",
+        "//tools/coverage/sancov:module_srcs",
+        "//tools/docs:module_srcs",
+        "//tools/docs/avro:module_srcs",
+        "//tools/docs/avro/extract:module_srcs",
+        "//tools/docs/beam:module_srcs",
+        "//tools/docs/beam/extract:module_srcs",
+        "//tools/docs/cc:module_srcs",
+        "//tools/docs/cc/extract:module_srcs",
+        "//tools/docs/components:module_srcs",
+        "//tools/docs/components/extract:module_srcs",
+        "//tools/docs/d:module_srcs",
+        "//tools/docs/d/extract:module_srcs",
+        "//tools/docs/dart:module_srcs",
+        "//tools/docs/dart/extract:module_srcs",
+        "//tools/docs/dotnet:module_srcs",
+        "//tools/docs/dotnet/extract:module_srcs",
+        "//tools/docs/elixir:module_srcs",
+        "//tools/docs/erlang:module_srcs",
+        "//tools/docs/fortran:module_srcs",
+        "//tools/docs/fortran/extract:module_srcs",
+        "//tools/docs/go:module_srcs",
+        "//tools/docs/go/extract:module_srcs",
+        "//tools/docs/haskell:module_srcs",
+        "//tools/docs/haskell/extract:module_srcs",
+        "//tools/docs/ir:module_srcs",
+        "//tools/docs/ir/ir:module_srcs",
+        "//tools/docs/ir/proto:module_srcs",
+        "//tools/docs/javascript:module_srcs",
+        "//tools/docs/julia:module_srcs",
+        "//tools/docs/julia/extract:module_srcs",
+        "//tools/docs/jvm:module_srcs",
+        "//tools/docs/jvm/convert:module_srcs",
+        "//tools/docs/kotlin:module_srcs",
+        "//tools/docs/lua:module_srcs",
+        "//tools/docs/lua/extract:module_srcs",
+        "//tools/docs/ocaml:module_srcs",
+        "//tools/docs/ocaml/extract:module_srcs",
+        "//tools/docs/perl:module_srcs",
+        "//tools/docs/perl/extract:module_srcs",
+        "//tools/docs/php:module_srcs",
+        "//tools/docs/php/extract:module_srcs",
+        "//tools/docs/powershell:module_srcs",
+        "//tools/docs/powershell/extract:module_srcs",
+        "//tools/docs/protobuf:module_srcs",
+        "//tools/docs/protobuf/extract:module_srcs",
+        "//tools/docs/python:module_srcs",
+        "//tools/docs/python/extract:module_srcs",
+        "//tools/docs/quality_configs:module_srcs",
+        "//tools/docs/ruby:module_srcs",
+        "//tools/docs/ruby/extract:module_srcs",
+        "//tools/docs/rust:module_srcs",
+        "//tools/docs/rust/extract:module_srcs",
+        "//tools/docs/scala:module_srcs",
+        "//tools/docs/site:module_srcs",
+        "//tools/docs/site/aggregate:module_srcs",
+        "//tools/docs/site/browser:module_srcs",
+        "//tools/docs/site/build:module_srcs",
+        "//tools/docs/site/check:module_srcs",
+        "//tools/docs/site/mdbook:module_srcs",
+        "//tools/docs/support_matrix:module_srcs",
+        "//tools/docs/swift:module_srcs",
+        "//tools/docs/swift/extract:module_srcs",
+        "//tools/docs/typescript:module_srcs",
+        "//tools/docs/typescript/extract:module_srcs",
+        "//tools/docs/zig:module_srcs",
+        "//tools/docs/zig/extract:module_srcs",
+        "//tools/ide:module_srcs",
+        "//tools/platforms:module_srcs",
+        "//tools/platforms/protoc:module_srcs",
+        "//tools/repin_all:module_srcs",
+        "//tools/testing:module_srcs",
+        "//tools/testing/conformance:module_srcs",
+        "//tools/testing/conformance/subject:module_srcs",
+        "//tools/testing/exec_log:module_srcs",
+        "//tools/testing/floor:module_srcs",
+        "//tools/testing/hermetic:module_srcs",
+        "//tools/testing/image:module_srcs",
+        "//tools/testing/lsp:module_srcs",
+        "//tools/testing/msix:module_srcs",
+        "//tools/testing/nested:module_srcs",
+        "//tools/testing/process_probe:module_srcs",
+        "//tools/testing/wasi:module_srcs",
+        "//tools/visibility:module_srcs",
+        "//typescript:module_srcs",
+        "//typescript/private:module_srcs",
+        "//typescript/private/ide:module_srcs",
+        "//typescript/private/playwright:module_srcs",
         "//typescript/private/quality:module_srcs",
+        "//typescript/tests/fixtures/scoped:module_srcs",
+        "//vue:module_srcs",
+        "//zig:module_srcs",
+        "//zig/private:module_srcs",
+        "//zig/private/lock:module_srcs",
         "//zig/private/quality:module_srcs",
+        "//zig/private/toolchain:module_srcs",
+        "//zig/private/tools/lock:module_srcs",
     ],
-    visibility = ["//visibility:public"],
 )
 
 filegroup(
@@ -311,41 +1109,23 @@ real_source_target(
         "//docs:adopting-without-bazel.md",
         "//docs:bazel-for-dx-users.md",
         "//docs:cli/commands/README.md",
+        "//docs:cli/commands/audit-update.md",
+        "//docs:cli/commands/init.md",
+        "//docs:cli/commands/upgrade.md",
         "//docs:github-ci.md",
-        "//docs:support-matrix.md",
+        "//docs:proxy-and-ca.md",
+        "//docs:tutorial.md",
         "//examples:README.md",
         "LICENSE",
     ],
     markdown_srcs = [
         "AGENTS.md",
+        "CODE_OF_CONDUCT.md",
         "CONTRIBUTING.md",
         "README.md",
         "SECURITY.md",
-        "//android:README.md",
-        "//apple:README.md",
-        "//cuda:README.md",
-        "//d:README.md",
-        "//fortran:README.md",
-        "//go:README.md",
-        "//java:README.md",
-        "//javascript:README.md",
-        "//kotlin:README.md",
-        "//lua:README.md",
-        "//ocaml:README.md",
-        "//perl:README.md",
-        "//php:README.md",
-        "//patches:README.md",
-        "//powershell:README.md",
-        "//python:README.md",
-        "//julia:README.md",
-        "//rust:README.md",
-        "//scala:README.md",
-        "//swift:README.md",
-        "//typescript:README.md",
-        "//zig:README.md",
         "CLAUDE.md",
         "RELEASING.md",
-        "//flutter:README.md",
     ],
     tags = ["corpus"],
 )
@@ -363,7 +1143,7 @@ json_schema(
     name = "dx_schema",
     src = "//cli/dx_config:schema/dx.schema.json",
     files = [],
-    url = "https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/dx_config/schema/dx.schema.json",
+    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json",
 )
 
 json_schema(
@@ -372,7 +1152,7 @@ json_schema(
     files = [
         "security.toml",
     ],
-    url = "https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/audit/schema/security.schema.json",
+    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json",
 )
 
 json_schema(
@@ -381,7 +1161,7 @@ json_schema(
     files = [
         "license.toml",
     ],
-    url = "https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/audit/schema/license.schema.json",
+    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/license.schema.json",
 )
 
 json_schemas(
@@ -403,10 +1183,12 @@ real_source_target(
         "license.toml",
         "security.toml",
         "dx.toml",
+        "deny.toml",
         "typos.toml",
+        "lychee.toml",
+        "clippy.toml",
     ],
 )
-
 
 real_source_target(
     name = "dotfile_toml",
@@ -414,11 +1196,31 @@ real_source_target(
     toml_srcs = [".gitleaks.toml"],
 )
 
-exports_files(["pkl/lang.json"])
+test_suite(
+    name = "ci_smoke",
+    tests = [
+        "//cc/tests/fixtures/hello:hello_test",
+        "//cli/cli:dx_cli_test",
+        "//cli/depcheck:adopt_locks_test",
+        "//cli/depcheck:repo_locks_test",
+        "//cli/generate:dx_generate_test",
+        "//cli/plan:dx_plan_test",
+        "//gazelle/rust:generation_test",
+        "//go/tests/fixtures/hello:hello_test",
+        "//java/tests/fixtures/hello:hello_test",
+        "//python/tests/fixtures/hello:hello_test",
+        "//rust/tests/fixtures/hello:hello_test",
+        "//tools/ci:actionlint_test",
+        "//typescript/tests/fixtures/hello:plain_test",
+    ],
+)
 
 # dx:begin exports
 exports_files(
-    ["typos.toml"],
+    [
+        "lychee.toml",
+        "typos.toml",
+    ],
     visibility = ["//.dx:__pkg__"],
 )
 # dx:end exports

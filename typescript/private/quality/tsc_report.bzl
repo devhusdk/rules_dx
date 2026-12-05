@@ -1,7 +1,7 @@
 """Test rule that exposes the tsc aspect output of one target."""
 
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("//core:defs.bzl", "starlark_test")
+load("//core/private/testing:defs.bzl", "starlark_test")
 load("//javascript:defs.bzl", "javascript_library")
 load("//typescript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 
@@ -21,14 +21,14 @@ tsc_report = rule(
     },
 )
 
-def tsc_stdout_test(name, report, expected, diagnostics = ""):
+def tsc_stdout_test(name, report, expected, diagnostics = "", size = "small"):
     """Declares the stdout check of one tsc report: a diff against the empty expected file, or one line per expected diagnostic without its path."""
     if diagnostics == "":
         diff_test(
             name = name,
             file1 = expected,
             file2 = report,
-            size = "small",
+            size = size,
             testonly = True,
         )
         return
@@ -36,23 +36,29 @@ def tsc_stdout_test(name, report, expected, diagnostics = ""):
         name = name,
         file_checks = {report: diagnostics},
         mode = "execution",
-        size = "small",
+        size = size,
         testonly = True,
     )
 
-def tsc_framework_cases(library_rule, ext, deps = [], diagnostics = {}):
-    """Declares the lib, bad, broken and clean libraries of one framework with their tsc reports and tests; diagnostics maps a case to its expected diagnostic lines."""
+# buildifier: disable=unnamed-macro
+def tsc_framework_cases(library_rule, lib, srcs, exit_expected, stdout_expected = {}, deps = [], diagnostics = {}):
+    """Declares a lib library and one library per case of a framework with their tsc reports and tests."""
+    for case in srcs:
+        if case not in exit_expected:
+            fail("tsc_framework_cases case %r has no exit_expected file" % case)
+        if (case in stdout_expected) == (case in diagnostics):
+            fail("tsc_framework_cases case %r needs exactly one of stdout_expected or diagnostics" % case)
     javascript_library(
         name = "lib",
-        srcs = ["lib.js"],
+        srcs = [lib],
         testonly = True,
     )
-    cases = ["bad", "broken", "clean"]
-    for case in cases:
+    for case, src in srcs.items():
         library_rule(
             name = case,
-            srcs = ["%s.%s" % (case, ext)],
+            srcs = [src],
             deps = [":lib"] + deps,
+            tags = ["manual"] if case in diagnostics else [],
             testonly = True,
         )
         for kind in ["stdout", "exit"]:
@@ -62,18 +68,17 @@ def tsc_framework_cases(library_rule, ext, deps = [], diagnostics = {}):
                 target = ":" + case,
                 testonly = True,
             )
-            if kind == "stdout":
-                tsc_stdout_test(
-                    name = "%s_stdout_test" % case,
-                    report = ":%s_stdout_report" % case,
-                    expected = "%s.stdout.expected" % case,
-                    diagnostics = diagnostics.get(case, ""),
-                )
-            else:
-                diff_test(
-                    name = "%s_exit_test" % case,
-                    file1 = "%s.exit.expected" % case,
-                    file2 = ":%s_exit_report" % case,
-                    size = "small",
-                    testonly = True,
-                )
+        tsc_stdout_test(
+            name = "%s_stdout_test" % case,
+            report = ":%s_stdout_report" % case,
+            expected = stdout_expected.get(case),
+            diagnostics = diagnostics.get(case, ""),
+            size = "small",
+        )
+        diff_test(
+            name = "%s_exit_test" % case,
+            file1 = exit_expected[case],
+            file2 = ":%s_exit_report" % case,
+            size = "small",
+            testonly = True,
+        )

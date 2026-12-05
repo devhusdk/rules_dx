@@ -1,23 +1,19 @@
+//! Parser for sorbet output.
+
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding};
 
 const TOOL: &str = "sorbet";
 
-/// Marks the end of an error URL: `... https://srb.help/7003`.
 const URL_PREFIX: &str = " https://srb.help/";
 
-/// Findings from the stderr of `srb tc` style runs of the `sorbet` binary
-/// (`--no-error-sections --color=never`), on exit 0 (clean) or 100 (errors).
+/// Parses sorbet.
 ///
-/// Each error starts with an unindented header `<path>:<line>: <message> https://srb.help/<code>`;
-/// the source excerpts and the "Got ... originating from" sections below it are indented and
-/// skipped. A run ends with `No errors! Great job.` or `Errors: <count>`; the count must equal
-/// the number of header lines, so an error Sorbet printed without a line (a missing file, a
-/// crash) fails the run instead of passing. `files` holds the paths of the owned sources as
-/// the run spells them; a header for any other file belongs to a dependency and is dropped.
-/// The rule is `sorbet/<code>`, `sorbet/error` when the URL is missing; every finding is an
-/// error, and Sorbet gives no column, so it is 1. Any other exit code fails the run.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_sorbet(
     output: &[u8],
     code: Option<i32>,
@@ -25,8 +21,8 @@ pub fn parse_sorbet(
 ) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(TOOL, output)?;
     match code {
-        Some(0) => return Ok(Vec::new()),
-        Some(100) => {}
+        Some(0i32) => return Ok(Vec::new()),
+        Some(100i32) => {}
         _ => {
             return Err(ParseError::shape(
                 TOOL,
@@ -34,7 +30,7 @@ pub fn parse_sorbet(
             ));
         }
     }
-    let mut headers = 0_usize;
+    let mut headers = 0usize;
     let mut counted: Option<usize> = None;
     let mut findings: Vec<FileFinding> = Vec::new();
     for line in text.lines() {
@@ -42,25 +38,25 @@ pub fn parse_sorbet(
             continue;
         }
         if let Some(count) = line.strip_prefix("Errors: ") {
-            counted =
-                Some(count.trim().parse().map_err(|_| {
-                    ParseError::shape(TOOL, format!("malformed error count: {line}"))
-                })?);
+            counted = Some(count.trim().parse().map_err(|error| {
+                ParseError::shape(TOOL, format!("malformed error count: {line}: {error}"))
+            })?);
             continue;
         }
-        let Some((path, number, message)) = header(line) else {
+        let Some((path, number, raw)) = header(line) else {
             continue;
         };
         headers += 1;
         if !files.contains(&path) {
             continue;
         }
-        let (message, rule) = match message.rfind(URL_PREFIX) {
-            Some(at) if !message[at + URL_PREFIX.len()..].is_empty() => (
-                message[..at].trim_end(),
-                format!("sorbet/{}", &message[at + URL_PREFIX.len()..]),
-            ),
-            _ => (message, "sorbet/error".to_owned()),
+        let url = raw
+            .rfind(URL_PREFIX)
+            .and_then(|at| raw.split_at_checked(at))
+            .and_then(|(head, from)| Some((head, from.strip_prefix(URL_PREFIX)?)));
+        let (message, rule) = match url {
+            Some((head, tail)) if !tail.is_empty() => (head.trim_end(), format!("sorbet/{tail}")),
+            _ => (raw, "sorbet/error".to_owned()),
         };
         findings.push(finding(
             TOOL,
@@ -91,7 +87,6 @@ pub fn parse_sorbet(
     Ok(findings)
 }
 
-/// The first lines of output, enough to name why a run failed.
 fn excerpt(out: &str) -> String {
     let text = out
         .lines()
@@ -107,14 +102,20 @@ fn excerpt(out: &str) -> String {
     }
 }
 
-/// Splits `<path>:<line>: <message>`; the path ends at the first `:<digits>: `.
 fn header(line: &str) -> Option<(&str, u64, &str)> {
     for (at, _) in line.match_indices(':') {
-        let rest = &line[at + 1..];
+        let Some(rest) = line.get(at + 1..) else {
+            continue;
+        };
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-        if digits > 0 && rest[digits..].starts_with(": ") && at > 0 {
-            let number = rest[..digits].parse().ok()?;
-            return Some((&line[..at], number, &rest[digits + 2..]));
+        let Some((number, after)) = rest.split_at_checked(digits) else {
+            continue;
+        };
+        if let Some(body) = after.strip_prefix(": ")
+            && digits > 0
+            && at > 0
+        {
+            return Some((line.get(..at)?, number.parse().ok()?, body));
         }
     }
     None
@@ -128,7 +129,8 @@ mod tests {
 
     #[test]
     fn sorbet_reports_owned_headers_sorted_and_skips_context() {
-        let found = parse_sorbet(ERRORS.as_bytes(), Some(100), &["/s/lib/a.rb"]).expect("parsed");
+        let found =
+            parse_sorbet(ERRORS.as_bytes(), Some(100i32), &["/s/lib/a.rb"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
             .map(|f| {
@@ -166,50 +168,54 @@ mod tests {
 
     #[test]
     fn sorbet_clean_and_dependency_only_runs_have_no_findings() {
-        assert!(
-            parse_sorbet(b"No errors! Great job.\n", Some(0), &["/s/a.rb"])
-                .expect("clean")
-                .is_empty()
-        );
-        assert!(
-            parse_sorbet(ERRORS.as_bytes(), Some(100), &["/s/other.rb"])
-                .expect("dependency only")
-                .is_empty()
-        );
+        let actual =
+            parse_sorbet(b"No errors! Great job.\n", Some(0i32), &["/s/a.rb"]).expect("clean");
+        assert!(actual.is_empty(), "{actual:?}");
+        let dependency_only = parse_sorbet(ERRORS.as_bytes(), Some(100i32), &["/s/other.rb"])
+            .expect("dependency only");
+        assert!(dependency_only.is_empty(), "{dependency_only:?}");
     }
 
     #[test]
     fn sorbet_unrecognised_output_fails_the_run() {
-        assert!(parse_sorbet(b"", Some(100), &[]).is_err());
-        assert!(parse_sorbet(b"boom\n", Some(1), &[]).is_err());
-        assert!(parse_sorbet(b"boom\n", None, &[]).is_err());
-        assert!(parse_sorbet(b"Errors: 1\n", Some(100), &["/s/a.rb"]).is_err());
-        // An error without a line number is counted but has no header.
+        assert!(parse_sorbet(b"", Some(100i32), &[]).err().is_some());
+        assert!(parse_sorbet(b"boom\n", Some(1i32), &[]).err().is_some());
+        assert!(parse_sorbet(b"boom\n", None, &[]).err().is_some());
+        assert!(
+            parse_sorbet(b"Errors: 1\n", Some(100i32), &["/s/a.rb"])
+                .err()
+                .is_some()
+        );
         assert!(
             parse_sorbet(
                 b"nonexist.rb: File Not Found https://srb.help/1004\nErrors: 1\n",
-                Some(100),
+                Some(100i32),
                 &["nonexist.rb"]
             )
-            .is_err()
+            .err()
+            .is_some()
         );
-        // The summary must match the header lines.
         assert!(
             parse_sorbet(
                 b"/s/a.rb:1: m https://srb.help/1\nErrors: 2\n",
-                Some(100),
+                Some(100i32),
                 &["/s/a.rb"]
             )
-            .is_err()
+            .err()
+            .is_some()
         );
-        assert!(parse_sorbet(b"/s/a.rb:1: m\nErrors: x\n", Some(100), &["/s/a.rb"]).is_err());
+        assert!(
+            parse_sorbet(b"/s/a.rb:1: m\nErrors: x\n", Some(100i32), &["/s/a.rb"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn sorbet_headers_without_a_url_use_the_generic_rule() {
         let found = parse_sorbet(
             b"/s/a b.rb:2: plain message\nErrors: 1\n",
-            Some(100),
+            Some(100i32),
             &["/s/a b.rb"],
         )
         .expect("parsed");

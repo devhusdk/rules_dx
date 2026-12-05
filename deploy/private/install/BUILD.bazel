@@ -1,7 +1,8 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
-load("//deploy/private/release:cosign_pins.bzl", "COSIGN_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -15,7 +16,9 @@ rust_library(
     crate_name = "dx_install_tools",
     crate_root = "src/lib.rs",
     deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/error:dx_error",
         "//cli/path:dx_path",
         "//cli/process:dx_process",
         "//deploy/private/release:dx_release_tools",
@@ -39,6 +42,7 @@ rust_binary(
 
 rust_test(
     name = "dx_install_tools_test",
+    size = "small",
     aliases = aliases(
         package_name = "deploy/private/dx_install_tools",
         normal = True,
@@ -54,6 +58,7 @@ rust_test(
 
 rust_test(
     name = "cosign_real_test",
+    size = "small",
     srcs = ["tests/cosign_real.rs"],
     aliases = aliases(
         package_name = "deploy/private/dx_install_tools",
@@ -71,7 +76,7 @@ rust_test(
     ],
     env = {
         "DX_COSIGN_BIN": "$(rootpath //deploy/private/release:cosign)",
-        "DX_COSIGN_VERSION": COSIGN_VERSION,
+        "DX_COSIGN_VERSION": SIGNING_COSIGN_VERSION,
         "DX_VERIFY_BIN": "$(rootpath :dx_verify)",
         "DX_COSIGN_FIXTURES": "$(rootpath tests/fixtures/ca.pem)",
     },
@@ -80,14 +85,10 @@ rust_test(
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
     }),
-    deps = all_crate_deps(
-        package_name = "deploy/private/dx_install_tools",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":dx_install_tools",
-        "//deploy/private/release:dx_release_tools",
         "//cli/test_scratch:dx_test_scratch",
+        "//deploy/private/release:dx_release_tools",
         "//tools/testing:dx_testing",
     ],
 )
@@ -114,4 +115,10 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

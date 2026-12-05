@@ -1,27 +1,38 @@
-#include <cstdio>
+#include <cstddef>
+#include <exception>
+#include <iostream>
 #include <vector>
 
 #include "cuda/tests/fixtures/rdc/axpy.h"
 
+namespace {
+constexpr int kCount = 1024;
+constexpr size_t kCountSize = static_cast<size_t>(kCount);
+constexpr float kAlpha = 2.0F;
+constexpr float kInitialY = 1.0F;
+} // namespace
+
 int main() {
-  const int n = 1024;
-  std::vector<float> x(n);
-  std::vector<float> y(n);
-  for (int i = 0; i < n; ++i) {
-    x[i] = static_cast<float>(i);
-    y[i] = 1.0f;
-  }
-  if (dx_rdc_device_count() == 0 ||
-      dx_rdc_axpy_gpu(n, 2.0f, x.data(), y.data()) != 0) {
-    for (int i = 0; i < n; ++i) {
-      y[i] = 1.0f;
+  try {
+    std::vector<float> x_values(kCountSize);
+    std::vector<float> y_values(kCountSize, kInitialY);
+    for (size_t i = 0; i < kCountSize; ++i) {
+      x_values.at(i) = static_cast<float>(i);
     }
-    dx_rdc_axpy_cpu(n, 2.0f, x.data(), y.data());
+    if (dx_rdc_device_count() == 0 ||
+        dx_rdc_axpy_gpu(kCount, x_values.data(), y_values.data(), kAlpha) !=
+            0) {
+      y_values.assign(kCountSize, kInitialY);
+      dx_rdc_axpy_cpu(kCount, x_values.data(), y_values.data(), kAlpha);
+    }
+    long long sum = 0;
+    for (const float value : y_values) {
+      sum += static_cast<long long>(value);
+    }
+    std::cout << "rdc n=" << kCount << " sum=" << sum << '\n';
+    return 0;
+  } catch (const std::exception &error) {
+    std::cerr << error.what() << '\n';
+    return 1;
   }
-  long long sum = 0;
-  for (int i = 0; i < n; ++i) {
-    sum += static_cast<long long>(y[i]);
-  }
-  std::printf("rdc n=%d sum=%lld\n", n, sum);
-  return 0;
 }

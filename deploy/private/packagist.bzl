@@ -1,7 +1,8 @@
 """Local-first Packagist updater for dx deploy."""
 
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget", "rlocation_path")
-load(":deployment.bzl", "dx_deployment")
+load("//core:rlocation.bzl", "rlocation_path")
+load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
+load(":deployment.bzl", "deployment")
 load(":validate_packagist.bzl", "packagist_composer_error", "packagist_name_error", "packagist_repository_error")
 
 def _packagist_config_impl(ctx):
@@ -28,7 +29,7 @@ _packagist_config = rule(
     doc = "Writes the deploy config for one Packagist deployment.",
     attrs = {
         "composer_json": attr.label(
-            doc = "The composer.json whose name must equal package.",
+            doc = "The Composer manifest whose name must equal package.",
             allow_single_file = True,
             mandatory = True,
         ),
@@ -56,7 +57,7 @@ def packagist_deploy(name, package, composer_json, repository_url, build_mode = 
         **attrs
     )
 
-    dx_deployment(
+    deployment(
         name = name,
         sbom = sbom,
         config = ":" + config_target,

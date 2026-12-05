@@ -6,8 +6,9 @@ load("@rules_julia//julia/pkg:julia_pkg_resolve_test.bzl", "julia_pkg_resolve_te
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/tools:julia_tool.bzl", "dx_julia_tool")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "Manifest.bazel.json",
@@ -32,7 +33,7 @@ dx_julia_tool(
 julia_pkg_resolve(
     name = "resolve",
     manifest_bazel_json = "Manifest.bazel.json",
-    manifests = {"Manifest.toml": "1.12"},
+    manifests = {"Manifest.toml": "1.13"},
     project_toml = "Project.toml",
     target_compatible_with = JULIA_COMPATIBLE_WITH,
 )
@@ -45,6 +46,7 @@ julia_pkg_resolve_test(
 
 rust_test(
     name = "jet_cli_test",
+    size = "small",
     srcs = ["jet_cli_test.rs"],
     aliases = aliases(
         package_name = "julia/private/tools/julia_jet",
@@ -60,7 +62,10 @@ rust_test(
     ],
     env = {"JULIA_JET": "$(rootpath :jet)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH,
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 real_source_target(
@@ -77,4 +82,10 @@ real_source_target(
         "Project.toml",
         "Cargo.toml",
     ],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

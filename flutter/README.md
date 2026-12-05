@@ -1,44 +1,92 @@
 # Flutter
 
-Pinned versions:
+This directory helps you build, run and test Flutter code with rules_dx.
 
-- rules_flutter 0.0.8
-- Flutter 3.47.8
+Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
+builds, from `@rules_dx//flutter:defs.bzl`.
+`extensions.bzl` holds the module extension: the part you call from
+`MODULE.bazel` to set up toolchains and dependencies.
+The tests live in `tests/`. The [Flutter page](https://devhusdk.github.io/rules_dx/docs/languages/flutter.html) shows
+setup, every rule and the tools dx runs.
 
-The fixture in `flutter/tests/runtime` builds a Flutter web app and runs one widget test. It needs no host Flutter, Dart, or Android SDK. It runs on Linux only.
-
-The app in `flutter/tests/fixtures/flutter-app` has a generated tips file, localized strings, a font, a web bundle with a browser test, and builds that fail on purpose. Linux hosts only.
-
-Build the fixture as an Android APK on Linux:
+Run the Flutter tests from a rules_dx checkout:
 
 ```sh
-bazel build //flutter/tests/fixtures/flutter-app/android:apk
+tools/dx test //flutter/...
 ```
 
-`flutter_android_app` wraps the upstream rule and uses `android_binary`, so no Gradle runs. Set `android_abi` to `arm64` (default) or `x64`. Device and emulator runs are not covered yet. Consumers need `use_repo` of `flutter_android_engine_arm64` and `flutter_android_engine_x64` and the managed `androidsdk` override from rules_dx.
+## Dependencies
 
-Consumers load the rules from `@rules_dx//flutter:defs.bzl`. rules_dx depends on rules_flutter and registers its toolchains.
+### Setup
 
-Start a project:
+rules_dx depends on rules_flutter and registers its toolchains, so you need no
+Flutter, Dart or Android SDK on your machine. Start a project:
 
 ```sh
-dx init demo-app
+dx init --apply demo-app
 ```
 
-Then add `rules_flutter` with a `flutter.pub` hub to `MODULE.bazel`, add a `pubspec.lock`, and declare `flutter_library` and `flutter_test` targets.
+Your `MODULE.bazel` needs only `bazel_dep(name = "rules_dx")`. You add no
+`rules_flutter` `bazel_dep`, no `flutter.toolchain` tag and no engine
+`use_repo`. [`tests/consumer`](https://github.com/devhusdk/rules_dx/blob/main/flutter/tests/consumer) is a minimal project.
 
-`flutter_web_app` builds the web bundle.
+To use another Flutter SDK, add a `bazel_dep` on `rules_flutter`, declare the
+SDK with a `flutter` tag and register the SDK toolchains yourself:
 
-```sh
-tools/dx test //flutter/tests/runtime/...
+```python
+flutter = use_extension("@rules_flutter//flutter:extensions.bzl", "flutter")
+use_repo(flutter, "flutter_toolchains")
+
+register_toolchains("@flutter_toolchains//:all")
 ```
 
-Regenerate the lock file:
+Choose the SDK with `flutter.use_sdk` or with
+`--@rules_flutter//flutter:sdk=<name>`. If the flag names an SDK and you did
+not register those toolchains, the build fails and names
+`register_toolchains`. The same holds when `flutter.use_sdk` chooses another
+SDK and you do not register the toolchains: the build fails instead of using
+the default SDK.
+
+When your code imports pub packages, add a `pubspec.lock` and declare a hub
+with the `pub` extension. A hub is a Bazel repository that holds one target
+per locked package:
+
+```python
+pub = use_extension("@rules_dx//flutter:extensions.bzl", "pub")
+pub.from_lock(
+    name = "my_flutter_deps",
+    lock = "//app:pubspec.lock",
+)
+use_repo(pub, "my_flutter_deps")
+```
+
+To write or refresh `pubspec.lock` for a package directory, run `pub get`
+from the pinned Flutter SDK:
 
 ```sh
-bazel run @rules_flutter//flutter:pub -- get --directory flutter/tests/runtime
+bazel run @rules_flutter//flutter/pub -- get --directory <dir>
 ```
 
 ## API docs
 
-`dart_doc_shard` in `@rules_dx//tools/docs/dart:defs.bzl` runs the pinned `dart doc` over a `flutter_library`. `dx docs` runs it on every Flutter library with a `lib/` source. `dart doc` is not available on `windows_arm64`, where rules_flutter ships no SDK.
+`dx docs` runs the pinned `dart doc` on every `flutter_library` with a `lib/`
+source. To declare a docs target yourself, use `dart_doc_shard` from
+`@rules_dx//dart:defs.bzl`. `dart doc` is not available on
+`windows_arm64`, where rules_flutter ships no SDK.
+
+## Packaging
+
+### Apps
+
+- `flutter_web_app` builds the web bundle.
+- `flutter_android_app` builds an Android app with `android_binary`, so no
+  Gradle runs. Set `android_abi` to `arm64`, the default, or `x64`. It needs
+  the managed `androidsdk` override from rules_dx.
+- `flutter_ios_app` and every target it creates build only on a macOS host.
+  Other hosts skip them as incompatible.
+
+### Profile builds
+
+To build a `flutter_application` in profile mode, write a transition that
+sets `@rules_dx//flutter:profile` to `True` and `//command_line_option:compilation_mode`
+to `opt`, and apply it to the app's label attribute.

@@ -2,6 +2,9 @@
 
 load(":applicability.bzl", "effective_classes")
 load(":policy.bzl", "CAPABILITIES")
+load(":sources.bzl", "is_workspace_file")
+
+visibility(["//core/...", "//ocaml/...", "//powershell/...", "//rust/...", "//terraform/...", "//typescript/..."])
 
 _SKIP_TAGS = ["no-" + capability for capability in CAPABILITIES]
 
@@ -37,13 +40,23 @@ def stage_sources(direct_sources, effective_classes):
             seen[path] = True
     return sorted(seen.keys())
 
+def _unknown_tool_error(authorized, adapters):
+    """Returns the error for an authorized tool missing from the adapter registry, else empty."""
+    for tool in authorized.keys():
+        if tool not in adapters:
+            return "pipeline: unknown tool '" + tool + "': not in the ruleset adapter registry"
+    return ""
+
+def pipeline_tool_error(family_selections, class_to_family, adapters):
+    """Returns the error pipeline_stages raises for a selected tool missing from the adapter registry, else empty."""
+    return _unknown_tool_error(authorize_classes(family_selections, class_to_family), adapters)
+
 def pipeline_stages(target_classes, capability, family_selections, class_to_family, adapters):
     """Returns the nonempty stages for one target/capability, in ruleset order."""
     authorized = authorize_classes(family_selections, class_to_family)
-    for tool in authorized.keys():
-        if tool not in adapters:
-            fail("pipeline: unknown tool '" + tool +
-                 "': not in the ruleset adapter registry")
+    error = _unknown_tool_error(authorized, adapters)
+    if error != "":
+        fail(error)
     stages = []
     for tool in adapters.keys():
         if tool not in authorized:
@@ -116,23 +129,32 @@ def aspect_family_selections(policy, capability):
     """Expands one capability across policy families."""
     return {family_id: getattr(policy.families[family_id], capability) for family_id in policy.families.keys()}
 
-def aspect_direct_maps(direct_sources, what):
-    """Splits provider sources into class/file/path maps."""
+def aspect_direct_maps_or_error(direct_sources, what):
+    """Splits provider sources into class/file/path maps, keeping main-repository files only; returns the error instead of failing."""
     direct_files = {}
     direct_paths = {}
     path_to_file = {}
     for class_id in direct_sources.keys():
-        files = direct_sources[class_id].to_list()
+        files = [f for f in direct_sources[class_id].to_list() if is_workspace_file(f)]
+        if len(files) == 0:
+            continue
         direct_files[class_id] = files
         paths = sorted([f.short_path for f in files])
         direct_paths[class_id] = paths
         for f in files:
             if ".." in f.short_path.split("/"):
-                fail(what + ": source path escapes workspace: '" + f.short_path + "'")
+                return ([], {}, {}, {}, what + ": source path escapes workspace: '" + f.short_path + "'")
             if f.short_path in path_to_file:
-                fail(what + ": duplicate source path '" + f.short_path + "' across classes; one target/capability pipeline needs one owner per path")
+                return ([], {}, {}, {}, what + ": duplicate source path '" + f.short_path + "' across classes; one target/capability pipeline needs one owner per path")
             path_to_file[f.short_path] = f
-    return (sorted(direct_files.keys()), direct_files, direct_paths, path_to_file)
+    return (sorted(direct_files.keys()), direct_files, direct_paths, path_to_file, "")
+
+def aspect_direct_maps(direct_sources, what):
+    """Splits provider sources into class/file/path maps, keeping main-repository files only."""
+    (target_classes, direct_files, direct_paths, path_to_file, error) = aspect_direct_maps_or_error(direct_sources, what)
+    if error != "":
+        fail(error)
+    return (target_classes, direct_files, direct_paths, path_to_file)
 
 def filter_pipeline_by_tools(resolved, allowed_tools):
     """Keeps only stages whose tool is in allowed_tools."""
@@ -171,9 +193,13 @@ def real_request_tool_env(key, value):
     """Builds one tool env entry of the request document."""
     return {"key": key, "value": value}
 
-def real_request_tool(binary_path = None, config_rel = None, edition = None, files = [], env = [], upstream = [], search_paths = [], dialect = None, path_tools = [], args = []):
+def real_request_tool(binary_path = None, config_rel = None, edition = None, files = [], file_lists = [], dep_lists = [], env = [], upstream = [], search_paths = [], dialect = None, path_tools = [], args = []):
     """Builds one tool entry of the versioned runner request document."""
     entry = {"env": env, "files": files, "upstream": upstream}
+    if file_lists:
+        entry["file_lists"] = file_lists
+    if dep_lists:
+        entry["dep_lists"] = dep_lists
     if search_paths:
         entry["search_paths"] = search_paths
     if path_tools:
@@ -190,8 +216,8 @@ def real_request_tool(binary_path = None, config_rel = None, edition = None, fil
         entry["dialect"] = dialect
     return entry
 
-def real_request_doc(producer, capability, stages, sources, siblings, resolves, tools, scratch_parent = None, unsafe_fixes = False):
-    """Builds the versioned quality-runner request document; unsafe_fixes is written only when set."""
+def real_request_doc(producer, capability, stages, sources, siblings, resolves, tools, scratch_parent = None, unsafe_fixes = False, resolve_lists = []):
+    """Builds the versioned quality-runner request document; resolve_lists and unsafe_fixes are written only when set."""
     doc = {
         "capability": capability,
         "producer": producer,
@@ -204,6 +230,8 @@ def real_request_doc(producer, capability, stages, sources, siblings, resolves, 
     }
     if scratch_parent != None:
         doc["scratch_parent"] = scratch_parent
+    if resolve_lists:
+        doc["resolve_lists"] = resolve_lists
     if unsafe_fixes:
         doc["unsafe_fixes"] = True
     return doc

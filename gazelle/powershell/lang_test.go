@@ -130,6 +130,24 @@ powershell_library(name = "mixed", srcs = ["Greet.psm1", "helpers.ps1"])
 	}
 }
 
+func TestGenerateKeepsExistingLibraryName(t *testing.T) {
+	file := buildFile(t, `powershell_library(name = "greet_lib", srcs = ["Greet.psd1", "Greet.psm1"])
+
+powershell_binary(name = "greet", srcs = ["Hello.ps1"], deps = [":greet_lib"])
+`)
+	lang := NewLanguage()
+	result := generateArgs(t, lang, "pkg/greet", file, greetPackage)
+	if lang.(*pwshLang).Failed() {
+		t.Fatal("generation failed")
+	}
+	if got, want := names(result), "powershell_library:greet_lib:Greet.psd1+Greet.psm1,powershell_test:greet_test:Greet.Tests.ps1"; got != want {
+		t.Errorf("generated %s, want %s", got, want)
+	}
+	if len(result.Empty) != 0 {
+		t.Errorf("removed %d rules, want none", len(result.Empty))
+	}
+}
+
 func TestGenerateWithoutSourcesRemovesOnlyOwnedRules(t *testing.T) {
 	file := buildFile(t, `powershell_library(name = "greet", srcs = ["Greet.psm1"])
 
@@ -205,8 +223,22 @@ func TestResolveModuleNamesAreCaseSensitive(t *testing.T) {
 	}
 }
 
-func TestUnresolvedHint(t *testing.T) {
-	if strings.Contains(UnresolvedHint, "dx_ignore_import") || !strings.Contains(UnresolvedHint, "case-sensitively") {
-		t.Errorf("hint = %q", UnresolvedHint)
+func TestResolveMapsRunfilesModuleToRulesDx(t *testing.T) {
+	lang := NewLanguage().(*pwshLang)
+	cfg := config.New()
+	resolver := &resolve.Configurer{}
+	resolver.RegisterFlags(nil, "update", cfg)
+	if err := resolver.CheckFlags(nil, cfg); err != nil {
+		t.Fatal(err)
+	}
+	resolver.Configure(cfg, "app", nil)
+	lang.Configure(cfg, "app", nil)
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+	index.Finish()
+
+	r := rule.NewRule(LibraryKind, "app")
+	lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"BazelRunfiles"}), label.New("", "app", "app"))
+	if got := strings.Join(r.AttrStrings("deps"), ","); got != "@rules_dx//powershell:runfiles" || lang.Failed() {
+		t.Errorf("deps = %s (failed=%v), want @rules_dx//powershell:runfiles", got, lang.Failed())
 	}
 }

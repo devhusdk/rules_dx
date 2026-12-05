@@ -2,6 +2,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use dx_plan::disk::WARN_BELOW_ENV;
 use serde_json::{Value, json};
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
@@ -28,7 +29,7 @@ fn result(label: &str, status: &str, cached: bool, xml: &Path) -> Value {
         body["cachedLocally"] = json!(true);
     }
     json!({
-        "id": {"testResult": {"label": label, "run": 1, "shard": 1, "attempt": 1, "configuration": {"id": "cfg1"}}},
+        "id": {"testResult": {"label": label, "run": 1_i32, "shard": 1_i32, "attempt": 1_i32, "configuration": {"id": "cfg1"}}},
         "testResult": body,
     })
 }
@@ -44,7 +45,7 @@ fn run(
     Option<String>,
     Option<Value>,
 ) {
-    let scratch = dx_test_scratch::scratch("dx-case-launcher-");
+    let scratch = dx_test_scratch::scratch("dx-case-launcher-").unwrap();
     let base = scratch.path().to_path_buf();
     let workspace = base.join("ws");
     let bin = base.join("bin");
@@ -56,6 +57,7 @@ fn run(
     fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
     fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
+    dx_testing::empty_git_repo(&workspace);
     let fresh = logs.join("fresh.xml");
     let warm = logs.join("warm.xml");
     fs::write(&fresh, FRESH_XML).expect("fresh xml");
@@ -87,6 +89,7 @@ fn run(
         .env("PATH", bin.as_os_str())
         .env("HOME", &base)
         .env("TMPDIR", &tmp)
+        .env(WARN_BELOW_ENV, "0")
         .env("FAKE_BEP", bep)
         .env("FAKE_EXIT", exit.to_string())
         .stdin(Stdio::null())
@@ -110,7 +113,7 @@ fn run(
     )
 }
 
-fn of_kind<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
+fn of_kind<'input>(events: &'input [Value], kind: &str) -> Vec<&'input Value> {
     events
         .iter()
         .filter(|event| event["event"] == kind)
@@ -120,7 +123,7 @@ fn of_kind<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
 #[test]
 fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
     let (code, events, err, report, results) = run("FAILED", false, 3);
-    assert_eq!(code, Some(3), "{events:?}\n{err}");
+    assert_eq!(code, Some(3i32), "{events:?}\n{err}");
     assert!(of_kind(&events, "test_case").is_empty(), "{events:?}");
     let outcomes = of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{events:?}");
@@ -141,12 +144,17 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
     let finished = events.last().expect("events");
     assert_eq!(finished["event"], json!("command_finished"));
     assert_eq!(finished["results_complete"], json!(true));
-    assert_eq!(
-        finished["tests"],
-        json!({"passed": 1, "failed": 1, "cached": 1, "no_cases": 0, "skipped": 0})
-    );
-    let results = results.expect("results report");
-    let cases: Vec<(String, String, String)> = results["results"]
+    for (count, want) in [
+        ("passed", 1i32),
+        ("failed", 1i32),
+        ("cached", 1i32),
+        ("skipped", 0i32),
+        ("no_cases", 0i32),
+    ] {
+        assert_eq!(finished["tests"][count], json!(want), "{count}: {finished}");
+    }
+    let results_2 = results.expect("results report");
+    let mut cases: Vec<(String, String, String)> = results_2["results"]
         .as_array()
         .expect("results")
         .iter()
@@ -165,29 +173,27 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
                 .collect::<Vec<_>>()
         })
         .collect();
-    let expect = |target: &str, name: &str, outcome: &str| {
-        (target.to_owned(), name.to_owned(), outcome.to_owned())
-    };
-    assert_eq!(
-        cases,
-        vec![
-            expect("//io:warm", "parses", "passed"),
-            expect("//io:warm", "later", "skipped"),
-            expect("//math:fresh", "adds", "passed"),
-            expect("//math:fresh", "divides", "failed"),
-        ],
-        "{results}"
-    );
-    let report = report.expect("junit report");
+    let mut want: Vec<(String, String, String)> = [
+        ("//io:warm", "parses", "passed"),
+        ("//io:warm", "later", "skipped"),
+        ("//math:fresh", "adds", "passed"),
+        ("//math:fresh", "divides", "failed"),
+    ]
+    .map(|(target, name, outcome)| (target.to_owned(), name.to_owned(), outcome.to_owned()))
+    .to_vec();
+    want.sort();
+    cases.sort();
+    assert_eq!(cases, want, "{results_2}");
+    let report_2 = report.expect("junit report");
     for name in ["parses", "later", "adds", "divides"] {
-        assert!(report.contains(&format!("name=\"{name}\"")), "{report}");
+        assert!(report_2.contains(&format!("name=\"{name}\"")), "{report_2}");
     }
 }
 
 #[test]
 fn a_removed_report_in_a_renamed_consumer_is_incomplete() {
     let (code, events, err, _, _) = run("PASSED", true, 0);
-    assert_eq!(code, Some(1), "{events:?}\n{err}");
+    assert_eq!(code, Some(1i32), "{events:?}\n{err}");
     let outcomes = of_kind(&events, "test_outcome");
     let warm = outcomes
         .iter()
@@ -204,5 +210,5 @@ fn a_removed_report_in_a_renamed_consumer_is_incomplete() {
     );
     let finished = events.last().expect("events");
     assert_eq!(finished["results_complete"], json!(false));
-    assert_eq!(finished["exit_code"], json!(1));
+    assert_eq!(finished["exit_code"], json!(1i32));
 }

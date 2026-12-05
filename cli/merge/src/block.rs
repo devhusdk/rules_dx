@@ -1,32 +1,42 @@
-//! A marked block of text that is added or replaced in place.
-
 use crate::Error;
 
-/// The byte range of the block, including one trailing line break.
+/// Span.
+#[must_use]
+#[inline]
 pub fn span(text: &str, begin: &str, end: &str) -> Option<(usize, usize)> {
     let start = text.find(begin)?;
-    let stop = start + text[start..].find(end)? + end.len();
-    let stop = if text[stop..].starts_with("\r\n") {
+    let stop = start + text.get(start..)?.find(end)? + end.len();
+    let after = text.get(stop..)?;
+    let line_end = if after.starts_with("\r\n") {
         stop + 2
-    } else if text[stop..].starts_with('\n') {
+    } else if after.starts_with('\n') {
         stop + 1
     } else {
         stop
     };
-    Some((start, stop))
+    Some((start, line_end))
 }
 
-/// Whether the text has the begin marker but no end marker after it.
+/// Orphaned.
+#[must_use]
+#[inline]
 pub fn orphaned(text: &str, begin: &str, end: &str) -> bool {
     text.contains(begin) && span(text, begin, end).is_none()
 }
 
-/// The line break the text uses.
+/// Eol.
+#[must_use]
+#[inline]
 pub fn eol(text: &str) -> &'static str {
     if text.contains("\r\n") { "\r\n" } else { "\n" }
 }
 
-/// The text with `block` (LF, markers included) replaced or appended and every other byte kept.
+/// Merge.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn merge(text: &str, begin: &str, end: &str, block: &str) -> Result<String, Error> {
     if orphaned(text, begin, end) {
         return Err(Error::OrphanedMarker {
@@ -35,20 +45,23 @@ pub fn merge(text: &str, begin: &str, end: &str, block: &str) -> Result<String, 
         });
     }
     let eol = eol(text);
-    let block = block.replace('\n', eol);
-    Ok(match span(text, begin, end) {
-        Some((start, stop)) => format!("{}{}{}", &text[..start], block, &text[stop..]),
-        None => {
-            let mut out = text.to_owned();
-            if !out.is_empty() && !out.ends_with('\n') {
-                out.push_str(eol);
-            }
-            if !out.is_empty() {
-                out.push_str(eol);
-            }
-            out.push_str(&block);
-            out
+    let mut body = block.replace("\r\n", "\n").replace('\n', eol);
+    Ok(if let Some((start, stop)) = span(text, begin, end) {
+        let rest = text.get(stop..).unwrap_or_default();
+        if !rest.is_empty() && !body.is_empty() && !body.ends_with('\n') {
+            body.push_str(eol);
         }
+        format!("{}{}{}", text.get(..start).unwrap_or_default(), body, rest)
+    } else {
+        let mut out = text.to_owned();
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push_str(eol);
+        }
+        if !out.is_empty() && !out.ends_with("\n\n") && !out.ends_with("\n\r\n") {
+            out.push_str(eol);
+        }
+        out.push_str(&body);
+        out
     })
 }
 
@@ -96,5 +109,30 @@ mod tests {
         let out = merge(old, B, E, BLOCK).unwrap();
         assert!(out.starts_with("\u{feff}  odd \t\n"));
         assert!(out.ends_with("\n\n\ttail"));
+    }
+
+    #[test]
+    fn a_crlf_block_stays_single_crlf() {
+        let old = "top\r\n<!-- b -->\r\nold\r\n<!-- e -->\r\n";
+        let block = "<!-- b -->\r\nbody\r\n<!-- e -->\r\n";
+        let out = merge(old, B, E, block).unwrap();
+        assert_eq!(out, "top\r\n<!-- b -->\r\nbody\r\n<!-- e -->\r\n");
+    }
+
+    #[test]
+    fn a_block_without_a_line_break_does_not_join_the_next_line() {
+        let old = "top\n<!-- b -->\nold\n<!-- e -->\nbottom\n";
+        let out = merge(old, B, E, "<!-- b -->\nbody\n<!-- e -->").unwrap();
+        assert_eq!(out, "top\n<!-- b -->\nbody\n<!-- e -->\nbottom\n");
+    }
+
+    #[test]
+    fn a_trailing_blank_line_is_not_doubled() {
+        assert_eq!(
+            merge("# Mine\n\n", B, E, BLOCK).unwrap(),
+            format!("# Mine\n\n{BLOCK}")
+        );
+        let out = merge("# Mine\r\n\r\n", B, E, BLOCK).unwrap();
+        assert!(out.starts_with("# Mine\r\n\r\n<!-- b -->"), "{out:?}");
     }
 }

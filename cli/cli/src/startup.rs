@@ -1,21 +1,12 @@
 use std::io;
 use std::path::Path;
 
-fn temp_var() -> &'static str {
-    if cfg!(windows) {
-        "TMP or TEMP"
-    } else {
-        "TMPDIR"
-    }
-}
+pub use dx_exec_core::common::temp_path_not_utf8;
+use dx_exec_core::common::temp_var;
 
-pub fn temp_path_not_utf8() -> String {
-    format!(
-        "temporary event path is not UTF-8; set {} to a directory with a UTF-8 path",
-        temp_var()
-    )
-}
-
+#[must_use]
+/// Temp dir failure.
+#[inline]
 pub fn temp_dir_failure(base: &Path, error: &io::Error) -> String {
     let var = temp_var();
     format!(
@@ -24,6 +15,9 @@ pub fn temp_dir_failure(base: &Path, error: &io::Error) -> String {
     )
 }
 
+#[must_use]
+/// Working dir failure.
+#[inline]
 pub fn working_dir_failure(error: &io::Error) -> String {
     format!("cannot read working directory: {error}; cd into an existing directory")
 }
@@ -31,25 +25,11 @@ pub fn working_dir_failure(error: &io::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn temp_path_not_utf8_names_the_variable() {
-        let var = if cfg!(windows) {
-            "TMP or TEMP"
-        } else {
-            "TMPDIR"
-        };
-        assert_eq!(
-            temp_path_not_utf8(),
-            format!(
-                "temporary event path is not UTF-8; set {var} to a directory with a UTF-8 path"
-            )
-        );
-    }
+    use std::io::ErrorKind;
 
     #[test]
     fn temp_dir_failure_names_directory_and_variable() {
-        let error = io::Error::new(io::ErrorKind::PermissionDenied, "denied");
+        let error = io::Error::new(ErrorKind::PermissionDenied, "denied");
         let message = temp_dir_failure(Path::new("/var/tmp/dx"), &error);
         let var = if cfg!(windows) {
             "TMP or TEMP"
@@ -66,7 +46,7 @@ mod tests {
 
     #[test]
     fn working_dir_failure_says_to_cd_into_existing_directory() {
-        let error = io::Error::new(io::ErrorKind::NotFound, "gone");
+        let error = io::Error::new(ErrorKind::NotFound, "gone");
         assert_eq!(
             working_dir_failure(&error),
             "cannot read working directory: gone; cd into an existing directory"

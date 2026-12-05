@@ -1,0 +1,54 @@
+load("//core/modules:versions.bzl", "RUBY_VERSION")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load(":defs_tests.bzl", "ruby_wrapper_contract_tests")
+load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gems_frozen_tests", "ruby_metadata_tests", "ruby_toolchain_contract_tests")
+
+package(default_visibility = ["//visibility:private"])
+
+exports_files(["defs_tests.bzl"])
+
+ruby_toolchain_contract_tests(
+    name = "toolchain_contract_tests",
+    size = "small",
+)
+
+ruby_metadata_tests(
+    name = "metadata",
+    size = "small",
+)
+
+ruby_crlf_tests(
+    name = "crlf",
+    size = "small",
+)
+
+ruby_gems_frozen_tests(
+    name = "gems_frozen_test",
+    size = "small",
+)
+
+ruby_wrapper_contract_tests(
+    name = "wrapper_contract_tests",
+    size = "small",
+)
+
+ide_acquisition_test(
+    name = "ide_acquisition_test",
+    size = "small",
+    binary = "@ruby//:ruby",
+    expected = RUBY_VERSION,
+    version_args = ["--version"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "toolchain_tests.bzl",
+        "defs_tests.bzl",
+    ],
+    tags = ["corpus"],
+    visibility = ["//tools/ci:__pkg__"],
+)

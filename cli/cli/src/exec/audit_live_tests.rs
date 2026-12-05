@@ -1,0 +1,1299 @@
+use super::test_support::{Harness, TEST_AUDIT_TODAY, json_events, temp_dir};
+use alloc::rc::Rc;
+use core::cell::RefCell;
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::lock_hubs;
+use dx_audit::advisory;
+use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
+use dx_audit::secrets;
+use dx_audit::secrets::TOOL_ENV_VAR;
+use dx_audit::secrets::TOOL_LABEL;
+use dx_plan::args;
+use dx_plan::args::AffectedHandoff;
+use dx_plan::resolve::QueryResult;
+use dx_plan::resolve::QueryRunner;
+use dx_process::capture;
+use dx_process::capture::DEFAULT_TIMEOUT;
+use dx_process::{ChildStatus, Runner};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process;
+use std::thread;
+
+const NPM_LOCK: &str = "lockfileVersion: '9.0'\n\npackages:\n\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n";
+pub(super) const GO_ADVISORY: &str = r#"[{"id":"GHSA-go-test-0001","package":"github.com/google/go-cmp","versions":">=v0.5.0, <v0.7.0","severity":"high","fixed":["v0.7.0"],"set":"go"}]"#;
+const GO_PACKAGE: &str = "github.com/google/go-cmp";
+
+pub(super) struct AuditRunner {
+    pub calls: Rc<RefCell<Vec<Vec<String>>>>,
+    pub code: Option<i32>,
+    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
+    pub envs: Rc<RefCell<Vec<Vec<(String, String)>>>>,
+    pub sarif: Option<String>,
+    pub trivy_report: Option<String>,
+}
+
+impl AuditRunner {
+    pub(super) fn clean() -> Self {
+        Self {
+            calls: Rc::new(RefCell::new(Vec::new())),
+            code: Some(0),
+            envs: Rc::new(RefCell::new(Vec::new())),
+            sarif: None,
+            trivy_report: None,
+        }
+    }
+
+    pub(super) fn with_sarif(code: Option<i32>, sarif: &str) -> Self {
+        Self {
+            calls: Rc::new(RefCell::new(Vec::new())),
+            code,
+            envs: Rc::new(RefCell::new(Vec::new())),
+            sarif: Some(sarif.to_owned()),
+            trivy_report: None,
+        }
+    }
+}
+
+impl Runner for AuditRunner {
+    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+        if var == TOOL_ENV_VAR {
+            dx_process::PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
+        } else if var == "DX_TRIVY" && self.trivy_report.is_some() {
+            dx_process::PinnedVar::Path(PathBuf::from(hermetic_trivy()))
+        } else {
+            dx_process::PinnedVar::Unset
+        }
+    }
+
+    fn run(&self, argv: &[String], _cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        self.calls.borrow_mut().push(argv.to_vec());
+        self.envs.borrow_mut().push(
+            env.iter()
+                .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+                .collect(),
+        );
+        if let Some(sarif) = self.sarif.as_ref() {
+            for (index, arg) in argv.iter().enumerate() {
+                if arg == "--report-path"
+                    && let Some(path) = argv.get(index.saturating_add(1))
+                {
+                    fs::write(path, sarif.as_bytes()).expect("write the fake report");
+                }
+            }
+        }
+        if argv.iter().any(|arg| arg == "--download-db-only")
+            && let Some(at) = argv.iter().position(|arg| arg == "--cache-dir")
+            && let Some(cache) = argv.get(at.saturating_add(1))
+        {
+            let db = Path::new(cache).join("db");
+            fs::create_dir_all(&db).expect("fake trivy db");
+            fs::write(db.join("metadata.json"), "{}").expect("fake trivy metadata");
+        }
+        if let Some(report) = self.trivy_report.as_ref() {
+            for (index, arg) in argv.iter().enumerate() {
+                if arg == "--output"
+                    && let Some(path) = argv.get(index.saturating_add(1))
+                {
+                    fs::write(path, report.as_bytes()).expect("write the fake report");
+                }
+            }
+        }
+        Ok(ChildStatus {
+            code: self.code,
+            signal: None,
+        })
+    }
+
+    fn run_hermetic(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        self.run(argv, cwd, env)
+    }
+}
+
+struct UnpinnedRunner(AuditRunner, dx_process::PinnedVar);
+
+impl Runner for UnpinnedRunner {
+    fn pinned_tool(&self, _var: &str) -> dx_process::PinnedVar {
+        self.1.clone()
+    }
+
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        self.0.run(argv, cwd, env)
+    }
+
+    fn run_hermetic(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        self.0.run(argv, cwd, env)
+    }
+}
+
+struct RealGitleaks {
+    tool: PathBuf,
+}
+
+impl Runner for RealGitleaks {
+    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+        if var == TOOL_ENV_VAR {
+            dx_process::PinnedVar::Path(self.tool.clone())
+        } else {
+            dx_process::PinnedVar::Unset
+        }
+    }
+
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        self.run_hermetic(argv, cwd, env)
+    }
+
+    fn run_hermetic(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        dx_process::BinaryRunner::new(false, |_| {}).run_hermetic(argv, cwd, env)
+    }
+}
+
+struct RealGit;
+
+impl QueryRunner for RealGit {
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if argv.first().map(String::as_str) != Some("git") {
+            return Err(io::Error::other(format!("unexpected query {argv:?}")));
+        }
+        let output = capture::run_captured(capture::git(cwd).args(&argv[1..]), DEFAULT_TIMEOUT)
+            .map_err(io::Error::other)?;
+        Ok(QueryResult {
+            code: output.code,
+            stdout: output.stdout,
+            stderr: output.stderr,
+        })
+    }
+}
+
+pub(super) fn hermetic_gitleaks() -> String {
+    if cfg!(windows) {
+        r"C:\hermetic\gitleaks.exe".to_owned()
+    } else {
+        "/hermetic/gitleaks".to_owned()
+    }
+}
+
+pub(super) fn hermetic_trivy() -> String {
+    if cfg!(windows) {
+        r"C:\hermetic\trivy.exe".to_owned()
+    } else {
+        "/hermetic/trivy".to_owned()
+    }
+}
+
+pub(super) fn run_with(
+    argv: &[&str],
+    runner: &AuditRunner,
+    setup: &dyn Fn(&Harness),
+) -> (i32, String, String) {
+    run_on(argv, runner, TEST_AUDIT_TODAY, setup)
+}
+
+pub(super) fn manifest_of(ecosystem: Ecosystem) -> &'static str {
+    ecosystem.manifest_name()
+}
+
+fn hubs_module() -> String {
+    format!(
+        r#"
+bazel_dep(name = "rules_rust", version = "0.75.0")
+bazel_dep(name = "gazelle", version = "0.54.0")
+bazel_dep(name = "rules_jvm_external", version = "7.1")
+bazel_dep(name = "aspect_rules_js", version = "2.0.0")
+bazel_dep(name = "rules_py", version = "2.0.0-alpha.11")
+
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate.from_cargo(
+    name = "cargo",
+    cargo_lockfile = "//cc/private/tools/context:{cargo_lock}",
+    lockfile = "//:cargo-bazel-lock.json",
+    manifests = ["//cc/private/tools/context:{cargo_manifest}"],
+)
+
+maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.install(
+    name = "maven",
+    lock_file = "//third_party/jvm:{maven_lock}",
+)
+
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "npm", pnpm_lock = "//:{npm_lock}")
+npm.npm_translate_lock(name = "npm-adopt", pnpm_lock = "//javascript/tests/fixtures/adopt_js_ts:{npm_lock}")
+npm.npm_translate_lock(name = "npm-adopt-polyglot", pnpm_lock = "//examples/adopt-polyglot:{npm_lock}")
+npm.npm_translate_lock(name = "npm-tools", pnpm_lock = "//javascript/private/quality:{npm_lock}")
+
+go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//third_party/go:{go_mod}")
+
+nuget = use_extension("//csharp:extensions.bzl", "nuget")
+nuget.lock(name = "nuget", lock = "//third_party/dotnet:{nuget_lock}")
+"#,
+        cargo_lock = Ecosystem::Cargo.lockfile(),
+        cargo_manifest = manifest_of(Ecosystem::Cargo),
+        maven_lock = Ecosystem::Maven.lockfile(),
+        npm_lock = Ecosystem::Npm.lockfile(),
+        nuget_lock = Ecosystem::Nuget.lockfile(),
+        go_mod = manifest_of(Ecosystem::Go),
+    )
+}
+
+pub(super) fn write_hubs(harness: &Harness) {
+    harness.write_source("MODULE.bazel", &hubs_module());
+}
+
+fn run_on(
+    argv: &[&str],
+    runner: &AuditRunner,
+    audit_today: &str,
+    setup: &dyn Fn(&Harness),
+) -> (i32, String, String) {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    use dx_plan::args::parse;
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let id = COUNTER.fetch_add(1, Ordering::SeqCst);
+    let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
+    let invocation = parse(&words).expect("parse");
+    let mut harness = Harness::new(&format!(
+        "audit-live-{}-{}-{}",
+        thread::current().name().unwrap_or("test").replace(':', "_"),
+        argv.join("-").replace('/', "_"),
+        id
+    ));
+    harness.audit_today = Some(audit_today.to_owned());
+    write_hubs(&harness);
+    setup(&harness);
+    harness.execute_with(&invocation, runner)
+}
+
+pub(super) fn clean_workspace(harness: &Harness) {
+    write_all_lock_families(harness);
+    write_cargo_license_lock(harness);
+    write_mit_licenses(harness);
+}
+
+pub(super) fn clean_workspace_with_advisories(harness: &Harness) {
+    clean_workspace(harness);
+    write_all_empty_advisories(harness);
+}
+
+pub(super) fn write_all_lock_families(harness: &Harness) {
+    write_cargo_lock(harness);
+    write_npm_locks(harness);
+    write_maven_lock(harness);
+    write_nuget_lock(harness);
+    write_go_mod(harness);
+    harness.write_source(
+        &format!(
+            "third_party/powershell/{}",
+            Ecosystem::PowerShell.lockfile()
+        ),
+        "{\n  \"modules\": {}\n}\n",
+    );
+}
+
+pub(super) fn write_all_lock_families_with_advisories(harness: &Harness) {
+    write_all_lock_families(harness);
+    write_all_empty_advisories(harness);
+}
+
+pub(super) fn write_cargo_license_set(harness: &Harness) {
+    write_cargo_lock(harness);
+    write_cargo_license_lock(harness);
+    write_cargo_inventory_licenses(harness);
+}
+
+pub(super) fn write_cargo_lock(harness: &Harness) {
+    harness.write_source("cargo-bazel-lock.json", r#"{"packages": {}}"#);
+    harness.write_source(
+        &format!("cc/private/tools/context/{}", Ecosystem::Cargo.lockfile()),
+        "[[package]]\nname = \"serde\"\nversion = \"1.0.100\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+    );
+    seed_yanked(harness, "cargo", &["serde"]);
+}
+
+fn write_empty_cargo_lock(harness: &Harness) {
+    harness.write_source("cargo-bazel-lock.json", r#"{"packages": {}}"#);
+    harness.write_source(
+        &format!("cc/private/tools/context/{}", Ecosystem::Cargo.lockfile()),
+        "[[package]]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+    );
+}
+
+pub(super) fn write_cargo_license_lock(harness: &Harness) {
+    harness.write_source(
+        "cargo-bazel-lock.json",
+        r#"{"packages": {"serde 1.0.100": {"license": "MIT"}}}"#,
+    );
+}
+
+pub(super) fn write_maven_lock(harness: &Harness) {
+    harness.write_source(
+        &format!("third_party/jvm/{}", Ecosystem::Maven.lockfile()),
+        r#"{"artifacts": {}}"#,
+    );
+}
+
+pub(super) fn write_nuget_lock(harness: &Harness) {
+    harness.write_source(
+        &format!("third_party/dotnet/{}", Ecosystem::Nuget.lockfile()),
+        "{}\n",
+    );
+    harness.write_source(
+        &format!(
+            "third_party/dotnet/{}",
+            lock_hubs::state_of("nuget").expect("hub")
+        ),
+        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n",
+    );
+}
+
+pub(super) fn write_mit_licenses(harness: &Harness) {
+    harness.write_source(
+        "license.toml",
+        "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n",
+    );
+}
+
+pub(super) fn write_cargo_inventory_licenses(harness: &Harness) {
+    harness.write_source(
+        "license.toml",
+        "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"serde\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.100\"\ntext_present = true\n",
+    );
+}
+
+pub(super) fn write_go_mod(harness: &Harness) {
+    harness.write_source(
+        &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
+        "module rules_dx/third_party/go\n\ngo 1.24.12\n\nrequire (\n\tgithub.com/bazelbuild/buildtools v0.0.0-20250930140053-2eb4fccefb52 // indirect\n\tgithub.com/google/go-cmp v0.6.0\n\tgithub.com/pmezard/go-difflib v1.0.0\n)\n",
+    );
+}
+
+fn npm_family_locks() -> [String; 3] {
+    let lock = Ecosystem::Npm.lockfile();
+    [
+        format!("javascript/tests/fixtures/adopt_js_ts/{lock}"),
+        format!("examples/adopt-polyglot/{lock}"),
+        format!("javascript/private/quality/{lock}"),
+    ]
+}
+
+pub(super) fn write_npm_locks(harness: &Harness) {
+    harness.write_source(Ecosystem::Npm.lockfile(), NPM_LOCK);
+    for rel in npm_family_locks() {
+        harness.write_source(&rel, NPM_LOCK);
+    }
+}
+
+pub(super) fn write_advisory(harness: &Harness, set: &str, json: &str) {
+    let family = advisory::advisory_family(set).expect("supported set needs a family");
+    write_cached(harness, family, TEST_AUDIT_TODAY, json);
+}
+
+pub(super) fn write_cached(harness: &Harness, family: &str, date: &str, json: &str) {
+    harness.write_source(&format!(".dx/local/advisory/{date}/{family}.json"), json);
+}
+
+fn yanked_rel(key: &str) -> String {
+    let family = advisory::yanked_family(key).expect("a set with yanked versions");
+    format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/{family}.json")
+}
+
+fn edit_yanked(
+    harness: &Harness,
+    key: &str,
+    edit: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>),
+) {
+    let rel = yanked_rel(key);
+    let mut map = fs::read_to_string(harness.workspace.join(&rel))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    edit(&mut map);
+    harness.write_source(&rel, &serde_json::Value::Object(map).to_string());
+}
+
+pub(super) fn seed_yanked(harness: &Harness, key: &str, names: &[&str]) {
+    edit_yanked(harness, key, &|map| {
+        for name in names {
+            map.entry((*name).to_owned())
+                .or_insert_with(|| serde_json::json!([]));
+        }
+    });
+}
+
+pub(super) fn write_yanked(harness: &Harness, key: &str, name: &str, versions: &[&str]) {
+    edit_yanked(harness, key, &|map| {
+        drop(map.insert(name.to_owned(), serde_json::json!(versions)));
+    });
+}
+
+#[test]
+pub(super) fn audit_live_yanked_cargo_version_fails_the_audit() {
+    let (code, out, err) = run_with(
+        &["security", "//cc/private/tools/context:hello"],
+        &AuditRunner::clean(),
+        &|harness| {
+            write_cargo_lock(harness);
+            write_advisory(harness, "cargo", "[]");
+            write_yanked(harness, "cargo", "serde", &["1.0.100"]);
+        },
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    let shown = format!("{out}{err}");
+    assert!(
+        shown.contains("serde@1.0.100 is yanked from crates.io"),
+        "{shown}"
+    );
+}
+
+#[test]
+pub(super) fn audit_live_missing_yanked_data_is_never_clean() {
+    for (extra, code_word) in [
+        (None, CODE_ADVISORY_REFRESH_FAILED),
+        (Some("--offline"), "offline_required"),
+    ] {
+        let mut argv = vec!["security", "--output=json"];
+        argv.extend(extra);
+        argv.push("//cc/private/tools/context:hello");
+        let (code, out, err) = run_with(&argv, &AuditRunner::clean(), &|harness| {
+            write_cargo_lock(harness);
+            write_advisory(harness, "cargo", "[]");
+            harness.write_source(&yanked_rel("cargo"), "{}");
+        });
+        assert_eq!(code, 1i32, "{extra:?}: {out}{err}");
+        assert!(out.contains(code_word), "{extra:?}: {out}{err}");
+        assert!(out.contains("cargo-yanked"), "{extra:?}: {out}{err}");
+    }
+}
+
+pub(super) fn write_all_empty_advisories(harness: &Harness) {
+    for set in ["cargo", "npm", "maven", "nuget", "go"] {
+        write_advisory(harness, set, "[]");
+    }
+    seed_yanked(harness, "cargo", &["serde"]);
+}
+
+#[test]
+pub(super) fn audit_live_clean_runs_gitleaks_and_exits_zero() {
+    let runner = AuditRunner::clean();
+    let (code, out, err) = run_with(&["security", "//..."], &runner, &|harness| {
+        write_all_lock_families_with_advisories(harness);
+    });
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(out.contains("Running audit security for //..."), "{out}");
+    assert!(out.contains("audit security: clean"), "{out}");
+    assert_eq!(err, "", "{err}");
+    assert_eq!(runner.calls.borrow().len(), 1);
+    assert_eq!(runner.calls.borrow()[0][0], hermetic_gitleaks());
+    assert!(runner.calls.borrow()[0].contains(&"--redact".to_owned()));
+    assert!(
+        runner.envs.borrow()[0]
+            .iter()
+            .any(|entry| entry.0 == "TMPDIR")
+    );
+    assert!(!runner.envs.borrow()[0].iter().any(|entry| entry.0 == "PATH"));
+    assert!(
+        !runner.envs.borrow()[0]
+            .iter()
+            .any(|entry| entry.0 == "GITLEAKS_CONFIG")
+    );
+}
+
+fn run_affected_handoff(name: &str, argv: &[&str], runner: &AuditRunner) -> (i32, String, String) {
+    use dx_plan::args::parse;
+    use dx_testing::cli::strings;
+    let mut invocation = parse(&strings(argv)).expect("parse");
+    invocation.targets = Vec::new();
+    invocation.affected_handoff = Some(AffectedHandoff::default());
+    let harness = Harness::new(name);
+    write_hubs(&harness);
+    harness.execute_with(&invocation, runner)
+}
+
+#[test]
+pub(super) fn audit_live_affected_handoff_with_no_owned_sets_runs_only_the_secrets_scan() {
+    let runner = AuditRunner::clean();
+    let (code, out, err) =
+        run_affected_handoff("audit-live-affected-none", &["security", "//..."], &runner);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(
+        out.contains("Running audit security for no dependency sets"),
+        "{out}"
+    );
+    assert!(!out.contains("//..."), "{out}");
+    assert!(out.contains("audit security: clean"), "{out}");
+    assert!(!out.contains("no advisory coverage"), "{out}");
+    assert!(!out.contains("advisory_refresh_failed"), "{out}");
+    assert!(!err.contains("advisory_refresh_failed"), "{err}");
+    assert_eq!(runner.calls.borrow().len(), 1);
+    assert_eq!(runner.calls.borrow()[0][0], hermetic_gitleaks());
+    let json_runner = AuditRunner::clean();
+    let (json_code, json_out, json_err) = run_affected_handoff(
+        "audit-live-affected-none-json",
+        &["security", "//...", "--output=json"],
+        &json_runner,
+    );
+    assert_eq!(json_code, 0i32, "{json_out}{json_err}");
+    assert!(
+        json_events(&json_out)
+            .iter()
+            .any(|event| event["event"] == "command_started"),
+        "{json_out}"
+    );
+    assert_eq!(json_runner.calls.borrow().len(), 1);
+}
+
+#[test]
+pub(super) fn audit_live_secrets_findings_fail_with_redacted_summary() {
+    let github = format!("{}{}", "ghp_", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8");
+    let generic = format!("{}{}", "sk-live-", "51H7x9yQ2wE4rT6yU8iO0p");
+    let sarif = format!(
+        "{{\"version\": \"2.1.0\", \"runs\": [{{\"tool\": {{\"driver\": {{\"name\": \"gitleaks\"}}}}, \"results\": [{{\"ruleId\": \"gitleaks/aws-key\", \"message\": {{\"text\": \"leaked AKIAIOSFODNN7EXAMPLE in src/app.py\"}}, \"fingerprints\": {{\"secret\": \"AKIAIOSFODNN7EXAMPLE\"}}, \"partialFingerprints\": {{\"secret/v1\": \"{github}\"}}, \"properties\": {{\"secret\": \"{generic}\"}}, \"locations\": [{{\"physicalLocation\": {{\"artifactLocation\": {{\"uri\": \"src/app.py\"}}, \"region\": {{\"snippet\": {{\"text\": \"key = 'AKIAIOSFODNN7EXAMPLE'\"}}}}}}}}]}}]}}]}}"
+    );
+    let runner = AuditRunner::with_sarif(Some(1i32), &sarif);
+    let (code, out, err) = run_with(&["security"], &runner, &|harness| {
+        write_all_lock_families_with_advisories(harness);
+    });
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(err.contains("audit_failed"), "{err}");
+    assert!(err.contains("audit security"), "{err}");
+    assert!(out.contains("[gitleaks/"), "{out}");
+    let json_runner = AuditRunner::with_sarif(Some(1i32), &sarif);
+    let (json_code, json_out, json_err) = run_with(
+        &["security", "//...", "--output=json"],
+        &json_runner,
+        &|harness| {
+            write_all_lock_families_with_advisories(harness);
+        },
+    );
+    assert_eq!(json_code, 1i32, "{json_out}{json_err}");
+    assert!(
+        json_events(&json_out)
+            .iter()
+            .any(|event| event["event"] == "diagnostic" && event["tool"] == "gitleaks"),
+        "{json_out}"
+    );
+    for secret in ["AKIAIOSFODNN7EXAMPLE", github.as_str(), generic.as_str()] {
+        assert!(!out.contains(secret), "{out}");
+        assert!(!err.contains(secret), "{err}");
+        assert!(!json_out.contains(secret), "{json_out}");
+        assert!(!json_err.contains(secret), "{json_err}");
+    }
+    assert!(runner.calls.borrow()[0].contains(&"--redact".to_owned()));
+}
+
+fn run_unpinned(
+    name: &str,
+    runner: &UnpinnedRunner,
+    setup: &dyn Fn(&Harness),
+) -> (i32, String, String, Vec<Vec<String>>, Vec<Vec<String>>) {
+    use dx_plan::args::parse;
+    use dx_testing::cli::strings;
+    assert!(runner.pinned_tool(TOOL_ENV_VAR).path().is_none());
+    let invocation = parse(&strings(&["security"])).expect("parse");
+    let harness = Harness::new(name);
+    write_hubs(&harness);
+    write_all_lock_families_with_advisories(&harness);
+    setup(&harness);
+    let (code, out, err) = harness.execute_with(&invocation, runner);
+    let expressions = harness.query.expressions.borrow();
+    let calls = harness
+        .query
+        .calls
+        .borrow()
+        .iter()
+        .zip(expressions.iter())
+        .filter(|&(_, expression)| !expression.contains("_oci_config"))
+        .map(|(call, _)| call.clone())
+        .collect();
+    let info_calls = harness.query.info_calls.borrow().clone();
+    (code, out, err, calls, info_calls)
+}
+
+fn script_cquery(harness: &Harness, code: i32, stdout: &str, stderr: &str) {
+    harness.query.outputs.borrow_mut().push(QueryResult {
+        code: Some(code),
+        stdout: stdout.as_bytes().to_vec(),
+        stderr: stderr.as_bytes().to_vec(),
+    });
+}
+
+#[test]
+fn audit_live_rejects_a_relative_gitleaks_var_before_any_query() {
+    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::NotAbsolute);
+    let (code, _out, err, calls, info_calls) = run_unpinned("audit-relative", &runner, &|_| {});
+    assert_eq!(code, 1i32, "{err}");
+    assert!(err.contains("must be an absolute path"), "{err}");
+    assert!(err.contains("ambient PATH lookup is rejected"), "{err}");
+    assert!(calls.is_empty(), "{calls:?}");
+    assert!(info_calls.is_empty(), "{info_calls:?}");
+    assert!(runner.0.calls.borrow().is_empty(), "no launch");
+}
+
+#[test]
+pub(super) fn audit_live_without_hermetic_tool_fails_closed() {
+    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
+    let (code, _out, err, calls, info_calls) = run_unpinned("audit-no-tool", &runner, &|harness| {
+        script_cquery(harness, 1, "", "ERROR: no such repository '@dx_tools'\n");
+    });
+    assert_eq!(code, 1i32, "{err}");
+    assert!(err.contains("audit_failed"), "{err}");
+    assert!(err.contains("secrets auditor unavailable"), "{err}");
+    assert!(err.contains("ambient PATH lookup is rejected"), "{err}");
+    assert!(err.contains("DX_GITLEAKS_BIN"), "{err}");
+    assert!(err.contains("no such repository"), "{err}");
+    assert!(err.contains(&secrets::resolve_command()), "{err}");
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    for word in ["cquery", "--output=files", TOOL_LABEL] {
+        assert!(calls[0].contains(&word.to_owned()), "{calls:?}");
+    }
+    assert!(info_calls.is_empty(), "{info_calls:?}");
+    assert!(runner.0.calls.borrow().is_empty(), "no ambient launch");
+}
+
+#[test]
+pub(super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset() {
+    let base = temp_dir("audit-gitleaks-base");
+    let tool = base.path().join("external").join("x").join("gitleaks");
+    fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
+    fs::write(&tool, b"").expect("tool");
+    let base_text = base.path().to_string_lossy().into_owned();
+    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
+    let (code, out, err, calls, info_calls) =
+        run_unpinned("audit-resolve-tool", &runner, &|harness| {
+            script_cquery(harness, 0, "external/x/gitleaks\n", "");
+            harness.query.script_info(&format!("{base_text}\n"));
+        });
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(out.contains("audit security: clean"), "{out}");
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(info_calls.len(), 1, "{info_calls:?}");
+    assert!(info_calls[0].ends_with(&["info".to_owned(), "output_base".to_owned()]));
+    let launches = runner.0.calls.borrow();
+    assert_eq!(launches.len(), 1, "{launches:?}");
+    assert_eq!(launches[0][0], tool.to_string_lossy());
+}
+
+#[test]
+pub(super) fn audit_live_missing_resolved_artifact_fails_closed() {
+    let base = temp_dir("audit-gitleaks-missing");
+    let base_text = base.path().to_string_lossy().into_owned();
+    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
+    let (code, _out, err, _calls, _info_calls) =
+        run_unpinned("audit-missing-tool", &runner, &|harness| {
+            script_cquery(harness, 0, "external/x/gitleaks\n", "");
+            harness.query.script_info(&base_text);
+        });
+    assert_eq!(code, 1i32, "{err}");
+    assert!(err.contains("audit_failed"), "{err}");
+    assert!(err.contains("no file is there"), "{err}");
+    assert!(err.contains("gitleaks"), "{err}");
+    assert!(err.contains(&secrets::resolve_command()), "{err}");
+    assert!(runner.0.calls.borrow().is_empty(), "no launch");
+}
+
+#[test]
+pub(super) fn audit_live_vuln_findings_fail_and_git_is_incomplete() {
+    let runner = AuditRunner::clean();
+    let (code, _out, err) = run_with(&["security"], &runner, &|harness| {
+        harness.write_source("cargo-bazel-lock.json", r#"{"packages": {}}"#);
+        harness.write_source(
+            &format!("cc/private/tools/context/{}", Ecosystem::Cargo.lockfile()),
+            "[[package]]\nname = \"git-dep\"\nversion = \"0.1.0\"\nsource = \"git+https://github.com/example/git-dep#abc123\"\n",
+        );
+        write_npm_locks(harness);
+        write_maven_lock(harness);
+        write_nuget_lock(harness);
+        write_go_mod(harness);
+        write_all_empty_advisories(harness);
+    });
+    assert_eq!(code, 1i32, "{err}");
+    assert!(err.contains("audit_failed"), "{err}");
+    assert!(err.contains("incomplete"), "{err}");
+}
+
+#[test]
+pub(super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
+    let runner = AuditRunner::clean();
+    let (code, _out, err) = run_with(&["security"], &runner, &|harness| {
+        write_cargo_lock(harness);
+        harness.write_source(
+            Ecosystem::Npm.lockfile(),
+            "lockfileVersion: '9.0'\npackages:\n  'git-dep@github:user/repo#abc123':\n    resolution: {repo: 'https://github.com/user/repo.git', commit: abc123}\n",
+        );
+        write_maven_lock(harness);
+        write_nuget_lock(harness);
+        write_go_mod(harness);
+        write_all_empty_advisories(harness);
+    });
+    assert_eq!(code, 1i32, "{err}");
+    assert!(err.contains("audit_failed"), "{err}");
+    assert!(err.contains("incomplete"), "{err}");
+    assert!(err.contains("git-dep"), "{err}");
+}
+
+#[test]
+pub(super) fn audit_live_npm_family_locks_are_assessed_against_the_shared_npm_snapshot() {
+    for (scope, rel) in [
+        (
+            "javascript/tests/fixtures/adopt_js_ts/app",
+            &format!(
+                "javascript/tests/fixtures/adopt_js_ts/{}",
+                Ecosystem::Npm.lockfile()
+            ),
+        ),
+        (
+            "examples/adopt-polyglot/frontend",
+            &format!("examples/adopt-polyglot/{}", Ecosystem::Npm.lockfile()),
+        ),
+        (
+            &format!("javascript/private/quality/{}", manifest_of(Ecosystem::Npm)),
+            &format!("javascript/private/quality/{}", Ecosystem::Npm.lockfile()),
+        ),
+    ] {
+        let runner = AuditRunner::clean();
+        let (code, _out, err) = run_with(&["security", scope], &runner, &|harness| {
+            harness.write_source(
+                rel,
+                "lockfileVersion: '9.0'\n\npackages:\n\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n",
+            );
+            write_advisory(
+                harness,
+                "npm",
+                r#"[{"id":"GHSA-npm-test-0001","package":"react","versions":">=18.0.0, <18.3.0","severity":"high","fixed":["18.3.0"],"set":"npm"}]"#,
+            );
+        });
+        assert_eq!(code, 1i32, "{scope} must fail: {err}");
+        assert!(err.contains("audit_failed"), "{scope}: {err}");
+        assert!(
+            err.contains("1 vulnerability findings"),
+            "{scope} must be assessed: {err}"
+        );
+    }
+}
+
+#[test]
+pub(super) fn audit_live_npm_family_locks_are_clean_when_no_advisory_matches() {
+    let runner = AuditRunner::clean();
+    let (code, out, err) = run_with(&["security", "//..."], &runner, &|harness| {
+        clean_workspace_with_advisories(harness);
+    });
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(out.contains("audit security: clean"), "{out}");
+    assert!(
+        !out.contains("no advisory coverage for npm-adopt"),
+        "npm-adopt is covered: {out}"
+    );
+}
+
+#[test]
+pub(super) fn audit_live_go_advisory_findings_fail_instead_of_empty_clean() {
+    let runner = AuditRunner::clean();
+    let (code, _out, err) = run_with(&["security", "//third_party/go:go"], &runner, &|harness| {
+        write_go_mod(harness);
+        write_advisory(
+            harness,
+            "go",
+            r#"[{"id":"GHSA-go-test-0001","package":"github.com/google/go-cmp","versions":">=v0.5.0, <v0.7.0","severity":"high","fixed":["v0.7.0"],"set":"go"}]"#,
+        );
+    });
+    assert_eq!(code, 1i32, "{err}");
+    assert!(err.contains("audit_failed"), "{err}");
+    assert!(err.contains("1 vulnerability findings"), "{err}");
+}
+
+#[test]
+pub(super) fn audit_live_unmaintained_advisory_fails_the_audit() {
+    let unmaintained =
+        GO_ADVISORY.replace("\"set\":\"go\"", "\"set\":\"go\",\"kind\":\"unmaintained\"");
+    let (code, out, err) = run_with(
+        &["security", "//third_party/go:go"],
+        &AuditRunner::clean(),
+        &|harness| {
+            write_go_mod(harness);
+            write_advisory(harness, "go", &unmaintained);
+        },
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    let shown = format!("{out}{err}");
+    assert!(shown.contains("GHSA-go-test-0001"), "{shown}");
+    assert!(shown.contains("unmaintained"), "{shown}");
+}
+
+fn security_exception(set: &str, package: &str, versions: &str, expires: &str) -> String {
+    let mut text = String::from("[[exception]]\nadvisory = \"GHSA-go-test-0001\"\n");
+    for (key, value) in [
+        ("package", package),
+        ("set", set),
+        ("versions", versions),
+        ("reason", "reviewed"),
+        ("expires", expires),
+    ] {
+        text = format!("{text}{key} = {value:?}\n");
+    }
+    text
+}
+
+fn go_exception(versions: &str, expires: &str) -> String {
+    security_exception("go", GO_PACKAGE, versions, expires)
+}
+
+fn security_with_go_advisory(exceptions: &str) -> (i32, String, String) {
+    security_with_go_advisory_file(&format!("schema_version = 1\n{exceptions}"))
+}
+
+fn security_with_go_advisory_file(security_toml: &str) -> (i32, String, String) {
+    run_with(
+        &["security", "//third_party/go:go"],
+        &AuditRunner::clean(),
+        &|harness| {
+            write_go_mod(harness);
+            write_advisory(harness, "go", GO_ADVISORY);
+            harness.write_source("security.toml", security_toml);
+        },
+    )
+}
+
+#[test]
+pub(super) fn audit_live_security_toml_exempts_only_a_matching_live_finding() {
+    for (name, security_toml, expected, detail) in [
+        (
+            "cover",
+            go_exception(">=v0.6.0, <v0.7.0", "2999-01-01"),
+            0i32,
+            "clean",
+        ),
+        (
+            "wrong-version",
+            go_exception(">=v0.7.0", "2999-01-01"),
+            1i32,
+            "1 vulnerability findings",
+        ),
+        (
+            "wrong-package",
+            security_exception("go", "other/module", ">=v0.6.0", "2999-01-01"),
+            1i32,
+            "on other/module matches no finding",
+        ),
+        (
+            "expired",
+            go_exception(">=v0.6.0, <v0.7.0", "2000-01-01"),
+            1i32,
+            "risk exception expired 2000-01-01",
+        ),
+    ] {
+        let (code, out, err) = security_with_go_advisory(&security_toml);
+        assert_eq!(code, expected, "{name}: {out}{err}");
+        assert!(
+            format!("{out}{err}").contains(detail),
+            "{name} must report {detail:?}: {out}{err}"
+        );
+    }
+}
+
+#[test]
+pub(super) fn audit_live_security_toml_exceptions_outside_the_scope_stay_unreported() {
+    let security_toml = format!(
+        "{}{}",
+        go_exception(">=v0.6.0, <v0.7.0", "2999-01-01"),
+        security_exception("npm", "react", ">=18.0.0", "2999-01-01")
+    );
+    let (code, out, err) = security_with_go_advisory(&security_toml);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(out.contains("audit security: clean"), "{out}");
+    assert!(
+        !format!("{out}{err}").contains("matches no finding"),
+        "{out}{err}"
+    );
+}
+
+#[test]
+pub(super) fn audit_live_invalid_security_toml_fails_without_assessing() {
+    for (text, detail) in [
+        (
+            "schema_version = 99\n",
+            "schema_version 99 is not accepted; the only accepted value is 1",
+        ),
+        (
+            &go_exception(">=v0.6.0", "2999-01-01"),
+            "schema_version is missing",
+        ),
+    ] {
+        let (code, out, err) = security_with_go_advisory_file(text);
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert!(err.contains(detail), "{err}");
+        assert!(err.contains("security.toml"), "{err}");
+    }
+}
+
+#[test]
+pub(super) fn audit_live_obsolete_security_toml_exception_fails_the_run() {
+    let obsolete = security_exception("go", "github.com/spf13/cobra", ">=v1.0.0", "2999-01-01");
+    let (code, out, err) = security_with_go_advisory(&obsolete);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(err.contains("matches no finding"), "{err}");
+}
+
+#[test]
+pub(super) fn audit_live_missing_advisory_fails_never_empty_clean() {
+    let runner = AuditRunner::clean();
+    let (code, out, err) = run_with(
+        &["security", "//cc/private/tools/context:hello"],
+        &runner,
+        &|harness| {
+            write_cargo_lock(harness);
+        },
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        err.contains("dx: advisory_refresh_failed: audit security:"),
+        "{err}"
+    );
+    assert!(!out.contains("audit security: clean"), "{out}");
+}
+
+#[test]
+pub(super) fn audit_live_offline_uses_the_newest_cached_day() {
+    let serde = r#"[{"id":"RUSTSEC-2020-0001","package":"serde","versions":">=1.0.0","severity":"high","fixed":[],"set":"cargo"}]"#;
+    let setup = |harness: &Harness| {
+        write_cargo_lock(harness);
+        write_cached(harness, "cargo", "2026-01-01", "[]");
+        write_cached(harness, "cargo", "2026-01-10", serde);
+    };
+    let (code, out, err) = run_with(
+        &["security", "--offline", "//cc/private/tools/context:hello"],
+        &AuditRunner::clean(),
+        &setup,
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        format!("{out}{err}").contains("RUSTSEC-2020-0001"),
+        "{out}{err}"
+    );
+    let (code_8, out_6, err_8) = run_with(
+        &["security", "//cc/private/tools/context:hello"],
+        &AuditRunner::clean(),
+        &setup,
+    );
+    assert_eq!(code_8, 1i32, "{out_6}{err_8}");
+    assert!(err_8.contains("advisory_refresh_failed"), "{out_6}{err_8}");
+}
+
+#[test]
+pub(super) fn audit_live_missing_advisory_json_error_code_is_advisory_refresh_failed() {
+    let (code, out, err) = run_with(
+        &[
+            "security",
+            "--output=json",
+            "//cc/private/tools/context:hello",
+        ],
+        &AuditRunner::clean(),
+        &|harness| {
+            write_cargo_lock(harness);
+        },
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    let events = json_events(&out);
+    let error = events
+        .iter()
+        .find(|event| event["event"] == "error")
+        .expect("error event");
+    assert_eq!(
+        error["code"],
+        serde_json::json!(CODE_ADVISORY_REFRESH_FAILED),
+        "{out}"
+    );
+}
+
+#[test]
+pub(super) fn audit_live_unreadable_cached_advisory_fails() {
+    let (code, out, err) = run_with(
+        &["security", "//cc/private/tools/context:hello"],
+        &AuditRunner::clean(),
+        &|harness| {
+            write_cargo_lock(harness);
+            write_advisory(harness, "cargo", "not json");
+        },
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        err.contains("dx: advisory_refresh_failed: audit security:"),
+        "{err}"
+    );
+    assert!(!out.contains("audit security: clean"), "{out}");
+}
+
+#[test]
+pub(super) fn audit_live_license_clean_and_denied() {
+    let runner = AuditRunner::clean();
+    let (code, out, err) = run_with(&["license"], &runner, &clean_workspace);
+    assert_eq!(
+        code, 1i32,
+        "{out}{err} clean cargo license but missing notice plus UNKNOWN npm must fail distributed"
+    );
+    assert!(err.contains("audit_failed"), "{err}");
+
+    let runner_7 = AuditRunner::clean();
+    let (code_7, out_5, err_7) = run_with(
+        &["license", "//cc/private/tools/context:hello"],
+        &runner_7,
+        &|harness| {
+            write_cargo_license_set(harness);
+        },
+    );
+    assert_eq!(code_7, 0i32, "{out_5}{err_7}");
+    assert!(out_5.contains("audit license: clean"), "{out_5}");
+}
+
+fn write_junit_exception(harness: &Harness) {
+    harness.write_source(
+        &format!("third_party/jvm/{}", Ecosystem::Maven.lockfile()),
+        r#"{"artifacts": {"junit:junit": {"version": "4.13.2"}}}"#,
+    );
+    harness.write_source(
+        "license.toml",
+        "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = [\"EPL-1.0\"]\ndeny = []\n\n[[exception]]\npackage = \"junit:junit\"\nset = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\nreason = \"Test approval.\"\nexpires = \"2999-01-01\"\n\n[[inventory]]\npackage = \"junit:junit\"\nset = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\ntext_present = true\n",
+    );
+}
+
+#[test]
+pub(super) fn audit_live_license_exception_expiry_follows_the_audit_date() {
+    let runner = AuditRunner::clean();
+    let (code, _out, err) = run_on(
+        &["license", "//third_party/jvm:maven_install"],
+        &runner,
+        "3000-01-02",
+        &write_junit_exception,
+    );
+    assert_eq!(code, 1i32, "{err}");
+    assert!(
+        err.contains("expired 2999-01-01 (audit date 3000-01-02)"),
+        "{err}"
+    );
+}
+
+#[test]
+pub(super) fn audit_live_license_skips_exceptions_for_sets_outside_the_run() {
+    let runner = AuditRunner::clean();
+    let (code, out, err) = run_with(&["license", "//:demo"], &runner, &|harness| {
+        harness.write_source(
+            Ecosystem::Npm.lockfile(),
+            "lockfileVersion: '9.0'\npackages:\n  react@18.2.0: {}\n",
+        );
+        write_empty_cargo_lock(harness);
+        harness.write_source(
+                "license.toml",
+                "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = [\"EPL-1.0\"]\ndeny = []\n\n[[exception]]\npackage = \"junit:junit\"\nset = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\nreason = \"Test approval.\"\nexpires = \"2999-01-01\"\n\n[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\ntext_present = true\n",
+            );
+    });
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(out.contains("audit license: clean"), "{out}");
+}
+
+#[test]
+pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
+    let runner = AuditRunner::clean();
+    let (code, out, err) = run_with(&["license", "//:demo"], &runner, &|harness| {
+        harness.write_source(
+            Ecosystem::Npm.lockfile(),
+            "lockfileVersion: '9.0'\npackages:\n  react@18.2.0: {}\n",
+        );
+        write_empty_cargo_lock(harness);
+        harness.write_source(
+                "license.toml",
+                "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\ntext_present = true\n",
+            );
+    });
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(out.contains("audit license: clean"), "{out}");
+
+    let runner_6 = AuditRunner::clean();
+    let (code_6, _out, err_6) = run_with(&["license", "//:demo"], &runner_6, &|harness| {
+        harness.write_source(
+            Ecosystem::Npm.lockfile(),
+            "lockfileVersion: '9.0'\npackages:\n  react@18.2.0: {}\n",
+        );
+        write_empty_cargo_lock(harness);
+        write_mit_licenses(harness);
+    });
+    assert_eq!(code_6, 1i32, "{err_6}");
+    assert!(err_6.contains("audit_failed"), "{err_6}");
+
+    let runner_5 = AuditRunner::clean();
+    let (code_5, out_4, err_5) = run_with(
+        &["license", "//third_party/jvm:maven_install"],
+        &runner_5,
+        &write_junit_exception,
+    );
+    assert_eq!(code_5, 0i32, "{out_4}{err_5} {code_5}");
+    assert!(out_4.contains("audit license: clean"), "{out_4}");
+
+    let runner_4 = AuditRunner::clean();
+    let (code_4, out_3, err_4) = run_with(
+        &["license", "//third_party/dotnet:dotnet"],
+        &runner_4,
+        &|harness| {
+            harness.write_source(
+                &format!("third_party/dotnet/{}", Ecosystem::Nuget.lockfile()),
+                "{}\n",
+            );
+            harness.write_source(
+                &format!("third_party/dotnet/{}", lock_hubs::state_of("nuget").expect("hub")),
+                "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    FSharp.Core (10.1.201)\n",
+            );
+            harness.write_source(
+                "license.toml",
+                "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"FSharp.Core\"\nset = \"nuget\"\nlicense = \"MIT\"\nversions = \"10.1.201\"\ntext_present = true\n",
+            );
+        },
+    );
+    assert_eq!(code_4, 0i32, "{out_3}{err_4}");
+    assert!(out_3.contains("audit license: clean"), "{out_3}");
+
+    let runner_3 = AuditRunner::clean();
+    let (code_3, out_2, err_3) = run_with(
+        &["license", "//third_party/go:go"],
+        &runner_3,
+        &|harness| {
+            harness.write_source(
+                &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
+                "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/hello v1.0.0\n",
+            );
+            harness.write_source(
+                "license.toml",
+                "schema_version = 1\n[policy.distributed]\nallow = [\"BSD-3-Clause\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"example.com/hello\"\nset = \"go\"\nlicense = \"BSD-3-Clause\"\nversions = \"v1.0.0\"\ntext_present = true\n",
+            );
+        },
+    );
+    assert_eq!(code_3, 0i32, "{out_2}{err_3}");
+    assert!(out_2.contains("audit license: clean"), "{out_2}");
+
+    let runner_2 = AuditRunner::clean();
+    let (code_2, _out_2, err_2) = run_with(
+        &["license", "//third_party/go:go"],
+        &runner_2,
+        &|harness| {
+            harness.write_source(
+                &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
+                "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/hello v1.0.0\n",
+            );
+            harness.write_source(
+                "license.toml",
+                "schema_version = 1\n[policy.distributed]\nallow = [\"BSD-3-Clause\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"example.com/hello\"\nset = \"go\"\nlicense = \"BSD-3-Clause\"\nversions = \"v1.0.0\"\n",
+            );
+        },
+    );
+    assert_eq!(code_2, 1i32, "{err_2}");
+    assert!(err_2.contains("audit_failed"), "{err_2}");
+}
+
+#[test]
+pub(super) fn audit_live_target_scopes_to_owning_set_only() {
+    let runner = AuditRunner::clean();
+    let (code, out, err) = run_with(&["license", "//third_party/go:go"], &runner, &|harness| {
+        write_go_mod(harness);
+        harness.write_source(
+                "license.toml",
+                "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[distribution]\ninternal = [\"//third_party/go:go\"]\n",
+            );
+    });
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(out.contains("audit license: clean"), "{out}");
+    assert_eq!(runner.calls.borrow().len(), 0);
+}
+
+fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<String>) {
+    let tool = dx_testing::env_file("DX_TEST_GITLEAKS");
+    let tool_2 = std::path::absolute(tool).expect("absolute gitleaks path");
+    let runner = RealGitleaks { tool: tool_2 };
+    let bazel = dx_exec_reports::pinned_tool::QueryBazel {
+        query_runner: &RealGit,
+        workspace: &harness.workspace,
+        startup: &[],
+    };
+    let (findings, incomplete, _) = dx_exec_audit::run_secrets(
+        &harness.workspace,
+        &runner,
+        &RealGit,
+        &bazel,
+        &harness.temp,
+        process::id(),
+        1,
+        false,
+    );
+    let mut paths: Vec<String> = findings
+        .into_iter()
+        .filter_map(|finding| finding.path)
+        .map(|path| path.replace('\\', "/"))
+        .collect();
+    paths.sort();
+    paths.dedup();
+    (paths, incomplete)
+}
+
+#[test]
+fn real_gitleaks_skips_git_ignored_paths_but_scans_tracked_and_untracked_files() {
+    let token = format!("{}{}", "ghp_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
+    let line = format!("token = \"{token}\"\n");
+    for own_config in [false, true] {
+        let harness = Harness::new(&format!("audit-real-gitleaks-{own_config}"));
+        let root = harness.workspace.as_path();
+        drop(dx_test_scratch::git(root, root, &["init", "-q"]).unwrap());
+        harness.write_source(".gitignore", "ign/\nlocal.env\n");
+        harness.write_source("ign/x.txt", &line);
+        harness.write_source("ign/kept.txt", &line);
+        harness.write_source("local.env", &line);
+        harness.write_source("untracked.txt", &line);
+        if own_config {
+            harness.write_source(
+                ".gitleaks.toml",
+                "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"never-matches-anything\"]\n",
+            );
+        }
+        drop(dx_test_scratch::git(root, root, &["add", ".gitignore"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["add", "-f", "ign/kept.txt"]).unwrap());
+        let (paths, incomplete) = real_secret_paths(&harness);
+        assert_eq!(incomplete, None, "own_config={own_config}");
+        assert_eq!(
+            paths,
+            vec!["ign/kept.txt".to_owned(), "untracked.txt".to_owned()],
+            "own_config={own_config}"
+        );
+    }
+}
+
+#[test]
+pub(super) fn audit_live_consumer_without_dependency_sets_gets_a_hub_example() {
+    let runner = AuditRunner::clean();
+    let harness = Harness::new("audit-live-no-sets");
+    fs::write(
+        harness.workspace.join("MODULE.bazel"),
+        "module(name = \"app\")\n",
+    )
+    .expect("write MODULE.bazel");
+    let invocation = args::parse(&["security".to_owned()]).expect("parse");
+    let (code, out, err) = harness.execute_with(&invocation, &runner);
+    assert_ne!(code, 0i32, "{out}{err}");
+    let text = format!("{out}{err}");
+    assert!(text.contains("no dependency sets"), "{text}");
+    assert!(text.contains("crate.from_cargo"), "{text}");
+    assert!(!text.contains("rust/tests/fixtures"), "{text}");
+    assert!(runner.calls.borrow().is_empty());
+}

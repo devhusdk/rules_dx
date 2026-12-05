@@ -1,9 +1,20 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-load("//cc:defs.bzl", "cc_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//:__subpackages__"])
+
+exports_files(["BUILD.bazel"])
+
+filegroup(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "launcher.cc",
+        "launcher_test.lua",
+        "launcher_test_helper.lua",
+    ],
+)
 
 cc_binary(
     name = "launcher",
@@ -45,10 +56,4 @@ cc_test(
         "@lua//:liblua",
         "@rules_cc//cc/runfiles",
     ],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
 )

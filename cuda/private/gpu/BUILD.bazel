@@ -1,0 +1,59 @@
+# gazelle:dx_rust_corpus false
+
+load("//cc:defs.bzl", "cc_library")
+load("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH", "cuda_library")
+load("//cuda/private/toolchain:check.bzl", "cuda_gpu_device")
+
+package(default_visibility = ["//:__subpackages__"])
+
+cc_library(
+    name = "gpu_facts",
+    srcs = ["gpu_facts.cc"],
+    hdrs = ["gpu_facts.h"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
+)
+
+cuda_gpu_device(
+    name = "gpu_device_src",
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
+)
+
+cc_library(
+    name = "gpu_device",
+    srcs = [":gpu_device_src"],
+    hdrs = ["gpu_device.h"],
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
+)
+
+cc_library(
+    name = "gpu_guard",
+    srcs = ["gpu_guard.cc"],
+    hdrs = ["gpu_guard.h"],
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
+)
+
+cc_library(
+    name = "gpu_check",
+    testonly = True,
+    hdrs = ["gpu_check.h"],
+    include_prefix = "dx",
+    strip_include_prefix = "/cuda/private/gpu",
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
+)
+
+cuda_library(
+    name = "gpu_main",
+    testonly = True,
+    srcs = ["gpu_main.cu"],
+    gpu_archs = ["compute_75"],
+    deps = [
+        ":gpu_check",
+        ":gpu_device",
+        ":gpu_facts",
+        ":gpu_guard",
+    ],
+)

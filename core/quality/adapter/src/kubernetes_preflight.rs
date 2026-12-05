@@ -1,62 +1,54 @@
-//! Offline checks dx runs on Kubernetes manifests before kubeconform sees them.
-
 use std::collections::BTreeMap;
 
 pub use crate::pointer_index::escape;
 use crate::pointer_index::{Offsets, Raw, SyntaxAt, scan_yaml as scan};
 
-/// A file that does not parse as YAML or JSON, or is too large or not UTF-8.
 pub const RULE_SYNTAX: &str = "dx/kubernetes-syntax";
-/// A non-empty document with neither `apiVersion` nor `kind`.
 pub const RULE_NOT_MANIFEST: &str = "dx/kubernetes-not-manifest";
 
-/// The largest manifest file dx hands to kubeconform.
 pub const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 
 const CAPTURED: &[&str] = &["/apiVersion", "/kind", "/metadata/name"];
 
 const BOM: char = '\u{feff}';
 
-/// One problem the preflight found, placed on the file it was checking.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
-    pub rule: &'static str,
-    pub line: u64,
     pub column: u64,
+    pub line: u64,
     pub message: String,
+    pub rule: &'static str,
 }
 
-/// One manifest document: its bytes, identity and pointer positions in the whole file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Document {
-    pub start: usize,
-    pub end: usize,
-    pub line: u64,
-    pub column: u64,
-    pub text: String,
     pub api_version: Option<String>,
+    pub column: u64,
+    pub end: usize,
     pub kind: Option<String>,
+    pub line: u64,
     pub name: Option<String>,
     pub pointers: BTreeMap<String, (u64, u64)>,
+    pub start: usize,
+    pub text: String,
 }
 
 impl Document {
-    /// The position of a JSON pointer, falling back to its nearest known ancestor.
+    #[must_use]
     pub fn locate(&self, pointer: &str) -> (u64, u64) {
         let mut at = pointer;
         loop {
             if let Some(found) = self.pointers.get(at) {
                 return *found;
             }
-            match at.rfind('/') {
-                Some(cut) => at = &at[..cut],
+            match at.rsplit_once('/') {
+                Some((parent, _)) => at = parent,
                 None => return (self.line, self.column),
             }
         }
     }
 }
 
-/// The documents of one file that go to kubeconform, and the problems that keep others back.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Preflight {
     pub documents: Vec<Document>,
@@ -65,19 +57,19 @@ pub struct Preflight {
 
 fn syntax(line: usize, col: usize, detail: &str) -> Problem {
     Problem {
-        rule: RULE_SYNTAX,
-        line: line.max(1) as u64,
         column: col as u64 + 1,
+        line: line.max(1) as u64,
         message: format!("not valid YAML or JSON: {detail}"),
+        rule: RULE_SYNTAX,
     }
 }
 
-fn syntax_at(err: SyntaxAt) -> Problem {
+fn syntax_at(err: &SyntaxAt) -> Problem {
     syntax(err.line, err.col, &err.detail)
 }
 
 fn scan_yaml(text: &str) -> Result<Vec<Raw>, Problem> {
-    scan(text, CAPTURED).map_err(syntax_at)
+    scan(text, CAPTURED).map_err(|err| syntax_at(&err))
 }
 
 fn decode(bytes: &[u8]) -> Result<(&str, usize), Problem> {
@@ -88,33 +80,34 @@ fn decode(bytes: &[u8]) -> Result<(&str, usize), Problem> {
             &format!("the file is larger than {MAX_MANIFEST_BYTES} bytes"),
         ));
     }
-    let text = std::str::from_utf8(bytes).map_err(|_| syntax(1, 0, "the file is not UTF-8"))?;
+    let text = core::str::from_utf8(bytes)
+        .map_err(|error| syntax(1, 0, &format!("the file is not UTF-8: {error}")))?;
     Ok(match text.strip_prefix(BOM) {
         Some(rest) => (rest, BOM.len_utf8()),
         None => (text, 0),
     })
 }
 
-fn finish(raw: Raw, start: usize, end: usize, text: &str, bom: usize) -> Document {
+fn finish(raw: Raw, start: usize, end: usize, text: &str, bom: usize) -> Option<Document> {
     let (line, column) = raw.root.unwrap_or((1, 1));
-    let mut slice = &text[start..end];
+    let mut slice = text.get(start..end)?;
     if raw.explicit {
         slice = slice.strip_prefix("---").unwrap_or(slice);
     }
     let mut pointers = raw.pointers;
     pointers.entry(String::new()).or_insert((line, column));
     let take = |captured: &BTreeMap<String, String>, key: &str| captured.get(key).cloned();
-    Document {
-        start: start + bom,
-        end: end + bom,
-        line,
-        column,
-        text: slice.to_owned(),
+    Some(Document {
         api_version: take(&raw.captured, "/apiVersion"),
+        column,
+        end: end + bom,
         kind: take(&raw.captured, "/kind"),
+        line,
         name: take(&raw.captured, "/metadata/name"),
         pointers,
-    }
+        start: start + bom,
+        text: slice.to_owned(),
+    })
 }
 
 fn yaml_documents(text: &str, bom: usize) -> Result<Vec<(Document, bool)>, Problem> {
@@ -124,20 +117,19 @@ fn yaml_documents(text: &str, bom: usize) -> Result<Vec<(Document, bool)>, Probl
         .iter()
         .map(|raw| offsets.byte(raw.start_char))
         .collect();
-    Ok(raws
-        .into_iter()
-        .enumerate()
-        .map(|(index, raw)| {
-            let start = starts[index];
-            let end = starts
-                .get(index + 1)
-                .copied()
-                .unwrap_or(text.len())
-                .max(start);
+    let ends = starts
+        .iter()
+        .skip(1)
+        .copied()
+        .chain(core::iter::once(text.len()));
+    raws.into_iter()
+        .zip(starts.iter().copied().zip(ends))
+        .map(|(raw, (start, end))| {
             let empty = raw.empty;
-            (finish(raw, start, end, text, bom), empty)
+            finish(raw, start, end.max(start), text, bom).map(|document| (document, empty))
         })
-        .collect())
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| syntax(1, 0, "the document offsets are out of range"))
 }
 
 fn json_document(text: &str, bom: usize) -> Result<Option<Document>, Problem> {
@@ -153,24 +145,25 @@ fn json_document(text: &str, bom: usize) -> Result<Option<Document>, Problem> {
             .map(str::to_owned)
     };
     let mut document = match scan_yaml(text) {
-        Ok(mut raws) if raws.len() == 1 => finish(raws.remove(0), 0, text.len(), text, bom),
+        Ok(mut raws) if raws.len() == 1 => finish(raws.remove(0), 0, text.len(), text, bom)
+            .ok_or_else(|| syntax(1, 0, "the document offsets are out of range"))?,
         _ => Document {
-            start: bom,
+            column: 1,
             end: text.len() + bom,
             line: 1,
-            column: 1,
             pointers: BTreeMap::from([(String::new(), (1, 1))]),
+            start: bom,
             ..Document::default()
         },
     };
-    document.text = text.to_owned();
+    text.clone_into(&mut document.text);
     document.api_version = field("/apiVersion");
     document.kind = field("/kind");
     document.name = field("/metadata/name");
     Ok((!value.is_null()).then_some(document))
 }
 
-/// Splits one owned file into the documents kubeconform checks and the problems it never sees.
+#[must_use]
 pub fn check_file(path: &str, bytes: &[u8]) -> Preflight {
     let mut out = Preflight::default();
     let (text, bom) = match decode(bytes) {
@@ -180,7 +173,10 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Preflight {
             return out;
         }
     };
-    let documents = if path.ends_with(".json") {
+    let documents = if std::path::Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext == "json")
+    {
         json_document(text, bom).map(|document| document.map(|d| (d, false)).into_iter().collect())
     } else {
         yaml_documents(text, bom)
@@ -198,11 +194,11 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Preflight {
         }
         if document.api_version.is_none() && document.kind.is_none() {
             out.problems.push(Problem {
-                rule: RULE_NOT_MANIFEST,
-                line: document.line,
                 column: document.column,
+                line: document.line,
                 message: "not a Kubernetes manifest: the document has neither apiVersion nor kind"
                     .to_owned(),
+                rule: RULE_NOT_MANIFEST,
             });
             continue;
         }
@@ -235,7 +231,7 @@ mod tests {
         assert!(!first.text.contains("Deployment"));
         assert!(!second.text.contains("---"));
         assert!(second.text.contains("kind: Deployment"));
-        assert_eq!(&TWO[second.start..second.start + 3], "---");
+        assert_eq!(TWO.get(second.start..second.start + 3), Some("---"));
         assert_eq!(second.end, TWO.len());
     }
 
@@ -267,10 +263,11 @@ mod tests {
 
     #[test]
     fn positions_after_multibyte_text_stay_right() {
-        let text = "# é\napiVersion: v1\nkind: Pod\n---\n# ü\napiVersion: v1\nkind: Service\n";
+        let text =
+            "# \u{e9}\napiVersion: v1\nkind: Pod\n---\n# \u{fc}\napiVersion: v1\nkind: Service\n";
         let checked = check_file("m.yaml", text.as_bytes());
         let second = &checked.documents[1];
-        assert_eq!(&text[second.start..second.start + 3], "---");
+        assert_eq!(text.get(second.start..second.start + 3), Some("---"));
         assert_eq!(second.line, 6);
         assert!(second.text.contains("kind: Service"));
     }
@@ -280,8 +277,10 @@ mod tests {
         let checked = check_file("m.yaml", b"---\n---\napiVersion: v1\nkind: Pod\n---\n");
         assert!(checked.problems.is_empty(), "{:?}", checked.problems);
         assert_eq!(checked.documents.len(), 1);
-        assert!(check_file("m.yaml", b"").documents.is_empty());
-        assert!(check_file("m.yaml", b"# only\n").documents.is_empty());
+        let actual = check_file("m.yaml", b"").documents;
+        assert!(actual.is_empty(), "{actual:?}");
+        let actual = check_file("m.yaml", b"# only\n").documents;
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
@@ -292,7 +291,7 @@ mod tests {
         assert_eq!(checked.problems[0].rule, RULE_NOT_MANIFEST);
         assert_eq!(checked.problems[0].line, 4);
         let only_kind = check_file("m.yaml", b"kind: Pod\n");
-        assert!(only_kind.problems.is_empty());
+        assert!(only_kind.problems.is_empty(), "{:?}", only_kind.problems);
         assert_eq!(only_kind.documents.len(), 1);
         let list = check_file("m.yaml", b"- a\n");
         assert_eq!(list.problems[0].rule, RULE_NOT_MANIFEST);
@@ -321,7 +320,7 @@ mod tests {
     fn syntax_errors_are_located() {
         let checked = check_file("m.yaml", b"apiVersion: v1\nkind: [\n");
         assert_eq!(checked.problems[0].rule, RULE_SYNTAX);
-        assert!(checked.documents.is_empty());
+        assert!(checked.documents.is_empty(), "{:?}", checked.documents);
         let checked = check_file("p.json", b"{\n  \"a\": }");
         assert_eq!(checked.problems[0].rule, RULE_SYNTAX);
         assert_eq!(checked.problems[0].line, 2);

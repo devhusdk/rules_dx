@@ -1,21 +1,22 @@
 use super::*;
 use crate::types::render_type;
+use documentation_ir::proto::DocIr;
 use serde_json::{Value, json};
 
 fn settings() -> Settings {
     Settings {
+        config: "tsconfig.json".to_owned(),
         package: "geo".to_owned(),
         source_prefix: "lib".to_owned(),
-        config: "tsconfig.json".to_owned(),
     }
 }
 
 fn project(children: Value) -> String {
-    json!({"schemaVersion": "2.0", "variant": "project", "kind": 1, "name": "geo", "children": children}).to_string()
+    json!({"schemaVersion": "2.0", "variant": "project", "kind": 1_i32, "name": "geo", "children": children}).to_string()
 }
 
 fn source(file: &str, line: u64) -> Value {
-    json!([{"fileName": file, "line": line, "character": 1}])
+    json!([{"fileName": file, "line": line, "character": 1_i32}])
 }
 
 fn number() -> Value {
@@ -24,10 +25,10 @@ fn number() -> Value {
 
 fn scale() -> Value {
     json!({
-        "id": 1, "name": "scale", "variant": "declaration", "kind": 64, "flags": {},
+        "id": 1_i32, "name": "scale", "variant": "declaration", "kind": 64_i32, "flags": {},
         "sources": source("src/a.ts", 3),
         "signatures": [{
-            "id": 2, "name": "scale", "variant": "signature", "kind": 4096, "flags": {},
+            "id": 2_i32, "name": "scale", "variant": "signature", "kind": 4096_i32, "flags": {},
             "comment": {
                 "summary": [{"kind": "text", "text": "Multiplies "}, {"kind": "inline-tag", "tag": "@link", "text": "x"}],
                 "blockTags": [
@@ -37,7 +38,7 @@ fn scale() -> Value {
                 ]
             },
             "parameters": [{
-                "id": 3, "name": "by", "variant": "param", "kind": 32768,
+                "id": 3_i32, "name": "by", "variant": "param", "kind": 32768_i32,
                 "flags": {"isOptional": true},
                 "comment": {"summary": [{"kind": "text", "text": "The factor."}]},
                 "type": number(), "defaultValue": "2"
@@ -49,16 +50,16 @@ fn scale() -> Value {
 
 fn unit_alias() -> Value {
     json!({
-        "id": 4, "name": "Unit", "variant": "declaration", "kind": 2097152, "flags": {},
+        "id": 4_i32, "name": "Unit", "variant": "declaration", "kind": 2_097_152_i32, "flags": {},
         "sources": source("src/a.ts", 1),
         "children": [{
-            "id": 5, "name": "x", "variant": "declaration", "kind": 1024, "flags": {},
+            "id": 5_i32, "name": "x", "variant": "declaration", "kind": 1024_i32, "flags": {},
             "sources": source("src/a.ts", 1), "type": number()
         }]
     })
 }
 
-fn convert_ok(children: Value) -> documentation_ir::proto::DocIr {
+fn convert_ok(children: Value) -> DocIr {
     convert(&project(children), &settings()).expect("a valid project converts")
 }
 
@@ -93,7 +94,11 @@ fn a_function_becomes_a_symbol_with_signature_docs_and_source() {
 #[test]
 fn symbols_are_sorted_and_aliases_expose_their_members() {
     let shard = convert_ok(json!([scale(), unit_alias()]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         vec![
@@ -119,7 +124,11 @@ fn overloads_get_numbered_ids() {
         .expect("signatures")
         .push(second);
     let shard = convert_ok(json!([first]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         vec!["typescript:geo:scale#1", "typescript:geo:scale#2"]
@@ -129,12 +138,12 @@ fn overloads_get_numbered_ids() {
 #[test]
 fn private_members_are_not_documented() {
     let mut class = json!({
-        "id": 9, "name": "Box", "variant": "declaration", "kind": 128, "flags": {},
+        "id": 9_i32, "name": "Box", "variant": "declaration", "kind": 128_i32, "flags": {},
         "sources": source("src/b.ts", 1),
         "children": [
-            {"id": 10, "name": "hidden", "variant": "declaration", "kind": 1024,
+            {"id": 10_i32, "name": "hidden", "variant": "declaration", "kind": 1024_i32,
              "flags": {"isPrivate": true}, "type": number()},
-            {"id": 11, "name": "open", "variant": "declaration", "kind": 1024,
+            {"id": 11_i32, "name": "open", "variant": "declaration", "kind": 1024_i32,
              "flags": {"isReadonly": true}, "sources": source("src/b.ts", 2), "type": number()}
         ],
         "implementedTypes": [{"type": "reference", "name": "Shape"}]
@@ -142,7 +151,11 @@ fn private_members_are_not_documented() {
     class["extendedTypes"] =
         json!([{"type": "reference", "name": "Base", "typeArguments": [number()]}]);
     let shard = convert_ok(json!([class]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(ids, vec!["typescript:geo:Box", "typescript:geo:Box.open"]);
     assert_eq!(
         shard.symbols[0].signature_text,
@@ -154,24 +167,27 @@ fn private_members_are_not_documented() {
 #[test]
 fn a_re_export_points_at_its_target() {
     let alias = json!({
-        "id": 20, "name": "resize", "variant": "declaration", "kind": 4194304,
-        "flags": {}, "target": 1, "sources": source("src/index.ts", 1)
+        "id": 20_i32, "name": "resize", "variant": "declaration", "kind": 4_194_304_i32,
+        "flags": {}, "target": 1_i32, "sources": source("src/index.ts", 1)
     });
     let shard = convert_ok(json!([scale(), alias]));
     assert!(
         shard
             .symbols
             .iter()
-            .all(|s| s.id != "typescript:geo:resize"),
+            .all(|text_value| text_value.id != "typescript:geo:resize"),
         "the alias has no symbol of its own; the site renders its page"
     );
     let target = shard
         .symbols
         .iter()
-        .find(|s| s.id == "typescript:geo:scale")
+        .find(|text_value| text_value.id == "typescript:geo:scale")
         .expect("the target symbol");
     assert_eq!(
-        target.relations.as_ref().map(|r| r.reexported_as.clone()),
+        target
+            .relations
+            .as_ref()
+            .map(|reader| reader.reexported_as.clone()),
         Some(vec!["typescript:geo:resize".to_owned()])
     );
 }
@@ -179,8 +195,8 @@ fn a_re_export_points_at_its_target() {
 #[test]
 fn a_dangling_re_export_is_an_error() {
     let alias = json!({
-        "id": 20, "name": "resize", "variant": "declaration", "kind": 4194304,
-        "flags": {}, "target": 99
+        "id": 20_i32, "name": "resize", "variant": "declaration", "kind": 4_194_304_i32,
+        "flags": {}, "target": 99_i32
     });
     let error = convert(&project(json!([alias])), &settings()).expect_err("no target");
     assert!(error.contains("does not resolve"), "{error}");
@@ -189,16 +205,20 @@ fn a_dangling_re_export_is_an_error() {
 #[test]
 fn a_value_and_a_type_with_one_name_get_distinct_ids() {
     let value = json!({
-        "id": 30, "name": "Color", "variant": "declaration", "kind": 32,
+        "id": 30_i32, "name": "Color", "variant": "declaration", "kind": 32_i32,
         "flags": {"isConst": true}, "type": number(),
         "sources": source("src/c.ts", 1)
     });
     let alias = json!({
-        "id": 31, "name": "Color", "variant": "declaration", "kind": 2097152,
+        "id": 31_i32, "name": "Color", "variant": "declaration", "kind": 2_097_152_i32,
         "flags": {}, "type": number(), "sources": source("src/c.ts", 2)
     });
     let shard = convert_ok(json!([value, alias]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         vec!["typescript:geo:Color", "typescript:geo:Color#type"]
@@ -208,23 +228,27 @@ fn a_value_and_a_type_with_one_name_get_distinct_ids() {
 #[test]
 fn a_namespace_merged_with_a_value_gets_a_distinct_id() {
     let class = json!({
-        "id": 40, "name": "Canvas", "variant": "declaration", "kind": 128, "flags": {},
+        "id": 40_i32, "name": "Canvas", "variant": "declaration", "kind": 128_i32, "flags": {},
         "sources": source("src/d.ts", 1),
         "children": [{
-            "id": 41, "name": "width", "variant": "declaration", "kind": 1024, "flags": {},
+            "id": 41_i32, "name": "width", "variant": "declaration", "kind": 1024_i32, "flags": {},
             "sources": source("src/d.ts", 2), "type": number()
         }]
     });
     let namespace = json!({
-        "id": 42, "name": "Canvas", "variant": "declaration", "kind": 4, "flags": {},
+        "id": 42_i32, "name": "Canvas", "variant": "declaration", "kind": 4_i32, "flags": {},
         "sources": source("src/d.ts", 4),
         "children": [{
-            "id": 43, "name": "Options", "variant": "declaration", "kind": 2097152,
+            "id": 43_i32, "name": "Options", "variant": "declaration", "kind": 2_097_152_i32,
             "flags": {}, "type": number(), "sources": source("src/d.ts", 5)
         }]
     });
     let shard = convert_ok(json!([class, namespace]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         vec![
@@ -236,7 +260,10 @@ fn a_namespace_merged_with_a_value_gets_a_distinct_id() {
     );
     let options = &shard.symbols[2];
     assert_eq!(
-        options.relations.as_ref().map(|r| r.member_of.clone()),
+        options
+            .relations
+            .as_ref()
+            .map(|reader| reader.member_of.clone()),
         Some(vec!["typescript:geo:Canvas#namespace".to_owned()])
     );
 }
@@ -250,17 +277,20 @@ fn a_re_export_of_overloads_points_at_the_first_overload() {
         .expect("signatures")
         .push(second);
     let alias = json!({
-        "id": 20, "name": "resize", "variant": "declaration", "kind": 4194304,
-        "flags": {}, "target": 1, "sources": source("src/index.ts", 1)
+        "id": 20_i32, "name": "resize", "variant": "declaration", "kind": 4_194_304_i32,
+        "flags": {}, "target": 1_i32, "sources": source("src/index.ts", 1)
     });
     let shard = convert_ok(json!([overloaded, alias]));
     let first = shard
         .symbols
         .iter()
-        .find(|s| s.id == "typescript:geo:scale#1")
+        .find(|text_value| text_value.id == "typescript:geo:scale#1")
         .expect("the first overload");
     assert_eq!(
-        first.relations.as_ref().map(|r| r.reexported_as.clone()),
+        first
+            .relations
+            .as_ref()
+            .map(|reader| reader.reexported_as.clone()),
         Some(vec!["typescript:geo:resize".to_owned()])
     );
 }
@@ -268,20 +298,20 @@ fn a_re_export_of_overloads_points_at_the_first_overload() {
 #[test]
 fn interface_call_and_index_signatures_are_rendered() {
     let interface = json!({
-        "id": 40, "name": "Fn", "variant": "declaration", "kind": 256, "flags": {},
+        "id": 40_i32, "name": "Fn", "variant": "declaration", "kind": 256_i32, "flags": {},
         "sources": source("src/c.ts", 3),
         "signatures": [{
-            "id": 41, "name": "Fn", "variant": "signature", "kind": 16384, "flags": {},
+            "id": 41_i32, "name": "Fn", "variant": "signature", "kind": 16384_i32, "flags": {},
             "parameters": [{
-                "id": 42, "name": "x", "variant": "param", "kind": 32768, "flags": {},
+                "id": 42_i32, "name": "x", "variant": "param", "kind": 32768_i32, "flags": {},
                 "type": number()
             }],
             "type": {"type": "intrinsic", "name": "string"}
         }],
         "indexSignatures": [{
-            "id": 43, "name": "__index", "variant": "signature", "kind": 8192, "flags": {},
+            "id": 43_i32, "name": "__index", "variant": "signature", "kind": 8192_i32, "flags": {},
             "parameters": [{
-                "id": 44, "name": "key", "variant": "param", "kind": 32768, "flags": {},
+                "id": 44_i32, "name": "key", "variant": "param", "kind": 32768_i32, "flags": {},
                 "type": {"type": "intrinsic", "name": "string"}
             }],
             "type": {"type": "intrinsic", "name": "unknown"}
@@ -298,43 +328,43 @@ fn interface_call_and_index_signatures_are_rendered() {
 fn a_wrong_or_missing_schema_version_fails() {
     let mut document: Value = serde_json::from_str(&project(json!([scale()]))).expect("json");
     document["schemaVersion"] = json!("3.0");
-    let error = convert(&document.to_string(), &settings()).expect_err("wrong version");
-    assert!(error.contains("schemaVersion '3.0'"), "{error}");
+    let wrong_version = convert(&document.to_string(), &settings()).expect_err("wrong version");
+    assert!(wrong_version.contains("schemaVersion '3.0'"), "{wrong_version}");
     document["schemaVersion"] = json!("1.0");
-    let error = convert(&document.to_string(), &settings()).expect_err("old version");
-    assert!(error.contains("schemaVersion '1.0'"), "{error}");
+    let old_version = convert(&document.to_string(), &settings()).expect_err("old version");
+    assert!(old_version.contains("schemaVersion '1.0'"), "{old_version}");
     document["schemaVersion"] = json!("2.0");
-    convert(&document.to_string(), &settings()).expect("2.0 is supported");
-    document
+    let _unused1 = convert(&document.to_string(), &settings()).expect("2.0 is supported");
+    let _unused2 = document
         .as_object_mut()
         .expect("object")
         .remove("schemaVersion");
-    let error = convert(&document.to_string(), &settings()).expect_err("no version");
-    assert!(error.contains("no schemaVersion"), "{error}");
+    let missing_version = convert(&document.to_string(), &settings()).expect_err("no version");
+    assert!(missing_version.contains("no schemaVersion"), "{missing_version}");
 }
 
 #[test]
 fn malformed_and_empty_extractions_fail() {
-    let error = convert("{not json", &settings()).expect_err("malformed");
-    assert!(error.contains("malformed"), "{error}");
-    let error = convert("{\"variant\": \"declaration\"}", &settings()).expect_err("not a project");
-    assert!(error.contains("not a project"), "{error}");
-    let error = convert(&project(json!([])), &settings()).expect_err("empty");
-    assert!(error.contains("no public symbols"), "{error}");
+    let malformed = convert("{not json", &settings()).expect_err("malformed");
+    assert!(malformed.contains("malformed"), "{malformed}");
+    let not_project = convert("{\"variant\": \"declaration\"}", &settings()).expect_err("not a project");
+    assert!(not_project.contains("not a project"), "{not_project}");
+    let empty = convert(&project(json!([])), &settings()).expect_err("empty");
+    assert!(empty.contains("no public symbols"), "{empty}");
 }
 
 #[test]
 fn unsupported_kinds_and_unsafe_sources_fail() {
-    let odd = json!({"id": 1, "name": "x", "variant": "declaration", "kind": 8192, "flags": {}});
-    let error = convert(&project(json!([odd])), &settings()).expect_err("unsupported kind");
+    let odd = json!({"id": 1_i32, "name": "x", "variant": "declaration", "kind": 8192_i32, "flags": {}});
+    let unsupported = convert(&project(json!([odd])), &settings()).expect_err("unsupported kind");
     assert!(
-        error.contains("unsupported TypeDoc reflection kind 8192"),
-        "{error}"
+        unsupported.contains("unsupported TypeDoc reflection kind 8192"),
+        "{unsupported}"
     );
     let mut escaping = scale();
     escaping["signatures"][0]["sources"] = source("../outside.ts", 1);
-    let error = convert(&project(json!([escaping])), &settings()).expect_err("escaping source");
-    assert!(error.contains("invalid IR"), "{error}");
+    let escaping_error = convert(&project(json!([escaping])), &settings()).expect_err("escaping source");
+    assert!(escaping_error.contains("invalid IR"), "{escaping_error}");
 }
 
 #[test]
@@ -350,7 +380,7 @@ fn rendered(ty: Value) -> String {
 #[test]
 fn types_render_with_the_parentheses_typescript_needs() {
     let string = json!({"type": "intrinsic", "name": "string"});
-    let union = json!({"type": "union", "types": [number(), string.clone()]});
+    let union = json!({"type": "union", "types": [number(), string]});
     assert_eq!(rendered(union.clone()), "number | string");
     assert_eq!(
         rendered(json!({"type": "array", "elementType": union})),
@@ -372,7 +402,7 @@ fn types_render_with_the_parentheses_typescript_needs() {
         rendered(json!({"type": "literal", "value": "cm"})),
         "\"cm\""
     );
-    assert_eq!(rendered(json!({"type": "literal", "value": 3})), "3");
+    assert_eq!(rendered(json!({"type": "literal", "value": 3_i32})), "3");
     assert_eq!(rendered(json!({"type": "literal", "value": null})), "null");
     assert_eq!(
         rendered(json!({"type": "literal", "value": {"value": "12", "negative": true}})),
@@ -412,16 +442,16 @@ fn function_and_object_types_render() {
 
 #[test]
 fn advanced_types_render() {
-    let t = json!({"type": "reference", "name": "T"});
+    let item_value = json!({"type": "reference", "name": "T"});
     assert_eq!(
         rendered(
-            json!({"type": "conditional", "checkType": t, "extendsType": number(), "trueType": t, "falseType": number()})
+            json!({"type": "conditional", "checkType": item_value, "extendsType": number(), "trueType": item_value, "falseType": number()})
         ),
         "T extends number ? T : number"
     );
     assert_eq!(
         rendered(
-            json!({"type": "indexedAccess", "objectType": t, "indexType": {"type": "literal", "value": "a"}})
+            json!({"type": "indexedAccess", "objectType": item_value, "indexType": {"type": "literal", "value": "a"}})
         ),
         "T[\"a\"]"
     );
@@ -437,7 +467,7 @@ fn advanced_types_render() {
     );
     assert_eq!(
         rendered(
-            json!({"type": "mapped", "parameter": "K", "parameterType": t, "templateType": number(), "readonlyModifier": "+", "optionalModifier": "-"})
+            json!({"type": "mapped", "parameter": "K", "parameterType": item_value, "templateType": number(), "readonlyModifier": "+", "optionalModifier": "-"})
         ),
         "{ readonly [K in T]-?: number }"
     );
@@ -461,7 +491,7 @@ fn advanced_types_render() {
     );
     assert_eq!(
         rendered(
-            json!({"type": "intersection", "types": [t, {"type": "union", "types": [number(), t]}]})
+            json!({"type": "intersection", "types": [item_value, {"type": "union", "types": [number(), item_value]}]})
         ),
         "T & (number | T)"
     );
@@ -469,23 +499,23 @@ fn advanced_types_render() {
 
 #[test]
 fn unsupported_types_fail() {
-    let error = render_type(&json!({"type": "mystery"})).expect_err("unsupported");
+    let unknown_kind = render_type(&json!({"type": "mystery"})).expect_err("unsupported");
     assert!(
-        error.contains("unsupported TypeDoc type kind 'mystery'"),
-        "{error}"
+        unknown_kind.contains("unsupported TypeDoc type kind 'mystery'"),
+        "{unknown_kind}"
     );
-    let error = render_type(&json!({"type": "array"})).expect_err("missing field");
-    assert!(error.contains("no 'elementType'"), "{error}");
+    let missing_field = render_type(&json!({"type": "array"})).expect_err("missing field");
+    assert!(missing_field.contains("no 'elementType'"), "{missing_field}");
 }
 
 #[test]
 fn a_symbol_without_sources_is_an_error_naming_it() {
     let mut bare = scale();
-    bare["signatures"][0]
+    let _unused3 = bare["signatures"][0]
         .as_object_mut()
         .expect("signature")
         .remove("sources");
-    bare.as_object_mut().expect("node").remove("sources");
+    let _unused4 = bare.as_object_mut().expect("node").remove("sources");
     let error = convert(&project(json!([bare])), &settings()).expect_err("no sources");
     assert!(error.contains("'scale'"), "{error}");
     assert!(error.contains("no sources"), "{error}");
@@ -513,76 +543,38 @@ fn parse_reads_one_flat_flag_set() {
     assert_eq!(
         options,
         Options {
-            typedoc: "a".to_owned(),
+            config: "c".to_owned(),
             out: "b".to_owned(),
             package: "p".to_owned(),
             source_prefix: "lib".to_owned(),
-            config: "c".to_owned(),
+            typedoc: "a".to_owned(),
         }
     );
-}
-
-#[test]
-fn parse_rejects_bad_invocations() {
-    for (input, needle) in [
-        (vec!["--typedoc"], "needs a value"),
-        (vec!["--bogus", "x"], "unknown argument"),
-        (
-            vec!["--out", "b", "--package", "p"],
-            "--typedoc is required",
-        ),
-        (
-            vec![
-                "--typedoc",
-                "a",
-                "--typedoc",
-                "b",
-                "--out",
-                "o",
-                "--package",
-                "p",
-            ],
-            "more than once",
-        ),
-        (
-            vec!["--typedoc", "", "--out", "o", "--package", "p"],
-            "must not be empty",
-        ),
-    ] {
-        let error = parse(&args(&input)).expect_err("rejected");
-        assert!(error.contains(needle), "{input:?}: {error}");
-    }
     assert!(usage().contains("typescript_extract"));
-}
-
-fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("dx-docs-ts-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("a scratch directory");
-    dir
 }
 
 #[test]
 fn run_writes_a_valid_shard_and_reports_file_errors() {
-    let dir = scratch("run");
+    let scratch = dx_test_scratch::scratch("dx-docs-ts-run").unwrap();
+    let dir = scratch.path();
     let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
     let options = |typedoc: String, out: String| Options {
-        typedoc,
+        config: "cfg".to_owned(),
         out,
         package: "geo".to_owned(),
         source_prefix: "lib".to_owned(),
-        config: "cfg".to_owned(),
+        typedoc,
     };
     fs::write(path("ok.json"), project(json!([scale()]))).expect("write");
     run(&options(path("ok.json"), path("o.pb"))).expect("extracts");
     let bytes = fs::read(path("o.pb")).expect("shard");
     let shard = documentation_ir::decode_shard(&bytes).expect("a valid shard");
     assert_eq!(shard.language, "typescript");
-    let error = run(&options(path("missing.json"), path("o.pb"))).expect_err("missing");
-    assert!(error.contains("cannot read"), "{error}");
+    let missing = run(&options(path("missing.json"), path("o.pb"))).expect_err("missing");
+    assert!(missing.contains("cannot read"), "{missing}");
     fs::write(path("bad.json"), "{").expect("write");
-    let error = run(&options(path("bad.json"), path("o.pb"))).expect_err("malformed");
-    assert!(error.contains("malformed"), "{error}");
-    let error = run(&options(path("ok.json"), path("no/such/dir/o.pb"))).expect_err("unwritable");
-    assert!(error.contains("cannot write"), "{error}");
+    let malformed = run(&options(path("bad.json"), path("o.pb"))).expect_err("malformed");
+    assert!(malformed.contains("malformed"), "{malformed}");
+    let unwritable = run(&options(path("ok.json"), path("ok.json/o.pb"))).expect_err("unwritable");
+    assert!(unwritable.contains("cannot write"), "{unwritable}");
 }

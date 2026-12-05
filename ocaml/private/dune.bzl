@@ -1,12 +1,4 @@
-"""Runs dune inside Bazel actions with the pinned native OCaml toolchain.
-
-`dx_dune_bootstrap` builds dune from its own sources once; `dx_dune_build`
-builds one executable of a dune workspace and `dx_dune_library` builds one
-library package as OCaml providers that `ocaml_module` and `ocaml_test` take in
-`deps`. The actions use only the pinned conda OCaml tree, the resolved C
-toolchain and the pinned coreutils; dune's cache and the
-network are off.
-"""
+"""Runs dune inside Bazel actions with the pinned native OCaml toolchain."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
@@ -16,7 +8,9 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_ocaml//build:providers.bzl", "OCamlArchiveProvider", "OCamlCcInfo", "OCamlDepsProvider", "OCamlImportProvider")
 load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/toolchain:ocaml.bzl", "cc_drivers", "native_cc_env")
+load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
 load(":defs.bzl", "OCAML_COMPATIBLE_WITH")
 
 DEPSET_ORDER = "postorder"
@@ -29,6 +23,21 @@ def _find(files, suffix):
         if f.path.endswith(suffix):
             return f
     fail("the OCaml install tree has no " + suffix)
+
+def xcode_env(link_env):
+    """Returns whether the C toolchain's link env already names an Xcode SDK."""
+    return "APPLE_SDK_PLATFORM" in link_env or "SDKROOT" in link_env
+
+def sdk_root(files):
+    """Returns the path of the C toolchain's sysroot directory in `files`."""
+    for f in files:
+        if f.basename == "sysroot":
+            return f.path
+    for f in files:
+        head, found, _ = f.path.partition("/sysroot/")
+        if found:
+            return head + "/sysroot"
+    fail("the C toolchain has neither an Xcode SDK env nor the @macos_sdk sysroot")
 
 def _env(ctx, tree):
     cc = find_cc_toolchain(ctx)
@@ -50,6 +59,7 @@ def _env(ctx, tree):
     }
     drivers = cc_drivers(ctx)
     macos = ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo])
+    xcode = macos and xcode_env(link_env)
     applets = coreutils(ctx)
     env = native_cc_env(
         cc = tool(ACTION_NAMES.c_compile),
@@ -59,14 +69,14 @@ def _env(ctx, tree):
         path = ":".join([_abs(drivers[0].dirname), _abs(compiler.dirname), _abs(applets.path)]),
         macos = macos,
         link_env = link_env,
+        lld = not xcode,
     )
+    if macos and not xcode:
+        env["SDKROOT"] = _abs(sdk_root(cc.all_files.to_list()))
     env["DX_OCAML_AS_DROP_DEBUG_PREFIX_MAP"] = "1"
-    if not macos:
-        env["CONDA_OCAML_MKEXE"] += " -fuse-ld=lld"
-        env["CONDA_OCAML_MKDLL"] += " -fuse-ld=lld"
     return struct(
         env = env,
-        inputs = depset(tree + drivers + [ctx.executable._cc_driver], transitive = [cc.all_files, applets.files]),
+        inputs = depset(tree + drivers + [ctx.executable._dx], transitive = [cc.all_files, applets.files]),
         ocaml_bin = compiler.dirname,
     )
 
@@ -76,7 +86,7 @@ def _context(ctx):
 
 def _args(ctx, context, mode):
     args = ctx.actions.args()
-    args.add_all(["dune", mode, "--jobs", str(ctx.attr.jobs), "--ocaml-bin", context.ocaml_bin])
+    args.add_all(["ocaml_dune", mode, "--jobs", str(ctx.attr.jobs), "--ocaml-bin", context.ocaml_bin])
     return args
 
 def _dune_bootstrap_impl(ctx):
@@ -88,7 +98,7 @@ def _dune_bootstrap_impl(ctx):
     args = _args(ctx, context, "bootstrap")
     args.add_all(["--source", scripts[0].dirname.removesuffix("/boot"), "--output", out])
     ctx.actions.run(
-        executable = ctx.executable._cc_driver,
+        executable = ctx.executable._dx,
         arguments = [args],
         env = context.env,
         outputs = [out],
@@ -98,18 +108,18 @@ def _dune_bootstrap_impl(ctx):
     )
     return [DefaultInfo(files = depset([out]), executable = out)]
 
-dx_dune_bootstrap = rule(
+_dx_dune_bootstrap = rule(
     implementation = _dune_bootstrap_impl,
     doc = "Builds the dune executable from dune's own sources with its bootstrap script.",
     attrs = {
         "jobs": attr.int(default = 4, doc = "Bootstrap parallelism."),
         "srcs": attr.label_list(allow_files = True, mandatory = True, doc = "Dune's source tree, including boot/bootstrap.ml."),
-        "_cc_driver": attr.label(default = Label("//cli/ocaml_cc_driver"), executable = True, cfg = "exec"),
+        "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
         "_macos": attr.label(default = "@platforms//os:macos"),
         "_tree": attr.label(default = "@dx_ocaml_toolchains//:tree", cfg = "exec", allow_files = True),
     },
     executable = True,
-    toolchains = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE],
+    toolchains = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE, EXEC_TOOLCHAIN_TYPE],
     fragments = ["cpp"],
 )
 
@@ -120,7 +130,7 @@ def _dune_build_impl(ctx):
     args = _args(ctx, context, "build")
     args.add_all(["--workspace", ctx.file.workspace.dirname, "--dune", dune, "--target", ctx.attr.target, "--output", out])
     ctx.actions.run(
-        executable = ctx.executable._cc_driver,
+        executable = ctx.executable._dx,
         arguments = [args],
         env = context.env,
         outputs = [out],
@@ -134,7 +144,7 @@ def _dune_build_impl(ctx):
         runfiles = ctx.runfiles(transitive_files = depset(ctx.files._stdlib)),
     )]
 
-dx_dune_build = rule(
+_dx_dune_build = rule(
     implementation = _dune_build_impl,
     doc = "Builds one executable target of a vendored dune workspace with the pinned native OCaml toolchain.",
     attrs = {
@@ -144,12 +154,12 @@ dx_dune_build = rule(
         "target": attr.string(mandatory = True, doc = "The executable, relative to the workspace root, for example zanuda/src/main.exe."),
         "workspace": attr.label(allow_single_file = True, mandatory = True, doc = "The workspace's root dune-project file."),
         "_stdlib": attr.label(default = "@dx_ocaml_toolchains//:stdlib", cfg = "exec", allow_files = True, doc = "The OCaml standard library the built tool reads .cmi files from at run time; zanuda finds it through OCAMLLIB."),
-        "_cc_driver": attr.label(default = Label("//cli/ocaml_cc_driver"), executable = True, cfg = "exec"),
+        "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
         "_macos": attr.label(default = "@platforms//os:macos"),
         "_tree": attr.label(default = "@dx_ocaml_toolchains//:tree", cfg = "exec", allow_files = True),
     },
     executable = True,
-    toolchains = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE],
+    toolchains = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE, EXEC_TOOLCHAIN_TYPE],
     fragments = ["cpp"],
 )
 
@@ -179,7 +189,7 @@ def _dune_library_impl(ctx):
         args.add("--archive")
         args.add(name + "=" + archive.path)
     ctx.actions.run(
-        executable = ctx.executable._cc_driver,
+        executable = ctx.executable._dx,
         arguments = [args],
         env = env,
         outputs = [tree] + archives + ([stubs] if stubs else []),
@@ -226,6 +236,7 @@ def _dune_library_impl(ctx):
         cc_info,
         OCamlCcInfo(direct = cc_info, archived = cc_info),
         OutputGroupInfo(archive = depset([archive])),
+        QualitySourcesInfo(direct_sources = {}),
     ]
 
 _dx_dune_library = rule(
@@ -241,14 +252,22 @@ _dx_dune_library = rule(
         "stubs": attr.bool(doc = "Link lib<library>_stubs.a, the package's C stubs, into native links."),
         "workspace": attr.label(allow_single_file = True, mandatory = True, doc = "The workspace's root dune-project file."),
         "_emitter": attr.label(default = "//ocaml/private/toolchain:emitter"),
-        "_cc_driver": attr.label(default = Label("//cli/ocaml_cc_driver"), executable = True, cfg = "exec"),
+        "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
         "_macos": attr.label(default = "@platforms//os:macos"),
         "_tree": attr.label(default = "@dx_ocaml_toolchains//:tree", cfg = "exec", allow_files = True),
     },
-    toolchains = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE],
+    toolchains = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE, EXEC_TOOLCHAIN_TYPE],
     fragments = ["cpp"],
 )
 
-def dx_dune_library(name, **kwargs):
+def dx_dune_bootstrap(name, **kwargs):
+    """Builds the dune executable; the OCaml cells are always appended to target_compatible_with."""
+    _dx_dune_bootstrap(name = name, **dx_language_kwargs(kwargs, [], OCAML_COMPATIBLE_WITH))
+
+def dx_dune_build(name, **kwargs):
+    """Builds one dune workspace executable; the OCaml cells are always appended to target_compatible_with."""
+    _dx_dune_build(name = name, **dx_language_kwargs(kwargs, [], OCAML_COMPATIBLE_WITH))
+
+def ocaml_dune_library(name, **kwargs):
     """Builds a dune library package; the OCaml cells are always appended to target_compatible_with."""
     _dx_dune_library(name = name, **dx_language_kwargs(kwargs, [], OCAML_COMPATIBLE_WITH))

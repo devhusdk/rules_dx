@@ -1,15 +1,15 @@
+use quality_adapter::parsers::cfn_lint::parse_cfn_lint;
+use quality_adapter::parsers::common::FileFinding;
 use std::path::Path;
 
 use quality_adapter::cloudformation_preflight::{self, Problem};
-use quality_adapter::parsers::FileFinding;
-use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, parsers};
+use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands};
 
 use super::check::ToolDef;
-use super::*;
+use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
 
 const EMPTY_CONFIG_REL: &str = "dx-cfn-lint/empty.yaml";
 
-/// One preflight problem as an error finding on the owned file.
 fn preflight_finding(file: &Path, problem: Problem) -> FileFinding {
     FileFinding {
         file: file.to_string_lossy().into_owned(),
@@ -36,7 +36,6 @@ pub(super) const TOOL: ToolDef = ToolDef {
 };
 
 impl RealBackend {
-    /// Preflights the config and each owned file, then lints the templates left in one cfn-lint run.
     pub(super) fn check_cfn_lint(
         &self,
         tool_id: &str,
@@ -51,30 +50,28 @@ impl RealBackend {
             ));
         }
         let scratch = &staged.scratch;
-        let config_path = match config {
-            Some(path) => {
-                let text = std::fs::read_to_string(path)
-                    .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
-                cloudformation_preflight::check_config(&text)
-                    .map_err(|err| execution(tool_id, err))?;
-                path.to_path_buf()
-            }
-            None => {
-                let empty = scratch
-                    .resolve(Path::new(EMPTY_CONFIG_REL))
+        let config_path = if let Some(path) = config {
+            let text = std::fs::read_to_string(path)
+                .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
+            cloudformation_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
+            path.to_path_buf()
+        } else {
+            let empty = scratch
+                .resolve(Path::new(EMPTY_CONFIG_REL))
+                .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
+            if let Some(parent) = empty.parent() {
+                std::fs::create_dir_all(parent)
                     .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
-                if let Some(parent) = empty.parent() {
-                    std::fs::create_dir_all(parent)
-                        .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
-                }
-                std::fs::write(&empty, b"")
-                    .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
-                empty
             }
+            std::fs::write(&empty, b"")
+                .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
+            empty
         };
         let mut findings = Vec::new();
         let mut linted: Vec<&Path> = Vec::new();
-        for (workspace, absolute) in &staged.pairs {
+        for pair in &staged.pairs {
+            let workspace = &pair.0;
+            let absolute = &pair.1;
             let bytes = std::fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
             match cloudformation_preflight::check_template(workspace, &bytes) {
@@ -105,7 +102,7 @@ impl RealBackend {
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
         findings.extend(parsed(
             tool_id,
-            parsers::parse_cfn_lint(&out.stdout, &out.stderr, out.code, &strs),
+            parse_cfn_lint(&out.stdout, &out.stderr, out.code, &strs),
         )?);
         Ok(findings)
     }

@@ -1,43 +1,38 @@
-//! Runs one dune step in a scratch copy of the sources with the toolchain environment.
-//!
-//! `ocaml_cc_driver dune MODE ARG...` takes the toolchain variables from its environment, where
-//! `$ROOT` stands for the execution root, and paths in ARG relative to that root.
-
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::io::Error;
+use std::path::Path;
 use std::process::Command;
 
-/// What one dune step builds.
 #[derive(Debug, PartialEq, Eq)]
-pub enum Step {
+pub(crate) enum Step {
     Bootstrap {
-        source: String,
         output: String,
+        source: String,
     },
     Build {
-        workspace: String,
         dune: String,
-        target: String,
         output: String,
+        target: String,
+        workspace: String,
     },
     Library {
-        workspace: String,
+        archives: Vec<(String, String)>,
         dune: String,
         package: String,
-        stubs_name: String,
         stubs: Option<String>,
+        stubs_name: String,
         tree: String,
-        archives: Vec<(String, String)>,
+        workspace: String,
     },
 }
 
-/// A parsed command line: the step, the job count and the OCaml compiler directory.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Request {
-    pub step: Step,
+pub(crate) struct Request {
     pub jobs: String,
     pub ocaml_bin: String,
+    pub step: Step,
 }
 
 fn flags(args: &[String]) -> Result<BTreeMap<String, Vec<String>>, String> {
@@ -83,41 +78,39 @@ fn pairs(
         .collect()
 }
 
-/// Parses `MODE --flag VALUE...` into a request.
-pub fn parse(args: &[String]) -> Result<Request, String> {
+pub(crate) fn parse(args: &[String]) -> Result<Request, String> {
     let (mode, rest) = args.split_first().ok_or("a mode is required")?;
     let found = flags(rest)?;
     let step = match mode.as_str() {
         "bootstrap" => Step::Bootstrap {
-            source: one(&found, "source")?,
             output: one(&found, "output")?,
+            source: one(&found, "source")?,
         },
         "build" => Step::Build {
-            workspace: one(&found, "workspace")?,
             dune: one(&found, "dune")?,
-            target: one(&found, "target")?,
             output: one(&found, "output")?,
+            target: one(&found, "target")?,
+            workspace: one(&found, "workspace")?,
         },
         "library" => Step::Library {
-            workspace: one(&found, "workspace")?,
+            archives: pairs(&found, "archive")?,
             dune: one(&found, "dune")?,
             package: one(&found, "package")?,
-            stubs_name: one(&found, "stubs-name")?,
             stubs: found.get("stubs").and_then(|v| v.first()).cloned(),
+            stubs_name: one(&found, "stubs-name")?,
             tree: one(&found, "tree")?,
-            archives: pairs(&found, "archive")?,
+            workspace: one(&found, "workspace")?,
         },
         other => return Err(format!("unknown mode '{other}'")),
     };
     Ok(Request {
-        step,
         jobs: one(&found, "jobs")?,
         ocaml_bin: one(&found, "ocaml-bin")?,
+        step,
     })
 }
 
-/// Drops the `(vendored_dirs` lines of a dune file; returns None when it has none.
-pub fn without_vendored_dirs(text: &str) -> Option<String> {
+pub(crate) fn without_vendored_dirs(text: &str) -> Option<String> {
     if !text.lines().any(|line| line.starts_with("(vendored_dirs")) {
         return None;
     }
@@ -129,18 +122,20 @@ pub fn without_vendored_dirs(text: &str) -> Option<String> {
     )
 }
 
-fn io(context: &str, error: std::io::Error) -> String {
+fn io(context: &str, error: &Error) -> String {
     format!("{context}: {error}")
 }
 
 #[cfg(unix)]
 fn add_write(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    if let Ok(meta) = fs::symlink_metadata(path) {
-        if !meta.file_type().is_symlink() {
-            let mut permissions = meta.permissions();
-            permissions.set_mode(permissions.mode() | 0o700);
-            let _ = fs::set_permissions(path, permissions);
+    use std::os::unix::fs::PermissionsExt as _;
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && !meta.file_type().is_symlink()
+    {
+        let mut permissions = meta.permissions();
+        permissions.set_mode(permissions.mode() | 0o700);
+        if let Err(error) = fs::set_permissions(path, permissions) {
+            eprintln!("cannot make {} writable: {error}", path.display());
         }
     }
 }
@@ -148,57 +143,58 @@ fn add_write(path: &Path) {
 #[cfg(not(unix))]
 fn add_write(_path: &Path) {}
 
-/// Makes a tree writable so it can be removed.
 fn make_writable(path: &Path) {
     add_write(path);
-    if let Ok(meta) = fs::symlink_metadata(path) {
-        if meta.is_dir() {
-            if let Ok(entries) = fs::read_dir(path) {
-                for entry in entries.flatten() {
-                    make_writable(&entry.path());
-                }
-            }
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.is_dir()
+        && let Ok(entries) = fs::read_dir(path)
+    {
+        for entry in entries.flatten() {
+            make_writable(&entry.path());
         }
     }
 }
 
-/// Copies `from` into `to`, following symlinks, and leaves the copies writable.
-pub fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
-    let meta = fs::metadata(from).map_err(|e| io(&from.display().to_string(), e))?;
+pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    let meta = fs::metadata(from).map_err(|e| io(&from.display().to_string(), &e))?;
     if meta.is_dir() {
-        fs::create_dir_all(to).map_err(|e| io(&to.display().to_string(), e))?;
+        fs::create_dir_all(to).map_err(|e| io(&to.display().to_string(), &e))?;
         add_write(to);
-        for entry in fs::read_dir(from).map_err(|e| io(&from.display().to_string(), e))? {
-            let entry = entry.map_err(|e| io(&from.display().to_string(), e))?;
-            copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+        for entry in fs::read_dir(from).map_err(|e| io(&from.display().to_string(), &e))? {
+            let child = entry.map_err(|e| io(&from.display().to_string(), &e))?;
+            copy_tree(&child.path(), &to.join(child.file_name()))?;
         }
     } else {
         if to.exists() {
             make_writable(to);
-            fs::remove_file(to).map_err(|e| io(&to.display().to_string(), e))?;
+            fs::remove_file(to).map_err(|e| io(&to.display().to_string(), &e))?;
         }
-        fs::copy(from, to).map_err(|e| io(&to.display().to_string(), e))?;
+        let _unused1 = fs::copy(from, to).map_err(|e| io(&to.display().to_string(), &e))?;
         add_write(to);
     }
     Ok(())
 }
 
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
+
+impl Scratch {
+    fn path(&self) -> &Path {
+        self.0.path()
+    }
+}
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        make_writable(&self.0);
-        let _ = fs::remove_dir_all(&self.0);
+        make_writable(self.0.path());
     }
 }
 
 fn scratch_dir() -> Result<Scratch, String> {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let dir = std::env::temp_dir().join(format!("dx_dune.{}.{nanos}", std::process::id()));
-    fs::create_dir_all(&dir).map_err(|e| io(&dir.display().to_string(), e))?;
-    Ok(Scratch(dir))
+    tempfile::Builder::new()
+        .prefix("dx_dune.")
+        .tempdir()
+        .map(Scratch)
+        .map_err(|e| io("scratch directory", &e))
 }
 
 fn run(
@@ -213,7 +209,7 @@ fn run(
         .env_clear()
         .envs(env)
         .status()
-        .map_err(|e| io(&program.display().to_string(), e))?;
+        .map_err(|e| io(&program.display().to_string(), &e))?;
     if status.success() {
         Ok(())
     } else {
@@ -221,63 +217,58 @@ fn run(
     }
 }
 
-/// The environment of the step: the inherited variables with `$ROOT` expanded, plus the scratch ones.
+pub(crate) fn expand_root(
+    vars: impl Iterator<Item = (String, String)>,
+    root: &Path,
+) -> BTreeMap<String, String> {
+    let root_text = root.to_string_lossy();
+    vars.map(|(key, value)| (key, value.replace("$ROOT", &root_text)))
+        .collect()
+}
+
 fn step_env(
     root: &Path,
     scratch: &Path,
     ocaml_bin: &Path,
 ) -> Result<BTreeMap<String, String>, String> {
-    let root_text = root.to_string_lossy();
-    let mut env: BTreeMap<String, String> = std::env::vars()
-        .map(|(key, value)| (key, value.replace("$ROOT", &root_text)))
-        .collect();
+    let mut env = expand_root(env::vars(), root);
     let home = scratch.join("home");
     let tmp = scratch.join("tmp");
     for dir in [&home, &tmp] {
-        fs::create_dir_all(dir).map_err(|e| io(&dir.display().to_string(), e))?;
+        fs::create_dir_all(dir).map_err(|e| io(&dir.display().to_string(), &e))?;
     }
-    let set = |env: &mut BTreeMap<String, String>, key: &str, value: &Path| {
-        env.insert(key.to_owned(), value.to_string_lossy().into_owned());
+    let set = |map: &mut BTreeMap<String, String>, key: &str, value: &Path| {
+        let _unused2 = map.insert(key.to_owned(), value.to_string_lossy().into_owned());
     };
-    env.insert("DUNE_CACHE".to_owned(), "disabled".to_owned());
+    let _unused3 = env.insert("DUNE_CACHE".to_owned(), "disabled".to_owned());
     set(&mut env, "HOME", &home);
     set(&mut env, "XDG_CACHE_HOME", &home.join(".cache"));
     set(&mut env, "XDG_CONFIG_HOME", &home.join(".config"));
     set(&mut env, "XDG_DATA_HOME", &home.join(".local"));
     set(&mut env, "TMPDIR", &tmp);
     if cfg!(target_os = "macos") {
-        let sdk = Command::new("/usr/bin/xcrun")
-            .arg("--show-sdk-path")
-            .env_clear()
-            .env("PATH", "/dx_no_path")
-            .output()
-            .map_err(|e| io("/usr/bin/xcrun", e))?;
-        env.insert(
-            "SDKROOT".to_owned(),
-            String::from_utf8_lossy(&sdk.stdout).trim().to_owned(),
-        );
         let lib_dir = ocaml_bin.join("../lib");
         let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
         let mut mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
         let zstd = lib.join("libzstd.a");
         if zstd.is_file() {
             let static_dir = scratch.join("static");
-            fs::create_dir_all(&static_dir).map_err(|e| io("static", e))?;
+            fs::create_dir_all(&static_dir).map_err(|e| io("static", &e))?;
             #[cfg(unix)]
             std::os::unix::fs::symlink(&zstd, static_dir.join("libzstd.a"))
-                .map_err(|e| io("libzstd.a", e))?;
+                .map_err(|e| io("libzstd.a", &e))?;
             mkexe.push_str(&format!(
                 " -Wl,-search_paths_first -L{}",
                 static_dir.display()
             ));
         }
         mkexe.push_str(&format!(" -Wl,-rpath,{}", lib.display()));
-        env.insert("CONDA_OCAML_MKEXE".to_owned(), mkexe);
+        let _unused4 = env.insert("CONDA_OCAML_MKEXE".to_owned(), mkexe);
     } else {
         let lib_dir = ocaml_bin.join("../lib");
         let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
         let mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
-        env.insert(
+        let _unused5 = env.insert(
             "CONDA_OCAML_MKEXE".to_owned(),
             format!("{mkexe} -L{} -Wl,-rpath,{}", lib.display(), lib.display()),
         );
@@ -289,20 +280,87 @@ fn require_file(path: &Path, message: &str) -> Result<(), String> {
     if path.is_file() {
         Ok(())
     } else {
-        Err(format!("dx_dune_library: {} {message}", path.display()))
+        Err(format!("ocaml_dune_library: {} {message}", path.display()))
     }
 }
 
-/// Runs the step in the current directory, the execution root.
-pub fn execute(request: &Request) -> Result<(), String> {
-    let root = std::env::current_dir().map_err(|e| io("current directory", e))?;
+fn build_library(
+    root: &Path,
+    dir: &Path,
+    env: &BTreeMap<String, String>,
+    jobs: &str,
+    dune: &str,
+    package: &str,
+) -> Result<(), String> {
+    let dune_file = dir.join("dune");
+    let vendored = fs::read_to_string(&dune_file)
+        .ok()
+        .and_then(|text| without_vendored_dirs(&text));
+    let install = format!("@{package}/install");
+    let args: Vec<&str> = if let Some(text) = vendored {
+        fs::write(&dune_file, text).map_err(|e| io("dune", &e))?;
+        vec!["build", "--display=quiet", "-j", jobs, &install]
+    } else {
+        vec![
+            "build",
+            "--display=quiet",
+            "-j",
+            jobs,
+            "-p",
+            package,
+            "@install",
+        ]
+    };
+    run(&root.join(dune), &args, dir, env)
+}
+
+fn install_library(
+    root: &Path,
+    lib: &Path,
+    stubs: Option<&str>,
+    stubs_name: &str,
+    tree: &str,
+    archives: &[(String, String)],
+) -> Result<(), String> {
+    let built = lib.join(stubs_name);
+    match stubs {
+        Some(output) => {
+            require_file(
+                &built,
+                "was not built; stubs = True needs the package's C stubs",
+            )?;
+            copy_tree(&built, &root.join(output))?;
+        }
+        None if built.is_file() => {
+            return Err(format!(
+                "ocaml_dune_library: {} holds C stubs; set stubs = True to link them",
+                built.display()
+            ));
+        }
+        None => {}
+    }
+    for archive in archives {
+        require_file(
+            &lib.join(&archive.0),
+            "was not built; set library = to the dune (name) of the library",
+        )?;
+    }
+    copy_tree(lib, &root.join(tree))?;
+    for archive in archives {
+        copy_tree(&lib.join(&archive.0), &root.join(&archive.1))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn execute(request: &Request) -> Result<(), String> {
+    let root = env::current_dir().map_err(|e| io("current directory", &e))?;
     let scratch = scratch_dir()?;
     let ocaml_bin = root.join(&request.ocaml_bin);
-    let env = step_env(&root, &scratch.0, &ocaml_bin)?;
+    let env = step_env(&root, scratch.path(), &ocaml_bin)?;
     let jobs = request.jobs.as_str();
     match &request.step {
-        Step::Bootstrap { source, output } => {
-            let dir = scratch.0.join("dune");
+        &Step::Bootstrap { ref source, ref output } => {
+            let dir = scratch.path().join("dune");
             copy_tree(&root.join(source), &dir)?;
             run(
                 &ocaml_bin.join("ocaml"),
@@ -312,13 +370,13 @@ pub fn execute(request: &Request) -> Result<(), String> {
             )?;
             copy_tree(&dir.join("_boot/dune.exe"), &root.join(output))
         }
-        Step::Build {
-            workspace,
-            dune,
-            target,
-            output,
+        &Step::Build {
+            ref workspace,
+            ref dune,
+            ref target,
+            ref output,
         } => {
-            let dir = scratch.0.join("ws");
+            let dir = scratch.path().join("ws");
             copy_tree(&root.join(workspace), &dir)?;
             let goal = format!("./{target}");
             run(
@@ -329,72 +387,31 @@ pub fn execute(request: &Request) -> Result<(), String> {
             )?;
             copy_tree(&dir.join("_build/default").join(target), &root.join(output))
         }
-        Step::Library {
-            workspace,
-            dune,
-            package,
-            stubs_name,
-            stubs,
-            tree,
-            archives,
+        &Step::Library {
+            ref archives,
+            ref dune,
+            ref package,
+            ref stubs,
+            ref stubs_name,
+            ref tree,
+            ref workspace,
         } => {
-            let dir = scratch.0.join("ws");
+            let dir = scratch.path().join("ws");
             copy_tree(&root.join(workspace), &dir)?;
-            let dune_file = dir.join("dune");
-            let vendored = fs::read_to_string(&dune_file)
-                .ok()
-                .and_then(|text| without_vendored_dirs(&text));
-            let install = format!("@{package}/install");
-            let args: Vec<&str> = if let Some(text) = vendored {
-                fs::write(&dune_file, text).map_err(|e| io("dune", e))?;
-                vec!["build", "--display=quiet", "-j", jobs, &install]
-            } else {
-                vec![
-                    "build",
-                    "--display=quiet",
-                    "-j",
-                    jobs,
-                    "-p",
-                    package,
-                    "@install",
-                ]
-            };
-            run(&root.join(dune), &args, &dir, &env)?;
-            let lib = dir.join("_build/install/default/lib").join(package);
-            let built = lib.join(stubs_name);
-            match stubs {
-                Some(output) => {
-                    require_file(
-                        &built,
-                        "was not built; stubs = True needs the package's C stubs",
-                    )?;
-                    copy_tree(&built, &root.join(output))?;
-                }
-                None if built.is_file() => {
-                    return Err(format!(
-                        "dx_dune_library: {} holds C stubs; set stubs = True to link them",
-                        built.display()
-                    ));
-                }
-                None => {}
-            }
-            for (name, _) in archives {
-                require_file(
-                    &lib.join(name),
-                    "was not built; set library = to the dune (name) of the library",
-                )?;
-            }
-            copy_tree(&lib, &root.join(tree))?;
-            for (name, output) in archives {
-                copy_tree(&lib.join(name), &root.join(output))?;
-            }
-            Ok(())
+            build_library(&root, &dir, &env, jobs, dune, package)?;
+            install_library(
+                &root,
+                &dir.join("_build/install/default/lib").join(package),
+                stubs.as_deref(),
+                stubs_name,
+                tree,
+                archives,
+            )
         }
     }
 }
 
-/// Parses the arguments after `dune` and runs the step.
-pub fn run_from_args(args: &[String]) -> Result<i32, String> {
+pub(crate) fn run_from_args(args: &[String]) -> Result<i32, String> {
     execute(&parse(args)?)?;
     Ok(0)
 }

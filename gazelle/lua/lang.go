@@ -43,13 +43,12 @@ func NewLanguage() language.Language {
 		ImportAttr:     "srcs",
 		IsImportSource: isSupported,
 		IsStdLib:       IsStdLib,
+		External:       "luarocks",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
 	})}
 }
 
-// Imports indexes each library source under the module name lua_library gives
-// it, reading the rule's own strip_import_prefix and import_prefix.
 func (l *luaLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind {
 		return nil
@@ -67,31 +66,34 @@ func (l *luaLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolv
 	return specs
 }
 
+const benchKind = "lua_bench"
+
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
-// claimedByBinary lists the sources handwritten lua_binary rules own through
-// main or srcs; generation leaves them out of the library.
 func claimedByBinary(f *rule.File) map[string]bool {
 	claimed := make(map[string]bool)
 	if f == nil {
 		return claimed
 	}
 	for _, r := range f.Rules {
-		if r.Kind() != BinaryKind {
+		if r.Kind() != BinaryKind && r.Kind() != benchKind {
 			continue
 		}
-		if main := r.AttrString("main"); main != "" {
+		main := r.AttrString("main")
+		srcs := r.AttrStrings("srcs")
+		if main == "" && len(srcs) == 0 && r.Kind() == benchKind {
+			main = r.Name() + ".lua"
+		}
+		if main != "" {
 			claimed[main] = true
 		}
-		for _, src := range r.AttrStrings("srcs") {
+		for _, src := range srcs {
 			claimed[src] = true
 		}
 	}
 	return claimed
 }
 
-// generateRules emits one lua_library for the directory's modules and one
-// lua_test per *_test.lua. lua_binary stays handwritten.
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	binary := claimedByBinary(args.File)
 	var srcs, tests []string
@@ -147,6 +149,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	for _, src := range tests {
 		r := rule.NewRule(TestKind, testNames[src])
+		common.SizeSmall(r)
 		r.SetAttr("srcs", []string{src})
 		r.SetAttr("main", src)
 		result.Gen = append(result.Gen, r)
@@ -163,8 +166,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return common.MergeStaleOwned(args.File, result, kinds, ownsStale(args, libName))
 }
 
-// ownsStale limits stale removal to the generated library name and rules whose
-// sources are all gone, so handwritten rules over existing files survive.
 func ownsStale(args language.GenerateArgs, libName string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
 		if libName != "" && r.Name() == libName {

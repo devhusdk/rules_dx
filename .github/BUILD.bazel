@@ -17,12 +17,18 @@ filegroup(
 
 filegroup(
     name = "actions",
-    srcs = glob(["actions/*/action.yml"]),
+    srcs = glob(
+        ["actions/*/action.yml"],
+        allow_empty = True,
+    ),
 )
 
 exports_files([
+    "actions/assert-clean-tree/clean.cjs",
+    "actions/assert-no-secret/scan.cjs",
+    "actions/remote-cache-helper/helper.cjs",
+    "actions/setup-bazel/windows.sh",
     "actionlint.yaml",
-    "review-paths.txt",
     "rulesets/main.json",
     "workflows/README.md",
 ] + glob(
@@ -53,4 +59,13 @@ real_source_target(
         "BUILD.bazel",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "workflows/dx-update.yml",
+    ],
+    visibility = ["//:__subpackages__"],
 )

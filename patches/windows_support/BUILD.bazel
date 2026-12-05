@@ -1,10 +1,15 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":source_directory_headers_test.bzl", "source_directory_headers_test")
 
 exports_files([
+    "dx_cc_extension.patch",
     "dx_msvc_layout.patch",
     "host_tools.patch",
     "hostarm64_packages.patch",
+    "license_ids.patch",
+    "pins.patch",
+    "reproducible_extensions.patch",
     "rules_dx_hosts.patch",
     "source_directory_headers.patch",
 ])
@@ -18,4 +23,19 @@ real_source_target(
         "source_directory_headers_test.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
+filegroup(
+    name = "patches",
+    srcs = glob(
+        ["*.patch"],
+        allow_empty = True,
+    ),
+    visibility = ["//:__subpackages__"],
 )

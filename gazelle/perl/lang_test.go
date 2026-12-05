@@ -152,27 +152,39 @@ func TestResolveReportsCPANImportWithHint(t *testing.T) {
 	}
 }
 
-func TestGenerateReportsUnreadableDirectories(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root reads every directory")
+func TestGenerateReportsDirectoriesThatCannotBeRead(t *testing.T) {
+	cases := map[string]map[string]string{
+		"lib": {"lib": "not a directory\n", "t/a.t": "1;\n"},
+		"t":   {"lib/Foo/Bar.pm": "1;\n", "t": "not a directory\n"},
 	}
-	for _, dir := range []string{"lib/Foo", "t"} {
+	for blocked, files := range cases {
 		l := NewLanguage().(*perlLang)
 		l.Before(context.Background())
 		root := t.TempDir()
-		writeFixture(t, root, map[string]string{
-			"lib/Foo/Bar.pm": "1;\n",
-			"t/a.t":          "1;\n",
-		})
-		blocked := filepath.Join(root, filepath.FromSlash(dir))
-		if err := os.Chmod(blocked, 0); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
+		writeFixture(t, root, files)
 		result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
 		if len(result.Gen) != 0 || !l.Failed() {
-			t.Errorf("%s: gen = %d failed = %v, want a failure and no rules", dir, len(result.Gen), l.Failed())
+			t.Errorf("%s: gen = %d failed = %v, want a failure and no rules", blocked, len(result.Gen), l.Failed())
 		}
+	}
+}
+
+func TestGenerateReportsNestedDirectoriesWithoutPermission(t *testing.T) {
+	l := NewLanguage().(*perlLang)
+	l.Before(context.Background())
+	root := t.TempDir()
+	writeFixture(t, root, map[string]string{"lib/Foo/Bar.pm": "1;\n"})
+	blocked := filepath.Join(root, "lib", "Foo")
+	if err := os.Chmod(blocked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
+	if _, err := os.ReadDir(blocked); err == nil {
+		t.Skip("directory permissions are not enforced for this user")
+	}
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
+	if len(result.Gen) != 0 || !l.Failed() {
+		t.Errorf("gen = %d failed = %v, want a failure and no rules", len(result.Gen), l.Failed())
 	}
 }
 
@@ -185,4 +197,39 @@ func TestGenerateMissingTestDirectoryIsClean(t *testing.T) {
 	if len(result.Gen) != 1 || l.Failed() {
 		t.Errorf("gen = %d failed = %v, want one rule", len(result.Gen), l.Failed())
 	}
+}
+
+func TestGenerateKeepsHandwrittenTestsWithoutSources(t *testing.T) {
+	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`perl_test(name = "bench_report_test", srcs = ["sum_bench.pl"])`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	writeFixture(t, root, map[string]string{"pkg/sum_bench.pl": "x\n"})
+	result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file, RegularFiles: []string{"sum_bench.pl"}})
+	if len(result.Empty) != 0 {
+		t.Errorf("empty = %v, want none", result.Empty)
+	}
+}
+
+func TestGenerateLeavesModulesAnotherLibraryOwns(t *testing.T) {
+	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`perl_library(name = "lint_dirty", srcs = ["lib/LintDirty.pm"])`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	writeFixture(t, root, map[string]string{
+		"pkg/lib/Greet.pm":     "1;\n",
+		"pkg/lib/LintDirty.pm": "1;\n",
+	})
+	result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file})
+	for _, r := range result.Gen {
+		if r.Name() == "pkg" {
+			if got := strings.Join(r.AttrStrings("srcs"), ","); got != "lib/Greet.pm" {
+				t.Errorf("library srcs = %q, want lib/Greet.pm", got)
+			}
+			return
+		}
+	}
+	t.Fatalf("no pkg library in %v", result.Gen)
 }

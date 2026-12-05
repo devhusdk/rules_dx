@@ -1,11 +1,34 @@
 # gazelle:ignore
 
+load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+
+dx_wrapper_contract_tests(
+    name = "wrapper_contract_tests",
+    size = "small",
+    known_gaps = {"test": {
+        "upstream_instrumented": "False",
+        "wrapper_instrumented": "False",
+    }},
+    file_classes = ["mdx"],
+    wrappers = {
+        "library": "//mdx/tests/conformance:conformance",
+        "test": "//mdx/tests/conformance:wrapper_test",
+    },
+)
+
 test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
-        "//mdx/tests/fixtures/hello:coverage_test",
-        "//mdx/tests/fixtures/hello:hello_aggregate_test",
-        "//mdx/tests/fixtures/hello:hello_test",
+        "//mdx/tests/fixtures/app:app_build_test",
+        "//mdx/tests/fixtures/app:site_client_test",
+        "//mdx/tests/fixtures/app:site_ssr_test",
+        "//mdx/tests/fixtures/app:site_static_test",
+        "//mdx/tests/fixtures/typecheck:bad_exit_test",
+        "//mdx/tests/fixtures/typecheck:bad_stdout_test",
+        "//mdx/tests/fixtures/typecheck:broken_exit_test",
+        "//mdx/tests/fixtures/typecheck:broken_stdout_test",
+        "//mdx/tests/fixtures/typecheck:clean_exit_test",
+        "//mdx/tests/fixtures/typecheck:clean_stdout_test",
     ],
 )

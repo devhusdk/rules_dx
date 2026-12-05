@@ -1,0 +1,354 @@
+use core::fmt::{self, Write as _};
+use std::io;
+use std::path::{Path, PathBuf};
+
+use super::rule_graph::is_graph_query;
+use super::{QueryResult, QueryRunner};
+use dx_adopt::load_graph;
+use dx_path::state;
+use dx_path::state::DX_DIR;
+use dx_path::state::LOCAL_DIR;
+use dx_path::state::RULE_GRAPH;
+use std::fs;
+
+const FORMAT: &str = "dx-rule-graph-v2";
+
+/// Persistent graph query.
+pub struct PersistentGraphQuery<'runner> {
+    inner: &'runner dyn QueryRunner,
+}
+
+impl fmt::Debug for PersistentGraphQuery<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PersistentGraphQuery")
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'runner> PersistentGraphQuery<'runner> {
+    /// New.
+    #[inline]
+    #[must_use]
+    pub fn new(inner: &'runner dyn QueryRunner) -> Self {
+        PersistentGraphQuery { inner }
+    }
+}
+
+/// Graph cache.
+#[derive(Debug)]
+pub struct GraphCache {
+    key: Option<String>,
+    path: PathBuf,
+}
+
+impl GraphCache {
+    /// New.
+    #[inline]
+    #[must_use]
+    pub fn new(workspace: &Path, file: &str, argv: &[String]) -> Self {
+        Self {
+            path: state::local_dir(workspace).join(file),
+            key: cache_key(argv, workspace),
+        }
+    }
+
+    /// Read.
+    #[inline]
+    #[must_use]
+    pub fn read(&self) -> Option<Vec<u8>> {
+        let key = self.key.as_deref()?;
+        let bytes = fs::read(&self.path).ok()?;
+        let (head, body) = bytes.split_at_checked(key.len().saturating_add(1))?;
+        (head.strip_suffix(b"\n")? == key.as_bytes()).then(|| body.to_vec())
+    }
+
+    /// Write.
+    #[inline]
+    pub fn write(&self, body: &[u8]) {
+        let Some(key) = self.key.as_deref() else {
+            return;
+        };
+        let mut content =
+            Vec::with_capacity(key.len().saturating_add(1).saturating_add(body.len()));
+        content.extend_from_slice(key.as_bytes());
+        content.push(b'\n');
+        content.extend_from_slice(body);
+        let written = self
+            .path
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| dx_atomic_fs::write_atomic(&self.path, &content));
+        drop(written);
+    }
+}
+
+impl QueryRunner for PersistentGraphQuery<'_> {
+    #[inline]
+    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+        self.inner.fetch_registry_file(url)
+    }
+
+    #[inline]
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    #[inline]
+    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_info(argv, cwd)
+    }
+    #[inline]
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if !is_graph_query(argv) {
+            return self.inner.run_query(argv, cwd);
+        }
+        let cache = GraphCache::new(cwd, RULE_GRAPH, argv);
+        if let Some(stdout) = cache.read() {
+            return Ok(QueryResult {
+                code: Some(0),
+                stdout,
+                stderr: Vec::new(),
+            });
+        }
+        let result = self.inner.run_query(argv, cwd)?;
+        if result.code == Some(0i32) {
+            cache.write(&result.stdout);
+        }
+        Ok(result)
+    }
+}
+
+fn is_graph_input(name: &str) -> bool {
+    matches!(
+        name,
+        "BUILD"
+            | "BUILD.bazel"
+            | "MODULE.bazel"
+            | "MODULE.bazel.lock"
+            | "REPO.bazel"
+            | "WORKSPACE"
+            | "WORKSPACE.bazel"
+            | "WORKSPACE.bzlmod"
+            | ".bazelignore"
+            | ".bazelversion"
+    ) || name.as_bytes().ends_with(b".bzl")
+        || name.as_bytes().ends_with(b".scl")
+        || name.ends_with(".MODULE.bazel")
+        || name.ends_with("bazelrc")
+}
+
+/// Bazel's `bazel-*` symlinks appear in the workspace root once any build ran. They are not
+/// sources and Bazel ignores them, so they must not change the key: a job that built its tools
+/// first would otherwise never share a graph with one that fetched them.
+fn is_convenience_link(name: &str, dir: &str) -> bool {
+    dir.is_empty() && name.starts_with("bazel-")
+}
+
+fn cache_key(argv: &[String], workspace: &Path) -> Option<String> {
+    let mut inputs: Vec<String> = Vec::new();
+    let mut files: Vec<String> = Vec::new();
+    let local = format!("{LOCAL_DIR}/");
+    load_graph::walk_workspace(workspace, &[".git"], |name, rel, dir| {
+        let graph_input = is_graph_input(name);
+        if graph_input {
+            inputs.push(rel.to_owned());
+        }
+        if !graph_input && !rel.starts_with(&local) && !is_convenience_link(name, dir) {
+            files.push(rel.to_owned());
+        }
+        false
+    })
+    .ok()?;
+    let dx_rc = format!("{DX_DIR}/bazelrc");
+    if workspace.join(&dx_rc).is_file() {
+        inputs.push(dx_rc);
+    }
+    inputs.sort();
+    inputs.dedup();
+    let mut text = format!("{FORMAT}\n{}\n", argv.join("\0"));
+    for rel in inputs {
+        let digest = dx_digest::sha256_file_hex(&workspace.join(&rel)).ok()?;
+        writeln!(text, "{digest} {rel}").ok()?;
+    }
+    files.sort();
+    for rel in files {
+        writeln!(text, "- {rel}").ok()?;
+    }
+    Some(dx_digest::sha256_hex(text.as_bytes()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::resolve::FakeQuery;
+    use crate::resolve::rule_graph;
+    use dx_test_scratch::write;
+    use dx_testing::cli::strings;
+    use std::os::unix::fs::symlink;
+
+    fn graph_argv() -> Vec<String> {
+        rule_graph::query_argv(Path::new("/w"), &[])
+    }
+
+    fn workspace() -> tempfile::TempDir {
+        let scratch = dx_test_scratch::scratch("dx-resolve-graph-cache-").unwrap();
+        write(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n").unwrap();
+        write(scratch.path(), "pkg/BUILD.bazel", "").unwrap();
+        write(scratch.path(), "pkg/defs.bzl", "").unwrap();
+        write(scratch.path(), "pkg/a.py", "x = 1\n").unwrap();
+        scratch
+    }
+
+    fn answers() -> FakeQuery {
+        FakeQuery::new(vec![
+            FakeQuery::ok("one\n"),
+            FakeQuery::ok("two\n"),
+            FakeQuery::ok("three\n"),
+        ])
+    }
+
+    #[test]
+    fn a_warm_run_skips_the_query_until_a_graph_input_changes() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let fake = answers();
+        let argv = graph_argv();
+        let first = PersistentGraphQuery::new(&fake)
+            .run_query(&argv, root)
+            .unwrap();
+        let warm = PersistentGraphQuery::new(&fake)
+            .run_query(&argv, root)
+            .unwrap();
+        assert_eq!(first.stdout, b"one\n");
+        assert_eq!(warm.stdout, b"one\n");
+        assert_eq!(warm.code, Some(0i32));
+        assert_eq!(fake.calls().len(), 1);
+
+        write(root, "pkg/a.py", "x = 2\n").unwrap();
+        drop(
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap(),
+        );
+        assert_eq!(fake.calls().len(), 1, "a source edit keeps the graph");
+
+        for (rel, text) in [
+            ("pkg/BUILD.bazel", "# edit\n"),
+            ("pkg/defs.bzl", "# edit\n"),
+        ] {
+            let before = fake.calls().len();
+            write(root, rel, text).unwrap();
+            let got = PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap();
+            assert_eq!(fake.calls().len(), before + 1, "{rel} invalidates");
+            assert_ne!(got.stdout, b"one\n");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bazel_convenience_links_in_the_root_keep_the_graph() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let fake = answers();
+        let argv = graph_argv();
+        drop(
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap(),
+        );
+        symlink("/nonexistent", root.join("bazel-bin")).unwrap();
+        let warm = PersistentGraphQuery::new(&fake)
+            .run_query(&argv, root)
+            .unwrap();
+        assert_eq!(warm.stdout, b"one\n");
+        assert_eq!(fake.calls().len(), 1);
+    }
+
+    #[test]
+    fn adding_or_deleting_a_source_file_invalidates() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let fake = answers();
+        let argv = graph_argv();
+        drop(
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap(),
+        );
+        assert_eq!(fake.calls().len(), 1);
+
+        write(root, "pkg/new.py", "y = 1\n").unwrap();
+        let added = PersistentGraphQuery::new(&fake)
+            .run_query(&argv, root)
+            .unwrap();
+        assert_eq!(fake.calls().len(), 2, "an added file can match a glob");
+        assert_eq!(added.stdout, b"two\n");
+
+        fs::remove_file(root.join("pkg/new.py")).unwrap();
+        let deleted = PersistentGraphQuery::new(&fake)
+            .run_query(&argv, root)
+            .unwrap();
+        assert_eq!(fake.calls().len(), 3, "a deleted file can leave a glob");
+        assert_eq!(deleted.stdout, b"three\n");
+    }
+
+    #[test]
+    fn other_argv_and_failures_are_not_cached() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let fake = FakeQuery::new(vec![
+            FakeQuery::failed("boom"),
+            FakeQuery::ok("fine\n"),
+            FakeQuery::ok("again\n"),
+        ]);
+        let mut argv = graph_argv();
+        assert_eq!(
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap()
+                .code,
+            Some(2i32)
+        );
+        drop(
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap(),
+        );
+        argv.insert(1, "--output_base=/o".to_owned());
+        let got = PersistentGraphQuery::new(&fake)
+            .run_query(&argv, root)
+            .unwrap();
+        assert_eq!(
+            got.stdout, b"again\n",
+            "startup options are part of the key"
+        );
+        assert_eq!(fake.calls().len(), 3);
+    }
+
+    #[test]
+    fn repository_options_above_the_cache_key_separate_graphs() {
+        let cases: [(&[&str], &[&str], usize); 3] = [
+            (&["--deleted_packages=//foo"], &[], 2),
+            (&["--package_path=a"], &["--package_path=b"], 2),
+            (&["--lockfile_mode=error"], &["--lockfile_mode=error"], 1),
+        ];
+        for (first, second, calls) in cases {
+            let scratch = workspace();
+            let root = scratch.path();
+            let fake = answers();
+            let argv = graph_argv();
+            for options in [first, second] {
+                let cache = PersistentGraphQuery::new(&fake);
+                drop(
+                    crate::resolve::RepositoryOptionsQuery::new(&cache, &strings(options))
+                        .run_query(&argv, root)
+                        .unwrap(),
+                );
+            }
+            assert_eq!(fake.calls().len(), calls, "{first:?} then {second:?}");
+        }
+    }
+}

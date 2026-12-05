@@ -1,0 +1,19 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//visibility:public"])
+
+_PROJECT = [
+    "cabal.project",
+    "third_party.cabal",
+]
+
+exports_files(_PROJECT + [
+    "cabal.lock.json",
+    "cabal.project.freeze",
+])
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

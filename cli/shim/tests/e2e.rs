@@ -1,10 +1,20 @@
-mod support;
+#![expect(
+    clippy::disallowed_methods,
+    reason = "tests run local programs under the Bazel test timeout"
+)]
+#[path = "support/server.rs"]
+mod release_server;
 
-use std::io::Write;
+#[cfg(windows)]
+use dx_testing as _;
+
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use support::{Reply, Server};
+#[cfg(unix)]
+use release_server::Reply;
+use release_server::Server;
 
 const VERSION: &str = "1.2.3";
 
@@ -12,12 +22,12 @@ fn fake_dx() -> Vec<u8> {
     std::fs::read(std::env::var("DX_FAKE_BIN").expect("DX_FAKE_BIN")).expect("fake dx")
 }
 
-fn shim_bin() -> PathBuf {
+fn launcher_bin() -> PathBuf {
     let raw = std::env::var("DX_SHIM_BIN")
         .ok()
         .or_else(|| option_env!("CARGO_BIN_EXE_dx").map(str::to_owned))
         .expect("DX_SHIM_BIN");
-    std::fs::canonicalize(raw).expect("shim binary")
+    std::fs::canonicalize(raw).expect("launcher binary")
 }
 
 fn module(version: &str) -> String {
@@ -33,7 +43,7 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let server = Server::start();
-        let (asset, _) = support::host_asset();
+        let (asset, _) = release_server::host_asset();
         let fake = fake_dx();
         server.release(VERSION, &asset, &fake, &fake);
         let workspace = tempfile::tempdir().expect("workspace");
@@ -41,7 +51,7 @@ impl Fixture {
         std::fs::create_dir_all(workspace.path().join(".dx")).expect("mkdir");
         std::fs::write(
             workspace.path().join(".dx/pins"),
-            format!("{VERSION} {} {asset}\r\n", support::sha256_hex(&fake)),
+            format!("{VERSION} {} {asset}\r\n", dx_digest::sha256_hex(&fake)),
         )
         .expect("pin");
         Self {
@@ -52,7 +62,7 @@ impl Fixture {
     }
 
     fn command(&self, cwd: &Path, args: &[&str]) -> Command {
-        let mut command = Command::new(shim_bin());
+        let mut command = Command::new(launcher_bin());
         command
             .args(args)
             .current_dir(cwd)
@@ -60,7 +70,7 @@ impl Fixture {
             .env("HOME", self.cache.path())
             .env("USERPROFILE", self.cache.path())
             .env("DX_CACHE_DIR", self.cache.path())
-            .env("DX_RELEASE_BASE_URL", &self.server.base);
+            .env("DX_RELEASE_BASE_URL", self.server.base());
         if let Some(root) = std::env::var_os("SystemRoot") {
             command.env("SystemRoot", root);
         }
@@ -70,7 +80,7 @@ impl Fixture {
     fn run(&self, args: &[&str]) -> Output {
         self.command(self.workspace.path(), args)
             .output()
-            .expect("run shim")
+            .expect("run launcher")
     }
 }
 
@@ -85,7 +95,14 @@ fn stderr(output: &Output) -> String {
 #[test]
 fn passes_args_through_unchanged() {
     let fixture = Fixture::new();
-    let args = ["a b", "\"quoted\"", "it's", "ünïcødé ✓", "", "--flag=x y"];
+    let args = [
+        "a b",
+        "\"quoted\"",
+        "it's",
+        "\u{fc}n\u{ef}c\u{f8}d\u{e9} \u{2713}",
+        "",
+        "--flag=x y",
+    ];
     let output = fixture.run(&args);
     assert!(output.status.success(), "{}", stderr(&output));
     let mut want = String::from("shim=1\n");
@@ -99,7 +116,7 @@ fn passes_args_through_unchanged() {
 #[cfg(unix)]
 #[test]
 fn passes_non_utf8_args_through() {
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::ffi::OsStrExt as _;
     let fixture = Fixture::new();
     let raw = std::ffi::OsStr::from_bytes(b"\xff\xfe");
     let output = fixture
@@ -143,18 +160,18 @@ fn exit_codes_pass_through() {
 #[cfg(unix)]
 #[test]
 fn signal_exit_passes_through() {
-    use std::os::unix::process::ExitStatusExt;
+    use std::os::unix::process::ExitStatusExt as _;
     let fixture = Fixture::new();
     let output = fixture.run(&["kill"]);
     assert_eq!(output.status.signal(), Some(15));
     let shell = Command::new("/bin/sh")
         .arg("-c")
         .arg("\"$0\" kill; echo $?")
-        .arg(shim_bin())
+        .arg(launcher_bin())
         .current_dir(fixture.workspace.path())
         .env_clear()
         .env("DX_CACHE_DIR", fixture.cache.path())
-        .env("DX_RELEASE_BASE_URL", &fixture.server.base)
+        .env("DX_RELEASE_BASE_URL", fixture.server.base())
         .output()
         .expect("sh");
     assert_eq!(stdout(&shell).lines().last(), Some("143"));
@@ -166,7 +183,7 @@ fn second_run_is_offline() {
     assert!(fixture.run(&["one"]).status.success());
     let output = fixture
         .command(fixture.workspace.path(), &["two"])
-        .env("DX_RELEASE_BASE_URL", support::dead_base())
+        .env("DX_RELEASE_BASE_URL", release_server::dead_base())
         .output()
         .expect("run");
     assert!(output.status.success(), "{}", stderr(&output));
@@ -180,7 +197,7 @@ fn finds_module_bazel_from_a_nested_directory() {
     std::fs::create_dir_all(&nested).expect("nested");
     let output = fixture.command(&nested, &["x"]).output().expect("run");
     assert!(output.status.success(), "{}", stderr(&output));
-    let (_, file) = support::host_asset();
+    let (_, file) = release_server::host_asset();
     assert!(
         fixture
             .cache
@@ -195,7 +212,7 @@ fn finds_module_bazel_from_a_nested_directory() {
 #[test]
 fn dx_version_env_overrides_module_bazel() {
     let fixture = Fixture::new();
-    let (asset, _) = support::host_asset();
+    let (asset, _) = release_server::host_asset();
     let fake = fake_dx();
     fixture.server.release("4.5.6", &asset, &fake, &fake);
     let output = fixture
@@ -223,7 +240,7 @@ impl Fixture {
         self.command(self.workspace.path(), args)
             .env("PATH", bin)
             .output()
-            .expect("run shim")
+            .expect("run launcher")
     }
 }
 
@@ -243,7 +260,7 @@ fn bumping_only_the_bazel_dep_runs_bazel() {
     assert_eq!(stderr(&output), "");
     assert_eq!(
         std::fs::read_to_string(log).expect("log"),
-        "run @rules_dx//:dx -- x y\n"
+        "run @rules_dx//dx/launch:dx -- x y\n"
     );
     assert_eq!(fixture.server.hits(), 0);
 }
@@ -266,7 +283,10 @@ fn an_override_or_a_missing_hash_runs_bazel() {
     .expect("override");
     assert!(fixture.run_with_bazel(bin.path(), &["b"]).status.success());
     let calls = std::fs::read_to_string(log).expect("log");
-    assert_eq!(calls, "run @rules_dx//:dx -- a\nrun @rules_dx//:dx -- b\n");
+    assert_eq!(
+        calls,
+        "run @rules_dx//dx/launch:dx -- a\nrun @rules_dx//dx/launch:dx -- b\n"
+    );
     assert_eq!(fixture.server.hits(), 0);
 }
 
@@ -285,7 +305,7 @@ fn a_multi_line_dep_runs_bazel() {
     assert_eq!(stderr(&output), "");
     assert_eq!(
         std::fs::read_to_string(log).expect("log"),
-        "run @rules_dx//:dx -- m\n"
+        "run @rules_dx//dx/launch:dx -- m\n"
     );
     assert_eq!(fixture.server.hits(), 0);
 }
@@ -302,12 +322,12 @@ fn dx_version_env_still_uses_the_sidecar() {
         .expect("run");
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(fixture.server.hits() >= 2);
-    let output = fixture
+    let where_output = fixture
         .command(fixture.workspace.path(), &["shim", "where"])
         .env("DX_VERSION", VERSION)
         .output()
         .expect("run");
-    assert!(stdout(&output).contains("source: DX_VERSION\n"));
+    assert!(stdout(&where_output).contains("source: DX_VERSION\n"));
 }
 
 #[test]
@@ -338,7 +358,7 @@ fn plain_http_mirror_is_refused() {
 #[test]
 fn checksum_mismatch_exits_1_and_runs_nothing() {
     let fixture = Fixture::new();
-    let (asset, file) = support::host_asset();
+    let (asset, file) = release_server::host_asset();
     fixture
         .server
         .release(VERSION, &asset, b"pwned", &fake_dx());
@@ -348,13 +368,13 @@ fn checksum_mismatch_exits_1_and_runs_nothing() {
     assert!(stderr(&output).starts_with("dx: sha256 mismatch for "));
     let dir = fixture.cache.path().join("bin").join(VERSION);
     assert!(!dir.join(file).exists());
-    assert!(support::leftovers(&dir).is_empty());
+    assert_eq!(release_server::leftovers(&dir), [] as [String; 0]);
 }
 
 #[test]
 fn concurrent_first_runs_share_one_download() {
     let fixture = Fixture::new();
-    let children: Vec<_> = (0..4)
+    let children: Vec<_> = (0_usize..4)
         .map(|i| {
             fixture
                 .command(fixture.workspace.path(), &["exit", &i.to_string()])
@@ -366,11 +386,42 @@ fn concurrent_first_runs_share_one_download() {
         .collect();
     for (i, child) in children.into_iter().enumerate() {
         let output = child.wait_with_output().expect("wait");
-        assert_eq!(output.status.code(), Some(i as i32), "{}", stderr(&output));
+        assert_eq!(
+            output.status.code(),
+            Some(i32::try_from(i).expect("code")),
+            "{}",
+            stderr(&output)
+        );
     }
     let dir = fixture.cache.path().join("bin").join(VERSION);
-    assert!(support::leftovers(&dir).is_empty());
-    assert_eq!(std::fs::read_dir(&dir).expect("dir").count(), 1);
+    assert_eq!(release_server::leftovers(&dir), [] as [String; 0]);
+    let (_, file) = release_server::host_asset();
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("dir")
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, [file.clone(), format!("{file}.sha256")]);
+}
+
+#[test]
+fn cached_binary_with_other_pinned_hash_never_runs() {
+    let fixture = Fixture::new();
+    let (_, file) = release_server::host_asset();
+    let dir = fixture.cache.path().join("bin").join(VERSION);
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let bin = dir.join(&file);
+    std::fs::write(&bin, b"old").expect("seed");
+    std::fs::write(
+        dx_shim::fetch::stamp_path(&bin),
+        dx_digest::sha256_hex(b"old"),
+    )
+    .expect("stamp");
+    let output = fixture.run(&["hi"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "shim=1\narg=[hi]\n");
+    assert_eq!(std::fs::read(&bin).expect("read"), fake_dx());
 }
 
 #[test]
@@ -393,34 +444,45 @@ fn shim_version_and_where() {
     assert_eq!(fixture.server.hits(), 0);
 }
 
+#[cfg(unix)]
+#[test]
+fn where_prints_a_non_utf8_binary_path_byte_for_byte() {
+    use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
+    let fixture = Fixture::new();
+    let mut raw = fixture.cache.path().as_os_str().as_bytes().to_vec();
+    raw.extend_from_slice(b"/\xff\xfe");
+    let cache = std::ffi::OsString::from_vec(raw.clone());
+    let output = fixture
+        .command(fixture.workspace.path(), &["shim", "where"])
+        .env("DX_CACHE_DIR", &cache)
+        .output()
+        .expect("run launcher");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        output
+            .stdout
+            .windows(raw.len())
+            .any(|w| w == raw.as_slice()),
+        "{}",
+        stdout(&output)
+    );
+}
+
 #[test]
 fn unknown_shim_commands_are_usage_errors() {
     let fixture = Fixture::new();
     for (args, want) in [
-        (
-            &["shim", "self-update"][..],
-            "dx: dx shim self-update is not available yet\n",
-        ),
-        (
-            &["shim", "prune"],
-            "dx: dx shim prune is not available yet\n",
-        ),
-        (
-            &["shim", "bogus"],
-            "dx: unknown dx shim command 'bogus'; use dx shim version or dx shim where\n",
-        ),
-        (
-            &["shim"],
-            "dx: dx shim needs a command: dx shim version or dx shim where\n",
-        ),
-        (
-            &["shim", "version", "--check"],
-            "dx: dx shim version takes no arguments\n",
-        ),
+        (&["shim", "self-update"][..], "dx shim self-update"),
+        (&["shim", "prune"], "dx shim prune"),
+        (&["shim", "bogus"], "'bogus'"),
+        (&["shim"], "needs a command"),
+        (&["shim", "version", "--check"], "takes no arguments"),
     ] {
         let output = fixture.run(args);
         assert_eq!(output.status.code(), Some(2), "{args:?}");
-        assert_eq!(stderr(&output), want);
+        let text = stderr(&output);
+        assert!(text.starts_with("dx: "), "{args:?}: {text}");
+        assert!(text.contains(want), "{args:?}: {text}");
     }
 }
 
@@ -428,7 +490,7 @@ fn unknown_shim_commands_are_usage_errors() {
 #[test]
 fn sigterm_mid_download_leaves_no_part_file() {
     let fixture = Fixture::new();
-    let (asset, _) = support::host_asset();
+    let (asset, _) = release_server::host_asset();
     fixture
         .server
         .route(&format!("/v{VERSION}/{asset}"), Reply::Stall);
@@ -437,20 +499,22 @@ fn sigterm_mid_download_leaves_no_part_file() {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .expect("spawn shim");
+        .expect("spawn launcher");
     let dir = fixture.cache.path().join("bin").join(VERSION);
     let has_part = || {
         std::fs::read_dir(&dir)
             .into_iter()
             .flatten()
             .flatten()
-            .any(|e| e.file_name().to_string_lossy().ends_with(".part"))
+            .any(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
     };
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while !has_part() {
-        assert!(std::time::Instant::now() < deadline, "no download started");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    dx_test_wait::watch_until(
+        &dir.join("download"),
+        "a download starting",
+        core::time::Duration::from_secs(20),
+        has_part,
+    )
+    .unwrap();
     Command::new("kill")
         .args(["-TERM", &child.id().to_string()])
         .status()

@@ -1,29 +1,24 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! The `buf_diff` subcommand shim around `unified_diff`.
 
-use std::io::Write;
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use std::env;
+use std::io::{self, Write as _};
+use std::process;
+
+const SUBCOMMAND: &str = "buf_diff";
+const EXIT_USAGE: i32 = 2;
+
+// LCOV_EXCL_START - reason: thin subcommand shim, issue: 6517
 fn main() {
-    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    let mut stdout = std::io::stdout().lock();
-    let code = match unified_diff::run(&args, &mut stdout).and_then(|code| {
-        stdout
-            .flush()
-            .map(|()| code)
-            .map_err(|error| format!("stdout: {error}"))
-    }) {
-        Ok(code) => code,
-        Err(message) => {
-            eprintln!("diff: {message}");
-            unified_diff::TROUBLE
-        }
-    };
-    std::process::exit(code);
+    let mut args = env::args_os().skip(1);
+    if args.next().is_none_or(|arg| arg != SUBCOMMAND) {
+        drop(writeln!(
+            io::stderr(),
+            "{SUBCOMMAND}: the first argument must be {SUBCOMMAND}"
+        ));
+        process::exit(EXIT_USAGE);
+    }
+    process::exit(unified_diff::run_process(&args.collect::<Vec<_>>()));
 }
+// LCOV_EXCL_STOP - reason: end thin subcommand shim, issue: 6517

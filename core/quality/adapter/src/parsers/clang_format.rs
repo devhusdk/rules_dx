@@ -1,4 +1,6 @@
-use super::{
+//! Parser for clang format output.
+
+use super::common::{
     FileFinding, ParseError, as_text, known, missing, path_row_col, require_findings,
     unformatted_at,
 };
@@ -21,6 +23,12 @@ fn is_caret(line: &str) -> bool {
     !trimmed.is_empty() && trimmed.bytes().all(|b| b == b'^')
 }
 
+/// Parses clang format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_clang_format(
     stderr: &[u8],
     code: Option<i32>,
@@ -78,7 +86,7 @@ mod tests {
     fn clang_format_reports_violation_files() {
         let findings = parse_clang_format(
             DIRTY.as_bytes(),
-            Some(1),
+            Some(1i32),
             &["cc/tests/fixtures/clang_format/Sample.c"],
         )
         .expect("parsed");
@@ -87,19 +95,37 @@ mod tests {
         assert_eq!(findings[0].finding.message, "file is not formatted");
         assert_eq!(findings[0].finding.start.line, 1);
         assert_eq!(findings[0].finding.start.column, 11);
-        let clean = parse_clang_format(b"", Some(0), &["cc/tests/fixtures/clang_format/Sample.c"])
-            .expect("parsed");
-        assert!(clean.is_empty());
-        assert!(
-            parse_clang_format(b"", Some(1), &["cc/tests/fixtures/clang_format/Sample.c"]).is_err()
-        );
-        assert!(parse_clang_format(DIRTY.as_bytes(), Some(1), &["other.c"]).is_err());
-        assert!(parse_clang_format(&[0xff], Some(1), &["x"]).is_err());
-        assert!(parse_clang_format(
-            b"cc/tests/fixtures/clang_format/Sample.c:1:11: error: code should be clang-formatted [-Wclang-format-violations]\n",
-            Some(1),
+        let clean = parse_clang_format(
+            b"",
+            Some(0i32),
             &["cc/tests/fixtures/clang_format/Sample.c"],
         )
-        .is_err());
+        .expect("parsed");
+        assert!(clean.is_empty(), "{clean:?}");
+        assert!(
+            parse_clang_format(
+                b"",
+                Some(1i32),
+                &["cc/tests/fixtures/clang_format/Sample.c"]
+            )
+            .err()
+            .is_some()
+        );
+        assert!(
+            parse_clang_format(DIRTY.as_bytes(), Some(1i32), &["other.c"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_clang_format(&[0xff], Some(1i32), &["x"])
+                .err()
+                .is_some()
+        );
+        assert!(parse_clang_format(
+            b"cc/tests/fixtures/clang_format/Sample.c:1:11: error: code should be clang-formatted [-Wclang-format-violations]\n",
+            Some(1i32),
+            &["cc/tests/fixtures/clang_format/Sample.c"],
+        )
+        .err().is_some());
     }
 }

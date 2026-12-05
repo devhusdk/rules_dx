@@ -1,34 +1,31 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! The crate.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-//! Serves a built docs site over HTTP with nothing but the standard library.
-
-use std::io::{self, BufRead, BufReader, Write};
+use core::net::IpAddr;
+use core::net::Ipv4Addr;
+use core::net::Ipv6Addr;
+use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
+use std::fs;
+use std::io::{self, BufRead, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 const ACCEPT_POLL: Duration = Duration::from_millis(50);
+const MAX_LINE: u64 = 8192;
+const MAX_HEADERS: usize = 100;
 
-/// A bound listener that serves one site directory under a base path.
+/// The `Site` struct.
 pub struct Site {
     listener: TcpListener,
-    root: PathBuf,
     prefix: String,
+    root: PathBuf,
 }
 
-/// Keeps a spawned server running; dropping it stops the server.
+/// The `Handle` struct.
 pub struct Handle {
     addr: SocketAddr,
     stop: Arc<AtomicBool>,
@@ -36,8 +33,12 @@ pub struct Handle {
 }
 
 impl Site {
-    /// Binds `host:port` and serves `root` under `base` (`""` serves at `/`).
-    pub fn bind(host: &str, port: u16, root: PathBuf, base: &str) -> io::Result<Site> {
+    /// The `bind` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn bind(host: &str, port: u16, root: PathBuf, base: &str) -> io::Result<Self> {
         let listener = TcpListener::bind((host, port))?;
         let trimmed = base.trim_matches('/');
         let prefix = if trimmed.is_empty() {
@@ -45,18 +46,27 @@ impl Site {
         } else {
             format!("/{trimmed}/")
         };
-        Ok(Site {
+        Ok(Self {
             listener,
-            root,
             prefix,
+            root,
         })
     }
 
+    /// The `local_addr` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
         self.listener.local_addr()
     }
 
-    /// Serves until `stop` returns true, checked between accepts.
+    /// The `serve_until` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn serve_until(self, stop: &dyn Fn() -> bool) -> io::Result<()> {
         let root: Arc<Path> = Arc::from(self.root);
         let prefix: Arc<str> = Arc::from(self.prefix);
@@ -64,7 +74,7 @@ impl Site {
         while !stop() {
             match self.listener.accept() {
                 Ok((stream, _)) => {
-                    let _ = stream.set_nonblocking(false);
+                    drop(stream.set_nonblocking(false));
                     spawn_connection(stream, &root, &prefix);
                 }
                 Err(_) => thread::sleep(ACCEPT_POLL),
@@ -73,7 +83,11 @@ impl Site {
         Ok(())
     }
 
-    /// Serves on a background thread until the returned handle is dropped.
+    /// The `spawn` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn spawn(self) -> io::Result<Handle> {
         let addr = self.listener.local_addr()?;
         let stop = Arc::new(AtomicBool::new(false));
@@ -98,27 +112,31 @@ impl Site {
 }
 
 impl Handle {
+    /// The `local_addr` function.
+    #[must_use]
+    #[inline]
     pub fn local_addr(&self) -> SocketAddr {
         self.addr
     }
 }
 
 impl Drop for Handle {
+    #[inline]
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         let wake = SocketAddr::new(loopback_for(&self.addr), self.addr.port());
-        let _ = TcpStream::connect_timeout(&wake, READ_TIMEOUT);
+        drop(TcpStream::connect_timeout(&wake, READ_TIMEOUT));
         if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+            drop(thread.join());
         }
     }
 }
 
-fn loopback_for(addr: &SocketAddr) -> std::net::IpAddr {
+fn loopback_for(addr: &SocketAddr) -> IpAddr {
     if addr.ip().is_unspecified() {
         match addr {
-            SocketAddr::V4(_) => std::net::Ipv4Addr::LOCALHOST.into(),
-            SocketAddr::V6(_) => std::net::Ipv6Addr::LOCALHOST.into(),
+            SocketAddr::V4(_) => Ipv4Addr::LOCALHOST.into(),
+            SocketAddr::V6(_) => Ipv6Addr::LOCALHOST.into(),
         }
     } else {
         addr.ip()
@@ -128,22 +146,34 @@ fn loopback_for(addr: &SocketAddr) -> std::net::IpAddr {
 fn spawn_connection(stream: TcpStream, root: &Arc<Path>, prefix: &Arc<str>) {
     let root = Arc::clone(root);
     let prefix = Arc::clone(prefix);
-    thread::spawn(move || {
-        let _ = serve(stream, &root, &prefix);
+    let _unused1 = thread::spawn(move || {
+        drop(serve(stream, &root, &prefix));
     });
 }
 
 fn serve(mut stream: TcpStream, root: &Path, prefix: &str) -> io::Result<()> {
     stream.set_read_timeout(Some(READ_TIMEOUT))?;
     let mut reader = BufReader::new(stream.try_clone()?);
-    let mut request_line = String::new();
-    if reader.read_line(&mut request_line)? == 0 {
+    let Some(line) = read_head_line(&mut reader)? else {
+        return reply(&mut stream, 400, "text/plain", b"Bad Request", true);
+    };
+    if line.is_empty() {
         return Ok(());
     }
+    let Ok(request_line) = String::from_utf8(line) else {
+        return reply(&mut stream, 400, "text/plain", b"Bad Request", true);
+    };
+    let mut headers = 0;
     loop {
-        let mut header = String::new();
-        if reader.read_line(&mut header)? == 0 || header.trim().is_empty() {
+        let Some(header) = read_head_line(&mut reader)? else {
+            return reply(&mut stream, 400, "text/plain", b"Bad Request", true);
+        };
+        if header.trim_ascii().is_empty() {
             break;
+        }
+        headers += 1;
+        if headers > MAX_HEADERS {
+            return reply(&mut stream, 400, "text/plain", b"Bad Request", true);
         }
     }
     let mut parts = request_line.split_whitespace();
@@ -162,13 +192,24 @@ fn serve(mut stream: TcpStream, root: &Path, prefix: &str) -> io::Result<()> {
     } else {
         file
     };
-    let Ok(body) = std::fs::read(&candidate) else {
+    let Ok(body) = fs::read(&candidate) else {
         return reply(&mut stream, 404, "text/plain", b"Not Found", with_body);
     };
     reply(&mut stream, 200, content_type(&candidate), &body, with_body)
 }
 
-/// Maps a request path to a file under `root`, or `None` when it must be refused.
+fn read_head_line(reader: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
+    let mut line = Vec::new();
+    let read = reader
+        .by_ref()
+        .take(MAX_LINE)
+        .read_until(b'\n', &mut line)?;
+    if read as u64 == MAX_LINE && line.last() != Some(&b'\n') {
+        return Ok(None);
+    }
+    Ok(Some(line))
+}
+
 fn resolve(root: &Path, prefix: &str, path: &str) -> Option<PathBuf> {
     let decoded = percent_decode(path)?;
     let relative = decoded.strip_prefix(prefix)?;
@@ -189,32 +230,28 @@ fn resolve(root: &Path, prefix: &str, path: &str) -> Option<PathBuf> {
 }
 
 fn percent_decode(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        if bytes[at] == b'%' {
-            let hex = text.get(at + 1..at + 3)?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            at += 3;
+    let mut out = Vec::with_capacity(text.len());
+    let mut bytes = text.bytes();
+    while let Some(byte) = bytes.next() {
+        if byte == b'%' {
+            let hex = [bytes.next()?, bytes.next()?];
+            if !hex.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            out.push(u8::from_str_radix(core::str::from_utf8(&hex).ok()?, 16).ok()?);
         } else {
-            out.push(bytes[at]);
-            at += 1;
+            out.push(byte);
         }
     }
     String::from_utf8(out).ok()
 }
 
-/// Returns the media type one served file needs, or the binary default.
-///
-/// Firefox refuses a stylesheet or a font whose media type is wrong, so the
-/// preview serves the same types a static host does.
 fn content_type(path: &Path) -> &'static str {
     let extension = path
         .extension()
         .and_then(|ext| ext.to_str())
         .unwrap_or_default();
-    match extension {
+    match extension.to_ascii_lowercase().as_str() {
         "html" => "text/html; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "js" | "mjs" => "text/javascript; charset=utf-8",
@@ -245,6 +282,7 @@ fn reply(
 ) -> io::Result<()> {
     let reason = match status {
         200 => "OK",
+        400 => "Bad Request",
         405 => "Method Not Allowed",
         _ => "Not Found",
     };
@@ -268,7 +306,6 @@ fn reply(
 mod tests {
     use super::*;
     use dx_test_scratch::{scratch, write};
-    use std::io::Read;
 
     struct Response {
         status: u16,
@@ -277,12 +314,12 @@ mod tests {
     }
 
     fn fixture() -> impl AsRef<Path> {
-        let dir = scratch("docs-serve");
-        write(dir.as_ref(), "index.html", "<h1>home</h1>");
-        write(dir.as_ref(), "guide/index.html", "<h1>guide</h1>");
-        write(dir.as_ref(), "guide/my page.html", "spaced");
-        write(dir.as_ref(), "css/site.css", "body {}");
-        write(dir.as_ref(), "font/a.woff2", "font");
+        let dir = scratch("docs-serve").unwrap();
+        write(dir.as_ref(), "index.html", "<h1>home</h1>").unwrap();
+        write(dir.as_ref(), "guide/index.html", "<h1>guide</h1>").unwrap();
+        write(dir.as_ref(), "guide/my page.html", "spaced").unwrap();
+        write(dir.as_ref(), "css/site.css", "body {}").unwrap();
+        write(dir.as_ref(), "font/a.woff2", "font").unwrap();
         dir
     }
 
@@ -297,7 +334,7 @@ mod tests {
         let mut stream = TcpStream::connect(handle.local_addr()).expect("connect");
         write!(stream, "{method} {path} HTTP/1.1\r\nHost: x\r\n\r\n").expect("send");
         let mut raw = Vec::new();
-        stream.read_to_end(&mut raw).expect("read");
+        let _unused2 = stream.read_to_end(&mut raw).expect("read");
         let text = String::from_utf8_lossy(&raw).into_owned();
         let (head, body) = text.split_once("\r\n\r\n").expect("head and body");
         Response {
@@ -419,7 +456,7 @@ mod tests {
             let mut stream = TcpStream::connect(addr).expect("connect");
             write!(stream, "GET / HTTP/1.1\r\nHost: x\r\n\r\n").expect("send");
             let mut raw = String::new();
-            stream.read_to_string(&mut raw).expect("read");
+            let _unused3 = stream.read_to_string(&mut raw).expect("read");
             assert!(raw.ends_with("<h1>home</h1>"), "{raw}");
             stop.store(true, Ordering::SeqCst);
             server.join().expect("server thread").expect("serve");
@@ -432,5 +469,61 @@ mod tests {
         let server = start(&dir, "");
         let port = server.local_addr().port();
         assert!(Site::bind("127.0.0.1", port, dir.as_ref().to_path_buf(), "").is_err());
+    }
+
+    fn raw(handle: &Handle, bytes: &[u8]) -> String {
+        let mut stream = TcpStream::connect(handle.local_addr()).expect("connect");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .expect("timeout");
+        drop(stream.write_all(bytes));
+        let mut out = Vec::new();
+        drop(stream.read_to_end(&mut out));
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    #[test]
+    fn oversized_request_line_gets_400() {
+        let dir = fixture();
+        let server = start(&dir, "");
+        let long = format!("GET /{} HTTP/1.1\r\n\r\n", "a".repeat(1 << 20));
+        assert!(raw(&server, long.as_bytes()).starts_with("HTTP/1.1 400 "));
+    }
+
+    #[test]
+    fn endless_headers_get_400() {
+        let dir = fixture();
+        let server = start(&dir, "");
+        let mut request = String::from("GET / HTTP/1.1\r\n");
+        for i in 0..5000 {
+            request.push_str(&format!("X-{i}: y\r\n"));
+        }
+        request.push_str("\r\n");
+        assert!(raw(&server, request.as_bytes()).starts_with("HTTP/1.1 400 "));
+    }
+
+    #[test]
+    fn non_utf8_request_line_gets_400() {
+        let dir = fixture();
+        let server = start(&dir, "");
+        let reply = raw(&server, b"GET /\xff\xfe HTTP/1.1\r\n\r\n");
+        assert!(reply.starts_with("HTTP/1.1 400 "), "{reply}");
+    }
+
+    #[test]
+    fn percent_escapes_need_two_hex_digits() {
+        assert_eq!(percent_decode("%+1"), None);
+        assert_eq!(percent_decode("%-1"), None);
+        assert_eq!(percent_decode("%4"), None);
+        assert_eq!(percent_decode("a%41"), Some("aA".to_owned()));
+    }
+
+    #[test]
+    fn extensions_match_any_case() {
+        assert_eq!(content_type(Path::new("A.CSS")), "text/css; charset=utf-8");
+        assert_eq!(
+            content_type(Path::new("Index.Html")),
+            "text/html; charset=utf-8"
+        );
     }
 }

@@ -1,128 +1,86 @@
 # C#
 
-Build and test C# with a pinned .NET SDK 10.0.403. Nothing is installed on the
-host and nothing is fetched until a target needs it. `rules_dx` registers
-the toolchain.
+This directory helps you build, run and test C# code with rules_dx.
 
-## Start
+Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
+builds, from `@rules_dx//csharp:defs.bzl`.
+`extensions.bzl` holds the module extension: the part you call from
+`MODULE.bazel` to set up toolchains and dependencies.
+The tests live in `tests/`. The [C# page](https://devhusdk.github.io/rules_dx/docs/languages/csharp.html) shows
+setup, every rule and the tools dx runs.
+
+Run the C# tests from a rules_dx checkout:
 
 ```sh
-bazel run @rules_dx//:dx -- init --apply demo
-cd demo
-bazel run @rules_dx//:dx -- generate
-bazel build //...
+tools/dx test //csharp/...
 ```
 
-Add a `demo.csproj` and its sources before `dx generate`. `dx generate`
-wires the language and writes the targets; you write no `BUILD.bazel`.
+## Dependencies
 
-## Rules
+### NuGet packages
 
-Load the rules from `@rules_dx//csharp:defs.bzl`. They wrap
-[rules_dotnet](https://github.com/bazel-contrib/rules_dotnet) and take the same
-attributes.
+List your packages in a `paket.dependencies` file. `dx update --apply` locks
+them into `nuget.lock.json`. Then declare the lock in your `MODULE.bazel`:
 
 ```python
-load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
-
-csharp_library(
-    name = "hello_lib",
-    srcs = ["Hello.cs"],
+nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
+nuget.lock(
+    name = "nuget",
+    lock = "//third_party/dotnet:nuget.lock.json",
 )
-
-csharp_binary(
-    name = "hello",
-    srcs = ["Program.cs"],
-    deps = [":hello_lib"],
-)
-
-csharp_test(
-    name = "hello_test",
-    srcs = ["HelloTest.cs"],
-    deps = [":hello_lib"],
-)
+use_repo(nuget, "nuget")
 ```
 
-| Rule | What it makes |
-| --- | --- |
-| `csharp_library` | Assembly from `srcs`, which is optional |
-| `csharp_binary` | Executable run with `bazel run`. `srcs` is optional |
-| `csharp_test` | Test executable run with `bazel test` |
-| `csharp_bench` | `csharp_test` that runs `[Benchmark]` classes with BenchmarkDotNet and writes `dx-bench.json` for `dx bench`; BenchmarkDotNet comes with rules_dx, so `paket.dependencies` needs no entry |
-| `csharp_fuzz_test` | SharpFuzz harness whose `Main` calls `Fuzzer.LibFuzzer.Run`, plus a `<name>_run` runner for `dx fuzz`. The libraries in `deps` are instrumented at build time. Linux and macOS; SharpFuzz comes with rules_dx |
+Depend on a package as `@nuget//<lowercase package id>`. `dx update nuget`
+moves the pins to newer versions.
 
-- `target_frameworks` defaults to `["net10.0"]`. Set it to change it.
-- `warnings_as_errors` follows `//config:warnings_as_errors`, which is on by
-  default. Set the attribute to `True` or `False` to override the flag for one
-  target. `common --@rules_dx//config:warnings_as_errors=false` turns it off
-  everywhere.
+`csharp_proto_library` needs Google.Protobuf. Add
+`nuget Google.Protobuf 3.37.0-rc3` to `paket.dependencies` and put
+`@nuget//google.protobuf` in `deps`.
 
-## NuGet packages
-
-Keep a `paket.dependencies` file in your module and generate the Bazel
-repository from it with rules_dotnet:
-
-```sh
-bazel run @rules_dx//dotnet:paket2bazel -- --dependencies-file third_party/dotnet/paket.dependencies --output-folder third_party/dotnet/deps
-```
-
-Load the generated extension in your `MODULE.bazel`:
-
-```python
-dotnet_nuget = use_extension("//third_party/dotnet/deps:paket.main_extension.bzl", "main_extension")
-use_repo(dotnet_nuget, "paket.main")
-```
-
-For `csharp_proto_library`, add `nuget Google.Protobuf 3.36.2` to your `paket.dependencies` to get `@paket.main//google.protobuf`.
-
-Depend on a package as `@paket.main//<lowercase package id>`. `dx update nuget`
-bumps the pins.
-
-## Formatting and linting
-
-`csharpier` formats and `roslyn` lints. Both run from managed pins. See
-the Quality page of the command reference for the family setup.
-
-```sh
-bazel run @rules_dx//:dx -- format //app/...
-bazel run @rules_dx//:dx -- lint //app/...
-```
-
-`roslyn` analyzes every framework in a `target_frameworks` list, for the
-host runtime only. A finding that only some frameworks report ends with
-those frameworks, such as `[net8.0]`. When `target_frameworks` is a
-`select()`, only the framework it resolves to is analyzed.
-
-`roslyn` reads a `.globalconfig` bound with `roslyn_config`. A root
-`.globalconfig` is the profile: it spells out every severity, so `dx` and the
-C# Dev Kit, which picks it up by its name, report the same findings. The dx
-bases are `standard.globalconfig` and `strict.globalconfig` in
-`core/quality/tiers/roslyn/`.
-
-`dx typecheck` runs `csc`, which reports only the compiler diagnostics (`CS*`)
-from the same per-framework compilation that `roslyn` uses, so no extra
-compile runs. Analyzer findings stay with `roslyn`.
-
-## Generating BUILD files
+## Generate
 
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
-targets from your `.cs` files and `using` directives. A `using` of a namespace
-that a local library declares resolves to that library. Map any other
-namespace by its full name with a directive:
+targets from your `.cs` files and their `using` directives. A `using` of a
+namespace that a local library declares resolves to that library. Any other
+namespace resolves to the package in `paket.lock` named after it, so
+`Newtonsoft.Json.Linq` resolves to `newtonsoft.json`.
 
-```python
-# gazelle:resolve csharp Newtonsoft.Json @paket.main//newtonsoft.json
+The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
+
+## Quality
+
+`csharpier` formats, `roslyn` lints and `csc` typechecks. dx fetches all
+three, so you install nothing:
+
+```sh
+bazel run @rules_dx//dx/launch:dx -- format //app/...
+bazel run @rules_dx//dx/launch:dx -- lint //app/...
+bazel run @rules_dx//dx/launch:dx -- typecheck //app/...
 ```
 
-The command reference covers `dx generate`. The `csharp/tests/fixtures/adopt-csharp` tree shows a full run.
+`roslyn` analyzes every framework in a `target_frameworks` list, for the host
+runtime only. A finding that only some frameworks report ends with those
+frameworks, such as `[net8.0]`. When `target_frameworks` is a `select()`,
+only the framework it resolves to is analyzed.
 
-## Platforms
+`roslyn` reads a `.globalconfig` bound with `roslyn_config`. Name it
+`.globalconfig` and put it at the root: the C# Dev Kit picks it up by that
+name, so your editor and `dx` report the same findings. Start from
+`core/quality/configs/roslyn/config.globalconfig`.
 
-| Cell | Format and lint |
-| --- | --- |
-| `linux_x86_64` | Supported |
-| Other cells | Not supported |
+`csc` reports only compiler diagnostics (`CS*`), from the same per-framework
+compile that `roslyn` uses, so no extra compile runs. Analyzer findings come
+from `roslyn`. See the
+[quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
 
 ## Coverage
 
-`bazel coverage` and `dx coverage` run C# tests under coverlet and write LCOV. Coverage covers the first-party assemblies that match `--instrumentation_filter`. The test assembly counts only with `--instrument_test_targets`. Tag a test `no-coverage` to skip it under coverage.
+`bazel coverage` and `dx coverage` run C# tests under coverlet and write LCOV.
+They cover the first-party assemblies that match `--instrumentation_filter`.
+The test assembly counts only with `--instrument_test_targets`. Tag a test
+`no-coverage` to skip it under coverage.
+
+## Platforms
+
+See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

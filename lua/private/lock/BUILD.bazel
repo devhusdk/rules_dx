@@ -1,0 +1,17 @@
+package(default_visibility = ["//visibility:private"])
+
+exports_files(
+    [
+        "BUILD.bazel",
+        "hub.bzl",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)

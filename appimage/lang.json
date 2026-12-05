@@ -1,15 +1,18 @@
 {
   "$schema": "../core/modules/lang.schema.json",
   "name": "appimage",
-  "title": "appimage",
+  "title": "AppImage",
   "family": "core",
   "ecosystems": [],
   "manifests": [],
   "lockfiles": [],
   "tools": [],
-  "platforms": [],
+  "platforms": [
+    "linux_arm64",
+    "linux_x86_64"
+  ],
   "pins": [
-    "private/pins.bzl"
+    "pins.json"
   ],
   "entry_points": [
     "AppImageInfo",

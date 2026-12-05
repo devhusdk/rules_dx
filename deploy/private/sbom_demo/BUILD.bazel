@@ -1,8 +1,12 @@
-load("//core:defs.bzl", "starlark_test")
+# gazelle:ignore
+
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/private/testing:defs.bzl", "starlark_test")
 load("//deploy/private:github.bzl", "github_deploy")
 load("//deploy/private:oci.bzl", "oci_deploy")
 load("//deploy/private:pypi.bzl", "pypi_deploy")
-load("//deploy/private:sbom.bzl", "dx_sbom")
+load("//deploy/private:sbom.bzl", "sbom")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":sbom_tests.bzl", "plain_file_sbom_tests")
 load("//rust:defs.bzl", "rust_binary", "rust_library")
 
@@ -19,7 +23,7 @@ rust_binary(
     deps = [":greeter"],
 )
 
-dx_sbom(
+sbom(
     name = "app_sbom",
     artifact = ":app",
     package_name = "app",
@@ -60,7 +64,7 @@ app.spdx.json
     mode = "execution",
 )
 
-dx_sbom(
+sbom(
     name = "locked_sbom",
     artifact = ":app",
     go_mod = "go.mod",
@@ -95,7 +99,7 @@ starlark_test(
     size = "small",
     expected_observations = """subject //deploy/private/sbom_demo:app_wheel
 file app.spdx.json
-file app_wheel
+file deploy_tool
 field app=
 field artifacts=//deploy/private/sbom_demo:app-1.0.0-py3-none-any.whl
 field build_mode=release
@@ -109,3 +113,15 @@ aspect_field transitive_count=0""",
 )
 
 plain_file_sbom_tests(name = "plain_file_sbom_test")
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

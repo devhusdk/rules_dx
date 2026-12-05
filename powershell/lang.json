@@ -12,8 +12,23 @@
     "PSGallery.requirements.psd1"
   ],
   "lockfiles": [
-    "PSGallery.lock.json"
+    "powershell.lock.json"
   ],
+  "setup": {
+    "hubs": [
+      {
+        "ecosystem": "powershell",
+        "manifest": "PSGallery.requirements.psd1",
+        "lock": "powershell.lock.json",
+        "state": null,
+        "extension": "@rules_dx//powershell:extensions.bzl",
+        "tag": "lock",
+        "hub": "psgallery",
+        "resolver": "@rules_dx//powershell/private/tools/lock",
+        "imports": "provides"
+      }
+    ]
+  },
   "tools": [
     "psscriptanalyzer"
   ],
@@ -24,16 +39,41 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//powershell:toolchain_type",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "macos_x86_64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "target": "@dx_powershell_toolchains__{platform}//:toolchain",
+    "side": "target"
+  },
   "pins": [
-    "private/toolchain/pins.json"
+    "pins.json"
   ],
   "entry_points": [
     "powershell_library",
     "powershell_binary",
-    "powershell_test"
+    "powershell_test",
+    "powershell_doc_shard"
   ],
   "quality": {
     "bzl": "powershell/private/quality:powershell.bzl",
+    "classes": [
+      "powershell"
+    ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".ps1",
       ".psd1",
@@ -45,14 +85,6 @@
       ],
       "lint": [
         "real_powershell_lint_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_powershell_format_probe_aspect"
-      ],
-      "lint": [
-        "real_powershell_lint_probe_aspect"
       ]
     }
   },

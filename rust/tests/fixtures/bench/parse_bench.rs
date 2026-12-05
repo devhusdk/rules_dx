@@ -1,14 +1,21 @@
-use std::hint::black_box;
-use std::time::Duration;
+//! Criterion benchmark for the fixture parser.
+use core::hint::black_box;
+use core::time::Duration;
 
 use criterion::{criterion_group, criterion_main, Criterion};
 
 fn parse(input: &str) -> u32 {
-    input.bytes().filter(u8::is_ascii_digit).map(|b| u32::from(b - b'0')).sum()
+    input
+        .bytes()
+        .filter(u8::is_ascii_digit)
+        .map(|byte| u32::from(byte.saturating_sub(b'0')))
+        .sum()
 }
 
-fn parse_small(c: &mut Criterion) {
-    c.bench_function("parse_small", |b| b.iter(|| parse(black_box("a1b2c3d4"))));
+fn parse_small(criterion: &mut Criterion) {
+    let _benched = criterion.bench_function("parse_small", |bencher| {
+        bencher.iter(|| parse(black_box("a1b2c3d4")))
+    });
 }
 
 criterion_group! {

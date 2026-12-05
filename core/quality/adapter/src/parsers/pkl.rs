@@ -1,11 +1,20 @@
-use super::{FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at};
+//! Parser for pkl output.
+
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
+};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "pkl";
 const TRAILER: &str = "An error occurred during formatting.";
 
-/// Exit 0 is clean, 11 lists unformatted files, and 1 lists them and reports located errors.
+/// Parses pkl.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_pkl(
     stdout: &[u8],
     stderr: &[u8],
@@ -70,12 +79,12 @@ fn format_errors(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, Parse
             ));
         };
         let file = known_native(TOOL, files, path)?;
-        let (message, row, column) = split_location(message);
+        let (text, row, column) = split_location(message);
         findings.push(finding(
             TOOL,
             file,
             String::new(),
-            message.to_owned(),
+            text.to_owned(),
             ToolSeverity::Error,
             TextPosition { line: row, column },
             ColumnEncoding::Scalars,
@@ -90,7 +99,6 @@ fn format_errors(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, Parse
     Ok(findings)
 }
 
-/// The message and the start of its trailing ` at (<row>:<col>)` or ` at (<row>:<col> - <row>:<col>)` position.
 fn split_location(message: &str) -> (&str, u64, u64) {
     let located: Option<(&str, u64, u64)> = message.strip_suffix(')').and_then(|rest| {
         let (text, range) = rest.rsplit_once(" at (")?;
@@ -104,16 +112,18 @@ fn split_location(message: &str) -> (&str, u64, u64) {
     }
 }
 
-/// `pkl eval` of one module. Exit 0 with no output on stderr is clean. Exit 1 prints one
-/// `Pkl Error` block; its first `at ... (file:///path, line N)` frame is the finding, which may
-/// sit in an imported file. Every other exit or output shape is an error, never clean.
+/// Parses pkl eval.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_pkl_eval(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     known: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    // Stdout holds the rendered module on success; it is size-checked and otherwise ignored.
     as_text(TOOL, stdout)?;
     let errors = as_text(TOOL, stderr)?;
     match code {
@@ -130,13 +140,19 @@ const EVAL_HEADER: &str = "\u{2013}\u{2013} Pkl Error \u{2013}\u{2013}";
 
 fn eval_error(stderr: &str, known: &[&str]) -> Result<FileFinding, ParseError> {
     let lines: Vec<&str> = stderr.lines().map(str::trim_end).collect();
-    if lines.first() != Some(&EVAL_HEADER) || lines[1..].contains(&EVAL_HEADER) {
+    let Some((header, body)) = lines.split_first() else {
+        return Err(ParseError::shape(
+            TOOL,
+            "eval error output is not a single Pkl Error block",
+        ));
+    };
+    if *header != EVAL_HEADER || body.contains(&EVAL_HEADER) {
         return Err(ParseError::shape(
             TOOL,
             "eval error output is not a single Pkl Error block",
         ));
     }
-    let message = lines[1..]
+    let message = body
         .iter()
         .take_while(|line| !line.is_empty())
         .copied()
@@ -145,16 +161,20 @@ fn eval_error(stderr: &str, known: &[&str]) -> Result<FileFinding, ParseError> {
     if message.is_empty() {
         return Err(ParseError::shape(TOOL, "Pkl Error block without a message"));
     }
-    let Some(at) = lines.iter().position(|line| line.starts_with("at ")) else {
+    let Some((before, &[frame, ..])) = lines
+        .iter()
+        .position(|line| line.starts_with("at "))
+        .and_then(|at| lines.split_at_checked(at))
+    else {
         return Err(ParseError::shape(
             TOOL,
             format!("error without a located frame: {message}"),
         ));
     };
-    let (path, row) = frame_location(lines[at])
-        .ok_or_else(|| ParseError::shape(TOOL, format!("unlocated first frame: {}", lines[at])))?;
+    let (path, row) = frame_location(frame)
+        .ok_or_else(|| ParseError::shape(TOOL, format!("unlocated first frame: {frame}")))?;
     let file = known_native(TOOL, known, &path)?;
-    let column = frame_column(&lines[..at]);
+    let column = frame_column(before);
     Ok(finding(
         TOOL,
         file,
@@ -169,23 +189,17 @@ fn eval_error(stderr: &str, known: &[&str]) -> Result<FileFinding, ParseError> {
     ))
 }
 
-/// The file path and line of an `at <name> (file:///path, line N)` frame.
 fn frame_location(frame: &str) -> Option<(String, u64)> {
     let inner = frame.strip_suffix(')')?.rsplit_once(" (")?.1;
     let (uri, row) = inner.rsplit_once(", line ")?;
-    let path = percent_decode(uri.strip_prefix("file://")?)?;
-    // A Windows drive path is spelled `file:///C:/dir/a.pkl`.
-    let bytes = path.as_bytes();
-    let path = if bytes.len() > 3
-        && bytes[0] == b'/'
-        && bytes[1].is_ascii_alphabetic()
-        && bytes[2] == b':'
-    {
-        path[1..].to_owned()
-    } else {
-        path
+    let decoded = percent_decode(uri.strip_prefix("file://")?)?;
+    let path = match decoded.strip_prefix('/') {
+        Some(rest) if matches!(rest.as_bytes(), [drive, b':', _, ..] if drive.is_ascii_alphabetic()) => {
+            rest.to_owned()
+        }
+        _ => decoded,
     };
-    if !path.starts_with('/') && !path.as_bytes().get(1).is_some_and(|c| *c == b':') {
+    if !path.starts_with('/') && path.as_bytes().get(1).is_none_or(|c| *c != b':') {
         return None;
     }
     Some((path, row.parse().ok()?))
@@ -195,31 +209,30 @@ fn percent_decode(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
+    while let Some(&byte) = bytes.get(index) {
+        if byte == b'%' {
             let hex = text.get(index + 1..index + 3)?;
             out.push(u8::from_str_radix(hex, 16).ok()?);
             index += 3;
         } else {
-            out.push(bytes[index]);
+            out.push(byte);
             index += 1;
         }
     }
     String::from_utf8(out).ok()
 }
 
-/// The 1-based column of the first caret under the snippet line above the frame, or 1.
 fn frame_column(before: &[&str]) -> u64 {
-    let [.., snippet, carets] = before else {
+    let &[.., snippet, carets] = before else {
         return 1;
     };
     let Some(gutter) = snippet.find("| ").map(|at| at + 2) else {
         return 1;
     };
-    let Some(caret) = carets.find('^') else {
+    let Some((lead, _)) = carets.split_once('^') else {
         return 1;
     };
-    let offset = carets[..caret].chars().count().saturating_sub(gutter);
+    let offset = lead.chars().count().saturating_sub(gutter);
     offset as u64 + 1
 }
 
@@ -233,17 +246,18 @@ mod tests {
     #[test]
     fn pkl_lists_unformatted_files() {
         let findings =
-            parse_pkl(b"/s/main.pkl\n/s/lib/a.pkl\n", b"", Some(11), &FILES).expect("ok");
+            parse_pkl(b"/s/main.pkl\n/s/lib/a.pkl\n", b"", Some(11i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "/s/main.pkl");
         assert_eq!(findings[0].finding.message, "file is not formatted");
-        assert!(parse_pkl(b"", b"", Some(0), &FILES).expect("ok").is_empty());
+        let actual = parse_pkl(b"", b"", Some(0i32), &FILES).expect("ok");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn pkl_locates_errors_next_to_unformatted_files() {
         let findings =
-            parse_pkl(b"/s/lib/a.pkl\n", BROKEN.as_bytes(), Some(1), &FILES).expect("ok");
+            parse_pkl(b"/s/lib/a.pkl\n", BROKEN.as_bytes(), Some(1i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 3);
         assert_eq!(findings[1].file, "/s/bad.pkl");
         assert_eq!(findings[1].finding.message, "Unexpected token `=`");
@@ -257,7 +271,7 @@ mod tests {
     #[test]
     fn pkl_locates_errors_with_a_single_position() {
         let stderr = "Could not format `/s/bad.pkl`: Unexpected end of file. at (4:29)\nAn error occurred during formatting.\n";
-        let findings = parse_pkl(b"", stderr.as_bytes(), Some(1), &FILES).expect("ok");
+        let findings = parse_pkl(b"", stderr.as_bytes(), Some(1i32), &FILES).expect("ok");
         assert_eq!(findings[0].finding.message, "Unexpected end of file");
         assert_eq!(findings[0].finding.start.line, 4);
         assert_eq!(findings[0].finding.start.column, 29);
@@ -265,41 +279,64 @@ mod tests {
 
     #[test]
     fn pkl_never_reports_a_failure_as_clean() {
-        assert!(parse_pkl(b"", b"", Some(11), &FILES).is_err());
-        assert!(parse_pkl(b"", b"", Some(1), &FILES).is_err());
-        assert!(parse_pkl(b"", b"", Some(2), &FILES).is_err());
-        assert!(parse_pkl(b"", b"", None, &FILES).is_err());
-        assert!(parse_pkl(b"/s/main.pkl\n", b"", Some(0), &FILES).is_err());
-        assert!(parse_pkl(b"", b"warning\n", Some(0), &FILES).is_err());
-        assert!(parse_pkl(&[0xff], b"", Some(0), &FILES).is_err());
+        assert!(parse_pkl(b"", b"", Some(11i32), &FILES).err().is_some());
+        assert!(parse_pkl(b"", b"", Some(1i32), &FILES).err().is_some());
+        assert!(parse_pkl(b"", b"", Some(2i32), &FILES).err().is_some());
+        assert!(parse_pkl(b"", b"", None, &FILES).err().is_some());
+        assert!(
+            parse_pkl(b"/s/main.pkl\n", b"", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_pkl(b"", b"warning\n", Some(0i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_pkl(&[0xff], b"", Some(0i32), &FILES).err().is_some());
         let crash = b"An unexpected error has occurred. Would you mind filing a bug report?\n\njava.lang.IndexOutOfBoundsException\n";
-        assert!(parse_pkl(b"", crash, Some(1), &FILES).is_err());
+        assert!(parse_pkl(b"", crash, Some(1i32), &FILES).err().is_some());
         let io = b"IO error while reading `/s/gone.pkl`: /s/gone.pkl\nAn error occurred during formatting.\n";
-        assert!(parse_pkl(b"", io, Some(1), &FILES).is_err());
-        assert!(parse_pkl(b"", b"Could not format `/s/bad.pkl`: x\n", Some(1), &FILES).is_err());
+        assert!(parse_pkl(b"", io, Some(1i32), &FILES).err().is_some());
+        assert!(
+            parse_pkl(
+                b"",
+                b"Could not format `/s/bad.pkl`: x\n",
+                Some(1i32),
+                &FILES
+            )
+            .err()
+            .is_some()
+        );
     }
 
     #[test]
     fn pkl_cannot_report_a_file_outside_the_run() {
-        let err = parse_pkl(b"/elsewhere.pkl\n", b"", Some(11), &FILES).expect_err("fails");
-        assert!(matches!(err, ParseError::UnknownFile { .. }));
+        let err = parse_pkl(b"/elsewhere.pkl\n", b"", Some(11i32), &FILES).expect_err("fails");
+        assert!(matches!(err, ParseError::UnknownFile { tool: _, path: _ }));
         let stderr = b"Could not format `/elsewhere.pkl`: x at (1:1 - 1:2)\nAn error occurred during formatting.\n";
-        let err = parse_pkl(b"", stderr, Some(1), &FILES).expect_err("fails");
-        assert!(matches!(err, ParseError::UnknownFile { .. }));
+        let err = parse_pkl(b"", stderr, Some(1i32), &FILES).expect_err("fails");
+        assert!(matches!(err, ParseError::UnknownFile { tool: _, path: _ }));
     }
 
     #[test]
     fn pkl_backslash_paths_resolve_only_on_windows() {
         let files = ["m/a.pkl"];
-        let listed = parse_pkl(b"m\\a.pkl\nm/a.pkl\n", b"", Some(11), &files);
+        let listed = parse_pkl(b"m\\a.pkl\nm/a.pkl\n", b"", Some(11i32), &files);
         let stderr = b"Could not format `m\\a.pkl`: x at (2:3 - 2:4)\nAn error occurred during formatting.\n";
-        let located = parse_pkl(b"", stderr, Some(1), &files);
+        let located = parse_pkl(b"", stderr, Some(1i32), &files);
         if cfg!(windows) {
             assert_eq!(listed.expect("ok").len(), 1);
             assert_eq!(located.expect("ok")[0].file, "m/a.pkl");
         } else {
-            assert!(matches!(listed, Err(ParseError::UnknownFile { .. })));
-            assert!(matches!(located, Err(ParseError::UnknownFile { .. })));
+            assert!(matches!(
+                listed,
+                Err(ParseError::UnknownFile { tool: _, path: _ })
+            ));
+            assert!(matches!(
+                located,
+                Err(ParseError::UnknownFile { tool: _, path: _ })
+            ));
         }
     }
 
@@ -315,11 +352,8 @@ mod tests {
 
     #[test]
     fn eval_clean_is_exit_zero_with_quiet_stderr() {
-        assert!(
-            parse_pkl_eval(b"x = 1\n", b"", Some(0), &KNOWN)
-                .expect("ok")
-                .is_empty()
-        );
+        let actual = parse_pkl_eval(b"x = 1\n", b"", Some(0i32), &KNOWN).expect("ok");
+        assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
@@ -330,7 +364,7 @@ mod tests {
             "       ^^^",
             OWNED,
         );
-        let found = parse_pkl_eval(b"", err.as_bytes(), Some(1), &KNOWN).expect("ok");
+        let found = parse_pkl_eval(b"", err.as_bytes(), Some(1i32), &KNOWN).expect("ok");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, OWNED);
         assert_eq!(found[0].finding.start.line, 1);
@@ -346,7 +380,7 @@ mod tests {
     #[test]
     fn eval_reports_an_undefined_property() {
         let err = block("Cannot find property `y`.", "1 | x = y", "        ^", OWNED);
-        let found = parse_pkl_eval(b"", err.as_bytes(), Some(1), &KNOWN).expect("ok");
+        let found = parse_pkl_eval(b"", err.as_bytes(), Some(1i32), &KNOWN).expect("ok");
         assert_eq!(found[0].finding.message, "Cannot find property `y`.");
         assert_eq!(found[0].finding.start.column, 9 - 4);
     }
@@ -359,7 +393,7 @@ mod tests {
             "        ^",
             "/s/lib/dep.pkl",
         );
-        let found = parse_pkl_eval(b"", err.as_bytes(), Some(1), &KNOWN).expect("ok");
+        let found = parse_pkl_eval(b"", err.as_bytes(), Some(1i32), &KNOWN).expect("ok");
         assert_eq!(found[0].file, "/s/lib/dep.pkl");
     }
 
@@ -367,7 +401,7 @@ mod tests {
     fn eval_decodes_percent_escapes_in_paths() {
         let known = ["/s/a b.pkl"];
         let err = block("Oops.", "1 | x", "    ^", "/s/a%20b.pkl");
-        let found = parse_pkl_eval(b"", err.as_bytes(), Some(1), &known).expect("ok");
+        let found = parse_pkl_eval(b"", err.as_bytes(), Some(1i32), &known).expect("ok");
         assert_eq!(found[0].file, "/s/a b.pkl");
     }
 
@@ -375,25 +409,49 @@ mod tests {
     fn eval_never_reports_an_unexpected_shape_as_clean() {
         let header = "\u{2013}\u{2013} Pkl Error \u{2013}\u{2013}\n";
         let no_frame = format!("{header}Refusing to load module `https://x/y.pkl`.\n");
-        assert!(parse_pkl_eval(b"", no_frame.as_bytes(), Some(1), &KNOWN).is_err());
-        assert!(parse_pkl_eval(b"", b"", Some(1), &KNOWN).is_err());
-        assert!(parse_pkl_eval(b"", b"warning\n", Some(0), &KNOWN).is_err());
-        assert!(parse_pkl_eval(b"", b"", Some(2), &KNOWN).is_err());
-        assert!(parse_pkl_eval(b"", b"", None, &KNOWN).is_err());
-        assert!(parse_pkl_eval(&[0xff], b"", Some(0), &KNOWN).is_err());
+        assert!(
+            parse_pkl_eval(b"", no_frame.as_bytes(), Some(1i32), &KNOWN)
+                .err()
+                .is_some()
+        );
+        assert!(parse_pkl_eval(b"", b"", Some(1i32), &KNOWN).err().is_some());
+        assert!(
+            parse_pkl_eval(b"", b"warning\n", Some(0i32), &KNOWN)
+                .err()
+                .is_some()
+        );
+        assert!(parse_pkl_eval(b"", b"", Some(2i32), &KNOWN).err().is_some());
+        assert!(parse_pkl_eval(b"", b"", None, &KNOWN).err().is_some());
+        assert!(
+            parse_pkl_eval(&[0xff], b"", Some(0i32), &KNOWN)
+                .err()
+                .is_some()
+        );
         let ok = block("Oops.", "1 | x", "    ^", OWNED);
         let twice = format!("{ok}{ok}");
-        assert!(parse_pkl_eval(b"", twice.as_bytes(), Some(1), &KNOWN).is_err());
+        assert!(
+            parse_pkl_eval(b"", twice.as_bytes(), Some(1i32), &KNOWN)
+                .err()
+                .is_some()
+        );
         let junk = format!("crash\n{ok}");
-        assert!(parse_pkl_eval(b"", junk.as_bytes(), Some(1), &KNOWN).is_err());
+        assert!(
+            parse_pkl_eval(b"", junk.as_bytes(), Some(1i32), &KNOWN)
+                .err()
+                .is_some()
+        );
         let stdlib = format!("{header}Oops.\n{FRAMES}");
-        assert!(parse_pkl_eval(b"", stdlib.as_bytes(), Some(1), &KNOWN).is_err());
+        assert!(
+            parse_pkl_eval(b"", stdlib.as_bytes(), Some(1i32), &KNOWN)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn eval_cannot_report_a_file_outside_the_run() {
         let err = block("Oops.", "1 | x", "    ^", "/elsewhere.pkl");
-        let got = parse_pkl_eval(b"", err.as_bytes(), Some(1), &KNOWN).expect_err("fails");
-        assert!(matches!(got, ParseError::UnknownFile { .. }));
+        let got = parse_pkl_eval(b"", err.as_bytes(), Some(1i32), &KNOWN).expect_err("fails");
+        assert!(matches!(got, ParseError::UnknownFile { tool: _, path: _ }));
     }
 }

@@ -1,9 +1,29 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
-package(default_visibility = VIS_CLI + ["//swift/private/lock:__pkg__"])
+package(default_visibility = VIS_CLI + [
+    "//ansible/private/tools/lock:__pkg__",
+    "//bicep/private/tools/lock:__pkg__",
+    "//csharp/private/tools/lock:__pkg__",
+    "//d/private/tools/lock:__pkg__",
+    "//dart/private/tools/lock:__pkg__",
+    "//elixir/private/tools/lock:__pkg__",
+    "//fortran/private/tools/lock:__pkg__",
+    "//haskell/private/tools/lock:__pkg__",
+    "//java/private/tools/lock:__pkg__",
+    "//lua/private/tools/lock:__pkg__",
+    "//ocaml/private/tools/lock:__pkg__",
+    "//perl/private/tools/lock:__pkg__",
+    "//php/private/tools/lock:__pkg__",
+    "//powershell/private/tools/lock:__pkg__",
+    "//ruby/private/tools/lock:__pkg__",
+    "//swift/private/tools/lock:__pkg__",
+    "//terraform/private/tools/lock:__pkg__",
+    "//zig/private/tools/lock:__pkg__",
+])
 
 exports_files([
     "src/lib.rs",
@@ -26,7 +46,16 @@ rust_library(
     deps = all_crate_deps(
         package_name = "cli/dx_lock",
         normal = True,
-    ) + ["//cli/digest:dx_digest"],
+    ) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+        "//cli/error:dx_error",
+        "//cli/http:dx_http",
+        "//cli/process:dx_process",
+        "//core/modules:dx_platforms",
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
 )
 
 rust_test(
@@ -42,7 +71,34 @@ rust_test(
         package_name = "cli/dx_lock",
         normal = True,
         normal_dev = True,
-    ) + ["//cli/digest:dx_digest"],
+    ) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+        "//cli/http:dx_http",
+    ],
+)
+
+rust_library(
+    name = "dx_lock_testing",
+    testonly = True,
+    srcs = ["src/testing.rs"],
+    crate_name = "dx_lock_testing",
+    crate_root = "src/testing.rs",
+    deps = [
+        ":dx_lock",
+        "//cli/digest:dx_digest",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "dx_lock_testing_test",
+    size = "small",
+    crate = ":dx_lock_testing",
+    data = ["testdata/registry/alpha-1.2.0.pkg"],
+    env = {
+        "DX_LOCK_TESTING_FIXTURE": "$(rootpath testdata/registry/alpha-1.2.0.pkg)",
+    },
 )
 
 rust_binary(
@@ -55,10 +111,10 @@ rust_binary(
     ),
     crate_name = "fixture_resolver",
     crate_root = "tests/fixture_resolver.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_lock",
-        normal = True,
-    ),
+    # keep
+    deps = [
+        "@crates//:serde_json",
+    ],
 )
 
 rust_test(
@@ -73,7 +129,6 @@ rust_test(
     crate_name = "lock_test",
     crate_root = "tests/lock_test.rs",
     data = [
-        ":fixture_resolver",
         "testdata/golden/fixture.lock.json",
         "testdata/registry/alpha-1.2.0.pkg",
         "testdata/registry/beta-0.4.1.pkg",
@@ -81,6 +136,7 @@ rust_test(
         "testdata/registry/gamma-3.0.0.pkg",
         "testdata/registry/index.json",
         "testdata/set/fixture.json",
+        ":fixture_resolver",
         "//core/modules:lock.schema.json",
     ],
     env = {
@@ -90,14 +146,14 @@ rust_test(
         "MANIFEST": "$(rootpath testdata/set/fixture.json)",
         "REGISTRY_INDEX": "$(rootpath testdata/registry/index.json)",
     },
-    deps = all_crate_deps(
-        package_name = "cli/dx_lock",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    # keep
+    deps = [
         ":dx_lock",
         "//cli/digest:dx_digest",
         "//tools/testing:dx_testing",
+        "@crates//:jsonschema",
+        "@crates//:serde_json",
+        "@crates//:tempfile",
     ],
 )
 
@@ -116,4 +172,10 @@ real_source_target(
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

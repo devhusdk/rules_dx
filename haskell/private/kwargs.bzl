@@ -1,29 +1,42 @@
-load("//haskell/private/toolchain:pins.bzl", "CELLS", "qualified_cells")
-load("//core:platform_support.bzl", "cells_support", "compatible_with")
+"""Keyword-argument defaults shared by the haskell wrappers."""
+
+load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors")
+load("//haskell/private/toolchain:pins.bzl", "CELLS")
 
-HASKELL_CELLS = qualified_cells()
+HASKELL_CELLS = lang_cells("haskell")
 
-PLATFORM_SUPPORT = cells_support("//haskell:defs.bzl", "HASKELL_COMPATIBLE_WITH", CELLS, HASKELL_CELLS, "//haskell/private/toolchain")
+PLATFORM_SUPPORT = lang_support("haskell", CELLS, HASKELL_CELLS, "//haskell/private/toolchain")
 
 HASKELL_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 
-STANDARD_GHCOPTS = ["-Wall"]
+_GHCOPTS_OFF = [
+    "-Wno-implicit-prelude",
+    "-Wno-missing-safe-haskell-mode",
+    "-Wno-unsafe",
+    "-Wno-safe",
+    "-Wno-trustworthy-safe",
+    "-Wno-inferred-safe-imports",
+    "-Wno-missed-specialisations",
+    "-Wno-all-missed-specialisations",
+    "-Wno-missing-kind-signatures",
+    "-Wno-missing-role-annotations",
+    "-Wno-prepositive-qualified-module",
+    "-Wno-missing-local-signatures",
+    "-Wno-monomorphism-restriction",
+]
 
-STRICT_GHCOPTS = ["-Wall", "-Wcompat", "-Wredundant-constraints", "-Wpartial-fields", "-Widentities"]
+DEFAULT_LIBRARY_GHCOPTS = ["-Weverything"] + _GHCOPTS_OFF
 
-DEFAULT_GHCOPTS = select({
-    Label("//config:config_profile_strict"): STRICT_GHCOPTS,
-    "//conditions:default": STANDARD_GHCOPTS,
-})
+DEFAULT_GHCOPTS = DEFAULT_LIBRARY_GHCOPTS + ["-Wno-missing-export-lists"]
 
 _WARNINGS_AS_ERRORS_GHCOPTS = ["-Werror"]
 
-def haskell_upstream_kwargs(kwargs):
-    """Returns the rules_haskell kwargs with ghcopts plus the warnings-as-errors flag."""
+def haskell_upstream_kwargs(kwargs, library = False):
+    """Returns the rules_haskell kwargs with the default warnings, the user ghcopts and the warnings-as-errors flag."""
     upstream, warning_flags = dx_warnings_as_errors(kwargs, _WARNINGS_AS_ERRORS_GHCOPTS)
-    ghcopts = upstream.get("ghcopts")
-    upstream["ghcopts"] = (DEFAULT_GHCOPTS if ghcopts == None else ghcopts) + warning_flags
+    defaults = DEFAULT_LIBRARY_GHCOPTS if library else DEFAULT_GHCOPTS
+    upstream["ghcopts"] = defaults + (upstream.get("ghcopts") or []) + warning_flags
     return upstream
 
 def haskell_kwargs(kwargs):

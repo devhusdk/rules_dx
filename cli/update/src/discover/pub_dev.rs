@@ -1,14 +1,14 @@
-//! Lists direct hosted packages whose newest release on pub.dev is newer than the one locked.
-
 use dx_error::DxError;
 
-use super::{Candidate, Fetch, Findings, LookupError, release_cmp, wanted};
-use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
+use core::cmp::Ordering;
+use serde_json::Value;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://pub.dev";
 
-/// Checks each direct hosted package of the pubspec.lock files against the API at `base`.
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     lockfiles: &[String],
@@ -17,64 +17,33 @@ pub fn outdated(
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let mut found = Findings::default();
-    let mut locked: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for text in lockfiles {
-        for (name, version) in direct_hosted(text) {
-            let versions = locked.entry(name).or_default();
-            if !versions.contains(&version) {
-                versions.push(version);
-            }
-        }
-    }
-    for (name, versions) in locked {
-        if !wanted(only, &name) {
-            continue;
-        }
+    let declared = lockfiles.iter().flat_map(|text| direct_hosted(text));
+    compare_declared(set, declared, only, release_cmp, |name| {
         let url = format!("{base}/api/packages/{name}");
-        let (latest, published) = match fetch.get(&url).and_then(|body| newest(&body, prereleases))
-        {
-            Ok(latest) => latest,
-            Err(reason) => {
-                found.errors.push(LookupError {
-                    set: set.to_owned(),
-                    package: name,
-                    reason: reason.to_string(),
-                });
-                continue;
-            }
-        };
-        for current in versions {
-            if release_cmp(&latest, &current) == Ordering::Greater {
-                found.candidates.push(Candidate {
-                    set: set.to_owned(),
-                    package: name.clone(),
-                    current,
-                    latest: latest.clone(),
-                    published: published.clone(),
-                    prerelease: latest.contains('-'),
-                    repo: None,
-                    tags: None,
-                });
-            }
-        }
-    }
-    found
+        let (latest, published) = fetch
+            .get(&url)
+            .and_then(|body| newest(&body, prereleases))?;
+        Ok(Some(Latest {
+            prerelease: latest.contains('-'),
+            published,
+            repo: None,
+            version: latest,
+        }))
+    })
 }
 
-/// Reads `(name, version)` of every direct package with `source: hosted`.
 fn direct_hosted(lock: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut in_packages = false;
     let mut name = String::new();
     let (mut direct, mut hosted, mut version) = (false, false, None::<String>);
-    let mut finish = |name: &str, direct: bool, hosted: bool, version: Option<String>| {
-        if let (true, true, Some(version)) = (direct, hosted, version) {
-            out.push((name.to_owned(), version));
+    let mut finish = |package: &str, is_direct: bool, is_hosted: bool, locked: Option<String>| {
+        if let (true, true, Some(resolved)) = (is_direct, is_hosted, locked) {
+            out.push((package.to_owned(), resolved));
         }
     };
     for line in lock.lines() {
-        let indent = line.len() - line.trim_start().len();
+        let indent = line.len().saturating_sub(line.trim_start().len());
         let text = line.trim();
         if text.is_empty() || text.starts_with('#') {
             continue;
@@ -89,16 +58,18 @@ fn direct_hosted(lock: &str) -> Vec<(String, String)> {
         } else if indent == 2 {
             finish(&name, direct, hosted, version.take());
             (direct, hosted) = (false, false);
-            name = text.trim_end_matches(':').trim_matches('"').to_owned();
+            text.trim_end_matches(':')
+                .trim_matches('"')
+                .clone_into(&mut name);
         } else if indent == 4 {
             let Some((key, value)) = text.split_once(':') else {
                 continue;
             };
-            let value = value.trim().trim_matches('"');
+            let trimmed_value = value.trim().trim_matches('"');
             match key {
-                "dependency" => direct = value.starts_with("direct"),
-                "source" => hosted = value == "hosted",
-                "version" => version = Some(value.to_owned()),
+                "dependency" => direct = trimmed_value.starts_with("direct"),
+                "source" => hosted = trimmed_value == "hosted",
+                "version" => version = Some(trimmed_value.to_owned()),
                 _ => {}
             }
         }
@@ -108,26 +79,40 @@ fn direct_hosted(lock: &str) -> Vec<(String, String)> {
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxError> {
-    let json: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
-    let stable = json["latest"]["version"].as_str().map(str::to_owned);
-    let mut best = stable
-        .clone()
-        .ok_or_else(|| DxError::failure("no version"))?;
+    let json: Value =
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
+    let stable = json
+        .get("latest")
+        .and_then(|latest| latest.get("version"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let mut best = stable.ok_or_else(|| DxError::failure("no version"))?;
     if prereleases {
-        for entry in json["versions"].as_array().into_iter().flatten() {
-            if let Some(version) = entry["version"].as_str()
+        for entry in json
+            .get("versions")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(version) = entry.get("version").and_then(Value::as_str)
                 && release_cmp(&strip_build(version), &strip_build(&best)) == Ordering::Greater
             {
-                best = version.to_owned();
+                version.clone_into(&mut best);
             }
         }
     }
-    let published = [&json["latest"]]
+    let published = json
+        .get("latest")
         .into_iter()
-        .chain(json["versions"].as_array().into_iter().flatten())
-        .find(|entry| entry["version"].as_str() == Some(best.as_str()))
-        .and_then(|entry| entry["published"].as_str())
+        .chain(
+            json.get("versions")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten(),
+        )
+        .find(|entry| entry.get("version").and_then(Value::as_str) == Some(best.as_str()))
+        .and_then(|entry| entry.get("published"))
+        .and_then(Value::as_str)
         .map(str::to_owned);
     Ok((best, published))
 }
@@ -139,6 +124,8 @@ fn strip_build(version: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discover::Candidate;
+    use crate::discover::LookupError;
 
     const LOCK: &str = r#"# Generated by pub
 packages:
@@ -196,7 +183,10 @@ sdks:
 
     #[test]
     fn reads_only_direct_hosted_packages() {
-        let names: Vec<_> = direct_hosted(LOCK).into_iter().map(|(n, _)| n).collect();
+        let names: Vec<_> = direct_hosted(LOCK)
+            .into_iter()
+            .map(|(num, _)| num)
+            .collect();
         assert_eq!(names, ["old_pkg", "current_pkg", "pre_pkg"]);
     }
 
@@ -206,24 +196,23 @@ sdks:
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
             .collect();
         assert_eq!(listed, [("old_pkg", "1.0.0", "1.2.0")]);
         assert_eq!(
             found.candidates[0].published.as_deref(),
             Some("2026-03-01T00:00:00Z")
         );
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
     fn prereleases_need_the_flag() {
         let only = ["pre_pkg".to_owned()];
         let text = [LOCK.to_owned()];
-        assert!(
-            outdated("dart", &text, &only, false, DEFAULT_BASE, &api)
-                .candidates
-                .is_empty()
+        assert_eq!(
+            outdated("dart", &text, &only, false, DEFAULT_BASE, &api).candidates,
+            Vec::<Candidate>::new()
         );
         let found = outdated("dart", &text, &only, true, DEFAULT_BASE, &api);
         assert_eq!(found.candidates[0].latest, "2.0.0-beta.1");

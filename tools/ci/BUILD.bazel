@@ -1,66 +1,27 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:failure_test.bzl", "failure_test")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load(":foreign_repos.bzl", "foreign_repos", "foreign_repos_test", "reached_llvm_repo_message")
 load(":repos_tests.bzl", "repos_tests")
 
 package(default_visibility = VIS_TOOLS)
 
 filegroup(
-    name = "aggregate_fixtures",
-    srcs = glob(["aggregate_fixtures/**"]),
-)
-
-filegroup(
-    name = "ci_gate_fixtures",
-    srcs = glob(["ci_gate_fixtures/**"]),
-)
-
-filegroup(
-    name = "input_validation_fixtures",
-    srcs = glob(["input_validation_fixtures/**"]),
-)
-
-filegroup(
     name = "actionlint_fixtures",
     srcs = [
+        "actionlint_fixtures/.github/actions/broken/action.yml",
         "actionlint_fixtures/.github/workflows/invalid.yml",
         "actionlint_fixtures/.github/workflows/reusable.yml",
     ],
 )
 
 rust_test(
-    name = "aggregate_scripts_test",
-    srcs = ["aggregate_scripts_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "aggregate_scripts_test",
-    crate_root = "aggregate_scripts_test.rs",
-    data = [
-        ":aggregate_fixtures",
-        ":ci_gate_fixtures",
-        ":compiler_table.sh",
-        "//.github:workflows",
-    ],
-    env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
-    tags = ["no-remote"],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/ci/ci_workflow",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
     name = "input_validation_test",
+    size = "small",
     srcs = ["input_validation_test.rs"],
     aliases = aliases(
         package_name = "tools/ci_tests",
@@ -70,23 +31,24 @@ rust_test(
     crate_name = "input_validation_test",
     crate_root = "input_validation_test.rs",
     data = [
-        ":input_validation_fixtures",
         "//.github:actionlint.yaml",
         "//.github:workflows/ci.yml",
+        "//.github:workflows/evidence.yml",
+        "//.github:workflows/hosts.yml",
+        "//.github:workflows/release.yml",
         "//.github:workflows/release-cells.yml",
         "//.github:workflows/release-consumer.yml",
-        "//docs:github-ci.md",
+        "//.github:workflows/reusable-consumer.yml",
+        "//dotnet/private/quality/tools/fsharplint:fsharplint.sh",
         "//tools/ci/input_validation:input_validation_bin",
     ],
-    env = {"DX_INPUT_VALIDATION": "$(rootpath //tools/ci/input_validation:input_validation_bin)"},
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    env = {
+        "DX_HOST_CELLS": " ".join(HOST_PLATFORMS),
+        "DX_INPUT_VALIDATION": "$(rootpath //tools/ci/input_validation:input_validation_bin)",
+    },
+    deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
-        "//tools/ci/evidence_inputs",
         "//tools/ci/input_validation",
         "//tools/testing:dx_testing",
         "@crates//:serde_json",
@@ -95,6 +57,7 @@ rust_test(
 
 rust_test(
     name = "evidence_inputs_test",
+    size = "small",
     srcs = [
         "evidence_inputs_test.rs",
         "evidence_rules/status.rs",
@@ -107,24 +70,32 @@ rust_test(
     crate_name = "evidence_inputs_test",
     crate_root = "evidence_inputs_test.rs",
     data = [
-        "evidence_inputs.sh",
         "//.github:workflows/evidence.yml",
     ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//cli/test_scratch:dx_test_scratch",
+    deps = [
         "//tools/ci/ci_workflow",
         "//tools/ci/evidence_inputs",
-        "//tools/testing:dx_testing",
         "@crates//:serde_json",
     ],
 )
 
 rust_test(
+    name = "e2e_scope_test",
+    size = "small",
+    srcs = ["e2e_scope_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "e2e_scope_test",
+    crate_root = "e2e_scope_test.rs",
+    deps = ["//tools/ci/e2e_scope"],
+)
+
+rust_test(
     name = "docs_scope_test",
+    size = "small",
     srcs = ["docs_scope_test.rs"],
     aliases = aliases(
         package_name = "tools/ci_tests",
@@ -135,11 +106,7 @@ rust_test(
     crate_root = "docs_scope_test.rs",
     data = ["//tools/ci/docs_scope:docs_scope_bin"],
     env = {"DX_DOCS_SCOPE_BIN": "$(rootpath //tools/ci/docs_scope:docs_scope_bin)"},
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/docs_scope",
         "//tools/testing:dx_testing",
@@ -147,29 +114,73 @@ rust_test(
 )
 
 rust_test(
-    name = "gate_base_test",
-    srcs = ["gate_base_test.rs"],
+    name = "cargo_deny_test",
+    size = "small",
+    srcs = ["cargo_deny_test.rs"],
     aliases = aliases(
         package_name = "tools/ci_tests",
         normal = True,
         normal_dev = True,
     ),
-    crate_name = "gate_base_test",
-    crate_root = "gate_base_test.rs",
-    data = ["//tools/ci/gate_base:gate_base_bin"],
-    env = {"DX_GATE_BASE": "$(rootpath //tools/ci/gate_base:gate_base_bin)"},
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    crate_name = "cargo_deny_test",
+    crate_root = "cargo_deny_test.rs",
+    data = [
+        "//:cargo-bazel-lock.json",
+        "//:deny.toml",
+        "//rust/private/quality/tools:cargo-bazel-lock.json",
+        "//rust/tests:cargo-bazel-lock.json",
+        "//thrift/private/crates:cargo-bazel-lock.json",
+        "@dx_tools//:cargo_deny",
+    ],
+    env = {
+        "DX_CARGO_DENY": "$(rootpath @dx_tools//:cargo_deny)",
+        "DX_DENY_TOML": "$(rootpath //:deny.toml)",
+    },
+    deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
 )
 
 rust_test(
+    name = "cargo_deny_advisories_test",
+    size = "large",
+    srcs = ["cargo_deny_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "cargo_deny_test",
+    crate_root = "cargo_deny_test.rs",
+    data = [
+        "//:cargo-bazel-lock.json",
+        "//:deny.toml",
+        "//rust/private/quality/tools:cargo-bazel-lock.json",
+        "//rust/tests:cargo-bazel-lock.json",
+        "//thrift/private/crates:cargo-bazel-lock.json",
+        "@dx_tools//:cargo_deny",
+    ],
+    env = {
+        "DX_CARGO_DENY": "$(rootpath @dx_tools//:cargo_deny)",
+        "DX_CARGO_DENY_ADVISORIES": "1",
+        "DX_DENY_TOML": "$(rootpath //:deny.toml)",
+    },
+    tags = [
+        "external",
+        "requires-network",
+    ],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+# Upstream: rhysd/actionlint#651
+# Upstream: rhysd/actionlint#46
+rust_test(
     name = "actionlint_test",
+    size = "small",
     srcs = ["actionlint_test.rs"],
     aliases = aliases(
         package_name = "tools/ci_tests",
@@ -181,127 +192,56 @@ rust_test(
     data = [
         ":actionlint_fixtures",
         "//.github:actionlint.yaml",
+        "//.github:actions",
         "//.github:workflows",
+        "//core/quality/tools/python:check_jsonschema",
         "//examples:docs-ci/caller.yml",
-        "//tools/ci/input_validation:src/lib.rs",
-        "@dx_tools//:actionlint",
+        "@com_github_rhysd_actionlint//cmd/actionlint",
         "@dx_tools//:shellcheck",
     ],
     env = {
-        "DX_ACTIONLINT": "$(rootpath @dx_tools//:actionlint)",
+        "DX_ACTIONLINT": "$(rootpath @com_github_rhysd_actionlint//cmd/actionlint)",
+        "DX_ACTIONS": "$(rootpaths //.github:actions)",
+        "DX_CHECK_JSONSCHEMA": "$(rootpath //core/quality/tools/python:check_jsonschema)",
         "DX_SHELLCHECK": "$(rootpath @dx_tools//:shellcheck)",
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
         "@crates//:serde_json",
-        "@crates//:yaml_serde",
     ],
 )
 
 rust_test(
-    name = "aggregate_gates_test",
-    srcs = ["aggregate_gates_test.rs"],
+    name = "clean_tree_test",
+    size = "small",
+    srcs = ["clean_tree_test.rs"],
     aliases = aliases(
         package_name = "tools/ci_tests",
         normal = True,
         normal_dev = True,
     ),
-    crate_name = "aggregate_gates_test",
-    crate_root = "aggregate_gates_test.rs",
+    crate_name = "clean_tree_test",
+    crate_root = "clean_tree_test.rs",
     data = [
-        "//.github:actions",
-        "//.github:rulesets/main.json",
-        "//.github:workflows",
-        "//examples:docs-ci/caller.yml",
+        "//.github:actions/assert-clean-tree/clean.cjs",
+        "//core/env:node",
     ],
-    env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/ci/ci_workflow",
+    env = {
+        "DX_CLEAN_CJS": "$(rootpath //.github:actions/assert-clean-tree/clean.cjs)",
+        "DX_NODE": "$(rootpath //core/env:node)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "artifact_writes_test",
-    srcs = ["artifact_writes_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "artifact_writes_test",
-    crate_root = "artifact_writes_test.rs",
-    data = [
-        "//cli/shard_writer:src/lib.rs",
-        "//core/quality/runner:src/entry.rs",
-    ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "advisory_snapshots_test",
-    srcs = ["advisory_snapshots_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "advisory_snapshots_test",
-    crate_root = "advisory_snapshots_test.rs",
-    data = ["//.github:workflows/reusable-consumer.yml"],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/ci/ci_workflow",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "consumer_reports_test",
-    srcs = ["consumer_reports_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "consumer_reports_test",
-    crate_root = "consumer_reports_test.rs",
-    data = [
-        "//.github:workflows/reusable-consumer.yml",
-        "//docs:github-ci.md",
-    ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/ci/ci_workflow",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
     ],
 )
 
 rust_test(
     name = "secret_flags_test",
+    size = "small",
     srcs = ["secret_flags_test.rs"],
     aliases = aliases(
         package_name = "tools/ci_tests",
@@ -311,259 +251,46 @@ rust_test(
     crate_name = "secret_flags_test",
     crate_root = "secret_flags_test.rs",
     data = [
-        "//:.bazelrc",
-        "//.github:actions",
-        "//.github:workflows",
+        "//.github:actions/assert-no-secret/scan.cjs",
+        "//.github:actions/remote-cache-helper/helper.cjs",
+        "//core/env:node",
         "//tools:buildbuddy-credential-helper.sh",
     ],
     env = {
-        "DX_ACTIONS": "$(rootpaths //.github:actions)",
-        "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
+        "DX_BUILDBUDDY_HELPER_SH": "$(rootpath //tools:buildbuddy-credential-helper.sh)",
+        "DX_HELPER_JS": "$(rootpath //.github:actions/remote-cache-helper/helper.cjs)",
+        "DX_NODE": "$(rootpath //core/env:node)",
+        "DX_SCAN_CJS": "$(rootpath //.github:actions/assert-no-secret/scan.cjs)",
     },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         "//cli/test_scratch:dx_test_scratch",
-        "//tools/bazelrc:dx_preset",
-        "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:yaml_serde",
     ],
 )
 
 rust_test(
-    name = "advisory_launch_test",
-    srcs = ["advisory_launch_test.rs"],
+    name = "setup_bazel_windows_test",
+    size = "small",
+    srcs = ["setup_bazel_windows_test.rs"],
     aliases = aliases(
         package_name = "tools/ci_tests",
         normal = True,
         normal_dev = True,
     ),
-    crate_name = "advisory_launch_test",
-    crate_root = "advisory_launch_test.rs",
-    data = [
-        "//.github:workflows/reusable-consumer.yml",
-        "//cli/advisory_prep",
-    ],
-    env = {"DX_ADVISORY_PREP": "$(rootpath //cli/advisory_prep)"},
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    crate_name = "setup_bazel_windows_test",
+    crate_root = "setup_bazel_windows_test.rs",
+    data = ["//.github:actions/setup-bazel/windows.sh"],
+    env = {"DX_SETUP_WINDOWS_SH": "$(rootpath //.github:actions/setup-bazel/windows.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
         "//cli/test_scratch:dx_test_scratch",
-        "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "tool_resolve_test",
-    srcs = ["tool_resolve_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "tool_resolve_test",
-    crate_root = "tool_resolve_test.rs",
-    data = ["//.github:workflows/reusable-consumer.yml"],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/ci/ci_workflow",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "workflow_expressions_test",
-    srcs = ["workflow_expressions_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "workflow_expressions_test",
-    crate_root = "workflow_expressions_test.rs",
-    data = [
-        "//.github:workflows",
-    ],
-    env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/ci/ci_workflow",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:yaml_serde",
-    ],
-)
-
-rust_test(
-    name = "dx_update_workflow_test",
-    srcs = ["dx_update_workflow_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "dx_update_workflow_test",
-    crate_root = "dx_update_workflow_test.rs",
-    data = ["//.github:workflows/dx-update.yml"],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/ci/ci_workflow",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "release_workflow_test",
-    srcs = ["release_workflow_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "release_workflow_test",
-    crate_root = "release_workflow_test.rs",
-    data = [
-        "//.github:workflows/reusable-release.yml",
-        "//deploy/private:gate_sources",
-    ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/ci/ci_workflow",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "pr_check_test",
-    srcs = ["pr_check_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "pr_check_test",
-    crate_root = "pr_check_test.rs",
-    data = [
-        "pr_check.sh",
-        "//.github:workflows/ci.yml",
-        "//.github:workflows/pr-check.yml",
-    ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/ci/ci_workflow",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-rust_test(
-    name = "blocker_refs_test",
-    srcs = ["blocker_refs_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "blocker_refs_test",
-    crate_root = "blocker_refs_test.rs",
-    data = ["blocker_refs.sh"],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "upgrade_e2e_test",
-    srcs = ["upgrade_e2e_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "upgrade_e2e_test",
-    crate_root = "upgrade_e2e_test.rs",
-    data = [
-        "release_cell.sh",
-        "upgrade_e2e.sh",
-    ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "review_paths_test",
-    srcs = ["review_paths_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "review_paths_test",
-    crate_root = "review_paths_test.rs",
-    data = [
-        "review_paths.sh",
-        "//.github:review-paths.txt",
-    ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "consumer_inputs_test",
-    srcs = ["consumer_inputs_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "consumer_inputs_test",
-    crate_root = "consumer_inputs_test.rs",
-    data = ["//.github:workflows/reusable-consumer.yml"],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/ci/ci_workflow",
-        "@crates//:serde_json",
     ],
 )
 
 rust_test(
     name = "crate_platform_pins_test",
+    size = "small",
     srcs = ["crate_platform_pins_test.rs"],
     aliases = aliases(
         package_name = "tools/ci_tests",
@@ -572,19 +299,15 @@ rust_test(
     ),
     crate_name = "crate_platform_pins_test",
     crate_root = "crate_platform_pins_test.rs",
-    data = [
-        "//:MODULE.bazel",
-        "//:cargo-bazel-lock.json",
+    data = ["//:cargo-bazel-lock.json"],
+    deps = [
+        "//tools/testing:dx_testing",
     ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
 )
 
 rust_test(
     name = "config_consistency_test",
+    size = "small",
     srcs = ["config_consistency_test.rs"],
     aliases = aliases(
         package_name = "tools/ci_tests",
@@ -598,51 +321,56 @@ rust_test(
         "//:.bazelrc",
         "//:.bazelversion",
         "//:.buildifier.json",
-        "//:.editorconfig",
         "//:.gitignore",
         "//:.npmrc",
         "//:.scalafmt.conf",
-        "//:.shellcheckrc",
         "//:.vale.ini",
         "//:MODULE.bazel",
         "//:MODULE.bazel.lock",
-        "//:README.md",
         "//:biome.json",
+        "//:clippy.toml",
+        "//:dx.toml",
+        "//.github:actions",
         "//.github:workflows",
-        "//.github:workflows/release-consumer.yml",
         "//:license.toml",
         "//:pnpm-workspace.yaml",
         "//:ruff.toml",
         "//ci/gitlab:dx.gitlab-ci.yml",
-        "//cli/generate:src/tools_gen.rs",
+        "//cli/adopt:templates/dx-update.yml",
+        "//cli/cli:BUILD.bazel",
+        "//cli/cli:clippy.toml",
+        "//cli/exec_audit:clippy.toml",
+        "//cli/exec_bench:clippy.toml",
+        "//cli/exec_core:clippy.toml",
+        "//cli/exec_deploy:clippy.toml",
+        "//cli/exec_docs:clippy.toml",
+        "//cli/exec_quality:clippy.toml",
+        "//cli/exec_reports:clippy.toml",
+        "//cli/exec_test_reports:clippy.toml",
+        "//cli/exec_update:clippy.toml",
+        "//cli/exec_worktree:clippy.toml",
+        "//cli/generate:tool_configs.rs",
         "//cli/path:src/state.rs",
         "//core/quality:corpus_styles/Dx/Markers.yml",
         "//core/quality:corpus_vale.ini",
         "//core/quality:native_config.bzl",
-        "//core/quality:native_config_tests.bzl",
-        "//core/quality/artifacts:scalafmt.bzl",
-        "//core/quality/private:native_config_impl.bzl",
-        "//core/quality/runner:real_srcs",
+        "//core/quality/artifacts:lock.json",
+        "//core/quality/configs/ruff:config.toml",
+        "//core/quality/configs/scalafmt:config.conf",
         "//core/quality/runner:src/real/staging.rs",
         "//core/quality/testdata:biome_cfg/biome.json",
         "//core/quality/testdata:buildifier_cfg/.buildifier.json",
         "//core/quality/testdata:ruff.toml",
         "//core/quality/testdata:styles/Dx/Markers.yml",
         "//core/quality/testdata:vale_test.ini",
-        "//core/quality/tiers/scalafmt:standard.conf",
-        "//core/quality/tiers/scalafmt:strict.conf",
-        "//core/quality/tools/dotnet/fsharplint:fsharplint.sh",
         "//deploy/private:config.bzl",
         "//deploy/private/offline/bootstrap:src/lib.rs",
-        "//docs:cli/commands/README.md",
-        "//docs:github-ci.md",
         "//tools/bazelisk:pin.env",
-        "//tools/platforms/no_winsdk:BUILD.bazel",
-        "//tools/platforms/no_winsdk:REPO.bazel",
-        "//tools/platforms/no_winsdk:toolchains.bzl",
-        "//tools/testing:nested_bazel.bzl",
     ],
-    env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
+    env = {
+        "DX_ACTIONS": "$(rootpaths //.github:actions)",
+        "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
+    },
     deps = all_crate_deps(
         package_name = "tools/ci_tests",
         normal = True,
@@ -656,204 +384,8 @@ rust_test(
 )
 
 rust_test(
-    name = "starlark_docs_test",
-    srcs = ["starlark_docs_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "starlark_docs_test",
-    crate_root = "starlark_docs_test.rs",
-    data = [
-        "//android/platforms:corpus_starlark",
-        "//android/private/library:corpus_starlark",
-        "//android/private/packaging:corpus_starlark",
-        "//android/private/sdk:corpus_starlark",
-        "//android/private/toolchain:corpus_starlark",
-        "//ansible/private/quality:corpus_starlark",
-        "//api_spec/private:corpus_starlark",
-        "//appimage:corpus_starlark",
-        "//apple/platforms:corpus_starlark",
-        "//apple/private/bundle:corpus_starlark",
-        "//apple/private/ios:corpus_starlark",
-        "//apple/private/macos:corpus_starlark",
-        "//apple/private/provisioning:corpus_starlark",
-        "//apple/private/signing:corpus_starlark",
-        "//asciidoc/private:corpus_starlark",
-        "//astro/private:corpus_starlark",
-        "//avro/private:corpus_starlark",
-        "//bicep/private:corpus_starlark",
-        "//bicep/private/quality:corpus_starlark",
-        "//cc/private:corpus_starlark",
-        "//cc/private/toolchains:corpus_starlark",
-        "//cli/entrypoint:corpus_starlark",
-        "//cli/exec_os:corpus_starlark",
-        "//cli/roots:corpus_starlark",
-        "//cli/testing:corpus_starlark",
-        "//cli/web_server:corpus_starlark",
-        "//cloudformation/private:corpus_starlark",
-        "//cloudformation/private/quality:corpus_starlark",
-        "//cmake/private:corpus_starlark",
-        "//cmake/private/quality:corpus_starlark",
-        "//config:corpus_starlark",
-        "//core:corpus_starlark",
-        "//core/codegen:corpus_starlark",
-        "//core/modules:corpus_starlark",
-        "//core/quality:corpus_starlark",
-        "//core/quality/artifacts:corpus_starlark",
-        "//core/quality/artifacts/acquire_test:corpus_starlark",
-        "//core/quality/artifacts/hub_test:corpus_starlark",
-        "//core/quality/tools/cc:corpus_starlark",
-        "//core/quality/tools/dotnet/fsharplint:corpus_starlark",
-        "//core/quality/tools/jvm:corpus_starlark",
-        "//cuda/private:corpus_starlark",
-        "//cuda/private/toolchain:corpus_starlark",
-        "//d/private:corpus_starlark",
-        "//d/private/quality:corpus_starlark",
-        "//dart/private:corpus_starlark",
-        "//dart/private/quality:corpus_starlark",
-        "//dart/private/tools:corpus_starlark",
-        "//deploy/private:corpus_starlark",
-        "//deploy/private/offline:corpus_starlark",
-        "//deploy/private/release:corpus_starlark",
-        "//dockerfile/private:corpus_starlark",
-        "//dockerfile/private/quality:corpus_starlark",
-        "//dotnet:corpus_starlark",
-        "//elixir/bench:corpus_starlark",
-        "//elixir/private:corpus_starlark",
-        "//elixir/private/toolchain:corpus_starlark",
-        "//elixir/private/tools:corpus_starlark",
-        "//env:corpus_starlark",
-        "//env/private:corpus_starlark",
-        "//erlang/bench:corpus_starlark",
-        "//erlang/private:corpus_starlark",
-        "//erlang/private/toolchain:corpus_starlark",
-        "//examples/shared-rust:corpus_starlark",
-        "//flutter/private:corpus_starlark",
-        "//fortran/private:corpus_starlark",
-        "//fortran/private/quality:corpus_starlark",
-        "//fortran/private/tools:corpus_starlark",
-        "//go/private:corpus_starlark",
-        "//go/private/quality:corpus_starlark",
-        "//haskell/private:corpus_starlark",
-        "//haskell/private/quality:corpus_starlark",
-        "//helm/private:corpus_starlark",
-        "//java/private:corpus_starlark",
-        "//java/private/ide:corpus_starlark",
-        "//java/private/toolchains:corpus_starlark",
-        "//javascript/private:corpus_starlark",
-        "//javascript/private/quality:corpus_starlark",
-        "//julia/private:corpus_starlark",
-        "//julia/private/quality:corpus_starlark",
-        "//julia/private/tools:corpus_starlark",
-        "//kotlin/private:corpus_starlark",
-        "//kotlin/private/toolchain:corpus_starlark",
-        "//kotlin/private/toolchain/impl:corpus_starlark",
-        "//kubernetes/private:corpus_starlark",
-        "//kubernetes/private/quality:corpus_starlark",
-        "//lua/luarocks:corpus_starlark",
-        "//lua/private:corpus_starlark",
-        "//lua/private/quality:corpus_starlark",
-        "//lua/private/toolchain:corpus_starlark",
-        "//make/private:corpus_starlark",
-        "//make/private/quality:corpus_starlark",
-        "//mdx/private:corpus_starlark",
-        "//msix/private:corpus_starlark",
-        "//msix/private/toolchains:corpus_starlark",
-        "//msix/tests:corpus_starlark",
-        "//ocaml/private:corpus_starlark",
-        "//ocaml/private/toolchain:corpus_starlark",
-        "//perl/private:corpus_starlark",
-        "//perl/private/quality:corpus_starlark",
-        "//php/private:corpus_starlark",
-        "//php/private/quality:corpus_starlark",
-        "//pkl/private/quality:corpus_starlark",
-        "//powershell/private:corpus_starlark",
-        "//powershell/private/quality:corpus_starlark",
-        "//python/private:corpus_starlark",
-        "//python/private/quality:corpus_starlark",
-        "//qt/private:corpus_starlark",
-        "//qt/private/sdk:corpus_starlark",
-        "//rego/private:corpus_starlark",
-        "//rego/private/quality:corpus_starlark",
-        "//rst/private:corpus_starlark",
-        "//ruby/private:corpus_starlark",
-        "//ruby/private/quality:corpus_starlark",
-        "//rust/private:corpus_starlark",
-        "//rust/private/quality:corpus_starlark",
-        "//rust/private/toolchains:corpus_starlark",
-        "//scala/private:corpus_starlark",
-        "//scala/private/toolchain:corpus_starlark",
-        "//sql/private:corpus_starlark",
-        "//sql/private/quality:corpus_starlark",
-        "//svelte/private:corpus_starlark",
-        "//swift/private:corpus_starlark",
-        "//swift/private/quality:corpus_starlark",
-        "//swift/private/tools:corpus_starlark",
-        "//terraform/private:corpus_starlark",
-        "//terraform/private/quality:corpus_starlark",
-        "//tools/docs/go:corpus_starlark",
-        "//tools/docs/ir:corpus_starlark",
-        "//tools/docs/javascript:corpus_starlark",
-        "//tools/docs/rust:corpus_starlark",
-        "//tools/docs/site:corpus_starlark",
-        "//tools/docs/site/browser:corpus_starlark",
-        "//tools/docs/site/mdbook:corpus_starlark",
-        "//tools/docs/typescript:corpus_starlark",
-        "//tools/ide:corpus_starlark",
-        "//tools/platforms:corpus_starlark",
-        "//tools/testing:corpus_starlark",
-        "//tools/testing/hermetic:corpus_starlark",
-        "//tools/testing/starters:corpus_starlark",
-        "//tools/visibility:corpus_starlark",
-        "//typescript/private:corpus_starlark",
-        "//typescript/private/quality:corpus_starlark",
-        "//vue/private:corpus_starlark",
-        "//wasi:corpus_starlark",
-        "//zig/private:corpus_starlark",
-        "//zig/private/quality:corpus_starlark",
-        "//zig/private/tools:corpus_starlark",
-    ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/testing:dx_testing",
-        "@crates//:starlark_syntax",
-    ],
-)
-
-rust_test(
-    name = "release_cells_runners_test",
-    srcs = ["release_cells_runners_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "release_cells_runners_test",
-    crate_root = "release_cells_runners_test.rs",
-    data = [
-        "//.github:workflows/release-cells.yml",
-        "//deploy/private/release:release_matrix",
-    ],
-    env = {"DX_RELEASE_MATRIX": "$(rootpath //deploy/private/release:release_matrix)"},
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/ci/ci_workflow",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:yaml_serde",
-    ],
-)
-
-rust_test(
     name = "release_assets_test",
+    size = "small",
     srcs = ["release_assets_test.rs"],
     aliases = aliases(
         package_name = "tools/ci_tests",
@@ -864,147 +396,19 @@ rust_test(
     crate_root = "release_assets_test.rs",
     data = [
         "//:MODULE.bazel",
-        "//cli/adopt:src/version.rs",
         "//cli/prebuilt:pins.bzl",
     ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "signing_pins_test",
-    srcs = ["signing_pins_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "signing_pins_test",
-    crate_root = "signing_pins_test.rs",
-    data = [
-        "//:MODULE.bazel",
-        "//deploy/private/release:cosign_pins.bzl",
-        "//deploy/private/release:pins.json",
-        "//deploy/private/release:signing.bzl",
-        "//deploy/private/release:src/lib.rs",
-    ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "gazelle_rust_coverage_test",
-    srcs = ["gazelle_rust_coverage_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "gazelle_rust_coverage_test",
-    crate_root = "gazelle_rust_coverage_test.rs",
-    data = [
-        "//:BUILD.bazel",
-        "//:MODULE.bazel",
-    ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "gitlab_example_test",
-    srcs = ["gitlab_example_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "gitlab_example_test",
-    crate_root = "gitlab_example_test.rs",
-    data = [
-        "//ci/gitlab:dx.gitlab-ci.yml",
-    ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//cli/test_scratch:dx_test_scratch",
+    deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/module_bazel:dx_module_bazel",
         "//tools/testing:dx_testing",
-        "@crates//:yaml_serde",
-    ],
-)
-
-rust_test(
-    name = "gitlab_inputs_parity_test",
-    srcs = ["gitlab_inputs_parity_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "gitlab_inputs_parity_test",
-    crate_root = "gitlab_inputs_parity_test.rs",
-    data = [
-        "//.github:workflows/reusable-consumer.yml",
-        "//ci/gitlab:dx.gitlab-ci.yml",
-    ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/ci/ci_workflow",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:yaml_serde",
-    ],
-)
-
-rust_test(
-    name = "reusable_callers_test",
-    srcs = ["reusable_callers_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "reusable_callers_test",
-    crate_root = "reusable_callers_test.rs",
-    data = [
-        "//.github:workflows/ci.yml",
-        "//.github:workflows/reusable-consumer.yml",
-        "//.github:workflows/reusable-docs.yml",
-        "//docs:github-ci.md",
-        "//examples:consumer-ci/caller.yml",
-        "//examples:docs-ci/caller.yml",
-    ],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/ci/ci_workflow",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
     ],
 )
 
 rust_test(
     name = "workflow_pins_test",
-    srcs = [
-        "workflow_pins_test.rs",
-        "workflow_rules/actions.rs",
-        "workflow_rules/permissions.rs",
-    ],
+    size = "small",
+    srcs = ["workflow_pins_test.rs"],
     aliases = aliases(
         package_name = "tools/ci_tests",
         normal = True,
@@ -1014,25 +418,32 @@ rust_test(
     crate_root = "workflow_pins_test.rs",
     data = [
         "starter_pin.sha256",
-        "//.github:actions",
-        "//.github:workflows",
-        "//examples:docs-ci/caller.yml",
-        "//tools/ci/docs_scope:src/lib.rs",
-        "//tools/ci/input_validation:src/lib.rs",
+        "//.github:workflows/reusable-consumer.yml",
+        "//.github:workflows/reusable-docs.yml",
+        "//.github:workflows/reusable-release.yml",
     ],
-    env = {
-        "DX_ACTIONS": "$(rootpaths //.github:actions)",
-        "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
-    },
-    deps = all_crate_deps(
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "tool_policy_test",
+    size = "small",
+    srcs = ["tool_policy_test.rs"],
+    aliases = aliases(
         package_name = "tools/ci_tests",
         normal = True,
         normal_dev = True,
-    ) + [
-        "//tools/ci/ci_workflow",
+    ),
+    crate_name = "tool_policy_test",
+    crate_root = "tool_policy_test.rs",
+    data = [
+        "tool_policy.json",
+        "@dx_test_tags_sources//:files.json",
+    ],
+    env = {"DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)"},
+    deps = [
+        "//core/modules:dx_platforms",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:yaml_serde",
     ],
 )
 
@@ -1040,58 +451,11 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "foreign_repos.bzl",
         "repos.bzl",
         "repos_tests.bzl",
     ],
     tags = ["corpus"],
-)
-
-rust_test(
-    name = "coverage_cells_test",
-    srcs = ["coverage_cells_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "coverage_cells_test",
-    crate_root = "coverage_cells_test.rs",
-    data = ["//tools/coverage:cells.txt"],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/ci/coverage_cells",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "compiler_evidence_test",
-    srcs = ["compiler_evidence_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "compiler_evidence_test",
-    crate_root = "compiler_evidence_test.rs",
-    data = [
-        "//.github:actions",
-        "//tools/ci/producers:producers_bin",
-    ],
-    env = {"DX_PRODUCERS_BIN": "$(rootpath //tools/ci/producers:producers_bin)"},
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
 )
 
 real_source_target(
@@ -1102,496 +466,44 @@ real_source_target(
 
 repos_tests(name = "repos_walk_test")
 
-rust_test(
-    name = "repos_bzl_test",
-    srcs = ["repos_bzl_test.rs"],
-    data = [
-        "//android/private/packaging:corpus_starlark",
-        "//android/private/sdk:corpus_starlark",
-        "//android/private/toolchain:corpus_starlark",
-        "//appimage:corpus_starlark",
-        "//cc/private/toolchains:corpus_starlark",
-        "//cc/tests/fixtures/consumer_cc:corpus_starlark",
-        "//cli/entrypoint:corpus_starlark",
-        "//core/quality/artifacts/acquire_test:corpus_starlark",
-        "//core/quality/artifacts/hub_test:corpus_starlark",
-        "//cuda/private/toolchain:corpus_starlark",
-        "//d/private/dub:corpus_starlark",
-        "//d/private/toolchain:corpus_starlark",
-        "//dart:corpus_starlark",
-        "//deploy/private/release:corpus_starlark",
-        "//deploy/tests/fixtures/consumer_archive:corpus_starlark",
-        "//deploy/tests/fixtures/consumer_resources:corpus_starlark",
-        "//elixir/private/toolchain:corpus_starlark",
-        "//erlang/private/toolchain:corpus_starlark",
-        "//fortran/private/toolchain:corpus_starlark",
-        "//haskell/private/toolchain:corpus_starlark",
-        "//javascript/tests/fixtures/web_app:corpus_starlark",
-        "//lua/private/toolchain:corpus_starlark",
-        "//ocaml/private/quality:corpus_starlark",
-        "//ocaml/private/toolchain:corpus_starlark",
-        "//php/private/composer:corpus_starlark",
-        "//php/private/toolchain:corpus_starlark",
-        "//powershell/private/toolchain:corpus_starlark",
-        "//qt/private/sdk:corpus_starlark",
-        "//ruby/private/toolchain:corpus_starlark",
-        "//rust/tests/fixtures/wasm_bindgen:corpus_starlark",
-        "//swift/private/toolchain:corpus_starlark",
-        "//tools/bazelrc:corpus_starlark",
-        "//tools/docs/ruby:corpus_starlark",
-        "//tools/docs/site/browser:corpus_starlark",
-        "//tools/testing:corpus_starlark",
-    ],
-    deps = ["//tools/testing:dx_testing"],
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )
 
 rust_test(
-    name = "host_env_test",
+    name = "check_flags_test",
     size = "small",
-    srcs = [
-        "guard_scan.rs",
-        "host_env_test.rs",
-    ],
+    srcs = ["check_flags_test.rs"],
     aliases = aliases(
         package_name = "tools/ci_tests",
         normal = True,
         normal_dev = True,
     ),
-    crate_name = "host_env_test",
-    crate_root = "host_env_test.rs",
-    data = [
-        "host_env_allowlist.txt",
-        "@dx_test_tags_sources//:code.json",
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:sources.json",
-    ],
-    env = {
-        "ALLOWLIST": "$(rlocationpath host_env_allowlist.txt)",
-        "DX_CODE_JSON": "$(rlocationpath @dx_test_tags_sources//:code.json)",
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    crate_name = "check_flags_test",
+    crate_root = "check_flags_test.rs",
+    data = ["check.sh"],
+    env = {"DX_CHECK_SCRIPT": "$(rootpath check.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/process:dx_process",
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:starlark_syntax",
     ],
 )
 
-rust_test(
-    name = "host_program_test",
-    size = "small",
-    srcs = [
-        "guard_scan.rs",
-        "host_program_test.rs",
-    ],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "host_program_test",
-    crate_root = "host_program_test.rs",
-    data = [
-        "host_program_allowlist.txt",
-        "@dx_test_tags_sources//:code.json",
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:sources.json",
-    ],
-    env = {
-        "ALLOWLIST": "$(rlocationpath host_program_allowlist.txt)",
-        "DX_CODE_JSON": "$(rlocationpath @dx_test_tags_sources//:code.json)",
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:starlark_syntax",
-    ],
+foreign_repos_test(
+    name = "foreign_repos_flipped",
+    foreign = foreign_repos("macos"),
+    tags = ["manual"],
+    target = "//cc/private/ide:version",
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
-rust_test(
-    name = "sandbox_escape_test",
-    size = "small",
-    srcs = [
-        "guard_scan.rs",
-        "sandbox_escape_test.rs",
-    ],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "sandbox_escape_test",
-    crate_root = "sandbox_escape_test.rs",
-    data = [
-        "sandbox_escape_allowlist.txt",
-        "@dx_test_tags_sources//:code.json",
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:sources.json",
-    ],
-    env = {
-        "ALLOWLIST": "$(rlocationpath sandbox_escape_allowlist.txt)",
-        "DX_CODE_JSON": "$(rlocationpath @dx_test_tags_sources//:code.json)",
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:starlark_syntax",
-    ],
-)
-
-rust_test(
-    name = "test_budget_test",
-    size = "small",
-    srcs = [
-        "test_budget_test.rs",
-        "test_calls.rs",
-    ],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "test_budget_test",
-    crate_root = "test_budget_test.rs",
-    data = [
-        "test_budget_allowlist.txt",
-        "//tools/testing:nested_smoke.txt",
-        "@dx_test_tags_sources//:sources.json",
-    ],
-    env = {
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-        "NESTED_LIST": "$(rlocationpath //tools/testing:nested_smoke.txt)",
-        "TEST_BUDGET_ALLOWLIST": "$(rlocationpath test_budget_allowlist.txt)",
-    },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:starlark_syntax",
-    ],
-)
-
-rust_test(
-    name = "test_tags_test",
-    size = "small",
-    srcs = [
-        "test_calls.rs",
-        "test_tags_test.rs",
-    ],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "test_tags_test",
-    crate_root = "test_tags_test.rs",
-    data = [
-        "test_tags_allowlist.txt",
-        "@dx_test_tags_sources//:sources.json",
-    ],
-    env = {
-        "TEST_TAGS_ALLOWLIST": "$(rlocationpath test_tags_allowlist.txt)",
-        "TEST_TAGS_SOURCES": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:starlark_syntax",
-    ],
-)
-
-rust_test(
-    name = "determinism_allowlist_test",
-    size = "small",
-    srcs = ["determinism_allowlist_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "determinism_allowlist_test",
-    crate_root = "determinism_allowlist_test.rs",
-    data = ["determinism_allowlist.txt"],
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "pin_locations_test",
-    size = "small",
-    srcs = [
-        "guard_rules/scan.rs",
-        "pin_locations_test.rs",
-    ],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "pin_locations_test",
-    crate_root = "pin_locations_test.rs",
-    data = [
-        "pin_locations_allowlist.txt",
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:rust.json",
-        "@dx_test_tags_sources//:sources.json",
-    ],
-    env = {
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_RUST_JSON": "$(rlocationpath @dx_test_tags_sources//:rust.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "repo_rule_refetch_test",
-    size = "small",
-    srcs = [
-        "guard_rules/scan.rs",
-        "repo_rule_refetch_test.rs",
-    ],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "repo_rule_refetch_test",
-    crate_root = "repo_rule_refetch_test.rs",
-    data = [
-        "repo_rule_refetch_allowlist.txt",
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:sources.json",
-    ],
-    env = {
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "command_docs_test",
-    size = "small",
-    srcs = ["command_docs_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "command_docs_test",
-    crate_root = "command_docs_test.rs",
-    data = [
-        "command_docs_allowlist.txt",
-        "//docs:command_docs",
-    ],
-    env = {
-        "DX_ALLOWLIST": "$(rlocationpath command_docs_allowlist.txt)",
-        "DX_COMMAND_DOCS": "$(rlocationpaths //docs:command_docs)",
-    },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//cli/plan:dx_plan",
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "prose_rules_test",
-    size = "small",
-    srcs = [
-        "guards/shared.rs",
-        "prose_rules_test.rs",
-    ],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "prose_rules_test",
-    crate_root = "prose_rules_test.rs",
-    data = [
-        "prose_rules_allowlist.txt",
-        "@dx_test_tags_sources//:all_paths.json",
-        "@dx_test_tags_sources//:all_rust.json",
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:prose.json",
-        "@dx_test_tags_sources//:sources.json",
-    ],
-    env = {
-        "DX_ALLOWLIST": "$(rlocationpath prose_rules_allowlist.txt)",
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_PATHS_JSON": "$(rlocationpath @dx_test_tags_sources//:all_paths.json)",
-        "DX_PROSE_JSON": "$(rlocationpath @dx_test_tags_sources//:prose.json)",
-        "DX_RUST_JSON": "$(rlocationpath @dx_test_tags_sources//:all_rust.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "unreferenced_files_test",
-    size = "small",
-    srcs = [
-        "guards/shared.rs",
-        "unreferenced_files_test.rs",
-    ],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "unreferenced_files_test",
-    crate_root = "unreferenced_files_test.rs",
-    data = [
-        "unreferenced_files_allowlist.txt",
-        "@dx_test_tags_sources//:all_paths.json",
-        "@dx_test_tags_sources//:all_rust.json",
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:prose.json",
-        "@dx_test_tags_sources//:sources.json",
-    ],
-    env = {
-        "DX_ALLOWLIST": "$(rlocationpath unreferenced_files_allowlist.txt)",
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_PATHS_JSON": "$(rlocationpath @dx_test_tags_sources//:all_paths.json)",
-        "DX_PROSE_JSON": "$(rlocationpath @dx_test_tags_sources//:prose.json)",
-        "DX_RUST_JSON": "$(rlocationpath @dx_test_tags_sources//:all_rust.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "zero_compat_test",
-    size = "small",
-    srcs = [
-        "guards/shared.rs",
-        "zero_compat_test.rs",
-    ],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "zero_compat_test",
-    crate_root = "zero_compat_test.rs",
-    data = [
-        "zero_compat_allowlist.txt",
-        "@dx_test_tags_sources//:all_paths.json",
-        "@dx_test_tags_sources//:all_rust.json",
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:prose.json",
-        "@dx_test_tags_sources//:sources.json",
-    ],
-    env = {
-        "DX_ALLOWLIST": "$(rlocationpath zero_compat_allowlist.txt)",
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_PATHS_JSON": "$(rlocationpath @dx_test_tags_sources//:all_paths.json)",
-        "DX_PROSE_JSON": "$(rlocationpath @dx_test_tags_sources//:prose.json)",
-        "DX_RUST_JSON": "$(rlocationpath @dx_test_tags_sources//:all_rust.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
-)
-
-rust_test(
-    name = "lock_registry_test",
-    size = "small",
-    srcs = ["lock_registry_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "lock_registry_test",
-    crate_root = "lock_registry_test.rs",
-    data = [
-        "lock_registry_allowlist.txt",
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:lock_scan.json",
-        "@dx_test_tags_sources//:paths.json",
-        "@dx_test_tags_sources//:rust.json",
-        "@dx_test_tags_sources//:sources.json",
-    ],
-    env = {
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_LOCK_SCAN_JSON": "$(rlocationpath @dx_test_tags_sources//:lock_scan.json)",
-        "DX_PATHS_JSON": "$(rlocationpath @dx_test_tags_sources//:paths.json)",
-        "DX_RUST_JSON": "$(rlocationpath @dx_test_tags_sources//:rust.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-        "LOCK_REGISTRY_ALLOWLIST": "$(rlocationpath lock_registry_allowlist.txt)",
-    },
-    deps = all_crate_deps(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ) + [
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:starlark_syntax",
-    ],
+failure_test(
+    name = "foreign_repos_flipped_test",
+    expected_failure_substring = reached_llvm_repo_message(),
+    target = ":foreign_repos_flipped",
+    target_compatible_with = ["@platforms//os:linux"],
 )

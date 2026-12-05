@@ -1,14 +1,22 @@
-//! Hex publisher: package staging and the mix or rebar3 build and publish.
-
+use crate::config::{stderr_line, stdout_line};
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty,
-    exit_text, placeholder_refusal, resolve_version, run_publish, scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
+    pages_redact, placeholder_refusal, resolve_version, run_publish, scrubbed_command, tail_lines,
 };
-use crate::stage::*;
+use crate::stage::{
+    StageError, package_relative_paths, stage_mapped, tempfile_stage_dir, which_on_path,
+};
+use core::error::Error;
+use core::fmt;
+use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_ecosystems::Ecosystem;
+use dx_process::capture::Captured;
+use dx_process::capture::RunError;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
-/// Owner approval gate for hex_deploy.
 pub(crate) const HEX_GATE: OwnerGate = OwnerGate {
     tool: "hex_deploy",
     action: "publish",
@@ -16,41 +24,105 @@ pub(crate) const HEX_GATE: OwnerGate = OwnerGate {
     approved: "HEX_PUBLISH_APPROVED",
 };
 
-/// Extra env names mix and rebar3 keep beyond the publish base list.
 const HEX_CHILD_ENV_EXTRA: &[&str] = &["ERL_LIBS", "ERL_ROOTDIR", "HEX_HOME", "MIX_HOME"];
 
-/// Most tool output lines shown when a build or publish fails.
 const HEX_FAILURE_LINES: usize = 40;
 
-/// Returns the manifest file name that marks the package root for one tool.
-fn hex_manifest(tool: &str) -> Result<&'static str, String> {
-    match tool {
-        "mix" => Ok("mix.exs"),
-        "rebar3" => Ok("rebar.config"),
-        _ => Err(format!(
-            "hex_deploy: unknown tool {tool:?}: want mix or rebar3"
-        )),
+#[derive(Debug)]
+pub(crate) enum HexError {
+    Io(PathIoError),
+    NoAppSrc,
+    Paths(io::Error),
+    Refused(String),
+    Run(RunError),
+    Stage(StageError),
+    TempDir(io::Error),
+    ToolFailed {
+        command: String,
+        status: String,
+        lines: Vec<String>,
+    },
+    UnknownTool {
+        tool: String,
+    },
+}
+
+impl fmt::Display for HexError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::UnknownTool { ref tool } => {
+                write!(f, "hex_deploy: unknown tool \"{tool}\": want mix or rebar3")
+            }
+            Self::Paths(ref source) | Self::TempDir(ref source) => {
+                write!(f, "hex_deploy: {source}")
+            }
+            Self::Stage(ref source) => write!(f, "hex_deploy: {source}"),
+            Self::NoAppSrc => f.write_str("hex_deploy: package has no .app.src file; refusing"),
+            Self::Refused(ref message) => f.write_str(message),
+            Self::Io(ref source) => write!(f, "hex_deploy: {source}"),
+            Self::Run(ref source) => write!(f, "hex_deploy: {source}"),
+            Self::ToolFailed {
+                ref command,
+                ref status,
+                ref lines,
+            } => {
+                write!(f, "hex_deploy: {command} failed with {status}")?;
+                for line in lines {
+                    write!(f, "\nhex: {line}")?;
+                }
+                Ok(())
+            }
+        }
     }
 }
 
-/// Maps package input files to package-relative paths under the manifest directory.
-pub fn hex_package_paths(
+impl Error for HexError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Paths(ref source) | Self::TempDir(ref source) => Some(source),
+            Self::Stage(ref source) => Some(source),
+            Self::Io(ref source) => Some(source),
+            Self::Run(ref source) => Some(source),
+            Self::UnknownTool { tool: ref _tool } => None,
+            Self::NoAppSrc | Self::Refused(_) => None,
+            Self::ToolFailed {
+                command: ref _command,
+                status: ref _status,
+                lines: ref _lines,
+            } => None,
+        }
+    }
+}
+
+fn hex_manifest(tool: &str) -> Result<&'static str, HexError> {
+    match tool {
+        "mix" => Ok(Ecosystem::Hex.manifest_name()),
+        "rebar3" => Ok("rebar.config"),
+        _ => Err(HexError::UnknownTool {
+            tool: tool.to_owned(),
+        }),
+    }
+}
+
+pub(crate) fn hex_package_paths(
     package_files: &[PathBuf],
     tool: &str,
 ) -> io::Result<Vec<(PathBuf, String)>> {
     let manifest = hex_manifest(tool)
-        .map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.to_string()))?;
     package_relative_paths(package_files, manifest, "hex_deploy")
 }
 
-/// Returns the first double-quoted string in `text`.
 fn first_quoted(text: &str) -> Option<&str> {
-    let rest = &text[text.find('"')? + 1..];
-    Some(&rest[..rest.find('"')?])
+    let (_, rest) = text.split_once('"')?;
+    Some(rest.split_once('"')?.0)
 }
 
-/// Returns the version declared in a mix.exs, `@version "x"` first, then `version: "x"`.
-pub fn mix_version(text: &str) -> Option<String> {
+pub(crate) fn mix_version(text: &str) -> Option<String> {
     let line_with = |prefix: &str| {
         text.lines()
             .filter_map(|line| line.trim().strip_prefix(prefix))
@@ -61,51 +133,36 @@ pub fn mix_version(text: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Returns the version declared by `{vsn, "x"}` in an .app.src.
-pub fn app_src_version(text: &str) -> Option<String> {
-    let start = text.find("{vsn")?;
-    let rest = &text[start + 4..];
-    let rest = rest[..rest.find('}')?].trim_start().strip_prefix(',')?;
-    first_quoted(rest).map(str::to_owned)
+pub(crate) fn app_src_version(text: &str) -> Option<String> {
+    let (_, rest) = text.split_once("{vsn")?;
+    let (inner, _) = rest.split_once('}')?;
+    let tail = inner.trim_start().strip_prefix(',')?;
+    first_quoted(tail).map(str::to_owned)
 }
 
-/// Returns the version the staged package declares, which must match the BUILD version when set.
 fn hex_version_refusal(
     staging: &Path,
     mapped: &[(PathBuf, String)],
     tool: &str,
     version: &str,
-) -> Result<String, String> {
+) -> Result<String, HexError> {
     let (file, found) = if tool == "mix" {
-        let text = std::fs::read_to_string(staging.join("mix.exs")).unwrap_or_default();
-        ("mix.exs".to_owned(), mix_version(&text))
+        let file = Ecosystem::Hex.manifest_name();
+        let text = fs::read_to_string(staging.join(file)).unwrap_or_default();
+        (file.to_owned(), mix_version(&text))
     } else {
-        let Some((_, rel)) = mapped.iter().find(|(_, rel)| rel.ends_with(".app.src")) else {
-            return Err("hex_deploy: package has no .app.src file; refusing".to_owned());
+        let Some(entry) = mapped.iter().find(|pair| pair.1.ends_with(".app.src")) else {
+            return Err(HexError::NoAppSrc);
         };
-        let text = std::fs::read_to_string(staging.join(rel)).unwrap_or_default();
+        let rel = &entry.1;
+        let text = fs::read_to_string(staging.join(rel)).unwrap_or_default();
         (rel.clone(), app_src_version(&text))
     };
-    resolve_version("hex_deploy", &file, found.as_deref(), version)
+    resolve_version("hex_deploy", &file, found.as_deref(), version).map_err(HexError::Refused)
 }
 
-fn hex_stage(mapped: &[(PathBuf, String)], staging: &Path) -> Result<(), String> {
-    for (src, rel) in mapped {
-        let dest = staging.join(rel);
-        let staged = dest
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| copy_verified(src, &dest).map(|_| ()));
-        if staged.is_err() {
-            return Err(format!("cannot stage {}", src.display()));
-        }
-    }
-    Ok(())
-}
-
-/// Returns the last output lines of a failed child with the key removed.
-fn hex_failure_lines(out: &dx_process::capture::Captured, key: &str) -> String {
-    let text = crate::run::pages_redact(
+fn hex_failure_lines(out: &Captured, key: &str) -> Vec<String> {
+    let text = pages_redact(
         &format!(
             "{}\n{}",
             String::from_utf8_lossy(&out.stdout),
@@ -113,16 +170,14 @@ fn hex_failure_lines(out: &dx_process::capture::Captured, key: &str) -> String {
         ),
         key,
     );
-    let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
-    lines[lines.len().saturating_sub(HEX_FAILURE_LINES)..]
-        .iter()
-        .map(|line| format!("\nhex: {line}"))
-        .collect()
+    tail_lines(
+        text.lines().filter(|line| !line.is_empty()),
+        HEX_FAILURE_LINES,
+    )
 }
 
-/// Runs one mix or rebar3 command in the staged package with an empty HOME.
-fn hex_run(program: &Path, args: &[&str], dir: &Path, key: &str) -> Result<(), String> {
-    let home = tempfile_stage_dir("hex-home-").map_err(|error| format!("hex_deploy: {error}"))?;
+fn hex_run(program: &Path, args: &[&str], dir: &Path, key: &str) -> Result<(), HexError> {
+    let home = tempfile_stage_dir("hex-home-").map_err(HexError::TempDir)?;
     let home_text = home.to_string_lossy().into_owned();
     let mut cmd = scrubbed_command(
         program,
@@ -133,24 +188,21 @@ fn hex_run(program: &Path, args: &[&str], dir: &Path, key: &str) -> Result<(), S
             ("HEX_API_KEY", key),
         ],
     );
-    cmd.args(args).current_dir(dir);
-    let output = run_publish(&mut cmd);
-    let _ = std::fs::remove_dir_all(&home);
-    let output = output.map_err(|error| format!("hex_deploy: {error}"))?;
+    let _: &mut Command = cmd.args(args).current_dir(dir);
+    let ran = run_publish(&mut cmd);
+    dx_atomic_fs::discard_dir(&home);
+    let output = ran.map_err(HexError::Run)?;
     if output.success() {
         return Ok(());
     }
-    Err(format!(
-        "hex_deploy: {} {} failed with {}{}",
-        program.display(),
-        args.join(" "),
-        exit_text(&output),
-        hex_failure_lines(&output, key)
-    ))
+    Err(HexError::ToolFailed {
+        command: format!("{} {}", program.display(), args.join(" ")),
+        status: exit_text(&output),
+        lines: hex_failure_lines(&output, key),
+    })
 }
 
-/// Returns the tool arguments that build the package, writing a mix tarball to `tarball`.
-fn hex_build_args<'a>(tool: &str, tarball: &'a str) -> Vec<&'a str> {
+fn hex_build_args<'input>(tool: &str, tarball: &'input str) -> Vec<&'input str> {
     if tool == "mix" {
         vec!["hex.build", "-o", tarball]
     } else {
@@ -158,7 +210,6 @@ fn hex_build_args<'a>(tool: &str, tarball: &'a str) -> Vec<&'a str> {
     }
 }
 
-/// Returns the tool arguments that publish the package.
 fn hex_publish_args(tool: &str) -> Vec<&'static str> {
     if tool == "mix" {
         vec!["hex.publish", "--yes"]
@@ -167,20 +218,18 @@ fn hex_publish_args(tool: &str) -> Vec<&'static str> {
     }
 }
 
-/// Stages the package under `dir`, checks its version and returns the resolved version.
 fn hex_stage_checked(
     files: &[PathBuf],
     dir: &Path,
     tool: &str,
     version: &str,
-) -> Result<String, String> {
-    let mapped = hex_package_paths(files, tool).map_err(|error| format!("hex_deploy: {error}"))?;
-    hex_stage(&mapped, dir).map_err(|error| format!("hex_deploy: {error}"))?;
+) -> Result<String, HexError> {
+    let mapped = hex_package_paths(files, tool).map_err(HexError::Paths)?;
+    stage_mapped(&mapped, dir).map_err(HexError::Stage)?;
     hex_version_refusal(dir, &mapped, tool, version)
 }
 
-/// Runs the Hex deploy tool.
-pub fn hex_main(
+pub(crate) fn hex_main(
     package_rlocs: &[String],
     package_name: &str,
     version: &str,
@@ -195,51 +244,53 @@ pub fn hex_main(
         return 1;
     };
     if let Err(error) = hex_manifest(tool) {
-        eprintln!("{error}");
+        stderr_line(format_args!("{error}"));
         return 1;
     }
     let mut files = Vec::new();
-    for rloc in package_rlocs.iter().filter(|s| !s.is_empty()) {
+    for rloc in package_rlocs.iter().filter(|text| !text.is_empty()) {
         let Some(path) = run.resolve(rloc) else {
             return 1;
         };
         files.push(path);
     }
-    if HEX_GATE.requested(env_or_empty) {
+    if OwnerGate::requested(env_or_empty) {
         return hex_publish(&files, package_name, version, tool);
     }
     let house = run.outdir().join(format!("{package_name}-hex"));
     let package_dir = house.join("package");
-    let _ = std::fs::remove_dir_all(&house);
-    let staged = std::fs::create_dir_all(&package_dir)
-        .map_err(|error| format!("hex_deploy: {error}"))
+    dx_atomic_fs::discard_dir(&house);
+    let staged = path_io::create_dir_all(&package_dir)
+        .map_err(HexError::Io)
         .and_then(|()| hex_stage_checked(&files, &package_dir, tool, version));
-    let version = match staged {
-        Ok(version) => version,
+    let staged_version = match staged {
+        Ok(found) => found,
         Err(error) => {
-            eprintln!("{error}");
+            stderr_line(format_args!("{error}"));
             return 1;
         }
     };
-    let tarball = house.join(format!("{package_name}-{version}.tar"));
+    let tarball = house.join(format!("{package_name}-{staged_version}.tar"));
     match which_on_path(tool) {
         Some(program) => {
             let tarball_text = tarball.to_string_lossy().into_owned();
-            let args = hex_build_args(tool, &tarball_text);
-            if let Err(error) = hex_run(&program, &args, &package_dir, "") {
-                eprintln!("{error}");
+            let build_args = hex_build_args(tool, &tarball_text);
+            if let Err(error) = hex_run(&program, &build_args, &package_dir, "") {
+                stderr_line(format_args!("{error}"));
                 return 1;
             }
         }
-        None => println!("hex_deploy: {tool} not found on PATH; skipped the hex build"),
+        None => stdout_line(format_args!(
+            "hex_deploy: {tool} not found on PATH; skipped the hex build"
+        )),
     }
-    println!(
-        "hex_deploy: staged {package_name} {version} (build_mode: {})",
+    stdout_line(format_args!(
+        "hex_deploy: staged {package_name} {staged_version} (build_mode: {})",
         deploy_build_mode()
-    );
-    println!("  package: {}", package_dir.display());
+    ));
+    stdout_line(format_args!("  package: {}", package_dir.display()));
     if tarball.is_file() {
-        println!("  tarball: {}", tarball.display());
+        stdout_line(format_args!("  tarball: {}", tarball.display()));
     }
     0
 }
@@ -248,24 +299,26 @@ fn hex_publish(files: &[PathBuf], package_name: &str, version: &str, tool: &str)
     let secrets = match HEX_GATE.authorize(env_or_empty) {
         Ok(secrets) => secrets,
         Err(error) => {
-            eprintln!("{error}");
+            stderr_line(format_args!("{error}"));
             return 1;
         }
     };
     let Some(program) = which_on_path(tool) else {
-        eprintln!("hex_deploy: {tool} not found on PATH; refusing");
+        stderr_line(format_args!(
+            "hex_deploy: {tool} not found on PATH; refusing"
+        ));
         return 1;
     };
     let staging = match tempfile_stage_dir("hex-publish-") {
         Ok(dir) => dir,
         Err(error) => {
-            eprintln!("hex_deploy: {error}");
+            stderr_line(format_args!("hex_deploy: {error}"));
             return 1;
         }
     };
-    let published = hex_stage_checked(files, &staging, tool, version).and_then(|version| {
-        if let Some(error) = placeholder_refusal("hex_deploy", &version) {
-            return Err(error);
+    let published = hex_stage_checked(files, &staging, tool, version).and_then(|resolved| {
+        if let Some(error) = placeholder_refusal("hex_deploy", &resolved) {
+            return Err(HexError::Refused(error));
         }
         hex_run(
             &program,
@@ -273,16 +326,16 @@ fn hex_publish(files: &[PathBuf], package_name: &str, version: &str, tool: &str)
             &staging,
             secrets.get("HEX_API_TOKEN"),
         )
-        .map(|()| version)
+        .map(|()| resolved)
     });
-    let _ = std::fs::remove_dir_all(&staging);
+    dx_atomic_fs::discard_dir(&staging);
     match published {
-        Ok(version) => {
-            println!("hex_deploy: published {package_name} {version}");
+        Ok(done) => {
+            stdout_line(format_args!("hex_deploy: published {package_name} {done}"));
             0
         }
         Err(error) => {
-            eprintln!("{error}");
+            stderr_line(format_args!("{error}"));
             1
         }
     }
@@ -295,8 +348,8 @@ mod tests {
 
     fn write(root: &Path, rel: &str, text: &str) -> PathBuf {
         let path = root.join(rel);
-        std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-        std::fs::write(&path, text).expect("write");
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(&path, text).expect("write");
         path
     }
 
@@ -327,26 +380,34 @@ mod tests {
         let scratch = scratch_dir();
         let root = scratch.path().join("in");
         let files = vec![
-            write(&root, "mix.exs", "version: \"1.0.0\",\n"),
+            write(
+                &root,
+                Ecosystem::Hex.manifest_name(),
+                "version: \"1.0.0\",\n",
+            ),
             write(&root, "lib/demo.ex", ""),
         ];
         let staging = scratch.path().join("staging");
         assert_eq!(
-            hex_stage_checked(&files, &staging, "mix", "1.0.0"),
-            Ok("1.0.0".to_owned())
+            hex_stage_checked(&files, &staging, "mix", "1.0.0").expect("matching version"),
+            "1.0.0"
         );
         assert_eq!(
-            hex_stage_checked(&files, &staging, "mix", ""),
-            Ok("1.0.0".to_owned())
+            hex_stage_checked(&files, &staging, "mix", "").expect("declared version"),
+            "1.0.0"
         );
         let error = hex_stage_checked(&files, &staging, "mix", "2.0.0").expect_err("mismatch");
+        assert!(matches!(error, HexError::Refused(_)), "{error:?}");
         assert!(
-            error.contains("mix.exs declares version 1.0.0, BUILD declares 2.0.0"),
+            error.to_string().contains(&format!(
+                "{} declares version 1.0.0, BUILD declares 2.0.0",
+                Ecosystem::Hex.manifest_name()
+            )),
             "{error}"
         );
 
         let erl = scratch.path().join("erl");
-        let files = vec![
+        let erl_files = vec![
             write(&erl, "rebar.config", "{erl_opts, []}.\n"),
             write(
                 &erl,
@@ -354,19 +415,23 @@ mod tests {
                 "{application, demo, [{vsn, \"0.2.0\"}]}.\n",
             ),
         ];
-        let staging = scratch.path().join("erl_staging");
+        let erl_staging = scratch.path().join("erl_staging");
         assert_eq!(
-            hex_stage_checked(&files, &staging, "rebar3", "0.2.0"),
-            Ok("0.2.0".to_owned())
+            hex_stage_checked(&erl_files, &erl_staging, "rebar3", "0.2.0")
+                .expect("matching version"),
+            "0.2.0"
         );
         assert_eq!(
-            hex_stage_checked(&files, &staging, "rebar3", ""),
-            Ok("0.2.0".to_owned())
+            hex_stage_checked(&erl_files, &erl_staging, "rebar3", "").expect("declared version"),
+            "0.2.0"
         );
-        assert!(hex_stage_checked(&files, &staging, "rebar3", "0.3.0").is_err());
-        let error =
-            hex_stage_checked(&files, &staging, "gleam", "0.2.0").expect_err("unknown tool");
-        assert!(error.contains("unknown tool"), "{error}");
+        let erl_error =
+            hex_stage_checked(&erl_files, &erl_staging, "rebar3", "0.3.0").expect_err("mismatch");
+        assert!(matches!(erl_error, HexError::Refused(_)), "{erl_error:?}");
+        let unknown = hex_stage_checked(&erl_files, &erl_staging, "gleam", "0.2.0")
+            .expect_err("unknown tool");
+        assert!(matches!(unknown, HexError::Paths(_)), "{unknown:?}");
+        assert!(unknown.to_string().contains("unknown tool"), "{unknown}");
     }
 
     #[test]
@@ -384,18 +449,23 @@ mod tests {
         let fake = scratch.path().join("mix");
         dx_testing::executable_script(
             &fake,
-            "#!/bin/sh\necho \"key $HEX_API_KEY\" >&2\nls -A \"$HOME\" | wc -l >&2\nexit 1\n",
+            "#!/bin/sh\necho \"key $HEX_API_KEY\" >&2\n[ -z \"$(ls -A \"$HOME\")\" ] && echo \"home empty\" >&2\nexit 1\n",
         );
-        let message = hex_run(&fake, &["hex.publish", "--yes"], scratch.path(), "s3cret")
+        let error = hex_run(&fake, &["hex.publish", "--yes"], scratch.path(), "s3cret")
             .expect_err("publish fails");
+        assert!(
+            matches!(error, HexError::ToolFailed { command: ref _command, status: ref _status, lines: ref _lines }),
+            "{error:?}"
+        );
+        let message = error.to_string();
         assert!(
             message.contains("hex.publish --yes failed with"),
             "{message}"
         );
         assert!(message.contains("\nhex: key [redacted]"), "{message}");
-        assert!(message.contains("\nhex: 0"), "{message}");
+        assert!(message.contains("\nhex: home empty"), "{message}");
         assert!(!message.contains("s3cret"), "{message}");
-        std::fs::write(&fake, "#!/bin/sh\nexit 0\n").expect("rewrite");
-        assert_eq!(hex_run(&fake, &[], scratch.path(), ""), Ok(()));
+        fs::write(&fake, "#!/bin/sh\nexit 0\n").expect("rewrite");
+        hex_run(&fake, &[], scratch.path(), "").expect("tool succeeds");
     }
 }

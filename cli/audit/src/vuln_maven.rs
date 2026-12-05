@@ -1,41 +1,43 @@
 use super::{VersionScope, any_scope};
+use core::cmp::Ordering;
 use mvn_version::ComparableVersion;
-use std::cmp::Ordering;
 
 const MAX_VERSION_LEN: usize = 256;
 const MAX_SCOPE_LEN: usize = 4096;
 
 struct MavenInterval {
     lower: Option<String>,
-    upper: Option<String>,
     lower_inclusive: bool,
+    upper: Option<String>,
     upper_inclusive: bool,
 }
 
 fn maven_dot_qualifiers_are_dashes(version: &str) -> String {
     let lower = version.to_ascii_lowercase();
     let bytes = lower.as_bytes();
-    let mut out: Vec<u8> = Vec::with_capacity(bytes.len() + 4);
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len().saturating_add(4));
     let mut index: usize = 0;
-    while index < bytes.len() {
-        let byte = bytes[index];
+    while let Some(&byte) = bytes.get(index) {
         if byte == b'.'
             && bytes
-                .get(index + 1)
+                .get(index.saturating_add(1))
                 .is_some_and(|next| !next.is_ascii_digit())
         {
-            let mut after = index + 1;
-            while after < bytes.len() && !bytes[after].is_ascii_digit() && bytes[after] != b'-' {
-                after += 1;
+            let mut after = index.saturating_add(1);
+            while bytes
+                .get(after)
+                .is_some_and(|ahead| !ahead.is_ascii_digit() && *ahead != b'-')
+            {
+                after = after.saturating_add(1);
             }
-            if after == bytes.len() || bytes[after].is_ascii_digit() {
+            if bytes.get(after).is_none_or(u8::is_ascii_digit) {
                 out.push(b'-');
-                index += 1;
+                index = index.saturating_add(1);
                 continue;
             }
         }
         out.push(byte);
-        index += 1;
+        index = index.saturating_add(1);
     }
     String::from_utf8(out).unwrap_or_default()
 }
@@ -44,10 +46,14 @@ fn comparable_maven(version: &str) -> ComparableVersion {
     ComparableVersion::new(maven_dot_qualifiers_are_dashes(version.trim()).as_str())
 }
 
-pub fn maven_compare(left: &str, right: &str) -> Ordering {
+#[must_use]
+pub(crate) fn maven_compare(left: &str, right: &str) -> Ordering {
     comparable_maven(left).cmp(&comparable_maven(right))
 }
 
+#[must_use]
+/// Maven version eq.
+#[inline]
 pub fn maven_version_eq(left: &str, right: &str) -> bool {
     let left_trimmed = left.trim();
     let right_trimmed = right.trim();
@@ -66,17 +72,17 @@ fn maven_interval(
     upper_inclusive: bool,
 ) -> Option<MavenInterval> {
     let parts: Vec<&str> = content.split(',').collect();
-    let (lower, upper) = match parts.as_slice() {
-        [bound] => {
-            let bound = bound.trim();
+    let (lower, upper) = match *parts.as_slice() {
+        [single] => {
+            let bound = single.trim();
             if bound.is_empty() {
                 return None;
             }
             (bound.to_owned(), bound.to_owned())
         }
-        [low, high] => {
-            let low = low.trim();
-            let high = high.trim();
+        [low_raw, high_raw] => {
+            let low = low_raw.trim();
+            let high = high_raw.trim();
             if low.is_empty() && high.is_empty() {
                 return None;
             }
@@ -89,8 +95,8 @@ fn maven_interval(
     }
     Some(MavenInterval {
         lower: maven_bound(&lower),
-        upper: maven_bound(&upper),
         lower_inclusive,
+        upper: maven_bound(&upper),
         upper_inclusive,
     })
 }
@@ -103,34 +109,28 @@ fn maven_bound(bound: &str) -> Option<String> {
     }
 }
 
-/// Outer `None` means the scope as a whole is malformed; an inner `None`
-/// is one malformed interval inside an otherwise well-formed list.
 fn maven_intervals(scope: &str) -> Option<Vec<Option<MavenInterval>>> {
     let chars: Vec<char> = scope.chars().collect();
     let mut intervals: Vec<Option<MavenInterval>> = Vec::new();
     let mut index: usize = 0;
-    while index < chars.len() {
-        let current = chars[index];
+    while let Some(&current) = chars.get(index) {
         if current == '[' || current == '(' {
-            let mut close_index = index + 1;
-            while close_index < chars.len()
-                && chars[close_index] != ']'
-                && chars[close_index] != ')'
+            let mut close_index = index.saturating_add(1);
+            while chars
+                .get(close_index)
+                .is_some_and(|ch| *ch != ']' && *ch != ')')
             {
-                close_index += 1;
+                close_index = close_index.saturating_add(1);
             }
-            if close_index >= chars.len() {
-                return None;
-            }
-            let content: String = chars[index + 1..close_index].iter().collect();
-            intervals.push(maven_interval(
-                &content,
-                current == '[',
-                chars[close_index] == ']',
-            ));
-            index = close_index + 1;
+            let closer = chars.get(close_index)?;
+            let content: String = chars
+                .get(index.saturating_add(1)..close_index)?
+                .iter()
+                .collect();
+            intervals.push(maven_interval(&content, current == '[', *closer == ']'));
+            index = close_index.saturating_add(1);
         } else if current == ',' || current.is_whitespace() {
-            index += 1;
+            index = index.saturating_add(1);
         } else {
             return None;
         }
@@ -142,14 +142,14 @@ fn maven_intervals(scope: &str) -> Option<Vec<Option<MavenInterval>>> {
 }
 
 fn interval_matches(interval: &MavenInterval, version: &ComparableVersion) -> bool {
-    if let Some(lower) = &interval.lower {
+    if let Some(ref lower) = interval.lower {
         match version.cmp(&comparable_maven(lower)) {
             Ordering::Less => return false,
             Ordering::Equal if !interval.lower_inclusive => return false,
             Ordering::Equal | Ordering::Greater => {}
         }
     }
-    if let Some(upper) = &interval.upper {
+    if let Some(ref upper) = interval.upper {
         match version.cmp(&comparable_maven(upper)) {
             Ordering::Greater => return false,
             Ordering::Equal if !interval.upper_inclusive => return false,
@@ -159,11 +159,16 @@ fn interval_matches(interval: &MavenInterval, version: &ComparableVersion) -> bo
     true
 }
 
+#[cfg(test)]
+#[must_use]
+/// Maven in scope.
+#[inline]
 pub fn maven_in_scope(scope: &str, version: &str) -> bool {
     maven_assess(scope, version) == VersionScope::Affected
 }
 
-pub fn maven_assess(scope: &str, version: &str) -> VersionScope {
+#[must_use]
+pub(crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
     if scope_trimmed.is_empty() {
@@ -187,10 +192,10 @@ pub fn maven_assess(scope: &str, version: &str) -> VersionScope {
     let Some(intervals) = maven_intervals(scope_trimmed) else {
         return VersionScope::Incomplete;
     };
-    let version = comparable_maven(version_trimmed);
-    any_scope(intervals.iter().map(|interval| match interval {
+    let comparable = comparable_maven(version_trimmed);
+    any_scope(intervals.iter().map(|interval| match *interval {
         None => VersionScope::Incomplete,
-        Some(interval) if interval_matches(interval, &version) => VersionScope::Affected,
+        Some(ref candidate) if interval_matches(candidate, &comparable) => VersionScope::Affected,
         Some(_) => VersionScope::Unaffected,
     }))
 }

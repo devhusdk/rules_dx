@@ -1,15 +1,16 @@
 load("@crates//:crates.bzl", "aliases")
 load("//cc:defs.bzl", "cc_binary")
-load("//cc/private/toolchains:select.bzl", "cc_toolchain_binary")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "consumer_archive")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_testonly = True)
 
 cc_binary(
     name = "hello_c",
-    srcs = ["hello_c.c"],
+    srcs = ["//cc/tests/fixtures/hello_main:hello_c.c"],
 )
 
 cc_toolchain_binary(
@@ -17,6 +18,7 @@ cc_toolchain_binary(
     binary = ":hello_c",
     compiler = "gcc",
     platforms = ["//tools/platforms:linux_arm64"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 consumer_archive(
@@ -25,7 +27,7 @@ consumer_archive(
     min_runtime = "glibc-2.28",
     notice = "//deploy/tests/fixtures/consumer_archive:consumer_notice_files",
     platform = "//tools/platforms:linux_arm64",
-    runtime = ["//cc/private/toolchains:gcc_linux_glibc"],
+    runtime = ["//cc/private/toolchain:gcc_linux_glibc"],
     target_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:arm64",
@@ -34,7 +36,7 @@ consumer_archive(
 
 cc_binary(
     name = "hello_cxx",
-    srcs = ["hello_cxx.cc"],
+    srcs = ["//cc/tests/fixtures/hello_main:hello_cxx.cc"],
     linkstatic = False,
 )
 
@@ -44,6 +46,7 @@ cc_toolchain_binary(
     compiler = "gcc",
     extra_features = ["dynamic_libstdcxx"],
     platforms = ["//tools/platforms:linux_arm64"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 consumer_archive(
@@ -53,41 +56,18 @@ consumer_archive(
     notice = "//deploy/tests/fixtures/consumer_archive:consumer_notice_files",
     platform = "//tools/platforms:linux_arm64",
     runtime = [
-        "//cc/private/toolchains:gcc_linux_glibc",
-        "//cc/private/toolchains:gcc_linux_libstdcxx",
+        "//cc/private/toolchain:gcc_linux_glibc",
+        "//cc/private/toolchain:gcc_linux_libstdcxx",
     ],
     target_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:arm64",
-    ],
-)
-
-rust_test(
-    name = "libstdcxx_archive_test",
-    testonly = True,
-    srcs = ["libstdcxx_archive_test.rs"],
-    aliases = aliases(
-        package_name = "cc/tests/cc_tests_gcc_linux_arm64",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "libstdcxx_archive_test",
-    crate_root = "libstdcxx_archive_test.rs",
-    data = [":hello_cxx_release"],
-    env = {"ARCHIVE": "$(rootpath :hello_cxx_release)"},
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:arm64",
-    ],
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//deploy/private:dx_deploy_tools",
-        "//tools/testing:dx_testing",
     ],
 )
 
 rust_test(
     name = "archive_test",
+    size = "small",
     testonly = True,
     srcs = ["archive_test.rs"],
     aliases = aliases(
@@ -97,21 +77,27 @@ rust_test(
     ),
     crate_name = "archive_test",
     crate_root = "archive_test.rs",
-    data = [":hello_gcc_release"],
-    env = {"ARCHIVE": "$(rootpath :hello_gcc_release)"},
+    data = [
+        ":hello_cxx_release",
+        ":hello_gcc_release",
+    ],
+    env = {
+        "ARCHIVE_C": "$(rootpath :hello_gcc_release)",
+        "ARCHIVE_CXX": "$(rootpath :hello_cxx_release)",
+    },
     target_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:arm64",
     ],
     deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
+        "//tools/testing/image:dx_testing_image",
     ],
 )
 
 rust_test(
     name = "native_arm64_test",
+    size = "small",
     testonly = True,
     srcs = ["native_arm64_test.rs"],
     aliases = aliases(
@@ -123,11 +109,15 @@ rust_test(
     crate_root = "native_arm64_test.rs",
     data = [":hello_gcc"],
     env = {"APP": "$(rootpath :hello_gcc)"},
+    tags = ["row:cc_gcc"],
     target_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:arm64",
     ],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing/image:dx_testing_image",
+    ],
 )
 
 real_source_target(
@@ -148,12 +138,13 @@ test_suite(
     name = "all",
     tests = [
         ":archive_test",
-        ":libstdcxx_archive_test",
         ":native_arm64_test",
     ],
 )
 
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/docs/support_matrix:__pkg__"],
+filegroup(
+    name = "module_srcs",
+    testonly = False,
+    srcs = module_srcs_glob() + ["Cargo.toml"],
+    visibility = ["//:__subpackages__"],
 )

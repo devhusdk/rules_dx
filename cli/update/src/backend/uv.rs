@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Selection, UV_HOST_ENV,
+    UV_HOST_ENV_REASON, UvClosure, configured_uv_argv,
+};
 
 pub(super) fn plan(
     _workspace: &Path,
@@ -9,7 +12,7 @@ pub(super) fn plan(
     _head: &dx_process::BazelHead,
     closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => {
             if offline {
                 return Err(BackendError::OfflineRequired {
@@ -41,7 +44,7 @@ pub(super) fn check(
     _head: &dx_process::BazelHead,
     closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => Ok(CheckPlan::Run {
             argv: configured_uv_argv(set, closure, true, offline)?,
             env: vec![],

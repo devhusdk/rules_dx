@@ -13,8 +13,6 @@ def _build_file(gems):
     for d in dirs:
         lines.append("        \"" + d + "/lib/**\",")
     lines += [
-        "        \"simplecov-html-*/public/**\",",
-        "        \"simplecov-html-*/views/**\",",
         "    ], allow_empty = True),",
         "    visibility = [\"//visibility:public\"],",
         ")",
@@ -34,12 +32,11 @@ def _build_file(gems):
 
 def _download_gems(ctx, gems):
     for gem in gems:
-        url = gem.urls[0]
         gem_extract(
             ctx,
-            url = url,
+            url = gem.urls,
             sha256 = gem.sha256,
-            canonical_id = "dx-ruby-coverage-gem:" + url,
+            canonical_id = "dx-ruby-coverage-gem:" + gem.urls[0],
             output = gem_dir(gem),
             required = ["lib/" + gem.entry],
         )

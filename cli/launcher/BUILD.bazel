@@ -1,5 +1,9 @@
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":defs.bzl", "dx_subcommand")
+load(":defs_tests.bzl", "dx_subcommand_test", "off_tool_stub_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -11,11 +15,28 @@ rust_binary(
     ],
     crate_name = "launcher",
     crate_root = "src/main.rs",
-    deps = ["//cli/path:dx_path"],
+    deps = [
+        "//cli/error:dx_error",
+        "//cli/path:dx_path",
+    ],
+)
+
+sh_binary(
+    name = "fail_stub",
+    srcs = ["fail_stub.sh"],
+)
+
+alias(
+    name = "fail_launcher",
+    actual = select({
+        "@platforms//os:windows": "@dx_prebuilt//:launcher",
+        "//conditions:default": ":fail_stub",
+    }),
 )
 
 rust_test(
     name = "exec_launcher_test",
+    size = "small",
     srcs = [
         "src/launch.rs",
         "src/launch_tests.rs",
@@ -23,10 +44,72 @@ rust_test(
     ],
     crate_name = "launcher",
     crate_root = "src/main.rs",
+    data = [":exec_launcher"],
+    env = {"DX_EXEC_LAUNCHER": "$(rlocationpath :exec_launcher)"},
     deps = [
+        "//cli/error:dx_error",
         "//cli/path:dx_path",
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
+)
+
+dx_subcommand(
+    name = "toy_lock",
+    dx = "@dx_prebuilt//:dx",
+    subcommand = "toy_lock",
+)
+
+dx_subcommand_test(
+    name = "toy_lock_test",
+    size = "small",
+    subcommand = "toy_lock",
+    target_under_test = ":toy_lock",
+)
+
+dx_subcommand(
+    name = "toy_lock_paths",
+    dx = "@dx_prebuilt//:dx",
+    path_args = {"--tool": "defs.bzl"},
+    subcommand = "toy_lock",
+)
+
+dx_subcommand_test(
+    name = "toy_lock_paths_test",
+    size = "small",
+    extra_lines = ["prefixed=--tool=\t_main/cli/launcher/defs.bzl"],
+    subcommand = "toy_lock",
+    target_under_test = ":toy_lock_paths",
+)
+
+dx_subcommand(
+    name = "toy_lock_args",
+    dx = "@dx_prebuilt//:dx",
+    subcommand = "toy_lock",
+    subcommand_args = ["--check"],
+)
+
+dx_subcommand_test(
+    name = "toy_lock_args_test",
+    size = "small",
+    extra_lines = ["arg=--check"],
+    subcommand = "toy_lock",
+    target_under_test = ":toy_lock_args",
+)
+
+dx_subcommand_test(
+    name = "lua_lock_test",
+    size = "small",
+    program = "lua_lock",
+    subcommand = "lua_lock",
+    target_under_test = "//lua/private/tools/lock",
+)
+
+off_tool_stub_test(
+    name = "off_tool_stub_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = "//config:off_tool",
 )
 
 real_source_target(
@@ -34,13 +117,14 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "defs_tests.bzl",
     ],
     tags = ["corpus"],
 )
 
 filegroup(
     name = "module_srcs",
-    srcs = glob(["**"]),
+    srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
 

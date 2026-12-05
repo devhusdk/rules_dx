@@ -8,18 +8,16 @@ case " $* " in *" build "*) printf '%s\n' "$*" >> "$ARGV_LOG" ;; esac
 exit 0
 "#;
 
-/// Runs `dx build` against a fake Bazel; returns every recorded build argv line and stderr.
 fn build_lines(args: &[&str], in_slot: bool) -> (Vec<String>, String) {
     build_lines_with_env(args, in_slot, &[])
 }
 
-/// Like `build_lines`; with `in_slot` the workspace is a free `dx worktree` pool slot.
 fn build_lines_with_env(
     args: &[&str],
     in_slot: bool,
     env: &[(&str, &str)],
 ) -> (Vec<String>, String) {
-    let scratch = dx_test_scratch::scratch("dx-build-slots-launcher-");
+    let scratch = dx_test_scratch::scratch("dx-build-slots-launcher-").unwrap();
     let base = scratch.path().to_path_buf();
     let workspace = if in_slot {
         let meta = base.join("pool/.dx");
@@ -59,6 +57,7 @@ fn build_lines_with_env(
     fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
     fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
+    dx_testing::empty_git_repo(&workspace);
     let bazel = bin.join("bazel");
     dx_testing::executable_script(&bazel, FAKE_BAZEL);
     let log = base.join("argv.log");

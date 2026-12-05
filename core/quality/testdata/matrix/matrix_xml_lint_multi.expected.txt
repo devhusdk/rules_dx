@@ -1,11 +1,11 @@
 producer //core/quality/testdata:matrix_xml_lint_multi
 capability LINT
 stages 1
-stage xmllint classes=xml sources=matrix/xml_multi/clean.xml,matrix/xml_multi/dirty.xml
+stage xml_check classes=xml sources=matrix/xml_multi/clean.xml,matrix/xml_multi/dirty.xml
 completed_rounds 1
 convergence STABLE
 initial 1
-initial ERROR xmllint parser matrix/xml_multi/dirty.xml 0 0 fixable=false "Extra content at the end of the document"
+initial ERROR xml_check syntax matrix/xml_multi/dirty.xml 4 4 fixable=false "extra content at the end of the document"
 terminal 1
-terminal ERROR xmllint parser matrix/xml_multi/dirty.xml 0 0 fixable=false "Extra content at the end of the document"
+terminal ERROR xml_check syntax matrix/xml_multi/dirty.xml 4 4 fixable=false "extra content at the end of the document"
 replacements 0

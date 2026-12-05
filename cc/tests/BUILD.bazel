@@ -1,6 +1,23 @@
 load("@crates//:crates.bzl", "aliases")
 load("@rules_dx//rust:defs.bzl", "rust_test")
+load("//cc/private:defs.bzl", "CC_STRICT_WARNINGS")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
+load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
+load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
+load(":defs_tests.bzl", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
+load(":failure_tests.bzl", "gcc_unsupported_tests")
+load(":header_language_tests.bzl", "header_language_analysis_tests")
+load(":hub_tests.bzl", "cc_hub_tests")
+load(":macos_link_flags.bzl", "macos_link_flags_tests")
+load(":msvc_repos_tests.bzl", "msvc_repos_tests", "msvc_unaccepted_directory_tests", "msvc_unavailable_tests", "msvc_unsupported_tests")
+load(":msvc_toolchain_tests.bzl", "msvc_toolchain_tests", "msvc_version_tests")
+load(":nvcc_syntax_tests.bzl", "nvcc_syntax_unit_tests")
+load(":resolved_toolchain.bzl", "APPLE_SUPPORT_TOOLCHAIN_ID", "resolved_cc_toolchain")
+load(":toolchain_tests.bzl", "GCC_CROSS_BUILD_HOST", "GCC_X86_64_CROSS_BUILD_HOST", "cc_toolchain_identity_tests")
 
 # gazelle:lang rust,dx_dispatch
 
@@ -8,6 +25,7 @@ package(default_visibility = ["//:__subpackages__"])
 
 rust_test(
     name = "driver_policy_test",
+    size = "small",
     testonly = True,
     srcs = ["driver_policy.rs"],
     aliases = aliases(
@@ -22,6 +40,8 @@ rust_test(
         "//cc/tests/fixtures/copts:cxx23.h",
         "//cc/tests/fixtures/copts:strict.c",
         "//cc/tests/fixtures/copts:strict.h",
+        "//cc/tests/fixtures/strict_clean:clean.c",
+        "//cc/tests/fixtures/strict_clean:clean.cc",
         "//cc/tests/fixtures/warnings:warn.c",
         "@llvm//tools:clang",
         "@llvm//tools:clang++",
@@ -31,17 +51,34 @@ rust_test(
         "DX_CLANG": "$(rootpath @llvm//tools:clang)",
         "DX_CLANGCL": "$(rootpath @llvm//tools:clang-cl)",
         "DX_CLANGXX": "$(rootpath @llvm//tools:clang++)",
+        "DX_STRICT_CLANGCL_BOTH": " ".join(CC_STRICT_WARNINGS["clang-cl"].both),
+        "DX_STRICT_CLANGCL_C": " ".join(CC_STRICT_WARNINGS["clang-cl"].c),
+        "DX_STRICT_CLANGCL_CXX": " ".join(CC_STRICT_WARNINGS["clang-cl"].cxx),
+        "DX_STRICT_CLANG_BOTH": " ".join(CC_STRICT_WARNINGS["clang"].both),
+        "DX_STRICT_CLANG_C": " ".join(CC_STRICT_WARNINGS["clang"].c),
+        "DX_STRICT_CLANG_CXX": " ".join(CC_STRICT_WARNINGS["clang"].cxx),
     },
     tags = ["no-coverage"],
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
     ],
-    deps = [],
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+rust_test(
+    name = "clang_tidy_config_test",
+    size = "small",
+    testonly = True,
+    srcs = ["clang_tidy_config.rs"],
+    crate_name = "clang_tidy_config_test",
+    crate_root = "clang_tidy_config.rs",
+    data = ["//core/quality/configs/clang_tidy:files"],
 )
 
 rust_test(
     name = "foreign_cmake_log_test",
+    size = "small",
     testonly = True,
     srcs = ["foreign_cmake_log.rs"],
     aliases = aliases(
@@ -66,11 +103,12 @@ rust_test(
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
     ],
-    deps = [],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_test(
     name = "foreign_cmake_msvc_log_test",
+    size = "small",
     testonly = True,
     srcs = ["foreign_cmake_msvc_log.rs"],
     aliases = aliases(
@@ -80,18 +118,19 @@ rust_test(
     ),
     crate_name = "foreign_cmake_msvc_log_test",
     crate_root = "foreign_cmake_msvc_log.rs",
-    data = ["//cc/tests/fixtures/foreign_cmake:zlib_msvc_log"],
-    env = {"DX_FOREIGN_CMAKE_MSVC_LOG": "$(rootpaths //cc/tests/fixtures/foreign_cmake:zlib_msvc_log)"},
+    data = ["//cc/tests/fixtures/foreign_cmake:zlib_msvc_log_cl"],
+    env = {"DX_FOREIGN_CMAKE_MSVC_LOG": "$(rootpaths //cc/tests/fixtures/foreign_cmake:zlib_msvc_log_cl)"},
     tags = ["no-coverage"],
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:windows",
     ],
-    deps = [],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_test(
     name = "foreign_cmake_cross_test",
+    size = "small",
     testonly = True,
     srcs = ["foreign_cmake_cross.rs"],
     aliases = aliases(
@@ -114,13 +153,779 @@ rust_test(
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
     ],
-    deps = [],
+    deps = ["//tools/testing:dx_testing"],
 )
+
+clang_syntax_unit_tests(
+    name = "clang_syntax_unit",
+    size = "small",
+)
+
+nvcc_syntax_unit_tests(
+    name = "nvcc_syntax_unit",
+    size = "small",
+)
+
+header_language_analysis_tests(
+    name = "header_language",
+    size = "small",
+)
+
+ide_acquisition_test(
+    name = "ide_acquisition_test",
+    size = "small",
+    binary = "//cc/private/ide:version",
+    expected = ".",
+)
+
+ide_acquisition_test(
+    name = "clangd_acquisition_test",
+    size = "small",
+    binary = "@llvm//tools:clangd",
+    expected = "clangd",
+    version_args = ["--version"],
+)
+
+cc_wrapper_contract_tests(
+    name = "wrapper_contract_tests",
+    size = "small",
+)
+
+rust_test(
+    name = "context_clang_tidy_test",
+    size = "small",
+    srcs = ["context_clang_tidy.rs"],
+    aliases = aliases(
+        package_name = "cc/cc_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "context_clang_tidy_test",
+    crate_root = "context_clang_tidy.rs",
+    data = [
+        "//cc/private/tools/context:identity",
+        "//cc/private/tools/context:identity_exec",
+        "//cc/tests/fixtures/compilation_db:.clang-tidy",
+        "//cc/tests/fixtures/compilation_db:limits_h",
+        "//cc/tests/fixtures/compilation_db:probe.c",
+        "//cc/tests/fixtures/compilation_db:probe_consumer_toolchain.aquery.json",
+        "//cc/tests/fixtures/compilation_db:probe_legacy.aquery.json",
+        "//cc/tests/fixtures/compilation_db:probe_plain.aquery.json",
+        "@llvm//tools:clang-tidy",
+    ],
+    env = {
+        "DX_CLANG_TIDY": "$(rootpath @llvm//tools:clang-tidy)",
+        "DX_IDENTITY": "$(rootpath //cc/private/tools/context:identity)",
+        "DX_IDENTITY_EXEC": "$(rootpath //cc/private/tools/context:identity_exec)",
+        "DX_GENERATED_HEADER": "$(rootpath //cc/tests/fixtures/compilation_db:limits_h)",
+    },
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        "//cc/private/tools/context:cc_context",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+cc_hub_tests(
+    name = "hub_test",
+    size = "small",
+)
+
+objc_library_tests(
+    name = "objc_library_test",
+    size = "small",
+    target = "//cc/tests/fixtures/objc_forward:objc_library_fixture",
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+objc_warnings_tests(
+    name = "objc_warnings_test",
+    size = "small",
+    target = "//cc/tests/fixtures/objc_forward:objc_library_fixture",
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+cc_toolchain_identity_subject(
+    name = "identity_under_test",
+)
+
+cc_toolchain_identity_subject(
+    name = "identity_under_test_gcc",
+    compiler = "gcc",
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
+cc_toolchain_identity_subject(
+    name = "identity_under_test_gcc_arm64",
+    compiler = "gcc",
+    platforms = ["//tools/platforms:linux_arm64"],
+    target_compatible_with = GCC_CROSS_BUILD_HOST,
+)
+
+cc_toolchain_identity_subject(
+    name = "identity_under_test_gcc_x86_64_cross",
+    compiler = "gcc",
+    platforms = ["//tools/platforms:linux_x86_64"],
+    target_compatible_with = GCC_X86_64_CROSS_BUILD_HOST,
+)
+
+cc_toolchain_identity_subject(
+    name = "identity_under_test_gcc_arm64_native",
+    compiler = "gcc",
+    target_compatible_with = [
+        "@platforms//cpu:arm64",
+        "@platforms//os:linux",
+    ],
+)
+
+cc_toolchain_identity_subject(
+    name = "identity_under_test_msvc",
+    compiler = "msvc",
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+)
+
+cc_toolchain_identity_subject(
+    name = "identity_under_test_msvc_arm64_native",
+    compiler = "msvc",
+    target_compatible_with = [
+        "@platforms//cpu:arm64",
+        "@platforms//os:windows",
+    ],
+)
+
+cc_toolchain_identity_subject(
+    name = "identity_under_test_msvc_arm64",
+    compiler = "msvc",
+    platforms = ["//tools/platforms:windows_arm64"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+cc_toolchain_identity_tests(name = "identity")
+
+gcc_unsupported_tests(name = "gcc_unsupported_test")
+
+[
+    cc_toolchain_test(
+        name = "%s_strict_clean_%s_test" % (compiler, language),
+        size = "small",
+        compiler = compiler,
+        tags = tags,
+        target_compatible_with = platforms,
+        test = "//cc/tests/fixtures/strict_clean:clean_%s_test" % language,
+    )
+    for compiler, tags, platforms in [
+        (
+            "gcc",
+            ["row:cc_gcc"],
+            [
+                "@platforms//os:linux",
+                "@platforms//cpu:x86_64",
+            ],
+        ),
+        (
+            "llvm",
+            [],
+            [
+                "@platforms//os:linux",
+                "@platforms//cpu:x86_64",
+            ],
+        ),
+        (
+            "msvc",
+            ["row:cc_msvc"],
+            [
+                "@platforms//os:windows",
+                "@platforms//cpu:x86_64",
+            ],
+        ),
+    ]
+    for language in [
+        "c",
+        "cc",
+    ]
+]
+
+cc_toolchain_test(
+    name = "gcc_hello_test",
+    size = "small",
+    compiler = "gcc",
+    tags = ["row:cc_gcc"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/hello:hello_private_header_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_hello_lib_test",
+    size = "small",
+    compiler = "gcc",
+    tags = ["row:cc_gcc"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/hello:hello_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_hello_c_test",
+    size = "small",
+    compiler = "gcc",
+    tags = ["row:cc_gcc"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/hello:hello_c_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_shared_test",
+    size = "small",
+    compiler = "gcc",
+    tags = ["row:cc_gcc"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/shared:shared_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_dynamic_libstdcxx_test",
+    size = "small",
+    compiler = "gcc",
+    extra_features = ["dynamic_libstdcxx"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/shared:dynamic_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_asan_test",
+    size = "small",
+    compiler = "gcc",
+    extra_features = ["asan"],
+    tags = [
+        "no-coverage",
+        "row:cc_gcc",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/sanitize:asan_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_ubsan_test",
+    size = "small",
+    compiler = "gcc",
+    extra_features = ["ubsan"],
+    tags = [
+        "no-coverage",
+        "row:cc_gcc",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/sanitize:ubsan_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_tsan_test",
+    size = "small",
+    compiler = "gcc",
+    extra_features = ["tsan"],
+    tags = ["no-coverage"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/sanitize:tsan_test",
+)
+
+cc_toolchain_test(
+    name = "llvm_asan_test",
+    size = "small",
+    compiler = "llvm",
+    llvm_sanitizers = ["asan"],
+    tags = ["no-coverage"],
+    target_compatible_with = select({
+        "//cc/private/toolchain:linux_arm64": [],
+        "//cc/private/toolchain:linux_x86_64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    test = "//cc/tests/fixtures/sanitize:asan_test",
+)
+
+cc_toolchain_test(
+    name = "llvm_ubsan_test",
+    size = "small",
+    compiler = "llvm",
+    llvm_sanitizers = ["ubsan"],
+    tags = ["no-coverage"],
+    target_compatible_with = select({
+        "//cc/private/toolchain:linux_arm64": [],
+        "//cc/private/toolchain:linux_x86_64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    test = "//cc/tests/fixtures/sanitize:ubsan_test",
+)
+
+cc_toolchain_test(
+    name = "llvm_tsan_test",
+    size = "small",
+    compiler = "llvm",
+    llvm_sanitizers = ["tsan"],
+    tags = ["no-coverage"],
+    target_compatible_with = select({
+        "//cc/private/toolchain:linux_arm64": [],
+        "//cc/private/toolchain:linux_x86_64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    test = "//cc/tests/fixtures/sanitize:tsan_test",
+)
+
+cc_toolchain_test(
+    name = "xcode_asan_test",
+    size = "small",
+    compiler = "llvm",
+    extra_features = ["asan"],
+    tags = ["no-coverage"],
+    target_compatible_with = select({
+        "//cc/private/toolchain:macos_arm64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    test = "//cc/tests/fixtures/sanitize:asan_test",
+)
+
+cc_toolchain_test(
+    name = "xcode_ubsan_test",
+    size = "small",
+    compiler = "llvm",
+    extra_features = ["ubsan"],
+    tags = ["no-coverage"],
+    target_compatible_with = select({
+        "//cc/private/toolchain:macos_arm64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    test = "//cc/tests/fixtures/sanitize:ubsan_test",
+)
+
+cc_toolchain_test(
+    name = "xcode_tsan_test",
+    size = "small",
+    compiler = "llvm",
+    extra_features = ["tsan"],
+    tags = ["no-coverage"],
+    target_compatible_with = select({
+        "//cc/private/toolchain:macos_arm64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    test = "//cc/tests/fixtures/sanitize:tsan_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_arm64_hello_test",
+    size = "small",
+    compiler = "gcc",
+    tags = ["row:cc_gcc"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:arm64",
+    ],
+    test = "//cc/tests/fixtures/hello:hello_private_header_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_arm64_hello_c_test",
+    size = "small",
+    compiler = "gcc",
+    tags = ["row:cc_gcc"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:arm64",
+    ],
+    test = "//cc/tests/fixtures/hello:hello_c_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_arm64_shared_test",
+    size = "small",
+    compiler = "gcc",
+    tags = ["row:cc_gcc"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:arm64",
+    ],
+    test = "//cc/tests/fixtures/shared:shared_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_arm64_dynamic_libstdcxx_test",
+    size = "small",
+    compiler = "gcc",
+    extra_features = ["dynamic_libstdcxx"],
+    tags = ["row:cc_gcc"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:arm64",
+    ],
+    test = "//cc/tests/fixtures/shared:dynamic_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_arm64_asan_test",
+    size = "small",
+    compiler = "gcc",
+    extra_features = ["asan"],
+    tags = [
+        "no-coverage",
+        "row:cc_gcc",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:arm64",
+    ],
+    test = "//cc/tests/fixtures/sanitize:asan_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_arm64_ubsan_test",
+    size = "small",
+    compiler = "gcc",
+    extra_features = ["ubsan"],
+    tags = [
+        "no-coverage",
+        "row:cc_gcc",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:arm64",
+    ],
+    test = "//cc/tests/fixtures/sanitize:ubsan_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_arm64_tsan_test",
+    size = "small",
+    compiler = "gcc",
+    extra_features = ["tsan"],
+    tags = ["no-coverage"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:arm64",
+    ],
+    test = "//cc/tests/fixtures/sanitize:tsan_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_hello_test",
+    size = "small",
+    compiler = "msvc",
+    tags = ["row:cc_msvc"],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/hello:hello_private_header_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_hello_lib_test",
+    size = "small",
+    compiler = "msvc",
+    tags = ["row:cc_msvc"],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/hello:hello_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_hello_c_test",
+    size = "small",
+    compiler = "msvc",
+    tags = ["row:cc_msvc"],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/hello:hello_c_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_shared_test",
+    size = "small",
+    compiler = "msvc",
+    tags = ["row:cc_msvc"],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/msvc_shared:shared_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_c_test",
+    size = "small",
+    compiler = "msvc",
+    tags = ["row:cc_msvc"],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/msvc_shared:c_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_spaced_test",
+    size = "small",
+    compiler = "msvc",
+    tags = ["row:cc_msvc"],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/msvc_shared:spaced_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_shared_dbg_test",
+    size = "small",
+    compilation_mode = "dbg",
+    compiler = "msvc",
+    tags = ["row:cc_msvc"],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/msvc_shared:shared_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_shared_opt_test",
+    size = "small",
+    compilation_mode = "opt",
+    compiler = "msvc",
+    tags = ["row:cc_msvc"],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/msvc_shared:shared_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_static_crt_test",
+    size = "small",
+    compiler = "msvc",
+    extra_features = [
+        "-dynamic_link_msvcrt",
+        "static_link_msvcrt",
+    ],
+    tags = ["row:cc_msvc"],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/msvc_shared:shared_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_arm64_hello_test",
+    size = "small",
+    compiler = "msvc",
+    tags = ["row:cc_msvc"],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    test = "//cc/tests/fixtures/hello:hello_private_header_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_arm64_hello_c_test",
+    size = "small",
+    compiler = "msvc",
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    test = "//cc/tests/fixtures/hello:hello_c_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_arm64_shared_test",
+    size = "small",
+    compiler = "msvc",
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    test = "//cc/tests/fixtures/msvc_shared:shared_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_arm64_c_test",
+    size = "small",
+    compiler = "msvc",
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    test = "//cc/tests/fixtures/msvc_shared:c_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_arm64_pe_machine_test",
+    size = "small",
+    compiler = "msvc",
+    tags = ["row:cc_msvc"],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    test = "//cc/tests/fixtures/msvc_shared:pe_machine_test",
+)
+
+cc_toolchain_test(
+    name = "gcc_hello_c_static_test",
+    size = "small",
+    compiler = "gcc",
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    test = "//cc/tests/fixtures/hello:hello_c_static_test",
+)
+
+dx_coverage_test(
+    name = "gcc_coverage_test",
+    size = "small",
+    covered_source = "hello.c",
+    instrumented_packages = ["cc/tests/fixtures/hello"],
+    subject = ":gcc_hello_c_static_test",
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+test_suite(
+    name = "toolchain_tests",
+    tests = [
+        ":gcc_arm64_asan_test",
+        ":gcc_arm64_dynamic_libstdcxx_test",
+        ":gcc_arm64_hello_c_test",
+        ":gcc_arm64_hello_test",
+        ":gcc_arm64_shared_test",
+        ":gcc_arm64_tsan_test",
+        ":gcc_arm64_ubsan_test",
+        ":gcc_asan_test",
+        ":gcc_coverage_test",
+        ":gcc_coverage_test_off",
+        ":gcc_dynamic_libstdcxx_test",
+        ":gcc_hello_c_static_test",
+        ":gcc_hello_c_test",
+        ":gcc_hello_lib_test",
+        ":gcc_hello_test",
+        ":gcc_shared_test",
+        ":gcc_tsan_test",
+        ":gcc_ubsan_test",
+        ":identity",
+        ":identity_contract",
+        ":identity_gcc",
+        ":identity_gcc_arm64",
+        ":identity_gcc_arm64_native",
+        ":identity_msvc",
+        ":llvm_asan_test",
+        ":llvm_tsan_test",
+        ":llvm_ubsan_test",
+        ":macos_link_flags",
+        ":msvc_arm64_arm64_toolchain",
+        ":msvc_arm64_c_test",
+        ":msvc_arm64_hello_c_test",
+        ":msvc_arm64_hello_test",
+        ":msvc_arm64_pe_machine_test",
+        ":msvc_arm64_shared_test",
+        ":msvc_arm64_x64_toolchain",
+        ":msvc_c_test",
+        ":msvc_hello_c_test",
+        ":msvc_hello_lib_test",
+        ":msvc_hello_test",
+        ":msvc_layout",
+        ":msvc_layout_arm64",
+        ":msvc_repos",
+        ":msvc_shared_dbg_test",
+        ":msvc_shared_opt_test",
+        ":msvc_shared_test",
+        ":msvc_static_crt_test",
+        ":msvc_unavailable",
+        ":msvc_unsupported",
+        ":msvc_x64_arm64_toolchain",
+        ":msvc_x64_x64_toolchain",
+        ":xcode_asan_test",
+        ":xcode_tsan_test",
+        ":xcode_ubsan_test",
+        "//cc/tests/fixtures/hello:toolchain_action_tests",
+        "//cc/tests/fixtures/msvc_shared:toolchain_action_tests",
+        "//cc/tests/gcc_linux_x86_64:all",
+        "//cc/tests/msvc_x86_64:all",
+        "//tools/coverage/collect:gcov_native_test",
+    ],
+)
+
+macos_link_flags_tests(name = "macos_link_flags")
+
+msvc_toolchain_tests(name = "msvc")
+
+msvc_version_tests(name = "msvc_versions")
+
+msvc_repos_tests(name = "msvc_repos")
+
+msvc_unaccepted_directory_tests(name = "msvc_unaccepted_directory")
+
+msvc_unavailable_tests(name = "msvc_unavailable")
+
+msvc_unsupported_tests(name = "msvc_unsupported")
 
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "action_tests.bzl",
+        "clang_syntax_tests.bzl",
+        "defs_tests.bzl",
+        "failure_tests.bzl",
+        "header_language_tests.bzl",
+        "hub_tests.bzl",
+        "identity_subject.bzl",
+        "msvc_repos_tests.bzl",
+        "msvc_toolchain_tests.bzl",
+        "nvcc_syntax_tests.bzl",
+        "resolved_toolchain.bzl",
+        "toolchain_tests.bzl",
+        "macos_link_flags.bzl",
+    ],
     tags = ["corpus"],
 )
 
@@ -135,12 +940,34 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
+        "//cc/tests/fixtures/custom_gcc",
         "//cc/tests/fixtures/googletest:greeter_test",
         "//cc/tests/fixtures/lcov_accounting:accounting_test",
         "//cc/tests/fixtures/lcov_accounting:partial_test",
         "//cc/tests/fixtures/linux_corpus:corpus_test",
+        "//cc/tests/fixtures/llvm_windows_cross:cc_test",
+        "//cc/tests/fixtures/llvm_windows_cross:go_test",
+        "//cc/tests/fixtures/llvm_windows_cross:rust_opt_test",
+        "//cc/tests/fixtures/llvm_windows_cross:rust_test",
+        "//cc/tests/fixtures/llvm_windows_cross:zig_test",
         "//cc/tests/fixtures/no_srcs:app_sources_test",
         "//cc/tests/fixtures/no_srcs:x_test",
         "//cc/tests/fixtures/strict_generation:strict_test",
     ],
+)
+
+resolved_cc_toolchain(
+    name = "macos_arm64_cc",
+    testonly = True,
+    expected = APPLE_SUPPORT_TOOLCHAIN_ID,
+    target_compatible_with = [
+        "@platforms//cpu:arm64",
+        "@platforms//os:macos",
+    ],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob() + ["Cargo.toml"],
+    visibility = ["//:__subpackages__"],
 )

@@ -18,6 +18,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "cc_toolchains": {"type": "boolean"},
         "licenses": {
           "type": "array",
           "items": {
@@ -52,11 +53,26 @@
         }
       }
     },
+    "commands": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
     "tools": {"$ref": "#/$defs/strings"},
     "platforms": {
       "type": "array",
       "uniqueItems": true,
       "items": {"enum": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]}
+    },
+    "unsupported": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "linux_arm64": {"type": "string", "minLength": 1},
+        "linux_x86_64": {"type": "string", "minLength": 1},
+        "macos_arm64": {"type": "string", "minLength": 1},
+        "windows_arm64": {"type": "string", "minLength": 1},
+        "windows_x86_64": {"type": "string", "minLength": 1}
+      }
     },
     "pins": {"$ref": "#/$defs/strings"},
     "entry_points": {"$ref": "#/$defs/strings"},
@@ -66,10 +82,108 @@
       "required": ["bzl", "file_extensions"],
       "properties": {
         "bzl": {"type": "string", "minLength": 1},
-        "every_workspace": {"type": "boolean"},
+        "family": {"type": "string", "minLength": 1},
+        "classes": {"$ref": "#/$defs/strings"},
+        "defaults": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["audit", "format", "lint", "typecheck"],
+          "properties": {
+            "audit": {"$ref": "#/$defs/strings"},
+            "format": {"$ref": "#/$defs/strings"},
+            "lint": {"$ref": "#/$defs/strings"},
+            "typecheck": {"$ref": "#/$defs/strings"}
+          }
+        },
         "file_extensions": {"$ref": "#/$defs/strings"},
-        "aspects": {"$ref": "#/$defs/commands"},
-        "probes": {"$ref": "#/$defs/commands"}
+        "file_names": {"$ref": "#/$defs/strings"},
+        "licenses": {"$ref": "#/$defs/strings"},
+        "aspects": {"$ref": "#/$defs/commands"}
+      }
+    },
+    "toolchains": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "target"],
+      "properties": {
+        "type": {"type": "string", "minLength": 1},
+        "target": {"type": "string", "minLength": 1},
+        "platforms": {"$ref": "#/$defs/strings"},
+        "external": {"$ref": "#/$defs/strings"},
+        "side": {"enum": ["exec", "target", "both"]},
+        "target_settings": {"$ref": "#/$defs/strings"},
+        "pairs": {"enum": ["same", "all"]},
+        "cross": {
+          "type": "array",
+          "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}
+        },
+        "libc": {"$ref": "#/$defs/strings"},
+        "variants": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "constraints": {"$ref": "#/$defs/strings"},
+                "target_settings": {"$ref": "#/$defs/strings"}
+              }
+            }
+          }
+        },
+        "constraints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "os": {"type": "object", "additionalProperties": {"$ref": "#/$defs/strings"}},
+            "platform": {"type": "object", "additionalProperties": {"$ref": "#/$defs/strings"}}
+          }
+        },
+        "extra": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type", "target"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1},
+          "type": {"type": "string", "minLength": 1},
+          "target": {"type": "string", "minLength": 1},
+          "platforms": {"$ref": "#/$defs/strings"},
+          "side": {"enum": ["exec", "target", "both"]},
+          "target_settings": {"$ref": "#/$defs/strings"},
+          "pairs": {"enum": ["same", "all"]},
+          "cross": {
+            "type": "array",
+            "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}
+          },
+          "libc": {"$ref": "#/$defs/strings"},
+          "variants": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "constraints": {"$ref": "#/$defs/strings"},
+                  "target_settings": {"$ref": "#/$defs/strings"}
+                }
+              }
+            }
+          },
+          "constraints": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "os": {"type": "object", "additionalProperties": {"$ref": "#/$defs/strings"}},
+              "platform": {"type": "object", "additionalProperties": {"$ref": "#/$defs/strings"}}
+            }
+          }
+            }
+          }
+        }
       }
     },
     "docs": {

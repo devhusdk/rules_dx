@@ -1,23 +1,23 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the dart ecosystem.
+
+use alloc::collections::BTreeMap;
+use std::fs;
 use std::path::Path;
+use yaml_serde::Value as Yaml;
 
 use crate::{DepInfo, DepcheckError, LockVersions};
 
 use super::{normalize_lower, push_version, put};
 
-fn manifest_error(message: String) -> DepcheckError {
+const fn manifest_error(message: String) -> DepcheckError {
     DepcheckError::ManifestParse(message)
 }
 
-fn constraint(value: &yaml_serde::Value) -> String {
-    let text = match value {
-        yaml_serde::Value::String(text) => text.trim(),
-        yaml_serde::Value::Mapping(map) => map
-            .get("version")
-            .and_then(yaml_serde::Value::as_str)
-            .map_or("", str::trim),
-        _ => "",
-    };
+fn constraint(value: &Yaml) -> String {
+    let text = value
+        .as_str()
+        .or_else(|| value.get("version").and_then(Yaml::as_str))
+        .map_or("", str::trim);
     if text.is_empty() || text == "any" {
         "*".to_owned()
     } else {
@@ -25,34 +25,63 @@ fn constraint(value: &yaml_serde::Value) -> String {
     }
 }
 
-/// `dependencies` and `dev_dependencies` of a pubspec.yaml.
+/// Parses the pubspec at `path`, counting SDK dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_dart_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let root: yaml_serde::Value = yaml_serde::from_str(&text)
-        .map_err(|error| manifest_error(format!("invalid pubspec.yaml: {error}")))?;
+    manifest_deps(path, true)
+}
+
+/// Parses the pubspec at `path`, leaving out SDK dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
+pub fn parse_dart_manifest_packages(
+    path: &Path,
+) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    manifest_deps(path, false)
+}
+
+fn is_sdk(value: &Yaml) -> bool {
+    value.get("sdk").is_some()
+}
+
+fn manifest_deps(path: &Path, with_sdk: bool) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let root: Yaml = yaml_serde::from_str(&text)
+        .map_err(|error| manifest_error(format!("invalid pubspec manifest: {error}")))?;
     let mut deps = BTreeMap::new();
     for (section, category) in [("dependencies", "prod"), ("dev_dependencies", "dev")] {
-        let table = match root.get(section) {
-            None | Some(yaml_serde::Value::Null) => continue,
-            Some(yaml_serde::Value::Mapping(table)) => table,
-            Some(_) => return Err(manifest_error(format!("{section} must be a mapping"))),
+        let Some(section_value) = root.get(section).filter(|found| !found.is_null()) else {
+            continue;
         };
-        for (name, value) in table {
-            let Some(name) = name.as_str() else {
+        let table = section_value
+            .as_mapping()
+            .ok_or_else(|| manifest_error(format!("{section} must be a mapping")))?;
+        for (dep_key, value) in table {
+            let Some(name) = dep_key.as_str() else {
                 return Err(manifest_error(format!("{section} has a non-string name")));
             };
+            if !with_sdk && is_sdk(value) {
+                continue;
+            }
             put(
                 &mut deps,
                 normalize_lower(name),
                 DepInfo {
-                    spec: constraint(value),
                     category: category.to_owned(),
                     optional: false,
+                    package: String::new(),
+                    peer: false,
                     platform: false,
                     raw: name.to_owned(),
-                    peer: false,
                     sha256: String::new(),
-                    package: String::new(),
+                    spec: constraint(value),
                 },
             );
         }
@@ -61,25 +90,25 @@ pub fn parse_dart_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
 }
 
 fn lock_entries(path: &Path) -> Result<Vec<(String, String, String)>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let root: yaml_serde::Value = yaml_serde::from_str(&text)
-        .map_err(|error| DepcheckError::LockParse(format!("invalid pubspec.lock: {error}")))?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let root: Yaml = yaml_serde::from_str(&text)
+        .map_err(|error| DepcheckError::LockParse(format!("invalid pub lock: {error}")))?;
     let packages = root
         .get("packages")
-        .and_then(yaml_serde::Value::as_mapping)
-        .ok_or_else(|| DepcheckError::LockParse("pubspec.lock has no packages".to_owned()))?;
+        .and_then(Yaml::as_mapping)
+        .ok_or_else(|| DepcheckError::LockParse("pub lock has no packages".to_owned()))?;
     let mut out = Vec::new();
-    for (name, detail) in packages {
-        let field = |key: &str| {
+    for (key, detail) in packages {
+        let field = |field_name: &str| {
             detail
-                .get(key)
-                .and_then(yaml_serde::Value::as_str)
+                .get(field_name)
+                .and_then(Yaml::as_str)
                 .unwrap_or("")
                 .to_owned()
         };
-        let Some(name) = name.as_str() else {
+        let Some(name) = key.as_str() else {
             return Err(DepcheckError::LockParse(
-                "pubspec.lock package name is not a string".to_owned(),
+                "pub lock package name is not a string".to_owned(),
             ));
         };
         out.push((normalize_lower(name), field("version"), field("source")));
@@ -87,7 +116,12 @@ fn lock_entries(path: &Path) -> Result<Vec<(String, String, String)>, DepcheckEr
     Ok(out)
 }
 
-/// `packages.<name>.version` of a pubspec.lock, SDK packages included.
+/// Parses the pubspec lock file at `path` into package versions.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
+#[inline]
 pub fn parse_dart_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
     let mut pkgs = LockVersions::new();
     for (name, version, _) in lock_entries(path)? {
@@ -96,11 +130,16 @@ pub fn parse_dart_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
     Ok(pkgs)
 }
 
-/// Locked packages a source can import without the manifest naming them: hosted and git ones.
-pub fn dart_lock_candidates(path: &Path) -> Result<Vec<String>, DepcheckError> {
+/// Lists the hosted and git packages recorded in the pubspec lock file at `path`.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
+#[inline]
+pub fn lock_candidates(path: &Path) -> Result<Vec<String>, DepcheckError> {
     Ok(lock_entries(path)?
         .into_iter()
-        .filter(|(_, _, source)| source == "hosted" || source == "git")
-        .map(|(name, _, _)| name)
+        .filter(|entry| entry.2 == "hosted" || entry.2 == "git")
+        .map(|entry| entry.0)
         .collect())
 }

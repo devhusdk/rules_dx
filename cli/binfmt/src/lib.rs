@@ -1,93 +1,156 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
+//! Binfmt.
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+#![expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "the object crate's FileKind is non-exhaustive"
 )]
 
-//! Reads the format, machine, ABI and imported libraries of an executable.
-
-use std::fmt;
-
+use core::fmt;
 use object::elf;
 use object::macho;
 use object::pe;
+use object::pod;
+use object::read::elf::ElfFile;
+use object::read::elf::FileHeader;
 use object::read::elf::{Dyn as _, ProgramHeader as _};
+use object::read::macho::MachOFatFile;
 use object::read::macho::{FatArch, LoadCommandVariant, MachHeader};
 use object::read::pe::{ImageNtHeaders, ImageOptionalHeader as _, PeFile};
 use object::{FileKind, LittleEndian, Object as _, ObjectSection as _};
 
-/// One reason a binary could not be read.
+const WASM_MACHINE: &str = "wasm32";
+
+const WASM_MAGIC: &[u8] = b"\0asm\x01\0\0\0";
+
+/// Abi.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Abi {
+    /// Apple.
+    Apple { minos: String, platform: String },
+    /// Gnu.
+    Gnu,
+    /// Msvc.
+    Msvc { subsystem: String },
+    /// Musl.
+    Musl,
+    /// Static.
+    Static,
+}
+
+/// Format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// Elf.
+    Elf,
+    /// Mach o.
+    MachO,
+    /// Pe.
+    Pe,
+    /// Wasm.
+    Wasm,
+}
+
+/// Error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error(pub String);
 
+/// Image.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Image {
+    /// Abi.
+    pub abi: Abi,
+    /// Format.
+    pub format: Format,
+    /// Machine.
+    pub machine: String,
+    /// Needed.
+    pub needed: Vec<String>,
+}
+
 impl fmt::Display for Error {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
 }
 
-impl std::error::Error for Error {}
+impl core::error::Error for Error {
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        None
+    }
 
-fn fail(what: &str, error: impl fmt::Display) -> Error {
-    Error(format!("{what}: {error}"))
-}
+    #[inline]
+    fn description(&self) -> &str {
+        "description() is deprecated; use Display"
+    }
 
-/// The container format of one binary image.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Format {
-    Elf,
-    MachO,
-    Pe,
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
 }
 
 impl Format {
-    /// Returns the lowercase format name.
+    /// Name.
+    #[must_use]
+    #[inline]
     pub fn name(self) -> &'static str {
         match self {
-            Format::Elf => "elf",
-            Format::MachO => "macho",
-            Format::Pe => "pe",
+            Self::Elf => "elf",
+            Self::MachO => "macho",
+            Self::Pe => "pe",
+            Self::Wasm => "wasm",
         }
     }
-}
-
-/// The runtime ABI one image needs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Abi {
-    Gnu,
-    Musl,
-    Static,
-    Apple { platform: String, minos: String },
-    Msvc { subsystem: String },
 }
 
 impl Abi {
-    /// Returns the ABI as one short word or phrase.
+    /// Name.
+    #[must_use]
+    #[inline]
     pub fn name(&self) -> String {
-        match self {
-            Abi::Gnu => "gnu".to_owned(),
-            Abi::Musl => "musl".to_owned(),
-            Abi::Static => "static".to_owned(),
-            Abi::Apple { platform, minos } => format!("{platform} {minos}"),
-            Abi::Msvc { subsystem } => format!("msvc {subsystem}"),
+        match *self {
+            Self::Gnu => "gnu".to_owned(),
+            Self::Musl => "musl".to_owned(),
+            Self::Static => "static".to_owned(),
+            Self::Apple {
+                ref platform,
+                ref minos,
+            } => format!("{platform} {minos}"),
+            Self::Msvc { ref subsystem } => format!("msvc {subsystem}"),
         }
     }
 }
 
-/// What one binary image says about itself.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Image {
-    pub format: Format,
-    pub machine: String,
-    pub abi: Abi,
-    pub needed: Vec<String>,
+fn apple_platform(raw: u32) -> String {
+    match raw {
+        macho::PLATFORM_MACOS => "macos".to_owned(),
+        macho::PLATFORM_IOS => "ios".to_owned(),
+        macho::PLATFORM_TVOS => "tvos".to_owned(),
+        macho::PLATFORM_WATCHOS => "watchos".to_owned(),
+        macho::PLATFORM_MACCATALYST => "maccatalyst".to_owned(),
+        macho::PLATFORM_IOSSIMULATOR => "iossimulator".to_owned(),
+        _ => format!("platform-{raw}"),
+    }
 }
 
-/// Names an ELF e_machine value.
+fn apple_version(raw: u32) -> String {
+    let (major, minor, patch) = (raw >> 16_i32, (raw >> 8_i32) & 0xff, raw & 0xff);
+    if patch == 0 {
+        format!("{major}.{minor}")
+    } else {
+        format!("{major}.{minor}.{patch}")
+    }
+}
+
+fn bytes_at<const N: usize>(data: &[u8], at: usize) -> Option<[u8; N]> {
+    data.get(at..at.checked_add(N)?)?.try_into().ok()
+}
+
+/// Elf machine name.
+#[must_use]
+#[inline]
 pub fn elf_machine_name(raw: u16) -> String {
     match raw {
         elf::EM_386 => "x86".to_owned(),
@@ -99,64 +162,47 @@ pub fn elf_machine_name(raw: u16) -> String {
     }
 }
 
-/// Names a PE COFF machine value.
-pub fn pe_machine_name(raw: u16) -> String {
-    match raw {
-        pe::IMAGE_FILE_MACHINE_I386 => "x86".to_owned(),
-        pe::IMAGE_FILE_MACHINE_AMD64 => "x86_64".to_owned(),
-        pe::IMAGE_FILE_MACHINE_ARM64 => "aarch64".to_owned(),
-        pe::IMAGE_FILE_MACHINE_ARMNT => "arm".to_owned(),
-        _ => format!("pe-0x{raw:x}"),
-    }
-}
-
-/// Names a Mach-O cputype value.
-pub fn macho_machine_name(raw: u32) -> String {
-    match raw {
-        macho::CPU_TYPE_X86 => "x86".to_owned(),
-        macho::CPU_TYPE_X86_64 => "x86_64".to_owned(),
-        macho::CPU_TYPE_ARM => "arm".to_owned(),
-        macho::CPU_TYPE_ARM64 => "aarch64".to_owned(),
-        _ => format!("macho-0x{raw:x}"),
-    }
-}
-
-/// Names the machine from the first header bytes of an ELF, PE or thin Mach-O file.
-pub fn machine(head: &[u8]) -> Option<String> {
-    if head.len() >= 20 && head.starts_with(b"\x7fELF") {
-        let raw = match head[5] {
-            1 => u16::from_le_bytes([head[18], head[19]]),
-            2 => u16::from_be_bytes([head[18], head[19]]),
-            _ => return None,
-        };
-        return Some(elf_machine_name(raw));
-    }
-    if head.len() >= 0x40 && head.starts_with(b"MZ") {
-        let offset = u32::from_le_bytes([head[0x3c], head[0x3d], head[0x3e], head[0x3f]]) as usize;
-        let header = head.get(offset..offset.checked_add(6)?)?;
-        if &header[..4] != b"PE\0\0" {
-            return None;
-        }
-        return Some(pe_machine_name(u16::from_le_bytes([header[4], header[5]])));
-    }
-    if head.len() >= 8 {
-        let magic = [head[0], head[1], head[2], head[3]];
-        let cpu = [head[4], head[5], head[6], head[7]];
-        return match magic {
-            [0xcf, 0xfa, 0xed, 0xfe] | [0xce, 0xfa, 0xed, 0xfe] => {
-                Some(macho_machine_name(u32::from_le_bytes(cpu)))
+fn elf_producers<H>(bytes: &[u8]) -> Vec<String>
+where
+    H: FileHeader<Endian = object::Endianness>,
+{
+    let comment = || {
+        let file = ElfFile::<H>::parse(bytes).ok()?;
+        file.section_by_name(".comment")?.data().ok()
+    };
+    let Some(data) = comment() else {
+        return Vec::new();
+    };
+    data.split(|byte| *byte == 0)
+        .filter(|part| !part.is_empty())
+        .map(utf8)
+        .fold(Vec::new(), |mut found, producer| {
+            if !found.contains(&producer) {
+                found.push(producer);
             }
-            [0xfe, 0xed, 0xfa, 0xcf] | [0xfe, 0xed, 0xfa, 0xce] => {
-                Some(macho_machine_name(u32::from_be_bytes(cpu)))
-            }
-            _ => None,
-        };
-    }
-    None
+            found
+        })
 }
 
-/// Reads every image in one binary; a fat Mach-O yields one image per slice.
+fn fail(what: &str, error: impl fmt::Display) -> Error {
+    Error(format!("{what}: {error}"))
+}
+
+/// Inspect.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn inspect(bytes: &[u8]) -> Result<Vec<Image>, Error> {
+    if bytes.starts_with(WASM_MAGIC) {
+        return Ok(vec![Image {
+            format: Format::Wasm,
+            machine: WASM_MACHINE.to_owned(),
+            abi: Abi::Static,
+            needed: Vec::new(),
+        }]);
+    }
     let kind = FileKind::parse(bytes).map_err(|error| fail("unknown binary format", error))?;
     match kind {
         FileKind::Elf32 => Ok(vec![inspect_elf::<elf::FileHeader32<object::Endianness>>(
@@ -179,128 +225,10 @@ pub fn inspect(bytes: &[u8]) -> Result<Vec<Image>, Error> {
     }
 }
 
-/// Names the machine of every image in a binary, COFF object or archive member.
-///
-/// Unlike `inspect`, this accepts COFF objects, import objects and `.lib` or `.a` archives.
-pub fn machines(bytes: &[u8]) -> Result<Vec<String>, Error> {
-    let kind = FileKind::parse(bytes).map_err(|error| fail("unknown binary format", error))?;
-    match kind {
-        FileKind::Coff => {
-            let (header, _) = object::pod::from_bytes::<pe::ImageFileHeader>(bytes)
-                .map_err(|()| Error("COFF object is shorter than its header".to_owned()))?;
-            Ok(vec![pe_machine_name(header.machine.get(LittleEndian))])
-        }
-        FileKind::CoffBig => {
-            let (header, _) = object::pod::from_bytes::<pe::AnonObjectHeaderBigobj>(bytes)
-                .map_err(|()| Error("COFF big object is shorter than its header".to_owned()))?;
-            Ok(vec![pe_machine_name(header.machine.get(LittleEndian))])
-        }
-        FileKind::CoffImport => {
-            let (header, _) = object::pod::from_bytes::<pe::ImportObjectHeader>(bytes)
-                .map_err(|()| Error("COFF import object is shorter than its header".to_owned()))?;
-            Ok(vec![pe_machine_name(header.machine.get(LittleEndian))])
-        }
-        FileKind::Archive => {
-            let archive = object::read::archive::ArchiveFile::parse(bytes)
-                .map_err(|error| fail("bad archive", error))?;
-            let mut names = Vec::new();
-            for member in archive.members() {
-                let member = member.map_err(|error| fail("bad archive member", error))?;
-                let data = member
-                    .data(bytes)
-                    .map_err(|error| fail("bad archive member", error))?;
-                if FileKind::parse(data).is_ok_and(|kind| kind == FileKind::Archive) {
-                    return Err(Error("archive member is another archive".to_owned()));
-                }
-                names.extend(machines(data)?);
-            }
-            if names.is_empty() {
-                return Err(Error("archive has no members".to_owned()));
-            }
-            Ok(names)
-        }
-        _ => Ok(inspect(bytes)?
-            .into_iter()
-            .map(|image| image.machine)
-            .collect()),
-    }
-}
-
-/// Lists how an image names the tools that built it.
-///
-/// ELF files give the strings of the `.comment` section. PE files give one `msvc <prodid>.<build>`
-/// per entry of the Rich header. Anything else, or an image without either, yields an empty list.
-pub fn producers(bytes: &[u8]) -> Vec<String> {
-    match FileKind::parse(bytes) {
-        Ok(FileKind::Elf32) => elf_producers::<elf::FileHeader32<object::Endianness>>(bytes),
-        Ok(FileKind::Elf64) => elf_producers::<elf::FileHeader64<object::Endianness>>(bytes),
-        Ok(FileKind::Pe32 | FileKind::Pe64) => rich_producers(bytes),
-        _ => Vec::new(),
-    }
-}
-
-fn rich_producers(bytes: &[u8]) -> Vec<String> {
-    rich_entries(bytes).unwrap_or_default()
-}
-
-fn rich_entries(bytes: &[u8]) -> Option<Vec<String>> {
-    const DANS: u32 = 0x536e_6144;
-    let word = |at: usize| {
-        bytes
-            .get(at..at + 4)
-            .map(|raw| u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]))
-    };
-    let lfanew = word(0x3c)? as usize;
-    let stub = &bytes[..lfanew.min(bytes.len())];
-    let rich = stub.windows(4).rposition(|window| window == b"Rich")?;
-    let key = word(rich + 4)?;
-    let start = (0x40..rich)
-        .step_by(4)
-        .find(|at| word(*at).is_some_and(|raw| raw ^ key == DANS))?;
-    let mut found = Vec::new();
-    for at in (start + 16..rich.saturating_sub(7)).step_by(8) {
-        let id = word(at)? ^ key;
-        let count = word(at + 4)?;
-        if count ^ key == 0 {
-            continue;
-        }
-        let producer = format!("msvc {}.{}", id >> 16, id & 0xffff);
-        if !found.contains(&producer) {
-            found.push(producer);
-        }
-    }
-    Some(found)
-}
-
-fn elf_producers<H: object::read::elf::FileHeader<Endian = object::Endianness>>(
-    bytes: &[u8],
-) -> Vec<String> {
-    let comment = || {
-        let file = object::read::elf::ElfFile::<H>::parse(bytes).ok()?;
-        file.section_by_name(".comment")?.data().ok()
-    };
-    let Some(data) = comment() else {
-        return Vec::new();
-    };
-    data.split(|byte| *byte == 0)
-        .filter(|part| !part.is_empty())
-        .map(utf8)
-        .collect()
-}
-
-fn utf8(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
-
-fn sorted(mut names: Vec<String>) -> Vec<String> {
-    names.sort();
-    names.dedup();
-    names
-}
-
-fn inspect_elf<H: object::read::elf::FileHeader<Endian = object::Endianness>>(
-    bytes: &[u8],
-) -> Result<Image, Error> {
+fn inspect_elf<H>(bytes: &[u8]) -> Result<Image, Error>
+where
+    H: FileHeader<Endian = object::Endianness>,
+{
     let header = H::parse(bytes).map_err(|error| fail("bad ELF header", error))?;
     let endian = header
         .endian()
@@ -319,7 +247,14 @@ fn inspect_elf<H: object::read::elf::FileHeader<Endian = object::Endianness>>(
     }
     let abi = match interp {
         None => Abi::Static,
-        Some(path) if path.contains("musl") => Abi::Musl,
+        Some(path)
+            if path
+                .rsplit('/')
+                .next()
+                .is_some_and(|name| name.contains("musl")) =>
+        {
+            Abi::Musl
+        }
         Some(_) => Abi::Gnu,
     };
     let segments = header
@@ -382,28 +317,37 @@ fn inspect_elf<H: object::read::elf::FileHeader<Endian = object::Endianness>>(
     })
 }
 
-fn apple_platform(raw: u32) -> String {
-    match raw {
-        macho::PLATFORM_MACOS => "macos".to_owned(),
-        macho::PLATFORM_IOS => "ios".to_owned(),
-        macho::PLATFORM_TVOS => "tvos".to_owned(),
-        macho::PLATFORM_WATCHOS => "watchos".to_owned(),
-        macho::PLATFORM_MACCATALYST => "maccatalyst".to_owned(),
-        macho::PLATFORM_IOSSIMULATOR => "iossimulator".to_owned(),
-        _ => format!("platform-{raw}"),
+fn inspect_fat<A>(bytes: &[u8]) -> Result<Vec<Image>, Error>
+where
+    A: FatArch,
+{
+    let fat =
+        MachOFatFile::<A>::parse(bytes).map_err(|error| fail("bad Mach-O fat header", error))?;
+    let mut images = Vec::new();
+    for arch in fat.arches() {
+        let slice = arch
+            .data(bytes)
+            .map_err(|error| fail("bad Mach-O fat slice", error))?;
+        match FileKind::parse(slice).map_err(|error| fail("bad Mach-O fat slice", error))? {
+            FileKind::MachO32 => images.push(inspect_macho::<
+                macho::MachHeader32<object::Endianness>,
+            >(slice)?),
+            FileKind::MachO64 => images.push(inspect_macho::<
+                macho::MachHeader64<object::Endianness>,
+            >(slice)?),
+            other => return Err(Error(format!("Mach-O fat slice is {other:?}"))),
+        }
     }
+    if images.is_empty() {
+        return Err(Error("Mach-O fat binary has no slices".to_owned()));
+    }
+    Ok(images)
 }
 
-fn apple_version(raw: u32) -> String {
-    let (major, minor, patch) = (raw >> 16, (raw >> 8) & 0xff, raw & 0xff);
-    if patch == 0 {
-        format!("{major}.{minor}")
-    } else {
-        format!("{major}.{minor}.{patch}")
-    }
-}
-
-fn inspect_macho<H: MachHeader<Endian = object::Endianness>>(bytes: &[u8]) -> Result<Image, Error> {
+fn inspect_macho<H>(bytes: &[u8]) -> Result<Image, Error>
+where
+    H: MachHeader<Endian = object::Endianness>,
+{
     let header = H::parse(bytes, 0).map_err(|error| fail("bad Mach-O header", error))?;
     let endian = header
         .endian()
@@ -429,16 +373,21 @@ fn inspect_macho<H: MachHeader<Endian = object::Endianness>>(bytes: &[u8]) -> Re
             }
             LoadCommandVariant::BuildVersion(build) => {
                 abi = Some(Abi::Apple {
-                    platform: apple_platform(build.platform.get(endian)),
                     minos: apple_version(build.minos.get(endian)),
+                    platform: apple_platform(build.platform.get(endian)),
                 });
             }
-            LoadCommandVariant::VersionMin(min)
-                if abi.is_none() && command.cmd() == macho::LC_VERSION_MIN_MACOSX =>
-            {
+            LoadCommandVariant::VersionMin(min) if abi.is_none() => {
+                let platform = match command.cmd() {
+                    macho::LC_VERSION_MIN_MACOSX => macho::PLATFORM_MACOS,
+                    macho::LC_VERSION_MIN_IPHONEOS => macho::PLATFORM_IOS,
+                    macho::LC_VERSION_MIN_TVOS => macho::PLATFORM_TVOS,
+                    macho::LC_VERSION_MIN_WATCHOS => macho::PLATFORM_WATCHOS,
+                    _ => continue,
+                };
                 abi = Some(Abi::Apple {
-                    platform: "macos".to_owned(),
                     minos: apple_version(min.version.get(endian)),
+                    platform: apple_platform(platform),
                 });
             }
             _ => {}
@@ -452,39 +401,10 @@ fn inspect_macho<H: MachHeader<Endian = object::Endianness>>(bytes: &[u8]) -> Re
     })
 }
 
-fn inspect_fat<A: FatArch>(bytes: &[u8]) -> Result<Vec<Image>, Error> {
-    let fat = object::read::macho::MachOFatFile::<A>::parse(bytes)
-        .map_err(|error| fail("bad Mach-O fat header", error))?;
-    let mut images = Vec::new();
-    for arch in fat.arches() {
-        let slice = arch
-            .data(bytes)
-            .map_err(|error| fail("bad Mach-O fat slice", error))?;
-        match FileKind::parse(slice).map_err(|error| fail("bad Mach-O fat slice", error))? {
-            FileKind::MachO32 => images.push(inspect_macho::<
-                macho::MachHeader32<object::Endianness>,
-            >(slice)?),
-            FileKind::MachO64 => images.push(inspect_macho::<
-                macho::MachHeader64<object::Endianness>,
-            >(slice)?),
-            other => return Err(Error(format!("Mach-O fat slice is {other:?}"))),
-        }
-    }
-    if images.is_empty() {
-        return Err(Error("Mach-O fat binary has no slices".to_owned()));
-    }
-    Ok(images)
-}
-
-fn pe_subsystem(raw: u16) -> String {
-    match raw {
-        pe::IMAGE_SUBSYSTEM_WINDOWS_CUI => "console".to_owned(),
-        pe::IMAGE_SUBSYSTEM_WINDOWS_GUI => "windows".to_owned(),
-        _ => format!("subsystem-{raw}"),
-    }
-}
-
-fn inspect_pe<Pe: ImageNtHeaders>(bytes: &[u8]) -> Result<Image, Error> {
+fn inspect_pe<Pe>(bytes: &[u8]) -> Result<Image, Error>
+where
+    Pe: ImageNtHeaders,
+{
     let file = PeFile::<Pe>::parse(bytes).map_err(|error| fail("bad PE image", error))?;
     let headers = file.nt_headers();
     let mut needed = Vec::new();
@@ -513,6 +433,192 @@ fn inspect_pe<Pe: ImageNtHeaders>(bytes: &[u8]) -> Result<Image, Error> {
         },
         needed: sorted(needed),
     })
+}
+
+/// Machine.
+#[must_use]
+#[inline]
+pub fn machine(head: &[u8]) -> Option<String> {
+    if head.starts_with(WASM_MAGIC) {
+        return Some(WASM_MACHINE.to_owned());
+    }
+    if head.len() >= 20 && head.starts_with(b"\x7fELF") {
+        let pair = bytes_at::<2>(head, 18)?;
+        let raw = match *head.get(5)? {
+            1 => u16::from_le_bytes(pair),
+            2 => u16::from_be_bytes(pair),
+            _ => return None,
+        };
+        return Some(elf_machine_name(raw));
+    }
+    if head.len() >= 0x40 && head.starts_with(b"MZ") {
+        let offset = u32::from_le_bytes(bytes_at::<4>(head, 0x3c)?) as usize;
+        let [b'P', b'E', 0, 0, lo, hi] = bytes_at::<6>(head, offset)? else {
+            return None;
+        };
+        return Some(pe_machine_name(u16::from_le_bytes([lo, hi])));
+    }
+    if let [m0, m1, m2, m3, c0, c1, c2, c3, ..] = *head {
+        let cpu = [c0, c1, c2, c3];
+        return match [m0, m1, m2, m3] {
+            [0xcf | 0xce, 0xfa, 0xed, 0xfe] => Some(macho_machine_name(u32::from_le_bytes(cpu))),
+            [0xfe, 0xed, 0xfa, 0xcf | 0xce] => Some(macho_machine_name(u32::from_be_bytes(cpu))),
+            _ => None,
+        };
+    }
+    None
+}
+
+/// Machines.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn machines(bytes: &[u8]) -> Result<Vec<String>, Error> {
+    let kind = FileKind::parse(bytes).map_err(|error| fail("unknown binary format", error))?;
+    match kind {
+        FileKind::Coff => {
+            let (header, _) = pod::from_bytes::<pe::ImageFileHeader>(bytes)
+                .map_err(|()| Error("COFF object is shorter than its header".to_owned()))?;
+            Ok(vec![pe_machine_name(header.machine.get(LittleEndian))])
+        }
+        FileKind::CoffBig => {
+            let (header, _) = pod::from_bytes::<pe::AnonObjectHeaderBigobj>(bytes)
+                .map_err(|()| Error("COFF big object is shorter than its header".to_owned()))?;
+            Ok(vec![pe_machine_name(header.machine.get(LittleEndian))])
+        }
+        FileKind::CoffImport => {
+            let (header, _) = pod::from_bytes::<pe::ImportObjectHeader>(bytes)
+                .map_err(|()| Error("COFF import object is shorter than its header".to_owned()))?;
+            Ok(vec![pe_machine_name(header.machine.get(LittleEndian))])
+        }
+        FileKind::Archive => {
+            let archive = object::read::archive::ArchiveFile::parse(bytes)
+                .map_err(|error| fail("bad archive", error))?;
+            let mut names = Vec::new();
+            for member in archive.members() {
+                let entry = member.map_err(|error| fail("bad archive member", error))?;
+                let data = entry
+                    .data(bytes)
+                    .map_err(|error| fail("bad archive member", error))?;
+                if FileKind::parse(data).is_ok_and(|found| found == FileKind::Archive) {
+                    return Err(Error("archive member is another archive".to_owned()));
+                }
+                names.extend(machines(data)?);
+            }
+            if names.is_empty() {
+                return Err(Error("archive has no members".to_owned()));
+            }
+            Ok(names)
+        }
+        FileKind::MachO32 => Ok(vec![macho_header_machine::<
+            macho::MachHeader32<object::Endianness>,
+        >(bytes)?]),
+        FileKind::MachO64 => Ok(vec![macho_header_machine::<
+            macho::MachHeader64<object::Endianness>,
+        >(bytes)?]),
+        _ => Ok(inspect(bytes)?
+            .into_iter()
+            .map(|image| image.machine)
+            .collect()),
+    }
+}
+
+fn macho_header_machine<H>(bytes: &[u8]) -> Result<String, Error>
+where
+    H: MachHeader<Endian = object::Endianness>,
+{
+    let header = H::parse(bytes, 0).map_err(|error| fail("bad Mach-O header", error))?;
+    let endian = header
+        .endian()
+        .map_err(|error| fail("bad Mach-O header", error))?;
+    Ok(macho_machine_name(header.cputype(endian)))
+}
+
+/// Macho machine name.
+#[must_use]
+#[inline]
+pub fn macho_machine_name(raw: u32) -> String {
+    match raw {
+        macho::CPU_TYPE_X86 => "x86".to_owned(),
+        macho::CPU_TYPE_X86_64 => "x86_64".to_owned(),
+        macho::CPU_TYPE_ARM => "arm".to_owned(),
+        macho::CPU_TYPE_ARM64 => "aarch64".to_owned(),
+        _ => format!("macho-0x{raw:x}"),
+    }
+}
+
+/// Pe machine name.
+#[must_use]
+#[inline]
+pub fn pe_machine_name(raw: u16) -> String {
+    match raw {
+        pe::IMAGE_FILE_MACHINE_I386 => "x86".to_owned(),
+        pe::IMAGE_FILE_MACHINE_AMD64 => "x86_64".to_owned(),
+        pe::IMAGE_FILE_MACHINE_ARM64 => "aarch64".to_owned(),
+        pe::IMAGE_FILE_MACHINE_ARMNT => "arm".to_owned(),
+        _ => format!("pe-0x{raw:x}"),
+    }
+}
+
+fn pe_subsystem(raw: u16) -> String {
+    match raw {
+        pe::IMAGE_SUBSYSTEM_WINDOWS_CUI => "console".to_owned(),
+        pe::IMAGE_SUBSYSTEM_WINDOWS_GUI => "windows".to_owned(),
+        _ => format!("subsystem-{raw}"),
+    }
+}
+
+/// Producers.
+#[must_use]
+#[inline]
+pub fn producers(bytes: &[u8]) -> Vec<String> {
+    match FileKind::parse(bytes) {
+        Ok(FileKind::Elf32) => elf_producers::<elf::FileHeader32<object::Endianness>>(bytes),
+        Ok(FileKind::Elf64) => elf_producers::<elf::FileHeader64<object::Endianness>>(bytes),
+        Ok(FileKind::Pe32 | FileKind::Pe64) => rich_producers(bytes),
+        _ => Vec::new(),
+    }
+}
+
+fn rich_entries(bytes: &[u8]) -> Option<Vec<String>> {
+    const DANS: u32 = 0x536e_6144;
+    let word = |at: usize| bytes_at::<4>(bytes, at).map(u32::from_le_bytes);
+    let lfanew = word(0x3c)? as usize;
+    let stub = bytes.get(..lfanew).unwrap_or(bytes);
+    let rich = stub.windows(4).rposition(|window| window == b"Rich")?;
+    let key = word(rich + 4)?;
+    let start = (0x40..rich)
+        .step_by(4)
+        .find(|at| word(*at).is_some_and(|raw| raw ^ key == DANS))?;
+    let mut found = Vec::new();
+    for at in (start + 16..rich.saturating_sub(7)).step_by(8) {
+        let id = word(at)? ^ key;
+        let count = word(at + 4)?;
+        if count ^ key == 0 {
+            continue;
+        }
+        let producer = format!("msvc {}.{}", id >> 16_i32, id & 0xffff);
+        if !found.contains(&producer) {
+            found.push(producer);
+        }
+    }
+    Some(found)
+}
+
+fn rich_producers(bytes: &[u8]) -> Vec<String> {
+    rich_entries(bytes).unwrap_or_default()
+}
+
+fn sorted(mut names: Vec<String>) -> Vec<String> {
+    names.sort();
+    names.dedup();
+    names
+}
+
+fn utf8(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+// Package cgo calls C and C++ code through cgo.
 package cgo
 
 // #include "add.h"

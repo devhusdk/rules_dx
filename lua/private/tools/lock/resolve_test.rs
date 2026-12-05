@@ -1,0 +1,120 @@
+//! The resolve test crate.
+#[cfg(test)]
+mod tests {
+    use dx_lock::{Args, Download, Error, Outcome, run};
+    use dx_lock_testing::FixtureFetch;
+    use lua_lock::{BASE, Lua};
+    use serde_json as _;
+    use std::fs;
+    use std::path::Path;
+
+    const APP: &str = "package = \"app\"\nversion = \"0.0-0\"\ndependencies = {\n  \"lua >= 5.1\", -- interpreter\n  \"mid ~> 2.0\",\n}\n";
+
+    struct Site(FixtureFetch);
+
+    impl Site {
+        fn new() -> Self {
+            Self(FixtureFetch::new(&[
+                ("/manifest-5.5.json", "MANIFEST"),
+                ("/mid-2.1-1.rockspec", "MID_21"),
+                ("/mid-2.0-1.rockspec", "MID_20"),
+                ("/leaf-1.2-0.rockspec", "LEAF"),
+            ]))
+        }
+    }
+
+    impl Download for Site {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            self.0.bytes(url)
+        }
+    }
+
+    fn archives() -> FixtureFetch {
+        FixtureFetch::new(&[("/leaf-1.2.tar.gz", "LEAF"), ("/v2.1.tar.gz", "MID_21")])
+    }
+
+    fn set(manifest: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("set directory");
+        fs::write(dir.path().join("app.rockspec"), manifest).expect("manifest");
+        dir
+    }
+
+    fn lock(dir: &Path, site: &Site) -> Result<Outcome, Error> {
+        let hub = dx_families::hub("luarocks").expect("luarocks is registered");
+        let spec = Lua::spec(hub);
+        run(
+            &spec,
+            &Args {
+                check: false,
+                dir: dir.to_owned(),
+                upgrade: Vec::new(),
+            },
+            &Lua::new(&spec, BASE, site),
+            &archives(),
+        )
+    }
+
+    fn fetched(site: &Site) -> Vec<String> {
+        site.0
+            .asked()
+            .iter()
+            .map(|url| url.trim_start_matches(&format!("{BASE}/")).to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn the_registry_fixture_writes_the_golden_lock() {
+        assert_eq!(
+            fs::read_to_string(dx_testing::env_file("APP")).expect("fixture"),
+            APP
+        );
+        let dir = set(APP);
+        let site = Site::new();
+        assert_eq!(lock(dir.path(), &site), Ok(Outcome::Written));
+        assert_eq!(
+            fetched(&site),
+            [
+                "manifest-5.5.json",
+                "mid-2.1-1.rockspec",
+                "leaf-1.2-0.rockspec"
+            ]
+        );
+        let hub = dx_families::hub("luarocks").expect("luarocks is registered");
+        let actual = dir.path().join(hub.lock.as_deref().expect("lock"));
+        dx_testing::snapshot_diff(
+            &dx_testing::env_file("GOLDEN"),
+            &actual,
+            Some("lua/private/lock/testdata/golden.lock.json"),
+        )
+        .expect("the lock matches the golden");
+    }
+
+    #[test]
+    fn unchanged_rocks_are_kept_without_a_download() {
+        let dir = set(APP);
+        assert_eq!(lock(dir.path(), &Site::new()), Ok(Outcome::Written));
+        fs::write(dir.path().join("app.rockspec"), format!("{APP}\n")).expect("manifest");
+        let site = Site::new();
+        assert_eq!(lock(dir.path(), &site), Ok(Outcome::Written));
+        assert_eq!(fetched(&site), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_bound_no_release_meets_fails_with_the_rock() {
+        let dir = set(&APP.replace("~> 2.0", ">= 4"));
+        let error = lock(dir.path(), &Site::new()).expect_err("refused");
+        assert!(
+            error
+                .to_string()
+                .contains("mid has no release that satisfies its dependencies"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_rockspec_that_runs_code_fails() {
+        let dir = set(&APP.replace("\"mid ~> 2.0\"", "require(\"mid\")"));
+        let error = lock(dir.path(), &Site::new()).expect_err("refused");
+        assert!(error.to_string().contains("app.rockspec"), "{error}");
+    }
+}

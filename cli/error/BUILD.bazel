@@ -1,34 +1,37 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@crates//:crates.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_PLATFORM")
 
 package(default_visibility = VIS_CLI_PLATFORM)
 
 rust_library(
     name = "dx_error",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/stdio.rs",
+    ],
     aliases = aliases(
         package_name = "cli/dx_error",
         normal = True,
     ),
     crate_name = "dx_error",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_error",
-        normal = True,
-    ),
+    visibility = VIS_CLI_PLATFORM + ["//dx:__subpackages__"],
+    deps = [],
 )
 
 rust_test(
     name = "dx_error_test",
     size = "small",
-    crate = ":dx_error",
-    deps = all_crate_deps(
+    aliases = aliases(
         package_name = "cli/dx_error",
         normal = True,
         normal_dev = True,
     ),
+    crate = ":dx_error",
+    deps = [],
 )
 
 real_source_target(
@@ -53,4 +56,10 @@ exports_files(
         "src/lib.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

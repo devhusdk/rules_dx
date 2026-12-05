@@ -1,5 +1,14 @@
 {
   "archives": {
+    "psscriptanalyzer": {
+      "output": "PSScriptAnalyzer",
+      "sha256": "14e634c828eb98efb9f40b2918ba90f139ed5eccdf663a2a747736d996995d60",
+      "type": "zip",
+      "urls": [
+        "https://www.powershellgallery.com/api/v2/package/PSScriptAnalyzer/1.25.0"
+      ],
+      "version": "1.25.0"
+    },
     "rules_powershell": {
       "sha256": "8ef875aa1dad8dc0f8f568547d2283f3d4b686b8e50374d6cdda4c5688fe6b7f",
       "urls": [
@@ -7,5 +16,54 @@
       ],
       "version": "0.3.1"
     }
-  }
+  },
+  "cells": {
+    "linux_arm64": {
+      "binary": "pwsh",
+      "executable": true,
+      "sha256": "02eb9991af447c7e7fe881acde195961afd397c40b8eb1c2b3856b84ec2d85f2",
+      "urls": [
+        "https://github.com/PowerShell/PowerShell/releases/download/v7.6.9/powershell-7.6.9-linux-arm64.tar.gz"
+      ]
+    },
+    "linux_x86_64": {
+      "binary": "pwsh",
+      "executable": true,
+      "sha256": "1da6d6d6035d651f20e70ddee7c4c15ac6ab8b9fb40ee92240d91263f28a884b",
+      "urls": [
+        "https://github.com/PowerShell/PowerShell/releases/download/v7.6.9/powershell-7.6.9-linux-x64.tar.gz"
+      ]
+    },
+    "macos_arm64": {
+      "binary": "pwsh",
+      "executable": true,
+      "sha256": "a1c7e98ac403da4be5ba75c1c5855af272de7787a91d478c4267466fe58fc1af",
+      "urls": [
+        "https://github.com/PowerShell/PowerShell/releases/download/v7.6.9/powershell-7.6.9-osx-arm64.tar.gz"
+      ]
+    },
+    "macos_x86_64": {
+      "binary": "pwsh",
+      "executable": true,
+      "sha256": "a5aa2308a7e9664510a5c93d5b337fd524ff7dc14b8a637fb6144a2bbaa298ae",
+      "urls": [
+        "https://github.com/PowerShell/PowerShell/releases/download/v7.6.9/powershell-7.6.9-osx-x64.tar.gz"
+      ]
+    },
+    "windows_arm64": {
+      "binary": "pwsh.exe",
+      "sha256": "2157fb002178e606c2a5532c56647118d90d029742f04d4900a71e3b478c2363",
+      "urls": [
+        "https://github.com/PowerShell/PowerShell/releases/download/v7.6.9/PowerShell-7.6.9-win-arm64.zip"
+      ]
+    },
+    "windows_x86_64": {
+      "binary": "pwsh.exe",
+      "sha256": "ce7484804c0f0ad4dda10c958e71acdaf7eebfb22505c1b480f89e0e9f1da94d",
+      "urls": [
+        "https://github.com/PowerShell/PowerShell/releases/download/v7.6.9/PowerShell-7.6.9-win-x64.zip"
+      ]
+    }
+  },
+  "version": "7.6.9"
 }

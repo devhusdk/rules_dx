@@ -1,10 +1,10 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = [
     "//core/modules:__pkg__",
-    "//deploy/private/release/tests:__pkg__",
     "//tools/testing/hermetic:__pkg__",
 ])
 
@@ -26,6 +26,7 @@ rust_library(
 
 rust_test(
     name = "dx_floor_test",
+    size = "small",
     srcs = [
         "src/lib.rs",
         "src/tests.rs",
@@ -65,4 +66,10 @@ exports_files(
         "src/lib.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

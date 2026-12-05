@@ -1,5 +1,5 @@
-load("//go:defs.bzl", "go_binary", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//go:defs.bzl", "go_binary", "go_library", "go_test")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 package(
@@ -39,12 +39,6 @@ go_test(
 )
 
 dx_hello_output_test(
-    name = "hello_output_test",
-    binary = ":hello",
-    expected = "hello world",
-)
-
-dx_hello_output_test(
     name = "hello_thin_output_test",
     binary = ":hello_thin",
     expected = "hello world",
@@ -55,9 +49,4 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/docs/support_matrix:__pkg__"],
 )

@@ -1,17 +1,13 @@
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::expect_used,
-        clippy::unwrap_used,
-        clippy::unreachable,
-        clippy::todo
-    )
-)]
+//! The `lsp_check` binary: runs a language server over files and prints its diagnostics.
 
-// LCOV_EXCL_START - reason: thin shim, issue: 6553, policy: docs/cli/commands/build-test-coverage.md
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+
+use lsp_check::entry;
+use std::env;
+use std::process;
+
+// LCOV_EXCL_START - reason: thin shim, issue: 6553
 fn main() {
-    std::process::exit(lsp_check::entry::run_process(
-        std::env::args().skip(1).collect(),
-    ));
+    process::exit(entry::run_process(&env::args().skip(1).collect::<Vec<_>>()));
 }
-// LCOV_EXCL_STOP - reason: end thin shim, issue: 6553, policy: docs/cli/commands/build-test-coverage.md
+// LCOV_EXCL_STOP - reason: end thin shim, issue: 6553

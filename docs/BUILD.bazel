@@ -1,17 +1,17 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:tool_config_docs.bzl", "tool_config_docs")
-load("//tools/docs/licenses:licenses.bzl", "licenses_docs")
-load("//tools/docs/site:site_tests.bzl", "docs_book_coverage_tests")
-load("//tools/docs/tiers:tiers.bzl", "tier_docs")
+load("//tools/docs/languages:pages.bzl", "LANGUAGES")
+load("//tools/docs/quality_configs:quality_configs.bzl", "quality_configs_docs")
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "cli/commands/README.md",
+    "cli/commands/config.md",
+    "cli/commands/generate.md",
     "cli/commands/init.md",
-    "support-matrix.md",
-    "tiers-standard.md",
-    "tiers-strict.md",
+    "cli/commands/quality.md",
+    "own-cc-toolchain.md",
     "tutorial.md",
 ])
 
@@ -23,8 +23,15 @@ filegroup(
 real_source_target(
     name = "corpus_markdown",
     markdown_siblings = [
+        "quality-configs.md",
+        "support-matrix.md",
+        "supported-surface.md",
         "//.github:workflows/README.md",
         "//:AGENTS.md",
+        "//android/tests/fixtures/adopt_android:README.md",
+        "//appimage/tests/fixtures/appimage_app:README.md",
+        "//haskell/tests/fixtures/haskell_app:README.md",
+        "//ocaml/tests/fixtures/ocaml_app:README.md",
         "//:CONTRIBUTING.md",
         "//:README.md",
         "//:SECURITY.md",
@@ -48,12 +55,14 @@ real_source_target(
         "cli/commands/build-test-coverage.md",
         "cli/commands/check.md",
         "cli/commands/clean.md",
+        "cli/commands/fetch.md",
         "cli/commands/completion.md",
         "cli/commands/config.md",
         "cli/commands/deploy.md",
         "cli/commands/docs.md",
         "cli/commands/sync.md",
         "cli/commands/generate.md",
+        "cli/commands/lock.md",
         "cli/commands/fuzz.md",
         "cli/commands/init.md",
         "cli/commands/upgrade.md",
@@ -75,76 +84,13 @@ real_source_target(
         "design/tool-prebuilts.md",
         "editors.md",
         "github-ci.md",
-        "licenses.md",
         "own-cc-toolchain.md",
         "remote-cache.md",
-        "remote-execution.md",
-        "support-matrix.md",
-        "tiers-standard.md",
-        "tiers-strict.md",
         "tutorial.md",
         "proxy-and-ca.md",
         "design/host-tools.md",
         "design/locks.md",
         "design/test-budget.md",
-        "languages/android.md",
-        "languages/ansible.md",
-        "languages/api_spec.md",
-        "languages/appimage.md",
-        "languages/apple.md",
-        "languages/asciidoc.md",
-        "languages/astro.md",
-        "languages/avro.md",
-        "languages/bicep.md",
-        "languages/capnproto.md",
-        "languages/cc.md",
-        "languages/cloudformation.md",
-        "languages/cmake.md",
-        "languages/csharp.md",
-        "languages/cuda.md",
-        "languages/d.md",
-        "languages/dart.md",
-        "languages/dockerfile.md",
-        "languages/dotnet.md",
-        "languages/elixir.md",
-        "languages/env.md",
-        "languages/erlang.md",
-        "languages/flatbuffers.md",
-        "languages/flutter.md",
-        "languages/fortran.md",
-        "languages/fsharp.md",
-        "languages/go.md",
-        "languages/haskell.md",
-        "languages/helm.md",
-        "languages/java.md",
-        "languages/javascript.md",
-        "languages/julia.md",
-        "languages/kotlin.md",
-        "languages/kubernetes.md",
-        "languages/lua.md",
-        "languages/make.md",
-        "languages/mdx.md",
-        "languages/msix.md",
-        "languages/ocaml.md",
-        "languages/perl.md",
-        "languages/php.md",
-        "languages/powershell.md",
-        "languages/python.md",
-        "languages/qt.md",
-        "languages/rego.md",
-        "languages/rst.md",
-        "languages/ruby.md",
-        "languages/rust.md",
-        "languages/scala.md",
-        "languages/sql.md",
-        "languages/svelte.md",
-        "languages/swift.md",
-        "languages/terraform.md",
-        "languages/thrift.md",
-        "languages/typescript.md",
-        "languages/vue.md",
-        "languages/wasi.md",
-        "languages/zig.md",
     ],
     tags = ["corpus"],
 )
@@ -155,20 +101,51 @@ real_source_target(
     tags = ["corpus"],
 )
 
-licenses_docs(name = "update_licenses")
-
-docs_book_coverage_tests(
-    name = "book_coverage",
-    pages = ["docs/" + page for page in glob(["*.md"])],
+quality_configs_docs(
+    name = "quality_configs",
+    page = "quality-configs.md",
 )
 
-tool_config_docs(
-    name = "update_tool_configs",
-    page = "cli/commands/quality.md",
+genrule(
+    name = "support_matrix",
+    testonly = True,
+    outs = ["support-matrix.md"],
+    cmd = "$(execpath //tools/docs/support_matrix:update) --matrix $@",
+    tools = ["//tools/docs/support_matrix:update"],
 )
 
-tier_docs(
-    name = "update_tiers",
-    standard_page = "tiers-standard.md",
-    strict_page = "tiers-strict.md",
+copy_file(
+    name = "supported_surface",
+    src = "//tools/api:surface_page.md",
+    out = "supported-surface.md",
+)
+
+genrule(
+    name = "language_pages",
+    testonly = True,
+    srcs = [
+        "@dx_consumer_fixtures//:consumer.json",
+        "@dx_test_tags_sources//:files.json",
+        "@dx_test_tags_sources//:sources.json",
+    ],
+    outs = ["languages/%s.md" % lang for lang in LANGUAGES],
+    cmd = " ".join([
+        "DX_CONSUMER_JSON=$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
+        "DX_FILES_JSON=$(rlocationpath @dx_test_tags_sources//:files.json)",
+        "DX_SOURCES_JSON=$(rlocationpath @dx_test_tags_sources//:sources.json)",
+        "$(execpath //tools/docs/languages:languages_bin)",
+        "$(RULEDIR)/languages",
+    ] + LANGUAGES),
+    tools = ["//tools/docs/languages:languages_bin"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "cli/commands/README.md",
+        "cli/commands/config.md",
+        "tutorial.md",
+    ],
+    visibility = ["//:__subpackages__"],
 )

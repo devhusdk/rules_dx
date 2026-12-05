@@ -1,31 +1,67 @@
 use std::path::Path;
 
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
+use super::consumer_fixtures;
+use super::extension_scope::{self, Names, Scope};
 use super::lock_inputs::{self, Hub, LockChange, LockKind};
+use super::module_diff::{self, Named};
 use super::module_inputs;
+use super::rc_diff;
 use super::{PackageCache, QueryRunner, ResolveError, RuleGraph};
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_path::label::Label;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WidenedScope {
+    /// Scope that was widened.
     pub scope: String,
+    /// Why the scope was widened.
     pub reason: String,
+    /// Repositories the widened scope covers.
     pub repos: Vec<String>,
+}
+
+/// Aspects a change reaches, with the reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AspectWidening {
+    /// Why the aspects widen.
+    pub reason: String,
+    /// Labels of the aspects the change reaches.
+    pub aspects: BTreeSet<String>,
 }
 
 #[derive(Debug)]
 pub struct AffectedSelection {
+    /// Labels selected for the change.
     pub targets: Vec<String>,
+    /// Scopes widened to their owners.
     pub widened: Vec<WidenedScope>,
+    /// Aspects widened through aspect edges.
+    pub aspect_widened: Vec<AspectWidening>,
+    /// Rule graph the selection was built from, when loaded.
     pub graph: Option<RuleGraph>,
 }
 
-fn git_failure(what: &str, detail: String) -> dx_error::DxError {
+fn git_failure(what: &str, detail: &str) -> dx_error::DxError {
     dx_error::DxError::infra(format!("git {what} failed: {detail}"))
 }
 
-fn first_diagnostic(bytes: &[u8]) -> String {
-    dx_output::first_diagnostic_line(bytes, 200, "no Git diagnostic")
+#[must_use]
+pub fn git_exit_detail(stderr: &[u8], code: Option<i32>) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    let cause = text
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("fatal:") || line.starts_with("error:"));
+    let line = match cause {
+        Some(line) => dx_output::first_diagnostic_line(line.as_bytes(), 200, "no Git diagnostic"),
+        None => dx_output::first_diagnostic_line(stderr, 200, "no Git diagnostic"),
+    };
+    match code {
+        Some(code) => format!("{line} (exit {code})"),
+        None => format!("{line} (ended by a signal)"),
+    }
 }
 
 fn git_dir_of(workspace: &Path) -> Option<std::path::PathBuf> {
@@ -42,6 +78,8 @@ fn git_dir_of(workspace: &Path) -> Option<std::path::PathBuf> {
     Some(workspace.join(gitdir_path))
 }
 
+/// The shallow clone.
+#[must_use]
 pub fn shallow_clone(workspace: &Path) -> bool {
     let Some(git_dir) = git_dir_of(workspace) else {
         return false;
@@ -55,15 +93,18 @@ pub fn shallow_clone(workspace: &Path) -> bool {
     git_dir.join(commondir.trim()).join("shallow").is_file()
 }
 
-pub fn shallow_error() -> String {
+#[must_use]
+pub(crate) fn shallow_error() -> String {
     "git history is shallow: fetch full history with `git fetch --unshallow` or pass explicit scopes".to_owned()
 }
 
+/// The missing base shallow error.
+#[must_use]
 pub fn missing_base_shallow_error() -> String {
     "git history is shallow and the base branch is missing: set `fetch-depth: 0` in actions/checkout, run `git fetch origin <base>`, or pass --base".to_owned()
 }
 
-pub fn diff_name_status(
+pub(crate) fn diff_name_status(
     git: &Path,
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -73,16 +114,20 @@ pub fn diff_name_status(
     argv.extend(extra.iter().cloned());
     let result = runner
         .run_query(&argv, workspace)
-        .map_err(|error| git_failure("diff", error.to_string()))?;
+        .map_err(|error| git_failure("diff", &error.to_string()))?;
     if result.code != Some(0) {
         if shallow_clone(workspace) {
             return Err(dx_error::DxError::failure(shallow_error()));
         }
-        return Err(git_failure("diff", first_diagnostic(&result.stderr)));
+        return Err(git_failure(
+            "diff",
+            &git_exit_detail(&result.stderr, result.code),
+        ));
     }
     dx_adopt::parse_name_status_nul(&result.stdout)
 }
 
+/// Returns the merge base of HEAD and the given base ref.
 pub fn merge_base(
     git: &Path,
     workspace: &Path,
@@ -98,23 +143,26 @@ pub fn merge_base(
     );
     let result = runner
         .run_query(&argv, workspace)
-        .map_err(|error| git_failure("merge-base", error.to_string()))?;
+        .map_err(|error| git_failure("merge-base", &error.to_string()))?;
     if result.code != Some(0) {
         if shallow_clone(workspace) {
             return Err(dx_error::DxError::failure(shallow_error()));
         }
-        return Err(git_failure("merge-base", first_diagnostic(&result.stderr)));
+        return Err(git_failure(
+            "merge-base",
+            &git_exit_detail(&result.stderr, result.code),
+        ));
     }
-    let text = std::str::from_utf8(&result.stdout)
-        .map_err(|_| git_failure("merge-base", "output is not UTF-8".to_owned()))?;
+    let text = core::str::from_utf8(&result.stdout)
+        .map_err(|error| git_failure("merge-base", &format!("output is not UTF-8: {error}")))?;
     let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
     let base = lines
         .next()
-        .ok_or_else(|| git_failure("merge-base", "output names no base commit".to_owned()))?;
+        .ok_or_else(|| git_failure("merge-base", "output names no base commit"))?;
     if lines.next().is_some() {
         return Err(git_failure(
             "merge-base",
-            "output names more than one base commit".to_owned(),
+            "output names more than one base commit",
         ));
     }
     Ok(base.to_owned())
@@ -127,10 +175,10 @@ fn parse_untracked(output: &[u8]) -> Result<Vec<dx_adopt::GitChange>, dx_error::
     }
     let mut changes = Vec::with_capacity(fields.len());
     for field in fields {
-        let path = std::str::from_utf8(field).map_err(|_| {
-            dx_error::DxError::failure(
-                "git path is not UTF-8: rename the file to a UTF-8 name".to_owned(),
-            )
+        let path = core::str::from_utf8(field).map_err(|error| {
+            dx_error::DxError::failure(format!(
+                "git path is not UTF-8 ({error}): rename the file to a UTF-8 name"
+            ))
         })?;
         if path.is_empty() {
             return Err(dx_error::DxError::failure(
@@ -149,6 +197,7 @@ fn parse_untracked(output: &[u8]) -> Result<Vec<dx_adopt::GitChange>, dx_error::
     Ok(changes)
 }
 
+/// Collects changed files in the working tree.
 pub fn collect_working_tree(
     git: &Path,
     workspace: &Path,
@@ -185,9 +234,12 @@ pub fn collect_working_tree(
     );
     let result = runner
         .run_query(&argv, workspace)
-        .map_err(|error| git_failure("ls-files", error.to_string()))?;
+        .map_err(|error| git_failure("ls-files", &error.to_string()))?;
     if result.code != Some(0) {
-        return Err(git_failure("ls-files", first_diagnostic(&result.stderr)));
+        return Err(git_failure(
+            "ls-files",
+            &git_exit_detail(&result.stderr, result.code),
+        ));
     }
     let untracked = parse_untracked(&result.stdout)?;
     let mut changes = staged;
@@ -196,6 +248,7 @@ pub fn collect_working_tree(
     Ok(dx_adopt::dedupe_changes(changes))
 }
 
+/// Collects changed files across a commit range.
 pub fn collect_range(
     git: &Path,
     workspace: &Path,
@@ -226,21 +279,29 @@ fn run_git_lines(
     what: &str,
     args: &[String],
 ) -> Result<Vec<String>, dx_error::DxError> {
-    let mut argv = vec![git.to_string_lossy().into_owned()];
-    argv.extend(args.iter().cloned());
+    let mut command_line = vec![git.to_string_lossy().into_owned()];
+    command_line.extend(args.iter().cloned());
     let result = runner
-        .run_query(&argv, workspace)
-        .map_err(|error| git_failure(what, error.to_string()))?;
+        .run_query(&command_line, workspace)
+        .map_err(|error| git_failure(what, &error.to_string()))?;
     if result.code != Some(0) {
-        return Err(git_failure(what, first_diagnostic(&result.stderr)));
+        return Err(git_failure(
+            what,
+            &git_exit_detail(&result.stderr, result.code),
+        ));
     }
-    let text = std::str::from_utf8(&result.stdout).map_err(|_| {
-        dx_error::DxError::failure(
-            "git path is not UTF-8: rename the file to a UTF-8 name".to_owned(),
-        )
+    let text = core::str::from_utf8(&result.stdout).map_err(|error| {
+        dx_error::DxError::failure(format!(
+            "git path is not UTF-8 ({error}): rename the file to a UTF-8 name"
+        ))
     })?;
+    let delimiter = if args.iter().any(|arg| arg == "-z") {
+        '\0'
+    } else {
+        '\n'
+    };
     Ok(text
-        .split(['\0', '\n'])
+        .split(delimiter)
         .filter(|field| !field.is_empty())
         .map(str::to_owned)
         .collect())
@@ -260,6 +321,7 @@ fn repo_relative(prefix: &str, path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// Collects changes from local module overrides.
 pub fn local_override_changes(
     git: &Path,
     workspace: &Path,
@@ -342,7 +404,7 @@ pub fn local_override_changes(
             })
         })
         .collect();
-    paths.sort();
+    paths.sort_unstable();
     paths.dedup();
     Ok(paths)
 }
@@ -351,7 +413,6 @@ fn file_name_of(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// Workspace-relative paths named by `import` and `try-import %workspace%/...` lines.
 fn rc_import_paths(content: &str) -> Vec<String> {
     let joined = content.replace("\\\r\n", " ").replace("\\\n", " ");
     let mut out = Vec::new();
@@ -368,7 +429,10 @@ fn rc_import_paths(content: &str) -> Vec<String> {
         let raw = raw
             .strip_prefix('"')
             .and_then(|r| r.strip_suffix('"'))
-            .or_else(|| raw.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')))
+            .or_else(|| {
+                let r = raw.strip_prefix('\'')?;
+                r.strip_suffix('\'')
+            })
             .unwrap_or(raw);
         let Some(rest) = raw.strip_prefix("%workspace%/") else {
             continue;
@@ -385,7 +449,6 @@ fn rc_import_paths(content: &str) -> Vec<String> {
     out
 }
 
-/// Rc files the workspace `.bazelrc` and `BAZELRC` or `--bazelrc` name, with their workspace imports.
 fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<String> {
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut visited: BTreeSet<String> = BTreeSet::from([".bazelrc".to_owned()]);
@@ -400,7 +463,10 @@ fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<
             .components()
             .filter_map(|c| match c {
                 std::path::Component::Normal(p) => Some(p.to_string_lossy().into_owned()),
-                _ => None,
+                std::path::Component::Prefix(_)
+                | std::path::Component::RootDir
+                | std::path::Component::CurDir
+                | std::path::Component::ParentDir => None,
             })
             .collect();
         if parts.is_empty()
@@ -440,59 +506,94 @@ fn is_workspace_input(path: &str, rc_files: &BTreeSet<String>) -> bool {
         || rc_files.contains(path)
 }
 
+fn rc_keeps_builds(
+    path: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    base: Option<(&Path, &str)>,
+) -> bool {
+    let Some((git, base)) = base else {
+        return false;
+    };
+    let Ok(head) = std::fs::read_to_string(workspace.join(path)) else {
+        return false;
+    };
+    matches!(
+        show_at_base(git, workspace, runner, base, path),
+        Ok(Some(old)) if !rc_diff::changes_builds(&old, &head)
+    )
+}
+
+fn edited_build_targets(
+    path: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    base: Option<(&Path, &str)>,
+) -> Option<BTreeSet<String>> {
+    let (git, base) = base?;
+    let head = std::fs::read_to_string(workspace.join(path)).ok()?;
+    let old = show_at_base(git, workspace, runner, base, path).ok()??;
+    dx_module_bazel::build_edit::edited_targets(&old, &head)
+}
+
 fn is_lock_input(path: &str, hubs: &[Hub]) -> bool {
     let name = file_name_of(path);
-    (name.ends_with(".lock") && name != "MODULE.bazel.lock")
+    (Path::new(name)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("lock"))
+        && name != "MODULE.bazel.lock")
         || lock_inputs::classify(path, hubs) != LockKind::Unknown
 }
 
-const FALLBACK_INPUTS: &[&str] = &[
-    "pnpm-lock.yaml",
-    "package-lock.json",
-    "go.mod",
-    "go.sum",
-    "go.work",
-    "go.work.sum",
-    "maven_install.json",
-    "requirements_lock.txt",
-];
+fn fallback_inputs() -> [&'static str; 8] {
+    [
+        Ecosystem::Npm.lockfile(),
+        "package-lock.json",
+        Ecosystem::Go.manifest_name(),
+        Ecosystem::Go.lockfile(),
+        "go.work",
+        "go.work.sum",
+        Ecosystem::Maven.lockfile(),
+        "requirements_lock.txt",
+    ]
+}
 
 struct ModuleInputPaths {
     paths: BTreeSet<String>,
+    routed: BTreeSet<String>,
+    readers: BTreeMap<String, BTreeSet<(String, String)>>,
     fallback: bool,
 }
 
 impl ModuleInputPaths {
     fn contains(&self, path: &str) -> bool {
         self.paths.contains(path)
-            || (self.fallback && FALLBACK_INPUTS.contains(&file_name_of(path)))
+            || (self.fallback && fallback_inputs().contains(&file_name_of(path)))
     }
 }
 
-/// Lock and manifest inputs of the crate extension are handled by the lock
-/// narrowing; other tags (such as `crate.annotation` patches and
-/// `additive_build_file`) change repo contents and widen like any input.
-fn is_crate_lock_input(extension: &Option<(String, String)>, tag: &str) -> bool {
-    extension.as_ref().is_some_and(|(bzl, name)| {
+fn is_crate_lock_input(extension: Option<&(String, String)>, tag: &str) -> bool {
+    extension.is_some_and(|(bzl, name)| {
         lock_inputs::is_crate_extension(bzl, name) && matches!(tag, "from_cargo" | "from_specs")
     })
 }
 
 fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
     let hubs_of = |path: &Path| {
-        std::fs::read_to_string(path).ok().and_then(|text| {
-            let mut hubs = lock_inputs::crate_hubs(&text).ok()?;
-            hubs.extend(lock_inputs::pip_hubs(&text));
-            hubs.extend(lock_inputs::maven_hubs(&text));
-            hubs.extend(lock_inputs::gem_hubs(&text).ok()?);
-            Some(hubs)
-        })
+        let text = std::fs::read_to_string(path).ok()?;
+        let mut hubs = lock_inputs::crate_hubs(&text).ok()?;
+        hubs.extend(lock_inputs::pip_hubs(&text));
+        hubs.extend(lock_inputs::maven_hubs(&text));
+        hubs.extend(lock_inputs::gem_hubs(&text).ok()?);
+        Some(hubs)
     };
     let root_hubs = hubs_of(&workspace.join("MODULE.bazel"));
     let mut hubs = root_hubs.clone().unwrap_or_default();
     let mut segments_ok = root_hubs.is_some();
     let mut inputs = ModuleInputPaths {
         paths: BTreeSet::new(),
+        routed: BTreeSet::new(),
+        readers: BTreeMap::new(),
         fallback: true,
     };
     if let Ok(scanned) = dx_adopt::module_inputs(workspace) {
@@ -504,16 +605,44 @@ fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
                     None => segments_ok = false,
                 }
             }
-            if is_crate_lock_input(&file.extension, &file.tag) {
+            if let Some(extension) = &file.extension {
+                let dir = file
+                    .path
+                    .strip_suffix(file_name_of(&file.path))
+                    .unwrap_or_default();
+                let siblings = if file_name_of(&file.path) == Ecosystem::Go.manifest_name() {
+                    vec![format!("{dir}{}", Ecosystem::Go.lockfile())]
+                } else {
+                    Vec::new()
+                };
+                for path in siblings.into_iter().chain([file.path.clone()]) {
+                    inputs
+                        .readers
+                        .entry(path)
+                        .or_default()
+                        .insert(extension.clone());
+                }
+            }
+            if is_crate_lock_input(file.extension.as_ref(), &file.tag) {
                 continue;
             }
-            let sibling = match file_name_of(&file.path) {
-                "go.mod" => Some("go.sum"),
-                "go.work" => Some("go.work.sum"),
-                _ => None,
+            if file.tag == "include" || file.tag.ends_with("_override") || file.extension.is_some()
+            {
+                inputs.routed.insert(file.path.clone());
+            }
+            let name = file_name_of(&file.path);
+            let sibling = if name == Ecosystem::Go.manifest_name() {
+                Some(Ecosystem::Go.lockfile())
+            } else if name == "go.work" {
+                Some("go.work.sum")
+            } else {
+                None
             };
             if let Some(sibling) = sibling {
-                let dir = &file.path[..file.path.len() - file_name_of(&file.path).len()];
+                let dir = file
+                    .path
+                    .strip_suffix(file_name_of(&file.path))
+                    .unwrap_or_default();
                 inputs.paths.insert(format!("{dir}{sibling}"));
             }
             inputs.paths.insert(file.path);
@@ -525,7 +654,6 @@ fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
     (hubs, inputs)
 }
 
-/// Text of a file at the base commit, or None when it is absent there.
 pub(crate) fn show_at_base(
     git: &Path,
     workspace: &Path,
@@ -540,17 +668,20 @@ pub(crate) fn show_at_base(
     ];
     let result = runner
         .run_query(&argv, workspace)
-        .map_err(|error| git_failure("show", error.to_string()))?;
+        .map_err(|error| git_failure("show", &error.to_string()))?;
     if result.code != Some(0) {
         let stderr = String::from_utf8_lossy(&result.stderr);
         if stderr.contains("does not exist") || stderr.contains("exists on disk, but not in") {
             return Ok(None);
         }
-        return Err(git_failure("show", first_diagnostic(&result.stderr)));
+        return Err(git_failure(
+            "show",
+            &git_exit_detail(&result.stderr, result.code),
+        ));
     }
     String::from_utf8(result.stdout)
         .map(Some)
-        .map_err(|_| git_failure("show", "output is not UTF-8".to_owned()))
+        .map_err(|error| git_failure("show", &format!("output is not UTF-8: {error}")))
 }
 
 fn lock_change(
@@ -560,8 +691,8 @@ fn lock_change(
     runner: &dyn QueryRunner,
     base: Option<(&Path, &str)>,
 ) -> Result<Vec<(String, LockChange)>, dx_error::DxError> {
-    let kind = lock_inputs::classify(path, hubs);
     let workspace_input = || dx_error::DxError::failure(format!("workspace input {path}"));
+    let kind = lock_inputs::classify(path, hubs);
     if kind == LockKind::Unknown {
         return Err(workspace_input());
     }
@@ -593,10 +724,10 @@ fn lock_change(
 const ROOT_MODULE: &str = "MODULE.bazel";
 const ROOT_LOCK: &str = "MODULE.bazel.lock";
 
-/// The modules a root MODULE.bazel update changes, and the repositories they own.
 struct ModuleEdit {
     path: String,
     modules: BTreeSet<String>,
+    scopes: BTreeSet<Scope>,
     loads: Vec<String>,
 }
 
@@ -608,7 +739,11 @@ fn module_text(
     base: (&Path, &str),
 ) -> Result<(String, String), dx_error::DxError> {
     let workspace_input = || dx_error::DxError::failure(format!("workspace input {path}"));
-    let head = std::fs::read_to_string(workspace.join(path)).map_err(|_| workspace_input())?;
+    if !changed && path == ROOT_LOCK && !workspace.join(path).exists() {
+        return Ok(("{}".to_owned(), "{}".to_owned()));
+    }
+    let head = std::fs::read_to_string(workspace.join(path))
+        .map_err(|error| dx_error::DxError::failure(format!("workspace input {path}: {error}")))?;
     if !changed {
         return Ok((head.clone(), head));
     }
@@ -619,6 +754,28 @@ fn module_text(
     Ok((before, head))
 }
 
+type ModuleFiles = (Vec<Option<String>>, Vec<dx_module_bazel::ModuleFile>);
+
+fn module_files(
+    text: &str,
+    read: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<ModuleFiles, dx_error::DxError> {
+    let read_include = |label: &str| {
+        let rel = dx_module_bazel::label_path(label)
+            .map_err(|error| format!("workspace input {label}: {error}"))?;
+        read(&rel)
+    };
+    dx_module_bazel::load_with_includes_labeled(text, &read_include)
+        .map(|files| files.into_iter().unzip())
+        .map_err(|error| {
+            dx_error::DxError::failure(format!("workspace input {ROOT_MODULE}: {error}"))
+        })
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one linear sequence of steps read top to bottom"
+)]
 fn module_change(
     paths: &[String],
     workspace: &Path,
@@ -633,82 +790,185 @@ fn module_change(
         )));
     };
     let changed = |path: &str| paths.iter().any(|changed| changed == path);
+    let read_head = |rel: &str| {
+        std::fs::read_to_string(workspace.join(rel))
+            .map_err(|error| format!("workspace input {rel}: {error}"))
+    };
+    let read_base = |rel: &str| {
+        if !changed(rel) {
+            return read_head(rel);
+        }
+        show_at_base(base.0, workspace, runner, base.1, rel)
+            .map_err(|detail| format!("cannot read {rel}: {detail}"))?
+            .ok_or_else(|| format!("workspace input {rel}"))
+    };
     let (base_module, head_module) =
         module_text(ROOT_MODULE, changed(ROOT_MODULE), workspace, runner, base)?;
-    let updated = module_inputs::updated_deps(&base_module, &head_module)?;
+    let (head_labels, head_files) = module_files(&head_module, &read_head)?;
+    let (base_labels, base_files) = module_files(&base_module, &read_base)?;
+    let diff = module_diff::module_diff(&base_files, &head_files)?;
+    let mut modules: BTreeSet<String> = diff.deps.keys().cloned().collect();
+    modules.extend(diff.modules);
+    let mut scopes = diff.scopes;
+    let includes: BTreeSet<String> = head_labels
+        .iter()
+        .chain(&base_labels)
+        .flatten()
+        .filter_map(|label| dx_module_bazel::label_path(label).ok())
+        .collect();
+    let mut named = module_diff::named_files(&head_files, &head_labels);
+    for (path, targets) in module_diff::named_files(&base_files, &base_labels) {
+        named.entry(path).or_default().extend(targets);
+    }
+    for path in paths {
+        if path == ROOT_MODULE || path == ROOT_LOCK || includes.contains(path) {
+            continue;
+        }
+        let targets = named
+            .get(path)
+            .ok_or_else(|| dx_error::DxError::failure(format!("workspace input {path}")))?;
+        for target in targets {
+            match target {
+                Named::Scope(scope) => {
+                    scopes.insert(scope.clone());
+                }
+                Named::Module(module) => {
+                    modules.insert(module.clone());
+                }
+            }
+        }
+    }
     let (base_lock, head_lock) =
         module_text(ROOT_LOCK, changed(ROOT_LOCK), workspace, runner, base)?;
     let lock = module_inputs::lock_changes(&base_lock, &head_lock)?;
-    module_inputs::lock_pins(&head_lock, &updated)?;
-    if updated.is_empty() && lock.modules.is_empty() && lock.owned.is_empty() {
+    module_inputs::lock_pins(&head_lock, &diff.deps)?;
+    modules.extend(lock.modules);
+    scopes.extend(lock.scopes);
+    let names = Names::of(&head_files, extension_scope::ROOT);
+    let mut affected = BTreeSet::new();
+    if !modules.is_empty()
+        || !lock.owned.is_empty()
+        || scopes
+            .iter()
+            .any(|scope| scope.owner() != extension_scope::ROOT)
+    {
+        let head_registry = module_inputs::registry_files(&head_lock)?;
+        let old: Vec<_> = module_inputs::registry_files(&base_lock)?
+            .into_iter()
+            .filter(|file| modules.contains(&file.name))
+            .collect();
+        let read = module_cache(workspace, startup_options, runner, &[&head_registry, &old]);
+        let graph = module_inputs::module_graph(&head_registry, &read, &names.multiple)?;
+        let old_graph = module_inputs::module_graph(&old, &read, &names.multiple)?;
+        affected = module_inputs::closure(&modules, &graph.deps);
+        if let Some(module) = affected.iter().find(|module| {
+            graph.registers.contains(*module) || old_graph.registers.contains(*module)
+        }) {
+            return Err(dx_error::DxError::failure(format!(
+                "changed module {module} registers toolchains"
+            )));
+        }
+        for module in &modules {
+            if graph.opaque.contains(module) || old_graph.opaque.contains(module) {
+                return Err(dx_error::DxError::failure(format!(
+                    "changed module {module} uses an extension outside its deps"
+                )));
+            }
+            for usages in [&graph.usages, &old_graph.usages] {
+                scopes.extend(usages.get(module).into_iter().flatten().cloned());
+            }
+        }
+        for scope in scopes
+            .iter()
+            .filter(|scope| scope.owner() != extension_scope::ROOT)
+        {
+            if let Some(reason) = module_inputs::shared_scope(&graph, scope, &affected) {
+                return Err(dx_error::DxError::failure(reason));
+            }
+            if let Some((module, _)) = old_graph
+                .registered
+                .iter()
+                .find(|(_, registered)| registered.iter().any(|known| known.overlaps(scope)))
+            {
+                return Err(dx_error::DxError::failure(format!(
+                    "module {module} registers toolchains from {}",
+                    scope.display()
+                )));
+            }
+            if let Some(reason) = module_inputs::other_user(&old_graph, scope, &affected) {
+                return Err(dx_error::DxError::failure(reason));
+            }
+        }
+        let mut patched = affected.clone();
+        if scopes
+            .iter()
+            .any(|scope| scope.owner() != extension_scope::ROOT)
+        {
+            patched.extend(graph.deps.keys().cloned());
+        }
+        let read_patch = |rel: &str| read_head(rel).ok();
+        let original = module_inputs::module_file_of(&head_registry, &read);
+        if let Some(reason) =
+            module_inputs::overrides_that_widen(&head_files, &patched, &read_patch, &original)
+        {
+            return Err(dx_error::DxError::failure(reason));
+        }
+        if let Some((key, _)) = lock
+            .owned
+            .iter()
+            .find(|(_, module)| !affected.contains(module))
+        {
+            return Err(dx_error::DxError::failure(format!(
+                "{ROOT_LOCK} changed {key}"
+            )));
+        }
+    }
+    if affected.is_empty() && scopes.is_empty() {
         return Ok(ModuleEdit {
             path: first.to_owned(),
-            modules: BTreeSet::new(),
+            modules: affected,
+            scopes,
             loads: Vec::new(),
         });
     }
-    let read_include = |label: &str| {
-        dx_module_bazel::label_path(label)
-            .and_then(|rel| std::fs::read_to_string(workspace.join(&rel)).map_err(|_| rel))
-            .map_err(|_| format!("workspace input {label}"))
-    };
-    let files = dx_module_bazel::load_with_includes(&head_module, &read_include)
-        .map_err(|_| dx_error::DxError::failure(format!("workspace input {ROOT_MODULE}")))?;
-    if let Some(reason) = module_inputs::overrides_that_widen(&files) {
-        return Err(dx_error::DxError::failure(reason));
-    }
-    let caches = dx_process::repository_caches(
-        &|name| std::env::var(name).ok(),
-        workspace,
-        &|path| std::fs::read_to_string(path).ok(),
-        startup_options,
-    );
-    let read = |hash: &str| module_inputs::cached(&caches, hash);
-    let mut changed_modules: BTreeSet<String> = updated.into_keys().collect();
-    changed_modules.extend(lock.modules);
-    let graph = module_inputs::module_graph(&module_inputs::registry_files(&head_lock)?, &read)?;
-    let old: Vec<_> = module_inputs::registry_files(&base_lock)?
-        .into_iter()
-        .filter(|file| changed_modules.contains(&file.name))
-        .collect();
-    let old_graph = module_inputs::module_graph(&old, &read)?;
-    let modules = module_inputs::closure(&changed_modules, &graph.deps);
-    if let Some(module) = modules
-        .iter()
-        .find(|module| graph.registers.contains(*module) || old_graph.registers.contains(*module))
-    {
-        return Err(dx_error::DxError::failure(format!(
-            "changed module {module} registers toolchains"
-        )));
-    }
-    let owners = module_inputs::repo_owners(&files);
-    let owned_by_affected = |repo: &str| {
+    let owners = module_inputs::repo_owners(&head_files);
+    let imported = module_diff::imported(&head_files, extension_scope::ROOT);
+    let reached = |repo: &str| {
         owners
             .get(repo)
-            .is_some_and(|owner| modules.contains(owner))
+            .is_some_and(|owner| affected.contains(owner))
+            || imported.get(repo).is_some_and(|scope| {
+                scopes
+                    .iter()
+                    .any(|changed| module_diff::covers(changed, scope))
+            })
     };
-    for file in &files {
+    for file in &head_files {
         for call in file.calls().iter().filter(|call| {
             matches!(
                 call.name.as_str(),
                 "register_toolchains" | "register_execution_platforms"
             )
         }) {
+            if call.unpacked {
+                return Err(dx_error::DxError::failure(format!(
+                    "{ROOT_MODULE} {} has no literal target pattern",
+                    call.name
+                )));
+            }
             for value in &call.positional {
                 let dx_module_bazel::Value::Str(label) = value else {
-                    continue;
+                    return Err(dx_error::DxError::failure(format!(
+                        "{ROOT_MODULE} {} has no literal target pattern",
+                        call.name
+                    )));
                 };
-                let repo = label
-                    .value
-                    .strip_prefix('@')
-                    .map(|rest| rest.trim_start_matches('@'))
-                    .and_then(|rest| rest.split_once("//"))
-                    .map(|(repo, _)| repo);
-                if repo.is_some_and(|repo| {
-                    owned_by_affected(repo)
-                        || modules
+                if module_inputs::registered_repo(&label.value).is_some_and(|repo| {
+                    reached(repo)
+                        || affected
                             .iter()
                             .any(|module| repo.starts_with(&format!("{module}+")))
+                        || scopes.iter().any(|scope| scope.matches(repo))
                 }) {
                     return Err(dx_error::DxError::failure(format!(
                         "{ROOT_MODULE} registers {}",
@@ -718,33 +978,107 @@ fn module_change(
             }
         }
     }
-    if let Some((key, _)) = lock
-        .owned
-        .iter()
-        .find(|(_, module)| !modules.contains(module))
-    {
-        return Err(dx_error::DxError::failure(format!(
-            "{ROOT_LOCK} changed {key}"
-        )));
-    }
     let mut loads: BTreeSet<String> = owners
-        .iter()
-        .filter(|(_, owner)| modules.contains(*owner))
-        .map(|(repo, _)| repo.clone())
+        .keys()
+        .chain(imported.keys())
+        .filter(|repo| reached(repo))
+        .cloned()
         .collect();
-    for module in &modules {
+    for module in &affected {
         loads.insert(format!("{module}+"));
     }
     let path = if changed(ROOT_MODULE) {
         ROOT_MODULE
-    } else {
+    } else if changed(ROOT_LOCK) {
         ROOT_LOCK
+    } else {
+        first
     };
     Ok(ModuleEdit {
         path: path.to_owned(),
-        modules,
+        modules: affected,
+        scopes,
         loads: loads.into_iter().collect(),
     })
+}
+
+fn lock_repos(
+    path: &str,
+    readers: &BTreeSet<(String, String)>,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Vec<String>, dx_error::DxError> {
+    let read_head = |rel: &str| {
+        std::fs::read_to_string(workspace.join(rel))
+            .map_err(|error| format!("workspace input {rel}: {error}"))
+    };
+    let text = read_head(ROOT_MODULE).map_err(dx_error::DxError::failure)?;
+    let (_, files) = module_files(&text, &read_head)?;
+    let names = Names::of(&files, extension_scope::ROOT);
+    let mut scopes = BTreeSet::new();
+    for (bzl, name) in readers {
+        scopes.insert(names.extension(bzl, name).ok_or_else(|| {
+            dx_error::DxError::failure(format!("{path} feeds extension {name} of {bzl}"))
+        })?);
+    }
+    if scopes.is_empty() {
+        return Err(dx_error::DxError::failure(format!(
+            "{path} feeds no extension dx can name"
+        )));
+    }
+    if scopes
+        .iter()
+        .any(|scope| scope.owner() != extension_scope::ROOT)
+    {
+        let lock = read_head(ROOT_LOCK).map_err(dx_error::DxError::failure)?;
+        let registry = module_inputs::registry_files(&lock)?;
+        let read = module_cache(workspace, startup_options, runner, &[&registry]);
+        let graph = module_inputs::module_graph(&registry, &read, &names.multiple)?;
+        for scope in &scopes {
+            if let Some(reason) = module_inputs::shared_scope(&graph, scope, &BTreeSet::new()) {
+                return Err(dx_error::DxError::failure(reason));
+            }
+        }
+        let every: BTreeSet<String> = graph.deps.keys().cloned().collect();
+        let read_patch = |rel: &str| read_head(rel).ok();
+        let original = module_inputs::module_file_of(&registry, &read);
+        if let Some(reason) =
+            module_inputs::overrides_that_widen(&files, &every, &read_patch, &original)
+        {
+            return Err(dx_error::DxError::failure(reason));
+        }
+    }
+    Ok(module_diff::imported(&files, extension_scope::ROOT)
+        .into_iter()
+        .filter(|(_, repo)| scopes.iter().any(|scope| module_diff::covers(scope, repo)))
+        .map(|(name, _)| name)
+        .collect())
+}
+
+fn module_cache<'a>(
+    workspace: &Path,
+    startup_options: &[String],
+    runner: &'a dyn QueryRunner,
+    registries: &[&[module_inputs::RegistryFile]],
+) -> impl Fn(&str) -> Option<String> + 'a {
+    let caches = dx_process::repository_caches(
+        &|name| std::env::var(name).ok(),
+        workspace,
+        &|path| std::fs::read_to_string(path).ok(),
+        startup_options,
+    );
+    let urls: BTreeMap<String, String> = registries
+        .iter()
+        .flat_map(|files| files.iter())
+        .map(|file| (file.hash.clone(), file.url.clone()))
+        .collect();
+    move |hash: &str| {
+        module_inputs::cached(&caches, hash).or_else(|| {
+            let bytes = runner.fetch_registry_file(urls.get(hash)?)?;
+            module_inputs::verified(bytes, hash)
+        })
+    }
 }
 
 const SHOWN_REPOS: usize = 5;
@@ -763,12 +1097,16 @@ fn is_build_input(path: &str) -> bool {
 }
 
 fn is_starlark_module(path: &str) -> bool {
-    path.ends_with(".bzl") || path.ends_with(".scl")
+    Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("bzl") || ext.eq_ignore_ascii_case("scl"))
 }
 
 fn package_all(label: &str) -> String {
-    let package = label.split_once(':').map_or(label, |(package, _)| package);
-    format!("{package}:all")
+    match Label::parse(label) {
+        Some(parsed) if !parsed.relative => format!("{}//{}:all", parsed.repo, parsed.package),
+        _ => "//...".to_owned(),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -778,14 +1116,27 @@ enum Fallback {
     Package { scope: String, reason: String },
 }
 
-fn unowned(workspace: &Path, path: &str, fallback: &Fallback) -> Option<(String, String)> {
-    match fallback {
-        Fallback::Keep => None,
-        Fallback::Nearest => Some((
+fn unowned(
+    workspace: &Path,
+    graph: &RuleGraph,
+    path: &str,
+    fallback: &Fallback,
+) -> Option<(String, String)> {
+    let (scope, reason) = match fallback {
+        Fallback::Keep => return None,
+        Fallback::Nearest => (
             dx_adopt::nearest_package_pattern(workspace, path),
             format!("unowned {path}"),
-        )),
-        Fallback::Package { scope, reason } => Some((scope.clone(), reason.clone())),
+        ),
+        Fallback::Package { scope, reason } => (scope.clone(), reason.clone()),
+    };
+    if scope == "//..." || graph.selects_any_rule(&scope) {
+        Some((scope, reason))
+    } else {
+        Some((
+            "//...".to_owned(),
+            format!("{reason}, and no rule is in {scope}"),
+        ))
     }
 }
 
@@ -829,20 +1180,31 @@ fn push_widened(widened: &mut Vec<WidenedScope>, scope: String, reason: String) 
     }
 }
 
-fn widen_bzl_changes(
-    paths: &[String],
-    workspace: &Path,
-    aspect_labels: &[String],
-    widened: &mut Vec<WidenedScope>,
+fn push_aspect_widened(
+    widened: &mut Vec<AspectWidening>,
+    reason: String,
+    aspects: impl IntoIterator<Item = String>,
 ) {
-    let impact = dx_adopt::bzl_impact(workspace, paths, aspect_labels);
-    widen_impact(impact, "", widened);
+    match widened
+        .iter_mut()
+        .find(|existing| existing.reason == reason)
+    {
+        Some(existing) => existing.aspects.extend(aspects),
+        None => widened.push(AspectWidening {
+            reason,
+            aspects: aspects.into_iter().collect(),
+        }),
+    }
 }
+
+type Extensions = BTreeMap<String, BTreeSet<String>>;
 
 fn widen_impact(
     impact: Result<BTreeMap<String, dx_adopt::BzlImpact>, dx_error::DxError>,
     prefix: &str,
     widened: &mut Vec<WidenedScope>,
+    aspect_widened: &mut Vec<AspectWidening>,
+    extensions: &mut Extensions,
 ) {
     let impact = match impact {
         Ok(impact) => impact,
@@ -857,18 +1219,34 @@ fn widen_impact(
     };
     let mut loaders: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (path, effect) in &impact {
-        match effect {
+        let (names, packages) = match effect {
             dx_adopt::BzlImpact::Global(reason) => {
                 push_widened(widened, "//...".to_owned(), reason.clone());
+                continue;
             }
-            dx_adopt::BzlImpact::Packages(packages) => {
-                for package in packages {
-                    loaders
-                        .entry(package.clone())
-                        .or_default()
-                        .push(format!("{prefix}{path}"));
-                }
+            dx_adopt::BzlImpact::Packages(packages) => (None, packages),
+            dx_adopt::BzlImpact::Extensions { names, packages } => (Some(names), packages),
+            dx_adopt::BzlImpact::Aspect {
+                reason,
+                aspects,
+                names,
+                packages,
+            } => {
+                push_aspect_widened(aspect_widened, reason.clone(), aspects.iter().cloned());
+                (Some(names), packages)
             }
+        };
+        for package in packages {
+            loaders
+                .entry(package.clone())
+                .or_default()
+                .push(format!("{prefix}{path}"));
+        }
+        for name in names.into_iter().flatten() {
+            extensions
+                .entry(name.clone())
+                .or_default()
+                .insert(format!("{prefix}{path}"));
         }
     }
     for (package, files) in loaders {
@@ -876,6 +1254,141 @@ fn widen_impact(
     }
 }
 
+struct Users<'a> {
+    workspace: &'a Path,
+    aspect_labels: &'a [String],
+    graph: &'a RuleGraph,
+}
+
+impl Users<'_> {
+    fn widen_repo_users(
+        &self,
+        seeds: &[String],
+        what: &str,
+        widened: &mut Vec<WidenedScope>,
+        aspect_widened: &mut Vec<AspectWidening>,
+        targets: &mut Vec<String>,
+    ) {
+        if seeds.is_empty() {
+            return;
+        }
+        self.widen(
+            seeds,
+            &self.graph.reached_rules(seeds),
+            what,
+            widened,
+            aspect_widened,
+            targets,
+        );
+    }
+
+    fn widen_implicit_users(
+        &self,
+        labels: &[String],
+        owners: &[String],
+        widened: &mut Vec<WidenedScope>,
+        aspect_widened: &mut Vec<AspectWidening>,
+        targets: &mut Vec<String>,
+    ) {
+        let reached: Vec<String> = labels
+            .iter()
+            .cloned()
+            .chain(self.graph.reached_rules(owners))
+            .collect();
+        self.widen(
+            owners,
+            &reached,
+            "changed files",
+            widened,
+            aspect_widened,
+            targets,
+        );
+    }
+
+    fn widen(
+        &self,
+        seeds: &[String],
+        reached: &[String],
+        what: &str,
+        widened: &mut Vec<WidenedScope>,
+        aspect_widened: &mut Vec<AspectWidening>,
+        targets: &mut Vec<String>,
+    ) {
+        self.widen_toolchain(seeds, what, widened);
+        let implicit = match dx_adopt::implicit_dependencies(self.workspace, self.aspect_labels) {
+            Ok(implicit) => implicit,
+            Err(detail) => {
+                push_widened(
+                    widened,
+                    "//...".to_owned(),
+                    format!("cannot read load graph: {detail}"),
+                );
+                return;
+            }
+        };
+        if let Some(used) = reached
+            .iter()
+            .find(|label| implicit.global.contains(label.as_str()))
+        {
+            push_widened(
+                widened,
+                "//...".to_owned(),
+                format!("{what} reach {used}, which bazelrc flags use"),
+            );
+            return;
+        }
+        if let Some(used) = reached
+            .iter()
+            .find(|label| implicit.aspect_tools.contains_key(label.as_str()))
+        {
+            push_aspect_widened(
+                aspect_widened,
+                format!("{what} reach {used}, which aspects use"),
+                reached
+                    .iter()
+                    .filter_map(|label| implicit.aspect_tools.get(label.as_str()))
+                    .flatten()
+                    .cloned(),
+            );
+        }
+        let reached: BTreeSet<&str> = reached.iter().map(String::as_str).collect();
+        for (value, settings) in implicit
+            .settings
+            .iter()
+            .filter(|(value, _)| reached.contains(value.as_str()))
+        {
+            let settings: Vec<String> = settings.iter().cloned().collect();
+            let readers = self.graph.readers_of(&settings);
+            self.widen_toolchain(&readers, &format!("readers of {value}"), widened);
+            targets.extend(readers);
+            widened.push(WidenedScope {
+                scope: rdeps_scope(&settings),
+                reason: format!("{what} reach {value}, the value of {}", settings.join(", ")),
+                repos: settings,
+            });
+        }
+    }
+
+    fn widen_toolchain(&self, seeds: &[String], what: &str, widened: &mut Vec<WidenedScope>) {
+        if let Some(toolchain) = self
+            .graph
+            .reached_of_kind(seeds, |kind| kind == "toolchain")
+            .first()
+        {
+            push_widened(
+                widened,
+                "//...".to_owned(),
+                format!("{what} reach toolchain {toolchain}"),
+            );
+        }
+    }
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one linear sequence of steps read top to bottom"
+)]
+/// Resolves the affected selection for a set of git changes.
 pub fn resolve_affected(
     changes: &[dx_adopt::GitChange],
     workspace: &Path,
@@ -886,10 +1399,14 @@ pub fn resolve_affected(
 ) -> Result<AffectedSelection, ResolveError> {
     let mut targets: Vec<String> = Vec::new();
     let mut widened: Vec<WidenedScope> = Vec::new();
+    let mut aspect_widened: Vec<AspectWidening> = Vec::new();
     let mut candidates: Vec<(String, String, Fallback)> = Vec::new();
+    let mut edited: Vec<(String, String, BTreeSet<String>)> = Vec::new();
     let mut bzl_paths: Vec<String> = Vec::new();
     let mut lock_paths: Vec<String> = Vec::new();
     let mut module_paths: Vec<String> = Vec::new();
+    let mut fixtures: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut rules_dx_root = None;
     let mut cache = PackageCache::default();
     let (hubs, inputs) = module_inputs_of(workspace);
     let rc_files = workspace_rc_files(workspace, startup_options);
@@ -900,12 +1417,31 @@ pub fn resolve_affected(
         }
         for path in paths {
             valid_change_path(&path)?;
+            let langs = consumer_fixtures::languages(workspace, &path);
+            if !langs.is_empty()
+                && *rules_dx_root.get_or_insert_with(|| dx_adopt::is_rules_dx_root(workspace))
+            {
+                for lang in langs {
+                    fixtures.entry(lang).or_default().push(path.clone());
+                }
+                continue;
+            }
             if is_lock_input(&path, &hubs) {
                 lock_paths.push(path);
                 continue;
             }
-            if path == ROOT_MODULE || path == ROOT_LOCK {
+            if path == ROOT_MODULE || path == ROOT_LOCK || inputs.routed.contains(&path) {
                 module_paths.push(path);
+                continue;
+            }
+            if (file_name_of(&path).starts_with(".bazelrc") || rc_files.contains(&path))
+                && rc_keeps_builds(&path, workspace, runner, base)
+            {
+                match cache.file_label(workspace, &path, &path) {
+                    Ok(label) => candidates.push((path, label, Fallback::Keep)),
+                    Err(ResolveError::NotAPackage { .. }) => {}
+                    Err(error) => return Err(error),
+                }
                 continue;
             }
             if is_workspace_input(&path, &rc_files) || inputs.contains(&path) {
@@ -955,6 +1491,9 @@ pub fn resolve_affected(
                             "//...".to_owned(),
                             format!("new package {path}"),
                         );
+                    } else if let Some(names) = edited_build_targets(&path, workspace, runner, base)
+                    {
+                        edited.push((path.clone(), label.clone(), names));
                     } else {
                         push_widened(
                             &mut widened,
@@ -982,12 +1521,20 @@ pub fn resolve_affected(
             }
         }
     }
-    bzl_paths.sort();
+    bzl_paths.sort_unstable();
     bzl_paths.dedup();
+    let mut extensions = Extensions::new();
     if !bzl_paths.is_empty() {
-        widen_bzl_changes(&bzl_paths, workspace, aspect_labels, &mut widened);
+        let impact = dx_adopt::bzl_impact(workspace, &bzl_paths, aspect_labels);
+        widen_impact(
+            impact,
+            "",
+            &mut widened,
+            &mut aspect_widened,
+            &mut extensions,
+        );
     }
-    lock_paths.sort();
+    lock_paths.sort_unstable();
     lock_paths.dedup();
     let mut narrowed: Vec<(String, Vec<(String, LockChange)>)> = Vec::new();
     for path in lock_paths {
@@ -997,17 +1544,37 @@ pub fn resolve_affected(
                 "//...".to_owned(),
                 reason.message().to_owned(),
             ),
-            Ok(changed) => {
+            Ok(narrowing) => {
+                let readers = inputs.readers.get(&path).cloned().unwrap_or_default();
+                let repos = match lock_repos(&path, &readers, workspace, runner, startup_options) {
+                    Ok(repos) => repos,
+                    Err(reason) => {
+                        push_widened(
+                            &mut widened,
+                            "//...".to_owned(),
+                            reason.message().to_owned(),
+                        );
+                        continue;
+                    }
+                };
+                let impact = dx_adopt::repo_impact(workspace, &repos, aspect_labels);
+                widen_impact(
+                    impact,
+                    "@",
+                    &mut widened,
+                    &mut aspect_widened,
+                    &mut extensions,
+                );
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
                     Err(ResolveError::NotAPackage { .. }) => {}
                     Err(error) => return Err(error),
                 }
-                narrowed.push((path, changed));
+                narrowed.push((path, narrowing));
             }
         }
     }
-    module_paths.sort();
+    module_paths.sort_unstable();
     module_paths.dedup();
     let mut update = None;
     if !module_paths.is_empty() {
@@ -1019,36 +1586,99 @@ pub fn resolve_affected(
             ),
             Ok(found) => {
                 let impact = dx_adopt::repo_impact(workspace, &found.loads, aspect_labels);
-                widen_impact(impact, "@", &mut widened);
-                update = Some(found).filter(|found| !found.modules.is_empty());
+                widen_impact(
+                    impact,
+                    "@",
+                    &mut widened,
+                    &mut aspect_widened,
+                    &mut extensions,
+                );
+                for path in module_paths
+                    .iter()
+                    .filter(|path| *path != ROOT_MODULE && *path != ROOT_LOCK)
+                {
+                    match cache.file_label(workspace, path, path) {
+                        Ok(label) => candidates.push((path.clone(), label, Fallback::Keep)),
+                        Err(ResolveError::NotAPackage { .. }) => {}
+                        Err(error) => return Err(error),
+                    }
+                }
+                update = Some(found)
+                    .filter(|found| !found.modules.is_empty() || !found.scopes.is_empty());
             }
         }
     }
     candidates.sort();
     candidates.dedup();
     let mut graph = None;
-    if !candidates.is_empty() || !narrowed.is_empty() || update.is_some() {
+    if !candidates.is_empty()
+        || !narrowed.is_empty()
+        || update.is_some()
+        || !extensions.is_empty()
+        || !fixtures.is_empty()
+    {
         let loaded = RuleGraph::load(workspace, runner, startup_options)?;
+        loaded.require_loaded(candidates.iter().map(|(_, label, _)| label.as_str()))?;
+        let users = Users {
+            workspace,
+            aspect_labels,
+            graph: &loaded,
+        };
+        for (path, label, names) in &edited {
+            let package = Label::parse(label).map_or("", |label| label.package);
+            let seeds = loaded.declared_by(package, names);
+            users.widen_repo_users(
+                &seeds,
+                &format!("changed targets in {path}"),
+                &mut widened,
+                &mut aspect_widened,
+                &mut targets,
+            );
+            targets.extend(seeds);
+        }
+        for (name, files) in &extensions {
+            let scope = Scope::extension(extension_scope::ROOT, name);
+            let seeds =
+                extension_scope::seeds(loaded.external_inputs(), &BTreeSet::from([scope.clone()]));
+            let files: Vec<&str> = files.iter().map(String::as_str).collect();
+            users.widen_repo_users(
+                &seeds,
+                &format!("repos of module extension {name}"),
+                &mut widened,
+                &mut aspect_widened,
+                &mut targets,
+            );
+            targets.extend(seeds);
+            let repos = vec![scope.display()];
+            widened.push(WidenedScope {
+                scope: rdeps_scope(&repos),
+                reason: format!("changed module extension {name} in {}", files.join(", ")),
+                repos,
+            });
+        }
         if let Some(update) = &update {
-            let seeds = module_inputs::module_seeds(loaded.external_inputs(), &update.modules);
-            if let Some(toolchain) = loaded
-                .reached_of_kind(&seeds, |kind| kind == "toolchain")
-                .first()
-            {
-                push_widened(
-                    &mut widened,
-                    "//...".to_owned(),
-                    format!(
-                        "changed modules in {} reach toolchain {toolchain}",
-                        update.path
-                    ),
-                );
-            }
+            let mut seeds = if update.modules.is_empty() {
+                Vec::new()
+            } else {
+                module_inputs::module_seeds(loaded.external_inputs(), &update.modules)
+            };
+            seeds.extend(extension_scope::seeds(
+                loaded.external_inputs(),
+                &update.scopes,
+            ));
+            users.widen_repo_users(
+                &seeds,
+                &format!("changed modules in {}", update.path),
+                &mut widened,
+                &mut aspect_widened,
+                &mut targets,
+            );
             targets.extend(seeds);
             let repos: Vec<String> = update
                 .modules
                 .iter()
                 .map(|module| format!("@{module}"))
+                .chain(update.scopes.iter().map(Scope::display))
                 .collect();
             widened.push(WidenedScope {
                 scope: rdeps_scope(&repos),
@@ -1064,16 +1694,14 @@ pub fn resolve_affected(
         for (path, changed) in &narrowed {
             let mut repos: BTreeSet<String> = BTreeSet::new();
             let mut seeds: Vec<String> = Vec::new();
-            let go_changed = changed
-                .iter()
-                .any(|(_, change)| !change.go_repos.is_empty());
+            let go_changed = changed.iter().any(|(_, change)| change.go);
             for (hub, change) in changed {
                 let LockChange {
                     crates,
                     aliases,
                     pip,
                     maven,
-                    go_repos,
+                    go,
                     npm,
                 } = change;
                 if gem_hubs.contains(hub) {
@@ -1108,8 +1736,11 @@ pub fn resolve_affected(
                     repos.extend(crates.keys().map(|name| format!("@{hub}//{name}")));
                     continue;
                 }
-                seeds.extend(lock_inputs::go_seeds(loaded.external_inputs(), go_repos));
-                repos.extend(go_repos.iter().map(|name| format!("@{name}//...")));
+                if *go {
+                    seeds.extend(lock_inputs::go_seeds(loaded.external_inputs(), hub));
+                    repos.insert(format!("@@*+{hub}+*"));
+                    continue;
+                }
                 seeds.extend(lock_inputs::seeds(
                     loaded.external_inputs(),
                     hub,
@@ -1119,18 +1750,13 @@ pub fn resolve_affected(
                 repos.extend(crates.keys().map(|name| format!("@{hub}//:{name}")));
                 repos.extend(aliases.iter().map(|name| format!("@{hub}//:{name}")));
             }
-            // Bazel picks a toolchain through resolution, so its users have no
-            // edge to it; a changed crate behind one can reach any rule.
-            if let Some(toolchain) = loaded
-                .reached_of_kind(&seeds, |kind| kind == "toolchain")
-                .first()
-            {
-                push_widened(
-                    &mut widened,
-                    "//...".to_owned(),
-                    format!("changed crates in {path} reach toolchain {toolchain}"),
-                );
-            }
+            users.widen_repo_users(
+                &seeds,
+                &format!("changed crates in {path}"),
+                &mut widened,
+                &mut aspect_widened,
+                &mut targets,
+            );
             targets.extend(seeds);
             if !repos.is_empty() {
                 let repos: Vec<String> = repos.into_iter().collect();
@@ -1145,6 +1771,33 @@ pub fn resolve_affected(
                 });
             }
         }
+        for (lang, paths) in &mut fixtures {
+            paths.sort_unstable();
+            paths.dedup();
+            let what = format!("consumer fixture {}", paths.join(", "));
+            let seeds = consumer_fixtures::seeds(loaded.external_labels(), lang);
+            if seeds.is_empty() {
+                push_widened(
+                    &mut widened,
+                    "//...".to_owned(),
+                    format!("{what}, and no rule reads its snapshot"),
+                );
+                continue;
+            }
+            users.widen_repo_users(
+                &seeds,
+                &what,
+                &mut widened,
+                &mut aspect_widened,
+                &mut targets,
+            );
+            targets.extend(seeds.iter().cloned());
+            widened.push(WidenedScope {
+                scope: rdeps_scope(&seeds),
+                reason: what,
+                repos: seeds,
+            });
+        }
         graph = Some(loaded);
     }
     if let Some(loaded) = graph.as_ref().filter(|_| !candidates.is_empty()) {
@@ -1153,9 +1806,21 @@ pub fn resolve_affected(
             .map(|(_, label, _)| label.clone())
             .collect();
         let owners = loaded.owners_of(&labels);
+        let users = Users {
+            workspace,
+            aspect_labels,
+            graph: loaded,
+        };
+        users.widen_implicit_users(
+            &labels,
+            &owners,
+            &mut widened,
+            &mut aspect_widened,
+            &mut targets,
+        );
         if owners.is_empty() {
             for (path, _, fallback) in &candidates {
-                if let Some((scope, reason)) = unowned(workspace, path, fallback) {
+                if let Some((scope, reason)) = unowned(workspace, loaded, path, fallback) {
                     push_widened(&mut widened, scope, reason);
                 }
             }
@@ -1167,7 +1832,7 @@ pub fn resolve_affected(
                 if sources.contains(label.as_str()) {
                     continue;
                 }
-                if let Some((scope, reason)) = unowned(workspace, path, fallback) {
+                if let Some((scope, reason)) = unowned(workspace, loaded, path, fallback) {
                     push_widened(&mut widened, scope, reason);
                 }
             }
@@ -1192,16 +1857,44 @@ pub fn resolve_affected(
     Ok(AffectedSelection {
         targets,
         widened,
+        aspect_widened,
         graph,
     })
 }
 
 #[cfg(test)]
 mod tests {
+    use dx_adopt::dependency_sets::Ecosystem;
+
+    fn manifest_of(ecosystem: Ecosystem) -> &'static str {
+        ecosystem.manifest_name()
+    }
+
     use super::*;
     use crate::resolve::{FakeQuery, NeverQuery, QueryFailure, QueryResult, resolve};
     use dx_test_scratch::write;
+
+    #[test]
+    fn package_all_keeps_the_repo_and_drops_the_name() {
+        for (label, scope) in [
+            ("//p:n", "//p:all"),
+            ("//:n", "//:all"),
+            ("//a/b", "//a/b:all"),
+            ("@r//p:n", "@r//p:all"),
+            ("@@r+//p:n", "@@r+//p:all"),
+            (":n", "//..."),
+            ("p:n", "//..."),
+        ] {
+            assert_eq!(package_all(label), scope, "{label}");
+        }
+    }
     use dx_testing::cli::strings;
+
+    fn hub_label(ecosystem: &str, rest: &str) -> String {
+        let hub =
+            dx_families::hub(ecosystem).unwrap_or_else(|| panic!("setup.hubs entry {ecosystem}"));
+        format!("@{}{rest}", hub.hub)
+    }
 
     fn graph(rules: &[(&str, &[&str])]) -> QueryResult {
         let lines: Vec<String> = rules
@@ -1243,10 +1936,10 @@ mod tests {
 
     #[test]
     fn deleted_unowned_file_widens_to_its_package() {
-        let scratch = dx_test_scratch::scratch("dx-changed-deleted-");
+        let scratch = dx_test_scratch::scratch("dx-changed-deleted-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &["//pkg:a.py"])])]);
         let selection = resolve_affected(
             &[change("pkg/gone.py", dx_adopt::ChangeKind::Deleted)],
@@ -1261,16 +1954,82 @@ mod tests {
         assert_eq!(selection.widened.len(), 1);
         assert_eq!(selection.widened[0].scope, "//pkg:all");
         assert_eq!(selection.widened[0].reason, "deleted pkg/gone.py");
-        assert!(!selection.widened.is_empty());
+        assert_ne!(selection.widened, [] as [WidenedScope; 0]);
         assert!(selection.graph.is_some());
         assert_eq!(query.calls().len(), 1);
     }
 
     #[test]
-    fn deleted_file_still_named_by_a_rule_selects_it() {
-        let scratch = dx_test_scratch::scratch("dx-changed-deleted-named-");
+    fn broken_packages_fail_affected_only_when_a_change_is_inside_them() {
+        let scratch = dx_test_scratch::scratch("dx-changed-broken-sibling-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
+        write(&workspace, "cli/lcov/BUILD.bazel", "").unwrap();
+        write(&workspace, "cli/lcov/src/main.rs", "fn main() {}\n").unwrap();
+        write(&workspace, "broken/BUILD.bazel", "nope()\n").unwrap();
+        write(&workspace, "broken/data.txt", "x\n").unwrap();
+        let build_error = format!(
+            "Loading: 0 packages loaded\n\
+             ERROR: {}/broken/BUILD.bazel:1:1: name 'nope' is not defined\n\
+             WARNING: --keep_going specified, ignoring errors.  Results may be inaccurate\n",
+            workspace.display()
+        );
+        let load_error =
+            "ERROR: error loading package 'broken': compilation of module 'defs.bzl' failed\n";
+        let unknown_error = "ERROR: Evaluation of query failed\n";
+        for (stderr, path, selected) in [
+            (
+                build_error.as_str(),
+                "cli/lcov/src/main.rs",
+                Some("//cli/lcov:lcov"),
+            ),
+            (build_error.as_str(), "broken/data.txt", None),
+            (load_error, "cli/lcov/src/main.rs", Some("//cli/lcov:lcov")),
+            (load_error, "broken/data.txt", None),
+            (unknown_error, "cli/lcov/src/main.rs", None),
+        ] {
+            let mut partial = graph(&[
+                ("//cli/lcov:lcov", &["//cli/lcov:src/main.rs"]),
+                ("//broken:data", &["//broken:data.txt"]),
+            ]);
+            partial.code = Some(3);
+            partial.stderr = stderr.as_bytes().to_vec();
+            let query = FakeQuery::new(vec![partial]);
+            let result = resolve_affected(
+                &[change(path, dx_adopt::ChangeKind::Modified)],
+                &workspace,
+                &query,
+                &[],
+                &[],
+                None,
+            );
+            match selected {
+                Some(target) => {
+                    let selection = result.expect("unrelated broken package is dropped");
+                    assert_eq!(selection.targets, strings(&[target]), "{path} {stderr}");
+                    assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+                }
+                None => assert!(
+                    matches!(
+                        result,
+                        Err(ResolveError::QueryFailed {
+                            label: _,
+                            failure: QueryFailure::Exit {
+                                status: Some(3),
+                                excerpt: Some(_),
+                            },
+                        })
+                    ),
+                    "{path} {stderr}: {result:?}"
+                ),
+            }
+        }
+    }
+
+    #[test]
+    fn deleted_file_still_named_by_a_rule_selects_it() {
+        let scratch = dx_test_scratch::scratch("dx-changed-deleted-named-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &["//pkg:gone.py"])])]);
         let selection = resolve_affected(
             &[change("pkg/gone.py", dx_adopt::ChangeKind::Deleted)],
@@ -1282,14 +2041,14 @@ mod tests {
         )
         .expect("deleted resolves");
         assert_eq!(selection.targets, strings(&["//pkg:lib"]));
-        assert!(selection.widened.is_empty());
+        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
     }
 
     #[test]
     fn deleted_build_file_widens_to_repository() {
-        let scratch = dx_test_scratch::scratch("dx-changed-deleted-build-");
+        let scratch = dx_test_scratch::scratch("dx-changed-deleted-build-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "BUILD.bazel", "");
+        write(&workspace, "BUILD.bazel", "").unwrap();
         std::fs::create_dir_all(workspace.join("pkg")).expect("mkdir");
         let selection = resolve_affected(
             &[change("pkg/BUILD.bazel", dx_adopt::ChangeKind::Deleted)],
@@ -1306,7 +2065,7 @@ mod tests {
 
     #[test]
     fn deleted_file_without_package_widens_to_repository() {
-        let scratch = dx_test_scratch::scratch("dx-changed-deleted-nopkg-");
+        let scratch = dx_test_scratch::scratch("dx-changed-deleted-nopkg-").unwrap();
         let workspace = scratch.path().to_path_buf();
         std::fs::create_dir_all(workspace.join("docs")).expect("mkdir");
         let selection = resolve_affected(
@@ -1324,10 +2083,10 @@ mod tests {
 
     #[test]
     fn deleted_root_file_widens_to_root_package() {
-        let scratch = dx_test_scratch::scratch("dx-changed-deleted-root-");
+        let scratch = dx_test_scratch::scratch("dx-changed-deleted-root-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "BUILD.bazel", "");
-        let query = FakeQuery::new(vec![graph(&[])]);
+        write(&workspace, "BUILD.bazel", "").unwrap();
+        let query = FakeQuery::new(vec![graph(&[("//:lib", &[])])]);
         let selection = resolve_affected(
             &[change("gone.py", dx_adopt::ChangeKind::Deleted)],
             &workspace,
@@ -1342,10 +2101,10 @@ mod tests {
 
     #[test]
     fn rename_keeps_target_and_widens_missing_source_to_its_package() {
-        let scratch = dx_test_scratch::scratch("dx-changed-rename-");
+        let scratch = dx_test_scratch::scratch("dx-changed-rename-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &["//pkg:a.py"])])]);
         let selection = resolve_affected(
             &[renamed("pkg/was.py", "pkg/a.py")],
@@ -1368,10 +2127,10 @@ mod tests {
 
     #[test]
     fn build_inputs_add_their_package_and_owners() {
-        let scratch = dx_test_scratch::scratch("dx-changed-build-owned-");
+        let scratch = dx_test_scratch::scratch("dx-changed-build-owned-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/space name.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/space name.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![graph(&[(
             "//pkg:lib",
             &["//pkg:BUILD.bazel", "//pkg:space name.py"],
@@ -1397,18 +2156,18 @@ mod tests {
                 repos: Vec::new(),
             }]
         );
-        assert!(!selection.widened.is_empty());
+        assert_ne!(selection.widened, [] as [WidenedScope; 0]);
         assert_eq!(query.calls().len(), 1, "one graph query");
         assert!(selection.graph.is_some());
     }
 
     #[test]
     fn unowned_build_inputs_widen_to_their_package() {
-        let scratch = dx_test_scratch::scratch("dx-changed-build-unowned-");
+        let scratch = dx_test_scratch::scratch("dx-changed-build-unowned-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        let query = FakeQuery::new(vec![graph(&[])]);
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &[])])]);
         let selection = resolve_affected(
             &[
                 change("pkg/a.py", dx_adopt::ChangeKind::Modified),
@@ -1429,7 +2188,7 @@ mod tests {
             .iter()
             .map(|widened| widened.reason.as_str())
             .collect();
-        reasons.sort();
+        reasons.sort_unstable();
         assert_eq!(
             reasons,
             vec!["build file pkg/BUILD.bazel", "unowned pkg/a.py"]
@@ -1438,10 +2197,10 @@ mod tests {
 
     #[test]
     fn build_only_edit_with_sole_corpus_owner_selects_package() {
-        let scratch = dx_test_scratch::scratch("dx-changed-build-corpus-");
+        let scratch = dx_test_scratch::scratch("dx-changed-build-corpus-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![graph(&[
             ("//pkg:corpus_starlark", &["//pkg:BUILD.bazel"]),
             ("//pkg:lib", &["//pkg:a.py"]),
@@ -1467,10 +2226,10 @@ mod tests {
 
     #[test]
     fn added_build_file_widens_to_everything() {
-        let scratch = dx_test_scratch::scratch("dx-changed-build-added-");
+        let scratch = dx_test_scratch::scratch("dx-changed-build-added-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/new/BUILD.bazel", "");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/new/BUILD.bazel", "").unwrap();
         let query = FakeQuery::new(vec![graph(&[])]);
         let selection = resolve_affected(
             &[change("pkg/new/BUILD.bazel", dx_adopt::ChangeKind::Added)],
@@ -1492,9 +2251,9 @@ mod tests {
 
     #[test]
     fn root_build_edit_selects_root_package() {
-        let scratch = dx_test_scratch::scratch("dx-changed-build-root-");
+        let scratch = dx_test_scratch::scratch("dx-changed-build-root-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "BUILD", "");
+        write(&workspace, "BUILD", "").unwrap();
         let query = FakeQuery::new(vec![graph(&[])]);
         let selection = resolve_affected(
             &[change("BUILD", dx_adopt::ChangeKind::Modified)],
@@ -1510,13 +2269,96 @@ mod tests {
         assert_eq!(selection.widened[0].reason, "build file BUILD");
     }
 
+    const ROOT_BUILD: &str = "package(default_visibility = [\"//visibility:public\"])\n\
+filegroup(name = \"a\", srcs = [\"a.txt\"])\n\
+filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
+
+    fn root_build_edit(prefix: &str, head: &str) -> AffectedSelection {
+        let scratch = dx_test_scratch::scratch(prefix).unwrap();
+        let workspace = scratch.path();
+        write(workspace, "BUILD.bazel", head).unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(ROOT_BUILD),
+            graph(&[
+                ("//:a", &["//:a.txt"]),
+                ("//:a_test", &["//:a"]),
+                ("//:b", &["//:b.txt"]),
+                ("//:b_test", &["//:b"]),
+                ("//:corpus_starlark", &["//:BUILD.bazel"]),
+                ("//pkg:uses_a", &["//:a"]),
+            ]),
+        ]);
+        resolve_affected(
+            &[change("BUILD.bazel", dx_adopt::ChangeKind::Modified)],
+            workspace,
+            &query,
+            &[],
+            &[],
+            Some(base()),
+        )
+        .expect("root build edit resolves")
+    }
+
+    #[test]
+    fn root_build_target_edit_selects_that_target_and_its_users() {
+        let head = ROOT_BUILD.replace("\"a.txt\"", "\"a.txt\", \"a2.txt\"");
+        let selection = root_build_edit("dx-changed-build-target-", &head);
+        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.targets, strings(&["//:a", "//:corpus_starlark"]));
+        let graph = selection.graph.as_ref().expect("graph");
+        assert_eq!(
+            graph.affected(&selection.targets),
+            strings(&["//:a", "//:a_test", "//:corpus_starlark", "//pkg:uses_a"])
+        );
+    }
+
+    #[test]
+    fn root_build_added_target_selects_the_package() {
+        let head = format!("{ROOT_BUILD}\nfilegroup(name = \"new_test\")\n");
+        let selection = root_build_edit("dx-changed-build-added-", &head);
+        assert_eq!(selection.widened.len(), 1);
+        assert_eq!(selection.widened[0].reason, "build file BUILD.bazel");
+        assert_eq!(
+            selection.targets,
+            strings(&["//:all", "//:corpus_starlark"])
+        );
+    }
+
+    #[test]
+    fn root_build_macro_binding_selects_the_package() {
+        let head = format!("{ROOT_BUILD}\nX = my_macro(name = \"foo\")\n");
+        let selection = root_build_edit("dx-changed-build-macro-", &head);
+        assert_eq!(selection.widened.len(), 1);
+        assert_eq!(selection.widened[0].reason, "build file BUILD.bazel");
+    }
+
+    #[test]
+    fn root_build_comment_edit_selects_only_build_file_owners() {
+        let head = format!("# note\n{ROOT_BUILD}");
+        let selection = root_build_edit("dx-changed-build-comment-", &head);
+        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.targets, strings(&["//:corpus_starlark"]));
+    }
+
+    #[test]
+    fn root_build_package_edit_still_selects_the_package() {
+        let head = ROOT_BUILD.replace("//visibility:public", "//pkg:__pkg__");
+        let selection = root_build_edit("dx-changed-build-package-", &head);
+        assert_eq!(
+            selection.targets,
+            strings(&["//:all", "//:corpus_starlark"])
+        );
+        assert_eq!(selection.widened.len(), 1);
+        assert_eq!(selection.widened[0].reason, "build file BUILD.bazel");
+    }
+
     #[test]
     fn single_unowned_file_widens_without_attribution_query() {
-        let scratch = dx_test_scratch::scratch("dx-changed-single-unowned-");
+        let scratch = dx_test_scratch::scratch("dx-changed-single-unowned-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        let query = FakeQuery::new(vec![graph(&[])]);
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &[])])]);
         let selection = resolve_affected(
             &[change("pkg/a.py", dx_adopt::ChangeKind::Modified)],
             &workspace,
@@ -1536,21 +2378,21 @@ mod tests {
             "MODULE.bazel",
             "MODULE.bazel.lock",
             "deps/go.MODULE.bazel",
-            "Cargo.lock",
+            Ecosystem::Cargo.lockfile(),
             ".bazelrc",
             ".bazelrc.user",
             ".bazeliskrc",
             ".bazelignore",
             ".bazelversion",
         ] {
-            let scratch = dx_test_scratch::scratch("dx-changed-workspace-");
+            let scratch = dx_test_scratch::scratch("dx-changed-workspace-").unwrap();
             let workspace = scratch.path().to_path_buf();
-            write(&workspace, "pkg/BUILD.bazel", "");
-            write(&workspace, changed, "x\n");
+            write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+            write(&workspace, changed, "x\n").unwrap();
             let selection = resolve_affected(
                 &[change(changed, dx_adopt::ChangeKind::Modified)],
                 &workspace,
-                &crate::resolve::NeverQuery,
+                &NeverQuery,
                 &[],
                 &[],
                 None,
@@ -1568,14 +2410,14 @@ mod tests {
 
     #[test]
     fn explicit_rc_files_widen_to_repository_without_query() {
-        let scratch = dx_test_scratch::scratch("dx-changed-explicit-rc-");
+        let scratch = dx_test_scratch::scratch("dx-changed-explicit-rc-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "tools/ci.bazelrc", "x\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "tools/ci.bazelrc", "x\n").unwrap();
         let selection = resolve_affected(
             &[change("tools/ci.bazelrc", dx_adopt::ChangeKind::Modified)],
             &workspace,
-            &crate::resolve::NeverQuery,
+            &NeverQuery,
             &["--bazelrc=tools/ci.bazelrc".to_owned()],
             &[],
             None,
@@ -1590,29 +2432,28 @@ mod tests {
 
     #[test]
     fn imported_rc_files_widen_to_repository_without_query() {
-        let scratch = dx_test_scratch::scratch("dx-changed-rc-imports-");
+        let scratch = dx_test_scratch::scratch("dx-changed-rc-imports-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(
             &workspace,
             ".bazelrc",
-            "import %workspace%/.dx/bazelrc/correctness.bazelrc\ntry-import %workspace%/user.bazelrc\n",
-        );
-        write(&workspace, ".dx/bazelrc/BUILD.bazel", "");
+            "import %workspace%/.dx/bazelrc\ntry-import %workspace%/user.bazelrc\n",
+        )
+        .unwrap();
+        write(&workspace, "tools/BUILD.bazel", "").unwrap();
         write(
             &workspace,
-            ".dx/bazelrc/correctness.bazelrc",
-            "import \"%workspace%/.dx/bazelrc/nested.bazelrc\"\nimport %workspace%/.bazelrc\n",
-        );
-        write(&workspace, ".dx/bazelrc/nested.bazelrc", "build --x\n");
-        for changed in [
-            ".dx/bazelrc/correctness.bazelrc",
-            ".dx/bazelrc/nested.bazelrc",
-        ] {
+            ".dx/bazelrc",
+            "import \"%workspace%/tools/nested.bazelrc\"\nimport %workspace%/.bazelrc\n",
+        )
+        .unwrap();
+        write(&workspace, "tools/nested.bazelrc", "build --x\n").unwrap();
+        for changed in [".dx/bazelrc", "tools/nested.bazelrc"] {
             let selection = resolve_affected(
                 &[change(changed, dx_adopt::ChangeKind::Modified)],
                 &workspace,
-                &crate::resolve::NeverQuery,
+                &NeverQuery,
                 &[],
                 &[],
                 None,
@@ -1628,13 +2469,58 @@ mod tests {
         }
     }
 
+    fn rc_edit(prefix: &str, base_rc: &str, head_rc: &str) -> (AffectedSelection, usize) {
+        let scratch = dx_test_scratch::scratch(prefix).unwrap();
+        let workspace = scratch.path();
+        write(workspace, "BUILD.bazel", "").unwrap();
+        write(workspace, ".bazelrc", head_rc).unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(base_rc),
+            graph(&[("//:rc_test", &["//:.bazelrc"])]),
+        ]);
+        let selection = resolve_affected(
+            &[change(".bazelrc", dx_adopt::ChangeKind::Modified)],
+            workspace,
+            &query,
+            &[],
+            &[],
+            Some(base()),
+        )
+        .expect("rc edit resolves");
+        (selection, query.calls().len())
+    }
+
+    #[test]
+    fn rc_edits_to_inert_flags_select_only_rc_users() {
+        let (selection, calls) = rc_edit(
+            "dx-changed-rc-inert-",
+            "build --config=strict\nbuild --jobs=8\n",
+            "# tuned\nbuild --config=strict\nbuild --jobs 16 --disk_cache=~/.cache/d\n",
+        );
+        assert_eq!(selection.targets, strings(&["//:rc_test"]));
+        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(calls, 2);
+    }
+
+    #[test]
+    fn rc_edits_to_build_flags_widen() {
+        let (selection, calls) = rc_edit(
+            "dx-changed-rc-build-",
+            "build --config=strict\nbuild --jobs=8\n",
+            "build --config=strict\nbuild --jobs=8 --copt=-O2\n",
+        );
+        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(selection.widened[0].reason, "workspace input .bazelrc");
+        assert_eq!(calls, 1);
+    }
+
     #[test]
     fn unimported_rc_files_do_not_widen() {
-        let scratch = dx_test_scratch::scratch("dx-changed-rc-unimported-");
+        let scratch = dx_test_scratch::scratch("dx-changed-rc-unimported-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, ".bazelrc", "build --x\n");
-        write(&workspace, "consumers/x/BUILD.bazel", "");
-        write(&workspace, "consumers/x/consumer.bazelrc", "build --y\n");
+        write(&workspace, ".bazelrc", "build --x\n").unwrap();
+        write(&workspace, "consumers/x/BUILD.bazel", "").unwrap();
+        write(&workspace, "consumers/x/consumer.bazelrc", "build --y\n").unwrap();
         let query = FakeQuery::new(vec![graph(&[(
             "//consumers/x:t",
             &["//consumers/x:consumer.bazelrc"],
@@ -1652,7 +2538,7 @@ mod tests {
         )
         .expect("owned");
         assert_eq!(selection.targets, strings(&["//consumers/x:t"]));
-        assert!(selection.widened.is_empty());
+        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
     }
 
     #[test]
@@ -1674,7 +2560,7 @@ mod tests {
             &NeverQuery,
             &[],
             &[],
-            base(),
+            Some(base()),
         )
         .expect("module input widens");
         assert_eq!(selection.targets, strings(&["//..."]), "{changed}");
@@ -1687,35 +2573,70 @@ mod tests {
     }
 
     #[test]
-    fn lock_files_named_in_module_bazel_widen_without_query() {
-        let scratch = dx_test_scratch::scratch("dx-changed-module-inputs-");
+    fn files_of_unresolved_extensions_widen_without_query() {
+        let scratch = dx_test_scratch::scratch("dx-changed-module-inputs-").unwrap();
         let workspace = scratch.path();
         write(
             workspace,
             "MODULE.bazel",
-            concat!(
-                "module(name = \"demo\")\n",
-                "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n",
-                "npm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:pnpm-lock.yaml\")\n",
-                "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n",
-                "go_deps.from_file(go_mod = \"//third_party/go:go.mod\")\n",
-                "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n",
-                "maven.install(lock_file = \"//third_party/jvm:maven_install.json\")\n",
-                "pip = use_extension(\"@rules_python//python/extensions:pip.bzl\", \"pip\")\n",
-                "pip.parse(hub_name = \"pypi\", requirements_lock = \"//:requirements_lock.txt\")\n",
-                "pip.parse(hub_name = \"pypi\", requirements_by_platform = {\"//py:requirements_linux.txt\": \"linux_*\"})\n",
-                "include(\"//deps:go.MODULE.bazel\")\n",
-            ),
-        );
+            &[
+                "module(name = \"demo\")\n".to_owned(),
+                "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n".to_owned(),
+                format!(
+                    "npm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:{}\")\n",
+                    Ecosystem::Npm.lockfile()
+                ),
+                "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n".to_owned(),
+                format!(
+                    "go_deps.from_file(go_mod = \"//third_party/go:{}\")\n",
+                    manifest_of(Ecosystem::Go)
+                ),
+                "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n".to_owned(),
+                format!(
+                    "maven.install(lock_file = \"//third_party/jvm:{}\")\n",
+                    Ecosystem::Maven.lockfile()
+                ),
+                "pip = use_extension(\"@rules_python//python/extensions:pip.bzl\", \"pip\")\n".to_owned(),
+                "pip.parse(hub_name = \"pypi\", requirements_lock = \"//:requirements_lock.txt\")\n".to_owned(),
+                "pip.parse(hub_name = \"pypi\", requirements_by_platform = {\"//py:requirements_linux.txt\": \"linux_*\"})\n".to_owned(),
+                "include(\"//deps:go.MODULE.bazel\")\n".to_owned(),
+            ].concat(),
+        ).unwrap();
         write(
             workspace,
             "deps/go.MODULE.bazel",
             "bazel_dep(name = \"rules_go\", version = \"0.50.0\")\n",
+        )
+        .unwrap();
+        write(workspace, "py/requirements_linux.txt", "x\n").unwrap();
+        widens_as_workspace_input(workspace, "py/requirements_linux.txt");
+        write(
+            workspace,
+            "deps/go.MODULE.bazel",
+            "bazel_dep(name = \"rules_go\", version = \"0.51.0\")\n",
+        )
+        .unwrap();
+        let query = FakeQuery::new(vec![FakeQuery::ok(
+            "bazel_dep(name = \"rules_go\", version = \"0.50.0\")\n",
+        )]);
+        let selection = resolve_affected(
+            &[change(
+                "deps/go.MODULE.bazel",
+                dx_adopt::ChangeKind::Modified,
+            )],
+            workspace,
+            &query,
+            &[],
+            &[],
+            Some(base()),
+        )
+        .expect("included segment bump widens");
+        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(
+            selection.widened[0].reason,
+            "workspace input MODULE.bazel.lock"
         );
-        for changed in ["py/requirements_linux.txt", "deps/go.MODULE.bazel"] {
-            write(workspace, changed, "x\n");
-            widens_as_workspace_input(workspace, changed);
-        }
+        assert_eq!(query.calls().len(), 1);
     }
 
     #[test]
@@ -1726,9 +2647,9 @@ mod tests {
             workspace,
             "MODULE.bazel",
             "module(name = \"demo\")\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.annotation(crate = \"serde\", patches = [\"//third_party:serde.patch\"], additive_build_file = \"//third_party:serde.BUILD\")\n",
-        );
-        write(workspace, "third_party/serde.patch", "x\n");
-        write(workspace, "third_party/serde.BUILD", "x\n");
+        ).unwrap();
+        write(workspace, "third_party/serde.patch", "x\n").unwrap();
+        write(workspace, "third_party/serde.BUILD", "x\n").unwrap();
         for changed in ["third_party/serde.patch", "third_party/serde.BUILD"] {
             widens_as_workspace_input(workspace, changed);
         }
@@ -1741,25 +2662,37 @@ mod tests {
         write(
             workspace,
             "MODULE.bazel",
-            "module(name = \"demo\")\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(cargo_lockfile = \"//:Cargo.lock\", manifests = [\"//a:Cargo.toml\"])\n",
-        );
-        write(workspace, "a/Cargo.toml", "[package]\n");
-        write(workspace, "b/package-lock.json", "{}\n");
+            &format!(
+                "module(name = \"demo\")\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(cargo_lockfile = \"//:{}\", manifests = [\"//a:{}\"])\n",
+                Ecosystem::Cargo.lockfile(),
+                manifest_of(Ecosystem::Cargo)
+            ),
+        ).unwrap();
+        write(
+            workspace,
+            &format!("a/{}", manifest_of(Ecosystem::Cargo)),
+            "[package]\n",
+        )
+        .unwrap();
+        write(workspace, "b/package-lock.json", "{}\n").unwrap();
         for (changed, owner) in [
-            ("a/Cargo.toml", "//a:lib"),
-            ("b/package-lock.json", "//b:lib"),
+            (format!("a/{}", manifest_of(Ecosystem::Cargo)), "//a:lib"),
+            ("b/package-lock.json".to_owned(), "//b:lib"),
         ] {
             let query = FakeQuery::new(vec![graph(&[
-                ("//a:lib", &["//a:Cargo.toml"]),
+                (
+                    "//a:lib",
+                    &[&format!("//a:{}", manifest_of(Ecosystem::Cargo))],
+                ),
                 ("//b:lib", &["//b:package-lock.json"]),
             ])]);
             let selection = resolve_affected(
-                &[change(changed, dx_adopt::ChangeKind::Modified)],
+                &[change(&changed, dx_adopt::ChangeKind::Modified)],
                 workspace,
                 &query,
                 &[],
                 &[],
-                base(),
+                Some(base()),
             )
             .expect("ordinary file");
             assert_eq!(selection.targets, strings(&[owner]), "{changed}");
@@ -1773,22 +2706,32 @@ mod tests {
 
     #[test]
     fn well_known_lock_names_widen_when_module_bazel_is_unreadable() {
-        let scratch = dx_test_scratch::scratch("dx-changed-fallback-inputs-");
+        let scratch = dx_test_scratch::scratch("dx-changed-fallback-inputs-").unwrap();
         let workspace = scratch.path();
-        write(workspace, "web/BUILD.bazel", "");
-        write(workspace, "web/pnpm-lock.yaml", "x\n");
-        widens_as_workspace_input(workspace, "web/pnpm-lock.yaml");
+        write(workspace, "web/BUILD.bazel", "").unwrap();
+        write(
+            workspace,
+            &format!("web/{}", Ecosystem::Npm.lockfile()),
+            "x\n",
+        )
+        .unwrap();
+        widens_as_workspace_input(workspace, &format!("web/{}", Ecosystem::Npm.lockfile()));
         write(
             workspace,
             "MODULE.bazel",
             "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(pnpm_lock = LOCK)\n",
-        );
-        widens_as_workspace_input(workspace, "web/pnpm-lock.yaml");
-        write(workspace, "MODULE.bazel", "module(name = \n");
-        widens_as_workspace_input(workspace, "web/pnpm-lock.yaml");
+        ).unwrap();
+        widens_as_workspace_input(workspace, &format!("web/{}", Ecosystem::Npm.lockfile()));
+        write(workspace, "MODULE.bazel", "module(name = \n").unwrap();
+        widens_as_workspace_input(workspace, &format!("web/{}", Ecosystem::Npm.lockfile()));
     }
 
-    const CRATE_MODULE: &str = "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(\n    cargo_lockfile = \"//:Cargo.lock\",\n    lockfile = \"//:cargo-bazel-lock.json\",\n)\n";
+    fn crate_module() -> String {
+        format!(
+            "bazel_dep(name = \"rules_rust\", version = \"1.0\")\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(\n    cargo_lockfile = \"//:{}\",\n    lockfile = \"//:cargo-bazel-lock.json\",\n)\n",
+            Ecosystem::Cargo.lockfile()
+        )
+    }
 
     fn cargo_lock(serde: &str) -> String {
         format!(
@@ -1798,15 +2741,16 @@ mod tests {
 
     #[test]
     fn included_segment_crate_hubs_count_as_lock_inputs() {
-        let scratch = dx_test_scratch::scratch("dx-changed-segment-hubs-");
+        let scratch = dx_test_scratch::scratch("dx-changed-segment-hubs-").unwrap();
         let workspace = scratch.path();
         write(
             workspace,
             "MODULE.bazel",
             "include(\"//deps:rust.MODULE.bazel\")\n",
-        );
-        write(workspace, "deps/BUILD.bazel", "");
-        write(workspace, "deps/rust.MODULE.bazel", CRATE_MODULE);
+        )
+        .unwrap();
+        write(workspace, "deps/BUILD.bazel", "").unwrap();
+        write(workspace, "deps/rust.MODULE.bazel", &crate_module()).unwrap();
         let (hubs, _) = module_inputs_of(workspace);
         assert_ne!(
             lock_inputs::classify("cargo-bazel-lock.json", &hubs),
@@ -1816,19 +2760,22 @@ mod tests {
 
     #[test]
     fn root_extension_binding_does_not_reach_a_segment() {
-        let scratch = dx_test_scratch::scratch("dx-changed-segment-binding-");
+        let scratch = dx_test_scratch::scratch("dx-changed-segment-binding-").unwrap();
         let workspace = scratch.path();
         write(
             workspace,
             "MODULE.bazel",
             "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ninclude(\"//deps:rust.MODULE.bazel\")\n",
-        );
-        write(workspace, "deps/BUILD.bazel", "");
+        ).unwrap();
+        write(workspace, "deps/BUILD.bazel", "").unwrap();
         write(
             workspace,
             "deps/rust.MODULE.bazel",
-            "crate.from_cargo(cargo_lockfile = \"//:Cargo.lock\", lockfile = \"//:cargo-bazel-lock.json\")\n",
-        );
+            &format!(
+                "crate.from_cargo(cargo_lockfile = \"//:{}\", lockfile = \"//:cargo-bazel-lock.json\")\n",
+                Ecosystem::Cargo.lockfile()
+            ),
+        ).unwrap();
         let (hubs, _) = module_inputs_of(workspace);
         assert_eq!(
             lock_inputs::classify("cargo-bazel-lock.json", &hubs),
@@ -1837,14 +2784,17 @@ mod tests {
     }
 
     fn crate_workspace(prefix: &str) -> tempfile::TempDir {
-        let scratch = dx_test_scratch::scratch(prefix);
+        let scratch = dx_test_scratch::scratch(prefix).unwrap();
         let workspace = scratch.path();
-        write(workspace, "MODULE.bazel", CRATE_MODULE);
-        write(workspace, "a/BUILD.bazel", "");
-        write(workspace, "b/BUILD.bazel", "");
-        write(workspace, "Cargo.lock", &cargo_lock("1.0.2"));
+        write(workspace, "MODULE.bazel", &crate_module()).unwrap();
+        write(workspace, "a/BUILD.bazel", "").unwrap();
+        write(workspace, "b/BUILD.bazel", "").unwrap();
+        write(workspace, Ecosystem::Cargo.lockfile(), &cargo_lock("1.0.2")).unwrap();
+        write_registry(workspace, &[RULES_RUST]);
         scratch
     }
+
+    const RULES_RUST: (&str, &str) = ("rules_rust", "module(name = \"rules_rust\")\n");
 
     fn crate_graph() -> QueryResult {
         graph(&[
@@ -1857,8 +2807,33 @@ mod tests {
         ])
     }
 
-    fn base() -> Option<(&'static Path, &'static str)> {
-        Some((Path::new("git"), "base"))
+    fn base() -> (&'static Path, &'static str) {
+        (Path::new("git"), "base")
+    }
+
+    #[test]
+    fn lock_update_widens_when_the_extension_module_has_no_registry_module_file() {
+        let scratch = crate_workspace("dx-changed-unregistered-lock-");
+        let workspace = scratch.path();
+        write_registry(workspace, &[]);
+        let query = FakeQuery::new(vec![FakeQuery::ok(&cargo_lock("1.0.1")), crate_graph()]);
+        let selection = resolve_affected(
+            &[change(
+                Ecosystem::Cargo.lockfile(),
+                dx_adopt::ChangeKind::Modified,
+            )],
+            workspace,
+            &query,
+            &[],
+            &[],
+            Some(base()),
+        )
+        .expect("lock widens");
+        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(
+            selection.widened[0].reason,
+            "changed @@rules_rust++crate+* belongs to module rules_rust, which has no registry MODULE.bazel"
+        );
     }
 
     #[test]
@@ -1867,12 +2842,15 @@ mod tests {
         let workspace = scratch.path();
         let query = FakeQuery::new(vec![FakeQuery::ok(&cargo_lock("1.0.1")), crate_graph()]);
         let selection = resolve_affected(
-            &[change("Cargo.lock", dx_adopt::ChangeKind::Modified)],
+            &[change(
+                Ecosystem::Cargo.lockfile(),
+                dx_adopt::ChangeKind::Modified,
+            )],
             workspace,
             &query,
             &[],
             &[],
-            base(),
+            Some(base()),
         )
         .expect("lock narrows");
         assert_eq!(
@@ -1882,30 +2860,41 @@ mod tests {
         assert_eq!(
             selection.widened,
             [WidenedScope {
-                scope: "rdeps(//..., @crates//:serde)".to_owned(),
-                reason: "changed crates in Cargo.lock".to_owned(),
-                repos: strings(&["@crates//:serde"]),
+                scope: format!("rdeps(//..., {})", hub_label("cargo", "//:serde")),
+                reason: format!("changed crates in {}", Ecosystem::Cargo.lockfile()),
+                repos: vec![hub_label("cargo", "//:serde")],
             }]
         );
         let graph = selection.graph.as_ref().expect("graph");
         assert_eq!(graph.affected(&selection.targets), ["//a:lib", "//a:t"]);
         let calls = query.calls();
         assert_eq!(calls.len(), 2);
-        assert_eq!(calls[0].0, strings(&["git", "show", "base:./Cargo.lock"]));
+        assert_eq!(
+            calls[0].0,
+            strings(&[
+                "git",
+                "show",
+                &format!("base:./{}", Ecosystem::Cargo.lockfile())
+            ])
+        );
     }
 
     struct Update {
         leaf: &'static str,
         leaf_extra: &'static str,
         user_extra: &'static str,
+        other_extra: &'static str,
         root_extra: &'static str,
         lock_extra: serde_json::Value,
     }
+
+    const LEAF_1_0: &str = "https://bcr.bazel.build/modules/leaf/1.0/MODULE.bazel";
 
     const UPDATE: Update = Update {
         leaf: "leaf",
         leaf_extra: "",
         user_extra: "",
+        other_extra: "",
         root_extra: "",
         lock_extra: serde_json::Value::Null,
     };
@@ -1926,8 +2915,12 @@ mod tests {
         hash
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "callers build the update in the call"
+    )]
     fn edit_workspace(prefix: &str, update: Update) -> EditWorkspace {
-        let scratch = dx_test_scratch::scratch(prefix);
+        let scratch = dx_test_scratch::scratch(prefix).unwrap();
         let workspace = scratch.path();
         let leaf = update.leaf;
         let module = |version: &str| {
@@ -1936,18 +2929,20 @@ mod tests {
                 update.root_extra
             )
         };
-        write(workspace, "MODULE.bazel", &module("1.1"));
+        write(workspace, "MODULE.bazel", &module("1.1")).unwrap();
         write(
             workspace,
             ".bazelrc",
             &format!("common --repository_cache={}/cache\n", workspace.display()),
-        );
+        )
+        .unwrap();
         write(
             workspace,
             "d/BUILD.bazel",
             &format!("load(\"@{leaf}//:defs.bzl\", \"x\")\n"),
-        );
-        write(workspace, "e/BUILD.bazel", "");
+        )
+        .unwrap();
+        write(workspace, "e/BUILD.bazel", "").unwrap();
         let leaf_old = cache_put(
             workspace,
             &format!("module(name = \"{leaf}\", version = \"1.0\")\n"),
@@ -1966,7 +2961,10 @@ mod tests {
                 update.user_extra
             ),
         );
-        let other = cache_put(workspace, "module(name = \"other\")\n");
+        let other = cache_put(
+            workspace,
+            &format!("module(name = \"other\")\n{}", update.other_extra),
+        );
         let url = |name: &str, version: &str, file: &str| {
             format!("https://bcr.bazel.build/modules/{name}/{version}/{file}")
         };
@@ -1996,7 +2994,8 @@ mod tests {
             workspace,
             "MODULE.bazel.lock",
             &lock(hashes, &update.lock_extra),
-        );
+        )
+        .unwrap();
         EditWorkspace {
             scratch,
             base_module: module("1.0"),
@@ -2022,7 +3021,7 @@ mod tests {
             query,
             &[],
             &[],
-            base(),
+            Some(base()),
         )
         .expect("update resolves")
     }
@@ -2110,6 +3109,31 @@ mod tests {
     }
 
     #[test]
+    fn dev_deps_and_dev_registrations_of_registry_modules_do_not_widen() {
+        let fixture = edit_workspace(
+            "dx-changed-update-dev-",
+            Update {
+                user_extra: "register_toolchains(\"//:t\", dev_dependency = True)\n",
+                other_extra: "bazel_dep(name = \"leaf\", version = \"1.0\", dev_dependency = True)\nregister_toolchains(\"//:t\")\n",
+                ..UPDATE
+            },
+        );
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&fixture.base_module),
+            FakeQuery::ok(&fixture.base_lock),
+            update_graph(),
+        ]);
+        let selection = resolve_edit(&fixture, &query);
+        assert_eq!(
+            selection.targets,
+            strings(&["//d:all", "@@leaf+//:lib", "@@user+//:lib"])
+        );
+        let graph = selection.graph.as_ref().expect("graph");
+        let seeds = strings(&["@@leaf+//:lib", "@@user+//:lib"]);
+        assert_eq!(graph.affected(&seeds), ["//d:lib", "//u:lib"]);
+    }
+
+    #[test]
     fn update_of_bazel_tools_dep_widens() {
         let fixture = edit_workspace(
             "dx-changed-update-cc-",
@@ -2126,15 +3150,42 @@ mod tests {
     }
 
     #[test]
-    fn non_version_module_edit_widens() {
+    fn module_call_edit_widens() {
         let fixture = edit_workspace("dx-changed-update-edit-", UPDATE);
         let edited = fixture.base_module.replace("\"root\"", "\"renamed\"");
         let query = FakeQuery::new(vec![FakeQuery::ok(&edited)]);
         assert_eq!(
             widened_reason(&fixture, &query),
-            "workspace input MODULE.bazel"
+            "MODULE.bazel changes module"
         );
         assert_eq!(query.calls().len(), 1);
+    }
+
+    #[test]
+    fn bump_next_to_an_unchanged_patched_override_narrows() {
+        let fixture = edit_workspace(
+            "dx-changed-update-patched-",
+            Update {
+                root_extra: "single_version_override(module_name = \"other\", patches = [\"//p:o.patch\"])\n",
+                ..UPDATE
+            },
+        );
+        write(
+            fixture.scratch.path(),
+            "p/o.patch",
+            "--- a/MODULE.bazel\n+++ b/MODULE.bazel\n-module(name = \"other\")\n+module(name = \"other\", compatibility_level = 1)\n",
+        )
+        .unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&fixture.base_module),
+            FakeQuery::ok(&fixture.base_lock),
+            update_graph(),
+        ]);
+        let selection = resolve_edit(&fixture, &query);
+        assert_eq!(
+            selection.targets,
+            strings(&["//d:all", "@@leaf+//:lib", "@@user+//:lib"])
+        );
     }
 
     #[test]
@@ -2144,7 +3195,8 @@ mod tests {
             fixture.scratch.path(),
             "MODULE.bazel.lock",
             &fixture.base_lock,
-        );
+        )
+        .unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&fixture.base_module)]);
         let selection = resolve_affected(
             &[change("MODULE.bazel", dx_adopt::ChangeKind::Modified)],
@@ -2152,7 +3204,7 @@ mod tests {
             &query,
             &[],
             &[],
-            base(),
+            Some(base()),
         )
         .expect("update resolves");
         assert_eq!(selection.targets, strings(&["//..."]));
@@ -2170,6 +3222,46 @@ mod tests {
         std::fs::remove_dir_all(fixture.scratch.path().join("cache")).expect("drop cache");
         let query = base_reads(&fixture);
         assert!(widened_reason(&fixture, &query).starts_with("no cached MODULE.bazel for "));
+    }
+
+    fn without_cached_leaf_1_0(fixture: &EditWorkspace) -> &'static str {
+        let text = "module(name = \"leaf\", version = \"1.0\")\n";
+        let hash = dx_digest::sha256_hex(text.as_bytes());
+        let dir = fixture
+            .scratch
+            .path()
+            .join("cache/content_addressable/sha256")
+            .join(hash);
+        std::fs::remove_dir_all(dir).expect("drop leaf 1.0");
+        text
+    }
+
+    #[test]
+    fn base_module_file_missing_from_the_cache_is_fetched_from_its_registry() {
+        let fixture = edit_workspace("dx-changed-update-fetch-", UPDATE);
+        let text = without_cached_leaf_1_0(&fixture);
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&fixture.base_module),
+            FakeQuery::ok(&fixture.base_lock),
+            update_graph(),
+        ])
+        .serving(LEAF_1_0, text);
+        let selection = resolve_edit(&fixture, &query);
+        assert_eq!(
+            selection.targets,
+            strings(&["//d:all", "@@leaf+//:lib", "@@user+//:lib"])
+        );
+    }
+
+    #[test]
+    fn fetched_module_file_with_wrong_hash_widens() {
+        let fixture = edit_workspace("dx-changed-update-fetch-hash-", UPDATE);
+        without_cached_leaf_1_0(&fixture);
+        let query = base_reads(&fixture).serving(LEAF_1_0, "module(name = \"leaf\")\n");
+        assert_eq!(
+            widened_reason(&fixture, &query),
+            "no cached MODULE.bazel for leaf@1.0"
+        );
     }
 
     #[test]
@@ -2192,7 +3284,7 @@ mod tests {
     }
 
     #[test]
-    fn unowned_lock_extension_change_widens() {
+    fn lock_extension_change_selects_its_repos() {
         let extra = serde_json::json!({"moduleExtensions": {"@@other+//:e.bzl%e": {"x": 1}}});
         let fixture = edit_workspace(
             "dx-changed-update-ext-",
@@ -2201,10 +3293,41 @@ mod tests {
                 ..UPDATE
             },
         );
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&fixture.base_module),
+            FakeQuery::ok(&fixture.base_lock),
+            graph_with_kinds(&[
+                ("//d:lib", "cc_library", &["@@leaf+//:lib"]),
+                ("//e:lib", "cc_library", &["@@other+//:lib"]),
+                ("//h:lib", "cc_library", &["@@other++e+hub//:lib"]),
+            ]),
+        ]);
+        let selection = resolve_edit(&fixture, &query);
+        assert_eq!(
+            selection.targets,
+            strings(&["//d:all", "@@leaf+//:lib", "@@other++e+hub//:lib"])
+        );
+        assert_eq!(
+            selection.widened.last().map(|entry| entry.repos.clone()),
+            Some(strings(&["@leaf", "@user", "@@other++e+*"]))
+        );
+    }
+
+    #[test]
+    fn lock_extension_change_widens_when_its_module_registers_its_repos() {
+        let extra = serde_json::json!({"moduleExtensions": {"@@other+//:e.bzl%e": {"x": 1}}});
+        let fixture = edit_workspace(
+            "dx-changed-update-ext-tc-",
+            Update {
+                other_extra: "e = use_extension(\"//:e.bzl\", \"e\")\nuse_repo(e, \"hub\")\nregister_toolchains(\"@hub//:all\")\n",
+                lock_extra: extra,
+                ..UPDATE
+            },
+        );
         let query = base_reads(&fixture);
         assert_eq!(
             widened_reason(&fixture, &query),
-            "MODULE.bazel.lock changed @@other+//:e.bzl%e"
+            "module other registers toolchains from @@other++e+*"
         );
     }
 
@@ -2220,22 +3343,481 @@ mod tests {
         let query = base_reads(&fixture);
         assert_eq!(
             widened_reason(&fixture, &query),
-            "MODULE.bazel has local_path_override for other"
+            "MODULE.bazel local_path_override for other hides its MODULE.bazel"
+        );
+    }
+
+    const GO_MODULE: &str = "module(name = \"root\")\n\
+bazel_dep(name = \"gazelle\", version = \"0.54.0\")\n\
+go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n\
+go_deps.from_file(go_mod = \"//:go.mod\")\n\
+use_repo(go_deps, \"com_github_x_y\")\n\
+tools = use_extension(\"//tools:extensions.bzl\", \"tools\")\n\
+tools.pin(name = \"lint\", version = \"1\")\n\
+use_repo(tools, \"lint\")\n\
+register_toolchains(\"//tc:all\")\n";
+
+    fn go_graph() -> QueryResult {
+        graph_with_kinds(&[
+            (
+                "//tools/ci:actionlint_test",
+                "sh_test",
+                &["@@gazelle++go_deps+com_github_rhysd_actionlint//cmd/actionlint:actionlint"],
+            ),
+            (
+                "//app:lib",
+                "go_library",
+                &["@@gazelle++go_deps+com_github_x_y//:y"],
+            ),
+            ("//lint:check", "sh_test", &["@@+tools+lint//:bin"]),
+            ("//other:lib", "cc_library", &["@@rules_cc+//:x"]),
+        ])
+    }
+
+    const GAZELLE: (&str, &str) = ("gazelle", "module(name = \"gazelle\")\n");
+
+    fn module_edit(prefix: &str, head: &str) -> (AffectedSelection, usize) {
+        registry_edit(prefix, GO_MODULE, head, &[GAZELLE])
+    }
+
+    fn write_registry(workspace: &Path, registry: &[(&str, &str)]) {
+        write(
+            workspace,
+            ".bazelrc",
+            &format!("common --repository_cache={}/cache\n", workspace.display()),
+        )
+        .unwrap();
+        let mut hashes = serde_json::Map::new();
+        for (name, text) in registry {
+            hashes.insert(
+                format!("https://bcr.bazel.build/modules/{name}/1.0/MODULE.bazel"),
+                cache_put(workspace, text).into(),
+            );
+        }
+        write(
+            workspace,
+            "MODULE.bazel.lock",
+            &serde_json::json!({"lockFileVersion": 24, "registryFileHashes": hashes}).to_string(),
+        )
+        .unwrap();
+    }
+
+    fn registry_edit(
+        prefix: &str,
+        before: &str,
+        head: &str,
+        registry: &[(&str, &str)],
+    ) -> (AffectedSelection, usize) {
+        let scratch = dx_test_scratch::scratch(prefix).unwrap();
+        let workspace = scratch.path();
+        write(workspace, "MODULE.bazel", head).unwrap();
+        write(
+            workspace,
+            "go.mod",
+            "module m\n\nrequire github.com/x/y v1.0.0\n",
+        )
+        .unwrap();
+        write_registry(workspace, registry);
+        let query = FakeQuery::new(vec![FakeQuery::ok(before), go_graph()]);
+        let selection = resolve_affected(
+            &[change("MODULE.bazel", dx_adopt::ChangeKind::Modified)],
+            workspace,
+            &query,
+            &[],
+            &[],
+            Some(base()),
+        )
+        .expect("module edit resolves");
+        (selection, query.calls().len())
+    }
+
+    const EVERY_GO_DEPS_USER: [&str; 2] = [
+        "@@gazelle++go_deps+com_github_rhysd_actionlint//cmd/actionlint:actionlint",
+        "@@gazelle++go_deps+com_github_x_y//:y",
+    ];
+
+    #[test]
+    fn dev_go_deps_usage_selects_every_go_deps_user() {
+        let head = format!(
+            "{GO_MODULE}dev = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\", dev_dependency = True)\n\
+dev.module(path = \"github.com/rhysd/actionlint\", sum = \"h1:a\", version = \"v1.7.13\")\n\
+use_repo(dev, \"com_github_rhysd_actionlint\")\n"
+        );
+        let (selection, _) = module_edit("dx-changed-dev-go-deps-", &head);
+        assert_eq!(selection.targets, strings(&EVERY_GO_DEPS_USER));
+        assert_eq!(
+            selection.widened,
+            [WidenedScope {
+                scope: "rdeps(//..., @@gazelle++go_deps+*, @@gazelle++go_deps+com_github_rhysd_actionlint)".to_owned(),
+                reason: "changed modules in MODULE.bazel".to_owned(),
+                repos: strings(&[
+                    "@@gazelle++go_deps+*",
+                    "@@gazelle++go_deps+com_github_rhysd_actionlint"
+                ]),
+            }]
+        );
+    }
+
+    const RULES_GO: (&str, &str) = (
+        "rules_go",
+        "module(name = \"rules_go\")\n\
+bazel_dep(name = \"gazelle\", version = \"1.0\")\n\
+go_sdk = use_extension(\"//go:extensions.bzl\", \"go_sdk\")\n\
+use_repo(go_sdk, \"go_toolchains\")\n\
+register_toolchains(\"@go_toolchains//:all\")\n\
+go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n\
+use_repo(go_deps, \"org_golang_google_protobuf\")\n",
+    );
+
+    #[test]
+    fn go_sdk_edit_widens_because_rules_go_registers_its_toolchains() {
+        let base = format!(
+            "{GO_MODULE}bazel_dep(name = \"rules_go\", version = \"1.0\")\n\
+go_sdk = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\")\n\
+go_sdk.download(version = \"1.25.0\")\n"
+        );
+        let head = base.replace("1.25.0", "1.26.0");
+        let (selection, _) =
+            registry_edit("dx-changed-go-sdk-", &base, &head, &[GAZELLE, RULES_GO]);
+        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(
+            selection.widened[0].reason,
+            "module rules_go registers toolchains from @@rules_go++go_sdk+*"
+        );
+        let base = format!("{GO_MODULE}bazel_dep(name = \"rules_go\", version = \"1.0\")\n");
+        let head = format!(
+            "{base}go_deps.module(path = \"github.com/x/y\", sum = \"h1:a\", version = \"v1.1.0\")\n"
+        );
+        let (selection, _) = registry_edit(
+            "dx-changed-go-deps-rules-go-",
+            &base,
+            &head,
+            &[GAZELLE, RULES_GO],
+        );
+        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(
+            selection.widened[0].reason,
+            "module rules_go also uses @@gazelle++go_deps+*"
+        );
+    }
+
+    #[test]
+    fn repo_passed_to_another_tag_widens() {
+        let base = format!(
+            "{GO_MODULE}bazel_dep(name = \"rules_rust\", version = \"1.0\")\n\
+http_file = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_file\")\n\
+http_file(name = \"protoc_bin\", sha256 = \"a\", urls = [\"https://example.com/protoc\"])\n\
+http_file(name = \"plain_bin\", sha256 = \"a\", urls = [\"https://example.com/plain\"])\n\
+crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\n\
+crate.annotation(crate = \"prost-build\", build_script_data = [\"@protoc_bin//file\"])\n"
+        );
+        let head = base.replace(
+            "name = \"protoc_bin\", sha256 = \"a\"",
+            "name = \"protoc_bin\", sha256 = \"b\"",
+        );
+        let (selection, _) = registry_edit(
+            "dx-changed-passed-repo-",
+            &base,
+            &head,
+            &[GAZELLE, RULES_RUST],
+        );
+        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(
+            selection.widened[0].reason,
+            "MODULE.bazel call names @protoc_bin"
+        );
+        let through_variable = |text: &str| {
+            text.replace(
+                "build_script_data = [\"@protoc_bin//file\"]",
+                "build_script_data = [PROTOC]",
+            )
+            .replace(
+                "crate.annotation(",
+                "PROTOC = \"@protoc_bin//file\"\ncrate.annotation(",
+            )
+        };
+        let (selection, _) = registry_edit(
+            "dx-changed-passed-var-",
+            &through_variable(&base),
+            &through_variable(&head),
+            &[GAZELLE, RULES_RUST],
+        );
+        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(
+            selection.widened[0].reason,
+            "MODULE.bazel call names @protoc_bin"
+        );
+        let head = base.replace(
+            "name = \"plain_bin\", sha256 = \"a\"",
+            "name = \"plain_bin\", sha256 = \"b\"",
+        );
+        let (selection, _) = registry_edit(
+            "dx-changed-plain-repo-",
+            &base,
+            &head,
+            &[GAZELLE, RULES_RUST],
+        );
+        assert_eq!(selection.targets, Vec::<String>::new());
+    }
+
+    #[test]
+    fn python_toolchain_edit_widens_and_pip_edit_narrows() {
+        let rules_python = (
+            "rules_python",
+            "module(name = \"rules_python\")\n\
+python = use_extension(\"//python/extensions:python.bzl\", \"python\")\n\
+use_repo(python, \"pythons_hub\")\n\
+register_toolchains(\"@pythons_hub//:all\")\n\
+pyrefly = use_extension(\"//python/private:pyrefly.bzl\", \"pyrefly\", dev_dependency = True)\n\
+use_repo(pyrefly, \"pyrefly_toolchains\")\n\
+register_toolchains(\"@pyrefly_toolchains//:all\", dev_dependency = True)\n",
+        );
+        let base = format!(
+            "{GO_MODULE}bazel_dep(name = \"rules_python\", version = \"1.0\")\n\
+python = use_extension(\"@rules_python//python/extensions:python.bzl\", \"python\")\n\
+python.toolchain(python_version = \"3.13\")\n\
+pip = use_extension(\"@rules_python//python/extensions:pip.bzl\", \"pip\")\n\
+pip.parse(hub_name = \"pypi\", python_version = \"3.13\")\n\
+use_repo(pip, \"pypi\")\n"
+        );
+        let head = base.replace(
+            "python.toolchain(python_version = \"3.13\")",
+            "python.toolchain(python_version = \"3.14\")",
+        );
+        let (selection, _) =
+            registry_edit("dx-changed-python-", &base, &head, &[GAZELLE, rules_python]);
+        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(
+            selection.widened[0].reason,
+            "module rules_python registers toolchains from @@rules_python++python+*"
+        );
+        let head = base.replace(
+            "pip.parse(hub_name = \"pypi\", python_version = \"3.13\")",
+            "pip.parse(hub_name = \"pypi\", python_version = \"3.14\")",
+        );
+        let (selection, _) =
+            registry_edit("dx-changed-pip-", &base, &head, &[GAZELLE, rules_python]);
+        assert!(selection.targets.is_empty(), "{:?}", selection.targets);
+        assert_eq!(
+            selection.widened.last().map(|entry| entry.scope.clone()),
+            Some("rdeps(//..., @@rules_python++pip+*)".to_owned())
+        );
+    }
+
+    #[test]
+    fn extension_of_a_module_outside_the_registry_widens() {
+        let (selection, _) = registry_edit(
+            "dx-changed-go-unregistered-",
+            GO_MODULE,
+            &format!(
+                "{GO_MODULE}go_deps.module(path = \"github.com/x/y\", sum = \"h1:a\", version = \"v1.1.0\")\n"
+            ),
+            &[],
+        );
+        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(
+            selection.widened[0].reason,
+            "changed @@gazelle++go_deps+* belongs to module gazelle, which has no registry MODULE.bazel"
+        );
+    }
+
+    #[test]
+    fn go_deps_tags_select_every_go_deps_user() {
+        for tag in [
+            "go_deps.module(path = \"github.com/x/y\", sum = \"h1:a\", version = \"v1.1.0\")\n",
+            "go_deps.module(path = \"github.com/fatih/color\", indirect = True, sum = \"h1:b\", version = \"v1.19.0\")\n",
+            "go_deps.gazelle_default_attributes(directives = [\"gazelle:proto disable\"])\n",
+        ] {
+            let (selection, _) = module_edit("dx-changed-go-tag-", &format!("{GO_MODULE}{tag}"));
+            assert_eq!(selection.targets, strings(&EVERY_GO_DEPS_USER), "{tag}");
+        }
+    }
+
+    #[test]
+    fn go_sum_update_selects_every_go_deps_user() {
+        let scratch = dx_test_scratch::scratch("dx-changed-go-sum-").unwrap();
+        let workspace = scratch.path();
+        write(workspace, "MODULE.bazel", GO_MODULE).unwrap();
+        write_registry(workspace, &[GAZELLE]);
+        write(
+            workspace,
+            "go.mod",
+            "module m\n\nrequire github.com/x/y v1.0.0\n",
+        )
+        .unwrap();
+        let sum = "github.com/x/y v1.0.0 h1:a\n";
+        write(
+            workspace,
+            Ecosystem::Go.lockfile(),
+            &sum.replace("h1:a", "h1:b"),
+        )
+        .unwrap();
+        let query = FakeQuery::new(vec![FakeQuery::ok(sum), go_graph()]);
+        let selection = resolve_affected(
+            &[change(
+                Ecosystem::Go.lockfile(),
+                dx_adopt::ChangeKind::Modified,
+            )],
+            workspace,
+            &query,
+            &[],
+            &[],
+            Some(base()),
+        )
+        .expect("go.sum narrows");
+        assert_eq!(selection.targets, strings(&EVERY_GO_DEPS_USER));
+        assert_eq!(
+            selection.widened,
+            [WidenedScope {
+                scope: "rdeps(//..., @@*+go_deps+*)".to_owned(),
+                reason: format!("changed Go modules in {}", Ecosystem::Go.lockfile()),
+                repos: strings(&["@@*+go_deps+*"]),
+            }]
+        );
+    }
+
+    #[test]
+    fn go_sum_update_widens_when_another_module_uses_go_deps() {
+        let scratch = dx_test_scratch::scratch("dx-changed-go-sum-shared-").unwrap();
+        let workspace = scratch.path();
+        write(
+            workspace,
+            "MODULE.bazel",
+            &format!("{GO_MODULE}bazel_dep(name = \"rules_go\", version = \"1.0\")\n"),
+        )
+        .unwrap();
+        write_registry(workspace, &[GAZELLE, RULES_GO]);
+        write(
+            workspace,
+            "go.mod",
+            "module m\n\nrequire google.golang.org/protobuf v1.36.0\n",
+        )
+        .unwrap();
+        let sum = "google.golang.org/protobuf v1.36.0 h1:a\n";
+        write(
+            workspace,
+            Ecosystem::Go.lockfile(),
+            &sum.replace("v1.36.0 h1:a", "v1.36.1 h1:b"),
+        )
+        .unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(sum),
+            graph_with_kinds(&[(
+                "//proto:foo_go_proto",
+                "go_proto_library",
+                &["@@rules_go+//proto:go_proto"],
+            )]),
+        ]);
+        let selection = resolve_affected(
+            &[change(
+                Ecosystem::Go.lockfile(),
+                dx_adopt::ChangeKind::Modified,
+            )],
+            workspace,
+            &query,
+            &[],
+            &[],
+            Some(base()),
+        )
+        .expect("go.sum widens");
+        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(
+            selection.widened[0].reason,
+            "module rules_go also uses @@gazelle++go_deps+*"
+        );
+    }
+
+    #[test]
+    fn root_extension_tag_edit_selects_that_extensions_users() {
+        let head = GO_MODULE.replace("version = \"1\")", "version = \"2\")");
+        let (selection, _) = module_edit("dx-changed-root-ext-", &head);
+        assert_eq!(selection.targets, strings(&["@@+tools+lint//:bin"]));
+    }
+
+    #[test]
+    fn register_toolchains_edit_still_widens() {
+        let head = GO_MODULE.replace("//tc:all", "//tc:other");
+        let (selection, calls) = module_edit("dx-changed-register-", &head);
+        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(
+            selection.widened[0].reason,
+            "MODULE.bazel changes register_toolchains"
+        );
+        assert_eq!(calls, 1);
+    }
+
+    #[test]
+    fn files_named_by_known_extension_tags_select_its_users() {
+        let scratch = dx_test_scratch::scratch("dx-changed-tag-file-").unwrap();
+        let workspace = scratch.path();
+        let module = GO_MODULE.replace(
+            "tools.pin(name = \"lint\", version = \"1\")",
+            "tools.pin(name = \"lint\", config = \"//tools:lint.json\")",
+        );
+        write(workspace, "MODULE.bazel", &module).unwrap();
+        write(workspace, "tools/lint.json", "{}\n").unwrap();
+        let query = FakeQuery::new(vec![go_graph()]);
+        let selection = resolve_affected(
+            &[change("tools/lint.json", dx_adopt::ChangeKind::Modified)],
+            workspace,
+            &query,
+            &[],
+            &[],
+            Some(base()),
+        )
+        .expect("tag file narrows");
+        assert_eq!(selection.targets, strings(&["@@+tools+lint//:bin"]));
+    }
+
+    #[test]
+    fn included_segment_edit_diffs_like_the_root_module() {
+        let scratch = dx_test_scratch::scratch("dx-changed-include-").unwrap();
+        let workspace = scratch.path();
+        let segment = "tools = use_extension(\"//tools:extensions.bzl\", \"tools\")\ntools.pin(name = \"lint\", version = \"1\")\nuse_repo(tools, \"lint\")\n";
+        write(
+            workspace,
+            "MODULE.bazel",
+            "module(name = \"root\")\ninclude(\"//deps:tools.MODULE.bazel\")\n",
+        )
+        .unwrap();
+        write(
+            workspace,
+            "deps/tools.MODULE.bazel",
+            &segment.replace("\"1\"", "\"2\""),
+        )
+        .unwrap();
+        let query = FakeQuery::new(vec![FakeQuery::ok(segment), go_graph()]);
+        let selection = resolve_affected(
+            &[change(
+                "deps/tools.MODULE.bazel",
+                dx_adopt::ChangeKind::Modified,
+            )],
+            workspace,
+            &query,
+            &[],
+            &[],
+            Some(base()),
+        )
+        .expect("segment narrows");
+        assert_eq!(selection.targets, strings(&["@@+tools+lint//:bin"]));
+        assert_eq!(
+            query.calls()[0].0,
+            strings(&["git", "show", "base:./deps/tools.MODULE.bazel"])
         );
     }
 
     #[test]
     fn nested_module_bazel_still_widens() {
-        let scratch = dx_test_scratch::scratch("dx-changed-nested-module-");
+        let scratch = dx_test_scratch::scratch("dx-changed-nested-module-").unwrap();
         let workspace = scratch.path();
-        write(workspace, "sub/MODULE.bazel", "module(name = \"sub\")\n");
+        write(workspace, "sub/MODULE.bazel", "module(name = \"sub\")\n").unwrap();
         let selection = resolve_affected(
             &[change("sub/MODULE.bazel", dx_adopt::ChangeKind::Modified)],
             workspace,
             &NeverQuery,
             &[],
             &[],
-            base(),
+            Some(base()),
         )
         .expect("nested module widens");
         assert_eq!(selection.targets, strings(&["//..."]));
@@ -2262,12 +3844,15 @@ mod tests {
             ]),
         ]);
         let selection = resolve_affected(
-            &[change("Cargo.lock", dx_adopt::ChangeKind::Modified)],
+            &[change(
+                Ecosystem::Cargo.lockfile(),
+                dx_adopt::ChangeKind::Modified,
+            )],
             workspace,
             &query,
             &[],
             &[],
-            base(),
+            Some(base()),
         )
         .expect("lock widens");
         assert_eq!(
@@ -2275,13 +3860,16 @@ mod tests {
             [
                 WidenedScope {
                     scope: "//...".to_owned(),
-                    reason: "changed crates in Cargo.lock reach toolchain //tc:prost".to_owned(),
+                    reason: format!(
+                        "changed crates in {} reach toolchain //tc:prost",
+                        Ecosystem::Cargo.lockfile()
+                    ),
                     repos: Vec::new(),
                 },
                 WidenedScope {
-                    scope: "rdeps(//..., @crates//:serde)".to_owned(),
-                    reason: "changed crates in Cargo.lock".to_owned(),
-                    repos: strings(&["@crates//:serde"]),
+                    scope: format!("rdeps(//..., {})", hub_label("cargo", "//:serde")),
+                    reason: format!("changed crates in {}", Ecosystem::Cargo.lockfile()),
+                    repos: vec![hub_label("cargo", "//:serde")],
                 },
             ]
         );
@@ -2289,23 +3877,34 @@ mod tests {
 
     #[test]
     fn pnpm_lock_update_selects_only_users_of_changed_packages() {
-        let scratch = dx_test_scratch::scratch("dx-changed-pnpm-lock-");
+        let scratch = dx_test_scratch::scratch("dx-changed-pnpm-lock-").unwrap();
         let workspace = scratch.path();
         write(
             workspace,
             "MODULE.bazel",
-            concat!(
-                "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n",
-                "npm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:pnpm-lock.yaml\")\n",
-            ),
+            &[
+                "bazel_dep(name = \"aspect_rules_js\", version = \"1.0\")\n".to_owned(),
+                "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n"
+                    .to_owned(),
+                format!(
+                    "npm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:{}\")\n",
+                    Ecosystem::Npm.lockfile()
+                ),
+            ]
+            .concat(),
+        )
+        .unwrap();
+        write_registry(
+            workspace,
+            &[("aspect_rules_js", "module(name = \"aspect_rules_js\")\n")],
         );
-        write(workspace, "BUILD.bazel", "");
+        write(workspace, "BUILD.bazel", "").unwrap();
         let lock = |lodash: &str| {
             format!(
                 "lockfileVersion: '9.0'\n\npackages:\n\n  left-pad@1.0.0:\n    resolution: {{integrity: sha512-a}}\n\n  lodash@{lodash}:\n    resolution: {{integrity: sha512-b}}\n"
             )
         };
-        write(workspace, "pnpm-lock.yaml", &lock("4.1.0"));
+        write(workspace, Ecosystem::Npm.lockfile(), &lock("4.1.0")).unwrap();
         let query = FakeQuery::new(vec![
             FakeQuery::ok(&lock("4.0.0")),
             graph(&[
@@ -2314,12 +3913,15 @@ mod tests {
             ]),
         ]);
         let selection = resolve_affected(
-            &[change("pnpm-lock.yaml", dx_adopt::ChangeKind::Modified)],
+            &[change(
+                Ecosystem::Npm.lockfile(),
+                dx_adopt::ChangeKind::Modified,
+            )],
             workspace,
             &query,
             &[],
             &[],
-            base(),
+            Some(base()),
         )
         .expect("pnpm lock narrows");
         assert_eq!(
@@ -2329,9 +3931,9 @@ mod tests {
         assert_eq!(
             selection.widened,
             [WidenedScope {
-                scope: "rdeps(//..., @npm//lodash)".to_owned(),
-                reason: "changed crates in pnpm-lock.yaml".to_owned(),
-                repos: strings(&["@npm//lodash"]),
+                scope: format!("rdeps(//..., {})", hub_label("npm", "//lodash")),
+                reason: format!("changed crates in {}", Ecosystem::Npm.lockfile()),
+                repos: vec![hub_label("npm", "//lodash")],
             }]
         );
     }
@@ -2345,21 +3947,24 @@ mod tests {
             graph(&[("//b:lib", &["@@rules_rust++crate+crates//:itoa"])]),
         ]);
         let selection = resolve_affected(
-            &[change("Cargo.lock", dx_adopt::ChangeKind::Modified)],
+            &[change(
+                Ecosystem::Cargo.lockfile(),
+                dx_adopt::ChangeKind::Modified,
+            )],
             workspace,
             &query,
             &[],
             &[],
-            base(),
+            Some(base()),
         )
         .expect("lock narrows");
         assert!(selection.targets.is_empty(), "{:?}", selection.targets);
         assert_eq!(
             selection.widened,
             [WidenedScope {
-                scope: "rdeps(//..., @crates//:serde)".to_owned(),
-                reason: "changed crates in Cargo.lock".to_owned(),
-                repos: strings(&["@crates//:serde"]),
+                scope: format!("rdeps(//..., {})", hub_label("cargo", "//:serde")),
+                reason: format!("changed crates in {}", Ecosystem::Cargo.lockfile()),
+                repos: vec![hub_label("cargo", "//:serde")],
             }]
         );
     }
@@ -2383,7 +3988,7 @@ mod tests {
             })
             .to_string()
         };
-        write(workspace, "cargo-bazel-lock.json", &lock("1.0.2"));
+        write(workspace, "cargo-bazel-lock.json", &lock("1.0.2")).unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&lock("1.0.1")), crate_graph()]);
         let selection = resolve_affected(
             &[change(
@@ -2394,106 +3999,135 @@ mod tests {
             &query,
             &[],
             &[],
-            base(),
+            Some(base()),
         )
         .expect("lock narrows");
         assert_eq!(
             selection.targets,
             strings(&["@@rules_rust++crate+crates//:serde"])
         );
-        assert_eq!(selection.widened[0].repos, strings(&["@crates//:serde"]));
+        assert_eq!(
+            selection.widened[0].repos,
+            vec![hub_label("cargo", "//:serde")]
+        );
     }
 
     #[test]
     fn unknown_lock_format_still_widens() {
         let scratch = crate_workspace("dx-changed-unknown-lock-");
         let workspace = scratch.path();
-        write(workspace, "x.lock", "x\n");
+        write(workspace, "x.lock", "x\n").unwrap();
         let selection = resolve_affected(
             &[change("x.lock", dx_adopt::ChangeKind::Modified)],
             workspace,
             &NeverQuery,
             &[],
             &[],
-            base(),
+            Some(base()),
         )
         .expect("unknown lock widens");
         assert_eq!(selection.targets, strings(&["//..."]));
         assert_eq!(selection.widened[0].reason, "workspace input x.lock");
-        assert!(selection.widened[0].repos.is_empty());
+        assert_eq!(selection.widened[0].repos, [] as [String; 0]);
     }
 
     #[test]
     fn added_deleted_or_unparsable_cargo_lock_widens() {
         let scratch = crate_workspace("dx-changed-added-lock-");
         let workspace = scratch.path();
-        let modified = [change("Cargo.lock", dx_adopt::ChangeKind::Modified)];
-        let added = FakeQuery::new(vec![FakeQuery::failed(
-            "fatal: path 'Cargo.lock' exists on disk, but not in 'base'\n",
-        )]);
-        let selection =
-            resolve_affected(&modified, workspace, &added, &[], &[], base()).expect("added widens");
+        let modified = [change(
+            Ecosystem::Cargo.lockfile(),
+            dx_adopt::ChangeKind::Modified,
+        )];
+        let added = FakeQuery::new(vec![FakeQuery::failed(&format!(
+            "fatal: path '{}' exists on disk, but not in 'base'\n",
+            Ecosystem::Cargo.lockfile()
+        ))]);
+        let selection = resolve_affected(&modified, workspace, &added, &[], &[], Some(base()))
+            .expect("added widens");
         assert_eq!(selection.targets, strings(&["//..."]));
-        assert_eq!(selection.widened[0].reason, "workspace input Cargo.lock");
+        assert_eq!(
+            selection.widened[0].reason,
+            format!("workspace input {}", Ecosystem::Cargo.lockfile())
+        );
 
         let unparsable = FakeQuery::new(vec![FakeQuery::ok("not toml [[[")]);
-        let selection = resolve_affected(&modified, workspace, &unparsable, &[], &[], base())
+        let selection = resolve_affected(&modified, workspace, &unparsable, &[], &[], Some(base()))
             .expect("unparsable widens");
         assert_eq!(selection.targets, strings(&["//..."]));
         assert!(
-            selection.widened[0]
-                .reason
-                .starts_with("cannot read Cargo.lock: invalid Cargo.lock"),
+            selection.widened[0].reason.starts_with(&format!(
+                "cannot read {}: invalid lock",
+                Ecosystem::Cargo.lockfile()
+            )),
             "{:?}",
             selection.widened
         );
 
         let broken = FakeQuery::new(vec![FakeQuery::failed("fatal: bad object base\n")]);
-        let selection =
-            resolve_affected(&modified, workspace, &broken, &[], &[], base()).expect("git widens");
+        let selection = resolve_affected(&modified, workspace, &broken, &[], &[], Some(base()))
+            .expect("git widens");
         assert_eq!(
             selection.widened[0].reason,
-            "cannot read Cargo.lock: git show failed: fatal: bad object base"
+            format!(
+                "cannot read {}: git show failed: fatal: bad object base (exit 2)",
+                Ecosystem::Cargo.lockfile()
+            )
         );
 
         let selection = resolve_affected(&modified, workspace, &NeverQuery, &[], &[], None)
             .expect("no base widens");
-        assert_eq!(selection.widened[0].reason, "workspace input Cargo.lock");
+        assert_eq!(
+            selection.widened[0].reason,
+            format!("workspace input {}", Ecosystem::Cargo.lockfile())
+        );
 
-        std::fs::remove_file(workspace.join("Cargo.lock")).expect("remove");
+        std::fs::remove_file(workspace.join(Ecosystem::Cargo.lockfile())).expect("remove");
         let selection = resolve_affected(
-            &[change("Cargo.lock", dx_adopt::ChangeKind::Deleted)],
+            &[change(
+                Ecosystem::Cargo.lockfile(),
+                dx_adopt::ChangeKind::Deleted,
+            )],
             workspace,
             &NeverQuery,
             &[],
             &[],
-            base(),
+            Some(base()),
         )
         .expect("deleted widens");
         assert_eq!(selection.targets, strings(&["//..."]));
-        assert_eq!(selection.widened[0].reason, "workspace input Cargo.lock");
+        assert_eq!(
+            selection.widened[0].reason,
+            format!("workspace input {}", Ecosystem::Cargo.lockfile())
+        );
     }
 
     #[test]
     fn lock_that_is_a_rule_input_keeps_its_owner() {
         let scratch = crate_workspace("dx-changed-owned-lock-");
         let workspace = scratch.path();
-        write(workspace, "BUILD.bazel", "");
+        write(workspace, "BUILD.bazel", "").unwrap();
         let query = FakeQuery::new(vec![
             FakeQuery::ok(&cargo_lock("1.0.1")),
             graph(&[
-                ("//:vendor", &["//:Cargo.lock"]),
+                (
+                    "//:vendor",
+                    &[&format!("//:{}", Ecosystem::Cargo.lockfile())],
+                ),
                 ("//a:lib", &["@@rules_rust++crate+crates//:serde"]),
                 ("//b:lib", &["//b:b.rs"]),
             ]),
         ]);
         let selection = resolve_affected(
-            &[change("Cargo.lock", dx_adopt::ChangeKind::Modified)],
+            &[change(
+                Ecosystem::Cargo.lockfile(),
+                dx_adopt::ChangeKind::Modified,
+            )],
             workspace,
             &query,
             &[],
             &[],
-            base(),
+            Some(base()),
         )
         .expect("owned lock narrows");
         assert_eq!(
@@ -2514,11 +4148,11 @@ mod tests {
         let mut affected_targets = Vec::new();
         let mut resolved_targets = Vec::new();
         for _ in 0..2 {
-            let scratch = dx_test_scratch::scratch("dx-changed-parity-");
+            let scratch = dx_test_scratch::scratch("dx-changed-parity-").unwrap();
             let workspace = scratch.path().to_path_buf();
-            write(&workspace, "pkg/BUILD.bazel", "");
-            write(&workspace, "pkg/a.py", "x = 1\n");
-            write(&workspace, "pkg/b.py", "x = 1\n");
+            write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+            write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+            write(&workspace, "pkg/b.py", "x = 1\n").unwrap();
             let affected_query = FakeQuery::new(vec![graph(&rules)]);
             let affected = resolve_affected(
                 &workspace_files
@@ -2532,7 +4166,7 @@ mod tests {
                 None,
             )
             .expect("affected");
-            assert!(affected.widened.is_empty());
+            assert_eq!(affected.widened, [] as [WidenedScope; 0]);
             assert_eq!(affected_query.calls().len(), 1);
             assert!(affected.graph.is_some());
             affected_targets.push(affected.targets);
@@ -2555,9 +4189,9 @@ mod tests {
 
     #[test]
     fn resolve_rejects_deleted_paths_that_affected_widens() {
-        let scratch = dx_test_scratch::scratch("dx-changed-deleted-parity-");
+        let scratch = dx_test_scratch::scratch("dx-changed-deleted-parity-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         let err = resolve(&strings(&["pkg/gone.py"]), &workspace, &NeverQuery, &[])
             .expect_err("deleted path has no worktree file");
         assert_eq!(
@@ -2566,7 +4200,7 @@ mod tests {
                 scope: "pkg/gone.py".to_owned(),
             }
         );
-        let query = FakeQuery::new(vec![graph(&[])]);
+        let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &[])])]);
         let selection = resolve_affected(
             &[change("pkg/gone.py", dx_adopt::ChangeKind::Deleted)],
             &workspace,
@@ -2581,10 +4215,10 @@ mod tests {
 
     #[test]
     fn control_names_fail_before_any_query() {
-        let scratch = dx_test_scratch::scratch("dx-changed-control-");
+        let scratch = dx_test_scratch::scratch("dx-changed-control-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/ok.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/ok.py", "x = 1\n").unwrap();
         let err = resolve_affected(
             &[change("pkg/we\nird.py", dx_adopt::ChangeKind::Added)],
             &workspace,
@@ -2604,7 +4238,7 @@ mod tests {
 
     #[test]
     fn escaping_paths_fail_before_any_query() {
-        let scratch = dx_test_scratch::scratch("dx-changed-escape-");
+        let scratch = dx_test_scratch::scratch("dx-changed-escape-").unwrap();
         let workspace = scratch.path().to_path_buf();
         for scope in ["../escape.py", "pkg/../../escape.py", "/abs/path.py"] {
             let err = resolve_affected(
@@ -2628,9 +4262,9 @@ mod tests {
 
     #[test]
     fn files_without_enclosing_package_widen_to_repository() {
-        let scratch = dx_test_scratch::scratch("dx-changed-no-package-");
+        let scratch = dx_test_scratch::scratch("dx-changed-no-package-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "docs/guide.md", "# guide\n");
+        write(&workspace, "docs/guide.md", "# guide\n").unwrap();
         let selection = resolve_affected(
             &[change("docs/guide.md", dx_adopt::ChangeKind::Added)],
             &workspace,
@@ -2650,11 +4284,11 @@ mod tests {
 
     #[test]
     fn nested_packages_widen_to_the_nearest_pattern() {
-        let scratch = dx_test_scratch::scratch("dx-changed-nested-");
+        let scratch = dx_test_scratch::scratch("dx-changed-nested-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "outer/BUILD.bazel", "");
-        write(&workspace, "outer/inner/BUILD.bazel", "");
-        let query = FakeQuery::new(vec![graph(&[])]);
+        write(&workspace, "outer/BUILD.bazel", "").unwrap();
+        write(&workspace, "outer/inner/BUILD.bazel", "").unwrap();
+        let query = FakeQuery::new(vec![graph(&[("//outer/inner:lib", &[])])]);
         let selection = resolve_affected(
             &[change("outer/inner/gone.py", dx_adopt::ChangeKind::Deleted)],
             &workspace,
@@ -2668,17 +4302,18 @@ mod tests {
     }
 
     fn bzl_workspace(prefix: &str) -> tempfile::TempDir {
-        let scratch = dx_test_scratch::scratch(prefix);
+        let scratch = dx_test_scratch::scratch(prefix).unwrap();
         let workspace = scratch.path();
-        write(workspace, "MODULE.bazel", "module(name = \"demo\")\n");
-        write(workspace, "tools/BUILD.bazel", "");
-        write(workspace, "tools/defs.bzl", "x = 1\n");
+        write(workspace, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
+        write(workspace, "tools/BUILD.bazel", "").unwrap();
+        write(workspace, "tools/defs.bzl", "x = 1\n").unwrap();
         write(
             workspace,
             "app/BUILD.bazel",
             "load(\"//tools:defs.bzl\", \"x\")\n",
-        );
-        write(workspace, "app/main.py", "x = 1\n");
+        )
+        .unwrap();
+        write(workspace, "app/main.py", "x = 1\n").unwrap();
         scratch
     }
 
@@ -2733,8 +4368,8 @@ mod tests {
     fn scl_loaded_through_bzl_selects_only_that_package() {
         let scratch = bzl_workspace("dx-changed-scl-one-");
         let workspace = scratch.path();
-        write(workspace, "tools/x.scl", "X = 1\n");
-        write(workspace, "tools/defs.bzl", "load(\":x.scl\", \"X\")\n");
+        write(workspace, "tools/x.scl", "X = 1\n").unwrap();
+        write(workspace, "tools/defs.bzl", "load(\":x.scl\", \"X\")\n").unwrap();
         let query = FakeQuery::new(vec![graph(&[])]);
         let selection = bzl_resolve(
             workspace,
@@ -2757,7 +4392,8 @@ mod tests {
             workspace,
             "app/BUILD.bazel",
             "load(\"//tools:x.scl\", \"X\")\n",
-        );
+        )
+        .unwrap();
         let query = FakeQuery::new(Vec::new());
         let selection = bzl_resolve(
             workspace,
@@ -2776,7 +4412,7 @@ mod tests {
     fn bzl_loaded_by_nothing_selects_nothing() {
         let scratch = bzl_workspace("dx-changed-bzl-none-");
         let workspace = scratch.path();
-        write(workspace, "app/BUILD.bazel", "");
+        write(workspace, "app/BUILD.bazel", "").unwrap();
         let query = FakeQuery::new(vec![graph(&[])]);
         let selection = bzl_resolve(
             workspace,
@@ -2785,14 +4421,14 @@ mod tests {
             &[],
         );
         assert!(selection.targets.is_empty(), "{:?}", selection.targets);
-        assert!(selection.widened.is_empty());
+        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
     }
 
     #[test]
     fn bzl_owned_by_a_rule_keeps_its_owner() {
         let scratch = bzl_workspace("dx-changed-bzl-owned-");
         let workspace = scratch.path();
-        write(workspace, "app/BUILD.bazel", "");
+        write(workspace, "app/BUILD.bazel", "").unwrap();
         let query = FakeQuery::new(vec![graph(&[("//tools:defs", &["//tools:defs.bzl"])])]);
         let selection = bzl_resolve(
             workspace,
@@ -2801,42 +4437,62 @@ mod tests {
             &[],
         );
         assert_eq!(selection.targets, strings(&["//tools:defs"]));
-        assert!(selection.widened.is_empty());
+        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
     }
 
     #[test]
-    fn bzl_used_by_module_extension_widens() {
+    fn bzl_used_by_module_extension_selects_its_users() {
         let scratch = bzl_workspace("dx-changed-bzl-extension-");
         let workspace = scratch.path();
         write(
             workspace,
             "MODULE.bazel",
-            "module(name = \"demo\")\nx = use_extension(\"//tools:defs.bzl\", \"x\")\n",
-        );
-        let query = FakeQuery::new(vec![graph(&[])]);
+            "module(name = \"demo\")\nx = use_extension(\"//tools:defs.bzl\", \"x\")\nuse_repo(x, \"xr\")\n",
+        )
+        .unwrap();
+        let query = FakeQuery::new(vec![graph(&[
+            ("//app:a", &["@@+x+xr//:lib"]),
+            ("//app:b", &["@@+x2+other//:lib", "@@rules_cc+//:cc"]),
+            ("//app:c", &["@@+xy+other//:lib"]),
+        ])]);
         let selection = bzl_resolve(
             workspace,
             &[change("tools/defs.bzl", dx_adopt::ChangeKind::Modified)],
             &query,
             &[],
         );
-        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(
+            selection.targets,
+            strings(&["//app:all", "@@+x+xr//:lib", "@@+x2+other//:lib"])
+        );
         assert_eq!(
             selection.widened,
-            widened(&[("//...", "module extension input tools/defs.bzl")])
+            [
+                WidenedScope {
+                    scope: "//app:all".to_owned(),
+                    reason: "loads tools/defs.bzl".to_owned(),
+                    repos: Vec::new(),
+                },
+                WidenedScope {
+                    scope: "rdeps(//..., @@+x+*)".to_owned(),
+                    reason: "changed module extension x in tools/defs.bzl".to_owned(),
+                    repos: strings(&["@@+x+*"]),
+                }
+            ]
         );
     }
 
     #[test]
-    fn extension_helper_bzl_widens() {
+    fn extension_helper_bzl_widens_when_its_repos_register_toolchains() {
         let scratch = bzl_workspace("dx-changed-bzl-helper-");
         let workspace = scratch.path();
         write(
             workspace,
             "MODULE.bazel",
-            "module(name = \"demo\")\nx = use_extension(\"//tools:ext.bzl\", \"x\")\n",
-        );
-        write(workspace, "tools/ext.bzl", "load(\":defs.bzl\", \"x\")\n");
+            "module(name = \"demo\")\nx = use_extension(\"//tools:ext.bzl\", \"x\")\nuse_repo(x, \"xr\")\nregister_toolchains(\"@xr//:all\")\n",
+        )
+        .unwrap();
+        write(workspace, "tools/ext.bzl", "load(\":defs.bzl\", \"x\")\n").unwrap();
         let query = FakeQuery::new(vec![graph(&[])]);
         let selection = bzl_resolve(
             workspace,
@@ -2852,14 +4508,15 @@ mod tests {
     }
 
     #[test]
-    fn aspect_input_bzl_widens() {
+    fn aspect_input_bzl_widens_only_aspects() {
         let scratch = bzl_workspace("dx-changed-bzl-aspect-");
         let workspace = scratch.path();
         write(
             workspace,
             "core/quality/aspects.bzl",
             "load(\"//tools:defs.bzl\", \"x\")\n",
-        );
+        )
+        .unwrap();
         let query = FakeQuery::new(vec![graph(&[])]);
         let selection = bzl_resolve(
             workspace,
@@ -2867,11 +4524,314 @@ mod tests {
             &query,
             &["@demo//core/quality:aspects.bzl%lint_aspect"],
         );
-        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(selection.targets, strings(&["//app:all"]));
         assert_eq!(
             selection.widened,
-            widened(&[("//...", "aspect input tools/defs.bzl")])
+            widened(&[("//app:all", "loads tools/defs.bzl")])
         );
+        assert_eq!(
+            selection.aspect_widened,
+            aspect_widened(
+                "aspect input tools/defs.bzl",
+                "@demo//core/quality:aspects.bzl%lint_aspect"
+            )
+        );
+    }
+
+    fn aspect_widened(reason: &str, aspect: &str) -> Vec<AspectWidening> {
+        vec![AspectWidening {
+            reason: reason.to_owned(),
+            aspects: BTreeSet::from([aspect.to_owned()]),
+        }]
+    }
+
+    fn implicit_workspace(prefix: &str) -> tempfile::TempDir {
+        let scratch = bzl_workspace(prefix);
+        let workspace = scratch.path();
+        write(
+            workspace,
+            "core/quality/aspects.bzl",
+            "lint_aspect = aspect(attrs = {\"_runner\": attr.label(default = \"@demo//runner\")})\n",
+        )
+        .unwrap();
+        write(workspace, "runner/BUILD.bazel", "").unwrap();
+        write(workspace, "runner/main.rs", "fn main() {}\n").unwrap();
+        write(workspace, "cfg/BUILD.bazel", "").unwrap();
+        write(workspace, "cfg/typos.toml", "\n").unwrap();
+        write(
+            workspace,
+            ".bazelrc",
+            "common --//cfg:workspace=//cfg:policy\n",
+        )
+        .unwrap();
+        scratch
+    }
+
+    fn implicit_graph() -> QueryResult {
+        graph(&[
+            ("//runner:runner", &["//runner:main.rs"]),
+            ("//cfg:typos", &["//cfg:typos.toml"]),
+            ("//cfg:policy", &["//cfg:typos"]),
+            ("//app:lib", &["//app:main.py"]),
+        ])
+    }
+
+    #[test]
+    fn changes_that_reach_an_aspect_tool_widen_lint_but_keep_their_owners() {
+        let scratch = implicit_workspace("dx-changed-implicit-aspect-");
+        let workspace = scratch.path();
+        let query = FakeQuery::new(vec![implicit_graph()]);
+        let selection = bzl_resolve(
+            workspace,
+            &[change("runner/main.rs", dx_adopt::ChangeKind::Modified)],
+            &query,
+            &["@demo//core/quality:aspects.bzl%lint_aspect"],
+        );
+        assert_eq!(selection.targets, strings(&["//runner:runner"]));
+        assert!(selection.widened.is_empty(), "{:?}", selection.widened);
+        assert_eq!(
+            selection.aspect_widened,
+            aspect_widened(
+                "changed files reach //runner:runner, which aspects use",
+                "@demo//core/quality:aspects.bzl%lint_aspect"
+            )
+        );
+    }
+
+    #[test]
+    fn changes_that_reach_a_bazelrc_aspect_tool_widen_everything() {
+        let scratch = implicit_workspace("dx-changed-implicit-rc-aspect-");
+        let workspace = scratch.path();
+        write(
+            workspace,
+            ".bazelrc",
+            "build --aspects=//core/quality:aspects.bzl%lint_aspect\n",
+        )
+        .unwrap();
+        let query = FakeQuery::new(vec![implicit_graph()]);
+        let selection = bzl_resolve(
+            workspace,
+            &[change("runner/main.rs", dx_adopt::ChangeKind::Modified)],
+            &query,
+            &["@demo//core/quality:aspects.bzl%lint_aspect"],
+        );
+        assert!(selection.targets.contains(&"//...".to_owned()));
+        assert_eq!(
+            selection.widened,
+            widened(&[(
+                "//...",
+                "changed files reach //runner:runner, which bazelrc flags use"
+            )])
+        );
+        assert!(
+            selection.aspect_widened.is_empty(),
+            "{:?}",
+            selection.aspect_widened
+        );
+    }
+
+    #[test]
+    fn changes_that_reach_a_native_flag_value_widen() {
+        let scratch = implicit_workspace("dx-changed-implicit-flag-");
+        let workspace = scratch.path();
+        write(
+            workspace,
+            ".bazelrc",
+            "build --extra_toolchains=//cfg:policy\n",
+        )
+        .unwrap();
+        let query = FakeQuery::new(vec![implicit_graph()]);
+        let selection = bzl_resolve(
+            workspace,
+            &[change("cfg/typos.toml", dx_adopt::ChangeKind::Modified)],
+            &query,
+            &["@demo//core/quality:aspects.bzl%lint_aspect"],
+        );
+        assert!(selection.targets.contains(&"//...".to_owned()));
+        assert_eq!(
+            selection.widened,
+            widened(&[(
+                "//...",
+                "changed files reach //cfg:policy, which bazelrc flags use"
+            )])
+        );
+        assert!(
+            selection.aspect_widened.is_empty(),
+            "{:?}",
+            selection.aspect_widened
+        );
+    }
+
+    fn policy_workspace(prefix: &str, module: &str) -> tempfile::TempDir {
+        let scratch = dx_test_scratch::scratch(prefix).unwrap();
+        let workspace = scratch.path();
+        write(
+            workspace,
+            "MODULE.bazel",
+            &format!("module(name = \"{module}\")\n"),
+        )
+        .unwrap();
+        write(
+            workspace,
+            "core/quality/aspects.bzl",
+            "lint_aspect = aspect(attrs = {\"_policy\": attr.label(default = \"//config:workspace\")})\n",
+        )
+        .unwrap();
+        write(
+            workspace,
+            ".bazelrc",
+            "common --@rules_dx//config:workspace=//.dx:policy\n",
+        )
+        .unwrap();
+        write(workspace, ".dx/BUILD.bazel", "").unwrap();
+        write(workspace, ".dx/config/typos/base.toml", "\n").unwrap();
+        write(workspace, "app/BUILD.bazel", "").unwrap();
+        write(workspace, "app/main.py", "x = 1\n").unwrap();
+        scratch
+    }
+
+    #[test]
+    fn tool_config_reaching_the_policy_setting_selects_its_readers() {
+        let scratch = policy_workspace("dx-changed-policy-root-", "rules_dx");
+        let workspace = scratch.path();
+        let query = FakeQuery::new(vec![graph(&[
+            ("//.dx:typos", &["//.dx:config/typos/base.toml"]),
+            ("//.dx:policy", &["//.dx:typos"]),
+            ("//.dx:typos_base_test", &["//.dx:config/typos/base.toml"]),
+            ("//config:workspace", &["//config:default_workspace_policy"]),
+            ("//config:policy_subject", &["//config:workspace"]),
+            ("//app:lib", &["//app:main.py"]),
+            ("//app:lib_test", &["//app:lib"]),
+        ])]);
+        let selection = bzl_resolve(
+            workspace,
+            &[change(
+                ".dx/config/typos/base.toml",
+                dx_adopt::ChangeKind::Modified,
+            )],
+            &query,
+            &["@rules_dx//core/quality:aspects.bzl%lint_aspect"],
+        );
+        assert_eq!(
+            selection.targets,
+            strings(&[
+                "//.dx:typos",
+                "//.dx:typos_base_test",
+                "//config:policy_subject",
+                "//config:workspace",
+            ])
+        );
+        assert_eq!(
+            selection.widened,
+            vec![WidenedScope {
+                scope: "rdeps(//..., //config:workspace)".to_owned(),
+                reason: "changed files reach //.dx:policy, the value of //config:workspace"
+                    .to_owned(),
+                repos: strings(&["//config:workspace"]),
+            }]
+        );
+        let affected = selection.graph.expect("graph").affected(&selection.targets);
+        assert!(
+            affected.contains(&"//.dx:policy".to_owned()),
+            "{affected:?}"
+        );
+        assert!(
+            !affected.iter().any(|label| label.starts_with("//app:")),
+            "{affected:?}"
+        );
+    }
+
+    #[test]
+    fn tool_config_in_a_consumer_selects_the_readers_of_the_external_setting() {
+        let scratch = policy_workspace("dx-changed-policy-consumer-", "demo");
+        let workspace = scratch.path();
+        let query = FakeQuery::new(vec![graph(&[
+            ("//.dx:typos", &["//.dx:config/typos/base.toml"]),
+            ("//.dx:policy", &["//.dx:typos"]),
+            ("//.dx:typos_base_test", &["//.dx:config/typos/base.toml"]),
+            ("//lint:policy_subject", &["@@rules_dx+//config:workspace"]),
+            ("//lint:policy_test", &["//lint:policy_subject"]),
+            ("//app:lib", &["//app:main.py"]),
+            ("//app:lib_test", &["//app:lib"]),
+        ])]);
+        let selection = bzl_resolve(
+            workspace,
+            &[change(
+                ".dx/config/typos/base.toml",
+                dx_adopt::ChangeKind::Modified,
+            )],
+            &query,
+            &["@rules_dx//core/quality:aspects.bzl%lint_aspect"],
+        );
+        assert_eq!(
+            selection.targets,
+            strings(&[
+                "//.dx:typos",
+                "//.dx:typos_base_test",
+                "//lint:policy_subject",
+                "//lint:policy_test",
+            ])
+        );
+        assert_eq!(
+            selection.widened,
+            vec![WidenedScope {
+                scope: "rdeps(//..., @rules_dx//config:workspace)".to_owned(),
+                reason:
+                    "changed files reach //.dx:policy, the value of @rules_dx//config:workspace"
+                        .to_owned(),
+                repos: strings(&["@rules_dx//config:workspace"]),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_toolchain_reading_the_setting_widens() {
+        let scratch = policy_workspace("dx-changed-policy-toolchain-", "demo");
+        let workspace = scratch.path();
+        let query = FakeQuery::new(vec![graph_with_kinds(&[
+            (
+                "//.dx:typos",
+                "typos_config",
+                &["//.dx:config/typos/base.toml"],
+            ),
+            ("//.dx:policy", "dx_generated_policy", &["//.dx:typos"]),
+            (
+                "//tc:linter",
+                "toolchain",
+                &["@@rules_dx+//config:workspace"],
+            ),
+        ])]);
+        let selection = bzl_resolve(
+            workspace,
+            &[change(
+                ".dx/config/typos/base.toml",
+                dx_adopt::ChangeKind::Modified,
+            )],
+            &query,
+            &["@rules_dx//core/quality:aspects.bzl%lint_aspect"],
+        );
+        assert!(selection.targets.contains(&"//...".to_owned()));
+        assert!(
+            selection.widened.iter().any(|entry| entry.scope == "//..."
+                && entry.reason == "readers of //.dx:policy reach toolchain //tc:linter"),
+            "{:?}",
+            selection.widened
+        );
+    }
+
+    #[test]
+    fn changes_no_aspect_or_flag_uses_keep_their_owners() {
+        let scratch = implicit_workspace("dx-changed-implicit-none-");
+        let workspace = scratch.path();
+        let query = FakeQuery::new(vec![implicit_graph()]);
+        let selection = bzl_resolve(
+            workspace,
+            &[change("app/main.py", dx_adopt::ChangeKind::Modified)],
+            &query,
+            &["@demo//core/quality:aspects.bzl%lint_aspect"],
+        );
+        assert_eq!(selection.targets, strings(&["//app:lib"]));
+        assert!(selection.widened.is_empty(), "{:?}", selection.widened);
     }
 
     #[test]
@@ -2882,12 +4842,14 @@ mod tests {
             workspace,
             "MODULE.bazel",
             "module(name = \"demo\")\nregister_toolchains(\"//tools/tc:all\")\n",
-        );
+        )
+        .unwrap();
         write(
             workspace,
             "tools/tc/BUILD.bazel",
             "load(\"//tools:defs.bzl\", \"x\")\n",
-        );
+        )
+        .unwrap();
         let query = FakeQuery::new(vec![graph(&[])]);
         let selection = bzl_resolve(
             workspace,
@@ -2906,7 +4868,7 @@ mod tests {
     fn unreadable_module_widens_bzl_changes() {
         let scratch = bzl_workspace("dx-changed-bzl-bad-module-");
         let workspace = scratch.path();
-        write(workspace, "MODULE.bazel", "module(name = \n");
+        write(workspace, "MODULE.bazel", "module(name = \n").unwrap();
         let query = FakeQuery::new(vec![graph(&[])]);
         let selection = bzl_resolve(
             workspace,
@@ -2929,7 +4891,7 @@ mod tests {
     fn unparsable_build_file_widens_bzl_changes() {
         let scratch = bzl_workspace("dx-changed-bzl-bad-build-");
         let workspace = scratch.path();
-        write(workspace, "app/BUILD.bazel", "load(\"//tools:defs.bzl\"\n");
+        write(workspace, "app/BUILD.bazel", "load(\"//tools:defs.bzl\"\n").unwrap();
         let query = FakeQuery::new(vec![graph(&[])]);
         let selection = bzl_resolve(
             workspace,
@@ -2961,8 +4923,8 @@ mod tests {
             &[],
         );
         assert!(selection.targets.is_empty(), "{:?}", selection.targets);
-        assert!(selection.widened.is_empty());
-        assert!(query.calls().is_empty());
+        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(query.calls(), [] as [(Vec<String>, std::path::PathBuf); 0]);
     }
 
     #[test]
@@ -2988,13 +4950,14 @@ mod tests {
     fn mixed_bzl_and_source_changes_get_per_package_reasons() {
         let scratch = bzl_workspace("dx-changed-bzl-mixed-");
         let workspace = scratch.path();
-        write(workspace, "tools/more.bzl", "y = 1\n");
-        write(workspace, "BUILD", "load(\"//tools:more.bzl\", \"y\")\n");
+        write(workspace, "tools/more.bzl", "y = 1\n").unwrap();
+        write(workspace, "BUILD", "load(\"//tools:more.bzl\", \"y\")\n").unwrap();
         write(
             workspace,
             "lib/BUILD.bazel",
             "load(\"//tools:defs.bzl\", \"x\")\nload(\"//tools:more.bzl\", \"y\")\n",
-        );
+        )
+        .unwrap();
         let query = FakeQuery::new(vec![graph(&[("//app:bin", &["//app:main.py"])])]);
         let selection = bzl_resolve(
             workspace,
@@ -3023,11 +4986,11 @@ mod tests {
 
     #[test]
     fn unrelated_unowned_files_stay_in_their_package() {
-        let scratch = dx_test_scratch::scratch("dx-changed-unrelated-");
+        let scratch = dx_test_scratch::scratch("dx-changed-unrelated-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/notes.txt", "x\n");
-        let query = FakeQuery::new(vec![graph(&[])]);
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/notes.txt", "x\n").unwrap();
+        let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &[])])]);
         let selection = resolve_affected(
             &[change("pkg/notes.txt", dx_adopt::ChangeKind::Modified)],
             &workspace,
@@ -3042,10 +5005,10 @@ mod tests {
 
     #[test]
     fn spaced_names_resolve_verbatim() {
-        let scratch = dx_test_scratch::scratch("dx-changed-spaced-");
+        let scratch = dx_test_scratch::scratch("dx-changed-spaced-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/space name.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/space name.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &["//pkg:space name.py"])])]);
         let selection = resolve_affected(
             &[change("pkg/space name.py", dx_adopt::ChangeKind::Added)],
@@ -3062,10 +5025,10 @@ mod tests {
 
     #[test]
     fn ownership_failures_stay_query_failed() {
-        let scratch = dx_test_scratch::scratch("dx-changed-owner-fail-");
+        let scratch = dx_test_scratch::scratch("dx-changed-owner-fail-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::failed("ERROR: no such package\nmore\n")]);
         let err = resolve_affected(
             &[change("pkg/a.py", dx_adopt::ChangeKind::Modified)],
@@ -3087,11 +5050,11 @@ mod tests {
 
     #[test]
     fn partially_owned_batches_widen_only_the_orphans() {
-        let scratch = dx_test_scratch::scratch("dx-changed-partial-");
+        let scratch = dx_test_scratch::scratch("dx-changed-partial-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/owned.py", "x = 1\n");
-        write(&workspace, "pkg/orphan.py", "x = 1\n");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/owned.py", "x = 1\n").unwrap();
+        write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &["//pkg:owned.py"])])]);
         let selection = resolve_affected(
             &[
@@ -3112,7 +5075,7 @@ mod tests {
 
     #[test]
     fn working_tree_collects_staged_unstaged_and_untracked() {
-        let scratch = dx_test_scratch::scratch("dx-changed-worktree-");
+        let scratch = dx_test_scratch::scratch("dx-changed-worktree-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![
             FakeQuery::raw(b"M\0pkg/a.py\0".to_vec()),
@@ -3122,7 +5085,7 @@ mod tests {
         let changes =
             collect_working_tree(Path::new("/hermetic/git"), &workspace, &query).expect("collect");
         let mut paths: Vec<&str> = changes.iter().map(|change| change.path.as_str()).collect();
-        paths.sort();
+        paths.sort_unstable();
         assert_eq!(paths, vec!["pkg/a.py", "pkg/b.py", "pkg/c.py"]);
         let untracked = changes
             .iter()
@@ -3150,7 +5113,7 @@ mod tests {
 
     #[test]
     fn working_tree_dedupes_across_inputs() {
-        let scratch = dx_test_scratch::scratch("dx-changed-worktree-dedupe-");
+        let scratch = dx_test_scratch::scratch("dx-changed-worktree-dedupe-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![
             FakeQuery::raw(b"M\0pkg/a.py\0".to_vec()),
@@ -3165,7 +5128,7 @@ mod tests {
 
     #[test]
     fn untracked_dx_config_is_a_change() {
-        let scratch = dx_test_scratch::scratch("dx-changed-untracked-config-");
+        let scratch = dx_test_scratch::scratch("dx-changed-untracked-config-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![
             FakeQuery::raw(Vec::new()),
@@ -3180,7 +5143,7 @@ mod tests {
 
     #[test]
     fn untracked_dx_state_is_not_a_change() {
-        let scratch = dx_test_scratch::scratch("dx-changed-untracked-state-");
+        let scratch = dx_test_scratch::scratch("dx-changed-untracked-state-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![
             FakeQuery::raw(Vec::new()),
@@ -3195,7 +5158,7 @@ mod tests {
 
     #[test]
     fn untracked_names_must_be_utf8() {
-        let scratch = dx_test_scratch::scratch("dx-changed-untracked-utf8-");
+        let scratch = dx_test_scratch::scratch("dx-changed-untracked-utf8-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![
             FakeQuery::raw(b"M\0pkg/a.py\0".to_vec()),
@@ -3209,7 +5172,7 @@ mod tests {
 
     #[test]
     fn range_diffs_base_against_head() {
-        let scratch = dx_test_scratch::scratch("dx-changed-range-");
+        let scratch = dx_test_scratch::scratch("dx-changed-range-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::raw(b"M\0pkg/a.py\0".to_vec())]);
         let changes = collect_range(
@@ -3232,7 +5195,7 @@ mod tests {
 
     #[test]
     fn merge_base_returns_the_trimmed_sha() {
-        let scratch = dx_test_scratch::scratch("dx-changed-merge-base-");
+        let scratch = dx_test_scratch::scratch("dx-changed-merge-base-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::raw(b"  abc123\n".to_vec())]);
         let base = merge_base(
@@ -3252,7 +5215,7 @@ mod tests {
     #[test]
     fn merge_base_rejects_empty_and_ambiguous_output() {
         for (name, stdout) in [("empty", b"".to_vec()), ("two", b"a\nb\n".to_vec())] {
-            let scratch = dx_test_scratch::scratch("dx-changed-merge-base-bad-");
+            let scratch = dx_test_scratch::scratch("dx-changed-merge-base-bad-").unwrap();
             let workspace = scratch.path().to_path_buf();
             let query = FakeQuery::new(vec![FakeQuery::raw(stdout)]);
             let err = merge_base(
@@ -3269,7 +5232,7 @@ mod tests {
 
     #[test]
     fn shallow_clone_turns_diff_failure_into_actionable_error() {
-        let scratch = dx_test_scratch::scratch("dx-changed-shallow-");
+        let scratch = dx_test_scratch::scratch("dx-changed-shallow-").unwrap();
         let workspace = scratch.path().to_path_buf();
         std::fs::create_dir_all(workspace.join(".git")).expect("git dir");
         std::fs::write(workspace.join(".git/shallow"), "abc\n").expect("shallow");
@@ -3288,7 +5251,7 @@ mod tests {
 
     #[test]
     fn worktree_shallow_marker_is_found_through_the_gitdir_pointer() {
-        let scratch = dx_test_scratch::scratch("dx-changed-shallow-wt-");
+        let scratch = dx_test_scratch::scratch("dx-changed-shallow-wt-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let common = scratch.path().join("common.git");
         let gitdir = common.join("worktrees/wt");
@@ -3313,7 +5276,7 @@ mod tests {
 
     #[test]
     fn non_shallow_diff_failure_stays_plain() {
-        let scratch = dx_test_scratch::scratch("dx-changed-diff-fail-");
+        let scratch = dx_test_scratch::scratch("dx-changed-diff-fail-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::failed("fatal: bad revision")]);
         let err = diff_name_status(
@@ -3327,30 +5290,74 @@ mod tests {
         assert!(err.message().contains("bad revision"), "{err}");
     }
 
+    fn git_failure_message(code: Option<i32>, stderr: &str) -> String {
+        let scratch = dx_test_scratch::scratch("dx-changed-git-exit-").unwrap();
+        let query = FakeQuery::new(vec![QueryResult {
+            code,
+            stdout: Vec::new(),
+            stderr: stderr.as_bytes().to_vec(),
+        }]);
+        merge_base(
+            Path::new("/hermetic/git"),
+            scratch.path(),
+            &query,
+            "origin/main",
+            "HEAD",
+        )
+        .expect_err("git failed")
+        .message()
+        .to_owned()
+    }
+
+    #[test]
+    fn a_git_failure_names_the_fatal_line_not_a_leading_warning() {
+        let message = git_failure_message(
+            Some(128),
+            "warning: LF will be replaced by CRLF in a.txt.\r\nfatal: bad revision 'x'\r\n",
+        );
+        assert_eq!(
+            message,
+            "git merge-base failed: fatal: bad revision 'x' (exit 128)"
+        );
+    }
+
+    #[test]
+    fn a_git_failure_without_output_keeps_its_exit_status() {
+        assert_eq!(
+            git_failure_message(Some(128), ""),
+            "git merge-base failed: no Git diagnostic (exit 128)"
+        );
+        assert_eq!(
+            git_failure_message(None, ""),
+            "git merge-base failed: no Git diagnostic (ended by a signal)"
+        );
+    }
+
     #[test]
     fn override_changes_need_no_git_without_outside_overrides() {
-        let scratch = dx_test_scratch::scratch("dx-changed-override-none-");
+        let scratch = dx_test_scratch::scratch("dx-changed-override-none-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(
             &workspace,
             "MODULE.bazel",
             "local_path_override(module_name = \"x\", path = \"third_party/x\")\n",
-        );
+        )
+        .unwrap();
         let changes =
             local_override_changes(Path::new("/hermetic/git"), &workspace, &NeverQuery, "base")
                 .expect("no overrides");
-        assert!(changes.is_empty());
+        assert_eq!(changes, [] as [String; 0]);
     }
 
     #[test]
     fn override_changes_list_files_under_outside_overrides() {
-        let scratch = dx_test_scratch::scratch("dx-changed-override-");
+        let scratch = dx_test_scratch::scratch("dx-changed-override-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(
             &workspace,
             "MODULE.bazel",
             "local_path_override(module_name = \"lib\", path = \"../lib\")\nlocal_path_override(module_name = \"far\", path = \"../../far\")\n",
-        );
+        ).unwrap();
         let query = FakeQuery::new(vec![
             FakeQuery::raw(b"sub/\n".to_vec()),
             FakeQuery::raw(b"lib/x.rs\0".to_vec()),
@@ -3372,14 +5379,36 @@ mod tests {
     }
 
     #[test]
+    fn override_changes_keep_a_newline_inside_a_file_name() {
+        let scratch = dx_test_scratch::scratch("dx-changed-override-newline-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(
+            &workspace,
+            "MODULE.bazel",
+            "local_path_override(module_name = \"lib\", path = \"../lib\")\n",
+        )
+        .unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::raw(b"sub/\n".to_vec()),
+            FakeQuery::raw(b"lib/a\nb.rs\0".to_vec()),
+            FakeQuery::raw(Vec::new()),
+        ]);
+        let changes =
+            local_override_changes(Path::new("/hermetic/git"), &workspace, &query, "base-sha")
+                .expect("override changes");
+        assert_eq!(changes, strings(&["../lib/a\nb.rs"]));
+    }
+
+    #[test]
     fn override_changes_read_backslash_override_paths_like_slash_paths() {
-        let scratch = dx_test_scratch::scratch("dx-changed-override-backslash-");
+        let scratch = dx_test_scratch::scratch("dx-changed-override-backslash-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(
             &workspace,
             "MODULE.bazel",
             "local_path_override(module_name = \"lib\", path = \"..\\\\lib\")\n",
-        );
+        )
+        .unwrap();
         let query = FakeQuery::new(vec![
             FakeQuery::raw(b"sub/\n".to_vec()),
             FakeQuery::raw(b"lib/x.rs\0".to_vec()),
@@ -3395,13 +5424,14 @@ mod tests {
 
     #[test]
     fn override_changes_skip_the_override_modules_dx_state() {
-        let scratch = dx_test_scratch::scratch("dx-changed-override-dx-");
+        let scratch = dx_test_scratch::scratch("dx-changed-override-dx-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(
             &workspace,
             "MODULE.bazel",
             "local_path_override(module_name = \"lib\", path = \"../lib\")\n",
-        );
+        )
+        .unwrap();
         let query = FakeQuery::new(vec![
             FakeQuery::raw(b"sub/\n".to_vec()),
             FakeQuery::raw(b"lib/x.rs\0".to_vec()),
@@ -3414,13 +5444,14 @@ mod tests {
 
     #[test]
     fn override_changes_skip_the_workspace_dx_state_under_an_ancestor_override() {
-        let scratch = dx_test_scratch::scratch("dx-changed-override-anc-");
+        let scratch = dx_test_scratch::scratch("dx-changed-override-anc-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(
             &workspace,
             "MODULE.bazel",
             "local_path_override(module_name = \"up\", path = \"../../a\")\n",
-        );
+        )
+        .unwrap();
         let query = FakeQuery::new(vec![
             FakeQuery::raw(b"a/b/\n".to_vec()),
             FakeQuery::raw(b"a/x.rs\0".to_vec()),
@@ -3433,18 +5464,19 @@ mod tests {
 
     #[test]
     fn override_changes_skip_overrides_outside_the_repository() {
-        let scratch = dx_test_scratch::scratch("dx-changed-override-outside-");
+        let scratch = dx_test_scratch::scratch("dx-changed-override-outside-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(
             &workspace,
             "MODULE.bazel",
             "local_path_override(module_name = \"lib\", path = \"../lib\")\n",
-        );
+        )
+        .unwrap();
         let query = FakeQuery::new(vec![FakeQuery::raw(b"\n".to_vec())]);
         let changes =
             local_override_changes(Path::new("/hermetic/git"), &workspace, &query, "base")
                 .expect("outside repo");
-        assert!(changes.is_empty());
+        assert_eq!(changes, [] as [String; 0]);
         assert_eq!(query.calls().len(), 1);
     }
 }

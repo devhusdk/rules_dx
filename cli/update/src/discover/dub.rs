@@ -1,13 +1,14 @@
-//! Lists DUB selections whose newest release on code.dlang.org is newer than the pinned one.
-
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, release_cmp, wanted};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
+use serde_json::Value;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://code.dlang.org";
 
-/// Checks each package of the dub.selections.json files against the API at `base`.
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     selections: &[String],
@@ -22,9 +23,9 @@ pub fn outdated(
             Ok(pinned) => pinned,
             Err(reason) => {
                 found.errors.push(LookupError {
-                    set: set.to_owned(),
-                    package: "dub.selections.json".to_owned(),
+                    package: "selections file".to_owned(),
                     reason: reason.to_string(),
+                    set: set.to_owned(),
                 });
                 continue;
             }
@@ -38,24 +39,25 @@ pub fn outdated(
                 Ok(latest) => latest,
                 Err(reason) => {
                     found.errors.push(LookupError {
-                        set: set.to_owned(),
                         package: name,
                         reason: reason.to_string(),
+                        set: set.to_owned(),
                     });
                     continue;
                 }
             };
-            if (prereleases || !latest.contains('-'))
+            let prerelease = latest.contains('-');
+            if (prereleases || !prerelease)
                 && release_cmp(&latest, &current) == Ordering::Greater
             {
                 found.candidates.push(Candidate {
-                    set: set.to_owned(),
-                    package: name,
                     current,
-                    prerelease: latest.contains('-'),
                     latest,
+                    package: name,
+                    prerelease,
                     published: None,
                     repo: None,
+                    set: set.to_owned(),
                     tags: None,
                 });
             }
@@ -64,26 +66,29 @@ pub fn outdated(
     found
 }
 
-/// The `(name, version)` pairs of released versions; branch pins such as `~master` are skipped.
 fn pinned(text: &str) -> Result<Vec<(String, String)>, DxError> {
-    let root: serde_json::Value = serde_json::from_str(text)
-        .map_err(|e| DxError::failure(format!("invalid dub.selections.json: {e}")))?;
-    let versions = root["versions"]
-        .as_object()
-        .ok_or_else(|| DxError::failure("invalid dub.selections.json: missing versions"))?;
+    let root: Value = serde_json::from_str(text)
+        .map_err(|error| DxError::failure(format!("invalid dub selections file: {error}")))?;
+    let versions = root
+        .get("versions")
+        .and_then(Value::as_object)
+        .ok_or_else(|| DxError::failure("invalid dub selections file: missing versions"))?;
     Ok(versions
         .iter()
         .filter_map(|(name, entry)| {
-            let version = entry.as_str().or_else(|| entry["version"].as_str())?;
+            let version = entry
+                .as_str()
+                .or_else(|| entry.get("version").and_then(Value::as_str))?;
             version
-                .starts_with(|c: char| c.is_ascii_digit())
+                .starts_with(|ch: char| ch.is_ascii_digit())
                 .then(|| (name.clone(), version.to_owned()))
         })
         .collect())
 }
 
 fn latest(body: &str) -> Result<String, DxError> {
-    serde_json::from_str::<String>(body.trim()).map_err(|_| DxError::failure("no version"))
+    serde_json::from_str::<String>(body.trim())
+        .map_err(|error| DxError::failure(format!("no version: {error}")))
 }
 
 #[cfg(test)]
@@ -120,20 +125,19 @@ mod tests {
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
             .collect();
         assert_eq!(listed, [("semver", "0.8.0", "0.9.1")]);
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
     fn prereleases_need_the_flag() {
         let only = ["beta".to_owned()];
         let text = [SELECTIONS.to_owned()];
-        assert!(
-            outdated("dub", &text, &only, false, DEFAULT_BASE, &api)
-                .candidates
-                .is_empty()
+        assert_eq!(
+            outdated("dub", &text, &only, false, DEFAULT_BASE, &api).candidates,
+            Vec::<Candidate>::new()
         );
         let found = outdated("dub", &text, &only, true, DEFAULT_BASE, &api);
         assert!(found.candidates[0].prerelease);

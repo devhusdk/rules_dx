@@ -1,8 +1,9 @@
 """Local-first Maven Central publisher for dx deploy."""
 
+load("//core:rlocation.bzl", "rlocation_path")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget", "rlocation_path")
-load(":deployment.bzl", "dx_deployment")
+load(":config.bzl", "DEPLOY_TOOL", "DxRegistryArtifactsInfo", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget")
+load(":deployment.bzl", "deployment")
 load(":validate_maven.bzl", "maven_artifact_error", "maven_group_error", "maven_jar_error", "maven_javadoc_error", "maven_pom_error", "maven_sources_error", "maven_version_error")
 
 def _maven_config_impl(ctx):
@@ -72,7 +73,12 @@ def _maven_config_impl(ctx):
     runfiles = ctx.runfiles(files = pinned)
     if api_checked:
         runfiles = runfiles.merge(ctx.runfiles(files = [japicmp], transitive_files = java.files))
-    return deploy_config(ctx, "maven", values, runfiles)
+    return deploy_config(ctx, "maven", values, runfiles) + [DxRegistryArtifactsInfo(
+        registry = "maven",
+        files = pinned,
+        crate_name = "",
+        version = "",
+    )]
 
 _maven_config = rule(
     implementation = _maven_config_impl,
@@ -116,7 +122,7 @@ _maven_config = rule(
 )
 
 def maven_deploy(name, jar, pom, group, artifact = "", version = "", build_mode = "release", sources = None, javadoc = None, sbom = None, api_compat = "fail", api_baseline = "registry", size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
-    """Publishes one jar plus its pom, and optional sources and javadoc jars, as a local-first Maven deployment. api_compat and api_baseline work as described under "Public API compatibility" in the README; the tool is japicmp on the jar."""
+    """Publishes one jar and its pom as a Maven deployment."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     group_error = maven_group_error(group)
     if group_error != "":
@@ -141,7 +147,7 @@ def maven_deploy(name, jar, pom, group, artifact = "", version = "", build_mode 
         **attrs
     )
 
-    dx_deployment(
+    deployment(
         name = name,
         sbom = sbom,
         config = ":" + config_target,

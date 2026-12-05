@@ -1,5 +1,6 @@
 use crate::dune::*;
 use std::fs;
+use std::path::Path;
 
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_owned()).collect()
@@ -28,10 +29,10 @@ fn parses_a_build_request() {
     assert_eq!(
         request.step,
         Step::Build {
-            workspace: "w".into(),
             dune: "d".into(),
+            output: "o".into(),
             target: "a/b.exe".into(),
-            output: "o".into()
+            workspace: "w".into()
         }
     );
 }
@@ -64,7 +65,9 @@ fn parses_library_archives_and_stubs() {
     .unwrap();
     match request.step {
         Step::Library {
-            stubs, archives, ..
+            stubs,
+            archives,
+            ..
         } => {
             assert_eq!(stubs.as_deref(), Some("out/libp_stubs.a"));
             assert_eq!(
@@ -75,13 +78,13 @@ fn parses_library_archives_and_stubs() {
                 ]
             );
         }
-        other => panic!("{other:?}"),
+        other @ (Step::Bootstrap { .. } | Step::Build { .. }) => panic!("{other:?}"),
     }
 }
 
 #[test]
 fn rejects_bad_requests() {
-    assert!(parse(&[]).is_err());
+    let _error1 = parse(&[]).expect_err("expected an error");
     assert!(
         parse(&args(&["nope"]))
             .unwrap_err()
@@ -110,7 +113,8 @@ fn drops_only_vendored_dirs_lines() {
 
 #[test]
 fn copy_tree_follows_links_and_writes_over_read_only_files() {
-    let base = std::env::temp_dir().join(format!("dx_dune_test.{}", std::process::id()));
+    let scratch = dx_test_scratch::scratch("dx_dune_test-").unwrap();
+    let base = scratch.path();
     let src = base.join("src");
     fs::create_dir_all(src.join("d")).unwrap();
     fs::write(src.join("d/f"), "x").unwrap();
@@ -122,5 +126,18 @@ fn copy_tree_follows_links_and_writes_over_read_only_files() {
     assert_eq!(fs::read_to_string(dst.join("d/f")).unwrap(), "x");
     #[cfg(unix)]
     assert!(fs::symlink_metadata(dst.join("link")).unwrap().is_file());
-    fs::remove_dir_all(&base).unwrap();
+    fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn inherited_sdkroot_keeps_its_expanded_root() {
+    let vars = [(
+        "SDKROOT".to_owned(),
+        "$ROOT/external/macos_sdk/sysroot".to_owned(),
+    )];
+    let env = expand_root(vars.into_iter(), Path::new("/exec"));
+    assert_eq!(
+        env.get("SDKROOT").map(String::as_str),
+        Some("/exec/external/macos_sdk/sysroot")
+    );
 }

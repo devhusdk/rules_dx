@@ -1,8 +1,10 @@
 """Analysis subject exposing an aggregate workspace policy."""
 
-load("//core:defs.bzl", "DxSubjectInfo")
+load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load(":policy.bzl", "CAPABILITIES", "QualityPolicyInfo")
+
+visibility(["//config/...", "//core/..."])
 
 def _policy_subject_impl(ctx):
     fields = {}
@@ -13,8 +15,6 @@ def _policy_subject_impl(ctx):
             fields["family." + family_id + "." + capability] = ",".join(
                 getattr(section, capability),
             )
-            if section.tier:
-                fields["tier." + family_id] = section.tier
             fields["disabled." + family_id + "." + capability] = str(
                 capability in section.disabled,
             )

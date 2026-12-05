@@ -1,6 +1,7 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_PLATFORM")
 
 package(default_visibility = VIS_CLI_PLATFORM)
@@ -8,13 +9,16 @@ package(default_visibility = VIS_CLI_PLATFORM)
 exports_files([
     "src/bazel_package.rs",
     "src/host.rs",
+    "src/label.rs",
     "src/lib.rs",
+    "src/lookup.rs",
     "src/nested_bazel.rs",
     "src/proto_validate.rs",
     "src/runfiles.rs",
     "src/spelling.rs",
     "src/state.rs",
     "src/uri.rs",
+    "src/verbatim.rs",
     "src/workspace.rs",
 ])
 
@@ -23,13 +27,16 @@ rust_library(
     srcs = [
         "src/bazel_package.rs",
         "src/host.rs",
+        "src/label.rs",
         "src/lib.rs",
+        "src/lookup.rs",
         "src/nested_bazel.rs",
         "src/proto_validate.rs",
         "src/runfiles.rs",
         "src/spelling.rs",
         "src/state.rs",
         "src/uri.rs",
+        "src/verbatim.rs",
         "src/workspace.rs",
     ],
     aliases = aliases(
@@ -39,8 +46,9 @@ rust_library(
     crate_name = "dx_path",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI_PLATFORM + [
-        "//javascript/private/quality/launcher:__pkg__",
         "//cli/launcher:__pkg__",
+        "//javascript/private/quality/launcher:__pkg__",
+        "//php/private/coverage:__pkg__",
         "//rego:__subpackages__",
         "//thrift/tests:__pkg__",
     ],
@@ -48,8 +56,8 @@ rust_library(
         package_name = "cli/dx_path",
         normal = True,
     ) + [
+        "//rust:prost",
         "@rules_rust//rust/runfiles",
-        "@rules_rust_prost//private/3rdparty/crates:prost",
     ],
 )
 
@@ -63,8 +71,8 @@ rust_test(
     ),
     crate = ":dx_path",
     visibility = VIS_CLI_PLATFORM + [
-        "//javascript/private/quality/launcher:__pkg__",
         "//cli/launcher:__pkg__",
+        "//javascript/private/quality/launcher:__pkg__",
         "//rego:__subpackages__",
     ],
     deps = all_crate_deps(
@@ -72,8 +80,9 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/test_scratch:dx_test_scratch",
+        "//rust:prost",
         "@rules_rust//rust/runfiles",
-        "@rules_rust_prost//private/3rdparty/crates:prost",
     ],
 )
 
@@ -92,4 +101,10 @@ real_source_target(
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

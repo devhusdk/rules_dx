@@ -1,15 +1,18 @@
-//! `dx fuzz`: runs dx-fuzz targets for a time budget and keeps their crashes.
-
 use std::io::Write;
 use std::path::Path;
 
-use super::common::*;
+use dx_exec_core::common::{
+    Env, app_signalled_line, emit_event, emit_started, pre_exec, resolve_failed, run_bazel_app,
+    set_field,
+};
 use dx_output::{FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_value};
+use dx_path::label::Label;
 use dx_plan::args::grammar::fuzz_seconds;
 use dx_plan::args::{BuildMode, Invocation};
 use dx_plan::plan::{plan_run, shell_join};
 use dx_plan::resolve::{QueryRunner, exclude, resolve, run_label_query_file};
 use dx_process::Runner;
+use std::fs;
 
 const DEFAULT_SECONDS: u64 = 60;
 const CRASH_EXIT: i32 = 77;
@@ -20,13 +23,8 @@ fn runner_label(label: &str) -> String {
 }
 
 fn out_dir(label: &str) -> String {
-    let path = label.trim_start_matches('@').trim_start_matches("//");
-    let (package, name) = path.split_once(':').unwrap_or((path, ""));
-    let name = if name.is_empty() {
-        package.rsplit('/').next().unwrap_or(package)
-    } else {
-        name
-    };
+    let (package, name) =
+        Label::parse(label).map_or(("", label), |parsed| (parsed.package, parsed.name));
     if package.is_empty() || package == name {
         format!(".dx/local/fuzz/{name}/")
     } else {
@@ -35,7 +33,7 @@ fn out_dir(label: &str) -> String {
 }
 
 fn newest_crash(workspace: &Path, dir: &str) -> Option<String> {
-    let entries = std::fs::read_dir(workspace.join(dir)).ok()?;
+    let entries = fs::read_dir(workspace.join(dir)).ok()?;
     let newest = entries
         .filter_map(Result::ok)
         .filter(|entry| entry.file_name().to_string_lossy().starts_with("crash-"))
@@ -70,11 +68,45 @@ fn crash_event(label: &str, runner: &str, crash: &str, repro: &[String]) -> serd
         format!("{label} crashed; reproduce with: {}", shell_join(repro)),
     );
     let mut event = notice_value(&notice);
-    event["target"] = label.into();
-    event["runner"] = runner.into();
-    event["crash_path"] = crash.into();
-    event["repro"] = repro.into();
+    set_field(&mut event, "target", label);
+    set_field(&mut event, "runner", runner);
+    set_field(&mut event, "crash_path", crash);
+    set_field(&mut event, "repro", repro);
     event
+}
+
+fn report_crash(
+    invocation: &Invocation,
+    workspace: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    label: &str,
+    dir: &str,
+) -> Result<(), i32> {
+    let run = runner_label(label);
+    let crash = newest_crash(workspace, dir).unwrap_or_else(|| dir.to_owned());
+    let repro = [
+        "dx".to_owned(),
+        "run".to_owned(),
+        run.clone(),
+        "--".to_owned(),
+        "--repro".to_owned(),
+        crash.clone(),
+    ];
+    if invocation.output == OutputMode::Json {
+        if let Err(exit) = emit_event(out, &crash_event(label, &run, &crash, &repro)) {
+            return Err(exit);
+        }
+    } else {
+        dx_output::write_stderr(
+            err,
+            format_args!(
+                "dx: {label} crashed; reproduce with: {}\n",
+                shell_join(&repro)
+            ),
+        );
+    }
+    Ok(())
 }
 
 fn fuzz_targets(
@@ -105,14 +137,14 @@ fn fuzz_targets(
         Err(error) => return resolve_failed(invocation.output, out, err, &error),
     };
     if labels.is_empty() {
-        let _ = writeln!(err, "dx: no dx-fuzz targets in scope");
+        dx_output::write_stderr(err, format_args!("dx: no dx-fuzz targets in scope\n"));
         return 0;
     }
-    let mut status = 0;
+    let mut status = 0i32;
     for label in &labels {
         let dir = out_dir(label);
-        if let Err(error) = std::fs::create_dir_all(workspace.join(&dir)) {
-            let _ = writeln!(err, "dx: cannot create {dir}: {error}");
+        if let Err(error) = fs::create_dir_all(workspace.join(&dir)) {
+            dx_output::write_stderr(err, format_args!("dx: cannot create {dir}: {error}\n"));
             return 1;
         }
         let mut app_args = vec![
@@ -130,7 +162,7 @@ fn fuzz_targets(
             Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
         };
         if !invocation.quiet {
-            let _ = writeln!(err, "Fuzzing {label} for {seconds}s");
+            dx_output::write_stderr(err, format_args!("Fuzzing {label} for {seconds}s\n"));
         }
         let exit = match run_bazel_app(invocation, out, err, workspace, runner, &plan.argv, &[]) {
             Ok(exit) => exit,
@@ -139,39 +171,25 @@ fn fuzz_targets(
         match (exit.signal, exit.code) {
             (Some(signo), _) => {
                 app_signalled_line(err, &run, signo);
-                if status == 0 {
-                    status = 128 + signo;
+                if status == 0i32 {
+                    status = 128i32.saturating_add(signo);
                 }
             }
-            (None, 0) => {}
+            (None, 0i32) => {}
             (None, CRASH_EXIT) => {
-                let crash = newest_crash(workspace, &dir).unwrap_or_else(|| dir.clone());
-                let repro = [
-                    "dx".to_owned(),
-                    "run".to_owned(),
-                    run.clone(),
-                    "--".to_owned(),
-                    "--repro".to_owned(),
-                    crash.clone(),
-                ];
-                if invocation.output == OutputMode::Json {
-                    if let Err(exit) = emit_event(out, &crash_event(label, &run, &crash, &repro)) {
-                        return exit;
-                    }
-                } else {
-                    let _ = writeln!(
-                        err,
-                        "dx: {label} crashed; reproduce with: {}",
-                        shell_join(&repro)
-                    );
+                if let Err(exit) = report_crash(invocation, workspace, out, err, label, &dir) {
+                    return exit;
                 }
-                if status == 0 {
-                    status = 1;
+                if status == 0i32 {
+                    status = 1i32;
                 }
             }
             (None, code) => {
-                let _ = writeln!(err, "dx: fuzz_failed: {run} exited {code}");
-                if status == 0 {
+                dx_output::write_stderr(
+                    err,
+                    format_args!("dx: fuzz_failed: {run} exited {code}\n"),
+                );
+                if status == 0i32 {
                     status = code;
                 }
             }
@@ -182,7 +200,7 @@ fn fuzz_targets(
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::*;
+    use super::super::test_support::{Harness, invocation};
     use super::out_dir;
     use dx_plan::resolve::QueryResult;
 
@@ -212,12 +230,12 @@ mod tests {
         harness.write_source(".dx/local/fuzz/fixture/x/crash-abc", "boom");
         let inv = invocation(&["fuzz", "//fixture:x", "--budget", "1s"]);
         let mut err = Vec::new();
-        let run = harness.probe_streams(&inv, &[Some(77)], &mut Vec::new(), &mut err);
-        let err = String::from_utf8(err).expect("stderr");
-        assert_eq!(run.code, 1, "{err}");
+        let run = harness.probe_streams(&inv, &[Some(77i32)], &mut Vec::new(), &mut err);
+        let err_3 = String::from_utf8(err).expect("stderr");
+        assert_eq!(run.code, 1i32, "{err_3}");
         assert!(
-            err.contains("dx: //fixture:x crashed; reproduce with: dx run //fixture:x_run -- --repro .dx/local/fuzz/fixture/x/crash-abc"),
-            "{err}"
+            err_3.contains("dx: //fixture:x crashed; reproduce with: dx run //fixture:x_run -- --repro .dx/local/fuzz/fixture/x/crash-abc"),
+            "{err_3}"
         );
         let argv = &run.argv[0];
         assert!(argv.contains(&"//fixture:x_run".to_owned()), "{argv:?}");
@@ -238,21 +256,21 @@ mod tests {
         let inv = invocation(&["fuzz", "//fixture:x", "--output", "json"]);
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let run = harness.probe_streams(&inv, &[Some(77)], &mut out, &mut err);
-        assert_eq!(run.code, 1);
-        let out = String::from_utf8(out).expect("stdout");
-        let events: Vec<serde_json::Value> = out
+        let run = harness.probe_streams(&inv, &[Some(77i32)], &mut out, &mut err);
+        assert_eq!(run.code, 1i32);
+        let out_2 = String::from_utf8(out).expect("stdout");
+        let events: Vec<serde_json::Value> = out_2
             .lines()
             .map(|line| serde_json::from_str(line).expect("json"))
             .collect();
         let kinds: Vec<&str> = events
             .iter()
-            .map(|e| e["event"].as_str().unwrap())
+            .map(|event| event["event"].as_str().unwrap())
             .collect();
         assert_eq!(
             kinds,
             ["command_started", "notice", "command_finished"],
-            "{out}"
+            "{out_2}"
         );
         let crash = &events[1];
         assert_eq!(crash["code"], "fuzz_crash");
@@ -270,13 +288,13 @@ mod tests {
                 ".dx/local/fuzz/fixture/x/crash-abc"
             ])
         );
-        assert!(!out.contains("bazel"), "{out}");
-        assert_eq!(events[2]["exit_code"], 1);
+        assert!(!out_2.contains("bazel"), "{out_2}");
+        assert_eq!(events[2]["exit_code"], 1i32);
     }
 
     #[test]
     fn a_clean_run_exits_0_and_a_tool_error_keeps_its_code() {
-        for (name, exit, want) in [("fuzz-clean", 0, 0), ("fuzz-tool", 3, 3)] {
+        for (name, exit, want) in [("fuzz-clean", 0i32, 0i32), ("fuzz-tool", 3i32, 3i32)] {
             let harness = Harness::new(name);
             harness
                 .query
@@ -286,9 +304,9 @@ mod tests {
             let inv = invocation(&["fuzz", "//fixture:x"]);
             let mut err = Vec::new();
             let run = harness.probe_streams(&inv, &[Some(exit)], &mut Vec::new(), &mut err);
-            let err = String::from_utf8(err).expect("stderr");
-            assert_eq!(run.code, want, "{err}");
-            assert!(!err.contains("crashed"), "{err}");
+            let err_2 = String::from_utf8(err).expect("stderr");
+            assert_eq!(run.code, want, "{err_2}");
+            assert!(!err_2.contains("crashed"), "{err_2}");
             let argv = &run.argv[0];
             assert!(argv.contains(&"60".to_owned()), "{argv:?}");
         }
@@ -300,7 +318,7 @@ mod tests {
         harness.query.outputs.borrow_mut().push(labels(""));
         let inv = invocation(&["fuzz", "//fixture:x"]);
         let run = harness.probe_with(&inv, &[]);
-        assert_eq!(run.code, 0, "{run:?}");
+        assert_eq!(run.code, 0i32, "{run:?}");
         assert!(run.argv.is_empty(), "{run:?}");
     }
 }

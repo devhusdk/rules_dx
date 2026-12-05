@@ -11,21 +11,20 @@
   "manifests": [
     "*.rockspec"
   ],
-  "lockfiles": [
-    "luarocks.lock"
-  ],
+  "lockfiles": [],
   "setup": {
+    "cc_toolchains": true,
     "hubs": [
       {
         "ecosystem": "luarocks",
         "manifest": "*.rockspec",
-        "lock": "luarocks.lock",
+        "lock": "luarocks.lock.json",
         "state": null,
         "extension": "@rules_dx//lua:extensions.bzl",
         "tag": "lock",
-        "hub": "luarocks",
-        "resolver": null,
-        "imports": "name"
+        "hub": "rocks",
+        "resolver": "@rules_dx//lua/private/tools/lock",
+        "imports": "provides"
       }
     ]
   },
@@ -40,16 +39,24 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//lua:toolchain_type",
+    "target": "@rules_dx//lua/private/toolchain:lua"
+  },
   "pins": [
-    "private/toolchain/pins.json"
+    "pins.json"
   ],
   "entry_points": [
     "lua_library",
     "lua_binary",
-    "lua_test"
+    "lua_test",
+    "lua_bench"
   ],
   "quality": {
     "bzl": "lua/private/quality:lua.bzl",
+    "classes": [
+      "lua"
+    ],
     "file_extensions": [
       ".lua"
     ],
@@ -62,17 +69,6 @@
       ],
       "typecheck": [
         "real_lua_typecheck_aspect"
-      ]
-    },
-    "probes": {
-      "format": [
-        "real_lua_format_probe_aspect"
-      ],
-      "lint": [
-        "real_lua_lint_probe_aspect"
-      ],
-      "typecheck": [
-        "real_lua_typecheck_probe_aspect"
       ]
     }
   },

@@ -38,15 +38,38 @@ func resolveImportOverride(c *config.Config, name string) (bool, error) {
 	return false, nil
 }
 
-// builtinRunfilesImport is the crate name of `use runfiles::`; builtinRunfilesLabel is the default it resolves to.
 const (
 	builtinRunfilesImport = "runfiles"
 	builtinRunfilesLabel  = "@rules_rust//rust/runfiles"
+	rulesDxModule         = "rules_dx"
+	rustProstModule       = "rules_rust_prost"
 )
 
-// builtinImport reports whether name takes the built-in default: the runfiles crate, unless the manifest declares a crate of that name.
-func builtinImport(manifest *cargoManifest, name string) bool {
-	if name != builtinRunfilesImport {
+var builtinProstCrates = map[string]bool{"prost": true, "prost_types": true, "tonic": true}
+
+func builtinCrate(c *config.Config, name string) bool {
+	if name == builtinRunfilesImport {
+		return true
+	}
+	return builtinProstCrates[name] && c != nil && c.RepoRoot != "" && common.ModuleDeps(c.RepoRoot)[rustProstModule]
+}
+
+func builtinLabel(c *config.Config, from label.Label, name string) string {
+	if name == builtinRunfilesImport {
+		return builtinRunfilesLabel
+	}
+	repo := ""
+	if c.ModuleToApparentName != nil {
+		repo = c.ModuleToApparentName(rulesDxModule)
+	}
+	if repo == "" {
+		repo = rulesDxModule
+	}
+	return label.New(repo, "rust", name).Rel(from.Repo, from.Pkg).String()
+}
+
+func builtinImport(c *config.Config, manifest *cargoManifest, name string) bool {
+	if !builtinCrate(c, name) {
 		return false
 	}
 	_, normal := manifest.normalDeps[name]
@@ -54,9 +77,8 @@ func builtinImport(manifest *cargoManifest, name string) bool {
 	return !normal && !dev
 }
 
-// undeclaredImport reports whether no Cargo scope declares name and it is neither built in nor the crate itself.
-func undeclaredImport(manifest *cargoManifest, name string) bool {
-	if builtinImport(manifest, name) {
+func undeclaredImport(c *config.Config, manifest *cargoManifest, name string) bool {
+	if builtinImport(c, manifest, name) {
 		return false
 	}
 	for _, scope := range []map[string]cargoDependency{manifest.normalDeps, manifest.devDeps, manifest.buildDeps} {
@@ -68,8 +90,6 @@ func undeclaredImport(manifest *cargoManifest, name string) bool {
 	return err == nil && !self
 }
 
-// selfImport reports whether name is the manifest's own library crate, which
-// can differ from the package name when [lib] sets name.
 func selfImport(manifest *cargoManifest, name string) (bool, error) {
 	if _, err := CrateName(manifest.packageName); err != nil {
 		return false, err
@@ -90,7 +110,7 @@ func validateCargoImports(c *config.Config, manifest *cargoManifest, kind string
 		if err != nil {
 			return err
 		}
-		if mapped || builtinImport(manifest, name) || undeclaredImport(manifest, name) {
+		if mapped || builtinImport(c, manifest, name) || undeclaredImport(c, manifest, name) {
 			continue
 		}
 		_, normal := manifest.normalDeps[name]
@@ -111,7 +131,7 @@ func validateCargoImports(c *config.Config, manifest *cargoManifest, kind string
 		if err != nil {
 			return err
 		}
-		if mapped || builtinImport(manifest, name) || undeclaredImport(manifest, name) {
+		if mapped || builtinImport(c, manifest, name) || undeclaredImport(c, manifest, name) {
 			continue
 		}
 		_, normal := manifest.normalDeps[name]
@@ -136,7 +156,7 @@ func validateExampleImports(c *config.Config, manifest *cargoManifest, imports t
 		if err != nil {
 			return err
 		}
-		if mapped || builtinImport(manifest, name) || undeclaredImport(manifest, name) {
+		if mapped || builtinImport(c, manifest, name) || undeclaredImport(c, manifest, name) {
 			continue
 		}
 		_, normal := manifest.normalDeps[name]
@@ -157,7 +177,7 @@ func validateExampleImports(c *config.Config, manifest *cargoManifest, imports t
 		if err != nil {
 			return err
 		}
-		if mapped || builtinImport(manifest, name) || undeclaredImport(manifest, name) {
+		if mapped || builtinImport(c, manifest, name) || undeclaredImport(c, manifest, name) {
 			continue
 		}
 		_, normal := manifest.normalDeps[name]
@@ -183,7 +203,7 @@ func validateBuildImports(c *config.Config, manifest *cargoManifest, imports tar
 			if err != nil {
 				return err
 			}
-			if mapped || undeclaredImport(manifest, name) {
+			if mapped || undeclaredImport(c, manifest, name) {
 				continue
 			}
 			if _, ok := manifest.buildDeps[name]; !ok {
@@ -228,8 +248,11 @@ func noteRename(result *targetImports, name string, dep cargoDependency) {
 func localCargoImports(c *config.Config, manifest *cargoManifest, imports targetImports, includeDev bool) targetImports {
 	var result targetImports
 	for _, name := range imports.production {
-		if builtinImport(manifest, name) {
+		if builtinImport(c, manifest, name) {
 			result.production = append(result.production, name)
+			continue
+		}
+		if providedByCrateDeps(manifest, name, includeDev) {
 			continue
 		}
 		if dep, ok := manifest.normalDeps[name]; ok && !dep.external {
@@ -243,21 +266,24 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 				noteGate(&result, name, dep)
 			} else if _, ok := lookupOverride(c, name); ok {
 				result.production = append(result.production, name)
-			} else if undeclaredImport(manifest, name) {
+			} else if undeclaredImport(c, manifest, name) {
 				result.production = append(result.production, name)
 				noteDeferred(&result, name)
 			}
 		} else if _, ok := lookupOverride(c, name); ok {
 			result.production = append(result.production, name)
-		} else if undeclaredImport(manifest, name) {
+		} else if undeclaredImport(c, manifest, name) {
 			result.production = append(result.production, name)
 			noteDeferred(&result, name)
 		}
 	}
 	if includeDev {
 		for _, name := range imports.test {
-			if builtinImport(manifest, name) {
+			if builtinImport(c, manifest, name) {
 				result.test = append(result.test, name)
+				continue
+			}
+			if providedByCrateDeps(manifest, name, true) {
 				continue
 			}
 			if dep, normal := manifest.normalDeps[name]; normal && !dep.external {
@@ -270,7 +296,7 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 				noteGate(&result, name, dep)
 			} else if _, ok := lookupOverride(c, name); ok {
 				result.test = append(result.test, name)
-			} else if undeclaredImport(manifest, name) {
+			} else if undeclaredImport(c, manifest, name) {
 				result.test = append(result.test, name)
 				noteDeferred(&result, name)
 			}
@@ -281,6 +307,16 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 		appendMirrorPaths(&result, manifest.devDeps)
 	}
 	return result
+}
+
+func providedByCrateDeps(manifest *cargoManifest, name string, includeDev bool) bool {
+	if dep, ok := manifest.normalDeps[name]; ok && dep.external {
+		return true
+	}
+	if dep, ok := manifest.devDeps[name]; ok && dep.external && includeDev {
+		return true
+	}
+	return false
 }
 
 func appendMirrorPaths(result *targetImports, scopes ...map[string]cargoDependency) {
@@ -304,7 +340,7 @@ func appendMirrorPaths(result *targetImports, scopes ...map[string]cargoDependen
 func localCargoExampleImports(c *config.Config, manifest *cargoManifest, imports targetImports) targetImports {
 	var result targetImports
 	for _, name := range imports.production {
-		if builtinImport(manifest, name) {
+		if builtinImport(c, manifest, name) {
 			result.production = append(result.production, name)
 			continue
 		}
@@ -318,7 +354,7 @@ func localCargoExampleImports(c *config.Config, manifest *cargoManifest, imports
 			noteGate(&result, name, dep)
 		} else if _, ok := lookupOverride(c, name); ok {
 			result.production = append(result.production, name)
-		} else if undeclaredImport(manifest, name) {
+		} else if undeclaredImport(c, manifest, name) {
 			result.production = append(result.production, name)
 			noteDeferred(&result, name)
 		}
@@ -336,7 +372,7 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 			noteGate(&result, name, dep)
 		} else if _, ok := lookupOverride(c, name); ok {
 			result.production = append(result.production, name)
-		} else if undeclaredImport(manifest, name) {
+		} else if undeclaredImport(c, manifest, name) {
 			result.production = append(result.production, name)
 			noteDeferred(&result, name)
 		}
@@ -348,7 +384,7 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 			noteGate(&result, name, dep)
 		} else if _, ok := lookupOverride(c, name); ok {
 			result.test = append(result.test, name)
-		} else if undeclaredImport(manifest, name) {
+		} else if undeclaredImport(c, manifest, name) {
 			result.test = append(result.test, name)
 			noteDeferred(&result, name)
 		}
@@ -357,11 +393,11 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 	return result
 }
 
-// setCargoAttrs reports whether the deps call names external crates.
-func setCargoAttrs(r *rule.Rule, packagePath string, manifest *cargoManifest, includeDev bool) bool {
+func setCargoAttrs(r *rule.Rule, packagePath string, manifest *cargoManifest, includeDev bool, used map[string]bool) bool {
 	packageName := crateUniversePackage(packagePath, manifest)
 	external := hasExternal(manifest.normalDeps) || (includeDev && hasExternal(manifest.devDeps))
-	r.SetAttr("deps", crateDepsCall{call: cargoCall("all_crate_deps", packageName, includeDev), external: external})
+	unused := !usesExternal(manifest.normalDeps, used) && !(includeDev && usesExternal(manifest.devDeps, used))
+	r.SetAttr("deps", crateDepsCall{call: cargoCall("all_crate_deps", packageName, includeDev), external: external, unused: unused})
 	r.SetAttr("aliases", cargoCall("aliases", packageName, includeDev))
 	return external
 }
@@ -374,6 +410,15 @@ func setScriptAttrs(r *rule.Rule, packagePath string, manifest *cargoManifest) {
 		r.SetAttr("deps", crateDepsCall{call: call, external: true})
 	}
 	r.SetAttr("aliases", cargoBuildCall(packageName))
+}
+
+func usesExternal(deps map[string]cargoDependency, used map[string]bool) bool {
+	for name, dep := range deps {
+		if dep.external && used[name] {
+			return true
+		}
+	}
+	return false
 }
 
 func hasExternal(deps map[string]cargoDependency) bool {
@@ -423,7 +468,6 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		deps[dep] = true
 	}
 	aliases := make(map[string]string)
-	// lookup finds providers by the renamed crate name when no override exists.
 	lookup := func(name string) []resolve.FindResult {
 		target := name
 		if crate, ok := imports.renames[name]; ok {
@@ -471,8 +515,8 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				ignore.MarkUsed(from.Pkg)
 				continue
 			}
-			if name == builtinRunfilesImport {
-				deps[builtinRunfilesLabel] = true
+			if builtinCrate(c, name) {
+				deps[builtinLabel(c, from, name)] = true
 				continue
 			}
 			if imports.deferred[name] {

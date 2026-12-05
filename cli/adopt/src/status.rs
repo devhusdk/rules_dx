@@ -1,34 +1,112 @@
+use std::env::consts::{ARCH, OS};
+use std::env::var_os;
+use std::ffi::OsString;
+use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 
-use dx_module_bazel::ModuleFile;
-
-use crate::AdoptError;
-
-use super::{MODULE_VERSION, read_module_dependency, version_pin_matches_module};
-use crate::version::version_move_hint;
-use crate::{LauncherPins, RELEASE_ASSETS};
+use dx_module_bazel::{LoadError, ModuleFile, Value, include_rel, load_with_includes};
+use dx_path::lookup::find_in;
+use dx_platforms::HOST_PLATFORMS;
+use dx_preset::{PRESET_BAZEL_PIN, PRESET_BAZEL_VERSION, workspace_import};
+use dx_semver::Version;
 use dx_versions::{
     RULES_RUST_VERSION as CONSUMER_RULES_RUST_VERSION, RUST_VERSION as CONSUMER_RUST_VERSION,
 };
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StatusCheck {
-    pub name: String,
-    pub status: String,
-    pub detail: String,
-    pub hint: String,
+use super::preflight::preflight;
+use super::{
+    MODULE_VERSION, read_module_dependency, render_consumer_module_setup,
+    version_pin_matches_module,
+};
+use crate::version::version_move_hint;
+use crate::{AdoptError, LauncherPins, RELEASE_ASSETS};
+
+const LANGUAGE_TOOLCHAINS: &[LanguageToolchain] = &[
+    LanguageToolchain {
+        language: "python",
+        bzl_suffix: "@rules_python//python/extensions:python.bzl",
+        extension: "python",
+        tag: "toolchain",
+        attribute: Some("python_version"),
+    },
+    LanguageToolchain {
+        language: "go",
+        bzl_suffix: "@rules_go//go:extensions.bzl",
+        extension: "go_sdk",
+        tag: "download",
+        attribute: Some("version"),
+    },
+    LanguageToolchain {
+        language: "node",
+        bzl_suffix: "@rules_nodejs//nodejs:extensions.bzl",
+        extension: "node",
+        tag: "toolchain",
+        attribute: Some("node_version"),
+    },
+    LanguageToolchain {
+        language: "jdk",
+        bzl_suffix: "@rules_java//java:extensions.bzl",
+        extension: "toolchains",
+        tag: "toolchains",
+        attribute: None,
+    },
+    LanguageToolchain {
+        language: "dotnet",
+        bzl_suffix: "//dotnet:extensions.bzl",
+        extension: "dotnet",
+        tag: "toolchain",
+        attribute: Some("dotnet_version"),
+    },
+    LanguageToolchain {
+        language: "swift",
+        bzl_suffix: "@rules_swift//swift:extensions.bzl",
+        extension: "swift",
+        tag: "toolchain",
+        attribute: Some("swift_version"),
+    },
+];
+
+struct LanguageToolchain {
+    attribute: Option<&'static str>,
+    bzl_suffix: &'static str,
+    extension: &'static str,
+    language: &'static str,
+    tag: &'static str,
 }
 
+/// Status check.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StatusCheck {
+    /// Detail.
+    pub detail: String,
+    /// Hint.
+    pub hint: String,
+    /// Name.
+    pub name: String,
+    /// Status.
+    pub status: String,
+}
+
+/// Render status text.
+#[must_use]
+#[inline]
 pub fn render_status_text(checks: &[StatusCheck]) -> String {
     checks
         .iter()
-        .map(|c| format!("{}: {} ({}) hint: {}", c.name, c.status, c.detail, c.hint))
+        .map(|item| {
+            format!(
+                "{}: {} ({}) hint: {}",
+                item.name, item.status, item.detail, item.hint
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 fn missing_pin_hash(held: &LauncherPins, released: &LauncherPins) -> Option<&'static str> {
-    let has = |pins: &LauncherPins, asset: &str| pins.get(asset).is_some_and(|h| !h.is_empty());
+    let has =
+        |pins: &LauncherPins, asset: &str| pins.get(asset).is_some_and(|hash| !hash.is_empty());
     let all_released = RELEASE_ASSETS.iter().all(|asset| has(released, asset));
     if !all_released {
         return None;
@@ -45,29 +123,33 @@ fn pin_check(
     released: &LauncherPins,
 ) -> StatusCheck {
     match pinned {
-        Ok(pinned) if version_pin_matches_module(&pinned, MODULE_VERSION) => {
-            match missing_pin_hash(held, released) {
-                Some(asset) => check(
-                    "pin",
-                    "warn",
-                    format!(
-                        "dx {pinned} has no sha256 for {asset}; launchers run dx through Bazel until .dx/pins is refreshed"
-                    ),
-                    "dx init --apply",
-                ),
-                None => check(
-                    "pin",
-                    "ok",
-                    format!("dx {pinned} vs module {MODULE_VERSION}"),
-                    "dx status",
-                ),
-            }
+        Ok(version) if version_pin_matches_module(&version, MODULE_VERSION) => {
+            missing_pin_hash(held, released).map_or_else(
+                || {
+                    check(
+                        "pin",
+                        "ok",
+                        format!("dx {version} vs module {MODULE_VERSION}"),
+                        "dx status",
+                    )
+                },
+                |asset| {
+                    check(
+                        "pin",
+                        "warn",
+                        format!(
+                            "dx {version} has no sha256 for {asset}; launchers run dx through Bazel until .dx/pins is refreshed"
+                        ),
+                        "dx init --apply",
+                    )
+                },
+            )
         }
-        Ok(pinned) => check(
+        Ok(version) => check(
             "pin",
             "warn",
             format!(
-                "dx {pinned} vs module {MODULE_VERSION}; launchers run dx through Bazel until .dx/pins is refreshed"
+                "dx {version} vs module {MODULE_VERSION}; launchers run dx through Bazel until .dx/pins is refreshed"
             ),
             "dx init --apply",
         ),
@@ -91,41 +173,35 @@ fn check(name: &str, status: &str, detail: String, hint: &str) -> StatusCheck {
     }
 }
 
-fn on_path(names: &[&str], path: Option<std::ffi::OsString>) -> Option<String> {
-    let path = path?;
-    for dir in std::env::split_paths(&path) {
-        for name in names {
-            let candidate = dir.join(name);
-            if candidate.is_file() {
-                return Some((*name).to_owned());
-            }
-        }
-    }
-    None
+fn on_path(names: &[&str], path: Option<OsString>) -> Option<String> {
+    let found = find_in(&path?, names)?;
+    Some(found.file_name()?.to_string_lossy().into_owned())
 }
 
-fn parse_version(text: &str) -> Option<Vec<u64>> {
-    text.trim()
-        .split('.')
-        .map(|part| part.parse().ok())
-        .collect()
-}
-
-/// Returns the warning when `pin` is a version older than the Bazel the preset targets.
 pub(crate) fn old_pin_note(pin: &str) -> Option<String> {
-    let preset = dx_preset::PRESET_BAZEL_VERSION;
-    let (pinned, target) = (parse_version(pin)?, parse_version(preset)?);
-    (pinned < target).then(|| {
+    let preset = PRESET_BAZEL_VERSION;
+    let trimmed = pin.trim();
+    let (fork, release) = trimmed
+        .strip_prefix("devhusdk/")
+        .map_or((false, trimmed), |release| (true, release));
+    let base = release.split('-').next().unwrap_or(release);
+    let (pinned, target) = (Version::parse(base).ok()?, Version::parse(preset).ok()?);
+    if pinned < target {
+        return Some(format!(
+            "bazel {trimmed} is older than {preset}, which the dx preset targets; raise .bazelversion"
+        ));
+    }
+    let patched = PRESET_BAZEL_PIN;
+    (!fork).then(|| {
         format!(
-            "bazel {} is older than {preset}, which the dx preset targets; raise .bazelversion",
-            pin.trim()
+            "bazel {trimmed} is not the patched Bazel the dx preset needs; set .bazelversion to {patched}"
         )
     })
 }
 
-fn bazel_check(root: &Path, path: Option<std::ffi::OsString>) -> StatusCheck {
+fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
     let launcher = on_path(&["bazel", "bazelisk", "bazel.exe", "bazelisk.exe"], path);
-    let pinned = std::fs::read_to_string(root.join(".bazelversion"));
+    let pinned = fs::read_to_string(root.join(".bazelversion"));
     match (pinned, launcher) {
         (Ok(text), _) if text.trim().is_empty() => check(
             "bazel",
@@ -139,11 +215,11 @@ fn bazel_check(root: &Path, path: Option<std::ffi::OsString>) -> StatusCheck {
             old_pin_note(&text).unwrap_or_default(),
             "raise .bazelversion",
         ),
-        (Ok(text), Some(launcher)) => check(
+        (Ok(text), Some(found)) => check(
             "bazel",
             "ok",
             format!(
-                "available: bazel {} pinned in .bazelversion, {launcher} on PATH",
+                "available: bazel {} pinned in .bazelversion, {found} on PATH",
                 text.trim()
             ),
             "bazel version",
@@ -152,22 +228,22 @@ fn bazel_check(root: &Path, path: Option<std::ffi::OsString>) -> StatusCheck {
             "bazel",
             "warn",
             format!(
-                "unknown: bazel {} pinned in .bazelversion, no bazel or bazelisk on PATH",
+                "unknown: bazel {} pinned in .bazelversion, no bazel or bazelisk on PATH; tools/dx fetches a pinned Bazelisk",
                 text.trim()
             ),
-            "install bazelisk or run through bazel",
+            "run tools/dx, which fetches a pinned Bazelisk",
         ),
-        (Err(_), Some(launcher)) => check(
+        (Err(_), Some(found)) => check(
             "bazel",
             "warn",
-            format!("unknown: no .bazelversion, {launcher} on PATH"),
+            format!("unknown: no .bazelversion, {found} on PATH"),
             "write the Bazel version to .bazelversion",
         ),
         (Err(_), None) => check(
             "bazel",
             "warn",
-            "unknown: no .bazelversion and no bazel or bazelisk on PATH".to_owned(),
-            "install bazelisk and write .bazelversion",
+            "unknown: no .bazelversion and no bazel or bazelisk on PATH; tools/dx fetches a pinned Bazelisk".to_owned(),
+            "write .bazelversion and run tools/dx, which fetches a pinned Bazelisk",
         ),
     }
 }
@@ -200,7 +276,7 @@ fn module_check(root: &Path) -> StatusCheck {
             );
         }
     };
-    if let Some((name, version)) = &dependency.workspace_module
+    if let Some(&(ref name, ref version)) = dependency.workspace_module.as_ref()
         && name == "rules_dx"
     {
         return check(
@@ -243,44 +319,65 @@ fn module_check(root: &Path) -> StatusCheck {
     }
 }
 
-fn toolchain_check(root: &Path) -> StatusCheck {
-    let hint = "bazel build //...";
-    let Ok(text) = std::fs::read_to_string(root.join("MODULE.bazel")) else {
-        return check(
-            "toolchain",
-            "warn",
-            "unknown: no MODULE.bazel in the workspace".to_owned(),
-            hint,
-        );
+fn load_modules(root: &Path) -> Result<Vec<ModuleFile>, String> {
+    let text = fs::read_to_string(root.join("MODULE.bazel")).map_err(|error| {
+        if error.kind() == ErrorKind::NotFound {
+            "no MODULE.bazel in the workspace".to_owned()
+        } else {
+            format!("cannot read MODULE.bazel: {error}")
+        }
+    })?;
+    let read_include = |label: &str| -> Result<String, String> {
+        let rel = include_rel("", label)?;
+        fs::read_to_string(root.join(rel))
+            .map_err(|err| format!("cannot read included {label}: {err}"))
     };
-    let Ok(module) = ModuleFile::parse(&text) else {
-        return check(
-            "toolchain",
-            "warn",
-            "unknown: MODULE.bazel does not parse".to_owned(),
-            hint,
-        );
-    };
+    load_with_includes(&text, &read_include).map_err(|error| match error {
+        LoadError::Read(detail) => detail,
+        LoadError::Parse(_) => "MODULE.bazel does not parse".to_owned(),
+    })
+}
+
+fn rust_toolchain_versions(module: &ModuleFile) -> (bool, Vec<&str>) {
     let binding =
         module
             .calls_named("use_extension")
             .find_map(|call| match call.positional.as_slice() {
-                [
-                    dx_module_bazel::Value::Str(label),
-                    dx_module_bazel::Value::Str(name),
-                    ..,
-                ] if label.value == "@rules_rust//rust:extensions.bzl" && name.value == "rust" => {
+                &[Value::Str(ref label), Value::Str(ref name), ..]
+                    if label.value == "@rules_rust//rust:extensions.bzl"
+                        && name.value == "rust" =>
+                {
                     call.binding.clone()
                 }
                 _ => None,
             });
-    let tag = binding.map(|binding| format!("{binding}.toolchain"));
-    let versions: Vec<&str> = tag
+    let tag = binding.map(|bound| format!("{bound}.toolchain"));
+    let versions = module
+        .calls()
         .iter()
-        .flat_map(|tag| module.calls_named(tag))
+        .filter(|call| tag.as_deref() == Some(call.name.as_str()))
         .flat_map(|call| call.str_list("versions"))
         .collect();
-    if versions.is_empty() && tag.is_none() && module.bazel_dep_version("rules_rust").is_err() {
+    (tag.is_some(), versions)
+}
+
+fn toolchain_check(root: &Path) -> StatusCheck {
+    let hint = "bazel build //...";
+    let modules = match load_modules(root) {
+        Ok(modules) => modules,
+        Err(detail) => return check("toolchain", "warn", format!("unknown: {detail}"), hint),
+    };
+    let mut uses_extension = false;
+    let mut versions: Vec<&str> = Vec::new();
+    for module in &modules {
+        let (bound, declared) = rust_toolchain_versions(module);
+        uses_extension |= bound;
+        versions.extend(declared);
+    }
+    let dep_version = modules
+        .iter()
+        .find_map(|module| module.bazel_dep_version("rules_rust").ok());
+    if versions.is_empty() && !uses_extension && dep_version.is_none() {
         return check(
             "toolchain",
             "ok",
@@ -296,11 +393,11 @@ fn toolchain_check(root: &Path) -> StatusCheck {
             hint,
         );
     }
-    let overridden = module.calls().iter().any(|call| {
+    let overridden = modules.iter().flat_map(ModuleFile::calls).any(|call| {
         call.name.ends_with("_override") && call.str("module_name") == Some("rules_rust")
     });
-    let rules_rust = match module.bazel_dep_version("rules_rust") {
-        Ok(version) if !overridden => version.value.clone(),
+    let rules_rust = match dep_version {
+        Some(version) if !overridden => version.value.clone(),
         _ => return check(
             "toolchain",
             "warn",
@@ -330,85 +427,31 @@ fn toolchain_check(root: &Path) -> StatusCheck {
     )
 }
 
-struct LanguageToolchain {
-    language: &'static str,
-    bzl_suffix: &'static str,
-    extension: &'static str,
-    tag: &'static str,
-    attribute: Option<&'static str>,
-}
-
-const LANGUAGE_TOOLCHAINS: &[LanguageToolchain] = &[
-    LanguageToolchain {
-        language: "python",
-        bzl_suffix: "@rules_python//python/extensions:python.bzl",
-        extension: "python",
-        tag: "toolchain",
-        attribute: Some("python_version"),
-    },
-    LanguageToolchain {
-        language: "go",
-        bzl_suffix: "@rules_go//go:extensions.bzl",
-        extension: "go_sdk",
-        tag: "download",
-        attribute: Some("version"),
-    },
-    LanguageToolchain {
-        language: "node",
-        bzl_suffix: "@rules_nodejs//nodejs:extensions.bzl",
-        extension: "node",
-        tag: "toolchain",
-        attribute: Some("node_version"),
-    },
-    LanguageToolchain {
-        language: "jdk",
-        bzl_suffix: "@rules_java//java:extensions.bzl",
-        extension: "toolchains",
-        tag: "toolchains",
-        attribute: None,
-    },
-    LanguageToolchain {
-        language: "dotnet",
-        bzl_suffix: "//dotnet:rules_dotnet.bzl",
-        extension: "dotnet",
-        tag: "toolchain",
-        attribute: Some("dotnet_version"),
-    },
-    LanguageToolchain {
-        language: "swift",
-        bzl_suffix: "@rules_swift//swift:extensions.bzl",
-        extension: "swift",
-        tag: "toolchain",
-        attribute: Some("swift_version"),
-    },
-];
-
 fn language_toolchain_checks(root: &Path) -> Vec<StatusCheck> {
-    let Ok(text) = std::fs::read_to_string(root.join("MODULE.bazel")) else {
-        return Vec::new();
-    };
-    let Ok(module) = ModuleFile::parse(&text) else {
+    let Ok(modules) = load_modules(root) else {
         return Vec::new();
     };
     let hint = "bazel build //...";
     let mut checks = Vec::new();
     for row in LANGUAGE_TOOLCHAINS {
-        let mut bindings = Vec::new();
-        for (bzl, name) in module.extensions() {
-            if name == row.extension && bzl.ends_with(row.bzl_suffix) {
-                bindings.extend(
-                    module
-                        .extension_bindings(bzl, name)
-                        .into_iter()
-                        .map(|(binding, _)| binding),
-                );
-            }
-        }
-        if bindings.is_empty() {
-            continue;
-        }
+        let mut used = false;
         let mut versions: Vec<String> = Vec::new();
-        if let Some(attribute) = row.attribute {
+        for module in &modules {
+            let mut bindings = Vec::new();
+            for (bzl, name) in module.extensions() {
+                if name == row.extension && bzl.ends_with(row.bzl_suffix) {
+                    bindings.extend(
+                        module
+                            .extension_bindings(bzl, name)
+                            .into_iter()
+                            .map(|(binding, _)| binding),
+                    );
+                }
+            }
+            used |= !bindings.is_empty();
+            let Some(attribute) = row.attribute else {
+                continue;
+            };
             for binding in &bindings {
                 let tag = format!("{binding}.{}", row.tag);
                 for call in module.calls_named(&tag) {
@@ -419,6 +462,9 @@ fn language_toolchain_checks(root: &Path) -> Vec<StatusCheck> {
                     }
                 }
             }
+        }
+        if !used {
+            continue;
         }
         let name = format!("toolchain.{}", row.language);
         if versions.is_empty() {
@@ -447,43 +493,49 @@ fn language_toolchain_checks(root: &Path) -> Vec<StatusCheck> {
     checks
 }
 
-fn host_name(os: &str, arch: &str) -> Option<&'static str> {
-    match (os, arch) {
-        ("linux", "x86_64") => Some("linux_x86_64"),
-        ("linux", "aarch64") => Some("linux_arm64"),
-        ("macos", "aarch64") => Some("macos_arm64"),
-        ("windows", "x86_64") => Some("windows_x86_64"),
-        ("windows", "aarch64") => Some("windows_arm64"),
-        _ => None,
-    }
+pub(crate) fn host_name(os: &str, arch: &str) -> Option<&'static str> {
+    let cpu = match arch {
+        "aarch64" => "arm64",
+        "x86_64" => "x86_64",
+        _ => return None,
+    };
+    let key = format!("{os}_{cpu}");
+    HOST_PLATFORMS.into_iter().find(|name| *name == key)
 }
 
+/// Host check.
+#[must_use]
+#[inline]
 pub fn host_check(os: &str, arch: &str) -> StatusCheck {
-    match host_name(os, arch) {
-        Some(name) => check(
-            "host",
-            "ok",
-            format!(
-                "available: {name} is a v1 execution platform; native qualification is not read by status"
-            ),
-            "see docs/github-ci.md for qualified hosts",
-        ),
-        None => check(
-            "host",
-            "error",
-            format!("unavailable: {os}_{arch} is not a v1 execution platform"),
-            "run dx on linux_x86_64, linux_arm64, macos_arm64, windows_x86_64 or windows_arm64",
-        ),
-    }
+    host_name(os, arch).map_or_else(
+        || {
+            check(
+                "host",
+                "error",
+                format!("unavailable: {os}_{arch} is not a v1 execution platform"),
+                "run dx on linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64 or windows_arm64",
+            )
+        },
+        |name| {
+            check(
+                "host",
+                "ok",
+                format!(
+                    "available: {name} is a v1 execution platform; native qualification is not read by status"
+                ),
+                "see docs/github-ci.md for qualified hosts",
+            )
+        },
+    )
 }
 
 fn exec_tools_check(root: &Path) -> StatusCheck {
     let mut text = String::new();
-    let root_rc = std::fs::read_to_string(root.join(".bazelrc")).unwrap_or_default();
+    let root_rc = fs::read_to_string(root.join(".bazelrc")).unwrap_or_default();
     for line in root_rc.replace("\\\r\n", "").replace("\\\n", "").lines() {
-        match dx_preset::workspace_import(line.trim()) {
+        match workspace_import(line.trim()) {
             Some(rel) => {
-                text.push_str(&std::fs::read_to_string(root.join(rel)).unwrap_or_default())
+                text.push_str(&fs::read_to_string(root.join(rel)).unwrap_or_default());
             }
             None => text.push_str(line),
         }
@@ -492,7 +544,7 @@ fn exec_tools_check(root: &Path) -> StatusCheck {
     let mut mode: Option<&str> = None;
     for line in text.lines() {
         let mut words = line.split_whitespace();
-        let (Some(scope), Some(flag)) = (words.next(), words.next()) else {
+        let Some(scope) = words.next() else {
             continue;
         };
         if !matches!(
@@ -501,8 +553,12 @@ fn exec_tools_check(root: &Path) -> StatusCheck {
         ) {
             continue;
         }
-        if let Some(value) = flag.strip_prefix("--host_compilation_mode=") {
-            mode = Some(value);
+        while let Some(flag) = words.next() {
+            match flag.strip_prefix("--host_compilation_mode=") {
+                Some(value) => mode = Some(value),
+                None if flag == "--host_compilation_mode" => mode = words.next(),
+                None => {}
+            }
         }
     }
     match mode {
@@ -524,10 +580,9 @@ fn exec_tools_check(root: &Path) -> StatusCheck {
     }
 }
 
-/// What `dx init` would conflict with, from the declared files only; never runs Bazel.
 fn init_plan_check(root: &Path) -> StatusCheck {
     let hint = "tools/dx init";
-    let plan = super::preflight::preflight(root, &super::render_consumer_module_setup());
+    let plan = preflight(root, &render_consumer_module_setup());
     if !plan.applicable {
         return check(
             "init_plan",
@@ -539,7 +594,7 @@ fn init_plan_check(root: &Path) -> StatusCheck {
     }
     let hard: Vec<String> = plan
         .hard()
-        .map(|f| format!("{} ({}:{})", f.subject, f.file, f.line))
+        .map(|finding| format!("{} ({}:{})", finding.subject, finding.file, finding.line))
         .collect();
     if hard.is_empty() {
         check(
@@ -578,7 +633,7 @@ fn ide_check(root: &Path) -> Option<StatusCheck> {
     }
     let names: Vec<String> = failed
         .iter()
-        .map(|(name, error)| format!("{name}: {error}"))
+        .map(|&(ref name, ref error)| format!("{name}: {error}"))
         .collect();
     Some(check(
         "ide",
@@ -588,6 +643,9 @@ fn ide_check(root: &Path) -> Option<StatusCheck> {
     ))
 }
 
+/// Observed status checks.
+#[must_use]
+#[inline]
 pub fn observed_status_checks(
     root: &Path,
     pinned: Result<String, AdoptError>,
@@ -596,10 +654,10 @@ pub fn observed_status_checks(
     let mut checks = vec![toolchain_check(root)];
     checks.extend(language_toolchain_checks(root));
     checks.extend([
-        bazel_check(root, std::env::var_os("PATH")),
+        bazel_check(root, var_os("PATH")),
         module_check(root),
         init_plan_check(root),
-        host_check(std::env::consts::OS, std::env::consts::ARCH),
+        host_check(OS, ARCH),
         exec_tools_check(root),
         tools,
         pin_check(
@@ -614,20 +672,41 @@ pub fn observed_status_checks(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{MODULE_VERSION, StatusCheck};
+    use std::env::join_paths;
+    use std::fs;
 
+    use super::super::{MODULE_VERSION, StatusCheck};
+    use super::{init_plan_check, pin_check, render_status_text, toolchain_check};
+    use crate::preflight::full_consumer_setup;
     use crate::{LauncherPins, RELEASE_ASSETS};
 
-    use super::{init_plan_check, pin_check, render_status_text, toolchain_check};
+    #[test]
+    fn old_pin_note_reads_bazel_versions_leniently() {
+        let preset = dx_preset::PRESET_BAZEL_VERSION;
+        let patched = dx_preset::PRESET_BAZEL_PIN;
+        assert_eq!(super::old_pin_note(patched), None);
+        assert_eq!(super::old_pin_note(&format!("{patched}\n")), None);
+        let stock = super::old_pin_note(preset).unwrap_or_default();
+        assert!(stock.contains(patched), "{stock}");
+        let rc = format!("{preset}rc1");
+        let note = super::old_pin_note(&rc).unwrap_or_default();
+        assert!(note.contains("older than"), "{rc}: {note}");
+        assert!(super::old_pin_note("0.29").is_some());
+        let old_fork = super::old_pin_note("devhusdk/0.29.0-dx1").unwrap_or_default();
+        assert!(old_fork.contains("older than"), "{old_fork}");
+        for pin in ["latest", "8.x", "fork/8.4.0"] {
+            assert_eq!(super::old_pin_note(pin), None, "{pin}");
+        }
+    }
 
     #[test]
     fn ide_check_reads_state_json() {
-        let scratch = dx_test_scratch::scratch("dx-status-ide-");
+        let scratch = dx_test_scratch::scratch("dx-status-ide-").unwrap();
         let root = scratch.path();
         assert!(super::ide_check(root).is_none());
-        std::fs::create_dir_all(root.join(".dx/local/ide")).expect("dir");
+        fs::create_dir_all(root.join(".dx/local/ide")).expect("dir");
         let state = |text: &str| {
-            std::fs::write(root.join(".dx/local/ide/state.json"), text).expect("state")
+            fs::write(root.join(".dx/local/ide/state.json"), text).expect("state");
         };
         state(r#"{"digest":"d","plugins":{"typescript":"ok"}}"#);
         let gone = super::ide_check(root).expect("missing");
@@ -637,7 +716,7 @@ mod tests {
             "{}",
             gone.detail
         );
-        std::fs::create_dir_all(root.join(".dx/local/ide/typescript/lib")).expect("lib");
+        fs::create_dir_all(root.join(".dx/local/ide/typescript/lib")).expect("lib");
         assert_eq!(super::ide_check(root).expect("ok").status, "ok");
         state(r#"{"digest":"d","plugins":{"typescript":"boom"}}"#);
         let bad = super::ide_check(root).expect("error");
@@ -649,13 +728,9 @@ mod tests {
 
     #[test]
     fn status_renders_text() {
-        let scratch = dx_test_scratch::scratch("dx-status-render-");
+        let scratch = dx_test_scratch::scratch("dx-status-render-").unwrap();
         let dir = scratch.path();
-        std::fs::write(
-            dir.join("MODULE.bazel"),
-            crate::preflight::full_consumer_setup(),
-        )
-        .expect("module");
+        fs::write(dir.join("MODULE.bazel"), full_consumer_setup()).expect("module");
         let checks = vec![
             toolchain_check(dir),
             pin_check(
@@ -671,9 +746,9 @@ mod tests {
 
     #[test]
     fn language_toolchains_are_reported_per_family() {
-        let scratch = dx_test_scratch::scratch("dx-status-languages-");
+        let scratch = dx_test_scratch::scratch("dx-status-languages-").unwrap();
         let dir = scratch.path();
-        std::fs::write(
+        fs::write(
             dir.join("MODULE.bazel"),
             r#"
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
@@ -689,8 +764,8 @@ node.toolchain(node_version = pinned)
         let line = |name: &str| {
             checks
                 .iter()
-                .find(|c| c.name == name)
-                .map(|c| (c.status.as_str(), c.detail.as_str()))
+                .find(|item| item.name == name)
+                .map(|item| (item.status.as_str(), item.detail.as_str()))
         };
         assert_eq!(
             line("toolchain.python"),
@@ -707,11 +782,27 @@ node.toolchain(node_version = pinned)
     }
 
     #[test]
+    fn toolchain_check_reports_an_unreadable_module() {
+        let scratch = dx_test_scratch::scratch("dx-status-unreadable-").unwrap();
+        let dir = scratch.path();
+        fs::create_dir_all(dir.join("MODULE.bazel")).expect("module dir");
+        let check = toolchain_check(dir);
+        assert_eq!(check.status, "warn");
+        assert!(
+            check
+                .detail
+                .starts_with("unknown: cannot read MODULE.bazel:"),
+            "{}",
+            check.detail
+        );
+    }
+
+    #[test]
     fn toolchain_check_reads_the_workspace_module() {
-        let scratch = dx_test_scratch::scratch("dx-status-toolchain-");
+        let scratch = dx_test_scratch::scratch("dx-status-toolchain-").unwrap();
         let dir = scratch.path();
         let run = |module: &str| {
-            std::fs::write(dir.join("MODULE.bazel"), module).expect("module");
+            fs::write(dir.join("MODULE.bazel"), module).expect("module");
             toolchain_check(dir)
         };
         let missing = toolchain_check(dir);
@@ -729,7 +820,7 @@ node.toolchain(node_version = pinned)
         let none = run("bazel_dep(name = \"rules_rust\", version = \"0.75.0\")\n");
         assert_eq!(none.status, "warn");
         assert!(none.detail.starts_with("unknown:"), "{}", none.detail);
-        let setup = crate::preflight::full_consumer_setup();
+        let setup = full_consumer_setup();
         let ok = run(&setup);
         assert_eq!(ok.status, "ok", "{}", ok.detail);
         assert_eq!(
@@ -754,8 +845,7 @@ node.toolchain(node_version = pinned)
             skew.detail
         );
         let overridden = run(&format!(
-            "{}single_version_override(module_name = \"rules_rust\", version = \"0.75.0\")\n",
-            setup
+            "{setup}single_version_override(module_name = \"rules_rust\", version = \"0.75.0\")\n"
         ));
         assert_eq!(overridden.status, "warn");
         assert!(
@@ -771,13 +861,66 @@ node.toolchain(node_version = pinned)
     }
 
     #[test]
+    fn toolchain_checks_follow_includes() {
+        let scratch = dx_test_scratch::scratch("dx-status-includes-").unwrap();
+        let dir = scratch.path();
+        let setup = full_consumer_setup();
+        let (head, rest) = setup
+            .split_once("rust = use_extension")
+            .expect("rust extension");
+        let (rust_body, tail) = rest
+            .split_once("\nregister_toolchains")
+            .expect("register_toolchains");
+        let rust_text = format!("rust = use_extension{rust_body}");
+        fs::write(dir.join("rust.MODULE.bazel"), &rust_text).expect("rust include");
+        fs::create_dir_all(dir.join("bazel")).expect("dir");
+        fs::write(
+            dir.join("bazel/python.MODULE.bazel"),
+            "python = use_extension(\"@rules_python//python/extensions:python.bzl\", \"python\")\n\
+             python.toolchain(python_version = \"3.12\")\n",
+        )
+        .expect("python include");
+        let root = format!(
+            "{head}register_toolchains{tail}include(\"//:rust.MODULE.bazel\")\ninclude(\"//bazel:python.MODULE.bazel\")\n"
+        );
+        fs::write(dir.join("MODULE.bazel"), &root).expect("module");
+        let rust_check = toolchain_check(dir);
+        assert_eq!(rust_check.status, "ok", "{}", rust_check.detail);
+        let checks = super::language_toolchain_checks(dir);
+        let python = checks
+            .iter()
+            .find(|item| item.name == "toolchain.python")
+            .map(|item| (item.status.as_str(), item.detail.as_str()));
+        assert_eq!(
+            python,
+            Some(("ok", "declared: python 3.12 in MODULE.bazel"))
+        );
+        fs::remove_file(dir.join("rust.MODULE.bazel")).expect("remove include");
+        let unread = toolchain_check(dir);
+        assert_eq!(unread.status, "warn");
+        assert!(
+            unread
+                .detail
+                .contains("cannot read included //:rust.MODULE.bazel"),
+            "{}",
+            unread.detail
+        );
+        assert_eq!(
+            super::language_toolchain_checks(dir),
+            Vec::<StatusCheck>::new()
+        );
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
     fn bazel_check_reads_the_pin_and_launcher() {
-        let dir = std::env::temp_dir().join(format!("dx-status-bazel-{}", std::process::id()));
+        let scratch = dx_test_scratch::scratch("dx-status-bazel-").unwrap();
+        let dir = scratch.path().to_path_buf();
         let bin = dir.join("bin");
-        std::fs::create_dir_all(&bin).expect("bin");
-        std::fs::write(bin.join("bazelisk"), "").expect("launcher");
-        let path = Some(std::env::join_paths([&bin]).expect("path"));
-        std::fs::write(dir.join(".bazelversion"), "8.0.0\n").expect("pin");
+        fs::create_dir_all(&bin).expect("bin");
+        fs::write(bin.join("bazelisk"), "").expect("launcher");
+        let path = Some(join_paths([&bin]).expect("path"));
+        fs::write(dir.join(".bazelversion"), "8.0.0\n").expect("pin");
         let old = super::bazel_check(&dir, path.clone());
         assert_eq!(old.status, "warn", "{}", old.detail);
         assert!(old.detail.contains("8.0.0"), "{}", old.detail);
@@ -786,18 +929,17 @@ node.toolchain(node_version = pinned)
             "{}",
             old.detail
         );
-        std::fs::write(dir.join(".bazelversion"), "latest\n").expect("pin");
+        fs::write(dir.join(".bazelversion"), "latest\n").expect("pin");
         let ok = super::bazel_check(&dir, path.clone());
         assert_eq!(ok.status, "ok", "{}", ok.detail);
         assert!(ok.detail.starts_with("available:"), "{}", ok.detail);
-        std::fs::write(dir.join(".bazelversion"), "\n").expect("empty pin");
-        let empty = super::bazel_check(&dir, path.clone());
+        fs::write(dir.join(".bazelversion"), "\n").expect("empty pin");
+        let empty = super::bazel_check(&dir, path);
         assert_eq!(empty.status, "error");
-        std::fs::remove_file(dir.join(".bazelversion")).expect("rm pin");
+        fs::remove_file(dir.join(".bazelversion")).expect("rm pin");
         let unknown = super::bazel_check(&dir, None);
         assert_eq!(unknown.status, "warn");
         assert!(unknown.detail.starts_with("unknown:"), "{}", unknown.detail);
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -845,9 +987,10 @@ node.toolchain(node_version = pinned)
 
     #[test]
     fn module_check_never_hints_the_pin_file_for_a_non_semver_module_version() {
-        let dir = std::env::temp_dir().join(format!("dx-status-modhint-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
-        std::fs::write(
+        let scratch = dx_test_scratch::scratch("dx-status-modhint-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        fs::create_dir_all(&dir).expect("dir");
+        fs::write(
             dir.join("MODULE.bazel"),
             "bazel_dep(name = \"rules_dx\", version = \"garbage\")\n",
         )
@@ -855,17 +998,17 @@ node.toolchain(node_version = pinned)
         let check = super::module_check(&dir);
         assert_eq!(check.status, "error");
         assert!(!check.hint.contains(".dx/pins"), "{}", check.hint);
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn module_check_detects_missing_and_mismatched_module() {
-        let dir = std::env::temp_dir().join(format!("dx-status-module-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
+        let scratch = dx_test_scratch::scratch("dx-status-module-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        fs::create_dir_all(&dir).expect("dir");
         let missing = super::module_check(&dir);
         assert_eq!(missing.status, "error");
         assert_eq!(missing.hint, "dx init");
-        std::fs::write(
+        fs::write(
             dir.join("MODULE.bazel"),
             "bazel_dep(name = \"rules_dx\", version = \"9.9.9\")\n",
         )
@@ -873,13 +1016,13 @@ node.toolchain(node_version = pinned)
         let skew = super::module_check(&dir);
         assert_eq!(skew.status, "error");
         assert!(skew.detail.contains("9.9.9"), "{}", skew.detail);
-        std::fs::write(
+        fs::write(
             dir.join("MODULE.bazel"),
             format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
         )
         .expect("module");
         assert_eq!(super::module_check(&dir).status, "ok");
-        std::fs::write(
+        fs::write(
             dir.join("MODULE.bazel"),
             "single_version_override(module_name = \"rules_dx\", version = \"9.9.9\")\n",
         )
@@ -887,13 +1030,13 @@ node.toolchain(node_version = pinned)
         let overridden = super::module_check(&dir);
         assert_eq!(overridden.status, "error");
         assert!(overridden.detail.contains("9.9.9"), "{}", overridden.detail);
-        std::fs::write(
+        fs::write(
             dir.join("MODULE.bazel"),
             format!("single_version_override(module_name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
         )
         .expect("module");
         assert_eq!(super::module_check(&dir).status, "ok");
-        std::fs::write(
+        fs::write(
             dir.join("MODULE.bazel"),
             "git_override(module_name = \"rules_dx\", remote = \"r\", commit = \"c\")\n",
         )
@@ -901,41 +1044,33 @@ node.toolchain(node_version = pinned)
         let git = super::module_check(&dir);
         assert_eq!(git.status, "warn");
         assert!(git.detail.starts_with("unknown:"), "{}", git.detail);
-        std::fs::write(dir.join("MODULE.bazel"), "module(name = \"app\")\n").expect("module");
+        fs::write(dir.join("MODULE.bazel"), "module(name = \"app\")\n").expect("module");
         assert_eq!(super::module_check(&dir).status, "error");
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("dx-status-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("dir");
-        dir
     }
 
     #[test]
     fn module_check_reads_an_included_declaration() {
-        let dir = scratch("module-include");
-        std::fs::write(
+        let scratch = dx_test_scratch::scratch("dx-status-module-include-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        fs::write(
             dir.join("MODULE.bazel"),
             "include(\"//:dx.MODULE.bazel\")\n",
         )
         .expect("module");
-        std::fs::write(
+        fs::write(
             dir.join("dx.MODULE.bazel"),
             format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
         )
         .expect("include");
         let found = super::module_check(&dir);
         assert_eq!(found.status, "ok", "{}", found.detail);
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn module_check_reports_a_broken_module_file() {
-        let dir = scratch("module-broken");
-        std::fs::write(dir.join("MODULE.bazel"), "bazel_dep(name = \"rules_dx\"\n")
-            .expect("module");
+        let scratch = dx_test_scratch::scratch("dx-status-module-broken-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        fs::write(dir.join("MODULE.bazel"), "bazel_dep(name = \"rules_dx\"\n").expect("module");
         let broken = super::module_check(&dir);
         assert_eq!(broken.status, "error");
         assert_ne!(broken.hint, "dx init");
@@ -944,13 +1079,13 @@ node.toolchain(node_version = pinned)
             "{}",
             broken.detail
         );
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn module_check_reports_a_missing_include() {
-        let dir = scratch("module-missing-include");
-        std::fs::write(
+        let scratch = dx_test_scratch::scratch("dx-status-module-missing-include-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        fs::write(
             dir.join("MODULE.bazel"),
             "include(\"//:gone.MODULE.bazel\")\n",
         )
@@ -962,13 +1097,13 @@ node.toolchain(node_version = pinned)
             "{}",
             missing.detail
         );
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn observed_checks_take_the_observed_tools_check() {
-        let dir = std::env::temp_dir().join(format!("dx-status-observed-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
+        let scratch = dx_test_scratch::scratch("dx-status-observed-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        fs::create_dir_all(&dir).expect("dir");
         let tools = StatusCheck {
             name: "tools".to_owned(),
             status: "error".to_owned(),
@@ -992,48 +1127,61 @@ node.toolchain(node_version = pinned)
             ]
         );
         assert_eq!(checks[6], tools);
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn exec_tools_check_reads_the_host_compilation_mode() {
-        let dir = std::env::temp_dir().join(format!("dx-status-exec-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
+        let scratch = dx_test_scratch::scratch("dx-status-exec-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        fs::create_dir_all(&dir).expect("dir");
         let missing = super::exec_tools_check(&dir);
         assert_eq!(missing.status, "warn");
         assert!(missing.hint.contains("--host_compilation_mode=fastbuild"));
-        std::fs::write(dir.join(".bazelrc"), "build --host_compilation_mode=opt\n").expect("rc");
+        fs::write(dir.join(".bazelrc"), "build --host_compilation_mode=opt\n").expect("rc");
         assert_eq!(super::exec_tools_check(&dir).status, "warn");
-        std::fs::write(
+        fs::write(
             dir.join(".bazelrc"),
             "build:dx_build_dev --host_compilation_mode=fastbuild\n",
         )
         .expect("rc");
         assert_eq!(super::exec_tools_check(&dir).status, "ok");
-        for dir_rel in [dx_preset::CONSUMER_DIR] {
-            std::fs::create_dir_all(dir.join(dir_rel)).expect("preset dir");
-            std::fs::write(
-                dir.join(dir_rel).join("performance.bazelrc"),
-                dx_preset::render_layer(dx_preset::Layer::Performance, dx_preset::DEFAULT_REPO),
-            )
-            .expect("layer");
-            let import = dx_preset::import_line(dir_rel, dx_preset::Layer::Performance);
-            std::fs::write(dir.join(".bazelrc"), format!("{import}\n")).expect("rc");
-            assert_eq!(super::exec_tools_check(&dir).status, "ok", "{dir_rel}");
-            std::fs::write(
-                dir.join(".bazelrc"),
-                format!("{import}\nbuild --host_compilation_mode=opt\n"),
-            )
-            .expect("rc");
-            assert_eq!(
-                super::exec_tools_check(&dir).status,
-                "warn",
-                "a root line after the import wins: {dir_rel}"
-            );
-            std::fs::write(dir.join(".bazelrc"), format!("# {import}\n")).expect("rc");
-            assert_eq!(super::exec_tools_check(&dir).status, "warn", "{dir_rel}");
+        let preset = dx_preset::PRESET_FILE;
+        fs::create_dir_all(dir.join(".dx")).expect("preset dir");
+        fs::write(dir.join(preset), dx_preset::render(dx_preset::DEFAULT_REPO)).expect("preset");
+        let import = dx_preset::import_line();
+        fs::write(dir.join(".bazelrc"), format!("{import}\n")).expect("rc");
+        assert_eq!(super::exec_tools_check(&dir).status, "ok", "{preset}");
+        fs::write(
+            dir.join(".bazelrc"),
+            format!("{import}\nbuild --host_compilation_mode=opt\n"),
+        )
+        .expect("rc");
+        assert_eq!(
+            super::exec_tools_check(&dir).status,
+            "warn",
+            "a root line after the import wins: {preset}"
+        );
+        fs::write(dir.join(".bazelrc"), format!("# {import}\n")).expect("rc");
+        assert_eq!(super::exec_tools_check(&dir).status, "warn", "{preset}");
+    }
+
+    #[test]
+    fn exec_tools_check_reads_every_flag_on_a_line() {
+        let scratch = dx_test_scratch::scratch("dx-status-exec-flags-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        for rc in [
+            "build --config=ci --host_compilation_mode=fastbuild\n",
+            "build --host_compilation_mode fastbuild\n",
+        ] {
+            fs::write(dir.join(".bazelrc"), rc).expect("rc");
+            assert_eq!(super::exec_tools_check(&dir).status, "ok", "{rc:?}");
         }
-        std::fs::remove_dir_all(&dir).ok();
+        fs::write(
+            dir.join(".bazelrc"),
+            "build --host_compilation_mode=fastbuild --host_compilation_mode=opt\n",
+        )
+        .expect("rc");
+        assert_eq!(super::exec_tools_check(&dir).status, "warn");
     }
 
     #[test]
@@ -1047,14 +1195,14 @@ node.toolchain(node_version = pinned)
 
     #[test]
     fn init_plan_check_reports_hard_conflicts_only() {
-        let scratch = dx_test_scratch::scratch("dx-status-init-plan-");
+        let scratch = dx_test_scratch::scratch("dx-status-init-plan-").unwrap();
         let dir = scratch.path();
         let run = |module: Option<&str>| {
             let path = dir.join("MODULE.bazel");
             match module {
-                Some(m) => std::fs::write(&path, m).expect("module"),
+                Some(text) => fs::write(&path, text).expect("module"),
                 None => {
-                    let _ = std::fs::remove_file(&path);
+                    dx_atomic_fs::discard_file(&path);
                 }
             }
             init_plan_check(dir)
@@ -1063,7 +1211,7 @@ node.toolchain(node_version = pinned)
         assert!(none.status == "ok" && none.detail.starts_with("not applicable"));
         let adopted = run(Some(&format!(
             "module(name = \"app\")\n{}",
-            crate::preflight::full_consumer_setup()
+            full_consumer_setup()
         )));
         assert!(
             adopted.status == "ok" && adopted.detail.starts_with("none"),

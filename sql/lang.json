@@ -1,7 +1,7 @@
 {
   "$schema": "../core/modules/lang.schema.json",
   "name": "sql",
-  "title": "sql",
+  "title": "SQL",
   "family": "core",
   "ecosystems": [],
   "manifests": [],
@@ -21,6 +21,9 @@
   ],
   "quality": {
     "bzl": "sql/private/quality:sql.bzl",
+    "classes": [
+      "sql"
+    ],
     "file_extensions": [
       ".sql"
     ],

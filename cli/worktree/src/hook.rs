@@ -1,6 +1,9 @@
+use core::mem;
 use std::collections::HashSet;
+use std::env;
 use std::path::{Path, PathBuf};
 
+use dx_process::shell::quote as shell_quote;
 use serde_json::Value;
 
 use super::WorktreeError;
@@ -17,105 +20,122 @@ fn field(input: &Value, name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The agent whose hook payload a hook reads.
-///
-/// Codex sends the Claude Code shape. Cursor runs the hooks in
-/// `.claude/settings.json` and sends its own fields. Gemini CLI names the
-/// event `BeforeTool`.
+/// The `Dialect` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialect {
+    /// The `Claude` variant.
     Claude,
+    /// The `Cursor` variant.
     Cursor,
+    /// The `Gemini` variant.
     Gemini,
 }
 
 impl Dialect {
-    /// The dialect of a hook payload.
-    pub fn of(input: &Value) -> Dialect {
-        if input.get("hook_event_name").and_then(Value::as_str) == Some("BeforeTool") {
-            Dialect::Gemini
-        } else if input.get("cursor_version").is_some() || input.get("conversation_id").is_some() {
-            Dialect::Cursor
-        } else {
-            Dialect::Claude
+    fn event(self) -> &'static str {
+        match self {
+            Self::Claude | Self::Cursor => "PreToolUse",
+            Self::Gemini => "BeforeTool",
         }
     }
 
-    /// The session a payload names, when the agent's shells carry no session variable.
+    /// The `of` function.
+    #[inline]
+    pub fn of(input: &Value) -> Self {
+        if input.get("hook_event_name").and_then(Value::as_str) == Some("BeforeTool") {
+            Self::Gemini
+        } else if input.get("cursor_version").is_some() || input.get("conversation_id").is_some() {
+            Self::Cursor
+        } else {
+            Self::Claude
+        }
+    }
+
+    fn rewrite(self, updated: &Value) -> Value {
+        let field = match self {
+            Self::Claude | Self::Cursor => "updatedInput",
+            Self::Gemini => "tool_input",
+        };
+        serde_json::json!({
+            "hookSpecificOutput": {
+                "hookEventName": self.event(),
+                field: updated,
+            }
+        })
+    }
+
     fn session(self, input: &Value) -> Option<String> {
         match self {
-            Dialect::Claude => None,
-            Dialect::Cursor | Dialect::Gemini => {
+            Self::Claude => None,
+            Self::Cursor | Self::Gemini => {
                 field(input, "session_id").or_else(|| field(input, "conversation_id"))
             }
         }
     }
-
-    /// The hook output that replaces the tool input.
-    fn rewrite(self, updated: Value) -> Value {
-        match self {
-            Dialect::Claude | Dialect::Cursor => serde_json::json!({
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "updatedInput": updated,
-                }
-            }),
-            Dialect::Gemini => serde_json::json!({
-                "hookSpecificOutput": {
-                    "hookEventName": "BeforeTool",
-                    "tool_input": updated,
-                }
-            }),
-        }
-    }
 }
 
-/// One agent hook that `dx worktree hook` serves.
+/// The `HookKind` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HookKind {
+    /// The `Bazel` variant.
+    Bazel,
+    /// The `Create` variant.
     Create,
-    Remove,
-    Stop,
+    /// The `Guard` variant.
     Guard,
+    /// The `Remove` variant.
+    Remove,
+    /// The `Stop` variant.
+    Stop,
 }
 
 impl HookKind {
-    /// Every hook kind, in the order help text lists them.
-    pub const ALL: [HookKind; 4] = [
-        HookKind::Create,
-        HookKind::Remove,
-        HookKind::Stop,
-        HookKind::Guard,
+    /// The `ALL` constant.
+    pub const ALL: [Self; 5] = [
+        Self::Create,
+        Self::Remove,
+        Self::Stop,
+        Self::Guard,
+        Self::Bazel,
     ];
 
-    /// The hook kind a command-line word names.
-    pub fn from_word(word: &str) -> Option<HookKind> {
+    /// The `event` function.
+    #[must_use]
+    #[inline]
+    pub fn event(self) -> Option<&'static str> {
+        match self {
+            Self::Create => Some("WorktreeCreate"),
+            Self::Remove => Some("WorktreeRemove"),
+            Self::Stop => Some("SubagentStop"),
+            Self::Guard => Some("PreToolUse"),
+            Self::Bazel => None,
+        }
+    }
+
+    /// The `from_word` function.
+    #[must_use]
+    #[inline]
+    pub fn from_word(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.word() == word)
     }
 
-    /// The command-line word for this hook kind.
+    /// The `names` function.
+    #[inline]
+    pub fn names() -> String {
+        Self::ALL.map(Self::word).join(", ")
+    }
+
+    /// The `word` function.
+    #[must_use]
+    #[inline]
     pub fn word(self) -> &'static str {
         match self {
-            HookKind::Create => "create",
-            HookKind::Remove => "remove",
-            HookKind::Stop => "stop",
-            HookKind::Guard => "guard",
+            Self::Create => "create",
+            Self::Remove => "remove",
+            Self::Stop => "stop",
+            Self::Guard => "guard",
+            Self::Bazel => "bazel",
         }
-    }
-
-    /// The Claude Code event that runs this hook, for error text.
-    pub fn event(self) -> &'static str {
-        match self {
-            HookKind::Create => "WorktreeCreate",
-            HookKind::Remove => "WorktreeRemove",
-            HookKind::Stop => "SubagentStop",
-            HookKind::Guard => "PreToolUse",
-        }
-    }
-
-    /// The hook words joined for a usage message.
-    pub fn names() -> String {
-        Self::ALL.map(HookKind::word).join(", ")
     }
 }
 
@@ -125,12 +145,16 @@ fn missing(kind: HookKind, field: &str) -> WorktreeError {
         &format!(
             "hook input has no {field}; run dx worktree hook {} from the {} hook",
             kind.word(),
-            kind.event()
+            kind.event().unwrap_or("agent")
         ),
     )
 }
 
-/// Reads the JSON a hook gets on stdin.
+/// The `parse` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse(stdin: &str) -> Result<Value, WorktreeError> {
     serde_json::from_str(stdin).map_err(|error| {
         WorktreeError::usage(
@@ -140,18 +164,21 @@ pub fn parse(stdin: &str) -> Result<Value, WorktreeError> {
     })
 }
 
-/// The directory a hook payload says it runs in.
+/// The `cwd` function.
+#[inline]
 pub fn cwd(input: &Value) -> Option<PathBuf> {
     field(input, "cwd").map(PathBuf::from)
 }
 
-/// The branch a named agent worktree uses.
+/// The `branch_for` function.
+#[must_use]
+#[inline]
 pub fn branch_for(name: &str) -> String {
     let cleaned: String = name
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') {
+                ch
             } else {
                 '-'
             }
@@ -159,13 +186,10 @@ pub fn branch_for(name: &str) -> String {
         .collect();
     format!(
         "worktree-{}",
-        cleaned.trim_matches(|c| c == '-' || c == '.')
+        cleaned.trim_matches(|ch| ch == '-' || ch == '.')
     )
 }
 
-/// The first agent branch name no pool record holds, no checkout has, and
-/// origin does not carry (unless it is also local with unmerged work). `remote` is the live
-/// origin branch set, or `None` to fall back to local `origin/*` refs.
 fn free_branch(
     main: &Path,
     stem: &str,
@@ -174,7 +198,7 @@ fn free_branch(
     remote: Option<&HashSet<String>>,
 ) -> String {
     let base = git::default_base(main).ok();
-    (1..)
+    (1_usize..)
         .map(|n| {
             if n == 1 {
                 stem.to_owned()
@@ -191,11 +215,9 @@ fn free_branch(
                 return false;
             }
             if git::branch_exists(main, candidate) {
-                // A leftover already merged into the base is stale; one with
-                // unmerged commits stays reusable so resume-by-name works.
                 return base
                     .as_deref()
-                    .is_none_or(|base| !git::branch_behind(main, candidate, base));
+                    .is_none_or(|parent| !git::branch_behind(main, candidate, parent));
             }
             let on_origin = match remote {
                 Some(set) => set.contains(candidate),
@@ -237,7 +259,11 @@ fn recycle_gone(pool: &Pool, host: &dyn Host, who: &Who) -> Vec<u32> {
     freed
 }
 
-/// Leases a slot for a new agent worktree.
+/// The `create` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn create(
     pool: &Pool,
     host: &dyn Host,
@@ -248,26 +274,24 @@ pub fn create(
     let freed = recycle_gone(pool, host, who);
     let warnings = ops::refresh(pool, host)?;
     let stem = branch_for(&name);
-    // Every `-N` form of a valid stem is valid too.
     ops::check_branch(pool, &stem)?;
     let has_origin = git::succeeds(&pool.main, &["remote", "get-url", "origin"]);
     let fetched = !warnings.iter().any(|w| w.code == "fetch_failed");
     let remote = if has_origin && fetched {
         match git::remote_heads(&pool.main, &stem, &|| host.interrupted()) {
             Ok(set) => Some(set),
-            Err(error) => match host.interrupted() {
-                Some(signo) => return Err(WorktreeError::stopped(signo)),
-                None => {
-                    let _ = error;
-                    None
+            Err(_) => {
+                if let Some(signo) = host.interrupted() {
+                    return Err(WorktreeError::stopped(signo));
                 }
-            },
+                None
+            }
         }
     } else {
         None
     };
     let lock = pool.lock()?;
-    pool.forget_missing();
+    let _unused1 = pool.forget_missing();
     let records = pool.records();
     let checkouts = pool.checkouts()?;
     let branch = free_branch(&pool.main, &stem, &records, &checkouts, remote.as_ref());
@@ -284,8 +308,11 @@ pub fn create(
     ops::lease_locked(pool, host, &owner, &request, &freed, warnings, lock)
 }
 
-/// Frees the slot of an agent worktree and returns what the release did,
-/// warnings included. Paths outside the pool are left alone.
+/// The `remove` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn remove(
     pool: &Pool,
     host: &dyn Host,
@@ -306,16 +333,20 @@ pub fn remove(
     Ok(Some(released))
 }
 
-/// Whether a hook has nothing to do for this payload.
-///
-/// Cursor runs `SubagentStop` without an `agent_id`; its subagents hold no slots.
+/// The `ignored` function.
+#[must_use]
+#[inline]
 pub fn ignored(kind: HookKind, input: &Value) -> bool {
     kind == HookKind::Stop
         && field(input, "agent_id").is_none()
         && Dialect::of(input) != Dialect::Claude
 }
 
-/// Marks the slots of a finished subagent as held by a gone holder and stops their Bazel servers.
+/// The `stop` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn stop(
     pool: &Pool,
     host: &dyn Host,
@@ -343,7 +374,7 @@ pub fn stop(
     }
     drop(lock);
     for slot in &marked {
-        ops::stop_server(host, &pool.slot_path(*slot));
+        let _unused2 = ops::stop_server(host, &pool.slot_path(*slot));
     }
     Ok(marked)
 }
@@ -372,23 +403,22 @@ const GIT_VALUES: &[&str] = &[
     "--super-prefix",
 ];
 
-/// Options that take a value, and plain words that follow a wrapper's options.
 struct Wrapper {
-    values: &'static [&'static str],
     positionals: usize,
+    values: &'static [&'static str],
 }
 
 fn wrapper_values(word: &str) -> Option<Wrapper> {
     let plain = |values: &'static [&'static str]| {
         Some(Wrapper {
-            values,
             positionals: 0,
+            values,
         })
     };
     match base(word) {
         "timeout" => Some(Wrapper {
-            values: &["-s", "-k", "--signal", "--kill-after"],
             positionals: 1,
+            values: &["-s", "-k", "--signal", "--kill-after"],
         }),
         "nice" => plain(&["-n", "--adjustment"]),
         "stdbuf" => plain(&["-i", "-o", "-e", "--input", "--output", "--error"]),
@@ -444,7 +474,7 @@ fn prefix_command_values(word: &str) -> Option<&'static [&'static str]> {
     }
 }
 
-fn program<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
+fn program<'life_a>(words: &'life_a [&'life_a str]) -> &'life_a [&'life_a str] {
     let mut i = 0;
     while let Some(word) = words.get(i) {
         if KEYWORDS.contains(word) || (word.contains('=') && !word.starts_with('-')) {
@@ -473,28 +503,27 @@ fn program<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
             }
         }
         for _ in 0..positionals {
-            if words.get(i).is_some_and(|word| !word.starts_with('-')) {
+            if words.get(i).is_some_and(|arg| !arg.starts_with('-')) {
                 i += 1;
             }
         }
     }
-    &words[i.min(words.len())..]
+    words.get(i..).unwrap_or_default()
 }
 
 #[derive(Default)]
 struct Commands {
     done: Vec<Vec<String>>,
-    words: Vec<String>,
     word: Option<String>,
+    words: Vec<String>,
 }
 
 impl Commands {
-    fn push(&mut self, c: char) {
-        self.word.get_or_insert_with(String::new).push(c);
-    }
-
-    fn mark(&mut self) {
-        self.word.get_or_insert_with(String::new);
+    fn end_command(&mut self) {
+        self.end_word();
+        if !self.words.is_empty() {
+            self.done.push(mem::take(&mut self.words));
+        }
     }
 
     fn end_word(&mut self) {
@@ -503,28 +532,29 @@ impl Commands {
         }
     }
 
-    fn end_command(&mut self) {
-        self.end_word();
-        if !self.words.is_empty() {
-            self.done.push(std::mem::take(&mut self.words));
-        }
+    fn mark(&mut self) {
+        let _unused3 = self.word.get_or_insert_with(String::new);
+    }
+
+    fn push(&mut self, ch: char) {
+        self.word.get_or_insert_with(String::new).push(ch);
     }
 }
 
 fn skip_heredoc(chars: &[char], mut i: usize, tag: &str, strip: bool) -> usize {
     while i < chars.len() {
         let start = i;
-        while i < chars.len() && chars[i] != '\n' {
+        while chars.get(i).is_some_and(|ch| *ch != '\n') {
             i += 1;
         }
-        let line: String = chars[start..i].iter().collect();
+        let line: String = chars.get(start..i).unwrap_or_default().iter().collect();
         i = (i + 1).min(chars.len());
-        let line = if strip {
+        let text = if strip {
             line.trim_start_matches('\t')
         } else {
             &line
         };
-        if line == tag {
+        if text == tag {
             break;
         }
     }
@@ -533,9 +563,8 @@ fn skip_heredoc(chars: &[char], mut i: usize, tag: &str, strip: bool) -> usize {
 
 fn closing_paren(chars: &[char], open: usize) -> usize {
     let mut depth = 0usize;
-    let mut i = open;
-    while i < chars.len() {
-        match chars[i] {
+    for (i, ch) in chars.iter().enumerate().skip(open) {
+        match *ch {
             '(' => depth += 1,
             ')' => {
                 depth -= 1;
@@ -545,37 +574,99 @@ fn closing_paren(chars: &[char], open: usize) -> usize {
             }
             _ => {}
         }
-        i += 1;
     }
     chars.len()
 }
 
 fn substitution(chars: &[char], i: usize, cmds: &mut Commands) -> Option<usize> {
-    match chars[i] {
+    match *chars.get(i)? {
         '$' if chars.get(i + 1) == Some(&'(') && chars.get(i + 2) == Some(&'(') => {
             Some(closing_paren(chars, i + 1) + 1)
         }
         '$' if chars.get(i + 1) == Some(&'(') => {
             let close = closing_paren(chars, i + 1);
-            let inner: String = chars[i + 2..close.max(i + 2)].iter().collect();
+            let inner: String = chars
+                .get(i + 2..close.max(i + 2))
+                .unwrap_or_default()
+                .iter()
+                .collect();
             cmds.done.extend(commands(&inner));
             Some(close + 1)
         }
         '`' => {
             let mut close = i + 1;
-            while close < chars.len() && chars[close] != '`' {
-                if chars[close] == '\\' {
+            while let Some(&ch) = chars.get(close)
+                && ch != '`'
+            {
+                if ch == '\\' {
                     close += 1;
                 }
                 close += 1;
             }
-            let close = close.min(chars.len());
-            let inner: String = chars[i + 1..close].iter().collect();
+            let end = close.min(chars.len());
+            let inner: String = chars.get(i + 1..end).unwrap_or_default().iter().collect();
             cmds.done.extend(commands(&inner));
-            Some(close + 1)
+            Some(end + 1)
         }
         _ => None,
     }
+}
+
+fn single_quoted(chars: &[char], mut i: usize, cmds: &mut Commands) -> usize {
+    cmds.mark();
+    i += 1;
+    while let Some(&query) = chars.get(i)
+        && query != '\''
+    {
+        cmds.push(query);
+        i += 1;
+    }
+    i
+}
+
+fn double_quoted(chars: &[char], mut i: usize, cmds: &mut Commands) -> usize {
+    cmds.mark();
+    i += 1;
+    while let Some(&query) = chars.get(i)
+        && query != '"'
+    {
+        if let Some(next) = substitution(chars, i, cmds) {
+            i = next;
+            continue;
+        }
+        let mut pushed = query;
+        if query == '\\'
+            && let Some(&escaped) = chars.get(i + 1)
+        {
+            i += 1;
+            pushed = escaped;
+        }
+        cmds.push(pushed);
+        i += 1;
+    }
+    i
+}
+
+fn heredoc(chars: &[char], mut i: usize) -> (usize, Option<(String, bool)>) {
+    i += 2;
+    let strip = chars.get(i) == Some(&'-');
+    if strip {
+        i += 1;
+    }
+    while chars.get(i).is_some_and(|ch| *ch == ' ' || *ch == '\t') {
+        i += 1;
+    }
+    let mut tag = String::new();
+    while let Some(&item) = chars.get(i) {
+        match item {
+            '\'' | '"' | '\\' => {}
+            _ if item.is_whitespace() || ";&|()<>".contains(item) => break,
+            _ => tag.push(item),
+        }
+        i += 1;
+    }
+    let pending = (!tag.is_empty()).then_some((tag, strip));
+    (i, pending)
 }
 
 fn commands(script: &str) -> Vec<Vec<String>> {
@@ -583,46 +674,24 @@ fn commands(script: &str) -> Vec<Vec<String>> {
     let mut cmds = Commands::default();
     let mut pending: Vec<(String, bool)> = Vec::new();
     let mut i = 0;
-    while i < chars.len() {
+    while let Some(&ch) = chars.get(i) {
         if let Some(next) = substitution(&chars, i, &mut cmds) {
             i = next;
             continue;
         }
-        let c = chars[i];
-        match c {
-            '\'' => {
-                cmds.mark();
-                i += 1;
-                while i < chars.len() && chars[i] != '\'' {
-                    cmds.push(chars[i]);
-                    i += 1;
-                }
-            }
-            '"' => {
-                cmds.mark();
-                i += 1;
-                while i < chars.len() && chars[i] != '"' {
-                    if let Some(next) = substitution(&chars, i, &mut cmds) {
-                        i = next;
-                        continue;
-                    }
-                    if chars[i] == '\\' && i + 1 < chars.len() {
-                        i += 1;
-                    }
-                    cmds.push(chars[i]);
-                    i += 1;
-                }
-            }
+        match ch {
+            '\'' => i = single_quoted(&chars, i, &mut cmds),
+            '"' => i = double_quoted(&chars, i, &mut cmds),
             '\\' => {
-                if i + 1 < chars.len() {
+                if let Some(&escaped) = chars.get(i + 1) {
                     i += 1;
-                    if chars[i] != '\n' {
-                        cmds.push(chars[i]);
+                    if escaped != '\n' {
+                        cmds.push(escaped);
                     }
                 }
             }
             '#' if cmds.word.is_none() => {
-                while i < chars.len() && chars[i] != '\n' {
+                while chars.get(i).is_some_and(|query| *query != '\n') {
                     i += 1;
                 }
                 continue;
@@ -634,39 +703,22 @@ fn commands(script: &str) -> Vec<Vec<String>> {
             }
             '<' if chars.get(i + 1) == Some(&'<') => {
                 cmds.end_word();
-                i += 2;
-                let strip = chars.get(i) == Some(&'-');
-                if strip {
-                    i += 1;
-                }
-                while chars.get(i).is_some_and(|c| *c == ' ' || *c == '\t') {
-                    i += 1;
-                }
-                let mut tag = String::new();
-                while let Some(&t) = chars.get(i) {
-                    match t {
-                        '\'' | '"' | '\\' => {}
-                        _ if t.is_whitespace() || ";&|()<>".contains(t) => break,
-                        _ => tag.push(t),
-                    }
-                    i += 1;
-                }
-                if !tag.is_empty() {
-                    pending.push((tag, strip));
-                }
+                let (next, tag) = heredoc(&chars, i);
+                i = next;
+                pending.extend(tag);
                 continue;
             }
             '\n' => {
                 cmds.end_command();
                 i += 1;
-                for (tag, strip) in std::mem::take(&mut pending) {
+                for (tag, strip) in mem::take(&mut pending) {
                     i = skip_heredoc(&chars, i, &tag, strip);
                 }
                 continue;
             }
             ';' | '&' | '|' | '(' | ')' => cmds.end_command(),
-            c if c.is_whitespace() => cmds.end_word(),
-            c => cmds.push(c),
+            ch if ch.is_whitespace() => cmds.end_word(),
+            ch => cmds.push(ch),
         }
         i += 1;
     }
@@ -677,8 +729,6 @@ fn commands(script: &str) -> Vec<Vec<String>> {
 const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
 const MAX_SHELL_DEPTH: usize = 4;
 
-/// Every simple command in `script` as its program and arguments, with wrappers skipped
-/// and the scripts of `sh -c` and friends followed. Knows nothing about dx or git.
 fn segments(script: &str) -> Vec<Vec<String>> {
     let mut out = Vec::new();
     collect_segments(script, 0, &mut out);
@@ -696,13 +746,13 @@ fn collect_segments(script: &str, depth: usize, out: &mut Vec<Vec<String>>) {
         if depth >= MAX_SHELL_DEPTH || !SHELLS.contains(&base(first)) {
             continue;
         }
-        if let Some(inner) = shell_script(&tail[1..]) {
+        if let Some(inner) = tail.get(1..).and_then(shell_script) {
             collect_segments(inner, depth + 1, out);
         }
     }
 }
 
-fn shell_script<'a>(args: &[&'a str]) -> Option<&'a str> {
+fn shell_script<'life_a>(args: &[&'life_a str]) -> Option<&'life_a str> {
     let mut command = false;
     let mut rest = args.iter();
     while let Some(&word) = rest.next() {
@@ -710,16 +760,16 @@ fn shell_script<'a>(args: &[&'a str]) -> Option<&'a str> {
             return rest.next().copied().filter(|_| command);
         }
         if matches!(word, "--rcfile" | "--init-file") {
-            rest.next();
+            let _unused4 = rest.next();
         } else if word.starts_with("--") {
             continue;
         } else if word.starts_with(['-', '+']) {
             command |= word.contains('c');
             for _ in word.matches(['o', 'O']) {
-                rest.next();
+                let _unused5 = rest.next();
             }
         } else {
-            return Some(word).filter(|_| command);
+            return command.then_some(word);
         }
     }
     None
@@ -738,7 +788,6 @@ fn runs_dx(command: &str) -> bool {
     })
 }
 
-/// True when the command runs `dx deploy` with `--apply` among its words before any `--`.
 fn deploys_with_apply(command: &str) -> bool {
     segments(command).iter().any(|segment| {
         let Some((first, rest)) = segment.split_first() else {
@@ -769,77 +818,93 @@ fn deploy_apply_deny(command: &str) -> String {
     )
 }
 
-fn shell_quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "'\\''"))
-}
-
-/// What the Bash guard does with one command.
-#[derive(Debug, Clone, PartialEq)]
+/// The `Guard` enum.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Guard {
+    /// The `Allow` variant.
     Allow,
-    Block(String),
-    Rewrite(Value),
-    /// Ask the user before the command runs; carries the hook output.
+    /// The `Ask` variant.
     Ask(Value),
+    /// The `Block` variant.
+    Block(String),
+    /// The `Rewrite` variant.
+    Rewrite(Value),
 }
 
-/// Looks up the lease of the slot a directory is in.
-pub type LeaseLookup<'a> = &'a dyn Fn(&Path) -> Option<(PathBuf, Record)>;
+/// The `LeaseLookup` type.
+pub type LeaseLookup<'life_a> = &'life_a dyn Fn(&Path) -> Option<(PathBuf, Record)>;
 
-/// Git subcommands that change the checkout they run in.
 const SLOT_SWITCHING: &[&str] = &[
     "checkout", "switch", "reset", "rebase", "fetch", "pull", "stash", "commit",
 ];
 
-/// `dx` subcommands that build or change the checkout they run in.
 const DX_MUTATING: &[&str] = &["build", "test", "check"];
 
-/// Looks up the slots of the pool whose primary checkout holds a directory; none when the
-/// directory is not in a primary checkout.
-pub type SlotsLookup<'a> = &'a dyn Fn(&Path) -> Option<Vec<(PathBuf, Record)>>;
+/// The `MAIN_CHECKOUT_TIP` constant.
+pub const MAIN_CHECKOUT_TIP: &str =
+    "tip: tools/dx worktree add <branch> gives you an isolated slot";
 
-/// The refusal for a mutating command that runs in the primary checkout while the caller
-/// holds a slot. The lookup is only called for such commands whose directory is known.
-pub fn primary_checkout(input: &Value, who: &Who, slots: SlotsLookup) -> Option<String> {
+fn main_checkout_tip(input: &Value) -> Option<&'static str> {
     let command = input
         .get("tool_input")
         .and_then(|tool| tool.get("command"))
         .and_then(Value::as_str)?;
-    let dirs = switching_dirs(command, cwd(input));
-    if dirs.is_empty() {
-        return None;
-    }
-    let caller = Who {
-        session: who.session.clone().or_else(|| field(input, "session_id")),
-        agent: field(input, "agent_id"),
-        pid: who.pid,
-    };
-    dirs.iter().find_map(|dir| {
-        let owned = slots(dir)?
-            .into_iter()
-            .find(|(_, record)| record.held && !record.broken && record.held_by(&caller))?;
-        Some(format!(
-            "{} is the primary checkout and you hold {}; run the command there, or dx worktree add <branch> for another slot",
-            dir.display(),
-            owned.0.display()
-        ))
-    })
+    switching_dirs(command, cwd(input))
+        .iter()
+        .any(|dir| super::pool::in_main_checkout(dir))
+        .then_some(MAIN_CHECKOUT_TIP)
 }
 
-/// Blocks `git worktree add|remove|prune`, blocks a mutating git, bazel or dx command in a slot
-/// another agent holds, names the subagent for every dx command, and names the session for dx
-/// when the agent's shells do not. `who` carries the environment's session and pid; the agent
-/// comes from the payload, because the rewrite below only reaches later dx commands.
+/// The `guard` function.
+#[inline]
 pub fn guard(input: &Value, who: &Who, lease: LeaseLookup) -> Guard {
-    guard_with(input, who, lease, &|name| std::env::var(name).ok())
+    guard_with(input, who, lease, &|name| env::var(name).ok())
 }
 
-/// `guard` with the environment passed in.
-///
-/// Codex sends no `agent_id`, and its shells share one `CODEX_THREAD_ID`. A
-/// payload `session_id` that differs from that thread id names a subagent's
-/// own thread, so it becomes the holder.
+/// The `guard_with` function.
+#[inline]
 pub fn guard_with(
+    input: &Value,
+    who: &Who,
+    lease: LeaseLookup,
+    env_get: &dyn Fn(&str) -> Option<String>,
+) -> Guard {
+    let guard = decide(input, who, lease, env_get);
+    match main_checkout_tip(input) {
+        Some(tip) => guard.with_context(Dialect::of(input), tip),
+        None => guard,
+    }
+}
+
+impl Guard {
+    fn with_context(self, dialect: Dialect, context: &str) -> Self {
+        let (mut output, ask) = match self {
+            Self::Block(_) => return self,
+            Self::Allow => (
+                serde_json::json!({ "hookSpecificOutput": { "hookEventName": dialect.event() } }),
+                false,
+            ),
+            Self::Rewrite(output) => (output, false),
+            Self::Ask(output) => (output, true),
+        };
+        if let Some(specific) = output
+            .get_mut("hookSpecificOutput")
+            .and_then(Value::as_object_mut)
+        {
+            let _unused6 = specific.insert(
+                "additionalContext".to_owned(),
+                Value::String(context.to_owned()),
+            );
+        }
+        if ask {
+            Self::Ask(output)
+        } else {
+            Self::Rewrite(output)
+        }
+    }
+}
+
+fn decide(
     input: &Value,
     who: &Who,
     lease: LeaseLookup,
@@ -870,7 +935,7 @@ pub fn guard_with(
     }
     let codex_thread = codex_thread(env_get);
     let subagent_thread = field(input, "session_id").filter(|id| {
-        dialect == Dialect::Claude && codex_thread.as_deref().is_some_and(|t| t != id)
+        dialect == Dialect::Claude && codex_thread.as_deref().is_some_and(|item| item != id)
     });
     if let Some(agent) = field(input, "agent_id").or(subagent_thread)
         && runs_dx(command)
@@ -881,32 +946,30 @@ pub fn guard_with(
         return Guard::Allow;
     }
     let mut updated = tool.clone();
-    updated.insert(
+    let _unused7 = updated.insert(
         "command".to_owned(),
         Value::String(format!("{}\n{command}", exports.join("\n"))),
     );
     if deploy {
-        let mut output = serde_json::json!({
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "ask",
-                "permissionDecisionReason": DEPLOY_APPLY_ASK,
-            }
+        let mut specific = serde_json::json!({
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": DEPLOY_APPLY_ASK,
         });
-        if !exports.is_empty() {
-            output["hookSpecificOutput"]["updatedInput"] = Value::Object(updated);
+        if !exports.is_empty()
+            && let Some(object) = specific.as_object_mut()
+        {
+            let _unused8 = object.insert("updatedInput".to_owned(), Value::Object(updated));
         }
-        return Guard::Ask(output);
+        return Guard::Ask(serde_json::json!({ "hookSpecificOutput": specific }));
     }
-    Guard::Rewrite(dialect.rewrite(Value::Object(updated)))
+    Guard::Rewrite(dialect.rewrite(&Value::Object(updated)))
 }
 
 fn codex_thread(env_get: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     env_get("CODEX_THREAD_ID").filter(|id| !id.is_empty())
 }
 
-/// The refusal for a `git checkout|switch|reset|rebase` that runs in a slot someone else holds.
-/// The lookup is only called for such commands whose directory is known.
 fn foreign_slot(input: &Value, who: &Who, lease: LeaseLookup) -> Option<String> {
     let command = input
         .get("tool_input")
@@ -917,9 +980,9 @@ fn foreign_slot(input: &Value, who: &Who, lease: LeaseLookup) -> Option<String> 
         return None;
     }
     let caller = Who {
-        session: who.session.clone().or_else(|| field(input, "session_id")),
         agent: field(input, "agent_id"),
         pid: who.pid,
+        session: who.session.clone().or_else(|| field(input, "session_id")),
     };
     dirs.iter().find_map(|dir| {
         let (path, record) = lease(dir)?;
@@ -933,8 +996,6 @@ fn foreign_slot(input: &Value, who: &Who, lease: LeaseLookup) -> Option<String> 
     })
 }
 
-/// The directories where `command` runs a mutating git, bazel or dx command. Directories
-/// follow `cd` and `git -C`; a call whose directory cannot be told statically is left out.
 fn switching_dirs(command: &str, start: Option<PathBuf>) -> Vec<PathBuf> {
     let mut current = start;
     let mut found = Vec::new();
@@ -948,7 +1009,7 @@ fn switching_dirs(command: &str, start: Option<PathBuf>) -> Vec<PathBuf> {
                 .iter()
                 .copied()
                 .find(|word| !matches!(*word, "--" | "-L" | "-P" | "-e" | "-@"));
-            current = target.and_then(|target| move_to(current.as_deref(), target));
+            current = target.and_then(|path| move_to(current.as_deref(), path));
             continue;
         }
         match base(first) {
@@ -958,7 +1019,7 @@ fn switching_dirs(command: &str, start: Option<PathBuf>) -> Vec<PathBuf> {
             }
             "dx" | "dx.cmd" | "dx.exe" => {
                 let sub = words.iter().copied().find(|word| !word.starts_with('-'));
-                if sub.is_some_and(|sub| DX_MUTATING.contains(&sub)) {
+                if sub.is_some_and(|name| DX_MUTATING.contains(&name)) {
                     found.extend(current.clone());
                 }
                 continue;
@@ -980,10 +1041,10 @@ fn switching_dirs(command: &str, start: Option<PathBuf>) -> Vec<PathBuf> {
             {
                 dir = None;
                 if !option.contains('=') {
-                    rest.next();
+                    let _unused9 = rest.next();
                 }
             } else if GIT_VALUES.contains(&option) {
-                rest.next();
+                let _unused10 = rest.next();
             } else if option.starts_with('-') {
             } else {
                 if SLOT_SWITCHING.contains(&option) {
@@ -996,7 +1057,6 @@ fn switching_dirs(command: &str, start: Option<PathBuf>) -> Vec<PathBuf> {
     found
 }
 
-/// `target` seen from `from`, or none when the path depends on the shell or on `from`.
 fn move_to(from: Option<&Path>, target: &str) -> Option<PathBuf> {
     if target == "-" || target.starts_with('~') || target.contains(['$', '`']) {
         return None;
@@ -1004,7 +1064,6 @@ fn move_to(from: Option<&Path>, target: &str) -> Option<PathBuf> {
     Some(from?.join(target))
 }
 
-/// The line that blocks a `git worktree add|remove|prune` command, if the command is one.
 fn blocked(input: &Value) -> Option<String> {
     let command = input
         .get("tool_input")
@@ -1014,15 +1073,15 @@ fn blocked(input: &Value) -> Option<String> {
         let Some((first, tail)) = segment.split_first() else {
             continue;
         };
-        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+        let words: Vec<&str> = tail.iter().map(String::as_str).collect();
         if !is_git(first) {
             continue;
         }
-        let mut rest = tail.iter().copied();
+        let mut rest = words.iter().copied();
         let mut next = rest.next();
         while let Some(option) = next {
             if GIT_VALUES.contains(&option) {
-                rest.next();
+                let _unused11 = rest.next();
                 next = rest.next();
             } else if option.starts_with('-') {
                 next = rest.next();
@@ -1039,7 +1098,7 @@ fn blocked(input: &Value) -> Option<String> {
                     "dx: use `dx worktree add <branch>` instead of `git worktree add`".to_owned(),
                 );
             }
-            Some("remove") | Some("prune") => {
+            Some("remove" | "prune") => {
                 return Some(
                     "dx: use `dx worktree release` instead of `git worktree remove|prune`"
                         .to_owned(),

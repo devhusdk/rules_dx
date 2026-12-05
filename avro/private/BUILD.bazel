@@ -1,17 +1,17 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":defs_tests.bzl", "avro_library_tests")
 
-package(default_visibility = ["//avro:__subpackages__", "//tools/ci:__pkg__", "//:__pkg__"])
+package(default_visibility = [
+    "//:__pkg__",
+    "//avro:__subpackages__",
+    "//tools/ci:__pkg__",
+])
 
 exports_files([
     "codegen.bzl",
     "defs.bzl",
-    "defs_tests.bzl",
     "missing.bzl",
     "providers.bzl",
 ])
-
-avro_library_tests(name = "avro_library_tests")
 
 real_source_target(
     name = "corpus_starlark",
@@ -19,9 +19,16 @@ real_source_target(
         "BUILD.bazel",
         "codegen.bzl",
         "defs.bzl",
-        "defs_tests.bzl",
         "missing.bzl",
         "providers.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = glob([
+        "*.bzl",
+    ]) + ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
 )

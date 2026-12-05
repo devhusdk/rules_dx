@@ -1,6 +1,5 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
-load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_library", "rust_test")
 
 rust_library(
     name = "scripted_lib",
@@ -21,6 +20,7 @@ rust_library(
 
 rust_test(
     name = "scripted_lib_test",
+    size = "small",
     aliases = aliases(
         package_name = "crates/scripted",
         normal = True,
@@ -53,7 +53,7 @@ rust_binary(
     ],
 )
 
-cargo_build_script(
+rust_build_script(
     name = "scripted_build_script",
     srcs = ["build/script.rs"],
     aliases = aliases(

@@ -1,0 +1,29 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//d:defs.bzl", "d_library", "d_test")
+
+d_library(
+    name = "base",
+    srcs = [
+        "banner.d",
+        "greeting.d",
+    ],
+    imports = [".."],
+    string_srcs = ["banner.txt"],
+    visibility = ["//visibility:public"],
+)
+
+d_test(
+    name = "base_test",
+    srcs = [
+        "banner.d",
+        "greeting.d",
+    ],
+    imports = [".."],
+    string_srcs = ["banner.txt"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

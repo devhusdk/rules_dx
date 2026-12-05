@@ -1,6 +1,7 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -9,8 +10,11 @@ rust_binary(
     name = "producers_bin",
     testonly = True,
     srcs = [
-        "src/evidence.rs",
+        "src/blocker_refs.rs",
+        "src/evidence_inputs.rs",
         "src/main.rs",
+        "src/release_cell.rs",
+        "src/test_log_tails.rs",
     ],
     aliases = aliases(
         package_name = "tools/ci/ci_producers",
@@ -22,9 +26,10 @@ rust_binary(
         package_name = "tools/ci/ci_producers",
         normal = True,
     ) + [
-        "//cli/binfmt:dx_binfmt",
+        "//cli/bep:dx_bep",
+        "//cli/process:dx_process",
+        "//tools/ci/evidence_inputs",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
     ],
 )
 
@@ -37,13 +42,9 @@ rust_test(
         normal_dev = True,
     ),
     crate = ":producers_bin",
-    deps = all_crate_deps(
-        package_name = "tools/ci/ci_producers",
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
-        "@crates//:serde_json",
     ],
 )
 
@@ -64,4 +65,10 @@ exports_files(
         "src/main.rs",
     ],
     visibility = ["//core/quality:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

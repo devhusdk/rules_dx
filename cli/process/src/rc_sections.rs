@@ -1,13 +1,42 @@
-//! The effective Bazel `build` options from rc files, sections, and configs.
-
+use alloc::collections::BTreeSet;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::{MAX_IMPORT_DEPTH, flag_value, import_path, sets_flag, tokenize, unquote};
+use std::env::consts::OS;
 
 const MAX_CONFIG_DEPTH: usize = 32;
 
-/// The command names whose lines apply to `command`, least specific first.
+const NESTED_BAZEL_TAG: &str = "resources:nested_bazel";
+
+pub(super) struct Line {
+    command: String,
+    config: Option<String>,
+    tokens: Vec<String>,
+}
+
+impl Line {
+    pub(super) fn is_startup(&self) -> bool {
+        self.command == "startup" && self.config.is_none()
+    }
+
+    pub(super) fn is_startup_any(&self) -> bool {
+        self.command == "startup"
+    }
+    pub(super) fn tokens(&self) -> &[String] {
+        &self.tokens
+    }
+}
+
+/// Startup paths.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct StartupPaths {
+    /// Output base.
+    pub output_base: Option<PathBuf>,
+    /// Output user root.
+    pub output_user_root: Option<PathBuf>,
+}
+
 fn levels(command: &str) -> &'static [&'static [&'static str]] {
     match command {
         "test" => &[&["common", "always"], &["build"], &["test"]],
@@ -17,31 +46,6 @@ fn levels(command: &str) -> &'static [&'static [&'static str]] {
     }
 }
 
-/// One rc line: its command, optional `:config`, and flag tokens.
-pub(super) struct Line {
-    command: String,
-    config: Option<String>,
-    tokens: Vec<String>,
-}
-
-impl Line {
-    /// The flag tokens after the command.
-    pub(super) fn tokens(&self) -> &[String] {
-        &self.tokens
-    }
-
-    /// Whether this is a plain `startup` line.
-    pub(super) fn is_startup(&self) -> bool {
-        self.command == "startup" && self.config.is_none()
-    }
-
-    /// Whether this is a `startup` line, with or without a `:config`.
-    pub(super) fn is_startup_any(&self) -> bool {
-        self.command == "startup"
-    }
-}
-
-/// The logical rc lines in `text`: backslash-newline joins lines and an unquoted `#` ends one.
 fn logical_lines(text: &str) -> Vec<String> {
     let joined = text.replace("\\\r\n", "").replace("\\\n", "");
     joined
@@ -52,48 +56,23 @@ fn logical_lines(text: &str) -> Vec<String> {
             for (at, ch) in line.char_indices() {
                 match quote {
                     Some(open) if ch == open => quote = None,
-                    Some(_) => {}
                     None if ch == '"' || ch == '\'' => quote = Some(ch),
                     None if ch == '#' => {
                         end = at;
                         break;
                     }
-                    None => {}
+                    Some(_) | None => {}
                 }
             }
-            line[..end].trim().to_owned()
+            line.get(..end).unwrap_or(line).trim().to_owned()
         })
         .filter(|line| !line.is_empty())
         .collect()
 }
 
-/// Whether the effective `build` options set a non-empty `--remote_executor`.
-pub fn remote_execution(
-    env_get: &dyn Fn(&str) -> Option<String>,
-    workspace: &Path,
-    read_file: &dyn Fn(&Path) -> Option<String>,
-    read_user_rc: bool,
-    startup: &[String],
-    flags: &[String],
-) -> bool {
-    let lines = load_rc(env_get, workspace, read_file, read_user_rc, startup);
-    let options = effective_options(&lines, "build", flags);
-    last_value(&options, "--remote_executor").is_some_and(|value| !value.is_empty())
-}
-
-/// The Bazel startup output paths in effect, as written (relative paths joined to the workspace).
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct StartupPaths {
-    pub output_user_root: Option<PathBuf>,
-    pub output_base: Option<PathBuf>,
-}
-
-/// The `--output_user_root` and `--output_base` startup options Bazel would use: rc files in
-/// read order, then `startup` (the command line), last one wins and an empty value clears it.
-///
-/// Applies `startup` and `startup:<host os>` lines; named `startup:<config>` lines are ignored,
-/// as Bazel does. `startup:<os>` needs Bazel 9.0.2 or later; on older Bazel the guess is wrong
-/// and the only effect is that keep-warm finds no server.
+/// Startup output paths.
+#[must_use]
+#[inline]
 pub fn startup_output_paths(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
@@ -101,14 +80,7 @@ pub fn startup_output_paths(
     read_user_rc: bool,
     startup: &[String],
 ) -> StartupPaths {
-    startup_output_paths_for_os(
-        env_get,
-        workspace,
-        read_file,
-        read_user_rc,
-        startup,
-        std::env::consts::OS,
-    )
+    startup_output_paths_for_os(env_get, workspace, read_file, read_user_rc, startup, OS)
 }
 
 fn startup_output_paths_for_os(
@@ -135,7 +107,9 @@ fn startup_output_paths_for_os(
     let last = |name: &str| {
         let mut found: Option<&str> = None;
         for (index, token) in tokens.iter().enumerate() {
-            if let Some(value) = flag_value(token, tokens.get(index + 1).copied(), name) {
+            if let Some(value) =
+                flag_value(token, tokens.get(index.saturating_add(1)).copied(), name)
+            {
                 found = Some(value);
             }
         }
@@ -144,14 +118,14 @@ fn startup_output_paths_for_os(
             .map(|value| workspace.join(value))
     };
     StartupPaths {
-        output_user_root: last("--output_user_root"),
         output_base: last("--output_base"),
+        output_user_root: last("--output_user_root"),
     }
 }
 
-const NESTED_BAZEL_TAG: &str = "resources:nested_bazel";
-
-/// Whether the effective `test` options leave `resources:nested_bazel` tests selected by `--test_tag_filters`.
+/// Nested bazel selected.
+#[must_use]
+#[inline]
 pub fn nested_bazel_selected(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
@@ -184,7 +158,6 @@ pub fn nested_bazel_selected(
     included || !any_included
 }
 
-/// Every rc line Bazel would read, imports inlined, in read order.
 pub(super) fn load_rc(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
@@ -200,36 +173,32 @@ pub(super) fn load_rc(
     lines
 }
 
-/// The options Bazel would apply to `command`, rc files first and `flags` last.
 pub(super) fn effective_options(lines: &[Line], command: &str, flags: &[String]) -> Vec<String> {
     let levels = levels(command);
     let mut out = Vec::new();
     let mut stack = Vec::new();
     expand(lines, levels, None, &mut stack, &mut out);
     if platform_config_enabled(&out) {
-        expand_config(lines, levels, std::env::consts::OS, &mut stack, &mut out);
+        expand_config(lines, levels, OS, &mut stack, &mut out);
     }
     expand_tokens(lines, levels, flags, &mut stack, &mut out);
     out
 }
 
-/// The distinct config names the rc lines define, sorted.
 pub(super) fn config_names(lines: &[Line]) -> Vec<String> {
-    let names: std::collections::BTreeSet<&str> = lines
+    let names: BTreeSet<&str> = lines
         .iter()
         .filter_map(|line| line.config.as_deref())
         .collect();
     names.into_iter().map(str::to_owned).collect()
 }
 
-/// The options `--config=<name>` expands to for `command`.
 pub(super) fn config_options(lines: &[Line], command: &str, name: &str) -> Vec<String> {
     let mut out = Vec::new();
     expand_config(lines, levels(command), name, &mut Vec::new(), &mut out);
     out
 }
 
-/// Whether any rc line, in any section or config, names one of `names`.
 pub(super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
     lines.iter().any(|line| {
         line.tokens
@@ -238,22 +207,26 @@ pub(super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
     })
 }
 
-/// The last disk cache setting in `options`: `Some(None)` for `--nodisk_cache` or an empty value.
 pub(super) fn last_disk_cache(options: &[String]) -> Option<Option<&str>> {
     let mut winner = None;
     for (index, option) in options.iter().enumerate() {
-        let next = options.get(index + 1).map(String::as_str);
-        if sets_flag(option, "--nodisk_cache") {
-            winner = Some(None);
-        } else if sets_flag(option, "--disk_cache") {
-            let value = flag_value(option, next, "--disk_cache").filter(|value| !value.is_empty());
-            winner = Some(value);
+        let next = options.get(index.saturating_add(1)).map(String::as_str);
+        match (
+            sets_flag(option, "--nodisk_cache"),
+            sets_flag(option, "--disk_cache"),
+        ) {
+            (true, _) => winner = Some(None),
+            (false, true) => {
+                let value =
+                    flag_value(option, next, "--disk_cache").filter(|value| !value.is_empty());
+                winner = Some(value);
+            }
+            (false, false) => {}
         }
     }
     winner
 }
 
-/// The rc files in Bazel's read order: system, workspace, home, `BAZELRC`, then `--bazelrc`.
 fn rc_files(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
@@ -274,7 +247,9 @@ fn rc_files(
     files
 }
 
-/// The files named by `BAZELRC` (comma-separated) and then each `--bazelrc`. `/dev/null` ends a list.
+/// Explicit rc files.
+#[must_use]
+#[inline]
 pub fn explicit_rc_files(
     env_get: &dyn Fn(&str) -> Option<String>,
     startup: &[String],
@@ -288,16 +263,23 @@ pub fn explicit_rc_files(
     let mut flag_paths = Vec::new();
     let mut index = 0;
     while index < startup.len() {
-        let option = startup[index].as_str();
+        let Some(option) = startup.get(index).map(String::as_str) else {
+            break;
+        };
         if let Some(path) = option.strip_prefix("--bazelrc=") {
             flag_paths.push(path.to_owned());
-        } else if option == "--bazelrc"
-            && let Some(path) = startup.get(index + 1)
-        {
-            flag_paths.push(path.clone());
-            index += 1;
+        } else {
+            let separate = if option == "--bazelrc" {
+                startup.get(index.saturating_add(1))
+            } else {
+                None
+            };
+            if let Some(path) = separate {
+                flag_paths.push(path.clone());
+                index = index.saturating_add(1);
+            }
         }
-        index += 1;
+        index = index.saturating_add(1);
     }
     env_paths
         .iter()
@@ -322,14 +304,24 @@ fn load(
     let Some(text) = read_file(path) else {
         return;
     };
-    for line in logical_lines(&text) {
-        let line = line.as_str();
+    for logical in logical_lines(&text) {
+        let line = logical.as_str();
         let words = tokenize(line);
-        let first = words[0].as_str();
+        let Some((head, tail)) = words.split_first() else {
+            continue;
+        };
+        let first = head.as_str();
         if matches!(first, "import" | "try-import") {
-            let rest = line[first.len()..].trim();
+            let rest = line.get(first.len()..).unwrap_or_default().trim();
             let target = import_path(unquote(rest), workspace);
-            load(&target, workspace, read_file, seen, depth + 1, lines);
+            load(
+                &target,
+                workspace,
+                read_file,
+                seen,
+                depth.saturating_add(1),
+                lines,
+            );
             continue;
         }
         let (command, config) = match first.split_once(':') {
@@ -339,7 +331,7 @@ fn load(
         lines.push(Line {
             command: command.to_owned(),
             config,
-            tokens: words[1..].to_vec(),
+            tokens: tail.to_vec(),
         });
     }
 }
@@ -372,7 +364,7 @@ fn expand_config(
     }
     stack.push(name.to_owned());
     expand(lines, levels, Some(name), stack, out);
-    stack.pop();
+    drop(stack.pop());
 }
 
 fn expand_tokens(
@@ -384,43 +376,47 @@ fn expand_tokens(
 ) {
     let mut index = 0;
     while index < tokens.len() {
-        let token = tokens[index].as_str();
+        let Some(token) = tokens.get(index).map(String::as_str) else {
+            break;
+        };
         if let Some(name) = token.strip_prefix("--config=") {
             expand_config(lines, levels, name, stack, out);
         } else if token == "--config" {
-            if let Some(name) = tokens.get(index + 1) {
+            if let Some(name) = tokens.get(index.saturating_add(1)) {
                 expand_config(lines, levels, name, stack, out);
-                index += 1;
+                index = index.saturating_add(1);
             }
         } else {
             out.push(token.to_owned());
         }
-        index += 1;
+        index = index.saturating_add(1);
     }
 }
 
 fn platform_config_enabled(options: &[String]) -> bool {
     let mut enabled = false;
     for option in options {
-        match option.as_str() {
-            "--enable_platform_specific_config"
-            | "--enable_platform_specific_config=true"
-            | "--enable_platform_specific_config=yes"
-            | "--enable_platform_specific_config=1" => enabled = true,
-            "--noenable_platform_specific_config"
-            | "--enable_platform_specific_config=false"
-            | "--enable_platform_specific_config=no"
-            | "--enable_platform_specific_config=0" => enabled = false,
-            _ => {}
+        if option == "--enable_platform_specific_config" {
+            enabled = true;
+        } else if option == "--noenable_platform_specific_config" {
+            enabled = false;
+        } else {
+            enabled = option
+                .strip_prefix("--enable_platform_specific_config=")
+                .map_or(enabled, |value| match value.to_ascii_lowercase().as_str() {
+                    "true" | "yes" | "t" | "y" | "1" => true,
+                    "false" | "no" | "f" | "n" | "0" => false,
+                    _ => enabled,
+                });
         }
     }
     enabled
 }
 
-pub(super) fn last_value<'a>(options: &'a [String], flag: &str) -> Option<&'a str> {
+pub(super) fn last_value<'opts>(options: &'opts [String], flag: &str) -> Option<&'opts str> {
     let mut value = None;
     for (index, option) in options.iter().enumerate() {
-        let next = options.get(index + 1).map(String::as_str);
+        let next = options.get(index.saturating_add(1)).map(String::as_str);
         if let Some(found) = flag_value(option, next, flag) {
             value = Some(found);
         }

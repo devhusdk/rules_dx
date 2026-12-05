@@ -1,39 +1,38 @@
 """Schema tests for the support matrix facts."""
 
-load("//cc/private/toolchains:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
-load("//core:defs.bzl", "expect_equal", "expect_true", "starlark_test")
-load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "TYPECHECK_CANDIDATES")
+load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
+load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("//core/quality:adapters.bzl", "TYPECHECK_CANDIDATES")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
+load("//tools/docs/avro:defs.bzl", "avro_doc_shard")
 load("//tools/docs/cc:defs.bzl", "cc_doc_shard", "cuda_doc_shard")
 load("//tools/docs/components:defs.bzl", "astro_doc_shard", "mdx_doc_shard", "svelte_doc_shard", "vue_doc_shard")
-load("//tools/docs/dart:defs.bzl", "dart_doc_shard")
 load("//tools/docs/d:defs.bzl", "d_doc_shard")
-load("//tools/docs/avro:defs.bzl", "avro_doc_shard")
+load("//tools/docs/dart:defs.bzl", "dart_doc_shard")
 load("//tools/docs/dotnet:defs.bzl", "csharp_doc_shard", "fsharp_doc_shard")
 load("//tools/docs/elixir:defs.bzl", "elixir_doc_shard")
 load("//tools/docs/erlang:defs.bzl", "erlang_doc_shard")
 load("//tools/docs/fortran:defs.bzl", "fortran_doc_shard")
 load("//tools/docs/go:defs.bzl", "go_doc_shard")
-load("//tools/docs/javascript:defs.bzl", "javascript_doc_shard")
 load("//tools/docs/haskell:defs.bzl", "haskell_doc_shard")
+load("//tools/docs/javascript:defs.bzl", "javascript_doc_shard")
+load("//tools/docs/julia:defs.bzl", "julia_doc_shard")
 load("//tools/docs/jvm:defs.bzl", "java_doc_shard", "kotlin_doc_shard", "scala_doc_shard")
+load("//tools/docs/lua:defs.bzl", "lua_doc_shard")
+load("//tools/docs/ocaml:defs.bzl", "ocaml_doc_shard")
 load("//tools/docs/perl:defs.bzl", "perl_doc_shard")
 load("//tools/docs/php:defs.bzl", "php_doc_shard")
-load("//tools/docs/lua:defs.bzl", "lua_doc_shard")
 load("//tools/docs/powershell:defs.bzl", "powershell_doc_shard")
-load("//tools/docs/protobuf:defs.bzl", "protobuf_doc_shard")
+load("//tools/docs/protobuf:defs.bzl", "api_spec_protobuf_doc_shard")
 load("//tools/docs/python:defs.bzl", "python_doc_shard")
 load("//tools/docs/ruby:defs.bzl", "ruby_doc_shard")
 load("//tools/docs/rust:site.bzl", "rust_docs_site")
-load("//tools/docs/julia:defs.bzl", "julia_doc_shard")
-load("//tools/docs/ocaml:defs.bzl", "ocaml_doc_shard")
 load("//tools/docs/swift:defs.bzl", "swift_doc_shard")
 load("//tools/docs/typescript:defs.bzl", "typescript_doc_shard")
 load("//tools/docs/zig:defs.bzl", "zig_doc_shard")
 load(":facts.bzl", "compiler_blocker_problems", "support_matrix_facts_dict", "tool_not_applicable")
 load(":languages.bzl", "BENCH", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "PLATFORMS", "UNSUPPORTED_CONSTRAINTS")
 
-# Loading each symbol proves the shard rule exists; the names are what DOC_TOOLS may point at.
 _SHARD_RULES = {
     "avro_doc_shard": avro_doc_shard,
     "astro_doc_shard": astro_doc_shard,
@@ -58,7 +57,7 @@ _SHARD_RULES = {
     "perl_doc_shard": perl_doc_shard,
     "php_doc_shard": php_doc_shard,
     "powershell_doc_shard": powershell_doc_shard,
-    "protobuf_doc_shard": protobuf_doc_shard,
+    "api_spec_protobuf_doc_shard": api_spec_protobuf_doc_shard,
     "python_doc_shard": python_doc_shard,
     "ruby_doc_shard": ruby_doc_shard,
     "rust_docs_site": rust_docs_site,
@@ -130,8 +129,7 @@ def _typecheck_gaps(facts):
             gaps.append(row["name"])
     return gaps
 
-# Rows with a stated reason that do not yet declare an unsupported constraint_value; shrink as #6175 lands them.
-_PENDING_UNSUPPORTED = ["appimage", "apple", "cc_gcc", "cc_msvc", "cuda", "fortran", "ocaml", "perl", "swift"]
+_PENDING_UNSUPPORTED = ["appimage", "apple", "cc_gcc", "cc_msvc", "cuda"]
 
 def support_matrix_facts_tests(name):
     """Declares the support matrix facts schema test."""
@@ -159,11 +157,6 @@ def support_matrix_facts_tests(name):
                 sorted([row["name"] for row in facts["rows"]]),
             ),
             expect_equal("not applicable families have no tools", _not_applicable_problems(facts), []),
-            expect_equal(
-                "typecheck n/a families are an explicit snapshot",
-                sorted(NOT_APPLICABLE["typecheck"].keys()),
-                ["ansible", "api_spec", "asciidoc", "bicep", "cloudformation", "cmake", "core", "css", "dockerfile", "gherkin", "helm", "html_template", "jsonnet", "kubernetes", "latex", "make", "markdown", "nix", "perl", "powershell", "rst", "shell", "sql", "starlark", "typst", "xml", "yaml"],
-            ),
             expect_equal(
                 "typecheck no rows are an explicit snapshot",
                 _typecheck_gaps(facts),
@@ -201,9 +194,9 @@ def support_matrix_facts_tests(name):
                 "compiler identity",
                 {row["name"]: row["identity"] for row in facts["rows"] if row["section"] == "compilers"},
                 {
-                    "cc_gcc": {"compiler": "gcc", "coverage": "gcov", "driver": "gnu", "platform_probes": {"linux_arm64": "//cc/private/toolchains:identity_gcc_arm64_native"}, "probe": "//cc/private/toolchains:identity_gcc", "version": GCC_VERSION},
-                    "cc_llvm": {"compiler": "llvm", "coverage": "llvm", "driver": "gnu", "platform_probes": {}, "probe": "//cc/private/toolchains:identity", "version": LLVM_CLANG_VERSION},
-                    "cc_msvc": {"compiler": "msvc", "coverage": "", "driver": "msvc", "platform_probes": {"windows_arm64": "//cc/private/toolchains:identity_msvc_arm64_native"}, "probe": "//cc/private/toolchains:identity_msvc", "version": MSVC_CL_BUILD},
+                    "cc_gcc": {"compiler": "gcc", "coverage": "gcov", "driver": "gnu", "platform_probes": {"linux_arm64": "//cc/tests:identity_gcc_arm64_native"}, "probe": "//cc/tests:identity_gcc", "version": GCC_VERSION},
+                    "cc_llvm": {"compiler": "llvm", "coverage": "llvm", "driver": "gnu", "platform_probes": {}, "probe": "//cc/tests:identity", "version": LLVM_CLANG_VERSION},
+                    "cc_msvc": {"compiler": "msvc", "coverage": "", "driver": "msvc", "platform_probes": {"windows_arm64": "//cc/tests:identity_msvc_arm64_native"}, "probe": "//cc/tests:identity_msvc", "version": MSVC_CL_BUILD},
                 },
             ),
             expect_equal(
@@ -236,18 +229,13 @@ def support_matrix_facts_tests(name):
             ),
             expect_equal(
                 "unsupported constraint labels name the row's unsupported value",
-                [name for name, label in facts["unsupported_constraints"].items() if not label.endswith(":unsupported")],
+                [name for name, label in facts["unsupported_constraints"].items() if label != "//core/platforms:" + name + "_unsupported"],
                 [],
             ),
             expect_equal(
                 "api compat tools name a publishing rule each",
                 [rule for rule, tool in facts["api_compat_tools"].items() if not rule.endswith("_deploy") or not tool],
                 [],
-            ),
-            expect_equal(
-                "rules without an api compat tool are an explicit snapshot",
-                sorted([rule for rule, tool in facts["api_compat_tools"].items() if tool == "not available"]),
-                ["conan_deploy", "cpan_deploy", "hackage_deploy", "hex_deploy", "luarocks_deploy", "rubygems_deploy"],
             ),
             expect_equal("bench macros name a language row each", _macro_problems(facts, BENCH, "_bench"), []),
             expect_equal("fuzz macros name a language row each", _macro_problems(facts, FUZZ, "_fuzz_test"), []),

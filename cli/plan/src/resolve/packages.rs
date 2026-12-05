@@ -1,48 +1,32 @@
+use std::collections::HashMap;
 use std::path::Path;
 
 use super::ResolveError;
+use dx_path::bazel_package;
 
 #[derive(Default)]
 pub(crate) struct PackageCache {
-    is_package: std::collections::HashMap<String, bool>,
+    is_package: HashMap<String, bool>,
 }
 
 impl PackageCache {
-    fn is_package(&mut self, workspace: &Path, dir: &str) -> bool {
-        if let Some(hit) = self.is_package.get(dir) {
-            return *hit;
-        }
-        let base = if dir.is_empty() {
-            workspace.to_path_buf()
-        } else {
-            workspace.join(dir)
-        };
-        let found = dx_path::bazel_package::is_package_dir(&base);
-        self.is_package.insert(dir.to_owned(), found);
-        found
-    }
-
-    fn enclosing(&mut self, workspace: &Path, rel: &str) -> Option<(String, String)> {
-        let mut dir = match rel.rfind('/') {
-            Some(index) => &rel[..index],
-            None => "",
-        };
+    pub(crate) fn enclosing(&mut self, workspace: &Path, rel: &str) -> Option<(String, String)> {
+        let mut dir = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
         loop {
             if self.is_package(workspace, dir) {
                 let in_package = if dir.is_empty() {
                     rel.to_owned()
                 } else {
-                    rel[dir.len() + 1..].to_owned()
+                    rel.get(dir.len().saturating_add(1)..)
+                        .unwrap_or_default()
+                        .to_owned()
                 };
                 return Some((dir.to_owned(), in_package));
             }
             if dir.is_empty() {
                 return None;
             }
-            dir = match dir.rfind('/') {
-                Some(index) => &dir[..index],
-                None => "",
-            };
+            dir = dir.rsplit_once('/').map_or("", |(parent, _)| parent);
         }
     }
 
@@ -65,6 +49,19 @@ impl PackageCache {
             }),
         }
     }
+    fn is_package(&mut self, workspace: &Path, dir: &str) -> bool {
+        if let Some(hit) = self.is_package.get(dir) {
+            return *hit;
+        }
+        let base = if dir.is_empty() {
+            workspace.to_path_buf()
+        } else {
+            workspace.join(dir)
+        };
+        let found = bazel_package::is_package_dir(&base);
+        self.is_package.extend([(dir.to_owned(), found)]);
+        found
+    }
 }
 
 #[cfg(test)]
@@ -74,10 +71,10 @@ mod tests {
 
     #[test]
     fn file_label_uses_nearest_enclosing_package() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-packages-nearest-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-packages-nearest-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "");
-        write(&workspace, "pkg/sub/BUILD.bazel", "");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/sub/BUILD.bazel", "").unwrap();
         let mut cache = PackageCache::default();
         assert_eq!(
             cache
@@ -95,10 +92,10 @@ mod tests {
 
     #[test]
     fn file_label_maps_root_and_reports_missing_package() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-packages-root-missing-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-packages-root-missing-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "BUILD.bazel", "");
-        write(&workspace, "top.py", "x = 1\n");
+        write(&workspace, "BUILD.bazel", "").unwrap();
+        write(&workspace, "top.py", "x = 1\n").unwrap();
         let mut cache = PackageCache::default();
         assert_eq!(
             cache
@@ -106,23 +103,23 @@ mod tests {
                 .expect("label"),
             "//:top.py",
         );
-        let scratch = dx_test_scratch::scratch("dx-resolve-packages-missing-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        let mut cache = PackageCache::default();
+        let scratch_second = dx_test_scratch::scratch("dx-resolve-packages-missing-").unwrap();
+        let workspace_second = scratch_second.path().to_path_buf();
+        write(&workspace_second, "pkg/a.py", "x = 1\n").unwrap();
+        let mut cache_second = PackageCache::default();
         assert!(matches!(
-            cache.file_label(&workspace, "pkg/a.py", "pkg/a.py"),
-            Err(ResolveError::NotAPackage { .. })
+            cache_second.file_label(&workspace_second, "pkg/a.py", "pkg/a.py"),
+            Err(ResolveError::NotAPackage { scope: ref _scope })
         ));
     }
 
     #[test]
     fn file_label_skips_build_directories() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-packages-build-dir-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-packages-build-dir-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        write(&workspace, "BUILD.bazel", "");
-        write(&workspace, "web/src/app.ts", "");
-        write(&workspace, "web/BUILD/bundle.js", "");
+        write(&workspace, "BUILD.bazel", "").unwrap();
+        write(&workspace, "web/src/app.ts", "").unwrap();
+        write(&workspace, "web/BUILD/bundle.js", "").unwrap();
         let mut cache = PackageCache::default();
         assert_eq!(
             cache
@@ -130,27 +127,29 @@ mod tests {
                 .expect("label"),
             "//:web/src/app.ts",
         );
-        let scratch = dx_test_scratch::scratch("dx-resolve-packages-build-dir-only-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD/out.js", "");
-        write(&workspace, "pkg/a.py", "x = 1\n");
-        let mut cache = PackageCache::default();
+        let scratch_second =
+            dx_test_scratch::scratch("dx-resolve-packages-build-dir-only-").unwrap();
+        let workspace_second = scratch_second.path().to_path_buf();
+        write(&workspace_second, "pkg/BUILD/out.js", "").unwrap();
+        write(&workspace_second, "pkg/a.py", "x = 1\n").unwrap();
+        let mut cache_second = PackageCache::default();
         assert!(matches!(
-            cache.file_label(&workspace, "pkg/a.py", "pkg/a.py"),
-            Err(ResolveError::NotAPackage { .. })
+            cache_second.file_label(&workspace_second, "pkg/a.py", "pkg/a.py"),
+            Err(ResolveError::NotAPackage { scope: ref _scope })
         ));
     }
 
     #[test]
     fn file_label_ignores_build_contents() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-packages-contents-");
+        let scratch = dx_test_scratch::scratch("dx-resolve-packages-contents-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(
             &workspace,
             "pkg/BUILD.bazel",
             "this is not valid starlark ((((",
-        );
-        write(&workspace, "pkg/a.py", "x = 1\n");
+        )
+        .unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let mut cache = PackageCache::default();
         assert_eq!(
             cache

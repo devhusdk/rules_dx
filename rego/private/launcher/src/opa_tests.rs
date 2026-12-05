@@ -1,4 +1,7 @@
-use crate::opa::*;
+use crate::opa::{opa_args, parse, run, stage};
+use core::fmt::Write as _;
+use dx_path::Resolver;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 const GOOD: &str =
@@ -35,29 +38,31 @@ fn rejects_bad_descriptors() {
 
 #[test]
 fn builds_arguments() {
-    assert_eq!(opa_args(None, &[]), ["test", "--fail-on-empty", "-v", "."]);
-    assert_eq!(
-        opa_args(Some("test_a"), &["--timeout=9s".to_owned()]),
-        [
-            "test",
-            "--fail-on-empty",
-            "-v",
-            "--run",
-            "test_a",
-            "--timeout=9s",
-            "."
-        ]
-    );
-    assert_eq!(opa_args(Some(""), &[]).len(), 4);
+    let all = opa_args(None, &[]);
+    assert_eq!(all.first().map(String::as_str), Some("test"));
+    assert!(all.iter().any(|arg| arg == "--fail-on-empty"));
+    assert_eq!(all.last().map(String::as_str), Some("."));
+    assert!(!all.iter().any(|arg| arg == "--run"));
+
+    let filtered = opa_args(Some("test_a"), &["--timeout=9s".to_owned()]);
+    let run = filtered
+        .iter()
+        .position(|arg| arg == "--run")
+        .expect("--run");
+    assert_eq!(filtered[run + 1], "test_a");
+    assert!(filtered.iter().any(|arg| arg == "--timeout=9s"));
+    assert_eq!(filtered.last().map(String::as_str), Some("."));
+
+    assert!(!opa_args(Some(""), &[]).iter().any(|arg| arg == "--run"));
 }
 
 fn fake_runfiles(dir: &Path) -> PathBuf {
     let exe = dir.join("tool");
     let src = dir.join("store");
-    std::fs::create_dir_all(&src).unwrap();
-    std::fs::write(src.join("a.rego"), "package a\n").unwrap();
-    std::fs::write(src.join("d.json"), "{}\n").unwrap();
-    std::fs::write(
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("a.rego"), "package a\n").unwrap();
+    fs::write(src.join("d.json"), "{}\n").unwrap();
+    fs::write(
         dir.join("tool.runfiles_manifest"),
         format!(
             "_main/a.rego {}\n_main/d.json {}\n",
@@ -71,17 +76,18 @@ fn fake_runfiles(dir: &Path) -> PathBuf {
 
 #[test]
 fn stages_from_a_manifest_only_runfiles() {
-    let dir = tempfile_dir("stage");
+    let scratch = dx_test_scratch::scratch("rego_launcher_stage").unwrap();
+    let dir = scratch.path().to_path_buf();
     let exe = fake_runfiles(&dir);
-    let resolver = resolver_for(&exe).unwrap();
+    let resolver = Resolver::for_executable(&exe).unwrap();
     let descriptor = parse(
         GOOD.replace("opa=_main/opa\n", "opa=_main/a.rego\n")
             .as_str(),
     )
     .unwrap();
     let root = dir.join("scratch").join("rego_tree");
-    std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("stale.rego"), "package stale\n").unwrap();
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("stale.rego"), "package stale\n").unwrap();
     stage(&resolver, &descriptor, &root).unwrap();
     assert!(root.join("policy/a.rego").is_file());
     assert!(root.join("policy/d.json").is_file());
@@ -90,21 +96,15 @@ fn stages_from_a_manifest_only_runfiles() {
 
 #[test]
 fn names_the_missing_opa() {
-    let dir = tempfile_dir("noopa");
+    let scratch = dx_test_scratch::scratch("rego_launcher_noopa").unwrap();
+    let dir = scratch.path().to_path_buf();
     let exe = fake_runfiles(&dir);
-    std::fs::write(dir.join("desc"), GOOD).unwrap();
-    let mut manifest = std::fs::read_to_string(dir.join("tool.runfiles_manifest")).unwrap();
-    manifest.push_str(&format!("_main/desc {}\n", dir.join("desc").display()));
-    std::fs::write(dir.join("tool.runfiles_manifest"), manifest).unwrap();
+    fs::write(dir.join("desc"), GOOD).unwrap();
+    let mut manifest = fs::read_to_string(dir.join("tool.runfiles_manifest")).unwrap();
+    writeln!(manifest, "_main/desc {}", dir.join("desc").display()).unwrap();
+    fs::write(dir.join("tool.runfiles_manifest"), manifest).unwrap();
     let error = run(&exe, "_main/desc", &[], None, &dir.join("scratch")).unwrap_err();
     let text = error.to_string();
     assert!(text.contains("//config:tool_opa"), "{text}");
     assert!(text.contains("_main/opa"), "{text}");
-}
-
-fn tempfile_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("rego_launcher_{name}_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
 }

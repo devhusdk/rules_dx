@@ -1,12 +1,16 @@
 load("@crates//:crates.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files(["pin.env"])
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "release.bzl",
+    ],
     tags = ["corpus"],
 )
 
@@ -26,6 +30,7 @@ rust_binary(
 
 rust_test(
     name = "wrapper_test",
+    size = "small",
     srcs = ["wrapper_test.rs"],
     aliases = aliases(
         package_name = "tools/bazelisk_wrapper",
@@ -35,12 +40,12 @@ rust_test(
     crate_name = "wrapper_test",
     crate_root = "wrapper_test.rs",
     data = [
-        "wrapper/bazel.ps1",
         ":fake_bazel",
+        "//tools:bazel.ps1",
     ],
     env = {
         "DX_FAKE_BAZEL": "$(rlocationpath :fake_bazel)",
-        "DX_BAZEL_WRAPPER": "$(rlocationpath wrapper/bazel.ps1)",
+        "DX_BAZEL_WRAPPER": "$(rlocationpath //tools:bazel.ps1)",
     },
     target_compatible_with = ["@platforms//os:windows"],
     deps = [
@@ -53,4 +58,10 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

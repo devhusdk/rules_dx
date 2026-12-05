@@ -2,7 +2,7 @@
 #include <string>
 
 #include "add.h"
-#include "greet.h"
+#include "greet.hpp"
 
 #ifndef _MSC_VER
 #error "expected MSVC"

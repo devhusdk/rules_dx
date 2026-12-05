@@ -1,3 +1,7 @@
+use dx_error::DxError;
+use dx_plan::resolve::QueryRunner;
+use std::path::Path;
+
 pub(crate) mod agents;
 pub(crate) mod claude_md;
 mod completion;
@@ -18,31 +22,36 @@ use std::io::Write;
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 
-pub(crate) use crate::exec::common::{operational, pre_exec};
+pub(crate) use dx_exec_core::common::{operational, pre_exec};
 
-pub struct AdoptEnv<'a> {
-    pub workspace: &'a std::path::Path,
-    pub runner: &'a dyn dx_process::Runner,
-    pub query_runner: Option<&'a dyn dx_plan::resolve::QueryRunner>,
-    pub out: &'a mut dyn Write,
-    pub err: &'a mut dyn Write,
+/// The adopt env type.
+pub struct AdoptEnv<'input> {
+    /// The err field.
+    pub err: &'input mut dyn Write,
+    /// The out field.
+    pub out: &'input mut dyn Write,
+    /// The query runner field.
+    pub query_runner: Option<&'input dyn QueryRunner>,
+    /// The runner field.
+    pub runner: &'input dyn dx_process::Runner,
+    /// The workspace field.
+    pub workspace: &'input Path,
 }
 
-/// Classifies an adoption error: bad input is usage, a refused tree or version is a failure, and a file or process that cannot be read, written or started is infra. `prefix` goes in front of a path in the message.
-pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error::DxError {
+pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
     use dx_adopt::AdoptError as E;
-    let message = match error {
-        E::NotADirectory { path } => format!("{prefix}{path} is not a directory"),
+    let message = match *error {
+        E::NotADirectory { ref path } => format!("{prefix}{path} is not a directory"),
         _ => error.to_string(),
     };
-    match error {
+    match *error {
         E::InitInvalidDir { .. }
         | E::InitInvalidModule { .. }
         | E::UnknownShell { .. }
         | E::NotWatchable { .. }
         | E::WatchRefusesCi
         | E::EmptyVersion
-        | E::InvalidDefaults { .. } => dx_error::DxError::usage(message),
+        | E::InvalidDefaults { .. } => DxError::usage(message),
         E::CreateParent { .. }
         | E::WriteFile { .. }
         | E::ReadFile { .. }
@@ -51,8 +60,8 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::CreateDxDir { .. }
         | E::WriteVersionPin { .. }
         | E::WatchSpawn { .. }
-        | E::WorkspaceScan { .. } => dx_error::DxError::infra(message),
-        _ => dx_error::DxError::failure(message),
+        | E::WorkspaceScan { .. } => DxError::infra(message),
+        _ => DxError::failure(message),
     }
 }
 
@@ -60,6 +69,9 @@ fn summaries_suppressed(invocation: &Invocation) -> bool {
     invocation.quiet || matches!(invocation.output, OutputMode::Text { quiet: true })
 }
 
+#[must_use]
+/// Execute adoption.
+#[inline]
 pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     let AdoptEnv {
         workspace,
@@ -76,13 +88,37 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
         Command::Status => status::execute_status(invocation, workspace, out, err),
         Command::Config => config::execute_config(invocation, workspace, out, err),
         Command::Completion => completion::execute_completion(invocation, out, err),
-        _ => pre_exec(invocation.output, out, err, "not an adoption command"),
+        Command::Security
+        | Command::License
+        | Command::Lint
+        | Command::Typecheck
+        | Command::Format
+        | Command::Generate
+        | Command::Build
+        | Command::Test
+        | Command::Coverage
+        | Command::Bench
+        | Command::Run
+        | Command::Deploy
+        | Command::Check
+        | Command::Clean
+        | Command::Lock
+        | Command::Update
+        | Command::Sync
+        | Command::Watch
+        | Command::Docs
+        | Command::Worktree
+        | Command::Fuzz
+        | Command::Fetch => pre_exec(invocation.output, out, err, "not an adoption command"),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_adopt::{DX_VERSION, MODULE_VERSION};
+    use crate::adopt::test_support::{Truncated, env, invocation, run};
+    use std::fs;
 
     #[test]
     fn from_adopt_classifies_by_cause() {
@@ -120,14 +156,13 @@ mod tests {
             "d/p is not a directory"
         );
     }
-    use crate::adopt::test_support::{Truncated, env, invocation, run};
 
     #[test]
     fn status_missing_pin_json_truncation_never_reports_success() {
-        let scratch = dx_test_scratch::scratch("status-missing-pipe-");
-        std::fs::write(
+        let scratch = dx_test_scratch::scratch("status-missing-pipe-").unwrap();
+        fs::write(
             scratch.path().join("MODULE.bazel"),
-            "bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n",
+            format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
         )
         .expect("module");
         let inv = invocation(&["status", "--output=json"]);
@@ -145,7 +180,7 @@ mod tests {
             0,
             baseline
                 .iter()
-                .position(|b| *b == b'\n')
+                .position(|second| *second == b'\n')
                 .expect("first event")
                 + 1,
             baseline.len() - 1,
@@ -156,11 +191,11 @@ mod tests {
 
     #[test]
     fn status_drift_reports_propagate_broken_pipe() {
-        let scratch = dx_test_scratch::scratch("adoption-live-pipe-");
+        let scratch = dx_test_scratch::scratch("adoption-live-pipe-").unwrap();
         dx_adopt::write_version_pin(scratch.path(), "9.9.9").expect("drifted pin");
-        std::fs::write(
+        fs::write(
             scratch.path().join("MODULE.bazel"),
-            "bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n",
+            format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
         )
         .expect("module");
         let inv = invocation(&["status", "--output=json"]);
@@ -171,7 +206,7 @@ mod tests {
         for remaining in baseline
             .iter()
             .enumerate()
-            .filter(|(_, byte)| **byte == b'\n')
+            .filter(|&(_, byte)| *byte == b'\n')
             .map(|(index, _)| index + 1)
             .filter(|offset| *offset < baseline.len())
         {
@@ -180,21 +215,48 @@ mod tests {
     }
 
     #[test]
-    fn adoption_output_truncation_fails_at_each_document_boundary() {
-        for words in [
-            vec!["status"],
-            vec!["status", "--output=json"],
-            vec!["status", "--capabilities"],
-            vec!["status", "--output=json", "--capabilities"],
-            vec!["upgrade", "--to=2.0.0"],
-            vec!["upgrade", "--to=2.0.0", "--output=json"],
-            vec!["completion", "bash"],
-            vec!["init"],
-            vec!["init", "demo"],
-        ] {
-            let scratch = dx_test_scratch::scratch("adoption-pipe-");
+    fn status_output_truncation_fails_at_each_document_boundary() {
+        truncation_fails_at_each_document_boundary(&[&["status"], &["status", "--output=json"]]);
+    }
+
+    #[test]
+    fn status_capabilities_output_truncation_fails_at_each_document_boundary() {
+        truncation_fails_at_each_document_boundary(&[&["status", "--capabilities"]]);
+    }
+
+    #[test]
+    fn status_capabilities_json_output_truncation_fails_at_each_document_boundary() {
+        truncation_fails_at_each_document_boundary(&[&[
+            "status",
+            "--output=json",
+            "--capabilities",
+        ]]);
+    }
+
+    #[test]
+    fn upgrade_and_completion_output_truncation_fails_at_each_document_boundary() {
+        truncation_fails_at_each_document_boundary(&[
+            &["upgrade", "--to=2.0.0"],
+            &["upgrade", "--to=2.0.0", "--output=json"],
+            &["completion", "bash"],
+        ]);
+    }
+
+    #[test]
+    fn init_output_truncation_fails_at_each_document_boundary() {
+        truncation_fails_at_each_document_boundary(&[&["init"]]);
+    }
+
+    #[test]
+    fn init_demo_output_truncation_fails_at_each_document_boundary() {
+        truncation_fails_at_each_document_boundary(&[&["init", "demo"]]);
+    }
+
+    fn truncation_fails_at_each_document_boundary(cases: &[&[&str]]) {
+        for &words in cases {
+            let scratch = dx_test_scratch::scratch("adoption-pipe-").unwrap();
             dx_adopt::write_version_pin(scratch.path(), "0.0.0").expect("pin");
-            let inv = invocation(&words);
+            let inv = invocation(words);
             let run = |out: &mut dyn Write| {
                 execute_adoption(&inv, env(scratch.path(), out, &mut Vec::new()))
             };
@@ -206,14 +268,7 @@ mod tests {
             }
             let mut boundaries = vec![0, baseline.len() - 1];
             if words[0] != "completion" {
-                boundaries.extend(
-                    baseline
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, byte)| **byte == b'\n')
-                        .map(|(index, _)| index + 1)
-                        .filter(|offset| *offset < baseline.len()),
-                );
+                boundaries.extend(document_starts(&baseline));
             }
             boundaries.sort_unstable();
             boundaries.dedup();
@@ -227,27 +282,54 @@ mod tests {
         }
     }
 
+    fn document_starts(output: &[u8]) -> Vec<usize> {
+        let kind = |line: &[u8]| -> String {
+            serde_json::from_slice::<serde_json::Value>(line)
+                .ok()
+                .and_then(|event| event["event"].as_str().map(str::to_owned))
+                .unwrap_or_else(|| {
+                    String::from_utf8_lossy(line)
+                        .split_whitespace()
+                        .next()
+                        .unwrap_or_default()
+                        .to_owned()
+                })
+        };
+        let mut starts = Vec::new();
+        let mut previous = None;
+        let mut offset = 0;
+        for line in output.split_inclusive(|byte| *byte == b'\n') {
+            let current = kind(line);
+            if previous.as_ref() != Some(&current) {
+                starts.push(offset);
+                previous = Some(current);
+            }
+            offset += line.len();
+        }
+        starts
+    }
+
     #[test]
     fn quiet_suppresses_summaries_but_not_results() {
-        let inv = invocation(&["init", "--quiet", "demo"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-init-");
-        let root = scratch.path().to_path_buf();
-        let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 1);
-        assert!(out.is_empty());
+        let init_inv = invocation(&["init", "--quiet", "demo"]);
+        let init_scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-init-").unwrap();
+        let init_root = init_scratch.path().to_path_buf();
+        let (init_code, init_out, _init_err) = run(&init_inv, &init_root);
+        assert_eq!(init_code, 1);
+        assert!(init_out.is_empty(), "{init_out:?}");
 
-        let inv = invocation(&["status", "--quiet"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-status-");
-        let root = scratch.path().to_path_buf();
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), "0.0.0\n").expect("pin");
-        std::fs::write(
-            root.join("MODULE.bazel"),
-            "bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n",
+        let status_inv = invocation(&["status", "--quiet"]);
+        let status_scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-status-").unwrap();
+        let status_root = status_scratch.path().to_path_buf();
+        fs::create_dir_all(status_root.join(".dx")).expect("dx");
+        fs::write(status_root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+        fs::write(
+            status_root.join("MODULE.bazel"),
+            format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
         )
         .expect("module");
-        let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 0);
-        assert!(!out.is_empty());
+        let (status_code, status_out, _status_err) = run(&status_inv, &status_root);
+        assert_eq!(status_code, 0);
+        assert!(!status_out.is_empty(), "expected non-empty");
     }
 }

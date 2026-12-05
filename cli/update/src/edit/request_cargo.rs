@@ -1,4 +1,14 @@
-use super::*;
+use super::{EditError, WidenVersion};
+use toml_edit::Formatted;
+use toml_edit::Item;
+use toml_edit::Value;
+
+pub(super) enum CargoDepShape {
+    GitOrPath,
+    NoVersion,
+    Registry,
+    Workspace,
+}
 
 pub(super) fn plan_cargo_toml(
     manifest: &str,
@@ -6,22 +16,27 @@ pub(super) fn plan_cargo_toml(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let new = match version {
-        WidenVersion::Semver(version) => version.to_string(),
-        _ => {
+    let new = match *version {
+        WidenVersion::Semver(ref semver) => semver.to_string(),
+        WidenVersion::GitTag(_)
+        | WidenVersion::GitCommit(_)
+        | WidenVersion::Gem(_)
+        | WidenVersion::Cpan(_)
+        | WidenVersion::Opam(_)
+        | WidenVersion::Release(_)
+        | WidenVersion::Digest(_) => {
             return Err(EditError::UnsupportedManifest {
                 manifest: manifest.to_owned(),
                 reason: "expected exact semver".to_owned(),
             });
         }
     };
-    let mut doc =
-        content
-            .parse::<toml_edit::DocumentMut>()
-            .map_err(|_| EditError::UnsupportedManifest {
-                manifest: manifest.to_owned(),
-                reason: "manifest is not valid TOML".to_owned(),
-            })?;
+    let mut doc = content.parse::<toml_edit::DocumentMut>().map_err(|error| {
+        EditError::UnsupportedManifest {
+            manifest: manifest.to_owned(),
+            reason: format!("manifest is not valid TOML: {error}"),
+        }
+    })?;
     let paths = cargo_dependency_table_paths(&doc);
     let mut matches: Vec<Vec<String>> = Vec::new();
     for path in &paths {
@@ -63,12 +78,13 @@ pub(super) fn plan_cargo_toml(
             package: package.to_owned(),
         }),
         1 => {
-            let table = cargo_table_at_mut(&mut doc, &matches[0]).ok_or_else(|| {
-                EditError::UnsupportedManifest {
+            let table = matches
+                .first()
+                .and_then(|first| cargo_table_at_mut(&mut doc, first))
+                .ok_or_else(|| EditError::UnsupportedManifest {
                     manifest: manifest.to_owned(),
                     reason: format!("{package:?} has no version to widen"),
-                }
-            })?;
+                })?;
             cargo_set_version(table, package, &new).ok_or_else(|| {
                 EditError::UnsupportedManifest {
                     manifest: manifest.to_owned(),
@@ -85,19 +101,12 @@ pub(super) fn plan_cargo_toml(
     }
 }
 
-pub(super) enum CargoDepShape {
-    Registry,
-    GitOrPath,
-    Workspace,
-    NoVersion,
-}
-
-pub(super) fn cargo_dep_shape(item: &toml_edit::Item) -> CargoDepShape {
-    match item {
-        toml_edit::Item::Value(toml_edit::Value::String(_)) => CargoDepShape::Registry,
-        toml_edit::Item::Value(toml_edit::Value::InlineTable(table)) => cargo_inline_shape(table),
-        toml_edit::Item::Table(table) => cargo_table_shape(table),
-        _ => CargoDepShape::NoVersion,
+pub(super) fn cargo_dep_shape(item: &Item) -> CargoDepShape {
+    match *item {
+        Item::Value(Value::String(_)) => CargoDepShape::Registry,
+        Item::Value(Value::InlineTable(ref table)) => cargo_inline_shape(table),
+        Item::Table(ref table) => cargo_table_shape(table),
+        Item::None | Item::Value(_) | Item::ArrayOfTables(_) => CargoDepShape::NoVersion,
     }
 }
 
@@ -107,13 +116,14 @@ pub(super) fn cargo_inline_shape(table: &toml_edit::InlineTable) -> CargoDepShap
     }
     if table
         .get("workspace")
-        .is_some_and(|v| v.as_bool() == Some(true))
+        .is_some_and(|value| value.as_bool() == Some(true))
     {
         return CargoDepShape::Workspace;
     }
-    match table.get("version") {
-        Some(toml_edit::Value::String(_)) => CargoDepShape::Registry,
-        _ => CargoDepShape::NoVersion,
+    if table.get("version").is_some_and(Value::is_str) {
+        CargoDepShape::Registry
+    } else {
+        CargoDepShape::NoVersion
     }
 }
 
@@ -127,37 +137,34 @@ pub(super) fn cargo_table_shape(table: &toml_edit::Table) -> CargoDepShape {
     {
         return CargoDepShape::Workspace;
     }
-    match table.get("version") {
-        Some(toml_edit::Item::Value(toml_edit::Value::String(_))) => CargoDepShape::Registry,
-        _ => CargoDepShape::NoVersion,
+    if table.get("version").is_some_and(Item::is_str) {
+        CargoDepShape::Registry
+    } else {
+        CargoDepShape::NoVersion
     }
 }
 
 pub(super) fn cargo_dependency_table_paths(doc: &toml_edit::DocumentMut) -> Vec<Vec<String>> {
     let mut paths: Vec<Vec<String>> = Vec::new();
     for name in ["dependencies", "dev-dependencies", "build-dependencies"] {
-        if doc.get(name).is_some_and(|item| item.is_table()) {
+        if doc.get(name).is_some_and(Item::is_table) {
             paths.push(vec![name.to_owned()]);
         }
     }
     if doc
         .get("workspace")
         .and_then(|item| item.as_table())
-        .is_some_and(|workspace| {
-            workspace
-                .get("dependencies")
-                .is_some_and(|item| item.is_table())
-        })
+        .is_some_and(|workspace| workspace.get("dependencies").is_some_and(Item::is_table))
     {
         paths.push(vec!["workspace".to_owned(), "dependencies".to_owned()]);
     }
     if let Some(targets) = doc.get("target").and_then(|item| item.as_table()) {
-        for (target_name, target_item) in targets.iter() {
+        for (target_name, target_item) in targets {
             let Some(target_table) = target_item.as_table() else {
                 continue;
             };
             for kind in ["dependencies", "dev-dependencies", "build-dependencies"] {
-                if target_table.get(kind).is_some_and(|item| item.is_table()) {
+                if target_table.get(kind).is_some_and(Item::is_table) {
                     paths.push(vec![
                         "target".to_owned(),
                         target_name.to_owned(),
@@ -168,7 +175,7 @@ pub(super) fn cargo_dependency_table_paths(doc: &toml_edit::DocumentMut) -> Vec<
         }
     }
     if let Some(patch) = doc.get("patch").and_then(|item| item.as_table()) {
-        for (source, _) in patch.iter() {
+        for (source, _) in patch {
             paths.push(vec!["patch".to_owned(), source.to_owned()]);
         }
     }
@@ -179,7 +186,7 @@ pub(super) fn cargo_table_at<'a>(
     doc: &'a toml_edit::DocumentMut,
     path: &[String],
 ) -> Option<&'a toml_edit::Table> {
-    let mut item: &toml_edit::Item = doc.as_item();
+    let mut item: &Item = doc.as_item();
     for key in path {
         item = item.as_table()?.get(key)?;
     }
@@ -190,7 +197,7 @@ pub(super) fn cargo_table_at_mut<'a>(
     doc: &'a mut toml_edit::DocumentMut,
     path: &[String],
 ) -> Option<&'a mut toml_edit::Table> {
-    let mut item: &mut toml_edit::Item = doc.as_item_mut();
+    let mut item: &mut Item = doc.as_item_mut();
     for key in path {
         let table = item.as_table_mut()?;
         item = table.get_mut(key)?;
@@ -202,33 +209,32 @@ pub(super) fn cargo_set_version(table: &mut toml_edit::Table, package: &str, new
     let Some(item) = table.get_mut(package) else {
         return false;
     };
-    match item {
-        toml_edit::Item::Value(toml_edit::Value::String(formatted)) => {
+    match *item {
+        Item::Value(Value::String(ref mut formatted)) => {
             let decor = formatted.decor().clone();
-            *formatted = toml_edit::Formatted::new(new.to_owned());
+            *formatted = Formatted::new(new.to_owned());
             *formatted.decor_mut() = decor;
             true
         }
-        toml_edit::Item::Value(toml_edit::Value::InlineTable(inline)) => {
-            let Some(toml_edit::Value::String(formatted)) = inline.get_mut("version") else {
+        Item::Value(Value::InlineTable(ref mut inline)) => {
+            let Some(&mut Value::String(ref mut formatted)) = inline.get_mut("version") else {
                 return false;
             };
             let decor = formatted.decor().clone();
-            *formatted = toml_edit::Formatted::new(new.to_owned());
+            *formatted = Formatted::new(new.to_owned());
             *formatted.decor_mut() = decor;
             true
         }
-        toml_edit::Item::Table(inner) => {
-            let Some(toml_edit::Item::Value(toml_edit::Value::String(formatted))) =
-                inner.get_mut("version")
+        Item::Table(ref mut inner) => {
+            let Some(&mut Item::Value(Value::String(ref mut formatted))) = inner.get_mut("version")
             else {
                 return false;
             };
             let decor = formatted.decor().clone();
-            *formatted = toml_edit::Formatted::new(new.to_owned());
+            *formatted = Formatted::new(new.to_owned());
             *formatted.decor_mut() = decor;
             true
         }
-        _ => false,
+        Item::None | Item::Value(_) | Item::ArrayOfTables(_) => false,
     }
 }

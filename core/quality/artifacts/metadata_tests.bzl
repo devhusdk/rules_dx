@@ -1,9 +1,25 @@
 """Load tests pinning standalone-artifact metadata."""
 
-load("//core:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
-load(":extension.bzl", "TOOL_ARTIFACTS", "TOOL_SOURCES")
+load("//core:pins.bzl", "is_sha256")
+load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core/private/testing:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
 load(":hub.bzl", "artifact_metadata_errors")
-load(":repos.bzl", "DX_TOOL_HUB", "DX_TOOL_REPOS")
+load(":ocaml_duniverse.bzl", "PACKAGES", "PATCHES", "REPO")
+load(":repos.bzl", "DX_TOOL_REPOS")
+
+visibility("private")
+
+TOOL_ARTIFACTS = [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]
+
+def _source(source):
+    source = json.decode(json.encode(source).replace("{version}", source["version"]))
+    if source["kind"] == "duniverse":
+        source["repo"] = REPO
+        source["packages"] = PACKAGES
+        source["patches"] = PATCHES
+    return source
+
+TOOL_SOURCES = [_source(s) for s in QUALITY_DATA["dx_quality_pins"]["sources"].values()]
 
 FROZEN_SCHEMA_KEYS = [
     "abi_floor",
@@ -26,24 +42,14 @@ FROZEN_SCHEMA_KEYS = [
     "url",
 ]
 
-_HEX = "0123456789abcdef"
-
-def _is_sha256(value):
-    if type(value) != "string" or len(value) != 64:
-        return False
-    for char in value.elems():
-        if char not in _HEX:
-            return False
-    return True
-
 def _artifact_checks(artifact):
     label = "%s %s_%s" % (artifact.get("tool", "?"), artifact.get("os", "?"), artifact.get("cpu", "?"))
     size = artifact.get("size", 0)
     return [
         expect_equal(label + " schema keys", sorted(artifact.keys()), FROZEN_SCHEMA_KEYS),
         expect_equal(label + " delivery class", artifact.get("delivery_class"), "standalone"),
-        expect_true(label + " sha256 is hex", _is_sha256(artifact.get("sha256"))),
-        expect_true(label + " executable sha256 is hex", _is_sha256(artifact.get("executable_sha256"))),
+        expect_true(label + " sha256 is hex", is_sha256(artifact.get("sha256"))),
+        expect_true(label + " executable sha256 is hex", is_sha256(artifact.get("executable_sha256"))),
         expect_true(label + " size is positive", type(size) == "int" and size > 0),
         expect_match(label + " url carries version", str(artifact.get("url", "")), str(artifact.get("upstream_version", "?"))),
         expect_equal(label + " exe suffix", str(artifact.get("executable", "")).endswith(".exe"), artifact.get("os") == "windows"),
@@ -51,7 +57,7 @@ def _artifact_checks(artifact):
 
 def _download_checks(label, version, urls, sha256):
     checks = [
-        expect_true(label + " sha256 is hex", _is_sha256(sha256)),
+        expect_true(label + " sha256 is hex", is_sha256(sha256)),
         expect_true(label + " urls present", len(urls) > 0),
     ]
     for url in urls:
@@ -90,7 +96,6 @@ def metadata_tests(name):
     derived_repos = sorted(["dx_%s_%s_%s" % (artifact["tool"], artifact["os"], artifact["cpu"]) for artifact in TOOL_ARTIFACTS])
     checks.append(expect_equal("dx tool repos match metadata", DX_TOOL_REPOS, derived_repos))
     checks.append(expect_equal("dx tool repos sorted", DX_TOOL_REPOS, sorted(DX_TOOL_REPOS)))
-    checks.append(expect_equal("dx tool hub", DX_TOOL_HUB, "dx_tools"))
     starlark_test(
         name = name,
         mode = "load",

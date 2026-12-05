@@ -4,8 +4,10 @@ stages 1
 stage redocly classes=api_spec sources=core/quality/testdata/api_spec/asyncapi_bad.yaml
 completed_rounds 1
 convergence STABLE
-initial 1
+initial 2
+initial WARNING redocly info-contact core/quality/testdata/api_spec/asyncapi_bad.yaml 16 16 fixable=false "Info object should contain `contact` field."
 initial WARNING redocly struct core/quality/testdata/api_spec/asyncapi_bad.yaml 93 93 fixable=false "Property `bogus` is not expected here."
-terminal 1
+terminal 2
+terminal WARNING redocly info-contact core/quality/testdata/api_spec/asyncapi_bad.yaml 16 16 fixable=false "Info object should contain `contact` field."
 terminal WARNING redocly struct core/quality/testdata/api_spec/asyncapi_bad.yaml 93 93 fixable=false "Property `bogus` is not expected here."
 replacements 0

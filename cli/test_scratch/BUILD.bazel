@@ -1,6 +1,7 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
@@ -19,7 +20,10 @@ rust_library(
     deps = all_crate_deps(
         package_name = "cli/dx_test_scratch",
         normal = True,
-    ),
+    ) + [
+        "//cli/os_sys:dx_os_sys",
+        "//cli/process:dx_process",
+    ],
 )
 
 rust_test(
@@ -37,7 +41,10 @@ rust_test(
         package_name = "cli/dx_test_scratch",
         normal = True,
         normal_dev = True,
-    ),
+    ) + [
+        "//cli/os_sys:dx_os_sys",
+        "//cli/process:dx_process",
+    ],
 )
 
 real_source_target(
@@ -59,4 +66,10 @@ exports_files([
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

@@ -1,73 +1,110 @@
 use super::OutputError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The severity.
 pub enum Severity {
-    Info,
-    Warning,
+    /// The error case.
     Error,
+    /// The info case.
+    Info,
+    /// The warning case.
+    Warning,
 }
 
 impl Severity {
-    pub fn rank(self) -> u32 {
+    #[must_use]
+    /// Implements name.
+    #[inline]
+    pub const fn name(self) -> &'static str {
         match self {
-            Severity::Info => 0,
-            Severity::Warning => 1,
-            Severity::Error => 2,
+            Self::Info => "info",
+            Self::Warning => "warning",
+            Self::Error => "error",
         }
     }
 
-    pub fn name(self) -> &'static str {
-        match self {
-            Severity::Info => "info",
-            Severity::Warning => "warning",
-            Severity::Error => "error",
-        }
-    }
-
+    /// Implements parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn parse(text: &str) -> Result<Self, OutputError> {
         match text {
-            "info" => Ok(Severity::Info),
-            "warning" => Ok(Severity::Warning),
-            "error" => Ok(Severity::Error),
+            "info" => Ok(Self::Info),
+            "warning" => Ok(Self::Warning),
+            "error" => Ok(Self::Error),
             _ => Err(OutputError::BadSeverity {
                 value: text.to_owned(),
             }),
         }
     }
+
+    #[must_use]
+    /// Implements rank.
+    #[inline]
+    pub const fn rank(self) -> u32 {
+        match self {
+            Self::Info => 0,
+            Self::Warning => 1,
+            Self::Error => 2,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+/// The threshold.
 pub enum Threshold {
-    Info,
-    Warning,
+    /// The error case.
     Error,
+    /// The info case.
+    Info,
+    /// The warning case.
+    Warning,
 }
 
 impl Threshold {
-    pub fn rank(self) -> u32 {
+    #[must_use]
+    /// Implements name.
+    #[inline]
+    pub const fn name(self) -> &'static str {
         match self {
-            Threshold::Info => 0,
-            Threshold::Warning => 1,
-            Threshold::Error => 2,
+            Self::Info => "info",
+            Self::Warning => "warning",
+            Self::Error => "error",
         }
     }
 
-    pub fn name(self) -> &'static str {
-        match self {
-            Threshold::Info => "info",
-            Threshold::Warning => "warning",
-            Threshold::Error => "error",
-        }
-    }
-
+    /// Implements parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn parse(text: &str) -> Result<Self, OutputError> {
-        use clap::ValueEnum;
-        Self::from_str(text, false).map_err(|_| OutputError::BadThreshold {
-            value: text.to_owned(),
-        })
+        use clap::ValueEnum as _;
+        Self::from_str(text, false)
+            .ok()
+            .ok_or_else(|| OutputError::BadThreshold {
+                value: text.to_owned(),
+            })
+    }
+
+    #[must_use]
+    /// Implements rank.
+    #[inline]
+    pub const fn rank(self) -> u32 {
+        match self {
+            Self::Info => 0,
+            Self::Warning => 1,
+            Self::Error => 2,
+        }
     }
 }
 
+#[must_use]
+/// Implements meets threshold.
+#[inline]
 pub fn meets_threshold(severity: Severity, threshold: Threshold) -> bool {
     severity.rank() >= threshold.rank()
 }
@@ -88,16 +125,16 @@ mod tests {
             Threshold::parse("warning").expect("warning"),
             Threshold::Warning
         );
-        assert!(Threshold::parse("never").is_err());
-        assert!(Severity::parse("error").expect("error") == Severity::Error);
+        let _error1 = Threshold::parse("never").expect_err("expected an error");
+        assert_eq!(Severity::parse("error").expect("error"), Severity::Error);
     }
 
     #[test]
     fn threshold_names_are_clap_value_enum() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         assert_eq!(Threshold::parse("info").expect("info"), Threshold::Info);
         assert_eq!(Threshold::parse("error").expect("error"), Threshold::Error);
-        assert!(Threshold::parse("WARNING").is_err());
+        let _error2 = Threshold::parse("WARNING").expect_err("expected an error");
         let mut values: Vec<String> = Threshold::value_variants()
             .iter()
             .map(|variant| {

@@ -16,7 +16,6 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-# The shard rule runs the driver itself with the pinned YARD on its load path.
 # gazelle:exclude yard_dump.rb
 
 ruby_doc_runtime(
@@ -33,6 +32,7 @@ filegroup(
 
 rust_test(
     name = "extract_test",
+    size = "small",
     srcs = ["extract_test.rs"],
     aliases = aliases(
         package_name = "tools/docs/ruby_docs_tests",
@@ -45,7 +45,6 @@ rust_test(
         "yard_dump.rb",
         ":fixture_yard_json",
         ":ruby_runtime",
-        "//tools/docs/ruby/extract:ruby_extract",
         "//tools/docs/ruby/fixture:ext/square.rb",
         "//tools/docs/ruby/fixture:geometry_changed_docs",
         "//tools/docs/ruby/fixture:geometry_crlf_docs",
@@ -55,6 +54,7 @@ rust_test(
         "//tools/docs/ruby/fixture:lib/geometry/shapes.rb",
         "//tools/docs/ruby/fixture:testdata",
         "//tools/docs/ruby/fixture:testdata/broken.rb",
+        "@dx_prebuilt//dx:ruby_extract",
         "@dx_yard//:lib",
         "@dx_yard//:lib/yard.rb",
     ],
@@ -68,7 +68,7 @@ rust_test(
         "DX_FIXTURE_SQUARE_RB": "$(rootpath //tools/docs/ruby/fixture:ext/square.rb)",
         "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/ruby/fixture:geometry_docs)",
         "DX_RUBY": "$(rootpath :ruby_runtime)",
-        "DX_RUBY_EXTRACT": "$(rootpath //tools/docs/ruby/extract:ruby_extract)",
+        "DX_RUBY_EXTRACT": "$(rootpath @dx_prebuilt//dx:ruby_extract)",
         "DX_YARD_DUMP": "$(rootpath yard_dump.rb)",
         "DX_TESTDATA_BROKEN": "$(rootpath //tools/docs/ruby/fixture:testdata/broken.rb)",
         "DX_YARD_RB": "$(rootpath @dx_yard//:lib/yard.rb)",
@@ -98,4 +98,14 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "Cargo.toml",
+        "pins.json",
+    ] + glob(["*.bzl"]),
+    visibility = ["//:__subpackages__"],
 )

@@ -1,0 +1,57 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:web_hello.bzl", "dx_web_app")
+load("//vue:defs.bzl", "vue_build", "vue_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+js_library(
+    name = "support",
+    srcs = [
+        "src/stores/count.ts",
+    ],
+    deps = [
+        "//:node_modules/pinia",
+        "//:node_modules/vue",
+    ],
+)
+
+dx_web_app(
+    size = "small",
+    srcs = glob(["src/**"]) + ["index.html"],
+    build = vue_build,
+    client_test = True,
+    config = "vite.config.mjs",
+    library = vue_library,
+    library_deps = [":support"],
+    library_srcs = glob([
+        "src/**/*.vue",
+        "src/**/*.d.ts",
+    ]),
+    package_json = "package.json",
+    public = glob(["public/**"]),
+    ssr_entry = "src/entry-server.ts",
+    tests = {
+        "site_static.test.js": [":site"],
+        "site_ssr.test.js": [
+            ":site_ssr",
+            "//:node_modules/@vue/devtools-api",
+            "//:node_modules/pinia",
+            "//:node_modules/vue",
+        ],
+    },
+    deps = [
+        "//:node_modules/@vue/devtools-api",
+        "//:node_modules/pinia",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

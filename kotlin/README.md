@@ -1,34 +1,24 @@
 # Kotlin
 
-Build, run and test Kotlin on the JVM with `rules_kotlin`. Warnings fail the build unless a target turns that off.
+This directory helps you build, run and test Kotlin code with rules_dx.
 
-```python
-load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
+Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
+builds, from `@rules_dx//kotlin:defs.bzl`.
+The tests live in `tests/`. The [Kotlin page](https://devhusdk.github.io/rules_dx/docs/languages/kotlin.html) shows
+setup, every rule and the tools dx runs.
 
-kotlin_library(
-    name = "greet",
-    srcs = ["Greet.kt"],
-)
+Run the Kotlin tests from a rules_dx checkout:
 
-kotlin_binary(
-    name = "hello",
-    srcs = ["Hello.kt"],
-    main_class = "demo.HelloKt",
-    deps = [":greet"],
-)
-
-kotlin_test(
-    name = "GreetTest",
-    srcs = ["GreetTest.kt"],
-    deps = [":greet"],
-)
+```sh
+tools/dx test //kotlin/...
 ```
 
-`kotlin_test` infers `test_class` from the sources and the package path. Set it to override. Other attributes pass through to `kt_jvm_library`, `kt_jvm_binary` and `kt_jvm_test`.
+## Dependencies
 
-## Internal members
+### Internal members
 
-List a `kotlin_library` in `associates` to use its `internal` members. The target joins the Kotlin module of that library.
+To use the `internal` members of a `kotlin_library`, list it in `associates`.
+The target then joins the Kotlin module of that library:
 
 ```python
 kotlin_library(
@@ -38,26 +28,42 @@ kotlin_library(
 )
 ```
 
-## Third-party dependencies
+### Third-party dependencies
 
 List the artifacts in a rules_jvm_external `maven_install.json` and run
-`dx generate --apply`. The `kotlin` language of `dx generate` writes the targets and `deps`.
-A dependency is the label `@maven//:<group>_<artifact>`, with dots and dashes
-turned into underscores, for example `@maven//:com_google_guava_guava`. See
+`dx generate --apply`. It writes the targets and their `deps`. Each artifact
+is the label `@maven//:<group>_<artifact>`, with dots and dashes turned into
+underscores, for example `@maven//:com_google_guava_guava`. See
 [generate](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/generate.md).
 
-## Format, lint and typecheck
+### Writing targets
 
-By default `dx format` runs `ktfmt`, `dx lint` runs `detekt` and `dx typecheck`
-runs `kotlinc`. None of them needs a config file.
+Warnings fail the build unless a target turns that off.
 
-## Platforms
+`kotlin_test` works out `test_class` from the sources and the package path.
+Set it to override. Other attributes pass through to `kt_jvm_library`,
+`kt_jvm_binary` and `kt_jvm_test`.
 
-See the [support matrix](https://github.com/devhusdk/rules_dx/blob/main/docs/support-matrix.md).
+## Quality
 
-## Fuzzing
+| Check | Default tools |
+| --- | --- |
+| Format | `ktfmt` |
+| Lint | `detekt`, `typos` |
+| Typecheck | `kotlinc` |
 
-`kotlin_fuzz_test` builds a Jazzer fuzz target for `dx fuzz`, like `java_fuzz_test`.
+None of them needs a config file.
+
+### Shipped config
+
+| `detekt` | `kotlinc` |
+| --- | --- |
+| Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra`, `-Xreport-all-warnings` and `-Werror` |
+
+## Bench and fuzz
+
+`kotlin_fuzz_test` builds a Jazzer fuzz target for `dx fuzz`, like
+`java_fuzz_test`:
 
 ```python
 load("@rules_dx//kotlin:defs.bzl", "kotlin_fuzz_test")
@@ -69,4 +75,11 @@ kotlin_fuzz_test(
 )
 ```
 
-The target class needs a static `fuzzerTestOneInput(data: ByteArray)`, so put it in an `object` with `@JvmStatic`.
+The target class needs a static `fuzzerTestOneInput(data: ByteArray)`. Put it
+in an `object` and mark it `@JvmStatic`.
+
+`kotlin_bench` runs JMH benchmarks for `dx bench`, like `java_bench`.
+
+## Platforms
+
+See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

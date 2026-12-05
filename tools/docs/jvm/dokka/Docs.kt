@@ -34,11 +34,15 @@ import org.jetbrains.dokka.model.doc.Ul
 
 /** The parts of one KDoc comment, as Markdown. */
 internal class Doc(
+    /** The Markdown body. */
     val body: String,
+    /** The Markdown text of each parameter, by name. */
     val params: Map<String, String>,
+    /** The Markdown text of the return value, or null. */
     val returns: String?,
 ) {
     companion object {
+        /** The doc of a declaration without a comment. */
         val EMPTY = Doc("", emptyMap(), null)
     }
 }
@@ -101,12 +105,11 @@ internal object Docs {
             tag is H5 ||
             tag is H6
 
-    /** Joins block children with blank lines and runs of inline children together. */
     private fun blocks(children: List<DocTag>): String {
         val parts = ArrayList<String>()
         val inline = StringBuilder()
         for (child in children) {
-            if (isBlock(child) || (child is org.jetbrains.dokka.model.doc.CustomDocTag)) {
+            if (isBlock(child) || child is org.jetbrains.dokka.model.doc.CustomDocTag) {
                 if (inline.isNotBlank()) {
                     parts.add(inline.toString().trim())
                 }

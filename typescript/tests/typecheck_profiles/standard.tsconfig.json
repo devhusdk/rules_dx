@@ -1,4 +1,0 @@
-{
-  "extends": "./.dx/config/tsconfig/standard.json",
-  "compilerOptions": {"module": "ESNext", "moduleResolution": "Bundler", "target": "ES2022"}
-}

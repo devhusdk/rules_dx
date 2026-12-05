@@ -1,18 +1,17 @@
+//! Parser for luals output.
+
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::{FileFinding, ParseError, as_text, finding};
+use super::common::{FileFinding, ParseError, as_text, finding};
 
 const TOOL: &str = "luals";
 
-/// Findings from the `--check_out_path` report of `lua-language-server --check`.
+/// Parses luals.
 ///
-/// The report is a JSON object that maps the `file://` URI of each file with diagnostics to a
-/// list of LSP diagnostics; a clean run writes an empty array (an empty object is read the
-/// same way). The exit code says nothing about findings (LuaLS exits 0 with them), so the
-/// caller must treat a missing report as a failed run. `files` holds the paths of the owned
-/// sources as the run spells them; an entry for any other file (a library or dependency
-/// module) is dropped. The rule is `luals/<code>`, `luals/error` when LuaLS gave no code;
-/// severity 1 is an error, 2 a warning and 3 or 4 (information, hint) info.
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_luals(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(TOOL, stdout)?;
     let report: serde_json::Value = serde_json::from_str(text.trim())
@@ -20,7 +19,11 @@ pub fn parse_luals(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, Pa
     let by_uri = match &report {
         serde_json::Value::Array(empty) if empty.is_empty() => return Ok(Vec::new()),
         serde_json::Value::Object(map) => map,
-        _ => {
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_)
+        | serde_json::Value::Array(_) => {
             return Err(ParseError::shape(
                 TOOL,
                 "report is not an object".to_owned(),
@@ -29,16 +32,16 @@ pub fn parse_luals(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, Pa
     };
     let mut findings: Vec<FileFinding> = Vec::new();
     for (uri, entries) in by_uri {
-        let path = uri_path(uri)
+        let uri_file = uri_path(uri)
             .ok_or_else(|| ParseError::shape(TOOL, format!("key {uri} is not a file URI")))?;
-        if !files.contains(&path.as_str()) {
+        let Some(path) = files.iter().find(|file| same_path(file, &uri_file)) else {
             continue;
-        }
-        let entries = entries
+        };
+        let list = entries
             .as_array()
             .ok_or_else(|| ParseError::shape(TOOL, format!("{path} diagnostics are not a list")))?;
-        for entry in entries {
-            findings.push(one(&path, entry)?);
+        for entry in list {
+            findings.push(one(path, entry)?);
         }
     }
     findings.sort_by(|a, b| {
@@ -64,7 +67,6 @@ fn one(path: &str, entry: &serde_json::Value) -> Result<FileFinding, ParseError>
     let line = at("line")
         .ok_or_else(|| ParseError::shape(TOOL, format!("{path} range without a line")))?;
     let column = at("character").unwrap_or(0);
-    // The code is a string, or a number in some LuaLS versions.
     let rule = match entry.get("code") {
         Some(serde_json::Value::String(code)) if !code.is_empty() => format!("luals/{code}"),
         Some(serde_json::Value::Number(code)) => format!("luals/{code}"),
@@ -89,27 +91,41 @@ fn one(path: &str, entry: &serde_json::Value) -> Result<FileFinding, ParseError>
     ))
 }
 
-/// The file path a `file://` URI names: percent escapes decoded, and a Windows drive URI
-/// (`file:///C:/x`) turned into `C:/x`.
+fn same_path(left: &str, right: &str) -> bool {
+    fn normal(path: &str) -> String {
+        let mut out = path.replace('\\', "/");
+        if out.as_bytes().get(1) == Some(&b':')
+            && let Some(drive) = out.get_mut(..1)
+        {
+            drive.make_ascii_lowercase();
+        }
+        out
+    }
+    normal(left) == normal(right)
+}
+
 fn uri_path(uri: &str) -> Option<String> {
     let rest = uri.strip_prefix("file://")?;
-    let bytes = rest.as_bytes();
-    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' && index + 2 < bytes.len() {
-            let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            index += 3;
-        } else {
-            out.push(bytes[index]);
-            index += 1;
+    let mut remaining = rest.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(remaining.len());
+    loop {
+        match remaining {
+            [b'%', high, low, tail @ ..] => {
+                let pair = [*high, *low];
+                let hex = core::str::from_utf8(&pair).ok()?;
+                out.push(u8::from_str_radix(hex, 16).ok()?);
+                remaining = tail;
+            }
+            [byte, tail @ ..] => {
+                out.push(*byte);
+                remaining = tail;
+            }
+            [] => break,
         }
     }
     let path = String::from_utf8(out).ok()?;
-    let drive = path.as_bytes();
-    if drive.len() >= 3 && drive[0] == b'/' && drive[1].is_ascii_alphabetic() && drive[2] == b':' {
-        return Some(path[1..].to_owned());
+    if matches!(path.as_bytes(), [b'/', drive, b':', ..] if drive.is_ascii_alphabetic()) {
+        return path.get(1..).map(str::to_owned);
     }
     Some(path)
 }
@@ -158,17 +174,12 @@ mod tests {
 
     #[test]
     fn luals_clean_reports_have_no_findings() {
-        assert!(parse_luals(b"[]", &["/s/a.lua"]).expect("array").is_empty());
-        assert!(
-            parse_luals(b"{}", &["/s/a.lua"])
-                .expect("object")
-                .is_empty()
-        );
-        assert!(
-            parse_luals(REPORT.as_bytes(), &["/s/other.lua"])
-                .expect("library only")
-                .is_empty()
-        );
+        let array = parse_luals(b"[]", &["/s/a.lua"]).expect("array");
+        assert!(array.is_empty(), "{array:?}");
+        let object = parse_luals(b"{}", &["/s/a.lua"]).expect("object");
+        assert!(object.is_empty(), "{object:?}");
+        let library = parse_luals(REPORT.as_bytes(), &["/s/other.lua"]).expect("library only");
+        assert!(library.is_empty(), "{library:?}");
     }
 
     #[test]
@@ -195,12 +206,32 @@ mod tests {
     }
 
     #[test]
+    fn luals_matches_a_windows_uri_to_the_backslash_path_it_was_given() {
+        let report = r#"{"file:///c%3A/w/lib/b.lua":[{"message":"m","range":{"start":{"line":0,"character":0}},"severity":4}]}"#;
+        let found = parse_luals(report.as_bytes(), &["C:\\w\\lib\\b.lua"]).expect("parsed");
+        let seen: Vec<_> = found.iter().map(|f| f.file.as_str()).collect();
+        assert_eq!(seen, vec!["C:\\w\\lib\\b.lua"]);
+    }
+
+    #[test]
     fn luals_malformed_reports_fail_the_run() {
-        assert!(parse_luals(b"", &[]).is_err());
-        assert!(parse_luals(b"not json", &[]).is_err());
-        assert!(parse_luals(b"\"x\"", &[]).is_err());
-        assert!(parse_luals(br#"{"/s/a.lua":[]}"#, &["/s/a.lua"]).is_err());
-        assert!(parse_luals(br#"{"file:///s/a.lua":{}}"#, &["/s/a.lua"]).is_err());
-        assert!(parse_luals(br#"{"file:///s/a.lua":[{"message":"m"}]}"#, &["/s/a.lua"]).is_err());
+        assert!(parse_luals(b"", &[]).err().is_some());
+        assert!(parse_luals(b"not json", &[]).err().is_some());
+        assert!(parse_luals(b"\"x\"", &[]).err().is_some());
+        assert!(
+            parse_luals(br#"{"/s/a.lua":[]}"#, &["/s/a.lua"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_luals(br#"{"file:///s/a.lua":{}}"#, &["/s/a.lua"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_luals(br#"{"file:///s/a.lua":[{"message":"m"}]}"#, &["/s/a.lua"])
+                .err()
+                .is_some()
+        );
     }
 }

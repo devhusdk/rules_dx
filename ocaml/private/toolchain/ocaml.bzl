@@ -42,9 +42,11 @@ def toolchain_fields(info, extra):
 
 NATIVE_CC_TOOLS = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"]
 
-def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = None, link_env = {}):
+def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = None, link_env = {}, lld = False, stdlib = None):
     """Returns the CONDA_OCAML_* variables that point ocamlopt at the given C tools, and its PATH."""
     env = dict(link_env)
+    if stdlib:
+        env["OCAMLLIB"] = stdlib
     env.update({
         "CONDA_OCAML_AR": archiver,
         "CONDA_OCAML_AS": assembler + " -c",
@@ -59,16 +61,25 @@ def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = No
         env["CONDA_OCAML_MKDLL"] = linker + " -shared -undefined dynamic_lookup"
         if "libtool" in archiver:
             env["DX_OCAML_LIBTOOL"] = archiver
+    if lld:
+        env["CONDA_OCAML_MKEXE"] += " -fuse-ld=lld"
+        env["CONDA_OCAML_MKDLL"] += " -fuse-ld=lld"
     return env
 
 def cc_drivers(ctx):
-    """Links the C tool driver under every program name ocamlopt calls and returns the links."""
+    """Links dx under every program name ocamlopt calls and returns the links."""
     links = []
     for tool in NATIVE_CC_TOOLS:
         link = ctx.actions.declare_file(ctx.label.name + "_cc/conda-ocaml-" + tool)
-        ctx.actions.symlink(output = link, target_file = ctx.executable._cc_driver, is_executable = True)
+        ctx.actions.symlink(output = link, target_file = ctx.executable._dx, is_executable = True)
         links.append(link)
     return links
+
+def _compiler_lib(ctx):
+    return ctx.file.compiler.dirname.rpartition("/")[0] + "/lib"
+
+def _compiler_stdlib(ctx):
+    return _compiler_lib(ctx) + "/ocaml"
 
 def _native_fields(ctx):
     cc = find_cc_toolchain(ctx)
@@ -81,7 +92,7 @@ def _native_fields(ctx):
     tool = lambda action: cc_common.get_tool_for_action(feature_configuration = features, action_name = action)
     drivers = cc_drivers(ctx)
     return {
-        "cc_files": depset(drivers + [ctx.executable._cc_driver], transitive = [cc.all_files]),
+        "cc_files": depset(drivers + [ctx.executable._dx] + ctx.files.stdlib + ctx.files.runtime_libs, transitive = [cc.all_files]),
         "cc_link_env_vars": native_cc_env(
             cc = tool(ACTION_NAMES.c_compile),
             assembler = tool(ACTION_NAMES.assemble),
@@ -89,7 +100,8 @@ def _native_fields(ctx):
             archiver = tool(ACTION_NAMES.cpp_link_static_library),
             path = drivers[0].dirname,
             macos = ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo]),
-            lib = ctx.file.compiler.dirname.rpartition("/")[0] + "/lib",
+            lib = _compiler_lib(ctx),
+            stdlib = _compiler_stdlib(ctx),
             link_env = cc_common.get_environment_variables(
                 feature_configuration = features,
                 action_name = ACTION_NAMES.cpp_link_executable,
@@ -102,8 +114,8 @@ def _native_fields(ctx):
 def _dx_ocaml_toolchain_impl(ctx):
     upstream = ctx.attr.adapter[platform_common.ToolchainInfo]
     extra = {
-        "cc_files": depset(),
-        "cc_link_env_vars": {},
+        "cc_files": depset(ctx.files.stdlib + ctx.files.runtime_libs),
+        "cc_link_env_vars": {"OCAMLLIB": _compiler_stdlib(ctx)},
         "dllibs": ctx.files.dllibs,
         "dllibs_path": ctx.files.dllibs[0].dirname,
         "vmruntime": ctx.executable.vmruntime,
@@ -119,9 +131,11 @@ dx_ocaml_toolchain = rule(
         "adapter": attr.label(mandatory = True, providers = [platform_common.ToolchainInfo], doc = "The ocaml_toolchain_adapter target."),
         "compiler": attr.label(allow_single_file = True, mandatory = True, doc = "The compiler; the lib directory beside its bin directory is searched when linking."),
         "dllibs": attr.label_list(allow_files = True, mandatory = True, doc = "Stub libraries ocamlrun loads."),
+        "stdlib": attr.label(allow_files = True, mandatory = True, doc = "The standard library tree the compiler finds beside its bin directory; every compile action stages it."),
         "native": attr.bool(default = False, doc = "Whether ocamlopt assembles and links with the C toolchain."),
+        "runtime_libs": attr.label_list(allow_files = True, default = [], doc = "Shared libraries the compiler loads; every compile action stages them."),
         "vmruntime": attr.label(allow_single_file = True, executable = True, cfg = "exec", mandatory = True, doc = "The ocamlrun interpreter."),
-        "_cc_driver": attr.label(default = Label("//cli/ocaml_cc_driver"), executable = True, cfg = "exec"),
+        "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
         "_macos": attr.label(default = Label("@platforms//os:macos")),
     },
     toolchains = use_cc_toolchain(),
@@ -165,6 +179,8 @@ def dx_ocaml_dist(name, emitters, licenses, version_file):
             compiler = compiler,
             dllibs = [":stublibs"],
             native = emitter == "sys",
+            runtime_libs = [":runtime_libs"],
+            stdlib = ":stdlib",
             vmruntime = TOOLS["vmruntime"],
         )
         ocaml_toolchain_profile(name = emitter + "_profile")

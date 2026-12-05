@@ -1,0 +1,19 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "fmt",
+    srcs = ["src/format.cc"],
+    hdrs = glob(["include/fmt/*.h"]),
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
+    defines = select({
+        "@platforms//os:windows": ["FMT_UNICODE=0"],
+        "//conditions:default": [],
+    }),
+    features = ["-treat_warnings_as_errors"],
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+)

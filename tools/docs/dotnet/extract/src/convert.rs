@@ -1,94 +1,68 @@
-//! Maps the dotnet API facts onto the versioned documentation IR.
-
+use crate::DotnetExtractError;
 use crate::types::{Api, Item, SCHEMA, parse_api};
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
 use documentation_ir::escape_id_segment;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+use documentation_ir::tool::Source;
 
-/// One declared source file of the documented library.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Source {
-    pub exec_path: String,
-    pub file: String,
-    pub generated: bool,
-}
-
-/// The identity inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Settings {
+pub(super) struct Settings {
+    pub config: String,
     pub language: String,
     pub package: String,
-    pub config: String,
     pub sources: Vec<Source>,
 }
 
-/// Parses the tab-separated srcs manifest.
-pub fn parse_sources(text: &str) -> Result<Vec<Source>, String> {
-    let mut sources = Vec::new();
-    for line in text.lines().filter(|line| !line.is_empty()) {
-        let fields: Vec<&str> = line.split('\t').collect();
-        let [exec_path, file, generated] = fields.as_slice() else {
-            return Err(format!("srcs line needs three fields: {line}"));
-        };
-        let generated = match *generated {
-            "1" => true,
-            "0" => false,
-            other => return Err(format!("srcs line has a bad generated flag '{other}'")),
-        };
-        sources.push(Source {
-            exec_path: (*exec_path).to_owned(),
-            file: (*file).to_owned(),
-            generated,
-        });
-    }
-    Ok(sources)
-}
-
-/// Converts one dx.dotnet-api/1 document into a validated IR shard.
-pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
+pub(super) fn convert(json: &str, settings: &Settings) -> Result<DocIr, DotnetExtractError> {
     let api = parse_api(json)?;
     if api.language != settings.language {
-        return Err(format!(
-            "API JSON language '{}' does not match '{}'",
-            api.language, settings.language
-        ));
+        return Err(DotnetExtractError::LanguageMismatch {
+            found: api.language,
+            expected: settings.language.clone(),
+        });
     }
     if api.items.is_empty() {
-        return Err("API JSON has no public items".to_owned());
+        return Err(DotnetExtractError::NoItems);
     }
     let ids = assign_ids(&api, settings)?;
     let mut symbols = Vec::with_capacity(api.items.len());
     for item in &api.items {
         symbols.push(symbol(&api, item, &ids, settings)?);
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language: settings.language.clone(),
         package: settings.package.clone(),
         symbols,
     };
-    documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
+    documentation_ir::validate_shard(&shard).map_err(DotnetExtractError::InvalidIr)?;
     Ok(shard)
 }
 
-fn assign_ids(api: &Api, settings: &Settings) -> Result<BTreeMap<String, String>, String> {
+fn assign_ids(
+    api: &Api,
+    settings: &Settings,
+) -> Result<BTreeMap<String, String>, DotnetExtractError> {
     let by_doc_id: BTreeMap<&str, &Item> = {
         let mut map = BTreeMap::new();
         for item in &api.items {
             if map.insert(item.doc_id.as_str(), item).is_some() {
-                return Err(format!("duplicate doc id '{}'", item.doc_id));
+                return Err(DotnetExtractError::DuplicateDocId {
+                    doc_id: item.doc_id.clone(),
+                });
             }
         }
         map
     };
     let mut siblings: BTreeMap<(Option<&str>, &str), usize> = BTreeMap::new();
     for item in &api.items {
-        *siblings
+        let count = siblings
             .entry((item.parent_doc_id.as_deref(), item.name.as_str()))
-            .or_default() += 1;
+            .or_default();
+        *count = count.saturating_add(1);
     }
     let mut ids = BTreeMap::new();
     let mut folded: BTreeMap<String, String> = BTreeMap::new();
@@ -104,13 +78,18 @@ fn assign_ids(api: &Api, settings: &Settings) -> Result<BTreeMap<String, String>
                 None => break,
                 Some(parent) => {
                     current = by_doc_id.get(parent).copied().ok_or_else(|| {
-                        format!("'{}' has unknown parent '{parent}'", current.doc_id)
+                        DotnetExtractError::UnknownParent {
+                            doc_id: current.doc_id.clone(),
+                            parent: parent.to_owned(),
+                        }
                     })?;
                 }
             }
         }
         if current.parent_doc_id.is_some() {
-            return Err(format!("parent cycle at '{}'", item.doc_id));
+            return Err(DotnetExtractError::ParentCycle {
+                doc_id: item.doc_id.clone(),
+            });
         }
         segments.reverse();
         let id = format!(
@@ -120,19 +99,22 @@ fn assign_ids(api: &Api, settings: &Settings) -> Result<BTreeMap<String, String>
             segments.join(".")
         );
         if let Some(other) = folded.insert(id.to_ascii_lowercase(), item.doc_id.clone()) {
-            return Err(format!(
-                "id collision after case folding between '{other}' and '{}': {id}",
-                item.doc_id
-            ));
+            return Err(DotnetExtractError::IdCollision {
+                other,
+                doc_id: item.doc_id.clone(),
+                id,
+            });
         }
-        ids.insert(item.doc_id.clone(), id);
+        ids.extend([(item.doc_id.clone(), id)]);
     }
     Ok(ids)
 }
 
-fn segment_group(item: &Item, overloaded: bool) -> Result<String, String> {
+fn segment_group(item: &Item, overloaded: bool) -> Result<String, DotnetExtractError> {
     if item.name.is_empty() {
-        return Err(format!("'{}' has an empty name", item.doc_id));
+        return Err(DotnetExtractError::EmptyName {
+            doc_id: item.doc_id.clone(),
+        });
     }
     if item.kind == "namespace" {
         return Ok(item
@@ -144,15 +126,17 @@ fn segment_group(item: &Item, overloaded: bool) -> Result<String, String> {
     }
     let mut segment = escape_id_segment(&item.name);
     if overloaded {
-        let digest = Sha256::digest(item.doc_id.as_bytes());
-        let hex: String = digest.iter().take(4).map(|b| format!("{b:02x}")).collect();
+        let hex: String = dx_digest::sha256_hex(item.doc_id.as_bytes())
+            .chars()
+            .take(8)
+            .collect();
         segment.push_str("~~");
         segment.push_str(&hex);
     }
     Ok(segment)
 }
 
-fn symbol_kind(kind: &str) -> Result<SymbolKind, String> {
+fn symbol_kind(kind: &str) -> Result<SymbolKind, DotnetExtractError> {
     Ok(match kind {
         "class" | "struct" | "record" => SymbolKind::Class,
         "interface" => SymbolKind::Interface,
@@ -165,16 +149,20 @@ fn symbol_kind(kind: &str) -> Result<SymbolKind, String> {
         "delegate" | "abbreviation" => SymbolKind::TypeAlias,
         "namespace" | "module" => SymbolKind::Module,
         "function" => SymbolKind::Function,
-        other => return Err(format!("unknown item kind '{other}'")),
+        other => {
+            return Err(DotnetExtractError::UnknownKind {
+                kind: other.to_owned(),
+            });
+        }
     })
 }
 
 fn normalize(path: &str) -> String {
-    let path = path.replace('\\', "/");
-    path.strip_prefix("./").unwrap_or(&path).to_owned()
+    let slashed = path.replace('\\', "/");
+    slashed.strip_prefix("./").unwrap_or(&slashed).to_owned()
 }
 
-fn source_ref(item: &Item, settings: &Settings) -> Result<Option<SourceRef>, String> {
+fn source_ref(item: &Item, settings: &Settings) -> Result<Option<SourceRef>, DotnetExtractError> {
     if item.file.is_empty() {
         return Ok(None);
     }
@@ -184,13 +172,13 @@ fn source_ref(item: &Item, settings: &Settings) -> Result<Option<SourceRef>, Str
         file == exec || file.ends_with(&format!("/{exec}"))
     });
     let Some(source) = found else {
-        return Err(format!(
-            "'{}' is declared in '{}', which is not a declared source",
-            item.doc_id, item.file
-        ));
+        return Err(DotnetExtractError::UndeclaredSource {
+            doc_id: item.doc_id.clone(),
+            file: item.file.clone(),
+        });
     };
     Ok(Some(SourceRef {
-        file: source.file.clone(),
+        file: source.rel.clone(),
         line: item.line,
         generated: source.generated,
     }))
@@ -209,19 +197,21 @@ fn symbol(
     item: &Item,
     ids: &BTreeMap<String, String>,
     settings: &Settings,
-) -> Result<Symbol, String> {
+) -> Result<Symbol, DotnetExtractError> {
     let lang = &settings.language;
     let id = ids
         .get(&item.doc_id)
         .cloned()
-        .ok_or_else(|| format!("no id for '{}'", item.doc_id))?;
+        .ok_or_else(|| DotnetExtractError::NoId {
+            doc_id: item.doc_id.clone(),
+        })?;
     let mut config = format!("assembly={};api={SCHEMA}", api.assembly);
     if !settings.config.is_empty() {
-        config.push_str(&format!(";config={}", settings.config));
+        write!(config, ";config={}", settings.config).unwrap_or_default();
     }
     let mut missing: BTreeSet<String> = item.incomplete.iter().cloned().collect();
     if item.summary.trim().is_empty() {
-        missing.insert("summary".to_owned());
+        missing.extend(["summary".to_owned()]);
     }
     let mut extensions = vec![Extension {
         key: format!("{lang}.config"),
@@ -235,7 +225,7 @@ fn symbol(
             .join(";")
             .into_bytes(),
     });
-    extensions.sort_by(|a, b| a.key.cmp(&b.key));
+    extensions.sort_by(|left, right| left.key.cmp(&right.key));
     let member_of = item
         .parent_doc_id
         .iter()
@@ -255,7 +245,7 @@ fn symbol(
     };
     Ok(Symbol {
         id,
-        kind: symbol_kind(&item.kind)? as i32,
+        kind: i32::from(symbol_kind(&item.kind)?),
         signature_text: item.signature.clone(),
         doc_markdown: join_docs(item),
         params: item
@@ -273,7 +263,7 @@ fn symbol(
         }),
         examples: item.examples.clone(),
         source: source_ref(item, settings)?,
-        visibility: Visibility::Public as i32,
+        visibility: i32::from(Visibility::Public),
         relations: Some(relations),
         extensions,
         display_name: item.display_name.clone(),

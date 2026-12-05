@@ -1,12 +1,3 @@
-//! Command line of the Windows launcher:
-//! `--name N [--backend appcontainer|user] [--net] [--group G] [--grant P]... [--deny P]... -- cmd args`
-//! runs a command, and `--backend user --setup-group G|--teardown-group G [--grant P]... [--deny P]...`
-//! adds or removes a local group's entries on those paths, so runs that join it with
-//! `--group G` need no ACL changes of their own. `--backend user --ensure-host-denies [--deny P]...`
-//! puts the denies on the shared `dxh-host` group once per machine, and `--remove-host-denies`
-//! takes them off again.
-#![cfg_attr(test, allow(dead_code))]
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Backend {
     AppContainer,
@@ -15,36 +6,47 @@ pub enum Backend {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
+    EnsureHostDenies,
+    RemoveHostDenies,
     Run,
     SetupGroup,
     TeardownGroup,
-    EnsureHostDenies,
-    RemoveHostDenies,
 }
 
-/// The group every run account joins, holding the denies that stay on the host between runs.
 pub const HOST_GROUP: &str = "dxh-host";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Config {
+    pub backend: Backend,
+    pub command: Vec<String>,
+    pub denies: Vec<String>,
+    pub grants: Vec<String>,
+    pub group: Option<String>,
     pub mode: Mode,
     pub name: String,
-    pub backend: Backend,
     pub net: bool,
-    pub group: Option<String>,
-    pub grants: Vec<String>,
-    pub denies: Vec<String>,
-    pub command: Vec<String>,
+}
+
+struct Scan {
+    backend: Backend,
+    command: Option<Vec<String>>,
+    denies: Vec<String>,
+    grants: Vec<String>,
+    host: Option<Mode>,
+    managed: Option<(Mode, String)>,
+    member_of: Option<String>,
+    name: Option<String>,
+    net: bool,
 }
 
 fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
 
-pub fn parse(args: &[String]) -> Result<Config, String> {
+fn scan_args(args: &[String]) -> Result<Scan, String> {
     let mut name = None;
     let mut net = false;
     let mut backend = Backend::AppContainer;
@@ -70,7 +72,10 @@ pub fn parse(args: &[String]) -> Result<Config, String> {
                 } else {
                     Mode::TeardownGroup
                 };
-                let group = iter.next().ok_or(format!("{arg} needs a name"))?.clone();
+                let group = iter
+                    .next()
+                    .ok_or_else(|| format!("{arg} needs a name"))?
+                    .clone();
                 managed = Some((mode, group));
             }
             "--ensure-host-denies" | "--remove-host-denies" => {
@@ -100,61 +105,77 @@ pub fn parse(args: &[String]) -> Result<Config, String> {
             other => return Err(format!("unknown argument {other}")),
         }
     }
-    if let Some(mode) = host {
-        if backend != Backend::User {
-            return Err("host denies need --backend user".to_owned());
-        }
-        if managed.is_some()
-            || member_of.is_some()
-            || command.is_some()
-            || name.is_some()
-            || net
-            || !grants.is_empty()
-        {
-            return Err("host denies take only --deny".to_owned());
-        }
-        return Ok(Config {
-            mode,
-            name: String::new(),
-            backend,
-            net,
-            group: Some(HOST_GROUP.to_owned()),
-            grants,
-            denies,
-            command: Vec::new(),
-        });
+    Ok(Scan {
+        backend,
+        command,
+        denies,
+        grants,
+        host,
+        managed,
+        member_of,
+        name,
+        net,
+    })
+}
+
+fn host_config(scan: Scan, mode: Mode) -> Result<Config, String> {
+    if scan.backend != Backend::User {
+        return Err("host denies need --backend user".to_owned());
     }
-    if let Some((mode, group)) = managed {
-        if backend != Backend::User {
-            return Err("group setup and teardown need --backend user".to_owned());
-        }
-        if member_of.is_some() || command.is_some() || name.is_some() || net {
-            return Err("group setup and teardown take only --grant and --deny".to_owned());
-        }
-        if !valid_name(&group) {
-            return Err(format!("invalid group name {group:?}"));
-        }
-        return Ok(Config {
-            mode,
-            name: String::new(),
-            backend,
-            net,
-            group: Some(group),
-            grants,
-            denies,
-            command: Vec::new(),
-        });
+    if scan.managed.is_some()
+        || scan.member_of.is_some()
+        || scan.command.is_some()
+        || scan.name.is_some()
+        || scan.net
+        || !scan.grants.is_empty()
+    {
+        return Err("host denies take only --deny".to_owned());
     }
-    let command = command.ok_or("missing -- before the command")?;
+    Ok(Config {
+        backend: scan.backend,
+        command: Vec::new(),
+        denies: scan.denies,
+        grants: scan.grants,
+        group: Some(HOST_GROUP.to_owned()),
+        mode,
+        name: String::new(),
+        net: scan.net,
+    })
+}
+
+fn managed_config(scan: Scan, mode: Mode, group: String) -> Result<Config, String> {
+    if scan.backend != Backend::User {
+        return Err("group setup and teardown need --backend user".to_owned());
+    }
+    if scan.member_of.is_some() || scan.command.is_some() || scan.name.is_some() || scan.net {
+        return Err("group setup and teardown take only --grant and --deny".to_owned());
+    }
+    if !valid_name(&group) {
+        return Err(format!("invalid group name {group:?}"));
+    }
+    Ok(Config {
+        backend: scan.backend,
+        command: Vec::new(),
+        denies: scan.denies,
+        grants: scan.grants,
+        group: Some(group),
+        mode,
+        name: String::new(),
+        net: scan.net,
+    })
+}
+
+fn run_config(scan: Scan) -> Result<Config, String> {
+    let command = scan.command.ok_or("missing -- before the command")?;
     if command.is_empty() {
         return Err("no command after --".to_owned());
     }
-    let name = name.ok_or("--name is required")?;
+    let name = scan.name.ok_or("--name is required")?;
     if !valid_name(&name) {
         return Err(format!("invalid container name {name:?}"));
     }
-    if let Some(group) = &member_of {
-        if backend != Backend::User {
+    if let Some(group) = scan.member_of.as_ref() {
+        if scan.backend != Backend::User {
             return Err("--group needs --backend user".to_owned());
         }
         if !valid_name(group) {
@@ -162,55 +183,56 @@ pub fn parse(args: &[String]) -> Result<Config, String> {
         }
     }
     Ok(Config {
+        backend: scan.backend,
+        command,
+        denies: scan.denies,
+        grants: scan.grants,
+        group: scan.member_of,
         mode: Mode::Run,
         name,
-        backend,
-        net,
-        group: member_of,
-        grants,
-        denies,
-        command,
+        net: scan.net,
     })
 }
 
-/// Directories above the grants, from the drive root down, that are not granted themselves.
-/// The container gets list and traverse rights on these so it can resolve the granted paths.
+pub fn parse(args: &[String]) -> Result<Config, String> {
+    let mut scan = scan_args(args)?;
+    if let Some(mode) = scan.host {
+        return host_config(scan, mode);
+    }
+    if let Some((mode, group)) = scan.managed.take() {
+        return managed_config(scan, mode, group);
+    }
+    run_config(scan)
+}
+
 pub fn ancestors(grants: &[String]) -> Result<Vec<String>, String> {
     let mut granted = Vec::new();
     for grant in grants {
         let path = grant.replace('/', "\\");
         let parts: Vec<&str> = path.split('\\').filter(|part| !part.is_empty()).collect();
-        let drive = parts.first().map_or(&[][..], |part| part.as_bytes());
+        let drive = parts.first().map_or(&[] as &[u8], |part| part.as_bytes());
         if path.starts_with('\\')
-            || drive.len() != 2
-            || !drive[0].is_ascii_alphabetic()
-            || drive[1] != b':'
+            || !matches!(*drive, [letter, b':'] if letter.is_ascii_alphabetic())
         {
             return Err(format!("grant {grant:?} is not a drive letter path"));
         }
-        granted.push(
-            parts
-                .iter()
-                .map(|part| part.to_owned())
-                .collect::<Vec<_>>()
-                .join("\\"),
-        );
+        granted.push(parts.join("\\"));
     }
-    let covered = |dir: &str| {
-        let dir = dir.trim_end_matches('\\').to_lowercase();
+    let covered = |candidate: &str| {
+        let dir = candidate.trim_end_matches('\\').to_lowercase();
         granted.iter().any(|grant| {
-            let grant = grant.to_lowercase();
-            dir == grant || dir.starts_with(&format!("{grant}\\"))
+            let lower = grant.to_lowercase();
+            dir == lower || dir.starts_with(&format!("{lower}\\"))
         })
     };
     let mut out: Vec<String> = Vec::new();
     for path in &granted {
         let parts: Vec<&str> = path.split('\\').collect();
         for depth in 1..parts.len() {
-            let dir = if depth == 1 {
-                format!("{}\\", parts[0])
-            } else {
-                parts[..depth].join("\\")
+            let above = parts.get(..depth).unwrap_or_default();
+            let dir = match *above {
+                [drive] => format!("{drive}\\"),
+                _ => above.join("\\"),
             };
             if !covered(&dir) && !out.iter().any(|have| have.eq_ignore_ascii_case(&dir)) {
                 out.push(dir);
@@ -220,8 +242,6 @@ pub fn ancestors(grants: &[String]) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// Groups paths into waves that can be set at the same time. A path goes after every earlier path
-/// it is nested with, so a parent's inherited entries never race a child's own entries.
 pub fn acl_waves(paths: &[&str]) -> Vec<Vec<usize>> {
     let norm: Vec<String> = paths
         .iter()
@@ -236,32 +256,30 @@ pub fn acl_waves(paths: &[&str]) -> Vec<Vec<usize>> {
     };
     let mut wave_of: Vec<usize> = Vec::new();
     let mut waves: Vec<Vec<usize>> = Vec::new();
-    for at in 0..norm.len() {
-        let wave = (0..at)
-            .filter(|&before| nested(&norm[at], &norm[before]))
-            .map(|before| wave_of[before] + 1)
+    for (at, path) in norm.iter().enumerate() {
+        let wave = norm
+            .iter()
+            .zip(&wave_of)
+            .filter(|pair| nested(path, pair.0))
+            .map(|(_, depth)| depth + 1)
             .max()
             .unwrap_or(0);
         wave_of.push(wave);
-        if waves.len() == wave {
-            waves.push(Vec::new());
+        match waves.get_mut(wave) {
+            Some(members) => members.push(at),
+            None => waves.push(vec![at]),
         }
-        waves[wave].push(at);
     }
     waves
 }
 
-/// One spelling per path, so a lock name or a line of the host deny list matches however the
-/// path was written: lower case, backslashes, no `\\?\` prefix and no trailing backslash.
 pub fn path_key(path: &str) -> String {
-    let path = path.replace('/', "\\");
-    path.strip_prefix(r"\\?\")
-        .unwrap_or(&path)
+    let normalized = path.replace('/', "\\");
+    dx_path::without_verbatim_str(&normalized)
         .trim_end_matches('\\')
         .to_lowercase()
 }
 
-/// A local account name of at most 20 characters, stable for one container name.
 pub fn user_name(name: &str) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in name.bytes() {
@@ -271,7 +289,6 @@ pub fn user_name(name: &str) -> String {
     format!("dxh-{hash:016x}")
 }
 
-/// The pid in a run's group name `dxh-<pid>`, or `None` for any other name.
 pub fn group_pid(name: &str) -> Option<u32> {
     let digits = name.strip_prefix("dxh-")?;
     if digits.is_empty() || digits.len() > 10 || !digits.bytes().all(|b| b.is_ascii_digit()) {
@@ -280,7 +297,6 @@ pub fn group_pid(name: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
-/// The `dxh-<pid>` groups, other than `own`, whose process is gone.
 pub fn stale_groups(names: &[String], own: &str, alive: impl Fn(u32) -> bool) -> Vec<String> {
     names
         .iter()
@@ -290,7 +306,6 @@ pub fn stale_groups(names: &[String], own: &str, alive: impl Fn(u32) -> bool) ->
         .collect()
 }
 
-/// A password built from random bytes that has upper case, lower case, digits and symbols.
 pub fn password(bytes: &[u8]) -> String {
     const CLASSES: [&str; 4] = [
         "ABCDEFGHJKLMNPQRSTUVWXYZ",
@@ -300,15 +315,11 @@ pub fn password(bytes: &[u8]) -> String {
     ];
     bytes
         .iter()
-        .enumerate()
-        .map(|(at, byte)| {
-            let class = CLASSES[at % CLASSES.len()].as_bytes();
-            class[usize::from(*byte) % class.len()] as char
-        })
+        .zip(CLASSES.iter().cycle())
+        .filter_map(|(byte, class)| class.chars().nth(usize::from(*byte) % class.len()))
         .collect()
 }
 
-/// Joins arguments into one Windows command line, quoted for CommandLineToArgvW.
 pub fn command_line(command: &[String]) -> String {
     command
         .iter()
@@ -317,14 +328,12 @@ pub fn command_line(command: &[String]) -> String {
         .join(" ")
 }
 
-/// The command line for CreateProcessWithLogonW, which rejects lines over 1024 characters
-/// with only "The parameter is incorrect".
 pub fn logon_command_line(command: &[String]) -> Result<String, String> {
     let line = command_line(command);
     if line.encode_utf16().count() > 1024 {
         return Err(format!(
             "the command line of {} is longer than the 1024 characters the run account accepts",
-            command[0]
+            command.first().map_or("", String::as_str)
         ));
     }
     Ok(line)
@@ -356,7 +365,6 @@ fn quote(arg: &str) -> String {
     out
 }
 
-/// Variables Windows needs to create an AppContainer process.
 pub const ESSENTIAL: [&str; 11] = [
     "SystemRoot",
     "windir",
@@ -371,8 +379,6 @@ pub const ESSENTIAL: [&str; 11] = [
     "TMP",
 ];
 
-/// The parent's variables plus any missing ESSENTIAL ones taken from `defaults`,
-/// as a sorted UTF-16 block, with the names that were added.
 pub fn environment(
     parent: &[(String, String)],
     defaults: &[(String, String)],
@@ -380,18 +386,18 @@ pub fn environment(
     let mut vars: Vec<(String, String)> = parent.to_vec();
     let mut added = Vec::new();
     for name in ESSENTIAL {
-        if vars.iter().any(|(have, _)| have.eq_ignore_ascii_case(name)) {
+        if vars.iter().any(|pair| pair.0.eq_ignore_ascii_case(name)) {
             continue;
         }
-        if let Some((_, value)) = defaults
+        if let Some(pair) = defaults
             .iter()
-            .find(|(have, _)| have.eq_ignore_ascii_case(name))
+            .find(|pair| pair.0.eq_ignore_ascii_case(name))
         {
-            vars.push((name.to_owned(), value.clone()));
+            vars.push((name.to_owned(), pair.1.clone()));
             added.push(name.to_owned());
         }
     }
-    vars.sort_by_key(|(name, _)| name.to_uppercase());
+    vars.sort_by_key(|pair| pair.0.to_uppercase());
     let mut block = Vec::new();
     for (name, value) in vars {
         block.extend(format!("{name}={value}").encode_utf16());
@@ -579,6 +585,9 @@ mod tests {
             key
         );
         assert_eq!(path_key("C:/Program Files/Microsoft Visual Studio/"), key);
+        assert_eq!(path_key(r"\\?\UNC\Srv\Share\VS\"), r"\\srv\share\vs");
+        assert_eq!(path_key("//?/UNC/srv/share/vs"), r"\\srv\share\vs");
+        assert_eq!(path_key(r"\\srv\share\vs"), r"\\srv\share\vs");
     }
 
     #[test]
@@ -667,7 +676,7 @@ mod tests {
 
     fn pairs(vars: &[(&str, &str)]) -> Vec<(String, String)> {
         vars.iter()
-            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .map(|&(a, b)| (a.to_owned(), b.to_owned()))
             .collect()
     }
 

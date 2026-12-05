@@ -19,8 +19,71 @@ public final class Diagnostics {
   private Diagnostics() {}
 
   /** One compiler diagnostic as written to the log. */
-  public record Entry(
-      String file, long line, long column, String severity, String code, String message) {}
+  public static final class Entry {
+    /** The source file. */
+    private final String filePath;
+
+    /** The line number. */
+    private final long lineNumber;
+
+    /** The column number. */
+    private final long columnNumber;
+
+    /** The severity name. */
+    private final String severityName;
+
+    /** The diagnostic code. */
+    private final String diagnosticCode;
+
+    /** The diagnostic message. */
+    private final String text;
+
+    /** Creates an entry. */
+    public Entry(
+        final String filePath,
+        final long lineNumber,
+        final long columnNumber,
+        final String severityName,
+        final String diagnosticCode,
+        final String text) {
+      this.filePath = filePath;
+      this.lineNumber = lineNumber;
+      this.columnNumber = columnNumber;
+      this.severityName = severityName;
+      this.diagnosticCode = diagnosticCode;
+      this.text = text;
+    }
+
+    /** Returns the source file. */
+    public String file() {
+      return filePath;
+    }
+
+    /** Returns the line number. */
+    public long line() {
+      return lineNumber;
+    }
+
+    /** Returns the column number. */
+    public long column() {
+      return columnNumber;
+    }
+
+    /** Returns the severity name. */
+    public String severity() {
+      return severityName;
+    }
+
+    /** Returns the diagnostic code. */
+    public String code() {
+      return diagnosticCode;
+    }
+
+    /** Returns the diagnostic message. */
+    public String message() {
+      return text;
+    }
+  }
 
   /** Orders entries by position, then code and message. */
   public static void sort(final List<Entry> entries) {

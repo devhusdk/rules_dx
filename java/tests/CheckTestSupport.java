@@ -92,8 +92,8 @@ public final class CheckTestSupport {
       final String message)
       throws IOException {
     final List<String> flags = strictFlags(prefix);
-    final Path clean = write(dir, "strict_clean/Clean." + extension, clean);
-    final String okLog = check.apply(with(List.of("source=" + clean), flags));
+    final Path cleanFile = write(dir, "strict_clean/Clean." + extension, clean);
+    final String okLog = check.apply(with(List.of("source=" + cleanFile), flags));
     expect(okLog.contains("\"exit\":0"), "strict flags accept clean code", okLog);
     expect(
         okLog.contains("\"diagnostics\":[]"), "strict flags report nothing on clean code", okLog);
@@ -137,8 +137,8 @@ public final class CheckTestSupport {
             "plugin=" + runfile("WARTREMOVER_JAR"),
             "warts=" + runfile("WARTS_CONFIG"),
             "warts=" + runfile(extras));
-    final Path clean = write(dir, "wart/clean/Clean.scala", clean);
-    String log = check.apply(with(List.of("source=" + clean), request));
+    final Path cleanFile = write(dir, "wart/clean/Clean.scala", clean);
+    String log = check.apply(with(List.of("source=" + cleanFile), request));
     expect(log.contains("\"exit\":0"), "warts accept clean code", log);
     expect(log.contains("\"diagnostics\":[]"), "warts are silent on clean code", log);
     for (final String[] row : new String[][] {{"bug", bug, "Null"}, {"style", style, "Var"}}) {

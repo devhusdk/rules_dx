@@ -13,6 +13,7 @@ import java.io.Reader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Objects;
 
 /** Reads invoices from JSON. */
 public final class InvoiceReader {
@@ -60,7 +61,7 @@ public final class InvoiceReader {
     try (JsonReader json = new JsonReader(reader)) {
       json.setStrictness(Strictness.STRICT);
       final JsonElement root = GSON.getAdapter(JsonElement.class).read(json);
-      json.peek();
+      Objects.requireNonNull(json.peek());
       return root;
     } catch (IOException e) {
       throw new InvoiceException("invoice file is not valid JSON", e);

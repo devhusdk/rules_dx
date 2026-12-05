@@ -1344,8 +1344,8 @@ fn oci_layout_rejects_malformed_gzip_layers() {
     );
     let outer = dx_archive::gzip(&fs::read(&valid).expect("read valid")).expect("gzip");
     let mut flipped = outer.clone();
-    let mid = flipped.len().div_euclid(2);
-    flipped[mid] ^= 0xff;
+    let mid_next = flipped.len().div_euclid(2);
+    flipped[mid_next] ^= 0xff;
     for (name, bytes) in [
         (
             "outer_truncated",

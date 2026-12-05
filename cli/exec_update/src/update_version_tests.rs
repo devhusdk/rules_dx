@@ -37,8 +37,8 @@ fn gha_tag_fetch_error_and_offline_resolve_nothing() {
         calls.set(calls.get() + 1);
         Err(DxError::failure("unused"))
     };
-    let (code, _) =
+    let (code_next, _) =
         resolve_gha_tag_request(&tag_request(), None, true, &counting).expect_err("error");
-    assert_eq!(code, CODE_OFFLINE_REQUIRED);
+    assert_eq!(code_next, CODE_OFFLINE_REQUIRED);
     assert_eq!(calls.get(), 0);
 }

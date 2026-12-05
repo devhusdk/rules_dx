@@ -86,7 +86,7 @@ pub(super) fn split_builtin(targets: &[String]) -> (Builtins, Vec<String>) {
             builtins.actions = Some(Vec::new());
         } else if let Some(repo) = target
             .strip_prefix(ACTIONS_SELECTOR)
-            .and_then(|rest| rest.strip_prefix(':'))
+            .and_then(|rest_4| rest_4.strip_prefix(':'))
         {
             if let Some(only) = builtins.actions.as_mut() {
                 if !only.is_empty() {
@@ -99,7 +99,7 @@ pub(super) fn split_builtin(targets: &[String]) -> (Builtins, Vec<String>) {
             builtins.containers = Some(Vec::new());
         } else if let Some(name) = target
             .strip_prefix(CONTAINERS_SELECTOR)
-            .and_then(|rest| rest.strip_prefix(':'))
+            .and_then(|rest_3| rest_3.strip_prefix(':'))
         {
             if let Some(only) = builtins.containers.as_mut() {
                 if !only.is_empty() {
@@ -112,7 +112,7 @@ pub(super) fn split_builtin(targets: &[String]) -> (Builtins, Vec<String>) {
             builtins.pins = Some(Vec::new());
         } else if let Some(path) = target
             .strip_prefix(PINS_SELECTOR)
-            .and_then(|rest| rest.strip_prefix(':'))
+            .and_then(|rest_2| rest_2.strip_prefix(':'))
         {
             if let Some(only) = builtins.pins.as_mut() {
                 if !only.is_empty() {
@@ -133,9 +133,9 @@ pub(super) fn split_builtin(targets: &[String]) -> (Builtins, Vec<String>) {
 }
 
 fn github_auth(url: &str, token: Option<&str>) -> Option<(&'static str, String)> {
-    let token = token.filter(|token| !token.is_empty())?;
+    let token_next = token.filter(|token_checked| !token_checked.is_empty())?;
     url.starts_with("https://api.github.com/")
-        .then(|| ("Authorization", format!("Bearer {token}")))
+        .then(|| ("Authorization", format!("Bearer {token_next}")))
 }
 
 /// The `registry_fetch` function.
@@ -203,7 +203,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
         query_runner,
         &invocation.bazel_startup_options,
     ) {
-        Ok(found) => found,
+        Ok(found_inner) => found_inner,
         Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
     };
     let missing = match update_unused::find_missing(
@@ -212,7 +212,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
         query_runner,
         &invocation.bazel_startup_options,
     ) {
-        Ok(found) => found,
+        Ok(found_next) => found_next,
         Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
     };
     let findings_fail =
@@ -1246,9 +1246,10 @@ impl Fetch for HttpFetch {
         self.client()?
             .sha256(url, &[], ARCHIVE_LIMIT)
             .map_err(|error| match error {
-                dx_http::Error::Status { code, url } => {
-                    DxError::failure(format!("HTTP {code} for {url}"))
-                }
+                dx_http::Error::Status {
+                    code,
+                    url: url_next,
+                } => DxError::failure(format!("HTTP {code} for {url_next}")),
                 other @ (dx_http::Error::Config(_)
                 | dx_http::Error::Blocked(_)
                 | dx_http::Error::Transport { .. }
@@ -1590,12 +1591,12 @@ mod tests {
         };
         let (all, rest) = split_builtin(&[]);
         assert!(all.actions.is_some() && all.bazelversion && rest.is_empty());
-        let (one, rest) = split_builtin(&list(&["github-actions:o/r", "dx_crates"]));
+        let (one, rest_inner) = split_builtin(&list(&["github-actions:o/r", "dx_crates"]));
         assert_eq!(one.actions, Some(list(&["o/r"])));
         assert!(!one.bazelversion);
-        assert_eq!(rest, list(&["dx_crates"]));
-        let (bazel, rest) = split_builtin(&list(&["bazel:.bazelversion", "github-actions"]));
-        assert!(bazel.bazelversion && rest.is_empty());
+        assert_eq!(rest_inner, list(&["dx_crates"]));
+        let (bazel, rest_next) = split_builtin(&list(&["bazel:.bazelversion", "github-actions"]));
+        assert!(bazel.bazelversion && rest_next.is_empty());
         assert_eq!(bazel.actions, Some(Vec::new()));
     }
 

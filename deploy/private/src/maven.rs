@@ -515,9 +515,9 @@ pub(crate) fn maven_build_file_repo(
         }
         let asc = dest_dir.join(format!("{base}.asc"));
         match signer {
-            Some(signer) => {
-                let out = maven_sign_detached(signer, &dest)?;
-                signer
+            Some(signer_next) => {
+                let out = maven_sign_detached(signer_next, &dest)?;
+                signer_next
                     .verify(&bytes, &fs::read_to_string(&out)?)
                     .map_err(|error| io::Error::other(format!("{error}: {}", out.display())))?;
             }
@@ -561,19 +561,19 @@ fn maven_pom_fields(pom: &[u8]) -> Result<HashMap<String, String>, MavenError> {
                 drop(stack.pop());
             }
             Event::Text(text) => {
-                let text = text
+                let text_inner = text
                     .xml10_content()
                     .map_err(|error| MavenError::PomText(error.into()))?;
                 if let Some(value) = fields.get_mut(&stack.join("/")) {
-                    value.push_str(&text);
+                    value.push_str(&text_inner);
                 }
             }
             Event::CData(text) => {
-                let text = text
+                let text_next = text
                     .decode()
                     .map_err(|error| MavenError::PomText(error.into()))?;
                 if let Some(value) = fields.get_mut(&stack.join("/")) {
-                    value.push_str(&text);
+                    value.push_str(&text_next);
                 }
             }
             Event::GeneralRef(reference) => {
@@ -629,8 +629,8 @@ pub(crate) fn maven_pom_metadata_error(
     ] {
         match found {
             None => missing.push(field),
-            Some(found) if found != want => {
-                problems.push(format!("{field} is '{found}', want '{want}'"));
+            Some(found_next) if found_next != want => {
+                problems.push(format!("{field} is '{found_next}', want '{want}'"));
             }
             Some(_) => {}
         }
@@ -702,14 +702,14 @@ pub(crate) fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Resu
 
 fn maven_bundle_walk(dir: &Path, rel: &str, out: &mut Vec<(String, Vec<u8>)>) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
+        let entry_checked = entry?;
+        let name = entry_checked.file_name().to_string_lossy().into_owned();
         let path = format!("{rel}{name}");
-        let kind = entry.file_type()?;
+        let kind = entry_checked.file_type()?;
         if kind.is_dir() {
-            maven_bundle_walk(&entry.path(), &format!("{path}/"), out)?;
+            maven_bundle_walk(&entry_checked.path(), &format!("{path}/"), out)?;
         } else if kind.is_file() && name != "maven-metadata.xml" {
-            out.push((path, fs::read(entry.path())?));
+            out.push((path, fs::read(entry_checked.path())?));
         }
     }
     Ok(())
@@ -821,7 +821,7 @@ fn maven_api_check(
     );
     let previous = if baseline == Baseline::Git {
         match previous_git_tag(&workspace_dir(), version) {
-            Ok(tag) => tag.map(|tag| tag.trim_start_matches('v').to_owned()),
+            Ok(tag) => tag.map(|tag_owned| tag_owned.trim_start_matches('v').to_owned()),
             Err(error) => return Ok(Outcome::Skipped(error.to_string())),
         }
     } else {
@@ -831,14 +831,14 @@ fn maven_api_check(
             Err(error) => return Ok(Outcome::Skipped(error.to_string())),
         }
     };
-    let Some(previous) = previous else {
+    let Some(previous_next) = previous else {
         return Ok(Outcome::FirstRelease);
     };
-    let url = format!("{dir}/{previous}/{artifact}-{previous}.jar");
+    let url = format!("{dir}/{previous_next}/{artifact}-{previous_next}.jar");
     let staging = tempfile_stage_dir("maven-api-").map_err(MavenError::TempDir)?;
     let baseline_jar = staging.join("baseline.jar");
     let outcome = match fetch_to(&url, &baseline_jar, 512 << 20) {
-        Ok(true) => maven_api_compare((java, japicmp), &previous, jar, &baseline_jar),
+        Ok(true) => maven_api_compare((java, japicmp), &previous_next, jar, &baseline_jar),
         Ok(false) => Ok(Outcome::Skipped(format!("{url} not found"))),
         Err(error) => Ok(Outcome::Skipped(error.to_string())),
     };
@@ -922,18 +922,18 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
     let Some(pom) = run.resolve(pom_rloc) else {
         return 1;
     };
-    let version = match path_io::read(&pom)
+    let version_inner = match path_io::read(&pom)
         .map_err(MavenError::ReadPom)
         .and_then(|bytes| maven_pom_version(&bytes, version))
     {
-        Ok(version) => version,
+        Ok(version_next) => version_next,
         Err(error) => {
             report(&error);
             return 1;
         }
     };
-    let version = version.as_str();
-    if let Err(error) = maven_coordinates_check(group, artifact, version) {
+    let version_ref = version_inner.as_str();
+    if let Err(error) = maven_coordinates_check(group, artifact, version_ref) {
         stderr_line(format_args!("maven_deploy: {error}"));
         return 1;
     }
@@ -948,13 +948,13 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
         extra.push((classifier, path));
     }
     let mode = ApiCheckMode::parse(api_compat);
-    let (Some(mode), Some(baseline)) = (mode, Baseline::parse(api_baseline)) else {
+    let (Some(mode_next), Some(baseline)) = (mode, Baseline::parse(api_baseline)) else {
         stderr_line(format_args!(
             "maven_deploy: invalid api_compat '{api_compat}' or api_baseline '{api_baseline}'"
         ));
         return 1;
     };
-    if mode != ApiCheckMode::Off {
+    if mode_next != ApiCheckMode::Off {
         let tools = (run.resolve(java_rloc), run.resolve(japicmp_rloc));
         let (Some(java), Some(japicmp)) = tools else {
             return 1;
@@ -962,12 +962,12 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
         let checked = maven_api_check(
             (&java, &japicmp),
             baseline,
-            (group, artifact, version),
+            (group, artifact, version_ref),
             &jar,
             MAVEN_CENTRAL_READ_URL,
         )
         .and_then(|outcome| {
-            conclude("maven_deploy", mode, version, outcome).map_err(MavenError::ApiCheck)
+            conclude("maven_deploy", mode_next, version_ref, outcome).map_err(MavenError::ApiCheck)
         });
         if let Err(error) = checked {
             report(&error);
@@ -984,7 +984,7 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
         classified: &classified,
     };
     if OwnerGate::requested(env_or_empty) {
-        let live = match maven_live_gate(&env_or_empty, version) {
+        let live = match maven_live_gate(&env_or_empty, version_ref) {
             Ok(live) => live,
             Err(error) => {
                 report(&error);
@@ -1008,13 +1008,13 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
             &workdir,
             group,
             artifact,
-            version,
+            version_ref,
             live.signer.as_ref(),
         )
         .and_then(|house| maven_bundle_zip(&house));
         dx_atomic_fs::discard_dir(&workdir);
-        let bundle = match bundle {
-            Ok(bundle) => bundle,
+        let bundle_inner = match bundle {
+            Ok(bundle_next) => bundle_next,
             Err(error) => {
                 stderr_line(format_args!("maven_deploy: {error}"));
                 return 1;
@@ -1028,7 +1028,7 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
                 "maven_deploy: Central Portal validation rejects unsigned bundles"
             ));
         }
-        let name = format!("{group}:{artifact}:{version}");
+        let name = format!("{group}:{artifact}:{version_ref}");
         match http::client()
             .map_err(MavenError::HttpClient)
             .and_then(|client| {
@@ -1037,7 +1037,7 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
                     MAVEN_PUBLISHER_URL,
                     &http::bearer_basic(&live.username, &live.password),
                     &name,
-                    &bundle,
+                    &bundle_inner,
                 )
             }) {
             Ok(id) => {
@@ -1070,11 +1070,18 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
             }
         }
     };
-    match maven_build_file_repo(&files, outdir, group, artifact, version, signer.as_ref()) {
+    match maven_build_file_repo(
+        &files,
+        outdir,
+        group,
+        artifact,
+        version_ref,
+        signer.as_ref(),
+    ) {
         Ok(house) => {
             let build_mode = deploy_build_mode();
             stdout_line(format_args!(
-                "maven_deploy: staged {group}:{artifact}:{version} (build_mode: {build_mode})"
+                "maven_deploy: staged {group}:{artifact}:{version_ref} (build_mode: {build_mode})"
             ));
             stdout_line(format_args!("  repo: {}", house.display()));
             stdout_line(format_args!("  url: file://{}", house.display()));
@@ -1461,9 +1468,9 @@ pub(crate) mod tests {
         let mut vars = APPROVED.to_vec();
         vars.push(("MAVEN_GPG_KEY", &secret));
         vars.push(("MAVEN_GPG_PASSPHRASE", PASSPHRASE));
-        let live = maven_live_gate(&gate_env(&vars), "1.0.0").expect("signed");
-        assert!(!live.unsigned);
-        assert!(live.signer.is_some());
+        let live_checked = maven_live_gate(&gate_env(&vars), "1.0.0").expect("signed");
+        assert!(!live_checked.unsigned);
+        assert!(live_checked.signer.is_some());
     }
 
     #[test]
@@ -1573,7 +1580,7 @@ pub(crate) mod tests {
             listener.local_addr().expect("addr")
         );
         let (send, request) = mpsc::channel();
-        let status = status.to_owned();
+        let status_owned = status.to_owned();
         drop(thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accept");
             let mut seen = Vec::new();
@@ -1602,7 +1609,7 @@ pub(crate) mod tests {
                 }
             }
             let reply = format!(
-                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {status_owned}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
             stream.write_all(reply.as_bytes()).expect("reply");
@@ -1659,10 +1666,10 @@ pub(crate) mod tests {
             let error = maven_upload_bundle(&test_client(), &stub.url, &bearer, "g:a:1", b"zip")
                 .expect_err("refused");
             assert!(matches!(error, MavenError::BadCredentials), "{error}");
-            let error = error.to_string();
+            let error_owned = error.to_string();
             assert!(
-                !error.contains("s3cret-pass")
-                    && !error.contains(bearer.get(7..).expect("string slice within bounds"))
+                !error_owned.contains("s3cret-pass")
+                    && !error_owned.contains(bearer.get(7..).expect("string slice within bounds"))
             );
         }
     }
@@ -1817,24 +1824,25 @@ pub(crate) mod tests {
             let rloc = env::var(name).expect(name);
             resolve_runfile(&rloc).expect(name)
         };
-        let java = java
+        let java_next = java
             .split_whitespace()
             .find(|path| path.ends_with("/bin/java") || path.ends_with("/bin/java.exe"))
             .expect("the runtime lists bin/java");
-        let java = resolve_runfile(java).expect("java");
+        let java_checked = resolve_runfile(java_next).expect("java");
         let japicmp = resolve("JAPICMP_JAR");
         let old_jar = resolve("MAVEN_API_OLD_JAR");
         let new_jar = resolve("MAVEN_API_NEW_JAR");
         let outcome =
-            maven_api_compare((&java, &japicmp), "1.2.0", &new_jar, &old_jar).expect("ran");
+            maven_api_compare((&java_checked, &japicmp), "1.2.0", &new_jar, &old_jar).expect("ran");
         let fail = ApiCheckMode::Fail;
         let refused = conclude("maven_deploy", fail, "1.3.0", outcome)
             .expect_err("minor refused")
             .to_string();
         assert!(refused.contains("1.2.0 -> 1.3.0"), "{refused}");
-        let outcome =
-            maven_api_compare((&java, &japicmp), "1.2.0", &new_jar, &old_jar).expect("ran");
-        conclude("maven_deploy", fail, "2.0.0", outcome).expect("a major bump allows the removal");
+        let outcome_next =
+            maven_api_compare((&java_checked, &japicmp), "1.2.0", &new_jar, &old_jar).expect("ran");
+        conclude("maven_deploy", fail, "2.0.0", outcome_next)
+            .expect("a major bump allows the removal");
     }
 
     #[test]
@@ -1997,14 +2005,14 @@ pub(crate) mod tests {
         let (secret, _) = test_key(true);
         let signer = MavenSigner::from_armored(&secret, PASSPHRASE).expect("signer");
         let (other, _) = test_key(false);
-        let other = MavenSigner::from_armored(&other, PASSPHRASE).expect("other signer");
+        let other_checked = MavenSigner::from_armored(&other, PASSPHRASE).expect("other signer");
         let file = scratch.path().join("a.jar");
         fs::write(&file, b"payload").expect("write");
         let asc =
             fs::read_to_string(maven_sign_detached(&signer, &file).expect("sign")).expect("asc");
         signer.verify(b"payload", &asc).expect("good signature");
         assert!(signer.verify(b"tampered", &asc).is_err());
-        assert!(other.verify(b"payload", &asc).is_err());
+        assert!(other_checked.verify(b"payload", &asc).is_err());
         assert!(signer.verify(b"payload", "not armor").is_err());
     }
 
@@ -2049,14 +2057,15 @@ pub(crate) mod tests {
                 "{want} in {names:?}"
             );
         }
-        let classified = [("javadoc", doc.as_path())];
-        let files = MavenFiles {
+        let classified_ref = [("javadoc", doc.as_path())];
+        let files_inner = MavenFiles {
             jar: &jar,
             pom: &pom,
-            classified: &classified,
+            classified: &classified_ref,
         };
         drop(
-            maven_build_file_repo(&files, &out, "com.example", "demo", "1", None).expect("restage"),
+            maven_build_file_repo(&files_inner, &out, "com.example", "demo", "1", None)
+                .expect("restage"),
         );
         assert!(!dir.join("demo-1-sources.jar").exists());
         assert!(!dir.join("demo-1-sources.jar.sha1").exists());
@@ -2109,12 +2118,12 @@ pub(crate) mod tests {
             .expect_err("symlink");
         assert!(error.to_string().contains("refusing symlink"), "{error}");
         assert_eq!(fs::read(&victim).expect("read"), b"keep");
-        let files = MavenFiles {
+        let files_next = MavenFiles {
             jar: &jar,
             pom: &pom,
             classified: &[],
         };
-        let _failure = maven_build_file_repo(&files, &out, "com.example", "demo", "1", None)
+        let _failure = maven_build_file_repo(&files_next, &out, "com.example", "demo", "1", None)
             .expect_err("expected an error");
     }
 

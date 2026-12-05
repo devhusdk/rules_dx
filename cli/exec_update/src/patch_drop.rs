@@ -62,8 +62,8 @@ fn edit(
     let path = root.join(rel);
     let text = fs::read_to_string(&path)
         .map_err(|error| DxError::from_io(format!("cannot read {rel}"), &error))?;
-    let text = change(&text).map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
-    dx_atomic_fs::write_atomic(&path, text.as_bytes())
+    let text_owned = change(&text).map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
+    dx_atomic_fs::write_atomic(&path, text_owned.as_bytes())
         .map_err(|error| DxError::failure(format!("cannot write {rel}: {error}")))
 }
 

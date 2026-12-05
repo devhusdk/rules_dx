@@ -427,10 +427,10 @@ fn build_items(
 }
 
 pub(super) fn tail(text: &str) -> String {
-    let text = text.trim();
-    let start = text.len().saturating_sub(300);
-    (start..=text.len())
-        .find_map(|i| text.get(i..))
+    let text_trimmed = text.trim();
+    let start = text_trimmed.len().saturating_sub(300);
+    (start..=text_trimmed.len())
+        .find_map(|i| text_trimmed.get(i..))
         .unwrap_or_default()
         .to_owned()
 }
@@ -573,13 +573,16 @@ fn publish(
     let sha = git(&["rev-parse", "HEAD"])?.trim().to_owned();
     let mut open = open_update_prs(tools, &base)?;
     let heads: Vec<String> = open.iter().map(|(_, head)| head.clone()).collect();
-    let plans = leave_out(plans, &heads);
+    let plans_next = leave_out(plans, &heads);
     let (stale, kept): (Vec<_>, Vec<_>) = open.drain(..).partition(|(_, head)| {
-        scope.covers(head) && !plans.iter().any(|path_value| path_value.branch == *head)
+        scope.covers(head)
+            && !plans_next
+                .iter()
+                .any(|path_value| path_value.branch == *head)
     });
     open = kept;
     let mut outcomes = Vec::new();
-    for group in &plans {
+    for group in &plans_next {
         let existing = open
             .iter()
             .find(|(_, head)| *head == group.branch)
@@ -700,8 +703,8 @@ fn commit_all(
         ]);
     }
     commit.extend(["commit".to_owned(), "-m".to_owned(), group.title.clone()]);
-    let commit: Vec<&str> = commit.iter().map(String::as_str).collect();
-    let _unused2 = git(&commit)?;
+    let commit_ref: Vec<&str> = commit.iter().map(String::as_str).collect();
+    let _unused2 = git(&commit_ref)?;
     Ok(())
 }
 
@@ -1438,8 +1441,17 @@ mod tests {
     fn a_moved_base_rewrites_the_branch() {
         let fx = fixture("[{\"number\":7,\"headRefName\":\"dx-update/cargo\"}]");
         let mut step = editing(fx.work.clone(), None);
-        let publish_once = |step: &mut dyn FnMut(&[String]) -> Result<(), DxError>| {
-            publish(&fx.work, &fx.tools, &plans(), &scope(), &rules(), &[], step).expect("publish")
+        let publish_once = |step_inner: &mut dyn FnMut(&[String]) -> Result<(), DxError>| {
+            publish(
+                &fx.work,
+                &fx.tools,
+                &plans(),
+                &scope(),
+                &rules(),
+                &[],
+                step_inner,
+            )
+            .expect("publish")
         };
         let _unused15 = publish_once(&mut step);
         let _unused16 = dx_test_scratch::git(
@@ -1465,8 +1477,17 @@ mod tests {
     fn a_deleted_remote_branch_does_not_fail_the_lease() {
         let fx = fixture("[]");
         let mut step = editing(fx.work.clone(), None);
-        let publish_once = |step: &mut dyn FnMut(&[String]) -> Result<(), DxError>| {
-            publish(&fx.work, &fx.tools, &plans(), &scope(), &rules(), &[], step).expect("publish")
+        let publish_once = |step_next: &mut dyn FnMut(&[String]) -> Result<(), DxError>| {
+            publish(
+                &fx.work,
+                &fx.tools,
+                &plans(),
+                &scope(),
+                &rules(),
+                &[],
+                step_next,
+            )
+            .expect("publish")
         };
         let _unused18 = publish_once(&mut step);
         let _unused19 =
@@ -1536,8 +1557,8 @@ mod tests {
         let registry = harness.temp.join("registry");
         let dir = registry.join("index.crates.io/se/rd");
         fs::create_dir_all(&dir).expect("mkdir");
-        if let Some(index) = index {
-            fs::write(dir.join("serde"), index).expect("index");
+        if let Some(index_next) = index {
+            fs::write(dir.join("serde"), index_next).expect("index");
         }
         let _unused20 = dx_test_scratch::git(root, root, &["init", "-q", "-b", "main"]).unwrap();
         let _unused21 = dx_test_scratch::git(root, root, &["add", "-A"]).unwrap();
@@ -1571,10 +1592,10 @@ mod tests {
             &fx.tools,
             &test_env::dispatch,
         );
-        let out = String::from_utf8_lossy(&out).into_owned();
-        let err = String::from_utf8_lossy(&err).into_owned();
+        let out_next = String::from_utf8_lossy(&out).into_owned();
+        let err_next = String::from_utf8_lossy(&err).into_owned();
         let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
-        (code, out, err, argv)
+        (code, out_next, err_next, argv)
     }
 
     #[test]
@@ -1662,10 +1683,10 @@ mod tests {
             &fx.tools,
             &test_env::dispatch,
         );
-        let out = String::from_utf8_lossy(&out).into_owned();
-        let err = String::from_utf8_lossy(&err).into_owned();
+        let out_owned = String::from_utf8_lossy(&out).into_owned();
+        let err_owned = String::from_utf8_lossy(&err).into_owned();
         let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
-        (code, out, err, argv)
+        (code, out_owned, err_owned, argv)
     }
 
     #[test]
@@ -1818,14 +1839,14 @@ mod tests {
         assert!(argv.contains("--head dx-update/bazel--rules_php --title Update bazel:rules_php"));
         assert!(!argv.contains("pr merge"), "{argv}");
 
-        let fx = fixture(
+        let fx_next = fixture(
             "[{\"number\":4,\"headRefName\":\"dx-update/bazel--rules_php\"},{\"number\":8,\"headRefName\":\"dx-update/bazel\"}]",
         );
-        let mut step = editing(fx.work.clone(), None);
+        let mut step = editing(fx_next.work.clone(), None);
         let full = plan(&bazel_items(), &[]);
-        let got = publish(
-            &fx.work,
-            &fx.tools,
+        let got_next = publish(
+            &fx_next.work,
+            &fx_next.tools,
             &full,
             &Scope::new(vec!["bazel".into()]),
             &rules(),
@@ -1833,12 +1854,15 @@ mod tests {
             &mut step,
         )
         .expect("publish");
-        assert_eq!(got.len(), 1);
-        assert_eq!(got[0].result, Ok("updated #8".into()));
-        let argv = fs::read_to_string(&fx.argv).expect("argv");
-        assert!(argv.contains("bazel:rules_go 1.0.0 -> 1.1.0"), "{argv}");
-        assert!(!argv.contains("rules_php"), "{argv}");
-        assert!(!argv.contains("pr close"), "{argv}");
+        assert_eq!(got_next.len(), 1);
+        assert_eq!(got_next[0].result, Ok("updated #8".into()));
+        let argv_checked = fs::read_to_string(&fx_next.argv).expect("argv");
+        assert!(
+            argv_checked.contains("bazel:rules_go 1.0.0 -> 1.1.0"),
+            "{argv_checked}"
+        );
+        assert!(!argv_checked.contains("rules_php"), "{argv_checked}");
+        assert!(!argv_checked.contains("pr close"), "{argv_checked}");
     }
 
     #[test]

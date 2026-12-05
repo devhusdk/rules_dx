@@ -102,14 +102,14 @@ pub(super) fn add_missing(
         ),
         kept: format!("add kept in {manifest}; run `{refresh}` to lock it"),
     };
-    let io = dep_edit::EditIo {
+    let io_next = dep_edit::EditIo {
         workspace,
         runner,
         query_runner,
         out,
         err,
     };
-    dep_edit::write_and_refresh(&edit, invocation, io, &[(manifest, inserted)], verbose)
+    dep_edit::write_and_refresh(&edit, invocation, io_next, &[(manifest, inserted)], verbose)
 }
 
 fn plan_insert(request: &AddRequest, workspace: &Path, manifest: &str) -> Result<String, DxError> {

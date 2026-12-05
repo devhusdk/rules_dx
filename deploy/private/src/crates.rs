@@ -394,28 +394,28 @@ fn cargo_publish(
 
 fn cargo_failure_lines(stderr: &[u8], token: &str) -> Vec<String> {
     let text = String::from_utf8_lossy(stderr);
-    let text = if token.is_empty() {
+    let text_next = if token.is_empty() {
         text.into_owned()
     } else {
         text.replace(token, "[redacted]")
     };
-    run::tail_lines(text.lines(), CARGO_FAILURE_LINES)
+    run::tail_lines(text_next.lines(), CARGO_FAILURE_LINES)
 }
 
 fn manifest_identity(text: &str) -> (Option<String>, Option<String>) {
     let (mut name, mut version) = (None, None);
     let mut in_package = false;
     for line in text.lines() {
-        let line = line.trim();
-        if line.starts_with('[') {
-            in_package = line == "[package]";
+        let line_trimmed = line.trim();
+        if line_trimmed.starts_with('[') {
+            in_package = line_trimmed == "[package]";
             continue;
         }
-        let Some((key, value)) = line.split_once('=') else {
+        let Some((key, value)) = line_trimmed.split_once('=') else {
             continue;
         };
-        let value = value.split('#').next().unwrap_or("").trim();
-        let plain = value
+        let value_trimmed = value.split('#').next().unwrap_or("").trim();
+        let plain = value_trimmed
             .strip_prefix('"')
             .and_then(|rest| rest.strip_suffix('"'))
             .map(str::to_owned);
@@ -497,15 +497,15 @@ fn cargo_package_list(
 }
 
 fn index_path(name: &str) -> String {
-    let name = name.to_ascii_lowercase();
-    match name.len() {
-        1 => format!("1/{name}"),
-        2 => format!("2/{name}"),
-        3 => format!("3/{}/{name}", name.get(..1).unwrap_or_default()),
+    let name_next = name.to_ascii_lowercase();
+    match name_next.len() {
+        1 => format!("1/{name_next}"),
+        2 => format!("2/{name_next}"),
+        3 => format!("3/{}/{name_next}", name_next.get(..1).unwrap_or_default()),
         _ => format!(
-            "{}/{}/{name}",
-            name.get(..2).unwrap_or_default(),
-            name.get(2..4).unwrap_or_default()
+            "{}/{}/{name_next}",
+            name_next.get(..2).unwrap_or_default(),
+            name_next.get(2..4).unwrap_or_default()
         ),
     }
 }
@@ -830,14 +830,14 @@ pub(crate) fn crates_main_checked(
         };
         files.push(path);
     }
-    let version = match crates_version(&files, crate_name, version) {
-        Ok(version) => version,
+    let version_inner = match crates_version(&files, crate_name, version) {
+        Ok(version_next) => version_next,
         Err(error) => {
             drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
     };
-    let version = version.as_str();
+    let version_ref = version_inner.as_str();
     let (Some(mode), Some(baseline)) = (
         ApiCheckMode::parse(api_compat),
         Baseline::parse(api_baseline),
@@ -873,7 +873,7 @@ pub(crate) fn crates_main_checked(
                 semver_checks.as_deref(),
                 cargo_env,
                 &mapped,
-                (crate_name, version),
+                (crate_name, version_ref),
                 (mode, baseline),
                 crate_dir,
             )?;
@@ -902,7 +902,7 @@ pub(crate) fn crates_main_checked(
             ));
             return 1;
         }
-        if let Some(error) = placeholder_refusal("crates_deploy", version) {
+        if let Some(error) = placeholder_refusal("crates_deploy", version_ref) {
             drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
@@ -913,7 +913,7 @@ pub(crate) fn crates_main_checked(
                 return 1;
             }
         };
-        let Some((cargo, cargo_env)) = &toolchain else {
+        let Some((cargo, cargo_env_next)) = &toolchain else {
             drop(writeln!(
                 io::stderr(),
                 "crates_deploy: the deploy config pins no cargo toolchain"
@@ -929,11 +929,11 @@ pub(crate) fn crates_main_checked(
         };
         let published = crates_publish_staged(
             cargo,
-            cargo_env,
+            cargo_env_next,
             &files,
             &staging,
             crate_name,
-            version,
+            version_ref,
             secrets.get("CRATES_API_TOKEN"),
         );
         dx_atomic_fs::discard_dir(&staging);
@@ -941,7 +941,7 @@ pub(crate) fn crates_main_checked(
             Ok(()) => {
                 drop(writeln!(
                     io::stdout(),
-                    "crates_deploy: published {crate_name} {version}"
+                    "crates_deploy: published {crate_name} {version_ref}"
                 ));
                 return 0;
             }
@@ -951,12 +951,12 @@ pub(crate) fn crates_main_checked(
             }
         }
     }
-    match crates_build_vendor(&files, outdir, crate_name, version) {
+    match crates_build_vendor(&files, outdir, crate_name, version_ref) {
         Ok(house) => {
             let build_mode = deploy_build_mode();
             drop(writeln!(
                 io::stdout(),
-                "crates_deploy: staged {crate_name} {version} (build_mode: {build_mode})"
+                "crates_deploy: staged {crate_name} {version_ref} (build_mode: {build_mode})"
             ));
             drop(writeln!(
                 io::stdout(),
@@ -969,7 +969,7 @@ pub(crate) fn crates_main_checked(
                 house
                     .join("registry")
                     .join(crate_name)
-                    .join(version)
+                    .join(version_ref)
                     .display()
             ));
             0
@@ -1077,11 +1077,14 @@ mod tests {
         )
         .expect("index");
         assert!(index.ends_with('\n'));
-        let index: serde_json::Value = serde_json::from_str(&index).expect("index parses");
-        assert_eq!(index["name"], "crates_demo");
-        assert_eq!(index["version"], "0.0.0");
-        assert_eq!(index["files"][0]["name"], manifest_name());
-        assert_eq!(index["files"][0]["sha256"], pairs[manifest_name()].as_str());
+        let index_checked: serde_json::Value = serde_json::from_str(&index).expect("index parses");
+        assert_eq!(index_checked["name"], "crates_demo");
+        assert_eq!(index_checked["version"], "0.0.0");
+        assert_eq!(index_checked["files"][0]["name"], manifest_name());
+        assert_eq!(
+            index_checked["files"][0]["sha256"],
+            pairs[manifest_name()].as_str()
+        );
         let _failure = crates_build_vendor(&[], &outdir, "crates_demo", "0.0.0")
             .expect_err("expected an error");
     }
@@ -1217,39 +1220,45 @@ mod tests {
         );
         let dotdot = root.join("src/../lib.rs");
         let _unused10 = write_crate_file(&root, "lib.rs", "");
-        let error = crates_package_paths(&[manifest.clone(), dotdot]).expect_err("dotdot");
-        assert!(error.to_string().contains("unsafe package path"), "{error}");
-        let error =
+        let error_3 = crates_package_paths(&[manifest.clone(), dotdot]).expect_err("dotdot");
+        assert!(
+            error_3.to_string().contains("unsafe package path"),
+            "{error_3}"
+        );
+        let error_2 =
             crates_package_paths(&[manifest.clone(), root.join("lib.rs"), root.join("lib.rs")])
                 .expect_err("dup");
-        assert!(error.to_string().contains("path collision"), "{error}");
+        assert!(error_2.to_string().contains("path collision"), "{error_2}");
         let file = write_crate_file(&root, "src", "");
         let nested = write_crate_file(&root, "src_dir/x.rs", "");
         let _success =
             crates_package_paths(&[manifest.clone(), file, nested]).expect("expected success");
-        let file = root.join("src");
+        let file_path = root.join("src");
         let child = root.join("src/lib.rs");
-        let error = crates_package_paths(&[manifest.clone(), file, child]).expect_err("file+dir");
+        let error_owned =
+            crates_package_paths(&[manifest.clone(), file_path, child]).expect_err("file+dir");
         assert!(
-            error.to_string().contains("both a file and a directory"),
-            "{error}"
+            error_owned
+                .to_string()
+                .contains("both a file and a directory"),
+            "{error_owned}"
         );
-        let error = crates_package_paths(&[write_crate_file(&root, "lib.rs", "")])
+        let error_inner = crates_package_paths(&[write_crate_file(&root, "lib.rs", "")])
             .expect_err("no manifest");
         assert!(
-            error
+            error_inner
                 .to_string()
                 .contains(&format!("no {}", manifest_name())),
-            "{error}"
+            "{error_inner}"
         );
-        let error = crates_package_paths(&[
+        let error_next = crates_package_paths(&[
             write_crate_file(&root, &format!("a/{}", manifest_name()), ""),
             write_crate_file(&root, &format!("b/{}", manifest_name()), ""),
         ])
         .expect_err("ambiguous");
         assert!(
-            error.to_string().contains("ambiguous package root"),
-            "{error}"
+            error_next.to_string().contains("ambiguous package root"),
+            "{error_next}"
         );
     }
 
@@ -1493,12 +1502,12 @@ mod tests {
             return;
         }
         let tool = resolve_runfile(&pinned).expect("pinned tool");
-        let cargo = resolve_runfile(&cargo).expect("cargo");
+        let cargo_checked = resolve_runfile(&cargo).expect("cargo");
         let rustc = resolve_runfile(&env::var("DX_TEST_RUSTC").expect("rustc")).expect("rustc");
         let rustdoc =
             resolve_runfile(&env::var("DX_TEST_RUSTDOC").expect("rustdoc")).expect("rustdoc");
         let mut dirs: Vec<PathBuf> = Vec::new();
-        for bin in [&cargo, &rustc, &rustdoc] {
+        for bin in [&cargo_checked, &rustc, &rustdoc] {
             let dir = bin.parent().expect("tool dir").to_path_buf();
             if !dirs.contains(&dir) {
                 dirs.push(dir);
@@ -1508,7 +1517,7 @@ mod tests {
             dirs.extend(env::split_paths(&old));
         }
         let path = env::join_paths(dirs).expect("PATH");
-        let path = path.to_str().expect("PATH is UTF-8").to_string();
+        let path_owned = path.to_str().expect("PATH is UTF-8").to_string();
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         let manifest = "[package]\nname = \"pkg\"\nversion = \"1.2.0\"\nedition = \"2021\"\n";
@@ -1530,15 +1539,15 @@ mod tests {
         let mapped = crates_package_paths(&files).expect("paths");
         let repo_dir = repo.display().to_string();
         let cargo_home = scratch.path().join("cargo-home").display().to_string();
-        let cargo = cargo.display().to_string();
-        let rustc = rustc.display().to_string();
-        let rustdoc = rustdoc.display().to_string();
+        let cargo_owned = cargo_checked.display().to_string();
+        let rustc_owned = rustc.display().to_string();
+        let rustdoc_owned = rustdoc.display().to_string();
         let env = [
             ("BUILD_WORKSPACE_DIRECTORY", Some(repo_dir.as_str())),
-            ("PATH", Some(path.as_str())),
-            ("CARGO", Some(cargo.as_str())),
-            ("RUSTC", Some(rustc.as_str())),
-            ("RUSTDOC", Some(rustdoc.as_str())),
+            ("PATH", Some(path_owned.as_str())),
+            ("CARGO", Some(cargo_owned.as_str())),
+            ("RUSTC", Some(rustc_owned.as_str())),
+            ("RUSTDOC", Some(rustdoc_owned.as_str())),
             ("CARGO_HOME", Some(cargo_home.as_str())),
             ("CARGO_NET_OFFLINE", Some("true")),
         ];
@@ -1584,13 +1593,13 @@ mod tests {
 
     #[cfg(unix)]
     fn crates_registry(body: Vec<u8>, index_version: &str, cksum: Option<&str>) -> String {
-        let cksum = cksum.map_or_else(|| dx_digest::sha256_hex(&body), str::to_owned);
+        let cksum_next = cksum.map_or_else(|| dx_digest::sha256_hex(&body), str::to_owned);
         static_registry(|_| {
             vec![
                 (
                     format!("/index/{}", index_path("crates_demo")),
                     format!(
-                        "{{\"name\":\"crates_demo\",\"vers\":\"{index_version}\",\"cksum\":\"{cksum}\"}}\n"
+                        "{{\"name\":\"crates_demo\",\"vers\":\"{index_version}\",\"cksum\":\"{cksum_next}\"}}\n"
                     )
                     .into_bytes(),
                 ),

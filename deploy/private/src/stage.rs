@@ -264,7 +264,7 @@ pub(crate) fn package_relative_paths(
         for component in rel.components() {
             match component {
                 Component::Normal(part) => match part.to_str() {
-                    Some(part) if !part.is_empty() => parts.push(part),
+                    Some(part_next) if !part_next.is_empty() => parts.push(part_next),
                     _ => return Err(bad(format!("{label}: non-UTF-8 path '{}'", src.display()))),
                 },
                 Component::Prefix(_)
@@ -288,10 +288,10 @@ pub(crate) fn package_relative_paths(
     }
     mapped.sort_by(|left, right| left.1.cmp(&right.1));
     for pair in mapped.windows(2) {
-        let [first, second] = pair else {
+        let [first_next, second] = pair else {
             continue;
         };
-        let (left, right) = (&first.1, &second.1);
+        let (left, right) = (&first_next.1, &second.1);
         if left == right {
             return Err(bad(format!("{label}: path collision on '{left}'")));
         }
@@ -742,8 +742,8 @@ mod tests {
             || {
                 let found = resolve_runfile("_main/pkg/a b.bin").expect("escaped space");
                 assert_eq!(fs::read(found).expect("bytes"), b"spaced");
-                let found = resolve_runfile("_main/pkg/c\\d\ne").expect("escaped slash");
-                assert_eq!(fs::read(found).expect("bytes"), b"slashed");
+                let found_checked = resolve_runfile("_main/pkg/c\\d\ne").expect("escaped slash");
+                assert_eq!(fs::read(found_checked).expect("bytes"), b"slashed");
                 let error = resolve_runfile("_main/pkg/a\\sb.bin").expect_err("raw escape");
                 assert_eq!(error.kind(), io::ErrorKind::NotFound);
             },

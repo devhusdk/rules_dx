@@ -315,9 +315,9 @@ fn pages_component_error(rel: &str, name: &str) -> Option<PagesError> {
 }
 
 fn pages_entry_name(dir: &Path, raw: OsString) -> Result<String, PagesError> {
-    raw.into_string().map_err(|raw| PagesError::NotUtf8 {
+    raw.into_string().map_err(|raw_owned| PagesError::NotUtf8 {
         dir: dir.to_path_buf(),
-        name: raw.to_string_lossy().into_owned(),
+        name: raw_owned.to_string_lossy().into_owned(),
     })
 }
 
@@ -825,11 +825,11 @@ fn pages_main_with(
         .iter()
         .filter_map(|key| text(key).map(|value| ((*key).to_owned(), value)))
         .collect();
-    let mut wrangler = wrangler;
+    let mut wrangler_next = wrangler;
     if let Some(root) = pages_runfiles_root(text("RUNFILES_DIR"), argv.first().map(PathBuf::from)) {
         let inside = Path::new(&root).join(launch.wrangler_rloc);
         if inside.exists() {
-            wrangler = inside;
+            wrangler_next = inside;
         }
         passthrough.retain(|(key, _)| key != "RUNFILES_DIR");
         passthrough.push(("RUNFILES_DIR".to_owned(), root));
@@ -840,17 +840,19 @@ fn pages_main_with(
         passthrough,
         build_mode,
     };
-    pages_deploy_run(launch, &site, &wrangler, &env, out, err)
+    pages_deploy_run(launch, &site, &wrangler_next, &env, out, err)
 }
 
 fn pages_runfiles_root(dir: Option<String>, exe: Option<PathBuf>) -> Option<String> {
-    if let Some(dir) = dir.filter(|dir| !dir.is_empty()) {
-        return Some(dir);
+    if let Some(dir_inner) = dir.filter(|dir_next| !dir_next.is_empty()) {
+        return Some(dir_inner);
     }
     let mut tree = exe?.into_os_string();
     tree.push(".runfiles");
-    let tree = fs::canonicalize(tree).ok()?;
-    tree.is_dir().then(|| tree.to_string_lossy().into_owned())
+    let tree_checked = fs::canonicalize(tree).ok()?;
+    tree_checked
+        .is_dir()
+        .then(|| tree_checked.to_string_lossy().into_owned())
 }
 
 pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
@@ -1330,13 +1332,14 @@ exit 7
         site_dir: &Path,
         wrangler: &Path,
     ) -> (i32, String, String) {
-        let argv: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
-        let vars: Vec<(String, String)> = vars
+        let argv_owned: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
+        let vars_next: Vec<(String, String)> = vars
             .iter()
             .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
             .collect();
         let lookup = |key: &str| {
-            vars.iter()
+            vars_next
+                .iter()
                 .find(|(name, _)| name == key)
                 .map(|(_, value)| OsString::from(value))
         };
@@ -1352,7 +1355,7 @@ exit 7
         pinned.site_rloc = "site";
         pinned.wrangler_rloc = "wrangler";
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = pages_main_with(&pinned, &argv, &lookup, &resolve, &mut out, &mut err);
+        let code = pages_main_with(&pinned, &argv_owned, &lookup, &resolve, &mut out, &mut err);
         (
             code,
             String::from_utf8_lossy(&out).into_owned(),
@@ -1548,8 +1551,8 @@ exit 7
         );
         assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("build_mode: debug)"), "{out}");
-        let record = fs::read_to_string(&record).expect("record");
-        assert!(record.contains("leak: unset"), "{record}");
+        let record_checked = fs::read_to_string(&record).expect("record");
+        assert!(record_checked.contains("leak: unset"), "{record_checked}");
     }
 
     #[test]
@@ -1683,21 +1686,21 @@ exit 7
             size: 0,
         };
         let work = tempfile::TempDir::new().expect("work");
-        let (code, err) = run(work.path(), &[missing]);
-        assert_eq!(code, 1i32);
-        assert!(err.contains("cannot stage index.html"), "{err}");
+        let (code_inner, err_inner) = run(work.path(), &[missing]);
+        assert_eq!(code_inner, 1i32);
+        assert!(err_inner.contains("cannot stage index.html"), "{err_inner}");
 
         let nested = PagesFile {
             path: "a/b".to_owned(),
             source: wrangler.clone(),
             size: 0,
         };
-        let work = tempfile::TempDir::new().expect("work");
-        fs::create_dir_all(work.path().join("site")).expect("site");
-        fs::write(work.path().join("site/a"), "x").expect("blocker");
-        let (code, err) = run(work.path(), &[nested]);
-        assert_eq!(code, 1i32);
-        assert!(err.contains("cannot stage a/b"), "{err}");
+        let work_checked = tempfile::TempDir::new().expect("work");
+        fs::create_dir_all(work_checked.path().join("site")).expect("site");
+        fs::write(work_checked.path().join("site/a"), "x").expect("blocker");
+        let (code_next, err_next) = run(work_checked.path(), &[nested]);
+        assert_eq!(code_next, 1i32);
+        assert!(err_next.contains("cannot stage a/b"), "{err_next}");
     }
 
     #[test]

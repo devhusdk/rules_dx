@@ -213,8 +213,8 @@ fn report_added(
     err: &mut dyn Write,
 ) -> Result<(), i32> {
     match added {
-        Ok(added) => {
-            for item in added {
+        Ok(added_next) => {
+            for item in added_next {
                 dx_output::write_stderr(
                     err,
                     format_args!(
@@ -587,12 +587,12 @@ fn emit_update_json(
 ) -> i32 {
     let exit = report::exit_code(report);
     for outcome in &report.outcomes {
-        if let Err(exit) = emit_outcome_json(out, err, outcome, details, verbose) {
-            return exit;
+        if let Err(exit_5) = emit_outcome_json(out, err, outcome, details, verbose) {
+            return exit_5;
         }
     }
     if let Some(plan) = recovery {
-        if let Err(exit) = emit_built(
+        if let Err(exit_4) = emit_built(
             out,
             notice_event(&NoticeEvent {
                 related_command: Some("update".to_owned()),
@@ -600,7 +600,7 @@ fn emit_update_json(
                 ..NoticeEvent::warning(recovery::RECOVERY_CODE, plan.message.clone())
             }),
         ) {
-            return exit;
+            return exit_4;
         }
         dx_output::write_stderr(
             err,
@@ -614,8 +614,8 @@ fn emit_update_json(
             ..FinishedCounts::default()
         },
     );
-    if let Err(exit) = emit_event(out, &finished) {
-        return exit;
+    if let Err(exit_3) = emit_event(out, &finished) {
+        return exit_3;
     }
     exit
 }
@@ -635,8 +635,8 @@ fn emit_update_text(
             ReportedStatus::Updated | ReportedStatus::Current | ReportedStatus::Pinned => {
                 if verbose && let Some(detail) = details.get(outcome.set.as_str()) {
                     let message = &detail.message;
-                    if let Err(exit) = check_stdout_write(writeln!(out, "{message}")) {
-                        return exit;
+                    if let Err(exit_2) = check_stdout_write(writeln!(out, "{message}")) {
+                        return exit_2;
                     }
                 }
             }
@@ -658,13 +658,13 @@ fn emit_update_text(
             }
             ReportedStatus::Blocked => {
                 if verbose
-                    && let Err(exit) = check_stdout_write(writeln!(
+                    && let Err(exit_inner) = check_stdout_write(writeln!(
                         out,
                         "blocked {} (depends on a failed update)",
                         outcome.set
                     ))
                 {
-                    return exit;
+                    return exit_inner;
                 }
             }
         }
@@ -676,9 +676,10 @@ fn emit_update_text(
         );
     }
     if verbose
-        && let Err(exit) = check_stdout_write(writeln!(out, "{}", status_summary(report, mode)))
+        && let Err(exit_next) =
+            check_stdout_write(writeln!(out, "{}", status_summary(report, mode)))
     {
-        return exit;
+        return exit_next;
     }
     exit
 }
@@ -767,10 +768,13 @@ mod tests {
     }
 
     fn assert_runtime_failure(code: i32, expected: i32, out: &[u8], err: &[u8]) {
-        let out = String::from_utf8_lossy(out);
-        assert_eq!(code, expected, "{out}");
-        assert!(out.contains("\"code\":\"update_failed\""), "{out}");
-        assert!(out.contains("command_finished"), "{out}");
+        let out_owned = String::from_utf8_lossy(out);
+        assert_eq!(code, expected, "{out_owned}");
+        assert!(
+            out_owned.contains("\"code\":\"update_failed\""),
+            "{out_owned}"
+        );
+        assert!(out_owned.contains("command_finished"), "{out_owned}");
         assert!(!String::from_utf8_lossy(err).contains("usage"));
     }
 

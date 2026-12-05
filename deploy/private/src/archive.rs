@@ -230,7 +230,7 @@ pub(crate) fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io
     }
     let refs: Vec<(&str, &[u8], u32)> = staged
         .iter()
-        .map(|staged| (staged.0, staged.1.as_slice(), staged.2))
+        .map(|staged_ref| (staged_ref.0, staged_ref.1.as_slice(), staged_ref.2))
         .collect();
     archive_tree(&refs, dst)
 }
@@ -403,8 +403,11 @@ fn archive_extract_capped(
         };
         let _unused7 = io::copy(body, &mut out)?;
         out.flush()?;
-        let HashingFile { file, hash } = out;
-        drop(file);
+        let HashingFile {
+            file: file_next,
+            hash,
+        } = out;
+        drop(file_next);
         set_member_mode(&target, mode)?;
         Ok(Some((name, mode, hash.finish_hex())))
     })
@@ -1217,8 +1220,11 @@ mod tests {
         let dup = duplicate_tar("p/x");
         let duplicated = scratch.path().join("dup.tar.gz");
         fs::write(&duplicated, dx_archive::gzip(&dup).expect("gz")).expect("write");
-        let error = archive_listing(&duplicated).expect_err("duplicate");
-        assert!(error.to_string().contains("duplicate member"), "{error}");
+        let error_inner = archive_listing(&duplicated).expect_err("duplicate");
+        assert!(
+            error_inner.to_string().contains("duplicate member"),
+            "{error_inner}"
+        );
         let whole = scratch.path().join("whole.tar.gz");
         archive_tree(&[("p/x", &[7u8; 4096][..], 0o644)], &whole).expect("archive");
         let bytes = fs::read(&whole).expect("read");
@@ -1356,13 +1362,17 @@ mod tests {
         let dup = duplicate_tar("x");
         let duplicated = scratch.path().join("dup.tar.gz");
         fs::write(&duplicated, dx_archive::gzip(&dup).expect("gz")).expect("write");
-        let error = archive_extract(&duplicated, &scratch.path().join("dup.out")).expect_err("dup");
-        assert!(error.to_string().contains("duplicate member"), "{error}");
+        let error_path =
+            archive_extract(&duplicated, &scratch.path().join("dup.out")).expect_err("dup");
+        assert!(
+            error_path.to_string().contains("duplicate member"),
+            "{error_path}"
+        );
         let escaping = scratch.path().join("escape.tar.gz");
         fs::write(&escaping, raw_tar_gz("../escape", b"x")).expect("write");
-        let error =
+        let error_next =
             archive_extract(&escaping, &scratch.path().join("esc.out")).expect_err("escape");
-        assert!(error.to_string().contains("'..'"), "{error}");
+        assert!(error_next.to_string().contains("'..'"), "{error_next}");
         assert!(!scratch.path().join("escape").exists());
     }
 }

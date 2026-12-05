@@ -210,9 +210,9 @@ pub(crate) fn nuget_normalize_version(raw: &str) -> Result<String, NugetError> {
     if numbers[3] != 0 {
         out.push_str(&format!(".{}", numbers[3]));
     }
-    if let Some(release) = release {
-        let valid = !release.is_empty()
-            && release.split('.').all(|label| {
+    if let Some(release_next) = release {
+        let valid = !release_next.is_empty()
+            && release_next.split('.').all(|label| {
                 !label.is_empty()
                     && label
                         .bytes()
@@ -225,7 +225,7 @@ pub(crate) fn nuget_normalize_version(raw: &str) -> Result<String, NugetError> {
             });
         }
         out.push('-');
-        out.push_str(&release.to_ascii_lowercase());
+        out.push_str(&release_next.to_ascii_lowercase());
     }
     Ok(out)
 }
@@ -257,17 +257,17 @@ fn nuget_parse_nuspec(xml: &str) -> Result<(String, String), NugetError> {
             }
             Event::Text(text) => {
                 if let Some(list) = nuget_identity_slot(&stack, &mut id, &mut version) {
-                    let text = text.xml10_content().map_err(NugetError::NuspecText)?;
+                    let text_next = text.xml10_content().map_err(NugetError::NuspecText)?;
                     if let Some(last) = list.last_mut() {
-                        last.push_str(&text);
+                        last.push_str(&text_next);
                     }
                 }
             }
             Event::CData(text) => {
                 if let Some(list) = nuget_identity_slot(&stack, &mut id, &mut version) {
-                    let text = text.decode().map_err(NugetError::NuspecText)?;
+                    let text_checked = text.decode().map_err(NugetError::NuspecText)?;
                     if let Some(last) = list.last_mut() {
-                        last.push_str(&text);
+                        last.push_str(&text_checked);
                     }
                 }
             }
@@ -284,11 +284,11 @@ fn nuget_parse_nuspec(xml: &str) -> Result<(String, String), NugetError> {
         match values.as_slice() {
             [] => Err(NugetError::NuspecMissing(name)),
             [value] => {
-                let value = value.trim().to_owned();
-                if value.is_empty() {
+                let value_owned = value.trim().to_owned();
+                if value_owned.is_empty() {
                     Err(NugetError::NuspecEmpty(name))
                 } else {
-                    Ok(value)
+                    Ok(value_owned)
                 }
             }
             _ => Err(NugetError::NuspecDuplicate(name)),
@@ -345,11 +345,11 @@ pub(crate) fn nuget_read_identity(nupkg: &Path) -> Result<(String, String), Nuge
             name: name.clone(),
             path: nupkg.to_path_buf(),
         })?;
-    let xml = String::from_utf8(xml).map_err(|source| NugetError::NuspecUtf8 {
+    let xml_owned = String::from_utf8(xml).map_err(|source| NugetError::NuspecUtf8 {
         name: name.clone(),
         source,
     })?;
-    let (id, version) = nuget_parse_nuspec(&xml).map_err(in_nuspec)?;
+    let (id, version) = nuget_parse_nuspec(&xml_owned).map_err(in_nuspec)?;
     if id.len() > 100
         || id.starts_with(['.', '-', '_'])
         || id.ends_with(['.', '-', '_'])
@@ -359,8 +359,8 @@ pub(crate) fn nuget_read_identity(nupkg: &Path) -> Result<(String, String), Nuge
     {
         return Err(NugetError::InvalidId { name, id });
     }
-    let version = nuget_normalize_version(&version).map_err(in_nuspec)?;
-    Ok((id, version))
+    let version_checked = nuget_normalize_version(&version).map_err(in_nuspec)?;
+    Ok((id, version_checked))
 }
 
 pub(crate) fn nuget_check_identity(
@@ -569,7 +569,7 @@ fn nuget_api_check(
     baseline: &str,
     workspace: &Path,
 ) -> Result<Outcome, NugetError> {
-    let baseline = Baseline::parse(baseline)
+    let baseline_next = Baseline::parse(baseline)
         .ok_or_else(|| NugetError::InvalidBaseline(baseline.to_owned()))?;
     let index = match fetch_with(client, source, 16 << 20) {
         Ok(Some(body)) => body,
@@ -582,7 +582,7 @@ fn nuget_api_check(
         )));
     };
     let id = package_id.to_ascii_lowercase();
-    let previous = if baseline == Baseline::Git {
+    let previous = if baseline_next == Baseline::Git {
         match previous_git_tag(workspace, version) {
             Ok(Some(tag)) => tag.trim_start_matches('v').to_owned(),
             Ok(None) => return Ok(Outcome::FirstRelease),
@@ -623,14 +623,14 @@ fn nuget_api_check(
     let output = path_io::create_dir_all(&home)
         .map_err(NugetError::ApiCheckHome)
         .and_then(|()| {
-            let home = home.display().to_string();
+            let home_owned = home.display().to_string();
             run_publish(
                 scrubbed_command(
                     dotnet,
                     &[PUBLISH_CHILD_ENV_KEEP],
                     &[
                         ("DOTNET_ROLL_FORWARD", "Major"),
-                        ("DOTNET_CLI_HOME", &home),
+                        ("DOTNET_CLI_HOME", &home_owned),
                         ("DOTNET_NOLOGO", "1"),
                         ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"),
                         ("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1"),
@@ -646,13 +646,13 @@ fn nuget_api_check(
             .map_err(NugetError::ApiCheckRun)
         });
     dx_atomic_fs::discard_dir(&work);
-    let output = output?;
+    let output_checked = output?;
     let text = format!(
         "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        String::from_utf8_lossy(&output_checked.stdout),
+        String::from_utf8_lossy(&output_checked.stderr)
     );
-    let success = output.success();
+    let success = output_checked.success();
     Ok(Outcome::Compared {
         previous,
         changes: changes_or_failure(apicompat_changes(&text), success, "ApiCompat", &text),
@@ -749,8 +749,9 @@ pub(crate) fn nuget_main_checked(
                 "the .NET toolchain or ApiCompat is not available".to_owned(),
             )),
         };
-        if let Err(error) = outcome.and_then(|outcome| {
-            conclude("nuget_deploy", mode, package_version, outcome).map_err(NugetError::ApiCheck)
+        if let Err(error) = outcome.and_then(|outcome_next| {
+            conclude("nuget_deploy", mode, package_version, outcome_next)
+                .map_err(NugetError::ApiCheck)
         }) {
             drop(writeln!(io::stderr(), "{error}"));
             return 1;

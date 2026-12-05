@@ -60,8 +60,8 @@ fn removable(line: &str, name: &str) -> bool {
         return false;
     }
     let lower = trimmed.to_lowercase();
-    let name = name.to_lowercase();
-    lower.contains(&name) || lower.contains(&name.replace('-', "_"))
+    let name_next = name.to_lowercase();
+    lower.contains(&name_next) || lower.contains(&name_next.replace('-', "_"))
 }
 
 fn drop_trailing_comma(lines: &mut [String], before: usize) {

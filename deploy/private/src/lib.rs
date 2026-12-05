@@ -279,12 +279,15 @@ mod tests {
             for value in ["", "0", "true", "yes", " 1", "1 "] {
                 let mut env = base.clone();
                 env.insert(gate.approved, value);
-                let message = run(&env).unwrap_or_default();
+                let message_inner = run(&env).unwrap_or_default();
                 assert!(
-                    message.starts_with(&format!("{}: ", gate.tool)),
-                    "{value:?}: {message}"
+                    message_inner.starts_with(&format!("{}: ", gate.tool)),
+                    "{value:?}: {message_inner}"
                 );
-                assert!(message.contains(&approval_text), "{value:?}: {message}");
+                assert!(
+                    message_inner.contains(&approval_text),
+                    "{value:?}: {message_inner}"
+                );
             }
             let mut env = base.clone();
             env.insert(gate.approved, "1");
@@ -292,23 +295,23 @@ mod tests {
             for credential in gate.credentials {
                 let mut env = env.clone();
                 env.insert(credential, "");
-                let message = run(&env).unwrap_or_default();
+                let message_next = run(&env).unwrap_or_default();
                 assert!(
-                    message.starts_with(&format!("{}: ", gate.tool)),
-                    "{message}"
+                    message_next.starts_with(&format!("{}: ", gate.tool)),
+                    "{message_next}"
                 );
-                assert!(message.contains(credential), "{message}");
+                assert!(message_next.contains(credential), "{message_next}");
                 assert!(
-                    message.contains(&format!("{}=1", gate.approved)),
-                    "{message}"
+                    message_next.contains(&format!("{}=1", gate.approved)),
+                    "{message_next}"
                 );
             }
-            let lookup = |env: &HashMap<&str, &str>, key: &str| {
-                env.get(key).copied().unwrap_or_default().to_owned()
+            let lookup = |env_next: &HashMap<&str, &str>, key: &str| {
+                env_next.get(key).copied().unwrap_or_default().to_owned()
             };
-            for env in [base.clone(), env.clone()] {
-                let refusal = run(&env);
-                match gate.authorize(|key| lookup(&env, key)) {
+            for env_owned in [base.clone(), env.clone()] {
+                let refusal = run(&env_owned);
+                match gate.authorize(|key| lookup(&env_owned, key)) {
                     Ok(secrets) => {
                         assert_eq!(refusal, None, "{}", gate.tool);
                         for credential in gate.credentials {
@@ -948,7 +951,7 @@ mod tests {
 
         let package = scratch.path().join("release_demo.zip");
         fs::write(&package, b"package").expect("write package");
-        let error = octopus_build_drop(
+        let error_next = octopus_build_drop(
             &package,
             &outdir,
             &OctopusDrop {
@@ -962,6 +965,6 @@ mod tests {
             },
         )
         .expect_err("non-tar.gz package");
-        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(error_next.kind(), io::ErrorKind::InvalidInput);
     }
 }

@@ -216,14 +216,14 @@ pub(crate) fn resolve_version(
     declared: Option<&str>,
     expected: &str,
 ) -> Result<String, String> {
-    let Some(declared) = declared else {
+    let Some(declared_next) = declared else {
         return Err(format!("{tool}: {file} declares no plain version"));
     };
-    if expected.is_empty() || declared == expected {
-        return Ok(declared.to_owned());
+    if expected.is_empty() || declared_next == expected {
+        return Ok(declared_next.to_owned());
     }
     Err(format!(
-        "{tool}: {file} declares version {declared}, BUILD declares {expected}; refusing"
+        "{tool}: {file} declares version {declared_next}, BUILD declares {expected}; refusing"
     ))
 }
 
@@ -254,11 +254,11 @@ fn keeps_in(keep: &[&str], name: &str, ignore_case: bool) -> bool {
 fn minimal_env(keep: &[&str], extra: &[(&str, &str)]) -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
     for (key, value) in env::vars_os() {
-        let (Some(key), Some(value)) = (key.to_str(), value.to_str()) else {
+        let (Some(key_next), Some(value_next)) = (key.to_str(), value.to_str()) else {
             continue;
         };
-        if keeps(keep, key) {
-            let _unused4 = env.insert(key.to_owned(), value.to_owned());
+        if keeps(keep, key_next) {
+            let _unused4 = env.insert(key_next.to_owned(), value_next.to_owned());
         }
     }
     for (key, value) in extra {
@@ -305,10 +305,10 @@ pub(crate) fn pages_redact(text: &str, token: &str) -> String {
 }
 
 pub(crate) fn tail_lines<'src>(lines: impl Iterator<Item = &'src str>, keep: usize) -> Vec<String> {
-    let lines: Vec<&str> = lines.collect();
-    lines
+    let lines_next: Vec<&str> = lines.collect();
+    lines_next
         .iter()
-        .skip(lines.len().saturating_sub(keep))
+        .skip(lines_next.len().saturating_sub(keep))
         .map(|line| (*line).to_owned())
         .collect()
 }

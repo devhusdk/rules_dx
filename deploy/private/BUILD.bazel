@@ -2166,19 +2166,19 @@ dx_go_binary_file(name = "go_binary")
 # keep
 java_library(
     name = "maven_api_old_lib",
-    srcs = ["testdata/maven/api_old/Api.java"],
+    srcs = ["testdata/maven/api_old/com/example/api/Api.java"],
 )
 
 # keep
 java_library(
     name = "maven_api_new_lib",
-    srcs = ["testdata/maven/api_new/Api.java"],
+    srcs = ["testdata/maven/api_new/com/example/api/Api.java"],
 )
 
 # keep
 java_library(
     name = "maven_demo_lib",
-    srcs = ["testdata/maven/Demo.java"],
+    srcs = ["testdata/maven/com/example/maven_demo/Demo.java"],
 )
 
 genrule(

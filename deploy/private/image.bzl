@@ -274,6 +274,7 @@ def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx
             tags = tags or [],
             tars = layers,
             testonly = testonly,
+            user = "65532",
             visibility = visibility if single else None,
         )
         oci_image_quality(

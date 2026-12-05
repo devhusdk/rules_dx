@@ -44,12 +44,12 @@ mod tests {
                 "{name} long"
             );
         }
-        assert!(parse(&argv_for("notice", 9)).is_ok());
-        assert!(parse(&argv_for("spdx", 4)).is_ok());
-        assert!(parse(&argv_for("spdx", 5)).is_ok());
-        assert!(parse(&argv_for("spdx", 3)).is_err());
-        assert!(parse(&argv_for("spdx", 6)).is_ok());
-        assert!(parse(&argv_for("spdx", 7)).is_ok());
+        parse(&argv_for("notice", 9)).unwrap();
+        parse(&argv_for("spdx", 4)).unwrap();
+        parse(&argv_for("spdx", 5)).unwrap();
+        parse(&argv_for("spdx", 3)).unwrap_err();
+        parse(&argv_for("spdx", 6)).unwrap();
+        parse(&argv_for("spdx", 7)).unwrap();
     }
 
     #[test]
@@ -57,7 +57,7 @@ mod tests {
         let mut argv = argv_for("spdx", 4);
         argv.push("--lock=npm:package-lock.json".to_owned());
         argv.push("--runtimes=r.json".to_owned());
-        assert!(parse(&argv).is_ok());
+        parse(&argv).unwrap();
         for bad in [
             "--lock=package-lock.json",
             "--lock=npm:",
@@ -276,9 +276,9 @@ mod tests {
             parse(&argv_of(&[PROG, "sign"])),
             Err(ParseError::UnknownKind)
         );
-        assert_eq!(release_tool_run(&argv_of(&[])), 1);
-        assert_eq!(release_tool_run(&argv_of(&[PROG])), 1);
-        assert_eq!(release_tool_run(&argv_of(&[PROG, "nope", "a", "b"])), 1);
+        assert_eq!(release_tool_run(&argv_of(&[])), 1i32);
+        assert_eq!(release_tool_run(&argv_of(&[PROG])), 1i32);
+        assert_eq!(release_tool_run(&argv_of(&[PROG, "nope", "a", "b"])), 1i32);
     }
 
     #[test]
@@ -286,7 +286,7 @@ mod tests {
         for spec in KINDS {
             assert_eq!(
                 release_tool_run(&argv_for(spec.name, 0)),
-                1,
+                1i32,
                 "{}",
                 spec.name
             );
@@ -340,7 +340,7 @@ mod tests {
                 "/definitely/missing/texts",
             ]),
         ] {
-            assert_eq!(release_tool_run(&argv), 1, "{argv:?}");
+            assert_eq!(release_tool_run(&argv), 1i32, "{argv:?}");
         }
     }
 
@@ -361,7 +361,7 @@ mod tests {
             "dx".to_owned(),
             "rules_dx".to_owned(),
         ];
-        assert_eq!(release_tool_run(&spdx_argv), 0);
+        assert_eq!(release_tool_run(&spdx_argv), 0i32);
         let direct = dir.path().join("direct.spdx.json");
         crate::write_spdx(&artifact, &direct, "dx", "rules_dx").expect("direct spdx");
         assert_eq!(
@@ -376,7 +376,7 @@ mod tests {
             "rules_dx".to_owned(),
             "1.2.3".to_owned(),
         ];
-        assert_eq!(release_tool_run(&source_argv), 0);
+        assert_eq!(release_tool_run(&source_argv), 0i32);
         assert_eq!(
             std::fs::read_to_string(&source).expect("source"),
             crate::render_bcr_source("rules_dx", "1.2.3").expect("render")
@@ -727,7 +727,7 @@ fn usage_for(error: &ParseError) -> i32 {
     }
 }
 
-fn kind_name(invocation: &Invocation) -> &'static str {
+const fn kind_name(invocation: &Invocation) -> &'static str {
     match invocation {
         Invocation::Spdx { .. } => "spdx",
         Invocation::Provenance { .. } => "provenance",

@@ -29,7 +29,7 @@ fn result(label: &str, status: &str, cached: bool, xml: &Path) -> Value {
         body["cachedLocally"] = json!(true);
     }
     json!({
-        "id": {"testResult": {"label": label, "run": 1_i32, "shard": 1_i32, "attempt": 1_i32, "configuration": {"id": "cfg1"}}},
+        "id": {"testResult": {"label": label, "run": 1i32, "shard": 1i32, "attempt": 1i32, "configuration": {"id": "cfg1"}}},
         "testResult": body,
     })
 }

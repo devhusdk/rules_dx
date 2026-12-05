@@ -51,11 +51,11 @@ fn emit_diff(file: &str, header: Header) {
 /// argument instead of shortening it.
 fn emit_offenses(files: &[String]) -> i32 {
     let mut entries = Vec::new();
-    let mut offenses = 0;
+    let mut offenses = 0i32;
     for file in files {
         let offense = match fs::read(file).ok().as_deref().and_then(marker_position) {
             Some((line, column)) => {
-                offenses += 1;
+                offenses += 1i32;
                 let last = column + MARKER.len() as u64;
                 format!(
                     concat!(

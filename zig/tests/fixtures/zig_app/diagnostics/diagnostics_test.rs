@@ -70,7 +70,7 @@ mod tests {
             .to_string_lossy()
             .into_owned();
         let run = fmt_check(slice::from_ref(&path));
-        assert_eq!(run.status.code(), Some(1), "{}", run.combined());
+        assert_eq!(run.status.code(), Some(1i32), "{}", run.combined());
         assert_eq!(run.stdout.trim(), path);
     }
 

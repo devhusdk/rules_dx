@@ -134,7 +134,7 @@ mod tests {
         assert!(
             check_config("# c\n\nfilter=-whitespace/indent\nspaces=4\n  linelength=100\n").is_ok()
         );
-        assert!(check_config("").is_ok());
+        check_config("").unwrap();
     }
 
     #[test]

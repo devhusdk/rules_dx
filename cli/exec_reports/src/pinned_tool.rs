@@ -36,7 +36,7 @@ impl dx_tool_resolve::Bazel for QueryBazel<'_> {
             .query_runner
             .run_query(&cquery_argv, self.workspace)
             .map_err(|error| failed(format!("could not run bazel: {error}")))?;
-        if result.code != Some(0) {
+        if result.code != Some(0i32) {
             return Err(failed(dx_tool_resolve::exit_detail(
                 result.code,
                 &result.stderr,
@@ -70,7 +70,7 @@ impl QueryBazel<'_> {
             .query_runner
             .run_info(&argv, self.workspace)
             .map_err(|error| failed(format!("could not run bazel: {error}")))?;
-        if result.code != Some(0) {
+        if result.code != Some(0i32) {
             return Err(failed(dx_tool_resolve::exit_detail(
                 result.code,
                 &result.stderr,

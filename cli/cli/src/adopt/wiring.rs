@@ -108,7 +108,7 @@ mod tests {
         let root = scratch.path();
         let (code, _out, err) =
             test_support::run(&invocation(&["init", "--apply", "--ci", "gitlab"]), root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let pipeline = fs::read_to_string(root.join(".gitlab-ci.yml")).expect("pipeline");
         assert!(
             pipeline.contains("/ci/gitlab/dx.gitlab-ci.yml"),
@@ -122,7 +122,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-launcher-").unwrap();
         let root = scratch.path();
         let (first_code, first_out, _first_err) = init(root);
-        assert_eq!(first_code, 0);
+        assert_eq!(first_code, 0i32);
         assert!(
             first_out.starts_with("wrote tools/dx\nwrote tools/dx.cmd\n"),
             "{first_out}"
@@ -132,7 +132,7 @@ mod tests {
             Some(LauncherState::Current)
         );
         let (second_code, second_out, second_err) = init(root);
-        assert_eq!(second_code, 0);
+        assert_eq!(second_code, 0i32);
         assert!(second_out.is_empty(), "{second_out}");
         assert!(second_err.contains("tools/dx (absent-only, left untouched)"));
         fs::write(
@@ -144,7 +144,7 @@ mod tests {
         fs::create_dir_all(root.join(".dx")).expect("dx");
         fs::write(root.join(".dx/pins"), "4.5.6\n").expect("pin");
         let (third_code, third_out, third_err) = init(root);
-        assert_eq!(third_code, 0);
+        assert_eq!(third_code, 0i32);
         assert_eq!(third_out, "wrote tools/dx\n");
         assert!(third_err.contains("tools/dx.cmd (absent-only, left untouched)"));
         assert_eq!(
@@ -165,7 +165,7 @@ mod tests {
         fs::write(root.join(".dx/pins"), "1\"; x\n").expect("pin");
         drop(init_files::preflight(root, "", &plan(root)).expect_err("expected an error"));
         let (code, _out, err) = init(root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("init_failed"));
         assert!(!root.join("tools").exists());
     }
@@ -179,7 +179,7 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::Failure);
         assert_eq!(error.message(), "demo/tools is not a directory");
         let (code, _out, err) = init(root);
-        assert_eq!(code, 3);
+        assert_eq!(code, 3i32);
         assert!(err.contains("init_failed"));
         let file = scratch.path().join("file");
         fs::write(&file, "x").expect("file");
@@ -196,7 +196,7 @@ mod tests {
         let root = scratch.path();
         let drift = test_support::drift_of(root);
         assert!(drift.missing.contains(&"tools/dx".to_owned()), "{drift:?}");
-        assert_eq!(full_init(root).0, 0);
+        assert_eq!(full_init(root).0, 0i32);
         assert!(
             test_support::drift_of(root).missing.is_empty(),
             "{:?}",
@@ -209,7 +209,7 @@ mod tests {
             "{:?}",
             test_support::drift_of(root).missing
         );
-        assert_eq!(init(root).0, 0);
+        assert_eq!(init(root).0, 0i32);
         assert!(preset.exists());
     }
 
@@ -224,14 +224,14 @@ mod tests {
             "demo",
         ];
         let (code, out, _err) = applied(root, "demo/", CODE_INIT_FAILED, &words);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert_eq!(
             out,
             "wrote demo/tools/dx\nwrote demo/tools/dx.cmd\nwrote demo/tools/bazel\nwrote demo/tools/bazel.bat\nwrote demo/.bazelrc\nwrote demo/.gitignore\nwrote demo/.claude/settings.json\nwrote demo/.codex/hooks.json\nwrote demo/.gemini/settings.json\nwrote demo/.github/hooks/dx.json\nwrote demo/AGENTS.md\nwrote demo/CLAUDE.md\nwrote demo/.github/copilot-instructions.md\nwrote demo/.dx/BUILD.bazel\nwrote demo/.dx/bazelrc\nwrote demo/.dx/config/gitleaks/base.toml\nwrote demo/.dx/config/lychee/base.toml\nwrote demo/.dx/config/typos/base.toml\n"
         );
         fs::write(root.join(".claude/settings.json"), "{\"hooks\": {}}\n").expect("seed");
         let (rerun_code, rerun_out, rerun_err) = applied(root, "demo/", CODE_INIT_FAILED, &words);
-        assert_eq!(rerun_code, 0);
+        assert_eq!(rerun_code, 0i32);
         assert_eq!(rerun_out, "wrote demo/.claude/settings.json\n");
         assert!(
             rerun_err.contains("dx: demo/tools/dx (absent-only, left untouched)"),
@@ -253,7 +253,7 @@ mod tests {
             "demo",
         ];
         let (code, _out, err) = applied(root, "demo/", CODE_INIT_FAILED, &words);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("init_failed"));
     }
 
@@ -275,7 +275,7 @@ mod tests {
             &mut out,
             &mut err,
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert_eq!(
             String::from_utf8_lossy(&out),
             "wrote tools/dx\nwrote AGENTS.md\n"
@@ -310,9 +310,9 @@ mod tests {
                 &mut Vec::new(),
             )
         };
-        assert_eq!(report(Ok(())), 141);
-        assert_eq!(report(Err(DxError::failure("disk full"))), 1);
-        assert_eq!(report(Err(DxError::infra("disk full"))), 3);
+        assert_eq!(report(Ok(())), 141i32);
+        assert_eq!(report(Err(DxError::failure("disk full"))), 1i32);
+        assert_eq!(report(Err(DxError::infra("disk full"))), 3i32);
     }
 
     #[test]
@@ -327,7 +327,7 @@ mod tests {
                 "{path}: {fresh:?}"
             );
         }
-        assert_eq!(full_init(root).0, 0);
+        assert_eq!(full_init(root).0, 0i32);
         assert_eq!(test_support::drift_of(root), Drift::default());
         fs::write(root.join(".claude/settings.json"), "{}\n").expect("settings");
         fs::write(root.join("AGENTS.md"), "# Mine\n").expect("agents");

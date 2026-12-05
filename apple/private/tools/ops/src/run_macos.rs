@@ -22,7 +22,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let target = work.path().to_string_lossy().into_owned();
     let unpacked = tools.tool(DITTO, &["-x", "-k", zipped, &target]);
     match unpacked.code {
-        Some(0) => {}
+        Some(0i32) => {}
         None => {
             return Err(missing(format!(
                 "cannot start {DITTO}: {}; running the app needs macOS",

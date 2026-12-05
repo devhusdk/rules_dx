@@ -844,7 +844,7 @@ mod tests {
     }
 
     #[test]
-    fn test_outputs_sort_results_and_keep_file_order() {
+    fn outputs_sort_results_and_keep_file_order() {
         let stream = [
             test_result(
                 "//z:t",
@@ -908,7 +908,7 @@ mod tests {
     }
 
     #[test]
-    fn test_outputs_capture_run_shard_attempt() {
+    fn outputs_capture_run_shard_attempt() {
         let stream = [
             test_result_with_identity("//a:t", 2, 3, 4, &[("test.xml", out_uri("a.xml").as_str())]),
             test_result_with_identity("//a:t", 1, 1, 2, &[("test.xml", out_uri("b.xml").as_str())]),
@@ -928,7 +928,7 @@ mod tests {
     }
 
     #[test]
-    fn test_outputs_default_missing_identity_to_one() {
+    fn outputs_default_missing_identity_to_one() {
         let stream = format!(
             r#"{{"id":{{"testResult":{{"label":"//a:t"}}}},"testResult":{{"status":"PASSED","testActionOutput":[{{"name":"test.xml","uri":"{}"}}]}}}}"#,
             out_uri("a.xml")
@@ -939,7 +939,7 @@ mod tests {
     }
 
     #[test]
-    fn test_outputs_reject_non_positive_identity() {
+    fn outputs_reject_non_positive_identity() {
         for field in ["run", "shard", "attempt"] {
             let zero = format!(
                 r#"{{"id":{{"testResult":{{"label":"//a:t","{field}":0}}}},"testResult":{{"status":"PASSED","testActionOutput":[{{"name":"test.xml","uri":"{}"}}]}}}}"#,
@@ -961,7 +961,7 @@ mod tests {
     }
 
     #[test]
-    fn test_outputs_without_entries_or_results_are_ignored() {
+    fn outputs_without_entries_or_results_are_ignored() {
         let stream = [
             r#"{"id":{"progress":{}}}"#.to_owned(),
             test_result("//a:t", &[]),
@@ -972,7 +972,7 @@ mod tests {
     }
 
     #[test]
-    fn test_output_shape_failures_fail_collection() {
+    fn output_shape_failures_fail_collection() {
         let events = collect_test_events(Cursor::new("not json"), || None).expect("cut-off tail");
         assert_eq!(events.results, Vec::<TestResultRecord>::new());
         assert!(
@@ -1005,7 +1005,7 @@ mod tests {
     }
 
     #[test]
-    fn test_output_malformed_reasons_carry_json_paths() {
+    fn output_malformed_reasons_carry_json_paths() {
         let cases = [
             (
                 r#"{"id":{"testResult":{}},"testResult":{"testActionOutput":[]}}"#,
@@ -1071,14 +1071,14 @@ mod tests {
     }
 
     #[test]
-    fn test_outputs_unreadable_stream_fails() {
+    fn outputs_unreadable_stream_fails() {
         struct FailRead;
         impl Read for FailRead {
             fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
                 Err(io::Error::new(ErrorKind::BrokenPipe, "boom"))
             }
         }
-        assert!(outputs(BufReader::new(FailRead), || None).is_err());
+        outputs(BufReader::new(FailRead), || None).unwrap_err();
     }
 
     fn test_summary(label: &str, shard_count: Option<u32>) -> String {
@@ -1524,7 +1524,7 @@ mod tests {
     }
 
     #[test]
-    fn test_outputs_skip_the_roots_lookup_for_file_uris() {
+    fn outputs_skip_the_roots_lookup_for_file_uris() {
         let calls = Cell::new(0u32);
         let stream = [test_result(
             "//a:t",
@@ -1629,7 +1629,7 @@ mod tests {
     }
 
     #[test]
-    fn test_events_capture_result_metadata() {
+    fn events_capture_result_metadata() {
         let stream = format!(
             r#"{{"id":{{"testResult":{{"label":"//a:t","run":1,"shard":1,"attempt":2,"configuration":{{"id":"cfg1"}}}}}},"testResult":{{"status":"FAILED","cachedLocally":true,"testAttemptDurationMillis":"29","executionInfo":{{"strategy":"remote"}},"testActionOutput":[{{"name":"test.xml","uri":"{}"}}]}}}}"#,
             out_uri("a.xml")
@@ -1648,7 +1648,7 @@ mod tests {
     }
 
     #[test]
-    fn test_events_keep_results_before_a_cut_off_last_line() {
+    fn events_keep_results_before_a_cut_off_last_line() {
         let stream = format!(
             "{}\n{}",
             test_result("//a:t", &[("test.xml", &out_uri("a.xml"))]),
@@ -1663,7 +1663,7 @@ mod tests {
     }
 
     #[test]
-    fn test_events_keep_results_before_a_cut_off_utf8_tail() {
+    fn events_keep_results_before_a_cut_off_utf8_tail() {
         let mut stream = test_result("//a:t", &[("test.xml", &out_uri("a.xml"))]).into_bytes();
         stream.extend_from_slice(b"\n{\"id\":\"\xE2");
         let events = collect_test_events(Cursor::new(stream), || None).expect("events");
@@ -1676,7 +1676,7 @@ mod tests {
     }
 
     #[test]
-    fn test_events_skip_a_bad_line_mid_stream_and_report_it() {
+    fn events_skip_a_bad_line_mid_stream_and_report_it() {
         let stream = format!(
             "not json\n{}",
             test_result("//a:t", &[("test.xml", &out_uri("a.xml"))])
@@ -1688,7 +1688,7 @@ mod tests {
     }
 
     #[test]
-    fn test_events_without_problem_on_clean_stream() {
+    fn events_without_problem_on_clean_stream() {
         let stream = format!(
             "{}\n\n",
             test_result("//a:t", &[("test.xml", &out_uri("a.xml"))])
@@ -1699,7 +1699,7 @@ mod tests {
     }
 
     #[test]
-    fn test_events_capture_executed_result_without_cache_facts() {
+    fn events_capture_executed_result_without_cache_facts() {
         let stream = format!(
             r#"{{"id":{{"testResult":{{"label":"//a:t"}}}},"testResult":{{"status":"PASSED","testAttemptDurationMillis":23,"executionInfo":{{"strategy":"linux-sandbox"}},"testActionOutput":[{{"name":"test.xml","uri":"{}"}}]}}}}"#,
             out_uri("a.xml")
@@ -1718,7 +1718,7 @@ mod tests {
     }
 
     #[test]
-    fn test_events_capture_summary_metadata() {
+    fn events_capture_summary_metadata() {
         let stream = [
             test_summary("//a:t", Some(2)),
             r#"{"id":{"testSummary":{"label":"//a:t"}},"testSummary":{"overallStatus":"FLAKY","totalNumCached":1,"runCount":2,"attemptCount":3}}"#.to_owned(),
@@ -1735,7 +1735,7 @@ mod tests {
     }
 
     #[test]
-    fn test_events_leave_garbage_leaf_metadata_unknown() {
+    fn events_leave_garbage_leaf_metadata_unknown() {
         let stream = format!(
             r#"{{"id":{{"testResult":{{"label":"//a:t"}}}},"testResult":{{"status":"PASSED","cachedLocally":"yes","testAttemptDurationMillis":"soon","executionInfo":{{"strategy":7}},"testActionOutput":[{{"name":"test.xml","uri":"{}"}}]}}}}"#,
             out_uri("a.xml")

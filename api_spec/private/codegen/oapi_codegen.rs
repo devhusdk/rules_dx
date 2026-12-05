@@ -80,7 +80,7 @@ fn run(args: &[String]) -> Result<i32, String> {
 pub fn run_process(args: &[String]) -> i32 {
     run(args).unwrap_or_else(|message| {
         eprintln!("oapi_codegen: {message}");
-        1
+        1i32
     })
 }
 

@@ -286,7 +286,7 @@ let package = Package(
             r#"[{"name": "Lib", "targets": ["Lib"], "type": {"library": ["automatic"]}}]"#,
             r#"[{"name": "Lib", "module_type": "SwiftTarget", "type": "library", "target_dependencies": []}]"#,
         );
-        let unsupported = ["Lib".to_owned()].into_iter().collect();
+        let unsupported = std::iter::once("Lib".to_owned()).collect();
         let (products, _) = swift_lock::library_targets(&value, &unsupported).expect("targets");
         assert!(products.is_empty());
     }

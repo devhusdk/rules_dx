@@ -70,7 +70,7 @@ impl Error for JsonError {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 

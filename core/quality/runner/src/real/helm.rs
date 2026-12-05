@@ -39,7 +39,7 @@ fn moved_finding(mut found: FileFinding, rendered: &str) -> FileFinding {
     found
 }
 
-fn reset_position(mut found: FileFinding) -> FileFinding {
+const fn reset_position(mut found: FileFinding) -> FileFinding {
     found.finding.start = TextPosition { line: 1, column: 1 };
     found.finding.end = None;
     found
@@ -275,7 +275,7 @@ impl RealBackend {
             &kube.kubernetes_version,
         );
         let template_out = self.run(tool_id, &helm, &template, scratch)?;
-        if template_out.code != Some(0) {
+        if template_out.code != Some(0i32) {
             findings.extend(parsed(
                 tool_id,
                 parse_helm_template_error(&template_out.stderr, &context.chart_root, &names),

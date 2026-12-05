@@ -514,7 +514,7 @@ mod tests {
                 &mut err,
                 "gone",
             ),
-            Err(128 + 13)
+            Err(128i32 + 13i32)
         );
         assert!(err.is_empty(), "{err:?}");
     }

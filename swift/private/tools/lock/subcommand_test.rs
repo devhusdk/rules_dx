@@ -26,7 +26,7 @@ mod tests {
             .output()
             .expect("run lock");
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(1), "{stderr}");
+        assert_eq!(output.status.code(), Some(1i32), "{stderr}");
         assert!(stderr.contains("swiftpm.lock.json is stale"), "{stderr}");
     }
 }

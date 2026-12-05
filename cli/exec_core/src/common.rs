@@ -151,7 +151,7 @@ impl Write for LatchedOut<'_> {
 /// Implements kept child.
 #[inline]
 pub fn kept_child(err: &mut dyn Write, child: i32, delivery: i32) -> i32 {
-    if child == 0 {
+    if child == 0i32 {
         return delivery;
     }
     dx_output::write_stderr(
@@ -375,7 +375,7 @@ pub fn git_output(
     let result = runner
         .run_query(&git_argv, workspace)
         .map_err(|error| dx_error::DxError::infra(format!("git {what} failed: {error}")))?;
-    if result.code != Some(0) {
+    if result.code != Some(0i32) {
         let detail = resolve::git_exit_detail(&result.stderr, result.code);
         return Err(dx_error::DxError::failure(format!(
             "git {what} failed: {detail}"
@@ -432,7 +432,7 @@ pub const BAZEL_INTERNAL_ERROR: i32 = 37;
 /// Implements server died.
 #[inline]
 #[must_use]
-pub fn server_died(code: i32) -> bool {
+pub const fn server_died(code: i32) -> bool {
     code == BAZEL_OUT_OF_MEMORY || code == BAZEL_INTERNAL_ERROR
 }
 
@@ -455,7 +455,7 @@ impl PhaseKind {
     /// Implements continues.
     #[inline]
     #[must_use]
-    pub fn continues(self, apply: bool) -> bool {
+    pub const fn continues(self, apply: bool) -> bool {
         match self {
             Self::Selection | Self::Host | Self::Cancelled | Self::GenerateFailed => false,
             Self::Compile => !apply,
@@ -471,7 +471,7 @@ impl PhaseKind {
     /// Implements stop reason.
     #[inline]
     #[must_use]
-    pub fn stop_reason(self) -> &'static str {
+    pub const fn stop_reason(self) -> &'static str {
         match self {
             Self::Clean | Self::Findings => "finished",
             Self::NonConvergence => "did not converge",
@@ -502,7 +502,7 @@ impl PhaseEffects {
     /// Implements touched.
     #[inline]
     #[must_use]
-    pub fn touched(&self) -> bool {
+    pub const fn touched(&self) -> bool {
         self.changes > 0 || self.not_applied > 0
     }
 }
@@ -1510,7 +1510,7 @@ pub fn remove_scratch(path: &Path) {
 /// Implements temp var.
 #[inline]
 #[must_use]
-pub fn temp_var() -> &'static str {
+pub const fn temp_var() -> &'static str {
     if cfg!(windows) {
         "TMP or TEMP"
     } else {

@@ -552,7 +552,7 @@ const DART_MODULE: &str = "rules_dart";
 const FLUTTER_MODULE: &str = "rules_flutter";
 const JULIA_MODULE: &str = "rules_julia";
 
-fn dialect() -> Dialect {
+const fn dialect() -> Dialect {
     Dialect {
         enable_def: false,
         enable_lambda: false,

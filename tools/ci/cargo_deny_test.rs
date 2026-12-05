@@ -219,7 +219,7 @@ mod tests {
             "resolve": {"nodes": nodes, "root": null},
             "workspace_root": root,
             "target_directory": root.join("target"),
-            "version": 1_i32,
+            "version": 1i32,
             "metadata": null,
         })
     }

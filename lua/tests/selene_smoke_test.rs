@@ -64,7 +64,7 @@ mod tests {
     #[test]
     fn undefined_variable_is_reported() {
         let out = selene("UNDEFINED_VARIABLE");
-        assert_eq!(out.status.code(), Some(1), "{}", out.combined());
+        assert_eq!(out.status.code(), Some(1i32), "{}", out.combined());
         assert!(
             out.stdout.contains(r#""code":"undefined_variable""#),
             "undefined_variable not reported:\n{}",

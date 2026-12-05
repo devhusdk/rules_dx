@@ -314,7 +314,7 @@ fn validate_file(file: &FileResult, mode: Mode, scope_count: usize) -> Result<()
     candidate(file)?;
 
     if mode == Mode::Check {
-        if file.outcome != 0 || !file.failure_code.is_empty() {
+        if file.outcome != 0i32 || !file.failure_code.is_empty() {
             return Err(Error::CheckOutcome {
                 path: file.path.clone(),
             });
@@ -685,13 +685,13 @@ mod tests {
     fn header_and_scope_rules() {
         assert_error(
             sample(Mode::Check),
-            |m| m.mode = 99,
-            Error::InvalidMode { found: 99 },
+            |m| m.mode = 99i32,
+            Error::InvalidMode { found: 99i32 },
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.mode = 0,
-            Error::InvalidMode { found: 0 },
+            |m| m.mode = 0i32,
+            Error::InvalidMode { found: 0i32 },
         );
         assert_error(
             sample(Mode::Check),
@@ -717,7 +717,7 @@ mod tests {
         );
         let mut partial = sample(Mode::Default);
         partial.scopes[0].results_complete = Some(false);
-        assert!(validate(&partial).is_ok());
+        validate(&partial).unwrap();
     }
 
     #[test]
@@ -1045,17 +1045,17 @@ mod tests {
         );
         assert_error(
             sample(Mode::Default),
-            |m| m.files[0].outcome = 0,
+            |m| m.files[0].outcome = 0i32,
             Error::MissingOutcome {
                 path: "pkg/BUILD.bazel".into(),
             },
         );
         assert_error(
             sample(Mode::Default),
-            |m| m.files[0].outcome = 99,
+            |m| m.files[0].outcome = 99i32,
             Error::InvalidOutcome {
                 path: "pkg/BUILD.bazel".into(),
-                found: 99,
+                found: 99i32,
             },
         );
         assert_error(
@@ -1074,7 +1074,7 @@ mod tests {
             })
         );
         failed.files[0].failure_code = "write".into();
-        assert!(validate(&failed).is_ok());
+        validate(&failed).unwrap();
     }
 
     #[test]
@@ -1123,7 +1123,7 @@ mod tests {
             import: "optional".into(),
             scope_index: 0,
         });
-        assert!(validate(&ordered).is_ok());
+        validate(&ordered).unwrap();
     }
 
     #[test]

@@ -63,7 +63,7 @@ mod scope_exclude_tests {
             "schema_version = 1\n[scope]\nexclude = [\"oops\"]\n",
         );
         let (code, _, err) = harness.run(&["build", "--output=text"]);
-        assert_eq!(code, 2_i32, "{err}");
+        assert_eq!(code, 2i32, "{err}");
         assert!(err.contains("invalid dx.toml"), "{err}");
         assert!(harness.build_argv.borrow().is_empty());
     }
@@ -213,7 +213,7 @@ impl ScriptQuery {
 
     pub(crate) fn script_images(&self, stdout: &str) {
         self.images_outputs.borrow_mut().push(QueryResult {
-            code: Some(0_i32),
+            code: Some(0i32),
             stderr: Vec::new(),
             stdout: stdout.as_bytes().to_vec(),
         });
@@ -221,7 +221,7 @@ impl ScriptQuery {
 
     pub(crate) fn script_info(&self, output: &str) {
         drop(self.info.replace(Some(QueryResult {
-            code: Some(0_i32),
+            code: Some(0i32),
             stderr: Vec::new(),
             stdout: output.as_bytes().to_vec(),
         })));
@@ -229,7 +229,7 @@ impl ScriptQuery {
 
     pub(crate) fn script_stdout(&self, owners: &str) {
         self.outputs.borrow_mut().push(QueryResult {
-            code: Some(0_i32),
+            code: Some(0i32),
             stderr: Vec::new(),
             stdout: owners.as_bytes().to_vec(),
         });
@@ -237,7 +237,7 @@ impl ScriptQuery {
 
     pub(crate) fn script_test_support(&self, stdout: &str) {
         self.test_support_outputs.borrow_mut().push(QueryResult {
-            code: Some(0_i32),
+            code: Some(0i32),
             stderr: Vec::new(),
             stdout: stdout.as_bytes().to_vec(),
         });
@@ -441,7 +441,7 @@ impl Harness {
             app_code: None,
             app_signal: None,
             audit_today: Some(TEST_AUDIT_TODAY.to_owned()),
-            bazel_code: 0_i32,
+            bazel_code: 0i32,
             build_argv: Rc::new(RefCell::new(Vec::new())),
             build_metrics: None,
             cwd,
@@ -997,10 +997,10 @@ pub(crate) fn intended_witness_with_result(
 pub(crate) fn intended_modify(path: &str, original: &[u8], candidate: &[u8]) -> String {
     serde_json::json!({
         "path": path,
-        "scope_index": 0_i32,
+        "scope_index": 0i32,
         "original_content": STANDARD.encode(original),
         "edits": [{
-            "start_byte": 0_i32,
+            "start_byte": 0i32,
             "end_byte": original.len(),
             "replacement": STANDARD.encode(candidate),
         }],
@@ -1011,7 +1011,7 @@ pub(crate) fn intended_modify(path: &str, original: &[u8], candidate: &[u8]) -> 
 pub(crate) fn intended_create(path: &str, content: &[u8]) -> String {
     serde_json::json!({
         "path": path,
-        "scope_index": 0_i32,
+        "scope_index": 0i32,
         "create_content": STANDARD.encode(content),
     })
     .to_string()
@@ -1022,7 +1022,7 @@ pub(crate) fn intended_ignored(path: &str, language: &str, import: &str) -> Stri
         "path": path,
         "language": language,
         "import": import,
-        "scope_index": 0_i32,
+        "scope_index": 0i32,
     })
     .to_string()
 }
@@ -1147,7 +1147,7 @@ pub(crate) fn test_summary_line(label: &str, shard_count: u32) -> String {
 pub(crate) fn test_flaky_summary_line(label: &str) -> String {
     serde_json::json!({
         "id": {"testSummary": {"label": label}},
-        "testSummary": {"overallStatus": "FLAKY", "attemptCount": 2_i32},
+        "testSummary": {"overallStatus": "FLAKY", "attemptCount": 2i32},
     })
     .to_string()
 }
@@ -1357,7 +1357,7 @@ pub(crate) fn failed_action(
         "action": {
             "success": false,
             "type": mnemonic,
-            "exitCode": 1_i32,
+            "exitCode": 1i32,
             "stderr": {"name": "stderr", "uri": uri},
             "label": label,
             "configuration": {"id": config},

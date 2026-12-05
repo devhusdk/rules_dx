@@ -483,7 +483,7 @@ pub fn validate_fuzz_time(text: &str) -> Result<(), String> {
 /// Returns an error when the operation fails.
 #[inline]
 pub fn validate_invocation(text: &str) -> Result<String, String> {
-    let valid = (1_usize..=40_usize).contains(&text.len())
+    let valid = (1usize..=40usize).contains(&text.len())
         && text
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');

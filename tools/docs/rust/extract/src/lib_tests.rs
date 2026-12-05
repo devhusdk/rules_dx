@@ -32,7 +32,7 @@ fn span(file: &str, line: u64) -> Value {
 fn item(id: u32, name: Option<&str>, visibility: &str, docs: Option<&str>, inner: Value) -> Value {
     let mut value = json!({
         "id": id,
-        "crate_id": 0,
+        "crate_id": 0i32,
         "name": name,
         "span": span("pkg/src/lib.rs", u64::from(id) + 1),
         "visibility": visibility,
@@ -327,7 +327,7 @@ fn a_reexport_of_a_private_module_item_becomes_its_canonical_symbol() {
 fn an_external_reexport_keeps_its_use_statement() {
     let mut value = demo();
     value["index"]["8"]["inner"]["use"] =
-        json!({"source": "std::fmt::Write", "name": "Writer", "id": 999, "is_glob": false});
+        json!({"source": "std::fmt::Write", "name": "Writer", "id": 999i32, "is_glob": false});
     let shard = run(&value).expect("extract");
     let writer = shard
         .symbols
@@ -395,7 +395,7 @@ fn types_print_as_source_text() {
     );
     assert_eq!(
         ty(&parse_ty(
-            json!({"resolved_path": {"path": "Vec", "id": 1, "args": {"angle_bracketed": {"args": [{"type": {"generic": "T"}}], "constraints": []}}}})
+            json!({"resolved_path": {"path": "Vec", "id": 1i32, "args": {"angle_bracketed": {"args": [{"type": {"generic": "T"}}], "constraints": []}}}})
         )),
         "Vec<T>"
     );
@@ -566,8 +566,8 @@ fn a_variant_wins_over_a_method_of_the_same_name() {
                 json!({"enum": {
                     "generics": no_generics(),
                     "has_stripped_variants": false,
-                    "variants": [2],
-                    "impls": [3],
+                    "variants": [2i32],
+                    "impls": [3i32],
                 }}),
             ),
             item(
@@ -608,7 +608,7 @@ fn ids_do_not_depend_on_the_order_rustdoc_lists_items() {
     let mut shuffled = items;
     shuffled.reverse();
     let mut reversed = crate_json(shuffled, &[10, 9, 1]);
-    reversed["index"]["1"]["inner"]["struct"]["impls"] = json!([5, 3]);
+    reversed["index"]["1"]["inner"]["struct"]["impls"] = json!([5i32, 3i32]);
     assert_eq!(run(&forward).expect("a"), run(&reversed).expect("b"));
 }
 
@@ -642,7 +642,7 @@ fn a_glob_of_a_local_enum_reexports_its_variants() {
                 json!({"enum": {
                     "generics": no_generics(),
                     "has_stripped_variants": false,
-                    "variants": [2, 3],
+                    "variants": [2i32, 3i32],
                     "impls": [],
                 }}),
             ),

@@ -65,7 +65,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError 
     }
 }
 
-fn summaries_suppressed(invocation: &Invocation) -> bool {
+const fn summaries_suppressed(invocation: &Invocation) -> bool {
     invocation.quiet || matches!(invocation.output, OutputMode::Text { quiet: true })
 }
 
@@ -169,13 +169,13 @@ mod tests {
         let run =
             |out: &mut dyn Write| execute_adoption(&inv, env(scratch.path(), out, &mut Vec::new()));
         let mut baseline = Vec::new();
-        assert_eq!(run(&mut baseline), 0);
+        assert_eq!(run(&mut baseline), 0i32);
         let events: Vec<serde_json::Value> = String::from_utf8(baseline.clone())
             .expect("stdout")
             .lines()
             .map(|line| serde_json::from_str(line).expect("event"))
             .collect();
-        assert_eq!(events.last().expect("finished")["exit_code"], 0);
+        assert_eq!(events.last().expect("finished")["exit_code"], 0i32);
         for remaining in [
             0,
             baseline
@@ -185,7 +185,7 @@ mod tests {
                 + 1,
             baseline.len() - 1,
         ] {
-            assert_eq!(run(&mut Truncated::after_bytes(remaining)), 141);
+            assert_eq!(run(&mut Truncated::after_bytes(remaining)), 141i32);
         }
     }
 
@@ -202,7 +202,7 @@ mod tests {
         let mut baseline = Vec::new();
         let run =
             |out: &mut dyn Write| execute_adoption(&inv, env(scratch.path(), out, &mut Vec::new()));
-        assert_eq!(run(&mut baseline), 0);
+        assert_eq!(run(&mut baseline), 0i32);
         for remaining in baseline
             .iter()
             .enumerate()
@@ -210,7 +210,7 @@ mod tests {
             .map(|(index, _)| index + 1)
             .filter(|offset| *offset < baseline.len())
         {
-            assert_eq!(run(&mut Truncated::after_bytes(remaining)), 141);
+            assert_eq!(run(&mut Truncated::after_bytes(remaining)), 141i32);
         }
     }
 
@@ -262,7 +262,7 @@ mod tests {
             };
             let mut baseline = Vec::new();
             let code = run(&mut baseline);
-            assert!(code <= 1 || words[0] == "upgrade", "{words:?}: {code}");
+            assert!(code <= 1i32 || words[0] == "upgrade", "{words:?}: {code}");
             if baseline.is_empty() {
                 continue;
             }
@@ -275,7 +275,7 @@ mod tests {
             for remaining in boundaries {
                 assert_eq!(
                     run(&mut Truncated::after_bytes(remaining)),
-                    141,
+                    141i32,
                     "{words:?} after {remaining} bytes"
                 );
             }
@@ -315,7 +315,7 @@ mod tests {
         let init_scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-init-").unwrap();
         let init_root = init_scratch.path().to_path_buf();
         let (init_code, init_out, _init_err) = run(&init_inv, &init_root);
-        assert_eq!(init_code, 1);
+        assert_eq!(init_code, 1i32);
         assert!(init_out.is_empty(), "{init_out:?}");
 
         let status_inv = invocation(&["status", "--quiet"]);
@@ -329,7 +329,7 @@ mod tests {
         )
         .expect("module");
         let (status_code, status_out, _status_err) = run(&status_inv, &status_root);
-        assert_eq!(status_code, 0);
+        assert_eq!(status_code, 0i32);
         assert!(!status_out.is_empty(), "expected non-empty");
     }
 }

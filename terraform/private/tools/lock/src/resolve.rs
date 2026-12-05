@@ -201,17 +201,17 @@ pub fn requirements(text: &str) -> Result<Vec<Requirement>, Error> {
         if tokens.get(start) != Some(&Token::Open) {
             continue;
         }
-        let mut depth = 1_i32;
+        let mut depth = 1i32;
         let mut cursor = start + 1;
         let mut block = Vec::new();
         while let Some(token) = tokens.get(cursor) {
             cursor += 1;
             match *token {
-                Token::Open => depth += 1,
-                Token::Close => depth -= 1,
+                Token::Open => depth += 1i32,
+                Token::Close => depth -= 1i32,
                 Token::Word(_) | Token::Text(_) | Token::Equals => {}
             }
-            if depth == 0 {
+            if depth == 0i32 {
                 break;
             }
             block.push(token.clone());
@@ -241,13 +241,13 @@ fn entries(block: &[Token]) -> Result<Vec<Requirement>, Error> {
             Some(&Token::Open) => {
                 let mut source = None;
                 let mut constraint = String::new();
-                let mut depth = 1_i32;
+                let mut depth = 1i32;
                 cursor += 3;
                 while let Some(token) = block.get(cursor) {
                     match *token {
-                        Token::Open => depth += 1,
-                        Token::Close => depth -= 1,
-                        Token::Word(ref key) if depth == 1 => {
+                        Token::Open => depth += 1i32,
+                        Token::Close => depth -= 1i32,
+                        Token::Word(ref key) if depth == 1i32 => {
                             if let (Some(&Token::Equals), Some(&Token::Text(ref value))) =
                                 (block.get(cursor + 1), block.get(cursor + 2))
                             {
@@ -261,7 +261,7 @@ fn entries(block: &[Token]) -> Result<Vec<Requirement>, Error> {
                         Token::Word(_) | Token::Text(_) | Token::Equals => {}
                     }
                     cursor += 1;
-                    if depth == 0 {
+                    if depth == 0i32 {
                         break;
                     }
                 }

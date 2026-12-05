@@ -110,7 +110,7 @@ pub const fn dx_text_visible(mode: &OutputMode) -> bool {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn check_output_conflict(mode: &OutputMode, stdout_reports: usize) -> Result<(), OutputError> {
+pub const fn check_output_conflict(mode: &OutputMode, stdout_reports: usize) -> Result<(), OutputError> {
     if stdout_reports > 1 {
         return Err(OutputError::SecondStdoutReport);
     }

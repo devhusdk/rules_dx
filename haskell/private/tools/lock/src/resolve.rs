@@ -249,9 +249,9 @@ where
     let mut seen: BTreeMap<String, u64> = BTreeMap::new();
     let mut found = Revisions::new();
     let limits = Limits {
-        max_entries: 1 << 24_i32,
-        max_entry_bytes: 8 << 20_i32,
-        max_total_bytes: 1 << 30_i32,
+        max_entries: 1 << 24i32,
+        max_entry_bytes: 8 << 20i32,
+        max_total_bytes: 1 << 30i32,
     };
     dx_archive::visit_tar(index, limits, |path, _, body| {
         let Some(pair) = paths.get(path) else {
@@ -278,7 +278,7 @@ fn is_url(token: &str) -> bool {
     token.starts_with("https://")
 }
 
-fn is_separator(ch: char) -> bool {
+const fn is_separator(ch: char) -> bool {
     matches!(ch, ' ' | '\t' | ',' | '\r' | '\n')
 }
 

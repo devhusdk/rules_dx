@@ -788,7 +788,7 @@ impl core::error::Error for PublishError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 

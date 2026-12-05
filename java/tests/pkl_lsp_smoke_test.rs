@@ -29,7 +29,7 @@ fn clean_file_has_no_diagnostics() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert_eq!(
         out.status.code(),
-        Some(0),
+        Some(0i32),
         "{stdout}{}",
         String::from_utf8_lossy(&out.stderr)
     );
@@ -42,7 +42,7 @@ fn unused_local_is_reported_on_its_line() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert_eq!(
         out.status.code(),
-        Some(1),
+        Some(1i32),
         "{stdout}{}",
         String::from_utf8_lossy(&out.stderr)
     );

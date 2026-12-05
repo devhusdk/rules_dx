@@ -556,7 +556,7 @@ exit "${PROBE_EXIT:-0}"
                 "a.js".to_owned(),
             ]
         );
-        assert_eq!(run.status, 0);
+        assert_eq!(run.status, 0i32);
         assert_eq!(run.cwd, sub.display().to_string());
         assert_eq!(env_of(&run, "JS_BINARY__EXECROOT"), run.cwd);
         assert_eq!(
@@ -598,7 +598,7 @@ exit "${PROBE_EXIT:-0}"
             ],
             None,
         );
-        assert_eq!(run.status, 0);
+        assert_eq!(run.status, 0i32);
         assert_eq!(env_of(&run, "JS_BINARY__PATCH_NODE_FS"), "0");
         assert_eq!(env_of(&run, "NODE_DISABLE_COMPILE_CACHE"), "off");
     }
@@ -615,7 +615,7 @@ exit "${PROBE_EXIT:-0}"
             &[("PROBE_EXIT", "3")],
             None,
         );
-        assert_eq!(run.status, 3);
+        assert_eq!(run.status, 3i32);
     }
 
     #[test]
@@ -641,7 +641,7 @@ exit "${PROBE_EXIT:-0}"
             )],
             None,
         );
-        assert_eq!(run.status, 0);
+        assert_eq!(run.status, 0i32);
         assert!(
             run.argv.contains(&entry.display().to_string()),
             "the child entry wins over the inherited manifest: {:?}",

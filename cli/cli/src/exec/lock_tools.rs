@@ -385,7 +385,7 @@ pub(crate) fn run_argv(
     argv
 }
 
-pub(crate) fn launcher_env(workspace: &str) -> [(&'static str, &str); 2] {
+pub(crate) const fn launcher_env(workspace: &str) -> [(&'static str, &str); 2] {
     [
         ("BUILD_WORKSPACE_DIRECTORY", workspace),
         ("BUILD_WORKING_DIRECTORY", workspace),

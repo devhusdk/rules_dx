@@ -355,7 +355,7 @@ mod tests {
     fn lists_one_line_per_selected_tool() {
         let scratch = workspace(FILES);
         let (code, out) = run(scratch.path(), &["config"]);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         assert!(
             out.contains("tombi  -  dx base .dx/config/tombi/base.toml\n"),
             "{out}"
@@ -388,7 +388,7 @@ mod tests {
         files.push((".hlint.yaml", "- warn: {name: y}\n"));
         let scratch = workspace(&files);
         let (code, out) = run(scratch.path(), &["config", "hlint"]);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert_eq!(out, ".hlint.yaml\n.dx/config/hlint/base.yaml\n");
         let (_, out) = run(scratch.path(), &["config", "ruff"]);
         assert_eq!(out, "ruff.toml\n.dx/config/ruff/base.toml\n");
@@ -398,7 +398,7 @@ mod tests {
     fn json_has_one_event_per_tool() {
         let scratch = workspace(FILES);
         let (code, out) = run(scratch.path(), &["config", "--output=json"]);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         let events = json_events(&out);
         let files = events_of_kind(&events, "config_file");
         let ruff = files
@@ -416,7 +416,7 @@ mod tests {
         files.push((".hlint.yaml", "- warn: {name: y}\n"));
         let scratch = workspace(&files);
         let (code, out) = run(scratch.path(), &["config", "diff", "hlint"]);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(out.contains("-- warn: {name: x}\n"), "{out}");
         assert!(out.contains("+- warn: {name: y}\n"), "{out}");
     }
@@ -430,7 +430,7 @@ mod tests {
         };
         git(&["init", "-q"]);
         let (code, out) = run(scratch.path(), &["config", "override", "hlint"]);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         let sha = git(&["hash-object", ".dx/config/hlint/base.yaml"]).stdout_text();
         let text = fs::read_to_string(scratch.path().join(".hlint.yaml")).expect("root");
         assert_eq!(
@@ -441,7 +441,7 @@ mod tests {
             )
         );
         assert_eq!(ownership::override_base(&text), Some(sha.trim()));
-        assert_ne!(run(scratch.path(), &["config", "override", "hlint"]).0, 0);
+        assert_ne!(run(scratch.path(), &["config", "override", "hlint"]).0, 0i32);
     }
 
     fn assert_json_lines(out: &str) -> Vec<Value> {
@@ -466,7 +466,7 @@ mod tests {
             scratch.path(),
             &["config", "diff", "hlint", "--output=json"],
         );
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         let lines = assert_json_lines(&out);
         assert_eq!(lines.len(), 3, "{out}");
         let event = &lines[1];
@@ -491,7 +491,7 @@ mod tests {
             scratch.path(),
             &["config", "override", "hlint", "--output=json"],
         );
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         let lines = assert_json_lines(&out);
         assert_eq!(lines.len(), 3, "{out}");
         let event = &lines[1];
@@ -511,9 +511,9 @@ mod tests {
             DEFAULT_TIMEOUT,
         )
         .expect("git init");
-        assert_eq!(run(scratch.path(), &["config", "override", "hlint"]).0, 0);
+        assert_eq!(run(scratch.path(), &["config", "override", "hlint"]).0, 0i32);
         let (code, out) = run(scratch.path(), &["config", "diff", "hlint"]);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         assert_eq!(out, "");
     }
 
@@ -521,7 +521,7 @@ mod tests {
     fn override_refuses_a_tool_that_extends_its_base() {
         let scratch = workspace(FILES);
         let (code, err) = run_err(scratch.path(), &["config", "override", "ruff"]);
-        assert_ne!(code, 0);
+        assert_ne!(code, 0i32);
         assert!(
             err.contains("extend = \".dx/config/ruff/base.toml\""),
             "{err}"
@@ -535,8 +535,8 @@ mod tests {
     #[test]
     fn unknown_tool_and_missing_override_fail() {
         let scratch = workspace(FILES);
-        assert_ne!(run(scratch.path(), &["config", "nope"]).0, 0);
-        assert_ne!(run(scratch.path(), &["config", "diff", "hlint"]).0, 0);
+        assert_ne!(run(scratch.path(), &["config", "nope"]).0, 0i32);
+        assert_ne!(run(scratch.path(), &["config", "diff", "hlint"]).0, 0i32);
     }
 
     #[test]
@@ -547,6 +547,6 @@ mod tests {
         let extends = override_tool(scratch.path(), "ruff").expect_err("extends");
         assert_eq!(extends.kind(), ErrorKind::Failure);
         let (code, _) = run_err(scratch.path(), &["config", "nope"]);
-        assert_eq!(code, 2);
+        assert_eq!(code, 2i32);
     }
 }

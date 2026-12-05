@@ -544,7 +544,7 @@ pub fn qualify(
                         .iter()
                         .find(|file| file.exec_path.replace('\\', "/") == path.replace('\\', "/"));
                     if let Some(file) = listed {
-                        expected.extend(file.arguments.iter().cloned())
+                        expected.extend(file.arguments.iter().cloned());
                     } else {
                         let text = read_response_file(execroot, path)
                             .map_err(|err| fail(format!("param file '{path}': {err}")))?;

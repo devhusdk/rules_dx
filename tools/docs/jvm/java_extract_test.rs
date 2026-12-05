@@ -302,7 +302,7 @@ mod tests {
         let shape = dx_testing::env_file("DX_SHAPE_JAVA");
         let manifest = driver.manifest(&[circle, shape]);
         let (code, stderr) = driver.run(&manifest, &driver.classpath(&[]));
-        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(code, 0i32, "{stderr}");
         let json = fs::read_to_string(driver.out()).expect("the record file");
         assert!(
             json.contains("\"qualified\":\"dx.fixture.shapes.Circle\""),
@@ -319,7 +319,7 @@ mod tests {
         "package broken;\n\n/** Broken. */\npublic class Broken {\n  /** Bad. */\n  public Missing value() {\n    return null;\n  }\n}\n",
     );
         let (code, stderr) = driver.run(&driver.manifest(&[source]), &driver.classpath(&[]));
-        assert_eq!(code, 1, "{stderr}");
+        assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("cannot find symbol"), "{stderr}");
         assert!(!driver.out().exists());
     }
@@ -330,7 +330,7 @@ mod tests {
         let manifest = driver.manifest(&[dx_testing::env_file("DX_SHAPE_JAVA")]);
         let (code, stderr) =
             driver.run_owning(&manifest, &driver.classpath(&["own.jar"]), &["own.jar"]);
-        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(code, 0i32, "{stderr}");
         assert!(driver.out().exists());
     }
 
@@ -339,11 +339,11 @@ mod tests {
         let driver = Driver::new("java-missing");
         let nope = driver.dir.join("Nope.java");
         let (code, stderr) = driver.run(&driver.manifest(&[nope]), &driver.classpath(&[]));
-        assert_eq!(code, 1, "{stderr}");
+        assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("missing source"), "{stderr}");
         let manifest = driver.manifest(&[dx_testing::env_file("DX_SHAPE_JAVA")]);
         let (code, stderr) = driver.run(&manifest, &driver.classpath(&["no-such.jar"]));
-        assert_eq!(code, 1, "{stderr}");
+        assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("missing classpath entry"), "{stderr}");
         assert!(!driver.out().exists());
     }
@@ -375,10 +375,10 @@ mod tests {
         let source = driver.source("Hidden.java", "package hidden;\n\nclass Hidden {}\n");
         let manifest = driver.manifest(&[source]);
         let (code, stderr) = driver.run(&manifest, &driver.classpath(&[]));
-        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(code, 0i32, "{stderr}");
         let shard = driver.dir.join("out.ir.pb");
         let (code, stderr) = convert(&driver.out(), &manifest, &shard);
-        assert_eq!(code, 1, "{stderr}");
+        assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("no public symbols"), "{stderr}");
         assert!(!shard.exists());
     }
@@ -417,13 +417,13 @@ mod tests {
         ] {
             fs::write(driver.dir.join(name), text).expect("write");
             let (code, stderr) = convert(&driver.dir.join(name), &manifest, &out);
-            assert_eq!(code, 1, "{stderr}");
+            assert_eq!(code, 1i32, "{stderr}");
             assert!(stderr.contains(needle), "{stderr}");
             assert!(!out.exists());
         }
         fs::write(driver.dir.join("ok.json"), &json).expect("write");
         let (code, stderr) = convert(&driver.dir.join("ok.json"), &manifest, &out);
-        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(code, 0i32, "{stderr}");
         assert_eq!(
             fs::read(&out).expect("shard"),
             fs::read(dx_testing::env_file("DX_SHAPES_SHARD")).expect("fixture")

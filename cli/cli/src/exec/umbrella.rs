@@ -452,12 +452,12 @@ impl Run {
         self.collector.plan(Command::Generate, RERUN_GENERATE);
     }
 
-    fn rerun_due(&self, fix_apply: bool) -> bool {
+    const fn rerun_due(&self, fix_apply: bool) -> bool {
         fix_apply && self.generate_clean && self.quality_applied && !self.rerun_planned
     }
 }
 
-fn capture_reason(capture: &PhaseCapture) -> Option<&'static str> {
+const fn capture_reason(capture: &PhaseCapture) -> Option<&'static str> {
     match capture.state {
         CaptureState::Absent => Some("wrote no sarif capture"),
         CaptureState::Unreadable => Some("sarif capture is unreadable"),

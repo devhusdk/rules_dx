@@ -170,7 +170,7 @@ fn rejects_bad_input() {
         unknown_kind.to_string(),
         "FORD JSON object 0 has unknown kind 'block'"
     );
-    let format = json!({"format": 2, "ford": "x", "objects": []}).to_string();
+    let format = json!({"format": 2i32, "ford": "x", "objects": []}).to_string();
     let unsupported = convert(&format, "geo").unwrap_err();
     assert!(matches!(
         unsupported,
@@ -181,7 +181,7 @@ fn rejects_bad_input() {
         "FORD JSON format 2 is not supported, expected 1"
     );
     let mut returns = obj("function", "geo.area", "geo");
-    returns["returns"] = json!(1);
+    returns["returns"] = json!(1i32);
     let returns_error = convert(&document(vec![returns]), "geo").unwrap_err();
     assert!(matches!(
         returns_error,
@@ -191,7 +191,7 @@ fn rejects_bad_input() {
         returns_error.to_string(),
         "FORD JSON object 0 'returns' is neither null nor an object"
     );
-    let objects = json!({"format": 1, "ford": "x", "objects": {}}).to_string();
+    let objects = json!({"format": 1i32, "ford": "x", "objects": {}}).to_string();
     let objects_error = convert(&objects, "geo").unwrap_err();
     assert!(matches!(objects_error, FortranExtractError::Json(_)));
     assert_eq!(

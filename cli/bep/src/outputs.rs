@@ -1295,7 +1295,7 @@ mod tests {
         let probe = NoReadReader {
             reads: Cell::new(0),
         };
-        assert!(probe.read_artifact(Path::new("/out/a.pb")).is_err());
+        probe.read_artifact(Path::new("/out/a.pb")).unwrap_err();
         assert_eq!(probe.reads.get(), 1);
     }
 

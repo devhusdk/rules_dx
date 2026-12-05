@@ -21,7 +21,7 @@ struct Key {
     store_pass: PathBuf,
 }
 
-fn discard(_command: &Command) {}
+const fn discard(_command: &Command) {}
 
 fn var(name: &str) -> String {
     env::var(name).unwrap_or_default()

@@ -237,7 +237,7 @@ mod tests {
             rewrites.amend("https://cdn.mirror.example:8443/x"),
             Ok(vec!["https://cdn.mirror.example:8443/x".to_owned()])
         );
-        assert!(rewrites.amend("https://elsewhere.example/x").is_err());
+        rewrites.amend("https://elsewhere.example/x").unwrap_err();
     }
 
     #[test]
@@ -276,6 +276,6 @@ mod tests {
     #[test]
     fn comments_and_blank_lines_are_skipped() {
         let rewrites = parsed("# note\n\n   \nblock a.example\n");
-        assert!(rewrites.amend("https://a.example/x").is_err());
+        rewrites.amend("https://a.example/x").unwrap_err();
     }
 }

@@ -90,7 +90,7 @@ impl RealBackend {
                 .map_err(|err| execution(tool_id, err.to_string()))?;
             let out = self.run(tool_id, tool, &invocation, scratch)?;
             let blank = out.stdout.iter().all(u8::is_ascii_whitespace);
-            if blank || !matches!(out.code, Some(0 | 1)) {
+            if blank || !matches!(out.code, Some(0i32 | 1i32)) {
                 let code = out
                     .code
                     .map_or_else(|| "signal".to_owned(), |code| code.to_string());

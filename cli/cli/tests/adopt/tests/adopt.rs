@@ -94,7 +94,7 @@ fn setup(name: &str) -> (TempDir, PathBuf, PathBuf) {
 
 fn init(root: &Path, home: &Path) {
     let out = dx(root, home, &["init", "--apply"]);
-    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert_eq!(out.code, 0i32, "{}", out.stderr);
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn init_in_an_empty_dir() {
         "the preset requires the patched Bazel"
     );
     let check = dx(&root, &home, &["init"]);
-    assert_eq!(check.code, 0, "{}", check.stderr);
+    assert_eq!(check.code, 0i32, "{}", check.stderr);
     let before = snapshot(&root);
     init(&root, &home);
     assert_eq!(before, snapshot(&root));
@@ -144,7 +144,7 @@ fn init_in_an_empty_dir() {
 fn init_rejects_profile() {
     let (_guard, root, home) = setup("adopt-profile");
     let out = dx(&root, &home, &["init", "--apply", "--profile=strict"]);
-    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert_eq!(out.code, 2i32, "{}", out.stderr);
     assert!(out.stderr.contains("--profile"), "{}", out.stderr);
     assert!(!root.join("MODULE.bazel").exists());
 }
@@ -154,10 +154,10 @@ fn init_apply_works_with_the_agent_json_default() {
     let (_guard, root, home) = setup("adopt-agent");
     let agent = [("CLAUDECODE", "1")];
     let out = dx_with_env(&root, &home, &["init", "--apply"], &agent);
-    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert_eq!(out.code, 0i32, "{}", out.stderr);
     assert!(root.join("MODULE.bazel").is_file());
     let json = dx_with_env(&root, &home, &["init", "--apply", "--output=json"], &agent);
-    assert_eq!(json.code, 2, "{}", json.stderr);
+    assert_eq!(json.code, 2i32, "{}", json.stderr);
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn init_in_an_existing_module() {
     assert_eq!(read(&root.join("MODULE.bazel")), module);
     assert!(!root.join("dx.toml").exists(), "init wrote dx.toml");
     let check = dx(&root, &home, &["init"]);
-    assert_eq!(check.code, 0, "{}", check.stderr);
+    assert_eq!(check.code, 0i32, "{}", check.stderr);
 }
 
 #[test]
@@ -225,7 +225,7 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
         write(path, &text.replace(&built, older));
     }
     let check = dx_with_env(&root, &home, &["upgrade", "--to", &built], &env);
-    assert_eq!(check.code, 1, "{}", check.stderr);
+    assert_eq!(check.code, 1i32, "{}", check.stderr);
     assert!(check.stderr.contains("upgrade_pending"), "{}", check.stderr);
     let kept = || {
         let mut files = BTreeMap::new();
@@ -236,7 +236,7 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
     };
     let before = kept();
     let apply = dx_with_env(&root, &home, &["upgrade", "--to", &built, "--apply"], &env);
-    assert_eq!(apply.code, 0, "{}", apply.stderr);
+    assert_eq!(apply.code, 0i32, "{}", apply.stderr);
     assert_eq!(read(&version_file), pins);
     assert_eq!(before, kept());
     for (path, text) in launchers.iter().zip(&fresh) {
@@ -276,7 +276,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
         }
     }
     let out = dx(&root, &home, &["config"]);
-    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert_eq!(out.code, 0i32, "{}", out.stderr);
     let after = generated();
     assert_eq!(before, after);
     for (path, bytes) in &after {
@@ -336,7 +336,7 @@ fn init_leaves_polyglot_locks_untouched_and_is_idempotent() {
     init(&root, &home);
     assert_eq!(before, snapshot(&root));
     let check = dx(&root, &home, &["init"]);
-    assert_eq!(check.code, 0, "{}", check.stderr);
+    assert_eq!(check.code, 0i32, "{}", check.stderr);
 }
 
 #[test]
@@ -379,6 +379,6 @@ fn init_is_idempotent_for_each_language_alone() {
             "{name}: second init changed {changed:?}"
         );
         let check = dx(&root, &home, &["init"]);
-        assert_eq!(check.code, 0, "{name}: {}", check.stderr);
+        assert_eq!(check.code, 0i32, "{name}: {}", check.stderr);
     }
 }

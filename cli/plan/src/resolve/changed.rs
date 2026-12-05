@@ -115,7 +115,7 @@ pub(crate) fn diff_name_status(
     let result = runner
         .run_query(&argv, workspace)
         .map_err(|error| git_failure("diff", &error.to_string()))?;
-    if result.code != Some(0) {
+    if result.code != Some(0i32) {
         if shallow_clone(workspace) {
             return Err(dx_error::DxError::failure(shallow_error()));
         }
@@ -144,7 +144,7 @@ pub fn merge_base(
     let result = runner
         .run_query(&argv, workspace)
         .map_err(|error| git_failure("merge-base", &error.to_string()))?;
-    if result.code != Some(0) {
+    if result.code != Some(0i32) {
         if shallow_clone(workspace) {
             return Err(dx_error::DxError::failure(shallow_error()));
         }
@@ -235,7 +235,7 @@ pub fn collect_working_tree(
     let result = runner
         .run_query(&argv, workspace)
         .map_err(|error| git_failure("ls-files", &error.to_string()))?;
-    if result.code != Some(0) {
+    if result.code != Some(0i32) {
         return Err(git_failure(
             "ls-files",
             &git_exit_detail(&result.stderr, result.code),
@@ -284,7 +284,7 @@ fn run_git_lines(
     let result = runner
         .run_query(&command_line, workspace)
         .map_err(|error| git_failure(what, &error.to_string()))?;
-    if result.code != Some(0) {
+    if result.code != Some(0i32) {
         return Err(git_failure(
             what,
             &git_exit_detail(&result.stderr, result.code),
@@ -669,7 +669,7 @@ pub(crate) fn show_at_base(
     let result = runner
         .run_query(&argv, workspace)
         .map_err(|error| git_failure("show", &error.to_string()))?;
-    if result.code != Some(0) {
+    if result.code != Some(0i32) {
         let stderr = String::from_utf8_lossy(&result.stderr);
         if stderr.contains("does not exist") || stderr.contains("exists on disk, but not in") {
             return Ok(None);
@@ -1991,7 +1991,7 @@ mod tests {
                 ("//cli/lcov:lcov", &["//cli/lcov:src/main.rs"]),
                 ("//broken:data", &["//broken:data.txt"]),
             ]);
-            partial.code = Some(3);
+            partial.code = Some(3i32);
             partial.stderr = stderr.as_bytes().to_vec();
             let query = FakeQuery::new(vec![partial]);
             let result = resolve_affected(
@@ -2016,7 +2016,7 @@ mod tests {
                         Err(ResolveError::QueryFailed {
                             label: _,
                             failure: QueryFailure::Exit {
-                                status: Some(3),
+                                status: Some(3i32),
                                 excerpt: Some(_),
                             },
                         })
@@ -2986,7 +2986,7 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
         hashes.insert(url(leaf, "1.1", "source.json"), "s11".into());
         let lock = |hashes: serde_json::Map<String, serde_json::Value>,
                     extra: &serde_json::Value| {
-            let mut root = serde_json::json!({"lockFileVersion": 24, "registryFileHashes": hashes});
+            let mut root = serde_json::json!({"lockFileVersion": 24i32, "registryFileHashes": hashes});
             if let (Some(root), serde_json::Value::Object(extra)) = (root.as_object_mut(), extra) {
                 root.extend(extra.clone());
             }
@@ -3287,7 +3287,7 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
 
     #[test]
     fn lock_extension_change_selects_its_repos() {
-        let extra = serde_json::json!({"moduleExtensions": {"@@other+//:e.bzl%e": {"x": 1}}});
+        let extra = serde_json::json!({"moduleExtensions": {"@@other+//:e.bzl%e": {"x": 1i32}}});
         let fixture = edit_workspace(
             "dx-changed-update-ext-",
             Update {
@@ -3317,7 +3317,7 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
 
     #[test]
     fn lock_extension_change_widens_when_its_module_registers_its_repos() {
-        let extra = serde_json::json!({"moduleExtensions": {"@@other+//:e.bzl%e": {"x": 1}}});
+        let extra = serde_json::json!({"moduleExtensions": {"@@other+//:e.bzl%e": {"x": 1i32}}});
         let fixture = edit_workspace(
             "dx-changed-update-ext-tc-",
             Update {
@@ -3399,7 +3399,7 @@ register_toolchains(\"//tc:all\")\n";
         write(
             workspace,
             "MODULE.bazel.lock",
-            &serde_json::json!({"lockFileVersion": 24, "registryFileHashes": hashes}).to_string(),
+            &serde_json::json!({"lockFileVersion": 24i32, "registryFileHashes": hashes}).to_string(),
         )
         .unwrap();
     }
@@ -4149,7 +4149,7 @@ use_repo(pip, \"pypi\")\n"
         ];
         let mut affected_targets = Vec::new();
         let mut resolved_targets = Vec::new();
-        for _ in 0..2 {
+        for _ in 0i32..2i32 {
             let scratch = dx_test_scratch::scratch("dx-changed-parity-").unwrap();
             let workspace = scratch.path().to_path_buf();
             write(&workspace, "pkg/BUILD.bazel", "").unwrap();
@@ -5314,7 +5314,7 @@ use_repo(pip, \"pypi\")\n"
     #[test]
     fn a_git_failure_names_the_fatal_line_not_a_leading_warning() {
         let message = git_failure_message(
-            Some(128),
+            Some(128i32),
             "warning: LF will be replaced by CRLF in a.txt.\r\nfatal: bad revision 'x'\r\n",
         );
         assert_eq!(
@@ -5326,7 +5326,7 @@ use_repo(pip, \"pypi\")\n"
     #[test]
     fn a_git_failure_without_output_keeps_its_exit_status() {
         assert_eq!(
-            git_failure_message(Some(128), ""),
+            git_failure_message(Some(128i32), ""),
             "git merge-base failed: no Git diagnostic (exit 128)"
         );
         assert_eq!(

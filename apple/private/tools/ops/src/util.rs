@@ -149,7 +149,7 @@ pub fn scratch(env: Env<'_>, name: &str) -> Result<tempfile::TempDir, Failure> {
 
 /// The bundle limits.
 pub const BUNDLE_LIMITS: dx_archive::Limits = dx_archive::Limits {
-    max_entries: 262_144,
+    max_entries: 0x0004_0000,
     max_entry_bytes: 4 << 30,
     max_total_bytes: 16 << 30,
 };

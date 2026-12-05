@@ -30,7 +30,7 @@ impl Cli {
             let file = crate::env_file(var);
             let path = file.to_str().expect("utf-8 path");
             let run = self.run(&["--file", path, "list"], None);
-            assert_eq!(run.status.code(), Some(3), "{var}");
+            assert_eq!(run.status.code(), Some(3i32), "{var}");
             assert_eq!(stderr(&run), format!("{}: {reason}\n", self.name), "{var}");
         }
     }
@@ -40,7 +40,7 @@ impl Cli {
     #[inline]
     pub fn assert_usage_exits_2(&self, args: &[&str]) {
         let run = self.run(args, None);
-        assert_eq!(run.status.code(), Some(2));
+        assert_eq!(run.status.code(), Some(2i32));
         assert!(stderr(&run).starts_with("usage:"));
     }
 
@@ -72,7 +72,7 @@ impl Cli {
     /// New.
     #[must_use]
     #[inline]
-    pub fn new(name: &'static str, prefix: &'static str) -> Self {
+    pub const fn new(name: &'static str, prefix: &'static str) -> Self {
         Self {
             cwd: None,
             name,

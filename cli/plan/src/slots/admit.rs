@@ -539,7 +539,7 @@ mod tests {
         let dir = scratch.path().join("slots");
         let mut fake = Fake::new(vec![(Some(GIB), vec![old(1, "/w/b")])]);
         fake.stop_after = Some(3);
-        assert_eq!(run(&fake, &dir, "/w/a").0, Err(15));
+        assert_eq!(run(&fake, &dir, "/w/a").0, Err(15i32));
     }
 
     #[test]
@@ -549,7 +549,7 @@ mod tests {
         let mut fake = Fake::new(vec![(Some(64 * GIB), vec![old(1, "/w/b")])]);
         fake.locked.set(true);
         fake.stop_after = Some(2);
-        assert_eq!(run(&fake, &dir, "/w/a"), (Err(15), String::new()));
+        assert_eq!(run(&fake, &dir, "/w/a"), (Err(15i32), String::new()));
         let fake = Fake::new(vec![(Some(64 * GIB), vec![old(1, "/w/b")])]);
         fake.locked.set(true);
         let (result, err) = run_for(&fake, &dir, "/w/a", 3 * POLL, &mut || 0);
@@ -576,32 +576,32 @@ mod tests {
         let tight = || vec![(Some(4 * GIB), vec![old(1, "/w/b"), old(2, "/w/c")])];
         let fake = Fake::new(tight());
         fake.idle.borrow_mut().push(2);
-        let mut reaps = 0;
+        let mut reaps = 0i32;
         let mut reap = || {
-            reaps += 1;
+            reaps += 1i32;
             *fake.free.borrow_mut() = vec![Some(7 * GIB)];
             *fake.servers.borrow_mut() = vec![vec![old(1, "/w/b")]];
             1
         };
         let (result, err) = run_for(&fake, &dir("freed"), "/w/a", WAIT, &mut reap);
         assert_eq!((result, err.as_str()), (Ok(()), ""));
-        assert_eq!((reaps, fake.pauses.get()), (1, 0));
+        assert_eq!((reaps, fake.pauses.get()), (1i32, 0));
 
         let mut fake = Fake::new(tight());
         fake.idle.borrow_mut().push(2);
-        let mut reaps = 0;
+        let mut reaps = 0i32;
         let mut reap = || {
-            reaps += 1;
+            reaps += 1i32;
             0
         };
         fake.stop_after = Some(3);
         let (result, err) = run_for(&fake, &dir("full"), "/w/a", WAIT, &mut reap);
-        assert_eq!(result, Err(15));
+        assert_eq!(result, Err(15i32));
         assert_eq!(
             err,
             "dx: waiting for memory to start a Bazel server: 4.0 GiB free, 1/3 servers\n"
         );
-        assert_eq!(reaps, 1, "one reap per admission");
+        assert_eq!(reaps, 1i32, "one reap per admission");
     }
 
     #[test]

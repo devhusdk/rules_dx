@@ -631,7 +631,7 @@ impl StdError for CellError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 

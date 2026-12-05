@@ -1161,7 +1161,7 @@ mod tests {
             let root = scratch.path().join("root");
             fs::create_dir_all(&root).expect("root");
             symlink(scratch.path().join("missing"), root.join(".github")).expect("symlink");
-            assert!(scaffold_dest_within_root(&root, ".github/workflows/ci.yml").is_err());
+            scaffold_dest_within_root(&root, ".github/workflows/ci.yml").unwrap_err();
             scratch.close().expect("cleanup");
         }
 

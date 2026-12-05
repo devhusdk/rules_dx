@@ -305,7 +305,7 @@ fn slot_holder_helper() {
 
 fn another_pass<T>(dir: &Path, waiter: &thread::JoinHandle<T>) {
     let mut seen = SystemTime::now();
-    let mut passes = 0;
+    let mut passes = 0i32;
     let passed = dx_test_wait::watch_until(
         &queue_dir(dir).join("ticket"),
         "another waiter pass",
@@ -317,9 +317,9 @@ fn another_pass<T>(dir: &Path, waiter: &thread::JoinHandle<T>) {
                 .max();
             if let Some(latest) = latest.filter(|latest| *latest > seen) {
                 seen = latest;
-                passes += 1;
+                passes += 1i32;
             }
-            passes >= 2 || waiter.is_finished()
+            passes >= 2i32 || waiter.is_finished()
         },
     );
     if let Err(error) = passed {
@@ -483,14 +483,14 @@ fn share_splits_the_host_over_held_slots() {
         let share = local_share(cpus, memory, reserved, held);
         (share.cpus, share.memory_mb)
     };
-    assert_eq!(share(12, 19 << 30, 0, 1), (12, 19 << 10));
-    assert_eq!(share(12, 19 << 30, 0, 2), (6, 9728));
-    assert_eq!(share(12, 19 << 30, 0, 4), (3, 4864));
-    assert_eq!(share(4, 8 << 30, 0, 4), (2, 2048));
-    assert_eq!(share(1, 8 << 30, 0, 1), (2, 8192));
-    assert_eq!(share(12, 19 << 30, 6 << 30, 2), (6, 6656));
-    assert_eq!(share(12, 4 << 30, 6 << 30, 2), (6, 1));
-    assert_eq!(share(12, 19 << 30, 0, 0), (12, 19 << 10));
+    assert_eq!(share(12, 19 << 30i32, 0, 1), (12, 19 << 10i32));
+    assert_eq!(share(12, 19 << 30i32, 0, 2), (6, 9728));
+    assert_eq!(share(12, 19 << 30i32, 0, 4), (3, 4864));
+    assert_eq!(share(4, 8 << 30i32, 0, 4), (2, 2048));
+    assert_eq!(share(1, 8 << 30i32, 0, 1), (2, 8192));
+    assert_eq!(share(12, 19 << 30i32, 6 << 30i32, 2), (6, 6656));
+    assert_eq!(share(12, 4 << 30i32, 6 << 30i32, 2), (6, 1));
+    assert_eq!(share(12, 19 << 30i32, 0, 0), (12, 19 << 10i32));
 }
 
 #[expect(unsafe_code, reason = "pre_exec has no safe form")]
@@ -685,7 +685,7 @@ fn rules_dx_gate_spans_the_whole_pool() {
     let resources = gate.resources.expect("resources");
     assert_eq!(
         (resources.cpus, resources.memory, resources.reserved),
-        (HOST.cpus, HOST.memory, 6 << 30)
+        (HOST.cpus, HOST.memory, 6 << 30i32)
     );
     assert_eq!(gate.count, 10);
     assert_eq!(gate.pool, 12);
@@ -698,7 +698,7 @@ fn rules_dx_gate_spans_the_whole_pool() {
 #[test]
 fn rules_dx_reserves_the_default_nested_servers() {
     let scratch = rules_dx_layout("dx-slots-rules-dx-");
-    assert_eq!(nested_reserve(scratch.path(), &|_| None), 3 * (2 << 30));
+    assert_eq!(nested_reserve(scratch.path(), &|_| None), 3 * (2 << 30i32));
 }
 
 #[test]
@@ -716,7 +716,7 @@ fn rules_dx_reserve_is_zero_when_tag_filters_exclude_nested_bazel() {
             format!("test --test_tag_filters={filters}\n"),
         )
         .expect("rc");
-        let want = if reserved { 3 * (2 << 30) } else { 0 };
+        let want = if reserved { 3 * (2 << 30i32) } else { 0 };
         assert_eq!(nested_reserve(scratch.path(), &|_| None), want, "{filters}");
     }
 }
@@ -725,13 +725,13 @@ fn rules_dx_reserve_is_zero_when_tag_filters_exclude_nested_bazel() {
 fn rules_dx_reserve_ignores_the_environment() {
     let scratch = rules_dx_layout("dx-slots-rules-dx-env-");
     let set = |name: &str| (name == "DX_NESTED_BAZEL_SLOTS").then(|| "5".to_owned());
-    assert_eq!(nested_reserve(scratch.path(), &set), 6 << 30);
+    assert_eq!(nested_reserve(scratch.path(), &set), 6 << 30i32);
 }
 
 #[test]
 fn auto_gate_reserve_is_the_shared_reserve_range() {
     for gib in [4u64, 8, 12, 16, 24, 64] {
-        let memory = gib << 30;
+        let memory = gib << 30i32;
         let reserved = u64::from(u16::try_from(DEFAULT_NESTED_BAZEL_SLOTS).expect("slots fit u16"))
             * BYTES_PER_NESTED_BAZEL;
         let size = sizing(BuildSlots::Auto, memory, reserved).expect("sizing");
@@ -744,7 +744,7 @@ fn auto_gate_reserve_is_the_shared_reserve_range() {
 fn a_consumer_gate_leaves_the_held_reserve_alone() {
     let scratch = dx_test_scratch::scratch("dx-slots-reserve-held-").unwrap();
     let dir = scratch.path().join("dx").join("slots");
-    let memory = 16u64 << 30;
+    let memory = 16u64 << 30i32;
     let reserve = slot_pool::reserve_range(memory, DEFAULT_NESTED_BAZEL_SLOTS);
     let held = slot_pool::hold_reserve(&dir, reserve.clone());
     assert!(held.busy.is_empty(), "{:?}", held.busy);
@@ -760,15 +760,15 @@ fn a_consumer_gate_leaves_the_held_reserve_alone() {
 
 #[test]
 fn slot_memory_parses_sizes_and_scales_counts() {
-    assert_eq!(parse_slot_memory("4g"), Some(4 << 30));
-    assert_eq!(parse_slot_memory(" 512M "), Some(512 << 20));
-    assert_eq!(parse_slot_memory("2048"), Some(2048 << 20));
+    assert_eq!(parse_slot_memory("4g"), Some(4 << 30i32));
+    assert_eq!(parse_slot_memory(" 512M "), Some(512 << 20i32));
+    assert_eq!(parse_slot_memory("2048"), Some(2048 << 20i32));
     for bad in ["", "0", "g", "-1g", "1.5g", "4x"] {
         assert_eq!(parse_slot_memory(bad), None, "{bad}");
     }
     let env =
         |value: &'static str| move |name: &str| (name == SLOT_MEMORY_ENV).then(|| value.to_owned());
-    assert_eq!(slot_bytes(&env("6g")), 6 << 30);
+    assert_eq!(slot_bytes(&env("6g")), 6 << 30i32);
     assert_eq!(slot_bytes(&env("nope")), BYTES_PER_SLOT);
     assert_eq!(slot_bytes(&|_: &str| None), BYTES_PER_SLOT);
     let memory = per_slot_scaled(24 << 30, 6 << 30);
@@ -787,18 +787,18 @@ fn a_worktree_slot_server_idles_for_a_quarter_of_an_hour() {
 
 #[test]
 fn a_16_cpu_30_gib_rules_dx_host_runs_several_slots() {
-    let memory = 30u64 << 30;
+    let memory = 30u64 << 30i32;
     let reserved = DEFAULT_NESTED_BAZEL_SLOTS * BYTES_PER_NESTED_BAZEL;
     let size = sizing(BuildSlots::Auto, memory, reserved).expect("auto");
     assert_eq!(size.count, 8);
     let next = local_share(16, memory, reserved, 2);
-    assert_eq!((next.cpus, next.memory_mb), (8, 12 << 10));
+    assert_eq!((next.cpus, next.memory_mb), (8, 12 << 10i32));
 }
 
 #[test]
 fn available_memory_text_parses() {
     let text = "MemTotal: 4096 kB\nMemAvailable:    2048 kB\n";
-    assert_eq!(parse_mem_available(text), Some(2 << 20));
+    assert_eq!(parse_mem_available(text), Some(2 << 20i32));
     assert_eq!(parse_mem_available("MemAvailable: x kB\n"), None);
     assert_eq!(parse_mem_available("MemTotal: 1 kB\n"), None);
 }
@@ -810,12 +810,12 @@ fn memory_text_parses() {
         Some(2048 * 1024)
     );
     assert_eq!(parse_meminfo("MemFree: 1 kB\n"), None);
-    assert_eq!(parse_cgroup_limit("8589934592\n"), Some(8 << 30));
+    assert_eq!(parse_cgroup_limit("8589934592\n"), Some(8 << 30i32));
     assert_eq!(parse_cgroup_limit("max\n"), None);
     assert_eq!(parse_cgroup_limit("9223372036854771712\n"), None);
     assert_eq!(parse_cgroup_limit("9223372036854710272\n"), None);
     assert_eq!(parse_cgroup_limit("-1\n"), None);
-    assert_eq!(parse_cgroup_limit("2147483648\n"), Some(2 << 30));
+    assert_eq!(parse_cgroup_limit("2147483648\n"), Some(2 << 30i32));
 }
 
 #[test]
@@ -882,16 +882,16 @@ fn slot_runner_marks_children_while_the_slot_is_held() {
     let argv = ["bazel".to_owned()];
     let cwd = scratch.path();
     let env = [("KEEP", "yes")];
-    assert_eq!(held.run(&argv, cwd, &env).expect("run").code, Some(0));
+    assert_eq!(held.run(&argv, cwd, &env).expect("run").code, Some(0i32));
     assert_eq!(
         held.run_withdrawable(&argv, cwd, &env, &|| true)
             .expect("withdrawable")
             .map(|status| status.code),
-        Some(Some(4))
+        Some(Some(4i32))
     );
     assert_eq!(
         held.run_hermetic(&argv, cwd, &env).expect("hermetic").code,
-        Some(3)
+        Some(3i32)
     );
     assert_eq!(held.free_disk_bytes(cwd), Some(9));
     let marked = vec![
@@ -1245,7 +1245,7 @@ fn waiters_get_slots_in_arrival_order() {
     let order = Arc::new(Mutex::new(Vec::new()));
     let mut notices = Vec::new();
     let mut waiters = Vec::new();
-    for id in 0..3 {
+    for id in 0i32..3i32 {
         let (sender, receiver) = mpsc::channel();
         let dir = dir.clone();
         let order = order.clone();
@@ -1267,7 +1267,7 @@ fn waiters_get_slots_in_arrival_order() {
     for waiter in waiters {
         waiter.join().expect("join");
     }
-    assert_eq!(*order.lock().expect("order"), vec![0, 1, 2]);
+    assert_eq!(*order.lock().expect("order"), vec![0i32, 1i32, 2i32]);
     assert_eq!(
         notices,
         vec![
@@ -1308,7 +1308,7 @@ fn an_unlocked_ticket_does_not_block_and_is_swept() {
     let scratch = dx_test_scratch::scratch("dx-slots-swept-").unwrap();
     let dir = scratch.path().join("slots");
     fs::create_dir_all(queue_dir(&dir)).expect("queue");
-    let dead = queue_dir(&dir).join(format!("ticket-{:020}.lock", 7));
+    let dead = queue_dir(&dir).join(format!("ticket-{:020}.lock", 7i32));
     fs::write(&dead, b"").expect("dead ticket");
     fs::write(queue_dir(&dir).join("ticket-x.lock"), b"").expect("odd name");
     let slot = acquire(&dir, 1, "a", &mut |_| panic!("must not wait")).expect("slot");
@@ -1485,10 +1485,10 @@ fn count(n: usize) -> BuildSlots {
 #[test]
 fn auto_sizing_matches_memory_sizing() {
     for (memory, reserved) in [
-        (64u64 << 30, 0u64),
-        (64 << 30, 6 << 30),
-        (2 << 30, 0),
-        (19 << 30, 6 << 30),
+        (64u64 << 30i32, 0u64),
+        (64 << 30i32, 6 << 30i32),
+        (2 << 30i32, 0),
+        (19 << 30i32, 6 << 30i32),
     ] {
         let count = slot_count(memory, reserved);
         assert_eq!(
@@ -1504,7 +1504,7 @@ fn auto_sizing_matches_memory_sizing() {
 
 #[test]
 fn count_sizing_keeps_the_reserve_width_above_n() {
-    let memory = 30u64 << 30;
+    let memory = 30u64 << 30i32;
     assert_eq!(
         sizing(count(2), memory, 0),
         Some(Sizing { count: 2, pool: 2 })
@@ -1914,7 +1914,7 @@ fn a_skipped_slot_warns_once() {
         let gate = Gate::new(dir, 2, "a".to_owned(), json);
         let mut err = Vec::new();
         let mut events = Vec::new();
-        for _ in 0..2 {
+        for _ in 0i32..2i32 {
             let slot = gate.clone().take(Command::Test, &mut err, &mut events);
             assert!(matches!(slot, Ok(Some(ref slot)) if slot.index == 1));
         }
@@ -2140,7 +2140,7 @@ fn a_waiter_polls_while_it_waits() {
         )
         .expect("second")
     });
-    for _ in 0..2 {
+    for _ in 0i32..2i32 {
         poll_seen
             .recv_timeout(Duration::from_secs(30))
             .expect("waiter never polled");
@@ -2268,7 +2268,7 @@ fn a_wait_reaps_once_keeping_holders_waiters_and_itself() {
         )
     );
     let notice = wait_notice(&events);
-    assert_eq!(notice["reaped_servers"], 2);
+    assert_eq!(notice["reaped_servers"], 2i32);
     assert!(
         notice["message"]
             .as_str()
@@ -2284,7 +2284,7 @@ fn a_wait_that_stops_nothing_keeps_the_plain_line_and_reports_zero() {
     let (err, events) = wait_behind_holder(&dir, gate);
     assert_eq!(calls.lock().expect("reaps").len(), 1);
     assert_eq!(err.trim(), format!("dx: {}", wait_message("/w/holder")));
-    assert_eq!(wait_notice(&events)["reaped_servers"], 0);
+    assert_eq!(wait_notice(&events)["reaped_servers"], 0i32);
 }
 
 #[test]
@@ -2310,7 +2310,7 @@ fn another_reaping_waiter_skips_the_reap() {
     drop(busy);
     assert_eq!(calls.lock().expect("reaps").len(), 0);
     assert_eq!(err.trim(), format!("dx: {}", wait_message("/w/holder")));
-    assert_eq!(wait_notice(&events)["reaped_servers"], 0);
+    assert_eq!(wait_notice(&events)["reaped_servers"], 0i32);
 }
 
 #[test]
@@ -2336,18 +2336,18 @@ fn reaped_suffix_counts_servers() {
 fn a_free_slot_never_polls() {
     let scratch = dx_test_scratch::scratch("dx-slots-nopoll-").unwrap();
     let dir = scratch.path().join("slots");
-    let mut polls = 0;
+    let mut polls = 0i32;
     let slot = acquire_with(
         &dir,
         1,
         "tree",
         &mut |_, _| {},
-        &mut || polls += 1,
+        &mut || polls += 1i32,
         &mut |_, _| {},
     )
     .expect("slot");
     assert_eq!(slot.index, 0);
-    assert_eq!(polls, 0);
+    assert_eq!(polls, 0i32);
 }
 
 #[test]

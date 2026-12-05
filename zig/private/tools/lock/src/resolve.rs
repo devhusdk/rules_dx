@@ -64,7 +64,7 @@ fn strip_comments(text: &str) -> String {
 }
 
 fn matching_brace(text: &str, start: usize) -> usize {
-    let mut depth = 1_i32;
+    let mut depth = 1i32;
     let mut quoted = false;
     let mut escaped = false;
     let Some(rest) = text.get(start..) else {
@@ -78,10 +78,10 @@ fn matching_brace(text: &str, start: usize) -> usize {
         } else if ch == '"' {
             quoted = !quoted;
         } else if !quoted && ch == '{' {
-            depth += 1;
+            depth += 1i32;
         } else if !quoted && ch == '}' {
-            depth -= 1;
-            if depth == 0 {
+            depth -= 1i32;
+            if depth == 0i32 {
                 return start + at;
             }
         }
@@ -270,7 +270,7 @@ impl<'a> Zig<'a> {
     }
 }
 
-const MEMBER_LIMIT: u64 = 8 << 20_i32;
+const MEMBER_LIMIT: u64 = 8 << 20i32;
 
 #[derive(Clone, Copy)]
 enum Kind {
@@ -324,9 +324,9 @@ impl Members {
 }
 
 const LIMITS: dx_archive::Limits = dx_archive::Limits {
-    max_entries: 1 << 16_i32,
+    max_entries: 1 << 16i32,
     max_entry_bytes: MEMBER_LIMIT,
-    max_total_bytes: 64 << 20_i32,
+    max_total_bytes: 64 << 20i32,
 };
 
 const XZ_TAR_LIMIT: u64 = 2 * LIMITS.max_total_bytes;

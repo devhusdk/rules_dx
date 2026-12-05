@@ -62,7 +62,7 @@ pub fn run_process(args: &[String]) -> i32 {
 /// The usage line shown for a rejected invocation.
 #[must_use]
 #[inline]
-pub fn usage() -> &'static str {
+pub const fn usage() -> &'static str {
     "usage: rust_extract --json FILE --package NAME --crate NAME --srcs-file FILE [--generated PATH]... --out FILE"
 }
 
@@ -297,7 +297,7 @@ fn kept_aliases(aliases: &[AliasCand]) -> BTreeMap<(&str, Id), (usize, &AliasCan
     kept
 }
 
-fn rank_of(cand: &Cand<'_>) -> u8 {
+const fn rank_of(cand: &Cand<'_>) -> u8 {
     match *cand {
         Cand::Entry(_, e) => e.rank,
         Cand::Alias(_, a) => a.rank,
@@ -900,7 +900,7 @@ fn item_label(item: &Item) -> String {
         .unwrap_or_else(|| format!("item {}", item.id.0))
 }
 
-fn kind_of(inner: &ItemEnum) -> Option<SymbolKind> {
+const fn kind_of(inner: &ItemEnum) -> Option<SymbolKind> {
     Some(match *inner {
         ItemEnum::Module(ref module) if module.is_stripped => return None,
         ItemEnum::Module(_) => SymbolKind::Module,
@@ -922,7 +922,7 @@ fn kind_of(inner: &ItemEnum) -> Option<SymbolKind> {
     })
 }
 
-fn member_kind(inner: &ItemEnum) -> Option<SymbolKind> {
+const fn member_kind(inner: &ItemEnum) -> Option<SymbolKind> {
     Some(match *inner {
         ItemEnum::Function(_) => SymbolKind::Method,
         ItemEnum::AssocConst { .. } => SymbolKind::Constant,
@@ -948,7 +948,7 @@ fn member_kind(inner: &ItemEnum) -> Option<SymbolKind> {
     })
 }
 
-fn item_namespace(inner: &ItemEnum) -> (u8, &'static str) {
+const fn item_namespace(inner: &ItemEnum) -> (u8, &'static str) {
     match *inner {
         ItemEnum::Module(_) => (0, "mod"),
         ItemEnum::Struct(_) => (0, "struct"),
@@ -976,7 +976,7 @@ fn item_namespace(inner: &ItemEnum) -> (u8, &'static str) {
     }
 }
 
-fn member_namespace(kind: SymbolKind) -> (u8, &'static str) {
+const fn member_namespace(kind: SymbolKind) -> (u8, &'static str) {
     match kind {
         SymbolKind::EnumVariant => (0, "variant"),
         SymbolKind::Field => (0, "field"),
@@ -998,7 +998,7 @@ fn member_namespace(kind: SymbolKind) -> (u8, &'static str) {
     }
 }
 
-fn summary_namespace(kind: rustdoc_types::ItemKind) -> (u8, &'static str) {
+const fn summary_namespace(kind: rustdoc_types::ItemKind) -> (u8, &'static str) {
     use rustdoc_types::ItemKind as K;
     match kind {
         K::Module => (0, "mod"),
@@ -1026,7 +1026,7 @@ fn summary_namespace(kind: rustdoc_types::ItemKind) -> (u8, &'static str) {
     }
 }
 
-fn summary_kind(kind: rustdoc_types::ItemKind) -> SymbolKind {
+const fn summary_kind(kind: rustdoc_types::ItemKind) -> SymbolKind {
     use rustdoc_types::ItemKind as K;
     match kind {
         K::Module => SymbolKind::Module,

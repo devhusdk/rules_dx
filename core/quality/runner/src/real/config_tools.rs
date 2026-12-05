@@ -898,10 +898,10 @@ fn scan_bicep(
         let (workspace, absolute) = (&pair.0, &pair.1);
         let invocation = commands::bicep_build_stdout(bicep, absolute);
         let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-        if out.code != Some(0) && bicep_build_compile_error(&out.stderr) {
+        if out.code != Some(0i32) && bicep_build_compile_error(&out.stderr) {
             continue;
         }
-        if out.code != Some(0) {
+        if out.code != Some(0i32) {
             return Err(execution(
                 tool_id,
                 format!(

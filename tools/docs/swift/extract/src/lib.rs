@@ -134,7 +134,7 @@ impl Error for SwiftExtractError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
@@ -861,7 +861,7 @@ fn split_doc(lines: &[String]) -> (String, Vec<(String, String)>, Option<String>
 /// Usage.
 #[must_use]
 #[inline]
-pub fn usage() -> &'static str {
+pub const fn usage() -> &'static str {
     "usage: swift_extract --graphs DIR --sources FILE --module NAME --out FILE --package NAME [--config TEXT]"
 }
 

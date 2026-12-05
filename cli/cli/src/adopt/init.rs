@@ -115,7 +115,7 @@ impl Target {
     }
 }
 
-fn ci_name(ci: Ci) -> &'static str {
+const fn ci_name(ci: Ci) -> &'static str {
     match ci {
         Ci::Github => "github",
         Ci::Gitlab => "gitlab",
@@ -335,7 +335,7 @@ pub(crate) fn execute_init(
         out,
         err,
     );
-    if code == 0
+    if code == 0i32
         && !summaries_suppressed(invocation)
         && let Err(exit) = check_stdout_write(write!(
             out,
@@ -352,7 +352,7 @@ fn dx_on_path(path: Option<OsString>) -> bool {
     path.is_some_and(|found| lookup::find_command_in(&found, "dx").is_some())
 }
 
-fn dx_runner(on_path: bool) -> &'static str {
+const fn dx_runner(on_path: bool) -> &'static str {
     if on_path { "dx" } else { "tools/dx" }
 }
 
@@ -689,7 +689,7 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let apply = invocation(&["init", "--apply", "--accept-license", "cuda-eula"]);
         let (code, out, err) = run(&apply, &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         let module = fs::read_to_string(root.join("MODULE.bazel")).expect("module");
         assert!(
             module.contains(&format!(
@@ -699,7 +699,7 @@ mod tests {
             )),
             "{module}"
         );
-        assert_eq!(run(&apply, &root).0, 0);
+        assert_eq!(run(&apply, &root).0, 0i32);
         assert_eq!(
             fs::read_to_string(root.join("MODULE.bazel")).expect("module"),
             module
@@ -723,50 +723,50 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let apply = invocation(&["init", "--apply", "--agents=claude"]);
         let check = invocation(&["init"]);
-        assert_eq!(run(&apply, &root).0, 0);
-        assert_eq!(run(&check, &root).0, 0);
+        assert_eq!(run(&apply, &root).0, 0i32);
+        assert_eq!(run(&check, &root).0, 0i32);
         fs::write(root.join(".claude/settings.json"), "{}\n").expect("empty");
         let (code, _out, err) = run(&check, &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(
             err.contains("stale .claude/settings.json (lacks hooks: "),
             "{err}"
         );
-        assert_eq!(run(&apply, &root).0, 0);
+        assert_eq!(run(&apply, &root).0, 0i32);
         fs::write(root.join("AGENTS.md"), "# Mine\n").expect("no block");
         let (code, _out, err) = run(&check, &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("stale AGENTS.md"), "{err}");
-        assert_eq!(run(&apply, &root).0, 0);
+        assert_eq!(run(&apply, &root).0, 0i32);
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("no import");
         let (code, _out, err) = run(&check, &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("stale CLAUDE.md (lacks @AGENTS.md)"), "{err}");
-        assert_eq!(run(&apply, &root).0, 0);
+        assert_eq!(run(&apply, &root).0, 0i32);
         let (code, out, _err) = run(&check, &root);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
     }
 
     #[test]
     fn default_apply_writes_no_tool_files_and_check_is_clean() {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-no-tools-").unwrap();
         let root = scratch.path().to_path_buf();
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0);
+        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         assert!(root.join("AGENTS.md").exists());
         for path in ["CLAUDE.md", ".claude", ".codex", ".gemini"] {
             assert!(!root.join(path).exists(), "{path}");
         }
-        assert_eq!(run(&invocation(&["init"]), &root).0, 0);
+        assert_eq!(run(&invocation(&["init"]), &root).0, 0i32);
     }
 
     #[test]
     fn agents_on_an_existing_repo_adds_only_that_tools_files() {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-add-agent-").unwrap();
         let root = scratch.path().to_path_buf();
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0);
+        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         let add = invocation(&["init", "--apply", "--agents=claude,claude"]);
         let (code, out, err) = run(&add, &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let wrote: Vec<&str> = out
             .lines()
             .filter(|line| line.starts_with("wrote "))
@@ -778,7 +778,7 @@ mod tests {
         );
         assert!(!root.join(".codex").exists() && !root.join(".gemini").exists());
         let (code, out, _err) = run(&add, &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(!out.contains("wrote "), "{out}");
     }
 
@@ -787,10 +787,10 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-deleted-tool-").unwrap();
         let root = scratch.path().to_path_buf();
         let apply = invocation(&["init", "--apply", "--agents=claude"]);
-        assert_eq!(run(&apply, &root).0, 0);
+        assert_eq!(run(&apply, &root).0, 0i32);
         fs::remove_file(root.join(".claude/settings.json")).expect("remove");
-        assert_eq!(run(&invocation(&["init"]), &root).0, 0);
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0);
+        assert_eq!(run(&invocation(&["init"]), &root).0, 0i32);
+        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         assert!(!root.join(".claude/settings.json").exists());
     }
 
@@ -799,17 +799,17 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-absent-").unwrap();
         let root = scratch.path().to_path_buf();
         fs::write(root.join("README.md"), "# Demo\n").expect("readme");
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0);
+        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         fs::remove_file(root.join("AGENTS.md")).expect("remove");
         let (code, out, err) = run(&invocation(&["init"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(
             err.contains("init absent: AGENTS.md (run `dx init --apply` to recreate)"),
             "{err}"
         );
         assert!(!out.contains("init current"), "{out}");
         let (code, out, err) = run(&invocation(&["init", "--output=json"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(
             events(&out).iter().any(|error| {
                 error["event"] == "notice"
@@ -820,10 +820,10 @@ mod tests {
             }),
             "{out}"
         );
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0);
+        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         assert!(root.join("AGENTS.md").exists());
         let (code, out, _err) = run(&invocation(&["init"]), &root);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         assert!(out.contains("init current"), "{out}");
     }
 
@@ -831,9 +831,9 @@ mod tests {
     fn a_named_agent_with_a_missing_file_is_drift_and_the_hint_keeps_the_flag() {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-named-agent-").unwrap();
         let root = scratch.path().to_path_buf();
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0);
+        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         let (code, _out, err) = run(&invocation(&["init", "--agents=codex"]), &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("missing .codex/hooks.json"), "{err}");
         assert!(err.contains("dx init --apply --agents=codex"), "{err}");
     }
@@ -844,7 +844,7 @@ mod tests {
         let root = scratch.path().to_path_buf();
         fs::write(root.join(".vscode"), "file\n").expect("blocker");
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(out.is_empty(), "{out}");
         assert!(err.contains("init_failed"), "{err}");
         assert!(err.contains(".vscode is not a directory"), "{err}");
@@ -861,11 +861,11 @@ mod tests {
         let mut out = Truncated::after_lines(1);
         let mut err = Vec::new();
         let code = execute_adoption(&inv, env(&root, &mut out, &mut err));
-        assert_eq!(code, 141);
+        assert_eq!(code, 141i32);
         for path in ["tools/dx", "AGENTS.md"] {
             assert!(root.join(path).exists(), "{path}");
         }
-        assert_eq!(run(&invocation(&["init"]), &root).0, 0);
+        assert_eq!(run(&invocation(&["init"]), &root).0, 0i32);
     }
 
     #[test]
@@ -875,7 +875,7 @@ mod tests {
         fs::create_dir_all(root.join(".dx")).expect("dx");
         fs::write(root.join(".dx/pins"), "v1\n").expect("pin");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("init_failed"), "{err}");
         assert!(!root.join(".gitignore").exists());
         assert!(!root.join("tools").exists());
@@ -886,7 +886,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-check-stale-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         fs::write(
             root.join("tools/dx"),
             "#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n",
@@ -898,15 +898,15 @@ mod tests {
         )
         .expect("cmd launcher");
         let (code, _out, err) = run(&invocation(&["init"]), &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(
             err.contains("init drift: stale tools/dx, tools/dx.cmd"),
             "{err}"
         );
         let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         let (code, out, _err) = run(&invocation(&["init"]), &root);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
     }
 
     #[test]
@@ -915,10 +915,10 @@ mod tests {
             let scratch = dx_test_scratch::scratch("dx-adopt-init-check-pin-").unwrap();
             let root = scratch.path().to_path_buf();
             let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-            assert_eq!(code, 0);
+            assert_eq!(code, 0i32);
             fs::write(root.join(".dx/pins"), format!("{bad}\n")).expect("pin");
             let (code, _out, err) = run(&invocation(&["init"]), &root);
-            assert_eq!(code, 1, "{bad:?}");
+            assert_eq!(code, 1i32, "{bad:?}");
             assert!(
                 err.contains("init drift: ") && err.contains("invalid .dx/pins"),
                 "{err}"
@@ -926,7 +926,7 @@ mod tests {
             assert!(err.contains("dx init --apply"), "{err}");
             dx_adopt::write_version_pin(&root, dx_adopt::DX_VERSION).expect("fix");
             let (code, out, _err) = run(&invocation(&["init"]), &root);
-            assert_eq!(code, 0, "{out}");
+            assert_eq!(code, 0i32, "{out}");
             assert!(out.contains("init current"), "{out}");
         }
     }
@@ -936,11 +936,11 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-check-pin-dir-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         fs::remove_file(root.join(".dx/pins")).expect("pin");
         fs::create_dir_all(root.join(".dx/pins")).expect("pin dir");
         let (code, _out, err) = run(&invocation(&["init"]), &root);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("init_failed"), "{err}");
         let pins = Path::new(".dx").join("pins");
         assert!(err.contains(&pins.display().to_string()), "{err}");
@@ -952,7 +952,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-apply-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, _out, _err) = run(&inv, &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(root.join(".dx/pins").exists());
         assert!(root.join(".devcontainer/devcontainer.json").exists());
         assert!(root.join(".claude/settings.json").exists());
@@ -989,14 +989,14 @@ mod tests {
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("seed");
         let inv = invocation(&["init", "--apply"]);
         let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(out.contains("wrote CLAUDE.md"), "{out}");
         assert_eq!(
             fs::read_to_string(root.join("CLAUDE.md")).expect("claude"),
             "# Mine\n\n@AGENTS.md\n"
         );
         let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(!out.contains("CLAUDE.md"), "{out}");
     }
 
@@ -1007,7 +1007,7 @@ mod tests {
         fs::create_dir_all(root.join(".claude")).expect("dir");
         fs::write(root.join(".claude/settings.json"), "{\"hooks\": {}}\n").expect("seed");
         let (code, out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(out.contains("wrote .claude/settings.json"), "{out}");
         let text = fs::read_to_string(root.join(".claude/settings.json")).expect("read");
         for rule in setup::allow_rules().into_iter().chain(setup::ask_rules()) {
@@ -1019,12 +1019,12 @@ mod tests {
     fn init_check_reports_a_bazelignore_without_dx_as_stale() {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-bazelignore-stale-").unwrap();
         let root = scratch.path().to_path_buf();
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0);
+        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         let check = invocation(&["init"]);
-        assert_eq!(run(&check, &root).0, 0);
+        assert_eq!(run(&check, &root).0, 0i32);
         fs::write(root.join(".bazelignore"), "node_modules\n").expect("edit");
         let (code, _out, err) = run(&check, &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains("stale .bazelignore"), "{err}");
         assert!(err.contains("run `dx init --apply`"), "{err}");
     }
@@ -1036,7 +1036,7 @@ mod tests {
         let root = scratch.path().to_path_buf();
         fs::write(root.join(".bazelignore"), "node_modules\n").expect("seed");
         let (code, _out, err) = run(&inv, &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(
             err.contains(
                 "dx: .bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state"
@@ -1049,7 +1049,7 @@ mod tests {
         );
         fs::write(root.join(".bazelignore"), "node_modules\n.dx/local\n").expect("seed");
         let (code, _out, err) = run(&inv, &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(!err.contains("lacks .dx"), "{err}");
         assert_eq!(
             fs::read_to_string(root.join(".bazelignore")).expect("read"),
@@ -1065,7 +1065,7 @@ mod tests {
             .expect("git init");
         fs::write(root.join(".gitignore"), ".dx/\n").expect("seed");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(
             err.contains(
                 ".gitignore hides .dx; ignore /.dx/local/ instead of .dx/ so the generated .dx files are committed"
@@ -1081,7 +1081,7 @@ mod tests {
         fs::write(root.join("AGENTS.md"), "# Mine\n\nKeep this.\n").expect("seed");
         let inv = invocation(&["init", "--apply"]);
         let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(out.contains("wrote AGENTS.md"), "{out}");
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
         assert!(agents.starts_with("# Mine\n\nKeep this.\n"), "{agents}");
@@ -1090,7 +1090,7 @@ mod tests {
             "{agents}"
         );
         let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(!out.contains("AGENTS.md"), "{out}");
         assert_eq!(
             fs::read_to_string(root.join("AGENTS.md")).expect("agents"),
@@ -1103,21 +1103,21 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-plan-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         let module = format!(
             "bazel_dep(name = \"rules_dx\", version = \"{}\")\nbazel_dep(name = \"rules_rust\", version = \"0.60.0\")\n",
             dx_adopt::DX_VERSION
         );
         fs::write(root.join("MODULE.bazel"), &module).expect("module");
         let (code, out, err) = run(&invocation(&["init"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(out.contains("override conflicts:\n  none"), "{out}");
     }
 
     fn adopted_root(name: &str, extra: &str) -> PathBuf {
         let root = dx_test_scratch::scratch(name).unwrap().keep();
         let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         let module = format!(
             "bazel_dep(name = \"rules_dx\", version = \"{}\")\nbazel_dep(name = \"rules_rust\", version = \"0.60.0\")\n{extra}",
             dx_adopt::DX_VERSION
@@ -1139,7 +1139,7 @@ mod tests {
             "single_version_override(module_name = \"rules_cc\", version = \"0.1.0\")\n",
         );
         let (code, out, err) = run(&invocation(&["init", "--output=json"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         let all = events(&out);
         let plan: Vec<_> = all
             .iter()
@@ -1150,7 +1150,7 @@ mod tests {
         assert_eq!(file["kind"], "override_conflict");
         assert_eq!(file["subject"], "rules_cc");
         assert_eq!(file["path"], "MODULE.bazel");
-        assert_eq!(file["line"], 3);
+        assert_eq!(file["line"], 3i32);
         assert_eq!(file["strength"], "advisory");
         assert!(file["hint"].as_str().is_some_and(|head| !head.is_empty()));
     }
@@ -1185,7 +1185,7 @@ mod tests {
             "single_version_override(module_name = \"rules_rust\", version = \"0.1.0\")\n",
         );
         let (code, out, err) = run(&invocation(&["init", "--output=json"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(
             events(&out)
                 .iter()
@@ -1200,7 +1200,7 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let inv = invocation(&["init"]);
         let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(!err.contains("init_failed"), "{err}");
         assert!(out.starts_with("would create "), "{out}");
         assert!(out.contains("--apply"), "{out}");
@@ -1208,11 +1208,11 @@ mod tests {
         assert!(!root.join(".devcontainer/devcontainer.json").exists());
         let inv = invocation(&["init", "--apply"]);
         let (code, _out, _err) = run(&inv, &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(root.join(".dx/pins").exists());
         let inv = invocation(&["init"]);
         let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         assert!(out.contains("current"), "{out}");
     }
 
@@ -1256,12 +1256,12 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-dir-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init", "nested/Demo App"]), &root);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(out.contains("\n    MODULE.bazel\n"), "{out}");
         assert!(out.contains("dx init nested/Demo App --apply"), "{out}");
         assert!(!root.join("nested").exists(), "check must not write");
         let (code, out, err) = run(&invocation(&["init", "--apply", "nested/Demo App"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(
             out.contains("wrote nested/Demo App/MODULE.bazel\n"),
             "{out}"
@@ -1274,7 +1274,7 @@ mod tests {
         assert!(dir.join("tools/dx").is_file());
         assert!(!root.join(".dx").exists(), "the parent stays untouched");
         let (code, out, err) = run(&invocation(&["init", "nested/Demo App"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("init current: demo_app"), "{out}");
     }
 
@@ -1283,14 +1283,14 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-reapply-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, _out, err) = run(&invocation(&["init", "--apply", "demo"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let module = root.join("demo/MODULE.bazel");
         let source = root.join("demo/notes.txt");
         let edited_module = format!("{}# edited\n", fs::read_to_string(&module).expect("module"));
         fs::write(&module, &edited_module).expect("edit module");
         fs::write(&source, "edited\n").expect("source");
         let (code, _out, err) = run(&invocation(&["init", "--apply", "demo"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert_eq!(fs::read_to_string(&module).expect("module"), edited_module);
         assert_eq!(fs::read_to_string(&source).expect("source"), "edited\n");
     }
@@ -1307,7 +1307,7 @@ mod tests {
         )
         .expect("module");
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("wrote .bazelversion\n"), "{out}");
         assert!(root.join(".bazelversion").is_file());
     }
@@ -1318,7 +1318,7 @@ mod tests {
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join("src")).expect("src");
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("wrote MODULE.bazel\n"), "{out}");
         assert!(root.join("MODULE.bazel").is_file());
         assert!(!err.contains("existing repo"), "{err}");
@@ -1329,7 +1329,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-plan-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init"]), &root);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(!err.contains("init_failed"), "{err}");
         assert!(out.starts_with("would create "), "{out}");
         assert!(out.contains("\n  tools\n    tools/dx\n"), "{out}");
@@ -1345,7 +1345,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-next-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.ends_with(&next_steps(host_runner(), false)), "{out}");
     }
 
@@ -1383,7 +1383,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-github-notes-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init", "--apply", "--ci=github"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let text = format!("{out}{err}");
         for needle in [
             "dx-ci (aggregate)",
@@ -1397,7 +1397,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-no-github-notes-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init", "--apply", "--ci=gitlab"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(!format!("{out}{err}").contains("dx-ci (aggregate)"));
     }
 
@@ -1417,7 +1417,7 @@ mod tests {
         fs::write(root.join("LICENSE"), "license\n").expect("license");
         fs::write(root.join(".gitignore"), "target/\n").expect("ignore");
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("wrote MODULE.bazel\n"), "{out}");
         assert!(root.join("MODULE.bazel").is_file());
         assert!(root.join(".bazelversion").is_file());
@@ -1432,7 +1432,7 @@ mod tests {
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             &root,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         for path in [
             ".dx/pins",
             ".gitignore",
@@ -1449,7 +1449,7 @@ mod tests {
             assert!(root.join(path).exists(), "{path}");
         }
         let check = invocation(&["init"]);
-        assert_eq!(run(&check, &root).0, 0);
+        assert_eq!(run(&check, &root).0, 0i32);
         for path in [
             ".envrc",
             ".devcontainer/devcontainer.json",
@@ -1460,7 +1460,7 @@ mod tests {
         ] {
             fs::remove_file(root.join(path)).expect("remove");
             let (code, out, err) = run(&check, &root);
-            assert_eq!(code, 0, "{path}: {out}{err}");
+            assert_eq!(code, 0i32, "{path}: {out}{err}");
         }
         for path in [
             ".dx/pins",
@@ -1472,7 +1472,7 @@ mod tests {
             let saved = fs::read(root.join(path)).expect("read");
             fs::remove_file(root.join(path)).expect("remove");
             let (code, _out, err) = run(&check, &root);
-            assert_eq!(code, 1, "{path}");
+            assert_eq!(code, 1i32, "{path}");
             assert!(
                 err.contains(&format!("missing {path}")) || err.contains(path),
                 "{path}: {err}"
@@ -1507,10 +1507,10 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-twice-").unwrap();
         let root = scratch.path().to_path_buf();
         let inv = invocation(&["init", "--apply"]);
-        assert_eq!(run(&inv, &root).0, 0);
+        assert_eq!(run(&inv, &root).0, 0i32);
         let before = tree(&root);
         let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(!out.contains("wrote "), "{out}");
         assert_eq!(tree(&root), before);
     }
@@ -1520,7 +1520,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-dir-twice-").unwrap();
         let root = scratch.path().to_path_buf();
         let inv = invocation(&["init", "--apply", "demo"]);
-        assert_eq!(run(&inv, &root).0, 0);
+        assert_eq!(run(&inv, &root).0, 0i32);
         let rc = fs::read_to_string(root.join("demo/.bazelrc")).expect("bazelrc");
         assert!(
             rc.lines()
@@ -1530,7 +1530,7 @@ mod tests {
         assert!(!rc.contains("--registry"), "{rc}");
         let before = tree(&root);
         let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(!out.contains("wrote "), "{out}");
         assert_eq!(tree(&root), before);
     }
@@ -1540,13 +1540,13 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-stale-pin-").unwrap();
         let root = scratch.path().to_path_buf();
         let inv = invocation(&["init", "--apply"]);
-        assert_eq!(run(&inv, &root).0, 0);
+        assert_eq!(run(&inv, &root).0, 0i32);
         let ci = root.join(".github/workflows/ci.yml");
         let fresh = fs::read_to_string(&ci).expect("read");
         let stale = fresh.replace(dx_adopt::CONSUMER_WORKFLOW_PIN, "0.0.1");
         fs::write(&ci, &stale).expect("stale");
         let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("wrote .github/workflows/ci.yml"), "{out}");
         assert_eq!(fs::read_to_string(&ci).expect("read"), fresh);
     }

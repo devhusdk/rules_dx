@@ -43,13 +43,13 @@ pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> M
     let eol = crate::block::eol(ours);
 
     let mut out = String::with_capacity(ours.len().max(theirs.len()));
-    let mut hunks = 0_usize;
-    let (mut i, mut o, mut t) = (0_usize, 0_usize, 0_usize);
+    let mut hunks = 0usize;
+    let (mut i, mut o, mut t) = (0usize, 0usize, 0usize);
     loop {
         let synced = to_ours.get(i) == Some(&Some(o)) && to_theirs.get(i) == Some(&Some(t));
         if let (true, Some(line)) = (synced, base.get(i)) {
             out.push_str(line);
-            (i, o, t) = (i + 1_usize, o + 1_usize, t + 1_usize);
+            (i, o, t) = (i + 1usize, o + 1usize, t + 1usize);
             continue;
         }
         if i >= base.len() && o >= our.len() && t >= their.len() {
@@ -66,7 +66,7 @@ pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> M
         } else if y == b || x == y {
             x.iter().for_each(|l| out.push_str(l));
         } else {
-            hunks += 1_usize;
+            hunks += 1usize;
             marker(&mut out, "<<<<<<<", labels.ours, eol);
             side(&mut out, x, eol);
             marker(&mut out, "|||||||", labels.base, eol);
@@ -106,7 +106,7 @@ fn matches(old: &[&str], new: &[&str]) -> Vec<Option<usize>> {
             len,
         } = op
         {
-            for n in 0_usize..len {
+            for n in 0usize..len {
                 if let Some(slot) = map.get_mut(old_index + n) {
                     *slot = Some(new_index + n);
                 }

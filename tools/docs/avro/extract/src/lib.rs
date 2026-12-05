@@ -135,7 +135,7 @@ pub fn run_process(args: &[String]) -> i32 {
 /// Usage.
 #[must_use]
 #[inline]
-pub fn usage() -> &'static str {
+pub const fn usage() -> &'static str {
     "usage: avro_extract --package NAME --out FILE (--schema FILE=SRC | --schema-dir DIR=SRC)... [--generated SRC]..."
 }
 

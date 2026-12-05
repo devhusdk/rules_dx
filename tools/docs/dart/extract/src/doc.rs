@@ -116,7 +116,7 @@ pub fn run_process(args: &[String]) -> i32 {
 }
 
 #[must_use]
-pub fn usage() -> &'static str {
+pub const fn usage() -> &'static str {
     "usage: dart_doc --dart FILE --packages FILE --srcs FILE --own NAME --label LABEL --scratch DIR --html DIR"
 }
 

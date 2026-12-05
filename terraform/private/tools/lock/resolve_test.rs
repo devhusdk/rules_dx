@@ -128,8 +128,8 @@ mod tests {
 
     #[test]
     fn an_unreadable_constraint_fails() {
-        assert!(satisfies("1.0.0", "~> latest").is_err());
-        assert!(satisfies("1.0.0", ">= 1.x").is_err());
+        satisfies("1.0.0", "~> latest").unwrap_err();
+        satisfies("1.0.0", ">= 1.x").unwrap_err();
     }
 
     #[test]

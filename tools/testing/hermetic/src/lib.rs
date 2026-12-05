@@ -1202,7 +1202,7 @@ impl AclGroup {
             for line in outcome.stdout.lines() {
                 timeline(out, line);
             }
-            if outcome.exit != 0 {
+            if outcome.exit != 0i32 {
                 return Err(format!(
                     "cannot set up the ACL group {group} (exit {}): {}",
                     outcome.exit,
@@ -1237,7 +1237,7 @@ impl Drop for AclGroup {
             &format!("acl teardown: {}s", started.elapsed().as_secs()),
         );
         match outcome {
-            Ok(outcome) if outcome.exit == 0 => {}
+            Ok(outcome) if outcome.exit == 0i32 => {}
             Ok(outcome) => eprintln!(
                 "cannot remove the ACL group {}: {}",
                 self.name,
@@ -2256,7 +2256,7 @@ fn verify_probes(evidence: &Value, manifest: &Manifest) -> Result<(), String> {
 }
 
 fn check_compiler(name: &str, producer: &str, artifacts: &[Value]) -> Result<(), String> {
-    let mut signed = 0_usize;
+    let mut signed = 0usize;
     for artifact in artifacts {
         let found: Vec<&str> = at(artifact, "/producers")
             .as_array()
@@ -2285,7 +2285,7 @@ fn git(source: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = Command::new(dx_test_scratch::git_program());
     let _unused25 = command.arg("-C").arg(source).args(args);
     let outcome = capture(command)?;
-    if outcome.exit != 0 {
+    if outcome.exit != 0i32 {
         return Err(format!("git {args:?} failed: {}", outcome.stderr));
     }
     Ok(outcome.stdout.trim().to_owned())
@@ -2419,7 +2419,7 @@ pub fn consumer_build(text: &str, repo_name: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut depth = 0i32;
     for line in text.lines() {
-        let drop = if depth > 0 {
+        let drop = if depth > 0i32 {
             true
         } else {
             (line.starts_with("package(") && line != "package(default_visibility = _PUBLIC)")
@@ -2802,7 +2802,7 @@ fn local_rule_repo(
 #[inline]
 pub fn declares_local_rule(source: &str, rule: &str) -> bool {
     let mut name = rule.to_owned();
-    for _ in 0_u8..8_u8 {
+    for _ in 0u8..8u8 {
         let Some(value) = top_level_value(source, &name) else {
             return false;
         };
@@ -3028,7 +3028,7 @@ fn isolation_check_script(
 /// Turns the output of the isolation check script into the first failure it reports.
 fn isolation_check_result(outcome: &Outcome, bash: Option<&Path>) -> Result<(), String> {
     let lines: Vec<&str> = outcome.stdout.lines().map(str::trim).collect();
-    if outcome.exit != 0 || !lines.contains(&"DONE") {
+    if outcome.exit != 0i32 || !lines.contains(&"DONE") {
         return Err(preflight_error(outcome));
     }
     if let Some(path) = lines.iter().find_map(|line| line.strip_prefix("READABLE ")) {
@@ -3037,7 +3037,7 @@ fn isolation_check_result(outcome: &Outcome, bash: Option<&Path>) -> Result<(), 
     let bash_exit = lines
         .iter()
         .find_map(|line| line.strip_prefix("BASH "))
-        .map(|exit| exit.parse::<i32>().unwrap_or(-1));
+        .map(|exit| exit.parse::<i32>().unwrap_or(-1i32));
     match (bash, bash_exit) {
         (Some(bash), Some(exit)) if exit != 0 => Err(format!(
             "the isolated account cannot run {} (exit {exit}): {}",
@@ -3073,7 +3073,7 @@ pub fn preflight(isolation: &Isolation) -> Result<(), String> {
     };
     let probe: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
     let outcome = capture(isolation.command(Net::Denied, &probe))?;
-    if outcome.exit != 0 {
+    if outcome.exit != 0i32 {
         return Err(preflight_error(&outcome));
     }
     Ok(())
@@ -3360,7 +3360,7 @@ fn run_all(
                 .arg("--print_env");
             command
         })?;
-        if printed.exit != 0 {
+        if printed.exit != 0i32 {
             return Err(format!("bazelisk --print_env failed: {}", printed.stderr));
         }
         let bazel = bazel_real(&printed.stdout)?;
@@ -3688,7 +3688,7 @@ fn run_all(
             targets: &["//...".to_owned()],
         })?;
         let counts = lint_counts(&lint.stdout);
-        if lint.exit == 1 && counts.is_empty() {
+        if lint.exit == 1i32 && counts.is_empty() {
             return Err("dx lint exited 1 without reporting a finding".to_owned());
         }
         set(evidence, "lint", json!(counts));

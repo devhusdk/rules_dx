@@ -32,21 +32,21 @@ impl Digest {
     /// New.
     #[must_use]
     #[inline]
-    pub fn new(bytes: RawDigest) -> Self {
+    pub const fn new(bytes: RawDigest) -> Self {
         Self(bytes)
     }
 
     /// As bytes.
     #[must_use]
     #[inline]
-    pub fn as_bytes(&self) -> &RawDigest {
+    pub const fn as_bytes(&self) -> &RawDigest {
         &self.0
     }
 
     /// Into bytes.
     #[must_use]
     #[inline]
-    pub fn into_bytes(self) -> RawDigest {
+    pub const fn into_bytes(self) -> RawDigest {
         self.0
     }
 
@@ -378,7 +378,7 @@ mod tests {
             io::Write::write_all(&mut sink, &bytes).expect("sink");
             assert_eq!(sink.finish_hex(), sha256_hex(&bytes), "len {len}");
         }
-        assert!(sha256_file_hex(&scratch.path().join("missing")).is_err());
+        sha256_file_hex(&scratch.path().join("missing")).unwrap_err();
     }
 
     #[test]
@@ -398,12 +398,12 @@ mod tests {
     fn hex_spellings_rejected() {
         let good = to_hex(&blake3(b"x"));
         assert!(is_hex(&good));
-        assert!(parse_hex(&good).is_ok());
-        assert!(parse_hex(&good.to_uppercase()).is_err());
+        parse_hex(&good).unwrap();
+        parse_hex(&good.to_uppercase()).unwrap_err();
         assert!(!is_hex(&good.to_uppercase()));
-        assert!(parse_hex("0123").is_err());
-        assert!(parse_hex(&format!("{good}00")).is_err());
-        assert!(parse_hex(&"zz".repeat(32)).is_err());
+        parse_hex("0123").unwrap_err();
+        parse_hex(&format!("{good}00")).unwrap_err();
+        parse_hex(&"zz".repeat(32)).unwrap_err();
         assert_eq!(
             parse_hex("xyz"),
             Err(DigestError::BadDigest {
@@ -481,7 +481,7 @@ mod tests {
         let path = dir.path().join("data");
         fs::write(&path, b"abc").unwrap();
         assert_eq!(sha256_file_hex(&path).unwrap(), sha256_hex(b"abc"));
-        assert!(sha256_file_hex(&dir.path().join("missing")).is_err());
+        sha256_file_hex(&dir.path().join("missing")).unwrap_err();
     }
 
     struct Flaky(u8);
@@ -511,7 +511,7 @@ mod tests {
     #[test]
     fn reader_hash_retries_interrupted_reads_and_reports_other_errors() {
         assert_eq!(sha256_reader_hex(Flaky(0)).unwrap(), sha256_hex(b"abc"));
-        assert!(sha256_reader_hex(Broken).is_err());
+        sha256_reader_hex(Broken).unwrap_err();
     }
 
     #[test]

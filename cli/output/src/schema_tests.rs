@@ -281,7 +281,7 @@ fn detail_samples() -> Vec<Value> {
             truncated: true,
         }),
         next: Some("run it again"),
-        status: Some(2),
+        status: Some(2i32),
     };
     vec![
         error_event("code", "m", None, None, None).expect("error"),

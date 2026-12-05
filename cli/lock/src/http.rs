@@ -4,7 +4,7 @@ use crate::{Download, Error, Fetch};
 use std::env;
 use std::path::Path;
 
-const BODY_LIMIT: u64 = 1 << 30_u32;
+const BODY_LIMIT: u64 = 1 << 30u32;
 
 /// Downloader config env.
 pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";

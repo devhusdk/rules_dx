@@ -63,7 +63,7 @@ fn qualified_host_list() -> String {
 }
 
 #[must_use]
-pub(crate) fn qualified_hosts() -> &'static [(&'static str, &'static str)] {
+pub(crate) const fn qualified_hosts() -> &'static [(&'static str, &'static str)] {
     &[
         ("linux", "x86_64"),
         ("linux", "aarch64"),

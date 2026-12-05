@@ -15,7 +15,7 @@ use std::thread;
 
 pub(crate) const PARALLEL_MAX: u32 = 16;
 
-const BODY_LIMIT: u64 = 2 << 30_i32;
+const BODY_LIMIT: u64 = 2 << 30i32;
 
 pub(crate) const DEFAULT_LIMITS: FetchLimits = FetchLimits {
     connect_timeout_seconds: 30,
@@ -25,9 +25,9 @@ pub(crate) const DEFAULT_LIMITS: FetchLimits = FetchLimits {
 };
 
 const ARCHIVE_LIMITS: dx_archive::Limits = dx_archive::Limits {
-    max_entries: 1 << 21_i32,
-    max_entry_bytes: 64 << 20_i32,
-    max_total_bytes: 4 << 30_i32,
+    max_entries: 1 << 21i32,
+    max_entry_bytes: 64 << 20i32,
+    max_total_bytes: 4 << 30i32,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

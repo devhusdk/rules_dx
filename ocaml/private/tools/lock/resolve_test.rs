@@ -143,7 +143,7 @@ url {
         let url = parse_url(FMT_LITE).expect("url");
         assert_eq!(url.src, "https://example.org/fmt-lite-0.9.0.tbz");
         assert_eq!(url.sha256, "");
-        assert!(parse_url("url { src: \"http://x/a.tbz\" }\n").is_err());
+        parse_url("url { src: \"http://x/a.tbz\" }\n").unwrap_err();
         assert!(
             parse_locked("depends: [\"a\" {>= \"1\"} \"b\" {= \"1\" | = \"2\"}]")
                 .expect("pins")

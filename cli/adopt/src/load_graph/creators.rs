@@ -391,7 +391,7 @@ impl<'g, 'a> Creators<'g, 'a> {
         })
     }
 
-    pub(super) fn new(graph: &'g LoadGraph<'a>, tags: &'g BTreeMap<String, Vec<&'g Call>>) -> Self {
+    pub(super) const fn new(graph: &'g LoadGraph<'a>, tags: &'g BTreeMap<String, Vec<&'g Call>>) -> Self {
         Self {
             graph,
             out: Vec::new(),

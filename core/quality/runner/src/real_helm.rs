@@ -50,7 +50,7 @@ fn helm_fake(
     });
     let mode = MODE.with(Cell::get);
     let ok = |stdout: Vec<u8>| ChildOutput {
-        code: Some(0),
+        code: Some(0i32),
         stdout,
         stderr: Vec::new(),
     };

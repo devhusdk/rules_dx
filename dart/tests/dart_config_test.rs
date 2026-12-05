@@ -221,7 +221,7 @@ fn analyzer_lints() -> Set {
         "params": {"textDocument": {
             "uri": options_uri,
             "languageId": "yaml",
-            "version": 1,
+            "version": 1i32,
             "text": "linter:\n  rules:\n    - \n",
         }},
     }));
@@ -230,7 +230,7 @@ fn analyzer_lints() -> Set {
         "textDocument/completion",
         &json!({
             "textDocument": {"uri": options_uri},
-            "position": {"line": 2, "character": 6},
+            "position": {"line": 2i32, "character": 6i32},
         }),
     );
     let result = &reply["result"];

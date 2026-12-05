@@ -435,7 +435,7 @@ impl RealBackend {
             .map_err(|err| execution(tool_id, format!("write {}: {err}", list.display())))?;
         let invocation = commands::zanuda_check(&tool.binary, &list, &report, &disabled);
         let out = self.run(tool_id, tool, &invocation, scratch)?;
-        if out.code != Some(0) {
+        if out.code != Some(0i32) {
             let tail = String::from_utf8_lossy(&out.stderr);
             return Err(execution(
                 tool_id,

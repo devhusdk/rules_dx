@@ -110,7 +110,7 @@ pub(crate) struct FindingLine<'a> {
 /// Kind id.
 #[must_use]
 #[inline]
-pub fn kind_id(kind: FindingKind) -> &'static str {
+pub const fn kind_id(kind: FindingKind) -> &'static str {
     match kind {
         FindingKind::HeadingHierarchy => "heading-hierarchy",
         FindingKind::MissingCodeFenceLanguage => "missing-code-fence-language",

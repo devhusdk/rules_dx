@@ -286,7 +286,7 @@ pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
     ))
 }
 
-fn scope_from(affected: bool) -> VersionScope {
+const fn scope_from(affected: bool) -> VersionScope {
     if affected {
         VersionScope::Affected
     } else {

@@ -97,7 +97,7 @@ impl core::error::Error for StageError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
@@ -214,12 +214,12 @@ fn live_with(
     assets: &[String],
 ) -> Result<(String, i32), ReleaseError> {
     let mut records = dx_release_tools::release_live_records(tag, commit, approve, git_state)?;
-    if ledger_exit(&records) == 0 {
+    if ledger_exit(&records) == 0i32 {
         let candidate = dx_release_tools::release_candidate(tag, commit)?;
         let output = ls_remote(&candidate);
         records.push(dx_release_tools::release_remote_record(&candidate, output));
     }
-    if ledger_exit(&records) == 0 && !assets.is_empty() {
+    if ledger_exit(&records) == 0i32 && !assets.is_empty() {
         records.extend(asset_records(backend, tag, assets, approve == "1"));
     }
     Ok((render_ledger(&records), ledger_exit(&records)))
@@ -344,7 +344,7 @@ mod tests {
 
     #[test]
     fn dry_run_dispatch_exits_zero() {
-        assert_eq!(run_with("v0.0.0-dryrun", None, "0", true, git_unread), 0);
+        assert_eq!(run_with("v0.0.0-dryrun", None, "0", true, git_unread), 0i32);
     }
 
     fn unused_backend() -> GhBackend {
@@ -421,7 +421,7 @@ mod tests {
         ];
         for case in cases {
             let (text, code) = live("v1.2.3", Some(SHA), "1", || case).expect("ledger");
-            assert_eq!(code, 1);
+            assert_eq!(code, 1i32);
             assert_eq!(states(&text), [("tag-local".into(), "failed".into())]);
         }
     }
@@ -430,7 +430,7 @@ mod tests {
     fn live_dispatch_with_pushed_tag_validates_both_checks() {
         let (text, code) =
             live("v1.2.3", Some(SHA), "1", || git_ok(false, SHA, Some(SHA))).expect("ledger");
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert_eq!(
             states(&text),
             [
@@ -460,7 +460,7 @@ mod tests {
                 &[],
             )
             .expect("ledger");
-            assert_eq!(code, 1);
+            assert_eq!(code, 1i32);
             assert_eq!(states(&text)[1], ("tag-remote".into(), "failed".into()));
         }
     }
@@ -487,7 +487,7 @@ mod tests {
             &[asset.to_string_lossy().into_owned()],
         )
         .expect("ledger");
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert_eq!(states(&text), [("tag-local".into(), "failed".into())]);
         assert!(!mark.exists());
     }
@@ -537,7 +537,7 @@ mod tests {
             &[asset.to_string_lossy().into_owned()],
             true,
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(!text.contains("s3cret-token"));
         assert!(text.contains("***"));
     }
@@ -563,7 +563,7 @@ mod tests {
             &[asset.to_string_lossy().into_owned()],
             true,
         );
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(text.contains("\"state\": \"validated\""));
         assert!(text.contains("\"operation\": \"publish\""));
     }
@@ -622,7 +622,7 @@ mod tests {
             &[asset.to_string_lossy().into_owned()],
             true,
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(text.contains("no release for v1.2.3"), "{text}");
     }
 
@@ -638,7 +638,7 @@ mod tests {
             &["/nonexistent/a.bin".to_owned()],
             true,
         );
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(text.contains("asset-stage"));
         assert!(text.contains("release: cannot hash"), "{text}");
     }

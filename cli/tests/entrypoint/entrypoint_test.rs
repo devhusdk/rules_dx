@@ -67,7 +67,7 @@ fn status_run(key: &str) -> StatusRun {
     for line in text.lines() {
         if let Some(code) = line.strip_prefix("exit=") {
             run.exit = code.parse().expect("exit code");
-        } else if line.starts_with('{') && run.exit < 0 {
+        } else if line.starts_with('{') && run.exit < 0i32 {
             run.events
                 .push(serde_json::from_str(line).expect("status JSON line"));
         } else {
@@ -104,7 +104,7 @@ impl StatusRun {
 #[test]
 fn consumer_status_reports_a_healthy_selected_tool() {
     let run = status_run("DX_STATUS_HEALTHY");
-    assert_eq!(run.exit, 0, "{}", run.stderr);
+    assert_eq!(run.exit, 0i32, "{}", run.stderr);
     assert_eq!(run.check("module")["severity"], "info");
     assert_eq!(run.check("pin")["severity"], "info");
     let tools = run.check("tools");
@@ -120,7 +120,7 @@ fn consumer_status_reports_a_healthy_selected_tool() {
 #[test]
 fn consumer_status_keeps_unobserved_evidence_unknown() {
     let run = status_run("DX_STATUS_UNSELECTED");
-    assert_eq!(run.exit, 0, "{}", run.stderr);
+    assert_eq!(run.exit, 0i32, "{}", run.stderr);
     let tools = run.check("tools");
     assert_eq!(tools["severity"], "warning");
     assert!(
@@ -137,13 +137,13 @@ fn consumer_status_keeps_unobserved_evidence_unknown() {
 #[test]
 fn consumer_status_findings_use_their_own_error_code() {
     let bare = status_run("DX_STATUS_BARE");
-    assert_eq!(bare.exit, 1);
+    assert_eq!(bare.exit, 1i32);
     assert_eq!(bare.error_code(), Some("status_check_failed"));
     assert_eq!(bare.check("module")["severity"], "error");
     assert_eq!(bare.check("module")["hint"], "dx init");
     assert_eq!(bare.check("pin")["severity"], "info");
     let skew = status_run("DX_STATUS_SKEW");
-    assert_eq!(skew.exit, 1);
+    assert_eq!(skew.exit, 1i32);
     assert_eq!(skew.error_code(), Some("status_check_failed"));
     let module = skew.check("module");
     assert!(
@@ -151,7 +151,7 @@ fn consumer_status_findings_use_their_own_error_code() {
         "{module}"
     );
     let pin = status_run("DX_STATUS_PIN");
-    assert_eq!(pin.exit, 0);
+    assert_eq!(pin.exit, 0i32);
     assert_eq!(pin.check("pin")["severity"], "warning");
 }
 
@@ -165,7 +165,7 @@ fn consumer_status_detects_missing_and_corrupt_tools() {
         ("DX_STATUS_CORRUPT_TOOL", "tool is not a managed link"),
     ] {
         let run = status_run(key);
-        assert_eq!(run.exit, 1, "{key}");
+        assert_eq!(run.exit, 1i32, "{key}");
         assert_eq!(run.error_code(), Some("status_check_failed"), "{key}");
         assert!(
             run.stderr.contains("failed checks: tools"),

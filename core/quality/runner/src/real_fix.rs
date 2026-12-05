@@ -1401,7 +1401,7 @@ impl RealBackend {
             let invocation =
                 commands::sqlfluff_format_fix(&tool.binary, &files, &run.config, run.dialect);
             let out = self.run(tool_id, tool, &invocation, scratch)?;
-            fixed &= matches!(out.code, Some(0 | 1));
+            fixed &= matches!(out.code, Some(0i32 | 1i32));
         }
         Ok(if fixed { Outcome::Fixed } else { Outcome::Kept })
     }

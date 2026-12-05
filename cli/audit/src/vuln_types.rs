@@ -72,7 +72,7 @@ impl AdvisoryKind {
     #[must_use]
     /// Name.
     #[inline]
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Vulnerability => "vulnerability",
             Self::Unsound => "unsound",

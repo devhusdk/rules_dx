@@ -42,7 +42,7 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
             return Ok(result);
         }
         let result = self.inner.run_query(argv, cwd)?;
-        if matches!(result.code, Some(0 | KEEP_GOING_PARTIAL)) {
+        if matches!(result.code, Some(0i32 | KEEP_GOING_PARTIAL)) {
             self.cache
                 .borrow_mut()
                 .push((argv.to_vec(), cwd.to_path_buf(), result.clone()));
@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn complete_and_keep_going_partial_results_are_cached_and_failures_are_not() {
-        for (code, calls) in [(0, 1), (KEEP_GOING_PARTIAL, 1), (2, 2)] {
+        for (code, calls) in [(0i32, 1), (KEEP_GOING_PARTIAL, 1), (2i32, 2)] {
             let first = QueryResult {
                 code: Some(code),
                 stdout: Vec::new(),
@@ -176,8 +176,8 @@ mod tests {
     #[test]
     fn launch_errors_pass_through_and_delegation_is_exact() {
         let memo = MemoizedGraphQuery::new(&Failing);
-        assert!(memo.run_query(&graph_argv(&[]), Path::new("/w")).is_err());
-        assert!(memo.run_query(&graph_argv(&[]), Path::new("/w")).is_err());
+        memo.run_query(&graph_argv(&[]), Path::new("/w")).unwrap_err();
+        memo.run_query(&graph_argv(&[]), Path::new("/w")).unwrap_err();
         assert_eq!(memo.free_disk_bytes(Path::new("/w")), Some(7));
         let info = memo.run_info(&other_argv(), Path::new("/w")).unwrap();
         assert_eq!(info.stdout, b"info");

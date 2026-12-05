@@ -88,8 +88,8 @@ fn read_bundle_tells_message_from_attestation_bundles() {
     let attestation =
         read_bundle(&bundle_json(BundleKind::Attestation, SIGNER)).expect("attestation");
     assert_eq!(attestation.kind, BundleKind::Attestation);
-    assert!(read_bundle("{}").is_err());
-    assert!(read_bundle("not json").is_err());
+    read_bundle("{}").unwrap_err();
+    read_bundle("not json").unwrap_err();
 }
 
 #[test]
@@ -247,9 +247,9 @@ fn verify_exits_1_without_a_bundle() {
 fn verify_flags_parse_only_together() {
     use dx_plan::args::parse;
     use dx_testing::cli::strings;
-    assert!(parse(&strings(&["security", "--verify", "a"])).is_err());
-    assert!(parse(&strings(&["security", "--repo", "a/b"])).is_err());
-    assert!(parse(&strings(&["security", "--bundle", "b"])).is_err());
+    parse(&strings(&["security", "--verify", "a"])).unwrap_err();
+    parse(&strings(&["security", "--repo", "a/b"])).unwrap_err();
+    parse(&strings(&["security", "--bundle", "b"])).unwrap_err();
     assert!(
         parse(&strings(&[
             "security", "--verify", "a", "--repo", "a/b", "//x"
@@ -262,7 +262,7 @@ fn verify_flags_parse_only_together() {
         ]))
         .is_err()
     );
-    assert!(parse(&strings(&["license", "--verify", "a", "--repo", "a/b"])).is_err());
+    parse(&strings(&["license", "--verify", "a", "--repo", "a/b"])).unwrap_err();
     let invocation = parse(&strings(&[
         "security", "--verify", "a", "--repo", "a/b", "--bundle", "b",
     ]))

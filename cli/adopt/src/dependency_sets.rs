@@ -623,7 +623,7 @@ fn module_sets(
     julia_swiftpm_nuget_sets(module, sets)
 }
 
-fn module_failure(detail: String) -> DependencySetsError {
+const fn module_failure(detail: String) -> DependencySetsError {
     DependencySetsError::Module { detail }
 }
 

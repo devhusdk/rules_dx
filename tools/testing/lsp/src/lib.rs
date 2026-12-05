@@ -56,9 +56,9 @@ impl Display for Error {
 impl core::error::Error for Error {}
 
 /// The max header bytes.
-pub const MAX_HEADER_BYTES: usize = 65536;
+pub const MAX_HEADER_BYTES: usize = 0x0001_0000;
 /// The max body bytes.
-pub const MAX_BODY_BYTES: usize = 1 << 30_i32;
+pub const MAX_BODY_BYTES: usize = 1 << 30i32;
 
 /// Implements encode.
 ///

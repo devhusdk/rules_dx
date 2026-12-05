@@ -38,14 +38,14 @@ pub const extern "C" fn native_lib_accelerated() -> u32 {
 /// Implements build script host.
 #[inline]
 #[must_use]
-pub fn build_script_host() -> &'static str {
+pub const fn build_script_host() -> &'static str {
     BUILD_SCRIPT_HOST
 }
 
 /// Implements build script target.
 #[inline]
 #[must_use]
-pub fn build_script_target() -> &'static str {
+pub const fn build_script_target() -> &'static str {
     BUILD_SCRIPT_TARGET
 }
 
@@ -56,9 +56,9 @@ mod tests {
     #[test]
     fn mixed_add_reaches_the_native_dependency() {
         // SAFETY: native_add and native_offset take plain integers and have no preconditions.
-        assert_eq!(unsafe { native_add(2, 3) }, 12);
+        assert_eq!(unsafe { native_add(2, 3) }, 12i32);
         // SAFETY: native_add and native_offset take plain integers and have no preconditions.
-        assert_eq!(unsafe { native_offset() }, 7);
+        assert_eq!(unsafe { native_offset() }, 7i32);
     }
 
     #[test]

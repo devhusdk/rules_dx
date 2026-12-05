@@ -35,7 +35,7 @@ impl Ledger {
     /// Returns an error when the operation fails.
     #[inline]
     pub fn add(&mut self, amount: i32) -> Result<i32, LedgerError> {
-        if amount <= 0 {
+        if amount <= 0i32 {
             return Err(LedgerError::NotPositive(amount));
         }
         let total = self
@@ -61,14 +61,14 @@ impl Ledger {
     /// The `count` function.
     #[inline]
     #[must_use]
-    pub fn count(&self) -> usize {
+    pub const fn count(&self) -> usize {
         self.entries.len()
     }
 
     /// The `total` function.
     #[inline]
     #[must_use]
-    pub fn total(&self) -> i32 {
+    pub const fn total(&self) -> i32 {
         self.total
     }
 }
@@ -81,17 +81,17 @@ mod tests {
     fn empty_ledger_has_adler_seed() {
         let ledger = Ledger::default();
         assert_eq!(ledger.count(), 0);
-        assert_eq!(ledger.total(), 0);
+        assert_eq!(ledger.total(), 0i32);
         assert_eq!(ledger.checksum(), 1);
     }
 
     #[test]
     fn adds_amounts_and_checksums_entries() {
         let mut ledger = Ledger::default();
-        assert_eq!(ledger.add(5), Ok(5));
-        assert_eq!(ledger.add(7), Ok(12));
+        assert_eq!(ledger.add(5), Ok(5i32));
+        assert_eq!(ledger.add(7), Ok(12i32));
         assert_eq!(ledger.count(), 2);
-        assert_eq!(ledger.total(), 12);
+        assert_eq!(ledger.total(), 12i32);
         assert_eq!(
             ledger.checksum(),
             adler2::adler32_slice(&[5, 0, 0, 0, 7, 0, 0, 0])

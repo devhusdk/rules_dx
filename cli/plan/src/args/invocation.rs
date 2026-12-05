@@ -204,7 +204,7 @@ impl CommonOptions {
     /// Chatty.
     #[must_use]
     #[inline]
-    pub fn chatty(&self) -> bool {
+    pub const fn chatty(&self) -> bool {
         dx_text_visible(&self.output) && !self.quiet
     }
 }
@@ -642,7 +642,7 @@ impl Invocation {
     /// Chatty.
     #[must_use]
     #[inline]
-    pub fn chatty(&self) -> bool {
+    pub const fn chatty(&self) -> bool {
         dx_text_visible(&self.output) && !self.quiet
     }
 

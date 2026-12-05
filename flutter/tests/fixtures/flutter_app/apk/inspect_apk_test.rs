@@ -66,7 +66,7 @@ mod tests {
     #[test]
     fn manifest_names_the_package_and_the_activity() {
         let path = signed_apk();
-        let mut manifest = read_zip_member(Path::new(&path), "AndroidManifest.xml", 1_048_576u64)
+        let mut manifest = read_zip_member(Path::new(&path), "AndroidManifest.xml", 0x0010_0000u64)
             .unwrap_or_else(|error| panic!("read {path}: {error}"))
             .expect("AndroidManifest.xml");
         manifest.retain(|byte| *byte != 0);

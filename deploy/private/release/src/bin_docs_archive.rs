@@ -36,7 +36,7 @@ fn doc_files_of(value: Option<OsString>) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-fn io_error(source: PathIoError) -> ReleaseError {
+const fn io_error(source: PathIoError) -> ReleaseError {
     ReleaseError::Io { tool: TOOL, source }
 }
 

@@ -285,11 +285,11 @@ mod tests {
 
     #[test]
     fn run_without_flags_exits_nonzero_without_touching_files() {
-        assert_eq!(run(&["publish_dry_run_check".to_owned()]), 1);
+        assert_eq!(run(&["publish_dry_run_check".to_owned()]), 1i32);
     }
 
     #[test]
     fn run_with_invalid_approve_exits_nonzero_before_any_io() {
-        assert_eq!(run(&full_argv("maybe")), 1);
+        assert_eq!(run(&full_argv("maybe")), 1i32);
     }
 }

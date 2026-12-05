@@ -267,9 +267,9 @@ mod tests {
 
     #[test]
     fn a_comment_only_file_gets_the_object() {
-        let out = set_keys("// mine\n", &[(&["a"], json!(1))]).unwrap();
+        let out = set_keys("// mine\n", &[(&["a"], json!(1i32))]).unwrap();
         assert!(out.starts_with("// mine"), "{out}");
-        assert_eq!(parse(&out).unwrap(), json!({"a": 1}));
+        assert_eq!(parse(&out).unwrap(), json!({"a": 1i32}));
     }
 
     #[test]
@@ -281,13 +281,13 @@ mod tests {
 
     #[test]
     fn a_non_object_on_the_path_is_an_error() {
-        assert!(set_keys("{\"a\": 1}", &[(&["a", "b"], json!(1))]).is_err());
-        assert!(set_keys("{", &[(&["a"], json!(1))]).is_err());
+        set_keys("{\"a\": 1}", &[(&["a", "b"], json!(1))]).unwrap_err();
+        set_keys("{", &[(&["a"], json!(1))]).unwrap_err();
     }
 
     #[test]
     fn a_second_merge_writes_the_same_bytes() {
-        let edits: [(&[&str], Value); 2] = [(&["dx.a"], json!("new")), (&["nest", "y"], json!(1))];
+        let edits: [(&[&str], Value); 2] = [(&["dx.a"], json!("new")), (&["nest", "y"], json!(1i32))];
         let once = set_keys(USER, &edits).unwrap();
         assert_eq!(set_keys(&once, &edits).unwrap(), once);
     }
@@ -295,7 +295,7 @@ mod tests {
     #[test]
     fn an_unquoted_key_is_renamed() {
         let out = rename_key("{f: {a1: 1}}", &["f"], |name| name == "a1", "a2").unwrap();
-        assert_eq!(parse(&out).unwrap(), json!({"f": {"a2": 1}}));
+        assert_eq!(parse(&out).unwrap(), json!({"f": {"a2": 1i32}}));
     }
 
     #[test]
@@ -309,26 +309,26 @@ mod tests {
 
     #[test]
     fn append_missing_creates_the_array() {
-        let out = append_missing("{}", &["hooks", "list"], &json!({"c": 1})).unwrap();
+        let out = append_missing("{}", &["hooks", "list"], &json!({"c": 1i32})).unwrap();
         assert_eq!(
             serde_json::from_str::<Value>(&out).unwrap(),
-            json!({"hooks": {"list": [{"c": 1}]}})
+            json!({"hooks": {"list": [{"c": 1i32}]}})
         );
     }
 
     #[test]
     fn bom_and_crlf_survive() {
         let text = "\u{feff}{\r\n  \"a\": 1\r\n}\r\n";
-        let out = set_keys(text, &[(&["a"], json!(2))]).unwrap();
+        let out = set_keys(text, &[(&["a"], json!(2i32))]).unwrap();
         assert_eq!(out, "\u{feff}{\r\n  \"a\": 2\r\n}\r\n");
     }
 
     #[test]
     fn empty_text_creates_the_file() {
-        let out = set_keys("", &[(&["a", "b"], json!(1))]).unwrap();
+        let out = set_keys("", &[(&["a", "b"], json!(1i32))]).unwrap();
         assert_eq!(
             serde_json::from_str::<Value>(&out).unwrap(),
-            json!({"a": {"b": 1}})
+            json!({"a": {"b": 1i32}})
         );
     }
 
@@ -340,7 +340,7 @@ mod tests {
     #[test]
     fn every_duplicate_key_is_removed() {
         let out = remove_keys("{\"a\": 1, \"b\": 0, \"a\": 2}", &[&["a"]]).unwrap();
-        assert_eq!(parse(&out).unwrap(), json!({"b": 0}));
+        assert_eq!(parse(&out).unwrap(), json!({"b": 0i32}));
     }
 
     #[test]
@@ -351,7 +351,7 @@ mod tests {
 
     #[test]
     fn parse_ignores_comments_and_trailing_commas() {
-        assert_eq!(parse(USER).unwrap()["nest"], json!({ "x": 1 }));
+        assert_eq!(parse(USER).unwrap()["nest"], json!({ "x": 1i32 }));
         assert_eq!(parse("").unwrap(), Value::Null);
     }
 
@@ -381,7 +381,7 @@ mod tests {
         for text in ["", "\u{feff}", "// mine\n"] {
             assert_eq!(remove_keys(text, &[&["a"]]).unwrap(), text);
             assert_eq!(
-                remove_array_values(text, &["l"], &[json!(1)]).unwrap(),
+                remove_array_values(text, &["l"], &[json!(1i32)]).unwrap(),
                 text
             );
             assert_eq!(rename_key(text, &["f"], |_| true, "z").unwrap(), text);
@@ -399,18 +399,18 @@ mod tests {
 
     #[test]
     fn the_last_duplicate_key_is_the_one_that_is_set() {
-        let out = set_keys("{\"a\": 1, \"a\": 2}", &[(&["a"], json!(3))]).unwrap();
-        assert_eq!(parse(&out).unwrap(), json!({"a": 3}));
+        let out = set_keys("{\"a\": 1, \"a\": 2}", &[(&["a"], json!(3i32))]).unwrap();
+        assert_eq!(parse(&out).unwrap(), json!({"a": 3i32}));
     }
 
     #[test]
     fn the_wrong_type_error_names_the_full_path() {
         let text = "{\"a\": {\"b\": 1}}";
-        let set_error = set_keys(text, &[(&["a", "b", "c"], json!(1))]).unwrap_err();
+        let set_error = set_keys(text, &[(&["a", "b", "c"], json!(1i32))]).unwrap_err();
         assert_eq!(set_error, Error::WrongType("a.b".to_owned()));
-        let append_error = append_missing(text, &["a", "b", "c"], &json!(1)).unwrap_err();
+        let append_error = append_missing(text, &["a", "b", "c"], &json!(1i32)).unwrap_err();
         assert_eq!(append_error, Error::WrongType("a.b".to_owned()));
-        let root_error = set_keys("{}", &[(&[], json!(1))]).unwrap_err();
+        let root_error = set_keys("{}", &[(&[], json!(1i32))]).unwrap_err();
         assert_eq!(root_error, Error::WrongType("(root)".to_owned()));
     }
 }

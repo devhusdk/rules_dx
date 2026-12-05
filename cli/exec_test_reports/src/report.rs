@@ -249,7 +249,7 @@ pub(super) fn coverage_threshold(
     let errors = sources.invalid.len() + account.errors.len();
     let threshold_ok = errors == 0 && account.meets(minimum);
     let lines = if eligible > 0 {
-        let percent = 100.0 * covered as f64 / eligible as f64;
+        let percent = 100.0f64 * covered as f64 / eligible as f64;
         format!("coverage {percent:.2}% ({covered}/{eligible} lines)")
     } else {
         format!("coverage ({covered}/{eligible} lines)")
@@ -298,7 +298,7 @@ pub(super) fn coverage_summary(
     let eligible = account.eligible_lines;
     if show_total {
         if eligible > 0 {
-            let percent = 100.0 * covered as f64 / eligible as f64;
+            let percent = 100.0f64 * covered as f64 / eligible as f64;
             dx_output::write_stderr(
                 err,
                 format_args!("dx: coverage {percent:.1}% ({covered}/{eligible} lines)\n"),
@@ -324,7 +324,7 @@ pub(super) fn coverage_summary(
     }
     dx_output::write_stderr(err, format_args!("dx: least covered files:\n"));
     for (path, covered, eligible) in worst.into_iter().take(WORST_FILES) {
-        let percent = 100.0 * covered as f64 / eligible as f64;
+        let percent = 100.0f64 * covered as f64 / eligible as f64;
         dx_output::write_stderr(
             err,
             format_args!("  {percent:5.1}%  {covered}/{eligible}  {path}\n"),
@@ -367,7 +367,7 @@ pub(super) fn sources_report(sources: &Sources, account: &CellAccount) -> String
         .as_ref()
         .map(|found| serde_json::json!({"sha": found.sha, "dirty": found.dirty}));
     let document = serde_json::json!({
-        "record_version": 2,
+        "record_version": 2i32,
         "cell": account.cell,
         "candidate": candidate,
         "collector": sources.collector,
@@ -466,7 +466,7 @@ pub(super) fn read_events(
 ) -> Result<(TestEvents, Option<String>), DxError> {
     let file = match File::open(bep) {
         Ok(file) => file,
-        Err(error) if bazel_code != 0 => {
+        Err(error) if bazel_code != 0i32 => {
             return Ok((
                 TestEvents::default(),
                 Some(format!("build events are unavailable: {error}")),

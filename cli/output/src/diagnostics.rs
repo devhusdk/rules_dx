@@ -293,7 +293,7 @@ mod tests {
     #[test]
     fn write_stderr_writes_the_text_unchanged() {
         let mut err = Vec::new();
-        write_stderr(&mut err, format_args!("dx: {} {}\n", "a", 1_i32));
+        write_stderr(&mut err, format_args!("dx: {} {}\n", "a", 1i32));
         assert_eq!(err, b"dx: a 1\n");
     }
 
@@ -305,7 +305,7 @@ mod tests {
     #[test]
     fn excerpt_keeps_the_first_error_and_the_tail() {
         let mut stderr = String::from("INFO: start\nERROR: boom\n");
-        for i in 0_i32..50_i32 {
+        for i in 0i32..50i32 {
             writeln!(stderr, "line {i}").expect("write");
         }
         let got = diagnostic_excerpt(stderr.as_bytes(), 20, 4096).expect("excerpt");
@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn excerpt_without_error_is_the_plain_tail() {
         let mut stderr = String::new();
-        for i in 0_i32..50_i32 {
+        for i in 0i32..50i32 {
             writeln!(stderr, "line {i}").expect("write");
         }
         let got = diagnostic_excerpt(stderr.as_bytes(), 20, 4096).expect("excerpt");
@@ -334,7 +334,7 @@ mod tests {
     #[test]
     fn excerpt_error_near_the_tail_is_the_plain_tail() {
         let mut stderr = String::new();
-        for i in 0_i32..30_i32 {
+        for i in 0i32..30i32 {
             writeln!(stderr, "line {i}").expect("write");
         }
         stderr.push_str("ERROR: late\nafter\n");
@@ -347,7 +347,7 @@ mod tests {
     #[test]
     fn excerpt_byte_cap_keeps_the_error_line() {
         let mut stderr = String::from("ERROR: boom\n");
-        for i in 0_i32..50_i32 {
+        for i in 0i32..50i32 {
             writeln!(stderr, "line number {i}").expect("write");
         }
         let got = diagnostic_excerpt(stderr.as_bytes(), 20, 60).expect("excerpt");

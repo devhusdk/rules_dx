@@ -403,7 +403,7 @@ pub fn coalesce_watch_paths(roots: &[&Path], mut paths: Vec<PathBuf>) -> Vec<Pat
 /// Is change.
 #[must_use]
 #[inline]
-pub fn is_change(kind: &notify::EventKind) -> bool {
+pub const fn is_change(kind: &notify::EventKind) -> bool {
     use notify::event::{AccessKind, AccessMode, EventKind};
     match *kind {
         EventKind::Access(AccessKind::Close(AccessMode::Write))

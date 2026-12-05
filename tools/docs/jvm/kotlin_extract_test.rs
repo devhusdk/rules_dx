@@ -248,7 +248,7 @@ mod tests {
             "package broken\n\n/** Broken. */\nfun value(): Missing = TODO()\n",
         );
         let (code, stderr) = driver.run(&driver.manifest(&[source]), &driver.classpath(&[]));
-        assert_eq!(code, 1, "{stderr}");
+        assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("Missing"), "{stderr}");
         assert!(!driver.out().exists());
     }
@@ -259,7 +259,7 @@ mod tests {
         let manifest = driver.manifest(&[dx_testing::env_file("DX_SHAPE_KT")]);
         let (code, stderr) =
             driver.run_owning(&manifest, &driver.classpath(&["own.jar"]), &["own.jar"]);
-        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(code, 0i32, "{stderr}");
         assert!(driver.out().exists());
     }
 
@@ -268,11 +268,11 @@ mod tests {
         let driver = Driver::new("kotlin-missing");
         let nope = driver.dir.join("Nope.kt");
         let (code, stderr) = driver.run(&driver.manifest(&[nope]), &driver.classpath(&[]));
-        assert_eq!(code, 1, "{stderr}");
+        assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("missing source"), "{stderr}");
         let manifest = driver.manifest(&[dx_testing::env_file("DX_SHAPE_KT")]);
         let (code, stderr) = driver.run(&manifest, &driver.classpath(&["no-such.jar"]));
-        assert_eq!(code, 1, "{stderr}");
+        assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("missing classpath entry"), "{stderr}");
         assert!(!driver.out().exists());
     }
@@ -283,7 +283,7 @@ mod tests {
         let source = driver.source("Hidden.kt", "package hidden\n\ninternal class Hidden\n");
         let manifest = driver.manifest(&[source]);
         let (code, stderr) = driver.run(&manifest, &driver.classpath(&[]));
-        assert_eq!(code, 1, "{stderr}");
+        assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("no public declarations"), "{stderr}");
         assert!(!driver.out().exists());
     }
@@ -298,7 +298,7 @@ mod tests {
             &manifest,
             &driver.classpath(&[]),
         );
-        assert_eq!(code, 1, "{stderr}");
+        assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("no public declarations"), "{stderr}");
         assert!(!driver.out().exists());
     }

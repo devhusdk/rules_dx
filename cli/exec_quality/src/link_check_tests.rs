@@ -100,7 +100,7 @@ fn prepare_skips_a_request_without_lychee() {
 
 #[test]
 fn prepare_rejects_bad_json() {
-    assert!(prepare(b"not json", &roots(), "/scratch").is_err());
+    prepare(b"not json", &roots(), "/scratch").unwrap_err();
 }
 
 #[test]
@@ -121,7 +121,7 @@ fn run_returns_the_runner_output_and_removes_its_files() {
     let dir = tempfile::tempdir().unwrap();
     let requests = vec![("a".to_owned(), request())];
     let outcome = run(&requests, &roots(), dir.path(), "t", &|request, output| {
-        assert!(fs::read(request).is_ok());
+        fs::read(request).unwrap();
         fs::write(output, b"result").map_err(|error| error.to_string())
     });
     assert_eq!(outcome.results, vec![b"result".to_vec()]);

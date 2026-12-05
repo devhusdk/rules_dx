@@ -296,7 +296,7 @@ impl RuleGraph {
         let argv = query_argv(workspace, startup_options);
         let result = ResolveError::run_partial(runner, &argv, workspace, expression)?;
         let unloaded = match result.code {
-            Some(0) => None,
+            Some(0i32) => None,
             _ => {
                 let failure = super::QueryFailure::exited(&result);
                 let packages = broken_packages(workspace, &result.stderr)
@@ -925,7 +925,7 @@ mod tests {
 
     fn graph(lines: &[String]) -> RuleGraph {
         let answer = Answer {
-            code: Some(0),
+            code: Some(0i32),
             stdout: graph_stdout(lines),
             argv: RefCell::new(Vec::new()),
         };
@@ -1416,7 +1416,7 @@ mod tests {
     #[test]
     fn query_stays_inside_the_workspace_and_keeps_implicit_and_tool_deps() {
         let answer = Answer {
-            code: Some(0),
+            code: Some(0i32),
             stdout: String::new(),
             argv: RefCell::new(Vec::new()),
         };
@@ -1453,7 +1453,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-resolve-rule-graph-").expect("scratch");
         dx_test_scratch::write(scratch.path(), "MODULE.bazel", module).expect("MODULE.bazel");
         let answer = Answer {
-            code: Some(0),
+            code: Some(0i32),
             stdout: graph_stdout(lines),
             argv: RefCell::new(Vec::new()),
         };
@@ -1810,7 +1810,7 @@ mod tests {
     #[test]
     fn an_unattributed_partial_or_failed_result_is_an_error() {
         let line = rule("//a:lib", &[], &[]);
-        for code in [3, 7] {
+        for code in [3i32, 7i32] {
             for stdout in [String::new(), line.clone()] {
                 let failed = Answer {
                     code: Some(code),

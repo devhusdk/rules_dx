@@ -163,8 +163,8 @@ mod tests {
 
     #[test]
     fn cargo_names_drop_the_dot() {
-        assert!(validate_cargo("anyhow").is_ok());
-        assert!(validate_cargo("a-b_c").is_ok());
+        validate_cargo("anyhow").unwrap();
+        validate_cargo("a-b_c").unwrap();
         assert_eq!(
             validate_cargo("rules.dx"),
             Err("cargo crate names use [A-Za-z0-9_-] only")

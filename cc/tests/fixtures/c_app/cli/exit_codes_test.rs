@@ -39,14 +39,14 @@ mod tests {
     #[test]
     fn packaged_stock_is_found_from_any_directory() {
         let run = stock(&scratch()).run(&["total"], None);
-        assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
         assert_eq!(stdout(&run), "total 6600\n");
     }
 
     #[test]
     fn relative_file_resolves_against_the_invoking_directory() {
         let run = stock(&scratch()).run_beside("STOCK_JSON", &["--file", "stock.json", "total"]);
-        assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
         assert_eq!(stdout(&run), "total 6600\n");
     }
 }

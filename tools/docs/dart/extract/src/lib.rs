@@ -90,7 +90,7 @@ pub fn run_process(args: &[String]) -> i32 {
 }
 
 #[must_use]
-pub fn usage() -> &'static str {
+pub const fn usage() -> &'static str {
     "usage: dart_extract --index FILE --package NAME --out FILE"
 }
 

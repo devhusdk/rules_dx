@@ -18,7 +18,7 @@ pub(super) struct Added {
     pub version: String,
 }
 
-fn kind_of(ecosystem: Ecosystem) -> Option<ConfiguredKind> {
+const fn kind_of(ecosystem: Ecosystem) -> Option<ConfiguredKind> {
     match ecosystem {
         Ecosystem::Cargo => Some(ConfiguredKind::Cargo),
         Ecosystem::Npm => Some(ConfiguredKind::Npm),

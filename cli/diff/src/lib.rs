@@ -335,7 +335,7 @@ mod tests {
 
     #[test]
     fn distant_changes_split_hunks() {
-        let old: String = (0..20i32).fold(String::new(), |mut acc, index| {
+        let old: String = (0i32..20i32).fold(String::new(), |mut acc, index| {
             let _line = writeln!(acc, "line {index}");
             acc
         });

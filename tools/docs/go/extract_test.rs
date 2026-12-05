@@ -161,7 +161,7 @@ mod tests {
                 "out.json",
             ],
         );
-        assert_eq!(code, 1, "{stderr}");
+        assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("cannot parse pkg/broken.go"), "{stderr}");
         assert!(!dir.join("out.json").exists());
     }
@@ -183,7 +183,7 @@ mod tests {
             &dir,
             &["go_extract", "--json", "new.json", "--out", "shard.ir.pb"],
         );
-        assert_eq!(code, 1, "{stderr}");
+        assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("schema 9 is not supported"), "{stderr}");
         assert!(!dir.join("shard.ir.pb").exists());
         fs::write(dir.join("ok.json"), &json).expect("write");
@@ -192,7 +192,7 @@ mod tests {
             &dir,
             &["go_extract", "--json", "ok.json", "--out", "shard.ir.pb"],
         );
-        assert_eq!(ok_code, 0, "{ok_stderr}");
+        assert_eq!(ok_code, 0i32, "{ok_stderr}");
         let written = fs::read(dir.join("shard.ir.pb")).expect("shard");
         assert_eq!(
             written,

@@ -624,9 +624,9 @@ mod tests {
             list.labels_for(&["go", "lua"]),
             BTreeSet::from(["@@rules_dx+//a:b".to_owned(), "@@rules_dx+//l:c".to_owned()])
         );
-        assert!(allowlist("label @@rules_dx+//a:b\n").is_err());
-        assert!(allowlist("tool x # why\n").is_err());
-        assert!(allowlist("untagged python_tools # why\n").is_err());
+        allowlist("label @@rules_dx+//a:b\n").unwrap_err();
+        allowlist("tool x # why\n").unwrap_err();
+        allowlist("untagged python_tools # why\n").unwrap_err();
         let repos =
             allowlist("repo rules_dx++dx_pins+rules_scala scala  # upstream\n").expect("parses");
         assert_eq!(
@@ -635,10 +635,10 @@ mod tests {
         );
         assert!(repos.repos_for(&["java"]).is_empty());
         assert!(repos.labels_for(&["scala"]).is_empty());
-        assert!(allowlist("repo rules_dx++dx_pins+rules_scala  # no language\n").is_err());
-        assert!(allowlist("repo rules_dx++dx_pins+dx_selene_src lua  # tool\n").is_err());
-        assert!(allowlist("repo rules_dx+ scala  # main repo\n").is_err());
-        assert!(allowlist("repo rules_dx++dx_pins+rules_ scala  # no name\n").is_err());
+        allowlist("repo rules_dx++dx_pins+rules_scala  # no language\n").unwrap_err();
+        allowlist("repo rules_dx++dx_pins+dx_selene_src lua  # tool\n").unwrap_err();
+        allowlist("repo rules_dx+ scala  # main repo\n").unwrap_err();
+        allowlist("repo rules_dx++dx_pins+rules_ scala  # no name\n").unwrap_err();
     }
 
     #[test]
@@ -675,8 +675,8 @@ mod tests {
             tools[1].hub_target(),
             "@@rules_dx++dx_prebuilt+dx_prebuilt//:python_tool_yamllint"
         );
-        assert!(bundle_tools("yamllint\n").is_err());
-        assert!(bundle_tools("ansible_lint_tool ansible_lint windows_arm64\n").is_err());
+        bundle_tools("yamllint\n").unwrap_err();
+        bundle_tools("ansible_lint_tool ansible_lint windows_arm64\n").unwrap_err();
     }
 
     #[test]

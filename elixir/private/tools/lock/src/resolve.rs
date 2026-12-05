@@ -45,7 +45,7 @@ struct Parser<'src> {
 }
 
 impl Parser<'_> {
-    fn advance(&mut self, count: usize) {
+    const fn advance(&mut self, count: usize) {
         self.pos = self.pos.saturating_add(count);
     }
 

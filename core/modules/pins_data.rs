@@ -279,6 +279,6 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
     #[test]
     fn floats_are_refused() {
         let mut out = String::new();
-        assert!(literal(&mut out, &serde_json::json!(1.5), 0).is_err());
+        assert!(literal(&mut out, &serde_json::json!(1.5f64), 0).is_err());
     }
 }

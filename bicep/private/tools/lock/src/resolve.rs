@@ -321,7 +321,7 @@ fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("bicep") else {
         drop(writeln!(io::stderr(), "bicep has no registry entry"));
-        return 2_i32;
+        return 2i32;
     };
     let spec = Bicep::spec(hub);
     dx_lock::run_process(&spec, &Bicep::new(&Site::new()), args)

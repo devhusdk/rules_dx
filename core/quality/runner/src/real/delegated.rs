@@ -442,7 +442,7 @@ impl RealBackend {
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
-                parse_clang_tidy(&bytes, Some(0), &workspaces),
+                parse_clang_tidy(&bytes, Some(0i32), &workspaces),
             )?);
         }
         for found in &mut findings {
@@ -467,7 +467,7 @@ impl RealBackend {
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            findings.extend(parsed(tool_id, parse_clippy(&bytes, Some(0), &workspaces))?);
+            findings.extend(parsed(tool_id, parse_clippy(&bytes, Some(0i32), &workspaces))?);
         }
         for found in &mut findings {
             let absolute = reanchor(tool_id, pairs, &found.file)?;
@@ -722,13 +722,13 @@ impl RealBackend {
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             let report = match tool_id {
                 "rubocop" => {
-                    parse_rubocop(&bytes, &[], Some(0), &workspaces, std::path::Path::new(""))
+                    parse_rubocop(&bytes, &[], Some(0i32), &workspaces, std::path::Path::new(""))
                 }
-                "yamllint" => parse_yamllint(&bytes, Some(0), &workspaces),
-                "shellcheck" => parse_shellcheck(&bytes, Some(0), &workspaces),
-                "checkmake" => parse_checkmake(&bytes, &[], Some(0), &workspaces, None),
-                "hadolint" => parse_hadolint(&bytes, &[], Some(0), &workspaces),
-                "deadnix" => parse_deadnix(&bytes, &[], Some(0), &workspaces),
+                "yamllint" => parse_yamllint(&bytes, Some(0i32), &workspaces),
+                "shellcheck" => parse_shellcheck(&bytes, Some(0i32), &workspaces),
+                "checkmake" => parse_checkmake(&bytes, &[], Some(0i32), &workspaces, None),
+                "hadolint" => parse_hadolint(&bytes, &[], Some(0i32), &workspaces),
+                "deadnix" => parse_deadnix(&bytes, &[], Some(0i32), &workspaces),
                 "kubeconform" => {
                     let targets: Vec<KubeconformTarget<'_>> = workspaces
                         .iter()
@@ -743,8 +743,8 @@ impl RealBackend {
                         text.contains("\"statusInvalid\"") || text.contains("\"statusError\"");
                     parse_kubeconform(&bytes, &[], Some(i32::from(failing)), &targets)
                 }
-                "keep_sorted" => parse_keep_sorted(&bytes, Some(0), &workspaces),
-                "djlint" => parse_djlint(&bytes, Some(0), &workspaces),
+                "keep_sorted" => parse_keep_sorted(&bytes, Some(0i32), &workspaces),
+                "djlint" => parse_djlint(&bytes, Some(0i32), &workspaces),
                 _ => {
                     return Err(execution(
                         tool_id,
@@ -794,7 +794,7 @@ impl RealBackend {
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
-                parse_fsharplint(&bytes, Some(0), &workspaces),
+                parse_fsharplint(&bytes, Some(0i32), &workspaces),
             )?);
         }
         for found in &mut findings {
@@ -828,9 +828,9 @@ impl RealBackend {
         let mut findings = parsed(
             tool_id,
             match tool_id {
-                "gotype" => parse_gotype("gotype", &bytes, Some(0), &workspaces),
-                "errcheck" => parse_go_analysis("errcheck", &bytes, Some(0), &workspaces),
-                _ => parse_go_analysis("govet", &bytes, Some(0), &workspaces),
+                "gotype" => parse_gotype("gotype", &bytes, Some(0i32), &workspaces),
+                "errcheck" => parse_go_analysis("errcheck", &bytes, Some(0i32), &workspaces),
+                _ => parse_go_analysis("govet", &bytes, Some(0i32), &workspaces),
             },
         )?;
         for found in &mut findings {
@@ -883,7 +883,7 @@ impl RealBackend {
             .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
         let mut findings = parsed(
             tool_id,
-            parse_jvm_diagnostics(name, &bytes, Some(0), &owned),
+            parse_jvm_diagnostics(name, &bytes, Some(0i32), &owned),
         )?;
         for found in &mut findings {
             let absolute = reanchor(tool_id, pairs, &found.file)?;
@@ -959,7 +959,7 @@ impl RealBackend {
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            findings.extend(parsed(tool_id, parse_rustc(&bytes, Some(0), &workspaces))?);
+            findings.extend(parsed(tool_id, parse_rustc(&bytes, Some(0i32), &workspaces))?);
         }
         for found in &mut findings {
             let absolute = reanchor(tool_id, pairs, &found.file)?;
@@ -984,9 +984,9 @@ impl RealBackend {
             let bytes = std::fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             let report = if is_unit_report(&bytes) {
-                parse_go_analysis("staticcheck", &bytes, Some(0), &workspaces)
+                parse_go_analysis("staticcheck", &bytes, Some(0i32), &workspaces)
             } else {
-                parse_staticcheck(&bytes, Some(0), &workspaces)
+                parse_staticcheck(&bytes, Some(0i32), &workspaces)
             };
             findings.extend(parsed(tool_id, report)?);
         }

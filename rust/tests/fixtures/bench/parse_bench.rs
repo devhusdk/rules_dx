@@ -14,7 +14,7 @@ fn parse(input: &str) -> u32 {
 
 fn parse_small(criterion: &mut Criterion) {
     let _benched = criterion.bench_function("parse_small", |bencher| {
-        bencher.iter(|| parse(black_box("a1b2c3d4")))
+        bencher.iter(|| parse(black_box("a1b2c3d4")));
     });
 }
 

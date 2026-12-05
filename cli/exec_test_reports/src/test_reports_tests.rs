@@ -21,11 +21,11 @@ use std::time::Instant;
 
 #[test]
 fn log_tail_keeps_last_forty_lines() {
-    let text: String = (1..=50)
+    let text: String = (1i32..=50i32)
         .map(|num| format!("line {num}\n"))
         .collect::<Vec<_>>()
         .concat();
-    let want: Vec<String> = (11..=50).map(|num| format!("line {num}")).collect();
+    let want: Vec<String> = (11i32..=50i32).map(|num| format!("line {num}")).collect();
     assert_eq!(account::log_tail(text.as_bytes()), Some(want.join("\n")));
 }
 
@@ -36,7 +36,7 @@ fn log_tail_returns_short_logs_whole() {
 
 #[test]
 fn log_tail_drops_partial_first_line_when_capped() {
-    let lines: Vec<String> = (0..40)
+    let lines: Vec<String> = (0i32..40i32)
         .map(|num| format!("{num:02}{}", "x".repeat(298)))
         .collect();
     let tail = account::log_tail(lines.join("\n").as_bytes()).unwrap();
@@ -469,7 +469,7 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
     let (mut out, mut err) = (Vec::new(), Vec::new());
     live.poll(&mut out, &mut err, start, false);
     stream.push_str(&bep_line(&serde_json::json!({
-        "id": {"testResult": {"label": "//a:t", "run": 1, "shard": 1, "attempt": 1}},
+        "id": {"testResult": {"label": "//a:t", "run": 1i32, "shard": 1i32, "attempt": 1i32}},
         "testResult": {
             "status": "FAILED",
             "testActionOutput": [{"name": "test.xml", "uri": format!("file://{}", xml.display())}],

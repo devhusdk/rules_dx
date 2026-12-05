@@ -186,7 +186,7 @@ pub fn execute_docs_with(
         Ok(code) => code,
         Err(exit) => return exit,
     };
-    if bazel_code != 0 {
+    if bazel_code != 0i32 {
         dx_atomic_fs::discard_file(&bep);
         if json {
             return report_docs_failure(&mut env, bazel_code, &scope_text);
@@ -398,7 +398,7 @@ fn serve_docs(
             &format!("docs preview at {url} stopped: {error}"),
         );
     }
-    let code = dx_process_core::interrupted().map_or(0, dx_process::interrupted_code);
+    let code = dx_process_core::interrupted().map_or(0i32, dx_process::interrupted_code);
     if json
         && let Err(exit) = emit_event(env.out, &command_finished(code, &FinishedCounts::default()))
     {
@@ -410,7 +410,7 @@ fn serve_docs(
 fn open_browser(env: &mut Env<'_>, url: &str) {
     let open_argv = opener_argv(url);
     match env.runner.run(&open_argv, env.workspace, &[]) {
-        Ok(status) if status.code == Some(0) => {}
+        Ok(status) if status.code == Some(0i32) => {}
         Ok(status) => match status.code {
             Some(code) => dx_output::write_stderr(
                 env.err,

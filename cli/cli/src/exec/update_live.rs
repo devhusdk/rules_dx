@@ -162,7 +162,7 @@ impl ScriptRunner {
             .borrow()
             .get(&key)
             .copied()
-            .unwrap_or(Some(0_i32));
+            .unwrap_or(Some(0i32));
         Ok(ChildStatus::new(code, None))
     }
 

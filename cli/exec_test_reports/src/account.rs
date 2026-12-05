@@ -161,7 +161,7 @@ pub fn output_locations(
     argv.push("execution_root".to_owned());
     argv.push("output_path".to_owned());
     if let Ok(result) = query_runner.run_info(&argv, workspace)
-        && result.code == Some(0)
+        && result.code == Some(0i32)
     {
         locations.apply_bazel_info(&result.stdout);
     }
@@ -276,7 +276,7 @@ impl Evidence {
     }
 }
 
-pub(super) fn case_outcome(case: &JunitCase) -> &'static str {
+pub(super) const fn case_outcome(case: &JunitCase) -> &'static str {
     if case.error.is_some() {
         "error"
     } else if case.failure.is_some() {
@@ -514,7 +514,7 @@ pub(super) fn results_document(
         .map(test_result_record)
         .collect::<Result<Vec<_>, _>>()?;
     let document = serde_json::json!({
-        "record_version": 1,
+        "record_version": 1i32,
         "run_id": run_id,
         "exit_code": bazel_code,
         "complete": complete,

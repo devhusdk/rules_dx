@@ -131,7 +131,7 @@ fn parse_reads_every_flag() {
     let options = parse(&args).unwrap();
     assert_eq!(options.own, "o");
     assert_eq!(options.scratch, "st");
-    assert!(parse(args.get(2..).expect("the flags after --dart")).is_err());
+    parse(args.get(2..).expect("the flags after --dart")).unwrap_err();
 }
 
 #[test]

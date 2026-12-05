@@ -80,7 +80,7 @@ fn tools_fake(extra: impl Fn(&Path) + 'static, sign_error: &'static str) -> Fake
             SECURITY if arg(0) == "find-identity" => ok(IDENTITIES),
             SECURITY => ok(""),
             CODESIGN if arg(0) == "-dvv" => Output {
-                code: Some(0),
+                code: Some(0i32),
                 stderr: DETAILS.to_owned(),
                 stdout: String::new(),
             },

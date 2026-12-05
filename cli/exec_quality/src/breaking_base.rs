@@ -90,7 +90,7 @@ fn build_image(reference: &str, context: &Context<'_>) -> Result<PathBuf, DxErro
         .map_err(|error| {
             DxError::infra(format!("could not run buf build for {reference}: {error}"))
         })?;
-    if result.code != Some(0) {
+    if result.code != Some(0i32) {
         let stderr = String::from_utf8_lossy(&result.stderr);
         return Err(DxError::failure(format!(
             "buf build of {reference} ({sha}) failed: {}",
@@ -117,7 +117,7 @@ mod tests {
         fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
             self.calls.borrow_mut().push(argv.to_vec());
             let (code, stdout) = if argv.get(1).is_some_and(|word| word == "merge-base") {
-                (0, b"abc123\n".to_vec())
+                (0i32, b"abc123\n".to_vec())
             } else {
                 (self.buf_code, Vec::new())
             };

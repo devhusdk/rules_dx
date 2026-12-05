@@ -302,7 +302,7 @@ mod tests {
         assert_eq!(fuzz_seconds("90"), Some(90));
         assert_eq!(fuzz_seconds("5m"), Some(300));
         assert_eq!(fuzz_seconds("1h"), Some(3600));
-        assert_eq!(fuzz_seconds("2147483647"), Some(2_147_483_647));
+        assert_eq!(fuzz_seconds("2147483647"), Some(0x7FFF_FFFF));
         assert_eq!(fuzz_seconds("2147483648"), None);
         assert_eq!(fuzz_seconds("3000000000"), None);
         assert_eq!(fuzz_seconds("10000000000"), None);

@@ -496,7 +496,7 @@ const SEPARATOR: &str = "----------------------------------------";
 const CLEAR_SCREEN: &str = "\x1b[2J\x1b[H";
 
 fn verdict_line(round: u32, code: i32, elapsed: Duration, first: bool) -> String {
-    let verdict = if code == 0 {
+    let verdict = if code == 0i32 {
         "ok".to_owned()
     } else {
         format!("failed (exit {code})")
@@ -816,7 +816,7 @@ mod tests {
         ] {
             let mut harness = Harness::new("dx-watch-apply-");
             let code = harness.run(&words, Some(1), &mut |_| Ok(Vec::new()));
-            assert_eq!(code, 0, "{words:?}: {}", harness.stderr());
+            assert_eq!(code, 0i32, "{words:?}: {}", harness.stderr());
             let seen = harness.seen.borrow();
             assert_eq!(seen.len(), launches, "{words:?}: {seen:?}");
             assert!(
@@ -838,7 +838,7 @@ mod tests {
             Some(1),
             &mut |_| Ok(Vec::new()),
         );
-        assert_eq!(code, 0, "{}", harness.stderr());
+        assert_eq!(code, 0i32, "{}", harness.stderr());
         assert_eq!(harness.seen.borrow().len(), 1, "one wrapped run");
         assert!(
             harness.seen.borrow()[0].contains(" test "),
@@ -860,11 +860,11 @@ mod tests {
     #[test]
     fn watch_reruns_the_wrapped_command_after_every_change() {
         let mut harness = Harness::new("dx-watch-rerun-");
-        let mut waits = 0_i32;
+        let mut waits = 0i32;
         let code = harness.run(&["watch", "build", "//..."], None, &mut |_| {
-            waits += 1_i32;
+            waits += 1i32;
             match waits {
-                1_i32 | 2_i32 => Ok(vec![
+                1i32 | 2i32 => Ok(vec![
                     PathBuf::from("cli/cli/src/lib.rs"),
                     PathBuf::from("cli/cli/src/main.rs"),
                 ]),
@@ -873,7 +873,7 @@ mod tests {
                 }),
             }
         });
-        assert_eq!(code, 3, "watch failures are infra");
+        assert_eq!(code, 3i32, "watch failures are infra");
         assert_eq!(harness.seen.borrow().len(), 3, "one run plus two reruns");
         let stdout = harness.stdout();
         assert!(stdout.contains("iteration=1"), "{stdout}");
@@ -904,17 +904,17 @@ mod tests {
     #[test]
     fn watch_keeps_watching_while_nothing_changes() {
         let mut harness = Harness::new("dx-watch-idle-");
-        let mut waits = 0_i32;
+        let mut waits = 0i32;
         let code = harness.run(&["watch", "build", "//..."], None, &mut |_| {
-            waits += 1_i32;
-            if waits < 3_i32 {
+            waits += 1i32;
+            if waits < 3i32 {
                 return Ok(Vec::new());
             }
             Err(AdoptError::WatchSpawn {
                 detail: "stop".to_owned(),
             })
         });
-        assert_eq!(code, 3);
+        assert_eq!(code, 3i32);
         assert_eq!(harness.seen.borrow().len(), 1, "idle never reruns");
     }
 
@@ -926,7 +926,7 @@ mod tests {
                 detail: "stop".to_owned(),
             })
         });
-        assert_eq!(code, 3);
+        assert_eq!(code, 3i32);
         assert_eq!(harness.seen.borrow().len(), 1);
         assert!(harness.stdout().is_empty(), "{}", harness.stdout());
     }
@@ -940,7 +940,7 @@ mod tests {
         ] {
             let mut harness = Harness::new("dx-watch-refuses-");
             let code = harness.run(&words, Some(1), &mut |_| Ok(Vec::new()));
-            assert_eq!(code, 2, "{words:?}");
+            assert_eq!(code, 2i32, "{words:?}");
             assert!(
                 harness.stderr().starts_with("dx: not watchable"),
                 "{words:?}"
@@ -951,7 +951,7 @@ mod tests {
         let code = harness.run(&["watch", "build", "//..."], Some(1), &mut |_| {
             Ok(Vec::new())
         });
-        assert_eq!(code, 2);
+        assert_eq!(code, 2i32);
         assert!(
             harness.stderr().contains("refuses CI"),
             "{}",
@@ -979,7 +979,7 @@ mod tests {
             let mut harness = Harness::new("dx-watch-pipe-");
             assert_eq!(
                 harness.run_with_truncated_out(&words, Some(1)),
-                141,
+                141i32,
                 "{words:?}"
             );
         }
@@ -990,7 +990,7 @@ mod tests {
         let mut harness = Harness::new("dx-watch-quiet-pipe-");
         assert_eq!(
             harness.run_with_truncated_out(&["watch", "--quiet", "build", "//..."], Some(1)),
-            0
+            0i32
         );
     }
 
@@ -1044,7 +1044,7 @@ mod tests {
                 session.wait(Duration::from_secs(10))
             },
         );
-        assert_eq!(code, 0, "{}", String::from_utf8_lossy(&err));
+        assert_eq!(code, 0i32, "{}", String::from_utf8_lossy(&err));
         assert_eq!(first.borrow().as_deref(), Some(&[][..]));
         assert!(workspace.join("out.xml").exists());
         let stdout = String::from_utf8(out).expect("stdout");
@@ -1109,7 +1109,7 @@ mod tests {
             &|| None,
             |session, _| session.wait(Duration::from_secs(10)),
         );
-        assert_eq!(code, 0, "rerun succeeds: {}", String::from_utf8_lossy(&err));
+        assert_eq!(code, 0i32, "rerun succeeds: {}", String::from_utf8_lossy(&err));
         assert_eq!(
             runner.seen.borrow().len(),
             2,
@@ -1313,7 +1313,7 @@ mod tests {
             &|| None,
             |_, _| Ok(Vec::new()),
         );
-        assert_eq!(code, 3);
+        assert_eq!(code, 3i32);
         assert!(runner.seen.borrow().is_empty(), "nothing runs");
         assert!(
             String::from_utf8(err)
@@ -1341,7 +1341,7 @@ mod tests {
             &stop_after(1, 2),
             &mut |_| panic!("no wait after the signal"),
         );
-        assert_eq!(code, 130, "{}", harness.stderr());
+        assert_eq!(code, 130i32, "{}", harness.stderr());
         assert_eq!(harness.seen.borrow().len(), 1, "no new iteration starts");
         let stdout = harness.stdout();
         assert!(stdout.ends_with("stopped\n"), "{stdout}");
@@ -1351,18 +1351,18 @@ mod tests {
     #[test]
     fn watch_stops_while_idle_when_terminated() {
         let mut harness = Harness::new("dx-watch-stop-idle-");
-        let mut waits = 0_i32;
+        let mut waits = 0i32;
         let code = harness.run_until(
             &["watch", "build", "//..."],
             None,
             &stop_after(4, 15),
             &mut |_| {
-                waits += 1_i32;
+                waits += 1i32;
                 Ok(Vec::new())
             },
         );
-        assert_eq!(code, 143);
-        assert_eq!(waits, 2_i32, "polls until the signal lands");
+        assert_eq!(code, 143i32);
+        assert_eq!(waits, 2i32, "polls until the signal lands");
         assert_eq!(harness.seen.borrow().len(), 1);
         assert!(
             harness
@@ -1377,10 +1377,10 @@ mod tests {
         let code = harness.run_until(
             &["watch", "--quiet", "build", "//..."],
             None,
-            &|| Some(2),
+            &|| Some(2i32),
             &mut |_| panic!("no wait"),
         );
-        assert_eq!(code, 130);
+        assert_eq!(code, 130i32);
         assert!(harness.seen.borrow().is_empty(), "nothing launches");
         assert!(harness.stdout().is_empty(), "{}", harness.stdout());
     }
@@ -1392,17 +1392,17 @@ mod tests {
             vec!["watch", "build", "//a:one", "-o", "json"],
         ] {
             let mut harness = Harness::new("dx-watch-json-");
-            let mut waits = 0_i32;
+            let mut waits = 0i32;
             let code = harness.run(&words, None, &mut |_| {
-                waits += 1_i32;
+                waits += 1i32;
                 match waits {
-                    1_i32 => Ok(vec![PathBuf::from("/ws/src/lib.rs")]),
+                    1i32 => Ok(vec![PathBuf::from("/ws/src/lib.rs")]),
                     _ => Err(AdoptError::WatchFailed {
                         detail: "stop".to_owned(),
                     }),
                 }
             });
-            assert_eq!(code, 3, "{words:?}");
+            assert_eq!(code, 3i32, "{words:?}");
             let stdout = harness.stdout();
             let events = json_events(&stdout);
             let kinds = event_kinds(&events);
@@ -1420,8 +1420,8 @@ mod tests {
                 3,
                 "two iterations plus the failure: {stdout}"
             );
-            assert_eq!(finished[0]["exit_code"], 0_i32, "{stdout}");
-            assert_eq!(finished[2]["exit_code"], 3_i32, "{stdout}");
+            assert_eq!(finished[0]["exit_code"], 0i32, "{stdout}");
+            assert_eq!(finished[2]["exit_code"], 3i32, "{stdout}");
             assert_eq!(
                 events_of_kind(&events, "error")
                     .last()
@@ -1445,16 +1445,16 @@ mod tests {
         let code = harness.run(&["watch", "docs", "--output=json"], Some(1), &mut |_| {
             Ok(Vec::new())
         });
-        assert_eq!(code, 2);
+        assert_eq!(code, 2i32);
         let events = json_events(&harness.stdout());
         assert_eq!(event_kinds(&events), ["error", "command_finished"]);
         assert_eq!(events[0]["code"], "invalid_arguments");
-        assert_eq!(events[1]["exit_code"], 2_i32);
+        assert_eq!(events[1]["exit_code"], 2i32);
         let mut ci_harness = Harness::new("dx-watch-json-ci-").in_ci();
         let ci_code = ci_harness.run(&["watch", "build", "--output=json"], Some(1), &mut |_| {
             Ok(Vec::new())
         });
-        assert_eq!(ci_code, 2);
+        assert_eq!(ci_code, 2i32);
         let ci_events = json_events(&ci_harness.stdout());
         assert_eq!(event_kinds(&ci_events), ["error", "command_finished"]);
         assert!(ci_harness.seen.borrow().is_empty());
@@ -1493,23 +1493,23 @@ mod tests {
         let runner = harness.runner();
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let mut waits = 0_i32;
+        let mut waits = 0i32;
         let code = watch(
             &invocation(&["watch", "lint", "--diff"]),
             harness.env(&runner, &mut out, &mut err),
             None,
             &|| None,
             |_, _| {
-                waits += 1_i32;
+                waits += 1i32;
                 match waits {
-                    1_i32 => Ok(vec![PathBuf::from("/ws/src/a.py")]),
+                    1i32 => Ok(vec![PathBuf::from("/ws/src/a.py")]),
                     _ => Err(AdoptError::WatchFailed {
                         detail: "stop".to_owned(),
                     }),
                 }
             },
         );
-        assert_eq!(code, 3);
+        assert_eq!(code, 3i32);
         let stdout = String::from_utf8(out).expect("stdout");
         let stderr = String::from_utf8(err).expect("stderr");
         assert_eq!(
@@ -1575,7 +1575,7 @@ mod tests {
             self.events
                 .borrow_mut()
                 .push(format!("launch {}", argv.join(" ")));
-            for _ in 0..50 {
+            for _ in 0i32..50i32 {
                 if withdraw() {
                     self.events.borrow_mut().push("withdrawn".to_owned());
                     self.running.set(false);
@@ -1631,7 +1631,7 @@ mod tests {
     #[test]
     fn watch_run_stops_the_running_app_before_launching_its_replacement() {
         let runner = AppRunner::new();
-        let mut polls = 0_i32;
+        let mut polls = 0i32;
         let (code, stdout, stderr) = run_app_watch(
             &["watch", "run", "//app:bin", "--", "--help"],
             &runner,
@@ -1641,17 +1641,17 @@ mod tests {
                     Duration::ZERO,
                     "a running app is polled, not awaited"
                 );
-                polls += 1_i32;
+                polls += 1i32;
                 match polls {
-                    3_i32 => Ok(vec![PathBuf::from("/ws/src/main.rs")]),
-                    6_i32 => Err(AdoptError::WatchFailed {
+                    3i32 => Ok(vec![PathBuf::from("/ws/src/main.rs")]),
+                    6i32 => Err(AdoptError::WatchFailed {
                         detail: "stop".to_owned(),
                     }),
                     _ => Ok(Vec::new()),
                 }
             },
         );
-        assert_eq!(code, 3, "{stderr}");
+        assert_eq!(code, 3i32, "{stderr}");
         assert!(stderr.contains("watch_failed"), "{stderr}");
         let events = runner.events.borrow();
         assert_eq!(
@@ -1709,7 +1709,7 @@ mod tests {
                     detail: "stop".to_owned(),
                 })
             });
-        assert_eq!(code, 3);
+        assert_eq!(code, 3i32);
         assert_eq!(
             runner.events.borrow().last().map(String::as_str),
             Some("exited")
@@ -1721,22 +1721,22 @@ mod tests {
     #[test]
     fn watch_run_json_ends_each_replaced_iteration_in_command_finished() {
         let runner = AppRunner::new();
-        let mut polls = 0_i32;
+        let mut polls = 0i32;
         let (code, stdout, stderr) = run_app_watch(
             &["watch", "run", "//app:bin", "--output=json"],
             &runner,
             |_, _| {
-                polls += 1_i32;
+                polls += 1i32;
                 match polls {
-                    2_i32 => Ok(vec![PathBuf::from("/ws/src/main.rs")]),
-                    4_i32 => Err(AdoptError::WatchFailed {
+                    2i32 => Ok(vec![PathBuf::from("/ws/src/main.rs")]),
+                    4i32 => Err(AdoptError::WatchFailed {
                         detail: "stop".to_owned(),
                     }),
                     _ => Ok(Vec::new()),
                 }
             },
         );
-        assert_eq!(code, 3);
+        assert_eq!(code, 3i32);
         let events = json_events(&stdout);
         assert_eq!(
             event_kinds(&events)
@@ -1748,9 +1748,9 @@ mod tests {
         );
         let finished = events_of_kind(&events, "command_finished");
         assert_eq!(finished.len(), 3, "{stdout}");
-        assert_eq!(finished[0]["exit_code"], 143_i32, "{stdout}");
-        assert_eq!(finished[1]["exit_code"], 143_i32, "{stdout}");
-        assert_eq!(finished[2]["exit_code"], 3_i32, "{stdout}");
+        assert_eq!(finished[0]["exit_code"], 143i32, "{stdout}");
+        assert_eq!(finished[1]["exit_code"], 143i32, "{stdout}");
+        assert_eq!(finished[2]["exit_code"], 3i32, "{stdout}");
         assert!(stderr.contains("changed /ws/src/main.rs"), "{stderr}");
     }
 
@@ -1764,7 +1764,7 @@ mod tests {
                 detail: "stop".to_owned(),
             })
         });
-        assert_eq!(code, 3);
+        assert_eq!(code, 3i32);
         assert_eq!(waits, [WATCH_POLL], "build is never polled mid-run");
         let events = runner.events.borrow();
         assert_eq!(events.len(), 1, "{events:?}");
@@ -1849,7 +1849,7 @@ mod tests {
     fn watch_holds_a_slot_per_iteration_and_none_while_idle() {
         let scratch = dx_test_scratch::scratch("dx-watch-slot-idle-").unwrap();
         let dir = scratch.path().join("slots");
-        let idle_checks = Cell::new(0_i32);
+        let idle_checks = Cell::new(0i32);
         let (code, busy, err) = slot_watch(
             &dir,
             &["watch", "build", "//a:one"],
@@ -1860,18 +1860,18 @@ mod tests {
                         test_support::slot_settles_free(&dir, 1),
                         "watch holds a slot while idle"
                     );
-                    idle_checks.set(idle_checks.get() + 1_i32);
+                    idle_checks.set(idle_checks.get() + 1i32);
                 }
                 Ok(vec![PathBuf::from("/ws/a.rs")])
             },
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert_eq!(
             busy,
             [(true, true), (true, true)],
             "each iteration builds under a slot its Bazel child sees"
         );
-        assert_eq!(idle_checks.get(), 1_i32);
+        assert_eq!(idle_checks.get(), 1i32);
         assert!(test_support::slot_settles_free(&dir, 1));
     }
 
@@ -1893,7 +1893,7 @@ mod tests {
             Some(2),
             |_, _| Ok(vec![PathBuf::from("/ws/a.rs")]),
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert_eq!(busy.len(), 2);
         assert_eq!(calls.load(Ordering::SeqCst), 2, "one reclaim per iteration");
         assert_eq!(err.matches("dx: low disk: reclaimed\n").count(), 2, "{err}");
@@ -1925,7 +1925,7 @@ mod tests {
             |_, _| Ok(Vec::new()),
         );
         releaser.join().expect("join");
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert_eq!(busy, [(true, true)]);
         assert_eq!(
             err.matches("dx: waiting for a build slot (held by tree-a)")
@@ -1949,7 +1949,7 @@ mod tests {
             Some(1),
             |_, _| Ok(Vec::new()),
         );
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(busy.is_empty(), "no Bazel run without a slot");
         assert!(err.contains("slots_busy"), "{err}");
         assert!(err.contains("tree-a"), "{err}");

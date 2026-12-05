@@ -1493,7 +1493,7 @@ pub fn command_finished(exit_code: i32, counts: &FinishedCounts) -> Value {
     let _unused134 = map.insert("exit_code".to_owned(), Value::from(exit_code));
     let _unused135 = map.insert(
         "status".to_owned(),
-        Value::from(if exit_code == 0 { "ok" } else { "failed" }),
+        Value::from(if exit_code == 0i32 { "ok" } else { "failed" }),
     );
     if let Some(results_complete) = counts.results_complete {
         let _unused136 = map.insert("results_complete".to_owned(), Value::Bool(results_complete));
@@ -1582,7 +1582,7 @@ mod tests {
                 cause: "query",
                 excerpt: Some(&excerpt),
                 next: Some("free disk space."),
-                status: Some(7),
+                status: Some(7i32),
             },
         )
         .expect("event");
@@ -1759,7 +1759,7 @@ mod tests {
             tests: None,
         };
         let event = command_finished(1, &counts);
-        assert_eq!(event["exit_code"], Value::from(1_i32));
+        assert_eq!(event["exit_code"], Value::from(1i32));
         assert_eq!(event["run_id"], Value::from("7-1-abc"));
         assert_eq!(event["diagnostics"]["warning"], Value::from(3u64));
         assert_eq!(
@@ -2031,7 +2031,7 @@ mod tests {
     fn summary_event_shape() {
         let event = summary_event(&SummaryEvent {
             disk_bytes: Some(8192),
-            disk_cache_bytes: Some(16384),
+            disk_cache_bytes: Some(0x4000),
             servers: 3,
             servers_rss_bytes: 4096,
             slots: 2,
@@ -2040,7 +2040,7 @@ mod tests {
         assert_eq!(event["servers"], 3u64);
         assert_eq!(event["servers_rss_bytes"], 4096u64);
         assert_eq!(event["disk_bytes"], 8192u64);
-        assert_eq!(event["disk_cache_bytes"], 16384u64);
+        assert_eq!(event["disk_cache_bytes"], 0x4000u64);
         let unmeasured = summary_event(&SummaryEvent {
             disk_bytes: None,
             disk_cache_bytes: None,
@@ -2248,7 +2248,7 @@ mod tests {
         let finished_nested =
             nest_phase_event(finished, "check", "format", "check/format").expect("nest");
         assert_eq!(finished_nested["event"], "phase_finished");
-        assert_eq!(finished_nested["exit_code"], 1_i32);
+        assert_eq!(finished_nested["exit_code"], 1i32);
         assert_eq!(finished_nested["results_complete"], true);
         let report = report_event("sarif", "out.sarif", true).expect("report");
         let report_nested = nest_phase_event(report, "check", "lint", "check/lint").expect("nest");
@@ -2284,7 +2284,7 @@ mod tests {
     }
 
     #[test]
-    fn test_outcome_shape_omits_defaults() {
+    fn outcome_shape_omits_defaults() {
         let event = test_outcome_event(&TestOutcome {
             artifacts_collected: 1,
             attempt: Some(2),
@@ -2381,7 +2381,7 @@ mod tests {
 
     #[test]
     fn failing_cases_are_bounded_in_the_event_but_complete_in_the_record() {
-        let cases: Vec<TestCase> = (0_u32..12_u32)
+        let cases: Vec<TestCase> = (0u32..12u32)
             .map(|n| TestCase {
                 message: Some("x".repeat(EVENT_MESSAGE_LIMIT + 10)),
                 name: format!("case{n}"),
@@ -2555,7 +2555,7 @@ mod build_failure_tests {
         assert_eq!(event["configuration"], "unknown");
         assert_eq!(event["action"]["primary_output"], "unknown");
         assert!(event.get("count").is_none());
-        assert_eq!(event["action"]["exit_code"], 1_i32);
+        assert_eq!(event["action"]["exit_code"], 1i32);
         assert_eq!(event["diagnostics"]["items"][0]["code"], "E0425");
         assert!(event["diagnostics"]["items"][0].get("column").is_none());
     }
@@ -2715,7 +2715,7 @@ mod build_failure_tests {
                 "minimum": 80u64,
                 "covered_lines": 3u64,
                 "eligible_lines": 4u64,
-                "uncovered": [{"path": "src/a.rs", "line": 7}],
+                "uncovered": [{"path": "src/a.rs", "line": 7i32}],
                 "uninstrumented": ["src/b.rs"],
                 "result": "incomplete",
                 "dx_version": "1.2.3",

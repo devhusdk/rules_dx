@@ -10,7 +10,7 @@ mod tests {
     fn shape_round_trips_through_the_generated_crate() {
         let shape = Shape::new(
             "circle".to_owned(),
-            Point::new(Some(1.5.into()), Some((-2.0).into())),
+            Point::new(Some(1.5f64.into()), Some((-2.0f64).into())),
         );
         let mut channel = TBufferChannel::with_capacity(0, 256);
         shape
@@ -23,7 +23,7 @@ mod tests {
             .expect("read");
         assert_eq!(read.name.as_deref(), Some("circle"));
         let origin = read.origin.expect("origin");
-        assert_eq!(origin.x.map(f64::from), Some(1.5));
-        assert_eq!(origin.y.map(f64::from), Some(-2.0));
+        assert_eq!(origin.x.map(f64::from), Some(1.5f64));
+        assert_eq!(origin.y.map(f64::from), Some(-2.0f64));
     }
 }

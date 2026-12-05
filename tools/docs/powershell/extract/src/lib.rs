@@ -99,7 +99,7 @@ impl Error for PowershellExtractError {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 

@@ -8,7 +8,7 @@ use std::process;
 use std::time::SystemTime;
 
 /// Default limit.
-pub const DEFAULT_LIMIT: u64 = 6 << 30_i32;
+pub const DEFAULT_LIMIT: u64 = 6 << 30i32;
 /// Trash.
 pub const TRASH: &str = "_trash";
 const LOCK: &str = ".lock";

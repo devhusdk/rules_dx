@@ -150,7 +150,7 @@ impl core::error::Error for ModuleError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 

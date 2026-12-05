@@ -116,12 +116,12 @@ mod tests {
     fn qualify_outcome_exits_zero_only_when_qualified() {
         assert_eq!(
             qualify_outcome(&record(Verdict::Ok)),
-            (0, "release_cell: dx-linux-x86_64 qualified\n".to_owned())
+            (0i32, "release_cell: dx-linux-x86_64 qualified\n".to_owned())
         );
         assert_eq!(
             qualify_outcome(&record(Verdict::Failed)),
             (
-                1,
+                1i32,
                 "release_cell: dx-linux-x86_64 not qualified\nconsumer Skipped: no --consumer\n"
                     .to_owned()
             )

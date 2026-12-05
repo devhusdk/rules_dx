@@ -125,7 +125,7 @@ mod tests {
         ] {
             assert_eq!(lock_changes(&base, &head), Err(lock_changed(key)));
         }
-        assert!(lock_changes("{", &base).is_err());
+        lock_changes("{", &base).unwrap_err();
     }
 
     #[test]

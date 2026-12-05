@@ -251,22 +251,22 @@ mod tests {
             text: text.to_owned(),
         };
         let plain = Some("signed App Bundle failed verification");
-        assert_eq!(sign::verify_error(&ran(0, "jar verified.\n")), None);
-        assert_eq!(sign::verify_error(&ran(0, "jar is unsigned.\n")), plain);
+        assert_eq!(sign::verify_error(&ran(0i32, "jar verified.\n")), None);
+        assert_eq!(sign::verify_error(&ran(0i32, "jar is unsigned.\n")), plain);
         assert_eq!(
-            sign::verify_error(&ran(4, "jar verified, with signer errors.\nself-signed\n")),
+            sign::verify_error(&ran(4i32, "jar verified, with signer errors.\nself-signed\n")),
             None
         );
-        assert_eq!(sign::verify_error(&ran(4, "jar verified.\n")), plain);
+        assert_eq!(sign::verify_error(&ran(4i32, "jar verified.\n")), plain);
         assert_eq!(
             sign::verify_error(&ran(
-                4,
+                4i32,
                 "jar verified.\nself-signed\ncertificate has expired\n"
             )),
             Some(
                 "signed App Bundle failed verification: the certificate is expired or not yet valid"
             )
         );
-        assert_eq!(sign::verify_error(&ran(1, "jar verified.\n")), plain);
+        assert_eq!(sign::verify_error(&ran(1i32, "jar verified.\n")), plain);
     }
 }

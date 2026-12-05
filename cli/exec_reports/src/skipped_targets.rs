@@ -129,7 +129,7 @@ pub fn group_skipped(
     group_with(skipped, UNSUPPORTED_JSON, cache, |constraints, labels| {
         let argv = argv(constraints, labels)?;
         let result = runner.run_query(&argv, workspace).ok()?;
-        if result.code != Some(0) {
+        if result.code != Some(0i32) {
             return None;
         }
         Some(
@@ -490,9 +490,9 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-skipped-cache-").unwrap();
         let root = scratch.path();
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
-        let calls = Cell::new(0);
+        let calls = Cell::new(0i32);
         let flaky = |constraints: &[&str], labels: &[String]| {
-            calls.set(calls.get() + 1);
+            calls.set(calls.get() + 1i32);
             (constraints.len() > 1)
                 .then(|| fake_query(constraints, labels))
                 .flatten()
@@ -503,7 +503,7 @@ mod tests {
             generic(1)
         );
         group_with(&skipped, JSON, cached_in(root), flaky);
-        assert_eq!(calls.get(), 6);
+        assert_eq!(calls.get(), 6i32);
     }
 
     #[test]

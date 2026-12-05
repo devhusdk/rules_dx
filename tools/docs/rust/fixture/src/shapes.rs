@@ -20,11 +20,11 @@ impl Circle {
 #[cfg(feature = "extra")]
 #[must_use]
 #[inline]
-pub fn unit_circle() -> Circle {
+pub const fn unit_circle() -> Circle {
     Circle { radius: 1.0 }
 }
 
 /// Only present without the extra feature.
 #[cfg(not(feature = "extra"))]
 #[inline]
-pub fn without_extra() {}
+pub const fn without_extra() {}

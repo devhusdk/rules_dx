@@ -139,6 +139,6 @@ mod tests {
     fn the_mode_word_selects_the_expectation() {
         assert_eq!(Expectation::parse("fails"), Ok(Expectation::Fails));
         assert_eq!(Expectation::parse("warns-once"), Ok(Expectation::WarnsOnce));
-        assert!(Expectation::parse("warns").is_err());
+        Expectation::parse("warns").unwrap_err();
     }
 }

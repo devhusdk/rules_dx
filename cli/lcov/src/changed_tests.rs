@@ -220,7 +220,7 @@ fn ambiguous_case_keeps_exact_matching() {
 }
 
 #[test]
-fn test_support_and_unowned_files_are_skipped() {
+fn support_and_unowned_files_are_skipped() {
     let manifest = "v2 cell linux_x86_64\nprod source src/a.py\ntest source src/a_test.py\n";
     let report = [
         lcov("src/a.py", &[(1, 1)]),

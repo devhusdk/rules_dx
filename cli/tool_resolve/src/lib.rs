@@ -201,7 +201,7 @@ pub fn first_line(stderr: &[u8]) -> Option<String> {
 #[must_use]
 #[inline]
 pub fn exit_detail(code: Option<i32>, stderr: &[u8]) -> String {
-    let code = code.unwrap_or(-1);
+    let code = code.unwrap_or(-1i32);
     match first_line(stderr) {
         Some(line) => format!("exit {code}: {line}"),
         None => format!("exit {code}"),

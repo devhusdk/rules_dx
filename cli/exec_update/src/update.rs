@@ -44,13 +44,13 @@ enum RunMode {
 }
 
 impl RunMode {
-    fn command_text(self) -> &'static str {
+    const fn command_text(self) -> &'static str {
         match self {
             Self::Update | Self::Check => "dx update",
         }
     }
 
-    fn mode_text(self) -> &'static str {
+    const fn mode_text(self) -> &'static str {
         match self {
             Self::Update => "default",
             Self::Check => "check",
@@ -65,14 +65,14 @@ impl RunMode {
         }
     }
 
-    fn retry_mode(self) -> RetryMode {
+    const fn retry_mode(self) -> RetryMode {
         match self {
             Self::Update => RetryMode::Apply,
             Self::Check => RetryMode::Check,
         }
     }
 
-    fn verb(self) -> &'static str {
+    const fn verb(self) -> &'static str {
         match self {
             Self::Update => "update",
             Self::Check => "check",

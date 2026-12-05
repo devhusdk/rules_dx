@@ -417,7 +417,7 @@ mod tests {
     fn kinds_without_a_target_or_a_compatible_target_are_reported() {
         let names = ["a", "b", "c"].map(str::to_owned);
         let labels = label_kinds("a rule //x:a\nb rule //y:b\n");
-        let compatible = ["//x:a".to_owned()].into_iter().collect();
+        let compatible = std::iter::once("//x:a".to_owned()).collect();
         assert_eq!(
             unbuilt_kinds(&names, &labels, &compatible),
             (vec!["c".to_owned()], vec!["b".to_owned()])

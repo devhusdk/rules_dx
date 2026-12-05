@@ -1791,7 +1791,7 @@ pub(crate) struct AffectedPlan {
 }
 
 impl AffectedPlan {
-    fn empty(&self) -> bool {
+    const fn empty(&self) -> bool {
         self.targets.is_empty() && !self.unscoped
     }
 
@@ -1957,7 +1957,7 @@ fn resolving_line(base: &str) -> String {
     format!("dx: affected: resolving changes since {}", short_base(base))
 }
 
-fn tests_only(command: Command) -> bool {
+const fn tests_only(command: Command) -> bool {
     matches!(command, Command::Test | Command::Coverage)
 }
 

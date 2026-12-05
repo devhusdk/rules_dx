@@ -81,7 +81,7 @@ mod tests {
         let records = run(&fake, true);
         assert_eq!(fake.uploads.borrow().len(), 2);
         assert_eq!(states(&records), vec![OpState::Validated; 2]);
-        assert_eq!(ledger_exit(&records), 0);
+        assert_eq!(ledger_exit(&records), 0i32);
     }
 
     #[test]
@@ -105,7 +105,7 @@ mod tests {
         let records = run(&fake, true);
         assert_eq!(states(&records), vec![OpState::Failed; 3]);
         assert!(fake.uploads.borrow().is_empty());
-        assert_eq!(ledger_exit(&records), 1);
+        assert_eq!(ledger_exit(&records), 1i32);
     }
 
     #[test]
@@ -114,7 +114,7 @@ mod tests {
         let records = run(&fake, true);
         assert!(fake.uploads.borrow().is_empty());
         assert_eq!(states(&records), vec![OpState::Validated, OpState::Partial]);
-        assert_eq!(ledger_exit(&records), 1);
+        assert_eq!(ledger_exit(&records), 1i32);
     }
 
     #[test]
@@ -128,7 +128,7 @@ mod tests {
                 .iter()
                 .any(|r| r.subject == "a.bin" && r.detail == "upload failed: boom")
         );
-        assert_eq!(ledger_exit(&records), 1);
+        assert_eq!(ledger_exit(&records), 1i32);
     }
 
     #[test]
@@ -138,7 +138,7 @@ mod tests {
         let records = run(&fake, true);
         assert_eq!(fake.uploads.borrow().as_slice(), ["a.bin"]);
         assert_eq!(states(&records), vec![OpState::Validated, OpState::Partial]);
-        assert_eq!(ledger_exit(&records), 1);
+        assert_eq!(ledger_exit(&records), 1i32);
     }
 
     #[test]
@@ -169,7 +169,7 @@ mod tests {
             records[0].detail,
             "uploaded, but the release does not list the asset"
         );
-        assert_eq!(ledger_exit(&records), 1);
+        assert_eq!(ledger_exit(&records), 1i32);
     }
 
     #[test]
@@ -178,7 +178,7 @@ mod tests {
         let records = run(&fake, false);
         assert!(fake.uploads.borrow().is_empty());
         assert_eq!(states(&records), vec![OpState::NotAuthorized; 2]);
-        assert_eq!(ledger_exit(&records), 0);
+        assert_eq!(ledger_exit(&records), 0i32);
     }
 
     #[test]

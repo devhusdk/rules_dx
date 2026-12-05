@@ -50,7 +50,7 @@ impl Recorder {
 impl Runner for Recorder {
     fn run(&self, argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         self.calls.borrow_mut().push(argv.to_vec());
-        let code = self.codes.borrow_mut().pop_front().unwrap_or(0);
+        let code = self.codes.borrow_mut().pop_front().unwrap_or(0i32);
         Ok(ChildStatus::exited(code))
     }
 }
@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn null_query_reports_one_target_and_success() {
         let result = NullQuery.run_query(&[], Path::new("/")).expect("query");
-        assert_eq!(result.code, Some(0));
+        assert_eq!(result.code, Some(0i32));
         assert_eq!(result.stdout, b"//a:one\n");
         assert!(result.stderr.is_empty(), "{:?}", result.stderr);
     }
@@ -177,7 +177,7 @@ mod tests {
             &invocation(&["init", "--apply", "--ci=none"]),
             scratch.path(),
         );
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(out.contains(".dx/pins"), "{out}");
         assert_eq!(err.lines().count(), 1, "{err}");
         assert!(err.contains("next: run `tools/dx sync`"), "{err}");

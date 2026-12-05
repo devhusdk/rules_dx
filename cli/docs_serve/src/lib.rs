@@ -114,7 +114,7 @@ impl Handle {
     /// The `local_addr` function.
     #[must_use]
     #[inline]
-    pub fn local_addr(&self) -> SocketAddr {
+    pub const fn local_addr(&self) -> SocketAddr {
         self.addr
     }
 }
@@ -440,7 +440,7 @@ mod tests {
         let server = start(&dir, "");
         let addr = server.local_addr();
         drop(server);
-        assert!(TcpStream::connect(addr).is_err());
+        TcpStream::connect(addr).unwrap_err();
     }
 
     #[test]
@@ -494,7 +494,7 @@ mod tests {
         let dir = fixture();
         let server = start(&dir, "");
         let mut request = String::from("GET / HTTP/1.1\r\n");
-        for i in 0..5000 {
+        for i in 0i32..5_000i32 {
             request.push_str(&format!("X-{i}: y\r\n"));
         }
         request.push_str("\r\n");

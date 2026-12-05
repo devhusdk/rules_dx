@@ -107,7 +107,7 @@ fn unquote(raw: &str) -> String {
             Some(b'r') => bytes.push(b'\r'),
             Some(digit @ b'0'..=b'7') => {
                 let mut value = u32::from(digit - b'0');
-                for _ in 0_u8..2_u8 {
+                for _ in 0u8..2u8 {
                     let Some(&next @ b'0'..=b'7') = chars.peek() else {
                         break;
                     };
@@ -134,7 +134,7 @@ fn target_path(header: &str) -> Option<String> {
 }
 
 fn hunk_range(spec: &str) -> Option<(u32, u32)> {
-    let digits = spec.get(1_usize..)?;
+    let digits = spec.get(1usize..)?;
     match digits.split_once(',') {
         Some((start, count)) => Some((start.parse().ok()?, count.parse().ok()?)),
         None => Some((digits.parse().ok()?, 1)),

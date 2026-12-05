@@ -27,7 +27,7 @@ fn is_redacted(raw: &str) -> bool {
     line.starts_with("(cd ") || line.starts_with("exec env") || line.contains(" exec env ")
 }
 
-fn unavailable(status: &'static str) -> Capture {
+const fn unavailable(status: &'static str) -> Capture {
     Capture {
         status,
         bytes: 0,
@@ -113,7 +113,7 @@ fn document(bep: &Path, bazel_code: i32) -> (String, bool) {
     let mut problem = None;
     let mut records: Vec<Value> = Vec::new();
     let mut omitted = 0usize;
-    if bazel_code != 0 {
+    if bazel_code != 0i32 {
         match File::open(bep) {
             Ok(file) => {
                 let collected = collect_build_failures(BufReader::new(file));
@@ -139,7 +139,7 @@ fn document(bep: &Path, bazel_code: i32) -> (String, bool) {
             )
         });
     let mut root = Map::new();
-    root.insert("record_version".to_owned(), Value::from(1));
+    root.insert("record_version".to_owned(), Value::from(1i32));
     root.insert("exit_code".to_owned(), Value::from(bazel_code));
     root.insert("complete".to_owned(), Value::Bool(complete));
     root.insert("truncated".to_owned(), Value::Bool(truncated));

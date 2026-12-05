@@ -91,5 +91,5 @@ fn a_tool_missing_from_the_config_fails() {
 
 #[test]
 fn a_bare_program_name_fails() {
-    assert_eq!(run_tool(OsStr::new("ghc"), Vec::new()), 1);
+    assert_eq!(run_tool(OsStr::new("ghc"), Vec::new()), 1i32);
 }

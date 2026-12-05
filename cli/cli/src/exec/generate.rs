@@ -1633,7 +1633,7 @@ struct Wiring {
 }
 
 impl Wiring {
-    fn dirty(&self, apply: bool) -> bool {
+    const fn dirty(&self, apply: bool) -> bool {
         self.failed || (!apply && self.pending)
     }
 
@@ -2617,7 +2617,7 @@ fn emit_generate_report(
     Ok(())
 }
 
-fn failed_generate(kind: PhaseKind) -> PhaseKind {
+const fn failed_generate(kind: PhaseKind) -> PhaseKind {
     match kind {
         PhaseKind::Incomplete | PhaseKind::Tool => PhaseKind::GenerateFailed,
         other @ (PhaseKind::Clean

@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn within_returns_the_work_or_names_what_never_finished() {
-        assert_eq!(within("one", LONG, || 1_u32), Ok(1));
+        assert_eq!(within("one", LONG, || 1u32), Ok(1));
         let (_keep, never) = mpsc::channel::<()>();
         let error =
             within("the never", Duration::ZERO, move || never.recv()).expect_err("never finishes");

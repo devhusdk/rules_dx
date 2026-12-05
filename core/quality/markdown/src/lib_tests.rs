@@ -289,7 +289,7 @@ fn cli_duplicate_source_keeps_first_mapping() {
             "page.md=/exec/second.md",
         ],
     );
-    assert_eq!(code, 0);
+    assert_eq!(code, 0i32);
     assert!(out.is_empty(), "{out:?}");
 }
 
@@ -297,7 +297,7 @@ fn cli_duplicate_source_keeps_first_mapping() {
 fn cli_no_sources_is_a_no_op() {
     let files = cli_files(&[]);
     let (code, out, err) = run_harness(&files, &[]);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0i32);
     assert!(out.is_empty(), "{out:?}");
     assert!(err.is_empty(), "{err:?}");
 }
@@ -306,7 +306,7 @@ fn cli_no_sources_is_a_no_op() {
 fn cli_unknown_argument_fails() {
     let files = cli_files(&[]);
     let (code, out, err) = run_harness(&files, &["--bogus", "x"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 2i32);
     assert!(out.is_empty(), "{out:?}");
     assert!(err[0].contains("unknown argument: --bogus"), "{err:?}");
 }
@@ -315,7 +315,7 @@ fn cli_unknown_argument_fails() {
 fn cli_missing_value_fails() {
     let files = cli_files(&[]);
     let (code, _, err) = run_harness(&files, &["--source"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 2i32);
     assert!(err[0].contains("missing value for --source"), "{err:?}");
 }
 
@@ -324,7 +324,7 @@ fn cli_malformed_mapping_fails() {
     let files = cli_files(&[]);
     for spec in ["no-equals", "=no-ws", "no-exec="] {
         let (code, _, err) = run_harness(&files, &["--source", spec]);
-        assert_eq!(code, 2, "{spec}");
+        assert_eq!(code, 2i32, "{spec}");
         assert!(err[0].contains("malformed --source"), "{err:?}");
     }
 }
@@ -333,7 +333,7 @@ fn cli_malformed_mapping_fails() {
 fn cli_unreadable_file_fails_closed() {
     let files = cli_files(&[]);
     let (code, out, err) = run_harness(&files, &["--source", "page.md=/exec/page.md"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 2i32);
     assert!(out.is_empty(), "{out:?}");
     assert_eq!(err, vec!["cannot read page.md: missing fixture".to_owned()]);
 }
@@ -351,7 +351,7 @@ fn cli_non_utf8_reports_path() {
             "bad.md=/exec/bad.md",
         ],
     );
-    assert_eq!(code, 2);
+    assert_eq!(code, 2i32);
     assert!(out.is_empty(), "{out:?}");
     assert_eq!(err, vec!["not UTF-8: bad.md".to_owned()]);
 }
@@ -361,7 +361,7 @@ fn cli_bare_positional_is_unknown_argument() {
     let files = cli_files(&[]);
     for token in ["oops", "-x", "--help"] {
         let (code, out, err) = run_harness(&files, &[token]);
-        assert_eq!(code, 2, "{token}");
+        assert_eq!(code, 2i32, "{token}");
         assert!(out.is_empty(), "{out:?}");
         assert_eq!(err[0], format!("unknown argument: {token}"), "{token}");
         assert!(err[1].starts_with("usage: quality_markdown"), "{err:?}");
@@ -372,7 +372,7 @@ fn cli_bare_positional_is_unknown_argument() {
 fn cli_unknown_flag_after_valid_source_still_fails() {
     let files = cli_files(&[]);
     let (code, _, err) = run_harness(&files, &["--source", "a.md=/exec/a.md", "--bogus"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 2i32);
     assert_eq!(err[0], "unknown argument: --bogus", "{err:?}");
 }
 
@@ -436,11 +436,11 @@ fn duplicate_heading_counter_includes_quoted_heading() {
 fn cli_findings_are_json_lines_and_exit_zero() {
     let files = cli_files(&[("/exec/page.md", "# T\n\n```\ncode\n```\n")]);
     let (code, out, err) = run_harness(&files, &["--source", "page.md=/exec/page.md"]);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0i32);
     assert_eq!(out.len(), 1, "{out:?}");
     let report: serde_json::Value = serde_json::from_str(&out[0]).expect("json line");
     assert_eq!(report["path"], "page.md");
-    assert_eq!(report["line"], 3);
+    assert_eq!(report["line"], 3i32);
     assert_eq!(report["kind"], "missing-code-fence-language");
     assert!(err.is_empty(), "{err:?}");
 }
@@ -462,7 +462,7 @@ fn cli_kind_ids_are_stable() {
 fn cli_links_are_not_checked() {
     let files = cli_files(&[("/exec/page.md", "# T\n\nSee [gone](gone.md#nope).\n")]);
     let (code, out, _) = run_harness(&files, &["--source", "page.md=/exec/page.md"]);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0i32);
     assert!(out.is_empty(), "{out:?}");
 }
 
@@ -485,21 +485,21 @@ fn cli_kind_limits_the_reported_findings() {
     let files = cli_files(&[("/exec/a.md", "# A\n\n```\ncode\n```\n")]);
     let source = "a.md=/exec/a.md";
     let (code, out, _) = run_harness(&files, &["--source", source]);
-    assert_eq!((code, out.len()), (0, 1), "{out:?}");
+    assert_eq!((code, out.len()), (0i32, 1), "{out:?}");
     let (code, out, _) = run_harness(&files, &["--source", source, "--kind", "heading-hierarchy"]);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0i32);
     assert!(out.is_empty(), "{out:?}");
     let (code, out, _) = run_harness(
         &files,
         &["--source", source, "--kind", "missing-code-fence-language"],
     );
-    assert_eq!((code, out.len()), (0, 1), "{out:?}");
+    assert_eq!((code, out.len()), (0i32, 1), "{out:?}");
 }
 
 #[test]
 fn cli_unknown_kind_is_a_usage_error() {
     let files = cli_files(&[]);
     let (code, _, err) = run_harness(&files, &["--kind", "nope"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 2i32);
     assert_eq!(err[0], "unknown kind \"nope\"");
 }

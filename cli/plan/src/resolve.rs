@@ -261,7 +261,7 @@ mod tests {
     }
 
     #[test]
-    fn test_scope_missing_files_fail() {
+    fn scope_missing_files_fail() {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-missing-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
@@ -287,7 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn test_scope_rejects_external_and_relative() {
+    fn scope_rejects_external_and_relative() {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-reject-").unwrap();
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;

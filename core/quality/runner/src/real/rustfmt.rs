@@ -161,7 +161,7 @@ impl RealBackend {
 }
 
 pub(super) fn fix_outcome(root: &Path, names: &[String], out: &ChildOutput) -> Outcome {
-    if out.code == Some(0) {
+    if out.code == Some(0i32) {
         return Outcome::Fixed;
     }
     match parse_staged(root, names, out) {

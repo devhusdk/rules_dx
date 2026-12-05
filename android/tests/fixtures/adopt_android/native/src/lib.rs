@@ -1,6 +1,6 @@
-const MOD: u32 = 65521;
+const MOD: u32 = 0xFFF1;
 
-fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
+const fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     if ptr.is_null() || len == 0 {
         return &[];
     }

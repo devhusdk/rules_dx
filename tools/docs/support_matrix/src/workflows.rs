@@ -103,7 +103,7 @@ impl core::error::Error for WorkflowError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
@@ -614,7 +614,7 @@ jobs:
             "platform: [linux_x86_64, macos_arm64]",
             "platform: [linux_x86_64, macos_arm64, windows_x86_64]",
         );
-        assert!(tag_job_platforms("ci.yml", &missing, &runners).is_err());
+        tag_job_platforms("ci.yml", &missing, &runners).unwrap_err();
     }
 
     #[test]
@@ -634,8 +634,8 @@ jobs:
         let runners = hosts();
         let bad_runner =
             "jobs:\n  j:\n    runs-on: macos-26\n    steps:\n      - run: attr(tags, t, //...)\n";
-        assert!(tag_job_platforms("ci.yml", bad_runner, &runners).is_err());
+        tag_job_platforms("ci.yml", bad_runner, &runners).unwrap_err();
         let regex = "jobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: attr(tags, a.b, //...)\n";
-        assert!(tag_job_platforms("ci.yml", regex, &runners).is_err());
+        tag_job_platforms("ci.yml", regex, &runners).unwrap_err();
     }
 }

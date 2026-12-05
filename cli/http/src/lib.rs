@@ -511,7 +511,7 @@ impl Response {
     }
 }
 
-fn retryable(status: u16) -> bool {
+const fn retryable(status: u16) -> bool {
     matches!(status, 408 | 429 | 500 | 502 | 503 | 504)
 }
 

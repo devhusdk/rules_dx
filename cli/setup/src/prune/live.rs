@@ -644,7 +644,7 @@ mod tests {
         fs::write(proc_root.join("12").join("fd"), "not a dir").expect("fd file");
         match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Unknown { reason, .. } => {
-                assert!(reason.contains("12"), "{reason}")
+                assert!(reason.contains("12"), "{reason}");
             }
             other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { .. }) => {
                 panic!("an unreadable fd dir is unknown: {other:?}")

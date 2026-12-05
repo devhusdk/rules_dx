@@ -895,7 +895,7 @@ fn capture_keeps_exit_and_both_streams() {
             outcome.stdout.as_str(),
             outcome.stderr.as_str()
         ),
-        (3, "out", "err")
+        (3i32, "out", "err")
     );
     let err = capture(Command::new("/no/such/program")).unwrap_err();
     assert!(err.starts_with("cannot start "), "{err}");
@@ -2242,35 +2242,35 @@ fn isolation_check_result_reports_the_first_failure() {
         stderr: " why \n".to_owned(),
     };
     let bash = Path::new(r"C:\msys64\usr\bin\bash.exe");
-    let launch = isolation_check_result(&outcome(5, ""), Some(bash)).unwrap_err();
+    let launch = isolation_check_result(&outcome(5i32, ""), Some(bash)).unwrap_err();
     assert!(
         launch.starts_with("namespace isolation is unavailable on this host (exit 5): why;"),
         "{launch}"
     );
-    let unfinished = isolation_check_result(&outcome(0, "BASH 0\r\n"), Some(bash)).unwrap_err();
+    let unfinished = isolation_check_result(&outcome(0i32, "BASH 0\r\n"), Some(bash)).unwrap_err();
     assert!(
         unfinished.starts_with("namespace isolation is unavailable"),
         "{unfinished}"
     );
     let readable = isolation_check_result(
-        &outcome(0, "READABLE C:\\VS\r\nBASH 127\r\nDONE\r\n"),
+        &outcome(0i32, "READABLE C:\\VS\r\nBASH 127\r\nDONE\r\n"),
         Some(bash),
     );
     assert_eq!(
         readable.unwrap_err(),
         r"C:\VS is still readable inside the isolation"
     );
-    let no_bash = isolation_check_result(&outcome(0, "BASH 127\r\nDONE\r\n"), Some(bash));
+    let no_bash = isolation_check_result(&outcome(0i32, "BASH 127\r\nDONE\r\n"), Some(bash));
     assert_eq!(
         no_bash.unwrap_err(),
         r"the isolated account cannot run C:\msys64\usr\bin\bash.exe (exit 127): why"
     );
     assert_eq!(
-        isolation_check_result(&outcome(0, "BASH 0\r\nDONE\r\n"), Some(bash)),
+        isolation_check_result(&outcome(0i32, "BASH 0\r\nDONE\r\n"), Some(bash)),
         Ok(())
     );
     assert_eq!(
-        isolation_check_result(&outcome(0, "DONE\r\n"), None),
+        isolation_check_result(&outcome(0i32, "DONE\r\n"), None),
         Ok(())
     );
 }

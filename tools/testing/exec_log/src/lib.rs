@@ -767,7 +767,7 @@ fn total_millis(metrics: &[u8]) -> Result<u64, String> {
 
 fn varint(bytes: &mut &[u8]) -> Result<u64, String> {
     let mut value = 0u64;
-    for shift in (0_u32..64).step_by(7) {
+    for shift in (0u32..64).step_by(7) {
         let (&byte, rest) = bytes.split_first().ok_or("truncated varint")?;
         *bytes = rest;
         value |= u64::from(byte & 0x7f) << shift;
@@ -1133,7 +1133,7 @@ mod tests {
 
     #[test]
     fn garbage_is_an_error() {
-        assert!(read(b"not zstd").is_err());
+        read(b"not zstd").unwrap_err();
     }
 
     fn genrule(label: &str, input_set: u64, output: u64, digest: &str, millis: u64) -> Spawn {

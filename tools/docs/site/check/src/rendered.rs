@@ -214,7 +214,7 @@ pub fn is_internal(target: &str) -> bool {
 pub fn decode_fragment(fragment: &str) -> Option<String> {
     let bytes = fragment.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0_usize;
+    let mut at = 0usize;
     while let Some(&byte) = bytes.get(at) {
         if byte == b'%' {
             let pair = fragment.get(at + 1..at + 3)?;

@@ -131,7 +131,7 @@ fn lease_refusal(invocation: &Invocation, workspace: &Path) -> Option<String> {
     lease_refusal_for(invocation.command, workspace, &who)
 }
 
-fn slot_exempt(command: Command) -> bool {
+const fn slot_exempt(command: Command) -> bool {
     matches!(command, Command::Worktree | Command::Completion)
 }
 
@@ -267,7 +267,7 @@ fn dispatch_command(invocation: &Invocation, env: Env<'_>) -> i32 {
             ..env
         },
     );
-    if code == 0 {
+    if code == 0i32 {
         auto_sync::after_success(invocation, env);
     }
     code
@@ -299,7 +299,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
             workspace,
         },
     );
-    if adopt_code != 0 {
+    if adopt_code != 0i32 {
         return adopt_code;
     }
     let dir = invocation.targets.first().map_or("", String::as_str);
@@ -325,7 +325,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
             edit_commit_json,
         },
     );
-    if generate_code != 0 {
+    if generate_code != 0i32 {
         return generate_code;
     }
     match dx_generate::sync(&root, Mode::Full, &mut dx_adopt::detected_families) {
@@ -421,10 +421,10 @@ mod tests {
             let runner = harness.runner();
             let mut sink = Sink::new(Fault::FlushFails(ErrorKind::BrokenPipe), 0);
             let code = harness.run_streams(&inv, &runner, &mut sink, &mut Vec::new());
-            assert_eq!(code, 141, "{words:?}");
+            assert_eq!(code, 141i32, "{words:?}");
             let mut ok_sink = Sink::new(Fault::None, 0);
             let ok_code = harness.run_streams(&inv, &runner, &mut ok_sink, &mut Vec::new());
-            assert_eq!(ok_code, 0, "{words:?}");
+            assert_eq!(ok_code, 0i32, "{words:?}");
         }
     }
 
@@ -436,8 +436,8 @@ mod tests {
         let runner = harness.runner();
         let mut sink = Sink::new(Fault::FlushFails(ErrorKind::BrokenPipe), 0);
         let code = harness.run_streams(&inv, &runner, &mut sink, &mut Vec::new());
-        assert_ne!(code, 0);
-        assert_ne!(code, 141);
+        assert_ne!(code, 0i32);
+        assert_ne!(code, 141i32);
     }
 
     const QUIET_ROWS: [(Command, &[&str]); 13] = [
@@ -493,7 +493,7 @@ mod tests {
         if words[0] == "bench" {
             harness.query.script_stdout("//app:bench\n");
         }
-        let run = harness.probe_with(&inv, &[Some(0)]);
+        let run = harness.probe_with(&inv, &[Some(0i32)]);
         run.argv
             .into_iter()
             .filter(|argv| {
@@ -591,7 +591,7 @@ mod tests {
             );
             let harness = Harness::new(&name);
             let (code, _out, err) = harness.run(&argv);
-            assert_ne!(code, 0, "{argv:?}");
+            assert_ne!(code, 0i32, "{argv:?}");
             assert!(err.contains("--no-such-flag"), "{argv:?}: {err}");
             assert!(
                 harness.seen_env.borrow().is_empty(),
@@ -613,12 +613,12 @@ mod tests {
             );
             harness.write_source(&format!("third_party/jvm/{lock}"), r#"{"artifacts": {}}"#);
             harness.query.outputs.borrow_mut().push(QueryResult {
-                code: Some(1),
+                code: Some(1i32),
                 stdout: Vec::new(),
                 stderr: b"ERROR: no such repository\n".to_vec(),
             });
             let (code, _out, err) = harness.run(&argv);
-            assert_eq!(code, 1, "{argv:?}");
+            assert_eq!(code, 1i32, "{argv:?}");
             assert!(err.contains("audit_failed"), "{argv:?} fails closed: {err}");
         }
     }
@@ -762,9 +762,9 @@ mod tests {
     #[test]
     fn affected_state_errors_print_one_line_and_no_usage() {
         let harness = Harness::new("exec-affected-state");
-        for _ in 0_i32..5_i32 {
+        for _ in 0i32..5i32 {
             harness.query.outputs.borrow_mut().push(QueryResult {
-                code: Some(1),
+                code: Some(1i32),
                 stdout: Vec::new(),
                 stderr: Vec::new(),
             });

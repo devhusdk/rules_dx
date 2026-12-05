@@ -32,15 +32,15 @@ fn statements(module: &str) -> Vec<String> {
                         break;
                     }
                 }
-                if depth == 0 && !current.trim().is_empty() {
+                if depth == 0i32 && !current.trim().is_empty() {
                     statements.push(core::mem::take(&mut current).trim().to_owned());
                 }
                 continue;
             }
             '"' | '\'' => quote = Some(ch),
-            '(' | '[' | '{' => depth += 1,
-            ')' | ']' | '}' => depth -= 1,
-            '\n' if depth == 0 => {
+            '(' | '[' | '{' => depth += 1i32,
+            ')' | ']' | '}' => depth -= 1i32,
+            '\n' if depth == 0i32 => {
                 if !current.trim().is_empty() {
                     statements.push(core::mem::take(&mut current).trim().to_owned());
                 }

@@ -100,7 +100,7 @@ impl error::Error for OcamlExtractError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
@@ -142,7 +142,7 @@ pub fn run_process(args: &[String]) -> i32 {
 /// The `usage` function.
 #[must_use]
 #[inline]
-pub fn usage() -> &'static str {
+pub const fn usage() -> &'static str {
     "usage: ocaml_extract --html DIR... --package NAME [--config TEXT] --out FILE"
 }
 

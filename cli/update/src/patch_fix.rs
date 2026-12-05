@@ -84,12 +84,12 @@ pub fn parse_released(text: &str) -> Result<BTreeMap<String, Vec<String>>, Strin
                 .as_object()?
                 .iter()
                 .map(|(path, tags)| {
-                    let tags = tags
+                    let parsed = tags
                         .as_array()?
                         .iter()
                         .map(|tag| tag.as_str().map(str::to_owned))
                         .collect::<Option<Vec<_>>>()?;
-                    Some((path.clone(), tags))
+                    Some((path.clone(), parsed))
                 })
                 .collect()
         })
@@ -106,8 +106,8 @@ pub fn fixed_in(tags: &[String], version: &str) -> bool {
                 || tag
                     .find(|ch: char| ch.is_ascii_digit())
                     .is_some_and(|start| {
-                        tag.get(start..).is_some_and(|tag| {
-                            compare_module_versions(tag, version) != Ordering::Greater
+                        tag.get(start..).is_some_and(|digits| {
+                            compare_module_versions(digits, version) != Ordering::Greater
                         })
                     })
         })

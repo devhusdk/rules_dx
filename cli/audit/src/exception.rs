@@ -3,6 +3,13 @@ use serde::Deserialize;
 
 use crate::base::base_text;
 use crate::vuln::{AdvisoryKind, VersionScope};
+use dx_config::conventions;
+use toml::de;
+
+pub use exception_apply::*;
+pub(crate) use exception_npm::*;
+
+const STANDARD_FAIL_ON: [AdvisoryKind; 2] = [AdvisoryKind::Vulnerability, AdvisoryKind::Unsound];
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

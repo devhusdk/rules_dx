@@ -138,17 +138,17 @@ pub fn parse(set: UpdateSet, text: &str) -> Result<WidenVersion, VersionError> {
 }
 
 fn parse_release(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
-    let text = text.strip_prefix('v').unwrap_or(text);
-    let valid = text.starts_with(|ch: char| ch.is_ascii_digit())
-        && text
+    let bare_text = text.strip_prefix('v').unwrap_or(text);
+    let valid = bare_text.starts_with(|ch: char| ch.is_ascii_digit())
+        && bare_text
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_' | '+'));
     if valid {
-        Ok(WidenVersion::Release(text.to_owned()))
+        Ok(WidenVersion::Release(bare_text.to_owned()))
     } else {
         Err(VersionError::InvalidRelease {
             set,
-            version: text.to_owned(),
+            version: bare_text.to_owned(),
         })
     }
 }

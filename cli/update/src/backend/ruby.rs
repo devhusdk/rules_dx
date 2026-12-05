@@ -8,8 +8,8 @@ fn resolver_argv(
     tail: &[&str],
 ) -> Result<Vec<String>, BackendError> {
     let dir = workspace.join(&set.dir);
-    let dir = dir.to_string_lossy();
-    let mut args = vec![resolver(set)?, "--", "--dir", &dir];
+    let dir_text = dir.to_string_lossy();
+    let mut args = vec![resolver(set)?, "--", "--dir", &dir_text];
     args.extend_from_slice(tail);
     Ok(bazel(head, "run", &args))
 }

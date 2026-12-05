@@ -1,6 +1,6 @@
 use std::io::{BufRead as _, BufReader, Read as _, Seek as _, Write as _};
 use std::net::{TcpListener, TcpStream};
-use alloc::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex};
 use core::time::Duration;
 
 use super::*;

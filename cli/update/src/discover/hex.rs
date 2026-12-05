@@ -65,19 +65,19 @@ fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxE
             };
             let newer = best
                 .as_ref()
-                .is_none_or(|best| release_cmp(version, best) == Ordering::Greater);
+                .is_none_or(|known| release_cmp(version, known) == Ordering::Greater);
             if newer && (prereleases || !version.contains('-')) {
                 best = Some(version.to_owned());
             }
         }
     }
-    let best = best.ok_or_else(|| DxError::failure("no version"))?;
+    let latest_version = best.ok_or_else(|| DxError::failure("no version"))?;
     let published = releases
         .iter()
-        .find(|entry| entry.get("version").and_then(Value::as_str) == Some(best.as_str()))
+        .find(|entry| entry.get("version").and_then(Value::as_str) == Some(latest_version.as_str()))
         .and_then(|entry| entry.get("inserted_at").and_then(Value::as_str))
         .map(str::to_owned);
-    Ok((best, published))
+    Ok((latest_version, published))
 }
 
 #[cfg(test)]

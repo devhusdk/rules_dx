@@ -511,11 +511,11 @@ mod tests {
     #[test]
     fn strict_validator_requires_closed_sections() {
         validate_lcov_report("SF:/a.rs\nDA:1,1\nend_of_record\n").expect("expected success");
-        validate_lcov_report("").expect_err("expected an error");
-        validate_lcov_report("SF:/a.rs\nDA:1,1\n").expect_err("expected an error");
-        validate_lcov_report("SF:/a.rs\nSF:/b.rs\n").expect_err("expected an error");
-        validate_lcov_report("end_of_record\n").expect_err("expected an error");
-        validate_lcov_report("DA:1,1\nend_of_record\n").expect_err("expected an error");
+        drop(validate_lcov_report("").expect_err("expected an error"));
+        drop(validate_lcov_report("SF:/a.rs\nDA:1,1\n").expect_err("expected an error"));
+        drop(validate_lcov_report("SF:/a.rs\nSF:/b.rs\n").expect_err("expected an error"));
+        drop(validate_lcov_report("end_of_record\n").expect_err("expected an error"));
+        drop(validate_lcov_report("DA:1,1\nend_of_record\n").expect_err("expected an error"));
     }
 
     #[test]
@@ -568,7 +568,7 @@ mod tests {
     #[test]
     fn validator_covers_empty_and_malformed_branches() {
         validate_lcov_report("SF:/a.rs\n\nDA:1,1\nend_of_record\n").expect("expected success");
-        validate_lcov_report("SF:\nDA:1,1\nend_of_record\n").expect_err("expected an error");
+        drop(validate_lcov_report("SF:\nDA:1,1\nend_of_record\n").expect_err("expected an error"));
         drop(
             validate_lcov_report("SF:/a.rs\nDA:0,1\nend_of_record\n")
                 .expect_err("expected an error"),
@@ -585,9 +585,9 @@ mod tests {
             validate_lcov_report("SF:/a.rs\nDA:1\nend_of_record\n").expect_err("expected an error"),
         );
         validate_lcov_report("SF:/a.rs\nFOO:bad:bad\nDA:1,1\nend_of_record\n")
-                .expect("expected success");
+            .expect("expected success");
         validate_lcov_report("SF:/a.rs\nFN:1,main\nDA:1,1\nend_of_record\n")
-                .expect("expected success");
+            .expect("expected success");
         assert!(
             validate_lcov_report("SF:/a.rs\nDA:1,1\nend_of_record:trailing\nend_of_record\n")
                 .is_ok()

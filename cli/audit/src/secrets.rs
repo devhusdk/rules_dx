@@ -1,4 +1,5 @@
 use dx_error::DxError;
+use serde_sarif::sarif;
 
 pub const TOOL_ENV_VAR: &str = "DX_GITLEAKS_BIN";
 

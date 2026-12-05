@@ -49,7 +49,6 @@ pub struct ProjectedFile {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
 /// The projected manifest type.
 pub struct ProjectedManifest {
     /// The errors.

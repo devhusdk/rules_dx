@@ -1,3 +1,4 @@
+use std::fs;
 use dx_error::DxError;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

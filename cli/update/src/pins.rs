@@ -103,7 +103,7 @@ pub fn outdated(
                 .map_err(|error| error.to_string())
         });
         match *newest {
-            Ok(ref newest) => push_newer(&mut found, &package, followed.version, newest.clone()),
+            Ok(ref fresh) => push_newer(&mut found, &package, followed.version, fresh.clone()),
             Err(ref reason) => found.errors.push(problem(&package, reason.clone())),
         }
     }
@@ -200,18 +200,18 @@ pub fn rewrite(
 ) -> Result<Option<String>, DxError> {
     let mut pins: Value =
         serde_json::from_str(text).map_err(|error| DxError::failure(error.to_string()))?;
-    let Some(archive) = archive else {
+    let Some(found) = archive else {
         return rewrite_cells(pins, latest, download);
     };
     let entry = pins
         .get_mut("archives")
-        .and_then(|archives| archives.get_mut(archive))
+        .and_then(|archives| archives.get_mut(found))
         .and_then(Value::as_object_mut)
-        .ok_or_else(|| DxError::failure(format!("pins.json has no archive {archive}")))?;
+        .ok_or_else(|| DxError::failure(format!("pins.json has no archive {found}")))?;
     let old = entry
         .get("version")
         .and_then(Value::as_str)
-        .ok_or_else(|| DxError::failure(format!("archive {archive} has no version")))?
+        .ok_or_else(|| DxError::failure(format!("archive {found} has no version")))?
         .to_owned();
     if old == latest {
         return Ok(None);
@@ -303,11 +303,11 @@ fn sorted(value: &Value) -> Value {
         Value::Object(ref map) => {
             let ordered: BTreeMap<&String, Value> = map
                 .iter()
-                .map(|(key, value)| (key, sorted(value)))
+                .map(|(name, child)| (name, sorted(child)))
                 .collect();
             let mut out = Map::new();
-            for (key, value) in ordered {
-                out.insert(key.clone(), value);
+            for (name, child) in ordered {
+                out.insert(name.clone(), child);
             }
             Value::Object(out)
         }
@@ -519,14 +519,14 @@ mod tests {
         assert_eq!(found.candidates[0].package, "a/pins.json");
         assert_eq!(found.candidates[0].latest, "1.2.0");
         let current = PINS.replace("1.0.0", "1.2.0");
-        let found = outdated(
+        let found_2 = outdated(
             "a/pins.json",
             &current,
             "https://api.github.com",
             "https://rubygems.org",
             &fake,
         );
-        assert!(found.candidates.is_empty() && found.errors.is_empty());
+        assert!(found_2.candidates.is_empty() && found_2.errors.is_empty());
     }
 
     #[test]

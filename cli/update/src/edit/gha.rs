@@ -190,9 +190,9 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                         found.indirect = true;
                     }
                     if let Some(frame) = stack.last_mut()
-                        && let Shape::Map { ref mut key } = frame.shape
+                        && let Shape::Map { key: ref mut slot } = frame.shape
                     {
-                        *key = Some(value.to_string());
+                        *slot = Some(value.to_string());
                     }
                     continue;
                 }
@@ -204,19 +204,19 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                         Some(Role::Step) => Some(UsesKind::Step),
                         _ => None,
                     };
-                    if let Some(kind) = kind {
-                        let span = scalar_span(
+                    if let Some(known_kind) = kind {
+                        let pin_span = scalar_span(
                             content,
                             byte(span.start.index()),
                             byte(span.end.index()),
                             style,
                         );
                         found.pins.push(UsesPin {
-                            kind,
+                            kind: known_kind,
                             value: value.to_string(),
                             style,
-                            comment: trailing_comment(content, span.end),
-                            span,
+                            comment: trailing_comment(content, pin_span.end),
+                            span: pin_span,
                         });
                     }
                 }
@@ -225,7 +225,7 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
             Event::MappingStart(..) | Event::SequenceStart(..) => {
                 let (role, is_key, _) = child_role(stack.last());
                 let is_map = matches!(event, Event::MappingStart(..));
-                let role = match (role, is_map) {
+                let resolved_role = match (role, is_map) {
                     (Role::Root | Role::Job | Role::Step | Role::Jobs, true)
                     | (Role::Steps, false) => role,
                     _ => Role::Other,
@@ -234,7 +234,7 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                     advance(&mut stack);
                 }
                 stack.push(Frame {
-                    role,
+                    role: resolved_role,
                     shape: if is_map {
                         Shape::Map { key: None }
                     } else {
@@ -309,9 +309,9 @@ pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Optio
 pub fn list_workflows(workspace: &Path) -> io::Result<Vec<String>> {
     let mut names: Vec<String> = fs::read_dir(workspace.join(WORKFLOW_DIR))?
         .filter_map(|entry| {
-            let entry = entry.ok()?;
-            let name = entry.file_name().into_string().ok()?;
-            let is_file = fs::metadata(entry.path()).is_ok_and(|meta| meta.is_file());
+            let dir_entry = entry.ok()?;
+            let name = dir_entry.file_name().into_string().ok()?;
+            let is_file = fs::metadata(dir_entry.path()).is_ok_and(|meta| meta.is_file());
             (workflow_file(&name) && is_file).then(|| format!("{WORKFLOW_DIR}/{name}"))
         })
         .collect();
@@ -476,14 +476,14 @@ mod comment_tests {
         ];
         let wrap = |line: &str| format!("jobs:\n  a:\n    steps:\n      {line}");
         for (text, want) in cases {
-            let text = wrap(text);
-            let want = want.map(wrap);
-            let text = text.as_str();
-            let pin = first_pin(text);
+            let text_2 = wrap(text);
+            let want_2 = want.map(wrap);
+            let text_3 = text_2.as_str();
+            let pin = first_pin(text_3);
             assert_eq!(
-                replace_version_comment(text, &pin, "v5").as_deref(),
-                want.as_deref(),
-                "{text:?}"
+                replace_version_comment(text_3, &pin, "v5").as_deref(),
+                want_2.as_deref(),
+                "{text_3:?}"
             );
         }
     }

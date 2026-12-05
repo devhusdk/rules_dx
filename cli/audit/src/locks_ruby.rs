@@ -58,8 +58,8 @@ pub fn parse_gemfile_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         out.push(LockedPackage {
             is_git: source == Some(Source::Git),
             is_private: source == Some(Source::Path),
-            platform,
-            ..LockedPackage::new("ruby", name, version)
+            platform: platform_owned,
+            ..LockedPackage::new("ruby", name, version_owned)
         });
     }
     if !saw_section {

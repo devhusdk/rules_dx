@@ -691,7 +691,7 @@ fn extension_input(
         name: repo.to_owned(),
         version: digest.clone().unwrap_or_else(|| "unpinned".to_owned()),
         source: BazelSource::Extension,
-        origin: origin.to_owned(),
+        origin: origin_checked.to_owned(),
         digest,
         patched,
     }))

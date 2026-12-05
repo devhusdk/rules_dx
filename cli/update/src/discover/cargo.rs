@@ -128,9 +128,9 @@ fn collect(root: &Table, into: &mut BTreeMap<String, Vec<String>>) {
     );
     if let Some(targets) = root.get("target").and_then(Item::as_table_like) {
         for (_, target) in targets.iter() {
-            if let Some(target) = target.as_table_like() {
+            if let Some(target_table) = target.as_table_like() {
                 for key in DEP_TABLES {
-                    add_table(target.get(key), into);
+                    add_table(target_table.get(key), into);
                 }
             }
         }

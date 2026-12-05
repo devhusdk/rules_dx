@@ -406,7 +406,7 @@ impl From<dx_adopt::AdoptError> for BackendError {
 fn resolution_suffix(detail: &Option<String>) -> String {
     detail
         .as_ref()
-        .map(|detail| format!("; Bazel resolution failed: {detail}"))
+        .map(|reason| format!("; Bazel resolution failed: {reason}"))
         .unwrap_or_default()
 }
 
@@ -425,7 +425,7 @@ fn node_tool(
     what: &'static str,
 ) -> Result<String, BackendError> {
     match *path {
-        Some(ref path) if Path::new(path).is_absolute() => Ok(path.clone()),
+        Some(ref absolute) if Path::new(absolute).is_absolute() => Ok(absolute.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: set.name.clone(),
             tool,
@@ -1148,7 +1148,7 @@ fn closure_path(
     what: &'static str,
 ) -> Result<String, BackendError> {
     match *path {
-        Some(ref path) if Path::new(path).is_absolute() => Ok(path.clone()),
+        Some(ref absolute) if Path::new(absolute).is_absolute() => Ok(absolute.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: name.to_owned(),
             tool: "uv",

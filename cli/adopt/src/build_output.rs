@@ -5,8 +5,8 @@ use std::path::Path;
 use std::process::Command;
 
 use dx_error::DxError;
-use dx_process::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured};
 use dx_process::capture::git as git_command;
+use dx_process::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured};
 
 use crate::AdoptError;
 use crate::git_changes::{
@@ -140,8 +140,7 @@ fn has_manifest(root: &Path, dir: &str) -> Result<bool, AdoptError> {
 }
 
 fn cargo_build_dir(root: &Path, parent: &[&str]) -> Result<bool, AdoptError> {
-    let Ok(manifest) =
-        fs::read_to_string(root.join(parent.join("/")).join(manifest_of("cargo")?))
+    let Ok(manifest) = fs::read_to_string(root.join(parent.join("/")).join(manifest_of("cargo")?))
     else {
         return Ok(false);
     };
@@ -281,7 +280,11 @@ fn default_base(git: &Git<'_>) -> Result<Option<String>, DxError> {
     ])? {
         candidates.push(head);
     }
-    candidates.extend(DEFAULT_BRANCH_CANDIDATES.iter().map(|name| (*name).to_owned()));
+    candidates.extend(
+        DEFAULT_BRANCH_CANDIDATES
+            .iter()
+            .map(|name| (*name).to_owned()),
+    );
     for candidate in candidates {
         let spec = format!("{candidate}^{{commit}}");
         if git
@@ -329,7 +332,10 @@ fn scan_with(root: &Path, configure: &dyn Fn(&mut Command)) -> Result<ScanReport
     }
     let mut paths: Vec<(String, bool)> = Vec::new();
     let others = git.stdout(&["ls-files", "-z", "--others", "--exclude-standard"])?;
-    for field in others.split(|byte| *byte == 0).filter(|part| !part.is_empty()) {
+    for field in others
+        .split(|byte| *byte == 0)
+        .filter(|part| !part.is_empty())
+    {
         let path = git_path(field)?;
         paths.push((path.to_owned(), true));
     }
@@ -368,7 +374,10 @@ fn scan_with(root: &Path, configure: &dyn Fn(&mut Command)) -> Result<ScanReport
         }
     } else {
         let cached = git.stdout(&["ls-files", "-z", "--cached"])?;
-        for field in cached.split(|byte| *byte == 0).filter(|part| !part.is_empty()) {
+        for field in cached
+            .split(|byte| *byte == 0)
+            .filter(|part| !part.is_empty())
+        {
             let path = git_path(field)?;
             paths.push((path.to_owned(), true));
         }
@@ -408,7 +417,6 @@ fn git_path(field: &[u8]) -> Result<&str, DxError> {
 mod tests {
     use core::ops::Deref;
     use std::fs;
-    use std::os::unix::fs::symlink;
     use std::path::PathBuf;
 
     use dx_process::capture::run_checked;
@@ -453,7 +461,10 @@ mod tests {
     }
 
     fn names(root: &Path, paths: &[&str]) -> Vec<String> {
-        let owned: Vec<(String, bool)> = paths.iter().map(|item| ((*item).to_owned(), true)).collect();
+        let owned: Vec<(String, bool)> = paths
+            .iter()
+            .map(|item| ((*item).to_owned(), true))
+            .collect();
         classify(root, &owned)
             .expect("hub")
             .into_iter()
@@ -687,7 +698,7 @@ mod tests {
         write(&root, "outside.bin", &big());
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "big"]);
-        symlink("outside.bin", root.join("link.bin")).expect("link");
+        std::os::unix::fs::symlink("outside.bin", root.join("link.bin")).expect("link");
         assert_eq!(found(&root), Vec::<String>::new());
     }
 
@@ -784,7 +795,11 @@ mod tests {
             let _isolated = dx_test_scratch::isolate_git(command, sandbox);
         })
         .expect("scan");
-        let paths: Vec<String> = report.findings.into_iter().map(|finding| finding.path).collect();
+        let paths: Vec<String> = report
+            .findings
+            .into_iter()
+            .map(|finding| finding.path)
+            .collect();
         assert_eq!(paths, ["cli/target/debug/dx"]);
     }
 }

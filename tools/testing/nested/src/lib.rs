@@ -17,94 +17,16 @@ pub mod shared;
 
 #[cfg(unix)]
 #[expect(unsafe_code, reason = "kill has no safe std API")]
-mod signal {
-    pub(crate) const SIGTERM: i32 = 15;
-    pub(crate) const SIGKILL: i32 = 9;
-
-    #[cfg(target_os = "linux")]
-    const STOP: i32 = 19;
-    #[cfg(target_os = "linux")]
-    const CONT: i32 = 18;
-    #[cfg(not(target_os = "linux"))]
-    const STOP: i32 = 17;
-    #[cfg(not(target_os = "linux"))]
-    const CONT: i32 = 19;
-
-    pub(crate) fn send(pid: u32, sig: i32) -> bool {
-        let Ok(target) = i32::try_from(pid) else {
-            return false;
-        };
-        // SAFETY: kill only reads its integer arguments.
-        unsafe { kill(target, sig) == 0 }
-    }
-
-    pub(crate) fn alive(pid: u32) -> bool {
-        send(pid, 0)
-    }
-
-    pub(crate) fn suspend(pid: u32) -> bool {
-        send(pid, STOP)
-    }
-
-    pub(crate) fn resume(pid: u32) -> bool {
-        send(pid, CONT)
-    }
-
-    unsafe extern "C" {
-        fn kill(pid: i32, sig: i32) -> i32;
-    }
-}
+#[path = "signal_unix.rs"]
+mod signal;
 
 #[cfg(windows)]
-mod signal {
-    use dx_os_sys::win32;
-    use std::os::windows::io::AsHandle;
-
-    pub const SIGTERM: i32 = 15;
-    pub const SIGKILL: i32 = 9;
-
-    /// Terminates `pid`; Windows has no graceful signal for a console-less server, so both kill.
-    pub fn send(pid: u32, _sig: i32) -> bool {
-        win32::terminate(pid, 1).is_ok()
-    }
-
-    /// A process is alive while its handle is unsignaled; an exit code of 259 cannot fool this.
-    pub fn alive(pid: u32) -> bool {
-        win32::open(pid, win32::Access::Wait)
-            .and_then(|process| win32::is_running(process.as_handle()))
-            .unwrap_or(false)
-    }
-
-    pub fn suspend(pid: u32) -> bool {
-        win32::suspend(pid).is_ok()
-    }
-
-    pub fn resume(pid: u32) -> bool {
-        win32::resume(pid).is_ok()
-    }
-}
+#[path = "signal_windows.rs"]
+mod signal;
 
 #[cfg(not(any(unix, windows)))]
-mod signal {
-    pub const SIGTERM: i32 = 15;
-    pub const SIGKILL: i32 = 9;
-
-    pub fn send(_pid: u32, _sig: i32) -> bool {
-        false
-    }
-
-    pub fn alive(_pid: u32) -> bool {
-        false
-    }
-
-    pub fn suspend(_pid: u32) -> bool {
-        false
-    }
-
-    pub fn resume(_pid: u32) -> bool {
-        false
-    }
-}
+#[path = "signal_other.rs"]
+mod signal;
 
 #[cfg(test)]
 #[cfg(unix)]
@@ -227,6 +149,7 @@ mod tests {
             let second = case("second");
             assert_eq!(second.root, first_root);
             assert!(!second.root.join("MODULE.bazel").exists());
+            drop(second);
         }
         release();
     }
@@ -1990,6 +1913,7 @@ impl Case {
             server.servers().is_empty(),
             "nested bazel: servers survived the shutdown"
         );
+        drop(guard);
     }
 
     /// User root.

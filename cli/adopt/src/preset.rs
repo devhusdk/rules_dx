@@ -291,10 +291,7 @@ mod tests {
 
     #[test]
     fn preset_files_are_the_rc_and_the_ignore_file() {
-        let files: Vec<String> = preset_files()
-            .into_iter()
-            .map(|(path, _)| path)
-            .collect();
+        let files: Vec<String> = preset_files().into_iter().map(|(path, _)| path).collect();
         assert_eq!(files, [BAZELRC, GITIGNORE]);
         assert!(
             preset_files()
@@ -353,7 +350,10 @@ mod tests {
         fs::write(root.join(".bazelrc"), "build --verbose_failures\n").expect("rc");
         let (first_wrote, first_notes) = apply(root);
         assert_eq!(first_wrote, [GITIGNORE.to_owned()]);
-        assert!(first_notes[0].contains("duplicates preset lines"), "{first_notes:?}");
+        assert!(
+            first_notes[0].contains("duplicates preset lines"),
+            "{first_notes:?}"
+        );
         assert_eq!(
             fs::read_to_string(root.join(".bazelrc")).expect("read"),
             "build --verbose_failures\n"

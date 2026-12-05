@@ -13,7 +13,11 @@ fn expression_requires_notice(expr: &crate::license_expr::LicenseExpr) -> bool {
         LicenseExpr::Or(items) | LicenseExpr::And(items) => {
             items.iter().any(expression_requires_notice)
         }
-        LicenseExpr::With { base, .. } => expression_requires_notice(base),
+        LicenseExpr::With {
+            ref base,
+            exception: ref _exception,
+            text: ref _text,
+        } => expression_requires_notice(base),
         LicenseExpr::Unknown => false,
     }
 }

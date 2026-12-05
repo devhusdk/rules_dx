@@ -1,14 +1,14 @@
 extern crate alloc;
 
+use crate::AdoptError;
 use crate::licenses;
 use crate::module_deps;
+use alloc::collections::BTreeSet;
+use core::cell::RefCell;
 use dx_path::state;
 use dx_process::capture;
 use std::fs;
-use core::cell::RefCell;
-use alloc::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use crate::AdoptError;
 
 thread_local! {
     static SNAPSHOT: RefCell<Option<Snapshot>> = const { RefCell::new(None) };
@@ -201,7 +201,8 @@ pub fn consumer_quality_marks(
 ) -> Result<BTreeSet<String>, AdoptError> {
     let all = source_files(root);
     let packages = package_dirs(&all);
-    let scopes: Vec<PackageScope<'_>> = targets.iter().map(|target| package_scope(target)).collect();
+    let scopes: Vec<PackageScope<'_>> =
+        targets.iter().map(|target| package_scope(target)).collect();
     let files: Vec<String> = all
         .iter()
         .filter(|path| {
@@ -220,12 +221,12 @@ pub fn consumer_quality_marks(
 fn package_scope(target: &str) -> PackageScope<'_> {
     use dx_path::label::{Label, Repo};
     match Label::parse(target) {
-        Some(label) if label.repo == Repo::Local && !label.relative => {
-            label.package.strip_suffix("...").map_or(
-                PackageScope::Package(label.package),
-                |dir| PackageScope::Tree(dir.trim_end_matches('/')),
-            )
-        }
+        Some(label) if label.repo == Repo::Local && !label.relative => label
+            .package
+            .strip_suffix("...")
+            .map_or(PackageScope::Package(label.package), |dir| {
+                PackageScope::Tree(dir.trim_end_matches('/'))
+            }),
         _ => PackageScope::Everything,
     }
 }
@@ -440,14 +441,14 @@ fn walk(root: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_test_scratch::{scratch, write};
     use alloc::collections::BTreeMap;
+    use dx_config::{config, schema};
+    use dx_test_scratch::{scratch, write};
 
     #[test]
     fn a_disabled_family_adds_its_mark() {
-        let config =
-            dx_config::config::parse("schema_version = 1\n\n[families.go]\ndisabled = true\n")
-                .expect("config");
+        let config = config::parse("schema_version = 1\n\n[families.go]\ndisabled = true\n")
+            .expect("config");
         let paths = vec!["a/main.go".to_owned(), "b/lib.rs".to_owned()];
         let marks = project_quality_marks(&paths, "", Some(&config)).expect("marks");
         assert!(
@@ -742,7 +743,11 @@ mod tests {
                 scoped_marks.contains(".md") && scoped_marks.contains(".json"),
                 "{scope:?}: {scoped_marks:?}"
             );
-            assert_eq!(scoped_marks.contains(".rs"), subpackages, "{scope:?}: {scoped_marks:?}");
+            assert_eq!(
+                scoped_marks.contains(".rs"),
+                subpackages,
+                "{scope:?}: {scoped_marks:?}"
+            );
         }
     }
 

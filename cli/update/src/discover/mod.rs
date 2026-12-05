@@ -235,19 +235,19 @@ enum SuffixRun {
 /// Github repo.
 #[inline]
 pub fn github_repo(url: &str) -> Option<String> {
-    let url = url.trim();
-    let path = url
+    let trimmed_url = url.trim();
+    let path = trimmed_url
         .strip_prefix("github:")
-        .or_else(|| url.split_once("github.com").map(|(_, rest)| rest))?;
+        .or_else(|| trimmed_url.split_once("github.com").map(|(_, rest)| rest))?;
     let mut parts = path.trim_start_matches([':', '/']).split('/');
     let owner = parts.next().filter(|part| !part.is_empty())?;
     let name = parts.next()?;
-    let name = name.strip_suffix(".git").unwrap_or(name);
-    let name = name
+    let bare_name = name.strip_suffix(".git").unwrap_or(name);
+    let repo_name = bare_name
         .split(['#', '?'])
         .next()
         .filter(|part| !part.is_empty())?;
-    Some(format!("{owner}/{name}"))
+    Some(format!("{owner}/{repo_name}"))
 }
 
 #[must_use]

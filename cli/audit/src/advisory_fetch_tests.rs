@@ -71,7 +71,10 @@ fn every_broken_entry_is_reported_with_its_name() {
     for body in ["{", "", "[{\"id\":}]"] {
         let error = merge_entries("cargo", &[entry("all/1.json", body)]).expect_err("broken JSON");
         assert!(
-            matches!(error, FetchError::BadEntryJson { .. }),
+            matches!(
+                error,
+                FetchError::BadEntryJson { .. }
+            ),
             "{body:?}: {error}"
         );
         assert!(error.to_string().contains("all/1.json"), "{error}");
@@ -79,7 +82,10 @@ fn every_broken_entry_is_reported_with_its_name() {
     for body in ["42", "\"text\"", "null", "true"] {
         let error = merge_entries("cargo", &[entry("all/1.json", body)]).expect_err("not one");
         assert!(
-            matches!(error, FetchError::BadEntry { .. }),
+            matches!(
+                error,
+                FetchError::BadEntry { .. }
+            ),
             "{body:?}: {error}"
         );
         assert!(error.to_string().contains("all/1.json"), "{error}");

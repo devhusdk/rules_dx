@@ -234,6 +234,6 @@ mod tests {
         for path in ["C:/x/LICENSE", "C:x/LICENSE", "a/b:stream", "a/\0b"] {
             assert!(notice_text_path_error(path).is_err(), "{path:?}");
         }
-        assert!(notice_text_path_error("cargo/serde/LICENSE").is_ok());
+        notice_text_path_error("cargo/serde/LICENSE").unwrap();
     }
 }

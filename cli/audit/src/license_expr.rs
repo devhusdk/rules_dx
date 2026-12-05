@@ -166,7 +166,11 @@ pub fn evaluate(
             }
             outcome
         }
-        LicenseExpr::With { base, text, .. } => {
+        LicenseExpr::With {
+            ref base,
+            ref text,
+            exception: ref _exception,
+        } => {
             if approved(text) {
                 return TierOutcome::Allow;
             }

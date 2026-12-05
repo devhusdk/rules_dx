@@ -712,7 +712,7 @@ fn refresh_selector(set: UpdateSet, package: &str) -> String {
         UpdateSet::Bazel | UpdateSet::Containers | UpdateSet::GithubActions | UpdateSet::Pins => {
             String::new()
         }
-        set @ (UpdateSet::Cabal
+        UpdateSet::Cabal
         | UpdateSet::Cargo
         | UpdateSet::Composer
         | UpdateSet::Cpan
@@ -724,13 +724,13 @@ fn refresh_selector(set: UpdateSet, package: &str) -> String {
         | UpdateSet::Opam
         | UpdateSet::Pub
         | UpdateSet::Ruby
-        | UpdateSet::SwiftPm) => set.name().to_owned(),
+        | UpdateSet::SwiftPm => set.name().to_owned(),
     }
 }
 
 fn target_manifest<'a>(set: UpdateSet, package: &'a str, manifest: Option<&'a str>) -> &'a str {
-    if let Some(manifest) = manifest {
-        return manifest;
+    if let Some(present) = manifest {
+        return present;
     }
     match set {
         UpdateSet::Bazel => {

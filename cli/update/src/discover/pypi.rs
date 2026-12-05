@@ -36,8 +36,8 @@ pub fn outdated(
             project.and_then(|path| path.get("optional-dependencies")),
             doc.get("dependency-groups"),
         ] {
-            if let Some(table) = table.and_then(Item::as_table_like) {
-                for (_, list) in table.iter() {
+            if let Some(dep_table) = table.and_then(Item::as_table_like) {
+                for (_, list) in dep_table.iter() {
                     collect(Some(list), &mut entries);
                 }
             }
@@ -64,7 +64,7 @@ pub fn outdated(
             let release = newest(&body, prereleases)?;
             Ok((release, repo(&body)))
         }) {
-            Ok(found) => found,
+            Ok(outcome) => outcome,
             Err(reason) => {
                 found.errors.push(error(reason.to_string()));
                 continue;
@@ -115,11 +115,11 @@ fn collect(item: Option<&Item>, into: &mut Vec<String>) {
 }
 
 fn split(requirement: &str) -> Option<(String, String)> {
-    let requirement = requirement.split(';').next()?.trim();
-    let name_end = requirement
+    let trimmed_requirement = requirement.split(';').next()?.trim();
+    let name_end = trimmed_requirement
         .find(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.')))
-        .unwrap_or(requirement.len());
-    let (name, mut rest) = requirement.split_at(name_end);
+        .unwrap_or(trimmed_requirement.len());
+    let (name, mut rest) = trimmed_requirement.split_at(name_end);
     rest = rest.trim_start();
     if rest.starts_with('[') {
         rest = rest.get(rest.find(']')?.saturating_add(1)..)?.trim_start();
@@ -139,10 +139,10 @@ fn repo(body: &str) -> Option<String> {
     let urls = doc.get("info")?.get("project_urls")?.as_object()?;
     let mut keys: Vec<_> = urls.keys().collect();
     keys.sort_by_key(|key| {
-        let key = key.to_lowercase();
+        let lower_key = key.to_lowercase();
         ["source", "repository", "changelog"]
             .iter()
-            .position(|word| key.contains(word))
+            .position(|word| lower_key.contains(word))
             .unwrap_or(usize::MAX)
     });
     keys.into_iter()

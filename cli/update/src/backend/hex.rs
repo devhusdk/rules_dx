@@ -13,41 +13,38 @@ pub(super) fn plan(
     _closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
     let rebar = is_rebar(set)?;
-    match request {
-        request if rebar => {
-            if frozen {
-                return Err(BackendError::FrozenLocked {
-                    set: set.name.clone(),
-                });
-            }
-            let args = match *request {
-                Selection::Full => vec!["upgrade".to_owned(), "--all".to_owned()],
-                Selection::Packages(ref packages) => {
-                    vec!["upgrade".to_owned(), packages.join(",")]
-                }
-            };
-            Ok(BackendPlan::Staged(rebar_staged(
-                set, head, offline, &args,
-            )?))
+    if rebar {
+        if frozen {
+            return Err(BackendError::FrozenLocked {
+                set: set.name.clone(),
+            });
         }
-        request => {
-            if frozen {
-                return Err(BackendError::FrozenLocked {
-                    set: set.name.clone(),
-                });
+        let args = match *request {
+            Selection::Full => vec!["upgrade".to_owned(), "--all".to_owned()],
+            Selection::Packages(ref packages) => {
+                vec!["upgrade".to_owned(), packages.join(",")]
             }
-            let packages = match *request {
-                Selection::Full => vec!["--all".to_owned()],
-                Selection::Packages(ref packages) => packages.clone(),
-            };
-            Ok(BackendPlan::Staged(hex_staged(
-                set,
-                head,
-                offline,
-                "deps.update",
-                &packages,
-            )?))
+        };
+        Ok(BackendPlan::Staged(rebar_staged(
+            set, head, offline, &args,
+        )?))
+    } else {
+        if frozen {
+            return Err(BackendError::FrozenLocked {
+                set: set.name.clone(),
+            });
         }
+        let packages = match *request {
+            Selection::Full => vec!["--all".to_owned()],
+            Selection::Packages(ref packages) => packages.clone(),
+        };
+        Ok(BackendPlan::Staged(hex_staged(
+            set,
+            head,
+            offline,
+            "deps.update",
+            &packages,
+        )?))
     }
 }
 

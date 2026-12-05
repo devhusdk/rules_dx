@@ -25,6 +25,20 @@ pub const DEFAULT_LIMITS: FetchLimits = FetchLimits {
     retry_delay_seconds: 5,
 };
 
+const ARCHIVE_LIMITS: dx_archive::Limits = dx_archive::Limits {
+    max_entries: 1 << 21,
+    max_entry_bytes: 64 << 20,
+    max_total_bytes: 4 << 30,
+};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FetchLimits {
+    pub connect_timeout_seconds: u32,
+    pub retries: u32,
+    pub retry_delay_seconds: u32,
+    pub stall_timeout_seconds: u32,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum FetchError {
     #[error("{url:?} is not an https or file URL")]

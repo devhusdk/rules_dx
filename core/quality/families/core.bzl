@@ -82,8 +82,9 @@ TOOLS = {
     },
 }
 
-_ACTIONLINT_ATTRS = {
+_LINT_ATTRS = {
     "_actionlint_shellcheck": attr.label(default = "//config:tool_shellcheck", allow_single_file = True, cfg = "exec", doc = "The pinned shellcheck actionlint runs on run: blocks."),
+    "_taplo_lint_schema": attr.label(default = "//core/quality:taplo_lint.schema.json", allow_single_file = True, doc = "The accept-all schema taplo lint validates against, so a #:schema directive is never fetched."),
 }
 
 SHARD_SPECS = {
@@ -111,7 +112,7 @@ SHARD_SPECS = {
     "real_lint": {
         "capability": "lint",
         "doc": "Registers the exact-input real lint pipeline action in dx_results.",
-        "extra_attrs": _ACTIONLINT_ATTRS,
+        "extra_attrs": _LINT_ATTRS,
         "shard": "core",
         "suffix": "",
     },
@@ -165,12 +166,16 @@ def _actionlint_hook(_target, ctx, _resolved, _capability, _what, _shared):
     )
 
 _TAPLO_SCHEMAS_ROOT = "dx-taplo-schemas"
+_TAPLO_LINT_SCHEMA = "dx-taplo-lint/schema.json"
 
 def _taplo_hook(target, ctx, _resolved, capability, what, _shared):
-    if capability != "typecheck":
-        return real_context()
     tool_files = []
     inputs = []
+    if capability == "lint":
+        stage(tool_files, inputs, _TAPLO_LINT_SCHEMA, ctx.file._taplo_lint_schema)
+        return real_context(tool_files = tool_files, inputs = inputs)
+    if capability != "typecheck":
+        return real_context()
     bound = bound_config_targets(ctx.rule.attr, ctx.attr._policy[QualityPolicyInfo].configs, what)
     if "check_jsonschema" in bound:
         info = bound["check_jsonschema"][DxNativeConfigInfo]

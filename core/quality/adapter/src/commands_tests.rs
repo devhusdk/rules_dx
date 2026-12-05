@@ -112,13 +112,26 @@ fn rustfmt_passes_caller_edition_and_config() {
 #[test]
 fn taplo_lint_and_format_encode_schema_policy() {
     let file = Path::new(FILE);
-    let lint = taplo_lint(Path::new(BIN), &[file], None);
-    assert_argv(&lint, &["lint", "--no-auto-config", "--no-schema"], &[]);
-    let lint_configured = taplo_lint(Path::new(BIN), &[file], Some(Path::new("/s/t.toml")));
+    let lint = taplo_lint(Path::new(BIN), &[file], None, Path::new("/s"));
+    assert_argv(
+        &lint,
+        &["lint", "--no-auto-config"],
+        &[("--schema", "file:///s/dx-taplo-lint/schema.json")],
+    );
+    assert!(!argv_strings(&lint).contains(&"--no-schema".to_owned()));
+    let lint_configured = taplo_lint(
+        Path::new(BIN),
+        &[file],
+        Some(Path::new("/s/t.toml")),
+        Path::new("/s"),
+    );
     assert_argv(
         &lint_configured,
-        &["lint", "--no-auto-config", "--no-schema"],
-        &[("-c", "/s/t.toml")],
+        &["lint", "--no-auto-config"],
+        &[
+            ("-c", "/s/t.toml"),
+            ("--schema", "file:///s/dx-taplo-lint/schema.json"),
+        ],
     );
     let typecheck = taplo_typecheck(Path::new(BIN), &[file], Some(Path::new("/s/t.toml")), None);
     assert_argv(
@@ -3000,4 +3013,18 @@ fn dscanner_check_pins_the_format_and_reads_only_the_bound_config() {
             ("--config", "/scratch/cfg/dscanner.ini"),
         ],
     );
+}
+
+#[test]
+fn taplo_lint_schema_url_keeps_a_drive_root_verbatim_and_parses_to_it() {
+    let lint = taplo_lint(Path::new(BIN), &[Path::new(FILE)], None, Path::new(r"C:\s"));
+    let schema = lint
+        .argv
+        .windows(2)
+        .find(|pair| pair[0] == "--schema")
+        .map(|pair| pair[1].to_string_lossy().into_owned())
+        .expect("schema flag");
+    assert!(schema.starts_with(r"file:///C:\s"), "{schema}");
+    let parsed = url::Url::parse(&schema).expect("url");
+    assert_eq!(parsed.path(), "/C:/s/dx-taplo-lint/schema.json");
 }

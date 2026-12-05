@@ -66,6 +66,7 @@ exports_files([
     "corpus_vale.ini",
     "corpus_styles/Dx/Launcher.yml",
     "corpus_styles/Dx/Markers.yml",
+    "taplo_lint.schema.json",
 ])
 
 quality_family(

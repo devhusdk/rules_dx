@@ -105,11 +105,12 @@ pub(super) fn taplo_check_invocation(
     capability: &str,
     refs: &[&Path],
     config: Option<&Path>,
+    scratch_root: &Path,
 ) -> commands::Invocation {
     if capability == "format" {
         commands::taplo_format(binary, refs, config, true)
     } else {
-        commands::taplo_lint(binary, refs, config)
+        commands::taplo_lint(binary, refs, config, scratch_root)
     }
 }
 
@@ -182,7 +183,13 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
-            let invocation = taplo_check_invocation(&tool.binary, call.capability, &refs, config);
+            let invocation = taplo_check_invocation(
+                &tool.binary,
+                call.capability,
+                &refs,
+                config,
+                scratch.root(),
+            );
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             if call.capability == "format" {
                 let batch = parsed(

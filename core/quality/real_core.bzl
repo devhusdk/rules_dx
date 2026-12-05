@@ -150,7 +150,13 @@ def real_tool_table_shape_error(table):
         for pair in spec.get("env", []):
             if type(pair) != "list" or len(pair) != 2 or type(pair[0]) != "string" or type(pair[1]) != "string":
                 return prefix + "has an env entry that is not a pair of strings"
+        if spec.get("engine", "runner") not in ["runner", "split"]:
+            return prefix + "names unknown engine '" + str(spec.get("engine")) + "'"
+        if spec.get("engine") == "split" and kind != "file":
+            return prefix + "runs the split engine outside the file kind"
     return ""
+
+_SPLIT_CAPABILITIES = ["format", "lint"]
 
 _REAL_BASE_ATTRS = {
     "_policy": attr.label(
@@ -164,7 +170,82 @@ _REAL_BASE_ATTRS = {
         cfg = "exec",
         allow_files = True,
     ),
+    "_quality_plan": attr.label(
+        default = "@dx_prebuilt//:quality_plan",
+        executable = True,
+        cfg = "exec",
+        allow_files = True,
+    ),
+    "_quality_exec": attr.label(
+        default = "@dx_prebuilt//:quality_exec",
+        executable = True,
+        cfg = "exec",
+        allow_files = True,
+    ),
+    "_quality_parse": attr.label(
+        default = "@dx_prebuilt//:quality_parse",
+        executable = True,
+        cfg = "exec",
+        allow_files = True,
+    ),
 }
+
+_QUALITY_WORKER = {
+    "requires-worker-protocol": "json",
+    "supports-multiplex-workers": "1",
+    "supports-workers": "1",
+}
+
+def _worker_args(ctx):
+    args = ctx.actions.args()
+    args.use_param_file("@%s", use_always = True)
+    args.set_param_file_format("multiline")
+    return args
+
+def _split_actions(ctx, shard, request_file, list_files, exec_inputs, source_inputs, out):
+    """Runs one shard as a plan worker, a quality_exec spawn and a parse worker, so a runner change re-keys only plan and parse."""
+    plan = ctx.actions.declare_file(shard.prefix + "-plan.json")
+    capture = ctx.actions.declare_file(shard.prefix + "-capture.json")
+    plan_args = _worker_args(ctx)
+    plan_args.add("--request", request_file)
+    plan_args.add("--output", plan)
+    ctx.actions.run(
+        executable = ctx.executable._quality_plan,
+        inputs = [request_file] + list_files,
+        outputs = [plan],
+        arguments = [plan_args],
+        mnemonic = "DxQualityPlan",
+        execution_requirements = _QUALITY_WORKER,
+        progress_message = "Dx quality plan " + shard.capability + " (" + shard.name + ") %{label}",
+    )
+    exec_args = ctx.actions.args()
+    exec_args.add("--plan", plan)
+    exec_args.add("--capture", capture)
+    ctx.actions.run(
+        executable = ctx.executable._quality_exec,
+        inputs = depset([plan], transitive = [exec_inputs]),
+        tools = shard.tools,
+        outputs = [capture],
+        arguments = [exec_args],
+        mnemonic = shard.mnemonic,
+        resource_set = shard.resource_set,
+        progress_message = "Dx real quality " + shard.capability + " (" + shard.name + ") %{label}",
+        toolchain = shard.toolchain,
+    )
+    parse_args = _worker_args(ctx)
+    parse_args.add("--request", request_file)
+    parse_args.add("--capture", capture)
+    parse_args.add("--output", out)
+    parse_args.add("--shard", shard.name)
+    ctx.actions.run(
+        executable = ctx.executable._quality_parse,
+        inputs = [request_file, capture] + source_inputs,
+        outputs = [out],
+        arguments = [parse_args],
+        mnemonic = "DxQualityParse",
+        execution_requirements = _QUALITY_WORKER,
+        progress_message = "Dx quality parse " + shard.capability + " (" + shard.name + ") %{label}",
+    )
 
 def _real_attrs_for(table, tools):
     """Builds one shard attr set from the attrs in the tool table."""
@@ -502,6 +583,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
 
     ordered_paths = ordered_pipeline_paths(resolved)
     inputs = pipeline_inputs_for_paths(ordered_paths, path_to_file)
+    source_inputs = list(inputs)
+    list_files = []
 
     sibling_pairs = {}
     if ("markdown_check" in stage_tools or "lychee" in stage_tools) and hasattr(ctx.rule.attr, "markdown_siblings"):
@@ -553,10 +636,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             listed = _resolve_list(ctx, prefix + ".txt", entry.files, entry.map_each)
             request_list = {"extensions": entry.extensions, "list": listed.path}
             inputs.append(listed)
+            list_files.append(listed)
             if entry.strip_roots != None:
                 roots = _resolve_list(ctx, prefix + "-roots.txt", entry.strip_roots, _root_line)
                 request_list["strip_roots"] = roots.path
                 inputs.append(roots)
+                list_files.append(roots)
             request_resolve_lists.append(request_list)
             staged_inputs.append(entry.files)
         for (ws_path, error) in found.reserved:
@@ -620,10 +705,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             if found.late_staged:
                 file_lists.append(_staged_file_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-staged.txt", found.late_staged))
                 inputs.append(file_lists[-1])
+                list_files.append(file_lists[-1])
                 staged_inputs.extend(found.late_staged)
             for (index, (files, map_each)) in enumerate(found.dep_lists):
                 dep_lists.append(_resolve_list(ctx, target.label.name + "-real-" + capability + output_suffix + "-" + tool + "-deps-" + str(index) + ".txt", files, map_each))
                 inputs.append(dep_lists[-1])
+                list_files.append(dep_lists[-1])
                 staged_inputs.append(files)
         request_tools[tool] = real_request_tool(
             binary_path = binary_path,
@@ -651,26 +738,38 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         resolve_lists = request_resolve_lists,
         unsafe_fixes = ctx.attr.unsafe_fixes == "true",
     )
-    request_file = ctx.actions.declare_file(target.label.name + "-real-" + capability + output_suffix + "-request.json")
+    prefix = target.label.name + "-real-" + capability + output_suffix
+    request_file = ctx.actions.declare_file(prefix + "-request.json")
     ctx.actions.write(output = request_file, content = json.encode(doc))
-    inputs.append(request_file)
-
-    args = ctx.actions.args()
-    args.add("--request", request_file.path)
-    args.add("--output", out.path)
-    args.add("--shard", shard_name)
-
-    ctx.actions.run(
-        executable = ctx.executable._runner,
-        inputs = depset(inputs, transitive = staged_inputs),
-        tools = [ftr for (_, ftr) in run_tools],
-        outputs = [out],
-        arguments = [args],
+    shard = struct(
+        capability = capability,
         mnemonic = "DxRealQuality" + capability.capitalize(),
+        name = shard_name,
+        prefix = prefix,
         resource_set = real_quality_resource_set(cfg, sorted(tool_binaries.keys())),
-        progress_message = "Dx real quality " + capability + " (" + shard_name + ") %{label}",
         toolchain = cfg.toolchain.type if has_toolchain else None,
+        tools = [ftr for (_, ftr) in run_tools],
     )
+    if capability in _SPLIT_CAPABILITIES and all([cfg.tools[tool].get("engine") == "split" for tool in stage_tools]):
+        _split_actions(ctx, shard, request_file, list_files, depset(inputs, transitive = staged_inputs), source_inputs, out)
+        inputs.append(request_file)
+    else:
+        inputs.append(request_file)
+        args = ctx.actions.args()
+        args.add("--request", request_file.path)
+        args.add("--output", out.path)
+        args.add("--shard", shard_name)
+        ctx.actions.run(
+            executable = ctx.executable._runner,
+            inputs = depset(inputs, transitive = staged_inputs),
+            tools = shard.tools,
+            outputs = [out],
+            arguments = [args],
+            mnemonic = shard.mnemonic,
+            resource_set = shard.resource_set,
+            progress_message = "Dx real quality " + capability + " (" + shard_name + ") %{label}",
+            toolchain = shard.toolchain,
+        )
 
     groups = dict(skip_groups)
     if "lychee" in stage_tools and capability == "lint":

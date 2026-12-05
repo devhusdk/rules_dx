@@ -647,6 +647,63 @@ fn run_batches(
     Ok(fixed)
 }
 
+/// The fixer a split plan runs: its invocation, the exit codes that mean it rewrote the files and its argv batch budget.
+pub(super) struct SplitFix {
+    pub accept: Vec<i32>,
+    pub batch_budget: usize,
+    pub invocation: Invocation,
+}
+
+const SINGLE_FILE_FIXERS: &[&str] = &["opa", "latexindent", "bicep"];
+
+pub(super) fn split_fix(
+    backend: &RealBackend,
+    tool_id: &str,
+    tool: &RealTool,
+    capability: &str,
+    refs: &[&Path],
+    scratch: &Scratch,
+) -> Result<Option<SplitFix>, RunnerError> {
+    let route = fix_route(tool_id, tool, capability)?;
+    let Route::Spec {
+        format,
+        placeholders: &[],
+    } = route
+    else {
+        return match route {
+            Route::Keep => Ok(None),
+            _ => Err(execution(
+                tool_id,
+                format!("{tool_id} fixes have no split plan"),
+            )),
+        };
+    };
+    let Some(spec) = fix_spec(tool_id, format).filter(|spec| spec.crash_stderr.is_none()) else {
+        return Err(execution(
+            tool_id,
+            format!("{tool_id} fixes have no split plan"),
+        ));
+    };
+    let invocation = backend.fix_invocation(route, tool_id, tool, refs, scratch)?;
+    let batch_budget = if SINGLE_FILE_FIXERS.contains(&tool_id) {
+        0
+    } else {
+        invocation
+            .argv
+            .first()
+            .map_or(0, |program| commands::argv_budget(program))
+    };
+    Ok(Some(SplitFix {
+        accept: if spec.keep_exit_one {
+            vec![0, 1]
+        } else {
+            vec![0]
+        },
+        batch_budget,
+        invocation,
+    }))
+}
+
 fn text_of(current: &BTreeMap<String, String>, path: &String) -> Result<String, RunnerError> {
     current
         .get(path)
@@ -720,7 +777,7 @@ impl<'a> FixSession<'a> {
             })
             .collect();
         let refs: Vec<&Path> = absolute.iter().map(PathBuf::as_path).collect();
-        let batches = if matches!(tool_id, "opa" | "latexindent" | "bicep") {
+        let batches = if SINGLE_FILE_FIXERS.contains(&tool_id) {
             refs.iter().map(|file| vec![*file]).collect()
         } else {
             commands::plan_invocation_batches(&refs, |batch| {

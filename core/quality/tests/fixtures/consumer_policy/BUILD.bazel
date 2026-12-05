@@ -7,7 +7,10 @@ load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//kubernetes:defs.bzl", "kubernetes_schemas")
 
-package(default_visibility = ["//core/quality:__pkg__"])
+package(default_visibility = [
+    "//core/quality:__pkg__",
+    "//core/quality/testdata:__pkg__",
+])
 
 exports_files([
     "clean.c",
@@ -184,6 +187,19 @@ quality_family(
 workspace_policy(
     name = "format_off_policy",
     families = [":unformatted_toml_family"],
+)
+
+quality_family(
+    name = "typechecked_toml_family",
+    family_id = "toml",
+    format = ["taplo"],
+    lint = ["taplo"],
+    typecheck = ["taplo"],
+)
+
+workspace_policy(
+    name = "typecheck_toml_policy",
+    families = [":typechecked_toml_family"],
 )
 
 quality_family(

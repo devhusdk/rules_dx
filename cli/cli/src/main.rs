@@ -230,6 +230,13 @@ fn run_as_tool() -> Option<i32> {
     };
     Some(match tool {
         Tool::Runner => entry::run_cli(&lossy(args)),
+        Tool::QualityExec => quality_exec::run_cli(&lossy(args)),
+        Tool::QualityParse => {
+            quality_worker::main_with("quality_parse", quality_runner::split::parse_args, &lossy(args))
+        }
+        Tool::QualityPlan => {
+            quality_worker::main_with("quality_plan", quality_runner::split::plan_args, &lossy(args))
+        }
         Tool::Markdown => quality_markdown::entry::run_process(&lossy(args)),
         Tool::Notebook => quality_notebook::entry::run_process(&lossy(args)),
         Tool::Xml => xml_check::run_process(&lossy(args)),

@@ -110,6 +110,7 @@ pub(super) fn backend_for(tool_id: &str, tool: RealTool, spawn: Spawn) -> RealBa
     RealBackend {
         tools,
         scratch_parent: std::env::temp_dir(),
+        replay: None,
         spawn,
         argv_limit: commands::windows_argv_limit,
         shard: String::new(),

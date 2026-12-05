@@ -247,7 +247,8 @@ pub struct ChildOutput {
     pub stderr: Vec<u8>,
 }
 
-const WINDOWS_AMBIENT_KEYS: &[&str] = &["SystemRoot"];
+/// Ambient variables a Windows tool spawn keeps, since the OS loader needs them.
+pub const WINDOWS_AMBIENT_KEYS: &[&str] = &["SystemRoot"];
 
 #[must_use]
 pub fn hermetic_env(

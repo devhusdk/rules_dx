@@ -1,7 +1,7 @@
 use super::real_fix::FixSession;
 use super::{RealBackend, StagedScratch, cleaned, delegated};
 use crate::{
-    FileInput, QualityResult, RunnerError, StageSpec, assemble, full_selection,
+    Convergence, FileInput, QualityResult, RunnerError, StageSpec, assemble, full_selection,
     max_rounds_for_capability, run_convergence, stage_subset, validate_request,
 };
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -169,6 +169,44 @@ pub(crate) fn run_real_pipeline_with_siblings(
     run_real_pipeline_with_resolve(producer, capability, stages, files, siblings, &[], backend)
 }
 
+type Converged = (BTreeMap<String, String>, u32, Convergence);
+
+/// Runs the parse half of a split shard: the checks answer from the capture and the fixes are the capture's changed files.
+///
+/// # Errors
+///
+/// Returns an error when the capture does not match the checks the request runs.
+#[inline]
+pub(crate) fn run_replayed_pipeline(
+    producer: &str,
+    capability: &str,
+    stages: &[StageSpec],
+    files: &[FileInput],
+    backend: &RealBackend,
+    capture: Converged,
+) -> Result<QualityResult, RunnerError> {
+    let (changed, rounds, convergence) = capture;
+    run_stages_with(
+        producer,
+        capability,
+        stages,
+        (files, &[], &[]),
+        backend,
+        |initial, _known| {
+            let mut terminal = initial.clone();
+            for (path, text) in changed {
+                if !terminal.contains_key(&path) {
+                    return Err(RunnerError::MissingFile { path });
+                }
+                let _unused = terminal.insert(path, text);
+            }
+            Ok((terminal, rounds, convergence))
+        },
+    )
+    .and_then(|result| backend.finish_replay().map(|()| result))
+    .map_err(|err| backend.located(err))
+}
+
 fn run_stages(
     producer: &str,
     capability: &str,
@@ -178,6 +216,39 @@ fn run_stages(
     resolve: &[FileInput],
     backend: &RealBackend,
 ) -> Result<QualityResult, RunnerError> {
+    run_stages_with(
+        producer,
+        capability,
+        stages,
+        (files, siblings, resolve),
+        backend,
+        |initial, known| {
+            let mut session = FixSession::new(backend, capability, known);
+            let converged = run_convergence(
+                initial,
+                stages,
+                max_rounds_for_capability(capability),
+                &full_selection(stages),
+                |index, stage, current, targets| session.fix(index, stage, current, targets),
+            )?;
+            session.close()?;
+            Ok(converged)
+        },
+    )
+}
+
+fn run_stages_with(
+    producer: &str,
+    capability: &str,
+    stages: &[StageSpec],
+    inputs: (&[FileInput], &[FileInput], &[FileInput]),
+    backend: &RealBackend,
+    converge: impl FnOnce(
+        &BTreeMap<String, String>,
+        &BTreeSet<String>,
+    ) -> Result<Converged, RunnerError>,
+) -> Result<QualityResult, RunnerError> {
+    let (files, siblings, resolve) = inputs;
     let (capability_value, initial) =
         validate_request(producer, capability, stages, files, |tool| {
             backend.supports(tool)
@@ -228,15 +299,7 @@ fn run_stages(
         .chain(initial.keys())
         .cloned()
         .collect();
-    let mut session = FixSession::new(backend, capability, &known);
-    let (terminal, completed_rounds, convergence) = run_convergence(
-        &initial,
-        stages,
-        max_rounds_for_capability(capability),
-        &full_selection(stages),
-        |index, stage, current, targets| session.fix(index, stage, current, targets),
-    )?;
-    session.close()?;
+    let (terminal, completed_rounds, convergence) = converge(&initial, &known)?;
     let mut terminal_diagnostics = Vec::new();
     if terminal == initial {
         terminal_diagnostics.clone_from(&initial_diagnostics);

@@ -50,7 +50,10 @@ fn taplo_stand_ins(
         .map_err(|err| execution(tool_id, err))
 }
 
-fn taplo_typecheck(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
+fn taplo_typecheck(
+    backend: &RealBackend,
+    call: &CheckCall<'_>,
+) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
@@ -79,7 +82,10 @@ fn taplo_typecheck(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<Fi
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
         let invocation = commands::taplo_typecheck(&tool.binary, files, call.config, schema);
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
-        findings.extend(parsed(tool_id, parse_taplo_lint(&out.stderr, out.code, &strs))?);
+        findings.extend(parsed(
+            tool_id,
+            parse_taplo_lint(&out.stderr, out.code, &strs),
+        )?);
         Ok(())
     };
     if !plain.is_empty() {
@@ -93,6 +99,19 @@ fn taplo_typecheck(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<Fi
 
 const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
+
+pub(super) fn taplo_check_invocation(
+    binary: &Path,
+    capability: &str,
+    refs: &[&Path],
+    config: Option<&Path>,
+) -> commands::Invocation {
+    if capability == "format" {
+        commands::taplo_format(binary, refs, config, true)
+    } else {
+        commands::taplo_lint(binary, refs, config)
+    }
+}
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -163,9 +182,9 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
+            let invocation = taplo_check_invocation(&tool.binary, call.capability, &refs, config);
+            let out = backend.run(tool_id, tool, &invocation, scratch)?;
             if call.capability == "format" {
-                let invocation = commands::taplo_format(&tool.binary, &refs, config, true);
-                let out = backend.run(tool_id, tool, &invocation, scratch)?;
                 let batch = parsed(
                     tool_id,
                     parse_taplo_format_check(&out.stderr, out.code, &strs),
@@ -185,8 +204,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 }
                 Ok(merged)
             } else {
-                let invocation = commands::taplo_lint(&tool.binary, &refs, config);
-                let out = backend.run(tool_id, tool, &invocation, scratch)?;
                 parsed(tool_id, parse_taplo_lint(&out.stderr, out.code, &strs))
             }
         },

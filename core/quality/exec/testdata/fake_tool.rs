@@ -1,0 +1,68 @@
+//! A stand-in quality tool for the exec tests: checks, rewrites or flips the files it is given.
+
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+
+use core::time::Duration;
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
+use std::process;
+use std::thread;
+
+fn rewrite(files: &[String], change: fn(&str) -> String) -> io::Result<i32> {
+    for file in files {
+        let text = fs::read_to_string(file)?;
+        fs::write(file, change(&text))?;
+    }
+    Ok(0)
+}
+
+fn flip(text: &str) -> String {
+    text.strip_suffix('!').map_or_else(|| format!("{text}!"), str::to_owned)
+}
+
+fn check(files: &[String]) -> io::Result<i32> {
+    let mut code = 0;
+    let mut out = io::stdout().lock();
+    for file in files {
+        if fs::read_to_string(file)?.chars().any(|ch| ch.is_ascii_lowercase()) {
+            writeln!(out, "{file}: lower")?;
+            code = 1;
+        }
+    }
+    writeln!(io::stderr(), "cwd={}", env::current_dir()?.display())?;
+    Ok(code)
+}
+
+fn run(args: &[String]) -> io::Result<i32> {
+    let Some((mode, files)) = args.split_first() else {
+        return Ok(64);
+    };
+    match mode.as_str() {
+        "check" => check(files),
+        "upper" => rewrite(files, str::to_ascii_uppercase),
+        "flip" => rewrite(files, flip),
+        "single" if files.len() > 1 => Ok(2),
+        "single" => rewrite(files, str::to_ascii_uppercase),
+        "env" => {
+            let key = files.first().map_or("", String::as_str);
+            writeln!(io::stdout(), "{}", env::var(key).unwrap_or_default())?;
+            Ok(0)
+        }
+        "sleep" => {
+            thread::sleep(Duration::from_secs(60));
+            Ok(0)
+        }
+        _ => Ok(64),
+    }
+}
+
+// LCOV_EXCL_START - reason: thin shim, issue: 15841
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    process::exit(run(&args).unwrap_or_else(|err| {
+        drop(writeln!(io::stderr(), "fake_tool: {err}"));
+        70
+    }));
+}
+// LCOV_EXCL_STOP - reason: end thin shim, issue: 15841

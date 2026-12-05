@@ -1,6 +1,6 @@
 use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::weeder::parse_weeder;
-use quality_adapter::{commands, parsers};
+use quality_adapter::commands;
 
 use super::check::ToolDef;
 use super::{Path, RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};

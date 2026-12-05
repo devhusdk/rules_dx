@@ -3,7 +3,7 @@ use quality_adapter::parsers::buf::{parse_buf_format, parse_buf_lint};
 use quality_adapter::parsers::capnp::parse_capnp;
 use quality_adapter::parsers::flatc::parse_flatc;
 use quality_adapter::parsers::thrift::parse_thrift;
-use quality_adapter::{buf_preflight, parsers};
+use quality_adapter::buf_preflight;
 
 use super::check::{ToolDef, without_scratch_root};
 use super::{Path, PathBuf, RealBackend, RunnerError, commands, execution, parsed};

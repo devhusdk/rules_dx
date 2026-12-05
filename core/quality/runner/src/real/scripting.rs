@@ -20,7 +20,7 @@ use quality_adapter::parsers::shellcheck::parse_shellcheck;
 use quality_adapter::parsers::sorbet::parse_sorbet;
 use quality_adapter::parsers::stylua::parse_stylua;
 use quality_adapter::parsers::yamllint::parse_yamllint;
-use quality_adapter::{commands, dockerfile_guard, parsers};
+use quality_adapter::{commands, dockerfile_guard};
 
 use super::check::{CheckCall, ToolDef, in_file, real_launcher};
 use super::single_run::paths;

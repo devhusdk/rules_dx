@@ -1,6 +1,7 @@
 //! Crate root.
 
 use std::env;
+use std::io::{self, Write as _};
 use std::process;
 fn main() {
     let mut args = env::args().skip(1);

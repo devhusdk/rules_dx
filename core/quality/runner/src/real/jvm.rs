@@ -8,7 +8,7 @@ use quality_adapter::parsers::pmd::parse_pmd;
 use quality_adapter::parsers::scalafix::parse_scalafix;
 use quality_adapter::parsers::scalafmt::parse_scalafmt;
 use quality_adapter::parsers::spotbugs::parse_spotbugs;
-use quality_adapter::{commands, parsers};
+use quality_adapter::commands;
 
 use super::check::ToolDef;
 use super::{Path, PathBuf, RealBackend, execution, missing_base, parsed, reanchor};

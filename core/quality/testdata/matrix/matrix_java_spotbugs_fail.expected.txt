@@ -4,8 +4,10 @@ stages 1
 stage spotbugs classes=java sources=matrix/SpotbugsDirty.java
 completed_rounds 1
 convergence STABLE
-initial 1
+initial 2
 initial WARNING spotbugs NP_ALWAYS_NULL matrix/SpotbugsDirty.java 138 138 fixable=false "Null pointer dereference"
-terminal 1
+initial WARNING spotbugs NP_LOAD_OF_KNOWN_NULL_VALUE matrix/SpotbugsDirty.java 138 138 fixable=false "Load of known null value"
+terminal 2
 terminal WARNING spotbugs NP_ALWAYS_NULL matrix/SpotbugsDirty.java 138 138 fixable=false "Null pointer dereference"
+terminal WARNING spotbugs NP_LOAD_OF_KNOWN_NULL_VALUE matrix/SpotbugsDirty.java 138 138 fixable=false "Load of known null value"
 replacements 0

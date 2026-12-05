@@ -4,8 +4,14 @@ stages 1
 stage tflint classes=terraform sources=matrix/tflint_dirty/main.tf
 completed_rounds 1
 convergence STABLE
-initial 1
+initial 4
+initial WARNING tflint terraform_unused_required_providers matrix/tflint_dirty/main.tf 69 141 fixable=false "provider 'null' is declared in required_providers but not used by the module"
+initial WARNING tflint terraform_documented_variables matrix/tflint_dirty/main.tf 149 166 fixable=false "`unused` variable has no description"
+initial WARNING tflint terraform_standard_module_structure matrix/tflint_dirty/main.tf 149 166 fixable=false "variable \"unused\" should be moved from matrix/tflint_dirty/main.tf to variables.tf"
 initial WARNING tflint terraform_unused_declarations matrix/tflint_dirty/main.tf 149 166 fixable=false "variable \"unused\" is declared but not used"
-terminal 1
+terminal 4
+terminal WARNING tflint terraform_unused_required_providers matrix/tflint_dirty/main.tf 69 141 fixable=false "provider 'null' is declared in required_providers but not used by the module"
+terminal WARNING tflint terraform_documented_variables matrix/tflint_dirty/main.tf 149 166 fixable=false "`unused` variable has no description"
+terminal WARNING tflint terraform_standard_module_structure matrix/tflint_dirty/main.tf 149 166 fixable=false "variable \"unused\" should be moved from matrix/tflint_dirty/main.tf to variables.tf"
 terminal WARNING tflint terraform_unused_declarations matrix/tflint_dirty/main.tf 149 166 fixable=false "variable \"unused\" is declared but not used"
 replacements 0

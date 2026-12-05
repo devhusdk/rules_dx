@@ -4,6 +4,8 @@ stages 1
 stage redocly classes=api_spec sources=core/quality/testdata/api_spec/asyncapi.yaml
 completed_rounds 1
 convergence STABLE
-initial 0
-terminal 0
+initial 1
+initial WARNING redocly info-contact core/quality/testdata/api_spec/asyncapi.yaml 16 16 fixable=false "Info object should contain `contact` field."
+terminal 1
+terminal WARNING redocly info-contact core/quality/testdata/api_spec/asyncapi.yaml 16 16 fixable=false "Info object should contain `contact` field."
 replacements 0

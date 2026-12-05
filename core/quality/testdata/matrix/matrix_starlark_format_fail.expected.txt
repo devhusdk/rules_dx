@@ -5,7 +5,7 @@ stage buildifier classes=starlark sources=matrix/starlark_dirty.bzl
 completed_rounds 2
 convergence STABLE
 initial 1
-initial WARNING buildifier - matrix/starlark_dirty.bzl 0 0 fixable=true "file is not formatted"
+initial ERROR buildifier - matrix/starlark_dirty.bzl 0 0 fixable=true "file is not formatted"
 terminal 0
 replacements 1
 replacement matrix/starlark_dirty.bzl 1 2 " = "

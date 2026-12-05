@@ -5,15 +5,15 @@
     reason = "runs local tools that exit on their own"
 )]
 
+mod run;
+#[cfg(test)]
+mod run_tests;
+
 use dx_error::stdio;
 use std::env;
 use std::ffi::OsString;
 use std::process;
 use std::process::ExitCode;
-
-mod run;
-#[cfg(test)]
-mod run_tests;
 
 /// Main.
 #[inline]

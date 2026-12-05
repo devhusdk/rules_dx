@@ -4,6 +4,9 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+pub(crate) const USAGE: &str =
+    "usage: hpc_coverage <test> <hpc_lcov> [<mix file>...] -- [<test argument>...]";
+
 pub(crate) fn hpc_dir(mix: &Path) -> PathBuf {
     let parent = mix.parent().unwrap_or(mix);
     let mut ancestors: Vec<&Path> = parent.ancestors().collect();
@@ -52,21 +55,19 @@ fn status(program: &OsString, args: &[OsString], env: &[(&str, &OsString)]) -> R
         .map_err(|error| format!("cannot run {}: {error}", Path::new(program).display()))
 }
 
-const USAGE: &str = "usage: hpc_coverage <test> <hpc_lcov> [<mix file>...] -- [<test argument>...]";
-
 pub(crate) fn run(
     args: &[OsString],
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<i32, String> {
-    let [test, lcov, rest @ ..] = args else {
+    let (Some(test), Some(lcov), Some(rest)) = (args.first(), args.get(1), args.get(2..)) else {
         return Err(USAGE.to_owned());
     };
     let split = rest
         .iter()
         .position(|arg| arg == "--")
         .ok_or_else(|| USAGE.to_owned())?;
-    let (mix, test_args) = rest.split_at(split);
-    let test_args = test_args.get(1..).unwrap_or_default();
+    let (mix, tail) = rest.split_at(split);
+    let test_args = tail.get(1..).unwrap_or_default();
     let set = |name: &str| env(name).filter(|value| !value.is_empty());
     let Some(coverage) = set("COVERAGE_DIR") else {
         return status(test, test_args, &[]);

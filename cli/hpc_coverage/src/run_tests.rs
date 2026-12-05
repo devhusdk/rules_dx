@@ -62,9 +62,9 @@ fn the_converter_gets_the_lcov_file_the_tix_file_and_the_hpc_directories() {
 #[test]
 fn a_run_needs_the_test_the_converter_and_the_separator() {
     let none = |_: &str| -> Option<OsString> { None };
-    assert!(run(&[], &none).is_err());
-    assert!(run(&["test".into()], &none).is_err());
-    assert!(run(&["test".into(), "lcov".into()], &none).is_err());
+    assert_eq!(run(&[], &none), Err(USAGE.to_owned()));
+    assert_eq!(run(&["test".into()], &none), Err(USAGE.to_owned()));
+    assert_eq!(run(&["test".into(), "lcov".into()], &none), Err(USAGE.to_owned()));
 }
 
 #[test]

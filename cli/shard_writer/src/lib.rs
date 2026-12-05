@@ -1,7 +1,8 @@
 //! The crate.
 
+use core::fmt::Display;
 use core::iter;
-use std::{fmt::Display, path::PathBuf};
+use std::path::PathBuf;
 
 use clap::{Arg, ArgAction, Command, error::ErrorKind};
 
@@ -36,16 +37,17 @@ pub trait ShardKind: 'static {
 
 /// The `WriterError` enum.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum WriterError {
-    /// The `Usage` variant.
-    #[error("{0}")]
-    Usage(String),
     /// The `Codec` variant.
     #[error("{0}")]
     Codec(String),
     /// The `Io` variant.
     #[error("{0}")]
     Io(String),
+    /// The `Usage` variant.
+    #[error("{0}")]
+    Usage(String),
 }
 
 fn usage<K>() -> WriterError
@@ -127,7 +129,7 @@ where
     K: ShardKind,
 {
     let mut matches = command::<K>()
-        .try_get_matches_from(iter::once(K::PROGRAM).chain(args.iter().map(|arg| arg as &str)))
+        .try_get_matches_from(iter::once(K::PROGRAM).chain(args.iter().map(String::as_str)))
         .map_err(|error| WriterError::Usage(parse_error::<K>(&error, args)))?;
     let output = matches.remove_one::<String>("output").map(PathBuf::from);
     let producer = matches
@@ -376,7 +378,7 @@ mod tests {
         let error = run::<FakeKind>(&argv).expect_err("writing over a directory fails");
         let named = format!("cannot write {}: ", blocked.display());
         assert!(
-            matches!(&error, &WriterError::Io(ref detail) if detail.starts_with(&named) && detail.len() > named.len()),
+            matches!(error, WriterError::Io(ref detail) if detail.starts_with(&named) && detail.len() > named.len()),
             "want an io error naming the directory, got {error:?}"
         );
         assert!(blocked.is_dir(), "the directory survives");

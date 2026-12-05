@@ -734,17 +734,28 @@ fn by_lineage(found: impl Iterator<Item = (u32, Seen)>, ancestors: &[u32]) -> Pr
 
 #[cfg(target_os = "linux")]
 fn scan() -> Processes {
-    linux_scan(Path::new("/proc"), process::id())
+    linux_scan(Path::new("/proc"), process::id(), INIT_PID_NAMESPACE.as_ref())
 }
 
 #[cfg(target_os = "linux")]
 const INIT_PID_NAMESPACE: &str = "pid:[4026531836]";
 
+/// Scans `/proc` trusting the namespace this test process runs in, so a sandboxed test sees its own children.
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) fn scan_own_namespace(caller: u32) -> Processes {
+    let proc_root = Path::new("/proc");
+    match fs::read_link(proc_root.join("self").join("ns").join("pid")) {
+        Ok(namespace) => linux_scan(proc_root, caller, namespace.as_os_str()),
+        Err(_) => Processes::unknown(),
+    }
+}
+
+/// Scans `proc_root` as `caller`, answering only when `caller` sits in the `whole` PID namespace `proc_root` lists in full.
 #[cfg(target_os = "linux")]
-pub(crate) fn linux_scan(proc_root: &Path, caller: u32) -> Processes {
+pub(crate) fn linux_scan(proc_root: &Path, caller: u32, whole: &std::ffi::OsStr) -> Processes {
     let caller_dir = proc_root.join(caller.to_string());
     if !fs::read_link(caller_dir.join("ns").join("pid"))
-        .is_ok_and(|namespace| namespace.as_os_str() == INIT_PID_NAMESPACE)
+        .is_ok_and(|namespace| namespace.as_os_str() == whole)
     {
         return Processes::unknown();
     }
@@ -1263,6 +1274,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("dir");
         let sub = dir.path().join("sub");
         fs::create_dir_all(&sub).expect("sub");
+        let scan = || scan_own_namespace(process::id());
         assert_ne!(scan().inside(dir.path()), Some(true));
         let mut child = Command::new("cat")
             .stdin(Stdio::piped())
@@ -1403,14 +1415,14 @@ mod tests {
         let _shell = proc.process(50, 1, Some(&released));
         let _dx = proc.process(100, 50, Some(&other));
         let _neighbour = proc.process(200, 1, Some(&other.join("src")));
-        let scan = linux_scan(&proc.root, 100);
+        let scan = linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref());
         assert_eq!(scan.inside_besides_ancestors(&released), Some(false));
         assert_eq!(scan.inside(&released), Some(true));
         assert_eq!(scan.inside(&other), Some(true));
         fs::remove_dir_all(proc.root.join("200")).expect("neighbour exits");
-        assert_eq!(linux_scan(&proc.root, 100).inside(&other), Some(false));
+        assert_eq!(linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&other), Some(false));
         let _child = proc.process(101, 100, Some(&released));
-        let with_child = linux_scan(&proc.root, 100);
+        let with_child = linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref());
         assert_eq!(with_child.inside_besides_ancestors(&released), Some(true));
     }
 
@@ -1425,13 +1437,13 @@ mod tests {
         };
         let _init = proc.process(1, 0, Some(Path::new("/")));
         let dx = proc.process(100, 1, Some(Path::new("/")));
-        assert_eq!(linux_scan(&proc.root, 100).inside(&free), Some(false));
+        assert_eq!(linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&free), Some(false));
         let namespace = dx.join("ns").join("pid");
         fs::remove_file(&namespace).expect("host namespace");
         symlink("pid:[4026532999]", &namespace).expect("sandbox namespace");
-        assert_eq!(linux_scan(&proc.root, 100).inside(&free), None);
+        assert_eq!(linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&free), None);
         fs::remove_file(&namespace).expect("sandbox namespace");
-        assert_eq!(linux_scan(&proc.root, 100).inside(&free), None);
+        assert_eq!(linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&free), None);
     }
 
     #[cfg(target_os = "linux")]

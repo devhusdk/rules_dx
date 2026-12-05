@@ -320,7 +320,7 @@ impl Host for FakeHost {
         }
         #[cfg(target_os = "linux")]
         if let Some(caller) = *self.scan_as.lock().expect("scan as") {
-            return super::host::linux_scan(Path::new("/proc"), caller);
+            return super::host::scan_own_namespace(caller);
         }
         let occupied = self.occupied.lock().expect("occupied");
         Processes::known(
@@ -7460,8 +7460,11 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
     use std::process::{Command, Stdio};
     let slot = tempfile::tempdir().expect("slot");
     let elsewhere = tempfile::tempdir().expect("elsewhere");
-    let host = super::host::SystemHost;
-    assert_ne!(host.processes().inside(slot.path()), Some(true));
+    #[cfg(target_os = "linux")]
+    let scan = || super::host::scan_own_namespace(std::process::id());
+    #[cfg(target_os = "macos")]
+    let scan = || super::host::SystemHost.processes();
+    assert_ne!(scan().inside(slot.path()), Some(true));
     let log = File::create(slot.path().join("out.log")).expect("log");
     let mut child = Command::new("sleep")
         .arg("60")
@@ -7470,11 +7473,11 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
         .stdout(log)
         .spawn()
         .expect("spawn");
-    let found = host.processes().inside(slot.path());
+    let found = scan().inside(slot.path());
     child.kill().expect("kill");
     let _unused = child.wait().expect("wait");
     assert_eq!(found, Some(true));
-    assert_ne!(host.processes().inside(slot.path()), Some(true));
+    assert_ne!(scan().inside(slot.path()), Some(true));
 }
 
 #[cfg(target_os = "linux")]

@@ -915,8 +915,8 @@ fn choose<'life_a>(
     digest: Option<&str>,
     skip: &[u32],
     takeover: Option<&'life_a Record>,
-    procs: &Snapshot<'_>,
 ) -> Result<Choice<'life_a>, WorktreeError> {
+    let procs = Snapshot::new(host);
     let mut guard = None;
     let mut free: Vec<&Record> = records
         .iter()
@@ -935,7 +935,7 @@ fn choose<'life_a>(
         let mut candidates: Vec<&Record> = records
             .iter()
             .filter(|record| {
-                !skip.contains(&record.slot) && reclaimable(pool, host, record, procs)
+                !skip.contains(&record.slot) && reclaimable(pool, host, record, &procs)
             })
             .collect();
         stop_check(host)?;
@@ -976,14 +976,15 @@ fn stale_slots(records: &[Record], chosen: Option<&Record>, now: u64) -> Vec<u32
         .collect()
 }
 
-fn delete_stale(pool: &Pool, host: &dyn Host, stale: &[u32], procs: &Snapshot<'_>) {
+fn delete_stale(pool: &Pool, host: &dyn Host, stale: &[u32]) {
     let bases = if stale.is_empty() {
         Vec::new()
     } else {
         scan_output_bases(&host.output_roots(&host.servers()))
     };
+    let procs = Snapshot::new(host);
     for slot in stale {
-        drop(delete_slot(pool, host, *slot, &bases, procs));
+        drop(delete_slot(pool, host, *slot, &bases, &procs));
     }
 }
 
@@ -1121,7 +1122,6 @@ fn lease_once(
     let start = resolve_start(pool, branch, request.create.as_deref())?;
     let target = target_ref(&start, branch);
     let digest = git::lock_digest(&pool.main, &target);
-    let procs = Snapshot::new(host);
     let choice = choose(
         pool,
         host,
@@ -1130,14 +1130,13 @@ fn lease_once(
         digest.as_deref(),
         skip,
         takeover,
-        &procs,
     )?;
     if let Some(guard) = choice.guard {
         quiet = Some(guard);
     }
     let chosen = choice.record;
     let reclaimed = choice.reclaimed;
-    delete_stale(pool, host, &stale_slots(&records, chosen, now), &procs);
+    delete_stale(pool, host, &stale_slots(&records, chosen, now));
     if chosen.is_none() {
         pool_room(host, &pool.records())?;
     }

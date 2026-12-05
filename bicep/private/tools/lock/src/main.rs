@@ -1,4 +1,4 @@
-//! Subcommand shim that runs the bicep_lock tool.
+//! Subcommand shim that runs the `bicep_lock` tool.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;

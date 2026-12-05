@@ -342,7 +342,10 @@ dx_generated_policy(
         "scala": {
             "disabled": ["audit"],
             "format": ["scalafmt"],
-            "lint": ["typos"],
+            "lint": [
+                "scalafix",
+                "typos",
+            ],
             "typecheck": ["scalac"],
         },
         "shell": {

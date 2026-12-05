@@ -175,7 +175,7 @@ pub(super) fn load_yanked(
             if versions.contains(&package.version) {
                 hits.entry(package.set.as_str())
                     .or_default()
-                    .push((name.clone(), package.version.clone()));
+                    .push((package_name.clone(), package.version.clone()));
             }
         }
     }

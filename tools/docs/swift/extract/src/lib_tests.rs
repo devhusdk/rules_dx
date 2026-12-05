@@ -405,18 +405,10 @@ fn shard(config: &str) -> DocIr {
 }
 
 fn sources() -> (Vec<Source>, BTreeMap<String, String>) {
-    let list = vec![
-        Source {
-            exec_path: "shapes/First.swift".to_owned(),
-            rel: "shapes/First.swift".to_owned(),
-            generated: false,
-        },
-        Source {
-            exec_path: "bazel-out/Second.swift".to_owned(),
-            rel: "shapes/Second.swift".to_owned(),
-            generated: true,
-        },
-    ];
+    let list = parse_sources(
+        "shapes/First.swift\tshapes/First.swift\t0\nbazel-out/Second.swift\tshapes/Second.swift\t1\n",
+    )
+    .expect("manifest");
     let mut texts = BTreeMap::new();
     let _unused = texts.insert("shapes/First.swift".to_owned(), FIRST.to_owned());
     let _unused = texts.insert("bazel-out/Second.swift".to_owned(), SECOND.to_owned());

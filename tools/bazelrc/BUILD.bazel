@@ -49,6 +49,28 @@ nested_bazel_test(
     ],
 )
 
+nested_bazel_test(
+    name = "contributor_remote_cache_test",
+    size = "large",
+    timeout = "moderate",
+    srcs = ["contributor_remote_cache_test.rs"],
+    crate_name = "contributor_remote_cache_test",
+    crate_root = "contributor_remote_cache_test.rs",
+    data = [
+        "//:.bazelrc",
+        "//tools:buildbuddy-credential-helper.sh",
+    ],
+    env = {
+        "DX_BUILDBUDDY_HELPER_SH": "$(rootpath //tools:buildbuddy-credential-helper.sh)",
+        "DX_ROOT_BAZELRC": "$(rootpath //:.bazelrc)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested",
+    ],
+)
+
 exports_files(
     [
         "Cargo.toml",
@@ -61,6 +83,7 @@ test_suite(
     name = "all",
     tests = [
         ":ci_remote_outage_test",
+        ":contributor_remote_cache_test",
         ":dx_preset_test",
     ],
 )

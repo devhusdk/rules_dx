@@ -14,8 +14,8 @@ def clippy_debt(key):
         for lint, count in targets.get(key, {}).items()
     ]
 
-def rust_target_lint(name):
-    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name."""
+def rust_target_lint(name, tags = None):
+    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name and is manual when the target is."""
     if native.repo_name() != _HOME_REPO:
         return
     key = native.package_name() + ":" + name
@@ -26,5 +26,6 @@ def rust_target_lint(name):
         debt = clippy_debt(key),
         debt_key = key,
         host = select({Label("//rust/private/quality:" + host): host for host in HOST_PLATFORMS} | {"//conditions:default": ""}),
+        tags = [tag for tag in tags or [] if tag == "manual"],
         visibility = ["//rust/tests:__pkg__"],
     )

@@ -1,0 +1,25 @@
+producer //core/quality/testdata:matrix_astro_eslint_shipped_config_fail
+capability LINT
+stages 1
+stage eslint classes=astro sources=core/quality/testdata/real_dirty.astro
+completed_rounds 2
+convergence STABLE
+initial 8
+initial WARNING eslint @typescript-eslint/no-unused-vars core/quality/testdata/real_dirty.astro 88 94 fixable=false "'unused' is assigned a value but never used."
+initial WARNING eslint astro/no-set-html-directive core/quality/testdata/real_dirty.astro 131 139 fixable=false "`set:html` can lead to XSS attack."
+initial WARNING eslint astro/no-conflict-set-directives core/quality/testdata/real_dirty.astro 131 147 fixable=true "'set:html' conflicts with 'set:text'."
+initial WARNING eslint astro/no-set-text-directive core/quality/testdata/real_dirty.astro 148 156 fixable=true "Don't use `set:text`."
+initial WARNING eslint astro/no-conflict-set-directives core/quality/testdata/real_dirty.astro 148 164 fixable=true "'set:text' conflicts with 'set:html'."
+initial WARNING eslint astro/no-unsafe-inline-scripts core/quality/testdata/real_dirty.astro 221 227 fixable=false "Unsafe inline <script> detected. Move code to an external file (use src) or a safer pattern."
+initial WARNING eslint no-unused-vars core/quality/testdata/real_dirty.astro 237 242 fixable=false "'stale' is assigned a value but never used."
+initial WARNING eslint no-console core/quality/testdata/real_dirty.astro 277 288 fixable=false "Unexpected console statement."
+terminal 7
+terminal WARNING eslint @typescript-eslint/no-unused-vars core/quality/testdata/real_dirty.astro 88 94 fixable=false "'unused' is assigned a value but never used."
+terminal WARNING eslint astro/no-set-html-directive core/quality/testdata/real_dirty.astro 131 139 fixable=false "`set:html` can lead to XSS attack."
+terminal WARNING eslint astro/no-conflict-set-directives core/quality/testdata/real_dirty.astro 131 147 fixable=false "'set:html' conflicts with child contents."
+terminal WARNING eslint astro/no-conflict-set-directives core/quality/testdata/real_dirty.astro 150 157 fixable=false "child contents conflicts with 'set:html'."
+terminal WARNING eslint astro/no-unsafe-inline-scripts core/quality/testdata/real_dirty.astro 216 222 fixable=false "Unsafe inline <script> detected. Move code to an external file (use src) or a safer pattern."
+terminal WARNING eslint no-unused-vars core/quality/testdata/real_dirty.astro 232 237 fixable=false "'stale' is assigned a value but never used."
+terminal WARNING eslint no-console core/quality/testdata/real_dirty.astro 272 283 fixable=false "Unexpected console statement."
+replacements 1
+replacement core/quality/testdata/real_dirty.astro 148 166 " >{title}</h1"

@@ -129,6 +129,12 @@ pub enum Tool {
     PythonExtract,
     /// The qt rust bridge case.
     QtRustBridge,
+    /// The quality exec case.
+    QualityExec,
+    /// The quality parse case.
+    QualityParse,
+    /// The quality plan case.
+    QualityPlan,
     /// The release tool case.
     ReleaseTool,
     /// The release tree case.
@@ -179,6 +185,9 @@ pub enum Tool {
 pub fn tool_for(argv0: &OsStr) -> Option<Tool> {
     match Path::new(argv0).file_stem()?.to_str()? {
         "quality_runner" => Some(Tool::Runner),
+        "quality_exec" => Some(Tool::QualityExec),
+        "quality_parse" => Some(Tool::QualityParse),
+        "quality_plan" => Some(Tool::QualityPlan),
         "quality_markdown" => Some(Tool::Markdown),
         "quality_notebook" => Some(Tool::Notebook),
         "quality_xml" => Some(Tool::Xml),
@@ -287,6 +296,9 @@ mod tests {
     #[test]
     fn plain_names_pick_their_tool() {
         assert_eq!(tool_for(OsStr::new("quality_runner")), Some(Tool::Runner));
+        assert_eq!(tool_for(OsStr::new("quality_exec")), Some(Tool::QualityExec));
+        assert_eq!(tool_for(OsStr::new("quality_parse.exe")), Some(Tool::QualityParse));
+        assert_eq!(tool_for(OsStr::new("quality_plan")), Some(Tool::QualityPlan));
         assert_eq!(
             tool_for(OsStr::new("quality_markdown")),
             Some(Tool::Markdown)

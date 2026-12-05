@@ -1,0 +1,242 @@
+//! The plan and parse halves of a split quality shard.
+//!
+//! Plan turns a request into the exec plan without reading any source; parse turns the exec capture back into the result the whole runner would write.
+
+use crate::entry::{self, RunnerError, SourcePaths};
+use crate::real::{self, RealBackend, RealTool};
+use crate::request::{RealRequest, RequestTool};
+use crate::{Convergence, max_rounds_for_capability};
+use alloc::collections::{BTreeMap, BTreeSet};
+use quality_exec::schema::{self, Capture, Plan};
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn bad(detail: impl Into<String>) -> RunnerError {
+    RunnerError::BadRequest {
+        detail: detail.into(),
+    }
+}
+
+fn split_tool(tool_id: &str, entry: &RequestTool) -> Result<RealTool, RunnerError> {
+    if !entry.dep_lists.is_empty() {
+        return Err(bad(format!("{tool_id}: split shards take no dep_lists")));
+    }
+    Ok(RealTool {
+        args: entry.args.clone(),
+        binary: entry.binary.clone().unwrap_or_default(),
+        config_rel: entry.config_rel.clone(),
+        dialect: entry.dialect.clone(),
+        edition: entry.edition.clone(),
+        extra_env: entry.env.clone(),
+        path_tools: entry.path_tools.clone(),
+        search_paths: entry.search_paths.clone(),
+        tool_files: Vec::new(),
+        upstream_diagnostics: entry.upstream.clone(),
+    })
+}
+
+fn split_backend(request: &RealRequest) -> Result<RealBackend, RunnerError> {
+    if !request.siblings.is_empty() {
+        return Err(bad("split shards take no siblings"));
+    }
+    let mut tools = BTreeMap::new();
+    for (tool_id, entry) in &request.tools {
+        let _unused = tools.insert(tool_id.clone(), split_tool(tool_id, entry)?);
+    }
+    let scratch_parent = request
+        .scratch_parent
+        .as_ref()
+        .map_or_else(env::temp_dir, PathBuf::from);
+    Ok(RealBackend::new(tools, scratch_parent).with_unsafe_fixes(request.unsafe_fixes))
+}
+
+fn tool_paths(
+    tool_id: &str,
+    entry: &RequestTool,
+    sources: &SourcePaths<'_>,
+) -> Result<Vec<(String, String)>, RunnerError> {
+    let mut staged: BTreeSet<String> = BTreeSet::new();
+    let mut out = Vec::with_capacity(entry.files.len());
+    for &(ref rel, ref exec) in &entry.files {
+        let _unused = staged.insert(rel.clone());
+        out.push((rel.clone(), exec.clone()));
+    }
+    for list in &entry.file_lists {
+        for (rel, exec) in entry::read_tool_list(tool_id, list)? {
+            if !sources.has_rel(&rel) && staged.insert(rel.clone()) {
+                out.push((rel, exec));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn unique(pairs: Vec<(String, String)>) -> Result<BTreeMap<String, String>, RunnerError> {
+    let mut out = BTreeMap::new();
+    for (workspace, exec) in pairs {
+        if out.contains_key(&workspace) {
+            return Err(RunnerError::PipelineFailed {
+                detail: format!("duplicate file: {workspace}"),
+            });
+        }
+        let _unused = out.insert(workspace, exec);
+    }
+    Ok(out)
+}
+
+/// Writes the exec plan for a request.
+///
+/// # Errors
+///
+/// Returns an error when the request cannot be read, names a tool without a split plan or the plan cannot be written.
+#[inline]
+pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
+    let request = entry::read_request(request_path)?;
+    let backend = split_backend(&request)?;
+    let sources = SourcePaths::of(&request.sources);
+    let mut stages = Vec::with_capacity(request.stages.len());
+    for stage in &request.stages {
+        let tool =
+            request
+                .tools
+                .get(&stage.tool_id)
+                .ok_or_else(|| RunnerError::PipelineFailed {
+                    detail: format!("unknown tool: {}", stage.tool_id),
+                })?;
+        let files = tool_paths(&stage.tool_id, tool, &sources)?;
+        stages.push(
+            backend
+                .split_stage(
+                    &stage.tool_id,
+                    &request.capability,
+                    stage.source_paths.clone(),
+                    files,
+                )
+                .map_err(|error| RunnerError::PipelineFailed {
+                    detail: error.to_string(),
+                })?,
+        );
+    }
+    let planned = Plan {
+        context: unique(entry::listed_resolves(&request)?)?,
+        max_rounds: max_rounds_for_capability(&request.capability),
+        sources: unique(request.sources)?,
+        stages,
+    };
+    dx_atomic_fs::write_scratch(Path::new(output), planned.to_json().as_bytes()).map_err(|error| {
+        RunnerError::UnwritableOutput {
+            detail: error.to_string(),
+            output: output.to_owned(),
+        }
+    })
+}
+
+const fn convergence(value: schema::Convergence) -> Convergence {
+    match value {
+        schema::Convergence::Stable => Convergence::Stable,
+        schema::Convergence::Oscillation => Convergence::Oscillation,
+        schema::Convergence::IterationLimit => Convergence::IterationLimit,
+    }
+}
+
+/// Writes the result for a request from the exec capture.
+///
+/// # Errors
+///
+/// Returns an error when an input cannot be read, the capture does not match the request's checks or the result cannot be written.
+#[inline]
+pub fn parse(
+    request_path: &str,
+    capture_path: &str,
+    output: &str,
+    shard: Option<&str>,
+) -> Result<(), RunnerError> {
+    let request = entry::read_request(request_path)?;
+    let bytes = fs::read(capture_path).map_err(|error| RunnerError::UnreadableRequest {
+        detail: error.to_string(),
+        path: capture_path.to_owned(),
+    })?;
+    let capture = Capture::from_json(&bytes).map_err(|error| bad(error.to_string()))?;
+    let files = entry::read_sources(&request.sources)?;
+    let backend = split_backend(&request)?
+        .with_shard(shard.unwrap_or_default())
+        .with_replay(capture.runs);
+    let result = real::run_replayed_pipeline(
+        &request.producer,
+        &request.capability,
+        &request.stages,
+        &files,
+        &backend,
+        (
+            capture.changed,
+            capture.rounds,
+            convergence(capture.convergence),
+        ),
+    )
+    .map_err(|error| RunnerError::PipelineFailed {
+        detail: error.to_string(),
+    })?;
+    entry::write_result(&result, output)
+}
+
+fn flags(args: &[String], names: &[&str]) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    let mut remaining = args.iter();
+    while let Some(arg) = remaining.next() {
+        if !names.contains(&arg.as_str()) {
+            return Err(format!("unknown argument {arg}"));
+        }
+        let value = remaining
+            .next()
+            .ok_or_else(|| format!("{arg} needs a value"))?;
+        let _unused = out.insert(arg.clone(), value.clone());
+    }
+    Ok(out)
+}
+
+fn required<'flags>(
+    flags: &'flags BTreeMap<String, String>,
+    name: &str,
+) -> Result<&'flags str, String> {
+    flags
+        .get(name)
+        .map(String::as_str)
+        .ok_or_else(|| format!("missing {name}"))
+}
+
+/// Runs `plan --request REQUEST --output PLAN`.
+///
+/// # Errors
+///
+/// Returns the error text when the arguments are wrong or planning fails.
+#[inline]
+pub fn plan_args(args: &[String]) -> Result<(), String> {
+    let named = flags(args, &["--request", "--output"])?;
+    plan(
+        required(&named, "--request")?,
+        required(&named, "--output")?,
+    )
+    .map_err(|error| error.to_string())
+}
+
+/// Runs `parse --request REQUEST --capture CAPTURE --output RESULT [--shard SHARD]`.
+///
+/// # Errors
+///
+/// Returns the error text when the arguments are wrong or parsing fails.
+#[inline]
+pub fn parse_args(args: &[String]) -> Result<(), String> {
+    let named = flags(args, &["--request", "--capture", "--output", "--shard"])?;
+    parse(
+        required(&named, "--request")?,
+        required(&named, "--capture")?,
+        required(&named, "--output")?,
+        named.get("--shard").map(String::as_str),
+    )
+    .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+#[path = "split_tests.rs"]
+mod tests;

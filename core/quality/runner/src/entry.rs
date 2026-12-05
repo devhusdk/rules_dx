@@ -3,7 +3,7 @@ use crate::real::PathTool;
 use crate::request;
 use crate::request::RealRequest;
 use crate::{
-    FileInput,
+    FileInput, QualityResult,
     real::{RealBackend, RealTool},
     request::RequestTool,
 };
@@ -73,17 +73,21 @@ struct Cli {
 }
 
 #[derive(Debug, Default)]
-struct SourcePaths<'src> {
+pub(crate) struct SourcePaths<'src> {
     execs: BTreeSet<&'src str>,
     rels: BTreeSet<&'src str>,
 }
 
 impl<'src> SourcePaths<'src> {
-    fn of(sources: &'src [(String, String)]) -> Self {
+    pub(crate) fn of(sources: &'src [(String, String)]) -> Self {
         Self {
             execs: sources.iter().map(|pair| pair.1.as_str()).collect(),
             rels: sources.iter().map(|pair| pair.0.as_str()).collect(),
         }
+    }
+
+    pub(crate) fn has_rel(&self, rel: &str) -> bool {
+        self.rels.contains(rel)
     }
 }
 
@@ -98,7 +102,7 @@ fn absolute(cwd: Option<&Path>, path: PathBuf) -> PathBuf {
     }
 }
 
-fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, String)>, RunnerError> {
+pub(crate) fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, String)>, RunnerError> {
     let mut taken: BTreeSet<String> = request
         .sources
         .iter()
@@ -181,11 +185,7 @@ fn read_strip_roots(path: &Path) -> Result<Vec<String>, RunnerError> {
     Ok(roots)
 }
 
-fn read_tool_directory(
-    rel: &str,
-    dir: &Path,
-    out: &mut Vec<(String, Vec<u8>)>,
-) -> io::Result<()> {
+fn read_tool_directory(rel: &str, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> io::Result<()> {
     let mut children: Vec<DirEntry> = fs::read_dir(dir)?.collect::<io::Result<_>>()?;
     children.sort_by_key(DirEntry::file_name);
     for child in children {
@@ -199,7 +199,10 @@ fn read_tool_directory(
     Ok(())
 }
 
-fn read_tool_list(tool_id: &str, list: &Path) -> Result<Vec<(String, String)>, RunnerError> {
+pub(crate) fn read_tool_list(
+    tool_id: &str,
+    list: &Path,
+) -> Result<Vec<(String, String)>, RunnerError> {
     let unreadable = |detail: String| RunnerError::UnreadableToolFile {
         detail,
         rel: list.display().to_string(),
@@ -311,15 +314,9 @@ pub fn run_request(
     output: &str,
     shard: Option<&str>,
 ) -> Result<(), RunnerError> {
-    let bytes = fs::read(request_path).map_err(|error| RunnerError::UnreadableRequest {
-        detail: error.to_string(),
-        path: request_path.to_owned(),
-    })?;
-    let request = request::parse_real_request(&bytes).map_err(|error| RunnerError::BadRequest {
-        detail: error.to_string(),
-    })?;
+    let request = read_request(request_path)?;
     let cwd = env::current_dir().ok();
-    let files = read_inputs(&request.sources, unreadable_source)?;
+    let files = read_sources(&request.sources)?;
     let sibling_files = read_inputs(&request.siblings, unreadable_sibling)?;
     let resolves = listed_resolves(&request)?;
     let resolve_files = read_inputs(&resolves, unreadable_resolve)?;
@@ -349,7 +346,25 @@ pub fn run_request(
     .map_err(|error| RunnerError::PipelineFailed {
         detail: error.to_string(),
     })?;
-    let encoded = encode_validated(&result).map_err(|error| RunnerError::InvalidResult {
+    write_result(&result, output)
+}
+
+pub(crate) fn read_request(request_path: &str) -> Result<RealRequest, RunnerError> {
+    let bytes = fs::read(request_path).map_err(|error| RunnerError::UnreadableRequest {
+        detail: error.to_string(),
+        path: request_path.to_owned(),
+    })?;
+    request::parse_real_request(&bytes).map_err(|error| RunnerError::BadRequest {
+        detail: error.to_string(),
+    })
+}
+
+pub(crate) fn read_sources(sources: &[(String, String)]) -> Result<Vec<FileInput>, RunnerError> {
+    read_inputs(sources, unreadable_source)
+}
+
+pub(crate) fn write_result(result: &QualityResult, output: &str) -> Result<(), RunnerError> {
+    let encoded = encode_validated(result).map_err(|error| RunnerError::InvalidResult {
         detail: error.to_string(),
     })?;
     dx_atomic_fs::write_scratch(Path::new(output), &encoded).map_err(|error| {
@@ -357,8 +372,7 @@ pub fn run_request(
             detail: error.to_string(),
             output: output.to_owned(),
         }
-    })?;
-    Ok(())
+    })
 }
 
 fn site_packages(dir: PathBuf) -> PathBuf {

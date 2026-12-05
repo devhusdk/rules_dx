@@ -1,0 +1,478 @@
+use alloc::collections::BTreeMap;
+use core::fmt;
+use serde_json::{Map, Value};
+
+/// The plan and capture schema version.
+pub const SCHEMA_VERSION: u64 = 1;
+/// Stands for the scratch root in argv, cwd and env templates and in captured output.
+pub const SCRATCH: &str = "${scratch}";
+/// An argv element that expands to the scratch paths of the files one spawn reads.
+pub const FILES: &str = "${files}";
+
+/// A malformed plan or capture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SchemaError(pub String);
+
+impl fmt::Display for SchemaError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// One spawn template.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Command {
+    /// Program and arguments; the program is relative to the exec root.
+    pub argv: Vec<String>,
+    /// The longest command line the host takes, in UTF-16 units, when it has a limit.
+    pub argv_limit: Option<u64>,
+    /// Working directory relative to the scratch root.
+    pub cwd: String,
+    /// Environment, in order.
+    pub env: Vec<(String, String)>,
+    /// Ambient variables passed through when the env does not set them.
+    pub inherit: Vec<String>,
+}
+
+/// How one stage rewrites files.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Fix {
+    /// Exit codes that mean the files were rewritten.
+    pub accept: Vec<i32>,
+    /// Command-line budget of one fix spawn.
+    pub batch_budget: u64,
+    /// The fix spawn.
+    pub command: Command,
+}
+
+/// One tool stage.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Stage {
+    /// The check spawn.
+    pub check: Command,
+    /// Workspace paths the stage checks, in request order.
+    pub files: Vec<String>,
+    /// The fix, when the stage rewrites files.
+    pub fix: Option<Fix>,
+    /// Whether a failed check over several files is also run once per file.
+    pub per_file_on_failure: bool,
+    /// The tool.
+    pub tool: String,
+    /// Tool files as scratch path and exec path, staged in order.
+    pub tool_files: Vec<(String, String)>,
+}
+
+/// What one exec action runs.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Plan {
+    /// Read-only files staged beside the checked sources, as workspace path to exec path.
+    pub context: BTreeMap<String, String>,
+    /// Fix rounds before the run stops.
+    pub max_rounds: u32,
+    /// Checked sources as workspace path to exec path.
+    pub sources: BTreeMap<String, String>,
+    /// Stages in run order.
+    pub stages: Vec<Stage>,
+}
+
+/// One captured spawn.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Run {
+    /// Arguments after the program, with the scratch root as `${scratch}`.
+    pub args: Vec<String>,
+    /// Exit code, or none when a signal ended it.
+    pub code: Option<i32>,
+    /// Whether a reader may skip this run.
+    pub optional: bool,
+    /// Standard error with the scratch root as `${scratch}`.
+    pub stderr: Vec<u8>,
+    /// Standard output with the scratch root as `${scratch}`.
+    pub stdout: Vec<u8>,
+}
+
+/// How the fix rounds ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Convergence {
+    /// A round changed nothing.
+    #[default]
+    Stable,
+    /// A round came back to an earlier state.
+    Oscillation,
+    /// The round limit was reached.
+    IterationLimit,
+}
+
+/// What one exec action saw.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Capture {
+    /// Rewritten files as workspace path to final text.
+    pub changed: BTreeMap<String, String>,
+    /// How the rounds ended.
+    pub convergence: Convergence,
+    /// Fix rounds run.
+    pub rounds: u32,
+    /// Check spawns in run order: the initial checks of every stage, then the final ones when a fix changed a file.
+    pub runs: Vec<Run>,
+}
+
+fn bad(detail: impl Into<String>) -> SchemaError {
+    SchemaError(detail.into())
+}
+
+fn field<'doc>(object: &'doc Map<String, Value>, key: &str) -> Result<&'doc Value, SchemaError> {
+    object.get(key).ok_or_else(|| bad(format!("missing field {key:?}")))
+}
+
+fn object<'doc>(value: &'doc Value, what: &str) -> Result<&'doc Map<String, Value>, SchemaError> {
+    value
+        .as_object()
+        .ok_or_else(|| bad(format!("{what} is not an object")))
+}
+
+fn text(value: &Value, what: &str) -> Result<String, SchemaError> {
+    value
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| bad(format!("{what} is not a string")))
+}
+
+fn texts(value: &Value, what: &str) -> Result<Vec<String>, SchemaError> {
+    value
+        .as_array()
+        .ok_or_else(|| bad(format!("{what} is not an array")))?
+        .iter()
+        .map(|item| text(item, what))
+        .collect()
+}
+
+fn pairs(value: &Value, what: &str) -> Result<Vec<(String, String)>, SchemaError> {
+    value
+        .as_array()
+        .ok_or_else(|| bad(format!("{what} is not an array")))?
+        .iter()
+        .map(|item| match texts(item, what)?.as_slice() {
+            [first, second] => Ok((first.clone(), second.clone())),
+            _ => Err(bad(format!("{what} entry is not a pair"))),
+        })
+        .collect()
+}
+
+fn text_map(value: &Value, what: &str) -> Result<BTreeMap<String, String>, SchemaError> {
+    object(value, what)?
+        .iter()
+        .map(|(key, item)| Ok((key.clone(), text(item, what)?)))
+        .collect()
+}
+
+fn unsigned(value: &Value, what: &str) -> Result<u64, SchemaError> {
+    value
+        .as_u64()
+        .ok_or_else(|| bad(format!("{what} is not an unsigned integer")))
+}
+
+fn small(value: &Value, what: &str) -> Result<u32, SchemaError> {
+    u32::try_from(unsigned(value, what)?).map_err(|err| bad(format!("{what}: {err}")))
+}
+
+fn code(value: &Value, what: &str) -> Result<i32, SchemaError> {
+    value
+        .as_i64()
+        .and_then(|number| i32::try_from(number).ok())
+        .ok_or_else(|| bad(format!("{what} is not an exit code")))
+}
+
+fn version(object: &Map<String, Value>) -> Result<(), SchemaError> {
+    let found = unsigned(field(object, "schema_version")?, "schema_version")?;
+    if found == SCHEMA_VERSION {
+        Ok(())
+    } else {
+        Err(bad(format!(
+            "schema_version {found} is not {SCHEMA_VERSION}"
+        )))
+    }
+}
+
+fn string_array(items: &[String]) -> Value {
+    Value::Array(items.iter().cloned().map(Value::String).collect())
+}
+
+fn pair_array(items: &[(String, String)]) -> Value {
+    Value::Array(
+        items
+            .iter()
+            .map(|&(ref first, ref second)| string_array(&[first.clone(), second.clone()]))
+            .collect(),
+    )
+}
+
+fn map_object(items: &BTreeMap<String, String>) -> Value {
+    Value::Object(
+        items
+            .iter()
+            .map(|(key, item)| (key.clone(), Value::String(item.clone())))
+            .collect(),
+    )
+}
+
+fn bytes_value(bytes: &[u8]) -> Value {
+    match core::str::from_utf8(bytes) {
+        Ok(utf8) => Value::String(utf8.to_owned()),
+        Err(_) => {
+            let mut raw = Map::new();
+            let _unused = raw.insert(
+                "bytes".to_owned(),
+                Value::Array(bytes.iter().map(|byte| Value::from(*byte)).collect()),
+            );
+            Value::Object(raw)
+        }
+    }
+}
+
+fn bytes_of(value: &Value, what: &str) -> Result<Vec<u8>, SchemaError> {
+    if let Some(utf8) = value.as_str() {
+        return Ok(utf8.as_bytes().to_vec());
+    }
+    let raw = field(object(value, what)?, "bytes")?
+        .as_array()
+        .ok_or_else(|| bad(format!("{what} bytes is not an array")))?;
+    raw.iter()
+        .map(|byte| {
+            byte.as_u64()
+                .and_then(|number| u8::try_from(number).ok())
+                .ok_or_else(|| bad(format!("{what} holds a non-byte")))
+        })
+        .collect()
+}
+
+fn document(entries: Vec<(&str, Value)>) -> Value {
+    Value::Object(
+        entries
+            .into_iter()
+            .map(|(key, item)| (key.to_owned(), item))
+            .collect(),
+    )
+}
+
+impl Command {
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("argv", string_array(&self.argv)),
+            ("argv_limit", self.argv_limit.map_or(Value::Null, Value::from)),
+            ("cwd", Value::String(self.cwd.clone())),
+            ("env", pair_array(&self.env)),
+            ("inherit", string_array(&self.inherit)),
+        ])
+    }
+
+    fn from_value(value: &Value) -> Result<Self, SchemaError> {
+        let doc = object(value, "command")?;
+        let limit = field(doc, "argv_limit")?;
+        Ok(Self {
+            argv: texts(field(doc, "argv")?, "argv")?,
+            argv_limit: if limit.is_null() {
+                None
+            } else {
+                Some(unsigned(limit, "argv_limit")?)
+            },
+            cwd: text(field(doc, "cwd")?, "cwd")?,
+            env: pairs(field(doc, "env")?, "env")?,
+            inherit: texts(field(doc, "inherit")?, "inherit")?,
+        })
+    }
+}
+
+impl Fix {
+    fn to_value(&self) -> Value {
+        document(vec![
+            (
+                "accept",
+                Value::Array(self.accept.iter().map(|item| Value::from(*item)).collect()),
+            ),
+            ("batch_budget", Value::from(self.batch_budget)),
+            ("command", self.command.to_value()),
+        ])
+    }
+
+    fn from_value(value: &Value) -> Result<Self, SchemaError> {
+        let doc = object(value, "fix")?;
+        Ok(Self {
+            accept: field(doc, "accept")?
+                .as_array()
+                .ok_or_else(|| bad("accept is not an array"))?
+                .iter()
+                .map(|item| code(item, "accept"))
+                .collect::<Result<_, _>>()?,
+            batch_budget: unsigned(field(doc, "batch_budget")?, "batch_budget")?,
+            command: Command::from_value(field(doc, "command")?)?,
+        })
+    }
+}
+
+impl Stage {
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("check", self.check.to_value()),
+            ("files", string_array(&self.files)),
+            ("fix", self.fix.as_ref().map_or(Value::Null, Fix::to_value)),
+            ("per_file_on_failure", Value::Bool(self.per_file_on_failure)),
+            ("tool", Value::String(self.tool.clone())),
+            ("tool_files", pair_array(&self.tool_files)),
+        ])
+    }
+
+    fn from_value(value: &Value) -> Result<Self, SchemaError> {
+        let doc = object(value, "stage")?;
+        let fix = field(doc, "fix")?;
+        Ok(Self {
+            check: Command::from_value(field(doc, "check")?)?,
+            files: texts(field(doc, "files")?, "files")?,
+            fix: if fix.is_null() {
+                None
+            } else {
+                Some(Fix::from_value(fix)?)
+            },
+            per_file_on_failure: field(doc, "per_file_on_failure")?
+                .as_bool()
+                .ok_or_else(|| bad("per_file_on_failure is not a bool"))?,
+            tool: text(field(doc, "tool")?, "tool")?,
+            tool_files: pairs(field(doc, "tool_files")?, "tool_files")?,
+        })
+    }
+}
+
+impl Plan {
+    /// Encodes the plan as canonical JSON.
+    #[inline]
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        document(vec![
+            ("context", map_object(&self.context)),
+            ("max_rounds", Value::from(self.max_rounds)),
+            ("schema_version", Value::from(SCHEMA_VERSION)),
+            ("sources", map_object(&self.sources)),
+            (
+                "stages",
+                Value::Array(self.stages.iter().map(Stage::to_value).collect()),
+            ),
+        ])
+        .to_string()
+    }
+
+    /// Decodes a plan.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the JSON does not hold a plan of this schema version.
+    #[inline]
+    pub fn from_json(bytes: &[u8]) -> Result<Self, SchemaError> {
+        let value: Value =
+            serde_json::from_slice(bytes).map_err(|err| bad(format!("plan: {err}")))?;
+        let doc = object(&value, "plan")?;
+        version(doc)?;
+        Ok(Self {
+            context: text_map(field(doc, "context")?, "context")?,
+            max_rounds: small(field(doc, "max_rounds")?, "max_rounds")?,
+            sources: text_map(field(doc, "sources")?, "sources")?,
+            stages: field(doc, "stages")?
+                .as_array()
+                .ok_or_else(|| bad("stages is not an array"))?
+                .iter()
+                .map(Stage::from_value)
+                .collect::<Result<_, _>>()?,
+        })
+    }
+}
+
+impl Convergence {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Stable => "stable",
+            Self::Oscillation => "oscillation",
+            Self::IterationLimit => "iteration_limit",
+        }
+    }
+
+    fn from_name(name: &str) -> Result<Self, SchemaError> {
+        [Self::Stable, Self::Oscillation, Self::IterationLimit]
+            .into_iter()
+            .find(|known| known.name() == name)
+            .ok_or_else(|| bad(format!("unknown convergence {name:?}")))
+    }
+}
+
+impl Run {
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("args", string_array(&self.args)),
+            ("code", self.code.map_or(Value::Null, Value::from)),
+            ("optional", Value::Bool(self.optional)),
+            ("stderr", bytes_value(&self.stderr)),
+            ("stdout", bytes_value(&self.stdout)),
+        ])
+    }
+
+    fn from_value(value: &Value) -> Result<Self, SchemaError> {
+        let doc = object(value, "run")?;
+        let exit = field(doc, "code")?;
+        Ok(Self {
+            args: texts(field(doc, "args")?, "args")?,
+            code: if exit.is_null() {
+                None
+            } else {
+                Some(code(exit, "code")?)
+            },
+            optional: field(doc, "optional")?
+                .as_bool()
+                .ok_or_else(|| bad("optional is not a bool"))?,
+            stderr: bytes_of(field(doc, "stderr")?, "stderr")?,
+            stdout: bytes_of(field(doc, "stdout")?, "stdout")?,
+        })
+    }
+}
+
+impl Capture {
+    /// Encodes the capture as canonical JSON.
+    #[inline]
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        document(vec![
+            ("changed", map_object(&self.changed)),
+            ("convergence", Value::String(self.convergence.name().to_owned())),
+            ("rounds", Value::from(self.rounds)),
+            (
+                "runs",
+                Value::Array(self.runs.iter().map(Run::to_value).collect()),
+            ),
+            ("schema_version", Value::from(SCHEMA_VERSION)),
+        ])
+        .to_string()
+    }
+
+    /// Decodes a capture.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the JSON does not hold a capture of this schema version.
+    #[inline]
+    pub fn from_json(bytes: &[u8]) -> Result<Self, SchemaError> {
+        let value: Value =
+            serde_json::from_slice(bytes).map_err(|err| bad(format!("capture: {err}")))?;
+        let doc = object(&value, "capture")?;
+        version(doc)?;
+        Ok(Self {
+            changed: text_map(field(doc, "changed")?, "changed")?,
+            convergence: Convergence::from_name(&text(
+                field(doc, "convergence")?,
+                "convergence",
+            )?)?,
+            rounds: small(field(doc, "rounds")?, "rounds")?,
+            runs: field(doc, "runs")?
+                .as_array()
+                .ok_or_else(|| bad("runs is not an array"))?
+                .iter()
+                .map(Run::from_value)
+                .collect::<Result<_, _>>()?,
+        })
+    }
+}

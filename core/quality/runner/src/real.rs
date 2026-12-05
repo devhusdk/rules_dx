@@ -92,6 +92,7 @@ pub(crate) struct RealBackend {
     last_stderr: core::cell::RefCell<Vec<u8>>,
     scratch_parent: PathBuf,
     shard: String,
+    replay: Option<core::cell::RefCell<split::Replay>>,
     spawn: SpawnFn,
     tools: BTreeMap<String, RealTool>,
     unsafe_fixes: bool,
@@ -438,6 +439,7 @@ impl RealBackend {
         Self {
             argv_limit: commands::native_argv_limit,
             last_stderr: core::cell::RefCell::new(Vec::new()),
+            replay: None,
             scratch_parent,
             shard: String::new(),
             spawn: real_spawn,
@@ -454,6 +456,13 @@ impl RealBackend {
         scratch: &Scratch,
     ) -> Result<ChildOutput, RunnerError> {
         self.last_stderr.borrow_mut().clear();
+        if let Some(replay) = self.replay.as_ref() {
+            let out = replay
+                .borrow_mut()
+                .next(tool_id, &invocation.argv, scratch.root())?;
+            self.last_stderr.borrow_mut().clone_from(&out.stderr);
+            return Ok(out);
+        }
         let cwd = scratch.root().join(&invocation.cwd_rel);
         let mut env = base_env(tool_id, tool, scratch)?;
         let socket_dir = if cfg!(unix) && (tool_id == "terraform" || tool_id == "tflint") {
@@ -505,6 +514,18 @@ impl RealBackend {
     pub(crate) fn with_shard(mut self, shard: &str) -> Self {
         shard.clone_into(&mut self.shard);
         self
+    }
+
+    #[must_use]
+    pub(crate) fn with_replay(mut self, runs: Vec<quality_exec::schema::Run>) -> Self {
+        self.replay = Some(core::cell::RefCell::new(split::Replay::new(runs)));
+        self
+    }
+
+    pub(crate) fn finish_replay(&self) -> Result<(), RunnerError> {
+        self.replay
+            .as_ref()
+            .map_or(Ok(()), |replay| replay.borrow().finish())
     }
 
     #[must_use]
@@ -821,14 +842,15 @@ mod rustfmt;
 mod schema;
 mod scripting;
 mod single_run;
+mod split;
 mod sqlfluff;
 mod staging;
 mod web;
 mod weeder;
 
-pub(crate) use pipeline::run_real_pipeline_with_resolve;
 #[cfg(test)]
 pub(crate) use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
+pub(crate) use pipeline::{run_real_pipeline_with_resolve, run_replayed_pipeline};
 
 #[path = "real_fix.rs"]
 mod real_fix;

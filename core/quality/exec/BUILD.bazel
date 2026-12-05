@@ -1,0 +1,87 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+load(":crate_allowlist_tests.bzl", "crate_allowlist_test")
+
+# gazelle:dx_ignore_import rust windows_sys
+
+package(default_visibility = VIS_QUALITY + ["//cli/cli:__pkg__"])
+
+_DEPS = ["@crates//:serde_json"] + select({
+    "@platforms//os:windows": ["@crates//:windows-sys"],
+    "//conditions:default": [],
+})
+
+rust_library(
+    name = "quality_exec_lib",
+    srcs = [
+        "src/engine.rs",
+        "src/lib.rs",
+        "src/schema.rs",
+        "src/scratch.rs",
+        "src/spawn.rs",
+        "src/tree_unix.rs",
+        "src/tree_windows.rs",
+    ],
+    crate_name = "quality_exec",
+    crate_root = "src/lib.rs",
+    deps = _DEPS,  # keep
+)
+
+rust_binary(
+    name = "quality_exec",
+    srcs = ["src/main.rs"],
+    crate_name = "quality_exec",
+    crate_root = "src/main.rs",
+    visibility = ["//visibility:public"],
+    deps = [":quality_exec_lib"],
+)
+
+rust_binary(
+    name = "fake_tool",
+    testonly = True,
+    srcs = ["testdata/fake_tool.rs"],
+    crate_root = "testdata/fake_tool.rs",
+)
+
+rust_test(
+    name = "quality_exec_test",
+    size = "small",
+    srcs = [
+        "src/engine.rs",
+        "src/lib.rs",
+        "src/schema.rs",
+        "src/scratch.rs",
+        "src/spawn.rs",
+        "src/tests.rs",
+        "src/tree_unix.rs",
+        "src/tree_windows.rs",
+    ],
+    coverage_lib = ":quality_exec_lib",
+    crate_name = "quality_exec",
+    crate_root = "src/lib.rs",
+    data = [":fake_tool"],
+    env = {"DX_FAKE_TOOL": "$(rootpath :fake_tool)"},
+    deps = _DEPS,  # keep
+)
+
+crate_allowlist_test(
+    name = "crate_allowlist_test",
+    target_under_test = ":quality_exec",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "crate_allowlist_tests.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

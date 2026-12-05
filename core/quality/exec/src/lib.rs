@@ -1,0 +1,90 @@
+//! Runs a quality plan: stages files in scratch directories, spawns each tool and captures what it printed.
+
+#![deny(clippy::indexing_slicing, clippy::string_slice)]
+
+extern crate alloc;
+
+mod engine;
+pub mod schema;
+mod scratch;
+mod spawn;
+
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::Path;
+
+pub use engine::{ExecError, TIMEOUT, execute};
+
+#[cfg(test)]
+mod tests;
+
+/// Returns `bytes` with every occurrence of `from` replaced by `to`.
+#[inline]
+#[must_use]
+pub fn replaced(bytes: &[u8], from: &str, to: &str) -> Vec<u8> {
+    let needle = from.as_bytes();
+    if needle.is_empty() {
+        return bytes.to_vec();
+    }
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        if rest.starts_with(needle) {
+            out.extend_from_slice(to.as_bytes());
+            rest = rest.get(needle.len()..).unwrap_or_default();
+        } else if let Some((first, tail)) = rest.split_first() {
+            out.push(*first);
+            rest = tail;
+        }
+    }
+    out
+}
+
+const USAGE: &str = "usage: quality_exec --plan PLAN.json --capture CAPTURE.json";
+
+fn parse(args: &[String]) -> Result<(String, String), String> {
+    let mut plan = None;
+    let mut capture = None;
+    let mut remaining = args.iter();
+    while let Some(arg) = remaining.next() {
+        let slot = match arg.as_str() {
+            "--plan" => &mut plan,
+            "--capture" => &mut capture,
+            other => return Err(format!("unknown argument {other}\n{USAGE}")),
+        };
+        *slot = Some(
+            remaining
+                .next()
+                .cloned()
+                .ok_or_else(|| format!("{arg} needs a value\n{USAGE}"))?,
+        );
+    }
+    match (plan, capture) {
+        (Some(plan_path), Some(capture_path)) => Ok((plan_path, capture_path)),
+        _ => Err(USAGE.to_owned()),
+    }
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    let (plan_path, capture_path) = parse(args)?;
+    let bytes = fs::read(&plan_path).map_err(|err| format!("cannot read {plan_path}: {err}"))?;
+    let plan = schema::Plan::from_json(&bytes).map_err(|err| err.to_string())?;
+    let exec_root = env::current_dir().map_err(|err| format!("current dir: {err}"))?;
+    let capture = execute(&plan, &exec_root, &env::temp_dir(), TIMEOUT).map_err(|err| err.to_string())?;
+    fs::write(Path::new(&capture_path), capture.to_json())
+        .map_err(|err| format!("cannot write {capture_path}: {err}"))
+}
+
+/// Runs the command line and returns the process exit code.
+#[inline]
+#[must_use]
+pub fn run_cli(args: &[String]) -> i32 {
+    match run(args) {
+        Ok(()) => 0,
+        Err(message) => {
+            drop(writeln!(io::stderr(), "quality_exec: {message}"));
+            1
+        }
+    }
+}

@@ -26,6 +26,7 @@ pub mod entry;
 mod real;
 /// Requests for quality runs.
 pub mod request;
+pub mod split;
 
 /// Returns the round limit for a capability.
 #[must_use]

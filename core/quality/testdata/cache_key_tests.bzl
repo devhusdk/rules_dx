@@ -2,8 +2,14 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/quality:bundles.bzl", "format", "lint")
+load(":all_languages.bzl", "real_format_aspect", "real_lint_aspect", "real_typecheck_aspect")
+load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
+
+_SHARED = {str(Label(flag)): value for flag, value in TEST_CONFIGS["shared"].items()}
+
+_TOML_TYPECHECK = dict(_SHARED, **{str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_toml_policy"))})
 
 _VOLATILE = ["/home/", "/Users/", "/tmp/", "/var/", "execroot", "sandbox"]
 
@@ -13,10 +19,10 @@ def _volatile(text):
     return found + (["/"] if text.startswith("/") else [])
 
 def _cache_key_impl(ctx):
-    """Checks every DxRealQuality action has an empty env, relative argv and a path-free request file."""
+    """Checks every DxRealQuality, plan and parse action has an empty env, relative argv and a path-free request file."""
     env = analysistest.begin(ctx)
     actions = analysistest.target_under_test(env).actions
-    quality = [a for a in actions if a.mnemonic.startswith("DxRealQuality")]
+    quality = [a for a in actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic in ["DxQualityPlan", "DxQualityParse"]]
     asserts.true(env, len(quality) > 0, "no DxRealQuality action on the target")
     for action in quality:
         asserts.equals(env, {}, dict(action.env or {}), "%s sets env" % action.mnemonic)
@@ -31,4 +37,56 @@ def _cache_key_impl(ctx):
 quality_cache_key_test = analysistest.make(
     _cache_key_impl,
     extra_target_under_test_aspects = [format, lint],
+)
+
+quality_cache_key_shared_test = analysistest.make(
+    _cache_key_impl,
+    extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect],
+    config_settings = _SHARED,
+)
+
+_PIPELINE_BINARIES = ["quality_parse", "quality_plan", "quality_runner"]
+
+def _basenames(files):
+    return [f.basename for f in files.to_list()]
+
+def _exec_key_impl(ctx):
+    """Checks a split shard's exec action keys on its plan, never on the request or the plan and parse binaries."""
+    env = analysistest.begin(ctx)
+    actions = analysistest.target_under_test(env).actions
+    plans = [a for a in actions if a.mnemonic == "DxQualityPlan"]
+    parses = [a for a in actions if a.mnemonic == "DxQualityParse"]
+    asserts.equals(env, ["DxQualityPlan", "DxQualityPlan"], [a.mnemonic for a in plans], "taplo lint and format each plan once")
+    asserts.equals(env, len(plans), len(parses), "every plan has one parse")
+    for plan in plans:
+        plan_file = _basenames(plan.outputs)[0]
+        execs = [a for a in actions if a.mnemonic.startswith("DxRealQuality") and plan_file in _basenames(a.inputs)]
+        asserts.equals(env, 1, len(execs), "%s feeds one exec action" % plan_file)
+        for action in execs:
+            names = _basenames(action.inputs)
+            asserts.equals(env, [], [n for n in names if n.endswith("-request.json")], "%s reads the request" % action.mnemonic)
+            asserts.equals(env, [], [n for n in names if n.split(".")[0] in _PIPELINE_BINARIES], "%s keys on a plan or parse binary" % action.mnemonic)
+            capture = _basenames(action.outputs)
+            asserts.equals(env, [plan_file.replace("-plan.json", "-capture.json")], capture, "%s writes only its capture" % action.mnemonic)
+            asserts.equals(env, 1, len([p for p in parses if capture[0] in _basenames(p.inputs)]), "%s feeds one parse" % capture[0])
+    return analysistest.end(env)
+
+quality_exec_key_test = analysistest.make(
+    _exec_key_impl,
+    extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect],
+    config_settings = _SHARED,
+)
+
+def _runner_only_impl(ctx):
+    """Checks a typecheck shard of a split tool stays one runner action, since its plan cannot hold schema stand-ins."""
+    env = analysistest.begin(ctx)
+    mnemonics = [a.mnemonic for a in analysistest.target_under_test(env).actions]
+    asserts.equals(env, [], [m for m in mnemonics if m in ["DxQualityPlan", "DxQualityParse"]], "typecheck runs split actions")
+    asserts.true(env, len([m for m in mnemonics if m.startswith("DxRealQuality")]) > 0, "typecheck runs no runner action")
+    return analysistest.end(env)
+
+quality_typecheck_runner_test = analysistest.make(
+    _runner_only_impl,
+    extra_target_under_test_aspects = [real_typecheck_aspect],
+    config_settings = _TOML_TYPECHECK,
 )

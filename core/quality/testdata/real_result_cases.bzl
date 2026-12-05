@@ -150,6 +150,22 @@ def _cuda_tidy_case(name, target, contains, absent):
         "linux_arm64": True,
     }
 
+def _taplo_case(capability, kind, target, contains, absent):
+    return {
+        "name": "real_result_taplo_%s_%s" % (capability, kind),
+        "target": target,
+        "config": "shared",
+        "tool": "taplo",
+        "capability": capability,
+        "class": "toml",
+        "contains": contains,
+        "absent": absent,
+        "linux_arm64": True,
+        "macos_arm64": True,
+        "windows_x86_64": True,
+        "windows_arm64": True,
+    }
+
 def _go_case(tool, capability, kind, target, contains, absent, config = "shared", **extra):
     return extra | {
         "name": "real_result_" + tool + "_" + kind,
@@ -342,6 +358,10 @@ REAL_RESULT_CASES = [
         "contains": ["dirty.rst"],
         "absent": ["Fatal error"],
     },
+    _taplo_case("format", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["not properly formatted", "Fatal error"]),
+    _taplo_case("format", "dirty", "//core/quality/testdata/toml_dirty:unformatted", ["unformatted.toml", "file is not formatted"], ["Fatal error"]),
+    _taplo_case("lint", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["Fatal error"]),
+    _taplo_case("lint", "dirty", "//core/quality/testdata/toml_dirty:broken", ["broken.toml", "expected value"], ["Fatal error"]),
     _go_case("errcheck", "lint", "clean", "//go/tests/fixtures/errcheck:clean", ["errcheck"], ["unchecked error"]),
     _go_case("errcheck", "lint", "dirty", "//go/tests/fixtures/errcheck:dirty", ["unchecked error"], []),
     _go_case("govet", "lint", "clean", "//go/tests/fixtures/govet:clean", ["govet"], ["non-constant format string"]),

@@ -1,0 +1,480 @@
+use crate::schema::{Capture, Command, Convergence, FILES, Fix, Plan, Run, SCRATCH, Stage};
+use crate::scratch::Scratch;
+use crate::replaced;
+use crate::spawn::{self, Output};
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt;
+use core::time::Duration;
+use std::env;
+use std::ffi::OsString;
+use std::fs::{self, DirEntry};
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// Why a plan could not run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExecError(pub String);
+
+impl fmt::Display for ExecError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+type Texts = BTreeMap<String, String>;
+
+fn failed(tool: &str, detail: impl fmt::Display) -> ExecError {
+    ExecError(format!("{tool}: {detail}"))
+}
+
+fn utf8_root(scratch: &Scratch) -> Result<&str, ExecError> {
+    scratch
+        .root()
+        .to_str()
+        .ok_or_else(|| ExecError(format!("scratch root is not UTF-8: {}", scratch.root().display())))
+}
+
+fn path_text(path: &Path) -> Result<String, ExecError> {
+    path.to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| ExecError(format!("path is not UTF-8: {}", path.display())))
+}
+
+fn argv_units(argv: &[String]) -> (usize, usize) {
+    argv.iter().fold((0, 0), |(bytes, units), arg| {
+        (
+            bytes + arg.len() + 1,
+            units + arg.encode_utf16().count() + 1,
+        )
+    })
+}
+
+fn read_tool_directory(rel: &str, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> io::Result<()> {
+    let mut children: Vec<DirEntry> = fs::read_dir(dir)?.collect::<io::Result<_>>()?;
+    children.sort_by_key(DirEntry::file_name);
+    for child in children {
+        let child_rel = format!("{rel}/{}", child.file_name().to_string_lossy());
+        if child.path().is_dir() {
+            read_tool_directory(&child_rel, &child.path(), out)?;
+        } else {
+            out.push((child_rel, fs::read(child.path())?));
+        }
+    }
+    Ok(())
+}
+
+fn read_tool_files(stage: &Stage) -> Result<Vec<(String, Vec<u8>)>, ExecError> {
+    let mut out = Vec::with_capacity(stage.tool_files.len());
+    for &(ref rel, ref exec) in &stage.tool_files {
+        let path = Path::new(exec);
+        let read = if path.is_dir() {
+            read_tool_directory(rel, path, &mut out)
+        } else {
+            fs::read(path).map(|bytes| out.push((rel.clone(), bytes)))
+        };
+        read.map_err(|err| {
+            ExecError(format!(
+                "cannot read tool file {rel:?} for {:?}: {err}",
+                stage.tool
+            ))
+        })?;
+    }
+    Ok(out)
+}
+
+fn read_texts(mappings: &BTreeMap<String, String>, role: &str) -> Result<Texts, ExecError> {
+    let mut texts = Texts::new();
+    for (rel, exec) in mappings {
+        let bytes =
+            fs::read(exec).map_err(|err| ExecError(format!("cannot read {role}{rel:?}: {err}")))?;
+        let text = String::from_utf8(bytes)
+            .map_err(|err| ExecError(format!("{role}{rel:?} is not UTF-8: {err}")))?;
+        let _unused = texts.insert(rel.clone(), text);
+    }
+    Ok(texts)
+}
+
+struct Engine<'plan> {
+    context: Texts,
+    exec_root: PathBuf,
+    plan: &'plan Plan,
+    scratch_parent: PathBuf,
+    timeout: Duration,
+    tool_files: Vec<Vec<(String, Vec<u8>)>>,
+}
+
+struct Session {
+    live: Vec<String>,
+    scratch: Scratch,
+}
+
+impl Engine<'_> {
+    fn expand(
+        &self,
+        command: &Command,
+        root: &str,
+        files: &[String],
+    ) -> Result<Vec<String>, ExecError> {
+        let mut argv = Vec::with_capacity(command.argv.len() + files.len());
+        for item in &command.argv {
+            if item == FILES {
+                argv.extend(files.iter().cloned());
+            } else {
+                argv.push(item.replace(SCRATCH, root));
+            }
+        }
+        if let Some(first) = argv.first_mut()
+            && Path::new(first.as_str()).is_relative()
+        {
+            *first = path_text(&self.exec_root.join(first.as_str()))?;
+        }
+        Ok(argv)
+    }
+
+    fn spawn(
+        &self,
+        tool: &str,
+        command: &Command,
+        scratch: &Scratch,
+        files: &[String],
+    ) -> Result<(Vec<String>, Output), ExecError> {
+        let root = utf8_root(scratch)?;
+        let argv = self.expand(command, root, files)?;
+        if cfg!(windows)
+            && let Some(max) = command.argv_limit
+        {
+            let units = argv_units(&argv).1 + 2 * argv.len();
+            if u64::try_from(units).map_or(true, |count| count > max) {
+                return Err(failed(
+                    tool,
+                    format!(
+                        "selection too large for one {tool} spawn: {units} of {max} command-line characters"
+                    ),
+                ));
+            }
+        }
+        let mut env: Vec<(OsString, OsString)> = command
+            .env
+            .iter()
+            .map(|&(ref key, ref value)| (OsString::from(key), OsString::from(value.replace(SCRATCH, root))))
+            .collect();
+        if cfg!(windows) {
+            for key in &command.inherit {
+                let present = env
+                    .iter()
+                    .any(|&(ref have, _)| have.to_string_lossy().eq_ignore_ascii_case(key));
+                if let (false, Some(value)) = (present, env::var_os(key)) {
+                    env.push((OsString::from(key), value));
+                }
+            }
+        }
+        let cwd = scratch.root().join(&command.cwd);
+        let os_argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        let out = spawn::run(&os_argv, &cwd, &env, self.timeout)
+            .map_err(|err| failed(tool, format!("spawn: {err}")))?;
+        let args = argv
+            .iter()
+            .skip(1)
+            .map(|arg| arg.replace(root, SCRATCH))
+            .collect();
+        Ok((args, out))
+    }
+
+    fn record(args: Vec<String>, out: &Output, root: &str, optional: bool) -> Run {
+        Run {
+            args,
+            code: out.code,
+            optional,
+            stderr: replaced(&out.stderr, root, SCRATCH),
+            stdout: replaced(&out.stdout, root, SCRATCH),
+        }
+    }
+
+    fn scratch(&self, tool: &str) -> Result<Scratch, ExecError> {
+        Scratch::create(&self.scratch_parent).map_err(|err| failed(tool, format!("scratch: {err}")))
+    }
+
+    fn write(scratch: &Scratch, tool: &str, rel: &str, bytes: &[u8]) -> Result<String, ExecError> {
+        let written = scratch
+            .write(rel, bytes)
+            .map_err(|err| failed(tool, format!("scratch file: {err}")))?;
+        path_text(&written)
+    }
+
+    fn check(&self, index: usize, stage: &Stage, texts: &Texts, runs: &mut Vec<Run>) -> Result<(), ExecError> {
+        let tool = stage.tool.as_str();
+        let mut subset = Texts::new();
+        for path in &stage.files {
+            let text = texts
+                .get(path)
+                .ok_or_else(|| ExecError(format!("missing file {path:?}")))?;
+            let _unused = subset.insert(path.clone(), text.clone());
+        }
+        let scratch = self.scratch(tool)?;
+        let mut files = Vec::with_capacity(subset.len());
+        for (path, text) in &subset {
+            files.push(Self::write(&scratch, tool, path, text.as_bytes())?);
+        }
+        for (path, text) in &self.context {
+            let _staged = Self::write(&scratch, tool, path, text.as_bytes())?;
+        }
+        for &(ref rel, ref bytes) in self.tool_files.get(index).into_iter().flatten() {
+            let _staged = Self::write(&scratch, tool, rel, bytes)?;
+        }
+        let root = utf8_root(&scratch)?.to_owned();
+        let (args, out) = self.spawn(tool, &stage.check, &scratch, &files)?;
+        let failing = out.code != Some(0);
+        runs.push(Self::record(args, &out, &root, false));
+        if stage.per_file_on_failure && files.len() >= 2 && failing {
+            for file in &files {
+                let (single, alone) = self.spawn(tool, &stage.check, &scratch, core::slice::from_ref(file))?;
+                runs.push(Self::record(single, &alone, &root, true));
+            }
+        }
+        scratch.close().map_err(|err| failed(tool, format!("scratch cleanup: {err}")))
+    }
+
+    fn check_all(&self, texts: &Texts, runs: &mut Vec<Run>) -> Result<(), ExecError> {
+        for (index, stage) in self.plan.stages.iter().enumerate() {
+            self.check(index, stage, texts, runs)?;
+        }
+        Ok(())
+    }
+
+    fn open(&self, index: usize, tool: &str) -> Result<Session, ExecError> {
+        let scratch = self.scratch(tool)?;
+        for &(ref rel, ref bytes) in self.tool_files.get(index).into_iter().flatten() {
+            let _staged = Self::write(&scratch, tool, rel, bytes)?;
+        }
+        Ok(Session {
+            live: Vec::new(),
+            scratch,
+        })
+    }
+
+    fn stage(session: &mut Session, tool: &str, current: &Texts, targets: &[String]) -> Result<(), ExecError> {
+        for path in core::mem::take(&mut session.live) {
+            if !targets.contains(&path) {
+                session
+                    .scratch
+                    .remove(&path)
+                    .map_err(|err| failed(tool, format!("unstage {path}: {err}")))?;
+            }
+        }
+        for path in targets {
+            let text = current
+                .get(path)
+                .ok_or_else(|| ExecError(format!("missing file {path:?}")))?;
+            let _staged = Self::write(&session.scratch, tool, path, text.as_bytes())?;
+        }
+        targets.clone_into(&mut session.live);
+        Ok(())
+    }
+
+    fn batches(&self, fix: &Fix, root: &str, files: &[String]) -> Result<Vec<Vec<usize>>, ExecError> {
+        let budget = usize::try_from(fix.batch_budget).unwrap_or(usize::MAX);
+        let (head_bytes, head_units) = argv_units(&self.expand(&fix.command, root, &[])?);
+        let mut batches: Vec<Vec<usize>> = Vec::new();
+        let mut current: Vec<usize> = Vec::new();
+        let mut bytes = head_bytes;
+        let mut units = head_units;
+        for (index, file) in files.iter().enumerate() {
+            let (one_bytes, one_units) = argv_units(core::slice::from_ref(file));
+            let fits = current.is_empty()
+                || (bytes + one_bytes <= budget && units + one_units <= budget);
+            if !fits {
+                batches.push(core::mem::take(&mut current));
+                bytes = head_bytes;
+                units = head_units;
+            }
+            current.push(index);
+            bytes += one_bytes;
+            units += one_units;
+        }
+        if !current.is_empty() || batches.is_empty() {
+            batches.push(current);
+        }
+        Ok(batches)
+    }
+
+    fn fixed_text(tool: &str, absolute: &str) -> Result<String, ExecError> {
+        let bytes = fs::read(absolute).map_err(|err| failed(tool, format!("re-read fixed file: {err}")))?;
+        String::from_utf8(bytes).map_err(|err| failed(tool, format!("fixed file is not UTF-8: {err}")))
+    }
+
+    fn spawn_fix(&self, tool: &str, fix: &Fix, session: &Session, files: &[String]) -> Result<bool, ExecError> {
+        let (_args, out) = self.spawn(tool, &fix.command, &session.scratch, files)?;
+        Ok(out.code.is_some_and(|code| fix.accept.contains(&code)))
+    }
+
+    fn fix(
+        &self,
+        sessions: &mut BTreeMap<usize, Session>,
+        index: usize,
+        stage: &Stage,
+        current: &Texts,
+        targets: &[String],
+    ) -> Result<Texts, ExecError> {
+        let tool = stage.tool.as_str();
+        let text_of = |path: &String| {
+            current
+                .get(path)
+                .cloned()
+                .ok_or_else(|| ExecError(format!("missing file {path:?}")))
+        };
+        let Some(fix) = stage.fix.as_ref().filter(|_| !targets.is_empty()) else {
+            return targets.iter().map(|path| Ok((path.clone(), text_of(path)?))).collect();
+        };
+        if !sessions.contains_key(&index) {
+            let opened = self.open(index, tool)?;
+            let _unused = sessions.insert(index, opened);
+        }
+        let session = sessions
+            .get_mut(&index)
+            .ok_or_else(|| failed(tool, "fix scratch missing"))?;
+        let mut absolute = Vec::with_capacity(targets.len());
+        for path in targets {
+            absolute.push(path_text(
+                &session
+                    .scratch
+                    .resolve(path)
+                    .map_err(|err| failed(tool, format!("scratch file: {err}")))?,
+            )?);
+        }
+        let root = utf8_root(&session.scratch)?.to_owned();
+        let mut fixed = Texts::new();
+        for batch in self.batches(fix, &root, &absolute)? {
+            let mut batch_targets = Vec::with_capacity(batch.len());
+            let mut batch_files = Vec::with_capacity(batch.len());
+            for at in &batch {
+                let (Some(path), Some(file)) = (targets.get(*at), absolute.get(*at)) else {
+                    return Err(failed(tool, "fix batch out of range"));
+                };
+                batch_targets.push(path.clone());
+                batch_files.push(file.clone());
+            }
+            Self::stage(session, tool, current, &batch_targets)?;
+            let accepted = self.spawn_fix(tool, fix, session, &batch_files)?;
+            if accepted || batch_files.len() == 1 {
+                for (path, file) in batch_targets.iter().zip(&batch_files) {
+                    let text = if accepted { Self::fixed_text(tool, file)? } else { text_of(path)? };
+                    let _unused = fixed.insert(path.clone(), text);
+                }
+                continue;
+            }
+            for (path, file) in batch_targets.iter().zip(&batch_files) {
+                Self::stage(session, tool, current, core::slice::from_ref(path))?;
+                let text = if self.spawn_fix(tool, fix, session, core::slice::from_ref(file))? {
+                    Self::fixed_text(tool, file)?
+                } else {
+                    text_of(path)?
+                };
+                let _unused = fixed.insert(path.clone(), text);
+            }
+        }
+        Ok(fixed)
+    }
+
+    fn converge(&self, initial: &Texts) -> Result<(Texts, u32, Convergence), ExecError> {
+        let mut sessions = BTreeMap::new();
+        let outcome = self.rounds(&mut sessions, initial);
+        let mut closed = Ok(());
+        for (index, session) in sessions {
+            let tool = self.plan.stages.get(index).map_or("", |stage| stage.tool.as_str());
+            let result = session.scratch.close().map_err(|err| failed(tool, format!("scratch cleanup: {err}")));
+            if closed.is_ok() {
+                closed = result;
+            }
+        }
+        let converged = outcome?;
+        closed?;
+        Ok(converged)
+    }
+
+    fn rounds(&self, sessions: &mut BTreeMap<usize, Session>, initial: &Texts) -> Result<(Texts, u32, Convergence), ExecError> {
+        let mut current = initial.clone();
+        let mut seen = vec![initial.clone()];
+        let mut completed = 0;
+        let mut dirty: BTreeSet<String> = BTreeSet::new();
+        for round in 1..=self.plan.max_rounds {
+            completed = round;
+            let mut touched: BTreeSet<String> = BTreeSet::new();
+            for (index, stage) in self.plan.stages.iter().enumerate() {
+                let mut targets: Vec<String> = Vec::new();
+                for path in &stage.files {
+                    let wanted = round == 1 || dirty.contains(path) || touched.contains(path);
+                    if wanted && !targets.contains(path) {
+                        targets.push(path.clone());
+                    }
+                }
+                if targets.is_empty() {
+                    continue;
+                }
+                for path in &targets {
+                    if !current.contains_key(path) {
+                        return Err(ExecError(format!("missing file {path:?}")));
+                    }
+                }
+                let mut fixed = self.fix(sessions, index, stage, &current, &targets)?;
+                for path in &targets {
+                    let next = fixed
+                        .remove(path)
+                        .ok_or_else(|| ExecError(format!("missing file {path:?}")))?;
+                    if current.get(path) != Some(&next) {
+                        let _unused = touched.insert(path.clone());
+                    }
+                    let _unused = current.insert(path.clone(), next);
+                }
+            }
+            if touched.is_empty() {
+                return Ok((current, completed, Convergence::Stable));
+            }
+            if seen.contains(&current) {
+                return Ok((current, completed, Convergence::Oscillation));
+            }
+            seen.push(current.clone());
+            dirty = touched;
+        }
+        Ok((current, completed, Convergence::IterationLimit))
+    }
+}
+
+/// Runs a plan: checks every stage, applies fixes until the files settle and checks again when a fix changed a file.
+///
+/// Relative exec paths and programs resolve against `exec_root`; scratch directories go under `scratch_parent`.
+///
+/// # Errors
+///
+/// Returns an error when an input cannot be read, a scratch cannot be written or a spawn fails.
+#[inline]
+pub fn execute(plan: &Plan, exec_root: &Path, scratch_parent: &Path, timeout: Duration) -> Result<Capture, ExecError> {
+    let initial = read_texts(&plan.sources, "")?;
+    let engine = Engine {
+        context: read_texts(&plan.context, "context ")?,
+        exec_root: exec_root.to_path_buf(),
+        plan,
+        scratch_parent: scratch_parent.to_path_buf(),
+        timeout,
+        tool_files: plan.stages.iter().map(read_tool_files).collect::<Result<_, _>>()?,
+    };
+    let mut runs = Vec::new();
+    engine.check_all(&initial, &mut runs)?;
+    let (terminal, rounds, convergence) = engine.converge(&initial)?;
+    if terminal != initial {
+        engine.check_all(&terminal, &mut runs)?;
+    }
+    let changed = terminal
+        .into_iter()
+        .filter(|&(ref path, ref text)| initial.get(path) != Some(text))
+        .collect();
+    Ok(Capture {
+        changed,
+        convergence,
+        rounds,
+        runs,
+    })
+}
+
+/// The default spawn timeout.
+pub const TIMEOUT: Duration = spawn::TIMEOUT;

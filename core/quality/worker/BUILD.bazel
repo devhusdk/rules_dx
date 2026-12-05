@@ -1,0 +1,39 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+
+package(default_visibility = VIS_QUALITY + ["//cli/cli:__pkg__"])
+
+rust_library(
+    name = "quality_worker",
+    srcs = ["src/lib.rs"],
+    crate_name = "quality_worker",
+    crate_root = "src/lib.rs",
+    deps = ["@crates//:serde_json"],
+)
+
+rust_test(
+    name = "quality_worker_test",
+    size = "small",
+    srcs = [
+        "src/lib.rs",
+        "src/tests.rs",
+    ],
+    coverage_lib = ":quality_worker",
+    crate_name = "quality_worker",
+    crate_root = "src/lib.rs",
+    deps = ["@crates//:serde_json"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

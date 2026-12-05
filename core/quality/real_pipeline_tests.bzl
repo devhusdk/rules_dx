@@ -758,6 +758,21 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'qmlformat' needs exactly one of fallback or target_tool",
             ),
             expect_equal(
+                "a file tool may run the split engine",
+                real_tool_table_shape_error({"biome": _FILE_TOOL | {"engine": "split"}}),
+                "",
+            ),
+            expect_equal(
+                "an unknown engine is rejected",
+                real_tool_table_shape_error({"biome": _FILE_TOOL | {"engine": "fast"}}),
+                "real aspects: table tool 'biome' names unknown engine 'fast'",
+            ),
+            expect_equal(
+                "the split engine stays on file tools",
+                real_tool_table_shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split", "fallback": "=x"}}),
+                "real aspects: table tool 'qmlformat' runs the split engine outside the file kind",
+            ),
+            expect_equal(
                 "a file tool may carry a fallback for an optional pin",
                 real_tool_table_shape_error({"biome": _FILE_TOOL | {"fallback": "=x"}}),
                 "",

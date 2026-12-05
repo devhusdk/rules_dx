@@ -391,6 +391,7 @@ REAL_SUBJECT_BY_CLASS = {
     "scala": real_scala_aspect_subject,
     "sql": real_sql_aspect_subject,
     "starlark": real_core_aspect_subject,
+    "toml": real_core_aspect_subject,
     "typescript": real_js_aspect_subject,
     "yaml": real_yaml_aspect_subject,
     "zig": real_zig_aspect_subject,

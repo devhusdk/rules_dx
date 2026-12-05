@@ -2007,6 +2007,8 @@ mod tests {
                     let selection = result.expect("unrelated broken package is dropped");
                     assert_eq!(selection.targets, strings(&[target]), "{path} {stderr}");
                     assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+                    let graph = selection.graph.as_ref().expect("graph is loaded");
+                    assert_eq!(graph.unloaded_packages(), strings(&["//broken"]));
                 }
                 None => assert!(
                     matches!(

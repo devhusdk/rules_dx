@@ -128,7 +128,7 @@ A scope picks what to run. Pass labels, patterns, files, or directories. With no
 - A test tagged `manual` runs only when it owns the file. A *tag* is a word in a target's `tags` list.
 - For `test` and `coverage`, a pattern leaves out `testonly` targets that are not tests. They still build when a test depends on them.
 - `--here` uses the current directory tree.
-- `--affected` uses the targets changed since the merge-base with the default branch (or with `--base <ref>`), or since `--since <ref>`, plus the targets that depend on them. On `test` and `coverage` it runs only the affected tests. With nothing affected, dx prints `no affected targets` and exits `0`.
+- `--affected` uses the targets changed since the merge-base with the default branch (or with `--base <ref>`), or since `--since <ref>`, plus the targets that depend on them. On `test` and `coverage` it runs only the affected tests. With nothing affected, dx prints `no affected targets` and exits `0`. A package that fails to load is left out of the affected targets and listed under `skipped_packages` in the `--output=json` `affected` result, and dx prints one `dx: warning: skipped ... packages that fail to load` line. The run fails only when a changed file is in such a package.
 - `--here` does not combine with scopes or `--affected`.
 - `--affected` with scopes keeps only the affected targets inside them, for example `dx test --affected //svc/...`.
 

@@ -75,7 +75,9 @@ line is `# Written by dx worktree add, which rewrites it.`, and warns with
 `release [<path>|<slot-number>]` frees the slot at `<path>`, the slot numbered
 `<slot-number>` when the argument is only digits and no such path exists, or the
 slot you are in. It stops the slot's Bazel server and detaches the checkout.
-The branch stays. It refuses a dirty tree or unpushed commits without `--force`.
+The branch stays. Without `--force` it refuses a checkout that dx would keep
+(see below), with `dirty_slot`, `unpushed_commits`, `ignored_files`,
+`operation_in_progress` or `not_a_checkout`.
 Another holder's slot is freed only when it is reclaimable or with `--force`. It exits `1` with
 `slot_busy` while a `dx` command runs in the slot. On an external worktree of
 this repository it removes the checkout and keeps the branch.
@@ -96,8 +98,11 @@ at 3 GiB and host memory pressure holds back runs when servers do grow.
 `--build-slots <n>` limits how many run at once and `DX_BUILD_SLOT_MEMORY` sets
 the memory each is planned to use.
 
-The working-directory check reads `/proc` on Linux only. It does not see other
-users' processes or processes hidden by `hidepid`. Run from inside a PID
+The working-directory check reads `/proc` on Linux only. A process of another
+user that it cannot read counts as one that may work in the slot when that
+user can enter the slot directory, or when the process's mounts, such as a
+container's bind mounts, include the slot. Root processes count only through
+their mounts. It cannot tell when `hidepid` hides processes. Run from inside a PID
 namespace, such as a container or sandbox, it cannot see the host's processes,
 so nothing is released or deleted. It leaves out the `dx` process itself. `add`
 also leaves out the shells that started it when it picks a free slot, so a slot
@@ -125,9 +130,13 @@ disk column and adds the shared disk cache size to the last line.
 After `add` switches its slot it deletes free slots, oldest first, while the pool
 holds more than `DX_WORKTREE_MAX_SLOTS` slots (default `24`; `0` turns it off),
 and one when the disk is low. A surplus slot is deleted only when it is free, no
-process or `dx` command runs in it, no rebase, merge, cherry-pick, revert or
-bisect is in progress, `git status --ignored` shows nothing but `bazel-*` links
-and every commit is on a remote. `add` checks the oldest few slots and checks
+process or `dx` command runs in it and dx would not keep it.
+
+dx keeps a checkout, in every delete, release and reuse, when it has no
+`.git`, a rebase, merge, cherry-pick, revert or bisect is in progress, the tree
+has uncommitted changes, a commit is on no remote (a detached `HEAD` included),
+or `git status --ignored` shows an ignored file other than `bazel-*` links,
+`.dx/local/` and files `.worktreeinclude` copies from the main checkout. `add` checks the oldest few slots and checks
 each again under the pool lock before it deletes it.
 
 `path <branch>` prints the path of the checkout that holds `<branch>`. It exits
@@ -149,10 +158,13 @@ of the current user, including on Windows, it releases no held slots. With `--ap
 checks each slot again before it releases it. `--bases` also lists the output base of
 every free slot. Without `--apply` it deletes nothing and exits `1` when it
 found something. With `--apply` it deletes the items, keeps the branches, and
-exits `0`. Every slot delete, by `prune` or `add`, first checks that no process
-works in the slot and that its tree is clean, and skips the slot as `in use` or
-`dirty` when not. It keeps a worktree that is locked, dirty, unpushed, unmerged, runs
-a Bazel server or was touched in the last 24 hours, and prints
+exits `0`. Every delete, by `prune`, `release` or `add`, runs under the pool lock: it
+checks that no process works in the checkout and that dx would not keep it,
+stops its Bazel server, then checks both again before it deletes. It skips the
+slot as `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`
+or `no checkout`. It keeps an external worktree for those reasons, and when it
+is locked, unmerged, on a local branch, runs a Bazel server, or its last
+commit, reflog, index or a tracked file changed in the last 24 hours, and prints
 `kept external worktree <branch> (<reason>): <path>`.
 
 ## Output
@@ -192,7 +204,7 @@ the output bases the release deletes. `summary` fields: `slots`,
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Operational failure: branch checked out elsewhere, dirty or unpushed slot on `release`, `slot_busy`, `lease_changed`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure. |
+| `1` | Operational failure: branch checked out elsewhere, a checkout `release` keeps, `slot_busy`, `lease_changed`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure. |
 | `2` | Usage error: unknown subcommand or hook, wrong arguments, `invalid_branch`, `not_a_slot`, a flag on the wrong subcommand, an unknown `--create` ref, `release` of another holder's slot without `--force`, or any other `dx` command in a slot leased to another session. |
 | `77` | `hook bazel` refused the Bazel call. |
 | `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `list --disk`, `prune` or the memory wait of `hook bazel`. |

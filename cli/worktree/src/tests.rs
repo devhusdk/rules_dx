@@ -86,6 +86,7 @@ pub(crate) struct FakeHost {
     pub occupied: Arc<Mutex<Vec<PathBuf>>>,
     pub on_remove: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_scan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    pub on_shutdown: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub probed: Mutex<Vec<bool>>,
     pub ps_missing: AtomicBool,
     pub root_scans: AtomicU64,
@@ -165,6 +166,7 @@ impl FakeHost {
             occupied: Arc::new(Mutex::new(Vec::new())),
             on_remove: Mutex::new(None),
             on_scan: Mutex::new(None),
+            on_shutdown: Mutex::new(None),
             max_slots: AtomicUsize::new(24),
         }
     }
@@ -262,6 +264,10 @@ impl Host for FakeHost {
 
     fn bazel_shutdown(&self, workspace: &Path) -> bool {
         self.probe_busy();
+        let pending = self.on_shutdown.lock().expect("hook").take();
+        if let Some(hook) = pending {
+            hook();
+        }
         self.shutdowns
             .lock()
             .expect("shutdowns")
@@ -614,7 +620,11 @@ pub(crate) enum Blocker {
     Blind,
     Dirty,
     Doubtful,
+    Ignored,
+    NoGit,
     Occupied,
+    Operation,
+    Unpushed,
 }
 
 pub(crate) fn template() -> &'static Path {
@@ -1851,8 +1861,10 @@ fn an_untracked_bazel_named_file_makes_a_slot_dirty() {
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
     fs::write(first.path.join("bazel-notes.md"), "x").expect("notes");
     let never = || None;
-    assert!(git::dirty(&first.path, &never).expect("dirty"));
-    assert!(git::holds_files(&first.path, &never).expect("holds"));
+    assert_eq!(
+        git::files(&first.path, &never).expect("files"),
+        git::Files::Dirty
+    );
 }
 
 #[test]
@@ -3840,7 +3852,18 @@ pub(crate) fn age_checkout(checkout: &Path, secs: u64) {
     }
 }
 
-pub(crate) fn kept_reason(plan: &ops::PrunePlan, path: &Path) -> Option<&'static str> {
+pub(crate) fn outlive_grace(host: &FakeHost) {
+    let real = time::SystemTime::now()
+        .duration_since(time::UNIX_EPOCH)
+        .expect("clock")
+        .as_secs();
+    let ahead = real
+        .checked_add(ops::EXTERNAL_GRACE_SECS.saturating_mul(2))
+        .expect("in range");
+    host.clock.store(ahead, Ordering::SeqCst);
+}
+
+fn kept_reason(plan: &ops::PrunePlan, path: &Path) -> Option<&'static str> {
     plan.kept_externals
         .iter()
         .find(|item| item.path == path)
@@ -4043,6 +4066,7 @@ fn prune_removes_clean_external_worktrees_on_merged_branches_only() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
+    outlive_grace(&host);
     let merged = hand_checkout(&fixture, "merged");
     fs::write(merged.join("m.txt"), "m").expect("m");
     merge_into_main(&fixture, &merged);
@@ -4121,6 +4145,7 @@ fn prune_removes_external_worktrees_whose_upstream_branch_was_deleted() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
+    outlive_grace(&host);
     let hand = hand_checkout(&fixture, "topic");
     fs::write(hand.join("t.txt"), "t").expect("t");
     let _unused207 = dx_test_scratch::git(&hand, &hand, &["add", "."]).unwrap();
@@ -4203,6 +4228,7 @@ fn prune_lists_detached_external_worktrees_as_removable_or_kept() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
+    outlive_grace(&host);
     let old = detached_checkout(&fixture, "old", "origin/main");
     let fresh = detached_checkout(&fixture, "fresh", "origin/main");
     let ahead = detached_checkout(&fixture, "ahead", "origin/main");
@@ -4295,6 +4321,7 @@ fn prune_apply_keeps_external_worktree_that_turns_dirty_after_plan() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
+    outlive_grace(&host);
     let hand = upstream_deleted_checkout(&fixture);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.externals.len(), 1);
@@ -4314,6 +4341,7 @@ fn prune_apply_keeps_external_worktree_that_gains_a_commit_after_plan() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
+    outlive_grace(&host);
     let hand = upstream_deleted_checkout(&fixture);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.externals.len(), 1);
@@ -4334,6 +4362,7 @@ fn prune_apply_keeps_external_worktree_that_starts_a_server_after_plan() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
+    outlive_grace(&host);
     let hand = upstream_deleted_checkout(&fixture);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.externals.len(), 1);
@@ -4358,6 +4387,7 @@ fn prune_apply_removes_external_worktree_still_clean_at_apply() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
+    outlive_grace(&host);
     let hand = upstream_deleted_checkout(&fixture);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
@@ -4490,6 +4520,7 @@ fn prune_apply_keeps_a_stuck_external_worktree_as_busy() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
+    outlive_grace(&host);
     let hand = upstream_deleted_checkout(&fixture);
     host.stick(&hand);
     let pruned = ops::prune(&pool, &host, true, false).expect("prune");
@@ -4504,6 +4535,7 @@ fn prune_apply_still_removes_other_bases_of_an_external_worktree_with_a_stuck_ba
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
+    outlive_grace(&host);
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let hand = upstream_deleted_checkout(&fixture);
@@ -6161,6 +6193,33 @@ pub(crate) fn block(host: &FakeHost, path: &Path, blocker: Blocker) {
         Blocker::Doubtful => host.doubtful.store(true, Ordering::SeqCst),
         Blocker::Blind => host.blind.store(true, Ordering::SeqCst),
         Blocker::Dirty => fs::write(path.join("wip.txt"), "x").expect("wip"),
+        Blocker::Ignored => {
+            let common = dx_test_scratch::git(
+                path,
+                path,
+                &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+            )
+            .unwrap();
+            let info = PathBuf::from(common.trim()).join("info");
+            fs::create_dir_all(&info).expect("info");
+            fs::write(info.join("exclude"), "scratch.log\n").expect("exclude");
+            fs::write(path.join("scratch.log"), "x").expect("ignored");
+        }
+        Blocker::NoGit => fs::remove_file(path.join(".git")).expect("no .git"),
+        Blocker::Operation => {
+            let admin =
+                dx_test_scratch::git(path, path, &["rev-parse", "--absolute-git-dir"]).unwrap();
+            fs::create_dir_all(PathBuf::from(admin.trim()).join("rebase-merge")).expect("rebase");
+        }
+        Blocker::Unpushed => {
+            let _unused =
+                dx_test_scratch::git(path, path, &["checkout", "--quiet", "--detach"]).unwrap();
+            fs::write(path.join("local.txt"), "x").expect("local");
+            let _unused1 = dx_test_scratch::git(path, path, &["add", "local.txt"]).unwrap();
+            let _unused2 =
+                dx_test_scratch::git(path, path, &["commit", "--quiet", "-m", "local only"])
+                    .unwrap();
+        }
     }
 }
 
@@ -6183,6 +6242,10 @@ fn every_slot_deletion_keeps_a_slot_in_use_or_dirty() {
         (Blocker::Doubtful, "in use"),
         (Blocker::Blind, "in use"),
         (Blocker::Dirty, "dirty"),
+        (Blocker::Ignored, "ignored files"),
+        (Blocker::NoGit, "no checkout"),
+        (Blocker::Operation, "operation in progress"),
+        (Blocker::Unpushed, "unpushed"),
     ];
     for (blocker, reason) in cases {
         for via_add in [false, true] {
@@ -6258,12 +6321,126 @@ fn a_slot_that_failed_to_delete_counts_against_the_limit_until_it_is_gone() {
 }
 
 #[test]
+fn every_external_teardown_keeps_a_worktree_with_work_in_it() {
+    let cases = [
+        (Blocker::Dirty, "dirty", "dirty_slot"),
+        (Blocker::Ignored, "ignored files", "ignored_files"),
+        (Blocker::NoGit, "no checkout", "not_a_checkout"),
+        (
+            Blocker::Operation,
+            "operation in progress",
+            "operation_in_progress",
+        ),
+        (Blocker::Unpushed, "unpushed", "unpushed_commits"),
+    ];
+    for (blocker, reason, code) in cases {
+        for via_release in [false, true] {
+            let fixture = Fixture::new();
+            let pool = fixture.pool();
+            let host = FakeHost::new();
+            outlive_grace(&host);
+            let hand = upstream_deleted_checkout(&fixture);
+            let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+            assert_eq!(plan.externals.len(), 1, "{blocker:?}");
+            block(&host, &hand, blocker);
+            if via_release {
+                let refused =
+                    ops::release(&pool, &host, &who("s1", 10), &hand, false).expect_err("kept");
+                assert_eq!(refused.code, code, "{blocker:?}");
+            } else {
+                let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
+                    .expect("apply")
+                    .kept;
+                let reasons: Vec<(&Path, &str)> = kept
+                    .iter()
+                    .map(|item| (item.path.as_path(), item.reason))
+                    .collect();
+                assert_eq!(reasons, vec![(hand.as_path(), reason)], "{blocker:?}");
+            }
+            assert!(
+                hand.join("t.txt").exists(),
+                "{blocker:?} via release {via_release}"
+            );
+        }
+    }
+}
+
+#[test]
+fn prune_keeps_an_external_worktree_on_a_branch_touched_within_the_grace_period() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    outlive_grace(&host);
+    let hand = upstream_deleted_checkout(&fixture);
+    let admin = PathBuf::from(
+        dx_test_scratch::git(&hand, &hand, &["rev-parse", "--absolute-git-dir"])
+            .unwrap()
+            .trim(),
+    );
+    let removable = |seen: &FakeHost| {
+        ops::prune_plan(&pool, seen, ops::Trigger::LowDisk)
+            .expect("plan")
+            .externals
+            .len()
+    };
+    assert_eq!(removable(&host), 1);
+    for touched in [
+        hand.join("t.txt"),
+        admin.join("index"),
+        admin.join("logs/HEAD"),
+    ] {
+        let before = fs::metadata(&touched)
+            .expect("meta")
+            .modified()
+            .expect("mtime");
+        set_time(&touched, host.now() - 60);
+        let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+        assert_eq!(
+            kept_reason(&plan, &hand),
+            Some("recent"),
+            "{}",
+            touched.display()
+        );
+        File::options()
+            .write(true)
+            .open(&touched)
+            .expect("open")
+            .set_modified(before)
+            .expect("restore");
+        assert_eq!(removable(&host), 1, "{}", touched.display());
+    }
+}
+
+#[test]
+fn prune_keeps_an_external_worktree_that_turns_dirty_while_its_server_stops() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    outlive_grace(&host);
+    let hand = upstream_deleted_checkout(&fixture);
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+    assert_eq!(plan.externals.len(), 1);
+    host.ps_missing.store(true, Ordering::SeqCst);
+    let wip = hand.join("wip.txt");
+    *host.on_shutdown.lock().expect("hook") = Some(Box::new(move || {
+        fs::write(wip, "x").expect("wip");
+    }));
+    let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
+        .expect("apply")
+        .kept;
+    let reasons: Vec<&str> = kept.iter().map(|item| item.reason).collect();
+    assert_eq!(reasons, vec!["dirty"]);
+    assert!(hand.join("wip.txt").exists());
+}
+
+#[test]
 fn every_external_teardown_keeps_a_worktree_in_use_or_in_doubt() {
     for blocker in [Blocker::Occupied, Blocker::Doubtful, Blocker::Blind] {
         for via_release in [false, true] {
             let fixture = Fixture::new();
             let pool = fixture.pool();
             let host = FakeHost::new();
+            outlive_grace(&host);
             let hand = upstream_deleted_checkout(&fixture);
             let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
             assert_eq!(plan.externals.len(), 1, "{blocker:?}");
@@ -6341,6 +6518,45 @@ fn a_doubtful_scan_never_reuses_a_slot_with_work_in_it() {
     assert_eq!(full.code, "pool_full");
     assert!(first.path.join("wip.txt").exists());
     assert!(second.path.join("notes.txt").exists());
+}
+
+#[test]
+fn a_doubtful_scan_reuses_only_a_slot_whose_ignored_files_are_disposable() {
+    let fixture = Fixture::new();
+    include_user_bazelrc(&fixture);
+    fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let added: Vec<PathBuf> = ["feature/a", "feature/b", "feature/c"]
+        .into_iter()
+        .map(|name| {
+            ops::add(&pool, &host, &me, &create(name))
+                .expect("add")
+                .path
+        })
+        .collect();
+    for path in &added {
+        let _unused = ops::release(&pool, &host, &me, path, true).expect("release");
+    }
+    fs::write(added[0].join("local.txt"), "x").expect("local");
+    let _unused1 = dx_test_scratch::git(&added[0], &added[0], &["add", "local.txt"]).unwrap();
+    let _unused2 = dx_test_scratch::git(
+        &added[0],
+        &added[0],
+        &["commit", "--quiet", "-m", "local only"],
+    )
+    .unwrap();
+    let common = fixture.main.join(".git").join("info");
+    fs::create_dir_all(&common).expect("info");
+    fs::write(common.join("exclude"), "scratch.log\n").expect("exclude");
+    fs::write(added[1].join("scratch.log"), "y").expect("ignored");
+    host.doubtful.store(true, Ordering::SeqCst);
+    let again = ops::add(&pool, &host, &me, &create("feature/d")).expect("d");
+    assert_eq!(again.path, added[2]);
+    assert!(added[0].join("local.txt").exists());
+    assert!(added[1].join("scratch.log").exists());
 }
 
 #[test]

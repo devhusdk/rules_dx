@@ -191,16 +191,41 @@ pub struct System;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Seen {
+    /// A process of another user that the scan cannot read.
+    Foreign(Foreign),
     /// The working directories and open files of a readable process.
     Paths(Vec<PathBuf>),
     /// A process the scan cannot read, so it may work in any directory.
     Unknown,
 }
 
+/// What the scan knows of a process of another user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Foreign {
+    /// The user and groups it runs as; `None` for root, which counts only through its mounts.
+    pub ids: Option<(u32, Vec<u32>)>,
+    /// The host directories its own mounts show.
+    pub mounts: Vec<PathBuf>,
+}
+
+impl Foreign {
+    /// A process of user `uid` in `groups` with these mounts.
+    #[must_use]
+    #[inline]
+    pub fn new(uid: u32, groups: Vec<u32>, mounts: Vec<PathBuf>) -> Self {
+        Self {
+            ids: (uid != 0).then_some((uid, groups)),
+            mounts,
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fault {
     Anywhere,
+    Foreign,
     Skip,
 }
 
@@ -282,6 +307,20 @@ impl<'host> Snapshot<'host> {
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 type Found = Vec<(u32, Seen)>;
+
+#[cfg(target_os = "linux")]
+struct OwnMounts<'own> {
+    mounts: &'own [Mount],
+    namespace: Option<&'own Path>,
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Mount {
+    device: String,
+    point: PathBuf,
+    root: PathBuf,
+}
 
 #[cfg(target_os = "linux")]
 #[derive(Debug, Clone, Copy)]
@@ -902,6 +941,29 @@ fn swap_bytes(_pid: u32) -> u64 {
     0
 }
 
+#[cfg(unix)]
+fn may_enter(uid: u32, groups: &[u32], dir: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    dir.ancestors().all(|step| {
+        fs::metadata(step).map_or(true, |meta| {
+            let mode = meta.mode();
+            let bit = if meta.uid() == uid {
+                0o100
+            } else if groups.contains(&meta.gid()) {
+                0o010
+            } else {
+                0o001
+            };
+            mode & bit != 0
+        })
+    })
+}
+
+#[cfg(not(unix))]
+const fn may_enter(_uid: u32, _groups: &[u32], _dir: &Path) -> bool {
+    true
+}
+
 fn verdict<'seen>(seen: impl Iterator<Item = &'seen Seen>, dir: &Path) -> Option<bool> {
     let root = resolved(dir);
     let mut unknown = false;
@@ -909,6 +971,18 @@ fn verdict<'seen>(seen: impl Iterator<Item = &'seen Seen>, dir: &Path) -> Option
         match *found {
             Seen::Paths(ref paths) if paths.iter().any(|path| path.starts_with(&root)) => {
                 return Some(true);
+            }
+            Seen::Foreign(ref other) => {
+                if other.mounts.iter().any(|path| path.starts_with(&root)) {
+                    return Some(true);
+                }
+                if other
+                    .ids
+                    .as_ref()
+                    .is_some_and(|&(uid, ref groups)| may_enter(uid, groups, &root))
+                {
+                    unknown = true;
+                }
             }
             Seen::Unknown => unknown = true,
             Seen::Paths(_) => {}
@@ -1039,15 +1113,18 @@ pub(crate) fn linux_scan(proc_root: &Path, caller: u32, whole: &OsStr) -> Proces
     {
         return Processes::unknown();
     }
-    if !fs::read_to_string(own_dir.join("mountinfo"))
-        .is_ok_and(|mounts| lists_every_process(&mounts, proc_root))
-    {
+    let Ok(own_mountinfo) = fs::read_to_string(own_dir.join("mountinfo")) else {
+        return Processes::unknown();
+    };
+    if !lists_every_process(&own_mountinfo, proc_root) {
         return Processes::unknown();
     }
     let caller_dir = proc_root.join(caller.to_string());
     let Some(own) = ProcOwner::read(&caller_dir) else {
         return Processes::unknown();
     };
+    let own_mounts = parse_mounts(&own_mountinfo);
+    let own_namespace = fs::read_link(own_dir.join("ns").join("mnt")).ok();
     let Ok(entries) = fs::read_dir(proc_root) else {
         return Processes::unknown();
     };
@@ -1065,7 +1142,13 @@ pub(crate) fn linux_scan(proc_root: &Path, caller: u32, whole: &OsStr) -> Proces
                 .flatten()
         })
         .filter(|pid| *pid != caller)
-        .filter_map(|pid| Some((pid, linux_seen(proc_root, pid, &own)?)));
+        .filter_map(|pid| {
+            let mounts = OwnMounts {
+                mounts: &own_mounts,
+                namespace: own_namespace.as_deref(),
+            };
+            Some((pid, linux_seen(proc_root, pid, &own, &mounts)?))
+        });
     by_lineage(found, &ancestors)
 }
 
@@ -1098,15 +1181,122 @@ fn linux_parent(proc_root: &Path, pid: u32) -> Option<u32> {
 }
 
 #[cfg(target_os = "linux")]
-fn linux_seen(proc_root: &Path, pid: u32, own: &ProcOwner) -> Option<Seen> {
+fn parse_mounts(mountinfo: &str) -> Vec<Mount> {
+    mountinfo
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split(' ');
+            let device = fields.nth(2)?.to_owned();
+            let root = PathBuf::from(unescape_mount(fields.next()?));
+            let point = PathBuf::from(unescape_mount(fields.next()?));
+            Some(Mount {
+                device,
+                point,
+                root,
+            })
+        })
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn unescape_mount(field: &str) -> String {
+    let mut out = Vec::with_capacity(field.len());
+    let mut rest = field.as_bytes();
+    while let Some((&byte, tail)) = rest.split_first() {
+        let decoded = tail.get(..3).filter(|_| byte == b'\\').and_then(octal_byte);
+        if let Some(value) = decoded {
+            out.push(value);
+            rest = tail.get(3..).unwrap_or_default();
+        } else {
+            out.push(byte);
+            rest = tail;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(target_os = "linux")]
+fn octal_byte(digits: &[u8]) -> Option<u8> {
+    digits.iter().try_fold(0u8, |value, digit| {
+        let step = digit.checked_sub(b'0').filter(|step| *step < 8)?;
+        value.checked_mul(8)?.checked_add(step)
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn host_paths(theirs: &[Mount], own: &[Mount]) -> Vec<PathBuf> {
+    theirs
+        .iter()
+        .filter(|mount| !own.contains(mount))
+        .filter_map(|mount| {
+            own.iter()
+                .filter(|host| host.device == mount.device)
+                .find_map(|host| {
+                    let rest = mount.root.strip_prefix(&host.root).ok()?;
+                    Some(host.point.join(rest))
+                })
+        })
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn other_mounts(proc_dir: &Path, own: &OwnMounts<'_>) -> io::Result<Vec<PathBuf>> {
+    let namespace = fs::read_link(proc_dir.join("ns").join("mnt")).ok();
+    if namespace.is_some() && namespace.as_deref() == own.namespace {
+        return Ok(Vec::new());
+    }
+    let mountinfo = fs::read_to_string(proc_dir.join("mountinfo"))?;
+    Ok(host_paths(&parse_mounts(&mountinfo), own.mounts))
+}
+
+#[cfg(target_os = "linux")]
+fn linux_seen(proc_root: &Path, pid: u32, own: &ProcOwner, mounts: &OwnMounts<'_>) -> Option<Seen> {
     let proc_dir = proc_root.join(pid.to_string());
     match linux_paths(&proc_dir) {
-        Ok(found) => found.map(Seen::Paths),
-        Err(error) => match linux_fault(error.kind(), ProcOwner::read(&proc_dir).as_ref(), own) {
-            Fault::Skip => None,
-            Fault::Anywhere => Some(Seen::Unknown),
-        },
+        Ok(None) => None,
+        Ok(Some(mut paths)) => Some(match other_mounts(&proc_dir, mounts) {
+            Ok(found) => {
+                paths.extend(found);
+                Seen::Paths(paths)
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => return None,
+            Err(_) => Seen::Unknown,
+        }),
+        Err(error) => {
+            let target = ProcOwner::read(&proc_dir);
+            match linux_fault(error.kind(), target.as_ref(), own) {
+                Fault::Skip => None,
+                Fault::Anywhere => Some(Seen::Unknown),
+                Fault::Foreign => {
+                    let uid = target?.uid;
+                    let read = fs::read_to_string(proc_dir.join("status"))
+                        .map(|status| parse_groups(&status));
+                    match read.and_then(|ids| Ok((ids, other_mounts(&proc_dir, mounts)?))) {
+                        Ok((ids, found)) => Some(Seen::Foreign(Foreign::new(uid, ids, found))),
+                        Err(failure) if failure.kind() == ErrorKind::NotFound => None,
+                        Err(_) => Some(Seen::Unknown),
+                    }
+                }
+            }
+        }
     }
+}
+
+#[cfg(target_os = "linux")]
+fn parse_groups(status: &str) -> Vec<u32> {
+    let field = |name: &str| {
+        status
+            .lines()
+            .find_map(|line| line.strip_prefix(name))
+            .unwrap_or_default()
+    };
+    field("Gid:")
+        .split_whitespace()
+        .nth(1)
+        .into_iter()
+        .chain(field("Groups:").split_whitespace())
+        .filter_map(|group| group.parse().ok())
+        .collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -1181,7 +1371,9 @@ fn linux_fault(kind: ErrorKind, owner: Option<&ProcOwner>, own: &ProcOwner) -> F
     if kind != ErrorKind::PermissionDenied {
         return Fault::Anywhere;
     }
-    if !target.same_user(own) || (target.uid == own.uid && target.shielded_from(own)) {
+    if !target.same_user(own) {
+        Fault::Foreign
+    } else if target.uid == own.uid && target.shielded_from(own) {
         Fault::Skip
     } else {
         Fault::Anywhere
@@ -1209,7 +1401,11 @@ fn scan() -> Processes {
         }
         match open_paths(pid) {
             Ok(paths) => Some((number, Seen::Paths(paths))),
-            Err(Unread::Gone | Unread::Foreign) => None,
+            Err(Unread::Foreign { gid, uid }) => Some((
+                number,
+                Seen::Foreign(Foreign::new(uid, vec![gid], Vec::new())),
+            )),
+            Err(Unread::Gone) => None,
             Err(_) => Some((number, Seen::Unknown)),
         }
     });
@@ -1428,6 +1624,61 @@ mod tests {
         assert_eq!(Processes::unknown().inside_besides_ancestors(root), None);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn another_users_process_counts_when_it_mounts_or_may_enter_the_directory() {
+        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+        let scratch = dx_test_scratch::scratch("dx-wt-foreign-").unwrap();
+        let slot = resolved(&scratch.path().join("pool/3"));
+        fs::create_dir_all(&slot).expect("slot");
+        let meta = fs::metadata(&slot).expect("meta");
+        let owner = meta.uid();
+        let stranger = owner + 1;
+        let verdict =
+            |foreign: Foreign| Processes::known(vec![Seen::Foreign(foreign)]).inside(&slot);
+        let mounting = |uid: u32| Foreign::new(uid, Vec::new(), vec![slot.join("src")]);
+        let plain = |uid: u32, groups: Vec<u32>| Foreign::new(uid, groups, Vec::new());
+        fs::set_permissions(&slot, fs::Permissions::from_mode(0o700)).expect("private");
+        assert_eq!(verdict(mounting(0)), Some(true));
+        assert_eq!(verdict(mounting(stranger)), Some(true));
+        assert_eq!(verdict(plain(0, Vec::new())), Some(false));
+        assert_eq!(verdict(plain(stranger, vec![meta.gid()])), Some(false));
+        assert_eq!(verdict(plain(owner, Vec::new())), None);
+        fs::set_permissions(&slot, fs::Permissions::from_mode(0o710)).expect("group");
+        assert_eq!(verdict(plain(stranger, Vec::new())), Some(false));
+        fs::set_permissions(&slot, fs::Permissions::from_mode(0o600)).expect("closed");
+        assert_eq!(verdict(plain(owner, Vec::new())), Some(false));
+        fs::set_permissions(&slot, fs::Permissions::from_mode(0o755)).expect("restore");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn mounts_outside_the_own_namespace_map_back_to_host_directories() {
+        let own = parse_mounts(
+            "1 0 259:5 / / rw - ext4 /dev/sda1 rw\n2 1 259:6 / /home rw - ext4 /dev/sda2 rw\n",
+        );
+        let theirs = parse_mounts(
+            "1 0 0:90 / / rw - overlay overlay rw\n\
+             2 1 259:6 /me/wt /workspace rw - ext4 /dev/sda2 rw\n\
+             3 1 259:5 /srv/my\\040dir /data rw - ext4 /dev/sda1 rw\n\
+             4 1 259:6 / /home rw - ext4 /dev/sda2 rw\n",
+        );
+        assert_eq!(
+            host_paths(&theirs, &own),
+            vec![PathBuf::from("/home/me/wt"), PathBuf::from("/srv/my dir")]
+        );
+        assert_eq!(host_paths(&own, &own), Vec::<PathBuf>::new());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_groups_are_read_from_the_status_text() {
+        let status =
+            "Uid:\t1001\t1001\t1001\t1001\nGid:\t1001\t1002\t1002\t1002\nGroups:\t4 27 1001 \n";
+        assert_eq!(parse_groups(status), vec![1002, 4, 27, 1001]);
+        assert_eq!(parse_groups("Name:\tx\n"), Vec::<u32>::new());
+    }
+
     #[test]
     fn only_the_besides_ancestors_question_leaves_out_ancestors() {
         let root = Path::new("/pool/3");
@@ -1476,12 +1727,12 @@ mod tests {
         let cases = [
             (denied, Some(&OWN), &OWN, Fault::Anywhere),
             (denied, Some(&unreadable_status), &OWN, Fault::Anywhere),
-            (denied, Some(&foreign), &OWN, Fault::Skip),
+            (denied, Some(&foreign), &OWN, Fault::Foreign),
             (denied, Some(&non_dumpable), &OWN, Fault::Skip),
             (denied, Some(&more_capable), &OWN, Fault::Skip),
             (denied, Some(&more_capable), &more_capable, Fault::Anywhere),
             (denied, Some(&sudo), &OWN, Fault::Anywhere),
-            (denied, Some(&root_owned), &OWN, Fault::Skip),
+            (denied, Some(&root_owned), &OWN, Fault::Foreign),
             (ErrorKind::NotFound, Some(&OWN), &OWN, Fault::Skip),
             (ErrorKind::Other, Some(&OWN), &OWN, Fault::Anywhere),
             (ErrorKind::Other, None, &OWN, Fault::Skip),
@@ -1629,11 +1880,18 @@ mod tests {
         fs::create_dir_all(worker.join("fd")).expect("worker fds");
         fs::write(proc_dir.join("comm"), "app\n").expect("comm");
         fs::write(worker.join("maps"), "").expect("maps");
+        fs::write(proc_dir.join("mountinfo"), "").expect("mountinfo");
         symlink(slot.join("src"), worker.join("cwd")).expect("cwd");
-        let seen = linux_seen(&proc_root, 77, &OWN).into_iter().collect();
+        let mounts = OwnMounts {
+            mounts: &[],
+            namespace: None,
+        };
+        let seen = linux_seen(&proc_root, 77, &OWN, &mounts)
+            .into_iter()
+            .collect();
         assert_eq!(Processes::known(seen).inside(&slot), Some(true));
         fs::remove_file(worker.join("cwd")).expect("thread exits");
-        assert_eq!(linux_seen(&proc_root, 77, &OWN), None);
+        assert_eq!(linux_seen(&proc_root, 77, &OWN, &mounts), None);
     }
 
     #[cfg(target_os = "linux")]

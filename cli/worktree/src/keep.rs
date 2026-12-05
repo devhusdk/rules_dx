@@ -1,0 +1,140 @@
+use std::fs;
+use std::path::Path;
+use std::time;
+
+use dx_path::state;
+
+use super::git::{self, Files};
+use super::host::Host;
+
+const WORKTREE_INCLUDE: &str = ".worktreeinclude";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Keep {
+    Dirty,
+    Ignored,
+    NoCheckout,
+    Operation,
+    Unpushed,
+}
+
+impl Keep {
+    pub(crate) const fn code(self) -> &'static str {
+        match self {
+            Self::NoCheckout => "not_a_checkout",
+            Self::Operation => "operation_in_progress",
+            Self::Dirty => "dirty_slot",
+            Self::Ignored => "ignored_files",
+            Self::Unpushed => "unpushed_commits",
+        }
+    }
+
+    pub(crate) const fn holder_gone(self) -> &'static str {
+        match self {
+            Self::NoCheckout => "holder gone, the checkout has no .git",
+            Self::Operation => "holder gone, a rebase, merge or cherry-pick is in progress",
+            Self::Dirty => "holder gone, tree has uncommitted changes",
+            Self::Ignored => "holder gone, tree has ignored files",
+            Self::Unpushed => "holder gone, commits are not pushed",
+        }
+    }
+
+    pub(crate) const fn next_step(self) -> &'static str {
+        match self {
+            Self::NoCheckout => {
+                "has no .git, so dx cannot tell what it holds; move what you need out of it or pass --force"
+            }
+            Self::Operation => {
+                "has a rebase, merge, cherry-pick, revert or bisect in progress; finish or abort it, or pass --force"
+            }
+            Self::Dirty => "has uncommitted changes; commit them or pass --force",
+            Self::Ignored => {
+                "has ignored files that would be deleted; move them out or pass --force"
+            }
+            Self::Unpushed => "has commits on no remote; push them or pass --force",
+        }
+    }
+
+    pub(crate) const fn reason(self) -> &'static str {
+        match self {
+            Self::NoCheckout => "no checkout",
+            Self::Operation => "operation in progress",
+            Self::Dirty => "dirty",
+            Self::Ignored => "ignored files",
+            Self::Unpushed => "unpushed",
+        }
+    }
+}
+
+pub(crate) fn keep(host: &dyn Host, main: &Path, checkout: &Path) -> Option<Keep> {
+    if fs::symlink_metadata(checkout).is_err() {
+        return None;
+    }
+    if fs::symlink_metadata(checkout.join(".git")).is_err() {
+        return Some(Keep::NoCheckout);
+    }
+    let stop = || host.interrupted();
+    if !matches!(git::operation_in_progress(checkout, &stop), Ok(false)) {
+        return Some(Keep::Operation);
+    }
+    match git::files(checkout, &stop) {
+        Ok(Files::Clean) => {}
+        Ok(Files::Ignored(entries)) => {
+            if !all_disposable(main, checkout, &entries) {
+                return Some(Keep::Ignored);
+            }
+        }
+        Ok(Files::Dirty) | Err(_) => return Some(Keep::Dirty),
+    }
+    if !matches!(git::unpushed(checkout, &stop), Ok(0)) {
+        return Some(Keep::Unpushed);
+    }
+    None
+}
+
+fn all_disposable(main: &Path, checkout: &Path, entries: &[String]) -> bool {
+    let local = state::local_dir(Path::new(""));
+    let left: Vec<&String> = entries
+        .iter()
+        .filter(|entry| Path::new(entry.trim_end_matches('/')) != local)
+        .collect();
+    if left.is_empty() {
+        return true;
+    }
+    let patterns = main.join(WORKTREE_INCLUDE);
+    if !patterns.is_file() {
+        return false;
+    }
+    let Ok(copied) = git::included(checkout, &patterns) else {
+        return false;
+    };
+    left.iter()
+        .all(|entry| copied.contains(entry) && main.join(entry.as_str()).is_file())
+}
+
+pub(crate) fn touched_within(host: &dyn Host, checkout: &Path, secs: u64) -> bool {
+    last_touched(host, checkout).is_none_or(|used| host.now().saturating_sub(used) < secs)
+}
+
+fn last_touched(host: &dyn Host, checkout: &Path) -> Option<u64> {
+    let admin = git::admin_dir(checkout)?;
+    let tracked = git::tracked(checkout, &|| host.interrupted()).ok()?;
+    let committed = git::head_committed(checkout)?;
+    ["HEAD", "index", "logs/HEAD"]
+        .iter()
+        .map(|name| admin.join(name))
+        .chain(tracked)
+        .filter_map(|path| modified(&path))
+        .chain([committed])
+        .max()
+}
+
+fn modified(path: &Path) -> Option<u64> {
+    fs::symlink_metadata(path)
+        .ok()?
+        .modified()
+        .ok()?
+        .duration_since(time::UNIX_EPOCH)
+        .ok()
+        .map(|elapsed| elapsed.as_secs())
+}

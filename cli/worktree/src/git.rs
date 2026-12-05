@@ -1,7 +1,7 @@
 use core::time::Duration;
 use dx_process_core::capture;
 use std::collections::HashSet;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -23,6 +23,13 @@ pub(super) struct Checkout {
     pub detached: bool,
     pub locked: bool,
     pub path: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Files {
+    Clean,
+    Dirty,
+    Ignored(Vec<String>),
 }
 
 #[cfg(test)]
@@ -187,25 +194,10 @@ pub(super) fn common_worktree(common: &Path) -> Option<PathBuf> {
     Some(super::host::resolved(&common.join(value)))
 }
 
-pub(super) fn dirty(
+pub(super) fn files(
     checkout: &Path,
     stop: &dyn Fn() -> Option<i32>,
-) -> Result<bool, WorktreeError> {
-    let status = run_until(
-        checkout,
-        &["status", "--porcelain", "--untracked-files=normal"],
-        READ_TIMEOUT,
-        stop,
-    )?;
-    Ok(status
-        .lines()
-        .any(|line| !bazel_link(checkout, line, "?? ")))
-}
-
-pub(super) fn holds_files(
-    checkout: &Path,
-    stop: &dyn Fn() -> Option<i32>,
-) -> Result<bool, WorktreeError> {
+) -> Result<Files, WorktreeError> {
     let status = run_until(
         checkout,
         &[
@@ -217,9 +209,55 @@ pub(super) fn holds_files(
         READ_TIMEOUT,
         stop,
     )?;
-    Ok(status
-        .lines()
-        .any(|line| !bazel_link(checkout, line, "?? ") && !bazel_link(checkout, line, "!! ")))
+    let mut ignored = Vec::new();
+    for line in status.lines() {
+        if bazel_link(checkout, line, "?? ") || bazel_link(checkout, line, "!! ") {
+            continue;
+        }
+        let Some(entry) = line.strip_prefix("!! ") else {
+            return Ok(Files::Dirty);
+        };
+        ignored.push(entry.to_owned());
+    }
+    Ok(if ignored.is_empty() {
+        Files::Clean
+    } else {
+        Files::Ignored(ignored)
+    })
+}
+
+pub(super) fn included(checkout: &Path, patterns: &Path) -> Result<Vec<String>, WorktreeError> {
+    let mut from = OsString::from("--exclude-from=");
+    from.push(patterns);
+    let listing = run(
+        checkout,
+        &[
+            OsStr::new("ls-files"),
+            OsStr::new("--others"),
+            OsStr::new("--ignored"),
+            from.as_os_str(),
+        ],
+    )?;
+    Ok(listing.lines().map(str::to_owned).collect())
+}
+
+pub(super) fn tracked(
+    checkout: &Path,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<Vec<PathBuf>, WorktreeError> {
+    let listing = run_until(checkout, &["ls-files", "-z"], READ_TIMEOUT, stop)?;
+    Ok(listing
+        .split('\0')
+        .filter(|name| !name.is_empty())
+        .map(|name| checkout.join(name))
+        .collect())
+}
+
+pub(super) fn head_committed(checkout: &Path) -> Option<u64> {
+    line(checkout, &["log", "-1", "--format=%ct", "HEAD"])
+        .ok()?
+        .parse()
+        .ok()
 }
 
 fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {

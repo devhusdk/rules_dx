@@ -29,6 +29,15 @@
     "classes": [
       "capnp"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "capnp",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".capnp"
     ],

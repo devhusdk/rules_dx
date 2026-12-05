@@ -29,6 +29,15 @@
     "classes": [
       "avro"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "avro_tools",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".avsc"
     ],

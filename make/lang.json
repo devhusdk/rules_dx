@@ -26,6 +26,15 @@
     "classes": [
       "make"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "checkmake",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".mk"
     ],

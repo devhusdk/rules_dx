@@ -28,6 +28,15 @@
     "classes": [
       "cmake"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "cmakelint",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".cmake"
     ],

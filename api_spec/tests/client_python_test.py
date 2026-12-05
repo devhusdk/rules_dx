@@ -3,7 +3,7 @@
 import unittest
 
 import httpx
-from petstore_py.api.default import get_pet
+from petstore_py.api.pets import get_pet
 from petstore_py.client import Client
 
 PET_ID = 7

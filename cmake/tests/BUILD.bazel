@@ -40,9 +40,3 @@ real_source_target(
     ],
     tags = ["corpus"],
 )
-
-cmake_library(
-    name = "dirty",
-    srcs = ["fixtures/dirty/CMakeLists.txt"],
-    visibility = ["//core/quality/testdata:__pkg__"],
-)

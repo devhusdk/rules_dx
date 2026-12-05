@@ -14,13 +14,13 @@ load(":defs_tests.bzl", "owns_rego_class_test", "test_descriptor_test", "test_so
 
 rego_library(
     name = "lib",
-    srcs = ["fixtures/policy/lib.rego"],
+    srcs = ["fixtures/policy/lib/lib.rego"],
     data = ["fixtures/policy/data.json"],
 )
 
 rego_library(
     name = "app",
-    srcs = ["fixtures/policy/app.rego"],
+    srcs = ["fixtures/policy/app/app.rego"],
     deps = [":lib"],
 )
 
@@ -50,7 +50,7 @@ failure_test(
 
 rego_test(
     name = "pass_test",
-    srcs = ["fixtures/policy/app_test.rego"],
+    srcs = ["fixtures/policy/app/app_test.rego"],
     data = ["fixtures/policy/data.json"],
     deps = [":app"],
 )
@@ -58,13 +58,13 @@ rego_test(
 rego_exec(
     name = "fail_exec",
     testonly = True,
-    srcs = ["fixtures/policy/fail_test.rego"],
+    srcs = ["fixtures/policy/fail/fail_test.rego"],
 )
 
 rego_exec(
     name = "empty_exec",
     testonly = True,
-    srcs = ["fixtures/policy/empty_test.rego"],
+    srcs = ["fixtures/policy/empty/empty_test.rego"],
 )
 
 test_sources_test(
@@ -139,7 +139,7 @@ real_source_target(
 
 genrule(
     name = "generated_rego",
-    srcs = ["fixtures/policy/lib.rego"],
+    srcs = ["fixtures/policy/lib/lib.rego"],
     outs = ["generated.rego"],
     cmd = "cp $< $@",
 )
@@ -147,7 +147,7 @@ genrule(
 rego_library(
     name = "mixed_srcs",
     srcs = [
-        "fixtures/policy/app.rego",
+        "fixtures/policy/app/app.rego",
         ":generated_rego",
     ],
 )

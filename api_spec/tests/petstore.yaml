@@ -2,13 +2,30 @@ openapi: 3.0.3
 info:
   title: Petstore
   version: 1.0.0
+  contact:
+    name: Petstore team
+    email: pets@example.com
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+servers:
+  - url: https://petstore.invalid
+security: []
+tags:
+  - name: pets
+    description: Pets in the store.
 paths:
   /pets:
     get:
       operationId: listPets
+      summary: List pets.
+      description: Returns all pets.
+      tags:
+        - pets
       parameters:
         - name: limit
           in: query
+          description: Most pets to return.
           required: false
           schema:
             type: integer
@@ -22,12 +39,23 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Pet"
+        "400":
+          description: Bad request.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /pets/{petId}:
     get:
       operationId: getPet
+      summary: Get one pet.
+      description: Returns the pet with the given id.
+      tags:
+        - pets
       parameters:
         - name: petId
           in: path
+          description: Id of the pet.
           required: true
           schema:
             type: string
@@ -38,6 +66,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Pet"
+        "404":
+          description: No such pet.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 components:
   schemas:
     Pet:
@@ -47,7 +81,32 @@ components:
         id:
           type: integer
           format: int64
+          example: 1
         name:
           type: string
+          minLength: 1
+          example: Rex
         tag:
           type: string
+          example: dog
+    Problem:
+      type: object
+      required:
+        - title
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+          minLength: 1
+          example: No such pet.
+        status:
+          type: integer
+          example: 404
+        detail:
+          type: string
+          example: Pet 7 does not exist.
+        instance:
+          type: string
+          example: /pets/7

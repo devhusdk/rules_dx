@@ -2,13 +2,31 @@ openapi: 3.1.0
 info:
   title: Shop
   version: 1.0.0
+  contact:
+    name: Shop team
+    email: shop@example.com
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+servers:
+  - url: https://shop.invalid
+security: []
+tags:
+  - name: orders
+    description: Orders in the shop.
 paths:
   /orders/{orderId}:
     get:
       operationId: getOrder
+      summary: Get one order.
+      description: Returns the order with the given id.
+      tags:
+        - orders
       parameters:
         - name: orderId
           in: path
+          description: Id of the order.
           required: true
           schema:
             type: string
@@ -22,6 +40,6 @@ paths:
         "404":
           description: No such order.
           content:
-            application/json:
+            application/problem+json:
               schema:
                 $ref: fixtures/shared/error.yaml#/ProblemDetail

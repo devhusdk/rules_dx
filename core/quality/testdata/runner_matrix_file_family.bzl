@@ -945,8 +945,11 @@ FILE_FAMILY_CASES = [
         stages = ["terraform;terraform;" + ",".join([
             _TERRAFORM_MODULE + "main.tf",
             _TERRAFORM_MODULE + "modules/child/main.tf",
+            _TERRAFORM_MODULE + "modules/child/outputs.tf",
+            _TERRAFORM_MODULE + "modules/child/variables.tf",
             _TERRAFORM_MODULE + "outputs.tf",
             _TERRAFORM_MODULE + "terraform.tfvars",
+            _TERRAFORM_MODULE + "variables.tf",
         ])],
         tool_env = _TERRAFORM_ENV,
     ),
@@ -960,8 +963,11 @@ FILE_FAMILY_CASES = [
         stages = ["terraform;terraform;" + ",".join([
             _TERRAFORM_MODULE + "main.tf",
             _TERRAFORM_MODULE + "modules/child/main.tf",
+            _TERRAFORM_MODULE + "modules/child/outputs.tf",
+            _TERRAFORM_MODULE + "modules/child/variables.tf",
             _TERRAFORM_MODULE + "outputs.tf",
             _TERRAFORM_MODULE + "terraform.tfvars",
+            _TERRAFORM_MODULE + "variables.tf",
         ])],
         tool_env = _TERRAFORM_ENV,
     ),

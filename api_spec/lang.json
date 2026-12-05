@@ -32,6 +32,15 @@
       "api_spec",
       "api_spec_ref"
     ],
+    "defaults": {
+      "audit": [],
+      "format": [],
+      "lint": [
+        "redocly",
+        "typos"
+      ],
+      "typecheck": []
+    },
     "file_extensions": [
       ".proto"
     ],

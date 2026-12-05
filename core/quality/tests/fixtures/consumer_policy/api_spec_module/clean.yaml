@@ -2,10 +2,52 @@ openapi: 3.1.0
 info:
   title: Pets
   version: 1.0.0
+  contact:
+    name: Pets team
+    email: pets@example.com
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+servers:
+  - url: https://pets.invalid
+security: []
+tags:
+  - name: pets
+    description: Pets.
 paths:
   /pets:
     get:
       operationId: listPets
+      summary: List pets.
+      description: Returns all pets.
+      tags:
+        - pets
       responses:
         "200":
           description: A list of pets.
+        "400":
+          description: Bad request.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required:
+                  - title
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    minLength: 1
+                    example: Bad request.
+                  status:
+                    type: integer
+                    example: 400
+                  detail:
+                    type: string
+                    example: Limit must be positive.
+                  instance:
+                    type: string
+                    example: /pets

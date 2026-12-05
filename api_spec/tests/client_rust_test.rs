@@ -42,6 +42,6 @@ fn get_pet_decodes_fixture_response() {
         .expect("get_pet")
         .into_inner();
     assert_eq!(pet.id, 7);
-    assert_eq!(pet.name, "Rex");
+    assert_eq!(pet.name.as_str(), "Rex");
     assert_eq!(pet.tag.as_deref(), Some("dog"));
 }

@@ -1491,7 +1491,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
       "id": "buildifier",
       "severity": {
         "categories": {},
-        "default": null,
+        "default": "error",
         "floor": null
       },
       "support": [

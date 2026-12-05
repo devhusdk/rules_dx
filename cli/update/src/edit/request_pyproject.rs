@@ -4,6 +4,8 @@ use dx_adopt::lock_hubs::manifest_of;
 use dx_ecosystems::pep503_name;
 use toml_edit::{Array, DocumentMut, Item, Value};
 
+type ArrayEdit = (Vec<String>, Vec<(usize, String)>);
+
 fn unsupported(reason: impl Into<String>) -> EditError {
     EditError::unsupported_manifest("uv", reason)
 }
@@ -71,9 +73,7 @@ fn scan_array(
     Ok(found)
 }
 
-type ArrayEdit = (Vec<String>, Vec<(usize, String)>);
-
-pub(in crate) fn plan_pyproject_toml(
+pub(crate) fn plan_pyproject_toml(
     content: &str,
     package: &str,
     version: &WidenVersion,
@@ -159,13 +159,6 @@ pub(in crate) fn plan_pyproject_toml(
 mod tests {
     use super::*;
 
-    fn widen(content: &str, package: &str, version: &str) -> Result<String, EditError> {
-        let parsed = version
-            .parse()
-            .map_err(|_| unsupported("version is not semver"))?;
-        plan_pyproject_toml(content, package, &WidenVersion::Semver(parsed))
-    }
-
     const PYPROJECT: &str = r#"[project]
 name = "frontend"
 dependencies = [
@@ -179,6 +172,13 @@ dev = ["pytest==8.0.0"]
 [dependency-groups]
 lint = ["ruff>=0.1"]
 "#;
+
+    fn widen(content: &str, package: &str, version: &str) -> Result<String, EditError> {
+        let parsed = version
+            .parse()
+            .map_err(|_| unsupported("version is not semver"))?;
+        plan_pyproject_toml(content, package, &WidenVersion::Semver(parsed))
+    }
 
     #[test]
     fn widens_one_requirement_and_keeps_the_rest_of_the_file() {
@@ -207,19 +207,12 @@ lint = ["ruff>=0.1"]
     fn missing_and_ambiguous_requirements_fail() {
         assert!(matches!(
             widen(PYPROJECT, "absent", "1.0.0"),
-            Err(EditError::NotFound {
-                manifest: _,
-                package: _
-            })
+            Err(EditError::NotFound { .. })
         ));
         let twice = "[project]\ndependencies = [\"a>=1\"]\n[dependency-groups]\ng = [\"a>=2\"]\n";
         assert!(matches!(
             widen(twice, "a", "3.0.0"),
-            Err(EditError::Ambiguous {
-                count: 2,
-                manifest: _,
-                package: _
-            })
+            Err(EditError::Ambiguous { count: 2, .. })
         ));
     }
 
@@ -228,10 +221,7 @@ lint = ["ruff>=0.1"]
         let text = "[project]\ndependencies = [\"a @ https://example.com/a.whl\"]\n";
         assert!(matches!(
             widen(text, "a", "1.0.0"),
-            Err(EditError::UnsupportedManifest {
-                manifest: _,
-                reason: _
-            })
+            Err(EditError::UnsupportedManifest { .. })
         ));
     }
 }

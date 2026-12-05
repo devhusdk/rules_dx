@@ -3,23 +3,165 @@ use crate::discover::cabal;
 use crate::edit::gha;
 use crate::edit::gha::UsesKind;
 use crate::pins;
+use core::iter;
+use core::ops::Range;
 use dx_adopt::lock_hubs::manifest_of;
 use dx_error::DxError;
 use dx_gomod::GoEditError;
+use dx_module_bazel::ModuleError;
 use dx_module_bazel::ModuleFile;
 use dx_module_bazel::Value;
 use dx_module_bazel::identity;
 use dx_semver::Version;
-use std::iter;
-use std::ops::Range;
 use toml_edit::Item;
+
+pub(crate) const NPM_SECTIONS: [&str; 4] = [
+    "dependencies",
+    "devDependencies",
+    "peerDependencies",
+    "optionalDependencies",
+];
+
+const PAKET_OPERATORS: [&str; 7] = [">=", "<=", "==", "~>", "@>", ">", "<"];
+
+const BAZEL_CHARSET: &str = "bazel modules use [A-Za-z0-9_.-] only (or .bazelversion)";
+
+const GITHUB_ACTIONS_CHARSET: &str = "github-actions owner/repo use [A-Za-z0-9_.-] only";
+
+pub(crate) struct JsonScan<'a> {
+    pub(crate) at: usize,
+    pub(crate) text: &'a str,
+}
+
+impl JsonScan<'_> {
+    fn bad() -> EditError {
+        EditError::unsupported_manifest("npm", "manifest is not valid JSON".to_owned())
+    }
+
+    pub(crate) fn members(&mut self) -> Result<Vec<(String, usize)>, EditError> {
+        self.skip_ws();
+        if !self.rest()?.starts_with('{') {
+            return Err(Self::bad());
+        }
+        self.at = self.at.saturating_add(1);
+        let mut out = Vec::new();
+        loop {
+            self.skip_ws();
+            if self.rest()?.starts_with('}') {
+                return Ok(out);
+            }
+            if self.rest()?.starts_with(',') {
+                self.at = self.at.saturating_add(1);
+                continue;
+            }
+            let start = self.at;
+            let end = self.string_end()?;
+            let key: String =
+                serde_json::from_str(self.text.get(start..end).ok_or_else(Self::bad)?)
+                    .ok()
+                    .ok_or_else(Self::bad)?;
+            self.skip_ws();
+            if !self.rest()?.starts_with(':') {
+                return Err(Self::bad());
+            }
+            self.at = self.at.saturating_add(1);
+            self.skip_ws();
+            let value_at = self.at;
+            self.skip_value()?;
+            out.push((key, value_at));
+        }
+    }
+    fn rest(&self) -> Result<&str, EditError> {
+        self.text.get(self.at..).ok_or_else(Self::bad)
+    }
+
+    pub(crate) fn skip_value(&mut self) -> Result<(), EditError> {
+        self.skip_ws();
+        match self.rest()?.chars().next() {
+            Some('"') => self.string_end().map(|_| ()),
+            Some(open @ ('{' | '[')) => {
+                let close = if open == '{' { '}' } else { ']' };
+                self.at = self.at.saturating_add(1);
+                loop {
+                    self.skip_ws();
+                    if self.rest()?.starts_with(close) {
+                        self.at = self.at.saturating_add(1);
+                        return Ok(());
+                    }
+                    if self.rest()?.starts_with(',') {
+                        self.at = self.at.saturating_add(1);
+                        continue;
+                    }
+                    if open == '{' {
+                        self.skip_value()?;
+                        self.skip_ws();
+                        if !self.rest()?.starts_with(':') {
+                            return Err(Self::bad());
+                        }
+                        self.at = self.at.saturating_add(1);
+                    }
+                    self.skip_value()?;
+                }
+            }
+            Some(_) => {
+                let rest = self.rest()?;
+                let len = rest
+                    .find([',', '}', ']', ' ', '\t', '\n', '\r'])
+                    .unwrap_or(rest.len());
+                if len == 0 {
+                    return Err(Self::bad());
+                }
+                self.at = self.at.saturating_add(len);
+                Ok(())
+            }
+            None => Err(Self::bad()),
+        }
+    }
+
+    pub(crate) fn skip_ws(&mut self) {
+        while self
+            .text
+            .get(self.at..)
+            .is_some_and(|rest| rest.starts_with([' ', '\t', '\n', '\r']))
+        {
+            self.at = self.at.saturating_add(1);
+        }
+    }
+
+    pub(crate) fn string_end(&mut self) -> Result<usize, EditError> {
+        let bytes = self.text.as_bytes();
+        let mut index = self.at.saturating_add(1);
+        while index < bytes.len() {
+            match bytes.get(index) {
+                Some(&b'\\') => index += 2,
+                Some(&b'"') => {
+                    self.at = index.saturating_add(1);
+                    return Ok(self.at);
+                }
+                _ => index += 1,
+            }
+        }
+        Err(Self::bad())
+    }
+}
+
+struct Literal<'a> {
+    end: usize,
+    start: usize,
+    text: &'a str,
+}
+
+struct PaketDeclaration<'a> {
+    id: &'a str,
+    requirement: Range<usize>,
+}
 
 pub(super) fn plan_bazelversion(
     content: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let new = match version {
-        WidenVersion::Semver(version) => version.to_string(),
+    let new = match *version {
+        WidenVersion::Semver(ref version) => version.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -53,9 +195,8 @@ pub(super) fn plan_module_bazel(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    use dx_module_bazel::ModuleError;
-    let new = match version {
-        WidenVersion::Semver(version) => version.to_string(),
+    let new = match *version {
+        WidenVersion::Semver(ref version) => version.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -72,10 +213,9 @@ pub(super) fn plan_module_bazel(
     let module = ModuleFile::parse(content).map_err(module_error(package))?;
     let with_override = match module.set_override_version(package, &new) {
         Ok(edited) => ModuleFile::parse(&edited).map_err(module_error(package))?,
-        Err(
-            ModuleError::OverrideNotFound { name: _ }
-            | ModuleError::OverrideMissingVersion { name: _, line: _ },
-        ) => module,
+        Err(ModuleError::OverrideNotFound { .. } | ModuleError::OverrideMissingVersion { .. }) => {
+            module
+        }
         Err(other) => return Err(module_error(package)(other)),
     };
     with_override
@@ -88,7 +228,7 @@ pub(super) fn plan_oci_pull(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Digest(digest) = version else {
+    let WidenVersion::Digest(ref digest) = *version else {
         return Err(EditError::UnsupportedManifest {
             manifest: "MODULE.bazel".to_owned(),
             reason: "expected a sha256 digest".to_owned(),
@@ -99,15 +239,15 @@ pub(super) fn plan_oci_pull(
         .calls_named("oci.pull")
         .filter(|call| call.str("name") == Some(package))
         .collect();
-    let call = match pulls.as_slice() {
+    let call = match *pulls.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: "MODULE.bazel".to_owned(),
                 package: package.to_owned(),
             });
         }
-        [call] => call,
-        many => {
+        [ref call] => call,
+        ref many => {
             return Err(EditError::Ambiguous {
                 manifest: "MODULE.bazel".to_owned(),
                 package: package.to_owned(),
@@ -115,7 +255,10 @@ pub(super) fn plan_oci_pull(
             });
         }
     };
-    let Some(Value::Str(literal)) = call.arg("digest") else {
+    let Some(literal) = call.arg("digest").and_then(|arg| match *arg {
+        Value::Str(ref literal) => Some(literal),
+        _ => None,
+    }) else {
         return Err(EditError::UnsupportedManifest {
             manifest: "MODULE.bazel".to_owned(),
             reason: format!("oci.pull {package} has no literal digest"),
@@ -126,41 +269,35 @@ pub(super) fn plan_oci_pull(
         .map_err(module_error(package))
 }
 
-fn module_error(package: &str) -> impl Fn(dx_module_bazel::ModuleError) -> EditError + '_ {
+fn module_error(package: &str) -> impl Fn(ModuleError) -> EditError + '_ {
     move |error| match error {
-        ModuleError::NotFound { name: _ } => EditError::NotFound {
+        ModuleError::NotFound { .. } => EditError::NotFound {
             manifest: "MODULE.bazel".to_owned(),
             package: package.to_owned(),
         },
-        ModuleError::Ambiguous { count, name: _ } => EditError::Ambiguous {
+        ModuleError::Ambiguous { count, .. } => EditError::Ambiguous {
             manifest: "MODULE.bazel".to_owned(),
             package: package.to_owned(),
             count,
         },
-        other @ (ModuleError::Syntax {
-            line: _,
-            message: _,
-        }
-        | ModuleError::StarlarkSyntax {
-            line: _,
-            message: _,
-        }
-        | ModuleError::ComputedName { line: _ }
-        | ModuleError::MissingVersion { name: _, line: _ }
-        | ModuleError::ComputedVersion { name: _, line: _ }
-        | ModuleError::ComputedArtifacts { line: _ }
-        | ModuleError::ComputedCargoHub { line: _ }
-        | ModuleError::ComputedMavenHub { line: _ }
-        | ModuleError::ComputedHub { tag: _, line: _ }
-        | ModuleError::UnsafeString { value: _ }
-        | ModuleError::AlreadyDeclared { name: _ }
-        | ModuleError::NoInsertPoint { reason: _ }
-        | ModuleError::OverrideNotFound { name: _ }
-        | ModuleError::OverrideAmbiguous { name: _, count: _ }
-        | ModuleError::OverrideComputedName { line: _ }
-        | ModuleError::OverrideMissingVersion { name: _, line: _ }
-        | ModuleError::OverrideComputedVersion { name: _, line: _ }
-        | ModuleError::ItemNotListed { call: _, item: _ }) => EditError::UnsupportedManifest {
+        other @ (ModuleError::Syntax { .. }
+        | ModuleError::StarlarkSyntax { .. }
+        | ModuleError::ComputedName { .. }
+        | ModuleError::MissingVersion { .. }
+        | ModuleError::ComputedVersion { .. }
+        | ModuleError::ComputedArtifacts { .. }
+        | ModuleError::ComputedCargoHub { .. }
+        | ModuleError::ComputedMavenHub { .. }
+        | ModuleError::ComputedHub { .. }
+        | ModuleError::UnsafeString { .. }
+        | ModuleError::AlreadyDeclared { .. }
+        | ModuleError::NoInsertPoint { .. }
+        | ModuleError::OverrideNotFound { .. }
+        | ModuleError::OverrideAmbiguous { .. }
+        | ModuleError::OverrideComputedName { .. }
+        | ModuleError::OverrideMissingVersion { .. }
+        | ModuleError::OverrideComputedVersion { .. }
+        | ModuleError::ItemNotListed { .. }) => EditError::UnsupportedManifest {
             manifest: "MODULE.bazel".to_owned(),
             reason: other.to_string(),
         },
@@ -172,8 +309,8 @@ pub(super) fn plan_package_json(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let new = match version {
-        WidenVersion::Semver(version) => version.to_string(),
+    let new = match *version {
+        WidenVersion::Semver(ref version) => version.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -248,139 +385,14 @@ pub(super) fn plan_package_json(
     }
 }
 
-pub(crate) const NPM_SECTIONS: [&str; 4] = [
-    "dependencies",
-    "devDependencies",
-    "peerDependencies",
-    "optionalDependencies",
-];
-
-pub(crate) struct JsonScan<'a> {
-    pub(crate) text: &'a str,
-    pub(crate) at: usize,
-}
-
-impl JsonScan<'_> {
-    fn rest(&self) -> Result<&str, EditError> {
-        self.text.get(self.at..).ok_or_else(Self::bad)
-    }
-
-    fn bad() -> EditError {
-        EditError::unsupported_manifest("npm", "manifest is not valid JSON".to_owned())
-    }
-
-    pub(crate) fn skip_ws(&mut self) {
-        while self
-            .text
-            .get(self.at..)
-            .is_some_and(|rest| rest.starts_with([' ', '\t', '\n', '\r']))
-        {
-            self.at = self.at.saturating_add(1);
-        }
-    }
-
-    pub(crate) fn string_end(&mut self) -> Result<usize, EditError> {
-        let bytes = self.text.as_bytes();
-        let mut index = self.at.saturating_add(1);
-        while index < bytes.len() {
-            match bytes.get(index) {
-                Some(b'\\') => index += 2,
-                Some(b'"') => {
-                    self.at = index.saturating_add(1);
-                    return Ok(self.at);
-                }
-                _ => index += 1,
-            }
-        }
-        Err(Self::bad())
-    }
-
-    pub(crate) fn skip_value(&mut self) -> Result<(), EditError> {
-        self.skip_ws();
-        match self.rest()?.chars().next() {
-            Some('"') => self.string_end().map(|_| ()),
-            Some(open @ ('{' | '[')) => {
-                let close = if open == '{' { '}' } else { ']' };
-                self.at = self.at.saturating_add(1);
-                loop {
-                    self.skip_ws();
-                    if self.rest()?.starts_with(close) {
-                        self.at = self.at.saturating_add(1);
-                        return Ok(());
-                    }
-                    if self.rest()?.starts_with(',') {
-                        self.at = self.at.saturating_add(1);
-                        continue;
-                    }
-                    if open == '{' {
-                        self.skip_value()?;
-                        self.skip_ws();
-                        if !self.rest()?.starts_with(':') {
-                            return Err(Self::bad());
-                        }
-                        self.at = self.at.saturating_add(1);
-                    }
-                    self.skip_value()?;
-                }
-            }
-            Some(_) => {
-                let rest = self.rest()?;
-                let len = rest
-                    .find([',', '}', ']', ' ', '\t', '\n', '\r'])
-                    .unwrap_or(rest.len());
-                if len == 0 {
-                    return Err(Self::bad());
-                }
-                self.at = self.at.saturating_add(len);
-                Ok(())
-            }
-            None => Err(Self::bad()),
-        }
-    }
-
-    pub(crate) fn members(&mut self) -> Result<Vec<(String, usize)>, EditError> {
-        self.skip_ws();
-        if !self.rest()?.starts_with('{') {
-            return Err(Self::bad());
-        }
-        self.at = self.at.saturating_add(1);
-        let mut out = Vec::new();
-        loop {
-            self.skip_ws();
-            if self.rest()?.starts_with('}') {
-                return Ok(out);
-            }
-            if self.rest()?.starts_with(',') {
-                self.at = self.at.saturating_add(1);
-                continue;
-            }
-            let start = self.at;
-            let end = self.string_end()?;
-            let key: String =
-                serde_json::from_str(self.text.get(start..end).ok_or_else(Self::bad)?)
-                    .ok()
-                    .ok_or_else(Self::bad)?;
-            self.skip_ws();
-            if !self.rest()?.starts_with(':') {
-                return Err(Self::bad());
-            }
-            self.at = self.at.saturating_add(1);
-            self.skip_ws();
-            let value_at = self.at;
-            self.skip_value()?;
-            out.push((key, value_at));
-        }
-    }
-}
-
 pub(super) fn plan_go_mod(
     manifest: &str,
     content: &str,
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let new = match version {
-        WidenVersion::Semver(version) => format!("v{version}"),
+    let new = match *version {
+        WidenVersion::Semver(ref version) => format!("v{version}"),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -415,7 +427,7 @@ pub(super) fn plan_gemfile(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Gem(new) = version else {
+    let WidenVersion::Gem(ref new) = *version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected a gem version".to_owned(),
@@ -429,22 +441,22 @@ pub(super) fn plan_gemfile(
     let hits: Vec<usize> = lines
         .iter()
         .enumerate()
-        .filter(|(_, line)| {
-            literals(line, "gem ")
+        .filter(|entry| {
+            literals(entry.1, "gem ")
                 .first()
                 .is_some_and(|left| left.text == package)
         })
         .map(|(idx, _)| idx)
         .collect();
-    let index = match hits.as_slice() {
+    let index = match *hits.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [index] => *index,
-        many => {
+        [ref index] => *index,
+        ref many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -463,7 +475,7 @@ pub(super) fn plan_gemfile(
                 || left.text.starts_with(|ch: char| ch.is_ascii_digit())
         })
         .collect();
-    let [requirement] = requirements.as_slice() else {
+    let [ref requirement] = *requirements.as_slice() else {
         return Err(unsupported(
             "the gem line needs exactly one literal version requirement",
         ));
@@ -490,7 +502,7 @@ pub(super) fn plan_composer_json(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Gem(new) = version else {
+    let WidenVersion::Gem(ref new) = *version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected a composer version".to_owned(),
@@ -510,15 +522,15 @@ pub(super) fn plan_composer_json(
                 .is_some()
         })
         .collect();
-    let section = match sections.as_slice() {
+    let section = match *sections.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [section] => *section,
-        many => {
+        [section] => section,
+        ref many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -580,12 +592,6 @@ pub(super) fn plan_composer_json(
     Ok(edited)
 }
 
-struct Literal<'a> {
-    text: &'a str,
-    start: usize,
-    end: usize,
-}
-
 fn literals<'a>(line: &'a str, keyword: &str) -> Vec<Literal<'a>> {
     let Some(rest) = line.trim_start().strip_prefix(keyword) else {
         return Vec::new();
@@ -626,7 +632,7 @@ pub(super) fn plan_cpanfile(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Cpan(new) = version else {
+    let WidenVersion::Cpan(ref new) = *version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected a cpan version".to_owned(),
@@ -636,22 +642,22 @@ pub(super) fn plan_cpanfile(
     let hits: Vec<usize> = lines
         .iter()
         .enumerate()
-        .filter(|(_, line)| {
-            literals(line, "requires ")
+        .filter(|entry| {
+            literals(entry.1, "requires ")
                 .first()
                 .is_some_and(|left| left.text == package)
         })
         .map(|(idx, _)| idx)
         .collect();
-    let index = match hits.as_slice() {
+    let index = match *hits.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [index] => *index,
-        many => {
+        [ref index] => *index,
+        ref many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -663,8 +669,8 @@ pub(super) fn plan_cpanfile(
         .get(index)
         .map(|line| literals(line, "requires "))
         .unwrap_or_default();
-    let requirement = match found.as_slice() {
-        [_, requirement] if requirement.text.contains(|ch: char| ch.is_ascii_digit()) => {
+    let requirement = match *found.as_slice() {
+        [_, ref requirement] if requirement.text.contains(|ch: char| ch.is_ascii_digit()) => {
             requirement
         }
         _ => {
@@ -701,7 +707,7 @@ pub(super) fn plan_cabal(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Gem(new) = version else {
+    let WidenVersion::Gem(ref new) = *version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected a cabal version".to_owned(),
@@ -715,15 +721,15 @@ pub(super) fn plan_cabal(
         .into_iter()
         .filter(|depend| depend.name == package)
         .collect();
-    let depend = match hits.as_slice() {
+    let depend = match *hits.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [depend] => depend,
-        many => {
+        [ref depend] => depend,
+        ref many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -735,9 +741,9 @@ pub(super) fn plan_cabal(
         .get(depend.bound.clone())
         .ok_or_else(|| unsupported("the bound is out of range"))?;
     let parts: Vec<&str> = bound.split("&&").map(str::trim).collect();
-    let replaced = match parts.as_slice() {
+    let replaced = match *parts.as_slice() {
         [single] => single_bound(single, new),
-        [lower, upper]
+        [ref lower, upper]
             if lower.starts_with(">=") && upper.starts_with('<') && !upper.starts_with("<=") =>
         {
             let major = next_major(new)
@@ -790,7 +796,7 @@ pub(super) fn plan_pubspec(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(new) = version else {
+    let WidenVersion::Semver(ref new) = *version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected exact semver".to_owned(),
@@ -801,7 +807,7 @@ pub(super) fn plan_pubspec(
         reason: reason.to_owned(),
     };
     let mut section = "";
-    let mut offset = 0;
+    let mut offset = 0usize;
     let mut hits = Vec::new();
     for line in content.split_inclusive('\n') {
         let text = line.trim_end_matches(['\n', '\r']);
@@ -825,15 +831,15 @@ pub(super) fn plan_pubspec(
         }
         offset = offset.saturating_add(line.len());
     }
-    let (at, value) = match hits.as_slice() {
+    let (at, value) = match *hits.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [hit] => *hit,
-        many => {
+        [ref hit] => *hit,
+        ref many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -849,35 +855,35 @@ pub(super) fn plan_pubspec(
         .saturating_sub(constraint.trim_start().len());
     let body = constraint.trim();
     let (quote, inner) = match body.chars().next() {
-        Some(query @ ('"' | '\'')) => {
-            match body
-                .strip_prefix(query)
-                .and_then(|rest| rest.strip_suffix(query))
-            {
-                Some(inner) => (query.to_string(), inner),
-                None => (String::new(), body),
-            }
-        }
+        Some(query @ ('"' | '\'')) => body
+            .strip_prefix(query)
+            .and_then(|rest| rest.strip_suffix(query))
+            .map_or_else(|| (String::new(), body), |inner| (query.to_string(), inner)),
         _ => (String::new(), body),
     };
-    let replaced = if let Some(plain) = inner.strip_prefix('^') {
-        plain
-            .chars()
-            .next()
-            .filter(char::is_ascii_digit)
-            .map(|_| format!("^{new}"))
-    } else if inner.starts_with(|ch: char| ch.is_ascii_digit()) && !inner.contains(' ') {
-        Some(new.to_string())
-    } else if let Some(range) = inner.strip_prefix(">=") {
-        let upper = range.split_once(' ').map_or("", |(_, upper)| upper);
-        Some(if upper.is_empty() {
-            format!(">={new}")
-        } else {
-            format!(">={new} {upper}")
-        })
-    } else {
-        None
-    };
+    let replaced = inner.strip_prefix('^').map_or_else(
+        || {
+            if inner.starts_with(|ch: char| ch.is_ascii_digit()) && !inner.contains(' ') {
+                Some(new.to_string())
+            } else if let Some(range) = inner.strip_prefix(">=") {
+                let upper = range.split_once(' ').map_or("", |(_, upper)| upper);
+                Some(if upper.is_empty() {
+                    format!(">={new}")
+                } else {
+                    format!(">={new} {upper}")
+                })
+            } else {
+                None
+            }
+        },
+        |plain| {
+            plain
+                .chars()
+                .next()
+                .filter(char::is_ascii_digit)
+                .map(|_| format!("^{new}"))
+        },
+    );
     let Some(replaced) = replaced else {
         return Err(unsupported(
             "the dependency needs a scalar `^x.y.z`, `x.y.z` or `>=x.y.z <a.b.c` constraint",
@@ -898,7 +904,7 @@ pub(super) fn plan_package_swift(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(new) = version else {
+    let WidenVersion::Semver(ref new) = *version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected exact semver".to_owned(),
@@ -935,15 +941,15 @@ pub(super) fn plan_package_swift(
             hits.push((start, call));
         }
     }
-    let (start, call) = match hits.as_slice() {
+    let (start, call) = match *hits.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [hit] => *hit,
-        many => {
+        [ref hit] => *hit,
+        ref many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -995,18 +1001,18 @@ pub(super) fn plan_mix_exs(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(new) = version else {
+    let WidenVersion::Semver(ref new) = *version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected exact semver".to_owned(),
         });
     };
     let head = format!("{{:{package},");
-    let mut offset = 0;
+    let mut offset = 0usize;
     let mut hits = Vec::new();
     for line in content.split_inclusive('\n') {
         if !line.trim_start().starts_with('#') {
-            let mut from = 0;
+            let mut from = 0usize;
             while let Some(found) = line.get(from..).and_then(|rest| rest.find(&head)) {
                 hits.push(
                     offset
@@ -1019,15 +1025,15 @@ pub(super) fn plan_mix_exs(
         }
         offset = offset.saturating_add(line.len());
     }
-    let at = match hits.as_slice() {
+    let at = match *hits.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [at] => *at,
-        many => {
+        [ref at] => *at,
+        ref many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -1067,7 +1073,7 @@ pub(super) fn plan_julia_project(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(new) = version else {
+    let WidenVersion::Semver(ref new) = *version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected exact semver".to_owned(),
@@ -1142,8 +1148,8 @@ pub(super) fn plan_maven_module_bazel(
     version: &WidenVersion,
     install: Option<&str>,
 ) -> Result<String, EditError> {
-    let new = match version {
-        WidenVersion::Semver(version) => version.to_string(),
+    let new = match *version {
+        WidenVersion::Semver(ref version) => version.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -1158,11 +1164,12 @@ pub(super) fn plan_maven_module_bazel(
         }
     };
     let module = ModuleFile::parse(content).map_err(module_error(package))?;
-    let artifacts = match install {
-        Some(install) => module.maven_artifacts_of(install),
-        None => module.maven_artifacts(),
-    }
-    .map_err(module_error(package))?;
+    let artifacts = install
+        .map_or_else(
+            || module.maven_artifacts(),
+            |install| module.maven_artifacts_of(install),
+        )
+        .map_err(module_error(package))?;
     let mut selected = Vec::new();
     for literal in artifacts {
         let parts: Vec<&str> = literal.value.split(':').collect();
@@ -1178,12 +1185,12 @@ pub(super) fn plan_maven_module_bazel(
         }
         selected.push((literal, parts));
     }
-    match selected.as_slice() {
+    match *selected.as_slice() {
         [] => Err(EditError::NotFound {
             manifest: manifest.to_owned(),
             package: package.to_owned(),
         }),
-        [(literal, parts)] => {
+        [(literal, ref parts)] => {
             let Some((_, kept)) = parts.split_last() else {
                 return Err(EditError::UnsupportedManifest {
                     manifest: manifest.to_owned(),
@@ -1197,7 +1204,7 @@ pub(super) fn plan_maven_module_bazel(
                 .replace(literal, &next)
                 .map_err(module_error(package))
         }
-        many => Err(EditError::Ambiguous {
+        ref many => Err(EditError::Ambiguous {
             manifest: manifest.to_owned(),
             package: package.to_owned(),
             count: many.len(),
@@ -1212,8 +1219,8 @@ pub(super) fn plan_paket_dependencies(
     version: &WidenVersion,
 ) -> Result<String, EditError> {
     let manifest_path = manifest;
-    let new = match version {
-        WidenVersion::Semver(version) => version.to_string(),
+    let new = match *version {
+        WidenVersion::Semver(ref version) => version.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -1235,15 +1242,15 @@ pub(super) fn plan_paket_dependencies(
         }
         offset = offset.saturating_add(line.len());
     }
-    let (at, line) = match targets.as_slice() {
+    let (at, line) = match *targets.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest_path.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [one] => *one,
-        many => {
+        [ref one] => *one,
+        ref many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest_path.to_owned(),
                 package: package.to_owned(),
@@ -1289,11 +1296,6 @@ pub(super) fn plan_paket_dependencies(
     Ok(out)
 }
 
-struct PaketDeclaration<'a> {
-    id: &'a str,
-    requirement: Range<usize>,
-}
-
 pub(crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
     let body = line.trim_end_matches(['\n', '\r']);
     let mut tokens: Vec<(usize, usize, &str)> = Vec::new();
@@ -1323,15 +1325,13 @@ pub(crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
 
 fn paket_line_targets_package(line: &str, package: &str) -> bool {
     let tokens = paket_tokens(line);
-    match tokens.as_slice() {
+    match *tokens.as_slice() {
         [(_, _, kind), (_, _, id), ..] => {
             kind.eq_ignore_ascii_case("nuget") && id.eq_ignore_ascii_case(package)
         }
         _ => false,
     }
 }
-
-const PAKET_OPERATORS: [&str; 7] = [">=", "<=", "==", "~>", "@>", ">", "<"];
 
 fn paket_operator_prefix(token: &str) -> Option<&str> {
     PAKET_OPERATORS
@@ -1350,8 +1350,10 @@ fn is_paket_version(token: &str) -> bool {
 
 fn parse_paket_declaration(line: &str) -> Result<PaketDeclaration<'_>, DxError> {
     let tokens = paket_tokens(line);
-    let (id, rest) = match tokens.as_slice() {
-        [(_, _, kind), (_, _, id), rest @ ..] if kind.eq_ignore_ascii_case("nuget") => (*id, rest),
+    let (id, rest) = match *tokens.as_slice() {
+        [(_, _, kind), (_, _, id), ref rest @ ..] if kind.eq_ignore_ascii_case("nuget") => {
+            (id, rest)
+        }
         _ => return Err(DxError::failure("not a nuget declaration")),
     };
     let mut index = 0usize;
@@ -1419,12 +1421,12 @@ pub(super) fn plan_github_workflow(
     version: &WidenVersion,
     tag: Option<&str>,
 ) -> Result<String, EditError> {
-    match version {
-        WidenVersion::GitTag(tag) => Err(EditError::NeedsSha {
+    match *version {
+        WidenVersion::GitTag(ref tag) => Err(EditError::NeedsSha {
             package: package.to_owned(),
             tag: tag.clone(),
         }),
-        WidenVersion::GitCommit(sha) => {
+        WidenVersion::GitCommit(ref sha) => {
             let unsupported = |reason: String| EditError::UnsupportedManifest {
                 manifest: WORKFLOW_DIR.to_owned(),
                 reason,
@@ -1447,25 +1449,23 @@ pub(super) fn plan_github_workflow(
                 .pins
                 .iter()
                 .enumerate()
-                .filter(|(_, pin)| targets_package(pin.kind, &pin.value))
+                .filter(|entry| targets_package(entry.1.kind, &entry.1.value))
                 .map(|(index, _)| index)
                 .collect();
-            match matched.as_slice() {
+            match *matched.as_slice() {
                 [] => Err(EditError::NotFound {
                     manifest: WORKFLOW_DIR.to_owned(),
                     package: package.to_owned(),
                 }),
-                [index] => {
+                [ref index] => {
                     let Some(pin) = parsed.pins.get(*index) else {
                         return Err(unsupported(format!(
                             "{package:?} has no replaceable @SHA pin"
                         )));
                     };
                     let no_pin = || unsupported(format!("{package:?} has no replaceable @SHA pin"));
-                    let renamed = match tag {
-                        Some(tag) => gha::replace_version_comment(content, pin, tag),
-                        None => None,
-                    };
+                    let renamed =
+                        tag.and_then(|tag| gha::replace_version_comment(content, pin, tag));
                     let base = renamed.as_deref().unwrap_or(content);
                     let out = gha::replace_pin_reference(base, pin, sha).ok_or_else(no_pin)?;
                     let reparsed = gha::parse_workflow_pins(&out)
@@ -1477,8 +1477,8 @@ pub(super) fn plan_github_workflow(
                             |(at, (after, before))| {
                                 if at == *index {
                                     after.value == expected
-                                        && match (&renamed, tag) {
-                                            (Some(_), Some(tag)) => after
+                                        && match (renamed.is_some(), tag) {
+                                            (true, Some(tag)) => after
                                                 .comment
                                                 .as_deref()
                                                 .is_some_and(|cand| cand.starts_with(tag)),
@@ -1494,7 +1494,7 @@ pub(super) fn plan_github_workflow(
                     }
                     Ok(out)
                 }
-                many => Err(EditError::Ambiguous {
+                ref many => Err(EditError::Ambiguous {
                     manifest: WORKFLOW_DIR.to_owned(),
                     package: package.to_owned(),
                     count: many.len(),
@@ -1531,9 +1531,6 @@ pub(super) fn is_target_shape(text: &str) -> Result<bool, EditError> {
         || text == manifest_of("npm")?
         || text == manifest_of("cargo")?)
 }
-
-const BAZEL_CHARSET: &str = "bazel modules use [A-Za-z0-9_.-] only (or .bazelversion)";
-const GITHUB_ACTIONS_CHARSET: &str = "github-actions owner/repo use [A-Za-z0-9_.-] only";
 
 pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), EditError> {
     let invalid = |reason: &'static str| EditError::InvalidPackage {

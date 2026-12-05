@@ -1,15 +1,3 @@
-use dependency_sets::HexBackend;
-use dependency_sets::NpmBackend;
-use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, Selection};
-use dx_adopt::lock_hubs;
-use dx_error::DxError;
-use dx_process::rc;
-use dx_process::root_lock;
-use dx_process::shell;
-use std::path::Path;
-use std::path::PathBuf;
-use std::sync::OnceLock;
-
 mod bazel;
 mod cabal;
 mod cargo;
@@ -26,6 +14,99 @@ mod resolver;
 mod ruby;
 mod swiftpm;
 mod uv;
+
+use dependency_sets::HexBackend;
+use dependency_sets::NpmBackend;
+use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, Selection};
+use dx_adopt::lock_hubs;
+use dx_error::DxError;
+use dx_process::rc;
+use dx_process::root_lock;
+use dx_process::shell;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+const GO_HOST_ENV: [&str; 9] = [
+    "GOPROXY",
+    "GOPRIVATE",
+    "GONOPROXY",
+    "GONOSUMDB",
+    "GONOSUMCHECK",
+    "GOSUMDB",
+    "GOINSECURE",
+    "GOVCS",
+    "GOAUTH",
+];
+
+const UV_HOST_ENV: [&str; 11] = [
+    "UV_INDEX_URL",
+    "UV_EXTRA_INDEX_URL",
+    "UV_DEFAULT_INDEX",
+    "UV_INDEX",
+    "UV_FIND_LINKS",
+    "UV_NO_INDEX",
+    "UV_INDEX_STRATEGY",
+    "UV_CONFIG_FILE",
+    "UV_EXCLUDE_NEWER",
+    "UV_INSECURE_HOST",
+    "UV_NO_BUILD_ISOLATION",
+];
+
+const UV_HOST_ENV_REASON: &str = "unset UV_INDEX_URL, UV_EXTRA_INDEX_URL, UV_DEFAULT_INDEX, UV_INDEX, UV_FIND_LINKS, UV_NO_INDEX, UV_INDEX_STRATEGY, UV_CONFIG_FILE, UV_EXCLUDE_NEWER, UV_INSECURE_HOST and UV_NO_BUILD_ISOLATION: uv reads them from the environment even with --no-config, and they change which packages resolve";
+
+/// The uv bin var constant.
+pub const UV_BIN_VAR: &str = "DX_UV_BIN";
+
+/// The uv python var constant.
+pub const UV_PYTHON_VAR: &str = "DX_UV_PYTHON";
+
+/// The uv label constant.
+pub const UV_LABEL: &str = "@dx_tools//:uv";
+
+/// The uv version line constant.
+pub const UV_VERSION_LINE: &str = "uv 0.13.7";
+
+const UV_BIN_WHAT: &str = "the pinned uv 0.13.7 from @dx_tools//:uv";
+
+const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
+
+/// The yarn bin var constant.
+pub const YARN_BIN_VAR: &str = "DX_YARN_BIN";
+
+/// The npm bin var constant.
+pub const NPM_BIN_VAR: &str = "DX_NPM_BIN";
+
+/// The npm config env constant.
+pub const NPM_CONFIG_ENV: [&str; 2] = ["npm_config_globalconfig", "npm_config_userconfig"];
+
+const MAVEN_REPIN_ENV: [&str; 2] = ["REPIN", "RULES_JVM_EXTERNAL_REPIN"];
+
+const MAVEN_COURSIER_ENV: [&str; 5] = [
+    "COURSIER_MIRRORS",
+    "COURSIER_REPOSITORIES",
+    "COURSIER_CREDENTIALS",
+    "COURSIER_CONFIG_DIR",
+    "SCALA_CLI_CONFIG",
+];
+
+const GO_HOST_ENV_REASON: &str = "unset GOPROXY, GOPRIVATE, GONOPROXY, GONOSUMDB, GONOSUMCHECK, GOSUMDB, GOINSECURE, GOVCS and GOAUTH: go sets always use the default public proxy and checksum database, dx does not read go_deps.config(go_env=...), and private modules are not supported; host values can also weaken checksum verification";
+
+const MAVEN_ONE_PACKAGE: &str =
+    "maven pins are exact in MODULE.bazel; select the set without a package";
+
+const CARGO_CHECK_SELECTIVE: &str =
+    "crate_universe checks the whole lock file; select the set without a package";
+
+const CARGO_ONE_PACKAGE: &str = "crate_universe repins one crate per run; select one package per cargo set, or the set without a package";
+
+const CARGO_RESERVED: &str =
+    "crate_universe reads this crate name as a repin mode; select the set without a package";
+
+/// The downloader config env constant.
+pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
+
+const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp"; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// The backend plan type.
@@ -79,34 +160,6 @@ pub struct StagedRun {
     /// The tool field.
     pub tool: StagedTool,
 }
-
-const GO_HOST_ENV: [&str; 9] = [
-    "GOPROXY",
-    "GOPRIVATE",
-    "GONOPROXY",
-    "GONOSUMDB",
-    "GONOSUMCHECK",
-    "GOSUMDB",
-    "GOINSECURE",
-    "GOVCS",
-    "GOAUTH",
-];
-
-const UV_HOST_ENV: [&str; 11] = [
-    "UV_INDEX_URL",
-    "UV_EXTRA_INDEX_URL",
-    "UV_DEFAULT_INDEX",
-    "UV_INDEX",
-    "UV_FIND_LINKS",
-    "UV_NO_INDEX",
-    "UV_INDEX_STRATEGY",
-    "UV_CONFIG_FILE",
-    "UV_EXCLUDE_NEWER",
-    "UV_INSECURE_HOST",
-    "UV_NO_BUILD_ISOLATION",
-];
-
-const UV_HOST_ENV_REASON: &str = "unset UV_INDEX_URL, UV_EXTRA_INDEX_URL, UV_DEFAULT_INDEX, UV_INDEX, UV_FIND_LINKS, UV_NO_INDEX, UV_INDEX_STRATEGY, UV_CONFIG_FILE, UV_EXCLUDE_NEWER, UV_INSECURE_HOST and UV_NO_BUILD_ISOLATION: uv reads them from the environment even with --no-config, and they change which packages resolve";
 
 impl StagedRun {
     /// Argv.
@@ -175,51 +228,27 @@ impl StagedRun {
     }
 
     #[must_use]
+    /// Inputs dir.
+    #[inline]
+    pub fn inputs_dir(&self, scratch: &Path) -> PathBuf {
+        scratch.join("out")
+    }
+
+    #[must_use]
     /// Tool name.
     #[inline]
-    pub fn tool_name(&self) -> &'static str {
+    pub const fn tool_name(&self) -> &'static str {
         match self.tool {
             StagedTool::GoModDownload => "go",
             StagedTool::MixDeps => "mix",
             StagedTool::Rebar3 => "rebar3",
         }
     }
-
-    #[must_use]
-    /// Inputs dir.
-    #[inline]
-    pub fn inputs_dir(&self, scratch: &Path) -> PathBuf {
-        scratch.join("out")
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 /// The backend error type.
 pub enum BackendError {
-    #[error("{detail}")]
-    /// The hubs case.
-    Hubs { detail: String },
-    #[error("unsupported selective update for {set}: {reason}")]
-    /// The unsupported case.
-    Unsupported { set: String, reason: &'static str },
-    #[error(
-        "offline_required: cannot update {set} without network (re-run without --offline once connected)"
-    )]
-    /// The offline required case.
-    OfflineRequired { set: String },
-    #[error(
-        "frozen_locked: cannot change {set} resolution while frozen (re-run without --frozen to allow resolver changes)"
-    )]
-    /// The frozen locked case.
-    FrozenLocked { set: String },
-    #[error("invalid_path: cannot update {set}: {path} is not valid UTF-8")]
-    /// The non utf8 path case.
-    NonUtf8Path { set: String, path: String },
-    #[error(
-        "no_cache_dir: cannot run {tool} for {set}: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory"
-    )]
-    /// The no cache dir case.
-    NoCacheDir { set: String, tool: &'static str },
     #[error("backend_unavailable: cannot run {tool} for {set}: set {var} to the absolute path of {what}; PATH is never searched{}", resolution_suffix(.detail))]
     /// The backend unavailable case.
     BackendUnavailable {
@@ -234,34 +263,69 @@ pub enum BackendError {
         /// The detail field.
         detail: Option<String>,
     },
-}
-
-fn resolution_suffix(detail: &Option<String>) -> String {
-    detail
-        .as_ref()
-        .map(|detail| format!("; Bazel resolution failed: {detail}"))
-        .unwrap_or_default()
+    #[error(
+        "frozen_locked: cannot change {set} resolution while frozen (re-run without --frozen to allow resolver changes)"
+    )]
+    /// The frozen locked case.
+    FrozenLocked {
+        /// The set field.
+        set: String,
+    },
+    #[error("{detail}")]
+    /// The hubs case.
+    Hubs {
+        /// The detail field.
+        detail: String,
+    },
+    #[error(
+        "no_cache_dir: cannot run {tool} for {set}: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory"
+    )]
+    /// The no cache dir case.
+    NoCacheDir {
+        /// The set field.
+        set: String,
+        /// The tool field.
+        tool: &'static str,
+    },
+    #[error("invalid_path: cannot update {set}: {path} is not valid UTF-8")]
+    /// The non utf8 path case.
+    NonUtf8Path {
+        /// The set field.
+        set: String,
+        /// The path field.
+        path: String,
+    },
+    #[error(
+        "offline_required: cannot update {set} without network (re-run without --offline once connected)"
+    )]
+    /// The offline required case.
+    OfflineRequired {
+        /// The set field.
+        set: String,
+    },
+    #[error("unsupported selective update for {set}: {reason}")]
+    /// The unsupported case.
+    Unsupported {
+        /// The set field.
+        set: String,
+        /// The reason field.
+        reason: &'static str,
+    },
 }
 
 impl BackendError {
     #[must_use]
     /// Code.
     #[inline]
-    pub fn code(&self) -> &'static str {
-        match self {
-            Self::Unsupported { set: _, reason: _ } => "unsupported",
-            Self::OfflineRequired { set: _ } => "offline_required",
-            Self::FrozenLocked { set: _ } => "frozen_locked",
-            Self::NonUtf8Path { set: _, path: _ } => "invalid_path",
-            Self::BackendUnavailable {
-                set: _,
-                tool: _,
-                var: _,
-                what: _,
-                detail: _,
-            } => "backend_unavailable",
-            Self::NoCacheDir { set: _, tool: _ } => "no_cache_dir",
-            Self::Hubs { detail: _ } => "setup_hubs",
+    pub const fn code(&self) -> &'static str {
+        match *self {
+            Self::Unsupported { .. } => "unsupported",
+            Self::OfflineRequired { .. } => "offline_required",
+            Self::FrozenLocked { .. } => "frozen_locked",
+            Self::NonUtf8Path { .. } => "invalid_path",
+            Self::BackendUnavailable { .. } => "backend_unavailable",
+            Self::NoCacheDir { .. } => "no_cache_dir",
+            Self::Hubs { .. } => "setup_hubs",
         }
     }
 }
@@ -270,45 +334,17 @@ impl From<BackendError> for DxError {
     #[inline]
     fn from(error: BackendError) -> Self {
         match error {
-            BackendError::BackendUnavailable {
-                set: _,
-                tool: _,
-                var: _,
-                what: _,
-                detail: _,
+            BackendError::BackendUnavailable { .. } | BackendError::NoCacheDir { .. } => {
+                Self::infra(error.to_string())
             }
-            | BackendError::NoCacheDir { set: _, tool: _ } => Self::infra(error.to_string()),
-            BackendError::Hubs { detail: _ }
-            | BackendError::Unsupported { set: _, reason: _ }
-            | BackendError::OfflineRequired { set: _ }
-            | BackendError::FrozenLocked { set: _ }
-            | BackendError::NonUtf8Path { set: _, path: _ } => Self::failure(error.to_string()),
+            BackendError::Hubs { .. }
+            | BackendError::Unsupported { .. }
+            | BackendError::OfflineRequired { .. }
+            | BackendError::FrozenLocked { .. }
+            | BackendError::NonUtf8Path { .. } => Self::failure(error.to_string()),
         }
     }
 }
-
-/// The uv bin var constant.
-pub const UV_BIN_VAR: &str = "DX_UV_BIN";
-
-/// The uv python var constant.
-pub const UV_PYTHON_VAR: &str = "DX_UV_PYTHON";
-
-/// The uv label constant.
-pub const UV_LABEL: &str = "@dx_tools//:uv";
-
-#[must_use]
-/// Uv python label.
-#[inline]
-pub fn uv_python_label() -> Option<&'static str> {
-    dx_families::command("python", "python_interpreter")
-}
-
-/// The uv version line constant.
-pub const UV_VERSION_LINE: &str = "uv 0.13.7";
-
-const UV_BIN_WHAT: &str = "the pinned uv 0.13.7 from @dx_tools//:uv";
-
-const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 /// The uv closure type.
@@ -327,11 +363,59 @@ pub struct UvClosure {
     pub yarn: Option<String>,
 }
 
-/// The yarn bin var constant.
-pub const YARN_BIN_VAR: &str = "DX_YARN_BIN";
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The check plan type.
+pub enum CheckPlan {
+    /// The pinned case.
+    Pinned,
+    /// The run case.
+    Run {
+        /// The argv field.
+        argv: Vec<String>,
+        /// The env field.
+        env: Vec<(String, String)>,
+    },
+    /// The sequence case.
+    Sequence(Vec<Run>),
+    /// The staged case.
+    Staged(StagedRun),
+    /// The unavailable case.
+    Unavailable,
+}
 
-/// The npm bin var constant.
-pub const NPM_BIN_VAR: &str = "DX_NPM_BIN";
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The dir run type.
+pub struct DirRun {
+    /// The argv field.
+    pub argv: Vec<String>,
+    /// The dir field.
+    pub dir: String,
+    /// The env field.
+    pub env: Vec<(String, String)>,
+}
+
+impl From<dx_adopt::AdoptError> for BackendError {
+    #[inline]
+    fn from(error: dx_adopt::AdoptError) -> Self {
+        Self::Hubs {
+            detail: error.to_string(),
+        }
+    }
+}
+
+fn resolution_suffix(detail: &Option<String>) -> String {
+    detail
+        .as_ref()
+        .map(|detail| format!("; Bazel resolution failed: {detail}"))
+        .unwrap_or_default()
+}
+
+#[must_use]
+/// Uv python label.
+#[inline]
+pub fn uv_python_label() -> Option<&'static str> {
+    dx_families::command("python", "python_interpreter")
+}
 
 fn node_tool(
     set: &ResolvedSet,
@@ -340,8 +424,8 @@ fn node_tool(
     var: &'static str,
     what: &'static str,
 ) -> Result<String, BackendError> {
-    match path {
-        Some(path) if Path::new(path).is_absolute() => Ok(path.clone()),
+    match *path {
+        Some(ref path) if Path::new(path).is_absolute() => Ok(path.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: set.name.clone(),
             tool,
@@ -368,13 +452,15 @@ fn set_dir(workspace: &Path, set: &ResolvedSet) -> Result<String, BackendError> 
         "." => workspace.to_path_buf(),
         dir => workspace.join(dir),
     };
-    match path.to_str() {
-        Some(dir) => Ok(dir.to_owned()),
-        None => Err(BackendError::NonUtf8Path {
-            set: set.name.clone(),
-            path: path.display().to_string(),
-        }),
-    }
+    path.to_str().map_or_else(
+        || {
+            Err(BackendError::NonUtf8Path {
+                set: set.name.clone(),
+                path: path.display().to_string(),
+            })
+        },
+        |dir| Ok(dir.to_owned()),
+    )
 }
 
 fn configured_node_argv(
@@ -409,33 +495,10 @@ fn configured_node_argv(
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-/// The check plan type.
-pub enum CheckPlan {
-    /// The pinned case.
-    Pinned,
-    /// The run case.
-    Run {
-        /// The argv field.
-        argv: Vec<String>,
-        /// The env field.
-        env: Vec<(String, String)>,
-    },
-    /// The sequence case.
-    Sequence(Vec<Run>),
-    /// The staged case.
-    Staged(StagedRun),
-    /// The unavailable case.
-    Unavailable,
-}
-
-/// The npm config env constant.
-pub const NPM_CONFIG_ENV: [&str; 2] = ["npm_config_globalconfig", "npm_config_userconfig"];
-
 #[must_use]
 /// Null device.
 #[inline]
-pub fn null_device() -> &'static str {
+pub const fn null_device() -> &'static str {
     if cfg!(windows) { "NUL" } else { "/dev/null" }
 }
 
@@ -486,18 +549,6 @@ pub fn maven_pin_argv(head: &dx_process::BazelHead, repository: &str) -> Vec<Str
     };
     bazel(&pin_head, "run", &[&format!("@{repository}//:pin")])
 }
-
-const MAVEN_REPIN_ENV: [&str; 2] = ["REPIN", "RULES_JVM_EXTERNAL_REPIN"];
-
-const MAVEN_COURSIER_ENV: [&str; 5] = [
-    "COURSIER_MIRRORS",
-    "COURSIER_REPOSITORIES",
-    "COURSIER_CREDENTIALS",
-    "COURSIER_CONFIG_DIR",
-    "SCALA_CLI_CONFIG",
-];
-
-const GO_HOST_ENV_REASON: &str = "unset GOPROXY, GOPRIVATE, GONOPROXY, GONOSUMDB, GONOSUMCHECK, GOSUMDB, GOINSECURE, GOVCS and GOAUTH: go sets always use the default public proxy and checksum database, dx does not read go_deps.config(go_env=...), and private modules are not supported; host values can also weaken checksum verification";
 
 /// Host env refusal.
 #[inline]
@@ -575,15 +626,6 @@ fn maven_repository(set: &ResolvedSet) -> Result<&str, BackendError> {
         "maven sets must name their rules_jvm_external repository hub in MODULE.bazel",
     )
 }
-
-const MAVEN_ONE_PACKAGE: &str =
-    "maven pins are exact in MODULE.bazel; select the set without a package";
-
-const CARGO_CHECK_SELECTIVE: &str =
-    "crate_universe checks the whole lock file; select the set without a package";
-const CARGO_ONE_PACKAGE: &str = "crate_universe repins one crate per run; select one package per cargo set, or the set without a package";
-const CARGO_RESERVED: &str =
-    "crate_universe reads this crate name as a repin mode; select the set without a package";
 
 #[must_use]
 /// Cargo reserved repin.
@@ -669,17 +711,6 @@ pub fn resolver_build_argv(head: &dx_process::BazelHead, resolvers: &[&str]) -> 
 #[inline]
 pub fn resolver_run_argv(head: &dx_process::BazelHead, resolver: &str, dir: &str) -> Vec<String> {
     bazel(head, "run", &[resolver, "--", "--dir", dir])
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-/// The dir run type.
-pub struct DirRun {
-    /// The argv field.
-    pub argv: Vec<String>,
-    /// The dir field.
-    pub dir: String,
-    /// The env field.
-    pub env: Vec<(String, String)>,
 }
 
 /// Plan configured bazel lock.
@@ -776,9 +807,6 @@ pub fn plan_ruby_lock(
     })
 }
 
-/// The downloader config env constant.
-pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
-
 #[must_use]
 /// Resolver env.
 #[inline]
@@ -805,10 +833,10 @@ fn with_env(env: &mut Vec<(String, String)>, extra: &[(String, String)]) {
 }
 
 fn plan_with_env(mut plan: BackendPlan, extra: &[(String, String)]) -> BackendPlan {
-    match &mut plan {
-        BackendPlan::Run { env, argv: _ } => with_env(env, extra),
-        BackendPlan::Staged(run) => with_env(&mut run.env, extra),
-        BackendPlan::Sequence(runs) => runs
+    match plan {
+        BackendPlan::Run { ref mut env, .. } => with_env(env, extra),
+        BackendPlan::Staged(ref mut run) => with_env(&mut run.env, extra),
+        BackendPlan::Sequence(ref mut runs) => runs
             .iter_mut()
             .for_each(|run| with_env(&mut run.env, extra)),
         BackendPlan::Noop => {}
@@ -817,10 +845,10 @@ fn plan_with_env(mut plan: BackendPlan, extra: &[(String, String)]) -> BackendPl
 }
 
 fn check_with_env(mut plan: CheckPlan, extra: &[(String, String)]) -> CheckPlan {
-    match &mut plan {
-        CheckPlan::Run { env, argv: _ } => with_env(env, extra),
-        CheckPlan::Staged(run) => with_env(&mut run.env, extra),
-        CheckPlan::Sequence(runs) => runs
+    match plan {
+        CheckPlan::Run { ref mut env, .. } => with_env(env, extra),
+        CheckPlan::Staged(ref mut run) => with_env(&mut run.env, extra),
+        CheckPlan::Sequence(ref mut runs) => runs
             .iter_mut()
             .for_each(|run| with_env(&mut run.env, extra)),
         CheckPlan::Pinned | CheckPlan::Unavailable => {}
@@ -1119,8 +1147,8 @@ fn closure_path(
     var: &'static str,
     what: &'static str,
 ) -> Result<String, BackendError> {
-    match path {
-        Some(path) if Path::new(path).is_absolute() => Ok(path.clone()),
+    match *path {
+        Some(ref path) if Path::new(path).is_absolute() => Ok(path.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: name.to_owned(),
             tool: "uv",
@@ -1258,8 +1286,6 @@ fn tool_cache(set: &ResolvedSet, tool: &'static str, name: &str) -> Result<Strin
         })
 }
 
-const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp"; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
-
 fn swift_identity(name: &str) -> String {
     name.rsplit('/').next().unwrap_or(name).to_ascii_lowercase()
 }
@@ -1349,15 +1375,6 @@ fn bazel(head: &dx_process::BazelHead, verb: &str, args: &[&str]) -> Vec<String>
     let mut argv = head.argv(verb);
     argv.extend(strings(args));
     argv
-}
-
-impl From<dx_adopt::AdoptError> for BackendError {
-    #[inline]
-    fn from(error: dx_adopt::AdoptError) -> Self {
-        Self::Hubs {
-            detail: error.to_string(),
-        }
-    }
 }
 
 #[cfg(test)]

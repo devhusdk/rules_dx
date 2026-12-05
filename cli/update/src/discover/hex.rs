@@ -1,11 +1,14 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
+use core::cmp::Ordering;
 use serde_json::Value;
-use std::cmp::Ordering;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://hex.pm";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     lockfiles: &[String],
@@ -30,7 +33,7 @@ pub fn outdated(
 }
 
 fn locked_packages(lock: &str) -> Vec<(String, String)> {
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(lock) else {
+    let Ok(json) = serde_json::from_str::<Value>(lock) else {
         return Vec::new();
     };
     json.get("packages")
@@ -45,7 +48,7 @@ fn locked_packages(lock: &str) -> Vec<(String, String)> {
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxError> {
-    let json: serde_json::Value =
+    let json: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let releases = json
         .get("releases")
@@ -57,7 +60,7 @@ fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxE
         .map(str::to_owned);
     if prereleases || best.is_none() {
         for entry in releases {
-            let Some(version) = entry.get("version").and_then(serde_json::Value::as_str) else {
+            let Some(version) = entry.get("version").and_then(Value::as_str) else {
                 continue;
             };
             let newer = best
@@ -71,10 +74,8 @@ fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxE
     let best = best.ok_or_else(|| DxError::failure("no version"))?;
     let published = releases
         .iter()
-        .find(|entry| {
-            entry.get("version").and_then(serde_json::Value::as_str) == Some(best.as_str())
-        })
-        .and_then(|entry| entry.get("inserted_at").and_then(serde_json::Value::as_str))
+        .find(|entry| entry.get("version").and_then(Value::as_str) == Some(best.as_str()))
+        .and_then(|entry| entry.get("inserted_at").and_then(Value::as_str))
         .map(str::to_owned);
     Ok((best, published))
 }

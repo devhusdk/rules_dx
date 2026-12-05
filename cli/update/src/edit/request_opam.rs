@@ -2,17 +2,17 @@ use super::{EditError, WidenVersion};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Kind {
-    Str,
+    Close,
     Op,
     Open,
-    Close,
     Other(char),
+    Str,
 }
 
 struct Token {
+    end: usize,
     kind: Kind,
     start: usize,
-    end: usize,
 }
 
 fn tokens(text: &str) -> Vec<Token> {
@@ -68,7 +68,7 @@ pub(super) fn plan_opam(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Opam(new) = version else {
+    let WidenVersion::Opam(ref new) = *version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected an opam version".to_owned(),
@@ -88,13 +88,13 @@ pub(super) fn plan_opam(
     if all.first().map(|tok| tok.kind) != Some(Kind::Other('[')) {
         return Err(unsupported("depends is not a list"));
     }
-    let mut depth = 0_i32;
+    let mut depth = 0i32;
     let mut list_end = all.len();
     for (idx, token) in all.iter().enumerate() {
         match token.kind {
             Kind::Open => depth = depth.saturating_add(1),
             Kind::Close => depth = depth.saturating_sub(1),
-            Kind::Other(']') if depth == 0 => {
+            Kind::Other(']') if depth == 0i32 => {
                 list_end = idx;
                 break;
             }
@@ -107,13 +107,13 @@ pub(super) fn plan_opam(
     let text_of =
         |tok: &Token| content.get(base.saturating_add(tok.start)..base.saturating_add(tok.end));
     let mut hits = Vec::new();
-    let mut depth = 0_i32;
+    let mut depth = 0i32;
     for (idx, token) in list.iter().enumerate() {
         match token.kind {
             Kind::Open => depth = depth.saturating_add(1),
             Kind::Close => depth = depth.saturating_sub(1),
             Kind::Str
-                if depth == 0
+                if depth == 0i32
                     && text_of(token).is_some_and(|text| text.trim_matches('"') == package) =>
             {
                 hits.push(idx);
@@ -121,10 +121,10 @@ pub(super) fn plan_opam(
             Kind::Str | Kind::Op | Kind::Other(_) => {}
         }
     }
-    let index = match hits.as_slice() {
+    let index = match *hits.as_slice() {
         [] => return Err(not_found()),
-        [index] => *index,
-        many => {
+        [ref index] => *index,
+        ref many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -134,7 +134,7 @@ pub(super) fn plan_opam(
     };
     let block: Vec<&Token> =
         if list.get(index.saturating_add(1)).map(|tok| tok.kind) == Some(Kind::Open) {
-            let mut depth = 0_i32;
+            let mut depth = 0i32;
             let mut block = Vec::new();
             for token in list.iter().skip(index.saturating_add(1)) {
                 match token.kind {
@@ -143,7 +143,7 @@ pub(super) fn plan_opam(
                     Kind::Str | Kind::Op | Kind::Other(_) => {}
                 }
                 block.push(token);
-                if depth == 0 {
+                if depth == 0i32 {
                     break;
                 }
             }
@@ -164,7 +164,7 @@ pub(super) fn plan_opam(
         })
         .filter_map(|word| word.get(2).copied())
         .collect();
-    let [constraint] = constraints.as_slice() else {
+    let [constraint] = *constraints.as_slice() else {
         return Err(unsupported(
             "the dependency needs exactly one literal version constraint",
         ));

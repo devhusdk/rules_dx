@@ -1,18 +1,24 @@
+use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
-use dx_module_bazel::{ModuleError, ModuleFile, Value, compare_module_versions};
-use std::collections::BTreeMap;
+use dx_module_bazel::{ModuleError, ModuleFile, compare_module_versions};
 
 /// The upstream script constant.
 pub const UPSTREAM_SCRIPT: &str = "patches/upstream.py";
+
 /// The upstream target constant.
 pub const UPSTREAM_TARGET: &str = "//patches:upstream";
+
 /// The readme constant.
 pub const README: &str = "patches/README.md";
+
 /// The readme target constant.
 pub const README_TARGET: &str = "//patches:update_readme";
+
 /// The users constant.
 pub const USERS: &str = "patches/users.bzl";
+
 const MODULE_LIST: &str = "USER_MODULES";
+
 const BCR_MERGED: &str = "the BCR";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -28,21 +34,20 @@ pub struct Patch {
 
 impl Patch {
     #[must_use]
-    /// Package.
-    #[inline]
-    pub fn package(&self) -> &str {
-        self.path
-            .rsplit_once('/')
-            .map_or("", |(package, _)| package)
-    }
-
-    #[must_use]
     /// File.
     #[inline]
     pub fn file(&self) -> &str {
         self.path
             .rsplit_once('/')
             .map_or(&self.path, |(_, file)| file)
+    }
+    #[must_use]
+    /// Package.
+    #[inline]
+    pub fn package(&self) -> &str {
+        self.path
+            .rsplit_once('/')
+            .map_or("", |(package, _)| package)
     }
 }
 
@@ -152,7 +157,7 @@ fn without_entry(text: &str, lists: &[&str], key: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut block: Option<(&str, &str, Vec<&str>)> = None;
     for line in text.split_inclusive('\n') {
-        if let Some((header, close, kept)) = &mut block {
+        if let Some((ref mut header, ref mut close, ref mut kept)) = block {
             if line.trim_end() == *close {
                 if kept.is_empty() {
                     let (name, _) = header.split_once(" = ").unwrap_or((header, ""));
@@ -160,7 +165,9 @@ fn without_entry(text: &str, lists: &[&str], key: &str) -> String {
                     out.push_str(if *close == "}" { " = {}\n" } else { " = []\n" });
                 } else {
                     out.push_str(header);
-                    kept.iter().for_each(|entry| out.push_str(entry));
+                    for entry in kept.iter() {
+                        out.push_str(entry);
+                    }
                     out.push_str(line);
                 }
                 block = None;
@@ -209,10 +216,8 @@ pub fn override_versions(module: &ModuleFile) -> BTreeMap<String, String> {
     module
         .calls_named("single_version_override")
         .filter_map(|call| {
-            let Some(Value::Str(version)) = call.arg("version") else {
-                return None;
-            };
-            Some((call.str("module_name")?.to_owned(), version.value.clone()))
+            let version = call.str("version")?;
+            Some((call.str("module_name")?.to_owned(), version.to_owned()))
         })
         .collect()
 }
@@ -222,6 +227,8 @@ mod tests {
     use super::*;
 
     const MODULE: &str = "bazel_dep(name = \"m\", version = \"1.0.0\")\n\nsingle_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n        \"//patches/m:b.patch\",\n        \"@other//patches:c.patch\",\n    ],\n    version = \"1.0.0\",\n)\n\nsingle_version_override(\n    module_name = \"plain\",\n    version = \"2.0.0\",\n)\n";
+
+    const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n    \"mm\": \"mm\",\n}\n\ndef _impl(ctx):\n    \"m\",\n";
 
     fn module() -> ModuleFile {
         ModuleFile::parse(MODULE).expect("parses")
@@ -284,8 +291,6 @@ mod tests {
             "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `b.patch` | b |\n| `n` | 1.0.0 | `a.patch` | n |\n",
         );
     }
-
-    const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n    \"mm\": \"mm\",\n}\n\ndef _impl(ctx):\n    \"m\",\n";
 
     #[test]
     fn dropping_a_module_takes_it_off_the_users_list() {

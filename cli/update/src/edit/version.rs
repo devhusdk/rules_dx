@@ -1,66 +1,117 @@
 use super::sets::UpdateSet;
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Widen version.
 pub enum WidenVersion {
-    Semver(semver::Version),
-    GitTag(String),
-    GitCommit(String),
-    Gem(String),
+    /// The Cpan variant.
     Cpan(String),
-    Opam(String),
-    Release(String),
+    /// The Digest variant.
     Digest(String),
+    /// The Gem variant.
+    Gem(String),
+    /// The `GitCommit` variant.
+    GitCommit(String),
+    /// The `GitTag` variant.
+    GitTag(String),
+    /// The Opam variant.
+    Opam(String),
+    /// The Release variant.
+    Release(String),
+    /// The Semver variant.
+    Semver(semver::Version),
 }
 
 impl WidenVersion {
     #[must_use]
+    /// Display.
+    #[inline]
     pub fn display(&self) -> String {
-        match self {
-            WidenVersion::Semver(version) => version.to_string(),
-            WidenVersion::GitTag(tag) => tag.clone(),
-            WidenVersion::GitCommit(sha) => sha.clone(),
-            WidenVersion::Gem(version)
-            | WidenVersion::Cpan(version)
-            | WidenVersion::Opam(version)
-            | WidenVersion::Release(version) => version.clone(),
-            WidenVersion::Digest(digest) => digest.clone(),
+        match *self {
+            Self::Semver(ref version) => version.to_string(),
+            Self::GitTag(ref tag) => tag.clone(),
+            Self::GitCommit(ref sha) => sha.clone(),
+            Self::Gem(ref version)
+            | Self::Cpan(ref version)
+            | Self::Opam(ref version)
+            | Self::Release(ref version) => version.clone(),
+            Self::Digest(ref digest) => digest.clone(),
         }
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// Version error.
 pub enum VersionError {
     #[error("empty version")]
+    /// The Empty variant.
     Empty,
-    #[error("invalid version {version:?} for set {set}: expected exact stable semver (e.g. 1.2.3)")]
-    InvalidSemver { set: &'static str, version: String },
-    #[error(
-        "prerelease version {version:?} follows upstream resolver and project config, never a private dx policy"
-    )]
-    Prerelease { version: String },
+    #[error("invalid digest {version:?} for set {set}: expected sha256: followed by 64 hex digits")]
+    /// The `InvalidDigest` variant.
+    InvalidDigest {
+        /// The set field.
+        set: &'static str,
+        /// The version field.
+        version: String,
+    },
     #[error(
         "invalid version {version:?} for set {set}: expected a Git tag (e.g. v4) or a 40/64-char commit SHA"
     )]
-    InvalidGit { set: &'static str, version: String },
-    #[error("invalid digest {version:?} for set {set}: expected sha256: followed by 64 hex digits")]
-    InvalidDigest { set: &'static str, version: String },
+    /// The `InvalidGit` variant.
+    InvalidGit {
+        /// The set field.
+        set: &'static str,
+        /// The version field.
+        version: String,
+    },
     #[error(
         "invalid release version {version:?} for set {set}: expected digits, letters, '.', '-', '_' or '+' starting with a digit"
     )]
-    InvalidRelease { set: &'static str, version: String },
+    /// The `InvalidRelease` variant.
+    InvalidRelease {
+        /// The set field.
+        set: &'static str,
+        /// The version field.
+        version: String,
+    },
+    #[error("invalid version {version:?} for set {set}: expected exact stable semver (e.g. 1.2.3)")]
+    /// The `InvalidSemver` variant.
+    InvalidSemver {
+        /// The set field.
+        set: &'static str,
+        /// The version field.
+        version: String,
+    },
+    #[error(
+        "prerelease version {version:?} follows upstream resolver and project config, never a private dx policy"
+    )]
+    /// The Prerelease variant.
+    Prerelease {
+        /// The version field.
+        version: String,
+    },
 }
 
 #[must_use]
+/// Is stable.
+#[inline]
 pub fn is_stable(version: &semver::Version) -> bool {
     version.pre.is_empty()
 }
 
 #[must_use]
+/// Compare.
+#[inline]
 pub fn compare(left: &semver::Version, right: &semver::Version) -> Ordering {
     left.cmp(right)
 }
 
+/// Parse.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse(set: UpdateSet, text: &str) -> Result<WidenVersion, VersionError> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -128,13 +179,15 @@ fn parse_semver(set: &'static str, text: &str) -> Result<WidenVersion, VersionEr
             version: text.to_owned(),
         });
     }
-    match candidate.parse::<semver::Version>() {
-        Ok(version) => Ok(WidenVersion::Semver(version)),
-        Err(_) => Err(VersionError::InvalidSemver {
-            set,
-            version: text.to_owned(),
-        }),
-    }
+    candidate.parse::<semver::Version>().map_or_else(
+        |_| {
+            Err(VersionError::InvalidSemver {
+                set,
+                version: text.to_owned(),
+            })
+        },
+        |version| Ok(WidenVersion::Semver(version)),
+    )
 }
 
 fn parse_gem(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
@@ -169,18 +222,18 @@ fn parse_opam(set: &'static str, text: &str) -> Result<WidenVersion, VersionErro
 
 fn parse_cpan(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
     let digits = |part: &str| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit());
-    let valid = match text.strip_prefix('v') {
-        Some(dotted) => {
-            let parts: Vec<&str> = dotted.split('.').collect();
-            parts.len() >= 2 && parts.iter().all(|part| digits(part))
-        }
-        None => match text.split_once('.') {
+    let valid = text.strip_prefix('v').map_or_else(
+        || match text.split_once('.') {
             None => digits(text),
             Some((whole, fraction)) => {
                 digits(whole) && fraction.split('_').count() <= 2 && fraction.split('_').all(digits)
             }
         },
-    };
+        |dotted| {
+            let parts: Vec<&str> = dotted.split('.').collect();
+            parts.len() >= 2 && parts.iter().all(|part| digits(part))
+        },
+    );
     if valid {
         Ok(WidenVersion::Cpan(text.to_owned()))
     } else {
@@ -222,7 +275,7 @@ fn is_commit_sha(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cmp::Ordering;
+    use core::cmp::Ordering;
 
     #[test]
     fn semver_sets_require_exact_stable_shapes() {
@@ -241,11 +294,11 @@ mod tests {
             assert!(matches!(parse(set, ""), Err(VersionError::Empty)));
             assert!(matches!(
                 parse(set, "not-a-version!!!"),
-                Err(VersionError::InvalidSemver { set: _, version: _ })
+                Err(VersionError::InvalidSemver { .. })
             ));
             assert!(matches!(
                 parse(set, "1.2"),
-                Err(VersionError::InvalidSemver { set: _, version: _ })
+                Err(VersionError::InvalidSemver { .. })
             ));
         }
     }
@@ -297,11 +350,11 @@ mod tests {
         ));
         assert!(matches!(
             parse(UpdateSet::GithubActions, "bad tag"),
-            Err(VersionError::InvalidGit { set: _, version: _ })
+            Err(VersionError::InvalidGit { .. })
         ));
         assert!(matches!(
             parse(UpdateSet::GithubActions, "owner/repo"),
-            Err(VersionError::InvalidGit { set: _, version: _ })
+            Err(VersionError::InvalidGit { .. })
         ));
     }
 

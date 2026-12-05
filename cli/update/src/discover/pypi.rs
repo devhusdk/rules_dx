@@ -1,15 +1,17 @@
-use dx_error::DxError;
-
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
+use alloc::collections::BTreeMap;
+use core::str::FromStr as _;
 use dx_ecosystems::pep503_name;
+use dx_error::DxError;
 use pep440_rs::{Version, VersionSpecifiers};
 use serde_json::Value;
-use std::collections::BTreeMap;
-use std::str::FromStr;
 use toml_edit::{DocumentMut, Item};
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://pypi.org/pypi";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     manifests: &[String],
@@ -92,6 +94,12 @@ pub fn outdated(
     found
 }
 
+/// Latest stable.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/{name}/json"))?;
     newest(&body, false).map(|(version, _)| version.to_string())
@@ -127,7 +135,7 @@ fn split(requirement: &str) -> Option<(String, String)> {
 }
 
 fn repo(body: &str) -> Option<String> {
-    let doc: serde_json::Value = serde_json::from_str(body).ok()?;
+    let doc: Value = serde_json::from_str(body).ok()?;
     let urls = doc.get("info")?.get("project_urls")?.as_object()?;
     let mut keys: Vec<_> = urls.keys().collect();
     keys.sort_by_key(|key| {
@@ -142,8 +150,14 @@ fn repo(body: &str) -> Option<String> {
         .find_map(super::github_repo)
 }
 
+/// Yanked releases.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
-    let doc: serde_json::Value =
+    let doc: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let releases = doc
         .get("releases")
@@ -151,20 +165,20 @@ pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
         .ok_or_else(|| DxError::failure("no releases"))?;
     Ok(releases
         .iter()
-        .filter(|(_, files)| {
-            let files = files.as_array().map(Vec::as_slice).unwrap_or_default();
+        .filter(|entry| {
+            let files = entry.1.as_array().map(Vec::as_slice).unwrap_or_default();
             !files.is_empty() && files.iter().all(is_yanked)
         })
-        .map(|(version, _)| version.clone())
+        .map(|entry| entry.0.clone())
         .collect())
 }
 
-fn is_yanked(file: &serde_json::Value) -> bool {
+fn is_yanked(file: &Value) -> bool {
     file.get("yanked").and_then(Value::as_bool).unwrap_or(false)
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), DxError> {
-    let doc: serde_json::Value =
+    let doc: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let releases = doc
         .get("releases")
@@ -191,7 +205,7 @@ fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), Dx
         if live.is_empty() {
             continue;
         }
-        if best.as_ref().is_none_or(|(known, _)| version > *known) {
+        if best.as_ref().is_none_or(|known| version > known.0) {
             let published = live
                 .iter()
                 .filter_map(|file| file["upload_time_iso_8601"].as_str())
@@ -206,14 +220,6 @@ fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), Dx
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_release_is_yanked_when_every_file_is() {
-        let body = r#"{"releases":{"1.0":[{"yanked":true},{"yanked":true}],"1.1":[{"yanked":true},{"yanked":false}],"1.2":[],"1.3":[{"yanked":false}]}}"#;
-        assert_eq!(yanked_releases(body).unwrap(), vec!["1.0"]);
-        drop(yanked_releases("not json").expect_err("expected an error"));
-        drop(yanked_releases("{}").expect_err("expected an error"));
-    }
 
     const MANIFEST: &str = r#"
 [project]
@@ -231,6 +237,14 @@ dev = ["tool==1.0"]
 [dependency-groups]
 test = ["grouped<3", { include-group = "dev" }]
 "#;
+
+    #[test]
+    fn a_release_is_yanked_when_every_file_is() {
+        let body = r#"{"releases":{"1.0":[{"yanked":true},{"yanked":true}],"1.1":[{"yanked":true},{"yanked":false}],"1.2":[],"1.3":[{"yanked":false}]}}"#;
+        assert_eq!(yanked_releases(body).unwrap(), vec!["1.0"]);
+        drop(yanked_releases("not json").expect_err("expected an error"));
+        drop(yanked_releases("{}").expect_err("expected an error"));
+    }
 
     fn files(version: &str, time: &str, yanked: bool) -> String {
         format!(r#""{version}":[{{"yanked":{yanked},"upload_time_iso_8601":"{time}"}}]"#)
@@ -287,10 +301,7 @@ test = ["grouped<3", { include-group = "dev" }]
         let found = run_with(&["pre".to_owned()], true);
         assert_eq!(found.candidates[0].latest, "2.0rc1");
         assert!(found.candidates[0].prerelease);
-        assert_eq!(
-            run(&["pre".to_owned()]).candidates,
-            Vec::<crate::discover::Candidate>::new()
-        );
+        assert_eq!(run(&["pre".to_owned()]).candidates, Vec::<Candidate>::new());
     }
 
     #[test]
@@ -355,7 +366,7 @@ test = ["grouped<3", { include-group = "dev" }]
     fn the_package_filter_limits_lookups() {
         let found = run(&["old-pkg".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]

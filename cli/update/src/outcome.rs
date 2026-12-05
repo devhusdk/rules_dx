@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// The set status type.
@@ -61,17 +61,12 @@ pub struct UpdateReport {
 
 impl UpdateReport {
     #[must_use]
-    /// Successes.
+    /// Blocked.
     #[inline]
-    pub fn successes(&self) -> Vec<String> {
+    pub fn blocked(&self) -> Vec<String> {
         self.outcomes
             .iter()
-            .filter(|outcome| {
-                matches!(
-                    outcome.status,
-                    ReportedStatus::Updated | ReportedStatus::Current | ReportedStatus::Pinned
-                )
-            })
+            .filter(|outcome| outcome.status == ReportedStatus::Blocked)
             .map(|outcome| outcome.set.clone())
             .collect()
     }
@@ -91,14 +86,18 @@ impl UpdateReport {
             .map(|outcome| outcome.set.clone())
             .collect()
     }
-
     #[must_use]
-    /// Blocked.
+    /// Successes.
     #[inline]
-    pub fn blocked(&self) -> Vec<String> {
+    pub fn successes(&self) -> Vec<String> {
         self.outcomes
             .iter()
-            .filter(|outcome| outcome.status == ReportedStatus::Blocked)
+            .filter(|outcome| {
+                matches!(
+                    outcome.status,
+                    ReportedStatus::Updated | ReportedStatus::Current | ReportedStatus::Pinned
+                )
+            })
             .map(|outcome| outcome.set.clone())
             .collect()
     }
@@ -109,7 +108,10 @@ impl UpdateReport {
 pub enum AggregateError {
     #[error("update set {set:?} has no reported result; refusing to guess")]
     /// The missing result case.
-    MissingResult { set: String },
+    MissingResult {
+        /// The set field.
+        set: String,
+    },
 }
 
 /// Aggregate.
@@ -145,16 +147,13 @@ pub fn aggregate(
     }
     let failed: BTreeSet<String> = reported
         .iter()
-        .filter_map(|(set, status)| {
-            if matches!(
-                *status,
+        .filter(|entry| {
+            matches!(
+                *entry.1,
                 ReportedStatus::Unsupported | ReportedStatus::Failed
-            ) {
-                Some(set.clone())
-            } else {
-                None
-            }
+            )
         })
+        .map(|entry| entry.0.clone())
         .collect();
     for set in &selected_sets {
         if reported.contains_key(set) {

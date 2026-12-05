@@ -2,8 +2,11 @@ use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use semver::Version;
 use serde_json::Value;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://api.github.com";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     resolved: &[String],
@@ -174,10 +177,7 @@ mod tests {
             "https://github.com/apple/swift-argument-parser",
             "1.8.3",
         )];
-        assert_eq!(
-            run(&pins, false).candidates,
-            Vec::<crate::discover::Candidate>::new()
-        );
+        assert_eq!(run(&pins, false).candidates, Vec::<Candidate>::new());
         let found = run(&pins, true);
         assert!(found.candidates[0].prerelease);
         assert_eq!(found.candidates[0].latest, "1.9.0-beta.1");
@@ -187,7 +187,7 @@ mod tests {
     fn a_current_pin_is_not_listed_and_v_tags_keep_their_prefix() {
         assert_eq!(
             run(&[pin("https://github.com/vapor/vapor", "4.50.0")], false).candidates,
-            Vec::<crate::discover::Candidate>::new()
+            Vec::<Candidate>::new()
         );
         let found = run(&[pin("https://github.com/vapor/vapor", "4.49.0")], false);
         assert_eq!(
@@ -205,7 +205,7 @@ mod tests {
             ],
             false,
         );
-        assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
         assert_eq!(found.errors.len(), 1);
         assert_eq!(found.errors[0].package, "github.com/o/gone");
     }

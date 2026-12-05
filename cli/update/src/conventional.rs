@@ -1,3 +1,20 @@
+/// The log args constant.
+pub const LOG_ARGS: [&str; 3] = ["log", "--no-merges", "--format=%H%x00%s%x00%b%x1e"];
+
+/// The default groups constant.
+pub const DEFAULT_GROUPS: &[(Kind, &str)] = &[
+    (Kind::Feat, "Features"),
+    (Kind::Fix, "Fixes"),
+    (Kind::Perf, "Performance"),
+    (Kind::Refactor, "Refactoring"),
+    (Kind::Docs, "Documentation"),
+    (Kind::Build, "Build"),
+    (Kind::Ci, "CI"),
+    (Kind::Test, "Tests"),
+    (Kind::Revert, "Reverts"),
+    (Kind::Other, "Other"),
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// The kind type.
 pub enum Kind {
@@ -61,23 +78,6 @@ pub struct Commit {
     pub subject: String,
 }
 
-/// The log args constant.
-pub const LOG_ARGS: [&str; 3] = ["log", "--no-merges", "--format=%H%x00%s%x00%b%x1e"];
-
-/// The default groups constant.
-pub const DEFAULT_GROUPS: &[(Kind, &str)] = &[
-    (Kind::Feat, "Features"),
-    (Kind::Fix, "Fixes"),
-    (Kind::Perf, "Performance"),
-    (Kind::Refactor, "Refactoring"),
-    (Kind::Docs, "Documentation"),
-    (Kind::Build, "Build"),
-    (Kind::Ci, "CI"),
-    (Kind::Test, "Tests"),
-    (Kind::Revert, "Reverts"),
-    (Kind::Other, "Other"),
-];
-
 #[must_use]
 /// Parse.
 #[inline]
@@ -124,10 +124,9 @@ fn parse_commit(hash: &str, subject: &str, body: &str) -> Commit {
 
 fn parse_subject(subject: &str) -> Option<(Kind, Option<String>, bool, &str)> {
     let (prefix, rest) = subject.split_once(": ")?;
-    let (head, bang) = match prefix.strip_suffix('!') {
-        Some(stripped) => (stripped, true),
-        None => (prefix, false),
-    };
+    let (head, bang) = prefix
+        .strip_suffix('!')
+        .map_or((prefix, false), |stripped| (stripped, true));
     let (word, scope) = match head.split_once('(') {
         Some((name, raw_scope)) => {
             let inner = raw_scope.strip_suffix(')')?;
@@ -199,7 +198,9 @@ mod tests {
     use super::*;
 
     const MINOR: &str = include_str!("../testdata/minor.log");
+
     const MAJOR: &str = include_str!("../testdata/major.log");
+
     const QUIET: &str = include_str!("../testdata/quiet.log");
 
     #[test]

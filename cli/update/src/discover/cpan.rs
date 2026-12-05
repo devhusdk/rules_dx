@@ -1,11 +1,14 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, semver_cmp, unquote};
+use core::cmp::Ordering;
 use serde_json::Value;
-use std::cmp::Ordering;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://fastapi.metacpan.org";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     cpanfiles: &[String],
@@ -49,17 +52,20 @@ fn declaration(line: &str) -> Option<(String, String)> {
 }
 
 fn newest(body: &str) -> Result<(String, Option<String>, bool), DxError> {
-    let json: serde_json::Value =
+    let json: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
-    let version = match json.get("version") {
-        Some(Value::String(text)) => text.clone(),
-        Some(Value::Number(number)) => number.to_string(),
+    let Some(raw) = json.get("version") else {
+        return Err(DxError::failure("no version"));
+    };
+    let version = match *raw {
+        Value::String(ref text) => text.clone(),
+        Value::Number(ref number) => number.to_string(),
         _ => return Err(DxError::failure("no version")),
     };
     Ok((
         version,
         json.get("date").and_then(Value::as_str).map(str::to_owned),
-        json.get("maturity").and_then(serde_json::Value::as_str) == Some("developer"),
+        json.get("maturity").and_then(Value::as_str) == Some("developer"),
     ))
 }
 

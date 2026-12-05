@@ -1,14 +1,10 @@
 use crate::discover::{Candidate, Fetch, Findings, LookupError, github, ruby};
-use core::cell::RefCell;
+use alloc::collections::BTreeMap;
 use dx_error::DxError;
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
-use std::env;
-use std::ffi::OsStr;
 use std::fs;
 use std::path::Component;
 use std::path::Path;
-use std::process;
 
 /// The set constant.
 pub const SET: &str = "pins";
@@ -18,6 +14,12 @@ pub const DATA_TARGET: &str = "//core/modules:update_pins_data";
 
 /// The data file constant.
 pub const DATA_FILE: &str = "core/private/pins_data.bzl";
+
+struct FollowedArchive<'input> {
+    repo: String,
+    tag_prefix: String,
+    version: &'input str,
+}
 
 /// Listed.
 #[inline]
@@ -100,9 +102,9 @@ pub fn outdated(
             github::latest_tag(&followed.repo, &followed.tag_prefix, github_base, fetch)
                 .map_err(|error| error.to_string())
         });
-        match newest {
-            Ok(newest) => push_newer(&mut found, &package, followed.version, newest.clone()),
-            Err(reason) => found.errors.push(problem(&package, reason.clone())),
+        match *newest {
+            Ok(ref newest) => push_newer(&mut found, &package, followed.version, newest.clone()),
+            Err(ref reason) => found.errors.push(problem(&package, reason.clone())),
         }
     }
     found
@@ -123,19 +125,13 @@ fn push_newer(found: &mut Findings, package: &str, current: &str, latest: String
     }
 }
 
-struct FollowedArchive<'input> {
-    repo: String,
-    tag_prefix: String,
-    version: &'input str,
-}
-
 fn followed_archive(archive: &Value) -> Option<FollowedArchive<'_>> {
     let version = archive.get("version").and_then(Value::as_str)?;
     let url = first_url(archive).ok()?;
     let path = url.strip_prefix("https://github.com/")?;
     let parts: Vec<&str> = path.split('/').collect();
-    let tag = match parts.as_slice() {
-        [_, _, "releases", "download", tag, _] => *tag,
+    let tag = match *parts.as_slice() {
+        [_, _, "releases", "download", tag, _] => tag,
         [_, _, "archive", "refs", "tags", file] | [_, _, "archive", file] => {
             [".tar.gz", ".tar.xz", ".tar.bz2", ".tgz", ".zip"]
                 .iter()
@@ -157,6 +153,7 @@ fn followed_archive(archive: &Value) -> Option<FollowedArchive<'_>> {
 
 /// Split.
 #[inline]
+#[must_use]
 pub fn split(package: &str) -> (&str, Option<&str>) {
     match package.split_once('#') {
         Some((path, archive)) => (path, Some(archive)),
@@ -302,8 +299,8 @@ pub fn render(pins: &Value) -> Result<String, DxError> {
 }
 
 fn sorted(value: &Value) -> Value {
-    match value {
-        Value::Object(map) => {
+    match *value {
+        Value::Object(ref map) => {
             let ordered: BTreeMap<&String, Value> = map
                 .iter()
                 .map(|(key, value)| (key, sorted(value)))
@@ -314,8 +311,8 @@ fn sorted(value: &Value) -> Value {
             }
             Value::Object(out)
         }
-        Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
-        other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
+        Value::Array(ref items) => Value::Array(items.iter().map(sorted).collect()),
+        ref other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
             other.clone()
         }
     }
@@ -330,7 +327,7 @@ fn version_of(pins: &Value) -> Result<&str, DxError> {
 fn first_cell(pins: &Value) -> Result<(&String, &Value), DxError> {
     pins.get("cells")
         .and_then(Value::as_object)
-        .and_then(|cells| cells.iter().find(|(_, cell)| cell.get("stub").is_none()))
+        .and_then(|cells| cells.iter().find(|entry| entry.1.get("stub").is_none()))
         .ok_or_else(|| DxError::failure("pins.json has no downloadable cell"))
 }
 
@@ -365,6 +362,10 @@ fn gem_name<'input>(url: &'input str, version: &str) -> Result<&'input str, DxEr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::RefCell;
+    use std::env;
+    use std::ffi::OsStr;
+    use std::process;
 
     const PINS: &str = r#"{
   "cells": {
@@ -590,7 +591,7 @@ mod tests {
     #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn listed_skips_directories_whose_names_are_not_utf8() {
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
         let root = env::temp_dir().join(format!("dx-pins-bytes-{}", process::id()));
         dx_atomic_fs::discard_dir(&root);
         let odd = root.join(OsStr::from_bytes(b"bad\xff"));
@@ -658,7 +659,7 @@ mod tests {
             .map(|cand| cand.package.as_str())
             .collect();
         assert_eq!(packages, vec!["a/pins.json", "a/pins.json#lib"]);
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, [] as [LookupError; 0]);
     }
 
     #[test]

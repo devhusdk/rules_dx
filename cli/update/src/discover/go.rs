@@ -4,8 +4,11 @@ use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use semver::Version;
 use serde_json::Value;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://proxy.golang.org";
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     go_mods: &[String],
@@ -56,7 +59,7 @@ pub fn outdated(
             let published = fetch
                 .get(&format!("{base}/{escaped}/@v/v{}.info", latest.1))
                 .ok()
-                .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+                .and_then(|body| serde_json::from_str::<Value>(&body).ok())
                 .and_then(|info| info.get("Time").and_then(Value::as_str).map(str::to_owned));
             let (repo, tags) = match tags(module, current, &latest.1) {
                 Some((repo, tags)) => (Some(repo), Some(tags)),
@@ -90,10 +93,10 @@ fn tags(module: &str, current: &str, latest: &str) -> Option<(String, (String, S
         format!("{}/", parts.join("/"))
     };
     let strip = |version: &str| version.trim_end_matches("+incompatible").to_owned();
-    let old = match pseudo_hash(current) {
-        Some(hash) => hash.to_owned(),
-        None => format!("{prefix}v{}", strip(current)),
-    };
+    let old = pseudo_hash(current).map_or_else(
+        || format!("{prefix}v{}", strip(current)),
+        |hash| hash.to_owned(),
+    );
     Some((repo, (old, format!("{prefix}v{}", strip(latest)))))
 }
 
@@ -145,7 +148,7 @@ fn newest(
         {
             continue;
         }
-        if best.as_ref().is_none_or(|(second, _)| version > *second) {
+        if best.as_ref().is_none_or(|second| version > second.0) {
             best = Some((version, text.to_owned()));
         }
     }
@@ -316,14 +319,14 @@ mod tests {
             &proxy,
         );
         assert_eq!(found.candidates[0].published, None);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
     fn the_package_filter_limits_lookups() {
         let found = run(&["github.com/Foo/bar".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]

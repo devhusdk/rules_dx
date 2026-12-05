@@ -33,9 +33,9 @@ pub(super) fn plan(
             set: set.name.clone(),
         });
     }
-    let tail: Vec<&str> = match request {
+    let tail: Vec<&str> = match *request {
         Selection::Full => Vec::new(),
-        Selection::Packages(gems) => gems
+        Selection::Packages(ref gems) => gems
             .iter()
             .flat_map(|gem| ["--upgrade", gem.as_str()])
             .collect(),
@@ -54,7 +54,7 @@ pub(super) fn check(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match request {
+    match *request {
         Selection::Full => {
             if offline {
                 return Err(BackendError::OfflineRequired {

@@ -1,7 +1,7 @@
 use crate::discover::{Candidate, Registry};
-use core::fmt::Write;
-use std::collections::BTreeMap;
-use std::collections::BTreeSet;
+use alloc::collections::BTreeMap;
+use alloc::collections::BTreeSet;
+use core::fmt::Write as _;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// The scope type.
@@ -11,9 +11,17 @@ pub struct Scope {
 
 impl Scope {
     #[must_use]
+    /// Covers.
+    #[inline]
+    pub fn covers(&self, branch: &str) -> bool {
+        self.sets
+            .iter()
+            .any(|set| branch == format!("dx-update/{}", slug(set)))
+    }
+    #[must_use]
     /// New.
     #[inline]
-    pub fn new(sets: Vec<String>) -> Self {
+    pub const fn new(sets: Vec<String>) -> Self {
         Self { sets }
     }
 
@@ -25,15 +33,6 @@ impl Scope {
             self.sets.retain(|kept| kept != set);
         }
         self
-    }
-
-    #[must_use]
-    /// Covers.
-    #[inline]
-    pub fn covers(&self, branch: &str) -> bool {
-        self.sets
-            .iter()
-            .any(|set| branch == format!("dx-update/{}", slug(set)))
     }
 }
 
@@ -160,7 +159,7 @@ pub fn body(plan: &GroupPlan, numstat: &[(String, u64, u64)]) -> String {
         if let (Some(repo), true) = (cand.repo.as_deref(), item.untagged) {
             write!(text, ": [releases](https://github.com/{repo}/releases)").unwrap_or_default();
         } else if let Some(repo) = cand.repo.as_deref() {
-            let (old, new) = ch
+            let (old, new) = cand
                 .tags
                 .clone()
                 .unwrap_or_else(|| (cand.current.clone(), cand.latest.clone()));
@@ -225,6 +224,8 @@ pub fn lock_numstat(text: &str, locks: &[String]) -> Vec<(String, u64, u64)> {
 mod tests {
     use super::*;
     use dx_adopt::dependency_sets::Ecosystem;
+
+    const LISTING: &str = "a\trefs/tags/v1.0.0\nb\trefs/tags/v1.1.0\nc\trefs/tags/pkg@1.0.0\nd\trefs/tags/pkg@1.1.0\n";
 
     fn cargo_lock() -> &'static str {
         Ecosystem::Cargo.lockfiles()[0].as_str()
@@ -368,12 +369,10 @@ mod tests {
         let owned = sets(&[cargo, swift.as_str()]);
         assert_eq!(
             lock_numstat(text, &owned),
-            vec![(cargo.to_owned(), 4, 2), (swift.clone(), 2, 1)]
+            vec![(cargo.to_owned(), 4, 2), (swift, 2, 1)]
         );
         assert_eq!(lock_numstat(text, &[]), Vec::<(String, u64, u64)>::new());
     }
-
-    const LISTING: &str = "a\trefs/tags/v1.0.0\nb\trefs/tags/v1.1.0\nc\trefs/tags/pkg@1.0.0\nd\trefs/tags/pkg@1.1.0\n";
 
     #[test]
     fn picks_the_first_matching_tag_form() {

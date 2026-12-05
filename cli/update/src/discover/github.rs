@@ -1,23 +1,39 @@
-use dx_error::DxError;
-
 use super::{Candidate, Fetch, Findings, LookupError};
 use crate::edit::gha::{
     parse_workflow_pins, resolve_sha_from_commit_response, split_pin, version_numbers as numbers,
 };
+use alloc::collections::BTreeMap;
+use dx_error::DxError;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
-use std::collections::BTreeMap;
 
+/// Default base.
 pub const DEFAULT_BASE: &str = "https://api.github.com";
+
+/// Actions set.
 pub const ACTIONS_SET: &str = "github-actions";
+
+/// Bazelversion set.
 pub const BAZELVERSION_SET: &str = "bazel";
+
+/// Bazelversion package.
 pub const BAZELVERSION_PACKAGE: &str = ".bazelversion";
 
+const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
+const NO_RELEASE: &str = "no GitHub release";
+
 struct Release {
-    tag: String,
     published: Option<String>,
+    tag: String,
 }
 
+/// Actions.
+#[inline]
 pub fn actions(
     workflows: &[(String, String)],
     only: &[String],
@@ -26,7 +42,8 @@ pub fn actions(
 ) -> Findings {
     let mut found = Findings::default();
     let mut pins: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new();
-    for (path, text) in workflows {
+    for entry in workflows {
+        let (path, text) = (&entry.0, &entry.1);
         let parsed = match parse_workflow_pins(text) {
             Ok(parsed) => parsed,
             Err(error) => {
@@ -79,6 +96,8 @@ pub fn actions(
     found
 }
 
+/// Bazelversion.
+#[inline]
 pub fn bazelversion(text: &str, base: &str, fetch: &dyn Fetch) -> Findings {
     let mut found = Findings::default();
     let current = text.trim();
@@ -129,7 +148,7 @@ fn judge(
     release: Option<&Result<Release, LookupError>>,
     found: &mut Findings,
 ) {
-    let release = match release {
+    let release = match release.map(Result::as_ref) {
         Some(Ok(release)) => release,
         Some(Err(error)) => {
             let error = LookupError {
@@ -168,14 +187,12 @@ fn judge(
     }
 }
 
-const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
-
-const NO_RELEASE: &str = "no GitHub release";
-
+/// Commit sha.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn commit_sha(
     package: &str,
     tag: &str,
@@ -187,6 +204,12 @@ pub fn commit_sha(
     resolve_sha_from_commit_response(&body).map_err(|error| DxError::failure(error.to_string()))
 }
 
+/// Latest tag.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn latest_tag(
     package: &str,
     prefix: &str,
@@ -245,8 +268,8 @@ fn latest_release(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
-    use std::cell::RefCell;
+    use core::cell::Cell;
+    use core::cell::RefCell;
 
     const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -341,7 +364,7 @@ mod tests {
         for uses in [format!("o/r@{SHA}"), "o/r@main".to_owned()] {
             let found = run(&uses, release("v5.0.0"));
             assert_eq!(found.unknown.len(), 1, "{uses}");
-            assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
+            assert_eq!(found.candidates, Vec::<Candidate>::new());
         }
     }
 
@@ -356,7 +379,7 @@ mod tests {
     fn missing_release_is_unknown_and_bad_json_is_an_error() {
         let found = run("o/r@v1", Err(DxError::failure("HTTP 404")));
         assert_eq!(found.unknown[0].reason, "no GitHub release");
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
         let found = run("o/r@v1", Ok("nope".into()));
         assert_eq!(found.errors.len(), 1);
         let found = run("o/r@v1", Err(DxError::failure("HTTP 403")));
@@ -366,20 +389,20 @@ mod tests {
     #[test]
     fn prerelease_tags_are_not_offered() {
         let found = run("o/r@v1", release("v2.0.0-rc1"));
-        assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
     }
 
     #[test]
     fn one_fetch_per_repo() {
-        let calls = Cell::new(0);
+        let calls = Cell::new(0i32);
         let fetch = |url: &str| {
-            calls.set(calls.get() + 1);
+            calls.set(calls.get() + 1i32);
             assert_eq!(url, "b/repos/o/r/releases/latest");
             release("v5.0.0")
         };
         let flows = [flow("o/r@v1"), flow("O/R/sub@v2")];
         let found = actions(&flows, &[], "b", &fetch);
-        assert_eq!(calls.get(), 1);
+        assert_eq!(calls.get(), 1i32);
         assert_eq!(found.candidates.len(), 2);
     }
 

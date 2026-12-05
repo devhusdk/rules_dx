@@ -1,10 +1,12 @@
 use dx_error::DxError;
 
 use super::{Findings, Latest, compare_declared};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 use std::fs;
 use std::path::Path;
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     set: &str,
     locks: &[String],
@@ -28,10 +30,10 @@ fn locked(text: &str) -> Vec<(String, String)> {
     let Some(start) = text.find("depends:") else {
         return Vec::new();
     };
-    let mut out = Vec::new();
+    let mut out = Vec::<(String, String)>::new();
     let mut name: Option<String> = None;
-    let mut depth = 0_i32;
-    let mut braces = 0_i32;
+    let mut depth = 0i32;
+    let mut braces = 0i32;
     let mut after_equals = false;
     let Some(tail) = text.get(start.saturating_add("depends:".len())..) else {
         return Vec::new();
@@ -39,10 +41,10 @@ fn locked(text: &str) -> Vec<(String, String)> {
     let mut chars = tail.chars().peekable();
     while let Some(ch) = chars.next() {
         match ch {
-            '[' if braces == 0 => depth = depth.saturating_add(1),
-            ']' if braces == 0 => {
+            '[' if braces == 0i32 => depth = depth.saturating_add(1),
+            ']' if braces == 0i32 => {
                 depth = depth.saturating_sub(1);
-                if depth <= 0 {
+                if depth <= 0i32 {
                     break;
                 }
             }
@@ -64,7 +66,7 @@ fn locked(text: &str) -> Vec<(String, String)> {
                         _ => literal.push(rest),
                     }
                 }
-                if braces == 0 {
+                if braces == 0i32 {
                     name = Some(literal);
                 } else if after_equals
                     && let Some(pkg) = name.as_ref().filter(|candidate| !is_toolchain(candidate))
@@ -155,8 +157,8 @@ fn number_cmp(left: &str, right: &str) -> Ordering {
 
 fn text_cmp(left: &str, right: &str) -> Ordering {
     let weight = |letter: Option<char>| match letter {
-        Some('~') => -1_i32,
-        None => 0_i32,
+        Some('~') => -1i32,
+        None => 0i32,
         Some(ch) if ch.is_ascii_alphabetic() => i32::try_from(u32::from(ch)).unwrap_or(i32::MAX),
         Some(ch) => i32::try_from(u32::from(ch))
             .unwrap_or(i32::MAX)

@@ -1,6 +1,8 @@
 //! Update crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
 /// The accept module.
 pub mod accept;
 /// The backend module.

@@ -27,6 +27,24 @@ impl Level {
     }
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+/// The policy type.
+pub struct Policy {
+    /// The allow major field.
+    pub allow_major: bool,
+    /// The cutoff field.
+    pub cutoff: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The skip type.
+pub struct Skip {
+    /// The candidate field.
+    pub candidate: Candidate,
+    /// The reason field.
+    pub reason: &'static str,
+}
+
 fn numbers(version: &str) -> Option<(u64, u64)> {
     let start = version.find(|ch: char| ch.is_ascii_digit())?;
     let tail = version.get(start..)?;
@@ -54,24 +72,6 @@ pub fn level(current: &str, latest: &str) -> Level {
     } else {
         Level::Patch
     }
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-/// The policy type.
-pub struct Policy {
-    /// The allow major field.
-    pub allow_major: bool,
-    /// The cutoff field.
-    pub cutoff: Option<String>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-/// The skip type.
-pub struct Skip {
-    /// The candidate field.
-    pub candidate: Candidate,
-    /// The reason field.
-    pub reason: &'static str,
 }
 
 /// Filter.

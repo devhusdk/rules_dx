@@ -27,21 +27,25 @@ fn upgrade_flags<'input>(
     set: &ResolvedSet,
     request: &'input Selection,
 ) -> Result<Vec<&'input str>, BackendError> {
-    match (set.ecosystem, request) {
-        (Ecosystem::Pub, Selection::Full) => Ok(vec!["--upgrade-all"]),
-        (Ecosystem::Pub, Selection::Packages(names)) => Ok(names
-            .iter()
-            .flat_map(|name| ["--upgrade", name.as_str()])
-            .collect()),
-        (Ecosystem::Maven, Selection::Packages(_)) => Err(BackendError::Unsupported {
-            set: set.name.clone(),
-            reason: "the maven lock step resolves the versions the version catalog names; edit the catalog or update the whole set",
-        }),
-        (_, Selection::Full) => Ok(Vec::new()),
-        (_, Selection::Packages(_)) => Err(BackendError::Unsupported {
-            set: set.name.clone(),
-            reason: "the lock step resolves the whole set; update the whole set",
-        }),
+    match *request {
+        Selection::Full => match set.ecosystem {
+            Ecosystem::Pub => Ok(vec!["--upgrade-all"]),
+            _ => Ok(Vec::new()),
+        },
+        Selection::Packages(ref names) => match set.ecosystem {
+            Ecosystem::Pub => Ok(names
+                .iter()
+                .flat_map(|name| ["--upgrade", name.as_str()])
+                .collect()),
+            Ecosystem::Maven => Err(BackendError::Unsupported {
+                set: set.name.clone(),
+                reason: "the maven lock step resolves the versions the version catalog names; edit the catalog or update the whole set",
+            }),
+            _ => Err(BackendError::Unsupported {
+                set: set.name.clone(),
+                reason: "the lock step resolves the whole set; update the whole set",
+            }),
+        },
     }
 }
 

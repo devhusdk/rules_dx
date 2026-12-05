@@ -330,7 +330,7 @@ fn apply_bazel_sh(invocation: &Invocation) {
         Some(BazelSh::Unset) => {
             dx_process_core::init_bazel_env(vec![("BAZEL_SH", EnvChange::Remove)])
         }
-        Some(BazelSh::Keep) => {}
+        Some(BazelSh::Keep | _) => {}
         None => match portable_git::provision(&get).and_then(|git| {
             let env = git.bazel_env(get("PATH"))?;
             Ok((git, env))

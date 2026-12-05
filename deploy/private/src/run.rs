@@ -493,12 +493,12 @@ mod tests {
 
     #[test]
     fn publisher_output_never_shows_the_secret() {
-        let out = Captured {
-            command: "publisher".to_owned(),
-            code: Some(0i32),
-            stdout: b"key-sekret\n".to_vec(),
-            stderr: b"err key-sekret\n".to_vec(),
-        };
+        let out = Captured::new(
+            Some(0i32),
+            "publisher".to_owned(),
+            b"err key-sekret\n".to_vec(),
+            b"key-sekret\n".to_vec(),
+        );
         let (stdout, stderr) = redacted_streams(&out, "key-sekret");
         assert_eq!(stdout, "[redacted]\n");
         assert_eq!(stderr, "err [redacted]\n");

@@ -177,11 +177,11 @@ pub const EXIT_BROKEN_PIPE: i32 = 128 + 13;
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 
-const VERSION_CLEANUP: lifecycle::CleanupBudget = lifecycle::CleanupBudget {
-    drain: Duration::from_secs(1),
-    forced: Duration::from_secs(1),
-    graceful: Duration::from_secs(1),
-};
+const VERSION_CLEANUP: lifecycle::CleanupBudget = lifecycle::CleanupBudget::new(
+    Duration::from_secs(1),
+    Duration::from_secs(1),
+    Duration::from_secs(1),
+);
 
 /// Fs.
 pub trait Fs {
@@ -293,9 +293,9 @@ impl StartupOptionError {
     #[must_use]
     #[inline]
     pub fn offending(&self) -> String {
-        match self {
-            Self::MissingValue { flag } => format!("--{flag}"),
-            Self::UnsupportedStartup { flag } => flag.clone(),
+        match *self {
+            Self::MissingValue { ref flag } => format!("--{flag}"),
+            Self::UnsupportedStartup { ref flag } => flag.clone(),
         }
     }
 }
@@ -313,6 +313,20 @@ pub struct BazelHead {
 }
 
 impl BazelHead {
+    /// Argv.
+    #[must_use]
+    #[inline]
+    pub fn argv(&self, verb: &str) -> Vec<String> {
+        let mut argv = launcher_head(current(), &self.startup);
+        argv.push(verb.to_owned());
+        argv.extend(build_verb_options(verb, &self.options));
+        argv.extend(self.options.iter().cloned());
+        if takes_shared_settings(verb) {
+            argv.extend(self.settings.iter().cloned());
+        }
+        argv
+    }
+
     /// New.
     #[must_use]
     #[inline]
@@ -343,20 +357,6 @@ impl BazelHead {
     #[inline]
     pub fn with_startup(self, startup: Vec<String>) -> Self {
         Self { startup, ..self }
-    }
-
-    /// Argv.
-    #[must_use]
-    #[inline]
-    pub fn argv(&self, verb: &str) -> Vec<String> {
-        let mut argv = launcher_head(current(), &self.startup);
-        argv.push(verb.to_owned());
-        argv.extend(build_verb_options(verb, &self.options));
-        argv.extend(self.options.iter().cloned());
-        if takes_shared_settings(verb) {
-            argv.extend(self.settings.iter().cloned());
-        }
-        argv
     }
 }
 
@@ -422,13 +422,6 @@ pub struct ChildStatus {
 }
 
 impl ChildStatus {
-    /// New.
-    #[must_use]
-    #[inline]
-    pub const fn new(code: Option<i32>, signal: Option<i32>) -> Self {
-        Self { code, signal }
-    }
-
     /// Exited.
     #[must_use]
     #[inline]
@@ -437,6 +430,13 @@ impl ChildStatus {
             code: Some(code),
             signal: None,
         }
+    }
+
+    /// New.
+    #[must_use]
+    #[inline]
+    pub const fn new(code: Option<i32>, signal: Option<i32>) -> Self {
+        Self { code, signal }
     }
 
     /// Signalled.
@@ -453,9 +453,12 @@ impl ChildStatus {
 impl From<lifecycle::Exit> for ChildStatus {
     #[inline]
     fn from(exit: lifecycle::Exit) -> Self {
-        match exit {
-            lifecycle::Exit::Code(code) => Self::exited(code),
-            lifecycle::Exit::Signal(signo) => Self::signalled(Some(signo)),
+        if let lifecycle::Exit::Code(code) = exit {
+            Self::exited(code)
+        } else if let lifecycle::Exit::Signal(signo) = exit {
+            Self::signalled(Some(signo))
+        } else {
+            Self::signalled(None)
         }
     }
 }
@@ -1336,16 +1339,14 @@ pub fn version_line(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<Strin
 }
 
 fn first_line_within(argv: Vec<OsString>, stop: &dyn Fn() -> Option<i32>) -> Option<String> {
-    let spec = lifecycle::SpawnSpec {
+    let spec = lifecycle::SpawnSpec::new(
         argv,
-        capture: lifecycle::CapturePolicy {
-            max_bytes: 64 * 1024,
-        },
-        cwd: PathBuf::from("."),
-        descendants: lifecycle::Descendants::Owned,
-        env: lifecycle::EnvPolicy::Controlled { vars: Vec::new() },
-        timeout: VERSION_TIMEOUT,
-    };
+        lifecycle::CapturePolicy::new(64 * 1024),
+        PathBuf::from("."),
+        lifecycle::Descendants::Owned,
+        lifecycle::EnvPolicy::Controlled { vars: Vec::new() },
+        VERSION_TIMEOUT,
+    );
     let outcome = lifecycle::run_within_until(&spec, VERSION_CLEANUP, stop).ok()?;
     if let lifecycle::ChildOutcome::Finished {
         exit: lifecycle::Exit::Code(0),

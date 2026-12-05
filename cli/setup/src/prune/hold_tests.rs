@@ -326,7 +326,7 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
 #[test]
 fn a_streamed_child_keeps_its_selection_through_cleanup() {
     use dx_process_core::lifecycle::{
-        CleanupBudget, EnvPolicy, Exit, StreamGroup, StreamOutcome, StreamOutput, StreamSpec,
+        CleanupBudget, EnvPolicy, Exit, StreamGroup, StreamOutcome, StreamSpec,
         StreamStdin, run_streamed,
     };
     let _fork = dx_testing::spawning();

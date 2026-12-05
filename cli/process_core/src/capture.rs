@@ -68,6 +68,18 @@ pub struct Captured {
 }
 
 impl Captured {
+    /// Builds a finished result.
+    #[must_use]
+    #[inline]
+    pub const fn new(code: Option<i32>, command: String, stderr: Vec<u8>, stdout: Vec<u8>) -> Self {
+        Self {
+            code,
+            command,
+            stderr,
+            stdout,
+        }
+    }
+
     /// Returns `self` when the command exited with code 0.
     ///
     /// # Errors

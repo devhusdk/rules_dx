@@ -2048,11 +2048,8 @@ mod tests {
 
     #[test]
     fn git_failure_is_an_error_not_clean() {
-        let captured = |code: Option<i32>, stdout: Vec<u8>, stderr: &[u8]| Captured {
-            command: "git".to_owned(),
-            code,
-            stdout,
-            stderr: stderr.to_vec(),
+        let captured = |code: Option<i32>, stdout: Vec<u8>, stderr: &[u8]| {
+            Captured::new(code, "git".to_owned(), stderr.to_vec(), stdout)
         };
         let failed = captured(Some(1i32), Vec::new(), b"fatal: not a git repository\n");
         let error = git_output_of(&["status", "--porcelain"], Ok(failed)).expect_err("failed");

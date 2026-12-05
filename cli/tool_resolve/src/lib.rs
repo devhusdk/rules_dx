@@ -103,9 +103,7 @@ fn run_detail(bin: &Path, error: &RunError) -> String {
         &RunError::Spawn { ref source, .. } => {
             format!("could not run {}: {source}", bin.display())
         }
-        other @ &(RunError::TimedOut { .. }
-        | RunError::OutputTooLarge { .. }
-        | RunError::Failed { .. }) => other.to_string(),
+        other => other.to_string(),
     }
 }
 

@@ -13,49 +13,55 @@ use dx_testing as _;
 
 #[cfg(test)]
 mod tests {
+    use core::fmt::Write as _;
+    use std::env;
+    use std::fs;
     use std::io::Write as _;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output, Stdio};
+
+    use dx_shim::{fetch, protocol};
 
     use super::release_server;
     #[cfg(unix)]
     use super::release_server::Reply;
     use super::release_server::Server;
 
+    const CHILDREN: i32 = 4;
     const VERSION: &str = "1.2.3";
 
-    fn fake_dx() -> Vec<u8> {
-        std::fs::read(std::env::var("DX_FAKE_BIN").expect("DX_FAKE_BIN")).expect("fake dx")
-    }
-
-    fn launcher_bin() -> PathBuf {
-        let raw = std::env::var("DX_SHIM_BIN")
-            .ok()
-            .or_else(|| option_env!("CARGO_BIN_EXE_dx").map(str::to_owned))
-            .expect("DX_SHIM_BIN");
-        std::fs::canonicalize(raw).expect("launcher binary")
-    }
-
-    fn module(version: &str) -> String {
-        format!("module(name = \"app\")\nbazel_dep(name = \"rules_dx\", version = \"{version}\")\n")
-    }
-
     struct Fixture {
-        server: Server,
         cache: tempfile::TempDir,
+        server: Server,
         workspace: tempfile::TempDir,
     }
 
     impl Fixture {
+        fn command(&self, cwd: &Path, args: &[&str]) -> Command {
+            let mut command = Command::new(launcher_bin());
+            let _configured = command
+                .args(args)
+                .current_dir(cwd)
+                .env_clear()
+                .env("HOME", self.cache.path())
+                .env("USERPROFILE", self.cache.path())
+                .env("DX_CACHE_DIR", self.cache.path())
+                .env("DX_RELEASE_BASE_URL", self.server.base());
+            if let Some(root) = env::var_os("SystemRoot") {
+                let _root = command.env("SystemRoot", root);
+            }
+            command
+        }
+
         fn new() -> Self {
             let server = Server::start();
             let (asset, _) = release_server::host_asset();
             let fake = fake_dx();
             server.release(VERSION, &asset, &fake, &fake);
             let workspace = tempfile::tempdir().expect("workspace");
-            std::fs::write(workspace.path().join("MODULE.bazel"), module(VERSION)).expect("module");
-            std::fs::create_dir_all(workspace.path().join(".dx")).expect("mkdir");
-            std::fs::write(
+            fs::write(workspace.path().join("MODULE.bazel"), module(VERSION)).expect("module");
+            fs::create_dir_all(workspace.path().join(".dx")).expect("mkdir");
+            fs::write(
                 workspace.path().join(".dx/pins"),
                 format!("{VERSION} {} {asset}\r\n", dx_digest::sha256_hex(&fake)),
             )
@@ -67,27 +73,45 @@ mod tests {
             }
         }
 
-        fn command(&self, cwd: &Path, args: &[&str]) -> Command {
-            let mut command = Command::new(launcher_bin());
-            command
-                .args(args)
-                .current_dir(cwd)
-                .env_clear()
-                .env("HOME", self.cache.path())
-                .env("USERPROFILE", self.cache.path())
-                .env("DX_CACHE_DIR", self.cache.path())
-                .env("DX_RELEASE_BASE_URL", self.server.base());
-            if let Some(root) = std::env::var_os("SystemRoot") {
-                command.env("SystemRoot", root);
-            }
-            command
-        }
-
         fn run(&self, args: &[&str]) -> Output {
             self.command(self.workspace.path(), args)
                 .output()
                 .expect("run launcher")
         }
+
+        #[cfg(unix)]
+        fn run_with_bazel(&self, bin: &Path, args: &[&str]) -> Output {
+            self.command(self.workspace.path(), args)
+                .env("PATH", bin)
+                .output()
+                .expect("run launcher")
+        }
+
+        #[cfg(unix)]
+        fn stub_bazel() -> (tempfile::TempDir, PathBuf) {
+            let bin = tempfile::tempdir().expect("bin");
+            let log = bin.path().join("calls");
+            let script = format!("#!/bin/sh\necho \"$@\" >> '{}'\n", log.display());
+            let path = bin.path().join("bazel");
+            dx_testing::executable_script(&path, &script);
+            (bin, log)
+        }
+    }
+
+    fn fake_dx() -> Vec<u8> {
+        fs::read(env::var("DX_FAKE_BIN").expect("DX_FAKE_BIN")).expect("fake dx")
+    }
+
+    fn launcher_bin() -> PathBuf {
+        let raw = env::var("DX_SHIM_BIN")
+            .ok()
+            .or_else(|| option_env!("CARGO_BIN_EXE_dx").map(str::to_owned))
+            .expect("DX_SHIM_BIN");
+        fs::canonicalize(raw).expect("launcher binary")
+    }
+
+    fn module(version: &str) -> String {
+        format!("module(name = \"app\")\nbazel_dep(name = \"rules_dx\", version = \"{version}\")\n")
     }
 
     fn stdout(output: &Output) -> String {
@@ -113,7 +137,7 @@ mod tests {
         assert!(output.status.success(), "{}", stderr(&output));
         let mut want = String::from("shim=1\n");
         for arg in args {
-            want.push_str(&format!("arg=[{arg}]\n"));
+            writeln!(want, "arg=[{arg}]").expect("write");
         }
         assert_eq!(stdout(&output), want);
         assert_eq!(stderr(&output), "");
@@ -122,9 +146,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn passes_non_utf8_args_through() {
+        use std::ffi::OsStr;
         use std::os::unix::ffi::OsStrExt as _;
         let fixture = Fixture::new();
-        let raw = std::ffi::OsStr::from_bytes(b"\xff\xfe");
+        let raw = OsStr::from_bytes(b"\xff\xfe");
         let output = fixture
             .command(fixture.workspace.path(), &[])
             .arg(raw)
@@ -157,7 +182,8 @@ mod tests {
     #[test]
     fn exit_codes_pass_through() {
         let fixture = Fixture::new();
-        for code in [0, 3, 42] {
+        let codes: [i32; 3] = [0, 3, 42];
+        for code in codes {
             let output = fixture.run(&["exit", &code.to_string()]);
             assert_eq!(output.status.code(), Some(code));
         }
@@ -169,7 +195,7 @@ mod tests {
         use std::os::unix::process::ExitStatusExt as _;
         let fixture = Fixture::new();
         let output = fixture.run(&["kill"]);
-        assert_eq!(output.status.signal(), Some(15));
+        assert_eq!(output.status.signal(), Some(15i32));
         let shell = Command::new("/bin/sh")
             .arg("-c")
             .arg("\"$0\" kill; echo $?")
@@ -200,7 +226,7 @@ mod tests {
     fn finds_module_bazel_from_a_nested_directory() {
         let fixture = Fixture::new();
         let nested = fixture.workspace.path().join("a/b/c");
-        std::fs::create_dir_all(&nested).expect("nested");
+        fs::create_dir_all(&nested).expect("nested");
         let output = fixture.command(&nested, &["x"]).output().expect("run");
         assert!(output.status.success(), "{}", stderr(&output));
         let (_, file) = release_server::host_asset();
@@ -232,43 +258,24 @@ mod tests {
     }
 
     #[cfg(unix)]
-    impl Fixture {
-        fn stub_bazel(&self) -> (tempfile::TempDir, PathBuf) {
-            let bin = tempfile::tempdir().expect("bin");
-            let log = bin.path().join("calls");
-            let script = format!("#!/bin/sh\necho \"$@\" >> '{}'\n", log.display());
-            let path = bin.path().join("bazel");
-            dx_testing::executable_script(&path, &script);
-            (bin, log)
-        }
-
-        fn run_with_bazel(&self, bin: &Path, args: &[&str]) -> Output {
-            self.command(self.workspace.path(), args)
-                .env("PATH", bin)
-                .output()
-                .expect("run launcher")
-        }
-    }
-
-    #[cfg(unix)]
     #[test]
     fn bumping_only_the_bazel_dep_runs_bazel() {
         let fixture = Fixture::new();
-        std::fs::write(
+        fs::write(
             fixture.workspace.path().join("MODULE.bazel"),
             module("1.2.4"),
         )
         .expect("bump");
-        let (bin, log) = fixture.stub_bazel();
+        let (bin, log) = Fixture::stub_bazel();
         let output = fixture.run_with_bazel(bin.path(), &["x", "y"]);
         assert!(output.status.success(), "{}", stderr(&output));
         assert_eq!(stdout(&output), "");
         assert_eq!(stderr(&output), "");
         assert_eq!(
-            std::fs::read_to_string(log).expect("log"),
+            fs::read_to_string(log).expect("log"),
             "run @rules_dx//dx/launch:dx -- x y\n"
         );
-        assert_eq!(fixture.server.hits(), 0);
+        assert_eq!(fixture.server.hits(), 0usize);
     }
 
     #[cfg(unix)]
@@ -276,10 +283,10 @@ mod tests {
     fn an_override_or_a_missing_hash_runs_bazel() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();
-        let (bin, log) = fixture.stub_bazel();
-        std::fs::write(root.join(".dx/pins"), format!("{VERSION}\n")).expect("pins");
+        let (bin, log) = Fixture::stub_bazel();
+        fs::write(root.join(".dx/pins"), format!("{VERSION}\n")).expect("pins");
         assert!(fixture.run_with_bazel(bin.path(), &["a"]).status.success());
-        std::fs::write(
+        fs::write(
             root.join("MODULE.bazel"),
             format!(
                 "module(name = \"x\", module_name = \"rules_dx\")\n{}",
@@ -288,46 +295,46 @@ mod tests {
         )
         .expect("override");
         assert!(fixture.run_with_bazel(bin.path(), &["b"]).status.success());
-        let calls = std::fs::read_to_string(log).expect("log");
+        let calls = fs::read_to_string(log).expect("log");
         assert_eq!(
             calls,
             "run @rules_dx//dx/launch:dx -- a\nrun @rules_dx//dx/launch:dx -- b\n"
         );
-        assert_eq!(fixture.server.hits(), 0);
+        assert_eq!(fixture.server.hits(), 0usize);
     }
 
     #[cfg(unix)]
     #[test]
     fn a_multi_line_dep_runs_bazel() {
         let fixture = Fixture::new();
-        std::fs::write(
+        fs::write(
             fixture.workspace.path().join("MODULE.bazel"),
             format!("bazel_dep(\n    name = \"rules_dx\",\n    version = \"{VERSION}\",\n)\n"),
         )
         .expect("module");
-        let (bin, log) = fixture.stub_bazel();
+        let (bin, log) = Fixture::stub_bazel();
         let output = fixture.run_with_bazel(bin.path(), &["m"]);
         assert!(output.status.success(), "{}", stderr(&output));
         assert_eq!(stderr(&output), "");
         assert_eq!(
-            std::fs::read_to_string(log).expect("log"),
+            fs::read_to_string(log).expect("log"),
             "run @rules_dx//dx/launch:dx -- m\n"
         );
-        assert_eq!(fixture.server.hits(), 0);
+        assert_eq!(fixture.server.hits(), 0usize);
     }
 
     #[cfg(unix)]
     #[test]
     fn dx_version_env_still_uses_the_sidecar() {
         let fixture = Fixture::new();
-        std::fs::remove_file(fixture.workspace.path().join("MODULE.bazel")).expect("rm");
+        fs::remove_file(fixture.workspace.path().join("MODULE.bazel")).expect("rm");
         let output = fixture
             .command(fixture.workspace.path(), &["x"])
             .env("DX_VERSION", VERSION)
             .output()
             .expect("run");
         assert!(output.status.success(), "{}", stderr(&output));
-        assert!(fixture.server.hits() >= 2);
+        assert!(fixture.server.hits() >= 2usize);
         let where_output = fixture
             .command(fixture.workspace.path(), &["shim", "where"])
             .env("DX_VERSION", VERSION)
@@ -344,9 +351,9 @@ mod tests {
             .env("DX_VERSION", "../../etc")
             .output()
             .expect("run");
-        assert_eq!(output.status.code(), Some(2));
+        assert_eq!(output.status.code(), Some(2i32));
         assert!(stderr(&output).starts_with("dx: DX_VERSION must be a plain semver"));
-        assert_eq!(fixture.server.hits(), 0);
+        assert_eq!(fixture.server.hits(), 0usize);
     }
 
     #[test]
@@ -357,7 +364,7 @@ mod tests {
             .env("DX_RELEASE_BASE_URL", "http://example.com/r")
             .output()
             .expect("run");
-        assert_eq!(output.status.code(), Some(2));
+        assert_eq!(output.status.code(), Some(2i32));
         assert!(stderr(&output).starts_with("dx: DX_RELEASE_BASE_URL must use https://"));
     }
 
@@ -369,43 +376,38 @@ mod tests {
             .server
             .release(VERSION, &asset, b"pwned", &fake_dx());
         let output = fixture.run(&[]);
-        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(output.status.code(), Some(1i32));
         assert_eq!(stdout(&output), "");
         assert!(stderr(&output).starts_with("dx: sha256 mismatch for "));
         let dir = fixture.cache.path().join("bin").join(VERSION);
         assert!(!dir.join(file).exists());
-        assert_eq!(release_server::leftovers(&dir), [] as [String; 0]);
+        assert_eq!(release_server::leftovers(&dir), Vec::<String>::new());
     }
 
     #[test]
     fn concurrent_first_runs_share_one_download() {
         let fixture = Fixture::new();
-        let children: Vec<_> = (0_usize..4)
-            .map(|i| {
+        let children: Vec<_> = (0i32..CHILDREN)
+            .map(|code| {
                 fixture
-                    .command(fixture.workspace.path(), &["exit", &i.to_string()])
+                    .command(fixture.workspace.path(), &["exit", &code.to_string()])
                     .stdout(Stdio::null())
                     .stderr(Stdio::piped())
                     .spawn()
                     .expect("spawn")
             })
             .collect();
-        for (i, child) in children.into_iter().enumerate() {
+        for (code, child) in (0i32..CHILDREN).zip(children) {
             let output = child.wait_with_output().expect("wait");
-            assert_eq!(
-                output.status.code(),
-                Some(i32::try_from(i).expect("code")),
-                "{}",
-                stderr(&output)
-            );
+            assert_eq!(output.status.code(), Some(code), "{}", stderr(&output));
         }
         let dir = fixture.cache.path().join("bin").join(VERSION);
-        assert_eq!(release_server::leftovers(&dir), [] as [String; 0]);
+        assert_eq!(release_server::leftovers(&dir), Vec::<String>::new());
         let (_, file) = release_server::host_asset();
-        let mut names: Vec<String> = std::fs::read_dir(&dir)
+        let mut names: Vec<String> = fs::read_dir(&dir)
             .expect("dir")
             .flatten()
-            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .collect();
         names.sort();
         assert_eq!(names, [file.clone(), format!("{file}.sha256")]);
@@ -416,59 +418,56 @@ mod tests {
         let fixture = Fixture::new();
         let (_, file) = release_server::host_asset();
         let dir = fixture.cache.path().join("bin").join(VERSION);
-        std::fs::create_dir_all(&dir).expect("mkdir");
+        fs::create_dir_all(&dir).expect("mkdir");
         let bin = dir.join(&file);
-        std::fs::write(&bin, b"old").expect("seed");
-        std::fs::write(
-            dx_shim::fetch::stamp_path(&bin),
-            dx_digest::sha256_hex(b"old"),
-        )
-        .expect("stamp");
+        fs::write(&bin, b"old").expect("seed");
+        fs::write(fetch::stamp_path(&bin), dx_digest::sha256_hex(b"old")).expect("stamp");
         let output = fixture.run(&["hi"]);
         assert!(output.status.success(), "{}", stderr(&output));
         assert_eq!(stdout(&output), "shim=1\narg=[hi]\n");
-        assert_eq!(std::fs::read(&bin).expect("read"), fake_dx());
+        assert_eq!(fs::read(&bin).expect("read"), fake_dx());
     }
 
     #[test]
     fn shim_version_and_where() {
         let fixture = Fixture::new();
         let output = fixture.run(&["shim", "version"]);
-        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(output.status.code(), Some(0i32));
         assert_eq!(
             stdout(&output),
-            format!("dx-shim {}\n", dx_shim::protocol::SHIM_VERSION)
+            format!("dx-shim {}\n", protocol::SHIM_VERSION)
         );
-        let output = fixture.run(&["shim", "where"]);
-        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-        let text = stdout(&output);
+        let located = fixture.run(&["shim", "where"]);
+        assert_eq!(located.status.code(), Some(0i32), "{}", stderr(&located));
+        let text = stdout(&located);
         assert!(
             text.starts_with(&format!("version: {VERSION}\nsource: MODULE.bazel\n")),
             "{text}"
         );
         assert!(text.ends_with("cached: no\n"), "{text}");
-        assert_eq!(fixture.server.hits(), 0);
+        assert_eq!(fixture.server.hits(), 0usize);
     }
 
     #[cfg(unix)]
     #[test]
     fn where_prints_a_non_utf8_binary_path_byte_for_byte() {
+        use std::ffi::OsString;
         use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
         let fixture = Fixture::new();
         let mut raw = fixture.cache.path().as_os_str().as_bytes().to_vec();
         raw.extend_from_slice(b"/\xff\xfe");
-        let cache = std::ffi::OsString::from_vec(raw.clone());
+        let cache = OsString::from_vec(raw.clone());
         let output = fixture
             .command(fixture.workspace.path(), &["shim", "where"])
             .env("DX_CACHE_DIR", &cache)
             .output()
             .expect("run launcher");
-        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert_eq!(output.status.code(), Some(0i32), "{}", stderr(&output));
         assert!(
             output
                 .stdout
                 .windows(raw.len())
-                .any(|w| w == raw.as_slice()),
+                .any(|window| window == raw.as_slice()),
             "{}",
             stdout(&output)
         );
@@ -485,7 +484,7 @@ mod tests {
             (&["shim", "version", "--check"], "takes no arguments"),
         ] {
             let output = fixture.run(args);
-            assert_eq!(output.status.code(), Some(2), "{args:?}");
+            assert_eq!(output.status.code(), Some(2i32), "{args:?}");
             let text = stderr(&output);
             assert!(text.starts_with("dx: "), "{args:?}: {text}");
             assert!(text.contains(want), "{args:?}: {text}");
@@ -495,6 +494,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn sigterm_mid_download_leaves_no_part_file() {
+        use core::time::Duration;
         let fixture = Fixture::new();
         let (asset, _) = release_server::host_asset();
         fixture
@@ -508,25 +508,25 @@ mod tests {
             .expect("spawn launcher");
         let dir = fixture.cache.path().join("bin").join(VERSION);
         let has_part = || {
-            std::fs::read_dir(&dir)
+            fs::read_dir(&dir)
                 .into_iter()
                 .flatten()
                 .flatten()
-                .any(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+                .any(|entry| entry.file_name().to_string_lossy().ends_with(".tmp"))
         };
         dx_test_wait::watch_until(
             &dir.join("download"),
             "a download starting",
-            core::time::Duration::from_secs(20),
+            Duration::from_secs(20),
             has_part,
         )
-        .unwrap();
-        Command::new("kill")
+        .expect("download starts");
+        let _killed = Command::new("kill")
             .args(["-TERM", &child.id().to_string()])
             .status()
             .expect("kill");
         let status = child.wait().expect("wait");
-        assert_eq!(status.code(), Some(143));
+        assert_eq!(status.code(), Some(143i32));
         assert!(!has_part());
     }
 }

@@ -10,40 +10,46 @@ mod release_server;
 
 #[cfg(test)]
 mod tests {
+    use core::fmt::Write as _;
+    use std::env;
+    use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
     use std::path::{Path, PathBuf};
-    use std::process::Command;
+    use std::process::{Command, Output};
 
     use dx_shim::fetch::{self, ChecksumSource, Request};
+    use dx_shim::protocol;
 
     use super::release_server;
 
     const VERSION: &str = "1.2.3";
 
     fn fake_dx() -> Vec<u8> {
-        std::fs::read(std::env::var("DX_FAKE_BIN").expect("DX_FAKE_BIN")).expect("fake dx")
+        fs::read(env::var("DX_FAKE_BIN").expect("DX_FAKE_BIN")).expect("fake dx")
     }
 
     fn shim_bin() -> PathBuf {
-        let raw = std::env::var("DX_SHIM_BIN")
+        let raw = env::var("DX_SHIM_BIN")
             .ok()
             .or_else(|| option_env!("CARGO_BIN_EXE_dx").map(str::to_owned))
             .expect("DX_SHIM_BIN");
-        std::fs::canonicalize(raw).expect("shim binary")
+        fs::canonicalize(raw).expect("shim binary")
     }
 
     fn pins_text(fake: &[u8]) -> String {
         let sha = dx_digest::sha256_hex(fake);
-        let manifest: String = [
+        let mut manifest = String::new();
+        for asset in [
             "dx-linux-arm64",
             "dx-linux-x86_64",
             "dx-macos-arm64",
             "dx-macos-x86_64",
             "dx-windows-arm64",
             "dx-windows-x86_64",
-        ]
-        .iter()
-        .map(|asset| format!("{sha}  {asset}\n"))
-        .collect();
+        ] {
+            writeln!(manifest, "{sha}  {asset}").expect("write");
+        }
         dx_adopt::LauncherPins::from_sha256sums(&manifest)
             .expect("pins")
             .to_lines(VERSION)
@@ -51,54 +57,61 @@ mod tests {
 
     fn workspace(fake: &[u8]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("workspace");
-        std::fs::create_dir_all(dir.path().join(".dx")).expect("mkdir");
-        std::fs::create_dir_all(dir.path().join("tools")).expect("mkdir");
-        std::fs::write(
+        fs::create_dir_all(dir.path().join(".dx")).expect("mkdir");
+        fs::create_dir_all(dir.path().join("tools")).expect("mkdir");
+        fs::write(
             dir.path().join("MODULE.bazel"),
             format!("bazel_dep(name = \"rules_dx\", version = \"{VERSION}\")\n"),
         )
         .expect("module");
         let pins = pins_text(fake);
         if cfg!(windows) {
-            std::fs::write(dir.path().join(".dx/pins"), pins.replace('\n', "\r\n")).expect("pin");
-            std::fs::write(
+            fs::write(dir.path().join(".dx/pins"), pins.replace('\n', "\r\n")).expect("pin");
+            fs::write(
                 dir.path().join("tools/dx.cmd"),
                 dx_adopt::render_launcher_cmd(),
             )
             .expect("launcher");
         } else {
-            std::fs::write(dir.path().join(".dx/pins"), pins).expect("pin");
-            std::fs::write(dir.path().join("tools/dx"), dx_adopt::render_launcher_sh())
+            fs::write(dir.path().join(".dx/pins"), pins).expect("pin");
+            fs::write(dir.path().join("tools/dx"), dx_adopt::render_launcher_sh())
                 .expect("launcher");
         }
         dir
     }
 
     fn system_path() -> String {
-        let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+        let root = env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
         format!("{root}\\System32")
     }
 
-    fn tools_dx(workspace: &Path, env: &[(&str, &Path)]) -> std::process::Output {
+    fn tools_dx(workspace: &Path, env: &[(&str, &Path)]) -> Output {
         let mut command = if cfg!(windows) {
             let mut command = Command::new(workspace.join("tools/dx.cmd"));
-            command.arg("hello");
-            command.env("PATH", system_path());
-            command.env("USERPROFILE", "C:\\nonexistent-home");
+            let _configured = command
+                .arg("hello")
+                .env("PATH", system_path())
+                .env("USERPROFILE", "C:\\nonexistent-home");
             command
         } else {
             let mut command = Command::new("/bin/sh");
-            command.arg(workspace.join("tools/dx")).arg("hello");
             let applets = dx_testing::env_files("DX_COREUTILS");
-            command.env("PATH", applets[0].parent().expect("applet directory"));
+            let applet_dir = applets
+                .first()
+                .and_then(|applet| applet.parent())
+                .expect("applet directory");
+            let _configured = command
+                .arg(workspace.join("tools/dx"))
+                .arg("hello")
+                .env("PATH", applet_dir);
             command
         };
-        command
+        let _scrubbed = command
             .env_remove("DX_CACHE_DIR")
             .env_remove("XDG_CACHE_HOME")
             .env("HOME", "/nonexistent-home");
         for &(name, value) in env {
-            command.env(name, value);
+            let _set = command.env(name, value);
         }
         command.output().expect("run tools/dx")
     }
@@ -110,8 +123,8 @@ mod tests {
         let fake = fake_dx();
         server.release(VERSION, &asset, &fake, &fake);
         let cache = tempfile::tempdir().expect("cache");
-        let dest = dx_shim::protocol::bin_dir(cache.path(), VERSION).join(file);
-        fetch::install(&Request::new(
+        let dest = protocol::bin_dir(cache.path(), VERSION).join(file);
+        let _installed = fetch::install(&Request::new(
             VERSION,
             &asset,
             &server.url(VERSION, &asset),
@@ -128,9 +141,10 @@ mod tests {
             String::from_utf8_lossy(&output.stderr)
         );
         let xdg = tempfile::tempdir().expect("xdg");
-        let xdg_dest = dx_shim::protocol::bin_dir(&xdg.path().join("dx"), VERSION);
-        std::fs::create_dir_all(&xdg_dest).expect("mkdir");
-        std::fs::copy(&dest, xdg_dest.join(dest.file_name().expect("name"))).expect("copy");
+        let xdg_dest = protocol::bin_dir(&xdg.path().join("dx"), VERSION);
+        fs::create_dir_all(&xdg_dest).expect("mkdir");
+        let _copied =
+            fs::copy(&dest, xdg_dest.join(dest.file_name().expect("name"))).expect("copy");
         let xdg_output = tools_dx(ws.path(), &[("XDG_CACHE_HOME", xdg.path())]);
         assert!(String::from_utf8_lossy(&xdg_output.stdout).ends_with("arg=[hello]\n"));
     }
@@ -141,29 +155,28 @@ mod tests {
         let (_, file) = release_server::host_asset();
         let fake = fake_dx();
         let dir = home.path().join(".cache/dx/bin").join(VERSION);
-        std::fs::create_dir_all(&dir).expect("mkdir");
+        fs::create_dir_all(&dir).expect("mkdir");
         let bin = dir.join(file);
         #[cfg(unix)]
-        std::os::unix::fs::symlink(
-            std::fs::canonicalize(std::env::var("DX_FAKE_BIN").expect("DX_FAKE_BIN"))
-                .expect("fake"),
+        symlink(
+            fs::canonicalize(env::var("DX_FAKE_BIN").expect("DX_FAKE_BIN")).expect("fake"),
             &bin,
         )
         .expect("seed");
         #[cfg(not(unix))]
-        std::fs::write(&bin, &fake).expect("seed");
+        fs::write(&bin, &fake).expect("seed");
         let ws = workspace(&fake);
         let mut command = Command::new(shim_bin());
-        command
+        let _configured = command
             .arg("hello")
             .current_dir(ws.path())
             .env_clear()
             .env("HOME", home.path())
             .env("DX_RELEASE_BASE_URL", release_server::dead_base());
         if cfg!(windows) {
-            command.env("USERPROFILE", home.path());
-            if let Some(root) = std::env::var_os("SystemRoot") {
-                command.env("SystemRoot", root);
+            let _profile = command.env("USERPROFILE", home.path());
+            if let Some(root) = env::var_os("SystemRoot") {
+                let _root = command.env("SystemRoot", root);
             }
         }
         let output = command.output().expect("run shim");
@@ -181,12 +194,12 @@ mod tests {
         let fake = fake_dx();
         let text = pins_text(&fake);
         assert_eq!(
-            dx_shim::protocol::pinned_hash(&text, VERSION, &asset),
+            protocol::pinned_hash(&text, VERSION, &asset),
             Some(dx_digest::sha256_hex(&fake))
         );
         let crlf = text.replace('\n', "\r\n");
         assert_eq!(
-            dx_shim::protocol::pinned_hash(&crlf, VERSION, &asset),
+            protocol::pinned_hash(&crlf, VERSION, &asset),
             Some(dx_digest::sha256_hex(&fake))
         );
     }

@@ -2777,6 +2777,7 @@ fn exit_status(exit: Exit) -> ExitStatus {
     match exit {
         Exit::Code(code) => ExitStatus::from_raw((code & 0xff) << 8_i32),
         Exit::Signal(signal) => ExitStatus::from_raw(signal),
+        _ => ExitStatus::from_raw(1_i32 << 8_i32),
     }
 }
 

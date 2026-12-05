@@ -6,7 +6,12 @@ mod release_server;
 
 #[cfg(test)]
 mod tests {
+    use core::iter;
+    use core::time::Duration;
+    use std::fs;
     use std::path::{Path, PathBuf};
+    use std::thread;
+    use std::time::SystemTime;
 
     use super::release_server::{self, Reply, Server, leftovers};
     use dx_shim::fetch::{self, ChecksumSource, Request};
@@ -16,7 +21,7 @@ mod tests {
 
     fn install(url: &str, dest: &Path, checksum: &ChecksumSource) -> Result<PathBuf, String> {
         fetch::install(&Request::new(VERSION, ASSET, url, dest, checksum))
-            .map_err(|e| e.to_string())
+            .map_err(|error| error.to_string())
     }
 
     fn ensure(url: &str, dest: &Path) -> Result<PathBuf, String> {
@@ -27,7 +32,7 @@ mod tests {
             dest,
             &ChecksumSource::Sidecar,
         ))
-        .map_err(|e| e.to_string())
+        .map_err(|error| error.to_string())
     }
 
     fn ensure_pinned(url: &str, dest: &Path, body: &[u8]) -> Result<PathBuf, String> {
@@ -38,14 +43,14 @@ mod tests {
             dest,
             &ChecksumSource::Pinned(dx_digest::sha256_hex(body)),
         ))
-        .map_err(|e| e.to_string())
+        .map_err(|error| error.to_string())
     }
 
     fn seed(dest: &Path, body: &[u8], stamp: Option<&[u8]>) {
-        std::fs::create_dir_all(dest.parent().expect("dir")).expect("mkdir");
-        std::fs::write(dest, body).expect("seed");
+        fs::create_dir_all(dest.parent().expect("dir")).expect("mkdir");
+        fs::write(dest, body).expect("seed");
         if let Some(stamped) = stamp {
-            std::fs::write(
+            fs::write(
                 fetch::stamp_path(dest),
                 format!("{}\n", dx_digest::sha256_hex(stamped)),
             )
@@ -54,7 +59,7 @@ mod tests {
     }
 
     fn stamp(dest: &Path) -> String {
-        std::fs::read_to_string(fetch::stamp_path(dest)).expect("stamp")
+        fs::read_to_string(fetch::stamp_path(dest)).expect("stamp")
     }
 
     fn dest(cache: &tempfile::TempDir) -> PathBuf {
@@ -72,14 +77,14 @@ mod tests {
             install(&url, &dest, &ChecksumSource::Sidecar).expect("installs"),
             dest
         );
-        assert_eq!(std::fs::read(&dest).expect("read"), b"binary");
+        assert_eq!(fs::read(&dest).expect("read"), b"binary");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
-            let mode = std::fs::metadata(&dest).expect("meta").permissions().mode();
+            let mode = fs::metadata(&dest).expect("meta").permissions().mode();
             assert_eq!(mode & 0o777, 0o755);
         }
-        assert_eq!(leftovers(dest.parent().expect("dir")), [] as [String; 0]);
+        assert_eq!(leftovers(dest.parent().expect("dir")), Vec::<String>::new());
     }
 
     #[test]
@@ -92,7 +97,8 @@ mod tests {
         );
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
-        install(&server.url(VERSION, ASSET), &dest, &ChecksumSource::Sidecar).expect("installs");
+        let _installed = install(&server.url(VERSION, ASSET), &dest, &ChecksumSource::Sidecar)
+            .expect("installs");
     }
 
     #[test]
@@ -109,7 +115,7 @@ mod tests {
         );
         assert!(err.contains("refusing to run it"), "{err}");
         assert!(!dest.exists());
-        assert_eq!(leftovers(dest.parent().expect("dir")), [] as [String; 0]);
+        assert_eq!(leftovers(dest.parent().expect("dir")), Vec::<String>::new());
     }
 
     #[test]
@@ -141,7 +147,8 @@ mod tests {
         server.route(&format!("/v{VERSION}/{ASSET}.sha256"), Reply::Ok(big));
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
-        install(&server.url(VERSION, ASSET), &dest, &ChecksumSource::Sidecar).expect_err("refused");
+        let _refusal = install(&server.url(VERSION, ASSET), &dest, &ChecksumSource::Sidecar)
+            .expect_err("refused");
         assert!(!dest.exists());
     }
 
@@ -152,12 +159,14 @@ mod tests {
         let cache = tempfile::tempdir().expect("tempdir");
         let url = server.url(VERSION, ASSET);
         let pinned = ChecksumSource::Pinned(dx_digest::sha256_hex(b"binary"));
-        install(&url, &dest(&cache), &pinned).expect("pinned wins over the sidecar");
+        let _installed =
+            install(&url, &dest(&cache), &pinned).expect("pinned wins over the sidecar");
         let other = tempfile::tempdir().expect("tempdir");
         let wrong = ChecksumSource::Pinned(dx_digest::sha256_hex(b"nope"));
-        install(&url, &dest(&other), &wrong).expect_err("pinned mismatch");
+        let _mismatch = install(&url, &dest(&other), &wrong).expect_err("pinned mismatch");
         let hits = server.hits();
-        install(&url, &dest(&other), &ChecksumSource::Pinned("short".into())).expect_err("bad pin");
+        let _refusal = install(&url, &dest(&other), &ChecksumSource::Pinned("short".into()))
+            .expect_err("bad pin");
         assert_eq!(server.hits(), hits, "bad pin must not request the binary");
         assert!(!dest(&other).exists());
     }
@@ -182,7 +191,7 @@ mod tests {
             "{err}"
         );
         assert!(!dest.exists());
-        assert_eq!(leftovers(dest.parent().expect("dir")), [] as [String; 0]);
+        assert_eq!(leftovers(dest.parent().expect("dir")), Vec::<String>::new());
     }
 
     #[test]
@@ -215,8 +224,8 @@ mod tests {
     fn cached_binary_needs_no_network() {
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
-        std::fs::create_dir_all(dest.parent().expect("dir")).expect("mkdir");
-        std::fs::write(&dest, b"cached").expect("seed");
+        fs::create_dir_all(dest.parent().expect("dir")).expect("mkdir");
+        fs::write(&dest, b"cached").expect("seed");
         let url = format!("{}/v{VERSION}/{ASSET}", release_server::dead_base());
         assert_eq!(ensure(&url, &dest).expect("cached"), dest);
     }
@@ -230,7 +239,7 @@ mod tests {
         seed(&dest, b"old", Some(b"old"));
         let url = server.url(VERSION, ASSET);
         assert_eq!(ensure_pinned(&url, &dest, b"new").expect("refetched"), dest);
-        assert_eq!(std::fs::read(&dest).expect("read"), b"new");
+        assert_eq!(fs::read(&dest).expect("read"), b"new");
         assert_eq!(stamp(&dest), format!("{}\n", dx_digest::sha256_hex(b"new")));
     }
 
@@ -258,8 +267,9 @@ mod tests {
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
         seed(&dest, b"corrupt", None);
-        ensure_pinned(&server.url(VERSION, ASSET), &dest, b"new").expect("refetched");
-        assert_eq!(std::fs::read(&dest).expect("read"), b"new");
+        let _refetched =
+            ensure_pinned(&server.url(VERSION, ASSET), &dest, b"new").expect("refetched");
+        assert_eq!(fs::read(&dest).expect("read"), b"new");
     }
 
     #[test]
@@ -287,25 +297,27 @@ mod tests {
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
         let url = server.url(VERSION, ASSET);
-        std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..8_usize)
-                .map(|_| scope.spawn(|| install(&url, &dest, &ChecksumSource::Sidecar)))
-                .collect();
+        thread::scope(|scope| {
+            let handles: Vec<_> = iter::repeat_with(|| {
+                scope.spawn(|| install(&url, &dest, &ChecksumSource::Sidecar))
+            })
+            .take(8)
+            .collect();
             for handle in handles {
-                handle.join().expect("join").expect("installs");
+                let _installed = handle.join().expect("join").expect("installs");
             }
         });
-        assert_eq!(std::fs::read(&dest).expect("read"), body);
+        assert_eq!(fs::read(&dest).expect("read"), body);
         let dir = dest.parent().expect("dir");
-        assert_eq!(leftovers(dir), [] as [String; 0]);
+        assert_eq!(leftovers(dir), Vec::<String>::new());
         assert_eq!(names(dir), [ASSET.to_owned(), format!("{ASSET}.sha256")]);
     }
 
     fn names(dir: &Path) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir(dir)
+        let mut names: Vec<String> = fs::read_dir(dir)
             .expect("dir")
             .flatten()
-            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .collect();
         names.sort();
         names
@@ -320,14 +332,14 @@ mod tests {
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
         let dir = dest.parent().expect("dir");
-        std::fs::create_dir_all(dir).expect("mkdir");
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o555)).expect("chmod");
-        if std::fs::write(dir.join("probe"), b"").is_ok() {
+        fs::create_dir_all(dir).expect("mkdir");
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).expect("chmod");
+        if fs::write(dir.join("probe"), b"").is_ok() {
             return;
         }
         let err = install(&server.url(VERSION, ASSET), &dest, &ChecksumSource::Sidecar)
             .expect_err("read-only");
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).expect("chmod");
         assert!(
             err.starts_with(&format!(
                 "dx: cannot write the dx cache at {}: ",
@@ -344,22 +356,23 @@ mod tests {
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
         let dir = dest.parent().expect("dir");
-        std::fs::create_dir_all(dir).expect("mkdir");
+        fs::create_dir_all(dir).expect("mkdir");
         let old = dir.join(format!(".{ASSET}.abc123.tmp"));
         let fresh = dir.join(format!(".{ASSET}.def456.tmp"));
         let other = dir.join(".dx-other.abc123.tmp");
         for path in [&old, &fresh, &other] {
-            std::fs::write(path, b"partial").expect("write");
+            fs::write(path, b"partial").expect("write");
         }
-        let two_hours_ago = std::time::SystemTime::now() - core::time::Duration::from_hours(2);
+        let two_hours_ago = SystemTime::now() - Duration::from_hours(2);
         for path in [&old, &other] {
-            std::fs::File::options()
+            fs::File::options()
                 .write(true)
                 .open(path)
-                .and_then(|f| f.set_modified(two_hours_ago))
+                .and_then(|file| file.set_modified(two_hours_ago))
                 .expect("age");
         }
-        install(&server.url(VERSION, ASSET), &dest, &ChecksumSource::Sidecar).expect("installs");
+        let _installed = install(&server.url(VERSION, ASSET), &dest, &ChecksumSource::Sidecar)
+            .expect("installs");
         assert!(!old.exists());
         assert!(fresh.exists());
         assert!(other.exists());

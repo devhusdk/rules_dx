@@ -508,9 +508,7 @@ pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<Stri
         RunError::Failed { stderr, .. } => {
             DxError::failure(format!("{label} failed: {}", tail(&stderr)))
         }
-        other @ (RunError::Spawn { .. }
-        | RunError::TimedOut { .. }
-        | RunError::OutputTooLarge { .. }) => DxError::infra(format!("{label}: {other}")),
+        other => DxError::infra(format!("{label}: {other}")),
     })
 }
 

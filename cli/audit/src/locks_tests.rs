@@ -1,5 +1,4 @@
 use super::*;
-use crate::locks::locks_licenses;
 use crate::vuln;
 use crate::vuln::{Advisory, LockedPackage};
 use core::slice;

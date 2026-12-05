@@ -1254,7 +1254,6 @@ mod tests {
     use std::fs;
     use std::fs::File;
     use std::io::ErrorKind;
-    use std::io::Write as _;
     use std::panic;
     use std::process::Command;
     use std::sync::mpsc;

@@ -6,7 +6,7 @@ mod tests {
     use core::time::Duration;
     use std::env;
     use std::fs;
-    use std::io::{self, Write};
+    use std::io::{self, Write as _};
     #[cfg(unix)]
     use std::path::Path;
     use std::path::PathBuf;

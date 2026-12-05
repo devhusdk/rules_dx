@@ -380,7 +380,7 @@ fn rendered(ty: Value) -> String {
 #[test]
 fn types_render_with_the_parentheses_typescript_needs() {
     let string = json!({"type": "intrinsic", "name": "string"});
-    let union = json!({"type": "union", "types": [number(), string.clone()]});
+    let union = json!({"type": "union", "types": [number(), string]});
     assert_eq!(rendered(union.clone()), "number | string");
     assert_eq!(
         rendered(json!({"type": "array", "elementType": union})),

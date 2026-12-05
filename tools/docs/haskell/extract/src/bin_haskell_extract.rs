@@ -1,4 +1,4 @@
-//! Entry point for the haskell_extract subcommand.
+//! Entry point for the `haskell_extract` subcommand.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;

@@ -314,8 +314,8 @@ impl Error for AssetError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::List { source, .. } => Some(source),
-            Self::Missing { .. } | Self::Several { .. } => None,
+            Self::List { source, logical: _ } => Some(source),
+            Self::Missing { logical: _ } | Self::Several { logical: _ } => None,
         }
     }
 }

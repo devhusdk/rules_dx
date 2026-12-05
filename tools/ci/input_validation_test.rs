@@ -329,7 +329,7 @@ mod tests {
                 case.name
             );
             assert_eq!(
-                case.status() == 0_i32,
+                case.status() == 0i32,
                 !case.outputs().is_empty(),
                 "{} pairs its status with its outputs",
                 case.name
@@ -357,7 +357,7 @@ mod tests {
                     "{name} never reported [{says}]: {text}"
                 );
             }
-            if case.status() == 0_i32 {
+            if case.status() == 0i32 {
                 for key in COMMON_KEYS {
                     assert!(written.contains_key(key), "{name} wrote no {key}: {text}");
                 }
@@ -381,7 +381,7 @@ mod tests {
     fn every_input_has_a_rejected_case() {
         let rejected: Vec<&str> = CASES
             .iter()
-            .filter(|case| case.status() == 1_i32)
+            .filter(|case| case.status() == 1i32)
             .flat_map(|case| case.input.iter().map(|&(name, _)| name))
             .collect();
         let missing: Vec<&str> = INPUTS

@@ -85,7 +85,7 @@ mod tests {
 
     fn check_rendered(root: &Path, extra: &[&str]) -> Run {
         let mut args = vec!["--rendered".to_owned(), root.display().to_string()];
-        args.extend(extra.iter().map(|flag| (*flag).to_string()));
+        args.extend(extra.iter().map(|flag| (*flag).to_owned()));
         check(&args)
     }
 
@@ -378,7 +378,7 @@ mod tests {
                 .and_then(|(_, tail)| tail.split_once("</title>").map(|(head, _)| head))
                 .unwrap_or_default()
                 .trim()
-                .to_string();
+                .to_owned();
             assert!(!title.is_empty(), "{route} has an empty title");
             assert!(
                 title.ends_with("rules_dx"),
@@ -588,7 +588,7 @@ mod tests {
                     .split('#')
                     .next()
                     .expect("url")
-                    .to_string(),
+                    .to_owned(),
             );
         }
         assert!(!urls.is_empty(), "the search index names no Ruby page");
@@ -663,7 +663,7 @@ mod tests {
                     .split('#')
                     .next()
                     .expect("url")
-                    .to_string(),
+                    .to_owned(),
             );
         }
         assert!(!urls.is_empty(), "the search index names no Java page");
@@ -741,7 +741,7 @@ mod tests {
                 .split('#')
                 .next()
                 .expect("url")
-                .to_string();
+                .to_owned();
             let _unused7 = urls.insert(url);
         }
         assert!(!urls.is_empty(), "the search index names no API page");

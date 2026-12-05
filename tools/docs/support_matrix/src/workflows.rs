@@ -102,15 +102,18 @@ impl core::error::Error for WorkflowError {
             Problem::NotString(_)
             | Problem::NotList(_)
             | Problem::HostLine(_)
-            | Problem::MatrixPlatform { .. }
+            | Problem::MatrixPlatform { job: _ }
             | Problem::NoJobs
-            | Problem::NoRunsOn { .. }
-            | Problem::UnknownRunner { .. }
-            | Problem::UnterminatedTag { .. }
-            | Problem::TagPattern { .. }
-            | Problem::NoMatrixInclude { .. }
-            | Problem::MatrixExclude { .. }
-            | Problem::PlatformWithoutRunner { .. } => None,
+            | Problem::NoRunsOn { job: _ }
+            | Problem::UnknownRunner { job: _, label: _ }
+            | Problem::UnterminatedTag { job: _ }
+            | Problem::TagPattern { job: _, tag: _ }
+            | Problem::NoMatrixInclude { job: _ }
+            | Problem::MatrixExclude { job: _ }
+            | Problem::PlatformWithoutRunner {
+                job: _,
+                platform: _,
+            } => None,
         }
     }
 }
@@ -410,11 +413,11 @@ fn label_platforms(
     let labels: Vec<String> = if runs_on.trim() == "${{ matrix.runner }}" {
         let Some(include) = field(field(field(job, "strategy"), "matrix"), "include").as_array()
         else {
-            return Err(error(path, Problem::NoMatrixInclude { job: id.clone() }));
+            return Err(error(path, Problem::NoMatrixInclude { job: id }));
         };
         let matrix = field(field(job, "strategy"), "matrix");
         if !field(matrix, "exclude").is_null() {
-            return Err(error(path, Problem::MatrixExclude { job: id.clone() }));
+            return Err(error(path, Problem::MatrixExclude { job: id }));
         }
         if let Some(axis) = field(matrix, "platform").as_array() {
             for value in axis {
@@ -425,7 +428,7 @@ fn label_platforms(
                     return Err(error(
                         path,
                         Problem::PlatformWithoutRunner {
-                            job: id.clone(),
+                            job: id,
                             platform: value.to_string(),
                         },
                     ));
@@ -523,7 +526,7 @@ jobs:
         let unknown = listed.replace("[macos_arm64]", "[macos_powerpc]");
         let error = tag_job_platforms("ci.yml", &unknown, &hosts()).expect_err("unknown");
         assert!(
-            matches!(error.problem, Problem::MatrixPlatform { .. }),
+            matches!(error.problem, Problem::MatrixPlatform { job: _ }),
             "{error}"
         );
     }
@@ -610,7 +613,7 @@ jobs:
         let text = "jobs:\n  c:\n    runs-on: ${{ matrix.runner }}\n    strategy:\n      matrix:\n        shard: [0]\n        include:\n          - runner: ubuntu-latest\n        exclude:\n          - shard: 0\n    steps:\n      - run: bazel query 'attr(tags, t_1, //...)'\n";
         let error = tag_job_platforms("ci.yml", text, &runners).expect_err("exclude");
         assert!(
-            matches!(error.problem, Problem::MatrixExclude { .. }),
+            matches!(error.problem, Problem::MatrixExclude { job: _ }),
             "{error}"
         );
         assert_eq!(error.path, "ci.yml");

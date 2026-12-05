@@ -48,7 +48,7 @@ mod tests {
         fs::create_dir_all(&root).expect("scratch root");
         let shim = root.join("ambient-tool");
         fs::write(&shim, SHIM).expect("shim");
-        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755_u32)).expect("shim mode");
+        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755u32)).expect("shim mode");
         let home = root.join("real home");
         fs::create_dir_all(home.join(".cargo/bin")).expect("cargo home");
         fs::write(home.join(".cargo/config.toml"), "[build]\n").expect("cargo config");
@@ -60,7 +60,7 @@ mod tests {
         let dirs: Vec<PathBuf> = TOOL_DIRS.iter().map(PathBuf::from).collect();
         let (tool, _) = ambient_tools(&dirs, AMBIENT_TOOLS)
             .into_iter()
-            .find(|&(_, ref path)| isolation.tools.contains(path))
+            .find(|(_, path)| isolation.tools.contains(path))
             .expect("this host has an ambient tool to mask");
         let home_text = home.to_string_lossy();
         let macos = cfg!(target_os = "macos");
@@ -87,13 +87,13 @@ mod tests {
                 .join(" "),
         );
         let denied = inside(&isolation, Net::Denied, &script);
-        assert_eq!(denied.exit, 0_i32, "{denied:?}");
+        assert_eq!(denied.exit, 0i32, "{denied:?}");
         let uid = own_uid(macos);
         let mut expected_lines = vec![
             format!("uid={uid}"),
             "cargo=0".to_owned(),
             "netrc=0".to_owned(),
-            format!("tool_exit={}", if macos { 126_i32 } else { 97_i32 }),
+            format!("tool_exit={}", if macos { 126i32 } else { 97i32 }),
         ];
         if !macos {
             expected_lines.push("devices=lo,".to_owned());
@@ -119,7 +119,7 @@ mod tests {
                 Net::Allowed,
                 "tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' ' | tr '\\n' ,",
             );
-            assert_eq!(allowed.exit, 0_i32, "{allowed:?}");
+            assert_eq!(allowed.exit, 0i32, "{allowed:?}");
             let host = fs::read_to_string("/proc/net/dev").expect("host devices");
             let mut expected = String::new();
             for name in host
@@ -138,7 +138,7 @@ mod tests {
                 .metadata()
                 .expect("netrc")
                 .len()
-                > 0_u64
+                > 0u64
         );
     }
 }

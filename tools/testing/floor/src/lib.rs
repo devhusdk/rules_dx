@@ -170,7 +170,7 @@ pub fn apply_overrides(module_bazel: &str, overrides: &Overrides) -> Result<Stri
         let file = ModuleFile::parse(&text).map_err(|error| error.to_string())?;
         match file.set_bazel_dep_version(module, version) {
             Ok(edited) => text = edited,
-            Err(ModuleError::NotFound { .. }) => {}
+            Err(ModuleError::NotFound { name: _ }) => {}
             Err(error) => return Err(error.to_string()),
         }
     }

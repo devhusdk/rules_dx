@@ -303,7 +303,7 @@ struct Driver {
 }
 
 impl Driver {
-    fn new(name: &str) -> Driver {
+    fn new(name: &str) -> Self {
         let dir_tmp = dx_test_scratch::scratch(name).unwrap();
         let dir = dir_tmp.path().to_path_buf();
         let broken = dx_testing::env_file("DX_TESTDATA_BROKEN");
@@ -312,7 +312,7 @@ impl Driver {
             .nth(6)
             .expect("the runfiles root")
             .to_path_buf();
-        Driver {
+        Self {
             _scratch: dir_tmp,
             dir,
             root,

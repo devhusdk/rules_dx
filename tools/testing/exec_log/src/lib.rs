@@ -7,7 +7,7 @@ use alloc::rc::Rc;
 use core::cmp::Reverse;
 use ruzstd::decoding::StreamingDecoder;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::io::Read;
+use std::io::Read as _;
 
 const INPUT_LINES: usize = 20;
 
@@ -109,7 +109,15 @@ impl Node {
                 Some((path, hashes.join(" ")))
             }
             Self::Symlink { path, target } => Some((path, target.clone())),
-            Self::Set { .. } | Self::Runfiles { .. } => None,
+            Self::Set {
+                direct: _,
+                transitive: _,
+            }
+            | Self::Runfiles {
+                path: _,
+                set: _,
+                repo_mapping: _,
+            } => None,
         }
     }
 
@@ -124,7 +132,15 @@ impl Node {
                 .map(|(child, hash)| (child_path(path, child), hash.clone()))
                 .collect(),
             Self::Symlink { path, target } => vec![(path.clone(), format!("-> {target}"))],
-            Self::Set { .. } | Self::Runfiles { .. } => Vec::new(),
+            Self::Set {
+                direct: _,
+                transitive: _,
+            }
+            | Self::Runfiles {
+                path: _,
+                set: _,
+                repo_mapping: _,
+            } => Vec::new(),
         }
     }
 }
@@ -253,7 +269,9 @@ impl ExecLog {
                     pending.extend(direct.iter().chain(transitive));
                 }
                 Some(
-                    node @ (Node::File { .. } | Node::Directory { .. } | Node::Symlink { .. }),
+                    node @ (Node::File { path: _, hash: _ }
+                    | Node::Directory { path: _, files: _ }
+                    | Node::Symlink { path: _, target: _ }),
                 ) => found.extend(node.files()),
                 Some(Node::Runfiles {
                     path,

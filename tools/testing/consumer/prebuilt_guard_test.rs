@@ -1,4 +1,4 @@
-//! A consumer whose root module pins every registry tool for the host compiles no rules_dx tool.
+//! A consumer whose root module pins every registry tool for the host compiles no `rules_dx` tool.
 //!
 //! The test writes a stub file per registry tool of the host, adds one `dx_prebuilt.asset`
 //! (or `dx_gazelle.asset`) per tool to a consumer of the `<lang>/tests/consumer` fixtures of the
@@ -12,11 +12,11 @@
 //! not select the download of each of its keys fails the test.
 //! A jar tool gets `os = "any"` and `cpu = "any"`, and its hub target is a root only when a
 //! language is a JVM language. cquery follows exec and target configurations alike. Any compiled binary that a
-//! rules_dx repository declares fails the test unless `prebuilt_guard_allowlist.txt` names it;
+//! `rules_dx` repository declares fails the test unless `prebuilt_guard_allowlist.txt` names it;
 //! the `java_binary` the `dx_prebuilt` hub wraps around a downloaded jar compiles nothing, and
-//! so does a rules_dx `java_binary` when neither it nor a rules_dx JVM rule under it has `srcs`.
-//! A rustfmt toolchain from a `rules_rust++rust+rustfmt_*` repository fails the test: rules_dx
-//! registers its pinned rustfmt ahead of rules_rust's own.
+//! so does a `rules_dx` `java_binary` when neither it nor a `rules_dx` JVM rule under it has `srcs`.
+//! A rustfmt toolchain from a `rules_rust++rust+rustfmt_*` repository fails the test: `rules_dx`
+//! registers its pinned rustfmt ahead of `rules_rust`'s own.
 //!
 //! `cquery --aspects` and `aquery --aspects` leave out the tool targets of command-line aspects,
 //! while cquery follows aspects a rule attribute carries. So the test also writes the

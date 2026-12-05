@@ -60,18 +60,18 @@ impl fmt::Display for DartExtractError {
     }
 }
 
-impl std::error::Error for DartExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for DartExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
             Self::MalformedIndex(error) => Some(error),
             Self::Json(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
+            Self::InvalidPackage { package: _ }
             | Self::NotAList
-            | Self::NotAnObject { .. }
-            | Self::UnknownParent { .. }
-            | Self::NoPublicApi { .. }
+            | Self::NotAnObject { at: _ }
+            | Self::UnknownParent { name: _, href: _ }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }

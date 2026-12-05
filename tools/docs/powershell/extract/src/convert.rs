@@ -273,7 +273,7 @@ fn implicit_positions(function: &Function) -> Vec<Option<u32>> {
         .params
         .iter()
         .any(|param| param.sets.iter().any(|bound| bound.position.is_some()));
-    let mut next = 0_u32;
+    let mut next = 0u32;
     function
         .params
         .iter()

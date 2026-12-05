@@ -733,7 +733,7 @@ fn member_draft(
         _ => return None,
     };
     let mut path = compound_path.to_vec();
-    path.push(name.clone());
+    path.push(name);
     let mut extensions = incomplete_extensions(context, &undocumented);
     extensions.sort_by(|a, b| a.key.cmp(&b.key));
     let owner_id = (!compound_path.is_empty() && !compound_id.is_empty())

@@ -1,4 +1,4 @@
-//! Checks the repin_all wrapper runs dx from the workspace.
+//! Checks the `repin_all` wrapper runs dx from the workspace.
 
 #![expect(
     clippy::disallowed_methods,

@@ -91,12 +91,12 @@ impl error::Error for OcamlExtractError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
-            Self::Stat { source, .. } => Some(source),
-            Self::Malformed { source, .. } => Some(source),
+            Self::Stat { source, path: _ } => Some(source),
+            Self::Malformed { source, key: _ } => Some(source),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotBelowPackage { .. }
-            | Self::NoPublicApi { .. }
+            Self::InvalidPackage { package: _ }
+            | Self::NotBelowPackage { key: _ }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -146,10 +146,10 @@ pub fn parse_args(args: &[String]) -> Result<Options, FlagError> {
         });
     }
     Ok(Options {
-        html,
-        package,
         config,
+        html,
         out,
+        package,
     })
 }
 

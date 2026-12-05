@@ -8,11 +8,11 @@ pub mod tool;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 
+pub use doc_ir_proto::dx::documentation::v1 as proto;
 use dx_path::proto_validate::{
     OrderViolation, check_sorted_next, decode_with_validation, encode_with_validation,
 };
 use dx_path::reject_reason;
-pub use doc_ir_proto::dx::documentation::v1 as proto;
 use proto::{DocIr, Symbol};
 
 /// Why a shard was rejected.
@@ -223,7 +223,7 @@ fn validate_component_members(shard: &DocIr) -> Result<(), Error> {
                 }
             }
             kind if kind == event || kind == slot => match parents {
-                &[ref parent] if kind_of(parent) == Some(component) => {}
+                [parent] if kind_of(parent) == Some(component) => {}
                 _ => {
                     return Err(Error::OrphanMember {
                         id: symbol.id.clone(),
@@ -664,10 +664,7 @@ mod tests {
         wrong.symbols[0].kind = i32::from(SymbolKind::Class);
         assert!(matches!(
             encode_shard(&wrong),
-            Err(Error::OrphanMember {
-                id: _,
-                parent: _
-            })
+            Err(Error::OrphanMember { id: _, parent: _ })
         ));
     }
 

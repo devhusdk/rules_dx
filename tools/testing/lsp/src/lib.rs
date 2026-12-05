@@ -7,7 +7,7 @@ use core::fmt::Display;
 use core::fmt::Formatter;
 use core::str;
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ChildStdin;
 use std::process::{Child, Command, Stdio};
@@ -842,12 +842,12 @@ mod tests {
     fn lsp_frame_round_trip() {
         let message = serde_json::json!({
             "jsonrpc": "2.0",
-            "id": 7_u64,
+            "id": 7u64,
             "method": "initialize",
             "params": {"rootUri": "file:///x"},
         });
         let bytes = encode(&message).expect("encode");
-        let back = read_message(&mut &bytes[..]).expect("round trip decodes");
+        let back = read_message(&mut &*bytes).expect("round trip decodes");
         assert_eq!(back, message);
     }
 
@@ -874,11 +874,11 @@ mod tests {
 
     #[test]
     fn lsp_frames_read_back_to_back() {
-        let first = serde_json::json!({"id": 1_u64});
-        let second = serde_json::json!({"id": 2_u64});
+        let first = serde_json::json!({"id": 1u64});
+        let second = serde_json::json!({"id": 2u64});
         let mut bytes = encode(&first).expect("encode");
         bytes.extend(encode(&second).expect("encode"));
-        let mut reader = &bytes[..];
+        let mut reader = &*bytes;
         assert_eq!(read_message(&mut reader).expect("first"), first);
         assert_eq!(read_message(&mut reader).expect("second"), second);
     }
@@ -902,7 +902,7 @@ mod tests {
         let mut bytes = b"X-Pad: ".to_vec();
         bytes.extend(iter::repeat_n(b'a', 70 * 1024));
         bytes.extend_from_slice(b"\r\n\r\n");
-        let err = read_message(&mut &bytes[..]).expect_err("oversized header must fail");
+        let err = read_message(&mut &*bytes).expect_err("oversized header must fail");
         assert!(matches!(err, Error::Malformed(_)), "unexpected {err}");
     }
 
@@ -917,10 +917,10 @@ mod tests {
 
     #[test]
     fn lsp_error_code_reads_error_responses() {
-        let failed = serde_json::json!({"id": 7_u64, "error": {"code": -32601_i64, "message": "no"}});
+        let failed = serde_json::json!({"id": 7u64, "error": {"code": -32601i64, "message": "no"}});
         assert_eq!(error_code(&failed), Some(-32601));
         assert_eq!(
-            error_code(&serde_json::json!({"id": 7_u64, "result": []})),
+            error_code(&serde_json::json!({"id": 7u64, "result": []})),
             None
         );
     }

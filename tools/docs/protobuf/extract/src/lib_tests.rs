@@ -34,12 +34,12 @@ fn status_enum() -> EnumDescriptorProto {
         value: vec![
             EnumValueDescriptorProto {
                 name: Some("STATUS_UNKNOWN".to_owned()),
-                number: Some(0_i32),
+                number: Some(0i32),
                 ..EnumValueDescriptorProto::default()
             },
             EnumValueDescriptorProto {
                 name: Some("STATUS_OPEN".to_owned()),
-                number: Some(1_i32),
+                number: Some(1i32),
                 ..EnumValueDescriptorProto::default()
             },
         ],
@@ -71,17 +71,17 @@ fn service() -> ServiceDescriptorProto {
 }
 
 fn file() -> FileDescriptorProto {
-    let mut tags = field("tags", 2_i32, Type::String, "");
+    let mut tags = field("tags", 2i32, Type::String, "");
     tags.label = Some(i32::from(Label::Repeated));
     let attrs = FieldDescriptorProto {
         label: Some(i32::from(Label::Repeated)),
-        ..field("attrs", 3_i32, Type::Message, ".shop.v1.Order.AttrsEntry")
+        ..field("attrs", 3i32, Type::Message, ".shop.v1.Order.AttrsEntry")
     };
     let entry = DescriptorProto {
         name: Some("AttrsEntry".to_owned()),
         field: vec![
-            field("key", 1_i32, Type::String, ""),
-            field("value", 2_i32, Type::Int32, ""),
+            field("key", 1i32, Type::String, ""),
+            field("value", 2i32, Type::Int32, ""),
         ],
         options: Some(MessageOptions {
             map_entry: Some(true),
@@ -92,10 +92,10 @@ fn file() -> FileDescriptorProto {
     let order = DescriptorProto {
         name: Some("Order".to_owned()),
         field: vec![
-            field("id", 1_i32, Type::String, ""),
+            field("id", 1i32, Type::String, ""),
             tags,
             attrs,
-            field("status", 4_i32, Type::Enum, ".shop.v1.Status"),
+            field("status", 4i32, Type::Enum, ".shop.v1.Status"),
         ],
         nested_type: vec![
             entry,
@@ -108,7 +108,7 @@ fn file() -> FileDescriptorProto {
             name: Some("Kind".to_owned()),
             value: vec![EnumValueDescriptorProto {
                 name: Some("KIND_A".to_owned()),
-                number: Some(0_i32),
+                number: Some(0i32),
                 ..EnumValueDescriptorProto::default()
             }],
             ..EnumDescriptorProto::default()
@@ -194,7 +194,7 @@ fn every_kind_maps_with_its_comment_and_line() {
     assert_eq!(source.file, "api/shop/v1/shop.proto");
     assert_eq!(source.line, 6);
     assert!(!source.generated);
-    assert!(members(order).is_empty());
+    assert_eq!(members(order), [] as [&str; 0]);
 
     let id = symbol(&shard, "shop.v1.Order.id");
     assert_eq!(id.kind, i32::from(SymbolKind::Field));
@@ -315,8 +315,8 @@ fn trailing_comments_document_an_item_without_a_leading_one() {
     let mut trailing = file();
     let info = trailing.source_code_info.as_mut().unwrap();
     info.location.push(Location {
-        path: vec![4_i32, 0, 2, 3],
-        span: vec![9_i32, 0, 1],
+        path: vec![4i32, 0, 2, 3],
+        span: vec![9i32, 0, 1],
         trailing_comments: Some(" The status.\n".to_owned()),
         ..Location::default()
     });
@@ -333,7 +333,7 @@ fn symbols_are_sorted_and_the_shard_validates() {
     let mut sorted = ids(&shard);
     sorted.sort_unstable();
     assert_eq!(ids(&shard), sorted);
-    documentation_ir::validate_shard(&shard).unwrap();
+    validate_shard(&shard).unwrap();
 }
 
 #[test]
@@ -352,7 +352,11 @@ fn generated_sources_are_marked() {
 
 #[test]
 fn parse_collects_sources_and_rejects_a_src_without_a_path() {
-    let args = |list: &[&str]| list.iter().map(|item| (*item).to_owned()).collect::<Vec<_>>();
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|item| (*item).to_owned())
+            .collect::<Vec<_>>()
+    };
     let parsed = parse(&args(&[
         "--descriptor",
         "d",

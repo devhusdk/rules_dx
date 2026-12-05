@@ -89,12 +89,12 @@ def versions_contract_tests(name):
                 "dx_pins.archive(\n    name = \"cuda_redistrib_json\",\n    key = \"redist_manifest\",\n    pins = \"//cuda:pins.json\",\n)",
             ],
             "//tools/bazelrc:src/lib.rs": [
+                "\"common --check_direct_dependencies=error\",",
                 "\"build --java_runtime_version=" + _JAVA_RUNTIME_VERSION + "\",",
                 "\"build --tool_java_runtime_version=" + _JAVA_RUNTIME_VERSION + "\",",
             ],
         },
         file_checks = {
-            "//:.bazelrc": "common --check_direct_dependencies=error",
             "//:package.json": "\"packageManager\": \"pnpm@" + _PNPM_VERSION + "\"\n" +
                                "    \"typescript\": \"" + _TYPESCRIPT_API_VERSION + "\",",
             "//javascript/private/quality:package.json": "\"typedoc\": \"" + _TYPEDOC_VERSION + "\",\n    \"typescript\": \"" + _TYPESCRIPT_API_VERSION + "\",",

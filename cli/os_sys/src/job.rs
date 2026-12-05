@@ -6,7 +6,7 @@
 use crate::STOP_SIGNALS;
 use crate::errno::Guard;
 use crate::signals;
-use crate::signals::{Blocked, info_handler, set_of};
+use crate::signals::{Blocked, Handler, set_handler, set_of};
 use core::mem;
 use core::ptr;
 use core::sync::atomic::{AtomicI32, Ordering};
@@ -171,11 +171,14 @@ fn watch(parent: i32, report: i32) -> ! {
     for signo in WATCHED {
         // SAFETY: sigaction is plain C data for which all-zero is valid.
         let mut action: libc::sigaction = unsafe { mem::zeroed() };
-        action.sa_sigaction = if signo == SETTLE {
-            info_handler(report_settled)
-        } else {
-            info_handler(report_signal)
-        };
+        set_handler(
+            &mut action,
+            Handler::Info(if signo == SETTLE {
+                report_settled
+            } else {
+                report_signal
+            }),
+        );
         action.sa_flags = libc::SA_SIGINFO | libc::SA_RESTART;
         action.sa_mask = unblock;
         // SAFETY: action names an SA_SIGINFO handler that only calls async-signal-safe functions.

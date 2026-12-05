@@ -50,6 +50,12 @@ impl Drop for Blocked {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Handler {
+    Info(InfoHandler),
+    Plain(extern "C" fn(libc::c_int)),
+}
+
 /// The `allow_background_tty_writes` function.
 #[inline]
 pub fn allow_background_tty_writes() {
@@ -92,7 +98,7 @@ pub fn pending(signals: &[i32]) -> impl Iterator<Item = i32> {
 pub unsafe fn handle_stops(handler: extern "C" fn(i32)) -> io::Result<()> {
     // SAFETY: sigaction is plain C data for which all-zero is valid.
     let mut action: libc::sigaction = unsafe { mem::zeroed() };
-    action.sa_sigaction = plain_handler(handler);
+    set_handler(&mut action, Handler::Plain(handler));
     action.sa_flags = libc::SA_RESTART;
     action.sa_mask = empty_set();
     for signo in crate::STOP_SIGNALS {
@@ -165,7 +171,7 @@ pub fn unlink_on_stop(path: &Path) -> io::Result<()> {
     UNLINK_ON_STOP.store(c_path.into_raw(), Ordering::SeqCst);
     // SAFETY: sigaction is plain C data for which all-zero is valid.
     let mut action: libc::sigaction = unsafe { mem::zeroed() };
-    action.sa_sigaction = plain_handler(unlink_and_exit);
+    set_handler(&mut action, Handler::Plain(unlink_and_exit));
     action.sa_mask = empty_set();
     for signo in [libc::SIGINT, libc::SIGTERM] {
         // SAFETY: action is a valid sigaction whose handler calls only unlink and _exit.
@@ -187,12 +193,24 @@ pub fn keep_on_stop() {
     UNLINK_ON_STOP.store(ptr::null_mut(), Ordering::SeqCst);
 }
 
-pub(crate) fn plain_handler(handler: extern "C" fn(libc::c_int)) -> libc::sighandler_t {
-    handler as *const () as libc::sighandler_t
-}
-
-pub(crate) fn info_handler(handler: InfoHandler) -> libc::sighandler_t {
-    handler as *const () as libc::sighandler_t
+pub(crate) fn set_handler(action: &mut libc::sigaction, handler: Handler) {
+    const {
+        assert!(
+            size_of::<InfoHandler>() == size_of::<libc::sighandler_t>(),
+            "a function pointer must fit sa_sigaction"
+        );
+        assert!(
+            align_of::<InfoHandler>() == align_of::<libc::sighandler_t>(),
+            "a function pointer must share the alignment of sa_sigaction"
+        );
+    }
+    let slot = &raw mut action.sa_sigaction;
+    match handler {
+        // SAFETY: sa_sigaction is a sighandler_t holding the handler address, and the const block above pins function pointers to its size and alignment.
+        Handler::Plain(plain) => unsafe { slot.cast::<extern "C" fn(libc::c_int)>().write(plain) },
+        // SAFETY: as above; the caller sets SA_SIGINFO so the kernel calls it with three arguments.
+        Handler::Info(info) => unsafe { slot.cast::<InfoHandler>().write(info) },
+    }
 }
 
 fn check(status: libc::c_int) -> io::Result<()> {

@@ -122,7 +122,8 @@ pub(crate) mod windows {
         for _ in 0..LIST_ATTEMPTS {
             let capacity = u32::try_from(list.len()).unwrap_or(u32::MAX);
             // SAFETY: list is valid for `capacity` u32 entries.
-            let count = unsafe { GetConsoleProcessList(list.as_mut_ptr(), capacity) } as usize;
+            let returned = unsafe { GetConsoleProcessList(list.as_mut_ptr(), capacity) };
+            let count = usize::try_from(returned).unwrap_or(0);
             if count <= list.len() {
                 list.truncate(count);
                 return list;

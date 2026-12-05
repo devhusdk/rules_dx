@@ -348,6 +348,7 @@ pub(crate) fn owners_in_graph(
     graph: &RuleGraph,
 ) -> Result<Vec<String>, ResolveError> {
     let labels: Vec<String> = files.iter().map(|file| file.label.clone()).collect();
+    graph.require_loaded(labels.iter().map(String::as_str))?;
     let owners = graph.owners_of(&labels);
     if owners.is_empty() {
         return Err(no_owner_error(files));

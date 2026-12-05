@@ -22,6 +22,14 @@ pub struct RuleGraph {
     test_tags: HashMap<String, Vec<String>>,
     source_readers: HashMap<String, Vec<String>>,
     generators: HashMap<String, String>,
+    unloaded: Option<Unloaded>,
+}
+
+#[derive(Debug)]
+struct Unloaded {
+    expression: &'static str,
+    failure: super::QueryFailure,
+    packages: BTreeSet<String>,
 }
 
 struct Reached<'a> {
@@ -91,6 +99,68 @@ pub(crate) fn is_graph_query(argv: &[String]) -> bool {
             .skip(1)
             .find(|arg| !arg.starts_with('-'))
             .is_some_and(|verb| verb == QUERY_FLAGS[0])
+}
+
+fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> {
+    let roots: Vec<String> = [Some(workspace.to_path_buf()), workspace.canonicalize().ok()]
+        .into_iter()
+        .flatten()
+        .map(|root| root.to_string_lossy().replace('\\', "/"))
+        .collect();
+    let text = String::from_utf8_lossy(stderr);
+    let mut found = false;
+    let mut packages = BTreeSet::new();
+    for line in text.lines().filter_map(|line| line.strip_prefix("ERROR: ")) {
+        let Some(package) = error_package(line, &roots) else {
+            continue;
+        };
+        found = true;
+        if let Some(package) = package {
+            packages.insert(package);
+        }
+    }
+    found.then_some(packages)
+}
+
+fn error_package(line: &str, roots: &[String]) -> Option<Option<String>> {
+    build_file_package(line, roots).or_else(|| named_package(line))
+}
+
+fn build_file_package(line: &str, roots: &[String]) -> Option<Option<String>> {
+    let line = line.replace('\\', "/");
+    let path = line.split(": ").next()?;
+    let dir = ["/BUILD.bazel:", "/BUILD:"]
+        .into_iter()
+        .find_map(|marker| path.find(marker))
+        .and_then(|end| path.get(..end))?;
+    Some(roots.iter().find_map(|root| {
+        if dir == root {
+            return Some(String::new());
+        }
+        dir.strip_prefix(root.as_str())?
+            .strip_prefix('/')
+            .map(str::to_owned)
+    }))
+}
+
+fn named_package(line: &str) -> Option<Option<String>> {
+    let quoted = ["error loading package '", "no such package '"]
+        .into_iter()
+        .find_map(|marker| line.split_once(marker))
+        .and_then(|(_, tail)| tail.split('\'').next());
+    let package = quoted.or_else(|| {
+        line.strip_prefix("package contains errors: ")?
+            .split(": ")
+            .next()
+    })?;
+    Some(main_package(package))
+}
+
+fn main_package(package: &str) -> Option<String> {
+    if package.starts_with('@') {
+        return None;
+    }
+    Some(package.strip_prefix("//").unwrap_or(package).to_owned())
 }
 
 fn is_test_kind(kind: &str) -> bool {
@@ -223,7 +293,20 @@ impl RuleGraph {
     ) -> Result<Self, ResolveError> {
         let expression = expression(workspace);
         let argv = query_argv(workspace, startup_options);
-        let result = ResolveError::run(runner, &argv, workspace, expression)?;
+        let result = ResolveError::run_partial(runner, &argv, workspace, expression)?;
+        let unloaded = match result.code {
+            Some(0) => None,
+            _ => {
+                let failure = super::QueryFailure::exited(&result);
+                let packages = broken_packages(workspace, &result.stderr)
+                    .ok_or_else(|| ResolveError::query(expression, failure.clone()))?;
+                Some(Unloaded {
+                    expression,
+                    failure,
+                    packages,
+                })
+            }
+        };
         let text = String::from_utf8(result.stdout).ok().ok_or_else(|| {
             ResolveError::query(
                 expression,
@@ -243,6 +326,7 @@ impl RuleGraph {
             test_tags: HashMap::new(),
             source_readers: HashMap::new(),
             generators: HashMap::new(),
+            unloaded,
         };
         for line in text.lines().filter(|line| !line.trim().is_empty()) {
             let value: Value = serde_json::from_str(line).map_err(|error| {
@@ -350,6 +434,25 @@ impl RuleGraph {
             }
         }
         Ok(graph)
+    }
+
+    pub(crate) fn require_loaded<'a>(
+        &self,
+        labels: impl IntoIterator<Item = &'a str>,
+    ) -> Result<(), ResolveError> {
+        let Some(unloaded) = &self.unloaded else {
+            return Ok(());
+        };
+        let broken = labels.into_iter().filter_map(Label::parse).any(|label| {
+            label.repo == Repo::Local && unloaded.packages.contains(label.package)
+        });
+        if broken {
+            return Err(ResolveError::query(
+                unloaded.expression,
+                unloaded.failure.clone(),
+            ));
+        }
+        Ok(())
     }
 
     fn link_back_into_main_repo(&mut self, name: &str, inputs: &[String]) {
@@ -1655,7 +1758,7 @@ mod tests {
     }
 
     #[test]
-    fn a_partial_or_failed_result_is_an_error() {
+    fn an_unattributed_partial_or_failed_result_is_an_error() {
         let line = rule("//a:lib", &[], &[]);
         for code in [3, 7] {
             for stdout in [String::new(), line.clone()] {

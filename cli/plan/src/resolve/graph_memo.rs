@@ -3,6 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::rule_graph::is_graph_query;
+use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner};
 
 pub struct MemoizedGraphQuery<'a> {
@@ -38,7 +39,7 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
             return Ok(result);
         }
         let result = self.inner.run_query(argv, cwd)?;
-        if result.code == Some(0) {
+        if matches!(result.code, Some(0 | KEEP_GOING_PARTIAL)) {
             self.cache
                 .borrow_mut()
                 .push((argv.to_vec(), cwd.to_path_buf(), result.clone()));
@@ -130,19 +131,23 @@ mod tests {
     }
 
     #[test]
-    fn failures_are_not_cached() {
-        let fake = FakeQuery::new(vec![FakeQuery::failed("boom"), FakeQuery::ok("fine")]);
-        let memo = MemoizedGraphQuery::new(&fake);
-        let argv = graph_argv(&[]);
-        assert_eq!(
-            memo.run_query(&argv, Path::new("/w")).unwrap().code,
-            Some(2)
-        );
-        assert_eq!(
-            memo.run_query(&argv, Path::new("/w")).unwrap().code,
-            Some(0)
-        );
-        assert_eq!(fake.calls().len(), 2);
+    fn complete_and_keep_going_partial_results_are_cached_and_failures_are_not() {
+        for (code, calls) in [(0, 1), (KEEP_GOING_PARTIAL, 1), (2, 2)] {
+            let first = QueryResult {
+                code: Some(code),
+                stdout: Vec::new(),
+                stderr: b"ERROR: boom".to_vec(),
+            };
+            let fake = FakeQuery::new(vec![first, FakeQuery::ok("fine")]);
+            let memo = MemoizedGraphQuery::new(&fake);
+            let argv = graph_argv(&[]);
+            assert_eq!(
+                memo.run_query(&argv, Path::new("/w")).unwrap().code,
+                Some(code)
+            );
+            memo.run_query(&argv, Path::new("/w")).unwrap();
+            assert_eq!(fake.calls().len(), calls, "exit {code}");
+        }
     }
 
     struct Failing;

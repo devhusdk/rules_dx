@@ -158,7 +158,7 @@ fn case_folded_collisions_fail() {
     ]);
     let error = convert(&json, &settings()).unwrap_err();
     assert!(matches!(
-        error,
+        &error,
         DotnetExtractError::IdCollision {
             doc_id: _doc_id,
             id: _id,
@@ -176,7 +176,7 @@ fn duplicate_doc_ids_fail() {
     ]);
     let error = convert(&json, &settings()).unwrap_err();
     assert!(matches!(
-        error,
+        &error,
         DotnetExtractError::DuplicateDocId { doc_id: _doc_id }
     ));
     assert_eq!(error.to_string(), "duplicate doc id 'T:A.Foo'");
@@ -212,7 +212,7 @@ fn sources_outside_the_manifest_fail() {
     let json = api(&[item("T:A.X", "class", "X", None)]).replace("lib/A.cs", "lib/Other.cs");
     let error = convert(&json, &settings()).unwrap_err();
     assert!(matches!(
-        error,
+        &error,
         DotnetExtractError::UndeclaredSource {
             doc_id: _doc_id,
             file: _file
@@ -251,7 +251,7 @@ fn malformed_and_foreign_inputs_are_rejected() {
     let wrong = api(&[item("T:A.X", "class", "X", None)]).replace("api/1", "api/2");
     let unsupported = convert(&wrong, &settings()).unwrap_err();
     assert!(matches!(
-        unsupported,
+        &unsupported,
         DotnetExtractError::UnsupportedSchema { schema: _schema }
     ));
     assert_eq!(
@@ -275,7 +275,7 @@ fn malformed_and_foreign_inputs_are_rejected() {
     };
     let mismatch = convert(&api(&[item("T:A.X", "class", "X", None)]), &other).unwrap_err();
     assert!(matches!(
-        mismatch,
+        &mismatch,
         DotnetExtractError::LanguageMismatch {
             expected: _expected,
             found: _found
@@ -313,7 +313,7 @@ fn parse_reads_flags_and_requires_a_known_language() {
     bad[3] = "vb";
     let error = parse(&args(&bad)).unwrap_err();
     assert!(matches!(
-        error,
+        &error,
         DotnetExtractError::UnknownLanguage {
             language: _language
         }

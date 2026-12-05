@@ -2,7 +2,7 @@
 use core::hint::black_box;
 use core::time::Duration;
 
-use criterion::{criterion_group, criterion_main, Criterion};
+use criterion::{Criterion, criterion_group, criterion_main};
 
 fn parse(input: &str) -> u32 {
     input
@@ -13,9 +13,9 @@ fn parse(input: &str) -> u32 {
 }
 
 fn parse_small(criterion: &mut Criterion) {
-    drop(criterion.bench_function("parse_small", |bencher| {
+    let _benched = criterion.bench_function("parse_small", |bencher| {
         bencher.iter(|| parse(black_box("a1b2c3d4")))
-    }));
+    });
 }
 
 criterion_group! {

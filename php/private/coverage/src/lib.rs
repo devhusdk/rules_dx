@@ -9,8 +9,8 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
 use std::fs;
-use std::path::{Path, PathBuf};
 use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
 use std::process::{self, Command, ExitCode};
 
 const DROPPED: [&str; 2] = ["vendor/", "external/"];
@@ -37,7 +37,7 @@ fn rebase(lcov: &str, marker: &str) -> String {
                 .filter(|below| !DROPPED.iter().any(|dir| below.starts_with(dir)));
             keep = relative.is_some();
             if let Some(below) = relative {
-                drop(writeln!(out, "SF:{below}"));
+                let _written = writeln!(out, "SF:{below}");
             }
             continue;
         }
@@ -138,7 +138,9 @@ fn run(request: &Request) -> Result<i32, String> {
     Ok(status.code().unwrap_or(1))
 }
 
-fn main() -> ExitCode {
+/// Runs the coverage run described by the process arguments and exits with its status.
+#[inline]
+pub fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     let Some(request) = request(&args) else {
         drop(writeln!(

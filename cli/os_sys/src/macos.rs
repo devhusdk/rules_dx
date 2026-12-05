@@ -11,7 +11,7 @@ use std::os::unix::ffi::OsStringExt as _;
 use std::path::PathBuf;
 
 use crate::errno;
-use crate::process::effective_user_id;
+use crate::process::{acts_for, effective_user_id};
 
 const KINFO_PROC_SIZE: usize = 648;
 
@@ -188,7 +188,9 @@ fn unread(pid: libc::pid_t, code: i32) -> Unread {
     match code {
         libc::ESRCH => Unread::Gone,
         libc::EPERM | libc::EACCES => match bsd_info(pid) {
-            Ok(info) if info.pbi_uid != effective_user_id() => Unread::Foreign,
+            Ok(info) if !acts_for(info.pbi_uid, Some(info.pbi_ruid), effective_user_id()) => {
+                Unread::Foreign
+            }
             Err(Unread::Gone) => Unread::Gone,
             Ok(_) | Err(Unread::Foreign | Unread::Unknown) => Unread::Unknown,
         },

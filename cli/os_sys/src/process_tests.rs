@@ -87,3 +87,22 @@ fn stat_start_reads_the_twenty_second_field_after_the_name() {
     assert_eq!(stat_start(b"no name"), None);
     assert!(start_time(process::id()).is_some());
 }
+
+#[test]
+fn a_process_acts_for_a_user_by_its_effective_or_real_id() {
+    let cases = [
+        (1000, Some(1000), true),
+        (0, Some(1000), true),
+        (1000, None, true),
+        (0, Some(0), false),
+        (1001, Some(1001), false),
+        (0, None, false),
+    ];
+    for (effective, real, want) in cases {
+        assert_eq!(
+            acts_for(effective, real, 1000),
+            want,
+            "{effective} {real:?}"
+        );
+    }
+}

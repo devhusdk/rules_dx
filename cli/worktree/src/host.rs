@@ -5,6 +5,8 @@ use core::time::Duration;
 use dx_os_sys::host;
 #[cfg(target_os = "macos")]
 use dx_os_sys::macos::{Unread, all_pids, open_paths, parent_and_name};
+#[cfg(target_os = "linux")]
+use dx_os_sys::process::acts_for;
 use dx_path::lookup;
 use dx_process::rc;
 use dx_process_core::procs;
@@ -524,15 +526,14 @@ pub struct SystemHost;
 pub enum Seen {
     /// The working directories and open files of a readable process.
     Paths(Vec<PathBuf>),
-    /// A process the scan cannot read, with the working directory of its nearest readable ancestor when it has one.
-    Unknown(Option<PathBuf>),
+    /// A process the scan cannot read, so it may work in any directory.
+    Unknown,
 }
 
 #[cfg(target_os = "linux")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fault {
     Anywhere,
-    Lineage,
     Skip,
 }
 
@@ -540,41 +541,65 @@ enum Fault {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Processes {
     seen: Option<Vec<Seen>>,
+    ancestors: Vec<Seen>,
 }
 
 impl Processes {
-    /// Whether a process works in or holds a file below `dir`; `None` when the scan cannot tell.
+    /// Whether a process other than this one, its ancestors included, works in or holds a file below `dir`; `None` when the scan cannot tell.
     #[must_use]
     #[inline]
     pub fn inside(&self, dir: &Path) -> Option<bool> {
-        let root = resolved(dir);
-        let mut unknown = false;
-        for seen in self.seen.as_ref()? {
-            match *seen {
-                Seen::Paths(ref paths) if paths.iter().any(|path| path.starts_with(&root)) => {
-                    return Some(true);
-                }
-                Seen::Unknown(None) => unknown = true,
-                Seen::Unknown(Some(ref anchor)) if anchor.starts_with(&root) => unknown = true,
-                Seen::Paths(_) | Seen::Unknown(Some(_)) => {}
-            }
-        }
-        (!unknown).then_some(false)
+        verdict(self.seen.as_ref()?.iter().chain(&self.ancestors), dir)
+    }
+
+    /// Like `inside`, but leaving out the ancestors of this process, such as the shell that runs it.
+    #[must_use]
+    #[inline]
+    pub fn inside_besides_ancestors(&self, dir: &Path) -> Option<bool> {
+        verdict(self.seen.as_ref()?.iter(), dir)
     }
 
     /// A scan that saw these processes.
     #[must_use]
     #[inline]
     pub const fn known(seen: Vec<Seen>) -> Self {
-        Self { seen: Some(seen) }
+        Self {
+            seen: Some(seen),
+            ancestors: Vec::new(),
+        }
+    }
+
+    /// The same scan, which also saw these ancestors of this process.
+    #[must_use]
+    #[inline]
+    pub fn with_ancestors(self, ancestors: Vec<Seen>) -> Self {
+        Self { ancestors, ..self }
     }
 
     /// A host that cannot list its processes.
     #[must_use]
     #[inline]
     pub const fn unknown() -> Self {
-        Self { seen: None }
+        Self {
+            seen: None,
+            ancestors: Vec::new(),
+        }
     }
+}
+
+fn verdict<'seen>(seen: impl Iterator<Item = &'seen Seen>, dir: &Path) -> Option<bool> {
+    let root = resolved(dir);
+    let mut unknown = false;
+    for found in seen {
+        match *found {
+            Seen::Paths(ref paths) if paths.iter().any(|path| path.starts_with(&root)) => {
+                return Some(true);
+            }
+            Seen::Unknown => unknown = true,
+            Seen::Paths(_) => {}
+        }
+    }
+    (!unknown).then_some(false)
 }
 
 pub(crate) struct Snapshot<'host> {
@@ -584,7 +609,15 @@ pub(crate) struct Snapshot<'host> {
 
 impl<'host> Snapshot<'host> {
     pub(crate) fn inside(&self, dir: &Path) -> Option<bool> {
-        self.taken.get_or_init(|| self.host.processes()).inside(dir)
+        self.taken().inside(dir)
+    }
+
+    pub(crate) fn inside_besides_ancestors(&self, dir: &Path) -> Option<bool> {
+        self.taken().inside_besides_ancestors(dir)
+    }
+
+    fn taken(&self) -> &Processes {
+        self.taken.get_or_init(|| self.host.processes())
     }
 
     pub(crate) fn new(host: &'host dyn Host) -> Self {
@@ -691,35 +724,57 @@ fn lineage(pid: u32, parent: impl Fn(u32) -> Option<u32>) -> impl Iterator<Item 
     .take(LINEAGE_LIMIT)
 }
 
-#[cfg(target_os = "linux")]
-fn scan() -> Processes {
-    linux_scan(Path::new("/proc"), process::id())
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn by_lineage(found: impl Iterator<Item = (u32, Seen)>, ancestors: &[u32]) -> Processes {
+    let (lineage_seen, others): (Vec<(u32, Seen)>, Vec<(u32, Seen)>) =
+        found.partition(|(pid, _)| ancestors.contains(pid));
+    let seen_only = |pairs: Vec<(u32, Seen)>| pairs.into_iter().map(|(_, seen)| seen).collect();
+    Processes::known(seen_only(others)).with_ancestors(seen_only(lineage_seen))
 }
 
 #[cfg(target_os = "linux")]
-fn linux_scan(proc_root: &Path, caller: u32) -> Processes {
-    let Some(own) = ProcOwner::read(&proc_root.join(caller.to_string())) else {
+fn scan() -> Processes {
+    linux_scan(
+        Path::new("/proc"),
+        process::id(),
+        INIT_PID_NAMESPACE.as_ref(),
+    )
+}
+
+#[cfg(target_os = "linux")]
+const INIT_PID_NAMESPACE: &str = "pid:[4026531836]";
+
+/// Scans `proc_root` as `caller`, answering only when `caller` sits in the `whole` PID namespace `proc_root` lists in full.
+#[cfg(target_os = "linux")]
+pub(crate) fn linux_scan(proc_root: &Path, caller: u32, whole: &std::ffi::OsStr) -> Processes {
+    let caller_dir = proc_root.join(caller.to_string());
+    if !fs::read_link(caller_dir.join("ns").join("pid"))
+        .is_ok_and(|namespace| namespace.as_os_str() == whole)
+    {
+        return Processes::unknown();
+    }
+    let Some(own) = ProcOwner::read(&caller_dir) else {
         return Processes::unknown();
     };
     let Ok(entries) = fs::read_dir(proc_root) else {
         return Processes::unknown();
     };
-    let ours: Vec<u32> = lineage(caller, |pid| linux_parent(proc_root, pid)).collect();
-    Processes::known(
-        entries
-            .flatten()
-            .filter_map(|entry| {
-                let file_name = entry.file_name();
-                let name = file_name.to_str()?;
-                name.bytes()
-                    .all(|byte| byte.is_ascii_digit())
-                    .then(|| name.parse::<u32>().ok())
-                    .flatten()
-            })
-            .filter(|pid| !ours.contains(pid))
-            .filter_map(|pid| linux_seen(proc_root, pid, &own))
-            .collect(),
-    )
+    let ancestors: Vec<u32> = lineage(caller, |pid| linux_parent(proc_root, pid))
+        .skip(1)
+        .collect();
+    let found = entries
+        .flatten()
+        .filter_map(|entry| {
+            let file_name = entry.file_name();
+            let name = file_name.to_str()?;
+            name.bytes()
+                .all(|byte| byte.is_ascii_digit())
+                .then(|| name.parse::<u32>().ok())
+                .flatten()
+        })
+        .filter(|pid| *pid != caller)
+        .filter_map(|pid| Some((pid, linux_seen(proc_root, pid, &own)?)));
+    by_lineage(found, &ancestors)
 }
 
 #[cfg(target_os = "linux")]
@@ -729,21 +784,13 @@ fn linux_parent(proc_root: &Path, pid: u32) -> Option<u32> {
 }
 
 #[cfg(target_os = "linux")]
-fn linux_anchor(proc_root: &Path, pid: u32) -> Option<PathBuf> {
-    lineage(pid, |current| linux_parent(proc_root, current))
-        .skip(1)
-        .find_map(|ancestor| fs::read_link(proc_root.join(ancestor.to_string()).join("cwd")).ok())
-}
-
-#[cfg(target_os = "linux")]
 fn linux_seen(proc_root: &Path, pid: u32, own: &ProcOwner) -> Option<Seen> {
     let proc_dir = proc_root.join(pid.to_string());
     match linux_paths(&proc_dir) {
         Ok(found) => found.map(Seen::Paths),
         Err(error) => match linux_fault(error.kind(), ProcOwner::read(&proc_dir).as_ref(), own) {
             Fault::Skip => None,
-            Fault::Anywhere => Some(Seen::Unknown(None)),
-            Fault::Lineage => Some(Seen::Unknown(linux_anchor(proc_root, pid))),
+            Fault::Anywhere => Some(Seen::Unknown),
         },
     }
 }
@@ -772,7 +819,7 @@ impl ProcOwner {
     }
 
     fn same_user(&self, own: &Self) -> bool {
-        self.uid == own.uid || self.real_uid == Some(own.uid)
+        acts_for(self.uid, self.real_uid, own.uid)
     }
 
     fn shielded_from(&self, own: &Self) -> bool {
@@ -859,10 +906,8 @@ fn linux_fault(kind: ErrorKind, target: Option<&ProcOwner>, own: &ProcOwner) -> 
     }
     if !target.same_user(own) || (target.uid == own.uid && target.shielded_from(own)) {
         Fault::Skip
-    } else if target.uid == own.uid {
-        Fault::Anywhere
     } else {
-        Fault::Lineage
+        Fault::Anywhere
     }
 }
 
@@ -877,23 +922,21 @@ fn scan() -> Processes {
     let Some(pids) = all_pids() else {
         return Processes::unknown();
     };
+    let caller = process::id();
     let parent = |pid: u32| parent_and_name(i32::try_from(pid).ok()?).map(|(ppid, _)| ppid);
-    let ours: Vec<u32> = lineage(process::id(), parent).collect();
-    Processes::known(
-        pids.into_iter()
-            .filter(|pid| u32::try_from(*pid).is_ok_and(|number| !ours.contains(&number)))
-            .filter_map(|pid| {
-                if parent_and_name(pid).is_some_and(|(_, name)| name == "git") {
-                    return None;
-                }
-                match open_paths(pid) {
-                    Ok(paths) => Some(Seen::Paths(paths)),
-                    Err(Unread::Gone | Unread::Foreign) => None,
-                    Err(_) => Some(Seen::Unknown(None)),
-                }
-            })
-            .collect(),
-    )
+    let ancestors: Vec<u32> = lineage(caller, parent).skip(1).collect();
+    let found = pids.into_iter().filter_map(|pid| {
+        let number = u32::try_from(pid).ok().filter(|number| *number != caller)?;
+        if parent_and_name(pid).is_some_and(|(_, name)| name == "git") {
+            return None;
+        }
+        match open_paths(pid) {
+            Ok(paths) => Some((number, Seen::Paths(paths))),
+            Err(Unread::Gone | Unread::Foreign) => None,
+            Err(_) => Some((number, Seen::Unknown)),
+        }
+    });
+    by_lineage(found, &ancestors)
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -1223,6 +1266,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("dir");
         let sub = dir.path().join("sub");
         fs::create_dir_all(&sub).expect("sub");
+        let scan = || crate::tests::scan_own_namespace(process::id());
         assert_ne!(scan().inside(dir.path()), Some(true));
         let mut child = Command::new("cat")
             .stdin(Stdio::piped())
@@ -1243,21 +1287,23 @@ mod tests {
         let outside = || Seen::Paths(vec![PathBuf::from("/pool/30")]);
         let verdict = |seen: Vec<Seen>| Processes::known(seen).inside(root);
         assert_eq!(verdict(vec![outside()]), Some(false));
-        assert_eq!(verdict(vec![outside(), Seen::Unknown(None)]), None);
-        assert_eq!(verdict(vec![Seen::Unknown(None), inside()]), Some(true));
+        assert_eq!(verdict(vec![outside(), Seen::Unknown]), None);
+        assert_eq!(verdict(vec![Seen::Unknown, inside()]), Some(true));
         assert_eq!(verdict(Vec::new()), Some(false));
         assert_eq!(Processes::unknown().inside(root), None);
+        assert_eq!(Processes::unknown().inside_besides_ancestors(root), None);
     }
 
     #[test]
-    fn an_unreadable_process_leaves_only_its_ancestors_directory_in_doubt() {
-        let in_slot = || Seen::Unknown(Some(PathBuf::from("/pool/3/src")));
-        let scan = Processes::known(vec![in_slot()]);
-        assert_eq!(scan.inside(Path::new("/pool/3")), None);
-        assert_eq!(scan.inside(Path::new("/pool/30")), Some(false));
-        assert_eq!(scan.inside(Path::new("/pool/4")), Some(false));
-        let found = Processes::known(vec![in_slot(), Seen::Paths(vec![PathBuf::from("/pool/3")])]);
-        assert_eq!(found.inside(Path::new("/pool/3")), Some(true));
+    fn only_the_besides_ancestors_question_leaves_out_ancestors() {
+        let root = Path::new("/pool/3");
+        let shell = Processes::known(Vec::new())
+            .with_ancestors(vec![Seen::Paths(vec![PathBuf::from("/pool/3/src")])]);
+        assert_eq!(shell.inside(root), Some(true));
+        assert_eq!(shell.inside_besides_ancestors(root), Some(false));
+        let unreadable = Processes::known(Vec::new()).with_ancestors(vec![Seen::Unknown]);
+        assert_eq!(unreadable.inside(root), None);
+        assert_eq!(unreadable.inside_besides_ancestors(root), Some(false));
     }
 
     #[cfg(target_os = "linux")]
@@ -1308,7 +1354,7 @@ mod tests {
             (denied, Some(&non_dumpable), &OWN, Fault::Skip),
             (denied, Some(&more_capable), &OWN, Fault::Skip),
             (denied, Some(&more_capable), &more_capable, Fault::Anywhere),
-            (denied, Some(&sudo), &OWN, Fault::Lineage),
+            (denied, Some(&sudo), &OWN, Fault::Anywhere),
             (denied, Some(&root_owned), &OWN, Fault::Skip),
             (ErrorKind::NotFound, Some(&OWN), &OWN, Fault::Skip),
             (ErrorKind::Other, Some(&OWN), &OWN, Fault::Anywhere),
@@ -1337,6 +1383,8 @@ mod tests {
                 "Uid:\t1000\t1000\t1000\t1000\nCapPrm:\t0\n",
             )
             .expect("status");
+            fs::create_dir_all(dir.join("ns")).expect("ns");
+            symlink(INIT_PID_NAMESPACE, dir.join("ns").join("pid")).expect("ns");
             if let Some(target) = cwd {
                 symlink(target, dir.join("cwd")).expect("cwd");
             }
@@ -1346,7 +1394,7 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn the_scan_leaves_out_the_caller_and_its_ancestors() {
+    fn the_scan_leaves_out_the_caller_and_sets_its_ancestors_apart() {
         let scratch = dx_test_scratch::scratch("dx-wt-lineage-").unwrap();
         let released = scratch.path().join("pool/3");
         let other = scratch.path().join("pool/4");
@@ -1357,36 +1405,49 @@ mod tests {
         };
         let _init = proc.process(1, 0, Some(Path::new("/")));
         let _shell = proc.process(50, 1, Some(&released));
-        let _dx = proc.process(100, 50, Some(&released));
+        let _dx = proc.process(100, 50, Some(&other));
         let _neighbour = proc.process(200, 1, Some(&other.join("src")));
-        let scan = linux_scan(&proc.root, 100);
-        assert_eq!(scan.inside(&released), Some(false));
+        let scan = linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref());
+        assert_eq!(scan.inside_besides_ancestors(&released), Some(false));
+        assert_eq!(scan.inside(&released), Some(true));
         assert_eq!(scan.inside(&other), Some(true));
+        fs::remove_dir_all(proc.root.join("200")).expect("neighbour exits");
+        assert_eq!(
+            linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&other),
+            Some(false)
+        );
         let _child = proc.process(101, 100, Some(&released));
-        assert_eq!(linux_scan(&proc.root, 100).inside(&released), Some(true));
+        let with_child = linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref());
+        assert_eq!(with_child.inside_besides_ancestors(&released), Some(true));
     }
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn an_unreadable_process_is_placed_at_its_nearest_readable_ancestor() {
-        let scratch = dx_test_scratch::scratch("dx-wt-anchor-").unwrap();
-        let slot = scratch.path().join("pool/3");
-        fs::create_dir_all(&slot).expect("slot");
+    fn a_scan_from_inside_a_pid_namespace_cannot_tell() {
+        let scratch = dx_test_scratch::scratch("dx-wt-pidns-").unwrap();
+        let free = scratch.path().join("pool/3");
+        fs::create_dir_all(&free).expect("free");
         let proc = FakeProc {
             root: scratch.path().join("proc"),
         };
         let _init = proc.process(1, 0, Some(Path::new("/")));
-        let _shell = proc.process(50, 1, Some(&slot));
-        let _sudo = proc.process(60, 50, None);
-        let _journal = proc.process(70, 60, None);
+        let dx = proc.process(100, 1, Some(Path::new("/")));
         assert_eq!(
-            linux_anchor(&proc.root, 70).as_deref(),
-            Some(slot.as_path())
+            linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&free),
+            Some(false)
         );
-        let _orphan = proc.process(80, 0, None);
-        assert_eq!(linux_anchor(&proc.root, 80), None);
-        let _loop = proc.process(90, 90, None);
-        assert_eq!(linux_anchor(&proc.root, 90), None);
+        let namespace = dx.join("ns").join("pid");
+        fs::remove_file(&namespace).expect("host namespace");
+        symlink("pid:[4026532999]", &namespace).expect("sandbox namespace");
+        assert_eq!(
+            linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&free),
+            None
+        );
+        fs::remove_file(&namespace).expect("sandbox namespace");
+        assert_eq!(
+            linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&free),
+            None
+        );
     }
 
     #[cfg(target_os = "linux")]

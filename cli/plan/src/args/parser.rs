@@ -927,6 +927,7 @@ mod startup_tests {
     use crate::args::help;
     use dx_adopt::defaults::DX_OUTPUT_ENV;
     use dx_testing::cli::strings;
+    #[cfg(unix)]
     use std::ffi::OsString;
 
     #[cfg(unix)]

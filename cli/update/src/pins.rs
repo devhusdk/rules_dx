@@ -364,6 +364,7 @@ mod tests {
     use super::*;
     use core::cell::RefCell;
     use std::env;
+    #[cfg(all(unix, not(target_os = "macos")))]
     use std::ffi::OsStr;
     use std::process;
 

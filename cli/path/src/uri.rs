@@ -110,6 +110,7 @@ pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::ffi::OsStr;
     use std::fs;
 

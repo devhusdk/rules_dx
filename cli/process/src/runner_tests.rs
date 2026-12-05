@@ -2,7 +2,9 @@ use core::sync::atomic::{AtomicI32, Ordering};
 
 use super::*;
 use crate::lib_tests::probe_argv;
+#[cfg(unix)]
 use core::time::Duration;
+#[cfg(unix)]
 use dx_atomic_fs::lease;
 use std::fs;
 use std::io;

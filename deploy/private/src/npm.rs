@@ -903,11 +903,14 @@ pub(crate) fn npm_create_pack(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::archive::archive_tree;
     use crate::test_support::*;
     use core::slice;
+    #[cfg(unix)]
     use dx_process_core::capture;
     use flate2::read::GzDecoder;
+    #[cfg(unix)]
     use std::fs::Permissions;
     use std::process::Command;
 

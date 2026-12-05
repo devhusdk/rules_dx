@@ -1,6 +1,7 @@
 use super::*;
 use crate::archive::{GZIP_MAGIC, ZSTD_MAGIC, archive_image, tar_archive};
 use crate::http;
+#[cfg(unix)]
 use crate::signing;
 use crate::test_support::*;
 use alloc::collections::BTreeMap;

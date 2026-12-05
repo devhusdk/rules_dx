@@ -10,6 +10,7 @@ use dx_atomic_fs::commit::ManagedRoot;
 use dx_atomic_fs::lease::GenerationUse;
 use dx_path::state;
 use std::fs;
+#[cfg(not(windows))]
 use std::os::unix::fs as unix_fs;
 use std::sync::mpsc;
 use std::thread;
@@ -326,8 +327,8 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
 #[test]
 fn a_streamed_child_keeps_its_selection_through_cleanup() {
     use dx_process_core::lifecycle::{
-        CleanupBudget, EnvPolicy, Exit, StreamGroup, StreamOutcome, StreamSpec,
-        StreamStdin, run_streamed,
+        CleanupBudget, EnvPolicy, Exit, StreamGroup, StreamOutcome, StreamSpec, StreamStdin,
+        run_streamed,
     };
     let _fork = dx_testing::spawning();
     let (scratch, workspace) = workspace("dx-prune-hold-streamed-");

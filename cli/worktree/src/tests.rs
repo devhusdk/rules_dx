@@ -18,7 +18,9 @@ use dx_process_core::capture;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::fs::File;
+#[cfg(unix)]
 use std::fs::Permissions;
+#[cfg(unix)]
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Barrier;

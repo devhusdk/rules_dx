@@ -7,9 +7,13 @@
 #[cfg(test)]
 mod tests {
     use docs_scope::lint_argv;
+    #[cfg(unix)]
     use std::env;
+    #[cfg(unix)]
     use std::fs;
+    #[cfg(unix)]
     use std::fs::Permissions;
+    #[cfg(unix)]
     use std::process::Command;
 
     const PROBE: &str = "DX_SCOPE_EXECUTED";

@@ -80,6 +80,7 @@ use core::time::Duration;
 use dx_audit::secrets::BASE_CONFIG_PATH;
 use dx_exec_quality_testing as quality;
 pub(crate) use dx_exec_quality_testing::{FailingWrites, LAST_EVENT};
+#[cfg(unix)]
 use dx_os_sys::fd;
 use dx_path::state;
 use dx_plan::args;
@@ -99,6 +100,7 @@ pub(crate) use dx_testing::cli::{
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
 use std::io;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::path::PathBuf;

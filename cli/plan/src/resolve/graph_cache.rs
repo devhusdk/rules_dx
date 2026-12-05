@@ -185,6 +185,7 @@ mod tests {
     use crate::resolve::rule_graph;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
     fn graph_argv() -> Vec<String> {

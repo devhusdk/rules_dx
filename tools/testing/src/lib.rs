@@ -28,6 +28,7 @@ use std::env;
 use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::fs::OpenOptions;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::fs::TryLockError;
 use std::io::Error;

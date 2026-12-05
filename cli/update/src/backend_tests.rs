@@ -2,6 +2,7 @@ use super::*;
 use dx_process::BazelHead;
 use dx_process::rc;
 use std::env;
+#[cfg(unix)]
 use std::ffi::OsStr;
 
 const COMPOSER_LOCKS: [&str; 2] = ["php/composer.lock.json", "php/composer.lock"];

@@ -1199,6 +1199,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use std::process;
+    #[cfg(unix)]
     use std::process::Command;
 
     const OLD_SHA_FOR_GITLAB: &str = "0123456789abcdef0123456789abcdef01234567";

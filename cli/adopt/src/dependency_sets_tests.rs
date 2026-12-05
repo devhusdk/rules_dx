@@ -1,6 +1,8 @@
 use super::*;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs as unix_fs;
+#[cfg(unix)]
 use std::path::PathBuf;
 
 type Spec<'src> = (&'src str, Ecosystem, &'src [&'src str], &'src [&'src str]);

@@ -419,6 +419,7 @@ mod tests {
     use super::*;
     use crate::test_support::*;
     use std::fs;
+    #[cfg(unix)]
     use std::fs::Permissions;
 
     const GEMSPEC: &str = "Gem::Specification.new do |spec|\n  spec.name = \"demo\"\n  spec.version = '1.2.3'\n  spec.files = [\"lib/demo.rb\"]\nend\n";

@@ -2,6 +2,7 @@
 #[cfg(test)]
 mod tests {
     use std::fs;
+    #[cfg(unix)]
     use std::fs::Permissions;
     use std::path::{Path, PathBuf};
 
@@ -849,10 +850,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             .expect("source");
         let error =
             bcr_candidate_error(&source, "rules_dx", "1.2.4", &digest).expect_err("version");
-        assert!(matches!(
-            error,
-            BcrError::StripPrefixMismatch { .. }
-        ));
+        assert!(matches!(error, BcrError::StripPrefixMismatch { .. }));
         assert!(
             error.to_string().contains("strip_prefix mismatch"),
             "{error}"
@@ -865,10 +863,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         );
         let error = bcr_candidate_error(&source, "rules_dx", VERSION, &"0".repeat(64))
             .expect_err("integrity");
-        assert!(matches!(
-            error,
-            BcrError::IntegrityMismatch { .. }
-        ));
+        assert!(matches!(error, BcrError::IntegrityMismatch { .. }));
         assert!(error.to_string().contains("integrity mismatch"), "{error}");
         assert!(matches!(
             Candidate::new("0.0.0", &fixture.head),
@@ -949,10 +944,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let candidate = Candidate::new(VERSION, &newer).expect("candidate");
         let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
         let error = release_remote_error(&candidate, Ok(output)).expect_err("elsewhere");
-        assert!(matches!(
-            error,
-            TagError::RemoteMismatch { .. }
-        ));
+        assert!(matches!(error, TagError::RemoteMismatch { .. }));
         assert_eq!(
             error.to_string(),
             format!(

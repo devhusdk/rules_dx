@@ -4,12 +4,15 @@ use core::time::Duration;
 use dx_atomic_fs::lease;
 use dx_atomic_fs::lease::ExclusiveLease;
 use dx_atomic_fs::lease::SharedLease;
+#[cfg(unix)]
 use dx_process_core::procs;
+#[cfg(unix)]
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
 use std::io;
 use std::io::ErrorKind;
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process;
 use std::path::{Path, PathBuf};
@@ -712,6 +715,7 @@ fn marker_path(bytes: &[u8]) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::ffi::OsStr;
     use std::io;
     use std::io::ErrorKind;

@@ -5,6 +5,7 @@ use dx_plan::resolve::base;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_testing::cli;
 use std::fs;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::io;
 use std::path::Path;

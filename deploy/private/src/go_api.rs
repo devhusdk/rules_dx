@@ -373,7 +373,9 @@ fn go_proxy_baseline(
 mod tests {
     use super::*;
     use crate::archive;
+    #[cfg(unix)]
     use crate::config::stdout_line;
+    #[cfg(unix)]
     use crate::stage;
     use crate::test_support::*;
 

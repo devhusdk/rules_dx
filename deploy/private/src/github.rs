@@ -971,6 +971,7 @@ pub(crate) fn github_main_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::stage::tempfile_stage_dir;
     use crate::test_support::*;
     use core::slice;

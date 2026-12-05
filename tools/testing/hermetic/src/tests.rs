@@ -6,6 +6,7 @@ use std::env::consts::EXE_SUFFIX;
 use std::env::consts::OS;
 use std::fs;
 use std::fs::File;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::time::SystemTime;
 

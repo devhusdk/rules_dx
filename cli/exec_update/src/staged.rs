@@ -3,6 +3,7 @@ use dx_error::DxError;
 use dx_path::workspace;
 use dx_update::backend::StagedRun;
 use std::fs;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::io;
 use std::io::ErrorKind;

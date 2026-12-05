@@ -3,13 +3,17 @@ use crate::fs::space;
 use crate::fs::write_locked;
 use core::mem;
 use core::time::Duration;
+#[cfg(unix)]
 use rustix::io;
 use rustix::io::FdFlags;
 use std::fs;
 use std::fs::File;
 use std::io::Error;
+#[cfg(unix)]
 use std::io::ErrorKind;
+#[cfg(unix)]
 use std::path::Path;
+#[cfg(unix)]
 use std::path::PathBuf;
 
 #[cfg(unix)]

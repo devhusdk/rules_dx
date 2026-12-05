@@ -1,12 +1,17 @@
 use super::*;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use core::time::Duration;
 use std::env;
 use std::fs;
 use std::fs::File;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::fs::TryLockError;
 use std::path::Path;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Command;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Stdio;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::thread;
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]

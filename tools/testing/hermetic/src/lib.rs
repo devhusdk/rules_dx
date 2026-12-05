@@ -18,6 +18,7 @@ use std::env::consts::OS;
 use std::fs;
 use std::fs::File;
 use std::fs::OpenOptions;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::path;
 use std::path::{Path, PathBuf};

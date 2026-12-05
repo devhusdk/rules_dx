@@ -13,6 +13,7 @@ use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use std::fs::OpenOptions;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::process::Command;
 

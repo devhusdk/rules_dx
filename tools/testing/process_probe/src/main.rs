@@ -10,6 +10,7 @@ use alloc::collections::BTreeMap;
 use core::fmt::Display;
 use core::str::FromStr;
 use core::sync::atomic::AtomicI32;
+#[cfg(unix)]
 use core::sync::atomic::Ordering;
 use core::time::Duration;
 use std::env;

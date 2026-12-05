@@ -1,10 +1,12 @@
 use super::*;
 
+#[cfg(unix)]
 use core::iter::empty;
 use std::collections::{HashMap, HashSet};
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
+#[cfg(unix)]
 use std::fs::Permissions;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;

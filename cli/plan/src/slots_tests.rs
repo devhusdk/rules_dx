@@ -8,12 +8,14 @@ use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::Ordering;
 use dx_atomic_fs::lease;
 use dx_os_sys::process;
+#[cfg(unix)]
 use dx_os_sys::process::Presence;
 use dx_path::nested_bazel;
 use dx_process::rc::sections::StartupPaths;
 use dx_process::slot_pool;
 use std::env;
 use std::fs;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::io;
 use std::io::Read;
@@ -1503,10 +1505,7 @@ fn count_sizing_keeps_the_reserve_width_above_n() {
     let memory = 30u64 << 30;
     assert_eq!(
         sizing(count(2), memory, 0),
-        Some(Sizing {
-            count: 2,
-            pool: 2,
-        })
+        Some(Sizing { count: 2, pool: 2 })
     );
     let width = slot_count(memory, 0) - slot_count(memory, 6 << 30);
     assert_eq!(width, 2);
@@ -1593,8 +1592,7 @@ fn a_count_gate_waits_on_the_take_past_n() {
     let scratch = dx_test_scratch::scratch("dx-slots-count-wait-").unwrap();
     let dir = scratch.path().join("slots");
     let size = sizing(count(2), 64 << 30, 0).expect("sizing");
-    let gate = Gate::new(dir, size.count, "fill".to_owned(), false)
-        .reserving(size.pool);
+    let gate = Gate::new(dir, size.count, "fill".to_owned(), false).reserving(size.pool);
     let (first, _, _) = take_gate(&gate);
     let (second, _, _) = take_gate(&gate);
     assert_eq!((first.index, second.index), (0, 1));
@@ -1653,12 +1651,7 @@ fn a_want_round_trips_and_garbage_wants_everything() {
         reserve: 3..5,
     };
     assert_eq!(Want::parse(&want.render()), Some(want));
-    for garbage in [
-        "",
-        "base=0..1",
-        "base=x",
-        "base=0..1 reserve=1..1 bogus=1",
-    ] {
+    for garbage in ["", "base=0..1", "base=x", "base=0..1 reserve=1..1 bogus=1"] {
         assert_eq!(Want::parse(garbage), None, "{garbage}");
     }
     let scratch = dx_test_scratch::scratch("dx-slots-want-garbage-").unwrap();

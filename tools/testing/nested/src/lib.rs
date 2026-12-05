@@ -1187,6 +1187,7 @@ use std::env::consts::EXE_SUFFIX;
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
+#[cfg(unix)]
 use std::fs::Permissions;
 #[cfg(test)]
 use std::io::BufReader;

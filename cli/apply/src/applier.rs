@@ -203,12 +203,15 @@ pub fn apply_envelope(
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
-    use std::fs::{create_dir_all, read_dir, remove_file};
+    #[cfg(unix)]
+    use std::fs::create_dir_all;
+    use std::fs::{read_dir, remove_file};
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
     use std::path::PathBuf;
     use std::sync::{Mutex, MutexGuard};
 
+    #[cfg(unix)]
     use dx_path::workspace::LEAVES_WORKSPACE;
 
     use super::super::envelope::{ENVELOPE_VERSION, FileOperation};

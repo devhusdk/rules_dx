@@ -9,6 +9,7 @@ use dx_exec_core::common::PhaseRun;
 use dx_testing::cli;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
+#[cfg(unix)]
 use std::ffi::OsString;
 use std::fs;
 

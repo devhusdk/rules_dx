@@ -918,14 +918,10 @@ fn extension_closures(
                     .any(|repo| extension_repo(name, &root.imports, repo))
             };
             let global = match &root.name {
-                Some(name) if makes(global_repos, name) => global_inputs(
-                    graph,
-                    &root,
-                    name,
-                    global_repos,
-                    slice.creators.as_deref(),
-                )?
-                .unwrap_or_else(|| slice.inputs.clone()),
+                Some(name) if makes(global_repos, name) => {
+                    global_inputs(graph, &root, name, global_repos, slice.creators.as_deref())?
+                        .unwrap_or_else(|| slice.inputs.clone())
+                }
                 _ => BTreeSet::new(),
             };
             Ok(ExtensionClosure {
@@ -962,7 +958,12 @@ fn toolchain_build_roots(
         .toolchains
         .iter()
         .map(|(pattern, package)| (pattern.as_str(), package.as_str()))
-        .chain(bazelrc.toolchains.iter().map(|pattern| (pattern.as_str(), "")));
+        .chain(
+            bazelrc
+                .toolchains
+                .iter()
+                .map(|pattern| (pattern.as_str(), "")),
+        );
     let mut found = Vec::new();
     for (pattern, package) in patterns {
         found.extend(pattern_builds(pattern, package, &roots.names, builds));
@@ -1354,8 +1355,8 @@ fn module_call(
         "include" => ("label", ""),
         _ => return Ok(()),
     };
-    let label = literal_arg(call, key)
-        .map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
+    let label =
+        literal_arg(call, key).map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
     let Some(target) = label_path(label, package, &roots.names) else {
         if call.name == "include" {
             return Err(DxError::failure(format!(
@@ -1375,9 +1376,8 @@ fn module_call(
         return Ok(());
     }
     let binding = call.binding.as_deref().unwrap_or_default();
-    let known = imports.complete
-        && !imports.unknown.contains(binding)
-        && call.arg("isolate").is_none();
+    let known =
+        imports.complete && !imports.unknown.contains(binding) && call.arg("isolate").is_none();
     let symbol = binding_arg(call, 1, name_key);
     let prefix = format!("{binding}.");
     roots.extensions.push(ExtensionRoot {
@@ -1816,6 +1816,7 @@ mod tests {
     use crate::lock_hubs::{lock_of, manifest_of};
     use dx_error::ErrorKind;
     use dx_test_scratch::write;
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
     #[test]

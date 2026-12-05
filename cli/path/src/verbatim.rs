@@ -112,6 +112,7 @@ const fn is_absolute_spelling(bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::ffi::OsStr;
 
     #[test]

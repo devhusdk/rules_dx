@@ -1128,6 +1128,7 @@ pub(crate) mod tests {
     use std::env;
     use std::io::Cursor;
     use std::net::TcpListener;
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
     use std::sync::mpsc;
     use std::sync::mpsc::Receiver;

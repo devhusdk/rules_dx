@@ -385,6 +385,7 @@ pub fn missing_outputs(workspace: &Path) -> Vec<String> {
 mod tests {
     use super::*;
     use core::cell::Cell;
+    #[cfg(unix)]
     use std::ffi::OsStr;
 
     #[test]

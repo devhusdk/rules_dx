@@ -1,6 +1,8 @@
 use core::time::Duration;
 use std::env;
-use std::fs::{self, Permissions};
+use std::fs;
+#[cfg(unix)]
+use std::fs::Permissions;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

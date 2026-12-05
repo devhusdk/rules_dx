@@ -4,6 +4,7 @@ use core::fmt::Display;
 use std::env;
 use std::fs;
 use std::fs::OpenOptions;
+#[cfg(unix)]
 use std::fs::Permissions;
 use std::io::{self, Write as _};
 use std::path::Component;

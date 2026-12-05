@@ -659,6 +659,29 @@ fn the_vendored_preset_suppresses_nothing() {
 }
 
 #[test]
+fn the_vendored_preset_bounds_the_repository_cache() {
+    let preset = dx_preset::render(dx_preset::DEFAULT_REPO);
+    let file = dx_preset::PRESET_FILE;
+    let machine = Machine::local()
+        .file("/ws/.bazelrc", &format!("import %workspace%/{file}\n"))
+        .file(&format!("/ws/{file}"), &preset);
+    let lines = sections::load_rc(
+        &|name| machine.env.get(name).cloned(),
+        Path::new("/ws"),
+        &|path| machine.files.get(path).cloned(),
+        true,
+        &[],
+    );
+    let options = sections::effective_options(&lines, "build", &[]);
+    for flag in [
+        "--experimental_repository_cache_gc_max_size=40G",
+        "--experimental_repository_cache_gc_max_age=30d",
+    ] {
+        assert!(options.iter().any(|option| option == flag), "{flag}");
+    }
+}
+
+#[test]
 fn a_share_round_trips_through_its_env_value() {
     assert_eq!(SHARE_4.to_env(), "cpu=4,memory=8192");
     assert_eq!(LocalShare::parse("cpu=4,memory=8192"), Some(SHARE_4));

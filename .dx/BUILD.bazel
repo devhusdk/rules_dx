@@ -78,7 +78,10 @@ dx_generated_policy(
         "astro": {
             "disabled": ["audit"],
             "format": ["prettier"],
-            "lint": ["typos"],
+            "lint": [
+                "eslint",
+                "typos",
+            ],
             "typecheck": ["tsc"],
         },
         "bicep": {
@@ -277,6 +280,7 @@ dx_generated_policy(
             "disabled": ["audit"],
             "format": ["remark"],
             "lint": [
+                "eslint",
                 "lychee",
                 "typos",
             ],
@@ -366,7 +370,10 @@ dx_generated_policy(
         "svelte": {
             "disabled": ["audit"],
             "format": ["prettier"],
-            "lint": ["typos"],
+            "lint": [
+                "eslint",
+                "typos",
+            ],
             "typecheck": ["tsc"],
         },
         "swift": {
@@ -414,7 +421,10 @@ dx_generated_policy(
         "vue": {
             "disabled": ["audit"],
             "format": ["prettier"],
-            "lint": ["typos"],
+            "lint": [
+                "eslint",
+                "typos",
+            ],
             "typecheck": ["tsc"],
         },
         "yaml": {

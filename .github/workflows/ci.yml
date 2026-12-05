@@ -37,24 +37,34 @@ jobs:
       matrix:
         platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
     runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
+    permissions:
+      actions: read
+      contents: read
     env:
-      SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (matrix.platform == 'linux_x86_64' && '--coverage' || '') || (github.event_name == 'push' && (github.event.before == '0000000000000000000000000000000000000000' && '' || format('--affected --base={0}', github.event.before)) || '--affected --base=HEAD^1') }}
       TESTS: ${{ github.event_name == 'pull_request' && '--test_tag_filters=-network-consumer,-requires-network,-audit,-resources:nested_bazel:1 --build_tag_filters=-resources:nested_bazel:1' || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--test_tag_filters=' || '--test_tag_filters=-network-consumer,-requires-network,-audit') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
-      - name: Fetch the commit before the push
-        if: ${{ github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' }}
+      - name: Find the last commit a finished run on this branch checked
+        id: base
+        if: ${{ github.event_name == 'push' }}
         env:
-          BEFORE: ${{ github.event.before }}
-        run: git fetch --no-tags --depth=1 origin "$BEFORE"
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/push_base.sh >> "$GITHUB_OUTPUT"
+      - name: Fetch that commit
+        if: ${{ steps.base.outputs.sha != '' }}
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: git fetch --no-tags --depth=1 origin "$BASE"
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
           persist-rule-graph: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: dx check
+        env:
+          SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') || (github.event_name == 'push' && (steps.base.outputs.sha != '' && format('--affected --since={0}', steps.base.outputs.sha) || ' ') || '--affected --base=HEAD^1') }}
         run: tools/ci/check.sh
       - name: Fail if building rewrote the committed .dx
         uses: ./.github/actions/assert-clean-tree

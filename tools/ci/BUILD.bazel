@@ -490,8 +490,14 @@ rust_test(
     ),
     crate_name = "check_flags_test",
     crate_root = "check_flags_test.rs",
-    data = ["check.sh"],
-    env = {"DX_CHECK_SCRIPT": "$(rootpath check.sh)"},
+    data = [
+        "check.sh",
+        "push_base.sh",
+    ],
+    env = {
+        "DX_CHECK_SCRIPT": "$(rootpath check.sh)",
+        "DX_PUSH_BASE_SCRIPT": "$(rootpath push_base.sh)",
+    },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/process:dx_process",

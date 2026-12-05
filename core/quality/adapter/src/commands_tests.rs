@@ -2979,10 +2979,11 @@ fn container_structure_test_uses_the_tar_driver() {
 }
 
 #[test]
-fn dscanner_check_pins_the_format_and_never_reads_a_user_config() {
+fn dscanner_check_pins_the_format_and_reads_only_the_bound_config() {
     let invocation = dscanner_check(
         Path::new(BIN),
         &[Path::new("/scratch/a.d"), Path::new("/scratch/b.d")],
+        Path::new("/scratch/cfg/dscanner.ini"),
     );
     assert_eq!(invocation.cwd_rel, "");
     assert_argv(
@@ -2990,7 +2991,7 @@ fn dscanner_check_pins_the_format_and_never_reads_a_user_config() {
         &["--styleCheck"],
         &[
             ("--errorFormat", DSCANNER_FORMAT),
-            ("--config", "/scratch/bin/tool/dscanner.ini"),
+            ("--config", "/scratch/cfg/dscanner.ini"),
         ],
     );
 }

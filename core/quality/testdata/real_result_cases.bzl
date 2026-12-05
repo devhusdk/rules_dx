@@ -652,6 +652,18 @@ REAL_RESULT_CASES = [
         "macos_arm64": True,
     },
     {
+        "name": "real_result_kotlinc_associate_dep",
+        "target": "//core/quality/testdata/jvm_owned:kotlin_associate_dep",
+        "config": "shared",
+        "tool": "kotlinc",
+        "capability": "typecheck",
+        "class": "kotlin",
+        "contains": [],
+        "absent": ["missing_deps", "unused_deps", "Fatal error"],
+        "linux_arm64": True,
+        "macos_arm64": True,
+    },
+    {
         "name": "real_result_scalac_unused_dep",
         "target": "//core/quality/testdata/jvm_owned:scala_unused_dep",
         "config": "shared",

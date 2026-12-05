@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
 load("@rules_dx//kotlin/tests/fixtures/associates:associates_tests.bzl", "kotlin_friend_path_test")
@@ -12,6 +13,12 @@ kotlin_library(
     name = "user",
     srcs = ["OtherUser.kt"],
     associates = ["@rules_dx//kotlin/tests/fixtures/associates:lib"],
+)
+
+build_test(
+    name = "user_build_test",
+    size = "small",
+    targets = [":user"],
 )
 
 kotlin_friend_path_test(

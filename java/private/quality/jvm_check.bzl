@@ -50,7 +50,7 @@ def unused_deps_map(target, ctx, attrs, known, known_infos = []):
     content = ctx.actions.args()
     content.set_param_file_format("multiline")
     content.add(json.encode(header))
-    for dep in getattr(attrs, "deps", []):
+    for dep in getattr(attrs, "deps", []) + getattr(attrs, "associates", []):
         if JavaInfo not in dep:
             continue
         line = '{"dep": %s, "jars": [%%s]}' % json.encode(str(dep.label)).replace("%", "%%")

@@ -476,14 +476,14 @@ mod comment_tests {
         ];
         let wrap = |line: &str| format!("jobs:\n  a:\n    steps:\n      {line}");
         for (text, want) in cases {
-            let text = wrap(text);
-            let want = want.map(wrap);
-            let text = text.as_str();
-            let pin = first_pin(text);
+            let text_2 = wrap(text);
+            let want_2 = want.map(wrap);
+            let text_3 = text_2.as_str();
+            let pin = first_pin(text_3);
             assert_eq!(
-                replace_version_comment(text, &pin, "v5").as_deref(),
-                want.as_deref(),
-                "{text:?}"
+                replace_version_comment(text_3, &pin, "v5").as_deref(),
+                want_2.as_deref(),
+                "{text_3:?}"
             );
         }
     }

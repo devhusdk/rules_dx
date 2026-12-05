@@ -228,8 +228,8 @@ mod tests {
         let missing = [("ghost".to_owned(), "1.0-1".to_owned())];
         let found = outdated("lua", &missing, &[], false, DEFAULT_BASE, &registry);
         assert_eq!(found.errors.len(), 1);
-        let found = outdated("lua", &pins(), &[], false, "https://x", &registry);
-        assert_eq!(found.errors.len(), 1);
-        assert_eq!(found.candidates, Vec::<Candidate>::new());
+        let found_2 = outdated("lua", &pins(), &[], false, "https://x", &registry);
+        assert_eq!(found_2.errors.len(), 1);
+        assert_eq!(found_2.candidates, Vec::<Candidate>::new());
     }
 }

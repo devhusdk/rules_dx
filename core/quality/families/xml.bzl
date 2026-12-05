@@ -7,6 +7,7 @@ visibility("public")
 TOOLS = {
     "xml_check": {
         "attr": attr.label(default = "//config:tool_xml_check", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "xml",

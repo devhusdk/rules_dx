@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/quality:bundles.bzl", "format", "lint")
-load(":all_languages.bzl", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_text_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect")
+load(":all_languages.bzl", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_text_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
@@ -104,33 +104,24 @@ quality_exec_key_family_test = analysistest.make(
     config_settings = _SHARED,
 )
 
-quality_exec_key_python_format_test = analysistest.make(
-    _exec_key_impl,
-    attrs = {"plans": attr.int(mandatory = True)},
-    extra_target_under_test_aspects = [real_python_format_aspect],
-    config_settings = _DEFAULT,
-)
+def _default_exec_key_test(aspect):
+    """Makes an exec key test for one family aspect under the default workspace policy, which keeps every family capability on."""
+    return analysistest.make(
+        _exec_key_impl,
+        attrs = {"plans": attr.int(mandatory = True)},
+        extra_target_under_test_aspects = [aspect],
+        config_settings = _DEFAULT,
+    )
 
-quality_exec_key_python_lint_test = analysistest.make(
-    _exec_key_impl,
-    attrs = {"plans": attr.int(mandatory = True)},
-    extra_target_under_test_aspects = [real_python_lint_aspect],
-    config_settings = _DEFAULT,
-)
+quality_exec_key_python_format_test = _default_exec_key_test(real_python_format_aspect)
 
-quality_exec_key_rust_format_test = analysistest.make(
-    _exec_key_impl,
-    attrs = {"plans": attr.int(mandatory = True)},
-    extra_target_under_test_aspects = [real_rust_format_aspect],
-    config_settings = _DEFAULT,
-)
+quality_exec_key_python_lint_test = _default_exec_key_test(real_python_lint_aspect)
 
-quality_exec_key_rust_lint_test = analysistest.make(
-    _exec_key_impl,
-    attrs = {"plans": attr.int(mandatory = True)},
-    extra_target_under_test_aspects = [real_rust_lint_aspect],
-    config_settings = _DEFAULT,
-)
+quality_exec_key_rust_format_test = _default_exec_key_test(real_rust_format_aspect)
+
+quality_exec_key_rust_lint_test = _default_exec_key_test(real_rust_lint_aspect)
+
+quality_exec_key_xml_test = _default_exec_key_test(real_xml_lint_aspect)
 
 quality_exec_key_workspace_test = analysistest.make(
     _exec_key_impl,

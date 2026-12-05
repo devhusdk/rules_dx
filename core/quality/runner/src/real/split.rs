@@ -116,6 +116,11 @@ const SPLIT_CHECKS: &[SplitCheck] = &[
         invocation: Some(|input| Ok(commands::typstyle_check(&input.tool.binary, input.refs))),
         per_file_on_failure: |_| false,
     },
+    SplitCheck {
+        id: "xml_check",
+        invocation: Some(|input| Ok(commands::xml_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
 ];
 
 fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size, known, require_findings};
+use super::common::{FileFinding, ParseError, known, require_findings};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
@@ -67,7 +67,6 @@ fn parse_report(
     files: &[&str],
     severity: ToolSeverity,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(tool, stdout)?;
     let mut findings = Vec::new();
     let stream = serde_json::Deserializer::from_slice(stdout).into_iter::<Report>();
     for report in stream {

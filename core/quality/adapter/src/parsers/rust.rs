@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, known};
+use super::common::{FileFinding, ParseError, code_name, known};
 use crate::{
     ColumnEncoding, Finding, FixApplicability, Related, RelatedLocation, Suggestion, TextPosition,
     ToolSeverity,
@@ -64,7 +64,6 @@ pub fn parse_clippy(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size("clippy", stderr)?;
     parse_rust_diagnostics("clippy", stderr, code, files)
 }
 
@@ -79,7 +78,6 @@ pub fn parse_rustc(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size("rustc", stderr)?;
     parse_rust_diagnostics("rustc", stderr, code, files)
 }
 
@@ -89,7 +87,6 @@ fn parse_rust_diagnostics(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(tool, stderr)?;
     let stderr_text = core::str::from_utf8(stderr).map_err(|err| ParseError::Shape {
         tool,
         detail: err.to_string(),
@@ -322,6 +319,16 @@ mod tests {
 
     const CLIPPY_BROKEN: &str = r#"{"$message_type":"diagnostic","message":"this file contains an unclosed delimiter","code":null,"level":"error","spans":[{"file_name":"/s/broken.rs","byte_start":11,"byte_end":11,"line_start":1,"line_end":1,"column_start":12,"column_end":12,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null}
 {"$message_type":"diagnostic","message":"aborting due to 1 previous error","code":null,"level":"error","spans":[],"children":[],"rendered":null}"#;
+
+    #[test]
+    fn clippy_parses_output_beyond_eight_mebibytes() {
+        let lint = CLIPPY_LINT.lines().next().expect("lint line");
+        let copies = 8 * 1024 * 1024 / lint.len() + 2;
+        let big = vec![lint; copies].join("\n");
+        assert!(big.len() > 8 * 1024 * 1024);
+        let findings = parse_clippy(big.as_bytes(), Some(0i32), &["/s/len.rs"]).expect("parsed");
+        assert!(!findings.is_empty());
+    }
 
     #[test]
     fn clippy_places_diagnostics_and_harvests_suggestions() {

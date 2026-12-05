@@ -2,9 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{
-    FileFinding, ParseError, as_text, check_output_size, code_name, finding, known_native,
-};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, known_native};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -50,7 +48,6 @@ pub fn parse_regal(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     if !matches!(code, Some(0i32 | 2i32 | 3i32)) {
         return Err(ParseError::shape(
             TOOL,

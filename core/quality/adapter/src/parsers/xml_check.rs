@@ -1,6 +1,6 @@
 //! Parser for xml check output.
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, known, point};
+use super::common::{FileFinding, ParseError, code_name, known, point};
 use crate::xml_check::{RULES, XmlFinding};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
@@ -17,7 +17,6 @@ pub fn parse_xml_check(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     if code != Some(0i32) {
         return Err(ParseError::shape(
             TOOL,

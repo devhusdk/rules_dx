@@ -3,7 +3,7 @@
 use crate::ColumnEncoding;
 use serde_json::Value;
 
-use super::common::{FileFinding, ParseError, check_output_size};
+use super::common::{FileFinding, ParseError};
 use super::rust_unused_deps::UnusedDependency;
 use super::sarif::{file_url_path, parse_sarif, suppressed};
 
@@ -265,7 +265,6 @@ fn parse_scoped(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(tool, sarif)?;
     let mut log: Value = serde_json::from_slice(sarif).map_err(|err| ParseError::Json {
         tool,
         detail: err.to_string(),
@@ -334,7 +333,6 @@ pub fn parse_unused_references(
     sarif: &[u8],
     map: &[u8],
 ) -> Result<Vec<UnusedDependency>, ParseError> {
-    check_output_size(TOOL, sarif)?;
     let log: Value = serde_json::from_slice(sarif).map_err(|err| ParseError::Json {
         tool: TOOL,
         detail: err.to_string(),

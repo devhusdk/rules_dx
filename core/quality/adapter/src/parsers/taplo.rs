@@ -1,8 +1,6 @@
 //! Parser for taplo output.
 
-use super::common::{
-    FileFinding, ParseError, check_output_size, code_name, finding, known, missing, unformatted_at,
-};
+use super::common::{FileFinding, ParseError, code_name, finding, known, missing, unformatted_at};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -97,7 +95,6 @@ pub fn parse_taplo_lint(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "taplo";
-    check_output_size(TOOL, stderr)?;
     let stderr_text = core::str::from_utf8(stderr).map_err(|err| ParseError::Shape {
         tool: TOOL,
         detail: err.to_string(),
@@ -139,7 +136,6 @@ pub fn parse_taplo_format_check(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "taplo";
-    check_output_size(TOOL, stderr)?;
     let mut findings = parse_taplo_lint(stderr, Some(0i32), files)?;
     if code == Some(0i32) {
         return Ok(findings);

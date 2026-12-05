@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, known_native};
+use super::common::{FileFinding, ParseError, code_name, known_native};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "selene";
@@ -67,7 +67,6 @@ pub fn parse_selene(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(TOOL, stdout)?;
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
@@ -127,7 +126,6 @@ pub fn parse_selene(
 
 #[cfg(test)]
 mod tests {
-    use super::super::common::MAX_OUTPUT_BYTES;
     use super::*;
 
     const FILES: [&str; 2] = ["/s/lua/a.lua", "/s/lua/b.lua"];
@@ -244,12 +242,6 @@ mod tests {
         let doubled = format!("{SYNTAX}{SYNTAX}");
         let findings = parse_selene(doubled.as_bytes(), Some(1i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
-    }
-
-    #[test]
-    fn selene_rejects_oversize_output() {
-        let big = vec![b' '; MAX_OUTPUT_BYTES + 1];
-        assert!(parse_selene(&big, Some(0i32), &FILES).err().is_some());
     }
 
     #[test]

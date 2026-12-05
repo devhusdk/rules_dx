@@ -1,6 +1,6 @@
 //! Parser for flatc output.
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name};
+use super::common::{FileFinding, ParseError, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "flatc";
@@ -115,8 +115,6 @@ pub fn parse_flatc(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<FlatcReport, ParseError> {
-    check_output_size(TOOL, stdout)?;
-    check_output_size(TOOL, stderr)?;
     let out =
         core::str::from_utf8(stdout).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let err =

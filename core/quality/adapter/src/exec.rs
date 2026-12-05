@@ -1,4 +1,3 @@
-use crate::parsers::common::MAX_OUTPUT_BYTES;
 use core::time::Duration;
 use dx_atomic_fs::{EntryKind, LinkPolicy, Mechanism, classify, materialize_file, write_scratch};
 use dx_process_core::lifecycle::{
@@ -345,7 +344,7 @@ fn spawn_within(
         cwd: cwd.to_path_buf(),
         env: EnvPolicy::Controlled { vars: env.to_vec() },
         capture: CapturePolicy {
-            max_bytes: MAX_OUTPUT_BYTES,
+            max_bytes: usize::MAX,
         },
         timeout,
         descendants: Descendants::Owned,
@@ -366,7 +365,7 @@ fn spawn_within(
         )),
         ChildOutcome::OutputTooLarge { limit } => Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            format!("tool output exceeds max size {limit} bytes"),
+            format!("tool output exceeds {limit} bytes"),
         )),
     }
 }
@@ -1228,21 +1227,20 @@ mod tests {
     }
 
     #[test]
-    fn spawn_rejects_oversized_output() {
+    fn spawn_captures_output_beyond_eight_mebibytes() {
         let probe = dx_testing::process_probe();
         let cwd = std::env::temp_dir();
         let ambient: Vec<(OsString, OsString)> = Vec::new();
         let env = hermetic_env(&cwd, &[], &ambient);
-        let limit = MAX_OUTPUT_BYTES;
-        let flag = format!("--stdout-bytes={}", limit + 1);
-        let err = spawn_with_timeout(
+        let size = 8 * 1024 * 1024 + 1;
+        let flag = format!("--stdout-bytes={size}");
+        let out = spawn_with_timeout(
             &[probe.as_os_str(), OsStr::new(&flag)],
             &cwd,
             &env,
-            Duration::from_secs(30),
+            Duration::from_secs(60),
         )
-        .expect_err("oversize");
-        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
-        assert!(err.to_string().contains("max size"));
+        .expect("large output is captured");
+        assert_eq!(out.stdout.len(), size);
     }
 }

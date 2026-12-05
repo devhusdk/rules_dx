@@ -4,8 +4,7 @@ use crate::{ColumnEncoding, TextPosition};
 use serde::Deserialize;
 
 use super::common::{
-    FileFinding, ParseError, check_output_size, finding, known, lines, located, missing, numbered,
-    require_findings,
+    FileFinding, ParseError, finding, known, lines, located, missing, numbered, require_findings,
 };
 use crate::ToolSeverity;
 
@@ -75,7 +74,6 @@ pub fn parse_keep_sorted_lint(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "keep_sorted";
-    check_output_size(TOOL, stdout)?;
     if stdout.iter().all(u8::is_ascii_whitespace) {
         require_findings(TOOL, &[], code)?;
         return Ok(Vec::new());

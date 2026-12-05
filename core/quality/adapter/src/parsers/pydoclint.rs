@@ -1,8 +1,6 @@
 //! Parser for pydoclint output.
 
-use super::common::{
-    FileFinding, ParseError, check_output_size, code_name, known_spelled, missing, point,
-};
+use super::common::{FileFinding, ParseError, code_name, known_spelled, missing, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 fn pydoclint_violation(line: &str) -> Result<(u64, &str, String), ParseError> {
@@ -49,7 +47,6 @@ pub fn parse_pydoclint(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "pydoclint";
-    check_output_size(TOOL, stderr)?;
     let text = core::str::from_utf8(stderr).map_err(|err| ParseError::Shape {
         tool: TOOL,
         detail: err.to_string(),

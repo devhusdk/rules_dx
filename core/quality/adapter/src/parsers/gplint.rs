@@ -1,6 +1,6 @@
 //! Parser for gplint output.
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, known};
+use super::common::{FileFinding, ParseError, code_name, known};
 use crate::{ColumnEncoding, Finding, LINE_END, TextPosition, ToolSeverity};
 
 fn gplint_error(
@@ -85,7 +85,6 @@ pub fn parse_gplint(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "gplint";
-    check_output_size(TOOL, stdout)?;
     if stdout.iter().all(u8::is_ascii_whitespace) {
         return Err(ParseError::Shape {
             tool: TOOL,

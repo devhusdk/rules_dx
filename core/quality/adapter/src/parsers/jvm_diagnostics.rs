@@ -3,7 +3,7 @@
 use super::common::code_name;
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size};
+use super::common::{FileFinding, ParseError};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 fn warnings_as_errors(tool: &str) -> &'static str {
@@ -70,7 +70,6 @@ pub fn parse_jvm_diagnostics(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size(tool, bytes)?;
     if code != Some(0i32) {
         return Err(ParseError::shape(
             tool,

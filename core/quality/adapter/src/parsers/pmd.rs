@@ -1,6 +1,6 @@
 //! Parser for pmd output.
 
-use super::common::{FileFinding, ParseError, check_output_size};
+use super::common::{FileFinding, ParseError};
 use super::sarif::parse_sarif;
 use crate::ColumnEncoding;
 
@@ -15,7 +15,6 @@ pub fn parse_pmd(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    check_output_size("pmd", stdout)?;
     parse_sarif("pmd", stdout, code, files, ColumnEncoding::Utf16)
 }
 

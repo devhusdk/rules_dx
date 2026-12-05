@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, check_output_size, code_name, known};
+use super::common::{FileFinding, ParseError, code_name, known};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_notebook::Notebook;
 
@@ -154,7 +154,6 @@ pub fn parse_ruff(
     notebooks: &[(&str, &str)],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "ruff";
-    check_output_size(TOOL, stdout)?;
     let diagnostics: Vec<RuffDiagnostic> =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
             tool: TOOL,
@@ -202,7 +201,6 @@ pub fn parse_ruff_format(
     notebooks: &[(&str, &str)],
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "ruff_format";
-    check_output_size(TOOL, stdout)?;
     let diagnostics: Vec<RuffDiagnostic> =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
             tool: TOOL,

@@ -56,6 +56,10 @@ jobs:
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: dx check
         run: tools/ci/check.sh
+      - name: Fail if building rewrote the committed .dx
+        uses: ./.github/actions/assert-clean-tree
+        with:
+          path: .dx
   e2e-scope:
     name: e2e scope
     if: ${{ github.event.action != 'closed' }}

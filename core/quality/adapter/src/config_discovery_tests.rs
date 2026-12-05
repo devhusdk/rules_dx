@@ -54,6 +54,7 @@ fn table_head() -> Vec<(&'static str, How)> {
             Arg(|b, f, c| detekt_check(b, &[f], c, Path::new("/scratch/report"))),
         ),
         ("djlint", Arg(|b, f, c| djlint_check(b, &[f], Some(c)))),
+        ("dscanner", Arg(|b, f, c| dscanner_check(b, &[f], c))),
         ("elvis", Arg(|b, f, c| elvis_check(b, &[f], c))),
         ("errcheck", Staged),
         ("eslint", Staged),

@@ -43,7 +43,6 @@ CONFIG_EXEMPT = {
 
 CONFIG_DEBT = {
     "dialyzer": "warning flags are fixed in the adapter",
-    "dscanner": "runs its built-in check set with no dscanner.ini",
     "jet": "runs report_package with fixed options",
     "sorbet": "the strictness sigil lives in each file",
     "trivy_image_config": "runs trivy's built-in image checks",

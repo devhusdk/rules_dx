@@ -3155,6 +3155,37 @@
           }
         ],
         "executable": false,
+        "name": "dscanner_config",
+        "test": false
+      },
+      {
+        "attrs": [
+          {
+            "default": "False",
+            "mandatory": false,
+            "name": "allow_generated",
+            "type": "BOOLEAN"
+          },
+          {
+            "default": "[]",
+            "mandatory": false,
+            "name": "data",
+            "type": "LABEL_LIST"
+          },
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "name",
+            "type": "NAME"
+          },
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "src",
+            "type": "LABEL"
+          }
+        ],
+        "executable": false,
         "name": "elvis_config",
         "test": false
       },

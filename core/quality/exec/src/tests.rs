@@ -14,6 +14,8 @@ use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::{RwLock, RwLockReadGuard};
 use std::time::Instant;
 
+const DIRTY_NOTEBOOK: &str = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": 3,\n   \"metadata\": {},\n   \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\"]}],\n   \"source\": [\"x=1\"]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
+
 /// Held for reading around every spawn and for writing while a test writes an executable, so no child forked mid-write keeps it open and makes exec fail with ETXTBSY.
 static SPAWNING: RwLock<()> = RwLock::new(());
 
@@ -629,8 +631,6 @@ fn a_cell_source_fix_keeps_the_notebook_and_takes_the_cells() {
     );
     assert_eq!(capture.convergence, Convergence::Stable);
 }
-
-const DIRTY_NOTEBOOK: &str = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": 3,\n   \"metadata\": {},\n   \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\"]}],\n   \"source\": [\"x=1\"]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
 
 fn outputs_only_run(mode: &str) -> Result<Capture, ExecError> {
     let root = temp(mode);

@@ -44,6 +44,12 @@ const SELENE: Tool = Tool {
     id: "selene",
 };
 
+const NOTEBOOK_OUTPUTS: Tool = Tool {
+    class: "jupyter",
+    file: "n.ipynb",
+    id: "notebook_outputs",
+};
+
 struct Fixture {
     _dir: dx_test_scratch::TempDir,
     plan: PathBuf,
@@ -777,12 +783,6 @@ fn lychee_stages_markdown_siblings_as_context() {
         Vec::new()
     );
 }
-
-const NOTEBOOK_OUTPUTS: Tool = Tool {
-    class: "jupyter",
-    file: "n.ipynb",
-    id: "notebook_outputs",
-};
 
 #[test]
 fn notebook_outputs_plans_an_outputs_only_fix_and_parses_a_clean_check() {

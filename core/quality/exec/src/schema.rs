@@ -55,10 +55,10 @@ pub struct Fix {
     pub batch_budget: u64,
     /// Whether a rewritten notebook keeps its original JSON and takes only the rewritten cell sources.
     pub cell_sources: bool,
-    /// Whether the fixer may only strip notebook outputs and execution counts, so any other rewrite or a rejected exit fails the stage.
-    pub outputs_only: bool,
     /// The fix spawn.
     pub command: Command,
+    /// Whether the fixer may only strip notebook outputs and execution counts, so any other rewrite or a rejected exit fails the stage.
+    pub outputs_only: bool,
 }
 
 /// One tool stage.

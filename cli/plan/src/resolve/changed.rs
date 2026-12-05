@@ -1575,6 +1575,7 @@ pub fn resolve_affected(
         || !fixtures.is_empty()
     {
         let loaded = RuleGraph::load(workspace, runner, startup_options)?;
+        loaded.require_loaded(candidates.iter().map(|(_, label, _)| label.as_str()))?;
         let users = Users {
             workspace,
             aspect_labels,
@@ -1913,6 +1914,67 @@ mod tests {
         assert_ne!(selection.widened, [] as [WidenedScope; 0]);
         assert!(selection.graph.is_some());
         assert_eq!(query.calls().len(), 1);
+    }
+
+    #[test]
+    fn broken_packages_fail_affected_only_when_a_change_is_inside_them() {
+        let scratch = dx_test_scratch::scratch("dx-changed-broken-sibling-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "cli/lcov/BUILD.bazel", "").unwrap();
+        write(&workspace, "cli/lcov/src/main.rs", "fn main() {}\n").unwrap();
+        write(&workspace, "broken/BUILD.bazel", "nope()\n").unwrap();
+        write(&workspace, "broken/data.txt", "x\n").unwrap();
+        let build_error = format!(
+            "Loading: 0 packages loaded\n\
+             ERROR: {}/broken/BUILD.bazel:1:1: name 'nope' is not defined\n\
+             WARNING: --keep_going specified, ignoring errors.  Results may be inaccurate\n",
+            workspace.display()
+        );
+        let load_error = "ERROR: error loading package 'broken': compilation of module 'defs.bzl' failed\n";
+        let unknown_error = "ERROR: Evaluation of query failed\n";
+        for (stderr, path, selected) in [
+            (build_error.as_str(), "cli/lcov/src/main.rs", Some("//cli/lcov:lcov")),
+            (build_error.as_str(), "broken/data.txt", None),
+            (load_error, "cli/lcov/src/main.rs", Some("//cli/lcov:lcov")),
+            (load_error, "broken/data.txt", None),
+            (unknown_error, "cli/lcov/src/main.rs", None),
+        ] {
+            let mut partial = graph(&[
+                ("//cli/lcov:lcov", &["//cli/lcov:src/main.rs"]),
+                ("//broken:data", &["//broken:data.txt"]),
+            ]);
+            partial.code = Some(3);
+            partial.stderr = stderr.as_bytes().to_vec();
+            let query = FakeQuery::new(vec![partial]);
+            let result = resolve_affected(
+                &[change(path, dx_adopt::ChangeKind::Modified)],
+                &workspace,
+                &query,
+                &[],
+                &[],
+                None,
+            );
+            match selected {
+                Some(target) => {
+                    let selection = result.expect("unrelated broken package is dropped");
+                    assert_eq!(selection.targets, strings(&[target]), "{path} {stderr}");
+                    assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+                }
+                None => assert!(
+                    matches!(
+                        result,
+                        Err(ResolveError::QueryFailed {
+                            label: _,
+                            failure: QueryFailure::Exit {
+                                status: Some(3),
+                                excerpt: Some(_),
+                            },
+                        })
+                    ),
+                    "{path} {stderr}: {result:?}"
+                ),
+            }
+        }
     }
 
     #[test]

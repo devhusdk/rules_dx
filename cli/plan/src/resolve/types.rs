@@ -168,7 +168,7 @@ use dx_process::Scope;
 const EXCERPT_LINES: usize = 20;
 const EXCERPT_BYTES: usize = 4096;
 
-const KEEP_GOING_PARTIAL: i32 = 3;
+pub(crate) const KEEP_GOING_PARTIAL: i32 = 3;
 
 /// Query result.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -495,7 +495,7 @@ pub enum QueryFailure {
 }
 
 impl QueryFailure {
-    fn exited(result: &QueryResult) -> Self {
+    pub(crate) fn exited(result: &QueryResult) -> Self {
         Self::Exit {
             status: result.code,
             excerpt: dx_output::diagnostic_excerpt(&result.stderr, EXCERPT_LINES, EXCERPT_BYTES),

@@ -53,6 +53,15 @@ where
     Some(quoted.join(", "))
 }
 
+/// Returns `template` with `${scratch}` and `${execroot}` replaced by the scratch root and the exec root.
+#[inline]
+#[must_use]
+pub fn expanded(template: &str, scratch: &str, exec_root: &str) -> String {
+    template
+        .replace(schema::SCRATCH, scratch)
+        .replace(schema::EXECROOT, exec_root)
+}
+
 /// Returns `bytes` with every occurrence of `from` replaced by `to`.
 #[inline]
 #[must_use]

@@ -3,7 +3,7 @@ use crate::schema::{
 };
 use crate::scratch::Scratch;
 use crate::spawn::{self, Output};
-use crate::{launcher, quoted_parent_dirs, replaced};
+use crate::{expanded, launcher, quoted_parent_dirs, replaced};
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
@@ -176,15 +176,16 @@ impl Engine<'_> {
         root: &str,
         files: &[String],
     ) -> Result<Vec<String>, ExecError> {
+        let exec_root = path_text(&self.exec_root)?;
         let mut argv = Vec::with_capacity(command.argv.len().saturating_add(files.len()));
         for item in &command.argv {
             if item == FILES {
                 argv.extend(files.iter().cloned());
             } else if item.contains(FILE_DIRS) {
                 let dirs = quoted_parent_dirs(files.iter().map(Path::new)).unwrap_or_default();
-                argv.push(item.replace(FILE_DIRS, &dirs).replace(SCRATCH, root));
+                argv.push(expanded(&item.replace(FILE_DIRS, &dirs), root, &exec_root));
             } else {
-                argv.push(item.replace(SCRATCH, root));
+                argv.push(expanded(item, root, &exec_root));
             }
         }
         if let Some(first) = argv.first_mut()
@@ -403,13 +404,14 @@ impl Engine<'_> {
                 ));
             }
         }
+        let exec_root = path_text(&self.exec_root)?;
         let mut env: Vec<(OsString, OsString)> = command
             .env
             .iter()
             .map(|pair| {
                 (
                     OsString::from(&pair.0),
-                    OsString::from(pair.1.replace(SCRATCH, root)),
+                    OsString::from(expanded(&pair.1, root, &exec_root)),
                 )
             })
             .collect();

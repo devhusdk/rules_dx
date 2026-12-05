@@ -18,15 +18,9 @@ pub(crate) use quality_real_tools::REAL_TOOLS;
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
 const BICEP_HOME_REL: &str = "dx-bicep/home";
 const PKL_LSP_HOME_REL: &str = ".dx-pkl-lsp/home";
-const BUF_CACHE_REL: &str = "dx-buf/cache";
-const TOMBI_CACHE_REL: &str = "dx-tombi/cache";
 const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
-const LATEXINDENT_HOME_REL: &str = "dx-latexindent/home";
-const LATEXINDENT_PAR_DIR: &str = "dx-latexindent-par";
 const TERRAFORM_PLUGIN_DIRS_ENV: &str = "DX_TERRAFORM_PLUGIN_DIRS";
 const TERRAFORM_EMPTY_MIRROR_REL: &str = "dx-terraform/empty-mirror";
-const TERRAFORM_CLI_CONFIG_REL: &str = "dx-terraform/cli.tfrc";
-const TFLINT_PLUGIN_DIR_REL: &str = "dx-tflint-plugins";
 const PATH_TOOLS_DIR_REL: &str = "dx-path-tools";
 const DEADNIX_SHIPPED: &str = include_str!("../../configs/deadnix/config.txt");
 const ZANUDA_SHIPPED: &str = include_str!("../../configs/zanuda/config.txt");
@@ -49,8 +43,6 @@ fn config_lines(
         .map(str::to_owned)
         .collect())
 }
-
-const CUE_STATE_REL: &str = ".dx-cue-state";
 
 pub(crate) struct RealTool {
     pub args: Vec<String>,
@@ -508,7 +500,13 @@ impl RealBackend {
         } else {
             None
         };
-        tool_specific_env(tool_id, tool, invocation, scratch, &mut env)?;
+        tool_env::apply(
+            tool_id,
+            tool,
+            invocation.argv.first().map(Path::new),
+            scratch,
+            &mut env,
+        )?;
         let argv = spawn_argv(tool_id, invocation);
         if let Some(max) = argv.first().and_then(|program| (self.argv_limit)(program)) {
             let units = commands::argv_cost(&argv).1 + 2 * argv.len();
@@ -585,216 +583,7 @@ fn base_env(
         env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
         env.push((OsString::from("PATH"), dir.into_os_string()));
     }
-    if tool_id == "terraform" {
-        env.retain(|&(ref key, _)| {
-            let name = key.to_string_lossy();
-            name != TERRAFORM_PLUGIN_DIRS_ENV
-                && name != "TF_DATA_DIR"
-                && name != "TF_PLUGIN_CACHE_DIR"
-                && !name.starts_with("TF_CLI_ARGS")
-                && name != "TF_CLI_CONFIG_FILE"
-        });
-        let config = scratch.root().join(TERRAFORM_CLI_CONFIG_REL);
-        if let Some(parent) = config.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|err| execution(tool_id, format!("terraform state dir: {err}")))?;
-        }
-        std::fs::write(&config, b"")
-            .map_err(|err| execution(tool_id, format!("terraform cli config: {err}")))?;
-        env.push((
-            OsString::from("TF_CLI_CONFIG_FILE"),
-            config.into_os_string(),
-        ));
-        env.push((OsString::from("TF_IN_AUTOMATION"), OsString::from("1")));
-        env.push((OsString::from("CHECKPOINT_DISABLE"), OsString::from("1")));
-    }
-    if tool_id == "tflint" {
-        let plugins = scratch.root().join(TFLINT_PLUGIN_DIR_REL);
-        std::fs::create_dir_all(&plugins)
-            .map_err(|err| execution(tool_id, format!("plugin dir: {err}")))?;
-        env.retain(|&(ref key, _)| key != "TFLINT_CONFIG_FILE");
-        env.push((
-            OsString::from("TFLINT_PLUGIN_DIR"),
-            plugins.into_os_string(),
-        ));
-        env.push((OsString::from("TFLINT_LOG"), OsString::new()));
-    }
     Ok(env)
-}
-
-fn tool_specific_env(
-    tool_id: &str,
-    tool: &RealTool,
-    invocation: &Invocation,
-    scratch: &Scratch,
-    env: &mut Vec<(OsString, OsString)>,
-) -> Result<(), RunnerError> {
-    let bicep_argv0 = invocation.argv.first().map(Path::new);
-    let runs_bicep = tool_id == "bicep"
-        || tool
-            .path_tools
-            .iter()
-            .any(|helper| helper.name == "bicep" && bicep_argv0 == Some(helper.binary.as_path()));
-    if runs_bicep {
-        let home = scratch.root().join(BICEP_HOME_REL);
-        std::fs::create_dir_all(&home)
-            .map_err(|err| execution(tool_id, format!("bicep home: {err}")))?;
-        env.retain(|&(ref key, _)| {
-            !["HOME", "USERPROFILE", "DOTNET_BUNDLE_EXTRACT_BASE_DIR"]
-                .iter()
-                .any(|name| key.to_string_lossy().eq_ignore_ascii_case(name))
-        });
-        env.push((OsString::from("HOME"), home.clone().into_os_string()));
-        env.push((OsString::from("USERPROFILE"), home.clone().into_os_string()));
-        env.push((
-            OsString::from("DOTNET_BUNDLE_EXTRACT_BASE_DIR"),
-            home.join("extract").into_os_string(),
-        ));
-        for (key, value) in [
-            ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"),
-            ("DOTNET_NOLOGO", "1"),
-            ("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1"),
-        ] {
-            env.push((OsString::from(key), OsString::from(value)));
-        }
-    }
-    if tool_id == "buf" {
-        let cache = scratch.root().join(BUF_CACHE_REL);
-        std::fs::create_dir_all(&cache)
-            .map_err(|err| execution(tool_id, format!("buf cache: {err}")))?;
-        env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("BUF_CACHE_DIR"));
-        env.push((OsString::from("BUF_CACHE_DIR"), cache.into_os_string()));
-    }
-    if tool_id == "latexindent" {
-        let home = scratch.root().join(LATEXINDENT_HOME_REL);
-        std::fs::create_dir_all(&home)
-            .map_err(|err| execution(tool_id, format!("latexindent home: {err}")))?;
-        for name in ["HOME", "USERPROFILE"] {
-            env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case(name));
-            env.push((OsString::from(name), home.clone().into_os_string()));
-        }
-        if cfg!(windows) {
-            env.push((OsString::from("LC_ALL"), OsString::from("C")));
-            env.push((
-                OsString::from("PAR_GLOBAL_TEMP"),
-                latexindent_par_dir(tool_id, scratch)?.into_os_string(),
-            ));
-        }
-    }
-    if tool_id == "chktex" {
-        env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("TEXMFCNF"));
-        env.push((
-            OsString::from("TEXMFCNF"),
-            chktex_texmfcnf(tool_id, &tool.binary)?.into_os_string(),
-        ));
-    }
-    tool_quirk_env(tool_id, scratch, env);
-    Ok(())
-}
-
-fn chktex_texmfcnf(tool_id: &str, binary: &Path) -> Result<PathBuf, RunnerError> {
-    let absolute = if binary.is_absolute() {
-        binary.to_owned()
-    } else {
-        std::env::current_dir()
-            .map_err(|err| execution(tool_id, format!("current dir: {err}")))?
-            .join(binary)
-    };
-    let root = absolute.ancestors().nth(3).ok_or_else(|| {
-        execution(
-            tool_id,
-            format!("{} is not in a TeX Live bin dir", absolute.display()),
-        )
-    })?;
-    Ok(root.join("texmf-dist").join("web2c"))
-}
-
-fn latexindent_par_dir(tool_id: &str, scratch: &Scratch) -> Result<PathBuf, RunnerError> {
-    let parent = scratch
-        .root()
-        .parent()
-        .ok_or_else(|| execution(tool_id, "scratch has no parent".to_owned()))?;
-    let dir = parent.join(LATEXINDENT_PAR_DIR);
-    std::fs::create_dir_all(&dir)
-        .map_err(|err| execution(tool_id, format!("latexindent par dir: {err}")))?;
-    Ok(dir)
-}
-
-fn tool_quirk_env(tool_id: &str, scratch: &Scratch, env: &mut Vec<(OsString, OsString)>) {
-    if tool_id == "pkl_lsp" {
-        let home = scratch.root().join(PKL_LSP_HOME_REL);
-        for name in ["USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
-            env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case(name));
-            env.push((OsString::from(name), home.clone().into_os_string()));
-        }
-        if let Some(root) = std::env::var_os("SystemRoot") {
-            env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
-            env.push((
-                OsString::from("PATH"),
-                Path::new(&root).join("System32").into_os_string(),
-            ));
-        }
-    }
-    if tool_id == "dialyzer" {
-        // The Windows erlexec stops with "No PATH variable (!)" when PATH is unset.
-        if let Some(root) = std::env::var_os("SystemRoot") {
-            env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
-            env.push((
-                OsString::from("PATH"),
-                Path::new(&root).join("System32").into_os_string(),
-            ));
-        }
-    }
-    if tool_id == "zanuda" {
-        let cwd = std::env::current_dir().unwrap_or_default();
-        for &mut (ref key, ref mut value) in &mut *env {
-            if key == "OCAMLLIB" && Path::new(value.as_os_str()).is_relative() {
-                *value = cwd.join(&*value).into_os_string();
-            }
-        }
-    }
-    if tool_id == "typstyle" || tool_id == "prettier" {
-        env.push((OsString::from("NO_COLOR"), OsString::from("1")));
-    }
-    if tool_id == "tombi" {
-        env.push((OsString::from("NO_COLOR"), OsString::from("1")));
-        env.push((
-            OsString::from("TOMBI_CACHE_HOME"),
-            scratch.root().join(TOMBI_CACHE_REL).into_os_string(),
-        ));
-    }
-    if tool_id == "docstrfmt" {
-        env.push((OsString::from("PYTHONUTF8"), OsString::from("1")));
-    }
-    if tool_id == "mbake" {
-        env.push((OsString::from("NO_COLOR"), OsString::from("1")));
-        env.push((OsString::from("TERM"), OsString::from("dumb")));
-        env.push((OsString::from("COLUMNS"), OsString::from("100000")));
-    }
-    if tool_id == "cue" {
-        let state = scratch.root().join(CUE_STATE_REL);
-        env.push((
-            OsString::from("CUE_CACHE_DIR"),
-            state.join("cache").into_os_string(),
-        ));
-        env.push((
-            OsString::from("CUE_CONFIG_DIR"),
-            state.join("config").into_os_string(),
-        ));
-    }
-    if tool_id == "dart" {
-        env.push((
-            OsString::from("DART_SUPPRESS_ANALYTICS"),
-            OsString::from("true"),
-        ));
-    }
-    if tool_id == "redocly" {
-        env.push((OsString::from("REDOCLY_TELEMETRY"), OsString::from("off")));
-        env.push((
-            OsString::from("REDOCLY_SUPPRESS_UPDATE_NOTICE"),
-            OsString::from("true"),
-        ));
-    }
 }
 
 struct SocketDir(PathBuf);
@@ -870,6 +659,7 @@ mod single_run;
 mod split;
 mod sqlfluff;
 mod staging;
+mod tool_env;
 mod web;
 mod weeder;
 

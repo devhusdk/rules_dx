@@ -29,6 +29,8 @@ mod python;
 mod shell;
 #[path = "real/tests/tombi.rs"]
 mod tombi;
+#[path = "real/tests/tool_env.rs"]
+mod tool_env;
 
 use common::*;
 
@@ -3520,17 +3522,6 @@ fn sqlfluff_format_fix_uses_the_merged_config_below_a_nested_config() {
         .filter(|args| args.iter().any(|arg| arg.contains(".dx-sqlfluff")))
         .count();
     assert_eq!(merged, 1);
-}
-
-#[test]
-fn latexindent_par_dir_sits_beside_the_scratch_and_outlives_it() {
-    let parent = tempfile::tempdir().expect("parent");
-    let scratch = Scratch::create(parent.path()).expect("scratch");
-    let dir = latexindent_par_dir("latexindent", &scratch).expect("par dir");
-    assert_eq!(dir.parent(), scratch.root().parent());
-    assert!(!dir.starts_with(scratch.root()));
-    scratch.close().expect("close");
-    assert!(dir.is_dir(), "the PAR unpack root survives scratch cleanup");
 }
 
 #[test]

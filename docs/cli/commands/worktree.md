@@ -78,8 +78,9 @@ Another holder's slot is freed only when it is reclaimable or with `--force`. It
 this repository it removes the checkout and keeps the branch.
 
 Commands that run Bazel inside a slot start its server with
-`--max_idle_secs=3600` and a `--host_jvm_args=-Xmx<n>g` heap ceiling, so an idle
-slot's server exits after an hour (sooner under memory pressure). `<n>` is half
+`--max_idle_secs=900` and a `--host_jvm_args=-Xmx<n>g` heap ceiling, so an idle
+slot's server exits after 15 minutes (sooner under memory pressure). A
+`startup --max_idle_secs` in a bazelrc file replaces the 900. `<n>` is half
 the machine memory (or the cgroup limit if lower), at most 18. A 30 GiB machine
 gets `-Xmx15g`.
 

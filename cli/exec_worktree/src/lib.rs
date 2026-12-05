@@ -524,6 +524,14 @@ fn path(
 
 fn prune_lines(plan: &PrunePlan) -> Vec<String> {
     let mut lines = Vec::new();
+    for slot in &plan.releases {
+        lines.push(format!(
+            "release slot {} with no live holder or idle, {}: {}",
+            slot.slot,
+            size(slot.bytes),
+            slot.path.display()
+        ));
+    }
     for slot in &plan.slots {
         lines.push(format!(
             "slot {} idle {} days, {}: {}",
@@ -652,6 +660,11 @@ fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
     let skipped_bases = &pruned.skipped_bases;
     let skipped_caches = &pruned.skipped_caches;
     let mut events = Vec::new();
+    for slot in &plan.releases {
+        let mut event = simple_event("prune", Some(slot.slot), &slot.path, None, "release");
+        set_field(&mut event, "disk_bytes", slot.bytes);
+        events.push(event);
+    }
     for slot in &plan.slots {
         let mut event = simple_event("prune", Some(slot.slot), &slot.path, None, "free");
         set_field(&mut event, "disk_bytes", slot.bytes);
@@ -1531,6 +1544,7 @@ mod tests {
                     bytes: 100,
                 }],
                 caches: Vec::new(),
+                releases: Vec::new(),
                 externals: vec![ops::PruneExternal {
                     path: PathBuf::from("/ext"),
                     branch: Some("e".to_owned()),

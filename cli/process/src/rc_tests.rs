@@ -1292,6 +1292,24 @@ fn a_slot_idle_adds_a_startup_flag_and_an_idle_delay() {
 }
 
 #[test]
+fn a_slot_keeps_the_max_idle_secs_the_rc_already_sets() {
+    let rc = "startup --max_idle_secs=120\n";
+    let policy = BazelRcPolicy::from_env_in(
+        &|name| (name == "HOME").then(|| "/home/u".to_owned()),
+        Path::new("/ws"),
+        &|path| (path == Path::new("/ws/.bazelrc")).then(|| rc.to_owned()),
+        Some(900),
+    );
+    assert_eq!(policy.slot_idle_secs, None);
+    assert!(
+        !startup_argv_with(&policy, &[])
+            .iter()
+            .any(|arg| arg.starts_with("--max_idle_secs"))
+    );
+    assert_eq!(policy.gc_idle_delay_secs, Some(40));
+}
+
+#[test]
 fn read_only_remote_cache_turns_uploads_off() {
     let policy = Machine::local()
         .env("DX_REMOTE_CACHE_READ_ONLY", "1")

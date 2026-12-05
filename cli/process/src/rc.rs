@@ -367,10 +367,10 @@ impl BazelRcPolicy {
         let disk_cache_gc = disk_cache.is_some() && !rc_sets_disk_cache_gc(&lines);
         let contents_cache_gc = !ci && !sections::any_line_sets(&lines, &[CONTENTS_MAX_AGE_FLAG]);
         let active_idle_secs = slot_idle_secs.filter(|secs| *secs > 0 && !ci);
+        let rc_idle = rc_min_max_idle_secs(&lines);
         let gc_idle_delay_secs = if ci || sections::any_line_sets(&lines, &[GC_IDLE_DELAY_FLAG]) {
             None
         } else {
-            let rc_idle = rc_min_max_idle_secs(&lines);
             let idle = match (rc_idle, active_idle_secs) {
                 (Some(rc), Some(slot)) => Some(rc.min(slot)),
                 (rc, slot) => rc.or(slot),
@@ -396,7 +396,7 @@ impl BazelRcPolicy {
             slot_heap_arg: active_idle_secs
                 .filter(|_| !user_sets_heap(&lines, env_get))
                 .map(|_| slot_pool::slot_heap_arg(slot_pool::available_memory())),
-            slot_idle_secs: active_idle_secs,
+            slot_idle_secs: active_idle_secs.filter(|_| rc_idle.is_none()),
         }
     }
     /// Hermetic.

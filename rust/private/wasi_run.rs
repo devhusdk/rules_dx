@@ -3,7 +3,7 @@
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
-use TempDir;
+use dx_test_scratch::TempDir;
 use dx_testing::resolve_runfiles;
 use std::collections::BTreeMap;
 use std::env;

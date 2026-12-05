@@ -1,6 +1,5 @@
 use super::*;
 use core::cell::RefCell;
-use core::error::Error as _;
 use core::slice;
 
 const EM_X86_64: u16 = 62;
@@ -719,8 +718,8 @@ fn qualify_rejects_format_name_digest_and_rebuild_mismatches() {
     let record = qualify(&inputs, &FakeRunner::new());
     assert_failed(&record, "format", "archive is zip, want tar.gz");
     let renamed = fixture.inputs.archive.with_file_name("renamed.zip");
-    drop(fs::copy(&fixture.inputs.archive, &renamed).expect("copy"));
-    let mut inputs_2 = fixture.inputs;
+    fs::copy(&fixture.inputs.archive, &renamed).expect("copy");
+    let mut inputs_2 = fixture.inputs.clone();
     inputs_2.archive = renamed;
     let record_2 = qualify(&inputs_2, &FakeRunner::new());
     assert_failed(&record_2, "format", "archive is named renamed.zip");
@@ -741,7 +740,7 @@ fn qualify_rejects_format_name_digest_and_rebuild_mismatches() {
     let record_5 = qualify(
         &QualifyInputs {
             work: fixture_2.inputs.work.join("again"),
-            ..fixture.inputs
+            ..fixture.inputs.clone()
         },
         &FakeRunner::new(),
     );
@@ -904,13 +903,11 @@ pub(in crate) fn release() -> Release {
             record.render().expect("render"),
         )
         .expect("record");
-        drop(
-            fs::copy(
-                &fixture.inputs.archive,
-                dir.path().join("archives").join(cell.archive_name()),
-            )
-            .expect("archive"),
-        );
+        fs::copy(
+            &fixture.inputs.archive,
+            dir.path().join("archives").join(cell.archive_name()),
+        )
+        .expect("archive");
         fs::write(
             dir.path()
                 .join("archives")
@@ -1019,7 +1016,7 @@ fn verify_rejects_failed_skipped_and_missing_checks() {
 fn verify_rejects_missing_duplicate_unknown_and_malformed_records() {
     let release = release();
     let records = release.records();
-    drop(fs::copy(records.join(TAR), records.join("zz-copy.json")).expect("copy"));
+    fs::copy(records.join(TAR), records.join("zz-copy.json")).expect("copy");
     assert_error(&release, "duplicate record");
     fs::remove_file(records.join("zz-copy.json")).expect("rm");
     fs::rename(records.join(TAR), records.join("unknown.json")).expect("mv");

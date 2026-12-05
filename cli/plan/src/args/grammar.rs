@@ -570,11 +570,11 @@ pub(crate) struct Flags {
 
 #[derive(Args)]
 pub(crate) struct BazelTail {
+    /// Scopes to run on.
+    pub targets: Vec<OsString>,
     /// Args after --.
     #[arg(last = true, value_name = "BAZEL_OPTIONS")]
     pub passthrough: Vec<String>,
-    /// Scopes to run on.
-    pub targets: Vec<OsString>,
 }
 
 impl BazelTail {
@@ -585,12 +585,12 @@ impl BazelTail {
 
 #[derive(Args)]
 pub(crate) struct AppTail {
-    /// Args after --.
-    #[arg(last = true, value_name = "APP_ARGS")]
-    pub passthrough: Vec<String>,
     /// Targets to run.
     #[arg(value_name = "TARGET")]
     pub targets: Vec<OsString>,
+    /// Args after --.
+    #[arg(last = true, value_name = "APP_ARGS")]
+    pub passthrough: Vec<String>,
 }
 
 impl AppTail {
@@ -601,11 +601,11 @@ impl AppTail {
 
 #[derive(Args)]
 pub(crate) struct NoPassthroughTail {
+    /// Scopes to run on.
+    pub targets: Vec<OsString>,
     /// Args after --.
     #[arg(hide = true, last = true)]
     pub passthrough: Vec<String>,
-    /// Scopes to run on.
-    pub targets: Vec<OsString>,
 }
 
 impl NoPassthroughTail {
@@ -616,12 +616,12 @@ impl NoPassthroughTail {
 
 #[derive(Args)]
 pub(crate) struct NoScopeTail {
-    /// Args after --.
-    #[arg(hide = true, last = true)]
-    pub passthrough: Vec<String>,
     /// Stray scopes, collected only so they can be rejected.
     #[arg(hide = true)]
     pub targets: Vec<OsString>,
+    /// Args after --.
+    #[arg(hide = true, last = true)]
+    pub passthrough: Vec<String>,
 }
 
 impl NoScopeTail {

@@ -146,7 +146,7 @@ impl fmt::Display for ModuleError {
 
 impl core::error::Error for ModuleError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
+    fn cause(&self) -> Option<&dyn core::error::Error> {
         self.source()
     }
 }

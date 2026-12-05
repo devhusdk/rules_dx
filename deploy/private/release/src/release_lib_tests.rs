@@ -6,6 +6,7 @@ use core::error::Error;
 use core::iter;
 use core::slice;
 use std::fs;
+use std::io::ErrorKind;
 
 const FORGED_BUILDER_ID: &str = "https://invalid.test/builder";
 const SHA: &str = "a948904f2f0f479b8f8197694b30184b0d2ed1c1";
@@ -1137,7 +1138,7 @@ fn replaced_digest(
 
 #[test]
 fn provenance_builder_allowlist_rejects_forgeries() {
-    drop(provenance_builder_error(PROVENANCE_BUILDER_RELEASE).expect("expected success"));
+    provenance_builder_error(PROVENANCE_BUILDER_RELEASE).expect("expected success");
     let err = provenance_builder_error(FORGED_BUILDER_ID).expect_err("forged");
     assert!(matches!(err, SbomError::Builder { .. }), "got {err:?}");
     assert_eq!(
@@ -2009,11 +2010,7 @@ fn signing_scenario(
         SIGNING_ISSUER_DEFAULT,
         assets,
         false,
-        &CosignPin {
-            path: &path,
-            version: "v9.8.7",
-            sha256: sha.unwrap_or(&actual),
-        },
+        &CosignPin::new(&path, "v9.8.7", sha.unwrap_or(&actual)),
         outdir,
     )
 }

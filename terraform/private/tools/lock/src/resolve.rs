@@ -4,7 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
-use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Download as _, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
+};
 use dx_semver::Version;
 
 type Candidate = (Version, String, Vec<(String, String)>);

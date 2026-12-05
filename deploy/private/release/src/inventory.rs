@@ -248,7 +248,7 @@ impl fmt::Display for InventoryError {
 
 impl Error for InventoryError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
+    fn cause(&self) -> Option<&dyn core::error::Error> {
         self.source()
     }
 

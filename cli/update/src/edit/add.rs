@@ -159,14 +159,14 @@ impl AddRequest {
             return plans::insert_pyproject_dependency(content, package, &version)
                 .map_err(|error| unsupported(error.to_string()));
         }
-        let package = self.package();
+        let own_package = self.package();
         match self.set() {
             UpdateSet::Bazel => ModuleFile::parse(content)
-                .and_then(|module| module.insert_bazel_dep(package, &version))
+                .and_then(|module| module.insert_bazel_dep(own_package, &version))
                 .map_err(|error| unsupported(error.to_string())),
             UpdateSet::Maven => ModuleFile::parse(content)
                 .and_then(|module| {
-                    let coordinate = format!("{package}:{version}");
+                    let coordinate = format!("{own_package}:{version}");
                     self.target
                         .configured
                         .as_ref()
@@ -177,18 +177,18 @@ impl AddRequest {
                         )
                 })
                 .map_err(|error| unsupported(error.to_string())),
-            UpdateSet::Go => dx_gomod::insert_require(content, package, &format!("v{version}"))
+            UpdateSet::Go => dx_gomod::insert_require(content, own_package, &format!("v{version}"))
                 .map_err(|error| match error {
                     GoEditError::Invalid(reason) => unsupported(reason),
                     other @ (GoEditError::NotFound | GoEditError::Ambiguous(_)) => {
                         unsupported(format!("{other:?}"))
                     }
                 }),
-            UpdateSet::Cargo => plans::insert_cargo_dependency(content, package, &version)
+            UpdateSet::Cargo => plans::insert_cargo_dependency(content, own_package, &version)
                 .map_err(|error| unsupported(error.to_string())),
-            UpdateSet::Npm => plans::insert_npm_dependency(content, package, &version)
+            UpdateSet::Npm => plans::insert_npm_dependency(content, own_package, &version)
                 .map_err(|error| unsupported(error.to_string())),
-            UpdateSet::NuGet => plans::insert_paket_dependency(content, package, &version)
+            UpdateSet::NuGet => plans::insert_paket_dependency(content, own_package, &version)
                 .map_err(|error| unsupported(error.to_string())),
             UpdateSet::GithubActions => Err(AddError::UnsupportedSet {
                 selector: self.selector.clone(),

@@ -60,10 +60,10 @@ fn locked_versions(manifest: &str) -> Vec<(String, String)> {
     };
     let mut out = Vec::new();
     for (name, entries) in deps.iter() {
-        let Some(entries) = entries.as_array_of_tables() else {
+        let Some(tables) = entries.as_array_of_tables() else {
             continue;
         };
-        for entry in entries {
+        for entry in tables {
             if let Some(version) = entry.get("version").and_then(Item::as_str) {
                 out.push((name.to_owned(), strip_build(version)));
             }
@@ -79,15 +79,15 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
     let mut best: Option<String> = None;
     for (version, entry) in doc.iter() {
         let yanked = entry.get("yanked").and_then(Item::as_bool).unwrap_or(false);
-        let version = strip_build(version);
-        if yanked || (!prereleases && version.contains('-')) {
+        let bare_version = strip_build(version);
+        if yanked || (!prereleases && bare_version.contains('-')) {
             continue;
         }
         if best
             .as_deref()
-            .is_none_or(|top| release_cmp(&version, top) == Ordering::Greater)
+            .is_none_or(|top| release_cmp(&bare_version, top) == Ordering::Greater)
         {
-            best = Some(version);
+            best = Some(bare_version);
         }
     }
     best.ok_or_else(|| DxError::failure("no usable version"))

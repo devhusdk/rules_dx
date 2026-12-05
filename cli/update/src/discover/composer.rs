@@ -37,7 +37,7 @@ pub fn outdated(
             .get(&url)
             .and_then(|body| newest(&body, &name, prereleases));
         let (latest, published, prerelease, repo) = match release {
-            Ok(release) => release,
+            Ok(parsed) => parsed,
             Err(reason) => {
                 found.errors.push(LookupError {
                     set: set.to_owned(),
@@ -92,9 +92,9 @@ fn locked_versions(locks: &[String]) -> BTreeMap<String, String> {
                 if let (Some(name), Some(version)) =
                     (entry["name"].as_str(), entry["version"].as_str())
                 {
-                    let version = version.strip_prefix('v').unwrap_or(version);
-                    if !version.starts_with("dev-") && !version.ends_with("-dev") {
-                        drop(out.insert(name.to_owned(), version.to_owned()));
+                    let bare_version = version.strip_prefix('v').unwrap_or(version);
+                    if !bare_version.starts_with("dev-") && !bare_version.ends_with("-dev") {
+                        drop(out.insert(name.to_owned(), bare_version.to_owned()));
                     }
                 }
             }
@@ -125,8 +125,8 @@ fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError>
             if version.starts_with("dev-") || version.ends_with("-dev") {
                 return None;
             }
-            let version = version.strip_prefix('v').unwrap_or(version);
-            let prerelease = is_prerelease(version);
+            let bare_version = version.strip_prefix('v').unwrap_or(version);
+            let prerelease = is_prerelease(bare_version);
             if prerelease && !prereleases {
                 return None;
             }
@@ -136,7 +136,7 @@ fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError>
                 .and_then(Value::as_str)
                 .and_then(github_repo);
             Some((
-                version.to_owned(),
+                bare_version.to_owned(),
                 entry.get("time").and_then(Value::as_str).map(str::to_owned),
                 prerelease,
                 repo,

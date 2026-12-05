@@ -63,8 +63,8 @@ fn frozen(text: &str) -> Vec<(String, String)> {
     constraints
         .split(',')
         .filter_map(|entry| {
-            let entry = entry.trim();
-            let (name, version) = entry.strip_prefix("any.")?.split_once("==")?;
+            let trimmed_entry = entry.trim();
+            let (name, version) = trimmed_entry.strip_prefix("any.")?.split_once("==")?;
             Some((name.trim().to_owned(), version.trim().to_owned()))
         })
         .collect()
@@ -88,8 +88,8 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
     let mut offset = 0usize;
     let mut field_indent: Option<usize> = None;
     let mut entry: Option<(usize, usize)> = None;
-    let mut finish = |entry: &mut Option<(usize, usize)>| {
-        if let Some((start, end)) = entry.take()
+    let mut finish = |pending: &mut Option<(usize, usize)>| {
+        if let Some((start, end)) = pending.take()
             && let Some(depend) = parse_entry(text, start, end)
         {
             out.push(depend);
@@ -121,7 +121,10 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
         }
         if field_indent.is_some() {
             let mut start = from;
-            for (at, ch) in content.char_indices().filter(|entry| entry.0 >= from) {
+            for (at, ch) in content
+                .char_indices()
+                .filter(|candidate| candidate.0 >= from)
+            {
                 if ch == ',' {
                     extend(
                         text,
@@ -176,11 +179,11 @@ fn extend(text: &str, entry: &mut Option<(usize, usize)>, start: usize, end: usi
 fn parse_entry(text: &str, start: usize, end: usize) -> Option<Depend> {
     let piece = text.get(start..end)?;
     let lead = piece.len().saturating_sub(piece.trim_start().len());
-    let piece = piece.trim();
-    let name_end = piece
+    let trimmed_piece = piece.trim();
+    let name_end = trimmed_piece
         .find(|ch: char| ch.is_whitespace() || matches!(ch, '<' | '>' | '=' | '^' | '!'))
-        .unwrap_or(piece.len());
-    let name = piece.get(..name_end)?;
+        .unwrap_or(trimmed_piece.len());
+    let name = trimmed_piece.get(..name_end)?;
     if name.is_empty()
         || !name
             .chars()
@@ -188,7 +191,7 @@ fn parse_entry(text: &str, start: usize, end: usize) -> Option<Depend> {
     {
         return None;
     }
-    let rest = piece.get(name_end..)?;
+    let rest = trimmed_piece.get(name_end..)?;
     let gap = rest.len().saturating_sub(rest.trim_start().len());
     let bound_start = start
         .saturating_add(lead)

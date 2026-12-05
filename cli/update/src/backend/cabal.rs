@@ -8,8 +8,8 @@ fn resolver_argv(
     check: bool,
 ) -> Result<Vec<String>, BackendError> {
     let dir = workspace.join(&set.dir);
-    let dir = dir.to_string_lossy();
-    let mut args = vec![resolver(set)?, "--", "--dir", &dir];
+    let dir_text = dir.to_string_lossy();
+    let mut args = vec![resolver(set)?, "--", "--dir", &dir_text];
     if check {
         args.push("--check");
     }

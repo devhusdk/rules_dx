@@ -83,17 +83,18 @@ pub fn outdated(
 
 fn name(location: &str) -> String {
     let url = location.trim().trim_end_matches('/');
-    let url = url.strip_suffix(".git").unwrap_or(url);
-    let url = url
+    let bare_url = url.strip_suffix(".git").unwrap_or(url);
+    let plain_url = bare_url
         .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))
-        .or_else(|| url.strip_prefix("ssh://"))
-        .unwrap_or(url);
-    let url = url
+        .or_else(|| bare_url.strip_prefix("http://"))
+        .or_else(|| bare_url.strip_prefix("ssh://"))
+        .unwrap_or(bare_url);
+    let scp_url = plain_url
         .strip_prefix("git@")
-        .map_or_else(|| url.to_owned(), |scp| scp.replacen(':', "/", 1));
-    url.split_once('@')
-        .map_or(url.clone(), |(_, rest)| rest.to_owned())
+        .map_or_else(|| plain_url.to_owned(), |scp| scp.replacen(':', "/", 1));
+    scp_url
+        .split_once('@')
+        .map_or(scp_url.clone(), |(_, rest)| rest.to_owned())
 }
 
 fn newest(body: &str, prereleases: bool) -> Option<(Version, String)> {

@@ -37,9 +37,9 @@ fn direct_hosted(lock: &str) -> Vec<(String, String)> {
     let mut in_packages = false;
     let mut name = String::new();
     let (mut direct, mut hosted, mut version) = (false, false, None::<String>);
-    let mut finish = |name: &str, direct: bool, hosted: bool, version: Option<String>| {
-        if let (true, true, Some(version)) = (direct, hosted, version) {
-            out.push((name.to_owned(), version));
+    let mut finish = |package: &str, is_direct: bool, is_hosted: bool, locked: Option<String>| {
+        if let (true, true, Some(resolved)) = (is_direct, is_hosted, locked) {
+            out.push((package.to_owned(), resolved));
         }
     };
     for line in lock.lines() {
@@ -65,11 +65,11 @@ fn direct_hosted(lock: &str) -> Vec<(String, String)> {
             let Some((key, value)) = text.split_once(':') else {
                 continue;
             };
-            let value = value.trim().trim_matches('"');
+            let trimmed_value = value.trim().trim_matches('"');
             match key {
-                "dependency" => direct = value.starts_with("direct"),
-                "source" => hosted = value == "hosted",
-                "version" => version = Some(value.to_owned()),
+                "dependency" => direct = trimmed_value.starts_with("direct"),
+                "source" => hosted = trimmed_value == "hosted",
+                "version" => version = Some(trimmed_value.to_owned()),
                 _ => {}
             }
         }

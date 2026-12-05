@@ -76,7 +76,7 @@ pub fn actions(
     for (package, currents) in pins {
         let mut release = None;
         for current in currents {
-            let Some(current) = current else {
+            let Some(known) = current else {
                 found.unknown.push(problem(
                     ACTIONS_SET,
                     &package,
@@ -87,7 +87,7 @@ pub fn actions(
             if release.is_none() {
                 release = Some(latest_release(&package, "", base, fetch));
             }
-            judge(ACTIONS_SET, &package, current, release.as_ref(), &mut found);
+            judge(ACTIONS_SET, &package, known, release.as_ref(), &mut found);
         }
     }
     found.unknown.dedup();
@@ -148,29 +148,29 @@ fn judge(
     release: Option<&Result<Release, LookupError>>,
     found: &mut Findings,
 ) {
-    let release = match release.map(Result::as_ref) {
-        Some(Ok(release)) => release,
+    let latest = match release.map(Result::as_ref) {
+        Some(Ok(fresh)) => fresh,
         Some(Err(error)) => {
-            let error = LookupError {
+            let lookup_error = LookupError {
                 set: set.to_owned(),
                 package: package.to_owned(),
                 reason: error.reason.clone(),
             };
-            if error.reason == NO_RELEASE {
-                found.unknown.push(error);
+            if lookup_error.reason == NO_RELEASE {
+                found.unknown.push(lookup_error);
             } else {
-                found.errors.push(error);
+                found.errors.push(lookup_error);
             }
             return;
         }
         None => return,
     };
-    let (Some(have), Some(newest)) = (numbers(&current), numbers(&release.tag)) else {
+    let (Some(have), Some(newest)) = (numbers(&current), numbers(&latest.tag)) else {
         return;
     };
-    let mut newest = newest;
-    newest.resize(newest.len().max(have.len()), 0);
-    if newest
+    let mut padded = newest;
+    padded.resize(padded.len().max(have.len()), 0);
+    if padded
         .get(..have.len())
         .is_some_and(|head| head > have.as_slice())
     {
@@ -178,8 +178,8 @@ fn judge(
             set: set.to_owned(),
             package: package.to_owned(),
             current,
-            latest: release.tag.clone(),
-            published: release.published.clone(),
+            latest: latest.tag.clone(),
+            published: latest.published.clone(),
             prerelease: false,
             repo: super::github_repo(&format!("github.com/{package}")),
             tags: None,

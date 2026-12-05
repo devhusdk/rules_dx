@@ -45,7 +45,7 @@ pub fn outdated(
         };
         let url = format!("{base}/modules/{name}/metadata.json");
         let body = fetch.get(&url);
-        match body.and_then(|body| Ok((newest(&body, prereleases)?, repo(&body)))) {
+        match body.and_then(|text| Ok((newest(&text, prereleases)?, repo(&text)))) {
             Ok((latest, repo)) => {
                 if compare_module_versions(&current, &latest) == Ordering::Less {
                     let prerelease = latest.contains('-');

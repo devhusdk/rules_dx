@@ -148,8 +148,8 @@ pub(super) fn insert_npm_dependency(
     let deps = expected
         .entry("dependencies")
         .or_insert_with(|| Value::Object(Map::new()));
-    if let Some(deps) = deps.as_object_mut() {
-        drop(deps.insert(package.to_owned(), Value::String(version.to_owned())));
+    if let Some(deps_object) = deps.as_object_mut() {
+        drop(deps_object.insert(package.to_owned(), Value::String(version.to_owned())));
     }
     if reparsed != Value::Object(expected) {
         return Err(DxError::failure("edit did not round-trip"));
@@ -232,11 +232,11 @@ pub(super) fn insert_paket_dependency(
     if !line.ends_with('\n') {
         entry.push_str(eol);
     }
-    let indent = if anchor.is_some() { indent } else { "" };
+    let shown_indent = if anchor.is_some() { indent } else { "" };
     if anchor.is_none() {
         entry.push_str(eol);
     }
-    write!(entry, "{indent}nuget {package} {version}{eol}").unwrap_or_default();
+    write!(entry, "{shown_indent}nuget {package} {version}{eol}").unwrap_or_default();
     splice(content, end, &entry)
 }
 
@@ -284,12 +284,13 @@ pub(super) fn insert_pyproject_dependency(
     let kept = out
         .parse::<toml_edit::DocumentMut>()
         .ok()
-        .and_then(|doc| {
-            doc.get("project")
-                .and_then(|project| project.get("dependencies"))
+        .and_then(|parsed| {
+            parsed
+                .get("project")
+                .and_then(|section| section.get("dependencies"))
                 .and_then(|deps| deps.as_array())
-                .map(|array| {
-                    array
+                .map(|items| {
+                    items
                         .iter()
                         .any(|value| value.as_str() == Some(requirement.as_str()))
                 })

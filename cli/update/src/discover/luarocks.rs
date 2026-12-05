@@ -41,8 +41,8 @@ pub fn outdated(
     let manifest = fetch.get(&format!("{base}/{MANIFEST}")).and_then(|body| {
         serde_json::from_str::<Value>(&body).map_err(|error| DxError::failure(error.to_string()))
     });
-    let manifest = match manifest {
-        Ok(manifest) => manifest,
+    let manifest_json = match manifest {
+        Ok(parsed) => parsed,
         Err(reason) => {
             found.errors.push(LookupError {
                 set: set.to_owned(),
@@ -54,7 +54,7 @@ pub fn outdated(
     };
     for entry in wanted_pins {
         let (name, current) = (&entry.0, &entry.1);
-        let Some(versions) = manifest
+        let Some(versions) = manifest_json
             .get("repository")
             .and_then(|repository| repository.get(name.as_str()))
             .and_then(Value::as_object)

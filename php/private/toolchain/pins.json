@@ -2,28 +2,28 @@
   "cells": {
     "linux_arm64": {
       "binary": "php",
-      "sha256": "ed2ae18b2c278f6559ff902f9126a59509f56ef5600ba7f34bd69cca2b0ae944",
+      "sha256": "9327ef11a39d093bc7998c9a81a8f88370515541dd621fafb2412d9af1ddf251",
       "urls": [
         "https://dl.static-php.dev/v3/php-bin/gnu-bulk/php-8.5.12-cli-linux-aarch64.tar.gz"
       ]
     },
     "linux_x86_64": {
       "binary": "php",
-      "sha256": "3c932354edf5b49d70815fb3e6df3c3d30d3a17ecdd7e89778e31aa870c43897",
+      "sha256": "606207ada03a27dbb0684c997ffcc4411889eb5ca47e852ae788485e33721539",
       "urls": [
         "https://dl.static-php.dev/v3/php-bin/gnu-bulk/php-8.5.12-cli-linux-x86_64.tar.gz"
       ]
     },
     "macos_arm64": {
       "binary": "php",
-      "sha256": "1ece01624e45db20444b8ce1f6ab9bf267979b7c8454058c7761304a23487f9d",
+      "sha256": "15b530298ac4e3560d685bbce5031dafa2db062f0b114b620db3fabfe25e326b",
       "urls": [
         "https://dl.static-php.dev/v3/php-bin/common/php-8.5.12-cli-macos-aarch64.tar.gz"
       ]
     },
     "windows_x86_64": {
       "binary": "php.exe",
-      "sha256": "722b336feb6187b0e42c4e499a4731c877aa6a6f555fb886aeeceb30cf84f326",
+      "sha256": "422faff4d46af80622785f7a576c4e7fb68a7a255990aa634aa0d0f5b3881bb9",
       "urls": [
         "https://dl.static-php.dev/v3/php-bin/spc-max/php-8.5.12-cli-win.zip"
       ]

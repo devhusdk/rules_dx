@@ -1,21 +1,21 @@
 use crate::config::{stderr_line, stdout_line};
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
-    placeholder_refusal, resolve_version, run_publish, pages_redact, scrubbed_command, tail_lines,
+    pages_redact, placeholder_refusal, resolve_version, run_publish, scrubbed_command, tail_lines,
 };
 use crate::stage::{
     StageError, package_relative_paths, stage_mapped, tempfile_stage_dir, which_on_path,
 };
+use core::error::Error;
+use core::fmt;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
+use dx_process::capture::Captured;
 use dx_process::capture::RunError;
-use core::fmt;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use core::error::Error;
-use dx_process::capture::Captured;
-use std::fs;
 
 pub(crate) const HEX_GATE: OwnerGate = OwnerGate {
     tool: "hex_deploy",
@@ -53,7 +53,9 @@ impl fmt::Display for HexError {
             Self::UnknownTool { ref tool } => {
                 write!(f, "hex_deploy: unknown tool \"{tool}\": want mix or rebar3")
             }
-            Self::Paths(ref source) | Self::TempDir(ref source) => write!(f, "hex_deploy: {source}"),
+            Self::Paths(ref source) | Self::TempDir(ref source) => {
+                write!(f, "hex_deploy: {source}")
+            }
             Self::Stage(ref source) => write!(f, "hex_deploy: {source}"),
             Self::NoAppSrc => f.write_str("hex_deploy: package has no .app.src file; refusing"),
             Self::Refused(ref message) => f.write_str(message),
@@ -83,7 +85,11 @@ impl Error for HexError {
             Self::Run(ref source) => Some(source),
             Self::UnknownTool { tool: ref _tool } => None,
             Self::NoAppSrc | Self::Refused(_) => None,
-            Self::ToolFailed { command: ref _command, status: ref _status, lines: ref _lines } => None,
+            Self::ToolFailed {
+                command: ref _command,
+                status: ref _status,
+                lines: ref _lines,
+            } => None,
         }
     }
 
@@ -274,7 +280,9 @@ pub(crate) fn hex_main(
                 return 1;
             }
         }
-        None => stdout_line(format_args!("hex_deploy: {tool} not found on PATH; skipped the hex build")),
+        None => stdout_line(format_args!(
+            "hex_deploy: {tool} not found on PATH; skipped the hex build"
+        )),
     }
     stdout_line(format_args!(
         "hex_deploy: staged {package_name} {staged_version} (build_mode: {})",
@@ -296,7 +304,9 @@ fn hex_publish(files: &[PathBuf], package_name: &str, version: &str, tool: &str)
         }
     };
     let Some(program) = which_on_path(tool) else {
-        stderr_line(format_args!("hex_deploy: {tool} not found on PATH; refusing"));
+        stderr_line(format_args!(
+            "hex_deploy: {tool} not found on PATH; refusing"
+        ));
         return 1;
     };
     let staging = match tempfile_stage_dir("hex-publish-") {
@@ -407,17 +417,19 @@ mod tests {
         ];
         let erl_staging = scratch.path().join("erl_staging");
         assert_eq!(
-            hex_stage_checked(&erl_files, &erl_staging, "rebar3", "0.2.0").expect("matching version"),
+            hex_stage_checked(&erl_files, &erl_staging, "rebar3", "0.2.0")
+                .expect("matching version"),
             "0.2.0"
         );
         assert_eq!(
             hex_stage_checked(&erl_files, &erl_staging, "rebar3", "").expect("declared version"),
             "0.2.0"
         );
-        let erl_error = hex_stage_checked(&erl_files, &erl_staging, "rebar3", "0.3.0").expect_err("mismatch");
+        let erl_error =
+            hex_stage_checked(&erl_files, &erl_staging, "rebar3", "0.3.0").expect_err("mismatch");
         assert!(matches!(erl_error, HexError::Refused(_)), "{erl_error:?}");
-        let unknown =
-            hex_stage_checked(&erl_files, &erl_staging, "gleam", "0.2.0").expect_err("unknown tool");
+        let unknown = hex_stage_checked(&erl_files, &erl_staging, "gleam", "0.2.0")
+            .expect_err("unknown tool");
         assert!(matches!(unknown, HexError::Paths(_)), "{unknown:?}");
         assert!(unknown.to_string().contains("unknown tool"), "{unknown}");
     }
@@ -441,7 +453,10 @@ mod tests {
         );
         let error = hex_run(&fake, &["hex.publish", "--yes"], scratch.path(), "s3cret")
             .expect_err("publish fails");
-        assert!(matches!(error, HexError::ToolFailed { command: ref _command, status: ref _status, lines: ref _lines }), "{error:?}");
+        assert!(
+            matches!(error, HexError::ToolFailed { command: ref _command, status: ref _status, lines: ref _lines }),
+            "{error:?}"
+        );
         let message = error.to_string();
         assert!(
             message.contains("hex.publish --yes failed with"),

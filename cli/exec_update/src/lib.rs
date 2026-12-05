@@ -1,4 +1,5 @@
 //! The crate.
+extern crate alloc;
 mod dep_edit;
 mod github;
 mod patch_drop;

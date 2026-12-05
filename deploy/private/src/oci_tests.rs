@@ -1,10 +1,10 @@
 use super::*;
 use crate::archive::{GZIP_MAGIC, ZSTD_MAGIC, archive_image, tar_archive};
+use crate::http;
+use crate::signing;
 use crate::test_support::*;
 use alloc::collections::BTreeMap;
 use core::slice;
-use crate::http;
-use crate::signing;
 use dx_archive::Limits;
 use dx_archive::TarWriter;
 use dx_archive_testing::RawTar;
@@ -107,7 +107,7 @@ fn oci_layout_builds_index() {
     let index = fs::read_to_string(layout.join("index.json")).expect("index");
     assert!(!index.contains('\n'), "index is compact");
     let parsed: serde_json::Value = serde_json::from_str(&index).expect("index parses");
-    assert_eq!(parsed["schemaVersion"], 2_i32);
+    assert_eq!(parsed["schemaVersion"], 2i32);
     assert_eq!(
         parsed["mediaType"],
         "application/vnd.oci.image.index.v1+json"
@@ -162,12 +162,7 @@ fn oci_tar(path: &Path, files: &[(&str, &[u8])], links: &[(&str, &str)]) {
     fs::write(path, tar.finish().expect("tar")).expect("write archive");
 }
 
-fn oci_save(
-    dir: &Path,
-    name: &str,
-    layers: &[Vec<u8>],
-    platform: &str,
-) -> (PathBuf, String) {
+fn oci_save(dir: &Path, name: &str, layers: &[Vec<u8>], platform: &str) -> (PathBuf, String) {
     let mut paths = Vec::new();
     for (index, bytes) in layers.iter().enumerate() {
         let path = dir.join(format!("{name}-layer-{index}"));
@@ -518,9 +513,7 @@ fn oci_archive_image_id_reads_oci_layout_directories() {
         let dir = scratch.path().join(name);
         let fixture = oci_index_dir(&dir, &layers, "amd64", nest, &[], &[]);
         let tar = scratch.path().join(format!("{name}.tar"));
-        drop(
-            oci_index_tar(&tar, &layers, "amd64", nest, &[], &[])
-        );
+        drop(oci_index_tar(&tar, &layers, "amd64", nest, &[], &[]));
         assert_eq!(
             oci_declared_image_id(&dir, "linux/amd64").expect(name),
             oci_digest(&fixture.config),
@@ -537,24 +530,22 @@ fn oci_archive_image_id_reads_oci_layout_directories() {
     let manifest_blob = oci_blob(&fixture.manifest);
     let config_blob = oci_blob(&fixture.config);
     let layer_blob = oci_blob(&layers[1]);
-    drop(
-        oci_index_dir(
-            &dir,
-            &layers,
-            "amd64",
-            true,
-            &[
-                ("store/manifest.json", &fixture.manifest),
-                ("store/config.json", &fixture.config),
-                ("store/layer.tar.gz", &layers[1]),
-            ],
-            &[
-                (&manifest_blob, "../../store/manifest.json"),
-                (&config_blob, "../../store/config.json"),
-                (&layer_blob, "../../store/layer.tar.gz"),
-            ],
-        )
-    );
+    drop(oci_index_dir(
+        &dir,
+        &layers,
+        "amd64",
+        true,
+        &[
+            ("store/manifest.json", &fixture.manifest),
+            ("store/config.json", &fixture.config),
+            ("store/layer.tar.gz", &layers[1]),
+        ],
+        &[
+            (&manifest_blob, "../../store/manifest.json"),
+            (&config_blob, "../../store/config.json"),
+            (&layer_blob, "../../store/layer.tar.gz"),
+        ],
+    ));
     assert_eq!(
         oci_declared_image_id(&dir, "linux/amd64").expect("linked"),
         oci_digest(&fixture.config)
@@ -565,19 +556,17 @@ fn oci_archive_image_id_reads_oci_layout_directories() {
     }]))
     .expect("docker manifest");
     let docker_dir = scratch.path().join("docker25");
-    drop(
-        oci_index_dir(
-            &docker_dir,
-            &layers,
-            "amd64",
-            true,
-            &[
-                ("manifest.json", &docker_manifest),
-                ("index.json", b"{not json"),
-            ],
-            &[],
-        )
-    );
+    drop(oci_index_dir(
+        &docker_dir,
+        &layers,
+        "amd64",
+        true,
+        &[
+            ("manifest.json", &docker_manifest),
+            ("index.json", b"{not json"),
+        ],
+        &[],
+    ));
     assert_eq!(
         oci_declared_image_id(&docker_dir, "linux/amd64").expect("docker25"),
         oci_digest(&fixture.config)
@@ -708,9 +697,7 @@ fn oci_archive_image_id_rejects_unsupported_oci_layout_directories() {
         ),
     ];
     for (case, extra, want) in cases {
-        drop(
-            oci_index_dir(&dir, &layers, "amd64", false, &extra, &[])
-        );
+        drop(oci_index_dir(&dir, &layers, "amd64", false, &extra, &[]));
         let error = oci_declared_image_id(&dir, "linux/amd64")
             .expect_err(case)
             .to_string();
@@ -742,13 +729,9 @@ fn oci_layout_reads_oci_layout_directories() {
     let scratch = scratch_dir();
     let layers = [oci_test_layer(false), oci_test_layer(true)];
     let tar = scratch.path().join("index.tar");
-    drop(
-        oci_index_tar(&tar, &layers, "amd64", true, &[], &[])
-    );
+    drop(oci_index_tar(&tar, &layers, "amd64", true, &[], &[]));
     let dir = scratch.path().join("index");
-    drop(
-        oci_index_dir(&dir, &layers, "amd64", true, &[], &[])
-    );
+    drop(oci_index_dir(&dir, &layers, "amd64", true, &[], &[]));
     let mut built = Vec::new();
     for (name, image) in [("tar", &tar), ("dir", &dir)] {
         let outdir = scratch.path().join(format!("out-{name}"));
@@ -766,9 +749,7 @@ fn oci_layout_reads_oci_layout_directories() {
     }
     assert_eq!(built[0], built[1]);
     let arm = scratch.path().join("arm");
-    drop(
-        oci_index_dir(&arm, &layers, "arm64", false, &[], &[])
-    );
+    drop(oci_index_dir(&arm, &layers, "arm64", false, &[], &[]));
     let outdir = scratch.path().join("out-arm");
     fs::create_dir_all(&outdir).expect("outdir");
     let error = oci_build_layout(
@@ -809,24 +790,22 @@ fn oci_archive_image_id_reads_oci_layout_archives() {
     let manifest_blob = oci_blob(&fixture.manifest);
     let config_blob = oci_blob(&fixture.config);
     let layer_blob = oci_blob(&layers[1]);
-    drop(
-        oci_index_tar(
-            &archive,
-            &layers,
-            "amd64",
-            true,
-            &[
-                ("store/manifest.json", &fixture.manifest),
-                ("store/config.json", &fixture.config),
-                ("store/layer.tar.gz", &layers[1]),
-            ],
-            &[
-                (&manifest_blob, "../../store/manifest.json"),
-                (&config_blob, "../../store/config.json"),
-                (&layer_blob, "../../store/layer.tar.gz"),
-            ],
-        )
-    );
+    drop(oci_index_tar(
+        &archive,
+        &layers,
+        "amd64",
+        true,
+        &[
+            ("store/manifest.json", &fixture.manifest),
+            ("store/config.json", &fixture.config),
+            ("store/layer.tar.gz", &layers[1]),
+        ],
+        &[
+            (&manifest_blob, "../../store/manifest.json"),
+            (&config_blob, "../../store/config.json"),
+            (&layer_blob, "../../store/layer.tar.gz"),
+        ],
+    ));
     assert_eq!(
         oci_declared_image_id(&archive, "linux/amd64").expect("linked"),
         oci_digest(&fixture.config)
@@ -847,9 +826,14 @@ fn oci_archive_image_id_reads_oci_layout_archives() {
         if let Some(stray) = stray_index {
             extra.push(("index.json", stray));
         }
-        drop(
-            oci_index_tar(&docker_archive, &layers, "amd64", true, &extra, &[])
-        );
+        drop(oci_index_tar(
+            &docker_archive,
+            &layers,
+            "amd64",
+            true,
+            &extra,
+            &[],
+        ));
         assert_eq!(
             oci_declared_image_id(&docker_archive, "linux/amd64").expect(name),
             oci_digest(&docker_fixture.config),
@@ -1050,7 +1034,10 @@ fn oci_archive_image_id_rejects_unsupported_index_shapes() {
             "nondistributable",
             vec![
                 ("index.json", nondistributable_manifest.2.as_slice()),
-                (nondistributable_manifest.0.as_str(), nondistributable_manifest.1.as_slice()),
+                (
+                    nondistributable_manifest.0.as_str(),
+                    nondistributable_manifest.1.as_slice(),
+                ),
             ],
             "unsupported layer media type",
         ),
@@ -1111,9 +1098,14 @@ fn oci_archive_image_id_accepts_tagged_and_nested_indexes() {
         ),
     ];
     for (case, extra) in positives {
-        drop(
-            oci_index_tar(&archive, &layers, "amd64", false, &extra, &[])
-        );
+        drop(oci_index_tar(
+            &archive,
+            &layers,
+            "amd64",
+            false,
+            &extra,
+            &[],
+        ));
         assert_eq!(
             oci_declared_image_id(&archive, "linux/amd64").expect(case),
             oci_digest(&fixture.config),
@@ -1186,9 +1178,7 @@ fn oci_layout_reads_oci_layout_archives() {
     );
     assert_eq!(config["architecture"], "amd64");
     let arm = scratch.path().join("arm.tar");
-    drop(
-        oci_index_tar(&arm, &layers, "arm64", false, &[], &[])
-    );
+    drop(oci_index_tar(&arm, &layers, "arm64", false, &[], &[]));
     let outdir = scratch.path().join("arm");
     fs::create_dir_all(&outdir).expect("outdir");
     let error = oci_build_layout(
@@ -1259,10 +1249,9 @@ fn oci_layout_rejects_unusable_registry_repository_and_tag() {
 fn oci_layout_json(layout: &Path) -> (serde_json::Value, serde_json::Value) {
     let blobs = layout.join("blobs").join("sha256");
     let read = |digest: &str| {
-        let body = fs::read_to_string(
-            blobs.join(digest.get(7..).expect("string slice within bounds")),
-        )
-        .expect("blob");
+        let body =
+            fs::read_to_string(blobs.join(digest.get(7..).expect("string slice within bounds")))
+                .expect("blob");
         serde_json::from_str::<serde_json::Value>(&body).expect("json")
     };
     let index_text = fs::read_to_string(layout.join("index.json")).expect("index");
@@ -1284,12 +1273,7 @@ fn oci_layout_diff_id_is_the_uncompressed_digest() {
         ("plain.tar", &tar, &tar_digest),
         ("gzip.tar", &gz, &gz_digest),
     ] {
-        let (image, _) = oci_save(
-            scratch.path(),
-            name,
-            slice::from_ref(bytes),
-            "linux/amd64",
-        );
+        let (image, _) = oci_save(scratch.path(), name, slice::from_ref(bytes), "linux/amd64");
         let outdir = scratch.path().join(name.replace('.', "_"));
         fs::create_dir_all(&outdir).expect("outdir");
         let layout = oci_build_layout(
@@ -1363,7 +1347,10 @@ fn oci_layout_rejects_malformed_gzip_layers() {
     let mid = flipped.len().div_euclid(2);
     flipped[mid] ^= 0xff;
     for (name, bytes) in [
-        ("outer_truncated", outer[..outer.len().div_euclid(2)].to_vec()),
+        (
+            "outer_truncated",
+            outer[..outer.len().div_euclid(2)].to_vec(),
+        ),
         ("outer_corrupt", flipped),
     ] {
         let image = scratch.path().join(format!("{name}.tar.gz"));
@@ -1463,7 +1450,7 @@ fn zstd_frame(data: &[u8]) -> Vec<u8> {
 }
 
 fn le_bytes(value: u32) -> [u8; 4] {
-    let mut out = [0_u8; 4];
+    let mut out = [0u8; 4];
     for (index, slot) in out.iter_mut().enumerate() {
         let shift = u32::try_from(index).expect("index").saturating_mul(8);
         *slot = u8::try_from(value.checked_shr(shift).unwrap_or(0) & 0xff).expect("byte");
@@ -1540,7 +1527,7 @@ fn oci_paths_accept_multi_frame_zstd_layer() {
             "1.0.0",
             "linux/amd64",
         )
-        .expect("multi-frame layer")
+        .expect("multi-frame layer"),
     );
 }
 
@@ -1552,9 +1539,7 @@ fn archive_image_hashes_every_zstd_frame() {
     let layer = scratch.path().join("multi.tar.zst");
     fs::write(&layer, [zstd_frame(head), zstd_frame(tail)].concat()).expect("layer");
     let out = scratch.path().join("out.tar");
-    drop(
-        archive_image(&[layer.as_path()], "linux/amd64", &[], &out).expect("archive")
-    );
+    drop(archive_image(&[layer.as_path()], "linux/amd64", &[], &out).expect("archive"));
     let archive = oci_read_archive(&out, None, None).expect("read");
     let config: serde_json::Value = serde_json::from_slice(&archive.config).expect("config");
     assert_eq!(
@@ -1567,10 +1552,7 @@ fn archive_image_hashes_every_zstd_frame() {
 fn oci_paths_accept_zstd_layer() {
     let scratch = scratch_dir();
     let tar = oci_test_layer(false);
-    let zstd = encoding::compress_to_vec(
-        tar.as_slice(),
-        CompressionLevel::Fastest,
-    );
+    let zstd = encoding::compress_to_vec(tar.as_slice(), CompressionLevel::Fastest);
     let config = oci_config("amd64", &[&tar]);
     let image = scratch.path().join("zstd_layer.tar");
     oci_tar(
@@ -1610,7 +1592,7 @@ fn oci_paths_accept_zstd_layer() {
 }
 
 fn elf_header(machine: u16) -> Vec<u8> {
-    let mut header = vec![0_u8; 64];
+    let mut header = vec![0u8; 64];
     header[..4].copy_from_slice(b"\x7fELF");
     header[4] = 2;
     header[5] = 1;
@@ -1652,18 +1634,14 @@ fn oci_layout_platform_matches_the_artifact_bytes() {
         )
         .expect("layer blob");
         let mut first = None;
-        dx_archive::visit_tar(
-            stored.as_slice(),
-            Limits::default(),
-            |_, _, body| {
-                if first.is_none() {
-                    let mut bytes = Vec::new();
-                    let _read = body.read_to_end(&mut bytes)?;
-                    first = Some(bytes);
-                }
-                Ok(())
-            },
-        )
+        dx_archive::visit_tar(stored.as_slice(), Limits::default(), |_, _, body| {
+            if first.is_none() {
+                let mut bytes = Vec::new();
+                let _read = body.read_to_end(&mut bytes)?;
+                first = Some(bytes);
+            }
+            Ok(())
+        })
         .expect("entries");
         let bytes = first.expect("entry");
         let observed = match u16::from(bytes[19])
@@ -1909,7 +1887,7 @@ fn oci_live_push_pushes_the_staged_layout_digest() {
     });
     let live = scratch.path().join("live");
     fs::create_dir_all(&live).expect("outdir");
-    assert_eq!(fake_live_push(&fake, &image, &live, "linux/amd64"), 0_i32);
+    assert_eq!(fake_live_push(&fake, &image, &live, "linux/amd64"), 0i32);
     let requests = fake.requests();
     let manifest_put = requests.last().expect("manifest");
     assert_eq!(manifest_put.path, "/v2/demo/app/manifests/1.2.3");
@@ -1964,12 +1942,16 @@ fn oci_live_push_rejects_what_the_layout_rejects() {
             assert!(layout.to_string().contains("linux/arm64"), "{layout}");
             assert!(declared.contains("linux/arm64"), "{declared}");
         }
-        assert_eq!(fake_live_push(&fake, image, &outdir, platform), 1_i32, "{name}");
+        assert_eq!(
+            fake_live_push(&fake, image, &outdir, platform),
+            1i32,
+            "{name}"
+        );
         assert!(fake.requests().is_empty(), "{name}");
     }
     let outdir = scratch.path().join("arm_ok");
     fs::create_dir_all(&outdir).expect("outdir");
-    assert_eq!(fake_live_push(&fake, &arm, &outdir, "linux/arm64"), 0_i32);
+    assert_eq!(fake_live_push(&fake, &arm, &outdir, "linux/arm64"), 0i32);
     assert!(!fake.requests().is_empty());
 }
 
@@ -1983,16 +1965,24 @@ fn oci_live_push_stops_before_manifest_on_blob_failure() {
         "linux/amd64",
     );
     let fake = FakeRegistry::start(FakeConfig {
-        fail: vec![("PUT".to_owned(), "/blobs/uploads/".to_owned(), 500_u16)],
+        fail: vec![("PUT".to_owned(), "/blobs/uploads/".to_owned(), 500u16)],
         ..FakeConfig::default()
     });
     assert_eq!(
         fake_live_push(&fake, &image, scratch.path(), "linux/amd64"),
-        1_i32
+        1i32
     );
     let requests = fake.requests();
-    assert!(requests.iter().any(|request| request.path.contains("/blobs/uploads/")));
-    assert!(requests.iter().all(|request| !request.path.contains("/manifests/")));
+    assert!(
+        requests
+            .iter()
+            .any(|request| request.path.contains("/blobs/uploads/"))
+    );
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.path.contains("/manifests/"))
+    );
 }
 
 #[test]
@@ -2211,15 +2201,10 @@ fn archive_image_writes_a_deterministic_docker_save_archive() {
     let plain_bytes = fs::read(&plain).expect("plain");
     fs::write(
         &good,
-        encoding::compress_to_vec(
-            plain_bytes.as_slice(),
-            CompressionLevel::Fastest,
-        ),
+        encoding::compress_to_vec(plain_bytes.as_slice(), CompressionLevel::Fastest),
     )
     .expect("good zst");
-    drop(
-        archive_image(&[good.as_path()], "linux/amd64", &[], &out).expect("valid zstd layer")
-    );
+    drop(archive_image(&[good.as_path()], "linux/amd64", &[], &out).expect("valid zstd layer"));
     fs::remove_file(&out).expect("remove");
     let zst = scratch.path().join("zst.tar.zst");
     let mut zstd = ZSTD_MAGIC.to_vec();
@@ -2384,8 +2369,8 @@ fn walk_files(dir: &Path) -> Vec<PathBuf> {
 #[test]
 fn oci_live_push_signs_and_attests_the_pushed_digest() {
     let scratch = scratch_dir();
-    let push = oci_signed_push(scratch.path(), 0_u8);
-    assert_eq!(push.code, 0_i32);
+    let push = oci_signed_push(scratch.path(), 0u8);
+    assert_eq!(push.code, 0i32);
     let reference = format!("registry.invalid/demo/app@{}", push.digest);
     let lines: Vec<&str> = push.log.lines().collect();
     assert_eq!(lines.len(), 2, "{lines:?}");
@@ -2404,8 +2389,8 @@ fn oci_live_push_signs_and_attests_the_pushed_digest() {
 #[test]
 fn oci_live_push_removes_the_login_when_signing_fails() {
     let scratch = scratch_dir();
-    let push = oci_signed_push(scratch.path(), 1_u8);
-    assert_eq!(push.code, 1_i32);
+    let push = oci_signed_push(scratch.path(), 1u8);
+    assert_eq!(push.code, 1i32);
     let reference = format!("registry.invalid/demo/app@{}", push.digest);
     let lines: Vec<&str> = push.log.lines().collect();
     assert_eq!(lines.len(), 1, "{lines:?}");
@@ -2433,7 +2418,13 @@ fn run_cosign(cosign: &Path, args: &[&str], home: &Path) -> Result<String, Strin
 }
 
 #[cfg(unix)]
-fn verify_pushed_signatures(cosign: &Path, home: &Path, fake: &FakeRegistry, host: &str, public: &Path) {
+fn verify_pushed_signatures(
+    cosign: &Path,
+    home: &Path,
+    fake: &FakeRegistry,
+    host: &str,
+    public: &Path,
+) {
     let digest = fake
         .requests()
         .into_iter()
@@ -2574,6 +2565,6 @@ fn oci_live_push_signature_and_attestation_verify_with_pinned_cosign() {
             )
         },
     );
-    assert_eq!(code, 0_i32);
+    assert_eq!(code, 0i32);
     verify_pushed_signatures(&cosign, &home, &fake, &host, &public);
 }

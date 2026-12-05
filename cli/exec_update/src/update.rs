@@ -1,4 +1,5 @@
 use super::{update_add_missing, update_outdated, update_prune, update_unused};
+use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Registry;
 use dx_exec_core::common::{
@@ -29,7 +30,6 @@ use dx_update::recovery;
 use dx_update::recovery::RecoveryPlan;
 use dx_update::recovery::RetryMode;
 use dx_update::report;
-use std::collections::BTreeMap;
 use std::io;
 use std::io::Write;
 use std::path::Path;

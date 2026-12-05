@@ -20,7 +20,10 @@ pub fn archiver(argv: &[String]) -> i32 {
                 archive_with_args(&expanded)
             }
             Err(error) => {
-                drop(writeln!(io::stderr(), "archiver: cannot read {path}: {error}"));
+                drop(writeln!(
+                    io::stderr(),
+                    "archiver: cannot read {path}: {error}"
+                ));
                 1
             }
         };
@@ -102,8 +105,7 @@ fn archive_with_args(argv: &[String]) -> i32 {
     }
     if flag == Some("--image") {
         // LCOV_EXCL_START - reason: argv parsing, issue: 1055
-        let (Some(dst_arg), Some(platform), Some(entry)) =
-            (argv.get(2), argv.get(3), argv.get(4))
+        let (Some(dst_arg), Some(platform), Some(entry)) = (argv.get(2), argv.get(3), argv.get(4))
         else {
             return crate::bin_usage(
                 "archiver",

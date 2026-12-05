@@ -30,7 +30,7 @@ pub use quality::{
     Bundles, QUALITY_SET_ENV, Selection, bundle_event_key, bundles, command_aspects, plan_build,
     plan_build_with, plan_docs, plan_shared_build,
 };
-pub(in crate) use quality::{workflow_bazel_labels, workflow_scope_labels};
+pub(crate) use quality::{workflow_bazel_labels, workflow_scope_labels};
 pub use registry::{Consumer, spec};
 pub use run_deploy::{
     plan_deploy_build, plan_deploy_run, plan_run, plan_run_build, plan_run_targets, shell_join,
@@ -45,9 +45,9 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 pub use workflow::{WorkflowVerb, plan_workflow, workflow_protected};
 
-pub(in crate) const BEP_FLAG_NAME: &str = "build_event_json_file";
+pub(crate) const BEP_FLAG_NAME: &str = "build_event_json_file";
 
-pub(in crate) const BEP_PATH_CONVERSION_FLAG: &str = "--build_event_json_file_path_conversion=false";
+pub(crate) const BEP_PATH_CONVERSION_FLAG: &str = "--build_event_json_file_path_conversion=false";
 
 /// The docs shard output group.
 pub const DOCS_SHARD_OUTPUT_GROUP: &str = "dx_docs_shards";
@@ -58,11 +58,11 @@ pub const DOCS_SITE_OUTPUT_GROUP: &str = "dx_docs_sites";
 /// The docs tools output group.
 pub const DOCS_TOOLS_OUTPUT_GROUP: &str = "dx_docs_tools";
 
-pub(in crate) const DOWNLOAD_ALL_FLAG: &str = "--remote_download_outputs=all";
+pub(crate) const DOWNLOAD_ALL_FLAG: &str = "--remote_download_outputs=all";
 
-pub(in crate) const DOWNLOAD_TOPLEVEL_FLAG: &str = "--remote_download_outputs=toplevel";
+pub(crate) const DOWNLOAD_TOPLEVEL_FLAG: &str = "--remote_download_outputs=toplevel";
 
-pub(in crate) const KEEP_GOING_FLAG: &str = "--keep_going";
+pub(crate) const KEEP_GOING_FLAG: &str = "--keep_going";
 
 /// The link request output group.
 pub const LINK_REQUEST_OUTPUT_GROUP: &str = "dx_link_requests";
@@ -184,7 +184,7 @@ fn bazel_argv_in(
     )
 }
 
-pub(in crate) fn bep_guards() -> Vec<ProtectedFlag> {
+pub(crate) fn bep_guards() -> Vec<ProtectedFlag> {
     vec![
         ProtectedFlag {
             name: BEP_FLAG_NAME.to_owned(),
@@ -204,14 +204,14 @@ pub(in crate) fn bep_guards() -> Vec<ProtectedFlag> {
     ]
 }
 
-pub(in crate) fn bep_options(path: &str) -> Vec<String> {
+pub(crate) fn bep_options(path: &str) -> Vec<String> {
     vec![
         format!("--{BEP_FLAG_NAME}={path}"),
         BEP_PATH_CONVERSION_FLAG.to_owned(),
     ]
 }
 
-pub(in crate) fn build_mode_options(
+pub(crate) fn build_mode_options(
     build_mode: Option<args::BuildMode>,
     options: &[String],
 ) -> Vec<String> {
@@ -223,7 +223,7 @@ pub(in crate) fn build_mode_options(
     leading
 }
 
-pub(in crate) fn download_flag(user_options: &[String]) -> &'static str {
+pub(crate) fn download_flag(user_options: &[String]) -> &'static str {
     let mut flag = DOWNLOAD_TOPLEVEL_FLAG;
     for option in user_options {
         match option.as_str() {
@@ -235,7 +235,7 @@ pub(in crate) fn download_flag(user_options: &[String]) -> &'static str {
     flag
 }
 
-pub(in crate) fn download_guards() -> Vec<ProtectedFlag> {
+pub(crate) fn download_guards() -> Vec<ProtectedFlag> {
     vec![
         ProtectedFlag {
             name: "remote_download_outputs".to_owned(),
@@ -254,7 +254,7 @@ pub(in crate) fn download_guards() -> Vec<ProtectedFlag> {
 }
 
 #[must_use]
-pub(in crate) fn preset_sets_rust_settings(workspace: &Path, repo: &str) -> bool {
+pub(crate) fn preset_sets_rust_settings(workspace: &Path, repo: &str) -> bool {
     fs::read_to_string(workspace.join(dx_preset::PRESET_FILE))
         .is_ok_and(|text| dx_process::preset_sets_settings(&text, repo))
 }
@@ -266,7 +266,7 @@ pub fn rules_dx_label(rest: &str) -> String {
     format!("@{}//{rest}", rules_dx_repo())
 }
 
-pub(in crate) fn rules_dx_repo() -> &'static str {
+pub(crate) fn rules_dx_repo() -> &'static str {
     RULES_DX_REPO.get().map_or(RULES_DX, String::as_str)
 }
 
@@ -327,12 +327,12 @@ fn takes_settings(bazel_command: &str) -> bool {
     dx_process::takes_shared_settings(bazel_command) || matches!(bazel_command, "fetch" | "vendor")
 }
 
-fn target_pattern_file<'a>(
+fn target_pattern_file<'src>(
     dir: Option<&Path>,
     bazel_command: &str,
-    required_options: &'a [String],
-    labels: &'a [String],
-) -> Result<(Cow<'a, [String]>, &'a [String]), DxError> {
+    required_options: &'src [String],
+    labels: &'src [String],
+) -> Result<(Cow<'src, [String]>, &'src [String]), DxError> {
     let long = labels
         .iter()
         .map(|label| label.len().saturating_add(1))
@@ -466,9 +466,7 @@ mod tests {
     }
 
     fn many_labels() -> Vec<String> {
-        let mut labels: Vec<String> = (0_u32..400_u32)
-            .map(|n| format!("//pkg{n}:target"))
-            .collect();
+        let mut labels: Vec<String> = (0u32..400u32).map(|n| format!("//pkg{n}:target")).collect();
         labels.push("-//pkg0:target".to_owned());
         labels
     }

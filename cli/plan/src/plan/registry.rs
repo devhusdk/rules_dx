@@ -538,7 +538,7 @@ mod tests {
 use super::rules_dx_label;
 use crate::args::Command;
 use crate::reports::StandardFormat;
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 /// Command spec.

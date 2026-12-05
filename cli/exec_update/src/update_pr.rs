@@ -3,6 +3,7 @@ use super::patch_drop::{self, PatchDrops};
 use super::update_outdated::{
     Builtins, Collected, collect, registry_fetch, registry_for, split_builtin,
 };
+use alloc::collections::BTreeMap;
 use core::fmt::Display;
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
@@ -30,7 +31,6 @@ use dx_update::patch_fix;
 use dx_update::pins;
 use dx_update::policy::{Level, Policy, automerge, filter};
 use dx_update::pr::{GroupPlan, Item, Scope, body, leave_out, lock_numstat, pick_tags, plan};
-use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -1334,7 +1334,7 @@ mod tests {
             &mut step,
         )
         .expect("publish");
-        assert!(got[0].result.is_err());
+        let _failure = got[0].result.as_ref().expect_err("expected an error");
         let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
         assert!(!argv.contains("pr create") && !argv.contains("pr edit"));
         let remote =
@@ -1934,7 +1934,7 @@ mod tests {
             .iter()
             .find(|other_value| other_value.branch == "dx-update/github-actions")
             .expect("outcome");
-        assert!(failed.result.is_err());
+        let _failure = failed.result.as_ref().expect_err("expected an error");
     }
 
     #[test]

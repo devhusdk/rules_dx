@@ -1,20 +1,20 @@
 use crate::archive::basename;
+use crate::http;
 use crate::http::query_escape;
 use crate::run::{
     DeployRun, OwnerGate, deploy_build_mode, env_or_empty, pages_redact, placeholder_refusal,
     resolve_version,
 };
 use crate::stage::copy_verified;
+use alloc::fmt;
+use core::error::Error;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use serde_json::{Value, json};
-use alloc::fmt;
-use std::io;
-use std::path::{Path, PathBuf};
-use std::io::Write as _;
 use std::env;
-use crate::http;
-use core::error::Error;
 use std::fs;
+use std::io;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
 
 const API_KEY_HEADER: &str = "X-Octopus-ApiKey";
 const SPACES_ROUTE: &str = "spaces/all";
@@ -34,45 +34,45 @@ pub(crate) const OCTOPUS_GATE: OwnerGate = OwnerGate {
 /// Settings of one Octopus drop.
 #[derive(Debug)]
 #[non_exhaustive]
-pub struct OctopusDrop<'a> {
+pub struct OctopusDrop<'src> {
     /// Release channel.
-    pub channel: &'a str,
+    pub channel: &'src str,
     /// Name of the deployment.
-    pub deploy_name: &'a str,
+    pub deploy_name: &'src str,
     /// Environments to deploy to.
-    pub deploy_to: &'a [String],
+    pub deploy_to: &'src [String],
     /// Octopus project name.
-    pub project: &'a str,
+    pub project: &'src str,
     /// Octopus server URL.
-    pub server: &'a str,
+    pub server: &'src str,
     /// Octopus space.
-    pub space: &'a str,
+    pub space: &'src str,
     /// Release version.
-    pub version: &'a str,
+    pub version: &'src str,
 }
 
 /// Settings of one Octopus launch.
 #[derive(Debug)]
 #[non_exhaustive]
-pub struct OctopusLaunch<'a> {
+pub struct OctopusLaunch<'src> {
     /// Release channel.
-    pub channel: &'a str,
+    pub channel: &'src str,
     /// Name of the deployment.
-    pub deploy_name: &'a str,
+    pub deploy_name: &'src str,
     /// Environments to deploy to.
-    pub deploy_to: &'a [String],
+    pub deploy_to: &'src [String],
     /// Package file name.
-    pub package: &'a str,
+    pub package: &'src str,
     /// Runfile path of the package.
-    pub package_rloc: &'a str,
+    pub package_rloc: &'src str,
     /// Octopus project name.
-    pub project: &'a str,
+    pub project: &'src str,
     /// Space used when none is set.
-    pub space_default: &'a str,
+    pub space_default: &'src str,
     /// Server URL used when none is set.
-    pub url_default: &'a str,
+    pub url_default: &'src str,
     /// Release version.
-    pub version: &'a str,
+    pub version: &'src str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -218,10 +218,10 @@ struct OctopusErrorReply {
     errors: Vec<String>,
 }
 
-struct OctopusApi<'a> {
-    api_key: &'a str,
-    client: &'a dx_http::Client,
-    server: &'a str,
+struct OctopusApi<'src> {
+    api_key: &'src str,
+    client: &'src dx_http::Client,
+    server: &'src str,
 }
 
 impl OctopusApi<'_> {
@@ -297,12 +297,16 @@ impl OctopusApi<'_> {
                 message: error.to_string(),
             })?;
         let found = if space.is_empty() {
-            spaces.iter().find(|s| s.is_default)
+            spaces.iter().find(|item| item.is_default)
         } else {
             spaces
                 .iter()
-                .find(|s| s.name.eq_ignore_ascii_case(space))
-                .or_else(|| spaces.iter().find(|s| s.id.eq_ignore_ascii_case(space)))
+                .find(|item| item.name.eq_ignore_ascii_case(space))
+                .or_else(|| {
+                    spaces
+                        .iter()
+                        .find(|item| item.id.eq_ignore_ascii_case(space))
+                })
         };
         match found {
             Some(found) => Ok(found.id.clone()),
@@ -512,7 +516,10 @@ fn octopus_live_refusal(version: &str, server: &str) -> Option<String> {
                 .to_owned(),
         ),
         Some(host)
-            if !host.is_empty() && !server.chars().any(|c| c.is_control() || c.is_whitespace()) =>
+            if !host.is_empty()
+                && !server
+                    .chars()
+                    .any(|ch| ch.is_control() || ch.is_whitespace()) =>
         {
             None
         }
@@ -548,15 +555,23 @@ fn octopus_live_main(package: &Path, spec: &OctopusDrop<'_>) -> i32 {
         .unwrap_or_default();
     match octopus_live_publish(&client, package, spec, secrets.get("OCTOPUS_API_TOKEN")) {
         Ok(()) => {
-            drop(writeln!(io::stdout(), "octopus_deploy: pushed package {name}"));
-            drop(writeln!(io::stdout(), 
+            drop(writeln!(
+                io::stdout(),
+                "octopus_deploy: pushed package {name}"
+            ));
+            drop(writeln!(
+                io::stdout(),
                 "octopus_deploy: created release {} {} on channel {}",
-                spec.project, spec.version, spec.channel
+                spec.project,
+                spec.version,
+                spec.channel
             ));
             for env in spec.deploy_to {
-                drop(writeln!(io::stdout(), 
+                drop(writeln!(
+                    io::stdout(),
                     "octopus_deploy: queued deploy of {} {} to {env}",
-                    spec.project, spec.version
+                    spec.project,
+                    spec.version
                 ));
             }
             0
@@ -603,7 +618,7 @@ pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
     let deploy_to: Vec<String> = spec
         .deploy_to
         .iter()
-        .filter(|s| !s.is_empty())
+        .filter(|item| !item.is_empty())
         .cloned()
         .collect();
     let drop_spec = OctopusDrop {
@@ -621,12 +636,18 @@ pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
     match octopus_build_drop(&package, outdir, &drop_spec) {
         Ok(drop_dir) => {
             let build_mode = deploy_build_mode();
-            drop(writeln!(io::stdout(), 
+            drop(writeln!(
+                io::stdout(),
                 "octopus_deploy: staged {} {} (build_mode: {build_mode})",
-                spec.project, version
+                spec.project,
+                version
             ));
             drop(writeln!(io::stdout(), "  drop: {}", drop_dir.display()));
-            drop(writeln!(io::stdout(), "  manifest: {}", drop_dir.join("would-run.txt").display()));
+            drop(writeln!(
+                io::stdout(),
+                "  manifest: {}",
+                drop_dir.join("would-run.txt").display()
+            ));
             0
         }
         Err(error) => {
@@ -640,10 +661,10 @@ pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
 mod tests {
     use super::*;
     use crate::test_support::*;
-    use std::thread;
-    use std::sync::Mutex;
     use alloc::sync::Arc;
     use std::net::TcpListener;
+    use std::sync::Mutex;
+    use std::thread;
 
     const FAKE_KEY: &str = "API-FAKEOCTOPUSKEY";
     const FAKE_SPACES: &str = r#"[{"Id":"Spaces-1","Name":"Default","IsDefault":true},{"Id":"Spaces-2","Name":"Team A","IsDefault":false}]"#;
@@ -876,7 +897,7 @@ mod tests {
         );
     }
 
-    fn fake_spec<'a>(server: &'a str, envs: &'a [String], space: &'a str) -> OctopusDrop<'a> {
+    fn fake_spec<'src>(server: &'src str, envs: &'src [String], space: &'src str) -> OctopusDrop<'src> {
         OctopusDrop {
             deploy_name: "p",
             project: "p",

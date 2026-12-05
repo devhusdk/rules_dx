@@ -23,7 +23,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_go", "0.65.0"),
     ("gazelle", "0.54.0"),
     ("rules_shell", "0.10.0"),
-    ("apple_support", "2.12.0"),
+    ("apple_support", "2.13.0"),
     ("rules_apple", "5.4.0"),
     ("platforms", "1.1.0"),
     ("bazel_skylib", "1.9.2"),

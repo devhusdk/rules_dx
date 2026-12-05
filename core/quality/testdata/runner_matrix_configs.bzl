@@ -8,7 +8,7 @@ visibility("private")
 
 _NO_PLATFORMS = ["linux_x86_64"]
 
-def _fixpoint_case(name, tool, binary, source_class, paths, config = None):
+def _fixpoint_case(name, tool, binary, source_class, paths, config = None, **extra):
     sources = ",".join(["core/quality/configs/" + path for path in paths])
     return matrix_case(
         name = name,
@@ -33,6 +33,7 @@ def _fixpoint_case(name, tool, binary, source_class, paths, config = None):
             "replacements 0",
             "",
         ]),
+        **extra
     )
 
 _HADOLINT_CLEAN = {"matrix/hadolint_config/Dockerfile": "FROM scratch\nCOPY hello /hello\nENTRYPOINT [\"/hello\"]\n"}
@@ -140,5 +141,5 @@ CONFIGS_CASES = _lint_cases() + [
     _fixpoint_case("matrix_configs_json_format_pass", "biome", "@dx_tools//:biome", "json", CONFIG_JSON, "//:biome.json"),
     _fixpoint_case("matrix_configs_toml_format_pass", "taplo", "@dx_tools//:taplo", "toml", CONFIG_TOML),
     _fixpoint_case("matrix_configs_toml_tombi_format_pass", "tombi", "@dx_tools//:tombi", "toml", CONFIG_TOML),
-    _fixpoint_case("matrix_configs_yaml_format_pass", "yamlfmt", "@dx_tools//:yamlfmt", "yaml", CONFIG_YAML),
+    _fixpoint_case("matrix_configs_yaml_format_pass", "yamlfmt", "@dx_tools//:yamlfmt", "yaml", CONFIG_YAML, args_tool = "yamlfmt", args_values = ["document_start"]),
 ]

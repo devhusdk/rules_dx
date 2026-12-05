@@ -2,7 +2,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
-    "defs_without_proto_aliases.patch",
     "toolchains_gate.patch",
 ])
 

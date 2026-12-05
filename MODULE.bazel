@@ -455,15 +455,14 @@ single_version_override(
 )
 
 # floor: equals tested
-bazel_dep(name = "rules_java", version = "9.9.0")
+bazel_dep(name = "rules_java", version = "10.0.0")
 single_version_override(
     module_name = "rules_java",
     patch_strip = 1,
     patches = [
-        "//patches/rules_java:defs_without_proto_aliases.patch",
         "//patches/rules_java:toolchains_gate.patch",
     ],
-    version = "9.9.0",
+    version = "10.0.0",
 )
 
 # floor: equals tested

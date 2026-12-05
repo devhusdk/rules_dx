@@ -30,7 +30,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_proto", "7.1.0"),
     ("protobuf", "37.0-rc3"),
     ("rules_rust_prost", "0.75.0"),
-    ("rules_java", "9.9.0"),
+    ("rules_java", "10.0.0"),
     ("rules_android", "0.8.1"),
     ("rules_kotlin", "2.4.21"),
     ("bazel_worker_api", "0.0.11"),
@@ -618,7 +618,7 @@ mod tests {
 
     #[test]
     fn override_at_or_above_floor_is_not_a_conflict() {
-        for version in ["9.9.0", "9.9.1"] {
+        for version in ["10.0.0", "10.0.1"] {
             let text = format!(
                 "single_version_override(module_name = \"rules_java\", version = \"{version}\")\n"
             );

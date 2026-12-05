@@ -60,8 +60,7 @@ fn macos_level() -> Option<i32> {
 
 #[cfg(any(target_os = "macos", test))]
 #[must_use]
-#[cfg(any(target_os = "macos", test))]
-pub(crate) fn judge_level(level: i32) -> Option<bool> {
+pub(in crate) fn judge_level(level: i32) -> Option<bool> {
     match level {
         1 => Some(false),
         2 | 4 => Some(true),

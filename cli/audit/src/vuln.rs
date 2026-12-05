@@ -28,9 +28,9 @@ pub use vuln_types::*;
 pub(crate) use vuln_versions::*;
 
 #[cfg(test)]
-pub(crate) use vuln_go::strip_go_v;
+pub(in crate) use vuln_go::strip_go_v;
 #[cfg(test)]
-pub(crate) use vuln_snapshot::{
+pub(in crate) use vuln_snapshot::{
     interval_to_scope, project_osv_snapshot, range_events_to_intervals,
 };
 

@@ -1,10 +1,13 @@
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
+use crate::locks;
 
 const JULIA_SET: &str = "julia";
 
-pub fn parse_julia_manifest(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+/// Parse julia manifest.
+#[inline]
+pub fn parse_julia_manifest(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let table: toml::Table =
         toml::from_str(text).map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
     match table.get("manifest_format").and_then(toml::Value::as_str) {
@@ -23,10 +26,10 @@ pub fn parse_julia_manifest(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     let mut out = Vec::new();
     if let Some(deps) = table.get("deps").and_then(toml::Value::as_table) {
         for (name, entries) in deps {
-            let entries = entries.as_array().ok_or_else(|| {
+            let entries_array = entries.as_array().ok_or_else(|| {
                 DxError::failure(format!("invalid lock: deps.{name} is not a list"))
             })?;
-            for entry in entries {
+            for entry in entries_array {
                 let Some(version) = entry.get("version").and_then(toml::Value::as_str) else {
                     continue;
                 };
@@ -34,7 +37,7 @@ pub fn parse_julia_manifest(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             }
         }
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
     Ok(out)
 }

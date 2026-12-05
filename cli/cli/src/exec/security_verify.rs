@@ -18,6 +18,10 @@ use std::fs;
 use std::io::ErrorKind;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use base64::engine::general_purpose::STANDARD;
+use std::fs;
+use std::io::ErrorKind;
+use std::io::Write;
 
 pub(crate) const COSIGN_VAR: &str = "DX_COSIGN_BIN";
 pub(crate) const COSIGN_LABEL: &str = dx_families::COSIGN;

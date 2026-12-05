@@ -544,7 +544,7 @@ mod tests {
     }
 
     fn dx_toml_family_ids() -> BTreeSet<String> {
-        dx_config::schema::family_ids()
+        schema::family_ids()
             .into_iter()
             .map(str::to_owned)
             .collect()

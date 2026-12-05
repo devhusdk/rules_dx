@@ -5,15 +5,19 @@ const DIGEST_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 const DIGEST_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const ARCHIVE_SHA: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
 
-fn no_includes(label: &str) -> Result<String, dx_error::DxError> {
+const HTTP_FILE: &str = "@@bazel_tools//tools/build_defs/repo:http.bzl%http_file";
+const EXT_A: &str = "@@rules_a+//:ext.bzl%a";
+const EXT_B: &str = "@@rules_b+//:ext.bzl%b";
+
+fn no_includes(label: &str) -> Result<String, DxError> {
     Err(dx_error::DxError::failure(format!("no include {label}")))
 }
 
-fn inputs_of(module: &str, lock_text: &str) -> Result<Vec<BazelInput>, dx_error::DxError> {
+fn inputs_of(module: &str, lock_text: &str) -> Result<Vec<BazelInput>, DxError> {
     parse_bazel_inputs(module, lock_text, &no_includes).map(|inventory| inventory.inputs)
 }
 
-fn modules_of(module: &str, lock_text: &str) -> Result<Vec<LockedPackage>, dx_error::DxError> {
+fn modules_of(module: &str, lock_text: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(inputs_of(module, lock_text)?
         .iter()
         .map(BazelInput::locked)
@@ -22,21 +26,21 @@ fn modules_of(module: &str, lock_text: &str) -> Result<Vec<LockedPackage>, dx_er
 
 fn lock(modules: &[(&str, &str)]) -> String {
     let mut hashes = serde_json::Map::new();
-    hashes.insert(
+    hashes.extend([(
         format!("{REGISTRY}/bazel_registry.json"),
         serde_json::json!(DIGEST_B),
-    );
-    for (name, version) in modules {
-        hashes.insert(
+    )]);
+    for &(ref name, ref version) in modules {
+        hashes.extend([(
             format!("{REGISTRY}/modules/{name}/{version}/MODULE.bazel"),
             serde_json::json!(DIGEST_B),
-        );
-        hashes.insert(
+        )]);
+        hashes.extend([(
             format!("{REGISTRY}/modules/{name}/{version}/source.json"),
             serde_json::json!(DIGEST_A),
-        );
+        )]);
     }
-    serde_json::json!({"lockFileVersion": 28, "registryFileHashes": hashes}).to_string()
+    serde_json::json!({"lockFileVersion": 28_u32, "registryFileHashes": hashes}).to_string()
 }
 
 #[test]
@@ -113,7 +117,7 @@ fn a_declared_version_above_the_selected_version_fails() {
 #[test]
 fn a_higher_selected_version_is_accepted() {
     let module = "bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\n";
-    inputs_of(module, &lock(&[("rules_cc", "0.2.1")])).expect("parses");
+    drop(inputs_of(module, &lock(&[("rules_cc", "0.2.1")])).expect("parses"));
 }
 
 #[test]
@@ -247,7 +251,7 @@ _custom(name = "not_an_archive")
     assert_eq!(inputs.len(), 2);
     let input = inputs
         .iter()
-        .find(|input| input.name == "tool_linux")
+        .find(|candidate| candidate.name == "tool_linux")
         .expect("tool_linux");
     assert_eq!(input.source, BazelSource::HttpArchive);
     assert_eq!(input.origin, "https://example.com/tool-1.0.tar.gz");
@@ -284,38 +288,38 @@ fn a_lock_without_registry_hashes_fails() {
         error.message().contains("missing registryFileHashes"),
         "{error}"
     );
-    let error = inputs_of("", "{}").expect_err("fails");
+    let error_2 = inputs_of("", "{}").expect_err("fails");
     assert!(
-        error.message().contains("missing lockFileVersion"),
-        "{error}"
+        error_2.message().contains("missing lockFileVersion"),
+        "{error_2}"
     );
-    let error = inputs_of("", "not json").expect_err("fails");
+    let error_3 = inputs_of("", "not json").expect_err("fails");
     assert!(
-        error.message().starts_with("invalid MODULE.bazel.lock"),
-        "{error}"
+        error_3.message().starts_with("invalid MODULE.bazel.lock"),
+        "{error_3}"
     );
 }
 
 #[test]
 fn a_source_entry_with_a_missing_digest_or_odd_shape_fails() {
     let text = serde_json::json!({
-        "lockFileVersion": 28,
+        "lockFileVersion": 28_u32,
         "registryFileHashes": {format!("{REGISTRY}/modules/a/1.0/source.json"): null}
     })
     .to_string();
     let error = inputs_of("", &text).expect_err("fails");
     assert!(error.message().contains("no sha256 digest"), "{error}");
-    let text = serde_json::json!({
-        "lockFileVersion": 28,
+    let text_2 = serde_json::json!({
+        "lockFileVersion": 28_u32,
         "registryFileHashes": {format!("{REGISTRY}/modules/a/source.json"): DIGEST_A}
     })
     .to_string();
-    let error = inputs_of("", &text).expect_err("fails");
+    let error_4 = inputs_of("", &text_2).expect_err("fails");
     assert!(
-        error
+        error_4
             .message()
             .contains("<registry>/modules/<name>/<version>/source.json"),
-        "{error}"
+        "{error_4}"
     );
 }
 
@@ -329,12 +333,12 @@ fn module_syntax_errors_fail_closed() {
 fn duplicate_deps_and_overrides_fail() {
     let module =
         "bazel_dep(name = \"a\", version = \"1\")\nbazel_dep(name = \"a\", version = \"1\")\n";
-    assert!(inputs_of(module, &lock(&[("a", "1")])).is_err());
-    let module = r#"
+    drop(inputs_of(module, &lock(&[("a", "1")])).unwrap_err());
+    let module_2 = r#"
 local_path_override(module_name = "a", path = "x")
 local_path_override(module_name = "a", path = "y")
 "#;
-    assert!(inputs_of(module, &lock(&[])).is_err());
+    drop(inputs_of(module_2, &lock(&[])).unwrap_err());
 }
 
 #[test]
@@ -384,7 +388,7 @@ _custom(name = "loose")
 #[test]
 fn included_segments_are_read() {
     let module = "include(\"//:deps.MODULE.bazel\")\n";
-    let read = |label: &str| -> Result<String, dx_error::DxError> {
+    let read = |label: &str| -> Result<String, DxError> {
         assert_eq!(label, "//:deps.MODULE.bazel");
         Ok("bazel_dep(name = \"rules_bar\", version = \"0.1.0\")\ngit_override(module_name = \"rules_bar\", remote = \"https://example.com/bar.git\", commit = \"abc123\")\n".to_owned())
     };
@@ -403,15 +407,15 @@ fn an_unreadable_or_repeated_include_fails() {
         error.message().contains("no include //:deps.MODULE.bazel"),
         "{error}"
     );
-    let read = |_: &str| -> Result<String, dx_error::DxError> { Ok(String::new()) };
+    let read = |_: &str| -> Result<String, DxError> { Ok(String::new()) };
     let twice = "include(\"//:a.MODULE.bazel\")\ninclude(\"//:a.MODULE.bazel\")\n";
-    let error = parse_bazel_inputs(twice, &lock(&[]), &read).expect_err("fails");
-    assert!(error.message().contains("more than once"), "{error}");
+    let error_5 = parse_bazel_inputs(twice, &lock(&[]), &read).expect_err("fails");
+    assert!(error_5.message().contains("more than once"), "{error_5}");
 }
 
 #[test]
 fn an_include_of_a_repo_label_is_rejected() {
-    let read = |label: &str| -> Result<String, dx_error::DxError> { panic!("read {label}") };
+    let read = |label: &str| -> Result<String, DxError> { panic!("read {label}") };
     let error = parse_bazel_inputs("include(\"@//:deps.MODULE.bazel\")\n", &lock(&[]), &read)
         .expect_err("fails");
     assert!(
@@ -429,7 +433,7 @@ fn a_single_version_override_pin_sets_the_declared_floor() {
 bazel_dep(name = "rules_cc", version = "2.0")
 single_version_override(module_name = "rules_cc", version = "1.5")
 "#;
-    inputs_of(module, &lock(&[("rules_cc", "1.5")])).expect("parses");
+    drop(inputs_of(module, &lock(&[("rules_cc", "1.5")])).expect("parses"));
 }
 
 #[test]
@@ -443,10 +447,6 @@ archive_override(module_name = "rules_foo", urls = "https://example.com/foo.tar.
     let inputs = inputs_of(&module, &lock(&[])).expect("parses");
     assert_eq!(inputs[0].origin, "https://example.com/foo.tar.gz");
 }
-
-const HTTP_FILE: &str = "@@bazel_tools//tools/build_defs/repo:http.bzl%http_file";
-const EXT_A: &str = "@@rules_a+//:ext.bzl%a";
-const EXT_B: &str = "@@rules_b+//:ext.bzl%b";
 
 fn lock_with_extensions(extensions: serde_json::Value) -> String {
     let mut root: serde_json::Value = serde_json::from_str(&lock(&[])).expect("json");
@@ -462,9 +462,7 @@ fn spec(attributes: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({"repoRuleId": HTTP_FILE, "attributes": attributes})
 }
 
-fn extension_inputs_of(
-    extensions: serde_json::Value,
-) -> Result<Vec<BazelInput>, dx_error::DxError> {
+fn extension_inputs_of(extensions: serde_json::Value) -> Result<Vec<BazelInput>, DxError> {
     inputs_of("", &lock_with_extensions(extensions))
 }
 

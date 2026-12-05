@@ -8,6 +8,7 @@ use dx_plan::args::Invocation;
 use dx_process::BazelHead;
 use dx_process::root_lock;
 use dx_process::root_lock::{Freshness, ROOT_LOCK, RootLock};
+use dx_process::root_lock;
 
 enum Outcome {
     Done(&'static str, String),

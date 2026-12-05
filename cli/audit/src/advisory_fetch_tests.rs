@@ -1,5 +1,11 @@
 use super::*;
+use crate::advisory;
+use crate::vuln;
+use crate::vuln::LockedPackage;
 use crate::vuln::parse_snapshot;
+use std::fs;
+use std::net::TcpListener;
+use std::path::PathBuf;
 
 const CRATES_URL: &str = "https://osv-vulnerabilities.storage.googleapis.com/crates.io/all.zip";
 
@@ -29,7 +35,7 @@ fn entries() -> Vec<(String, Vec<u8>)> {
 
 fn zip(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut writer = dx_archive::ZipWriter::new();
-    for (name, body) in entries {
+    for &(ref name, ref body) in entries {
         writer.add_file(name, body, 0o644).expect("add");
     }
     writer.finish().expect("zip")
@@ -51,7 +57,10 @@ fn an_osv_archive_becomes_one_snapshot_the_audit_can_read() {
     );
     assert!(matches!(
         osv_records("cargo", b"not a zip"),
-        Err(FetchError::Archive { .. })
+        Err(FetchError::Archive {
+            family: _family,
+            detail: _detail
+        })
     ));
 }
 
@@ -110,7 +119,7 @@ fn an_archive_without_advisories_is_refused() {
 
 #[test]
 fn a_fetch_refuses_a_url_or_limit_it_cannot_hold_to() {
-    let target = |url: &str| vec![(url.to_owned(), std::path::PathBuf::from("/tmp/dx/all.zip"))];
+    let target = |url: &str| vec![(url.to_owned(), PathBuf::from("/tmp/dx/all.zip"))];
     for url in [
         "http://osv.dev/all.zip",
         "ftp://osv.dev/all.zip",
@@ -152,14 +161,14 @@ fn a_fetch_refuses_a_url_or_limit_it_cannot_hold_to() {
 fn a_refused_url_stops_the_whole_batch_before_any_transfer() {
     let dir = tempfile::tempdir().expect("tempdir");
     let source = dir.path().join("all.zip");
-    std::fs::write(&source, b"bytes").expect("write");
+    fs::write(&source, b"bytes").expect("write");
     let copy = dir.path().join("copy.zip");
-    let url = crate::advisory::file_url(&source).expect("url");
+    let url = advisory::file_url(&source).expect("url");
     let result = fetch_many(&[
         (url, copy.clone()),
         ("http://osv.dev/all.zip".to_owned(), dir.path().join("x")),
     ]);
-    assert!(matches!(result, Err(FetchError::BadUrl { .. })));
+    assert!(matches!(result, Err(FetchError::BadUrl { url: _url })));
     assert!(!copy.exists());
 }
 
@@ -172,7 +181,7 @@ fn an_unreachable_host_is_reported_with_its_url() {
         retries: 0,
         retry_delay_seconds: 1,
     };
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
+    let port = TcpListener::bind("127.0.0.1:0")
         .expect("bind")
         .local_addr()
         .expect("addr")
@@ -180,7 +189,10 @@ fn an_unreachable_host_is_reported_with_its_url() {
     let url = format!("https://127.0.0.1:{port}/all.zip");
     let result = fetch_many_with(&[(url.clone(), dir.path().join("all.zip"))], limits, 4);
     match result {
-        Err(FetchError::Fetch { url: failed, .. }) => assert_eq!(failed, url),
+        Err(FetchError::Fetch {
+            url: failed,
+            detail: _detail,
+        }) => assert_eq!(failed, url),
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -189,15 +201,18 @@ fn an_unreachable_host_is_reported_with_its_url() {
 fn file_urls_are_copied_without_a_transfer() {
     let dir = tempfile::tempdir().expect("tempdir");
     let source = dir.path().join("all.zip");
-    std::fs::write(&source, b"bytes").expect("write");
+    fs::write(&source, b"bytes").expect("write");
     let destination = dir.path().join("copy.zip");
-    let url = crate::advisory::file_url(&source).expect("url");
+    let url = advisory::file_url(&source).expect("url");
     fetch_many(&[(url, destination.clone())]).expect("copies");
-    assert_eq!(std::fs::read(&destination).expect("read"), b"bytes");
-    let missing = crate::advisory::file_url(&dir.path().join("gone.zip")).expect("url");
+    assert_eq!(fs::read(&destination).expect("read"), b"bytes");
+    let missing = advisory::file_url(&dir.path().join("gone.zip")).expect("url");
     assert!(matches!(
         fetch_many(&[(missing, destination)]),
-        Err(FetchError::Fetch { .. })
+        Err(FetchError::Fetch {
+            url: _url,
+            detail: _detail
+        })
     ));
 }
 
@@ -209,11 +224,11 @@ fn the_cpan_release_becomes_cpan_advisories() {
     assert_eq!(advisories.len(), 2);
     assert_eq!(advisories[0].set, "cpan");
     assert_eq!(advisories[0].versions, ">=7.0, <7.58");
-    let (findings, _) = crate::vuln::match_packages(
+    let (findings, _) = vuln::match_packages(
         &[
-            crate::vuln::LockedPackage::new("cpan", "Mojolicious", "7.57"),
-            crate::vuln::LockedPackage::new("cpan", "Mojolicious", "7.58"),
-            crate::vuln::LockedPackage::new("cpan", "Mojolicious", "v7.9.1"),
+            LockedPackage::new("cpan", "Mojolicious", "7.57"),
+            LockedPackage::new("cpan", "Mojolicious", "7.58"),
+            LockedPackage::new("cpan", "Mojolicious", "v7.9.1"),
         ],
         &advisories,
     );
@@ -222,8 +237,8 @@ fn the_cpan_release_becomes_cpan_advisories() {
         .map(|found| found.version.as_str())
         .collect();
     assert_eq!(hit, ["7.57", "v7.9.1"]);
-    assert!(cpan_records(r#"{"dists":{}}"#).is_err());
-    assert!(cpan_records("{}").is_err());
+    drop(cpan_records(r#"{"dists":{}}"#).unwrap_err());
+    drop(cpan_records("{}").unwrap_err());
 }
 
 #[test]
@@ -244,10 +259,10 @@ fn yanked_versions_become_sorted_synthetic_advisories() {
 #[test]
 fn a_yanked_uv_version_matches_only_the_yanked_locked_version() {
     let advisories = yanked_advisories("uv", &[("old-pkg".to_owned(), "1.0".to_owned())]);
-    let (findings, _) = crate::vuln::match_packages(
+    let (findings, _) = vuln::match_packages(
         &[
-            crate::vuln::LockedPackage::new("uv", "Old_Pkg", "1.0"),
-            crate::vuln::LockedPackage::new("uv", "Old_Pkg", "1.1"),
+            LockedPackage::new("uv", "Old_Pkg", "1.0"),
+            LockedPackage::new("uv", "Old_Pkg", "1.1"),
         ],
         &advisories,
     );

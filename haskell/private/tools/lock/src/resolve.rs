@@ -20,8 +20,7 @@ use std::path::{Path, PathBuf};
 use dx_archive::{Format, Limits};
 
 use dx_lock::{
-    Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver,
-    Scratch, Spec,
+    Archive, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
 use serde_json::{Value, json};
 
@@ -260,7 +259,7 @@ pub fn revisions<R: Read>(
             return Ok(());
         };
         let mut bytes = Vec::new();
-        body.read_to_end(&mut bytes)?;
+        drop(body.read_to_end(&mut bytes)?);
         let ordinal = seen.entry(path.to_owned()).or_insert(0);
         let _first = found
             .entry((
@@ -330,7 +329,7 @@ pub fn remote_packages(project: &str) -> Vec<String> {
 
 fn unpack(bytes: &[u8], dir: &Path) -> Result<PathBuf, Error> {
     let fail = |error: io::Error| Error::new(format!("{}: {error}", dir.display()));
-    dx_archive::extract_bytes(bytes, Format::TarGz, dir, Limits::default()).map_err(fail)?;
+    drop(dx_archive::extract_bytes(bytes, Format::TarGz, dir, Limits::default()).map_err(fail)?);
     let mut tops = Vec::new();
     for entry in fs::read_dir(dir).map_err(fail)? {
         tops.push(entry.map_err(fail)?.path());
@@ -382,7 +381,7 @@ pub fn fetch_packages(
         }
         let path = unpack(&bytes, &dir.join(index.to_string()))
             .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        fetched.insert(url, Tarball { path, sha256 });
+        drop(fetched.insert(url, Tarball { path, sha256 }));
     }
     let localized = map_packages(project, |token| {
         fetched
@@ -429,7 +428,7 @@ pub fn remote_tarballs(plan: &mut Value, fetched: &Fetched) {
                 "pkg-src".to_owned(),
                 json!({"type": "remote-tar", "uri": url}),
             ));
-            object.insert("pkg-src-sha256".to_owned(), json!(tarball.sha256));
+            drop(object.insert("pkg-src-sha256".to_owned(), json!(tarball.sha256)));
         }
     }
 }
@@ -575,11 +574,11 @@ pub fn stack_pins(
             .lines()
             .filter_map(stack_hackage)
         {
-            pins.insert(package.name, package.version);
+            drop(pins.insert(package.name, package.version));
         }
     }
     for package in &lock.packages {
-        pins.insert(package.name.clone(), package.version.clone());
+        drop(pins.insert(package.name.clone(), package.version.clone()));
     }
     Ok(pins)
 }
@@ -709,7 +708,7 @@ fn merge_entries(
         if !(own == "lib" || own.starts_with("lib:") || own.starts_with("exe:")) {
             continue;
         }
-        package.components.insert(own.to_owned());
+        drop(package.components.insert(own.to_owned()));
         let ids = |field: &str| {
             entry
                 .get(field)
@@ -722,11 +721,11 @@ fn merge_entries(
                 .collect::<Vec<_>>()
         };
         for (other, part) in ids("depends") {
-            package.deps.insert(dependency(other, part));
+            drop(package.deps.insert(dependency(other, part)));
         }
         for (other, part) in ids("exe-depends") {
             if let Some(exe) = part.strip_prefix("exe:") {
-                package.tools.insert(format!("{other}:{exe}"));
+                drop(package.tools.insert(format!("{other}:{exe}")));
             }
         }
     }
@@ -782,7 +781,7 @@ fn lock_package(
         ));
     }
     if let Some(revision) = extra_revision {
-        extra.insert("cabal_revision".to_owned(), revision);
+        drop(extra.insert("cabal_revision".to_owned(), revision));
     }
     Ok(Some(Package {
         name,
@@ -856,7 +855,7 @@ pub fn run_process(args: &[String]) -> i32 {
     let (paths, rest) = match dx_lock::tool_paths(args, &["--cabal", "--ghc"]) {
         Ok(split) => split,
         Err(error) => {
-            let _ = writeln!(io::stderr(), "haskell_lock: {error}");
+            drop(writeln!(io::stderr(), "haskell_lock: {error}"));
             return 2_i32;
         }
     };

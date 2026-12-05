@@ -2,41 +2,57 @@ use crate::secrets::{
     CONFIG_FLAG, EXIT_CODE_FLAG, IGNORE_PATH_FLAG, REDACT_FLAG, REPORT_FORMAT_FLAG,
     REPORT_PATH_FLAG, SARIF_FORMAT,
 };
+use std::path::Path;
 
-pub const SECRETS_SUBCOMMAND: &str = "detect";
+pub(in crate) const SECRETS_SUBCOMMAND: &str = "detect";
 
-pub const NO_GIT_FLAG: &str = "--no-git";
+pub(in crate) const NO_GIT_FLAG: &str = "--no-git";
 
-pub const SOURCE_FLAG: &str = "--source";
+pub(in crate) const SOURCE_FLAG: &str = "--source";
 
-pub const WORKSPACE_SOURCE: &str = ".";
+pub(in crate) const WORKSPACE_SOURCE: &str = ".";
 
-pub const SECRETS_ERROR_EXIT: &str = "2";
+pub(in crate) const SECRETS_ERROR_EXIT: &str = "2";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The backend plan type.
 pub struct BackendPlan {
+    /// The argv.
     pub argv: Vec<String>,
+    /// The env.
     pub env: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// The backend error enum.
+#[non_exhaustive]
 pub enum BackendError {
     #[error("audit backend needs an explicit report destination")]
+    /// The missing report path variant.
     MissingReportPath,
+    #[error("audit backend needs an explicit temp directory for the hermetic environment")]
+    /// The missing temp dir variant.
+    MissingTempDir,
     #[error("audit backend needs an explicit hermetic gitleaks binary path")]
+    /// The missing tool variant.
     MissingTool,
     #[error("audit backend needs an absolute gitleaks binary path, got {tool:?}")]
-    NonAbsoluteTool { tool: String },
-    #[error("audit backend needs an explicit temp directory for the hermetic environment")]
-    MissingTempDir,
+    /// The non absolute tool variant.
+    NonAbsoluteTool {
+        /// The tool.
+        tool: String,
+    },
 }
 
 impl From<BackendError> for dx_error::DxError {
+    #[inline]
     fn from(error: BackendError) -> Self {
         Self::failure(error.to_string())
     }
 }
 
+/// Plan secrets.
+#[inline]
 pub fn plan_secrets(
     tool: &str,
     report_path: &str,
@@ -48,7 +64,7 @@ pub fn plan_secrets(
     if tool.trim().is_empty() {
         return Err(BackendError::MissingTool);
     }
-    if !std::path::Path::new(tool).is_absolute() {
+    if !Path::new(tool).is_absolute() {
         return Err(BackendError::NonAbsoluteTool {
             tool: tool.to_owned(),
         });
@@ -81,7 +97,7 @@ pub fn plan_secrets(
     }
     argv.push(IGNORE_PATH_FLAG.to_owned());
     argv.push(
-        std::path::Path::new(temp_dir)
+        Path::new(temp_dir)
             .join("no-gitleaksignore")
             .to_string_lossy()
             .into_owned(),
@@ -128,7 +144,7 @@ mod tests {
         assert!(plan.argv.contains(&"2".to_owned()));
         assert!(!plan.argv.contains(&"--config".to_owned()));
         assert_eq!(plan.env, vec![("TMPDIR".to_owned(), "/tmp/dx".to_owned())]);
-        assert!(!plan.env.iter().any(|(key, _)| key == "PATH"));
+        assert!(!plan.env.iter().any(|&(ref key, _)| key == "PATH"));
     }
 
     #[test]
@@ -191,7 +207,7 @@ mod tests {
             plan.env,
             vec![("TMPDIR".to_owned(), "/tmp/dx-run".to_owned())]
         );
-        assert!(!plan.env.iter().any(|(key, _)| key == "PATH"));
+        assert!(!plan.env.iter().any(|&(ref key, _)| key == "PATH"));
     }
 
     #[test]

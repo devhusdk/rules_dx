@@ -1,16 +1,28 @@
+use crate::license_expr;
 use crate::license_expr::{Tier, TierOutcome};
 
 const NOTICE_REQUIRED_IDS: &[&str] = &["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause"];
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The notice input type.
+pub struct NoticeInput {
+    /// The license.
+    pub license: String,
+    /// The package.
+    pub package: String,
+    /// The text present.
+    pub text_present: bool,
+}
 
 fn requires_notice_text(identity: &str) -> bool {
     NOTICE_REQUIRED_IDS.contains(&identity)
 }
 
-fn expression_requires_notice(expr: &crate::license_expr::LicenseExpr) -> bool {
+fn expression_requires_notice(expr: &license_expr::LicenseExpr) -> bool {
     use crate::license_expr::LicenseExpr;
-    match expr {
-        LicenseExpr::Ident(id) => requires_notice_text(id),
-        LicenseExpr::Or(items) | LicenseExpr::And(items) => {
+    match *expr {
+        LicenseExpr::Ident(ref id) => requires_notice_text(id),
+        LicenseExpr::Or(ref items) | LicenseExpr::And(ref items) => {
             items.iter().any(expression_requires_notice)
         }
         LicenseExpr::With {
@@ -23,16 +35,11 @@ fn expression_requires_notice(expr: &crate::license_expr::LicenseExpr) -> bool {
 }
 
 fn license_requires_notice_text(license: &str) -> bool {
-    expression_requires_notice(&crate::license_expr::parse_license(license))
+    expression_requires_notice(&license_expr::parse_license(license))
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct NoticeInput {
-    pub package: String,
-    pub license: String,
-    pub text_present: bool,
-}
-
+/// Evaluate notice.
+#[inline]
 pub fn evaluate_notice(
     input: &NoticeInput,
     tier: Tier,
@@ -51,8 +58,10 @@ pub fn evaluate_notice(
 }
 
 #[must_use]
+/// Notice fails.
+#[inline]
 pub fn notice_fails(outcome: TierOutcome, tier: Tier) -> bool {
-    crate::license_expr::fails_in_tier(outcome, tier)
+    license_expr::fails_in_tier(outcome, tier)
 }
 
 #[cfg(test)]

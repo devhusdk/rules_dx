@@ -50,6 +50,7 @@ pub struct ProjectedFile {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The projected manifest type.
+#[non_exhaustive]
 pub struct ProjectedManifest {
     /// The errors.
     pub errors: Vec<ProjectedError>,

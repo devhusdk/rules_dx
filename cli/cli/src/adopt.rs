@@ -73,7 +73,6 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::Generate { detail: _ }
         | E::InvalidDefaults { detail: _ }
         | E::DxConfig { .. } => error.to_string(),
-        _ => error.to_string(),
     };
     match error {
         E::InitInvalidDir { dir: _, reason: _ }
@@ -107,8 +106,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::ScaffoldEscapesRoot { path: _ }
         | E::NotADirectory { path: _ }
         | E::Generate { detail: _ }
-        | E::DxConfig { .. }
-        | _ => DxError::failure(message),
+        | E::DxConfig { .. } => DxError::failure(message),
     }
 }
 

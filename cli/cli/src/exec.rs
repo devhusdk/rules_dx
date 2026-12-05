@@ -10,7 +10,6 @@ use dx_process::Holding;
 use dx_worktree::Who;
 use dx_worktree::pool::POOL_LOCK_WAIT;
 use std::env;
-use std::time::Duration;
 use std::path::Path;
 
 mod affected;

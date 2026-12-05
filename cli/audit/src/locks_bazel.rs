@@ -1,11 +1,12 @@
+use core::cmp::Ordering;
 use dx_error::DxError;
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use dx_module_bazel::{Call, ModuleFile, Value};
 
 use crate::vuln::LockedPackage;
 
+/// The bazel set.
 pub const BAZEL_SET: &str = "bazel";
 
 const HTTP_BZL_SUFFIX: &str = "repo:http.bzl";
@@ -19,56 +20,63 @@ const OVERRIDES: &[&str] = &[
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The bazel source enum.
 pub enum BazelSource {
-    Registry,
+    /// The archive override variant.
     ArchiveOverride,
-    GitOverride,
-    LocalOverride,
-    HttpArchive,
-    RepoRule,
+    /// The extension variant.
     Extension,
+    /// The git override variant.
+    GitOverride,
+    /// The http archive variant.
+    HttpArchive,
+    /// The local override variant.
+    LocalOverride,
+    /// The registry variant.
+    Registry,
+    /// The repo rule variant.
+    RepoRule,
 }
 
 impl BazelSource {
     #[must_use]
+    /// Views as str.
+    #[inline]
     pub fn as_str(self) -> &'static str {
         match self {
-            BazelSource::Registry => "registry",
-            BazelSource::ArchiveOverride => "archive_override",
-            BazelSource::GitOverride => "git_override",
-            BazelSource::LocalOverride => "local_path_override",
-            BazelSource::HttpArchive => "http_archive",
-            BazelSource::RepoRule => "repo_rule",
-            BazelSource::Extension => "module_extension",
+            Self::Registry => "registry",
+            Self::ArchiveOverride => "archive_override",
+            Self::GitOverride => "git_override",
+            Self::LocalOverride => "local_path_override",
+            Self::HttpArchive => "http_archive",
+            Self::RepoRule => "repo_rule",
+            Self::Extension => "module_extension",
         }
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The bazel input type.
+#[non_exhaustive]
 pub struct BazelInput {
-    pub name: String,
-    pub version: String,
-    pub source: BazelSource,
-    pub origin: String,
+    /// The digest.
     pub digest: Option<String>,
+    /// The name.
+    pub name: String,
+    /// The origin.
+    pub origin: String,
+    /// The patched.
     pub patched: bool,
+    /// The source.
+    pub source: BazelSource,
+    /// The version.
+    pub version: String,
 }
 
 impl BazelInput {
     #[must_use]
-    pub fn provenance(&self) -> String {
-        let mut text = format!("{} {}", self.source.as_str(), self.origin);
-        if let Some(digest) = &self.digest {
-            text.push(' ');
-            text.push_str(digest);
-        }
-        if self.patched {
-            text.push_str(" patched");
-        }
-        text
-    }
-
-    #[must_use]
+    /// Locked.
+    #[inline]
     pub fn locked(&self) -> LockedPackage {
         LockedPackage {
             is_git: self.source == BazelSource::GitOverride,
@@ -77,21 +85,50 @@ impl BazelInput {
             ..LockedPackage::new(BAZEL_SET, self.name.clone(), self.version.clone())
         }
     }
+
+    #[must_use]
+    /// Provenance.
+    #[inline]
+    pub fn provenance(&self) -> String {
+        let mut text = format!("{} {}", self.source.as_str(), self.origin);
+        if let Some(ref digest) = self.digest {
+            text.push(' ');
+            text.push_str(digest);
+        }
+        if self.patched {
+            text.push_str(" patched");
+        }
+        text
+    }
 }
 
 struct Selected {
-    name: String,
-    version: String,
-    registry: String,
     digest: String,
+    name: String,
+    registry: String,
+    version: String,
 }
 
 #[derive(Debug)]
+/// The bazel inventory type.
+#[non_exhaustive]
 pub struct BazelInventory {
+    /// The inputs.
     pub inputs: Vec<BazelInput>,
+    /// The unrecorded extensions.
     pub unrecorded_extensions: Vec<String>,
 }
 
+struct Override {
+    digest: Option<String>,
+    origin: String,
+    patched: bool,
+    source: BazelSource,
+    version: Option<String>,
+}
+
+/// Parse bazel inputs.
+#[inline]
 pub fn parse_bazel_inputs(
     module_text: &str,
     lock_text: &str,
@@ -175,9 +212,9 @@ pub fn parse_bazel_inputs(
         out.extend(download_inputs(module)?);
     }
     out.extend(extension_inputs(&lock)?);
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     for pair in out.windows(2) {
-        if let [first, second] = pair
+        if let &[ref first, ref second] = pair
             && first.name == second.name
             && first.version == second.version
         {
@@ -197,7 +234,7 @@ pub fn parse_bazel_inputs(
 fn unrecorded_extensions(modules: &[ModuleFile], lock: &serde_json::Value) -> Vec<String> {
     let keys: Vec<&str> = lock
         .get("moduleExtensions")
-        .and_then(|value| value.as_object())
+        .and_then(|json| json.as_object())
         .map(|map| map.keys().map(String::as_str).collect())
         .unwrap_or_default();
     let mut out: Vec<String> = Vec::new();
@@ -219,25 +256,25 @@ fn unrecorded_extensions(modules: &[ModuleFile], lock: &serde_json::Value) -> Ve
             let Some((repo, path)) = label.split_once("//") else {
                 continue;
             };
-            let repo = repo.trim_start_matches('@');
-            let want = if repo.is_empty() {
+            let repo_trimmed = repo.trim_start_matches('@');
+            let want = if repo_trimmed.is_empty() {
                 None
             } else {
-                Some(module_of(repo))
+                Some(module_of(repo_trimmed))
             };
             let tail = format!("//{path}%{name}");
             let recorded = keys.iter().any(|key| {
-                let key = key.strip_prefix("@@").unwrap_or(key);
-                let Some((key_repo, key_path)) = key.split_once("//") else {
+                let key_stripped = key.strip_prefix("@@").unwrap_or(key);
+                let Some((key_repo, key_path)) = key_stripped.split_once("//") else {
                     return false;
                 };
                 let key_tail = format!("//{key_path}");
                 if key_tail != tail && !key_tail.starts_with(&format!("{tail}%")) {
                     return false;
                 }
-                match &want {
+                match want {
                     None => key_repo.is_empty(),
-                    Some(module) => {
+                    Some(ref module) => {
                         key_repo == module
                             || key_repo
                                 .strip_prefix(module.as_str())
@@ -265,7 +302,10 @@ fn selected_modules(root: &serde_json::Value) -> Result<Vec<Selected>, DxError> 
             "invalid MODULE.bazel.lock: missing lockFileVersion",
         ));
     }
-    let Some(hashes) = root.get("registryFileHashes").and_then(|v| v.as_object()) else {
+    let Some(hashes) = root
+        .get("registryFileHashes")
+        .and_then(|json| json.as_object())
+    else {
         return Err(DxError::failure(
             "invalid MODULE.bazel.lock: missing registryFileHashes",
         ));
@@ -281,7 +321,7 @@ fn selected_modules(root: &serde_json::Value) -> Result<Vec<Selected>, DxError> 
             )));
         };
         let parts: Vec<&str> = rest.split('/').collect();
-        let [name, version, "source.json"] = parts.as_slice() else {
+        let &[ref name, ref version, "source.json"] = parts.as_slice() else {
             return Err(DxError::failure(format!(
                 "invalid MODULE.bazel.lock: {url} is not <registry>/modules/<name>/<version>/source.json"
             )));
@@ -306,22 +346,14 @@ fn selected_modules(root: &serde_json::Value) -> Result<Vec<Selected>, DxError> 
             digest: digest.to_owned(),
         });
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     Ok(out)
-}
-
-struct Override {
-    source: BazelSource,
-    version: Option<String>,
-    origin: String,
-    digest: Option<String>,
-    patched: bool,
 }
 
 fn literal<'a>(call: &'a Call, key: &str) -> Result<Option<&'a str>, DxError> {
     match call.arg(key) {
         None => Ok(None),
-        Some(Value::Str(text)) => Ok(Some(text.value.as_str())),
+        Some(&Value::Str(ref text)) => Ok(Some(text.value.as_str())),
         Some(_) => Err(DxError::failure(format!(
             "{} at MODULE.bazel line {} has a computed {key}; write it as a string literal",
             call.name, call.line
@@ -435,20 +467,22 @@ fn first_url(call: &Call) -> Result<String, DxError> {
 fn urls_of(call: &Call) -> Result<Vec<String>, DxError> {
     let mut urls: Vec<String> = Vec::new();
     match call.arg("urls") {
-        Some(Value::List(items)) => {
+        Some(&Value::List(ref items)) => {
             for item in items {
-                match item {
-                    Value::Str(text) => urls.push(text.value.clone()),
-                    Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => {
-                        return Err(DxError::failure(format!(
-                            "{} at MODULE.bazel line {} has a computed url",
-                            call.name, call.line
-                        )));
-                    }
+                let computed = || {
+                    DxError::failure(format!(
+                        "{} at MODULE.bazel line {} has a computed url",
+                        call.name, call.line
+                    ))
+                };
+                match *item {
+                    Value::Str(ref text) => urls.push(text.value.clone()),
+                    Value::List(_) | Value::Dict(_) | Value::Ident(_) => return Err(computed()),
+                    Value::Computed { line: _line } => return Err(computed()),
                 }
             }
         }
-        Some(Value::Str(text)) => urls.push(text.value.clone()),
+        Some(&Value::Str(ref text)) => urls.push(text.value.clone()),
         Some(_) => {
             return Err(DxError::failure(format!(
                 "{} at MODULE.bazel line {} has computed urls",
@@ -511,7 +545,7 @@ fn download_inputs(module: &ModuleFile) -> Result<Vec<BazelInput>, DxError> {
     let mut http: BTreeSet<&str> = BTreeSet::new();
     let mut custom: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
     for call in module.calls_named("use_repo_rule") {
-        let (Some(Value::Str(file)), Some(Value::Str(rule))) = (
+        let (Some(&Value::Str(ref file)), Some(&Value::Str(ref rule))) = (
             call.positional
                 .first()
                 .or_else(|| call.arg("repo_rule_bzl_file")),
@@ -527,14 +561,14 @@ fn download_inputs(module: &ModuleFile) -> Result<Vec<BazelInput>, DxError> {
         let Some(binding) = call.binding.as_deref() else {
             continue;
         };
-        let (file, rule) = (file.value.as_str(), rule.value.as_str());
-        if file.starts_with("@bazel_tools//")
-            && file.ends_with(HTTP_BZL_SUFFIX)
-            && HTTP_RULES.contains(&rule)
+        let (file_checked, rule_checked) = (file.value.as_str(), rule.value.as_str());
+        if file_checked.starts_with("@bazel_tools//")
+            && file_checked.ends_with(HTTP_BZL_SUFFIX)
+            && HTTP_RULES.contains(&rule_checked)
         {
-            http.insert(binding);
+            http.extend([binding]);
         } else {
-            custom.insert(binding, (file, rule));
+            custom.extend([(binding, (file_checked, rule_checked))]);
         }
     }
     let mut out = Vec::new();
@@ -551,7 +585,7 @@ fn download_inputs(module: &ModuleFile) -> Result<Vec<BazelInput>, DxError> {
                 digest: Some(digest),
                 patched: !call.str_list("patches").is_empty(),
             });
-        } else if let Some((file, rule)) = custom.get(call.name.as_str()) {
+        } else if let Some(&(ref file, ref rule)) = custom.get(call.name.as_str()) {
             out.push(repo_rule_input(call, file, rule)?);
         }
     }
@@ -590,9 +624,9 @@ fn extension_inputs(root: &serde_json::Value) -> Result<Vec<BazelInput>, DxError
     let Some(extensions) = root.get("moduleExtensions") else {
         return Ok(Vec::new());
     };
-    let extensions = lock_object(extensions, "moduleExtensions")?;
+    let extensions_checked = lock_object(extensions, "moduleExtensions")?;
     let mut found: BTreeMap<(String, String), (String, BazelInput)> = BTreeMap::new();
-    for (extension, platforms) in extensions {
+    for (extension, platforms) in extensions_checked {
         for (platform, entry) in lock_object(platforms, extension)? {
             let place = format!("{extension} {platform}");
             let Some(specs) = lock_object(entry, &place)?.get("generatedRepoSpecs") else {
@@ -604,7 +638,7 @@ fn extension_inputs(root: &serde_json::Value) -> Result<Vec<BazelInput>, DxError
                 };
                 let key = (input.name.clone(), input.version.clone());
                 match found.get(&key) {
-                    Some((_, seen)) if seen.origin == input.origin => {}
+                    Some(&(_, ref seen)) if seen.origin == input.origin => {}
                     Some((other, seen)) => {
                         return Err(DxError::failure(format!(
                             "invalid MODULE.bazel.lock: extensions {other} and {extension} both generate repo {repo} at {} from {} and {}",
@@ -612,7 +646,7 @@ fn extension_inputs(root: &serde_json::Value) -> Result<Vec<BazelInput>, DxError
                         )));
                     }
                     None => {
-                        found.insert(key, (extension.clone(), input));
+                        found.extend([(key, (extension.clone(), input))]);
                     }
                 }
             }
@@ -642,7 +676,7 @@ fn extension_input(
         None => &empty,
     };
     let origin = match attributes.get("urls") {
-        Some(serde_json::Value::Array(items)) => {
+        Some(&serde_json::Value::Array(ref items)) => {
             let mut first = None;
             for item in items {
                 let Some(text) = item.as_str() else {
@@ -658,15 +692,15 @@ fn extension_input(
         }
         _ => lock_str(attributes, "urls", &label)?,
     };
-    let origin = match origin {
+    let origin_or_url = match origin {
         Some(text) => Some(text),
         None => lock_str(attributes, "url", &label)?,
     };
-    let origin = match origin {
+    let origin_or_remote = match origin_or_url {
         Some(text) => Some(text),
         None => lock_str(attributes, "remote", &label)?,
     };
-    let Some(origin) = origin else {
+    let Some(origin_checked) = origin_or_remote else {
         return Ok(None);
     };
     let digest = match checked_digest(
@@ -678,9 +712,9 @@ fn extension_input(
         None => lock_str(attributes, "commit", &label)?.map(|commit| format!("commit:{commit}")),
     };
     let patched = ["patches", "remote_patches"].iter().any(|key| {
-        attributes.get(*key).is_some_and(|value| match value {
-            serde_json::Value::Array(items) => !items.is_empty(),
-            serde_json::Value::Object(items) => !items.is_empty(),
+        attributes.get(*key).is_some_and(|value| match *value {
+            serde_json::Value::Array(ref items) => !items.is_empty(),
+            serde_json::Value::Object(ref items) => !items.is_empty(),
             serde_json::Value::Null
             | serde_json::Value::Bool(_)
             | serde_json::Value::Number(_)
@@ -714,8 +748,10 @@ fn lock_str<'a>(
     label: &str,
 ) -> Result<Option<&'a str>, DxError> {
     match object.get(key) {
-        None | Some(serde_json::Value::Null) => Ok(None),
-        Some(serde_json::Value::String(text)) => Ok(Some(text.as_str()).filter(|t| !t.is_empty())),
+        None | Some(&serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::String(text)) => {
+            Ok(Some(text.as_str()).filter(|text| !text.is_empty()))
+        }
         Some(_) => Err(DxError::failure(format!(
             "invalid MODULE.bazel.lock: {label} has a {key} that is not a string"
         ))),
@@ -730,7 +766,7 @@ fn is_sha256_hex(text: &str) -> bool {
 }
 
 #[must_use]
-pub fn bazel_version_cmp(left: &str, right: &str) -> Ordering {
+pub(in crate) fn bazel_version_cmp(left: &str, right: &str) -> Ordering {
     fn split(version: &str) -> (&str, &str) {
         let main = version.split('+').next().unwrap_or_default();
         match main.split_once('-') {
@@ -757,19 +793,19 @@ pub fn bazel_version_cmp(left: &str, right: &str) -> Ordering {
 }
 
 fn compare_identifiers(left: &str, right: &str) -> Ordering {
-    let mut l = left.split('.');
-    let mut r = right.split('.');
+    let mut left_parts = left.split('.');
+    let mut right_parts = right.split('.');
     loop {
-        match (l.next(), r.next()) {
+        match (left_parts.next(), right_parts.next()) {
             (None, None) => return Ordering::Equal,
             (None, Some(_)) => return Ordering::Less,
             (Some(_), None) => return Ordering::Greater,
-            (Some(a), Some(b)) => {
-                let ordering = match (a.parse::<u128>(), b.parse::<u128>()) {
-                    (Ok(x), Ok(y)) => x.cmp(&y),
+            (Some(left_part), Some(right_part)) => {
+                let ordering = match (left_part.parse::<u128>(), right_part.parse::<u128>()) {
+                    (Ok(left_num), Ok(right_num)) => left_num.cmp(&right_num),
                     (Ok(_), Err(_)) => Ordering::Less,
                     (Err(_), Ok(_)) => Ordering::Greater,
-                    (Err(_), Err(_)) => a.cmp(b),
+                    (Err(_), Err(_)) => left_part.cmp(right_part),
                 };
                 if ordering != Ordering::Equal {
                     return ordering;

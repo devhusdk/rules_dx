@@ -235,7 +235,7 @@ pub fn plan_reports(
     command: Command,
     requests: &[ReportRequest],
     mode: &OutputMode,
-) -> core::result::Result<Vec<PlannedReport>, ReportError> {
+) -> Result<Vec<PlannedReport>, ReportError> {
     let entry = spec(command);
     let mut planned = Vec::with_capacity(requests.len());
     let mut seen = BTreeSet::new();

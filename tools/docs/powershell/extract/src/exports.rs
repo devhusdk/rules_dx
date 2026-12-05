@@ -142,7 +142,7 @@ fn reject_case_duplicates(chosen: &[Public<'_>]) -> Result<(), ExtractError> {
                 first_line: first.function.line,
             })));
         }
-        seen.insert(key, public);
+        drop(seen.insert(key, public));
     }
     Ok(())
 }

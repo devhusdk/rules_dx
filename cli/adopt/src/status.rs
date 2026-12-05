@@ -1,6 +1,6 @@
 use std::env::consts::{ARCH, OS};
 use std::env::var_os;
-use std::ffi::OsString;
+use OsString;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;

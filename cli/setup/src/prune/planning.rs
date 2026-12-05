@@ -127,7 +127,6 @@ pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {
                     sides.is_some_and(|(environment, generated)| match generation.kind {
                         GenerationUse::Environment => generation.hex == environment,
                         GenerationUse::Generated => generation.hex == generated,
-                        _ => false,
                     })
                 };
                 (preserved_unobserved_setup_records, prune_setup_records) = prune_setup_records

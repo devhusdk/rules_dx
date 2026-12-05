@@ -38,16 +38,12 @@ impl cell::Runner for CommandRunner {
         let mut command = std::process::Command::new(program);
         command.args(args).current_dir(cwd);
         match dx_process::capture::run_captured(&mut command, CELL_TIMEOUT) {
-            Ok(out) => cell::RunOutput {
-                success: out.success(),
-                stdout: out.stdout_text(),
-                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-            },
-            Err(error) => cell::RunOutput {
-                success: false,
-                stdout: String::new(),
-                stderr: error.to_string(),
-            },
+            Ok(out) => cell::RunOutput::new(
+                out.success(),
+                out.stdout_text(),
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+            ),
+            Err(error) => cell::RunOutput::new(false, String::new(), error.to_string()),
         }
     }
 }

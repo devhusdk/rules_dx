@@ -33,6 +33,7 @@ enum PowershellExtractError {
     BinaryRootModule { rel: String, root: String },
     DuplicateFunction(Box<Duplicate>),
     DynamicExport { rel: String },
+    Flag(FlagError),
     InvalidIr(documentation_ir::Error),
     Io(PathIoError),
     MalformedApi(serde_json::Error),
@@ -46,6 +47,7 @@ enum PowershellExtractError {
 impl fmt::Display for PowershellExtractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Flag(error) => error.fmt(f),
             Self::Io(error) => error.fmt(f),
             Self::MalformedApi(error) => write!(f, "API JSON is malformed: {error}"),
             Self::UnsupportedSchema { schema } => write!(
@@ -95,6 +97,7 @@ impl fmt::Display for PowershellExtractError {
 impl Error for PowershellExtractError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
+            Self::Flag(error) => Some(error),
             Self::Io(error) => Some(error),
             Self::MalformedApi(error) | Self::ApiShape(error) => Some(error),
             Self::Write(error) => Some(error),

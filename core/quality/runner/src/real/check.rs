@@ -7,7 +7,7 @@ use quality_adapter::parsers::terraform_validate::{
 use quality_adapter::parsers::zanuda::parse_zanuda;
 use std::path::{Path, PathBuf};
 
-use quality_adapter::commands;
+use quality_adapter::{commands, parsers};
 
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, StagedScratch,

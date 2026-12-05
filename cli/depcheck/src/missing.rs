@@ -218,7 +218,7 @@ fn lock_packages(eco: Language, lock: &Path) -> Result<Vec<String>, DepcheckErro
         Language::Perl => Ok(crate::parse_perl_lock(lock)?.into_keys().collect()),
         Language::Julia => Ok(crate::parse_julia_lock(lock)?.into_keys().collect()),
         Language::Zig => Ok(crate::parse_zig_lock(lock)?.into_keys().collect()),
-        Language::Dart => crate::ecosystem::dart::lock_candidates(lock),
+        Language::Dart => crate::dart_lock_candidates(lock),
         Language::Php => Ok(crate::parse_php_lock(lock)?.into_keys().collect()),
         Language::Elixir | Language::Erlang => {
             Ok(beam::parse_hex_lock(lock)?.into_keys().collect())

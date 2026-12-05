@@ -11,7 +11,6 @@ use dx_worktree::Who;
 use dx_worktree::pool::POOL_LOCK_WAIT;
 use std::env;
 use std::path::Path;
-use core::time::Duration;
 
 mod affected;
 #[cfg(test)]

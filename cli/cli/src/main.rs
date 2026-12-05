@@ -50,6 +50,7 @@ use dx_plan::slots;
 use dx_plan::slots::AfterFirstLine;
 use dx_plan::slots::Gate;
 use dx_process::BinaryRunner;
+use dx_process::capture;
 use dx_process::groups;
 use dx_process::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
 use dx_process::groups::Reaped;
@@ -336,7 +337,7 @@ fn apply_bazel_sh(invocation: &Invocation) {
             Ok((git, env))
         }) {
             Ok((git, env)) => {
-                dx_process::capture::init_git_program(git.git());
+                capture::init_git_program(git.git());
                 dx_process::init_bazel_env(env);
             }
             Err(message) => write_stderr(

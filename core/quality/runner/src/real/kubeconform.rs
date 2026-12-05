@@ -3,7 +3,7 @@ use quality_adapter::parsers::kubeconform::{KubeconformTarget, parse_kubeconform
 use std::path::{Path, PathBuf};
 
 use quality_adapter::kubernetes_preflight::{self, Document, Problem};
-use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands};
+use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, parsers};
 
 use super::check::ToolDef;
 use super::{RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, parsed};

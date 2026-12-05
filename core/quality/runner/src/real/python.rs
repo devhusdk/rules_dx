@@ -2,7 +2,7 @@ use quality_adapter::parsers::notebook_outputs::parse_notebook_outputs;
 use quality_adapter::parsers::pydoclint::parse_pydoclint;
 use quality_adapter::parsers::ruff::{parse_ruff, parse_ruff_format};
 use quality_adapter::parsers::ty::parse_ty;
-use quality_adapter::commands;
+use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
 use super::{Path, PathBuf, RealBackend, RunnerError, execution, parsed, reanchor};

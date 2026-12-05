@@ -573,7 +573,7 @@ pub(super) fn rubocop_json(
     let stderr = String::from_utf8_lossy(stderr);
     let lines: Vec<String> = stderr
         .lines()
-        .map(|line| super::mix_format::strip_ansi(line).trim().to_owned())
+        .map(|line| mix_format::strip_ansi(line).trim().to_owned())
         .collect();
     if !matches!(code, Some(0_i32 | 1_i32)) {
         let first = lines
@@ -634,7 +634,7 @@ pub fn rubocop_crash(stderr: &[u8]) -> Option<String> {
     let stderr = String::from_utf8_lossy(stderr);
     let lines: Vec<String> = stderr
         .lines()
-        .map(|line| super::mix_format::strip_ansi(line).trim().to_owned())
+        .map(|line| mix_format::strip_ansi(line).trim().to_owned())
         .collect();
     let inspecting = lines.iter().find(|line| {
         line.contains("An error occurred while ") && line.contains(" cop was inspecting ")

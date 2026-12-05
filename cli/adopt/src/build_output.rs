@@ -208,6 +208,13 @@ fn is_allowed(allow: &[String], path: &str) -> bool {
     })
 }
 
+fn is_convenience_link(root: &Path, path: &str) -> bool {
+    path.rsplit('/')
+        .next()
+        .is_some_and(|name| name.starts_with("bazel-"))
+        && fs::symlink_metadata(root.join(path)).is_ok_and(|meta| meta.is_symlink())
+}
+
 fn classify_kinds(
     root: &Path,
     paths: &[(String, bool)],
@@ -229,6 +236,16 @@ fn classify_kinds(
                     false,
                 ));
             }
+            continue;
+        }
+        if added && is_convenience_link(root, path) {
+            findings.push((
+                BuildOutputFinding {
+                    path: path.clone(),
+                    reason: "Bazel convenience symlink into a local output base".to_owned(),
+                },
+                false,
+            ));
             continue;
         }
         if let Ok(meta) = fs::symlink_metadata(root.join(path))
@@ -467,6 +484,22 @@ mod tests {
             .into_iter()
             .map(|finding| finding.path)
             .collect()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_nested_bazel_convenience_symlink_is_rejected() {
+        use std::os::unix::fs::symlink;
+        let root = temp();
+        fs::create_dir_all(root.join("e2e/internal_bzl")).expect("dir");
+        symlink(
+            "/nonexistent/execroot/bazel-out",
+            root.join("e2e/internal_bzl/bazel-out"),
+        )
+        .expect("link");
+        fs::write(root.join("e2e/internal_bzl/bazel-notes"), b"x").expect("file");
+        let found = names(&root, &["e2e/internal_bzl/bazel-out", "e2e/internal_bzl/bazel-notes"]);
+        assert_eq!(found, ["e2e/internal_bzl/bazel-out"]);
     }
 
     #[test]

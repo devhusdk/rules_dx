@@ -200,34 +200,30 @@ PINS = {
         "cells": {
             "linux_arm64": {
                 "binary": "php",
-                "sha256": "05fcf9779839ffd985ed3b164ebf52c887a54e039f921c7ce848b5271cc00c29",
+                "sha256": "47e89b7b4c0e1be57f7c4726a4c23e4c24897778617e5c085d06357bb6e66011",
                 "urls": [
-                    "https://github.com/devhusdk/rules_dx/releases/download/mirror-php-8.5.12/php-8.5.12-cli-linux-aarch64.tar.gz",
-                    "https://dl.static-php.dev/v3/php-bin/gnu-bulk/php-8.5.12-cli-linux-aarch64.tar.gz",
+                    "https://dl.static-php.dev/v3/php-bin/gnu-bulk/php-8.5.13-cli-linux-aarch64.tar.gz",
                 ],
             },
             "linux_x86_64": {
                 "binary": "php",
-                "sha256": "547420ef97cb34a42462c0851ea72b14ef9d53f24cc1ff973a26ef6b6b351445",
+                "sha256": "b7401f41caa5025ee513fe88604063adb7cc2ae60facdcfc08d7dfcd1147c13e",
                 "urls": [
-                    "https://github.com/devhusdk/rules_dx/releases/download/mirror-php-8.5.12/php-8.5.12-cli-linux-x86_64.tar.gz",
-                    "https://dl.static-php.dev/v3/php-bin/gnu-bulk/php-8.5.12-cli-linux-x86_64.tar.gz",
+                    "https://dl.static-php.dev/v3/php-bin/gnu-bulk/php-8.5.13-cli-linux-x86_64.tar.gz",
                 ],
             },
             "macos_arm64": {
                 "binary": "php",
-                "sha256": "929673eb6d6869e28a0bd97e2d4475302a6d3b2e7ad8035a60d551c9f2e37951",
+                "sha256": "b701da79416f1953d1adf967c14e92f5a555a2f3d179e43a4f81071695180d6a",
                 "urls": [
-                    "https://github.com/devhusdk/rules_dx/releases/download/mirror-php-8.5.12/php-8.5.12-bulk-cli-macos-aarch64.tar.gz",
-                    "https://dl.static-php.dev/v3/php-bin/bulk/php-8.5.12-cli-macos-aarch64.tar.gz",
+                    "https://dl.static-php.dev/v3/php-bin/bulk/php-8.5.13-cli-macos-aarch64.tar.gz",
                 ],
             },
             "windows_x86_64": {
                 "binary": "php.exe",
-                "sha256": "6bad3ea5af5f5025bb33ccf35e80a8ad5f7cbc7b8fd34b6ac7fd238331c29095",
+                "sha256": "91c01427f7de2a1c8c65b56c70b48d5a815281f91cb0b1a0a2c9253c78212322",
                 "urls": [
-                    "https://github.com/devhusdk/rules_dx/releases/download/mirror-php-8.5.12/php-8.5.12-cli-win.zip",
-                    "https://dl.static-php.dev/v3/php-bin/spc-max/php-8.5.12-cli-win.zip",
+                    "https://dl.static-php.dev/v3/php-bin/spc-max/php-8.5.13-cli-win.zip",
                 ],
             },
         },
@@ -241,34 +237,34 @@ PINS = {
                     "version": "1.0.12",
                 },
                 "php": {
-                    "sha256": "2a36a2edcb7a5b9252f638fd5e4cf84d7f6e066092654220dc0b63e5cf4e9723",
+                    "sha256": "4ae6c72bc0ca4f6b8f3e9b107874bae0135699f3aabe6c26a1f6103d040eea97",
                     "urls": [
-                        "https://downloads.php.net/~windows/releases/php-8.5.12-1-nts-Win32-vs17-x64.zip",
-                        "https://downloads.php.net/~windows/releases/archives/php-8.5.12-1-nts-Win32-vs17-x64.zip",
+                        "https://downloads.php.net/~windows/releases/php-8.5.13-nts-Win32-vs17-x64.zip",
+                        "https://downloads.php.net/~windows/releases/archives/php-8.5.13-nts-Win32-vs17-x64.zip",
                     ],
                 },
             },
         },
         "headers": {
             "linux_arm64": {
-                "inner": "pkg-php-8.5.12-h36107db_0.tar.zst",
-                "sha256": "b022c23890ed69dbf091ae5f16b07de3f21a0a04779d6f86a925a9e343098929",
+                "inner": "pkg-php-8.5.13-h4eb66f1_3.tar.zst",
+                "sha256": "4c71a6ca517a512dd661f8504a0a1ddae002f8432afa22b7aab32f0f6f939b72",
                 "urls": [
-                    "https://conda.anaconda.org/conda-forge/linux-aarch64/php-8.5.12-h36107db_0.conda",
+                    "https://conda.anaconda.org/conda-forge/linux-aarch64/php-8.5.13-h4eb66f1_3.conda",
                 ],
             },
             "linux_x86_64": {
-                "inner": "pkg-php-8.5.12-h2a25e86_0.tar.zst",
-                "sha256": "2a1e0b77c218dcc68f054a5b7a3c7fe3593fb7ad91e9ae9d98d63251753edbd1",
+                "inner": "pkg-php-8.5.13-h3109272_3.tar.zst",
+                "sha256": "6ad283c4f81bec0cec31f32bfd63e12dc05ebe6969c7fce0616d4b549d81f82d",
                 "urls": [
-                    "https://conda.anaconda.org/conda-forge/linux-64/php-8.5.12-h2a25e86_0.conda",
+                    "https://conda.anaconda.org/conda-forge/linux-64/php-8.5.13-h3109272_3.conda",
                 ],
             },
             "macos_arm64": {
-                "inner": "pkg-php-8.5.12-h825bc69_0.tar.zst",
-                "sha256": "9a830aa21b5957ddb38e559478bdf096210ce43322c5ffd7a6c5be2c72edbfe0",
+                "inner": "pkg-php-8.5.13-hb0530d1_3.tar.zst",
+                "sha256": "2b3f9549194c429bed5844f1b30457454450dafad2803732ad4181ccc89b1eef",
                 "urls": [
-                    "https://conda.anaconda.org/conda-forge/osx-arm64/php-8.5.12-h825bc69_0.conda",
+                    "https://conda.anaconda.org/conda-forge/osx-arm64/php-8.5.13-hb0530d1_3.conda",
                 ],
             },
         },
@@ -354,7 +350,7 @@ PINS = {
                 "version": "2.5.0",
             },
         },
-        "version": "8.5.12",
+        "version": "8.5.13",
     },
     "dx_powershell_toolchains": {
         "archives": {

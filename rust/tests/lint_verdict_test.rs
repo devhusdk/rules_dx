@@ -284,7 +284,8 @@ mod tests {
             ("DX_CLIPPY_CANONICAL_HOST", "linux_x86_64"),
             ("BUILD_WORKSPACE_DIRECTORY", workspace_text.as_str()),
         ];
-        let run = dx_testing::run(&lint.binary, &["--update"], &envs).expect("the lint binary must start");
+        let run = dx_testing::run(&lint.binary, &["--update"], &envs)
+            .expect("the lint binary must start");
         assert_eq!(run.status.code(), Some(0), "stderr:\n{}", run.stderr);
         let text = dx_testing::read(&file);
         assert!(

@@ -3,7 +3,9 @@ use alloc::collections::BTreeMap;
 use core::fmt::{self, Write as _};
 
 fn header(canonical_host: &str) -> String {
-    format!("\"\"\"Clippy findings per lint that each rules_dx Rust target may keep: {canonical_host} counts must match exactly, every other host records the findings only it sees and its record must match exactly.\"\"\"\n\n")
+    format!(
+        "\"\"\"Clippy findings per lint that each rules_dx Rust target may keep: {canonical_host} counts must match exactly, every other host records the findings only it sees and its record must match exactly.\"\"\"\n\n"
+    )
 }
 
 const OPEN: &str = "CLIPPY_DEBT = {";
@@ -198,7 +200,11 @@ mod tests {
             .rlocation(&key)
             .expect("the clippy debt table must be in the runfiles");
         let text = fs::read_to_string(path).expect("the clippy debt table must be readable");
-        let canonical = env::var("DX_CLIPPY_CANONICAL_HOST").expect("DX_CLIPPY_CANONICAL_HOST must be set");
-        assert_eq!(parse(&text).map(|table| render(&table, &canonical)), Ok(text));
+        let canonical =
+            env::var("DX_CLIPPY_CANONICAL_HOST").expect("DX_CLIPPY_CANONICAL_HOST must be set");
+        assert_eq!(
+            parse(&text).map(|table| render(&table, &canonical)),
+            Ok(text)
+        );
     }
 }

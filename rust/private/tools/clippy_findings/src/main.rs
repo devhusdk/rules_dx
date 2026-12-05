@@ -74,7 +74,9 @@ fn outcome(args: &[String]) -> Result<(bool, String), String> {
         let batch = env::var(BATCH_ENV).unwrap_or_default();
         return record_all(&lint, &batch).map(|message| (true, message));
     }
-    let counts = measure(&env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?)?;
+    let counts = measure(
+        &env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?,
+    )?;
     Ok(verdict(&lint, &counts))
 }
 
@@ -171,10 +173,16 @@ struct Target {
 fn targets(lint: &Lint, batch: &str) -> Result<Vec<Target>, String> {
     if batch.is_empty() {
         if lint.key.is_empty() {
-            return Err(format!("{DEBT_KEY_ENV} is not set; run {UPDATE} on a <name>_lint_test"));
+            return Err(format!(
+                "{DEBT_KEY_ENV} is not set; run {UPDATE} on a <name>_lint_test"
+            ));
         }
-        let diagnostics = env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?;
-        return Ok(vec![Target { diagnostics, key: lint.key.clone() }]);
+        let diagnostics =
+            env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?;
+        return Ok(vec![Target {
+            diagnostics,
+            key: lint.key.clone(),
+        }]);
     }
     batch
         .split(' ')
@@ -183,14 +191,19 @@ fn targets(lint: &Lint, batch: &str) -> Result<Vec<Target>, String> {
             let (key, files) = entry
                 .split_once('=')
                 .ok_or_else(|| format!("{BATCH_ENV}: {entry:?} is not key=files"))?;
-            Ok(Target { diagnostics: files.replace(',', " "), key: key.to_owned() })
+            Ok(Target {
+                diagnostics: files.replace(',', " "),
+                key: key.to_owned(),
+            })
         })
         .collect()
 }
 
 fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
     let targets = targets(lint, batch)?;
-    let hint = targets.first().map_or_else(String::new, |target| command(&target.key));
+    let hint = targets
+        .first()
+        .map_or_else(String::new, |target| command(&target.key));
     let root = env::var(WORKSPACE_ENV)
         .map_err(|error| format!("{WORKSPACE_ENV}: {error}; run `{hint}`"))?;
     let path = PathBuf::from(root).join(DEBT_FILE);
@@ -203,7 +216,8 @@ fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
         .write(true)
         .open(&path)
         .map_err(|error| format!("{}: {error}", path.display()))?;
-    file.lock().map_err(|error| format!("{}: {error}", path.display()))?;
+    file.lock()
+        .map_err(|error| format!("{}: {error}", path.display()))?;
     let mut text = String::new();
     let _read: usize = file
         .read_to_string(&mut text)
@@ -221,7 +235,8 @@ fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
             counts
                 .iter()
                 .filter_map(|(name, &count)| {
-                    let extra = count.saturating_sub(canonical.get(name).copied().unwrap_or_default());
+                    let extra =
+                        count.saturating_sub(canonical.get(name).copied().unwrap_or_default());
                     (extra > 0).then(|| (name.clone(), extra))
                 })
                 .collect()
@@ -232,10 +247,15 @@ fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
     let _start: u64 = file
         .seek(SeekFrom::Start(0))
         .map_err(|error| format!("{}: {error}", path.display()))?;
-    file.set_len(0).map_err(|error| format!("{}: {error}", path.display()))?;
+    file.set_len(0)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
     file.write_all(rendered.as_bytes())
         .map_err(|error| format!("{}: {error}", path.display()))?;
-    Ok(format!("recorded {} lint target(s) on {} in {DEBT_FILE}", measured.len(), lint.host))
+    Ok(format!(
+        "recorded {} lint target(s) on {} in {DEBT_FILE}",
+        measured.len(),
+        lint.host
+    ))
 }
 
 fn measure(spec: &str) -> Result<Counts, String> {

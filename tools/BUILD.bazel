@@ -31,7 +31,10 @@ genrule(
 
 real_source_target(
     name = "corpus_shell",
-    shell_srcs = [":dx.sh"],
+    shell_srcs = [
+        ":buildbuddy-credential-helper.sh",
+        ":dx.sh",
+    ],
     tags = [
         "corpus",
         "no-format",

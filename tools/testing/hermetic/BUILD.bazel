@@ -1243,3 +1243,16 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = [
+        "consumers/cuda/apps/format_test.sh",
+        "consumers/msix/apps/tools_test.sh",
+        "consumers/rust_wasi/custom_runtime.sh",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

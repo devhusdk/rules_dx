@@ -95,3 +95,14 @@ filegroup(
     ] + glob(["*.bzl"]),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = [
+        "pinned_driver.sh",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

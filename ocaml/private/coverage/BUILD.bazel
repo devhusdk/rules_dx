@@ -54,3 +54,14 @@ filegroup(
     name = "bisect_licenses",
     srcs = ["@dx_ocaml_tools_duniverse//:licenses"],
 )
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = [
+        "collect.sh",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

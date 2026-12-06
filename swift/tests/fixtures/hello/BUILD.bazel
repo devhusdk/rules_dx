@@ -110,3 +110,14 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = [
+        "macho_test.sh",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

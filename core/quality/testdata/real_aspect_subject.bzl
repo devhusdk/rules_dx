@@ -408,6 +408,7 @@ REAL_SUBJECT_BY_CLASS = {
     "ruby": real_ruby_aspect_subject,
     "rust": real_rust_aspect_subject,
     "scala": real_scala_aspect_subject,
+    "shell": _real_aspect_subject,
     "sql": real_sql_aspect_subject,
     "swift": _real_aspect_subject,
     "starlark": real_core_aspect_subject,

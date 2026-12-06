@@ -176,3 +176,14 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = [
+        "kcov_launcher.sh",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

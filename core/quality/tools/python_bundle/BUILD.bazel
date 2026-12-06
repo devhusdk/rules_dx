@@ -70,3 +70,14 @@ real_source_target(
     ],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = [
+        "build_bundle.sh",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

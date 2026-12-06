@@ -750,3 +750,15 @@ sh_test(
     ],
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
 )
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = [
+        "device_run.sh",
+        "fake_adb.sh",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

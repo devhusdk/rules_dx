@@ -22,6 +22,7 @@ TOOLS = {
     },
     "topiary": {
         "attr": attr.label(default = "//config:tool_topiary", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
         "resources": "light",
         "shard": "ocaml",

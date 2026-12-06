@@ -11,6 +11,7 @@ use quality_adapter::parsers::scalafmt::parse_scalafmt;
 use quality_adapter::parsers::spotbugs::parse_spotbugs;
 
 use super::check::ToolDef;
+use super::split::{SplitCheck, required_config};
 use super::{Path, PathBuf, RealBackend, execution, missing_base, parsed, reanchor};
 use std::fs;
 
@@ -313,5 +314,61 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 parsed(tool_id, parse_detekt(&body, out.code, &strs))
             }
         },
+    },
+];
+
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "csharpier",
+        invocation: Some(|input| {
+            Ok(commands::csharpier_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "google_java_format",
+        invocation: Some(|input| {
+            Ok(commands::google_java_format_check(
+                &input.tool.binary,
+                input.refs,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "ktfmt",
+        invocation: Some(|input| Ok(commands::ktfmt_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "pmd",
+        invocation: Some(|input| {
+            Ok(commands::pmd_check(
+                &input.tool.binary,
+                input.refs,
+                required_config(input, "pmd")?,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "scalafmt",
+        invocation: Some(|input| {
+            Ok(commands::scalafmt_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
     },
 ];

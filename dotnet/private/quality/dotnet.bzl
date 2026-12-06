@@ -11,6 +11,7 @@ load("//dotnet/private/quality:roslyn.bzl", "RoslynInfo", "roslyn_aspect")
 TOOLS = {
     "csharpier": {
         "attr": attr.label(default = "//config:tool_csharpier", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "dotnet",

@@ -1001,6 +1001,12 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
+        id: "topiary",
+        invocation: Some(|input| Ok(commands::topiary_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
         id: "typos",
         invocation: Some(|input| {
             Ok(commands::typos_check(

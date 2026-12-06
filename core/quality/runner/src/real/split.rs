@@ -153,6 +153,7 @@ pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {
     super::config_tools::SPLIT_CHECKS
         .iter()
         .chain(super::delegated::SPLIT_CHECKS.iter())
+        .chain(super::jvm::SPLIT_CHECKS.iter())
         .chain(super::native::SPLIT_CHECKS.iter())
         .chain(super::python::SPLIT_CHECKS.iter())
         .chain(super::scripting::SPLIT_CHECKS.iter())

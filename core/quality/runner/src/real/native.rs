@@ -672,6 +672,24 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         per_file_on_failure: |_| false,
     },
     SplitCheck {
+        each_file: true,
+        id: "tinymist",
+        invocation: Some(|input| {
+            let [file] = input.refs else {
+                return Err(execution(
+                    "tinymist",
+                    "tinymist checks one file per spawn".to_owned(),
+                ));
+            };
+            Ok(commands::tinymist_lint(
+                &input.tool.binary,
+                input.scratch_root,
+                file,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
         each_file: false,
         id: "clang_tidy",
         invocation: None,

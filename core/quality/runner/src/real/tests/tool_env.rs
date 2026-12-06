@@ -82,6 +82,25 @@ fn no_findings(_argv: &[OsString]) -> (String, String) {
     ("[]".to_owned(), String::new())
 }
 
+fn pmd_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"PMD"}},"results":[]}]}"#.to_owned(),
+        String::new(),
+    )
+}
+
+fn biome_clean(argv: &[OsString]) -> (String, String) {
+    let command = if argv.iter().any(|arg| arg == "format") {
+        "format"
+    } else {
+        "lint"
+    };
+    (
+        serde_json::json!({ "command": command, "diagnostics": [] }).to_string(),
+        String::new(),
+    )
+}
+
 fn djlint_clean(_argv: &[OsString]) -> (String, String) {
     ("0 files would be updated.\n".to_owned(), String::new())
 }
@@ -298,6 +317,78 @@ const CASES: &[Case] = &[
         key: RUNFILES_DIR,
         tool_id: "yamllint",
         path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        file: "a.cs",
+        key: "TMPDIR",
+        tool_id: "csharpier",
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        file: "a/A.java",
+        key: "TMPDIR",
+        tool_id: "google_java_format",
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        file: "a/a.kt",
+        key: "TMPDIR",
+        tool_id: "ktfmt",
+    },
+    Case {
+        capability: "lint",
+        clean_run: pmd_clean,
+        config: Some("ruleset.xml"),
+        file: "a/A.java",
+        key: "TMPDIR",
+        tool_id: "pmd",
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: Some(".scalafmt.conf"),
+        file: "a/A.scala",
+        key: "TMPDIR",
+        tool_id: "scalafmt",
+    },
+    Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: None,
+        file: "docs/a.typ",
+        key: "TMPDIR",
+        tool_id: "tinymist",
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        file: "a/a.ml",
+        key: "TMPDIR",
+        tool_id: "topiary",
+    },
+    Case {
+        capability: "format",
+        clean_run: biome_clean,
+        config: Some("biome.json"),
+        file: "web/a.ts",
+        key: "TMPDIR",
+        tool_id: "biome",
+    },
+    Case {
+        capability: "lint",
+        clean_run: biome_clean,
+        config: Some("biome.json"),
+        file: "web/a.ts",
+        key: "TMPDIR",
+        tool_id: "biome",
     },
 ];
 

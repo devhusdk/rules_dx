@@ -31,30 +31,27 @@ constexpr std::size_t kSignatureWidth = 4;
 constexpr std::size_t kMachineWidth = 2;
 constexpr unsigned kBitsPerByte = 8;
 
-using Bytes = std::vector<unsigned char>;
-
-template <std::size_t Width>
-auto read_le(const Bytes& bytes, std::size_t offset) -> std::uint32_t {
-  std::uint32_t value = 0;
-  for (std::size_t index = 0; index < Width; ++index) {
-    value |= static_cast<std::uint32_t>(bytes.at(offset + index))
-             << (kBitsPerByte * index);
-  }
-  return value;
-}
-
 auto run() -> int {
   char* path = nullptr;
   if (_get_pgmptr(&path) != 0 || path == nullptr) {
     return 2;
   }
   std::ifstream image(path, std::ios::binary);
-  const Bytes bytes((std::istreambuf_iterator<char>(image)),
-                    std::istreambuf_iterator<char>());
-  const std::uint32_t nt_offset =
-      read_le<kNtOffsetWidth>(bytes, kNtOffsetField);
+  const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(image)),
+                                         std::istreambuf_iterator<char>());
+  // Little-endian read of `width` bytes at `offset`; throws if out of range.
+  const auto read_le = [&bytes](std::size_t offset,
+                                std::size_t width) -> std::uint32_t {
+    std::uint32_t value = 0;
+    for (std::size_t index = 0; index < width; ++index) {
+      value |= static_cast<std::uint32_t>(bytes.at(offset + index))
+               << (kBitsPerByte * index);
+    }
+    return value;
+  };
+  const std::uint32_t nt_offset = read_le(kNtOffsetField, kNtOffsetWidth);
   const std::uint32_t machine =
-      read_le<kMachineWidth>(bytes, nt_offset + kSignatureWidth);
+      read_le(nt_offset + kSignatureWidth, kMachineWidth);
   std::cout << "Machine=0x" << std::hex << std::uppercase << std::setw(4)
             << std::setfill('0') << machine << '\n';
   return machine == kExpected ? 0 : 1;

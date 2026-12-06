@@ -6,6 +6,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_me
 TOOLS = {
     "swift_format": {
         "attr": attr.label(default = "//config:tool_swift_format", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "kind": "setting",
         "resources": "light",
         "shard": "swift",

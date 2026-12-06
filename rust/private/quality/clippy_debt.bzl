@@ -2295,7 +2295,7 @@ CLIPPY_DEBT = {
             "unused_results": 19,
         },
         "core/quality/runner:quality_runner_test": {
-            "clippy::absolute_paths": 344,
+            "clippy::absolute_paths": 343,
             "clippy::arithmetic_side_effects": 121,
             "clippy::as_conversions": 102,
             "clippy::assert_is_empty": 1,

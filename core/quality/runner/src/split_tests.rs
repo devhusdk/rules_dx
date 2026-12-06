@@ -383,8 +383,6 @@ const UPSTREAM_ONLY: &[Upstream] = &[
     },
 ];
 
-const FULL_RUNNER_ONLY: &[&str] = &[];
-
 const CUE: Tool = Tool {
     class: "cue",
     file: "pkg/a.cue",
@@ -1408,17 +1406,10 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
 }
 
 #[test]
-fn every_tool_is_split_or_listed_as_full_runner_only() {
+fn every_tool_has_a_split_row() {
     let split: Vec<&str> = crate::real::split_tool_ids().collect();
     for &id in crate::real::REAL_TOOLS {
-        assert!(
-            split.contains(&id) || FULL_RUNNER_ONLY.contains(&id),
-            "{id} is on neither the split path nor the full-runner list"
-        );
-    }
-    for id in FULL_RUNNER_ONLY {
-        assert!(!split.contains(id), "{id} is split; drop it from the list");
-        assert!(crate::real::REAL_TOOLS.contains(id), "{id} is not a tool");
+        assert!(split.contains(&id), "{id} has no split row");
     }
 }
 

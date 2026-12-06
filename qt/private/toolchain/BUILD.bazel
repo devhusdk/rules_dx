@@ -36,6 +36,7 @@ qt_corpus(
         "BUILD.bazel",
         "cell_json.bzl",
         "extensions.bzl",
+        "hub_repo.bzl",
         "layout_linux.bzl",
         "layout_macos.bzl",
         "layout_windows.bzl",

@@ -172,6 +172,7 @@ TEST_CONFIGS = {
     "ruff_policy": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality:fixture_policy"}),
     "shared_clippy": _config(_SHARED, clippy_flags = CLIPPY_FLAGS),
     "tool_overrides": _config(_SHARED, tools = _TOOL_OVERRIDES),
+    "typst_lint": _config("//core/quality/testdata/split_sources:typst_lint_policy"),
     "workspace": _config("//.dx:policy"),
 }
 

@@ -5,6 +5,7 @@ mod tests {
     use dx_adopt::dependency_sets::Ecosystem;
     use dx_plan::args;
     use dx_plan::args::grammar;
+    use dx_plan::plan::managed_aspects;
     use dx_plan::resolve::QueryResult;
     use dx_test_scratch::write;
     use dx_testing::cli;
@@ -1361,6 +1362,111 @@ mod tests {
     }
 
     #[test]
+    fn widened_aspects_keep_only_those_the_command_applies() {
+        let first = |command| {
+            registry::command_aspect_labels(command)
+                .into_iter()
+                .next()
+                .expect("command applies aspects")
+        };
+        let (lint, format, docs) = (
+            first(Command::Lint),
+            first(Command::Format),
+            first(Command::Docs),
+        );
+        let [env, codegen] = managed_aspects();
+        let foreign = "//lint:aspect.bzl%lint_aspect".to_owned();
+        let widening = |aspects: &[&String]| AspectWidening {
+            reason: "aspect input core/shared.bzl".to_owned(),
+            aspects: aspects.iter().map(|label| (*label).clone()).collect(),
+        };
+        let all = widening(&[&lint, &format, &docs, &env, &codegen, &foreign]);
+        let cases = [
+            (Command::Lint, vec![widening(&[&lint, &foreign])]),
+            (Command::Format, vec![widening(&[&format, &foreign])]),
+            (Command::Check, vec![widening(&[&lint, &format, &foreign])]),
+            (Command::Docs, vec![widening(&[&docs, &foreign])]),
+            (Command::Test, vec![]),
+        ];
+        for (command, kept) in cases {
+            assert_eq!(
+                aspects_run_by(command, vec![all.clone()]),
+                kept,
+                "{command:?}"
+            );
+        }
+        for command in [Command::Lint, Command::Check] {
+            assert_eq!(
+                aspects_run_by(command, vec![widening(&[&docs, &env, &codegen])]),
+                [],
+                "{command:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn aspects_a_command_does_not_apply_do_not_widen_it_but_its_own_still_do() {
+        let rust_lint = "@rules_dx//rust/private/quality:rust.bzl%real_rust_lint_aspect";
+        let env = dx_env_plan::aspect_label("rules_dx");
+        let env_file = env
+            .strip_prefix("@rules_dx//")
+            .and_then(|rest| rest.split_once('%'))
+            .map(|(file, _)| file.replacen(':', "/", 1))
+            .expect("env aspect label");
+        let rust = vec!["//rs:lib"];
+        let cases: [(&str, Vec<&str>, Vec<WidenedScope>); 2] = [
+            (
+                "core/shared.bzl",
+                rust.clone(),
+                vec![WidenedScope {
+                    scope: "kind('^(rust_library) rule$', //...)".to_owned(),
+                    reason: "aspect input core/shared.bzl".to_owned(),
+                    repos: Vec::new(),
+                }],
+            ),
+            ("core/env_only.bzl", Vec::new(), Vec::new()),
+        ];
+        for (changed, selected, widened) in cases {
+            let dir = repo();
+            let root = dir.path();
+            write(root, "MODULE.bazel", "module(name = \"rules_dx\")\n").unwrap();
+            write(
+                root,
+                "rust/private/quality/rust.bzl",
+                "load(\"//core:shared.bzl\", \"S\")\n",
+            )
+            .unwrap();
+            write(
+                root,
+                &env_file,
+                "load(\"//core:shared.bzl\", \"S\")\nload(\"//core:env_only.bzl\", \"E\")\n",
+            )
+            .unwrap();
+            write(root, "core/shared.bzl", "S = 1\n").unwrap();
+            write(root, "core/env_only.bzl", "E = 1\n").unwrap();
+            drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+            drop(
+                dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "aspects"]).unwrap(),
+            );
+            drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
+            write(root, changed, "CHANGED = 1\n").unwrap();
+            let graph = rules_graph(&[
+                json!({"name": "//rs:lib", "ruleClass": "rust_library", "ruleInput": ["//rs:lib.rs"]}),
+                json!({"name": "//py:lib", "ruleClass": "py_library", "ruleInput": ["//py:a.py"]}),
+            ]);
+            let aspects = [rust_lint.to_owned(), env.clone()];
+            for command in [Command::Lint, Command::Check] {
+                let answers: &[&str] = if selected.is_empty() { &[] } else { &[&graph] };
+                let plan =
+                    run_with_aspects(root, command, LintScope::DirectUsers, &aspects, answers).0;
+                assert!(!plan.whole_repo, "{changed} {command:?}");
+                assert_eq!(plan.targets, selected, "{changed} {command:?}");
+                assert_eq!(plan.widened, widened, "{changed} {command:?}");
+            }
+        }
+    }
+
+    #[test]
     fn check_widened_to_everything_keeps_generate_and_format_repo_wide() {
         let dir = repo();
         write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
@@ -2157,11 +2263,7 @@ pub(crate) fn plan(
     if let Some(graph) = selection.graph.as_ref() {
         plan.skipped_packages = graph.unloaded_packages();
     }
-    let aspect_widened = if runs_aspects(command) {
-        std::mem::take(&mut selection.aspect_widened)
-    } else {
-        Vec::new()
-    };
+    let aspect_widened = aspects_run_by(command, mem::take(&mut selection.aspect_widened));
     plan.widened.clone_from(&selection.widened);
     if command != Command::Deploy && selection.targets.iter().any(|target| target == "//...") {
         plan.widened.extend(
@@ -2228,6 +2330,24 @@ fn whole_repo_plan(plan: &mut AffectedPlan, command: Command, selection: &mut Af
 
 fn runs_aspects(command: Command) -> bool {
     command == Command::Check || !registry::spec(command).aspects.is_empty()
+}
+
+/// Keeps the widened aspects `command` applies, plus aspects dx does not ship, which may run with any command.
+fn aspects_run_by(command: Command, widened: Vec<AspectWidening>) -> Vec<AspectWidening> {
+    if !runs_aspects(command) {
+        return Vec::new();
+    }
+    let shipped = registry::all_aspect_labels();
+    let applied = registry::command_aspect_labels(command);
+    widened
+        .into_iter()
+        .filter_map(|mut widening| {
+            widening
+                .aspects
+                .retain(|aspect| applied.contains(aspect) || !shipped.contains(aspect));
+            (!widening.aspects.is_empty()).then_some(widening)
+        })
+        .collect()
 }
 
 fn everything_for(reason: String) -> WidenedScope {

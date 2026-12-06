@@ -85,7 +85,7 @@ struct ExtensionSlice {
 }
 
 struct ImpactGraph<'a> {
-    aspect_closures: Vec<(String, BTreeSet<String>)>,
+    aspect_closures: Vec<(BTreeSet<String>, BTreeSet<String>)>,
     aspect_inputs: BTreeSet<String>,
     aspect_repos: BTreeSet<String>,
     aspects: Vec<String>,
@@ -308,9 +308,9 @@ impl ImpactGraph<'_> {
                 let inputs = &entry.1;
                 uses(inputs)
             })
-            .map(|entry| {
-                let label = &entry.0;
-                label.clone()
+            .flat_map(|entry| {
+                let labels = &entry.0;
+                labels.iter().cloned()
             })
             .collect()
     }
@@ -590,12 +590,7 @@ fn build_setting(flag: &str, names: &[String]) -> Option<String> {
     Some(main_repo_label(flag, names).unwrap_or_else(|| flag.to_owned()))
 }
 
-/// Bzl impact.
-///
-/// A file every one of several aspects loads is shared aspect core: it selects the packages
-/// that load it, which hold the rule tests and fixtures, and does not widen
-/// to every source the aspects check. Re-linting the whole repo for a change
-/// to rule code is left to the full run on main.
+/// Bzl impact, widening a file to every aspect whose aspect file loads it.
 ///
 /// # Errors
 ///
@@ -625,7 +620,6 @@ pub fn bzl_impact(
                     .aspect_inputs
                     .contains(path)
                     .then(|| graph.aspects_whose(|inputs| inputs.contains(path)))
-                    .filter(|users| users.len() < 2 || users.len() < graph.aspect_closures.len())
                     .map(|users| (format!("aspect input {path}"), users)),
             ),
         };
@@ -834,11 +828,15 @@ fn impact_graph<'a>(
     }
     let toolchain_roots = toolchain_build_roots(&mut graph, &roots, &bazelrc, &builds)?;
     let aspect_inputs = graph.closure(&aspect_roots);
-    let aspect_closures = aspect_files
+    let mut labels_by_file: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (label, rel) in aspect_files {
+        let _inserted = labels_by_file.entry(rel).or_default().insert(label);
+    }
+    let aspect_closures = labels_by_file
         .into_iter()
-        .map(|(label, rel)| {
+        .map(|(rel, labels)| {
             let inputs = graph.closure(slice::from_ref(&rel));
-            (label, inputs)
+            (labels, inputs)
         })
         .collect();
     let bazelrc_aspect_roots: Vec<String> = bazelrc
@@ -1881,7 +1879,7 @@ mod tests {
     }
 
     #[test]
-    fn shared_aspect_core_selects_its_loaders_not_every_source() {
+    fn shared_aspect_core_widens_every_aspect_file_that_loads_it() {
         let scratch = dx_test_scratch::scratch("dx-load-shared-aspect-core-").unwrap();
         let root = scratch.path();
         write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
@@ -1911,15 +1909,20 @@ mod tests {
             "load(\"//core/quality:b.bzl\", \"CORE\")\n",
         )
         .unwrap();
-        let aspects = ["//core/quality:a.bzl%lint", "//core/quality:b.bzl%lint"];
+        let aspects = [
+            "//core/quality:a.bzl%format",
+            "//core/quality:a.bzl%lint",
+            "//core/quality:b.bzl%lint",
+        ];
         assert_eq!(
             impact(root, &["core/quality/core.bzl"], &aspects),
             [(
                 "core/quality/core.bzl".to_owned(),
-                BzlImpact::Packages(
-                    ["//core/quality:all", "//fixtures:all"]
-                        .map(str::to_owned)
-                        .into()
+                aspect(
+                    "aspect input core/quality/core.bzl",
+                    &aspects,
+                    &[],
+                    &["//core/quality:all", "//fixtures:all"]
                 )
             )]
         );
@@ -1929,7 +1932,7 @@ mod tests {
                 "core/quality/only_a.bzl".to_owned(),
                 aspect(
                     "aspect input core/quality/only_a.bzl",
-                    &["//core/quality:a.bzl%lint"],
+                    &["//core/quality:a.bzl%format", "//core/quality:a.bzl%lint"],
                     &[],
                     &[]
                 )

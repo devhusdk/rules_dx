@@ -175,6 +175,16 @@ testing_rust_test(
 )
 
 testing_rust_test(
+    name = "aspect_core_impact_test",
+    data = ["//:module_srcs"],
+    deps = [
+        ":dx_testing",
+        "//cli/adopt:dx_adopt",
+        "//cli/plan:dx_plan",
+    ],
+)
+
+testing_rust_test(
     name = "dx_generated_fresh_test",
     data = ["//:module_srcs"],
     deps = [

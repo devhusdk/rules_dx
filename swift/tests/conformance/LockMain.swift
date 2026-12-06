@@ -1,10 +1,10 @@
 import ArgumentParser
 
 @main
-struct LockMain: ParsableCommand {
-  @Option var name = "lock"
+internal struct LockMain: ParsableCommand {
+  @Option internal var name: String = "lock"
 
-  func run() {
+  internal func run() {
     print("hello \(name)")
   }
 }

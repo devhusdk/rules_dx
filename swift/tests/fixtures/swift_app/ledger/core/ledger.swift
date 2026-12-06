@@ -21,6 +21,6 @@ public func total(_ entries: [Entry]) -> Int {
 
 /// Declares `digest`.
 public func digest(_ text: String) -> UInt32 {
-  let bytes = Array(text.utf8)
+  let bytes: [UInt8] = Array(text.utf8)
   return bytes.withUnsafeBufferPointer { ledger_digest($0.baseAddress, $0.count) }
 }

@@ -1,7 +1,7 @@
 // swift-tools-version:5.9
 import PackageDescription
 
-let package = Package(
+internal let package: Package = Package(
     name: "App",
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.2.0"),

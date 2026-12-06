@@ -12,8 +12,8 @@ public struct Circle {
   ///
   /// - Parameter factor: How much to grow.
   /// - Returns: The grown circle.
-  public func scale(by factor: Double) -> Circle {
-    Circle(radius: radius * factor)
+  public func scale(by factor: Double) -> Self {
+    Self(radius: radius * factor)
   }
 }
 

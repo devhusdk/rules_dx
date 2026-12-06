@@ -1,5 +1,5 @@
 import Flutter
 import UIKit
 
-class SceneDelegate: FlutterSceneDelegate {
+internal class SceneDelegate: FlutterSceneDelegate {
 }

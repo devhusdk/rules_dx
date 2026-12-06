@@ -1,6 +1,6 @@
 import Greet
 import Testing
 
-@Test func greetSaysHello() {
+@Test internal func greetSaysHello() {
   #expect(greeting("swift") == "Hello, swift!")
 }

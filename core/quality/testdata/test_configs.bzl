@@ -96,6 +96,7 @@ _TOOL_DEFAULTS = {
     "//config:tool_stylua": "@dx_tools//:stylua",
     "//config:tool_swift_format": "//config:no_swift_format",
     "//config:tool_swift_lint": "//config:no_swift_lint",
+    "//config:tool_swiftlint": "@dx_tools//:swiftlint",
     "//config:tool_taplo": "@dx_tools//:taplo",
     "//config:tool_terraform": "@dx_tools//:terraform",
     "//config:tool_tflint": "@dx_tools//:tflint",

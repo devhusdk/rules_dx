@@ -1,4 +1,4 @@
 import UIKit
 
 @main
-final class PhoneApp: UIResponder, UIApplicationDelegate {}
+internal final class PhoneApp: UIResponder, UIApplicationDelegate {}

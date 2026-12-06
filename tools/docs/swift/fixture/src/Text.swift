@@ -1,4 +1,4 @@
-extension String {
+public extension String {
   /// Upper-cases the string.
-  public func shout() -> String { uppercased() }
+  func shout() -> String { uppercased() }
 }

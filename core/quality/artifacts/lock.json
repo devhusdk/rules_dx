@@ -8839,6 +8839,290 @@
    "url": "https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-windows-x86_64.zip"
   }
  },
+ "swiftlint": {
+  "linux_arm64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "swiftlint",
+      "size": 91877032
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "swiftlint-static",
+      "size": 86387792
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE",
+      "size": 1094
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE.mimalloc",
+      "size": 1096
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "arm64",
+   "delivery_class": "standalone",
+   "executable": "swiftlint-static",
+   "executable_sha256": "ecd5fceee78248088c596242c1f585944ba9ca9de2b92d246fd6e43a54b1fea4",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE"
+    }
+   ],
+   "linkage": "static",
+   "needed_shared_libraries": [],
+   "os": "linux",
+   "runtime_files": [],
+   "sha256": "9ffa52f478e6d8eb485d37d14715ffac90abc81c58f3370d598bf75be05605f8",
+   "size": 64444529,
+   "tool": "swiftlint",
+   "upstream_version": "0.65.1",
+   "url": "https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_arm64.zip"
+  },
+  "linux_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "swiftlint",
+      "size": 96689912
+     },
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "swiftlint-static",
+      "size": 92515408
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE",
+      "size": 1094
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE.mimalloc",
+      "size": 1096
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "swiftlint-static",
+   "executable_sha256": "ad74a829e43f6842e20556c9dab0b536bf53a524c4412f826cd42785c30a2b29",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE"
+    }
+   ],
+   "linkage": "static",
+   "needed_shared_libraries": [],
+   "os": "linux",
+   "runtime_files": [],
+   "sha256": "caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d",
+   "size": 67122320,
+   "tool": "swiftlint",
+   "upstream_version": "0.65.1",
+   "url": "https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip"
+  },
+  "macos_arm64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "swiftlint",
+      "size": 37396744
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE",
+      "size": 1094
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "arm64",
+   "delivery_class": "standalone",
+   "executable": "swiftlint",
+   "executable_sha256": "52112ece2dfa99c2442a1367f9a365d43784714cf224c3675bf8bc2f18ebd7c8",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0",
+   "size": 11952647,
+   "tool": "swiftlint",
+   "upstream_version": "0.65.1",
+   "url": "https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip"
+  },
+  "macos_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o755",
+      "name": "swiftlint",
+      "size": 37396744
+     },
+     {
+      "is_executable": false,
+      "mode": "0o644",
+      "name": "LICENSE",
+      "size": 1094
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "swiftlint",
+   "executable_sha256": "52112ece2dfa99c2442a1367f9a365d43784714cf224c3675bf8bc2f18ebd7c8",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "macos",
+   "runtime_files": [],
+   "sha256": "c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0",
+   "size": 11952647,
+   "tool": "swiftlint",
+   "upstream_version": "0.65.1",
+   "url": "https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip"
+  },
+  "windows_arm64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o0",
+      "name": "swiftlint.exe",
+      "size": 68034048
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "arm64",
+   "delivery_class": "standalone",
+   "executable": "swiftlint.exe",
+   "executable_sha256": "c9898d7ea88c49770ce785febe82ca40f1dcec35fdd7134eb3703a3163ea4fc4",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "windows",
+   "runtime_files": [],
+   "sha256": "caeb95d6f066c1a81be1d002aa71e7104ac888d77d1b5119fa974b07439589ea",
+   "size": 27631438,
+   "tool": "swiftlint",
+   "upstream_version": "0.65.1",
+   "url": "https://github.com/realm/SwiftLint/releases/download/0.65.1/SwiftLint.arm64.zip"
+  },
+  "windows_x86_64": {
+   "abi_floor": {
+    "kernel": null,
+    "libc": null,
+    "libstdcxx": null
+   },
+   "archive": {
+    "format": "zip",
+    "members": [
+     {
+      "is_executable": true,
+      "mode": "0o0",
+      "name": "swiftlint.exe",
+      "size": 73289216
+     }
+    ]
+   },
+   "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
+   "cpu": "x86_64",
+   "delivery_class": "standalone",
+   "executable": "swiftlint.exe",
+   "executable_sha256": "c6a89c138e3b65e894208ad642306641064da8d49efa75d3ce2b2c086f5bf691",
+   "interpreter": null,
+   "licenses": [
+    {
+     "name": "MIT",
+     "source": "https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE"
+    }
+   ],
+   "linkage": "dynamic",
+   "needed_shared_libraries": [],
+   "os": "windows",
+   "runtime_files": [],
+   "sha256": "7bc65a2eb0829cb16c358ec1725577b9dbd2bb987e924193f1e12f45b458e074",
+   "size": 28540883,
+   "tool": "swiftlint",
+   "upstream_version": "0.65.1",
+   "url": "https://github.com/realm/SwiftLint/releases/download/0.65.1/SwiftLint.amd64.zip"
+  }
+ },
  "taplo": {
   "linux_arm64": {
    "abi_floor": {

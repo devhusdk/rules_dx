@@ -1,2 +1,2 @@
 /// Declares `toolInputs`.
-public let toolInputs = 1
+public let toolInputs: Int = 1

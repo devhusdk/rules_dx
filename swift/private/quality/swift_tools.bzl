@@ -36,4 +36,17 @@ TOOLS = [
             ),
         ],
     ),
+    tool(
+        id = "swiftlint",
+        adapters = {"lint": ["swift"]},
+        config = config(suffixes = [".yml"], ships_config = True),
+        support = [
+            row(
+                capability = "lint",
+                classes = ["swift"],
+                family = "swift",
+                fix = "check_only",
+            ),
+        ],
+    ),
 ]

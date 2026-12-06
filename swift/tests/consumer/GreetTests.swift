@@ -1,8 +1,8 @@
-import XCTest
 import my_project
+import XCTest
 
-final class GreetTests: XCTestCase {
-  func testGreet() {
+internal final class GreetTests: XCTestCase {
+  internal func testGreet() {
     XCTAssertEqual(greeting("world"), "hello world")
   }
 }

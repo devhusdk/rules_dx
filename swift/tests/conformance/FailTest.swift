@@ -1,6 +1,6 @@
 import Conformance
 import Testing
 
-@Test func failingCase() {
+@Test internal func failingCase() {
   #expect(greet("world") == "goodbye world")
 }

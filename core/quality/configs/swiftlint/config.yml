@@ -1,0 +1,36 @@
+opt_in_rules:
+  - all
+disabled_rules:
+  # formatter conflict: swift-format keeps the brace on the declaration line
+  - contrasted_opening_brace
+  # formatter conflict: swift-format adds trailing commas to multiline literals
+  - trailing_comma
+  # formatter conflict: swift-format lays out multiline argument brackets
+  - multiline_arguments_brackets
+  # formatter conflict: swift-format wraps long conditions before the opening brace
+  - opening_brace
+  # formatter conflict: swift-format keeps attributes on the declaration line
+  - attributes
+  # contradicts extension_access_modifier
+  - no_extension_access_modifier
+  # contradicts explicit_type_interface
+  - redundant_type_annotation
+  # contradicts redundant_self
+  - explicit_self
+  # contradicts strict_fileprivate
+  - private_over_fileprivate
+  # contradicts xct_specific_matcher
+  - prefer_nimble
+# contradicts no_empty_block
+  - required_deinit
+# generally recommended: renaming or splitting fixtures would break their BUILD srcs
+  - file_name
+  - one_declaration_per_file
+  - file_types_order
+# cross-host bug: SwiftPM manifests must name the top-level constant `package`
+  - prefixed_toplevel_constant
+# project input: fixtures use literal test data
+  - no_magic_numbers
+# project input: Apple delegate protocols require optional collections
+  - discouraged_optional_collection
+# project input: analyzer rules need compiler logs, which no quality shard produces

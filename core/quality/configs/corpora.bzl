@@ -58,6 +58,7 @@ CONFIG_YAML = [
     "redocly/config.yaml",
     "regal/config.yaml",
     "rubocop/config.yml",
+    "swiftlint/config.yml",
     "yamlfmt/config.yaml",
     "yamllint/config.yaml",
 ]

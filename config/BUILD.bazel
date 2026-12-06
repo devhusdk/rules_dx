@@ -212,6 +212,12 @@ label_flag(
 )
 
 label_flag(
+    name = "tool_swiftlint",
+    build_setting_default = "@dx_tools//:swiftlint",
+    scope = "universal",
+)
+
+label_flag(
     name = "tool_tombi",
     build_setting_default = "@dx_tools//:tombi",
     scope = "universal",

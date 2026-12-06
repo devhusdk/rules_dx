@@ -1,8 +1,8 @@
 import Greet
 import XCTest
 
-final class GreetXCTest: XCTestCase {
-  func testGreet() {
+internal final class GreetXCTest: XCTestCase {
+  internal func testGreet() {
     XCTAssertEqual(greeting("swift"), "Hello, swift!")
   }
 }

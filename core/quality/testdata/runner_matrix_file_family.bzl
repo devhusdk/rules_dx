@@ -266,6 +266,30 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64"],
     ),
     matrix_case(
+        name = "matrix_d_dfmt_format_pass",
+        capability = "format",
+        tool = "dfmt",
+        binary = "@dx_d_dfmt//:dfmt",
+        source_class = "d",
+        generated = {
+            "matrix/d_dfmt_clean.d": "module d_dfmt_clean;\n\nvoid main()\n{\n    int value = 1;\n}\n",
+        },
+        config = "//core/quality/configs/dfmt:config.editorconfig",
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_d_dfmt_format_fail",
+        capability = "format",
+        tool = "dfmt",
+        binary = "@dx_d_dfmt//:dfmt",
+        source_class = "d",
+        generated = {
+            "matrix/d_dfmt_dirty.d": "module d_dfmt_dirty;\n\nvoid main() {\n  int value=1;\n}\n",
+        },
+        config = "//core/quality/configs/dfmt:config.editorconfig",
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_typst_lint_pass",
         capability = "lint",
         tool = "tinymist",
@@ -1876,6 +1900,28 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
         config = "//core/quality/configs/swift_lint:config.json",
+    ),
+    matrix_case(
+        name = "matrix_swiftlint_lint_pass",
+        capability = "lint",
+        tool = "swiftlint",
+        binary = "@dx_tools//:swiftlint",
+        source_class = "swift",
+        generated = {
+            "matrix/swiftlint_clean.swift": "internal func add(first: Int, second: Int) -> Int {\n  first + second\n}\n",
+        },
+        config = "//core/quality/configs/swiftlint:config.yml",
+    ),
+    matrix_case(
+        name = "matrix_swiftlint_lint_fail",
+        capability = "lint",
+        tool = "swiftlint",
+        binary = "@dx_tools//:swiftlint",
+        source_class = "swift",
+        generated = {
+            "matrix/swiftlint_dirty.swift": "let value: Int? = 1\nlet forced = value!\n",
+        },
+        config = "//core/quality/configs/swiftlint:config.yml",
     ),
     matrix_case(
         name = "matrix_swift_format_profile",

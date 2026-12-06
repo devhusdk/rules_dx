@@ -20,6 +20,13 @@ TOOLS = {
         "shard": "swift",
         "target_tool": True,
     },
+    "swiftlint": {
+        "attr": attr.label(default = "//config:tool_swiftlint", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
+        "kind": "file",
+        "resources": "light",
+        "shard": "swift",
+    },
     "swiftc": {
         "engine": "split",
         "kind": "upstream",
@@ -43,7 +50,7 @@ SHARD_SPECS = {
     },
     "real_swift_lint": {
         "capability": "lint",
-        "doc": "Additive Swift lint family aspect (swift-lint).",
+        "doc": "Additive Swift lint family aspect (swift-lint, swiftlint).",
         "shard": "swift",
     },
 }

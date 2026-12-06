@@ -5,24 +5,24 @@ public struct Ledger {
   /// Declares `cents`.
   public private(set) var cents: [Int64] = []
 
+  /// Declares `total`.
+  public var total: Int64 {
+    cents.reduce(0, +)
+  }
+
   /// Creates a value.
   public init?(text: String) {
     for line in text.split(separator: "\n") {
-      let trimmed = line.trimmingCharacters(in: .whitespaces)
+      let trimmed: String = line.trimmingCharacters(in: .whitespaces)
       if trimmed.isEmpty {
         continue
       }
-      let fields = trimmed.split(separator: " ")
+      let fields: [Substring] = trimmed.split(separator: " ")
       guard fields.count >= 2, let value = Int64(fields[fields.count - 1]) else {
         return nil
       }
       cents.append(value)
     }
-  }
-
-  /// Declares `total`.
-  public var total: Int64 {
-    cents.reduce(0, +)
   }
 
   /// Declares `add`.

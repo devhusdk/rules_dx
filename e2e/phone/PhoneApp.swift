@@ -1,6 +1,6 @@
 import UIKit
 
 @main
-final class PhoneApp: UIResponder, UIApplicationDelegate {
-  var window: UIWindow?
+internal final class PhoneApp: UIResponder, UIApplicationDelegate {
+  internal var window: UIWindow?
 }

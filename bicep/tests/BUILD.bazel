@@ -92,3 +92,10 @@ bicep_library(
     tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
 )
+
+bicep_library(
+    name = "strict_dirty",
+    srcs = ["fixtures/module/strict_dirty.bicep"],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)

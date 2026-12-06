@@ -1603,13 +1603,13 @@ fn fortitude_checks_free_form_files_and_spawns_nothing_for_fixed_form_ones() {
         "lint",
         &[("a.f90", "program a\nend program a\n"), ("old.f", "      END\n")],
     );
-    let planned = Plan::from_json(&fs::read(&mixed.plan).unwrap()).unwrap();
-    let argv = check_argv(&planned);
+    let mixed_plan = Plan::from_json(&fs::read(&mixed.plan).unwrap()).unwrap();
+    let argv = check_argv(&mixed_plan);
     assert!(argv.contains(&format!("{SCRATCH}/a.f90")), "{argv:?}");
     assert!(!argv.iter().any(|arg| arg.ends_with("old.f")), "{argv:?}");
     let fixed_only = batched_fixture(&fortran, "lint", &[("old.f", "      END\n")]);
-    let planned = Plan::from_json(&fs::read(&fixed_only.plan).unwrap()).unwrap();
-    assert!(planned.stages[0].checks.is_empty(), "{:?}", planned.stages[0]);
+    let fixed_plan = Plan::from_json(&fs::read(&fixed_only.plan).unwrap()).unwrap();
+    assert!(fixed_plan.stages[0].checks.is_empty(), "{:?}", fixed_plan.stages[0]);
     let mut none = capture(Vec::new());
     none.convergence = Convergence::Stable;
     none.rounds = 1;

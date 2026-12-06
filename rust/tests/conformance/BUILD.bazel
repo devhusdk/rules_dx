@@ -24,6 +24,14 @@ rust_library(
     tags = ["manual"],
 )
 
+rust_library(
+    name = "lint_host_gated",
+    srcs = ["lint_host_gated.rs"],
+    crate_root = "lint_host_gated.rs",
+    edition = "2024",
+    tags = ["manual"],
+)
+
 clippy_out_dir_test(
     name = "lint_dirty_clippy_out_dir_test",
     size = "small",

@@ -6,6 +6,8 @@ mod tests {
 
     const DIRTY: &str = "rust/tests/conformance:lint_dirty";
 
+    const UPDATE_TARGET: &str = "//rust/tests/conformance:lint_dirty_lint_test";
+
     const UPDATE: &str = "tools/dx run //rust/tests/conformance:lint_dirty_lint_test -- --update";
 
     const DEBT_FILE: &str = "rust/private/quality/clippy_debt.bzl";
@@ -57,7 +59,7 @@ mod tests {
             code: 1,
             stderr: &[
                 "clippy::len_zero: 1 finding(s), 0 allowed",
-                "findings only macos_arm64 sees can be recorded on macos_arm64 with `tools/dx run //rust/tests/conformance:lint_dirty_lint_test -- --update`",
+                "findings only macos_arm64 sees can be recorded with `tools/dx run //rust/tests/conformance:lint_dirty_lint_test -- --update`",
             ],
         },
         Case {
@@ -174,7 +176,8 @@ mod tests {
         workspace: Option<&Path>,
     ) -> dx_testing::Run {
         let lint = lint(dirty);
-        let diagnostics = vec![lint.diagnostics.as_str(); times].join(" ");
+        let files = lint.diagnostics.replace(' ', ",");
+        let linted = format!("{host}/{DIRTY}={}", vec![files.as_str(); times].join(","));
         let mut debt = debt.to_owned();
         if dirty && !debt.is_empty() {
             for other in OTHER_DIRTY_LINTS {
@@ -183,10 +186,9 @@ mod tests {
         }
         let workspace = workspace.map(dx_testing::path_text).unwrap_or_default();
         let mut envs = vec![
-            ("DX_CLIPPY_DIAGNOSTICS", diagnostics.as_str()),
+            ("DX_CLIPPY_LINTED", linted.as_str()),
             ("DX_CLIPPY_DEBT", debt.as_str()),
-            ("DX_CLIPPY_DEBT_KEY", DIRTY),
-            ("DX_CLIPPY_HOST", host),
+            ("DX_CLIPPY_UPDATE_TARGET", UPDATE_TARGET),
             ("DX_CLIPPY_CANONICAL_HOST", "linux_x86_64"),
         ];
         if !workspace.is_empty() {
@@ -276,11 +278,10 @@ mod tests {
         dx_testing::write(&file, OTHER);
         let lint = lint(true);
         let files = lint.diagnostics.replace(' ', ",");
-        let batch = format!("cli/b:b={files} cli/c:c={files},{files}");
+        let batch = format!("linux_x86_64/cli/b:b={files} linux_x86_64/cli/c:c={files},{files}");
         let workspace_text = dx_testing::path_text(&workspace);
         let envs = [
             ("DX_CLIPPY_BATCH", batch.as_str()),
-            ("DX_CLIPPY_HOST", "linux_x86_64"),
             ("DX_CLIPPY_CANONICAL_HOST", "linux_x86_64"),
             ("BUILD_WORKSPACE_DIRECTORY", workspace_text.as_str()),
         ];

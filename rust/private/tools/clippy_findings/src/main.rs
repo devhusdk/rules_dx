@@ -14,13 +14,13 @@ use serde_json::Value;
 
 use crate::table::Counts;
 
-const DIAGNOSTICS_ENV: &str = "DX_CLIPPY_DIAGNOSTICS";
+const LINTED_ENV: &str = "DX_CLIPPY_LINTED";
+
+const CI_ONLY_ENV: &str = "DX_CLIPPY_CI_ONLY";
 
 const DEBT_ENV: &str = "DX_CLIPPY_DEBT";
 
-const DEBT_KEY_ENV: &str = "DX_CLIPPY_DEBT_KEY";
-
-const HOST_ENV: &str = "DX_CLIPPY_HOST";
+const UPDATE_TARGET_ENV: &str = "DX_CLIPPY_UPDATE_TARGET";
 
 const WORKSPACE_ENV: &str = "BUILD_WORKSPACE_DIRECTORY";
 
@@ -37,6 +37,11 @@ const UPDATE: &str = "--update";
 struct Lint {
     canonical_host: String,
     debt: BTreeMap<String, Counts>,
+    update_target: String,
+}
+
+struct Target {
+    diagnostics: Vec<String>,
     host: String,
     key: String,
 }
@@ -67,24 +72,41 @@ fn outcome(args: &[String]) -> Result<(bool, String), String> {
     let lint = Lint {
         canonical_host: required(CANONICAL_HOST_ENV)?,
         debt: debt(&env::var(DEBT_ENV).unwrap_or_default())?,
-        host: required(HOST_ENV)?,
-        key: env::var(DEBT_KEY_ENV).unwrap_or_default(),
+        update_target: env::var(UPDATE_TARGET_ENV).unwrap_or_default(),
     };
+    for (host, build_scripts) in ci_only(&env::var(CI_ONLY_ENV).unwrap_or_default())? {
+        let _ignored: io::Result<()> = writeln!(
+            io::stderr(),
+            "clippy_findings: {host}: left to its own CI, as cc-rs cannot run for it from this host in {}",
+            build_scripts.join(", ")
+        );
+    }
     if update {
-        let batch = env::var(BATCH_ENV).unwrap_or_default();
+        let batch = env::var(BATCH_ENV)
+            .ok()
+            .filter(|batch| !batch.is_empty())
+            .unwrap_or_else(|| env::var(LINTED_ENV).unwrap_or_default());
         return record_all(&lint, &batch).map(|message| (true, message));
     }
-    let counts = measure(
-        &env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?,
-    )?;
-    Ok(verdict(&lint, &counts))
+    let linted = targets(&env::var(LINTED_ENV).unwrap_or_default())?;
+    let mut passed = true;
+    let mut messages = Vec::new();
+    for target in &linted {
+        let (ok, message) = verdict(&lint, &target.host, &measure(&target.diagnostics)?);
+        passed = passed && ok;
+        messages.push(format!("{}: {message}", target.host));
+    }
+    if messages.is_empty() {
+        messages.push("no host linted here".to_owned());
+    }
+    Ok((passed, messages.join("\nclippy_findings: ")))
 }
 
 fn required(name: &str) -> Result<String, String> {
     env::var(name)
         .ok()
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| format!("{name} is not set; the host is not one of the HOST_PLATFORMS"))
+        .ok_or_else(|| format!("{name} is not set"))
 }
 
 fn debt(spec: &str) -> Result<BTreeMap<String, Counts>, String> {
@@ -105,18 +127,62 @@ fn debt(spec: &str) -> Result<BTreeMap<String, Counts>, String> {
     Ok(parsed)
 }
 
-fn command(key: &str) -> String {
-    format!("tools/dx run //{key}_lint_test -- {UPDATE}")
+fn ci_only(spec: &str) -> Result<Vec<(String, Vec<String>)>, String> {
+    spec.split(' ')
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| {
+            entry
+                .split_once('=')
+                .map(|(host, labels)| {
+                    (
+                        host.to_owned(),
+                        labels.split(',').map(str::to_owned).collect(),
+                    )
+                })
+                .ok_or_else(|| format!("{CI_ONLY_ENV}: {entry:?} is not host=labels"))
+        })
+        .collect()
 }
 
-fn verdict(lint: &Lint, counts: &Counts) -> (bool, String) {
+fn targets(spec: &str) -> Result<Vec<Target>, String> {
+    spec.split(' ')
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| {
+            let (host, key, files) = entry
+                .split_once('/')
+                .and_then(|(host, rest)| {
+                    let (key, files) = rest.split_once('=')?;
+                    Some((host, key, files))
+                })
+                .ok_or_else(|| format!("{entry:?} is not host/key=files"))?;
+            if host.is_empty() {
+                return Err("the host is not one of the HOST_PLATFORMS".to_owned());
+            }
+            Ok(Target {
+                diagnostics: files
+                    .split(',')
+                    .filter(|file| !file.is_empty())
+                    .map(str::to_owned)
+                    .collect(),
+                host: host.to_owned(),
+                key: key.to_owned(),
+            })
+        })
+        .collect()
+}
+
+fn command(lint: &Lint) -> String {
+    format!("tools/dx run {} -- {UPDATE}", lint.update_target)
+}
+
+fn verdict(lint: &Lint, host: &str, counts: &Counts) -> (bool, String) {
     let empty = Counts::new();
-    let canonical_host = lint.host == lint.canonical_host;
+    let canonical_host = host == lint.canonical_host;
     let canonical = lint.debt.get(&lint.canonical_host).unwrap_or(&empty);
     let extra = if canonical_host {
         &empty
     } else {
-        lint.debt.get(&lint.host).unwrap_or(&empty)
+        lint.debt.get(host).unwrap_or(&empty)
     };
     let allowed_for = |name: &String| {
         canonical
@@ -136,10 +202,8 @@ fn verdict(lint: &Lint, counts: &Counts) -> (bool, String) {
     }
     if !problems.is_empty() && !canonical_host {
         problems.push(format!(
-            "findings only {} sees can be recorded on {} with `{}`",
-            lint.host,
-            lint.host,
-            command(&lint.key)
+            "findings only {host} sees can be recorded with `{}`",
+            command(lint)
         ));
     }
     let listed = if canonical_host { canonical } else { extra };
@@ -148,9 +212,8 @@ fn verdict(lint: &Lint, counts: &Counts) -> (bool, String) {
         let allowed = allowed_for(name);
         if count < allowed {
             problems.push(format!(
-                "{name}: {count} finding(s), {allowed} listed in {DEBT_FILE} for {}; lower it with `{}`",
-                lint.host,
-                command(&lint.key)
+                "{name}: {count} finding(s), {allowed} listed in {DEBT_FILE} for {host}; lower it with `{}`",
+                command(lint)
             ));
         }
     }
@@ -165,51 +228,21 @@ fn verdict(lint: &Lint, counts: &Counts) -> (bool, String) {
     }
 }
 
-struct Target {
-    diagnostics: String,
-    key: String,
-}
-
-fn targets(lint: &Lint, batch: &str) -> Result<Vec<Target>, String> {
-    if batch.is_empty() {
-        if lint.key.is_empty() {
-            return Err(format!(
-                "{DEBT_KEY_ENV} is not set; run {UPDATE} on a <name>_lint_test"
-            ));
-        }
-        let diagnostics =
-            env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?;
-        return Ok(vec![Target {
-            diagnostics,
-            key: lint.key.clone(),
-        }]);
-    }
-    batch
-        .split(' ')
-        .filter(|entry| !entry.is_empty())
-        .map(|entry| {
-            let (key, files) = entry
-                .split_once('=')
-                .ok_or_else(|| format!("{BATCH_ENV}: {entry:?} is not key=files"))?;
-            Ok(Target {
-                diagnostics: files.replace(',', " "),
-                key: key.to_owned(),
-            })
-        })
-        .collect()
-}
-
 fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
-    let targets = targets(lint, batch)?;
-    let hint = targets
-        .first()
-        .map_or_else(String::new, |target| command(&target.key));
+    let mut targets = targets(batch)?;
+    if targets.is_empty() {
+        return Err(format!(
+            "no host to record here; run `{}` on a host that lints it",
+            command(lint)
+        ));
+    }
+    targets.sort_by_key(|target| target.host != lint.canonical_host);
     let root = env::var(WORKSPACE_ENV)
-        .map_err(|error| format!("{WORKSPACE_ENV}: {error}; run `{hint}`"))?;
+        .map_err(|error| format!("{WORKSPACE_ENV}: {error}; run `{}`", command(lint)))?;
     let path = PathBuf::from(root).join(DEBT_FILE);
     let measured = targets
         .iter()
-        .map(|target| measure(&target.diagnostics).map(|counts| (target.key.as_str(), counts)))
+        .map(|target| measure(&target.diagnostics).map(|counts| (target, counts)))
         .collect::<Result<Vec<_>, String>>()?;
     let mut file = fs::OpenOptions::new()
         .read(true)
@@ -223,14 +256,15 @@ fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
         .read_to_string(&mut text)
         .map_err(|error| format!("{}: {error}", path.display()))?;
     let mut table = table::parse(&text).map_err(|error| format!("{}: {error}", path.display()))?;
-    for &(key, ref counts) in &measured {
-        let entry = if lint.host == lint.canonical_host {
+    let mut hosts = BTreeMap::<&str, usize>::new();
+    for &(target, ref counts) in &measured {
+        let entry = if target.host == lint.canonical_host {
             counts.clone()
         } else {
             let empty = Counts::new();
             let canonical = table
                 .get(&lint.canonical_host)
-                .and_then(|hosts| hosts.get(key))
+                .and_then(|keys| keys.get(&target.key))
                 .unwrap_or(&empty);
             counts
                 .iter()
@@ -241,7 +275,9 @@ fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
                 })
                 .collect()
         };
-        table::set(&mut table, &lint.host, key, entry);
+        table::set(&mut table, &target.host, &target.key, entry);
+        let recorded = hosts.entry(target.host.as_str()).or_default();
+        *recorded = recorded.saturating_add(1);
     }
     let rendered = table::render(&table, &lint.canonical_host);
     let _start: u64 = file
@@ -251,17 +287,19 @@ fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
         .map_err(|error| format!("{}: {error}", path.display()))?;
     file.write_all(rendered.as_bytes())
         .map_err(|error| format!("{}: {error}", path.display()))?;
+    let summary: Vec<String> = hosts
+        .iter()
+        .map(|(host, count)| format!("{count} on {host}"))
+        .collect();
     Ok(format!(
-        "recorded {} lint target(s) on {} in {DEBT_FILE}",
-        measured.len(),
-        lint.host
+        "recorded {} lint target(s) in {DEBT_FILE}",
+        summary.join(", ")
     ))
 }
 
-fn measure(spec: &str) -> Result<Counts, String> {
-    let keys: Vec<&str> = spec.split(' ').filter(|key| !key.is_empty()).collect();
+fn measure(keys: &[String]) -> Result<Counts, String> {
     if keys.is_empty() {
-        return Err(format!("{DIAGNOSTICS_ENV} names no diagnostics file"));
+        return Err(format!("{LINTED_ENV} names no diagnostics file"));
     }
     let runfiles =
         runfiles::Runfiles::create().map_err(|error| format!("cannot open runfiles: {error}"))?;

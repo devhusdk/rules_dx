@@ -7,6 +7,7 @@ Use `dx lint`, `dx typecheck` and `dx format` to find and fix code problems befo
 ```sh
 tools/dx lint //...
 tools/dx lint --affected
+tools/dx lint --apply //cli/...
 tools/dx typecheck --fail-on error //cli/...
 tools/dx format --here
 tools/dx format --apply //cli/...
@@ -122,9 +123,13 @@ dx has no suppression of its own. Use the tool's native inline form:
 | --- | --- |
 | `0` | Success. |
 | `1` | Findings at or above `--fail-on`; any proposed change in a check; an incomplete result set; a target that did not converge; a conflicting or unapplied fix; a failed report write. |
-| `2` | Usage or scope error. |
+| `2` | Usage, scope or owner error. |
 | Bazel's code | Bazel failed. |
 | `128`+N | A signal stopped dx. |
+
+## Environment
+
+`NO_COLOR` and `BUILD_WORKSPACE_DIRECTORY` work as in every command; see [Environment](README.md#environment).
 
 ## Choose tools
 

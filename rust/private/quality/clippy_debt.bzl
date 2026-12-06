@@ -3425,11 +3425,11 @@ CLIPPY_DEBT = {
             "clippy::arbitrary_source_item_ordering": 1,
         },
         "rust/private/tools/clippy_findings:clippy_findings": {
-            "clippy::arbitrary_source_item_ordering": 2,
+            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::verbose_file_reads": 1,
         },
         "rust/private/tools/clippy_findings:clippy_findings_test": {
-            "clippy::arbitrary_source_item_ordering": 2,
+            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::verbose_file_reads": 1,
         },
         "rust/private/tools/topiary:dx_topiary_bin_test": {

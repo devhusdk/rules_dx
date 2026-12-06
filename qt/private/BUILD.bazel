@@ -70,10 +70,10 @@ genrule(
     name = "tidy_config",
     srcs = [
         "//core/quality/configs/clang_tidy:config.clang-tidy",
-        "qt.clang-tidy",
+        "qt_include_cleaner_ignore.txt",
     ],
     outs = ["tidy_config.clang-tidy"],
-    cmd = "cat $(SRCS) > $@",
+    cmd = "awk 'BEGIN { getline extra < \"$(location qt_include_cleaner_ignore.txt)\" } /^  misc-include-cleaner\\.IgnoreHeaders: / { $$0 = substr($$0, 1, length($$0) - 1) \";\" extra \"\\047\"; hit = 1 } { print } END { exit !hit }' $(location //core/quality/configs/clang_tidy:config.clang-tidy) > $@",
 )
 
 clang_tidy_profile(

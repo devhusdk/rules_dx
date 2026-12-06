@@ -1296,6 +1296,41 @@ fn unowned(
     }
 }
 
+fn new_package_scopes(
+    path: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    base: Option<(&Path, &str)>,
+) -> Option<Vec<String>> {
+    let (git, base) = base?;
+    let dir = path.rsplit_once('/')?.0;
+    let argv = vec![
+        git.to_string_lossy().into_owned(),
+        "ls-tree".to_owned(),
+        "--name-only".to_owned(),
+        base.to_owned(),
+        "--".to_owned(),
+        format!("./{dir}"),
+    ];
+    let listing = runner.run_query(&argv, workspace).ok()?;
+    if listing.code != Some(0i32) || !listing.stdout.is_empty() {
+        return None;
+    }
+    let mut scopes = vec![format!("//{dir}/...")];
+    let mut parent = dir;
+    while let Some((above, _)) = parent.rsplit_once('/') {
+        parent = above;
+        if dx_path::bazel_package::is_package_dir(&workspace.join(parent)) {
+            scopes.push(format!("//{parent}:all"));
+            return Some(scopes);
+        }
+    }
+    if dx_path::bazel_package::is_package_dir(workspace) {
+        scopes.push("//:all".to_owned());
+    }
+    Some(scopes)
+}
+
 fn adds_package(change: &dx_adopt::GitChange, path: &str) -> bool {
     change.path == path
         && matches!(
@@ -1511,11 +1546,12 @@ pub fn resolve_affected(
             match cache.file_label(workspace, &path, &path) {
                 Ok(label) if is_build_input(&path) => {
                     if adds_package(change, &path) {
-                        push_widened(
-                            &mut widened,
-                            "//...".to_owned(),
-                            format!("new package {path}"),
-                        );
+                        let reason = format!("new package {path}");
+                        for scope in new_package_scopes(&path, workspace, runner, base)
+                            .unwrap_or_else(|| vec!["//...".to_owned()])
+                        {
+                            push_widened(&mut widened, scope, reason.clone());
+                        }
                     } else if let Some(names) = edited_build_targets(&path, workspace, runner, base)
                     {
                         edited.push((path.clone(), label.clone(), names));
@@ -2336,6 +2372,63 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
             selection.widened[0].reason,
             "new package pkg/new/BUILD.bazel"
         );
+    }
+
+    #[test]
+    fn added_build_file_in_a_directory_new_since_the_base_scopes_to_it_and_its_parent() {
+        let cases = [
+            (
+                FakeQuery::ok(""),
+                "pkg",
+                vec!["//pkg/new/...", "//pkg:all"],
+            ),
+            (
+                FakeQuery::ok(""),
+                "",
+                vec!["//:all", "//pkg/new/..."],
+            ),
+            (
+                FakeQuery::ok("pkg/new/old.txt\n"),
+                "pkg",
+                vec!["//..."],
+            ),
+            (
+                FakeQuery::failed("fatal: Not a valid object name base"),
+                "pkg",
+                vec!["//..."],
+            ),
+        ];
+        for (listing, parent_package, want) in cases {
+            let scratch = dx_test_scratch::scratch("dx-changed-build-new-dir-").unwrap();
+            let workspace = scratch.path().to_path_buf();
+            write(&workspace, "BUILD.bazel", "").unwrap();
+            if parent_package == "pkg" {
+                write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+            }
+            write(&workspace, "pkg/new/BUILD.bazel", "").unwrap();
+            let query = FakeQuery::new(vec![listing, graph(&[])]);
+            let selection = resolve_affected(
+                &[change("pkg/new/BUILD.bazel", dx_adopt::ChangeKind::Added)],
+                &workspace,
+                &query,
+                &[],
+                &[],
+                Some(base()),
+            )
+            .expect("new package resolves");
+            let scopes: Vec<&str> = selection
+                .widened
+                .iter()
+                .map(|widened| widened.scope.as_str())
+                .collect();
+            assert_eq!(scopes, want, "{parent_package}");
+            assert!(
+                selection
+                    .widened
+                    .iter()
+                    .all(|widened| widened.reason == "new package pkg/new/BUILD.bazel")
+            );
+        }
     }
 
     #[test]

@@ -516,13 +516,13 @@ impl ResolveError {
         result: &QueryResult,
     ) -> QueryFailure {
         let failure = QueryFailure::exited(result);
-        let (
-            Some(status),
-            QueryFailure::Exit {
-                excerpt,
-                status: _status,
-            },
-        ) = (result.code, &failure)
+        let Some(status) = result.code else {
+            return failure;
+        };
+        let QueryFailure::Exit {
+            ref excerpt,
+            status: ref _status,
+        } = failure
         else {
             return failure;
         };

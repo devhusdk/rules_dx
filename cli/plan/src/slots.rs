@@ -550,9 +550,10 @@ struct Resources {
 
 impl Gate {
     fn admit(&self, waited: Duration, err: &mut dyn Write) -> Result<(), i32> {
-        let Some(&(ref workspace, ref limits)) = self.admission.as_ref() else {
+        let Some(admission) = self.admission.as_ref() else {
             return Ok(());
         };
+        let (workspace, limits) = (&admission.0, &admission.1);
         let layout = self.layout();
         let wait = admit::Wait {
             limit: self
@@ -883,8 +884,10 @@ impl Gate {
                 if let Some(signo) = dx_process_core::interrupted() {
                     return Err(Stop::Signal(signo));
                 }
-                if let Some(&Busy(ref holder)) =
-                    error.get_ref().and_then(|inner| inner.downcast_ref())
+                if let Some(holder) = error
+                    .get_ref()
+                    .and_then(|inner| inner.downcast_ref::<Busy>())
+                    .map(|busy| &busy.0)
                 {
                     return Err(Stop::Busy(holder.clone()));
                 }
@@ -1437,7 +1440,7 @@ fn kept_workspaces(dir: &Path, indices: impl Iterator<Item = usize>, own: &str) 
         .filter_map(|path| read(&path));
     let waiters = tickets(dir)
         .into_iter()
-        .filter(|&(_, ref path)| waiting(path))
+        .filter(|entry| waiting(&entry.1))
         .filter_map(|(_, path)| read(&label_path(&path)).or_else(|| read(&path)));
     let mut kept: Vec<PathBuf> = Vec::new();
     for label in iter::once(own.to_owned()).chain(holders).chain(waiters) {
@@ -1672,8 +1675,8 @@ fn pass_ahead(
         return None;
     }
     let (taken, skipped) = scan(dir, 0..layout.count, label, allowed);
-    for &(ref path, ref error) in &skipped {
-        on_skip(path, error);
+    for skip in &skipped {
+        on_skip(&skip.0, &skip.1);
     }
     let mut slot = taken.ok().flatten()?;
     slot.reserve = held;
@@ -1741,8 +1744,8 @@ fn acquire_reserving(
             if pending.is_empty() && !held_back {
                 let (taken, skipped) = scan(dir, 0..layout.count, label, &|_| true);
                 let taken = taken?;
-                for &(ref path, ref error) in &skipped {
-                    on_skip(path, error);
+                for skip in &skipped {
+                    on_skip(&skip.0, &skip.1);
                 }
                 if let Some(mut slot) = taken {
                     slot.reserve = held;

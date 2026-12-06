@@ -325,16 +325,16 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
 
     let mut files = Vec::with_capacity(payload.files.len());
     for file in &payload.files {
-        let change = match (&file.create_content, &file.original_content) {
-            (&Some(_), &Some(_)) => {
+        let change = match (file.create_content.as_ref(), file.original_content.as_ref()) {
+            (Some(_), Some(_)) => {
                 return Err(FinalizeError::Malformed(format!(
                     "contradictory file {:?}: both create and modify content",
                     file.path,
                 )));
             }
-            (Some(content), &None) => file_result::Change::CreateContent(content.clone()),
-            (&None, original) => {
-                let content = original.clone().unwrap_or_default();
+            (Some(content), None) => file_result::Change::CreateContent(content.clone()),
+            (None, original) => {
+                let content = original.cloned().unwrap_or_default();
                 let edits = file
                     .edits
                     .iter()
@@ -469,12 +469,12 @@ fn write_checked(workspace: &Path, file: &FileResult) -> (WriteOutcome, &'static
         Err(err) if err.kind() == ErrorKind::NotFound => None,
         Err(_) => return (WriteOutcome::NotApplied, FAILURE_UNREADABLE_FILE),
     };
-    let unchanged = match (&file.change, &current) {
-        (Some(file_result::Change::CreateContent(_)), None) => true,
-        (Some(file_result::Change::Modification(modification)), Some(bytes)) => {
-            *bytes == modification.original_content
-        }
-        _ => false,
+    let unchanged = match file.change {
+        Some(file_result::Change::CreateContent(_)) => current.is_none(),
+        Some(file_result::Change::Modification(ref modification)) => current
+            .as_ref()
+            .is_some_and(|bytes| *bytes == modification.original_content),
+        None => false,
     };
     if !unchanged {
         return (WriteOutcome::NotApplied, FAILURE_WRITE_MISMATCH);

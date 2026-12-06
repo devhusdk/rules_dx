@@ -726,7 +726,9 @@ pub(crate) fn is_graph_query(argv: &[String]) -> bool {
     let Some((last, flags)) = argv.split_last() else {
         return false;
     };
-    let [head_flag, tail @ ..] = &QUERY_FLAGS;
+    let Some((head_flag, tail)) = QUERY_FLAGS.split_first() else {
+        return false;
+    };
     let Some(head_len) = flags.len().checked_sub(tail.len()) else {
         return false;
     };

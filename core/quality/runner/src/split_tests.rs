@@ -1466,6 +1466,46 @@ fn taplo_pins_the_local_stand_in_for_a_remote_schema_in_plan_and_parse() {
     );
 }
 
+#[test]
+fn trivy_config_scans_a_chart_directory_in_plan_and_parse() {
+    let chart = Tool {
+        class: "helm",
+        file: "charts/app/templates/pod.yaml",
+        id: "trivy_config",
+    };
+    let (dir, root, request) = tool_request(&chart, "lint", "kind: Pod\n");
+    let context = root.join("context.json");
+    fs::write(&context, r#"{"chart_root":"charts/app"}"#).unwrap();
+    with_tool_files(&request, "trivy_config", &[("dx-helm/context.json", &context)]);
+    let (plan_path, planned) = planned_from(&root, &request);
+    let checks = &planned.stages[0].checks;
+    assert_eq!(checks.len(), 1, "one scan over the chart, not one per file");
+    let argv = &checks[0].command.argv;
+    let scanned = Path::new(SCRATCH).join("charts/app");
+    assert_eq!(
+        argv.last().map(String::as_str),
+        scanned.to_str(),
+        "{argv:?}"
+    );
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut ran = run(argv[1..].to_vec(), 0i32, Vec::new());
+    ran.stdout = br#"{"Results":[{"Target":"templates/pod.yaml","Misconfigurations":[{"ID":"KSV001","Title":"privileged","Severity":"HIGH","CauseMetadata":{"StartLine":3}}]}]}"#.to_vec();
+    let mut found = capture(vec![ran]);
+    found.convergence = Convergence::Stable;
+    found.rounds = 1;
+    let result = parsed(&fixture, &found).unwrap();
+    assert_eq!(result.initial_diagnostics.len(), 1, "{result:?}");
+    assert_eq!(
+        result.initial_diagnostics[0].path,
+        "charts/app/templates/pod.yaml"
+    );
+}
+
 const CUE: Tool = Tool {
     class: "cue",
     file: "pkg/a.cue",

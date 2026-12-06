@@ -227,7 +227,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
 
 /// Whether the tool reads its tool files itself, so the plan and the parse must load the ones the full runner loads.
 pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
-    tool_id == "taplo"
+    matches!(tool_id, "taplo" | "trivy_config")
 }
 
 /// Whether the tool refuses to spawn unless the staged tool files name what its compile step wrote.
@@ -999,25 +999,38 @@ fn terraform(
     Ok(explicit)
 }
 
-/// Per staged file, the module-source preflight for a Terraform file, then `trivy config` over it when the preflight found nothing. Charts and bicep files scan through their own flows, which have no split plan.
+/// Per staged file, the module-source preflight for a Terraform file, then `trivy config` over it when the preflight found nothing; one `trivy config` over the chart directory for a chart. Bicep files scan through their own flow, which has no split plan.
 fn trivy_config(input: &CheckInput<'_>, files: &[String]) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "trivy_config";
-    if helm_chart_root(input.tool).is_some()
-        || input
-            .tool
-            .path_tools
-            .iter()
-            .any(|helper| helper.name == "bicep")
+    if input
+        .tool
+        .path_tools
+        .iter()
+        .any(|helper| helper.name == "bicep")
     {
         return Err(execution(
             TOOL,
-            format!("{TOOL} has no split plan for charts and bicep files"),
+            format!("{TOOL} has no split plan for bicep files"),
         ));
     }
     let owned = trivy_severities(TOOL, input.tool, input.config)?;
     let severities: Vec<&str> = owned.iter().map(String::as_str).collect();
     let cache = input.scratch_root.join("dx-trivy-cache");
     let mut explicit = Explicit::default();
+    if let Some(chart_root) = helm_chart_root(input.tool) {
+        let chart = if chart_root.is_empty() {
+            input.scratch_root.to_path_buf()
+        } else {
+            staged_path(input.scratch_root, &chart_root)
+        };
+        explicit.invocations.push(commands::trivy_config_check(
+            &input.tool.binary,
+            &chart,
+            &cache,
+            &severities,
+        ));
+        return Ok(explicit);
+    }
     for name in files {
         let file = staged_path(input.scratch_root, name);
         if terraform_preflight::is_terraform(&file) {

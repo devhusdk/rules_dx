@@ -7,6 +7,7 @@
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+    #[cfg(not(windows))]
     use std::process::Command;
     use std::{env, fs};
 

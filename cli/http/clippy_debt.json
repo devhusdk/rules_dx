@@ -1,0 +1,47 @@
+{
+  "linux_x86_64": {
+    "dx_http": {
+      "clippy::absolute_paths": 5,
+      "clippy::arithmetic_side_effects": 3,
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 3,
+      "clippy::exhaustive_structs": 2,
+      "clippy::impl_trait_in_params": 1,
+      "clippy::missing_trait_methods": 4,
+      "clippy::needless_pass_by_value": 1,
+      "clippy::option_if_let_else": 1,
+      "clippy::pub_use": 2,
+      "clippy::redundant_closure_for_method_calls": 1,
+      "clippy::shadow_reuse": 5,
+      "clippy::shadow_unrelated": 2,
+      "clippy::single_char_lifetime_names": 2,
+      "clippy::struct_field_names": 1,
+      "unused_results": 3,
+      "variant_size_differences": 1
+    },
+    "dx_http_test": {
+      "clippy::absolute_paths": 5,
+      "clippy::arithmetic_side_effects": 3,
+      "clippy::as_conversions": 4,
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 3,
+      "clippy::exhaustive_structs": 2,
+      "clippy::impl_trait_in_params": 1,
+      "clippy::missing_trait_methods": 4,
+      "clippy::needless_pass_by_value": 1,
+      "clippy::option_if_let_else": 1,
+      "clippy::or_fun_call": 1,
+      "clippy::pub_use": 2,
+      "clippy::redundant_closure_for_method_calls": 1,
+      "clippy::rest_pattern_accessible_field": 4,
+      "clippy::shadow_reuse": 10,
+      "clippy::shadow_unrelated": 9,
+      "clippy::single_char_lifetime_names": 2,
+      "clippy::struct_field_names": 1,
+      "clippy::verbose_file_reads": 1,
+      "trivial_casts": 4,
+      "unused_results": 11,
+      "variant_size_differences": 1
+    }
+  }
+}

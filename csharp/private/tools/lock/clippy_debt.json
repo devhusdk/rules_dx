@@ -1,0 +1,18 @@
+{
+  "linux_x86_64": {
+    "nuget_lock_lib": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 3,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_structs": 3,
+      "clippy::missing_trait_methods": 1,
+      "clippy::option_if_let_else": 1,
+      "clippy::or_fun_call": 1,
+      "clippy::shadow_reuse": 1,
+      "clippy::single_char_lifetime_names": 2,
+      "missing_debug_implementations": 1,
+      "unused_qualifications": 1,
+      "unused_results": 12
+    }
+  }
+}

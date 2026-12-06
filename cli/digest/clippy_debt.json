@@ -1,0 +1,23 @@
+{
+  "linux_x86_64": {
+    "dx_digest": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::impl_trait_in_params": 1,
+      "clippy::missing_trait_methods": 4,
+      "clippy::option_if_let_else": 2,
+      "missing_debug_implementations": 1
+    },
+    "dx_digest_test": {
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::impl_trait_in_params": 1,
+      "clippy::integer_division_remainder_used": 1,
+      "clippy::missing_trait_methods": 20,
+      "clippy::option_if_let_else": 2,
+      "missing_debug_implementations": 1,
+      "unused_results": 8
+    }
+  }
+}

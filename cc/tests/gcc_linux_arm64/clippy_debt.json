@@ -1,0 +1,11 @@
+{
+  "linux_arm64": {
+    "archive_test": {
+      "clippy::tests_outside_test_module": 2
+    },
+    "native_arm64_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::tests_outside_test_module": 1
+    }
+  }
+}

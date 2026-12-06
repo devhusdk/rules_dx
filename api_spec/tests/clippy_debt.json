@@ -1,0 +1,11 @@
+{
+  "linux_x86_64": {
+    "client_rust_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::expect_used": 5,
+      "clippy::indexing_slicing": 1,
+      "clippy::tests_outside_test_module": 1,
+      "unused_results": 1
+    }
+  }
+}

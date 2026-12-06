@@ -1,0 +1,20 @@
+{
+  "linux_x86_64": {
+    "lua_lock": {
+      "clippy::print_stderr": 1,
+      "clippy::shadow_reuse": 1
+    },
+    "lua_lock_lib": {
+      "clippy::arithmetic_side_effects": 28,
+      "clippy::case_sensitive_file_extension_comparisons": 1,
+      "clippy::missing_inline_in_public_items": 1,
+      "clippy::needless_borrowed_reference": 2,
+      "clippy::print_stderr": 1,
+      "clippy::shadow_reuse": 6,
+      "clippy::shadow_unrelated": 2,
+      "clippy::single_char_lifetime_names": 3,
+      "clippy::unused_self": 1,
+      "missing_debug_implementations": 1
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "linux_x86_64": {
+    "dx_bep": {
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_enums": 4,
+      "clippy::exhaustive_structs": 16,
+      "clippy::field_scoped_visibility_modifiers": 1,
+      "clippy::missing_trait_methods": 60,
+      "clippy::module_name_repetitions": 3,
+      "clippy::option_if_let_else": 1,
+      "clippy::pub_use": 6,
+      "clippy::shadow_reuse": 10,
+      "clippy::shadow_unrelated": 2,
+      "clippy::type_complexity": 1,
+      "unused_results": 1
+    },
+    "dx_bep_test": {
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_enums": 4,
+      "clippy::exhaustive_structs": 16,
+      "clippy::field_scoped_visibility_modifiers": 1,
+      "clippy::missing_trait_methods": 76,
+      "clippy::module_name_repetitions": 3,
+      "clippy::option_if_let_else": 1,
+      "clippy::panic_in_result_fn": 1,
+      "clippy::pathbuf_init_then_push": 1,
+      "clippy::pub_use": 6,
+      "clippy::rest_pattern_accessible_field": 17,
+      "clippy::shadow_reuse": 10,
+      "clippy::shadow_unrelated": 3,
+      "clippy::type_complexity": 1,
+      "unused_results": 3
+    }
+  }
+}

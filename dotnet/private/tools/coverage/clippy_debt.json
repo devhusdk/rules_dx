@@ -1,0 +1,18 @@
+{
+  "windows_arm64": {
+    "dx_coverlet": {
+      "clippy::absolute_paths": 2
+    },
+    "dx_coverlet_test": {
+      "clippy::absolute_paths": 2
+    }
+  },
+  "windows_x86_64": {
+    "dx_coverlet": {
+      "clippy::absolute_paths": 2
+    },
+    "dx_coverlet_test": {
+      "clippy::absolute_paths": 2
+    }
+  }
+}

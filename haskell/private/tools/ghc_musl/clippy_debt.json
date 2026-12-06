@@ -1,0 +1,18 @@
+{
+  "linux_x86_64": {
+    "ghc_musl": {
+      "clippy::exhaustive_structs": 2,
+      "clippy::literal_string_with_formatting_args": 1,
+      "clippy::pathbuf_init_then_push": 1,
+      "clippy::print_stderr": 1,
+      "clippy::std_instead_of_alloc": 1
+    },
+    "ghc_musl_test": {
+      "clippy::exhaustive_structs": 2,
+      "clippy::literal_string_with_formatting_args": 1,
+      "clippy::pathbuf_init_then_push": 1,
+      "clippy::print_stderr": 1,
+      "clippy::std_instead_of_alloc": 1
+    }
+  }
+}

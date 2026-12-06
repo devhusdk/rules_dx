@@ -1,0 +1,56 @@
+{
+  "macos_arm64": {
+    "dx_process": {
+      "clippy::absolute_paths": 1,
+      "clippy::missing_inline_in_public_items": 1,
+      "clippy::must_use_candidate": 1
+    },
+    "dx_process_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::missing_inline_in_public_items": 1,
+      "clippy::must_use_candidate": 1
+    }
+  },
+  "macos_x86_64": {
+    "dx_process": {
+      "clippy::absolute_paths": 1,
+      "clippy::missing_inline_in_public_items": 1,
+      "clippy::must_use_candidate": 1
+    },
+    "dx_process_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::missing_inline_in_public_items": 1,
+      "clippy::must_use_candidate": 1
+    }
+  },
+  "windows_arm64": {
+    "dx_process": {
+      "clippy::absolute_paths": 1,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_inline_in_public_items": 1,
+      "clippy::must_use_candidate": 1
+    },
+    "dx_process_test": {
+      "clippy::absolute_paths": 9,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_inline_in_public_items": 1,
+      "clippy::must_use_candidate": 1,
+      "unused_results": 2
+    }
+  },
+  "windows_x86_64": {
+    "dx_process": {
+      "clippy::absolute_paths": 1,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_inline_in_public_items": 1,
+      "clippy::must_use_candidate": 1
+    },
+    "dx_process_test": {
+      "clippy::absolute_paths": 9,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_inline_in_public_items": 1,
+      "clippy::must_use_candidate": 1,
+      "unused_results": 2
+    }
+  }
+}

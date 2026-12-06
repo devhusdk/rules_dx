@@ -1,0 +1,41 @@
+{
+  "linux_x86_64": {
+    "dx_path": {
+      "clippy::exhaustive_enums": 5,
+      "clippy::exhaustive_structs": 1,
+      "clippy::module_name_repetitions": 8,
+      "clippy::pub_use": 6
+    },
+    "dx_path_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::exhaustive_enums": 5,
+      "clippy::exhaustive_structs": 1,
+      "clippy::module_name_repetitions": 8,
+      "clippy::pub_use": 6
+    }
+  },
+  "windows_arm64": {
+    "dx_path": {
+      "clippy::absolute_paths": 1
+    },
+    "dx_path_test": {
+      "clippy::absolute_paths": 4,
+      "clippy::non_ascii_literal": 2,
+      "clippy::shadow_reuse": 1,
+      "clippy::unused_trait_names": 1,
+      "unused_qualifications": 2
+    }
+  },
+  "windows_x86_64": {
+    "dx_path": {
+      "clippy::absolute_paths": 1
+    },
+    "dx_path_test": {
+      "clippy::absolute_paths": 4,
+      "clippy::non_ascii_literal": 2,
+      "clippy::shadow_reuse": 1,
+      "clippy::unused_trait_names": 1,
+      "unused_qualifications": 2
+    }
+  }
+}

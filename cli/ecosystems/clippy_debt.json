@@ -1,0 +1,18 @@
+{
+  "linux_x86_64": {
+    "dx_ecosystems": {
+      "clippy::exhaustive_enums": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::shadow_reuse": 4,
+      "clippy::struct_excessive_bools": 1,
+      "unused_extern_crates": 1
+    },
+    "dx_ecosystems_test": {
+      "clippy::assertions_on_result_states": 2,
+      "clippy::exhaustive_enums": 2,
+      "clippy::pattern_type_mismatch": 4,
+      "clippy::shadow_reuse": 4,
+      "clippy::struct_excessive_bools": 1
+    }
+  }
+}

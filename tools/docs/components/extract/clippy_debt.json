@@ -1,0 +1,27 @@
+{
+  "linux_x86_64": {
+    "dx_docs_component_extract": {
+      "clippy::as_conversions": 2,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 2,
+      "clippy::missing_trait_methods": 2,
+      "clippy::option_if_let_else": 1,
+      "clippy::pattern_type_mismatch": 2,
+      "clippy::pub_use": 1,
+      "clippy::rest_pattern_accessible_field": 6,
+      "clippy::use_debug": 1
+    },
+    "dx_docs_component_extract_test": {
+      "clippy::as_conversions": 9,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 2,
+      "clippy::missing_trait_methods": 2,
+      "clippy::option_if_let_else": 1,
+      "clippy::pattern_type_mismatch": 2,
+      "clippy::pub_use": 1,
+      "clippy::rest_pattern_accessible_field": 10,
+      "clippy::use_debug": 1,
+      "trivial_casts": 1
+    }
+  }
+}

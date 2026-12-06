@@ -1,0 +1,17 @@
+{
+  "linux_x86_64": {
+    "dx_exec_audit": {
+      "clippy::cognitive_complexity": 1,
+      "clippy::filetype_is_file": 1,
+      "clippy::pub_use": 1,
+      "clippy::unneeded_field_pattern": 24
+    },
+    "dx_exec_audit_test": {
+      "clippy::cognitive_complexity": 1,
+      "clippy::filetype_is_file": 1,
+      "clippy::missing_trait_methods": 2,
+      "clippy::pub_use": 1,
+      "clippy::unneeded_field_pattern": 24
+    }
+  }
+}

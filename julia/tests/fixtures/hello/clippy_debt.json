@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "relocate_test": {
+      "clippy::shadow_reuse": 1
+    }
+  }
+}

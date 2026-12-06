@@ -1,0 +1,32 @@
+{
+  "linux_x86_64": {
+    "fake_tool": {
+      "clippy::pattern_type_mismatch": 1
+    },
+    "quality_exec_lib": {
+      "clippy::absolute_paths": 6,
+      "clippy::format_push_string": 6,
+      "clippy::module_name_repetitions": 1,
+      "clippy::needless_borrowed_reference": 2,
+      "clippy::nonminimal_bool": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::pub_use": 1,
+      "clippy::shadow_reuse": 1,
+      "clippy::struct_excessive_bools": 1
+    },
+    "quality_exec_test": {
+      "clippy::absolute_paths": 18,
+      "clippy::default_numeric_fallback": 6,
+      "clippy::field_reassign_with_default": 2,
+      "clippy::format_push_string": 6,
+      "clippy::module_name_repetitions": 1,
+      "clippy::needless_borrowed_reference": 2,
+      "clippy::needless_collect": 1,
+      "clippy::nonminimal_bool": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::pub_use": 1,
+      "clippy::shadow_reuse": 5,
+      "clippy::struct_excessive_bools": 1
+    }
+  }
+}

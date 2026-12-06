@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "wasi_guest_test": {
+      "clippy::absolute_paths": 3
+    }
+  }
+}

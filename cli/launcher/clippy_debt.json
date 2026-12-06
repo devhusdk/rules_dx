@@ -1,0 +1,16 @@
+{
+  "linux_x86_64": {
+    "exec_launcher": {
+      "clippy::absolute_paths": 1,
+      "clippy::assigning_clones": 1,
+      "clippy::inline_trait_bounds": 1,
+      "clippy::pattern_type_mismatch": 3
+    },
+    "exec_launcher_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::assigning_clones": 1,
+      "clippy::inline_trait_bounds": 1,
+      "clippy::pattern_type_mismatch": 3
+    }
+  }
+}

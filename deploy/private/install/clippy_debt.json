@@ -1,0 +1,23 @@
+{
+  "linux_x86_64": {
+    "cosign_real_test": {
+      "clippy::shadow_reuse": 3,
+      "clippy::shadow_unrelated": 1,
+      "unused_results": 1
+    },
+    "dx_install_tools": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 3,
+      "clippy::missing_trait_methods": 5,
+      "clippy::pattern_type_mismatch": 2,
+      "clippy::rest_pattern_accessible_field": 6
+    },
+    "dx_install_tools_test": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 3,
+      "clippy::missing_trait_methods": 5,
+      "clippy::pattern_type_mismatch": 2,
+      "clippy::rest_pattern_accessible_field": 10
+    }
+  }
+}

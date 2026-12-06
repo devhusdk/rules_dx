@@ -1,0 +1,85 @@
+{
+  "linux_x86_64": {
+    "dx_symbols": {
+      "clippy::absolute_paths": 1,
+      "clippy::match_same_arms": 1,
+      "clippy::missing_trait_methods": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rest_pattern_accessible_field": 19,
+      "clippy::shadow_reuse": 1
+    },
+    "dx_symbols_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::match_same_arms": 1,
+      "clippy::missing_trait_methods": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rest_pattern_accessible_field": 20,
+      "clippy::shadow_reuse": 1
+    },
+    "symbols_dsym": {
+      "clippy::absolute_paths": 1
+    },
+    "symbols_pdb": {
+      "clippy::absolute_paths": 1
+    },
+    "symbols_split": {
+      "clippy::absolute_paths": 1
+    },
+    "symbols_test": {
+      "clippy::similar_names": 1,
+      "unused_results": 2
+    }
+  },
+  "macos_arm64": {
+    "dsym_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::assert_is_empty": 1,
+      "clippy::panic": 3,
+      "clippy::similar_names": 1,
+      "clippy::str_to_string": 1,
+      "clippy::tests_outside_test_module": 3,
+      "clippy::unwrap_used": 1
+    }
+  },
+  "macos_x86_64": {
+    "dsym_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::assert_is_empty": 1,
+      "clippy::panic": 3,
+      "clippy::similar_names": 1,
+      "clippy::str_to_string": 1,
+      "clippy::tests_outside_test_module": 3,
+      "clippy::unwrap_used": 1
+    }
+  },
+  "windows_arm64": {
+    "pdb_test": {
+      "clippy::absolute_paths": 6,
+      "clippy::format_collect": 1,
+      "clippy::integer_division": 1,
+      "clippy::integer_division_remainder_used": 1,
+      "clippy::missing_assert_message": 1,
+      "clippy::panic": 3,
+      "clippy::shadow_reuse": 1,
+      "clippy::similar_names": 1,
+      "clippy::tests_outside_test_module": 6,
+      "clippy::unwrap_used": 3,
+      "unused_results": 2
+    }
+  },
+  "windows_x86_64": {
+    "pdb_test": {
+      "clippy::absolute_paths": 6,
+      "clippy::format_collect": 1,
+      "clippy::integer_division": 1,
+      "clippy::integer_division_remainder_used": 1,
+      "clippy::missing_assert_message": 1,
+      "clippy::panic": 3,
+      "clippy::shadow_reuse": 1,
+      "clippy::similar_names": 1,
+      "clippy::tests_outside_test_module": 6,
+      "clippy::unwrap_used": 3,
+      "unused_results": 2
+    }
+  }
+}

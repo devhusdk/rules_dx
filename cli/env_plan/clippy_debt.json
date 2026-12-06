@@ -1,0 +1,13 @@
+{
+  "linux_x86_64": {
+    "dx_env_plan": {
+      "clippy::exhaustive_enums": 3,
+      "clippy::exhaustive_structs": 4
+    },
+    "dx_env_plan_test": {
+      "clippy::exhaustive_enums": 3,
+      "clippy::exhaustive_structs": 4,
+      "clippy::unneeded_field_pattern": 4
+    }
+  }
+}

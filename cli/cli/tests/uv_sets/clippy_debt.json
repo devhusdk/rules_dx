@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "uv_sets_test": {
+      "clippy::option_if_let_else": 1
+    }
+  }
+}

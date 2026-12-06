@@ -1,0 +1,26 @@
+{
+  "linux_x86_64": {
+    "dx_lock": {
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 6,
+      "clippy::missing_trait_methods": 2,
+      "clippy::pub_use": 3,
+      "clippy::rest_pattern_accessible_field": 4
+    },
+    "dx_lock_test": {
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 6,
+      "clippy::missing_trait_methods": 2,
+      "clippy::pub_use": 3,
+      "clippy::rest_pattern_accessible_field": 4
+    },
+    "dx_lock_testing": {
+      "clippy::exhaustive_structs": 1
+    },
+    "dx_lock_testing_test": {
+      "clippy::exhaustive_structs": 1
+    }
+  }
+}

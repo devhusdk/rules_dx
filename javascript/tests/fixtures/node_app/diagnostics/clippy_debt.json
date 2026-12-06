@@ -1,0 +1,10 @@
+{
+  "linux_x86_64": {
+    "diagnostics_test": {
+      "clippy::expect_used": 2
+    },
+    "format_test": {
+      "clippy::literal_string_with_formatting_args": 1
+    }
+  }
+}

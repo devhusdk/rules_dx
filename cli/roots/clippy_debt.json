@@ -1,0 +1,12 @@
+{
+  "linux_x86_64": {
+    "dx_roots": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::renamed_function_params": 1
+    },
+    "dx_roots_test": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::renamed_function_params": 1
+    }
+  }
+}

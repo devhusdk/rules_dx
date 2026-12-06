@@ -1,0 +1,56 @@
+{
+  "linux_x86_64": {
+    "dx_exec_update": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 3,
+      "clippy::else_if_without_else": 4,
+      "clippy::iter_with_drain": 1,
+      "clippy::needless_pass_by_ref_mut": 1,
+      "clippy::option_if_let_else": 4,
+      "clippy::or_fun_call": 1,
+      "clippy::pub_use": 4,
+      "clippy::rest_pattern_accessible_field": 52,
+      "clippy::similar_names": 1,
+      "clippy::too_many_lines": 2,
+      "clippy::unneeded_field_pattern": 11,
+      "clippy::useless_let_if_seq": 1,
+      "clippy::wildcard_enum_match_arm": 2
+    },
+    "dx_exec_update_test": {
+      "clippy::absolute_paths": 6,
+      "clippy::arithmetic_side_effects": 4,
+      "clippy::as_conversions": 3,
+      "clippy::default_trait_access": 3,
+      "clippy::else_if_without_else": 4,
+      "clippy::iter_with_drain": 1,
+      "clippy::literal_string_with_formatting_args": 1,
+      "clippy::missing_trait_methods": 42,
+      "clippy::needless_pass_by_ref_mut": 1,
+      "clippy::needless_pass_by_value": 1,
+      "clippy::option_if_let_else": 4,
+      "clippy::or_fun_call": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::pub_use": 4,
+      "clippy::rest_pattern_accessible_field": 53,
+      "clippy::similar_names": 1,
+      "clippy::too_many_lines": 2,
+      "clippy::unneeded_field_pattern": 11,
+      "clippy::unused_self": 1,
+      "clippy::unwrap_in_result": 3,
+      "clippy::useless_let_if_seq": 1,
+      "clippy::wildcard_enum_match_arm": 2,
+      "trivial_casts": 3,
+      "unused_qualifications": 5
+    }
+  },
+  "windows_arm64": {
+    "dx_exec_update_test": {
+      "unused_imports": 3
+    }
+  },
+  "windows_x86_64": {
+    "dx_exec_update_test": {
+      "unused_imports": 3
+    }
+  }
+}

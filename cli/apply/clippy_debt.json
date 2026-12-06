@@ -1,0 +1,17 @@
+{
+  "linux_x86_64": {
+    "dx_apply": {
+      "clippy::exhaustive_enums": 4,
+      "clippy::exhaustive_structs": 6,
+      "clippy::module_name_repetitions": 4,
+      "clippy::pub_use": 4
+    },
+    "dx_apply_test": {
+      "clippy::exhaustive_enums": 4,
+      "clippy::exhaustive_structs": 6,
+      "clippy::module_name_repetitions": 4,
+      "clippy::pub_use": 4,
+      "clippy::rest_pattern_accessible_field": 1
+    }
+  }
+}

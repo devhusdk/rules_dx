@@ -1,0 +1,129 @@
+{
+  "linux_x86_64": {
+    "app_check_test": {
+      "clippy::absolute_paths": 12,
+      "clippy::indexing_slicing": 2,
+      "clippy::missing_assert_message": 3,
+      "clippy::option_if_let_else": 1,
+      "clippy::panic": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::pattern_type_mismatch": 2,
+      "clippy::single_char_lifetime_names": 1,
+      "clippy::tests_outside_test_module": 14,
+      "clippy::unwrap_used": 10,
+      "elided_lifetimes_in_paths": 2
+    },
+    "apple_ops": {
+      "clippy::print_stderr": 1
+    },
+    "codesign_test": {
+      "clippy::absolute_paths": 15,
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::as_conversions": 1,
+      "clippy::indexing_slicing": 2,
+      "clippy::match_same_arms": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::tests_outside_test_module": 8,
+      "clippy::unwrap_used": 9,
+      "trivial_casts": 1
+    },
+    "export_test": {
+      "clippy::absolute_paths": 8,
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::indexing_slicing": 1,
+      "clippy::match_same_arms": 1,
+      "clippy::missing_assert_message": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::tests_outside_test_module": 10,
+      "clippy::unwrap_used": 14
+    },
+    "library_check_test": {
+      "clippy::missing_assert_message": 3,
+      "clippy::panic": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::tests_outside_test_module": 7,
+      "clippy::unwrap_used": 1
+    },
+    "notarize_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::tests_outside_test_module": 7,
+      "clippy::unwrap_used": 3
+    },
+    "ops": {
+      "clippy::arithmetic_side_effects": 18,
+      "clippy::as_conversions": 7,
+      "clippy::else_if_without_else": 3,
+      "clippy::exhaustive_structs": 9,
+      "clippy::filetype_is_file": 1,
+      "clippy::format_push_string": 1,
+      "clippy::impl_trait_in_params": 3,
+      "clippy::integer_division": 10,
+      "clippy::integer_division_remainder_used": 12,
+      "clippy::modulo_arithmetic": 2,
+      "clippy::option_if_let_else": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::pattern_type_mismatch": 8,
+      "clippy::print_stderr": 10,
+      "clippy::print_stdout": 4,
+      "clippy::redundant_type_annotations": 1,
+      "clippy::shadow_reuse": 3,
+      "clippy::shadow_unrelated": 1,
+      "clippy::similar_names": 1,
+      "clippy::single_char_lifetime_names": 9,
+      "clippy::std_instead_of_alloc": 3,
+      "clippy::std_instead_of_core": 1,
+      "clippy::too_many_lines": 1,
+      "clippy::unnecessary_wraps": 1,
+      "missing_copy_implementations": 1,
+      "missing_debug_implementations": 5,
+      "unused_results": 1
+    },
+    "run_macos_test": {
+      "clippy::absolute_paths": 4,
+      "clippy::indexing_slicing": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::tests_outside_test_module": 6,
+      "clippy::unwrap_used": 1
+    },
+    "simctl_test": {
+      "clippy::absolute_paths": 9,
+      "clippy::clone_on_ref_ptr": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::tests_outside_test_module": 11
+    },
+    "swift_test": {
+      "clippy::partial_pub_fields": 1,
+      "clippy::tests_outside_test_module": 4
+    },
+    "test_sim_test": {
+      "clippy::as_conversions": 1,
+      "clippy::clone_on_ref_ptr": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::tests_outside_test_module": 10,
+      "trivial_casts": 1,
+      "unused_results": 1
+    },
+    "xcframework_check_test": {
+      "clippy::as_conversions": 1,
+      "clippy::indexing_slicing": 3,
+      "clippy::missing_assert_message": 2,
+      "clippy::option_if_let_else": 1,
+      "clippy::panic": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::tests_outside_test_module": 14,
+      "clippy::unwrap_used": 10,
+      "trivial_casts": 1,
+      "unused_results": 1
+    },
+    "xcode_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::tests_outside_test_module": 7,
+      "clippy::unwrap_used": 1,
+      "unused_results": 2
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "consumer_wasi_run_test": {
+      "clippy::similar_names": 1
+    }
+  }
+}

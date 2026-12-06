@@ -1,0 +1,23 @@
+{
+  "linux_x86_64": {
+    "jvm_config_test": {
+      "clippy::absolute_paths": 10,
+      "clippy::arithmetic_side_effects": 9,
+      "clippy::big_endian_bytes": 1,
+      "clippy::expect_used": 4,
+      "clippy::indexing_slicing": 4,
+      "clippy::panic": 18,
+      "clippy::pattern_type_mismatch": 4,
+      "clippy::std_instead_of_alloc": 3,
+      "clippy::string_slice": 1,
+      "clippy::tests_outside_test_module": 3,
+      "clippy::unnecessary_debug_formatting": 10,
+      "unused_results": 5
+    },
+    "pkl_lsp_smoke_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::panic": 2,
+      "clippy::tests_outside_test_module": 2
+    }
+  }
+}

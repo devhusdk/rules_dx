@@ -1,0 +1,26 @@
+{
+  "linux_x86_64": {
+    "dx_docs_lua_extract": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rest_pattern_accessible_field": 7,
+      "clippy::shadow_reuse": 2,
+      "clippy::shadow_unrelated": 3,
+      "clippy::single_char_lifetime_names": 3,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::use_debug": 1
+    },
+    "dx_docs_lua_extract_test": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rest_pattern_accessible_field": 11,
+      "clippy::shadow_reuse": 2,
+      "clippy::shadow_unrelated": 9,
+      "clippy::single_char_lifetime_names": 4,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::use_debug": 1
+    }
+  }
+}

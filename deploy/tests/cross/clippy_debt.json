@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "cross_archive_test": {
+      "clippy::little_endian_bytes": 2
+    }
+  }
+}

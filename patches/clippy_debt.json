@@ -1,0 +1,9 @@
+{
+  "linux_x86_64": {
+    "dx_user_patches": {
+      "clippy::exhaustive_structs": 2,
+      "missing_copy_implementations": 2,
+      "missing_debug_implementations": 2
+    }
+  }
+}

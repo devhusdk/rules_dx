@@ -1,0 +1,10 @@
+{
+  "linux_x86_64": {
+    "appimage_arm64_test": {
+      "clippy::missing_asserts_for_indexing": 1
+    },
+    "appimage_test": {
+      "unused_results": 1
+    }
+  }
+}

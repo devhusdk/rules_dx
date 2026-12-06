@@ -1,0 +1,9 @@
+{
+  "linux_x86_64": {
+    "ops": {
+      "clippy::exhaustive_structs": 1,
+      "clippy::module_name_repetitions": 1,
+      "clippy::pattern_type_mismatch": 1
+    }
+  }
+}

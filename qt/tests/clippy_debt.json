@@ -1,0 +1,64 @@
+{
+  "linux_x86_64": {
+    "needs_test": {
+      "clippy::absolute_paths": 1
+    },
+    "qt_test": {
+      "clippy::absolute_paths": 2
+    }
+  },
+  "macos_arm64": {
+    "consumer_identity_test_macos_arm64": {
+      "clippy::absolute_paths": 1,
+      "clippy::case_sensitive_file_extension_comparisons": 1,
+      "clippy::else_if_without_else": 1,
+      "clippy::filetype_is_file": 1
+    },
+    "qt_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::else_if_without_else": 1,
+      "unused_qualifications": 2,
+      "unused_results": 2
+    },
+    "tool_dylibs_test": {
+      "clippy::absolute_paths": 4,
+      "clippy::expect_used": 5,
+      "clippy::match_ref_pats": 1,
+      "clippy::option_if_let_else": 2,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::tests_outside_test_module": 1,
+      "clippy::unwrap_in_result": 1,
+      "clippy::wildcard_enum_match_arm": 1,
+      "unused_results": 1
+    }
+  },
+  "macos_x86_64": {
+    "tool_dylibs_test": {
+      "clippy::absolute_paths": 4,
+      "clippy::expect_used": 5,
+      "clippy::match_ref_pats": 1,
+      "clippy::option_if_let_else": 2,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::tests_outside_test_module": 1,
+      "clippy::unwrap_in_result": 1,
+      "clippy::wildcard_enum_match_arm": 1,
+      "unused_results": 1
+    }
+  },
+  "windows_arm64": {
+    "qt_test": {
+      "clippy::case_sensitive_file_extension_comparisons": 1,
+      "clippy::option_if_let_else": 1,
+      "clippy::unused_trait_names": 1,
+      "unused_results": 3
+    }
+  },
+  "windows_x86_64": {
+    "qt_test": {
+      "clippy::case_sensitive_file_extension_comparisons": 1,
+      "clippy::option_if_let_else": 1,
+      "clippy::unused_trait_names": 2,
+      "unused_results": 4
+    }
+  }
+}

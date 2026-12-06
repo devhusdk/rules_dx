@@ -1,0 +1,18 @@
+{
+  "windows_x86_64": {
+    "archive_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::tests_outside_test_module": 1
+    },
+    "imports_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::expect_used": 1,
+      "clippy::needless_borrow": 1,
+      "clippy::tests_outside_test_module": 1
+    },
+    "producer_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::tests_outside_test_module": 1
+    }
+  }
+}

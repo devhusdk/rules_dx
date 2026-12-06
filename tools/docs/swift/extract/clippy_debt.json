@@ -1,0 +1,26 @@
+{
+  "linux_x86_64": {
+    "dx_docs_swift_extract": {
+      "clippy::arithmetic_side_effects": 5,
+      "clippy::as_conversions": 2,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rest_pattern_accessible_field": 3,
+      "clippy::shadow_unrelated": 1,
+      "clippy::single_char_lifetime_names": 3,
+      "clippy::use_debug": 1
+    },
+    "dx_docs_swift_extract_test": {
+      "clippy::arithmetic_side_effects": 5,
+      "clippy::as_conversions": 2,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rest_pattern_accessible_field": 4,
+      "clippy::shadow_unrelated": 1,
+      "clippy::single_char_lifetime_names": 4,
+      "clippy::use_debug": 1
+    }
+  }
+}

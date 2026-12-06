@@ -1,0 +1,11 @@
+{
+  "linux_x86_64": {
+    "release_verify": {
+      "clippy::case_sensitive_file_extension_comparisons": 4,
+      "clippy::pattern_type_mismatch": 6,
+      "clippy::shadow_reuse": 1,
+      "clippy::shadow_unrelated": 1,
+      "unused_results": 4
+    }
+  }
+}

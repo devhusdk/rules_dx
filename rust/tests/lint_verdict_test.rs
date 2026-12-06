@@ -10,7 +10,7 @@ mod tests {
 
     const UPDATE: &str = "dx run //rust/tests/conformance:lint_dirty_lint_test -- --update";
 
-    const DEBT_FILE: &str = "rust/private/quality/clippy_debt.bzl";
+    const DEBT_FILE: &str = "rust/tests/conformance/clippy_debt.json";
 
     const OTHER_DIRTY_LINTS: &[&str] = &[
         "clippy::missing_const_for_fn",
@@ -40,7 +40,7 @@ mod tests {
             cross: false,
             debt: "linux_x86_64/clippy::len_zero=1",
             code: 0,
-            stderr: &["4 finding(s), allowed by rust/private/quality/clippy_debt.bzl"],
+            stderr: &["4 finding(s), allowed by rust/tests/conformance/clippy_debt.json"],
         },
         Case {
             name: "a new lint on a listed target fails",
@@ -163,7 +163,7 @@ mod tests {
         },
     ];
 
-    const OTHER: &str = "\"\"\"Clippy findings per lint that each rules_dx Rust target may keep: linux_x86_64 counts must match exactly, every other host may add the findings only it sees.\"\"\"\n\nCLIPPY_DEBT = {\n    \"linux_x86_64\": {\n        \"cli/a:a\": {\n            \"clippy::panic\": 1,\n        },\n        \"rust/tests/conformance:lint_dirty\": {\n            \"clippy::len_zero\": 3,\n        },\n    },\n}\n";
+    const OTHER: &str = "{\n  \"linux_x86_64\": {\n    \"a\": {\n      \"clippy::panic\": 1\n    },\n    \"lint_dirty\": {\n      \"clippy::len_zero\": 3\n    }\n  }\n}\n";
 
     struct Case {
         code: i32,
@@ -195,6 +195,36 @@ mod tests {
         }
     }
 
+    fn ledger(debt: &str) -> String {
+        let mut table = serde_json::Map::new();
+        for entry in debt.split(' ').filter(|entry| !entry.is_empty()) {
+            let (host, rest) = entry
+                .split_once('/')
+                .expect("a debt entry is host/lint=count");
+            let (lint, count) = rest
+                .split_once('=')
+                .expect("a debt entry is host/lint=count");
+            let parsed: u64 = count.parse().expect("a debt count is a number");
+            let counts = table
+                .entry(host)
+                .or_insert_with(|| serde_json::json!({}))
+                .as_object_mut()
+                .expect("a host holds an object")
+                .entry("lint_dirty")
+                .or_insert_with(|| serde_json::json!({}));
+            let _previous = counts
+                .as_object_mut()
+                .expect("a target holds an object")
+                .insert(lint.to_owned(), Value::from(parsed));
+        }
+        if table.is_empty() {
+            return String::new();
+        }
+        let path = dx_testing::scratch_dir("ledger").join("clippy_debt.json");
+        dx_testing::write(&path, &Value::Object(table).to_string());
+        dx_testing::path_text(&path)
+    }
+
     fn run(
         dirty: bool,
         times: usize,
@@ -213,6 +243,7 @@ mod tests {
                 debt.push_str(&format!(" linux_x86_64/{other}={times}"));
             }
         }
+        let debt_file = ledger(&debt);
         let workspace = workspace.map(dx_testing::path_text).unwrap_or_default();
         let (update, host_update) = if cross {
             (
@@ -226,7 +257,7 @@ mod tests {
         };
         let mut envs = vec![
             ("DX_CLIPPY_LINTED", linted.as_str()),
-            ("DX_CLIPPY_DEBT", debt.as_str()),
+            ("DX_CLIPPY_DEBT_FILE", debt_file.as_str()),
             ("DX_CLIPPY_UPDATE_COMMAND", update.as_str()),
             ("DX_CLIPPY_HOST_UPDATE_COMMAND", host_update),
             ("DX_CLIPPY_CANONICAL_HOST", "linux_x86_64"),
@@ -289,10 +320,10 @@ mod tests {
         );
         let text = dx_testing::read(&file);
         assert!(
-            text.contains("        \"rust/tests/conformance:lint_dirty\": {\n            \"clippy::len_zero\": 1,\n            \"clippy::missing_const_for_fn\": 1,\n"),
+            text.contains("    \"lint_dirty\": {\n      \"clippy::len_zero\": 1,\n      \"clippy::missing_const_for_fn\": 1,\n"),
             "{text}"
         );
-        assert!(text.contains("\"cli/a:a\""), "{text}");
+        assert!(text.contains("\"a\": {"), "{text}");
 
         let host = run(
             true,
@@ -306,7 +337,7 @@ mod tests {
         assert_eq!(host.status.code(), Some(0i32), "stderr:\n{}", host.stderr);
         let text = dx_testing::read(&file);
         assert!(
-            text.contains("    \"windows_arm64\": {\n        \"rust/tests/conformance:lint_dirty\": {\n            \"clippy::len_zero\": 2,\n            \"clippy::missing_const_for_fn\": 2,\n"),
+            text.contains("  \"windows_arm64\": {\n    \"lint_dirty\": {\n      \"clippy::len_zero\": 2,\n      \"clippy::missing_const_for_fn\": 2,\n"),
             "{text}"
         );
 
@@ -322,7 +353,7 @@ mod tests {
         assert_eq!(clean.status.code(), Some(0i32), "stderr:\n{}", clean.stderr);
         let text = dx_testing::read(&file);
         assert!(
-            text.ends_with("CLIPPY_DEBT = {\n    \"linux_x86_64\": {\n        \"cli/a:a\": {\n            \"clippy::panic\": 1,\n        },\n    },\n    \"windows_arm64\": {\n        \"rust/tests/conformance:lint_dirty\": {\n            \"clippy::len_zero\": 2,\n            \"clippy::missing_const_for_fn\": 2,\n            \"clippy::missing_inline_in_public_items\": 2,\n            \"clippy::must_use_candidate\": 2,\n        },\n    },\n}\n"),
+            text == "{\n  \"linux_x86_64\": {\n    \"a\": {\n      \"clippy::panic\": 1\n    }\n  },\n  \"windows_arm64\": {\n    \"lint_dirty\": {\n      \"clippy::len_zero\": 2,\n      \"clippy::missing_const_for_fn\": 2,\n      \"clippy::missing_inline_in_public_items\": 2,\n      \"clippy::must_use_candidate\": 2\n    }\n  }\n}\n",
             "{text}"
         );
     }
@@ -332,9 +363,12 @@ mod tests {
         let workspace = dx_testing::scratch_dir("batch");
         let file = workspace.join(DEBT_FILE);
         dx_testing::write(&file, OTHER);
+        dx_testing::write(&workspace.join("cli/c/BUILD.bazel"), "");
         let lint = lint(true);
         let files = lint.diagnostics.replace(' ', ",");
-        let batch = format!("linux_x86_64/cli/b:b={files} linux_x86_64/cli/c:c={files},{files}");
+        let batch = format!(
+            "linux_x86_64/rust/tests/conformance:b={files} linux_x86_64/cli/c:c={files},{files}"
+        );
         let workspace_text = dx_testing::path_text(&workspace);
         let envs = [
             ("DX_CLIPPY_BATCH", batch.as_str()),
@@ -347,14 +381,15 @@ mod tests {
         assert_eq!(run.status.code(), Some(0i32), "stderr:\n{}", run.stderr);
         let text = dx_testing::read(&file);
         assert!(
-            text.contains("        \"cli/b:b\": {\n            \"clippy::len_zero\": 1,"),
+            text.contains("    \"b\": {\n      \"clippy::len_zero\": 1,"),
             "{text}"
         );
+        let created = dx_testing::read(&workspace.join("cli/c/clippy_debt.json"));
         assert!(
-            text.contains("        \"cli/c:c\": {\n            \"clippy::len_zero\": 2,"),
-            "{text}"
+            created.contains("    \"c\": {\n      \"clippy::len_zero\": 2,"),
+            "{created}"
         );
-        assert!(text.contains("\"cli/a:a\""), "{text}");
+        assert!(text.contains("\"a\": {"), "{text}");
     }
 
     #[test]

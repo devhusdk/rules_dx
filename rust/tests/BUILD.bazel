@@ -1,9 +1,7 @@
-load("@bazel_skylib//rules:analysis_test.bzl", "analysis_test")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
-load("//rust/private/quality:clippy_debt.bzl", "CLIPPY_DEBT")
 load("//rust/private/quality:host.bzl", "CLIPPY_CANONICAL_HOST")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//rust/private/quality:target_lint.bzl", "rust_lint_update")
@@ -209,6 +207,7 @@ cross_lint_fixture(
 
 cross_lint_fixture(
     name = "lint_cc_rs",
+    debt_file = "//cli/digest:clippy_debt.json",
     hosts = HOST_PLATFORMS,
     target = "//cli/digest:dx_digest",
 )
@@ -241,10 +240,14 @@ rust_test(
     ],
 )
 
-analysis_test(
-    name = "clippy_debt_analysis_test",
+rust_test(
+    name = "clippy_debt_orphan_check_test",
     size = "small",
-    targets = ["//%s_lint_test" % target for target in sorted({target: None for targets in CLIPPY_DEBT.values() for target in targets})],
+    srcs = ["clippy_debt_orphan_check_test.rs"],
+    crate_root = "clippy_debt_orphan_check_test.rs",
+    data = ["//rust/private/tools/clippy_findings"],
+    env = {"DX_CLIPPY_FINDINGS": "$(rlocationpath //rust/private/tools/clippy_findings)"},
+    deps = ["//tools/testing:dx_testing"],
 )
 
 build_test(

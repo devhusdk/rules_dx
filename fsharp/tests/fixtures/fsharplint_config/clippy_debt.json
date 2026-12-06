@@ -1,0 +1,11 @@
+{
+  "linux_x86_64": {
+    "fsharplint_config_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::expect_used": 2,
+      "clippy::indexing_slicing": 1,
+      "clippy::panic": 1,
+      "clippy::tests_outside_test_module": 1
+    }
+  }
+}

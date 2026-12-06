@@ -1,0 +1,28 @@
+{
+  "linux_x86_64": {
+    "js_launcher_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::assigning_clones": 2,
+      "clippy::else_if_without_else": 1,
+      "clippy::expect_used": 9,
+      "clippy::format_push_string": 1,
+      "clippy::inline_modules": 1,
+      "clippy::panic": 3,
+      "clippy::pattern_type_mismatch": 3,
+      "clippy::redundant_clone": 1,
+      "clippy::similar_names": 1,
+      "clippy::tests_outside_test_module": 19,
+      "unused_results": 15
+    }
+  },
+  "windows_arm64": {
+    "js_launcher_test": {
+      "unfulfilled_lint_expectations": 1
+    }
+  },
+  "windows_x86_64": {
+    "js_launcher_test": {
+      "unfulfilled_lint_expectations": 1
+    }
+  }
+}

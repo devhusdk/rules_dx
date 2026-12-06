@@ -1,0 +1,10 @@
+{
+  "linux_x86_64": {
+    "julia_src_gen": {
+      "clippy::single_char_lifetime_names": 1
+    },
+    "julia_src_gen_test": {
+      "clippy::single_char_lifetime_names": 1
+    }
+  }
+}

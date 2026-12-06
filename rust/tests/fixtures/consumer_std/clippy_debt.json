@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "consumer_std": {
+      "clippy::print_stdout": 1
+    }
+  }
+}

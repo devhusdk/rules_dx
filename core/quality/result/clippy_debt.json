@@ -1,0 +1,37 @@
+{
+  "linux_x86_64": {
+    "print_result": {
+      "clippy::print_stdout": 10,
+      "clippy::shadow_reuse": 1,
+      "clippy::use_debug": 2
+    },
+    "quality_result": {
+      "clippy::arithmetic_side_effects": 21,
+      "clippy::as_conversions": 1,
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::missing_assert_message": 1,
+      "clippy::missing_panics_doc": 1,
+      "clippy::option_if_let_else": 2,
+      "clippy::pub_use": 2,
+      "clippy::shadow_reuse": 2,
+      "clippy::shadow_unrelated": 2,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::suspicious_operation_groupings": 1
+    },
+    "quality_result_test": {
+      "clippy::arithmetic_side_effects": 21,
+      "clippy::as_conversions": 18,
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::missing_assert_message": 1,
+      "clippy::missing_panics_doc": 1,
+      "clippy::option_if_let_else": 2,
+      "clippy::pub_use": 2,
+      "clippy::shadow_reuse": 2,
+      "clippy::shadow_unrelated": 2,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::suspicious_operation_groupings": 1
+    }
+  }
+}

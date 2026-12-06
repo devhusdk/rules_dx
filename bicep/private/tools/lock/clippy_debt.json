@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "bicep_lock_lib": {
+      "clippy::renamed_function_params": 1
+    }
+  }
+}

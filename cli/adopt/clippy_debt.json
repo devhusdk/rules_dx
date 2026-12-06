@@ -1,0 +1,107 @@
+{
+  "linux_x86_64": {
+    "dx_adopt": {
+      "clippy::arithmetic_side_effects": 10,
+      "clippy::case_sensitive_file_extension_comparisons": 2,
+      "clippy::clone_on_ref_ptr": 2,
+      "clippy::double_must_use": 1,
+      "clippy::else_if_without_else": 8,
+      "clippy::exhaustive_enums": 12,
+      "clippy::exhaustive_structs": 25,
+      "clippy::field_scoped_visibility_modifiers": 7,
+      "clippy::filetype_is_file": 3,
+      "clippy::format_collect": 2,
+      "clippy::format_push_string": 7,
+      "clippy::impl_trait_in_params": 2,
+      "clippy::match_same_arms": 1,
+      "clippy::missing_errors_doc": 3,
+      "clippy::missing_trait_methods": 1,
+      "clippy::module_name_repetitions": 31,
+      "clippy::needless_borrowed_reference": 1,
+      "clippy::needless_pass_by_ref_mut": 2,
+      "clippy::needless_pass_by_value": 1,
+      "clippy::option_if_let_else": 4,
+      "clippy::pattern_type_mismatch": 15,
+      "clippy::pub_use": 22,
+      "clippy::redundant_closure_for_method_calls": 1,
+      "clippy::renamed_function_params": 1,
+      "clippy::rest_pattern_accessible_field": 1,
+      "clippy::self_named_module_files": 1,
+      "clippy::shadow_reuse": 10,
+      "clippy::shadow_unrelated": 1,
+      "clippy::similar_names": 4,
+      "clippy::single_char_lifetime_names": 10,
+      "clippy::too_many_lines": 2,
+      "clippy::unneeded_field_pattern": 1,
+      "elided_lifetimes_in_paths": 1,
+      "missing_debug_implementations": 1,
+      "unused_results": 12
+    },
+    "dx_adopt_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 10,
+      "clippy::case_sensitive_file_extension_comparisons": 2,
+      "clippy::clone_on_ref_ptr": 2,
+      "clippy::double_must_use": 1,
+      "clippy::else_if_without_else": 8,
+      "clippy::exhaustive_enums": 12,
+      "clippy::exhaustive_structs": 25,
+      "clippy::field_scoped_visibility_modifiers": 13,
+      "clippy::filetype_is_file": 3,
+      "clippy::format_collect": 2,
+      "clippy::format_push_string": 7,
+      "clippy::impl_trait_in_params": 2,
+      "clippy::match_same_arms": 1,
+      "clippy::missing_errors_doc": 3,
+      "clippy::missing_trait_methods": 1,
+      "clippy::module_name_repetitions": 31,
+      "clippy::needless_borrowed_reference": 2,
+      "clippy::needless_pass_by_ref_mut": 2,
+      "clippy::needless_pass_by_value": 1,
+      "clippy::option_if_let_else": 4,
+      "clippy::pattern_type_mismatch": 16,
+      "clippy::pub_use": 22,
+      "clippy::redundant_closure_for_method_calls": 1,
+      "clippy::renamed_function_params": 1,
+      "clippy::rest_pattern_accessible_field": 2,
+      "clippy::self_named_module_files": 1,
+      "clippy::shadow_reuse": 15,
+      "clippy::shadow_unrelated": 9,
+      "clippy::similar_names": 4,
+      "clippy::single_char_lifetime_names": 11,
+      "clippy::too_many_lines": 2,
+      "clippy::unneeded_field_pattern": 2,
+      "elided_lifetimes_in_paths": 1,
+      "missing_debug_implementations": 1,
+      "unused_results": 19
+    }
+  },
+  "windows_arm64": {
+    "dx_adopt": {
+      "clippy::missing_const_for_fn": 1
+    },
+    "dx_adopt_test": {
+      "clippy::absolute_paths": 23,
+      "clippy::map_with_unused_argument_over_ranges": 1,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::separated_literal_suffix": 16,
+      "unfulfilled_lint_expectations": 1,
+      "unused_qualifications": 21,
+      "unused_results": 2
+    }
+  },
+  "windows_x86_64": {
+    "dx_adopt": {
+      "clippy::missing_const_for_fn": 1
+    },
+    "dx_adopt_test": {
+      "clippy::absolute_paths": 23,
+      "clippy::map_with_unused_argument_over_ranges": 1,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::separated_literal_suffix": 16,
+      "unfulfilled_lint_expectations": 1,
+      "unused_qualifications": 21,
+      "unused_results": 2
+    }
+  }
+}

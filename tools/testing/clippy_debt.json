@@ -1,0 +1,164 @@
+{
+  "linux_x86_64": {
+    "consumer_maven_lock_test": {
+      "clippy::expect_used": 3
+    },
+    "determinism_check": {
+      "clippy::similar_names": 3
+    },
+    "determinism_check_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::similar_names": 3,
+      "clippy::std_instead_of_core": 1
+    },
+    "dx_testing": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 5,
+      "clippy::clone_on_ref_ptr": 2,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_structs": 2,
+      "clippy::format_push_string": 2,
+      "clippy::missing_assert_message": 4,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_panics_doc": 35,
+      "clippy::option_if_let_else": 1,
+      "clippy::pattern_type_mismatch": 2,
+      "clippy::pub_use": 2,
+      "clippy::shadow_reuse": 2,
+      "clippy::single_char_lifetime_names": 2,
+      "missing_debug_implementations": 3,
+      "unused_results": 5
+    },
+    "dx_testing_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 5,
+      "clippy::as_conversions": 1,
+      "clippy::clone_on_ref_ptr": 2,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_structs": 2,
+      "clippy::format_push_string": 3,
+      "clippy::missing_assert_message": 4,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_panics_doc": 35,
+      "clippy::option_if_let_else": 1,
+      "clippy::pattern_type_mismatch": 3,
+      "clippy::pub_use": 2,
+      "clippy::shadow_reuse": 2,
+      "clippy::single_char_lifetime_names": 2,
+      "missing_debug_implementations": 3,
+      "trivial_casts": 1,
+      "unused_results": 7
+    },
+    "module_extension_srcs_test": {
+      "clippy::absolute_paths": 7,
+      "clippy::arithmetic_side_effects": 4,
+      "clippy::else_if_without_else": 2,
+      "clippy::integer_division_remainder_used": 1,
+      "clippy::option_if_let_else": 1,
+      "clippy::panic": 2,
+      "clippy::shadow_reuse": 8,
+      "unused_results": 7
+    },
+    "module_srcs_test": {
+      "clippy::arithmetic_side_effects": 2,
+      "clippy::option_if_let_else": 1,
+      "clippy::panic": 2,
+      "clippy::tests_outside_test_module": 4,
+      "unused_results": 2
+    },
+    "nested_bazel_harness_test": {
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::shadow_reuse": 5,
+      "clippy::significant_drop_tightening": 2,
+      "clippy::single_char_lifetime_names": 1
+    },
+    "nested_bazel_probe": {
+      "clippy::significant_drop_tightening": 1
+    },
+    "preflight_smoke_test": {
+      "clippy::expect_used": 1,
+      "clippy::panic": 2,
+      "unused_results": 1
+    },
+    "repo_rule_closure_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::case_sensitive_file_extension_comparisons": 1,
+      "clippy::else_if_without_else": 1,
+      "clippy::filetype_is_file": 1,
+      "clippy::pattern_type_mismatch": 2,
+      "clippy::separated_literal_suffix": 1,
+      "clippy::shadow_reuse": 2,
+      "clippy::std_instead_of_alloc": 1
+    },
+    "starlark_harness": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 9,
+      "clippy::exhaustive_structs": 1,
+      "clippy::option_if_let_else": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::single_char_lifetime_names": 1
+    },
+    "starlark_harness_exit_test": {
+      "clippy::as_conversions": 1,
+      "clippy::panic": 5,
+      "clippy::unwrap_used": 1,
+      "trivial_casts": 1,
+      "unused_results": 3
+    },
+    "starlark_harness_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 9,
+      "clippy::exhaustive_structs": 1,
+      "clippy::missing_trait_methods": 4,
+      "clippy::option_if_let_else": 1,
+      "clippy::pattern_type_mismatch": 2,
+      "clippy::single_char_lifetime_names": 1,
+      "clippy::unwrap_in_result": 2,
+      "unused_results": 14
+    }
+  },
+  "macos_arm64": {
+    "preflight_smoke_test": {
+      "clippy::absolute_paths": 1,
+      "unused_qualifications": 1
+    }
+  },
+  "macos_x86_64": {
+    "preflight_smoke_test": {
+      "clippy::absolute_paths": 1,
+      "unused_qualifications": 1
+    }
+  },
+  "windows_arm64": {
+    "dx_testing": {
+      "clippy::absolute_paths": 2,
+      "clippy::missing_inline_in_public_items": 1,
+      "unused_results": 2
+    },
+    "dx_testing_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::missing_inline_in_public_items": 1,
+      "unused_results": 2
+    },
+    "preflight_smoke_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::panic": 1
+    }
+  },
+  "windows_x86_64": {
+    "dx_testing": {
+      "clippy::absolute_paths": 2,
+      "clippy::missing_inline_in_public_items": 1,
+      "unused_results": 2
+    },
+    "dx_testing_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::missing_inline_in_public_items": 1,
+      "unused_results": 2
+    },
+    "preflight_smoke_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::panic": 1
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "linux_x86_64": {
+    "producers_bin": {
+      "clippy::inline_trait_bounds": 1
+    },
+    "producers_bin_test": {
+      "clippy::inline_trait_bounds": 1
+    }
+  }
+}

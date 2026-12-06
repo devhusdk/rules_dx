@@ -1,0 +1,15 @@
+{
+  "linux_x86_64": {
+    "opam_lock_lib": {
+      "clippy::renamed_function_params": 1
+    },
+    "resolve_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::as_conversions": 2,
+      "clippy::std_instead_of_alloc": 2,
+      "trivial_casts": 2,
+      "unused_qualifications": 2,
+      "unused_results": 1
+    }
+  }
+}

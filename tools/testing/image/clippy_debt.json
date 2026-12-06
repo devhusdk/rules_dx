@@ -1,0 +1,42 @@
+{
+  "linux_x86_64": {
+    "dx_testing_image": {
+      "clippy::arithmetic_side_effects": 46,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 2,
+      "clippy::filetype_is_file": 1,
+      "clippy::integer_division_remainder_used": 1,
+      "clippy::little_endian_bytes": 3,
+      "clippy::missing_assert_message": 4,
+      "clippy::missing_panics_doc": 5,
+      "clippy::module_name_repetitions": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::pub_use": 1,
+      "clippy::single_char_lifetime_names": 3,
+      "elided_lifetimes_in_paths": 1,
+      "missing_debug_implementations": 2
+    },
+    "dx_testing_image_test": {
+      "clippy::arithmetic_side_effects": 57,
+      "clippy::as_conversions": 23,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 2,
+      "clippy::filetype_is_file": 1,
+      "clippy::integer_division_remainder_used": 2,
+      "clippy::little_endian_bytes": 53,
+      "clippy::missing_assert_message": 4,
+      "clippy::missing_panics_doc": 5,
+      "clippy::module_name_repetitions": 1,
+      "clippy::partial_pub_fields": 1,
+      "clippy::pattern_type_mismatch": 6,
+      "clippy::pub_use": 1,
+      "clippy::single_char_lifetime_names": 3,
+      "elided_lifetimes_in_paths": 1,
+      "missing_debug_implementations": 2,
+      "trivial_casts": 1
+    }
+  }
+}

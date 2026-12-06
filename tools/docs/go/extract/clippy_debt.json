@@ -1,0 +1,17 @@
+{
+  "linux_x86_64": {
+    "dx_docs_go_extract": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::rest_pattern_accessible_field": 7,
+      "clippy::use_debug": 1
+    },
+    "dx_docs_go_extract_test": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::rest_pattern_accessible_field": 8,
+      "clippy::single_char_lifetime_names": 1,
+      "clippy::use_debug": 1
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "linux_x86_64": {
+    "dx_docs_powershell_extract": {
+      "clippy::field_scoped_visibility_modifiers": 43,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rest_pattern_accessible_field": 5,
+      "clippy::use_debug": 1,
+      "unused_results": 1
+    },
+    "dx_docs_powershell_extract_test": {
+      "clippy::field_scoped_visibility_modifiers": 43,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rest_pattern_accessible_field": 9,
+      "clippy::use_debug": 1,
+      "unused_results": 1
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "linux_x86_64": {
+    "dx_docs_perl_extract": {
+      "clippy::absolute_paths": 3,
+      "clippy::rest_pattern_accessible_field": 7
+    },
+    "dx_docs_perl_extract_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::rest_pattern_accessible_field": 10
+    }
+  }
+}

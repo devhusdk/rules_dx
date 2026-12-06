@@ -1,0 +1,23 @@
+{
+  "linux_x86_64": {
+    "dx_fingerprint": {
+      "clippy::arithmetic_side_effects": 5,
+      "clippy::as_conversions": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::format_push_string": 2,
+      "clippy::module_name_repetitions": 2,
+      "clippy::shadow_reuse": 1
+    },
+    "dx_fingerprint_test": {
+      "clippy::arithmetic_side_effects": 5,
+      "clippy::as_conversions": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::format_push_string": 2,
+      "clippy::module_name_repetitions": 2,
+      "clippy::shadow_reuse": 1,
+      "clippy::single_char_lifetime_names": 1
+    }
+  }
+}

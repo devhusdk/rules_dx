@@ -1,0 +1,13 @@
+{
+  "linux_x86_64": {
+    "dx_diff": {
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 1
+    },
+    "dx_diff_test": {
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 1,
+      "clippy::unneeded_field_pattern": 2
+    }
+  }
+}

@@ -1,9 +1,9 @@
 """Gives every rules_dx Rust target generated lint tests that hold it to its clippy debt on this host and, under --config=clippy_all_hosts on a host that lints the others, on each other host."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting")
+load("@bazel_skylib//rules:native_binary.bzl", "native_test")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load(":clippy_debt.bzl", "CLIPPY_DEBT")
 load(":host.bzl", "CLIPPY_ALL_HOSTS_CONFIG", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_CANONICAL_HOST", "CLIPPY_HOSTS", "CLIPPY_LINT_TAG")
 load(":lint_test.bzl", "cross_lint_test", "lint_test", "lint_update")
 
@@ -15,13 +15,47 @@ _CROSS_LINT = "cross_lint"
 
 _CROSS_LINT_ON = Label("//rust/private/quality:cross_lint_on")
 
-def clippy_debt(key):
-    """Returns the host/lint=count entries CLIPPY_DEBT lists for the target key pkg:name."""
-    return [
-        "%s/%s=%d" % (host, lint, count)
-        for host, targets in CLIPPY_DEBT.items()
-        for lint, count in targets.get(key, {}).items()
-    ]
+_CHECKER = Label("//rust/private/tools/clippy_findings")
+
+_ORPHANS = "clippy_debt_orphans_test"
+
+_ORPHANS_TAG = "dx-clippy-debt-orphans"
+
+_PACKAGE_LINTS = "clippy_debt_lint_tests"
+
+def clippy_debt_file():
+    """Returns the label of the package's clippy_debt.json, None when it has none."""
+    files = native.glob(["clippy_debt.json"], allow_empty = True)
+    return files[0] if files else None
+
+def _debt_orphans_test(ledger):
+    if native.existing_rule(_ORPHANS):
+        return
+    package = native.package_name()
+    native.exports_files([ledger], visibility = ["//:__subpackages__"])
+    native.test_suite(
+        name = _PACKAGE_LINTS,
+        tags = [CLIPPY_LINT_TAG, "-" + _ORPHANS_TAG, "manual"],
+    )
+    native.genquery(
+        name = _PACKAGE_LINTS + "_list",
+        expression = "tests(//%s:%s)" % (package, _PACKAGE_LINTS),
+        scope = [":" + _PACKAGE_LINTS],
+    )
+    native_test(
+        name = _ORPHANS,
+        src = _CHECKER,
+        args = [
+            "--orphans",
+            package,
+            "$(rlocationpath %s)" % ledger,
+            "$(rlocationpath :%s_list)" % _PACKAGE_LINTS,
+        ],
+        data = [ledger, ":%s_list" % _PACKAGE_LINTS],
+        size = "small",
+        tags = [CLIPPY_LINT_TAG, _ORPHANS_TAG],
+        testonly = True,
+    )
 
 def clippy_host():
     """Returns a select for the platform key of the host a lint test runs on, empty when it is not one of the HOST_PLATFORMS."""
@@ -96,10 +130,13 @@ def rust_target_lint(name, tags = None):
     if native.repo_name() != _HOME_REPO:
         return
     key = native.package_name() + ":" + name
+    ledger = clippy_debt_file()
+    if ledger:
+        _debt_orphans_test(ledger)
     common = dict(
         size = "small",
         targets = [":" + name],
-        debt = clippy_debt(key),
+        debt_file = ledger,
         debt_key = key,
         host = clippy_host(),
         canonical_host = CLIPPY_CANONICAL_HOST,

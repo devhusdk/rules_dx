@@ -1,0 +1,36 @@
+{
+  "linux_x86_64": {
+    "dx_testing_exec_log": {
+      "clippy::arithmetic_side_effects": 6,
+      "clippy::integer_division": 3,
+      "clippy::integer_division_remainder_used": 4,
+      "clippy::missing_trait_methods": 60,
+      "clippy::needless_pass_by_value": 1,
+      "clippy::partial_pub_fields": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rc_buffer": 1,
+      "clippy::rest_pattern_accessible_field": 7,
+      "clippy::shadow_reuse": 5,
+      "clippy::shadow_unrelated": 3,
+      "clippy::single_char_lifetime_names": 8,
+      "missing_debug_implementations": 1,
+      "unused_results": 1
+    },
+    "dx_testing_exec_log_test": {
+      "clippy::arithmetic_side_effects": 6,
+      "clippy::integer_division": 3,
+      "clippy::integer_division_remainder_used": 4,
+      "clippy::missing_trait_methods": 60,
+      "clippy::needless_pass_by_value": 1,
+      "clippy::partial_pub_fields": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rc_buffer": 1,
+      "clippy::rest_pattern_accessible_field": 7,
+      "clippy::shadow_reuse": 5,
+      "clippy::shadow_unrelated": 4,
+      "clippy::single_char_lifetime_names": 9,
+      "missing_debug_implementations": 1,
+      "unused_results": 2
+    }
+  }
+}

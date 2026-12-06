@@ -13,7 +13,6 @@ clippy_all_hosts_settings()
 cross_lint_setting()
 
 exports_files([
-    "clippy_debt.bzl",
     "rust.bzl",
     "rust_clippy.bzl",
     "rust_tools.bzl",
@@ -23,7 +22,6 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "clippy_debt.bzl",
         "host.bzl",
         "lint_test.bzl",
         "target_lint.bzl",

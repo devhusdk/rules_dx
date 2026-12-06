@@ -1,0 +1,16 @@
+{
+  "linux_x86_64": {
+    "extract_test": {
+      "clippy::as_conversions": 1,
+      "clippy::expect_used": 9,
+      "clippy::integer_division": 1,
+      "clippy::integer_division_remainder_used": 1,
+      "clippy::shadow_unrelated": 7,
+      "clippy::single_char_lifetime_names": 1,
+      "clippy::tests_outside_test_module": 14,
+      "clippy::unwrap_used": 2,
+      "trivial_casts": 1,
+      "unused_results": 2
+    }
+  }
+}

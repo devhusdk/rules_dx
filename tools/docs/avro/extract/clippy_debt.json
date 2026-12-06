@@ -1,0 +1,39 @@
+{
+  "linux_x86_64": {
+    "dx_docs_avro_extract": {
+      "clippy::absolute_paths": 3,
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::as_conversions": 3,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 1,
+      "clippy::missing_trait_methods": 4,
+      "clippy::option_if_let_else": 1,
+      "clippy::pattern_type_mismatch": 6,
+      "clippy::rest_pattern_accessible_field": 4,
+      "clippy::shadow_reuse": 3,
+      "clippy::single_char_lifetime_names": 2,
+      "clippy::std_instead_of_alloc": 2,
+      "clippy::std_instead_of_core": 1,
+      "clippy::use_debug": 1,
+      "unused_results": 2
+    },
+    "dx_docs_avro_extract_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::as_conversions": 9,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 1,
+      "clippy::missing_trait_methods": 4,
+      "clippy::option_if_let_else": 1,
+      "clippy::pattern_type_mismatch": 6,
+      "clippy::rest_pattern_accessible_field": 8,
+      "clippy::shadow_reuse": 3,
+      "clippy::single_char_lifetime_names": 3,
+      "clippy::std_instead_of_alloc": 2,
+      "clippy::std_instead_of_core": 1,
+      "clippy::use_debug": 1,
+      "trivial_casts": 1,
+      "unused_results": 7
+    }
+  }
+}

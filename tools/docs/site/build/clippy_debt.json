@@ -1,0 +1,25 @@
+{
+  "linux_x86_64": {
+    "dx_site_build": {
+      "clippy::arithmetic_side_effects": 2,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 2,
+      "clippy::missing_trait_methods": 5,
+      "clippy::print_stderr": 2,
+      "clippy::print_stdout": 1,
+      "clippy::rest_pattern_accessible_field": 16,
+      "unused_results": 2
+    },
+    "dx_site_build_test": {
+      "clippy::arithmetic_side_effects": 2,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 2,
+      "clippy::missing_trait_methods": 5,
+      "clippy::print_stderr": 2,
+      "clippy::print_stdout": 1,
+      "clippy::redundant_type_annotations": 2,
+      "clippy::rest_pattern_accessible_field": 26,
+      "unused_results": 2
+    }
+  }
+}

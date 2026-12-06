@@ -1,0 +1,26 @@
+{
+  "linux_x86_64": {
+    "dx_docs_serve": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::as_conversions": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::shadow_reuse": 4,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::std_instead_of_core": 1,
+      "missing_debug_implementations": 2
+    },
+    "dx_docs_serve_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::as_conversions": 1,
+      "clippy::format_push_string": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::shadow_reuse": 4,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::std_instead_of_core": 1,
+      "missing_debug_implementations": 2,
+      "unused_results": 1
+    }
+  }
+}

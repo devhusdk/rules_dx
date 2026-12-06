@@ -1,0 +1,14 @@
+{
+  "linux_x86_64": {
+    "dx_site_browser": {
+      "clippy::absolute_paths": 1,
+      "clippy::match_same_arms": 1,
+      "clippy::rest_pattern_accessible_field": 12
+    },
+    "dx_site_browser_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::match_same_arms": 1,
+      "clippy::rest_pattern_accessible_field": 14
+    }
+  }
+}

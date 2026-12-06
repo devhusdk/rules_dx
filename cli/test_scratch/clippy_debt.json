@@ -1,0 +1,32 @@
+{
+  "linux_x86_64": {
+    "dx_test_scratch": {
+      "clippy::absolute_paths": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::missing_trait_methods": 4,
+      "clippy::pub_use": 1
+    },
+    "dx_test_scratch_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::missing_trait_methods": 4,
+      "clippy::pub_use": 1
+    }
+  },
+  "windows_arm64": {
+    "dx_test_scratch": {
+      "clippy::missing_const_for_fn": 1
+    },
+    "dx_test_scratch_test": {
+      "clippy::missing_const_for_fn": 1
+    }
+  },
+  "windows_x86_64": {
+    "dx_test_scratch": {
+      "clippy::missing_const_for_fn": 1
+    },
+    "dx_test_scratch_test": {
+      "clippy::missing_const_for_fn": 1
+    }
+  }
+}

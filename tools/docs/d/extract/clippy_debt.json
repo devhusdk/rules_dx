@@ -1,0 +1,16 @@
+{
+  "linux_x86_64": {
+    "dx_docs_d_extract": {
+      "clippy::absolute_paths": 3,
+      "clippy::alloc_instead_of_core": 1,
+      "clippy::missing_trait_methods": 1,
+      "clippy::rest_pattern_accessible_field": 2
+    },
+    "dx_docs_d_extract_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::alloc_instead_of_core": 1,
+      "clippy::missing_trait_methods": 1,
+      "clippy::rest_pattern_accessible_field": 2
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "linux_x86_64": {
+    "dx_setup": {
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::definition_in_module_root": 1,
+      "clippy::exhaustive_enums": 9,
+      "clippy::exhaustive_structs": 10,
+      "clippy::module_name_repetitions": 8,
+      "clippy::option_if_let_else": 1,
+      "clippy::rest_pattern_accessible_field": 1,
+      "clippy::single_char_lifetime_names": 1,
+      "clippy::unnecessary_debug_formatting": 1,
+      "missing_debug_implementations": 1,
+      "unused_extern_crates": 1,
+      "unused_results": 1
+    },
+    "dx_setup_test": {
+      "clippy::absolute_paths": 4,
+      "clippy::arithmetic_side_effects": 3,
+      "clippy::as_conversions": 18,
+      "clippy::assert_is_empty": 8,
+      "clippy::clone_on_ref_ptr": 1,
+      "clippy::definition_in_module_root": 1,
+      "clippy::exhaustive_enums": 9,
+      "clippy::exhaustive_structs": 10,
+      "clippy::module_name_repetitions": 8,
+      "clippy::option_if_let_else": 2,
+      "clippy::redundant_type_annotations": 1,
+      "clippy::rest_pattern_accessible_field": 34,
+      "clippy::single_char_lifetime_names": 2,
+      "clippy::unnecessary_debug_formatting": 1,
+      "missing_debug_implementations": 1,
+      "trivial_casts": 18,
+      "unused_results": 24
+    }
+  },
+  "windows_arm64": {
+    "dx_setup_test": {
+      "clippy::absolute_paths": 1
+    }
+  },
+  "windows_x86_64": {
+    "dx_setup_test": {
+      "clippy::absolute_paths": 1
+    }
+  }
+}

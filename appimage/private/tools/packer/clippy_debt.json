@@ -1,0 +1,35 @@
+{
+  "linux_x86_64": {
+    "appimage_packer": {
+      "clippy::print_stderr": 1
+    },
+    "appimage_packer_lib": {
+      "clippy::absolute_paths": 4,
+      "clippy::arithmetic_side_effects": 2,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::filetype_is_file": 1,
+      "clippy::or_fun_call": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::print_stderr": 2,
+      "clippy::pub_use": 1,
+      "clippy::std_instead_of_alloc": 1,
+      "unused_results": 2
+    },
+    "appimage_packer_test": {
+      "clippy::absolute_paths": 4,
+      "clippy::arithmetic_side_effects": 2,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::filetype_is_file": 1,
+      "clippy::or_fun_call": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::print_stderr": 2,
+      "clippy::pub_use": 1,
+      "clippy::std_instead_of_alloc": 1,
+      "unused_results": 7
+    }
+  }
+}

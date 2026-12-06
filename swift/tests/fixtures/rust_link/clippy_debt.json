@@ -1,0 +1,12 @@
+{
+  "windows_arm64": {
+    "rust_link": {
+      "clippy::default_numeric_fallback": 1
+    }
+  },
+  "windows_x86_64": {
+    "rust_link": {
+      "clippy::default_numeric_fallback": 1
+    }
+  }
+}

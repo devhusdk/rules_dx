@@ -1,0 +1,9 @@
+{
+  "linux_x86_64": {
+    "coverage_summary_bin_test": {
+      "clippy::absolute_paths": 1
+    },
+    "dx_coverage_summary": {},
+    "dx_coverage_summary_test": {}
+  }
+}

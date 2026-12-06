@@ -1,0 +1,37 @@
+{
+  "linux_x86_64": {
+    "quality_markdown_lib": {
+      "clippy::arithmetic_side_effects": 4,
+      "clippy::as_conversions": 2,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 2,
+      "clippy::pattern_type_mismatch": 2,
+      "clippy::print_stdout": 1,
+      "clippy::pub_use": 2,
+      "clippy::single_char_lifetime_names": 1,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::unnecessary_struct_initialization": 1,
+      "clippy::unneeded_field_pattern": 3,
+      "clippy::useless_let_if_seq": 1,
+      "trivial_casts": 1,
+      "unused_results": 1
+    },
+    "quality_markdown_test": {
+      "clippy::arithmetic_side_effects": 4,
+      "clippy::as_conversions": 2,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 2,
+      "clippy::pattern_type_mismatch": 2,
+      "clippy::print_stdout": 1,
+      "clippy::pub_use": 2,
+      "clippy::shadow_unrelated": 6,
+      "clippy::single_char_lifetime_names": 1,
+      "clippy::std_instead_of_alloc": 2,
+      "clippy::unnecessary_struct_initialization": 1,
+      "clippy::unneeded_field_pattern": 3,
+      "clippy::useless_let_if_seq": 1,
+      "trivial_casts": 1,
+      "unused_results": 2
+    }
+  }
+}

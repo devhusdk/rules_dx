@@ -7,7 +7,7 @@ load(":host.bzl", "CLIPPY_HOSTS")
 load(":rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 
 _LINTED_ENV = "DX_CLIPPY_LINTED"
-_DEBT_ENV = "DX_CLIPPY_DEBT"
+_DEBT_FILE_ENV = "DX_CLIPPY_DEBT_FILE"
 _UPDATE_COMMAND_ENV = "DX_CLIPPY_UPDATE_COMMAND"
 _HOST_UPDATE_COMMAND_ENV = "DX_CLIPPY_HOST_UPDATE_COMMAND"
 _CANONICAL_HOST_ENV = "DX_CLIPPY_CANONICAL_HOST"
@@ -60,10 +60,10 @@ def _lint(ctx, hosts, host_test = ""):
     checker = ctx.executable._checker
     executable = ctx.actions.declare_file(dx_symlink_executable_name(ctx.label.name, checker))
     ctx.actions.symlink(output = executable, target_file = checker, is_executable = True)
-    runfiles = ctx.runfiles(files = [executable] + diagnostics).merge(ctx.attr._checker[DefaultInfo].default_runfiles)
+    runfiles = ctx.runfiles(files = [executable] + diagnostics + ctx.files.debt_file).merge(ctx.attr._checker[DefaultInfo].default_runfiles)
     env = {
         _CANONICAL_HOST_ENV: ctx.attr.canonical_host,
-        _DEBT_ENV: " ".join(ctx.attr.debt),
+        _DEBT_FILE_ENV: rlocation_path(ctx, ctx.file.debt_file) if ctx.file.debt_file else "",
         _LINTED_ENV: " ".join(entries),
         _HOST_UPDATE_COMMAND_ENV: update_command(host_test) if host_test else "",
         _UPDATE_COMMAND_ENV: update_command(_test_label(ctx.label), ctx.attr.config),
@@ -106,8 +106,9 @@ _ATTRS = {
     "config": attr.string(
         doc = "The .bazelrc config the test must be run under to record its debt.",
     ),
-    "debt": attr.string_list(
-        doc = "The host/lint=count findings the targets may keep.",
+    "debt_file": attr.label(
+        doc = "The package's clippy_debt.json, which holds the findings the targets may keep.",
+        allow_single_file = [".json"],
     ),
     "debt_key": attr.string(
         doc = "The pkg:name key of the targets in the clippy debt table.",

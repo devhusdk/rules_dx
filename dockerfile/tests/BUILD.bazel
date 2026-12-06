@@ -44,3 +44,10 @@ dockerfile_library(
     tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
 )
+
+dockerfile_library(
+    name = "ignored",
+    srcs = ["fixtures/app/ignored.Dockerfile"],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)

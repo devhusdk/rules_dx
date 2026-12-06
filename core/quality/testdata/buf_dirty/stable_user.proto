@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package stableuser.v1;
+
+import "core/quality/testdata/buf_dirty/unstable_dep.proto";
+
+message Late {
+  unstabledep.v1alpha1.Early early = 1;
+}

@@ -3,9 +3,10 @@ breaking:
   use:
     - FILE
 lint:
+  disallow_comment_ignores: true
   use:
     - STANDARD
     - COMMENTS
     - UNARY_RPC
-    - PACKAGE_NO_IMPORT_CYCLE
+    - STABLE_PACKAGE_NO_IMPORT_UNSTABLE
 version: v2

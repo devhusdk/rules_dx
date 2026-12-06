@@ -908,6 +908,8 @@ REAL_RESULT_CASES = [
     _split_case("fsharplint", "lint", "fsharp", "dirty", "//core/quality/testdata/fsharp_owned:lint_dirty", "core/quality/testdata/fsharp_owned/LintDirty.fs", "redundant"),
     _split_case("buf", "lint", "protobuf", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_protobuf", "greet.proto", "PACKAGE"),
     _split_case("buf", "lint", "protobuf", "dirty", "//core/quality/testdata/buf_dirty:lint_dirty", "core/quality/testdata/buf_dirty/lint_dirty.proto", "PACKAGE"),
+    _split_case("buf", "lint", "protobuf", "ignore_dirty", "//core/quality/testdata/buf_dirty:ignore_dirty", "core/quality/testdata/buf_dirty/ignore_dirty.proto", "PACKAGE_VERSION_SUFFIX"),
+    _split_case("buf", "lint", "protobuf", "stable_import_dirty", "//core/quality/testdata/buf_dirty:stable_user", "core/quality/testdata/buf_dirty/stable_user.proto", "STABLE_PACKAGE_NO_IMPORT_UNSTABLE"),
     _split_case("buf", "typecheck", "protobuf", "typecheck_clean", "//core/quality/tests/fixtures/consumer_policy:clean_protobuf", "greet.proto", "Missing"),
     _split_case("buf", "typecheck", "protobuf", "typecheck_dirty", "//core/quality/testdata/buf_dirty:typecheck_dirty", "core/quality/testdata/buf_dirty/typecheck_dirty.proto", "Missing"),
     _split_case("buf", "format", "protobuf", "format_clean", "//core/quality/tests/fixtures/consumer_policy:clean_protobuf", "greet.proto", "file is not formatted"),

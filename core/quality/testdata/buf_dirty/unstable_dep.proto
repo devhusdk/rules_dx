@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package unstabledep.v1alpha1;
+
+message Early {
+  string name = 1;
+}

@@ -34,6 +34,7 @@ workspace_policy(
         ":policy_rubocop_config",
         "//core/quality/configs/ansible_lint:config",
         "//core/quality/configs/bicep:config",
+        "//core/quality/configs/buf:config",
         "//core/quality/configs/buildifier:config",
         "//core/quality/configs/checkmake:config",
         "//core/quality/configs/cmakelint:config",

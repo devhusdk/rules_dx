@@ -10,8 +10,19 @@ package(default_visibility = ["//core/quality/testdata:__pkg__"])
         tags = ["manual"],
     )
     for name in [
+        "ignore_dirty",
         "lint_dirty",
         "typecheck_dirty",
         "format_dirty",
     ]
 ]
+
+proto_library(
+    name = "stable_user",
+    testonly = True,
+    srcs = [
+        "stable_user.proto",
+        "unstable_dep.proto",
+    ],
+    tags = ["manual"],
+)

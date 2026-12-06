@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 11;
+pub const SCHEMA_VERSION: u64 = 12;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.

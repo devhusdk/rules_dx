@@ -1919,11 +1919,19 @@ fn a_skipped_slot_warns_once() {
             assert!(matches!(slot, Ok(Some(ref slot)) if slot.index == 1));
         }
         let text = String::from_utf8(err).expect("utf8");
-        let lines: Vec<&str> = text.lines().collect();
+        let lines: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.starts_with("dx: waiting for a build slot"))
+            .collect();
         assert_eq!(lines.len(), 1, "{text}");
         assert!(lines[0].starts_with("dx: skipped build slot "), "{text}");
         assert!(lines[0].contains("slot-0.lock"), "{text}");
         let events = String::from_utf8(events).expect("utf8");
+        let events: Vec<&str> = events
+            .lines()
+            .filter(|line| !line.contains(WAITING_FOR_BUILD_SLOT_CODE))
+            .collect();
+        let events = events.join("\n");
         if json {
             assert_eq!(events.lines().count(), 1, "{events}");
             assert!(events.contains("\"event\":\"notice\""));

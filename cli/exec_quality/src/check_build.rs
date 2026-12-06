@@ -20,6 +20,7 @@ use std::rc::Rc;
 /// The `SharedChecks` struct.
 pub struct SharedChecks {
     build: Option<SharedBuild>,
+    notified: bool,
     pending: Vec<QualityRequest>,
 }
 
@@ -65,6 +66,10 @@ impl SharedChecks {
         }
     }
 
+    pub(crate) const fn mark_notified(&mut self) {
+        self.notified = true;
+    }
+
     /// The `new` function.
     #[inline]
     #[must_use]
@@ -75,9 +80,14 @@ impl SharedChecks {
             .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
             .collect();
         Self {
-            pending,
             build: None,
+            notified: false,
+            pending,
         }
+    }
+
+    pub(crate) const fn notified(&self) -> bool {
+        self.notified
     }
 
     pub(crate) fn read(

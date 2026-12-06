@@ -955,6 +955,10 @@ fn check_apply_workspace_config_scope_keeps_the_write_limit() {
         b"x = 1\n",
         "an unrelated file stays unchanged"
     );
+    assert!(
+        err.matches("next: checked only").count() <= 1,
+        "the notice prints once per command: {err}"
+    );
     assert!(!out.contains("Applied 1 file(s)."), "{out}");
 }
 

@@ -370,6 +370,43 @@ pub(crate) fn skip_notice(command: &str, note: &str) -> NoticeEvent {
     }
 }
 
+fn resolve_owned(
+    request: &QualityRequest,
+    env: &Env<'_>,
+    bound: &[String],
+) -> Result<Option<ResolvedScope>, ResolveError> {
+    let startup = &request.bazel_startup_options;
+    match resolve(&request.targets, env.workspace, env.query_runner, startup) {
+        Ok(resolved) => Ok(Some(resolved)),
+        Err(ResolveError::NoOwner { files, labels })
+            if !files.is_empty()
+                && files.len() == labels.len()
+                && files.iter().all(|file| bound.contains(file)) =>
+        {
+            let kept: Vec<String> = request
+                .targets
+                .iter()
+                .filter(|target| !files.contains(target))
+                .cloned()
+                .collect();
+            if kept.is_empty() {
+                return Ok(None);
+            }
+            resolve(&kept, env.workspace, env.query_runner, startup).map(Some)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn finish_unowned(request: &QualityRequest, env: &mut Env<'_>) -> i32 {
+    if request.common.output == OutputMode::Json
+        && let Err(exit) = emit_event(env.out, &command_finished(0, &FinishedCounts::default()))
+    {
+        return exit;
+    }
+    0
+}
+
 fn notify_bound_configs(
     request: &QualityRequest,
     env: &mut Env<'_>,
@@ -382,6 +419,9 @@ fn notify_bound_configs(
         "checked only the owners of {}; run `dx check --affected` to re-check everything that reads it",
         bound.join(" ")
     );
+    if request.common.output == (OutputMode::Text { quiet: true }) {
+        return Ok(());
+    }
     if request.common.output == OutputMode::Json {
         let notice = NoticeEvent {
             related_command: Some(request.command.name().to_owned()),
@@ -400,7 +440,7 @@ fn run_quality_request(
     fs: &dyn FileSystem,
     kind: &mut PhaseKind,
     effects: &mut PhaseEffects,
-    shared: Option<&mut SharedChecks>,
+    mut shared: Option<&mut SharedChecks>,
 ) -> i32 {
     let planned_reports = match plan_quality_reports(request, &mut env) {
         Ok(planned) => planned,
@@ -431,19 +471,23 @@ fn run_quality_request(
         env.query_runner,
         &request.bazel_startup_options,
     );
-    if let Err(exit) = notify_bound_configs(request, &mut env, &bound) {
-        return exit;
-    }
-    let resolved = match resolve(
-        &request.targets,
-        env.workspace,
-        env.query_runner,
-        &request.bazel_startup_options,
-    ) {
-        Ok(resolved) => resolved,
+    let resolved = match resolve_owned(request, &env, &bound) {
+        Ok(found) => found,
         Err(error) => {
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
+    };
+    if !bound.is_empty() {
+        let notified = shared.as_ref().is_some_and(|checks| checks.notified());
+        if !notified && let Err(exit) = notify_bound_configs(request, &mut env, &bound) {
+            return exit;
+        }
+        if let Some(checks) = shared.as_deref_mut() {
+            checks.mark_notified();
+        }
+    }
+    let Some(resolved) = resolved else {
+        return finish_unowned(request, &mut env);
     };
     let extensions = match quality_marks(&resolved.targets, request, &env) {
         Ok(extensions) => extensions,

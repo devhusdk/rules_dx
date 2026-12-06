@@ -1,7 +1,6 @@
 """Analysis tests for the platforms typescript_playwright_test accepts."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//typescript/private/playwright:pins.bzl", "ARTIFACTS", "playwright_compatible_with")
 
 _ProbeInfo = provider(doc = "The constraints the Playwright compatibility select resolves to.", fields = ["constraints"])
@@ -20,10 +19,12 @@ def _impl(ctx):
     return analysistest.end(env)
 
 def _make(platform):
+    # The Windows platforms deliberately omit the MSVC abi constraint.
+    label = platform + "_no_msvc" if platform.startswith("windows") else platform
     return analysistest.make(
         _impl,
         attrs = {"expected": attr.string_list()},
-        config_settings = {"//command_line_option:platforms": [str(Label("//typescript/tests:" + platform))]},
+        config_settings = {"//command_line_option:platforms": [str(Label("//tools/platforms:" + label))]},
     )
 
 _linux_arm64_test = _make("linux_arm64")
@@ -40,17 +41,16 @@ _TESTS = {
     "windows_x86_64": _windows_x86_64_test,
 }
 
-_WINDOWS = {platform: platform_constraints(platform) for platform in ["windows_arm64", "windows_x86_64"]}
+_WINDOWS = ["windows_arm64", "windows_x86_64"]
 
 def playwright_compatibility_tests(name):
     """Checks that the compatibility select accepts the pinned platforms and rejects Windows."""
     _probe(name = name + "_probe", constraints = playwright_compatible_with())
-    platforms = {platform: artifact.constraints for platform, artifact in ARTIFACTS.items()} | _WINDOWS
-    if sorted(platforms.keys()) != sorted(_TESTS.keys()):
-        fail("compatibility tests cover %s, want %s" % (sorted(_TESTS.keys()), sorted(platforms.keys())))
+    platforms = sorted(ARTIFACTS.keys() + _WINDOWS)
+    if platforms != sorted(_TESTS.keys()):
+        fail("compatibility tests cover %s, want %s" % (sorted(_TESTS.keys()), platforms))
     tests = []
-    for platform, constraints in platforms.items():
-        native.platform(name = platform, constraint_values = constraints)
+    for platform in platforms:
         _TESTS[platform](
             name = name + "_" + platform,
             expected = [] if platform in ARTIFACTS else [str(Label("@platforms//:incompatible"))],

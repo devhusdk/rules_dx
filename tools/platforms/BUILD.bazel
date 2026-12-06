@@ -26,6 +26,18 @@ platform(
     for name in HOST_PLATFORMS
 ]
 
+# Windows platforms for tests that must resolve without the MSVC abi constraint.
+[
+    platform(
+        name = name + "_no_msvc",
+        constraint_values = PLATFORMS[name]["constraints"],
+    )
+    for name in [
+        "windows_arm64",
+        "windows_x86_64",
+    ]
+]
+
 [
     platform(
         name = name + "_" + libc,

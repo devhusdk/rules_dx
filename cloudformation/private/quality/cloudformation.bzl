@@ -5,7 +5,9 @@ load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_me
 TOOLS = {
     "cfn_lint": {
         "attr": attr.label(default = "//config:tool_cfn_lint", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
+        "reads_sources": True,
         "resources": "medium",
         "shard": "cloudformation",
     },

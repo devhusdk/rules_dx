@@ -783,6 +783,16 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'biome' sets split_typecheck without the split engine",
             ),
             expect_equal(
+                "reads_sources needs the split engine",
+                real_tool_table_shape_error({"biome": _FILE_TOOL | {"reads_sources": True}}),
+                "real aspects: table tool 'biome' sets reads_sources without the split engine",
+            ),
+            expect_equal(
+                "a split tool may read its sources in the plan",
+                real_tool_table_shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_sources": True}}),
+                "",
+            ),
+            expect_equal(
                 "a setting tool with a fallback may run the split engine",
                 real_tool_table_shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split", "fallback": "=x"}}),
                 "",

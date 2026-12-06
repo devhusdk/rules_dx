@@ -135,6 +135,17 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
                     detail: format!("unknown tool: {}", stage.tool_id),
                 })?;
         let files = tool_paths(&stage.tool_id, tool, &sources)?;
+        let read = if real::reads_sources(&stage.tool_id) {
+            let wanted: Vec<(String, String)> = request
+                .sources
+                .iter()
+                .filter(|pair| stage.source_paths.contains(&pair.0))
+                .cloned()
+                .collect();
+            entry::read_sources(&wanted)?
+        } else {
+            Vec::new()
+        };
         stages.push(
             real::split_stage(
                 &backend,
@@ -143,6 +154,7 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
                 stage.source_paths.clone(),
                 files,
                 &known,
+                &read,
             )
             .map_err(|error| RunnerError::PipelineFailed {
                 detail: error.to_string(),

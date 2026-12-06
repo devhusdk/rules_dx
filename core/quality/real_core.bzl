@@ -156,6 +156,8 @@ def real_tool_table_shape_error(table):
             return prefix + "runs the split engine outside the " + ", ".join(_SPLIT_KINDS) + " kinds"
         if spec.get("split_typecheck", False) and spec.get("engine") != "split":
             return prefix + "sets split_typecheck without the split engine"
+        if spec.get("reads_sources", False) and spec.get("engine") != "split":
+            return prefix + "sets reads_sources without the split engine"
     return ""
 
 _SPLIT_CAPABILITIES = ["format", "lint"]
@@ -766,7 +768,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         tools = [ftr for (_, ftr) in run_tools],
     )
     if all([_runs_split(cfg.tools[tool], capability) for tool in stage_tools]):
-        _split_actions(ctx, shard, request_file, list_files + config_inputs, depset(inputs, transitive = staged_inputs), source_inputs + upstream_inputs + upstream_tool_inputs + config_inputs + dep_lists, out)
+        plan_sources = source_inputs if any([cfg.tools[tool].get("reads_sources", False) for tool in stage_tools]) else []
+        _split_actions(ctx, shard, request_file, list_files + config_inputs + plan_sources, depset(inputs, transitive = staged_inputs), source_inputs + upstream_inputs + upstream_tool_inputs + config_inputs + dep_lists, out)
         inputs.append(request_file)
     else:
         inputs.append(request_file)

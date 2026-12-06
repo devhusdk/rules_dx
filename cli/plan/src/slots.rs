@@ -414,12 +414,12 @@ impl Admission<'static> {
 }
 
 struct Reading<'a> {
+    pressure: Option<&'a dyn Pressure>,
     #[expect(
         clippy::option_option,
         reason = "the outer option is whether the probe ran, the inner whether it found pressure"
     )]
     value: cell::Cell<Option<Option<bool>>>,
-    pressure: Option<&'a dyn Pressure>,
 }
 
 impl<'a> Reading<'a> {
@@ -473,21 +473,21 @@ pub enum Stop {
 #[derive(Clone, Debug)]
 /// The gate type.
 pub struct Gate {
-    dir: PathBuf,
+    admission: Option<(PathBuf, admit::Limits)>,
+    clock: Clock,
     count: usize,
+    dir: PathBuf,
+    json: bool,
+    label: String,
     pool: usize,
     pressure: Arc<dyn Pressure>,
-    clock: Clock,
-    label: String,
-    json: bool,
-    warm: Option<Warmth>,
-    skipped: Arc<Mutex<BTreeSet<PathBuf>>>,
-    resources: Option<Resources>,
-    reclaimer: Option<Reclaimer>,
     reaper: Option<Reaper>,
-    wait: Option<Duration>,
+    reclaimer: Option<Reclaimer>,
+    resources: Option<Resources>,
+    skipped: Arc<Mutex<BTreeSet<PathBuf>>>,
     slot_bytes: u64,
-    admission: Option<(PathBuf, admit::Limits)>,
+    wait: Option<Duration>,
+    warm: Option<Warmth>,
 }
 
 #[derive(Clone)]
@@ -618,8 +618,8 @@ impl Gate {
         let admission = admit::Limits::new(setting, memory, reserved, per_slot)
             .map(|limits| (workspace.to_path_buf(), limits));
         Some(Self {
-            warm,
             admission,
+            warm,
             ..Self::new(dir, count, workspace.display().to_string(), json)
                 .reserving(pool)
                 .slot_memory(per_slot)
@@ -1106,8 +1106,8 @@ impl Drop for Restore {
 
 /// The phase type.
 pub struct Phase {
-    command: Command,
     asked: bool,
+    command: Command,
     slot: Option<Slot>,
 }
 

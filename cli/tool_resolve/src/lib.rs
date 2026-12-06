@@ -26,12 +26,6 @@ const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 /// The `ResolveError` enum.
 #[derive(Debug, thiserror::Error)]
 pub enum ResolveError {
-    /// The `Usage` variant.
-    #[error("{RESOLVE_CODE}: {detail}")]
-    Usage {
-        /// Details of the failure.
-        detail: String,
-    },
     /// The `CqueryFailed` variant.
     #[error("{RESOLVE_CODE}: cquery for {label} failed: {detail}")]
     CqueryFailed {
@@ -40,11 +34,15 @@ pub enum ResolveError {
         /// Details of the failure.
         detail: String,
     },
-    /// The `NoArtifact` variant.
-    #[error("{RESOLVE_CODE}: cquery for {label} produced no artifact path")]
-    NoArtifact {
-        /// Bazel label concerned.
-        label: String,
+    /// The `EnvWrite` variant.
+    #[error("{RESOLVE_CODE}: could not append {var} to {path}: {detail}")]
+    EnvWrite {
+        /// The `var` field.
+        var: String,
+        /// The `path` field.
+        path: String,
+        /// The `detail` field.
+        detail: String,
     },
     /// The `InfoFailed` variant.
     #[error("{RESOLVE_CODE}: bazel info {key} failed: {detail}")]
@@ -72,14 +70,16 @@ pub enum ResolveError {
         /// Path concerned.
         path: String,
     },
-    /// The `EnvWrite` variant.
-    #[error("{RESOLVE_CODE}: could not append {var} to {path}: {detail}")]
-    EnvWrite {
-        /// The `var` field.
-        var: String,
-        /// The `path` field.
-        path: String,
-        /// The `detail` field.
+    /// The `NoArtifact` variant.
+    #[error("{RESOLVE_CODE}: cquery for {label} produced no artifact path")]
+    NoArtifact {
+        /// Bazel label concerned.
+        label: String,
+    },
+    /// The `Usage` variant.
+    #[error("{RESOLVE_CODE}: {detail}")]
+    Usage {
+        /// Details of the failure.
         detail: String,
     },
 }

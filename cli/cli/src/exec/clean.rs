@@ -22,8 +22,8 @@ const CLEAN_LOCK_TIMEOUT: Duration = dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_T
 const CLEAN_LOCK_TIMEOUT: Duration = Duration::from_millis(200);
 
 struct Removed {
-    path: String,
     bytes: u64,
+    path: String,
 }
 
 fn bazel_clean_argv(invocation: &Invocation) -> Option<Vec<String>> {

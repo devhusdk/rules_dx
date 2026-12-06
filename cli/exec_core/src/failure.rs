@@ -64,32 +64,32 @@ static USAGE_COMMAND: OnceLock<Command> = OnceLock::new();
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// The cause.
 pub enum Cause {
-    /// The input case.
-    Input,
-    /// The defaults case.
-    Defaults,
-    /// The query launch case.
-    QueryLaunch,
-    /// The query case.
-    Query,
     /// The analysis case.
     Analysis,
-    /// The bazel case.
-    Bazel,
-    /// The test case.
-    Test,
     /// The application case.
     Application,
-    /// The tool unavailable case.
-    ToolUnavailable,
+    /// The bazel case.
+    Bazel,
     /// The collection case.
     Collection,
-    /// The report case.
-    Report,
+    /// The defaults case.
+    Defaults,
     /// The host case.
     Host,
+    /// The input case.
+    Input,
     /// The operational case.
     Operational,
+    /// The query case.
+    Query,
+    /// The query launch case.
+    QueryLaunch,
+    /// The report case.
+    Report,
+    /// The test case.
+    Test,
+    /// The tool unavailable case.
+    ToolUnavailable,
     /// The unknown case.
     Unknown,
 }
@@ -158,16 +158,16 @@ impl Cause {
 pub struct Failure {
     /// The code.
     pub code: String,
-    /// The message.
-    pub message: String,
-    /// The exit.
-    pub exit: i32,
-    /// The status.
-    pub status: Option<i32>,
     /// The excerpt.
     pub excerpt: Option<Excerpt>,
+    /// The exit.
+    pub exit: i32,
+    /// The message.
+    pub message: String,
     /// The phase.
     pub phase: Option<&'static str>,
+    /// The status.
+    pub status: Option<i32>,
     /// The usage.
     pub usage: bool,
 }

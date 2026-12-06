@@ -8,14 +8,14 @@ use core::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpdxError {
-    Version,
     DocumentId,
-    License(String),
-    UnnamedPackage,
-    NoFile { base: String },
     FileDigest { digest: String, base: String },
+    License(String),
+    NoFile { base: String },
     NoPackage { digest: String },
     PackageDigest { digest: String, package: String },
+    UnnamedPackage,
+    Version,
 }
 
 impl fmt::Display for SpdxError {

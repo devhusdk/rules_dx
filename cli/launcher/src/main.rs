@@ -4,13 +4,13 @@
     reason = "runs local tools that exit on their own"
 )]
 
-use std::process::exit;
-
 /// Parses launch descriptors and runs the tool they describe.
 mod launch;
 /// Tests for the launch module.
 #[cfg(test)]
 mod launch_tests;
+
+use std::process::exit;
 
 /// Runs the launcher and exits with the tool's status.
 fn main() {

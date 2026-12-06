@@ -17,6 +17,12 @@ pub const AUDIT_TODAY_ENV: &str = "DX_AUDIT_TODAY";
 #[derive(Debug, thiserror::Error)]
 /// The policy error.
 pub enum PolicyError {
+    #[error("could not read {rel}: not valid UTF-8")]
+    /// The not utf8.
+    NotUtf8 {
+        /// Path relative to the root.
+        rel: String,
+    },
     #[error("could not read {rel}: {error}")]
     /// The read case.
     Read {
@@ -25,12 +31,6 @@ pub enum PolicyError {
         #[source]
         /// The error.
         error: Error,
-    },
-    #[error("could not read {rel}: not valid UTF-8")]
-    /// The not utf8.
-    NotUtf8 {
-        /// Path relative to the root.
-        rel: String,
     },
     #[error(transparent)]
     /// The security invalid case.

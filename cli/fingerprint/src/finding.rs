@@ -3,18 +3,18 @@ use dx_path::verbatim;
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The finding.
 pub struct Finding {
-    /// The tool.
-    pub tool: String,
-    /// The rule.
-    pub rule: String,
-    /// The path.
-    pub path: String,
-    /// The target.
-    pub target: String,
-    /// The message.
-    pub message: String,
     /// The context.
     pub context: Option<[u8; 32]>,
+    /// The message.
+    pub message: String,
+    /// The path.
+    pub path: String,
+    /// The rule.
+    pub rule: String,
+    /// The target.
+    pub target: String,
+    /// The tool.
+    pub tool: String,
 }
 
 #[must_use]

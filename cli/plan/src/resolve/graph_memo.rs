@@ -8,8 +8,8 @@ use super::{QueryResult, QueryRunner};
 
 /// Memoizes query results from an inner runner.
 pub struct MemoizedGraphQuery<'a> {
-    inner: &'a dyn QueryRunner,
     cache: RefCell<Vec<(Vec<String>, PathBuf, QueryResult)>>,
+    inner: &'a dyn QueryRunner,
 }
 
 impl<'a> MemoizedGraphQuery<'a> {

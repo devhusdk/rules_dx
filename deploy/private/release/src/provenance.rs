@@ -14,9 +14,9 @@ pub(crate) struct Digest {
 #[derive(Clone, Debug, Default, Deserialize)]
 pub(crate) struct Subject {
     #[serde(default)]
-    pub name: String,
-    #[serde(default)]
     pub digest: Digest,
+    #[serde(default)]
+    pub name: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -41,21 +41,21 @@ pub(crate) struct Predicate {
 pub(crate) struct Statement {
     #[serde(rename = "_type", default)]
     pub kind: String,
+    #[serde(default)]
+    pub predicate: Predicate,
     #[serde(rename = "predicateType", default)]
     pub predicate_type: String,
     #[serde(default)]
     pub subject: Vec<Subject>,
-    #[serde(default)]
-    pub predicate: Predicate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// A failure reading or checking a provenance statement.
 pub enum ProvenanceError {
-    StatementType,
-    PredicateType,
-    Subject { digest: String, base: String },
     Builder { id: String, detail: String },
+    PredicateType,
+    StatementType,
+    Subject { digest: String, base: String },
 }
 
 impl fmt::Display for ProvenanceError {

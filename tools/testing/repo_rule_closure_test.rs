@@ -21,6 +21,8 @@ mod tests {
 
     const SKIPPED_DIRS: [&str; 3] = ["fixtures", "testdata", "third_party"];
 
+    const CACHED_RULE: &str = "lang_repo = repository_rule(implementation = _impl)\n\ndef _impl(rctx):\n    return rctx.repo_metadata(reproducible = True)\n";
+
     fn bzl_files(root: &Path, rel: &str, out: &mut BTreeMap<String, String>) {
         let dir = root.join(rel);
         let entries =
@@ -187,8 +189,6 @@ mod tests {
             stale.join("\n")
         );
     }
-
-    const CACHED_RULE: &str = "lang_repo = repository_rule(implementation = _impl)\n\ndef _impl(rctx):\n    return rctx.repo_metadata(reproducible = True)\n";
 
     fn texts(files: &[(&str, &str)]) -> BTreeMap<String, String> {
         files

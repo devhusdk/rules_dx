@@ -13,10 +13,10 @@ const TOOL: &str = "source_archive";
 const FLAGS: [(&str, &str); 2] = [("--pins", PINS_PATH), ("--runtimes", RUNTIMES_PATH)];
 
 struct SourceArchiveInputs<'a> {
-    tag: &'a str,
     commit: &'a str,
     out_dir: PathBuf,
     overrides: Vec<(&'static str, PathBuf)>,
+    tag: &'a str,
 }
 
 fn parse_source_archive_args(argv: &[String]) -> Option<SourceArchiveInputs<'_>> {

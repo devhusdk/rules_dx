@@ -45,12 +45,12 @@ const LOCKFILE: &str = "MODULE.bazel.lock";
 const REFRESH: &str = "bazel mod deps --lockfile_mode=update";
 
 struct Preview<'a> {
+    edit: &'a dx_adopt::ModuleEdit,
     invocation: &'a Invocation,
-    workspace: &'a Path,
-    to: &'a str,
     pin: &'a str,
     rerun: bool,
-    edit: &'a dx_adopt::ModuleEdit,
+    to: &'a str,
+    workspace: &'a Path,
 }
 
 fn json_pin(

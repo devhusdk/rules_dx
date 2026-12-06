@@ -10,6 +10,26 @@
 
 extern crate alloc;
 
+/// Entry point for quality runs.
+pub mod entry;
+mod real;
+/// Requests for quality runs.
+pub mod request;
+pub mod split;
+
+#[cfg(test)]
+#[path = "lib_determinism.rs"]
+mod lib_determinism;
+#[cfg(test)]
+#[path = "lib_gates.rs"]
+mod lib_gates;
+#[cfg(test)]
+#[path = "lib_pipeline.rs"]
+mod lib_pipeline;
+#[cfg(test)]
+#[path = "lib_synthetic.rs"]
+pub(crate) mod synthetic;
+
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::collections::HashSet;
 
@@ -20,24 +40,6 @@ use quality_result::{
         Capability, Convergence, Diagnostic, Edit, FileEdits, FileSnapshot, QualityResult, Stage,
     },
 };
-
-/// Entry point for quality runs.
-pub mod entry;
-mod real;
-/// Requests for quality runs.
-pub mod request;
-pub mod split;
-
-/// Returns the round limit for a capability.
-#[must_use]
-#[inline]
-pub fn max_rounds_for_capability(capability: &str) -> u32 {
-    if matches!(capability, "audit" | "typecheck") {
-        1
-    } else {
-        MAX_COMPLETED_ROUNDS
-    }
-}
 
 /// One stage of a quality run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,6 +146,19 @@ pub enum RunnerError {
     },
 }
 
+pub(crate) type Texts = BTreeMap<String, String>;
+
+/// Returns the round limit for a capability.
+#[must_use]
+#[inline]
+pub fn max_rounds_for_capability(capability: &str) -> u32 {
+    if matches!(capability, "audit" | "typecheck") {
+        1
+    } else {
+        MAX_COMPLETED_ROUNDS
+    }
+}
+
 fn parse_capability(capability: &str) -> Result<i32, RunnerError> {
     match capability {
         "lint" => Ok(Capability::Lint as i32),
@@ -164,8 +179,6 @@ fn state_digest(files: &BTreeMap<String, String>) -> [u8; 32] {
     }
     digest(&canonical)
 }
-
-pub(crate) type Texts = BTreeMap<String, String>;
 
 pub(crate) fn full_selection(stages: &[StageSpec]) -> Vec<BTreeSet<String>> {
     stages
@@ -460,16 +473,3 @@ fn stage_subset(
     }
     Ok(out)
 }
-
-#[cfg(test)]
-#[path = "lib_determinism.rs"]
-mod lib_determinism;
-#[cfg(test)]
-#[path = "lib_gates.rs"]
-mod lib_gates;
-#[cfg(test)]
-#[path = "lib_pipeline.rs"]
-mod lib_pipeline;
-#[cfg(test)]
-#[path = "lib_synthetic.rs"]
-pub(crate) mod synthetic;

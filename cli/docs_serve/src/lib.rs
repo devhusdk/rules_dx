@@ -307,9 +307,9 @@ mod tests {
     use dx_test_scratch::{scratch, write};
 
     struct Response {
-        status: u16,
-        head: String,
         body: String,
+        head: String,
+        status: u16,
     }
 
     fn fixture() -> impl AsRef<Path> {

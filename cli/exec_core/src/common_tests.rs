@@ -12,10 +12,10 @@ use dx_output::{FinishedCounts, command_finished};
 use std::path::PathBuf;
 use std::rc::Rc;
 struct Flaky {
-    written: Vec<u8>,
     calls: usize,
     fail_on: usize,
     kind: io::ErrorKind,
+    written: Vec<u8>,
 }
 impl Write for Flaky {
     fn flush(&mut self) -> io::Result<()> {
@@ -33,12 +33,12 @@ impl Write for Flaky {
 
 struct ProbeRunner {
     code: Option<i32>,
-    signal: Option<i32>,
-    spawn_error: bool,
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    seen: Rc<RefCell<(Vec<String>, Vec<(String, String)>)>>,
     free: Option<u64>,
     probed: RefCell<Vec<PathBuf>>,
+    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
+    seen: Rc<RefCell<(Vec<String>, Vec<(String, String)>)>>,
+    signal: Option<i32>,
+    spawn_error: bool,
 }
 
 impl Runner for ProbeRunner {

@@ -166,14 +166,14 @@ mod tests {
     const OTHER: &str = "\"\"\"Clippy findings per lint that each rules_dx Rust target may keep: linux_x86_64 counts must match exactly, every other host may add the findings only it sees.\"\"\"\n\nCLIPPY_DEBT = {\n    \"linux_x86_64\": {\n        \"cli/a:a\": {\n            \"clippy::panic\": 1,\n        },\n        \"rust/tests/conformance:lint_dirty\": {\n            \"clippy::len_zero\": 3,\n        },\n    },\n}\n";
 
     struct Case {
-        name: &'static str,
-        dirty: bool,
-        times: usize,
-        host: &'static str,
+        code: i32,
         cross: bool,
         debt: &'static str,
-        code: i32,
+        dirty: bool,
+        host: &'static str,
+        name: &'static str,
         stderr: &'static [&'static str],
+        times: usize,
     }
 
     struct Lint {
@@ -216,7 +216,9 @@ mod tests {
         let workspace = workspace.map(dx_testing::path_text).unwrap_or_default();
         let (update, host_update) = if cross {
             (
-                format!("tools/dx run --bazel-option --config=clippy_all_hosts //rust/tests/conformance:lint_dirty_{host}_lint_test -- --update"),
+                format!(
+                    "tools/dx run --bazel-option --config=clippy_all_hosts //rust/tests/conformance:lint_dirty_{host}_lint_test -- --update"
+                ),
                 UPDATE,
             )
         } else {
@@ -381,8 +383,8 @@ mod tests {
             })
             .collect();
         envs.push(("BUILD_WORKSPACE_DIRECTORY", workspace_text.as_str()));
-        let run = dx_testing::run(&binary, &["--update"], &envs)
-            .expect("the lint update must start");
+        let run =
+            dx_testing::run(&binary, &["--update"], &envs).expect("the lint update must start");
         let stderr = &run.stderr;
         assert_eq!(run.status.code(), Some(0i32), "stderr:\n{stderr}");
         let os = match env::consts::OS {

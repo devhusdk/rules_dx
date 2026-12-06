@@ -6,15 +6,15 @@ use super::{QueryFailure, ResolveError, RuleGraph};
 
 #[derive(Clone)]
 pub(crate) struct FileScope {
-    pub(crate) scope: String,
     pub(crate) label: String,
+    pub(crate) scope: String,
 }
 
 pub(crate) struct ClassifiedScopes {
-    pub(crate) labels: Vec<String>,
     pub(crate) files: Vec<FileScope>,
-    pub(crate) patterns: Vec<String>,
+    pub(crate) labels: Vec<String>,
     pub(crate) paths: Vec<String>,
+    pub(crate) patterns: Vec<String>,
 }
 
 pub(crate) fn normalize_rel(raw: &str) -> Result<String, ResolveError> {

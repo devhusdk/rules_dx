@@ -3,14 +3,269 @@
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
+#[cfg(unix)]
+mod probe {
+    use std::env;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    use super::{staged, write};
+
+    const SCRIPT: &str = r#"#!/bin/sh
+out="${PROBE_OUT:?}"
+for a in "$@"; do printf 'A %s\n' "$a" >>"$out"; done
+printf 'C %s\n' "$(pwd)" >>"$out"
+for v in JS_BINARY__EXECROOT JS_BINARY__RUNFILES JS_BINARY__NODE_BINARY JS_BINARY__NODE_PATCHES JS_BINARY__NODE_WRAPPER JS_BINARY__FS_PATCH_ROOTS JS_BINARY__PATCH_NODE_FS NODE_DISABLE_COMPILE_CACHE; do
+    eval "val=\${$v-}"
+    printf 'E %s=%s\n' "$v" "$val" >>"$out"
+done
+printf 'P %s\n' "$PATH" >>"$out"
+exit "${PROBE_EXIT:-0}"
+"#;
+
+    struct Run {
+        argv: Vec<String>,
+        cwd: String,
+        env: Vec<(String, String)>,
+        path: String,
+        status: i32,
+    }
+
+    fn declared(key: &str) -> PathBuf {
+        let value = env::var(key).unwrap_or_else(|_| panic!("{key} names no binary"));
+        let relative = Path::new(&value);
+        let mut candidates = vec![relative.to_path_buf()];
+        if let Ok(root) = env::var("TEST_SRCDIR") {
+            let workspace = env::var("TEST_WORKSPACE").unwrap_or_else(|_| "_main".to_owned());
+            candidates.push(Path::new(&root).join(workspace).join(relative));
+        }
+        candidates
+            .into_iter()
+            .find(|candidate| candidate.is_file())
+            .unwrap_or_else(|| panic!("{key} names no built binary"))
+    }
+
+    fn run_launcher(
+        dir: &Path,
+        name: &str,
+        entry_key: &str,
+        args: &[&str],
+        extra_env: &[(&str, &str)],
+        cwd: Option<&Path>,
+    ) -> (Run, PathBuf, PathBuf) {
+        let fix = staged(dir, name, entry_key);
+        write(dir, "node/node", SCRIPT);
+        set_executable(&fix.node);
+        let launcher = declared("DX_JS_LAUNCHER");
+        link(&launcher, &fix.exe);
+        let out = dir.join(format!("{name}.out"));
+        drop(fs::remove_file(&out));
+        let mut command = Command::new(&fix.exe);
+        command
+            .args(args)
+            .env("PROBE_OUT", &out)
+            .env_remove("RUNFILES_DIR");
+        for &(key, value) in extra_env {
+            command.env(key, value);
+        }
+        if let Some(working) = cwd {
+            command.current_dir(working);
+        }
+        let status = command.status().expect("run the launcher");
+        let text = fs::read_to_string(&out).expect("probe output");
+        (
+            parse(&text, status.code().unwrap_or(-1)),
+            fix.entry.clone(),
+            out,
+        )
+    }
+
+    fn set_executable(path: &Path) {
+        let mut permissions = fs::metadata(path).expect("probe metadata").permissions();
+        PermissionsExt::set_mode(&mut permissions, 0o755);
+        fs::set_permissions(path, permissions).expect("probe executable");
+    }
+
+    fn link(target: &Path, name: &Path) {
+        let absolute = target.canonicalize().expect("launcher source resolves");
+        drop(fs::remove_file(name));
+        std::os::unix::fs::symlink(absolute, name).expect("stage launcher");
+    }
+
+    fn parse(text: &str, status: i32) -> Run {
+        let mut argv = Vec::new();
+        let mut cwd = String::new();
+        let mut env = Vec::new();
+        let mut path = String::new();
+        for line in text.lines() {
+            if let Some(arg) = line.strip_prefix("A ") {
+                argv.push(arg.to_owned());
+            } else if let Some(dir) = line.strip_prefix("C ") {
+                cwd = dir.to_owned();
+            } else if let Some(pair) = line.strip_prefix("E ") {
+                let (key, value) = pair.split_once('=').expect("env pair");
+                env.push((key.to_owned(), value.to_owned()));
+            } else if let Some(value) = line.strip_prefix("P ") {
+                path = value.to_owned();
+            }
+        }
+        Run {
+            argv,
+            cwd,
+            env,
+            path,
+            status,
+        }
+    }
+
+    fn env_of(run: &Run, name: &str) -> String {
+        run.env
+            .iter()
+            .find(|&(key, _)| key == name)
+            .unwrap_or_else(|| panic!("{name} reached the runtime"))
+            .1
+            .clone()
+    }
+
+    #[test]
+    fn a_launcher_runs_the_planned_argv_with_the_planned_environment() {
+        let scratch = dx_test_scratch::scratch("e2e").unwrap();
+        let dir = scratch.path();
+        let sub = dir.join("work");
+        fs::create_dir_all(&sub).expect("work");
+        let (run, entry, _) = run_launcher(
+            dir,
+            "tool",
+            "_main/pkg/bin/tool.mjs",
+            &["--node_options=--stack-trace-limit=10", "--fix", "a.js"],
+            &[],
+            Some(&sub),
+        );
+        let node = dir.join("node/node");
+        let patches = dir.join("patches/bootstrap.cjs");
+        let wrapper = dir.join("wrap/node");
+        assert_eq!(
+            run.argv,
+            vec![
+                "--require".to_owned(),
+                patches.display().to_string(),
+                "--preserve-symlinks-main".to_owned(),
+                "--stack-trace-limit=10".to_owned(),
+                "--".to_owned(),
+                entry.display().to_string(),
+                "--fix".to_owned(),
+                "a.js".to_owned(),
+            ]
+        );
+        assert_eq!(run.status, 0i32);
+        assert_eq!(run.cwd, sub.display().to_string());
+        assert_eq!(env_of(&run, "JS_BINARY__EXECROOT"), run.cwd);
+        assert_eq!(
+            env_of(&run, "JS_BINARY__NODE_BINARY"),
+            node.display().to_string()
+        );
+        assert_eq!(
+            env_of(&run, "JS_BINARY__NODE_PATCHES"),
+            patches.display().to_string()
+        );
+        assert_eq!(
+            env_of(&run, "JS_BINARY__NODE_WRAPPER"),
+            wrapper.display().to_string()
+        );
+        assert_eq!(env_of(&run, "JS_BINARY__PATCH_NODE_FS"), "1");
+        assert_eq!(env_of(&run, "NODE_DISABLE_COMPILE_CACHE"), "1");
+        let roots = env_of(&run, "JS_BINARY__FS_PATCH_ROOTS");
+        assert_eq!(roots, format!("{}:{}", run.cwd, dir.display()));
+        assert!(
+            run.path
+                .starts_with(&format!("{}:", dir.join("wrap").display())),
+            "PATH starts with the wrapper dir: {}",
+            run.path
+        );
+    }
+
+    #[test]
+    fn a_launcher_keeps_ambient_values_over_its_defaults() {
+        let scratch = dx_test_scratch::scratch("ambient").unwrap();
+        let dir = scratch.path();
+        let (run, _, _) = run_launcher(
+            dir,
+            "tool",
+            "_main/pkg/bin/tool.mjs",
+            &[],
+            &[
+                ("JS_BINARY__PATCH_NODE_FS", "0"),
+                ("NODE_DISABLE_COMPILE_CACHE", "off"),
+            ],
+            None,
+        );
+        assert_eq!(run.status, 0i32);
+        assert_eq!(env_of(&run, "JS_BINARY__PATCH_NODE_FS"), "0");
+        assert_eq!(env_of(&run, "NODE_DISABLE_COMPILE_CACHE"), "off");
+    }
+
+    #[test]
+    fn a_launcher_passes_the_runtime_exit_code_through() {
+        let scratch = dx_test_scratch::scratch("exit").unwrap();
+        let dir = scratch.path();
+        let (run, _, _) = run_launcher(
+            dir,
+            "tool",
+            "_main/pkg/bin/tool.mjs",
+            &[],
+            &[("PROBE_EXIT", "3")],
+            None,
+        );
+        assert_eq!(run.status, 3i32);
+    }
+
+    #[test]
+    fn a_launcher_ignores_the_inherited_manifest() {
+        let scratch = dx_test_scratch::scratch("inherited").unwrap();
+        let dir = scratch.path();
+        let parent = dir.join("parent");
+        fs::create_dir_all(&parent).expect("parent");
+        let parent_entry = write(&parent, "pkg/bin/parent.mjs", "parent\n");
+        let parent_manifest = write(
+            &parent,
+            "parent.runfiles_manifest",
+            &format!("_main/pkg/bin/tool.mjs {}\n", parent_entry.display()),
+        );
+        let (run, entry, _) = run_launcher(
+            dir,
+            "tool",
+            "_main/pkg/bin/tool.mjs",
+            &[],
+            &[(
+                "RUNFILES_MANIFEST_FILE",
+                parent_manifest.to_str().expect("manifest path"),
+            )],
+            None,
+        );
+        assert_eq!(run.status, 0i32);
+        assert!(
+            run.argv.contains(&entry.display().to_string()),
+            "the child entry wins over the inherited manifest: {:?}",
+            run.argv
+        );
+        assert!(
+            !run.argv.contains(&parent_entry.display().to_string()),
+            "the parent entry never runs: {:?}",
+            run.argv
+        );
+    }
+}
+
 use std::path::{Path, PathBuf};
 
 use dx_js_launcher::{descriptor, descriptor_path, plan, plan_in};
 use std::fs;
 
 struct Fixture {
-    exe: PathBuf,
     entry: PathBuf,
+    exe: PathBuf,
     node: PathBuf,
     patches: PathBuf,
     wrapper: PathBuf,
@@ -47,8 +302,8 @@ fn staged(dir: &Path, name: &str, entry_key: &str) -> Fixture {
     );
     write(dir, &format!("{name}.exe.runfiles_manifest"), &manifest);
     Fixture {
-        exe,
         entry,
+        exe,
         node,
         patches,
         wrapper,
@@ -411,259 +666,4 @@ fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
     }
     fs::write(&path, body).expect("write");
     path
-}
-
-#[cfg(unix)]
-mod probe {
-    use std::env;
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-    use std::path::{Path, PathBuf};
-    use std::process::Command;
-
-    use super::{staged, write};
-
-    const SCRIPT: &str = r#"#!/bin/sh
-out="${PROBE_OUT:?}"
-for a in "$@"; do printf 'A %s\n' "$a" >>"$out"; done
-printf 'C %s\n' "$(pwd)" >>"$out"
-for v in JS_BINARY__EXECROOT JS_BINARY__RUNFILES JS_BINARY__NODE_BINARY JS_BINARY__NODE_PATCHES JS_BINARY__NODE_WRAPPER JS_BINARY__FS_PATCH_ROOTS JS_BINARY__PATCH_NODE_FS NODE_DISABLE_COMPILE_CACHE; do
-    eval "val=\${$v-}"
-    printf 'E %s=%s\n' "$v" "$val" >>"$out"
-done
-printf 'P %s\n' "$PATH" >>"$out"
-exit "${PROBE_EXIT:-0}"
-"#;
-
-    struct Run {
-        argv: Vec<String>,
-        cwd: String,
-        env: Vec<(String, String)>,
-        path: String,
-        status: i32,
-    }
-
-    fn declared(key: &str) -> PathBuf {
-        let value = env::var(key).unwrap_or_else(|_| panic!("{key} names no binary"));
-        let relative = Path::new(&value);
-        let mut candidates = vec![relative.to_path_buf()];
-        if let Ok(root) = env::var("TEST_SRCDIR") {
-            let workspace = env::var("TEST_WORKSPACE").unwrap_or_else(|_| "_main".to_owned());
-            candidates.push(Path::new(&root).join(workspace).join(relative));
-        }
-        candidates
-            .into_iter()
-            .find(|candidate| candidate.is_file())
-            .unwrap_or_else(|| panic!("{key} names no built binary"))
-    }
-
-    fn run_launcher(
-        dir: &Path,
-        name: &str,
-        entry_key: &str,
-        args: &[&str],
-        extra_env: &[(&str, &str)],
-        cwd: Option<&Path>,
-    ) -> (Run, PathBuf, PathBuf) {
-        let fix = staged(dir, name, entry_key);
-        write(dir, "node/node", SCRIPT);
-        set_executable(&fix.node);
-        let launcher = declared("DX_JS_LAUNCHER");
-        link(&launcher, &fix.exe);
-        let out = dir.join(format!("{name}.out"));
-        drop(fs::remove_file(&out));
-        let mut command = Command::new(&fix.exe);
-        command
-            .args(args)
-            .env("PROBE_OUT", &out)
-            .env_remove("RUNFILES_DIR");
-        for &(key, value) in extra_env {
-            command.env(key, value);
-        }
-        if let Some(working) = cwd {
-            command.current_dir(working);
-        }
-        let status = command.status().expect("run the launcher");
-        let text = fs::read_to_string(&out).expect("probe output");
-        (
-            parse(&text, status.code().unwrap_or(-1)),
-            fix.entry.clone(),
-            out,
-        )
-    }
-
-    fn set_executable(path: &Path) {
-        let mut permissions = fs::metadata(path).expect("probe metadata").permissions();
-        PermissionsExt::set_mode(&mut permissions, 0o755);
-        fs::set_permissions(path, permissions).expect("probe executable");
-    }
-
-    fn link(target: &Path, name: &Path) {
-        let absolute = target.canonicalize().expect("launcher source resolves");
-        drop(fs::remove_file(name));
-        std::os::unix::fs::symlink(absolute, name).expect("stage launcher");
-    }
-
-    fn parse(text: &str, status: i32) -> Run {
-        let mut argv = Vec::new();
-        let mut cwd = String::new();
-        let mut env = Vec::new();
-        let mut path = String::new();
-        for line in text.lines() {
-            if let Some(arg) = line.strip_prefix("A ") {
-                argv.push(arg.to_owned());
-            } else if let Some(dir) = line.strip_prefix("C ") {
-                cwd = dir.to_owned();
-            } else if let Some(pair) = line.strip_prefix("E ") {
-                let (key, value) = pair.split_once('=').expect("env pair");
-                env.push((key.to_owned(), value.to_owned()));
-            } else if let Some(value) = line.strip_prefix("P ") {
-                path = value.to_owned();
-            }
-        }
-        Run {
-            argv,
-            cwd,
-            env,
-            path,
-            status,
-        }
-    }
-
-    fn env_of(run: &Run, name: &str) -> String {
-        run.env
-            .iter()
-            .find(|&(key, _)| key == name)
-            .unwrap_or_else(|| panic!("{name} reached the runtime"))
-            .1
-            .clone()
-    }
-
-    #[test]
-    fn a_launcher_runs_the_planned_argv_with_the_planned_environment() {
-        let scratch = dx_test_scratch::scratch("e2e").unwrap();
-        let dir = scratch.path();
-        let sub = dir.join("work");
-        fs::create_dir_all(&sub).expect("work");
-        let (run, entry, _) = run_launcher(
-            dir,
-            "tool",
-            "_main/pkg/bin/tool.mjs",
-            &["--node_options=--stack-trace-limit=10", "--fix", "a.js"],
-            &[],
-            Some(&sub),
-        );
-        let node = dir.join("node/node");
-        let patches = dir.join("patches/bootstrap.cjs");
-        let wrapper = dir.join("wrap/node");
-        assert_eq!(
-            run.argv,
-            vec![
-                "--require".to_owned(),
-                patches.display().to_string(),
-                "--preserve-symlinks-main".to_owned(),
-                "--stack-trace-limit=10".to_owned(),
-                "--".to_owned(),
-                entry.display().to_string(),
-                "--fix".to_owned(),
-                "a.js".to_owned(),
-            ]
-        );
-        assert_eq!(run.status, 0i32);
-        assert_eq!(run.cwd, sub.display().to_string());
-        assert_eq!(env_of(&run, "JS_BINARY__EXECROOT"), run.cwd);
-        assert_eq!(
-            env_of(&run, "JS_BINARY__NODE_BINARY"),
-            node.display().to_string()
-        );
-        assert_eq!(
-            env_of(&run, "JS_BINARY__NODE_PATCHES"),
-            patches.display().to_string()
-        );
-        assert_eq!(
-            env_of(&run, "JS_BINARY__NODE_WRAPPER"),
-            wrapper.display().to_string()
-        );
-        assert_eq!(env_of(&run, "JS_BINARY__PATCH_NODE_FS"), "1");
-        assert_eq!(env_of(&run, "NODE_DISABLE_COMPILE_CACHE"), "1");
-        let roots = env_of(&run, "JS_BINARY__FS_PATCH_ROOTS");
-        assert_eq!(roots, format!("{}:{}", run.cwd, dir.display()));
-        assert!(
-            run.path
-                .starts_with(&format!("{}:", dir.join("wrap").display())),
-            "PATH starts with the wrapper dir: {}",
-            run.path
-        );
-    }
-
-    #[test]
-    fn a_launcher_keeps_ambient_values_over_its_defaults() {
-        let scratch = dx_test_scratch::scratch("ambient").unwrap();
-        let dir = scratch.path();
-        let (run, _, _) = run_launcher(
-            dir,
-            "tool",
-            "_main/pkg/bin/tool.mjs",
-            &[],
-            &[
-                ("JS_BINARY__PATCH_NODE_FS", "0"),
-                ("NODE_DISABLE_COMPILE_CACHE", "off"),
-            ],
-            None,
-        );
-        assert_eq!(run.status, 0i32);
-        assert_eq!(env_of(&run, "JS_BINARY__PATCH_NODE_FS"), "0");
-        assert_eq!(env_of(&run, "NODE_DISABLE_COMPILE_CACHE"), "off");
-    }
-
-    #[test]
-    fn a_launcher_passes_the_runtime_exit_code_through() {
-        let scratch = dx_test_scratch::scratch("exit").unwrap();
-        let dir = scratch.path();
-        let (run, _, _) = run_launcher(
-            dir,
-            "tool",
-            "_main/pkg/bin/tool.mjs",
-            &[],
-            &[("PROBE_EXIT", "3")],
-            None,
-        );
-        assert_eq!(run.status, 3i32);
-    }
-
-    #[test]
-    fn a_launcher_ignores_the_inherited_manifest() {
-        let scratch = dx_test_scratch::scratch("inherited").unwrap();
-        let dir = scratch.path();
-        let parent = dir.join("parent");
-        fs::create_dir_all(&parent).expect("parent");
-        let parent_entry = write(&parent, "pkg/bin/parent.mjs", "parent\n");
-        let parent_manifest = write(
-            &parent,
-            "parent.runfiles_manifest",
-            &format!("_main/pkg/bin/tool.mjs {}\n", parent_entry.display()),
-        );
-        let (run, entry, _) = run_launcher(
-            dir,
-            "tool",
-            "_main/pkg/bin/tool.mjs",
-            &[],
-            &[(
-                "RUNFILES_MANIFEST_FILE",
-                parent_manifest.to_str().expect("manifest path"),
-            )],
-            None,
-        );
-        assert_eq!(run.status, 0i32);
-        assert!(
-            run.argv.contains(&entry.display().to_string()),
-            "the child entry wins over the inherited manifest: {:?}",
-            run.argv
-        );
-        assert!(
-            !run.argv.contains(&parent_entry.display().to_string()),
-            "the parent entry never runs: {:?}",
-            run.argv
-        );
-    }
 }

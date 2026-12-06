@@ -34,20 +34,20 @@ pub struct Page {
 /// The inputs of one site build.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// The mdbook.
-    pub mdbook: String,
-    /// The book.
-    pub book: String,
-    /// The summary.
-    pub summary: String,
-    /// The manifest.
-    pub manifest: String,
-    /// The out.
-    pub out: String,
-    /// The api tree.
-    pub api_tree: String,
     /// The api summary.
     pub api_summary: String,
+    /// The api tree.
+    pub api_tree: String,
+    /// The book.
+    pub book: String,
+    /// The manifest.
+    pub manifest: String,
+    /// The mdbook.
+    pub mdbook: String,
+    /// The out.
+    pub out: String,
+    /// The summary.
+    pub summary: String,
 }
 
 /// A rejected command line.

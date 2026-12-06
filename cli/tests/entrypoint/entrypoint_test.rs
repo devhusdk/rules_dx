@@ -6,8 +6,8 @@ use std::fs;
 use std::path::PathBuf;
 
 struct StatusRun {
-    exit: i32,
     events: Vec<Value>,
+    exit: i32,
     stderr: String,
 }
 

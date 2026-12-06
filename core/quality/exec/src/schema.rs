@@ -166,10 +166,10 @@ pub struct Step {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Stage {
-    /// The check steps in run order, empty when the stage reads only outputs of earlier actions.
-    pub checks: Vec<Step>,
     /// Command-line budget of one batch of the first check step, or none when one batch checks every file.
     pub check_budget: Option<u64>,
+    /// The check steps in run order, empty when the stage reads only outputs of earlier actions.
+    pub checks: Vec<Step>,
     /// Workspace paths the stage checks, in request order.
     pub files: Vec<String>,
     /// The fix, when the stage rewrites files.
@@ -206,10 +206,10 @@ pub struct Run {
     pub args: Vec<String>,
     /// Exit code, or none when a signal ended it.
     pub code: Option<i32>,
-    /// Whether a reader may skip this run.
-    pub optional: bool,
     /// The files the command's outputs named that the spawn left behind, by path with the scratch root as `${scratch}`, with their contents tokenized like the output.
     pub files: BTreeMap<String, Vec<u8>>,
+    /// Whether a reader may skip this run.
+    pub optional: bool,
     /// Standard error with the scratch root as `${scratch}`.
     pub stderr: Vec<u8>,
     /// Standard output with the scratch root as `${scratch}`.

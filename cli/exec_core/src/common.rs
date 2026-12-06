@@ -173,8 +173,8 @@ const UNREADABLE_BEP_PREFIX: &str = "failed to read build events: ";
 static PRESET_REWRITTEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// The latched out.
 pub struct LatchedOut<'a> {
-    inner: &'a mut dyn Write,
     failed: Option<(io::ErrorKind, String)>,
+    inner: &'a mut dyn Write,
 }
 impl<'a> LatchedOut<'a> {
     /// Implements exit code.
@@ -234,56 +234,56 @@ impl Write for LatchedOut<'_> {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 /// The exec error.
 pub enum ExecError {
-    #[error("generated logical path is empty")]
-    /// The empty logical path case.
-    EmptyLogicalPath,
     #[error("generated logical path {path:?} is absolute")]
     /// The absolute logical path.
     AbsoluteLogicalPath {
         /// Path concerned.
         path: String,
     },
-    #[error("generated logical path {path:?} escapes its generation")]
-    /// The escaping logical path.
-    EscapingLogicalPath {
-        /// Path concerned.
-        path: String,
-    },
-    #[error("env identity key is empty")]
-    /// The empty env key case.
-    EmptyEnvKey,
     #[error("env identity key {key:?} is not a single filename")]
     /// The bad env key.
     BadEnvKey {
         /// Name of the key.
         key: String,
     },
+    #[error("env identity key is empty")]
+    /// The empty env key case.
+    EmptyEnvKey,
+    #[error("generated logical path is empty")]
+    /// The empty logical path case.
+    EmptyLogicalPath,
+    #[error("generated logical path {path:?} escapes its generation")]
+    /// The escaping logical path.
+    EscapingLogicalPath {
+        /// Path concerned.
+        path: String,
+    },
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// The phase kind.
 pub enum PhaseKind {
+    /// The cancelled case.
+    Cancelled,
     /// The clean case.
     Clean,
+    /// The compile case.
+    Compile,
     /// The findings case.
     Findings,
+    /// The generate failed case.
+    GenerateFailed,
+    /// The host case.
+    Host,
+    /// The incomplete case.
+    Incomplete,
     /// The non convergence case.
     NonConvergence,
+    /// The report case.
+    Report,
     /// The selection case.
     Selection,
     /// The tool case.
     Tool,
-    /// The incomplete case.
-    Incomplete,
-    /// The report case.
-    Report,
-    /// The compile case.
-    Compile,
-    /// The host case.
-    Host,
-    /// The cancelled case.
-    Cancelled,
-    /// The generate failed case.
-    GenerateFailed,
 }
 
 impl PhaseKind {
@@ -340,10 +340,10 @@ impl PhaseKind {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 /// The phase effects.
 pub struct PhaseEffects {
-    /// The changes.
-    pub changes: u64,
     /// The applied.
     pub applied: u64,
+    /// The changes.
+    pub changes: u64,
     /// The not applied.
     pub not_applied: u64,
 }
@@ -361,41 +361,41 @@ impl PhaseEffects {
 pub struct PhaseRun {
     /// The code.
     pub code: i32,
-    /// The kind.
-    pub kind: PhaseKind,
     /// The effects.
     pub effects: PhaseEffects,
+    /// The kind.
+    pub kind: PhaseKind,
 }
 /// The dispatch.
 pub type Dispatch<'a> = &'a dyn Fn(&Invocation, Env<'_>) -> i32;
 /// The env.
 pub struct Env<'a> {
-    /// The workspace.
-    pub workspace: &'a Path,
-    /// The runner.
-    pub runner: &'a dyn Runner,
-    /// The query runner.
-    pub query_runner: &'a dyn QueryRunner,
-    /// The temp dir.
-    pub temp_dir: &'a Path,
-    /// The pid.
-    pub pid: u32,
+    /// The actions.
+    pub actions: &'a ActionTally,
+    /// The audit today.
+    pub audit_today: Option<&'a str>,
+    /// The ci.
+    pub ci: bool,
+    /// The edit commit json.
+    pub edit_commit_json: Option<&'a str>,
+    /// The err.
+    pub err: &'a mut dyn Write,
     /// The nonce.
     pub nonce: u64,
     /// The out.
     pub out: &'a mut dyn Write,
-    /// The err.
-    pub err: &'a mut dyn Write,
-    /// The ci.
-    pub ci: bool,
-    /// The audit today.
-    pub audit_today: Option<&'a str>,
-    /// The actions.
-    pub actions: &'a ActionTally,
+    /// The pid.
+    pub pid: u32,
     /// The proc root.
     pub proc_root: &'a Path,
-    /// The edit commit json.
-    pub edit_commit_json: Option<&'a str>,
+    /// The query runner.
+    pub query_runner: &'a dyn QueryRunner,
+    /// The runner.
+    pub runner: &'a dyn Runner,
+    /// The temp dir.
+    pub temp_dir: &'a Path,
+    /// The workspace.
+    pub workspace: &'a Path,
 }
 #[derive(Debug, Default)]
 /// The action tally.
@@ -427,22 +427,22 @@ impl ArtifactReader for FsArtifacts {
 #[derive(Clone)]
 /// The file change.
 pub struct FileChange {
-    /// The path.
-    pub path: String,
-    /// The original digest.
-    pub original_digest: [u8; 32],
     /// The edits.
     pub edits: Vec<(u64, u64, String)>,
+    /// The original digest.
+    pub original_digest: [u8; 32],
+    /// The path.
+    pub path: String,
 }
 
 /// The source read.
 pub enum SourceRead {
     /// The bytes case.
     Bytes(Vec<u8>),
-    /// The unreadable case.
-    Unreadable,
     /// The stale case.
     Stale,
+    /// The unreadable case.
+    Unreadable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

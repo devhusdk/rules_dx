@@ -6,8 +6,6 @@ use quality_exec::schema::{Command, FILES, FILES_COMMA_JOINED, Runfiles, SCRATCH
 use quality_exec::{expanded, launcher, wrapper};
 use std::sync::{Mutex, PoisonError};
 
-type Spawned = (Vec<OsString>, PathBuf, Vec<(OsString, OsString)>);
-
 /// The recorded spawns and clean runs are shared, so the tests that read them run one at a time.
 static SERIAL: Mutex<()> = Mutex::new(());
 
@@ -20,438 +18,6 @@ static DIRS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 static CONFIGS: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
 
 static CLEAN_RUN: Mutex<CleanRun> = Mutex::new(nothing);
-
-fn recorded(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    let (stdout, stderr) = (*CLEAN_RUN.lock().unwrap_or_else(PoisonError::into_inner))(argv);
-    let tools_dir = env
-        .iter()
-        .find(|pair| pair.0 == "PATH")
-        .map(|pair| PathBuf::from(&pair.1))
-        .filter(|dir| dir.ends_with(wrapper::PATH_TOOLS_DIR));
-    if let Some(dir) = tools_dir {
-        let mut files: Vec<(String, String)> = std::fs::read_dir(&dir)
-            .expect("wrapper dir")
-            .map(|entry| {
-                let path = entry.expect("wrapper entry").path();
-                (
-                    text_of(path.file_name().expect("name")),
-                    std::fs::read_to_string(&path).expect("wrapper"),
-                )
-            })
-            .collect();
-        files.sort();
-        *WRAPPERS.lock().unwrap_or_else(PoisonError::into_inner) = files;
-    }
-    let scratch_root = cwd
-        .ancestors()
-        .find(|dir| {
-            dir.file_name()
-                .is_some_and(|name| text_of(name).starts_with("dx-scratch-"))
-        })
-        .map(Path::to_path_buf);
-    if let Some(root) = scratch_root {
-        let dirs = directories(&root);
-        let configs: Vec<(PathBuf, String)> = dirs
-            .iter()
-            .flat_map(|dir| std::fs::read_dir(dir).into_iter().flatten().flatten())
-            .map(|entry| entry.path())
-            .filter_map(|path| std::fs::read_to_string(&path).ok().map(|text| (path, text)))
-            .collect();
-        *DIRS.lock().unwrap_or_else(PoisonError::into_inner) = dirs;
-        *CONFIGS.lock().unwrap_or_else(PoisonError::into_inner) = configs;
-    }
-    // zanuda, jet and luals report through a file they were told to write.
-    if let Some(report) = argv
-        .iter()
-        .position(|arg| {
-            arg == "-ordjsonl" || (arg == "--report" && argv.iter().any(|arg| arg == "--scratch"))
-        })
-        .and_then(|at| argv.get(at.saturating_add(1)))
-    {
-        std::fs::write(report, "")?;
-    }
-    if let Some(report) = argv
-        .iter()
-        .find_map(|arg| arg.to_str()?.strip_prefix("--check_out_path="))
-    {
-        std::fs::write(report, "[]")?;
-    }
-    SPAWNED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .push((argv.to_vec(), cwd.to_owned(), env.to_vec()));
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: stdout.into_bytes(),
-        stderr: stderr.into_bytes(),
-    })
-}
-
-fn directories(root: &Path) -> Vec<PathBuf> {
-    let mut found = vec![root.to_path_buf()];
-    let mut next = 0;
-    while let Some(dir) = found.get(next).cloned() {
-        next = next.saturating_add(1);
-        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                found.push(entry.path());
-            }
-        }
-    }
-    found
-}
-
-/// The source text a case checks: the tools whose plan reads their sources need text the preflight accepts.
-fn case_text(tool_id: &str) -> &'static str {
-    match tool_id {
-        "cfn_lint" => "Resources:\n  Topic:\n    Type: AWS::SNS::Topic\n",
-        "cue" => "package schema\n",
-        "redocly" => "openapi: 3.0.0\n",
-        "pkl" => "x = 1\n",
-        "taplo" => "a = 1\n",
-        "kubeconform" => "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n",
-        _ => "",
-    }
-}
-
-fn case_config(tool_id: &str) -> &'static [u8] {
-    match tool_id {
-        "kubeconform" => br#"{"kubernetes_version":"1.31.0","core_dir":"k.kubeconform/core","crd_dir":"k.kubeconform/crd"}"#,
-        _ => b"{}\n",
-    }
-}
-
-fn case_sources(tool_id: &str, file: &str) -> Vec<FileInput> {
-    vec![FileInput {
-        bytes: case_text(tool_id).as_bytes().to_vec(),
-        path: file.to_owned(),
-    }]
-}
-
-/// Every spawn of the tool's own binary in one full-runner check, in spawn order.
-fn full_runner_spawns(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Vec<Spawned> {
-    let binary = tool.binary.clone();
-    let backend = backend_for(tool_id, tool, recorded);
-    backend
-        .diagnose(tool_id, capability, &single(file, case_text(tool_id)))
-        .expect("clean check");
-    let mut spawned = SPAWNED.lock().unwrap_or_else(PoisonError::into_inner);
-    let (own, rest): (Vec<Spawned>, Vec<Spawned>) = spawned
-        .drain(..)
-        .partition(|run| Path::new(&run.0[0]).ends_with(&binary));
-    *spawned = rest;
-    assert!(!own.is_empty(), "the full runner spawned {tool_id}");
-    own
-}
-
-fn full_runner_spawn(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Spawned {
-    let [only]: [Spawned; 1] = full_runner_spawns(tool_id, tool, capability, file)
-        .try_into()
-        .expect("one spawn");
-    only
-}
-
-/// The commands of the planned check steps, in run order.
-fn planned_steps(
-    tool_id: &str,
-    tool: RealTool,
-    capability: &str,
-    file: &str,
-    staged: Vec<(String, String)>,
-) -> Vec<Command> {
-    // The plan sees the tool's own files as staged names, as the full runner finds them in the scratch tree.
-    let with_tool_files: Vec<(String, String)> = staged
-        .into_iter()
-        .chain(
-            tool.tool_files
-                .iter()
-                .map(|pair| (pair.0.clone(), pair.0.clone())),
-        )
-        .collect();
-    let backend = backend_for(tool_id, tool, recorded);
-    let known = BTreeSet::from([file.to_owned()]);
-    split_stage(
-        &backend,
-        tool_id,
-        capability,
-        vec![file.to_owned()],
-        with_tool_files,
-        &Surroundings {
-            known: &known,
-            resolves: &[],
-            siblings: &[],
-            sources: &case_sources(tool_id, file),
-        },
-    )
-    .expect("split plan")
-    .checks
-    .into_iter()
-    .map(|step| step.command)
-    .collect()
-}
-
-fn planned_check(
-    tool_id: &str,
-    tool: RealTool,
-    capability: &str,
-    file: &str,
-    staged: Vec<(String, String)>,
-) -> Command {
-    let [only]: [Command; 1] = planned_steps(tool_id, tool, capability, file, staged)
-        .try_into()
-        .expect("one check step");
-    only
-}
-
-fn text_of(value: &OsStr) -> String {
-    value.to_str().expect("UTF-8").to_owned()
-}
-
-/// What a tool prints to stdout and stderr for a clean run of the given argv, so the full runner's parse accepts it.
-type CleanRun = fn(&[OsString]) -> (String, String);
-
-fn nothing(_argv: &[OsString]) -> (String, String) {
-    (String::new(), String::new())
-}
-
-fn no_findings(_argv: &[OsString]) -> (String, String) {
-    ("[]".to_owned(), String::new())
-}
-
-fn ansible_lint_clean(_argv: &[OsString]) -> (String, String) {
-    (
-        r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"ansible-lint"}},"results":[]}]}"#
-            .to_owned(),
-        String::new(),
-    )
-}
-
-fn rubocop_clean(_argv: &[OsString]) -> (String, String) {
-    (r#"{"files":[]}"#.to_owned(), String::new())
-}
-
-fn pmd_clean(_argv: &[OsString]) -> (String, String) {
-    (
-        r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"PMD"}},"results":[]}]}"#
-            .to_owned(),
-        String::new(),
-    )
-}
-
-fn biome_clean(argv: &[OsString]) -> (String, String) {
-    let command = if argv.iter().any(|arg| arg == "format") {
-        "format"
-    } else {
-        "lint"
-    };
-    (
-        serde_json::json!({ "command": command, "diagnostics": [] }).to_string(),
-        String::new(),
-    )
-}
-
-fn djlint_clean(_argv: &[OsString]) -> (String, String) {
-    ("0 files would be updated.\n".to_owned(), String::new())
-}
-
-fn docstrfmt_clean(_argv: &[OsString]) -> (String, String) {
-    (
-        "1 file was checked.\nDone! \u{1f389}\n".to_owned(),
-        String::new(),
-    )
-}
-
-fn checkmake_clean(argv: &[OsString]) -> (String, String) {
-    let config = argv
-        .iter()
-        .filter_map(|arg| arg.to_str())
-        .find(|arg| arg.ends_with("checkmake.ini"))
-        .map(|arg| arg.rsplit('=').next().unwrap_or(arg))
-        .unwrap_or_default();
-    (
-        String::new(),
-        format!("Using configuration file: {config:?}\n"),
-    )
-}
-
-fn credo_clean(_argv: &[OsString]) -> (String, String) {
-    (
-        r#"{"issues":[]}"#.to_owned(),
-        "dx-credo: {\"invalid\":[]}\n".to_owned(),
-    )
-}
-
-fn redocly_clean(_argv: &[OsString]) -> (String, String) {
-    (
-        r#"{"totals":{"errors":0,"warnings":0},"problems":[]}"#.to_owned(),
-        String::new(),
-    )
-}
-
-fn tflint_clean(_argv: &[OsString]) -> (String, String) {
-    (r#"{"issues":[],"errors":[]}"#.to_owned(), String::new())
-}
-
-fn phpcs_clean(_argv: &[OsString]) -> (String, String) {
-    (
-        r#"{"totals":{"errors":0,"warnings":0,"fixable":0},"files":[]}"#.to_owned(),
-        String::new(),
-    )
-}
-
-fn regal_clean(_argv: &[OsString]) -> (String, String) {
-    (
-        r#"{"violations":[],"summary":{"files_scanned":1,"files_failed":0,"num_violations":0}}"#
-            .to_owned(),
-        String::new(),
-    )
-}
-
-fn bicep_clean(argv: &[OsString]) -> (String, String) {
-    let lint = argv.iter().any(|arg| arg == "lint");
-    (
-        if lint {
-            r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"bicep"}},"results":[]}]}"#
-        } else {
-            ""
-        }
-        .to_owned(),
-        String::new(),
-    )
-}
-
-fn dart_clean(argv: &[OsString]) -> (String, String) {
-    let analyze = argv.iter().any(|arg| arg == "analyze");
-    (
-        if analyze {
-            r#"{"version":1,"diagnostics":[]}"#
-        } else {
-            "Formatted 1 file (0 changed) in 0.01 seconds.\n"
-        }
-        .to_owned(),
-        String::new(),
-    )
-}
-
-fn phpstan_clean(_argv: &[OsString]) -> (String, String) {
-    (
-        r#"{"totals":{"errors":0,"file_errors":0},"files":[],"errors":[]}"#.to_owned(),
-        String::new(),
-    )
-}
-
-fn tombi_clean(argv: &[OsString]) -> (String, String) {
-    let report = argv
-        .iter()
-        .position(|arg| arg == "--diagnostics-file")
-        .and_then(|at| argv.get(at.saturating_add(1)));
-    if let Some(path) = report {
-        std::fs::write(path, "[]").expect("tombi report");
-    }
-    (String::new(), String::new())
-}
-
-fn cmakelint_clean(_argv: &[OsString]) -> (String, String) {
-    (String::new(), "Total Errors: 0\n".to_owned())
-}
-
-fn psscriptanalyzer_clean(argv: &[OsString]) -> (String, String) {
-    // One report that both the lint and the format grammar accept.
-    (
-        format!(
-            r#"{{"files":[{{"path":{:?},"diagnostics":[],"formatted":true}}]}}"#,
-            last_arg(argv)
-        ),
-        String::new(),
-    )
-}
-
-fn spotbugs_clean(_argv: &[OsString]) -> (String, String) {
-    (
-        r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[]}]}"#
-            .to_owned(),
-        String::new(),
-    )
-}
-
-fn detekt_clean(argv: &[OsString]) -> (String, String) {
-    let report = argv
-        .iter()
-        .filter_map(|arg| arg.to_str())
-        .find_map(|arg| arg.strip_prefix("xml:"));
-    if let Some(path) = report {
-        std::fs::write(
-            path,
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<checkstyle version=\"4.3\">\n</checkstyle>\n",
-        )
-        .expect("detekt report");
-    }
-    (String::new(), String::new())
-}
-
-/// thrift lists every file it scanned on a clean run, and the full runner rejects a run that lists none.
-fn thrift_clean(argv: &[OsString]) -> (String, String) {
-    (
-        format!("Scanning {} for includes\n", last_arg(argv)),
-        String::new(),
-    )
-}
-
-fn trivy_image_clean(_argv: &[OsString]) -> (String, String) {
-    (r#"{"Results":[]}"#.to_owned(), String::new())
-}
-
-fn structure_test_clean(_argv: &[OsString]) -> (String, String) {
-    (r#"{"Results":[]}"#.to_owned(), String::new())
-}
-
-fn kubeconform_clean(_argv: &[OsString]) -> (String, String) {
-    (r#"{"resources":[]}"#.to_owned(), String::new())
-}
-
-fn vale_clean(_argv: &[OsString]) -> (String, String) {
-    ("{}".to_owned(), String::new())
-}
-
-fn last_arg(argv: &[OsString]) -> String {
-    argv.last().map(|arg| text_of(arg)).unwrap_or_default()
-}
-
-fn gplint_clean(argv: &[OsString]) -> (String, String) {
-    (
-        serde_json::json!([{ "errors": [], "filePath": last_arg(argv) }]).to_string(),
-        String::new(),
-    )
-}
-
-fn stylelint_clean(argv: &[OsString]) -> (String, String) {
-    (
-        serde_json::json!([{ "source": last_arg(argv), "warnings": [] }]).to_string(),
-        String::new(),
-    )
-}
-
-fn graphql_eslint_clean(argv: &[OsString]) -> (String, String) {
-    (
-        serde_json::json!([{ "filePath": last_arg(argv), "messages": [] }]).to_string(),
-        String::new(),
-    )
-}
-
-struct Case {
-    capability: &'static str,
-    clean_run: CleanRun,
-    config: Option<&'static str>,
-    edition: Option<&'static str>,
-    file: &'static str,
-    key: &'static str,
-    path_tools: &'static [&'static str],
-    tool_id: &'static str,
-}
 
 const RUNFILES_DIR: &str = "RUNFILES_DIR";
 const RUNFILES_MANIFEST_FILE: &str = "RUNFILES_MANIFEST_FILE";
@@ -1349,6 +915,450 @@ const CASES: &[Case] = &[
     },
 ];
 
+type Spawned = (Vec<OsString>, PathBuf, Vec<(OsString, OsString)>);
+
+/// What a tool prints to stdout and stderr for a clean run of the given argv, so the full runner's parse accepts it.
+type CleanRun = fn(&[OsString]) -> (String, String);
+
+struct Case {
+    capability: &'static str,
+    clean_run: CleanRun,
+    config: Option<&'static str>,
+    edition: Option<&'static str>,
+    file: &'static str,
+    key: &'static str,
+    path_tools: &'static [&'static str],
+    tool_id: &'static str,
+}
+
+/// The argv and working directory of one spawn.
+type Spawn2 = (Vec<String>, PathBuf);
+
+/// What a widened parity case puts around the one checked file.
+struct Around<'case> {
+    resolves: &'case [(&'case str, &'case str)],
+    siblings: &'case [(&'case str, &'case str)],
+    text: &'case str,
+}
+
+fn recorded(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    let (stdout, stderr) = (*CLEAN_RUN.lock().unwrap_or_else(PoisonError::into_inner))(argv);
+    let tools_dir = env
+        .iter()
+        .find(|pair| pair.0 == "PATH")
+        .map(|pair| PathBuf::from(&pair.1))
+        .filter(|dir| dir.ends_with(wrapper::PATH_TOOLS_DIR));
+    if let Some(dir) = tools_dir {
+        let mut files: Vec<(String, String)> = std::fs::read_dir(&dir)
+            .expect("wrapper dir")
+            .map(|entry| {
+                let path = entry.expect("wrapper entry").path();
+                (
+                    text_of(path.file_name().expect("name")),
+                    std::fs::read_to_string(&path).expect("wrapper"),
+                )
+            })
+            .collect();
+        files.sort();
+        *WRAPPERS.lock().unwrap_or_else(PoisonError::into_inner) = files;
+    }
+    let scratch_root = cwd
+        .ancestors()
+        .find(|dir| {
+            dir.file_name()
+                .is_some_and(|name| text_of(name).starts_with("dx-scratch-"))
+        })
+        .map(Path::to_path_buf);
+    if let Some(root) = scratch_root {
+        let dirs = directories(&root);
+        let configs: Vec<(PathBuf, String)> = dirs
+            .iter()
+            .flat_map(|dir| std::fs::read_dir(dir).into_iter().flatten().flatten())
+            .map(|entry| entry.path())
+            .filter_map(|path| std::fs::read_to_string(&path).ok().map(|text| (path, text)))
+            .collect();
+        *DIRS.lock().unwrap_or_else(PoisonError::into_inner) = dirs;
+        *CONFIGS.lock().unwrap_or_else(PoisonError::into_inner) = configs;
+    }
+    // zanuda, jet and luals report through a file they were told to write.
+    if let Some(report) = argv
+        .iter()
+        .position(|arg| {
+            arg == "-ordjsonl" || (arg == "--report" && argv.iter().any(|arg| arg == "--scratch"))
+        })
+        .and_then(|at| argv.get(at.saturating_add(1)))
+    {
+        std::fs::write(report, "")?;
+    }
+    if let Some(report) = argv
+        .iter()
+        .find_map(|arg| arg.to_str()?.strip_prefix("--check_out_path="))
+    {
+        std::fs::write(report, "[]")?;
+    }
+    SPAWNED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push((argv.to_vec(), cwd.to_owned(), env.to_vec()));
+    Ok(ChildOutput {
+        code: Some(0),
+        stdout: stdout.into_bytes(),
+        stderr: stderr.into_bytes(),
+    })
+}
+
+fn directories(root: &Path) -> Vec<PathBuf> {
+    let mut found = vec![root.to_path_buf()];
+    let mut next = 0;
+    while let Some(dir) = found.get(next).cloned() {
+        next = next.saturating_add(1);
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                found.push(entry.path());
+            }
+        }
+    }
+    found
+}
+
+/// The source text a case checks: the tools whose plan reads their sources need text the preflight accepts.
+fn case_text(tool_id: &str) -> &'static str {
+    match tool_id {
+        "cfn_lint" => "Resources:\n  Topic:\n    Type: AWS::SNS::Topic\n",
+        "cue" => "package schema\n",
+        "redocly" => "openapi: 3.0.0\n",
+        "pkl" => "x = 1\n",
+        "taplo" => "a = 1\n",
+        "kubeconform" => "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n",
+        _ => "",
+    }
+}
+
+fn case_config(tool_id: &str) -> &'static [u8] {
+    match tool_id {
+        "kubeconform" => br#"{"kubernetes_version":"1.31.0","core_dir":"k.kubeconform/core","crd_dir":"k.kubeconform/crd"}"#,
+        _ => b"{}\n",
+    }
+}
+
+fn case_sources(tool_id: &str, file: &str) -> Vec<FileInput> {
+    vec![FileInput {
+        bytes: case_text(tool_id).as_bytes().to_vec(),
+        path: file.to_owned(),
+    }]
+}
+
+/// Every spawn of the tool's own binary in one full-runner check, in spawn order.
+fn full_runner_spawns(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Vec<Spawned> {
+    let binary = tool.binary.clone();
+    let backend = backend_for(tool_id, tool, recorded);
+    backend
+        .diagnose(tool_id, capability, &single(file, case_text(tool_id)))
+        .expect("clean check");
+    let mut spawned = SPAWNED.lock().unwrap_or_else(PoisonError::into_inner);
+    let (own, rest): (Vec<Spawned>, Vec<Spawned>) = spawned
+        .drain(..)
+        .partition(|run| Path::new(&run.0[0]).ends_with(&binary));
+    *spawned = rest;
+    assert!(!own.is_empty(), "the full runner spawned {tool_id}");
+    own
+}
+
+fn full_runner_spawn(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Spawned {
+    let [only]: [Spawned; 1] = full_runner_spawns(tool_id, tool, capability, file)
+        .try_into()
+        .expect("one spawn");
+    only
+}
+
+/// The commands of the planned check steps, in run order.
+fn planned_steps(
+    tool_id: &str,
+    tool: RealTool,
+    capability: &str,
+    file: &str,
+    staged: Vec<(String, String)>,
+) -> Vec<Command> {
+    // The plan sees the tool's own files as staged names, as the full runner finds them in the scratch tree.
+    let with_tool_files: Vec<(String, String)> = staged
+        .into_iter()
+        .chain(
+            tool.tool_files
+                .iter()
+                .map(|pair| (pair.0.clone(), pair.0.clone())),
+        )
+        .collect();
+    let backend = backend_for(tool_id, tool, recorded);
+    let known = BTreeSet::from([file.to_owned()]);
+    split_stage(
+        &backend,
+        tool_id,
+        capability,
+        vec![file.to_owned()],
+        with_tool_files,
+        &Surroundings {
+            known: &known,
+            resolves: &[],
+            siblings: &[],
+            sources: &case_sources(tool_id, file),
+        },
+    )
+    .expect("split plan")
+    .checks
+    .into_iter()
+    .map(|step| step.command)
+    .collect()
+}
+
+fn planned_check(
+    tool_id: &str,
+    tool: RealTool,
+    capability: &str,
+    file: &str,
+    staged: Vec<(String, String)>,
+) -> Command {
+    let [only]: [Command; 1] = planned_steps(tool_id, tool, capability, file, staged)
+        .try_into()
+        .expect("one check step");
+    only
+}
+
+fn text_of(value: &OsStr) -> String {
+    value.to_str().expect("UTF-8").to_owned()
+}
+
+fn nothing(_argv: &[OsString]) -> (String, String) {
+    (String::new(), String::new())
+}
+
+fn no_findings(_argv: &[OsString]) -> (String, String) {
+    ("[]".to_owned(), String::new())
+}
+
+fn ansible_lint_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"ansible-lint"}},"results":[]}]}"#
+            .to_owned(),
+        String::new(),
+    )
+}
+
+fn rubocop_clean(_argv: &[OsString]) -> (String, String) {
+    (r#"{"files":[]}"#.to_owned(), String::new())
+}
+
+fn pmd_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"PMD"}},"results":[]}]}"#
+            .to_owned(),
+        String::new(),
+    )
+}
+
+fn biome_clean(argv: &[OsString]) -> (String, String) {
+    let command = if argv.iter().any(|arg| arg == "format") {
+        "format"
+    } else {
+        "lint"
+    };
+    (
+        serde_json::json!({ "command": command, "diagnostics": [] }).to_string(),
+        String::new(),
+    )
+}
+
+fn djlint_clean(_argv: &[OsString]) -> (String, String) {
+    ("0 files would be updated.\n".to_owned(), String::new())
+}
+
+fn docstrfmt_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        "1 file was checked.\nDone! \u{1f389}\n".to_owned(),
+        String::new(),
+    )
+}
+
+fn checkmake_clean(argv: &[OsString]) -> (String, String) {
+    let config = argv
+        .iter()
+        .filter_map(|arg| arg.to_str())
+        .find(|arg| arg.ends_with("checkmake.ini"))
+        .map(|arg| arg.rsplit('=').next().unwrap_or(arg))
+        .unwrap_or_default();
+    (
+        String::new(),
+        format!("Using configuration file: {config:?}\n"),
+    )
+}
+
+fn credo_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"issues":[]}"#.to_owned(),
+        "dx-credo: {\"invalid\":[]}\n".to_owned(),
+    )
+}
+
+fn redocly_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"totals":{"errors":0,"warnings":0},"problems":[]}"#.to_owned(),
+        String::new(),
+    )
+}
+
+fn tflint_clean(_argv: &[OsString]) -> (String, String) {
+    (r#"{"issues":[],"errors":[]}"#.to_owned(), String::new())
+}
+
+fn phpcs_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"totals":{"errors":0,"warnings":0,"fixable":0},"files":[]}"#.to_owned(),
+        String::new(),
+    )
+}
+
+fn regal_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"violations":[],"summary":{"files_scanned":1,"files_failed":0,"num_violations":0}}"#
+            .to_owned(),
+        String::new(),
+    )
+}
+
+fn bicep_clean(argv: &[OsString]) -> (String, String) {
+    let lint = argv.iter().any(|arg| arg == "lint");
+    (
+        if lint {
+            r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"bicep"}},"results":[]}]}"#
+        } else {
+            ""
+        }
+        .to_owned(),
+        String::new(),
+    )
+}
+
+fn dart_clean(argv: &[OsString]) -> (String, String) {
+    let analyze = argv.iter().any(|arg| arg == "analyze");
+    (
+        if analyze {
+            r#"{"version":1,"diagnostics":[]}"#
+        } else {
+            "Formatted 1 file (0 changed) in 0.01 seconds.\n"
+        }
+        .to_owned(),
+        String::new(),
+    )
+}
+
+fn phpstan_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"totals":{"errors":0,"file_errors":0},"files":[],"errors":[]}"#.to_owned(),
+        String::new(),
+    )
+}
+
+fn tombi_clean(argv: &[OsString]) -> (String, String) {
+    let report = argv
+        .iter()
+        .position(|arg| arg == "--diagnostics-file")
+        .and_then(|at| argv.get(at.saturating_add(1)));
+    if let Some(path) = report {
+        std::fs::write(path, "[]").expect("tombi report");
+    }
+    (String::new(), String::new())
+}
+
+fn cmakelint_clean(_argv: &[OsString]) -> (String, String) {
+    (String::new(), "Total Errors: 0\n".to_owned())
+}
+
+fn psscriptanalyzer_clean(argv: &[OsString]) -> (String, String) {
+    // One report that both the lint and the format grammar accept.
+    (
+        format!(
+            r#"{{"files":[{{"path":{:?},"diagnostics":[],"formatted":true}}]}}"#,
+            last_arg(argv)
+        ),
+        String::new(),
+    )
+}
+
+fn spotbugs_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[]}]}"#
+            .to_owned(),
+        String::new(),
+    )
+}
+
+fn detekt_clean(argv: &[OsString]) -> (String, String) {
+    let report = argv
+        .iter()
+        .filter_map(|arg| arg.to_str())
+        .find_map(|arg| arg.strip_prefix("xml:"));
+    if let Some(path) = report {
+        std::fs::write(
+            path,
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<checkstyle version=\"4.3\">\n</checkstyle>\n",
+        )
+        .expect("detekt report");
+    }
+    (String::new(), String::new())
+}
+
+/// thrift lists every file it scanned on a clean run, and the full runner rejects a run that lists none.
+fn thrift_clean(argv: &[OsString]) -> (String, String) {
+    (
+        format!("Scanning {} for includes\n", last_arg(argv)),
+        String::new(),
+    )
+}
+
+fn trivy_image_clean(_argv: &[OsString]) -> (String, String) {
+    (r#"{"Results":[]}"#.to_owned(), String::new())
+}
+
+fn structure_test_clean(_argv: &[OsString]) -> (String, String) {
+    (r#"{"Results":[]}"#.to_owned(), String::new())
+}
+
+fn kubeconform_clean(_argv: &[OsString]) -> (String, String) {
+    (r#"{"resources":[]}"#.to_owned(), String::new())
+}
+
+fn vale_clean(_argv: &[OsString]) -> (String, String) {
+    ("{}".to_owned(), String::new())
+}
+
+fn last_arg(argv: &[OsString]) -> String {
+    argv.last().map(|arg| text_of(arg)).unwrap_or_default()
+}
+
+fn gplint_clean(argv: &[OsString]) -> (String, String) {
+    (
+        serde_json::json!([{ "errors": [], "filePath": last_arg(argv) }]).to_string(),
+        String::new(),
+    )
+}
+
+fn stylelint_clean(argv: &[OsString]) -> (String, String) {
+    (
+        serde_json::json!([{ "source": last_arg(argv), "warnings": [] }]).to_string(),
+        String::new(),
+    )
+}
+
+fn graphql_eslint_clean(argv: &[OsString]) -> (String, String) {
+    (
+        serde_json::json!([{ "filePath": last_arg(argv), "messages": [] }]).to_string(),
+        String::new(),
+    )
+}
+
 /// A path tool with its own runfiles laid out beside it, for the mode the shared table gives it.
 fn helper_tool(root: &Path, name: &str) -> PathTool {
     let dir = root.join("path-tools").join(name);
@@ -1924,16 +1934,6 @@ fn bicep_passes_a_non_utf8_config_through_as_the_bound_file() {
         );
     }
     assert_eq!(stage.tool_files, staged);
-}
-
-/// The argv and working directory of one spawn.
-type Spawn2 = (Vec<String>, PathBuf);
-
-/// What a widened parity case puts around the one checked file.
-struct Around<'case> {
-    resolves: &'case [(&'case str, &'case str)],
-    siblings: &'case [(&'case str, &'case str)],
-    text: &'case str,
 }
 
 /// The argv and working directory of every spawn of the tool's binary in the full runner and in the plan, with the plan's scratch token expanded to the scratch the full runner used.

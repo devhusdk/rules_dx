@@ -48,9 +48,6 @@ pub struct SyncReport {
 /// The `SyncError` enum.
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
-    /// The `Load` variant.
-    #[error("dx.toml: {0}")]
-    Load(#[from] LoadProblem),
     /// The `Generate` variant.
     #[error(transparent)]
     Generate(#[from] GenerateError),
@@ -62,6 +59,9 @@ pub enum SyncError {
         /// Underlying error.
         source: io::Error,
     },
+    /// The `Load` variant.
+    #[error("dx.toml: {0}")]
+    Load(#[from] LoadProblem),
     /// The `Unchanged` variant.
     #[error("{0}")]
     Unchanged(String),

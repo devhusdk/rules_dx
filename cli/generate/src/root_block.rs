@@ -21,9 +21,9 @@ struct Export {
 
 #[derive(Debug, PartialEq)]
 enum Token {
+    Punct(char),
     Str(String),
     Word(String),
-    Punct(char),
 }
 
 pub(crate) fn render(

@@ -9,12 +9,12 @@ use crate::parse_starlark;
 
 /// The `Kind` enum.
 enum Kind {
-    /// The `Target` variant.
-    Target(String),
     /// The `Bind` variant.
     Bind(Vec<(String, String)>),
     /// The `Other` variant.
     Other,
+    /// The `Target` variant.
+    Target(String),
 }
 
 /// The `Entry` struct.

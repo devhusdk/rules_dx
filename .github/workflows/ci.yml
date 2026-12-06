@@ -70,6 +70,26 @@ jobs:
         uses: ./.github/actions/assert-clean-tree
         with:
           path: .dx
+  clippy-all-hosts:
+    name: clippy all hosts
+    if: ${{ github.event.action != 'closed' }}
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          free-disk: true
+          local-cache: ${{ env.BAZEL_CONFIG == '' }}
+      - name: List the lint tests, which dx leaves out of wildcards for the other hosts
+        run: bazel query --output=label 'attr(tags, "\bdx-clippy-lint\b", tests(//...)) except attr(tags, "\bmanual\b", //...)' > "$RUNNER_TEMP/lint_tests.txt"
+      - name: Lint every Rust target for every host
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && mapfile -t targets < "$RUNNER_TEMP/lint_tests.txt" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" tools/dx test "${targets[@]}" -- "${options[@]}" --config=clippy_lint --config=clippy_all_hosts --keep_going < /dev/null
   e2e-scope:
     name: e2e scope
     if: ${{ github.event.action != 'closed' }}

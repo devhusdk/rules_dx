@@ -1,15 +1,19 @@
 """Gives every rules_dx Rust target generated lint tests that hold it to its clippy debt on this host and, under --config=clippy_all_hosts on a host that lints the others, on each other host."""
 
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":clippy_debt.bzl", "CLIPPY_DEBT")
-load(":host.bzl", "CLIPPY_ALL_HOSTS_CONFIG", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_CANONICAL_HOST", "CLIPPY_HOSTS")
+load(":host.bzl", "CLIPPY_ALL_HOSTS_CONFIG", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_CANONICAL_HOST", "CLIPPY_HOSTS", "CLIPPY_LINT_TAG")
 load(":lint_test.bzl", "cross_lint_test", "lint_test", "lint_update")
 
 _HOME_REPO = Label("//:MODULE.bazel").repo_name
 
 _ALL_HOSTS = "all_hosts"
+
+_CROSS_LINT = "cross_lint"
+
+_CROSS_LINT_ON = Label("//rust/private/quality:cross_lint_on")
 
 def clippy_debt(key):
     """Returns the host/lint=count entries CLIPPY_DEBT lists for the target key pkg:name."""
@@ -43,6 +47,40 @@ def clippy_all_hosts_settings():
             visibility = ["//:__subpackages__"],
         )
 
+def cross_lint_setting():
+    """Declares cross_lint, which only the per-host lint transition sets, cross_lint_on, which matches it, and cross_lint_<host>, which matches it on each host and so specializes a select branch on that host's platform key."""
+    bool_setting(
+        name = _CROSS_LINT,
+        build_setting_default = False,
+    )
+    native.config_setting(
+        name = _CROSS_LINT + "_on",
+        flag_values = {":" + _CROSS_LINT: "true"},
+        visibility = ["//visibility:public"],
+    )
+    for host in CLIPPY_HOSTS:
+        native.config_setting(
+            name = "%s_%s" % (_CROSS_LINT, host),
+            constraint_values = platform_constraints(host),
+            flag_values = {":" + _CROSS_LINT: "true"},
+            visibility = ["//visibility:public"],
+        )
+
+def cross_lint_branches(value):
+    """Returns select branches that pick value under the per-host lint transition, for a select whose other keys match platform keys."""
+    return {Label("//rust/private/quality:%s_%s" % (_CROSS_LINT, host)): value for host in CLIPPY_HOSTS}
+
+def cross_lint_compile_only(kwargs):
+    """Returns kwargs with data, env, args and link_deps emptied under the per-host lint transition, since clippy only compiles the crate and its runtime and link inputs may need toolchains that host lacks from this one; a select stays as given, and so does data while env or args is a select that may expand it."""
+    out = dict(kwargs)
+    selected = [key for key in ("env", "args") if type(out.get(key)) == "select"]
+    for key, empty in (("data", []), ("env", {}), ("args", []), ("link_deps", [])):
+        value = out.get(key)
+        if value == None or type(value) == "select" or (key == "data" and selected):
+            continue
+        out[key] = select({_CROSS_LINT_ON: empty, "//conditions:default": value})
+    return out
+
 def cross_lint_compatible_with(lint_host):
     """Returns a select that makes the lint test for lint_host compatible only under --config=clippy_all_hosts on another host that lints the others; incompatible tests skip analysis of their targets."""
     return select({
@@ -68,14 +106,14 @@ def rust_target_lint(name, tags = None):
         visibility = ["//:__subpackages__"],
     )
     manual = [tag for tag in tags or [] if tag == "manual"]
-    lint_test(name = name + "_lint_test", tags = ["dx-clippy-lint"] + manual, **common)
+    lint_test(name = name + "_lint_test", tags = [CLIPPY_LINT_TAG] + manual, **common)
     for lint_host in CLIPPY_HOSTS:
         cross_lint_test(
             name = _cross_name(name, lint_host),
             config = CLIPPY_ALL_HOSTS_CONFIG,
             host_test = "//%s:%s_lint_test" % (native.package_name(), name),
             lint_host = lint_host,
-            tags = ["dx-clippy-lint", CLIPPY_ALL_HOSTS_TAG] + manual,
+            tags = [CLIPPY_LINT_TAG, CLIPPY_ALL_HOSTS_TAG] + manual,
             target_compatible_with = cross_lint_compatible_with(lint_host),
             **common
         )

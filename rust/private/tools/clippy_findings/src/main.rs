@@ -212,9 +212,13 @@ fn verdict(lint: &Lint, host: &str, counts: &Counts) -> (bool, String) {
 fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
     let mut targets = targets(batch)?;
     if targets.is_empty() {
+        let command = if lint.host_update_command.is_empty() {
+            &lint.update_command
+        } else {
+            &lint.host_update_command
+        };
         return Err(format!(
-            "no host to record here; run `{}` on a host that lints it",
-            lint.update_command
+            "no host to record here; run `{command}` on a host that lints it"
         ));
     }
     targets.sort_by_key(|target| target.host != lint.canonical_host);
@@ -356,7 +360,8 @@ fn number_field(value: &Value, name: &str) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Finding, findings};
+    use super::{Finding, Lint, findings, record_all};
+    use alloc::collections::BTreeMap;
 
     const LEN_ZERO: &str = r#"{"$message_type":"diagnostic","message":"length comparison to zero","code":{"code":"clippy::len_zero","explanation":null},"level":"warning","spans":[{"file_name":"pkg/other.rs","line_start":1,"column_start":1,"is_primary":false},{"file_name":"pkg/lib.rs","line_start":5,"column_start":5,"is_primary":true}],"children":[],"rendered":"warning: length comparison to zero\n"}"#;
 
@@ -384,6 +389,31 @@ mod tests {
             r#"{"$message_type":"artifact","artifact":"x.rmeta","emit":"metadata"}"#,
         );
         assert_eq!(findings(text), Ok(Vec::new()));
+    }
+
+    fn lint(host_update_command: &str) -> Lint {
+        Lint {
+            canonical_host: "linux_x86_64".to_owned(),
+            debt: BTreeMap::new(),
+            host_update_command: host_update_command.to_owned(),
+            update_command: "dx test //pkg:a_windows_x86_64_lint_test -- --config=clippy_all_hosts --test_arg=--update".to_owned(),
+        }
+    }
+
+    #[test]
+    fn with_no_host_to_record_names_the_host_update_command() {
+        assert_eq!(
+            record_all(&lint("dx test //pkg:a_lint_test -- --test_arg=--update"), ""),
+            Err("no host to record here; run `dx test //pkg:a_lint_test -- --test_arg=--update` on a host that lints it".to_owned())
+        );
+    }
+
+    #[test]
+    fn with_no_host_to_record_and_no_host_test_names_its_own_update_command() {
+        assert_eq!(
+            record_all(&lint(""), ""),
+            Err("no host to record here; run `dx test //pkg:a_windows_x86_64_lint_test -- --config=clippy_all_hosts --test_arg=--update` on a host that lints it".to_owned())
+        );
     }
 
     #[test]

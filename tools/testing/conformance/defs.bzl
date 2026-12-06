@@ -8,6 +8,7 @@ load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome
 load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_results", "config_subject_rule")
 load("//rust:defs.bzl", "rust_test")
+load("//rust/private/quality:target_lint.bzl", "cross_lint_branches")
 load(":pending.bzl", "PENDING")
 load(":quality.bzl", "QUALITY_SUBJECTS")
 
@@ -133,9 +134,11 @@ CROSS_TARGETS = {
     "windows_x86_64": "windows_arm64",
 }
 
-def _cross_select(value):
+def _cross_select(value, cross_lint = None):
     branches = {Label("//tools/testing/conformance:" + host): value(target) for host, target in CROSS_TARGETS.items()}
     branches["//conditions:default"] = value(CROSS_TARGETS["linux_x86_64"])
+    if cross_lint != None:
+        branches |= cross_lint_branches(cross_lint)
     return select(branches)
 
 def _env(mode, subject, text, pattern):
@@ -625,9 +628,9 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
             name = prefix + test,
             srcs = _CROSS_SRCS if mode == "cross" else _RUNNER_SRCS,
             crate_root = _CROSS if mode == "cross" else _RUNNER,
-            data = [subject],
+            data = _cross_select(lambda _target: [subject], []) if text == None else [subject],
             deps = _CROSS_DEPS if mode == "cross" else _RUNNER_DEPS,
-            env = _cross_select(lambda target: _env(mode, subject, target, failing_pattern) | ({"DX_CONFORMANCE_CROSS_RUNFILE": cross_runfile} if cross_runfile else {})) if text == None else _env(mode, subject, text, failing_pattern),
+            env = _cross_select(lambda target: _env(mode, subject, target, failing_pattern) | ({"DX_CONFORMANCE_CROSS_RUNFILE": cross_runfile} if cross_runfile else {}), {}) if text == None else _env(mode, subject, text, failing_pattern),
             size = size,
             target_compatible_with = _compatible_with(lang, test, not_applicable),
             **kwargs

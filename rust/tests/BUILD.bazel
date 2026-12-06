@@ -196,6 +196,12 @@ cross_lint_fixture(
 )
 
 cross_lint_fixture(
+    name = "lint_runtime_inputs",
+    hosts = HOST_PLATFORMS,
+    target = "//rust/tests/conformance:lint_runtime_inputs",
+)
+
+cross_lint_fixture(
     name = "lint_cc_rs",
     hosts = HOST_PLATFORMS,
     target = "//cli/digest:dx_digest",
@@ -213,11 +219,14 @@ rust_test(
         ":lint_host_gated_env",
         ":lint_not_windows",
         ":lint_not_windows_env",
+        ":lint_runtime_inputs",
+        ":lint_runtime_inputs_env",
     ],
     env = {
         "DX_CC_RS_ENVS": "$(rlocationpaths :lint_cc_rs_env)",
         "DX_HOST_GATED_ENVS": "$(rlocationpaths :lint_host_gated_env)",
         "DX_NOT_WINDOWS_ENVS": "$(rlocationpaths :lint_not_windows_env)",
+        "DX_RUNTIME_INPUTS_ENVS": "$(rlocationpaths :lint_runtime_inputs_env)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [

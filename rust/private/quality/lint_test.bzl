@@ -12,6 +12,7 @@ _UPDATE_COMMAND_ENV = "DX_CLIPPY_UPDATE_COMMAND"
 _HOST_UPDATE_COMMAND_ENV = "DX_CLIPPY_HOST_UPDATE_COMMAND"
 _CANONICAL_HOST_ENV = "DX_CLIPPY_CANONICAL_HOST"
 _BATCH_ENV = "DX_CLIPPY_BATCH"
+_CROSS_LINT = str(Label("//rust/private/quality:cross_lint"))
 
 DxLintInfo = provider(
     doc = "What a lint test checks, for lint_update to record its clippy debt.",
@@ -81,12 +82,15 @@ def _cross_lint_impl(ctx):
     return _lint(ctx, {ctx.attr.lint_host: ctx.attr.targets}, ctx.attr.host_test)
 
 def _lint_host_transition_impl(_settings, attr):
-    return {"//command_line_option:platforms": str(CLIPPY_HOSTS[attr.lint_host].platform)}
+    return {
+        "//command_line_option:platforms": str(CLIPPY_HOSTS[attr.lint_host].platform),
+        _CROSS_LINT: True,
+    }
 
 _lint_host_transition = transition(
     implementation = _lint_host_transition_impl,
     inputs = [],
-    outputs = ["//command_line_option:platforms"],
+    outputs = ["//command_line_option:platforms", _CROSS_LINT],
 )
 
 _ATTRS = {

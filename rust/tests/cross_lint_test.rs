@@ -139,6 +139,31 @@ mod tests {
     }
 
     #[test]
+    fn runtime_inputs_a_lint_host_cannot_analyze_leave_every_host_linted() {
+        let runs = runs("DX_RUNTIME_INPUTS_ENVS", "lint_runtime_inputs");
+        assert_eq!(
+            hosts(&runs),
+            [
+                "linux_arm64",
+                "linux_x86_64",
+                "macos_arm64",
+                "macos_x86_64",
+                "windows_arm64",
+                "windows_x86_64"
+            ]
+        );
+        for run in &runs {
+            let host = &run.host;
+            let stderr = &run.stderr;
+            assert_eq!(run.code, Some(0i32), "stderr:\n{stderr}");
+            assert!(
+                stderr.contains(&format!("clippy_findings: {host}: no findings")),
+                "stderr:\n{stderr}"
+            );
+        }
+    }
+
+    #[test]
     fn cc_rs_build_scripts_run_for_every_host_so_each_host_is_linted() {
         let runs = runs("DX_CC_RS_ENVS", "lint_cc_rs");
         assert_eq!(

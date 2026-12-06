@@ -2,7 +2,7 @@
 
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
-load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
+load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
@@ -545,6 +545,11 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     if len(resolved) == 0:
         return []
     resolved = filter_pipeline_by_tools(resolved, allowed_tools)
+    resolved = restrict_pipeline_classes(
+        resolved,
+        {tool: spec["classes"] for tool, spec in cfg.tools.items() if "classes" in spec},
+        {class_id: [f.short_path for f in files] for class_id, files in direct_files.items()},
+    )
     if len(resolved) == 0:
         return []
 

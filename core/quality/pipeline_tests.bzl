@@ -2,7 +2,7 @@
 
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":adapters.bzl", "SYNTHETIC_ADAPTERS", "SYNTHETIC_CLASS_TO_FAMILY", "adapter_supported_classes")
-load(":pipeline.bzl", "aspect_capability_blocked", "authorize_classes", "depset_subject_paths", "drop_pipeline_tool", "file_subject_paths", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "resolve_pipeline", "runfiles_subject_paths", "stage_sources", "target_subject_classes", "upstream_tags")
+load(":pipeline.bzl", "aspect_capability_blocked", "authorize_classes", "depset_subject_paths", "drop_pipeline_tool", "file_subject_paths", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "runfiles_subject_paths", "stage_sources", "target_subject_classes", "upstream_tags")
 
 visibility("private")
 
@@ -214,6 +214,22 @@ def pipeline_unit_tests(name):
                 ),
                 [
                     {"classes": ["python", "rust"], "sources": ["src/main.py"], "tool": "lint-a"},
+                ],
+            ),
+            expect_equal(
+                "restrict_pipeline_classes keeps the owned classes of a classed tool and leaves the others",
+                restrict_pipeline_classes(
+                    [
+                        {"classes": ["python", "rust"], "sources": ["src/lib.rs", "src/main.py"], "tool": "lint-a"},
+                        {"classes": ["python"], "sources": ["src/main.py"], "tool": "lint-b"},
+                        {"classes": ["python"], "sources": ["src/main.py"], "tool": "lint-c"},
+                    ],
+                    {"lint-a": ["rust"], "lint-b": ["rust"]},
+                    {"python": ["src/main.py"], "rust": ["src/lib.rs"]},
+                ),
+                [
+                    {"classes": ["rust"], "sources": ["src/lib.rs"], "tool": "lint-a"},
+                    {"classes": ["python"], "sources": ["src/main.py"], "tool": "lint-c"},
                 ],
             ),
             expect_equal(

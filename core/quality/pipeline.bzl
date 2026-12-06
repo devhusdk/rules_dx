@@ -161,6 +161,23 @@ def filter_pipeline_by_tools(resolved, allowed_tools):
     allow = {tool: True for tool in allowed_tools}
     return [stage for stage in resolved if stage["tool"] in allow]
 
+def restrict_pipeline_classes(resolved, tool_classes, direct_paths):
+    """Keeps, per stage, only the classes its tool owns in this shard, and re-derives the sources.
+
+    A tool several shards register (trivy_config) would otherwise run in every one of them over every class it is selected for.
+    """
+    kept = []
+    for stage in resolved:
+        owned = tool_classes.get(stage["tool"])
+        if owned == None:
+            kept.append(stage)
+            continue
+        classes = [class_id for class_id in stage["classes"] if class_id in owned]
+        sources = stage_sources(direct_paths, classes)
+        if len(sources) > 0:
+            kept.append({"classes": classes, "sources": sources, "tool": stage["tool"]})
+    return kept
+
 def drop_pipeline_tool(resolved, tool):
     """Drops one target-coupled tool from resolved stages."""
     return [stage for stage in resolved if stage["tool"] != tool]

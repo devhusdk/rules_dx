@@ -298,6 +298,26 @@ rust_test(
 )
 
 rust_test(
+    name = "small_arm_mac_test",
+    size = "small",
+    srcs = ["small_arm_mac_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "small_arm_mac_test",
+    crate_root = "small_arm_mac_test.rs",
+    data = ["small_arm_mac.sh"],
+    env = {"DX_SMALL_ARM_MAC_SH": "$(rootpath small_arm_mac.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "setup_bazel_windows_test",
     size = "small",
     srcs = ["setup_bazel_windows_test.rs"],
@@ -599,6 +619,7 @@ real_source_target(
     shell_srcs = [
         "check.sh",
         "clippy_shard.sh",
+        "small_arm_mac.sh",
     ],
     tags = [
         "corpus",

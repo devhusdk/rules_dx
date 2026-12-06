@@ -18,7 +18,7 @@ inputs:
     required: false
     default: "true"
   persist-rule-graph:
-    description: true restores the dx rule graph an earlier run on this ref or its base saved, and saves it when the job succeeds. It is about 1 MB.
+    description: true restores the dx rule graph an earlier run on this ref or its base saved. The caller saves it after dx check. It is about 1 MB.
     required: false
     default: "false"
 outputs:
@@ -97,6 +97,9 @@ runs:
           echo "build --test_env=DX_NESTED_SHARED=$nested"
           echo "common --local_resources=memory=HOST_RAM*$memory"
         } >> user.bazelrc
+    - name: Fit the 7 GB macOS arm64 runner
+      shell: bash
+      run: bash tools/ci/small_arm_mac.sh
     - name: Free preinstalled macOS content rules_dx does not use
       if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}
       shell: bash
@@ -148,9 +151,9 @@ runs:
         for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
           echo "$var=" >> "$GITHUB_ENV"
         done
-    - name: Restore the dx rule graph and save it when the job succeeds
+    - name: Restore the dx rule graph
       if: ${{ inputs.persist-rule-graph == 'true' }}
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .dx/local/rule_graph
         key: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
@@ -193,7 +196,8 @@ runs:
           # --lockfile_mode=error here: lock-refresh runs this before dx generate fixes a stale lock.
           # shellcheck disable=SC2086
           set -- --allow_analysis_cache_discard=false ${BAZEL_CONFIG-} ${BB_ARGS-} \
-            --@rules_dx//config:clippy_output_diagnostics=true --@rules_dx//config:rustc_output_diagnostics=true
+            --@rules_dx//config:clippy_output_diagnostics=true --@rules_dx//config:rustc_output_diagnostics=true \
+            --track_incremental_state --keep_state_after_build
           bazel build "$@" //cli/cli:dx
           built="$(bazel cquery "$@" --output=files //cli/cli:dx | grep -v '\.pdb$' | head -n 1)"
           bin="$RUNNER_TEMP/dx-path"

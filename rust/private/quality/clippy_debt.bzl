@@ -923,7 +923,6 @@ CLIPPY_DEBT = {
             "unused_results": 3,
         },
         "cli/ecosystems:dx_ecosystems": {
-            "clippy::arbitrary_source_item_ordering": 12,
             "clippy::exhaustive_enums": 2,
             "clippy::pattern_type_mismatch": 1,
             "clippy::shadow_reuse": 4,
@@ -931,7 +930,6 @@ CLIPPY_DEBT = {
             "unused_extern_crates": 1,
         },
         "cli/ecosystems:dx_ecosystems_test": {
-            "clippy::arbitrary_source_item_ordering": 12,
             "clippy::assertions_on_result_states": 2,
             "clippy::exhaustive_enums": 2,
             "clippy::pattern_type_mismatch": 4,

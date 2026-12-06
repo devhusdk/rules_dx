@@ -73,7 +73,7 @@ def _header_only_impl(ctx):
     env = analysistest.begin(ctx)
     info = analysistest.target_under_test(env)[ClangSyntaxInfo]
     asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
-    asserts.true(env, "-xc-header" in info.argv[0], "want a C header parse in " + str(info.argv[0]))
+    asserts.true(env, ("-xc-header" in info.argv[0] or "/TC" in info.argv[0]), "want a C header parse in " + str(info.argv[0]))
     asserts.equals(env, "", info.tidy_error)
     asserts.true(env, len(info.tidy_diagnostics) > 0, "want a clang-tidy replay")
     return analysistest.end(env)
@@ -88,8 +88,8 @@ def _header_only_cpp_impl(ctx):
     env = analysistest.begin(ctx)
     info = analysistest.target_under_test(env)[ClangSyntaxInfo]
     asserts.equals(env, ["core/quality/testdata/clang_syntax/widget.h"], info.sources)
-    asserts.true(env, "-xc++-header" in info.argv[0], "want a C++ header parse in " + str(info.argv[0]))
-    asserts.false(env, "-xc-header" in info.argv[0], "want no C header parse in " + str(info.argv[0]))
+    asserts.true(env, ("-xc++-header" in info.argv[0] or "/TP" in info.argv[0]), "want a C++ header parse in " + str(info.argv[0]))
+    asserts.false(env, ("-xc-header" in info.argv[0] or "/TC" in info.argv[0]), "want no C header parse in " + str(info.argv[0]))
     return analysistest.end(env)
 
 _header_only_cpp_test = analysistest.make(
@@ -102,8 +102,8 @@ def _header_only_cpp_std_impl(ctx):
     env = analysistest.begin(ctx)
     info = analysistest.target_under_test(env)[ClangSyntaxInfo]
     asserts.equals(env, ["core/quality/testdata/clang_syntax/widget.h"], info.sources)
-    asserts.true(env, "-xc++-header" in info.argv[0], "want a C++ header parse in " + str(info.argv[0]))
-    asserts.true(env, "-std=c++17" in info.argv[0], "want the target's C++ standard in " + str(info.argv[0]))
+    asserts.true(env, ("-xc++-header" in info.argv[0] or "/TP" in info.argv[0]), "want a C++ header parse in " + str(info.argv[0]))
+    asserts.true(env, ("-std=c++17" in info.argv[0] or "/std:c++17" in info.argv[0]), "want the target's C++ standard in " + str(info.argv[0]))
     return analysistest.end(env)
 
 _header_only_cpp_std_test = analysistest.make(
@@ -116,8 +116,8 @@ def _header_only_c_api_impl(ctx):
     env = analysistest.begin(ctx)
     info = analysistest.target_under_test(env)[ClangSyntaxInfo]
     asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
-    asserts.true(env, "-xc-header" in info.argv[0], "want a C header parse in " + str(info.argv[0]))
-    asserts.false(env, "-xc++-header" in info.argv[0], "want no C++ header parse in " + str(info.argv[0]))
+    asserts.true(env, ("-xc-header" in info.argv[0] or "/TC" in info.argv[0]), "want a C header parse in " + str(info.argv[0]))
+    asserts.false(env, ("-xc++-header" in info.argv[0] or "/TP" in info.argv[0]), "want no C++ header parse in " + str(info.argv[0]))
     return analysistest.end(env)
 
 _header_only_c_api_test = analysistest.make(

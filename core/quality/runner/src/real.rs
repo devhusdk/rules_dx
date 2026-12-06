@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use quality_adapter::commands::{self, Invocation};
 use quality_adapter::exec::{self, ChildOutput, MirrorFile, Scratch};
-use quality_exec::{launcher, wrapper};
 use quality_exec::schema::Run;
+use quality_exec::{launcher, wrapper};
 
 use crate::RunnerError;
 
@@ -485,7 +485,7 @@ fn base_env(
                 &helper.args,
                 &vars,
             )
-                .map_err(|err| execution(tool_id, format!("path tool {}: {err}", helper.name)))?;
+            .map_err(|err| execution(tool_id, format!("path tool {}: {err}", helper.name)))?;
         }
         env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
         env.push((OsString::from("PATH"), dir.into_os_string()));

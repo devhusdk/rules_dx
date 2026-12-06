@@ -1432,3 +1432,120 @@ fn no_two_modules_register_the_same_split_tool() {
     }
     assert!(!seen.is_empty(), "no split rows are registered");
 }
+
+fn with_tool_files(request: &Path, tool_id: &str, files: &[(&str, &Path)]) {
+    edited(request, |doc| {
+        doc["tools"][tool_id]["files"] = json!(
+            files
+                .iter()
+                .map(|(rel, exec)| json!({"mirror_rel": rel, "exec": exec.to_str().unwrap()}))
+                .collect::<Vec<_>>()
+        );
+    });
+}
+
+#[test]
+fn taplo_pins_the_local_stand_in_for_a_remote_schema_in_plan_and_parse() {
+    let (dir, root, request) = tool_request(
+        &TAPLO,
+        "typecheck",
+        "#:schema https://example.com/s.json\na = 1\n",
+    );
+    let schemas = root.join("schemas.json");
+    fs::write(
+        &schemas,
+        r#"{"schemas":[{"schema":"s.json","url":"https://example.com/s.json"}]}"#,
+    )
+    .unwrap();
+    let schema = root.join("s.json");
+    fs::write(&schema, "{}").unwrap();
+    with_tool_files(
+        &request,
+        "taplo",
+        &[
+            ("dx-taplo-schemas/schemas.json", &schemas),
+            ("dx-taplo-schemas/s.json", &schema),
+        ],
+    );
+    let (plan_path, planned) = planned_from(&root, &request);
+    let args = check_argv(&planned);
+    let pinned = format!("file://{SCRATCH}/dx-taplo-schemas/s.json");
+    assert!(args.contains(&pinned), "{args:?}");
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![run(tool_staged_args(&fixture, &TAPLO), 0i32, Vec::new())]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new(),
+        "parse sees the same stand-in, so the schema is not reported offline"
+    );
+}
+
+const CUE: Tool = Tool {
+    class: "cue",
+    file: "pkg/a.cue",
+    id: "cue",
+};
+
+#[test]
+fn cue_parse_sees_the_module_the_resolves_declare() {
+    let (dir, root, request) = tool_request(&CUE, "typecheck", "package pkg\n");
+    let module = root.join("module.cue");
+    fs::write(&module, "module: \"example.test\"\n").unwrap();
+    edited(&request, |doc| {
+        doc["resolves"] =
+            json!([{"workspace": "cue.mod/module.cue", "exec": module.to_str().unwrap()}]);
+    });
+    let (plan_path, planned) = planned_from(&root, &request);
+    let step = &planned.stages[0].checks[0].command;
+    assert_eq!(step.argv.last().map(String::as_str), Some("./pkg:pkg"), "{:?}", step.argv);
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![run(step.argv[1..].to_vec(), 0i32, Vec::new())]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+    fs::remove_file(&module).unwrap();
+    let error = parsed(&fixture, &clean).unwrap_err();
+    assert!(error.contains("cannot read resolve \"cue.mod/module.cue\""), "{error}");
+}
+
+#[test]
+fn regal_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
+    let rego = Tool {
+        class: "rego",
+        file: "a.rego",
+        id: "regal",
+    };
+    for (config, needle) in [
+        ("capabilities:\n  from:\n    url: https://example.com/c.json\n", "capabilities.from.url"),
+        ("capabilities:\n  from:\n    file: ../escape.json\n", "capabilit"),
+    ] {
+        let (_dir, root, request) = tool_request(&rego, "lint", "package a\n");
+        let bound = root.join("bound.yaml");
+        fs::write(&bound, config).unwrap();
+        edited(&request, |doc| {
+            let entry = &mut doc["tools"]["regal"];
+            entry["config"] = json!("cfg/bound.yaml");
+            entry["files"] =
+                json!([{"mirror_rel": "cfg/bound.yaml", "exec": bound.to_str().unwrap()}]);
+        });
+        let output = root.join("plan.json");
+        let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
+        assert!(error.to_string().contains(needle), "{config}: {error}");
+        assert!(!output.exists());
+    }
+}

@@ -1,11 +1,15 @@
 use super::*;
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
+use super::super::explicit_steps::staged_path;
 use quality_exec::schema::{Command, FILES, FILES_COMMA_JOINED, Runfiles, SCRATCH, SCRATCH_JSON};
 use quality_exec::{expanded, launcher, wrapper};
 use crate::FileInput;
 use std::sync::{Mutex, PoisonError};
 
 type Spawned = (Vec<OsString>, PathBuf, Vec<(OsString, OsString)>);
+
+/// The recorded spawns and clean runs are shared, so the tests that read them run one at a time.
+static SERIAL: Mutex<()> = Mutex::new(());
 
 static SPAWNED: Mutex<Vec<Spawned>> = Mutex::new(Vec::new());
 
@@ -174,6 +178,7 @@ fn planned_steps(
         with_tool_files,
         &Surroundings {
             known: &known,
+            resolves: &[],
             siblings: &[],
             sources: &case_sources(tool_id, file),
         },
@@ -1173,6 +1178,7 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
 
 #[test]
 fn split_commands_spawn_what_the_full_runner_spawns() {
+    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
     let exec_root = std::env::current_dir().expect("exec root");
     let exec_root_text = text_of(exec_root.as_os_str());
     let root = dx_test_scratch::scratch("split-spawns").expect("scratch");
@@ -1209,11 +1215,11 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
             for arg in command.argv.iter().skip(1) {
                 if arg == FILES {
                     planned_argv.push(expand(&text_of(
-                        Path::new(SCRATCH).join(case.file).as_os_str(),
+                        staged_path(Path::new(SCRATCH), case.file).as_os_str(),
                     )));
                 } else if arg == FILES_COMMA_JOINED {
                     planned_argv.push(expand(&text_of(
-                        Path::new(SCRATCH).join(case.file).as_os_str(),
+                        staged_path(Path::new(SCRATCH), case.file).as_os_str(),
                     )));
                 } else {
                     planned_argv.push(expand(arg));
@@ -1379,6 +1385,7 @@ fn split_commands_name_the_dirs_and_files_their_tools_need() {
 
 #[test]
 fn staged_dependencies_reach_the_spawn_of_sorbet_and_phpstan() {
+    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
     let root = dx_test_scratch::scratch("split-deps").expect("scratch");
     let staged = vec![
         ("dx-sorbet/dep/b/B.rb".to_owned(), "exec/b".to_owned()),
@@ -1455,6 +1462,7 @@ fn bicep_plans_its_pinned_config_in_place_of_the_bound_one() {
             staged.clone(),
             &Surroundings {
                 known: &known,
+                resolves: &[],
                 siblings: &[],
                 sources: &[],
             },
@@ -1505,6 +1513,7 @@ fn bicep_passes_a_non_utf8_config_through_as_the_bound_file() {
         staged.clone(),
         &Surroundings {
             known: &known,
+            resolves: &[],
             siblings: &[],
             sources: &[],
         },
@@ -1514,4 +1523,214 @@ fn bicep_passes_a_non_utf8_config_through_as_the_bound_file() {
         assert!(step.command.make_files.is_empty(), "{:?}", step.command.make_files);
     }
     assert_eq!(stage.tool_files, staged);
+}
+
+/// The argv and working directory of one spawn.
+type Spawn2 = (Vec<String>, PathBuf);
+
+/// What a widened parity case puts around the one checked file.
+struct Around<'case> {
+    resolves: &'case [(&'case str, &'case str)],
+    siblings: &'case [(&'case str, &'case str)],
+    text: &'case str,
+}
+
+/// The argv and working directory of every spawn of the tool's binary in the full runner and in the plan, with the plan's scratch token expanded to the scratch the full runner used.
+fn widened_parity(
+    case: &Case,
+    make: &dyn Fn() -> RealTool,
+    around: &Around<'_>,
+) -> (Vec<Spawn2>, Vec<Spawn2>) {
+    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+    let tool = make();
+    let tool_id = case.tool_id;
+    let named = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|pair| (pair.0.to_owned(), pair.1.to_owned()))
+            .collect()
+    };
+    *CLEAN_RUN.lock().unwrap_or_else(PoisonError::into_inner) = case.clean_run;
+    let binary = tool.binary.clone();
+    let backend = backend_for(tool_id, make(), recorded);
+    backend
+        .diagnose_with_resolve(
+            tool_id,
+            case.capability,
+            &single(case.file, around.text),
+            &named(around.siblings),
+            &named(around.resolves),
+        )
+        .expect("clean check");
+    let mut recorded_spawns = SPAWNED.lock().unwrap_or_else(PoisonError::into_inner);
+    let (spawns, rest): (Vec<Spawned>, Vec<Spawned>) = recorded_spawns
+        .drain(..)
+        .partition(|run| Path::new(&run.0[0]).ends_with(&binary));
+    *recorded_spawns = rest;
+    drop(recorded_spawns);
+    let ran: Vec<Spawn2> = spawns
+        .iter()
+        .map(|(argv, cwd, _)| (argv.iter().map(|arg| text_of(arg)).collect(), cwd.clone()))
+        .collect();
+    let names = |pairs: &[(&str, &str)]| -> Vec<String> {
+        pairs.iter().map(|pair| pair.0.to_owned()).collect()
+    };
+    let (resolves, siblings) = (names(around.resolves), names(around.siblings));
+    let known: BTreeSet<String> = resolves
+        .iter()
+        .chain(&siblings)
+        .cloned()
+        .chain([case.file.to_owned()])
+        .collect();
+    let staged = tool
+        .tool_files
+        .iter()
+        .map(|pair| (pair.0.clone(), pair.0.clone()))
+        .collect();
+    let planned = split_stage(
+        &backend_for(tool_id, make(), recorded),
+        tool_id,
+        case.capability,
+        vec![case.file.to_owned()],
+        staged,
+        &Surroundings {
+            known: &known,
+            resolves: &resolves,
+            siblings: &siblings,
+            sources: &[FileInput {
+                bytes: around.text.as_bytes().to_vec(),
+                path: case.file.to_owned(),
+            }],
+        },
+    )
+    .expect("split plan");
+    let exec_root_text = text_of(std::env::current_dir().expect("exec root").as_os_str());
+    let expected = planned
+        .checks
+        .iter()
+        .zip(&ran)
+        .map(|(step, run)| {
+            let cwd = &run.1;
+            let scratch: PathBuf = cwd
+                .ancestors()
+                .find(|dir| dir.join(&step.command.cwd) == *cwd)
+                .expect("cwd under the scratch root")
+                .components()
+                .collect();
+            let scratch_text = text_of(scratch.as_os_str());
+            let argv = step
+                .command
+                .argv
+                .iter()
+                .skip(1)
+                .map(|arg| {
+                    if arg == FILES {
+                        text_of(staged_path(&scratch, case.file).as_os_str())
+                    } else {
+                        expanded(arg, &scratch_text, &exec_root_text)
+                    }
+                })
+                .collect();
+            (argv, cwd.clone())
+        })
+        .collect();
+    assert_eq!(planned.checks.len(), ran.len(), "{tool_id} spawns one per step");
+    (ran, expected)
+}
+
+fn without_program(spawns: Vec<Spawn2>) -> Vec<Spawn2> {
+    spawns
+        .into_iter()
+        .map(|(argv, cwd)| (argv.into_iter().skip(1).collect(), cwd))
+        .collect()
+}
+
+fn widened_case(tool_id: &str) -> &'static Case {
+    CASES
+        .iter()
+        .find(|case| case.tool_id == tool_id && case.capability != "format")
+        .expect("case")
+}
+
+#[test]
+fn the_plan_and_the_full_runner_agree_on_taplo_stand_ins() {
+    let case = widened_case("taplo");
+    let root = dx_test_scratch::scratch("split-widened").expect("scratch");
+    let schemas = br#"{"schemas":[{"schema":"s.json","url":"https://example.com/s.json"}]}"#;
+    let make = || RealTool {
+        tool_files: vec![
+            ("dx-taplo-schemas/schemas.json".to_owned(), schemas.to_vec()),
+            ("dx-taplo-schemas/s.json".to_owned(), b"{}".to_vec()),
+        ],
+        ..case_tool(case, root.path()).0
+    };
+    let around = Around {
+        resolves: &[],
+        siblings: &[],
+        text: "#:schema https://example.com/s.json\na = 1\n",
+    };
+    let (ran, expected) = widened_parity(case, &make, &around);
+    assert_eq!(without_program(ran.clone()), expected);
+    assert!(
+        ran.iter()
+            .any(|(argv, _)| argv.iter().any(|arg| arg.contains("dx-taplo-schemas") && arg.starts_with("file://"))),
+        "the stand-in is pinned: {ran:?}"
+    );
+}
+
+#[test]
+fn the_plan_and_the_full_runner_agree_on_cue_module_roots_from_resolves() {
+    let case = widened_case("cue");
+    let root = dx_test_scratch::scratch("split-widened").expect("scratch");
+    let make = || case_tool(case, root.path()).0;
+    let around = Around {
+        resolves: &[("cue.mod/module.cue", "module: \"example.test\"\n")],
+        siblings: &[],
+        text: "package schema\n",
+    };
+    let (ran, expected) = widened_parity(case, &make, &around);
+    assert_eq!(without_program(ran), expected);
+    let bare = Around {
+        resolves: &[],
+        ..around
+    };
+    let (alone, _) = widened_parity(case, &make, &bare);
+    assert_ne!(
+        without_program(alone).first().map(|run| run.0.clone()),
+        expected.first().map(|run| run.0.clone()),
+        "the resolves decide the vet target"
+    );
+}
+
+#[test]
+fn the_plan_and_the_full_runner_agree_on_markdown_siblings() {
+    let case = widened_case("markdown_check");
+    let root = dx_test_scratch::scratch("split-widened").expect("scratch");
+    let make = || case_tool(case, root.path()).0;
+    let around = Around {
+        resolves: &[],
+        siblings: &[("docs/b.md", "# b\n")],
+        text: "# a\n",
+    };
+    let (ran, expected) = widened_parity(case, &make, &around);
+    assert_eq!(without_program(ran.clone()), expected);
+    assert!(
+        ran.iter().any(|(argv, _)| argv.iter().any(|arg| arg.contains("b.md"))),
+        "the sibling is named: {ran:?}"
+    );
+}
+
+#[test]
+fn staged_paths_join_one_component_at_a_time_as_the_scratch_does() {
+    let scratch = dx_adapter_scratch();
+    let placed = scratch.resolve(Path::new("lib/deep/a.ex")).expect("resolve");
+    assert_eq!(staged_path(scratch.root(), "lib/deep/a.ex"), placed);
+    assert_eq!(
+        staged_path(Path::new(""), "lib/deep/a.ex"),
+        Path::new("lib").join("deep").join("a.ex"),
+    );
+}
+
+fn dx_adapter_scratch() -> quality_adapter::exec::Scratch {
+    quality_adapter::exec::Scratch::create(&std::env::temp_dir()).expect("scratch")
 }

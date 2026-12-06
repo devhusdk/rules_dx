@@ -12,7 +12,7 @@ use crate::FileInput;
 use alloc::collections::BTreeSet;
 use quality_adapter::commands;
 use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// Rows for the tools that plan through `plan`; the row itself builds nothing.
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
@@ -24,9 +24,10 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("zanuda"),
 ];
 
-/// What the plan reads beside the check input: the other stage files, the sibling files and the read sources.
+/// What the plan reads beside the check input: the other stage files, the resolves, the sibling files and the read sources.
 pub(crate) struct Surroundings<'plan> {
     pub known: &'plan BTreeSet<String>,
+    pub resolves: &'plan [String],
     pub siblings: &'plan [String],
     pub sources: &'plan [FileInput],
 }
@@ -53,6 +54,17 @@ const fn row(id: &'static str) -> SplitCheck {
     }
 }
 
+/// A staged file under `root`, joined one component at a time as `Scratch::resolve` places it, so the separators are the host's. `root` empty gives the relative form a tool that runs from the scratch root is handed.
+pub(super) fn staged_path(root: &Path, rel: &str) -> PathBuf {
+    let mut path = root.to_path_buf();
+    for component in Path::new(rel).components() {
+        if let Component::Normal(part) = component {
+            path.push(part);
+        }
+    }
+    path
+}
+
 /// Whether the tool plans through `plan` for this capability.
 pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
     match capability {
@@ -63,6 +75,11 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
         ),
         _ => false,
     }
+}
+
+/// Whether the tool reads its tool files itself, so the plan and the parse must load the ones the full runner loads.
+pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
+    tool_id == "taplo"
 }
 
 /// Whether the tool refuses to spawn unless the staged tool files name what its compile step wrote.
@@ -108,7 +125,11 @@ pub(super) fn plan(
             super::web::taplo_typecheck_invocations(input, &read)?
         }
         "credo" => {
-            let relative: Vec<&Path> = files.iter().map(Path::new).collect();
+            let owned: Vec<PathBuf> = files
+                .iter()
+                .map(|name| staged_path(Path::new(""), name))
+                .collect();
+            let relative: Vec<&Path> = owned.iter().map(PathBuf::as_path).collect();
             vec![commands::credo_check(
                 binary,
                 &relative,
@@ -125,6 +146,14 @@ pub(super) fn plan(
             )]
         }
         "regal" => {
+            // The full runner checks the config before it spawns anything; so does the plan.
+            let config = required(tool_id, input)?;
+            let bytes = input
+                .tool
+                .bound_config()
+                .ok_or_else(|| execution(tool_id, format!("read config: {} is not staged", config.display())))?;
+            quality_adapter::regal_preflight::check_config(&text(tool_id, "config", bytes)?)
+                .map_err(|err| execution(tool_id, err))?;
             let relative: Vec<&Path> = files.iter().map(Path::new).collect();
             made.dirs.push(tokenized(
                 tool_id,
@@ -156,7 +185,7 @@ fn cue_steps(
         files
             .iter()
             .map(String::as_str)
-            .chain(around.known.iter().map(String::as_str)),
+            .chain(around.resolves.iter().map(String::as_str)),
     );
     let mut groups = BTreeSet::new();
     for name in files.iter().filter(|name| !cue_module_file(name)) {
@@ -184,7 +213,7 @@ fn pkl_steps(
         let bytes = source(TOOL, name, sources)?;
         spawns.push(commands::pkl_eval(
             &input.tool.binary,
-            &input.scratch_root.join(name),
+            &staged_path(input.scratch_root, name),
             input.scratch_root,
             pkl_load_only(&text(TOOL, name, bytes)?),
         ));
@@ -209,7 +238,7 @@ fn markdown_step(
     let located = |names: &[String]| -> Vec<(String, PathBuf)> {
         names
             .iter()
-            .map(|name| (name.clone(), input.scratch_root.join(name)))
+            .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
             .collect()
     };
     let (owned_documents, owned_siblings) = (located(files), located(siblings));
@@ -307,7 +336,7 @@ fn zanuda(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explic
         lines.push(format!(
             "{}\t{}\t{}",
             kind.0,
-            input.scratch_root.join(workspace).display(),
+            staged_path(input.scratch_root, workspace).display(),
             input.scratch_root.join(&rel).display()
         ));
     }

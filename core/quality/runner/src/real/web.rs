@@ -46,7 +46,7 @@ pub(super) fn taplo_typecheck_invocations(
     let mut plain: Vec<PathBuf> = Vec::new();
     let mut pinned: Vec<(PathBuf, String)> = Vec::new();
     for file in files {
-        let absolute = input.scratch_root.join(&file.0);
+        let absolute = super::explicit_steps::staged_path(input.scratch_root, &file.0);
         let Some(url) = remote_schema_of(&file.1) else {
             plain.push(absolute);
             continue;
@@ -55,6 +55,13 @@ pub(super) fn taplo_typecheck_invocations(
             .as_ref()
             .and_then(|config| json_schema::stand_in_url(config, &url))
         {
+            // The plan swaps the scratch root for its token in the argv text, which only finds a root spelt as the URL spells it.
+            if !local.contains(&*input.scratch_root.to_string_lossy()) {
+                return Err(execution(
+                    "taplo",
+                    format!("the stand-in for {url} is {local}, which does not name the scratch root as a path"),
+                ));
+            }
             pinned.push((absolute, local));
         }
     }
@@ -91,7 +98,7 @@ fn taplo_stand_ins(
     else {
         return Ok(None);
     };
-    json_schema::parse_config(&root.join(rel), bytes)
+    json_schema::parse_config(&super::explicit_steps::staged_path(root, rel), bytes)
         .map(Some)
         .map_err(|err| execution(tool_id, err))
 }

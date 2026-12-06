@@ -576,7 +576,7 @@ mod weeder;
 pub(crate) use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
 pub(crate) use pipeline::{run_real_pipeline_with_resolve, run_replayed_pipeline};
 pub(crate) use read_sources::reads_sources;
-pub(crate) use explicit_steps::{Surroundings, checks_staged_names};
+pub(crate) use explicit_steps::{Surroundings, checks_staged_names, reads_tool_files};
 pub(crate) use split::split_stage;
 #[cfg(test)]
 pub(crate) use split::split_tool_ids;

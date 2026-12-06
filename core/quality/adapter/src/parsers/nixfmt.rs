@@ -9,8 +9,8 @@ use crate::{ColumnEncoding, TextPosition};
 const TOOL: &str = "nixfmt";
 
 enum Header<'input> {
-    Unformatted(&'input str),
     Located(&'input str, u64, u64),
+    Unformatted(&'input str),
 }
 
 /// Parses nixfmt.

@@ -25,23 +25,13 @@ const REF_KEYWORDS: [&str; 3] = ["$ref", "$dynamicRef", "$recursiveRef"];
 pub enum Filetype {
     /// JSON document.
     Json,
-    /// YAML document.
-    Yaml,
     /// TOML document.
     Toml,
+    /// YAML document.
+    Yaml,
 }
 
 impl Filetype {
-    /// Returns the lowercase format name.
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Json => "json",
-            Self::Yaml => "yaml",
-            Self::Toml => "toml",
-        }
-    }
-
     /// Returns the format for the file extension of `path`, or `None` for other files.
     #[must_use]
     pub fn from_path(path: &str) -> Option<Self> {
@@ -53,22 +43,32 @@ impl Filetype {
             _ => None,
         }
     }
+
+    /// Returns the lowercase format name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::Yaml => "yaml",
+            Self::Toml => "toml",
+        }
+    }
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawConfig {
-    schemas: Vec<RawSchema>,
     #[serde(default)]
     resources: Vec<RawResource>,
+    schemas: Vec<RawSchema>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawSchema {
-    schema: String,
     #[serde(default)]
     files: Vec<String>,
+    schema: String,
     url: Option<String>,
 }
 
@@ -82,13 +82,13 @@ struct RawResource {
 /// A schema the config declares.
 #[derive(Debug, Clone)]
 pub struct Schema {
+    /// Globs of the files the schema applies to.
+    pub globs: Vec<String>,
+    matcher: GlobSet,
     /// Path of the schema file.
     pub path: PathBuf,
     /// URL that documents use to name the schema.
     pub url: Option<String>,
-    /// Globs of the files the schema applies to.
-    pub globs: Vec<String>,
-    matcher: GlobSet,
 }
 
 /// A schema file that other schemas reference by URL.
@@ -103,32 +103,32 @@ pub struct Resource {
 /// The parsed check-jsonschema config.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// Schemas the config declares.
-    pub schemas: Vec<Schema>,
     /// Referenced schema files the config declares.
     pub resources: Vec<Resource>,
+    /// Schemas the config declares.
+    pub schemas: Vec<Schema>,
 }
 
 /// A document that may fall under a schema.
 #[derive(Debug, Clone, Copy)]
 pub struct Candidate<'a> {
-    /// Path of the document.
-    pub path: &'a str,
-    /// Format of the document.
-    pub filetype: Filetype,
     /// Contents of the document.
     pub bytes: &'a [u8],
+    /// Format of the document.
+    pub filetype: Filetype,
+    /// Path of the document.
+    pub path: &'a str,
 }
 
 /// The documents one schema checks in one format.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
-    /// Index of the schema in the config.
-    pub schema: usize,
-    /// Format of the documents.
-    pub filetype: Filetype,
     /// Paths of the documents.
     pub files: Vec<String>,
+    /// Format of the documents.
+    pub filetype: Filetype,
+    /// Index of the schema in the config.
+    pub schema: usize,
 }
 
 /// Maps schema URLs to the local files that stand in for them.
@@ -290,7 +290,7 @@ pub fn parse_config(path: &Path, bytes: &[u8]) -> Result<Config, String> {
             url: entry.url,
         })?;
     }
-    Ok(Config { schemas, resources })
+    Ok(Config { resources, schemas })
 }
 
 /// Returns the local file URL that stands in for `url`, when the config declares it as a resource.

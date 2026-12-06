@@ -74,7 +74,7 @@ fn record_positions(
                     tool: TOOL,
                 });
             }
-            Some(TextPosition { line, column })
+            Some(TextPosition { column, line })
         }
         (None, None) => None,
         _ => {

@@ -100,7 +100,7 @@ fn syntax_error(file: &str, reported: &str, rest: &[(bool, String)]) -> FileFind
         "syntax".to_owned(),
         message,
         ToolSeverity::Error,
-        TextPosition { line, column },
+        TextPosition { column, line },
         ColumnEncoding::Scalars,
     )
 }

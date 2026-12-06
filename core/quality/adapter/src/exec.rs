@@ -31,10 +31,10 @@ pub enum MirrorContents {
 /// One file to place under the scratch root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MirrorFile {
-    /// Path of the file relative to the scratch root.
-    pub mirror_rel: PathBuf,
     /// What the file holds.
     pub contents: MirrorContents,
+    /// Path of the file relative to the scratch root.
+    pub mirror_rel: PathBuf,
 }
 
 /// How a mirrored file was placed in the scratch root.
@@ -42,19 +42,19 @@ pub struct MirrorFile {
 pub enum StagedContents {
     /// Written from bytes.
     Bytes,
-    /// Linked to the original.
-    Linked,
     /// Copied from the original.
     Copied,
+    /// Linked to the original.
+    Linked,
 }
 
 /// A file placed in the scratch root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StagedFile {
-    /// Path of the file relative to the scratch root.
-    pub mirror_rel: PathBuf,
     /// How the file was placed.
     pub contents: StagedContents,
+    /// Path of the file relative to the scratch root.
+    pub mirror_rel: PathBuf,
 }
 
 /// A temporary directory that tool runs use as their root.
@@ -65,6 +65,11 @@ pub struct Scratch {
 }
 
 impl Scratch {
+    /// Removes the scratch directory.
+    pub fn close(self) -> io::Result<()> {
+        remove_scratch(&self.dir.keep())
+    }
+
     /// Creates a scratch directory under `parent`.
     pub fn create(parent: &Path) -> io::Result<Self> {
         let dir = tempfile::Builder::new()
@@ -74,10 +79,49 @@ impl Scratch {
         Ok(Self { dir, root })
     }
 
-    /// Returns the canonical scratch root.
-    #[must_use]
-    pub fn root(&self) -> &Path {
-        &self.root
+    /// Places `files` under the scratch root and reports how each was placed.
+    pub fn materialize(&self, files: &[MirrorFile]) -> io::Result<Vec<StagedFile>> {
+        let root = self.root.as_path();
+        let mut staged = Vec::with_capacity(files.len());
+        for file in files {
+            let absolute = self.resolve(&file.mirror_rel)?;
+            let parent = absolute.parent().ok_or_else(|| {
+                // LCOV_EXCL_LINE - reason: defensive diverge, issue: 1055
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("scratch path has no parent: {}", absolute.display()),
+                )
+            })?;
+            ensure_no_symlink_prefix(root, parent, &file.mirror_rel)?;
+            if classify(&absolute)? == EntryKind::Link {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!(
+                        "mirror path escapes scratch via symlink: {}",
+                        file.mirror_rel.display()
+                    ),
+                ));
+            }
+            std::fs::create_dir_all(parent)?;
+            ensure_no_symlink_prefix(root, parent, &file.mirror_rel)?;
+            let contents = match &file.contents {
+                MirrorContents::Bytes(bytes) => {
+                    write_scratch(&absolute, bytes)?;
+                    StagedContents::Bytes
+                }
+                MirrorContents::Link(source) => {
+                    match materialize_file(source, &absolute, LinkPolicy::LinkOrCopy)? {
+                        Mechanism::Linked => StagedContents::Linked,
+                        Mechanism::Copied => StagedContents::Copied,
+                    }
+                }
+            };
+            staged.push(StagedFile {
+                mirror_rel: file.mirror_rel.clone(),
+                contents,
+            });
+        }
+        Ok(staged)
     }
 
     /// Resolves `rel` under the scratch root and rejects paths that escape it.
@@ -133,54 +177,10 @@ impl Scratch {
         Ok(absolute)
     }
 
-    /// Places `files` under the scratch root and reports how each was placed.
-    pub fn materialize(&self, files: &[MirrorFile]) -> io::Result<Vec<StagedFile>> {
-        let root = self.root.as_path();
-        let mut staged = Vec::with_capacity(files.len());
-        for file in files {
-            let absolute = self.resolve(&file.mirror_rel)?;
-            let parent = absolute.parent().ok_or_else(|| {
-                // LCOV_EXCL_LINE - reason: defensive diverge, issue: 1055
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("scratch path has no parent: {}", absolute.display()),
-                )
-            })?;
-            ensure_no_symlink_prefix(root, parent, &file.mirror_rel)?;
-            if classify(&absolute)? == EntryKind::Link {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!(
-                        "mirror path escapes scratch via symlink: {}",
-                        file.mirror_rel.display()
-                    ),
-                ));
-            }
-            std::fs::create_dir_all(parent)?;
-            ensure_no_symlink_prefix(root, parent, &file.mirror_rel)?;
-            let contents = match &file.contents {
-                MirrorContents::Bytes(bytes) => {
-                    write_scratch(&absolute, bytes)?;
-                    StagedContents::Bytes
-                }
-                MirrorContents::Link(source) => {
-                    match materialize_file(source, &absolute, LinkPolicy::LinkOrCopy)? {
-                        Mechanism::Linked => StagedContents::Linked,
-                        Mechanism::Copied => StagedContents::Copied,
-                    }
-                }
-            };
-            staged.push(StagedFile {
-                mirror_rel: file.mirror_rel.clone(),
-                contents,
-            });
-        }
-        Ok(staged)
-    }
-
-    /// Removes the scratch directory.
-    pub fn close(self) -> io::Result<()> {
-        remove_scratch(&self.dir.keep())
+    /// Returns the canonical scratch root.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
     }
 }
 
@@ -189,10 +189,10 @@ impl Scratch {
 pub struct ChildOutput {
     /// Exit code, or `None` when the tool did not exit normally.
     pub code: Option<i32>,
-    /// Captured standard output.
-    pub stdout: Vec<u8>,
     /// Captured standard error.
     pub stderr: Vec<u8>,
+    /// Captured standard output.
+    pub stdout: Vec<u8>,
 }
 
 #[cfg(windows)]

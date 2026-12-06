@@ -128,7 +128,7 @@ fn parse_eslint_json(
                             tool,
                         });
                     }
-                    Some(TextPosition { line, column })
+                    Some(TextPosition { column, line })
                 }
                 (None, None) => None,
                 _ => {

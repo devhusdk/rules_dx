@@ -82,13 +82,6 @@ pub struct Offsets<'a> {
 }
 
 impl<'a> Offsets<'a> {
-    /// Prepares offset lookup for `text`.
-    #[must_use]
-    pub fn new(text: &'a str) -> Self {
-        let table = (!text.is_ascii()).then(|| text.char_indices().map(|(at, _)| at).collect());
-        Self { table, text }
-    }
-
     /// Returns the byte offset of a character index, clamped to the text length.
     #[must_use]
     pub fn byte(&self, char_index: usize) -> usize {
@@ -96,6 +89,13 @@ impl<'a> Offsets<'a> {
             None => char_index.min(self.text.len()),
             Some(table) => table.get(char_index).copied().unwrap_or(self.text.len()),
         }
+    }
+
+    /// Prepares offset lookup for `text`.
+    #[must_use]
+    pub fn new(text: &'a str) -> Self {
+        let table = (!text.is_ascii()).then(|| text.char_indices().map(|(at, _)| at).collect());
+        Self { table, text }
     }
 }
 

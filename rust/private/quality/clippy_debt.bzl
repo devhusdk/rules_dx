@@ -923,7 +923,7 @@ CLIPPY_DEBT = {
             "unused_results": 3,
         },
         "cli/ecosystems:dx_ecosystems": {
-            "clippy::arbitrary_source_item_ordering": 23,
+            "clippy::arbitrary_source_item_ordering": 12,
             "clippy::exhaustive_enums": 2,
             "clippy::pattern_type_mismatch": 1,
             "clippy::shadow_reuse": 4,
@@ -931,7 +931,7 @@ CLIPPY_DEBT = {
             "unused_extern_crates": 1,
         },
         "cli/ecosystems:dx_ecosystems_test": {
-            "clippy::arbitrary_source_item_ordering": 23,
+            "clippy::arbitrary_source_item_ordering": 12,
             "clippy::assertions_on_result_states": 2,
             "clippy::exhaustive_enums": 2,
             "clippy::pattern_type_mismatch": 4,
@@ -2000,7 +2000,6 @@ CLIPPY_DEBT = {
         },
         "core/quality/adapter:quality_adapter": {
             "clippy::absolute_paths": 147,
-            "clippy::arbitrary_source_item_ordering": 51,
             "clippy::arithmetic_side_effects": 210,
             "clippy::as_conversions": 39,
             "clippy::case_sensitive_file_extension_comparisons": 1,
@@ -2010,7 +2009,6 @@ CLIPPY_DEBT = {
             "clippy::exhaustive_enums": 15,
             "clippy::exhaustive_structs": 39,
             "clippy::impl_trait_in_params": 6,
-            "clippy::inconsistent_struct_constructor": 1,
             "clippy::inline_modules": 1,
             "clippy::integer_division": 2,
             "clippy::integer_division_remainder_used": 2,
@@ -2045,7 +2043,6 @@ CLIPPY_DEBT = {
         },
         "core/quality/adapter:quality_adapter_test": {
             "clippy::absolute_paths": 382,
-            "clippy::arbitrary_source_item_ordering": 51,
             "clippy::arithmetic_side_effects": 214,
             "clippy::as_conversions": 60,
             "clippy::assert_is_empty": 1,
@@ -2059,7 +2056,6 @@ CLIPPY_DEBT = {
             "clippy::exhaustive_enums": 15,
             "clippy::exhaustive_structs": 39,
             "clippy::impl_trait_in_params": 6,
-            "clippy::inconsistent_struct_constructor": 1,
             "clippy::inline_modules": 1,
             "clippy::integer_division": 3,
             "clippy::integer_division_remainder_used": 8,

@@ -207,8 +207,18 @@ impl Language {
         Self::Ansible,
     ];
 
-    fn row(self) -> Option<&'static LanguageRow> {
-        language_rows().iter().find(|row| row.id == Some(self))
+    /// Directory.
+    #[must_use]
+    #[inline]
+    pub fn directory(self) -> &'static str {
+        self.row().map_or("", |row| row.name.as_str())
+    }
+
+    /// Ecosystems.
+    #[must_use]
+    #[inline]
+    pub fn ecosystems(self) -> &'static [Ecosystem] {
+        self.row().map_or(&[], |row| row.ecosystems.as_slice())
     }
 
     /// Name.
@@ -216,20 +226,6 @@ impl Language {
     #[inline]
     pub fn name(self) -> &'static str {
         self.row().map_or("", |row| row.depcheck.as_str())
-    }
-
-    /// Parse.
-    #[must_use]
-    #[inline]
-    pub fn parse(text: &str) -> Option<Self> {
-        language_rows().iter().find(|row| row.depcheck == text)?.id
-    }
-
-    /// Directory.
-    #[must_use]
-    #[inline]
-    pub fn directory(self) -> &'static str {
-        self.row().map_or("", |row| row.name.as_str())
     }
 
     /// Of ecosystem.
@@ -248,11 +244,15 @@ impl Language {
             .id
     }
 
-    /// Ecosystems.
+    /// Parse.
     #[must_use]
     #[inline]
-    pub fn ecosystems(self) -> &'static [Ecosystem] {
-        self.row().map_or(&[], |row| row.ecosystems.as_slice())
+    pub fn parse(text: &str) -> Option<Self> {
+        language_rows().iter().find(|row| row.depcheck == text)?.id
+    }
+
+    fn row(self) -> Option<&'static LanguageRow> {
+        language_rows().iter().find(|row| row.id == Some(self))
     }
 
     /// Uses semver grammar.
@@ -291,68 +291,6 @@ impl Ecosystem {
         Self::Bicep,
     ];
 
-    /// Name.
-    #[must_use]
-    #[inline]
-    pub fn name(self) -> &'static str {
-        self.row().map_or("", |row| row.name.as_str())
-    }
-
-    /// Parse.
-    #[must_use]
-    #[inline]
-    pub fn parse(text: &str) -> Option<Self> {
-        rows().iter().find(|row| row.name == text)?.id
-    }
-
-    fn row(self) -> Option<&'static Row> {
-        rows().iter().find(|row| row.id == Some(self))
-    }
-
-    fn operation(self, enabled: impl Fn(&Row) -> bool, label: &'static str) -> &'static str {
-        match self.row() {
-            Some(row) if enabled(row) => label,
-            _ => "pinned",
-        }
-    }
-
-    /// Supported check.
-    #[must_use]
-    #[inline]
-    pub fn supported_check(self) -> &'static str {
-        self.operation(|row| row.check, "check")
-    }
-
-    /// Supported update.
-    #[must_use]
-    #[inline]
-    pub fn supported_update(self) -> &'static str {
-        self.operation(|row| row.update, "update")
-    }
-
-    /// Supported audit.
-    #[must_use]
-    #[inline]
-    pub fn supported_audit(self) -> &'static str {
-        self.operation(|row| row.audit, "audit")
-    }
-
-    /// Supported operations.
-    #[must_use]
-    #[inline]
-    pub fn supported_operations(self) -> String {
-        let (check, update, audit) = (
-            self.supported_check(),
-            self.supported_update(),
-            self.supported_audit(),
-        );
-        if check == "pinned" && update == "pinned" {
-            format!("{audit}; check and update report pinned")
-        } else {
-            format!("{check}, {update}, {audit}")
-        }
-    }
-
     /// Advisory family.
     #[must_use]
     #[inline]
@@ -360,69 +298,11 @@ impl Ecosystem {
         self.row()?.advisory_family.as_deref()
     }
 
-    /// Lockfiles.
-    #[must_use]
-    #[inline]
-    pub fn lockfiles(self) -> &'static [String] {
-        self.row().map_or(&[], |row| row.locks.as_slice())
-    }
-
-    /// Lockfile.
-    #[must_use]
-    #[inline]
-    pub fn lockfile(self) -> &'static str {
-        self.lockfiles().first().map_or("", String::as_str)
-    }
-
-    /// Osv source.
-    #[must_use]
-    #[inline]
-    pub fn osv_source(self) -> Option<&'static str> {
-        self.row()?.osv_source.as_deref()
-    }
-
-    /// Manifest name.
-    #[must_use]
-    #[inline]
-    pub fn manifest_name(self) -> &'static str {
-        self.row().map_or("", |row| row.manifest.as_str())
-    }
-
     /// Alt manifests.
     #[must_use]
     #[inline]
     pub fn alt_manifests(self) -> &'static [String] {
         self.row().map_or(&[], |row| row.alt_manifests.as_slice())
-    }
-
-    /// Registry names.
-    #[inline]
-    pub fn registry_names(self) -> Vec<&'static str> {
-        let hub = dx_families::hub(self.name());
-        let mut names: Vec<&'static str> = iter::once(self.manifest_name())
-            .chain(self.alt_manifests().iter().map(String::as_str))
-            .chain(self.lockfiles().iter().map(String::as_str))
-            .chain(hub.and_then(|hub| hub.lock.as_deref()))
-            .chain(hub.and_then(|hub| hub.state.as_deref()))
-            .filter(|name| !name.is_empty() && !name.contains('*'))
-            .collect();
-        names.sort_unstable();
-        names.dedup();
-        names
-    }
-
-    /// Shared manifest.
-    #[must_use]
-    #[inline]
-    pub fn shared_manifest(self) -> bool {
-        self.row().is_some_and(|row| row.shared_manifest)
-    }
-
-    /// Plan backend.
-    #[must_use]
-    #[inline]
-    pub fn plan_backend(self) -> &'static str {
-        self.row().map_or("pinned", |row| row.plan_backend.as_str())
     }
 
     /// Check backend.
@@ -452,6 +332,126 @@ impl Ecosystem {
     #[inline]
     pub fn lock_required(self) -> bool {
         self.row().is_some_and(|row| row.lock_required)
+    }
+
+    /// Lockfile.
+    #[must_use]
+    #[inline]
+    pub fn lockfile(self) -> &'static str {
+        self.lockfiles().first().map_or("", String::as_str)
+    }
+
+    /// Lockfiles.
+    #[must_use]
+    #[inline]
+    pub fn lockfiles(self) -> &'static [String] {
+        self.row().map_or(&[], |row| row.locks.as_slice())
+    }
+
+    /// Manifest name.
+    #[must_use]
+    #[inline]
+    pub fn manifest_name(self) -> &'static str {
+        self.row().map_or("", |row| row.manifest.as_str())
+    }
+
+    /// Name.
+    #[must_use]
+    #[inline]
+    pub fn name(self) -> &'static str {
+        self.row().map_or("", |row| row.name.as_str())
+    }
+
+    fn operation(self, enabled: impl Fn(&Row) -> bool, label: &'static str) -> &'static str {
+        match self.row() {
+            Some(row) if enabled(row) => label,
+            _ => "pinned",
+        }
+    }
+
+    /// Osv source.
+    #[must_use]
+    #[inline]
+    pub fn osv_source(self) -> Option<&'static str> {
+        self.row()?.osv_source.as_deref()
+    }
+
+    /// Parse.
+    #[must_use]
+    #[inline]
+    pub fn parse(text: &str) -> Option<Self> {
+        rows().iter().find(|row| row.name == text)?.id
+    }
+
+    /// Plan backend.
+    #[must_use]
+    #[inline]
+    pub fn plan_backend(self) -> &'static str {
+        self.row().map_or("pinned", |row| row.plan_backend.as_str())
+    }
+
+    /// Registry names.
+    #[inline]
+    pub fn registry_names(self) -> Vec<&'static str> {
+        let hub = dx_families::hub(self.name());
+        let mut names: Vec<&'static str> = iter::once(self.manifest_name())
+            .chain(self.alt_manifests().iter().map(String::as_str))
+            .chain(self.lockfiles().iter().map(String::as_str))
+            .chain(hub.and_then(|hub| hub.lock.as_deref()))
+            .chain(hub.and_then(|hub| hub.state.as_deref()))
+            .filter(|name| !name.is_empty() && !name.contains('*'))
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+
+    fn row(self) -> Option<&'static Row> {
+        rows().iter().find(|row| row.id == Some(self))
+    }
+
+    /// Shared manifest.
+    #[must_use]
+    #[inline]
+    pub fn shared_manifest(self) -> bool {
+        self.row().is_some_and(|row| row.shared_manifest)
+    }
+
+    /// Supported audit.
+    #[must_use]
+    #[inline]
+    pub fn supported_audit(self) -> &'static str {
+        self.operation(|row| row.audit, "audit")
+    }
+
+    /// Supported check.
+    #[must_use]
+    #[inline]
+    pub fn supported_check(self) -> &'static str {
+        self.operation(|row| row.check, "check")
+    }
+
+    /// Supported operations.
+    #[must_use]
+    #[inline]
+    pub fn supported_operations(self) -> String {
+        let (check, update, audit) = (
+            self.supported_check(),
+            self.supported_update(),
+            self.supported_audit(),
+        );
+        if check == "pinned" && update == "pinned" {
+            format!("{audit}; check and update report pinned")
+        } else {
+            format!("{check}, {update}, {audit}")
+        }
+    }
+
+    /// Supported update.
+    #[must_use]
+    #[inline]
+    pub fn supported_update(self) -> &'static str {
+        self.operation(|row| row.update, "update")
     }
 
     /// Uses repository.

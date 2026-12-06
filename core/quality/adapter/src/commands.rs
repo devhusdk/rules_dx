@@ -442,32 +442,32 @@ pub struct Invocation {
 
 /// Scalafix inputs besides the binary and the files.
 pub struct ScalafixContext<'a> {
+    /// Compiled classes the semantic rules read.
+    pub classpath: &'a [&'a Path],
     /// Scalafix config file.
     pub config: &'a Path,
     /// Root the scalafix paths are relative to.
     pub sourceroot: &'a Path,
-    /// Compiled classes the semantic rules read.
-    pub classpath: &'a [&'a Path],
 }
 
 /// F# compile inputs that fsharplint needs besides the binary and the files.
 pub struct FsharplintContext<'a> {
     /// Source files the project compiles.
     pub compile: &'a [&'a Path],
-    /// Assemblies the project references.
-    pub refs: &'a [&'a Path],
     /// Compiler defines.
     pub defines: &'a [String],
     /// F# language version.
     pub langversion: &'a str,
+    /// Assemblies the project references.
+    pub refs: &'a [&'a Path],
 }
 
 /// Everything an ansible-lint invocation needs besides the binary and the files.
 pub struct AnsibleLintContext<'a> {
-    /// Ansible-lint config file.
-    pub config: Option<&'a Path>,
     /// Collection roots staged for ansible-lint.
     pub collections: &'a [&'a Path],
+    /// Ansible-lint config file.
+    pub config: Option<&'a Path>,
     /// Project directory ansible-lint runs in.
     pub project_dir: &'a Path,
 }
@@ -475,33 +475,33 @@ pub struct AnsibleLintContext<'a> {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct KubeconformConfigFile {
+    core_dir: String,
+    crd_dir: String,
     kubernetes_version: String,
     #[serde(default)]
     skip_kinds: Vec<String>,
-    core_dir: String,
-    crd_dir: String,
 }
 
 /// A parsed `<name>.kubeconform.json` with its schema directories resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KubeconformConfig {
-    /// Kubernetes version to validate against.
-    pub kubernetes_version: String,
-    /// Resource kinds kubeconform skips.
-    pub skip_kinds: Vec<String>,
     /// Directory of the core API schemas.
     pub core_dir: PathBuf,
     /// Directory of the CRD schemas.
     pub crd_dir: PathBuf,
+    /// Kubernetes version to validate against.
+    pub kubernetes_version: String,
+    /// Resource kinds kubeconform skips.
+    pub skip_kinds: Vec<String>,
 }
 
 /// How a tool carries its input files across the process boundary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArgTransport {
-    /// The files go on the command line, one invocation per file.
-    Single,
     /// The files go on the command line, many to an invocation.
     Batched,
+    /// The files go on the command line, one invocation per file.
+    Single,
 }
 
 fn invocation(binary: &Path, args: &[&str], files: &[&Path], cwd_rel: &str) -> Invocation {

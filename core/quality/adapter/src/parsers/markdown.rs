@@ -7,10 +7,10 @@ use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
 struct MarkdownLine {
-    path: String,
-    line: u64,
     kind: String,
+    line: u64,
     message: String,
+    path: String,
 }
 
 /// Parses markdown findings.

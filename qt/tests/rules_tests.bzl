@@ -668,6 +668,11 @@ def qt_rules_tests(name):
         target_under_test = "@dx_qt//:cxx_qt",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
+    _runtime_compile_test(
+        name = name + "_probe_compile",
+        target_under_test = ":probe",
+        target_compatible_with = QT_COMPATIBLE_WITH,
+    )
     _compile_test(
         name = name + "_compile",
         target_under_test = ":selected_upstream",

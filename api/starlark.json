@@ -1966,7 +1966,33 @@
         ]
       }
     ],
-    "functions": [],
+    "functions": [
+      {
+        "name": "bicep_impl",
+        "params": [
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "mctx"
+          }
+        ]
+      },
+      {
+        "name": "lock_failure",
+        "params": [
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "label"
+          },
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "lock"
+          }
+        ]
+      }
+    ],
     "load": "@rules_dx//bicep:extensions.bzl",
     "macros": [],
     "providers": [],

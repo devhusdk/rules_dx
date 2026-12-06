@@ -20,9 +20,6 @@ env:
   MSYS2_ARG_CONV_EXCL: "//"
 
 concurrency:
-  # A push to main gets its own group: a group of one pending run replaces the pending run before it, so with the
-  # runners saturated and merges frequent no main run would ever start. push_base.sh bounds each run to the change
-  # since the last finished one, so queued runs stay small.
   group: ci-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'main-' || '' }}${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'push' && github.sha || github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -31,6 +28,7 @@ jobs:
     name: trim main queue
     if: ${{ github.event_name == 'push' }}
     timeout-minutes: 5
+    continue-on-error: true
     runs-on: ubuntu-slim
     permissions:
       actions: write

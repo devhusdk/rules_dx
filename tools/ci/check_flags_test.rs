@@ -15,6 +15,33 @@ mod tests {
 
     const RECORDER: &str = "#!/bin/sh\n{\n  printf 'launcher\\n'\n  for word in $DX_LAUNCHER_BAZEL_FLAGS; do printf '%s\\n' \"$word\"; done\n  printf 'check\\n'\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
 
+    /// A fake `gh` that serves the run list and the jobs of a run from fixture files and applies the `--jq` filter
+    /// it is given with the real `jq`, so a filter that does not match the fixture shape fails a test. A listing of
+    /// jobs may have one file per call (`jobs-<run>-<call>`), to model a job that starts between two looks.
+    const TRIM_GH: &str = r#"#!/bin/bash
+dir=$(dirname "$0")
+[ -e "$dir/gh_fails" ] && exit 1
+if [ "$1" = run ]; then echo "$3" >> "$dir/cancelled"; exit 0; fi
+path=$2
+filter=
+while [ $# -gt 0 ]; do
+  if [ "$1" = --jq ]; then filter=$2; fi
+  shift
+done
+case "$path" in
+  */actions/workflows/ci.yml/runs\?branch=main\&event=push\&per_page=100) file=$dir/runs;;
+  */actions/runs/*/jobs\?per_page=100)
+    run=${path#*/runs/}; run=${run%%/*}
+    echo x >> "$dir/calls-$run"
+    calls=$(wc -l < "$dir/calls-$run")
+    file=$dir/jobs-$run-$calls
+    [ -e "$file" ] || file=$dir/jobs-$run;;
+  *) exit 1;;
+esac
+[ -e "$file" ] || file=$dir/empty
+jq -r "$filter" "$file"
+"#;
+
     struct Listing<'listing> {
         behind: u32,
         gh_exit: u8,
@@ -224,24 +251,42 @@ mod tests {
         assert!(!push_base(&listing).0);
     }
 
-    /// Runs the trim script against a fake `gh`: `queue` lists the unfinished runs, `started` maps a run to its
-    /// started `check` jobs. Returns the ids the script cancelled.
-    fn trimmed(queue: &str, started: &[(&str, u32)]) -> Vec<String> {
+    fn job(name: &str, status: &str) -> String {
+        format!(r#"{{"name":"{name}","status":"{status}"}}"#)
+    }
+
+    fn run(id: u32, status: &str, attempt: u32) -> String {
+        format!(r#"{{"id":{id},"status":"{status}","run_attempt":{attempt}}}"#)
+    }
+
+    /// Runs the trim script as run 500. `runs` are the listed workflow runs and `jobs` the job listings per run,
+    /// each a list of calls. Returns whether the script succeeded and the ids it cancelled.
+    fn trimmed(runs: &[String], jobs: &[(u32, &[&[String]])], gh_fails: bool) -> (bool, Vec<String>) {
         let dir = dx_test_scratch::scratch("trim-main-queue").unwrap();
-        let cancelled = dir.path().join("cancelled");
-        let mut jobs = String::new();
-        for &(id, count) in started {
-            writeln!(jobs, "*/runs/{id}/jobs*) echo {count};;").unwrap();
-        }
         let gh = dir.path().join("gh");
-        dx_testing::write(
-            &gh,
-            &format!(
-                "#!/bin/sh\nif [ \"$1\" = run ]; then echo \"$3\" >> '{cancelled}'; exit 0; fi\ncase \"$2\" in\n{jobs}*/jobs*) echo 0;;\n*) printf '%s' '{queue}';;\nesac\n",
-                cancelled = cancelled.display(),
-            ),
-        );
+        dx_testing::write(&gh, TRIM_GH);
         fs::set_permissions(&gh, Permissions::from_mode(0o755)).expect("make gh executable");
+        dx_testing::write(
+            &dir.path().join("runs"),
+            &format!(r#"{{"workflow_runs":[{}]}}"#, runs.join(",")),
+        );
+        dx_testing::write(&dir.path().join("empty"), r#"{"jobs":[]}"#);
+        for &(id, calls) in jobs {
+            for (call, listing) in (1usize..).zip(calls.iter()) {
+                let name = if calls.len() == 1 {
+                    format!("jobs-{id}")
+                } else {
+                    format!("jobs-{id}-{call}")
+                };
+                dx_testing::write(
+                    &dir.path().join(name),
+                    &format!(r#"{{"jobs":[{}]}}"#, listing.join(",")),
+                );
+            }
+        }
+        if gh_fails {
+            dx_testing::write(&dir.path().join("gh_fails"), "");
+        }
         let path = format!(
             "{}:{}",
             dir.path().display(),
@@ -260,31 +305,54 @@ mod tests {
             .env("GITHUB_RUN_ID", "500")
             .output()
             .expect("run trim_main_queue.sh");
-        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
-        fs::read_to_string(&cancelled)
+        let cancelled = fs::read_to_string(dir.path().join("cancelled"))
             .unwrap_or_default()
             .lines()
             .map(str::to_owned)
-            .collect()
+            .collect();
+        (done.status.success(), cancelled)
+    }
+
+    fn waiting(id: u32) -> String {
+        run(id, "queued", 1)
     }
 
     #[test]
     fn the_trim_keeps_the_oldest_waiting_run_and_cancels_the_rest() {
-        assert_eq!(trimmed("497\n498\n499\n500\n", &[]), ["498", "499"]);
+        let runs = [waiting(497), waiting(498), waiting(499), waiting(500)];
+        let queued = [job("check (linux_x86_64)", "queued")];
+        let jobs: [(u32, &[&[String]]); 1] = [(498, &[&queued])];
+        assert_eq!(trimmed(&runs, &jobs, false), (true, vec!["498".to_owned(), "499".to_owned()]));
     }
 
     #[test]
     fn the_trim_never_touches_a_run_with_a_check_job_started() {
-        assert_eq!(
-            trimmed("495\n497\n498\n499\n", &[("495", 2), ("497", 0)]),
-            ["498", "499"]
-        );
+        let runs = [waiting(495), waiting(497), waiting(498), waiting(499), run(496, "completed", 1)];
+        let started = [job("check (linux_x86_64)", "queued"), job("check (macos_arm64)", "in_progress")];
+        let other = [job("e2e scope", "in_progress")];
+        let jobs: [(u32, &[&[String]]); 2] = [(495, &[&started]), (497, &[&other])];
+        assert_eq!(trimmed(&runs, &jobs, false), (true, vec!["498".to_owned(), "499".to_owned()]));
     }
 
     #[test]
-    fn the_trim_leaves_newer_runs_and_a_lone_waiting_run_alone() {
-        let none: [&str; 0] = [];
-        assert_eq!(trimmed("499\n500\n501\n502\n", &[]), none);
-        assert_eq!(trimmed("", &[]), none);
+    fn the_trim_leaves_newer_runs_re_runs_and_a_lone_waiting_run_alone() {
+        let runs = [waiting(499), run(498, "in_progress", 2), waiting(500), waiting(501)];
+        assert_eq!(trimmed(&runs, &[], false), (true, Vec::new()));
+        assert_eq!(trimmed(&[], &[], false), (true, Vec::new()));
+    }
+
+    #[test]
+    fn the_trim_does_not_cancel_a_run_whose_check_job_started_after_the_first_look() {
+        let runs = [waiting(497), waiting(498), waiting(499)];
+        let queued = [job("check (linux_x86_64)", "requested")];
+        let started = [job("check (linux_x86_64)", "in_progress")];
+        let jobs: [(u32, &[&[String]]); 1] = [(498, &[&queued, &started])];
+        assert_eq!(trimmed(&runs, &jobs, false), (true, vec!["499".to_owned()]));
+    }
+
+    #[test]
+    fn the_trim_succeeds_when_the_api_fails() {
+        let runs = [waiting(497), waiting(498), waiting(499)];
+        assert_eq!(trimmed(&runs, &[], true), (true, Vec::new()));
     }
 }

@@ -135,11 +135,10 @@ quality_exec_key_workspace_test = analysistest.make(
 )
 
 def _runner_only_impl(ctx):
-    """Checks a typecheck shard of a split tool stays one runner action, since its plan cannot hold schema stand-ins."""
+    """Checks the typecheck shard of a tool with split_typecheck runs as plan and parse actions."""
     env = analysistest.begin(ctx)
     mnemonics = [a.mnemonic for a in analysistest.target_under_test(env).actions]
-    asserts.equals(env, [], [m for m in mnemonics if m in ["DxQualityPlan", "DxQualityParse"]], "typecheck runs split actions")
-    asserts.true(env, len([m for m in mnemonics if m.startswith("DxRealQuality")]) > 0, "typecheck runs no runner action")
+    asserts.true(env, "DxQualityPlan" in mnemonics and "DxQualityParse" in mnemonics, "typecheck runs no split actions: %s" % mnemonics)
     return analysistest.end(env)
 
 quality_typecheck_runner_test = analysistest.make(

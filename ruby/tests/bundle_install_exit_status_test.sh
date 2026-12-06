@@ -1,12 +1,8 @@
 #!/bin/sh
-# The bundle install script has no `set -e`, so its exit status must come from the install and the
-# binstubs step, not from the cleanup that removes build logs. A failed install must fail the action,
-# otherwise a half-installed tree is cached.
 set -u
 template="$TEST_SRCDIR/$TEMPLATE"
 work="$TEST_TMPDIR/work"
 
-# render INSTALL_COMMAND BINSTUBS_COMMAND: runs the template with those two commands and returns its status.
 render() {
   rm -rf "$work" && mkdir -p "$work/bundle" || exit 1
   sed \

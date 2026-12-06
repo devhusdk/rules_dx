@@ -50,8 +50,6 @@ filegroup(
     output_group = "gems",
 )
 
-# Linux only: Windows installs with bundle_install.cmd.tpl, and the macOS linker writes absolute object
-# paths into the output (tracked in #16195).
 rebuilt_identical_test(
     name = "bundle_install_rebuilt_identical_test",
     size = "medium",

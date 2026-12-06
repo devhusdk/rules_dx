@@ -528,6 +528,16 @@ const CASES: &[Case] = &[
         path_tools: &[],
     },
     Case {
+        capability: "typecheck",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "src/a.erl",
+        key: "TMPDIR",
+        tool_id: "dialyzer",
+        path_tools: &[],
+    },
+    Case {
         capability: "lint",
         clean_run: nothing,
         config: None,
@@ -1386,6 +1396,12 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
     let configured = RealTool {
         args,
         tool_files: match case.tool_id {
+            "dialyzer" => vec![
+                ("dx-dialyzer/aux/0/b.beam".to_owned(), Vec::new()),
+                ("dx-dialyzer/owned/a.beam".to_owned(), Vec::new()),
+                ("dx-dialyzer/pa/c.beam".to_owned(), Vec::new()),
+                ("dx-dialyzer/plt/000-core.plt".to_owned(), Vec::new()),
+            ],
             "weeder" => vec![("weeder.hie/A.hie".to_owned(), Vec::new())],
             "zanuda" => vec![("dx-zanuda/impl/lib/a.ml.cmt".to_owned(), Vec::new())],
             "spotbugs" => vec![("dx-spotbugs/owned/a.jar".to_owned(), Vec::new())],

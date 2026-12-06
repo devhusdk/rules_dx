@@ -207,6 +207,7 @@ const SPAWNING_TYPECHECKERS: &[&str] = &[
     "container_structure_test",
     "cue",
     "dart",
+    "dialyzer",
     "flatc",
     "jet",
     "luals",

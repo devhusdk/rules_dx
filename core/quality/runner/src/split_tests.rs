@@ -1383,7 +1383,6 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
 
 const FULL_RUNNER_ONLY: &[&str] = &[
     "buf",
-    "dialyzer",
     "fortitude",
     "fsharplint",
     "helm",

@@ -301,51 +301,69 @@ pub(super) struct PhpstanSetup {
     pub tmp_dir: PathBuf,
 }
 
+/// What one dialyzer spawn needs: the invocation and the input list it reads, as the full runner and the split plan both lay them out under `root`.
+pub(super) struct DialyzerSetup {
+    pub input_list: PathBuf,
+    pub input_text: String,
+    pub invocation: Invocation,
+}
+
+/// The dialyzer spawn over the staged beams, or none when no owned beam is staged: an app with no sources has an empty ebin directory and nothing to analyse.
+pub(super) fn dialyzer_setup(binary: &Path, staged: &[&str], root: &Path) -> Option<DialyzerSetup> {
+    let under = |prefix: &str| -> Vec<PathBuf> {
+        let mut rels: Vec<&str> = staged
+            .iter()
+            .copied()
+            .filter(|rel| rel.starts_with(prefix))
+            .collect();
+        rels.sort_unstable();
+        rels.into_iter().map(|rel| root.join(rel)).collect()
+    };
+    let is_beam = |path: &PathBuf| path.extension().is_some_and(|ext| ext == "beam");
+    let owned = under("dx-dialyzer/owned/");
+    if !owned.iter().any(is_beam) {
+        return None;
+    }
+    let plts = under("dx-dialyzer/plt/");
+    let beams: Vec<PathBuf> = owned
+        .into_iter()
+        .chain(under("dx-dialyzer/aux/"))
+        .filter(is_beam)
+        .collect();
+    // Language compiler beams go on the code path for dialyzer.
+    let code_dir = root.join("dx-dialyzer/pa");
+    let code_dirs: Vec<&Path> = if under("dx-dialyzer/pa/").is_empty() {
+        Vec::new()
+    } else {
+        vec![code_dir.as_path()]
+    };
+    let plt_refs: Vec<&Path> = plts.iter().map(PathBuf::as_path).collect();
+    let beam_refs: Vec<&Path> = beams.iter().map(PathBuf::as_path).collect();
+    let input_list = root.join("dx-dialyzer/beams.txt");
+    Some(DialyzerSetup {
+        invocation: commands::dialyzer_check(binary, &code_dirs, &plt_refs, &input_list),
+        input_text: commands::dialyzer_input_list(&beam_refs),
+        input_list,
+    })
+}
+
 fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
     let pairs = &call.staged.pairs;
-    let staged = |prefix: &str| -> Vec<PathBuf> {
-        let mut rels: Vec<&String> = tool
-            .tool_files
-            .iter()
-            .map(|entry| &entry.0)
-            .filter(|rel| rel.starts_with(prefix))
-            .collect();
-        rels.sort();
-        rels.into_iter()
-            .map(|rel| scratch.root().join(rel))
-            .collect()
-    };
-    let plts = staged("dx-dialyzer/plt/");
-    let beams: Vec<PathBuf> = staged("dx-dialyzer/owned/")
-        .into_iter()
-        .chain(staged("dx-dialyzer/aux/"))
-        .filter(|path| path.extension().is_some_and(|ext| ext == "beam"))
-        .collect();
-    // Language compiler beams go on the code path for dialyzer.
-    let code_dir = scratch.root().join("dx-dialyzer/pa");
-    let code_dirs: Vec<&Path> = if staged("dx-dialyzer/pa/").is_empty() {
-        Vec::new()
-    } else {
-        vec![code_dir.as_path()]
-    };
-    let owned_beams = staged("dx-dialyzer/owned/")
+    let staged: Vec<&str> = tool
+        .tool_files
         .iter()
-        .any(|path| path.extension().is_some_and(|ext| ext == "beam"));
-    if !owned_beams {
-        // An app with no sources has an empty ebin directory; there is nothing to analyse.
+        .map(|entry| entry.0.as_str())
+        .collect();
+    let Some(setup) = dialyzer_setup(&tool.binary, &staged, scratch.root()) else {
         return Ok(Vec::new());
-    }
-    let plt_refs: Vec<&Path> = plts.iter().map(PathBuf::as_path).collect();
-    let beam_refs: Vec<&Path> = beams.iter().map(PathBuf::as_path).collect();
+    };
     let name_refs: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
-    let input_list = scratch.root().join("dx-dialyzer/beams.txt");
-    fs::write(&input_list, commands::dialyzer_input_list(&beam_refs))
+    fs::write(&setup.input_list, &setup.input_text)
         .map_err(|err| execution(tool_id, format!("write dialyzer input list: {err}")))?;
-    let invocation = commands::dialyzer_check(&tool.binary, &code_dirs, &plt_refs, &input_list);
-    let out = backend.run(tool_id, tool, &invocation, scratch)?;
+    let out = backend.run(tool_id, tool, &setup.invocation, scratch)?;
     let mut findings = parsed(tool_id, parse_dialyzer(&out.stdout, out.code, &name_refs))?;
     // The parser names owned files by workspace path.
     for found in &mut findings {

@@ -37,7 +37,7 @@ pub(super) const LATEXINDENT_CRUFT_REL: &str = ".dx-latexindent";
 
 const NO_COLOR: Op = Op::Set("NO_COLOR", Value::Text("1"));
 
-const SYSTEM32_PATH: Op = Op::Set("PATH", Value::System32);
+const SYSTEM32_PATH: Op = Op::WindowsSet("PATH", Value::System32);
 
 const ROWS: &[Row] = &[
     Row {
@@ -173,7 +173,7 @@ enum Value {
     ScratchDir(&'static str),
     /// A path under the scratch root, created as an empty file first.
     ScratchFile(&'static str),
-    /// `%SystemRoot%\System32`, set only when the host has `SystemRoot`; only the full runner reads it.
+    /// `%SystemRoot%\System32` of the host, left out when the host has no `SystemRoot`.
     System32,
     /// The `texmf-dist/web2c` dir of the TeX Live tree the binary sits in.
     TexLiveConfig,
@@ -251,7 +251,12 @@ fn changes(
             Op::UnsetPrefix(prefix) => Change::UnsetPrefix(prefix),
             Op::WindowsSet(..) if !cfg!(windows) => continue,
             Op::Set(key, value) | Op::WindowsSet(key, value) => {
-                Change::Set(key, value, template(tool_id, tool, value)?)
+                let planned = template(tool_id, tool, value)?;
+                // A Windows host without `SystemRoot` keeps its PATH.
+                if matches!(value, Value::System32) && planned.is_none() {
+                    continue;
+                }
+                Change::Set(key, value, planned)
             }
         });
     }
@@ -299,7 +304,7 @@ fn template(tool_id: &str, tool: &RealTool, value: Value) -> Result<Option<Strin
         Value::BesideScratchDir(rel) => {
             Some(utf8(tool_id, &Path::new(SCRATCH_PARENT).join(rel))?.to_owned())
         }
-        Value::System32 => None,
+        Value::System32 => host_value(value).and_then(|path| path.to_str().map(str::to_owned)),
     })
 }
 

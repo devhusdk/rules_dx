@@ -337,6 +337,7 @@ REAL_RESULT_CASES = [
     _iac_dirty_case("kubeconform", "kubernetes", "kubernetes/tests", "dirty", ["got number, want string"]),
     _ruff_shipped_case("clean", ["ruff_shipped/clean.py"], ["D413", "D417", "F401", "Failed to"]),
     _shipped_dirty_case("sqlfluff", "sql", "sql", ["dirty.sql", "AM03", "ST05", "ST06", "ST09"], ["Fatal error"]),
+    _shipped_dirty_case("yamllint", "yaml", "yaml", ["dirty.yaml", "quoted-strings", "document-end"], ["Fatal error"]),
     _shipped_dirty_case("julialint", "julia", "julia", ["Dirty.jl", "ambiguous `.` syntax"], ["Fatal error"]),
     _ruff_shipped_case("undocumented_param", ["ruff_shipped/undocumented_param.py", "D417"], []),
     _ruff_shipped_case("unused_argument_test", ["ruff_shipped/unused_argument_test.py", "ARG001"], []),

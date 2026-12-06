@@ -1,6 +1,8 @@
 ---
 formatter:
   indent: 2
+  # Matches yamllint comments min-spaces-from-content, which defaults to 2
+  pad_line_comments: 2
   retain_line_breaks: false
   type: basic
 line_ending: lf

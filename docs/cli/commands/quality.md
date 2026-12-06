@@ -285,11 +285,11 @@ The shipped clang-tidy config is `core/quality/configs/clang_tidy/config.clang-t
 
 `zig`, `zig_ast_check` and `zig_fmt` report every finding as an error.
 
-`hadolint` also fails on these patterns, each as an error.
+The shipped `hadolint` config turns off inline ignores, so a `# hadolint ignore=` comment does not silence a finding. `hadolint` also fails on these patterns, each as an error.
 
 | Rule | Pattern |
 | --- | --- |
-| `guard/reasonless_ignore` | `# hadolint ignore=` or `# hadolint global ignore=` with no reason. Add one after the rule list: `# hadolint ignore=DL3008 # apt pins drift weekly` |
+| `guard/reasonless_ignore` | `# hadolint ignore=` or `# hadolint global ignore=` with no reason. Add one after the rule list: `# hadolint ignore=DL3008 # apt pins drift weekly`. This matters when your own config allows inline ignores |
 | `guard/unpinned_image` | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass, and `ARG` defaults declared before the first `FROM` are expanded first |
 | `guard/tls_off` | A `curl` or `wget` call in `RUN` that turns off certificate checks with curl's insecure option or wget's no-check-certificate option |
 

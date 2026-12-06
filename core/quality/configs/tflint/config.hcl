@@ -22,3 +22,8 @@ rule "terraform_required_version" {
 rule "terraform_unused_declarations" {
   enabled = true
 }
+
+rule "terraform_module_version" {
+  enabled = true
+  exact   = true
+}

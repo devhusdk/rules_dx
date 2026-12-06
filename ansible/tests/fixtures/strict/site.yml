@@ -1,0 +1,314 @@
+---
+- name: Strict play
+  hosts: all
+  vars_prompt:
+    - name: who
+      prompt: Who?
+      private: false
+  tasks:
+    - name: Wait for input
+      ansible.builtin.pause:
+        seconds: 1
+    - name: Say 0
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 1
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 2
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 3
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 4
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 5
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 6
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 7
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 8
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 9
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 10
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 11
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 12
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 13
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 14
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 15
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 16
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 17
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 18
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 19
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 20
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 21
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 22
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 23
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 24
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 25
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 26
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 27
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 28
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 29
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 30
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 31
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 32
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 33
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 34
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 35
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 36
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 37
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 38
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 39
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 40
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 41
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 42
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 43
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 44
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 45
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 46
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 47
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 48
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 49
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 50
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 51
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 52
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 53
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 54
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 55
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 56
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 57
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 58
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 59
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 60
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 61
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 62
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 63
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 64
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 65
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 66
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 67
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 68
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 69
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 70
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 71
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 72
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 73
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 74
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 75
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 76
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 77
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 78
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 79
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 80
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 81
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 82
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 83
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 84
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 85
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 86
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 87
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 88
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 89
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 90
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 91
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 92
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 93
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 94
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 95
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 96
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 97
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 98
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 99
+      ansible.builtin.debug:
+        msg: hello
+    - name: Say 100
+      ansible.builtin.debug:
+        msg: hello

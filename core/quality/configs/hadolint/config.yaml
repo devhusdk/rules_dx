@@ -1,3 +1,4 @@
 ---
+disable-ignore-pragma: true
 failure-threshold: style
 ignored: []

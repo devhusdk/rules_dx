@@ -4,10 +4,14 @@ stages 1
 stage hadolint classes=dockerfile sources=matrix/hadolint_ignored.Dockerfile
 completed_rounds 1
 convergence STABLE
-initial 2
+initial 4
 initial ERROR hadolint guard/unpinned_image matrix/hadolint_ignored.Dockerfile 0 0 fixable=false "`FROM busybox:1.36` has no `@sha256:` digest; pin the base image by digest"
 initial ERROR hadolint guard/reasonless_ignore matrix/hadolint_ignored.Dockerfile 18 18 fixable=false "a hadolint ignore needs a reason: add `# <why>` after the rule list"
-terminal 2
+initial WARNING hadolint SC2086 matrix/hadolint_ignored.Dockerfile 50 50 fixable=false "Double quote to prevent globbing and word splitting."
+initial ERROR hadolint DL4006 matrix/hadolint_ignored.Dockerfile 50 50 fixable=false "Set the SHELL option -o pipefail before RUN with a pipe in it. If you are using /bin/sh in an alpine image or if your shell is symlinked to busybox then consider explicitly setting your SHELL to /bin/ash, or disable this check"
+terminal 4
 terminal ERROR hadolint guard/unpinned_image matrix/hadolint_ignored.Dockerfile 0 0 fixable=false "`FROM busybox:1.36` has no `@sha256:` digest; pin the base image by digest"
 terminal ERROR hadolint guard/reasonless_ignore matrix/hadolint_ignored.Dockerfile 18 18 fixable=false "a hadolint ignore needs a reason: add `# <why>` after the rule list"
+terminal WARNING hadolint SC2086 matrix/hadolint_ignored.Dockerfile 50 50 fixable=false "Double quote to prevent globbing and word splitting."
+terminal ERROR hadolint DL4006 matrix/hadolint_ignored.Dockerfile 50 50 fixable=false "Set the SHELL option -o pipefail before RUN with a pipe in it. If you are using /bin/sh in an alpine image or if your shell is symlinked to busybox then consider explicitly setting your SHELL to /bin/ash, or disable this check"
 replacements 0

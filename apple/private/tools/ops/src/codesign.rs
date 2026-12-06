@@ -203,7 +203,7 @@ fn identity_sha1(
         let Some(index) = first.strip_suffix(')') else {
             continue;
         };
-        if index.is_empty() || !index.chars().all(|c| c.is_ascii_digit()) {
+        if index.is_empty() || !index.chars().all(|ch| ch.is_ascii_digit()) {
             continue;
         }
         if fields.next().is_none() {
@@ -344,7 +344,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let work = scratch(env, "sign")?;
     let unpacked = work.path().join("unpacked");
     fs::create_dir_all(&unpacked)
-        .map_err(|e| usage(format!("cannot create {}: {e}", unpacked.display())))?;
+        .map_err(|error| usage(format!("cannot create {}: {error}", unpacked.display())))?;
     let archive_text = text(&archive);
     let unpack = if has_extension(&archive_text, "app") {
         if !archive.is_dir() {
@@ -510,7 +510,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         "bundle_id={bundle_id}\nteam={team}\nauthority={authority}\ncertificate_sha1={sha1}\ntimestamp={timestamp}\nentitlements={entitlement_keys}\narchs={archs}\nruntime=yes\n"
     );
     fs::write(&notes, report)
-        .map_err(|e| usage(format!("cannot write {}: {e}", notes.display())))?;
+        .map_err(|error| usage(format!("cannot write {}: {error}", notes.display())))?;
     println!("{PREFIX}: wrote {} and {}", out.display(), notes.display());
     Ok(0)
 }

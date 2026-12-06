@@ -135,7 +135,7 @@ fn no_toolchain(stderr: &str) -> Option<Hint> {
         .split_whitespace()
         .find(|word| word.contains("platforms//") || word.contains("//platforms"))
         .map(|word| {
-            word.trim_matches(|c: char| matches!(c, '\'' | '"' | ',' | ':' | '.' | '(' | ')'))
+            word.trim_matches(|ch: char| matches!(ch, '\'' | '"' | ',' | ':' | '.' | '(' | ')'))
         });
     let on = platform.map_or(String::new(), |platform| format!(" on platform {platform}"));
     Some(Hint {
@@ -201,7 +201,9 @@ fn fetch_failed(stderr: &str) -> Option<Hint> {
 
 fn first_url(stderr: &str) -> Option<&str> {
     stderr
-        .split(|c: char| c.is_whitespace() || matches!(c, '[' | ']' | '(' | ')' | '\'' | '"' | ','))
+        .split(|ch: char| {
+            ch.is_whitespace() || matches!(ch, '[' | ']' | '(' | ')' | '\'' | '"' | ',')
+        })
         .find(|word| word.starts_with("http://") || word.starts_with("https://"))
         .map(|word| word.trim_end_matches(&[':', '.'][..]))
 }

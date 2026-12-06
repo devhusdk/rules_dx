@@ -20,7 +20,7 @@ mod tests {
                 assets: RefCell::new(
                     assets
                         .iter()
-                        .map(|(n, d)| (n.to_string(), d.map(str::to_owned)))
+                        .map(|(n, item)| (n.to_string(), item.map(str::to_owned)))
                         .collect(),
                 ),
                 uploads: RefCell::new(Vec::new()),
@@ -49,7 +49,7 @@ mod tests {
                 .borrow()
                 .iter()
                 .map(|(n, d)| {
-                    serde_json::json!({"name": n, "digest": d.as_ref().map(|d| format!("sha256:{d}"))})
+                    serde_json::json!({"name": n, "digest": d.as_ref().map(|item| format!("sha256:{item}"))})
                 })
                 .collect();
             Ok(serde_json::json!({"draft": self.draft, "assets": assets}).to_string())
@@ -72,7 +72,7 @@ mod tests {
     }
 
     fn states(records: &[OpRecord]) -> Vec<OpState> {
-        records.iter().map(|r| r.state).collect()
+        records.iter().map(|item| item.state).collect()
     }
 
     #[test]
@@ -122,11 +122,11 @@ mod tests {
         let mut fake = Fake::new(true, &[]);
         fake.fail_on = Some("a.bin");
         let records = run(&fake, true);
-        assert!(records.iter().any(|r| r.state == OpState::Failed));
+        assert!(records.iter().any(|item| item.state == OpState::Failed));
         assert!(
             records
                 .iter()
-                .any(|r| r.subject == "a.bin" && r.detail == "upload failed: boom")
+                .any(|item| item.subject == "a.bin" && item.detail == "upload failed: boom")
         );
         assert_eq!(ledger_exit(&records), 1i32);
     }
@@ -354,7 +354,9 @@ pub trait ReleaseBackend {
 #[inline]
 pub fn render_ledger(records: &[OpRecord]) -> String {
     let mut sorted = records.to_vec();
-    sorted.sort_by(|a, b| (&a.operation, &a.subject).cmp(&(&b.operation, &b.subject)));
+    sorted.sort_by(|item, right| {
+        (&item.operation, &item.subject).cmp(&(&right.operation, &right.subject))
+    });
     let value = serde_json::json!({ "records": sorted, "schema": LEDGER_SCHEMA });
     let mut text = serde_json::to_string_pretty(&value).unwrap_or_default();
     text.push('\n');
@@ -533,6 +535,6 @@ pub fn sync_assets(
             &format!("upload failed: {err}"),
         ));
     }
-    records.sort_by(|a, b| a.subject.cmp(&b.subject));
+    records.sort_by(|item, right| item.subject.cmp(&right.subject));
     records
 }

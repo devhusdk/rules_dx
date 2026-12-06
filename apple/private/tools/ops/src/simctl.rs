@@ -22,7 +22,7 @@ pub fn device(line: &str) -> Option<(&str, &str)> {
         return None;
     }
     let (name, udid) = rest.strip_suffix(')')?.rsplit_once(" (")?;
-    let hex = !udid.is_empty() && udid.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+    let hex = !udid.is_empty() && udid.chars().all(|ch| ch.is_ascii_hexdigit() || ch == '-');
     hex.then_some((name, udid))
 }
 

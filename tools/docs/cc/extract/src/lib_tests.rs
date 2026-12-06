@@ -122,11 +122,15 @@ fn symbol<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
     shard
         .symbols
         .iter()
-        .find(|s| s.id == id)
+        .find(|item| item.id == id)
         .unwrap_or_else(|| {
             panic!(
                 "no {id} in {:?}",
-                shard.symbols.iter().map(|s| &s.id).collect::<Vec<_>>()
+                shard
+                    .symbols
+                    .iter()
+                    .map(|item| &item.id)
+                    .collect::<Vec<_>>()
             )
         })
 }
@@ -134,7 +138,7 @@ fn symbol<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
 #[test]
 fn lists_public_symbols_in_id_order() {
     let shard = shard();
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard.symbols.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(
         ids,
         [
@@ -155,8 +159,18 @@ fn lists_public_symbols_in_id_order() {
 #[test]
 fn skips_private_members_and_headers_outside_the_library() {
     let shard = shard();
-    assert!(shard.symbols.iter().all(|s| !s.id.ends_with("hidden")));
-    assert!(shard.symbols.iter().all(|s| !s.id.ends_with("elsewhere")));
+    assert!(
+        shard
+            .symbols
+            .iter()
+            .all(|item| !item.id.ends_with("hidden"))
+    );
+    assert!(
+        shard
+            .symbols
+            .iter()
+            .all(|item| !item.id.ends_with("elsewhere"))
+    );
 }
 
 #[test]
@@ -171,15 +185,15 @@ fn reads_function_params_returns_and_gaps() {
     assert_eq!(radius.r#type, "double");
     assert_eq!(radius.doc, "The radius.");
     assert_eq!(
-        area.returns.as_ref().map(|r| r.doc.as_str()),
+        area.returns.as_ref().map(|item| item.doc.as_str()),
         Some("The area.")
     );
     let add = symbol(&shard, "cc:shapes:add");
     let incomplete = add
         .extensions
         .iter()
-        .find(|e| e.key == "cc.incomplete")
-        .map(|e| String::from_utf8_lossy(&e.value).into_owned());
+        .find(|item| item.key == "cc.incomplete")
+        .map(|error| String::from_utf8_lossy(&error.value).into_owned());
     assert_eq!(incomplete.as_deref(), Some("doc;params=a,b;return"));
 }
 
@@ -196,7 +210,7 @@ fn reads_macros_enums_and_values() {
     assert_eq!(square.kind, SymbolKind::EnumVariant as i32);
     assert_eq!(square.signature_text, "SHAPE_SQUARE = 2");
     assert_eq!(
-        square.relations.as_ref().map(|r| r.member_of.clone()),
+        square.relations.as_ref().map(|item| item.member_of.clone()),
         Some(vec!["cc:shapes:shape_kind".to_owned()])
     );
 }
@@ -235,7 +249,7 @@ fn numbers_ids_that_collide() {
         shard
             .symbols
             .iter()
-            .any(|s| s.id == "cc:shapes:circle_area@2")
+            .any(|item| item.id == "cc:shapes:circle_area@2")
     );
 }
 
@@ -266,7 +280,7 @@ fn parses_arguments() {
         "o",
     ]
     .iter()
-    .map(|a| (*a).to_owned())
+    .map(|item| (*item).to_owned())
     .collect();
     let options = parse(&args).expect("parses");
     assert_eq!(options.language, "cuda");

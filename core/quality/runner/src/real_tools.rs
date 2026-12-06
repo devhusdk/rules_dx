@@ -970,7 +970,7 @@ fn hadolint_runs_the_dockerfile_guard() {
     let findings = backend_for("hadolint", tool, hadolint_bound)
         .diagnose("hadolint", "lint", &single("Dockerfile", HADOLINT_UNPINNED))
         .expect("diagnosed");
-    let rules: Vec<&str> = findings.iter().map(|f| f.rule_id.as_str()).collect();
+    let rules: Vec<&str> = findings.iter().map(|item| item.rule_id.as_str()).collect();
     assert_eq!(rules, ["DL4006", "guard/unpinned_image"], "{findings:?}");
     let guard = &findings[1];
     assert_eq!(guard.path, "Dockerfile");
@@ -2163,7 +2163,7 @@ fn kubeconform_validates_every_document_in_one_run() {
         .diagnose("kubeconform", "lint", &files)
         .expect("diagnosed");
     assert_eq!(KUBECONFORM_SPAWNS.get() - before, 1);
-    findings.sort_by(|a, b| a.path.cmp(&b.path));
+    findings.sort_by(|item, right| item.path.cmp(&right.path));
     let seen: Vec<(&str, &str)> = findings
         .iter()
         .map(|found| (found.path.as_str(), found.rule_id.as_str()))
@@ -3912,7 +3912,7 @@ fn tflint_runs_once_per_directory_with_scratch_home_and_bound_config() {
         .diagnose("tflint", "lint", &files)
         .expect("diagnosed");
     assert_eq!(TFLINT_SPAWNS.get(), 2);
-    let mut paths: Vec<&str> = findings.iter().map(|f| f.path.as_str()).collect();
+    let mut paths: Vec<&str> = findings.iter().map(|item| item.path.as_str()).collect();
     paths.sort_unstable();
     assert_eq!(paths, ["infra/a/main.tf", "infra/b/main.tf"]);
     assert_eq!(findings[0].tool_id, "tflint");
@@ -4430,8 +4430,12 @@ fn notebook_outputs_findings_name_the_cell_and_never_write() {
         .diagnose("notebook_outputs", "lint", &before)
         .expect("diagnosed");
     assert_eq!(findings.len(), 2);
-    assert!(findings.iter().all(|f| f.message.starts_with("cell 2: ")));
-    let rules: Vec<&str> = findings.iter().map(|f| f.rule_id.as_str()).collect();
+    assert!(
+        findings
+            .iter()
+            .all(|item| item.message.starts_with("cell 2: "))
+    );
+    let rules: Vec<&str> = findings.iter().map(|item| item.rule_id.as_str()).collect();
     assert_eq!(rules, ["execution-count", "cell-outputs"]);
     assert_eq!(before["n.ipynb"], NOTEBOOK_DIRTY, "check mode never writes");
 }
@@ -4593,7 +4597,7 @@ fn dialyzer_orders_plts_keeps_owned_findings_and_maps_basenames() {
         .expect("diagnosed");
     let seen: Vec<(&str, &str)> = findings
         .iter()
-        .map(|f| (f.path.as_str(), f.rule_id.as_str()))
+        .map(|item| (item.path.as_str(), item.rule_id.as_str()))
         .collect();
     assert_eq!(
         seen,
@@ -4651,7 +4655,7 @@ fn dialyzer_shared_basenames_resolve_to_the_first_sorted_path() {
         .diagnose("dialyzer", "typecheck", &files)
         .expect("diagnosed");
     assert!(
-        findings.iter().all(|f| f.path == "b/src/a.erl"),
+        findings.iter().all(|item| item.path == "b/src/a.erl"),
         "{findings:?}"
     );
 }
@@ -4674,7 +4678,7 @@ fn dialyzer_elixir_report(
     let beams = dialyzer_listed_beams(&text);
     assert_eq!(beams.len(), 2, "{beams:?}");
     assert!(
-        beams.iter().all(|b| has_extension(b, "beam")),
+        beams.iter().all(|item| has_extension(item, "beam")),
         "only beams are analysed: {beams:?}"
     );
     Ok(ChildOutput {
@@ -4714,7 +4718,7 @@ fn dialyzer_stages_owned_directories_and_reports_each_source_path() {
     let findings = backend
         .diagnose("dialyzer", "typecheck", &files)
         .expect("diagnosed");
-    let seen: Vec<&str> = findings.iter().map(|f| f.path.as_str()).collect();
+    let seen: Vec<&str> = findings.iter().map(|item| item.path.as_str()).collect();
     assert_eq!(seen, vec!["pkg/lib/a/w.ex", "pkg/lib/b/w.ex"]);
 }
 
@@ -4784,7 +4788,7 @@ fn phpcs_passes_the_default_standard_and_maps_paths_back() {
         .expect("diagnosed");
     let seen: Vec<(&str, &str)> = findings
         .iter()
-        .map(|f| (f.path.as_str(), f.rule_id.as_str()))
+        .map(|item| (item.path.as_str(), item.rule_id.as_str()))
         .collect();
     assert_eq!(
         seen,
@@ -4868,7 +4872,7 @@ fn luals_writes_its_config_keeps_owned_findings_and_maps_paths_back() {
         .expect("diagnosed");
     let seen: Vec<(&str, &str)> = findings
         .iter()
-        .map(|f| (f.path.as_str(), f.rule_id.as_str()))
+        .map(|item| (item.path.as_str(), item.rule_id.as_str()))
         .collect();
     assert_eq!(seen, vec![("lib/bad.lua", "luals/param-type-mismatch")]);
 }
@@ -4915,7 +4919,7 @@ fn jet_report(
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     let after = |name: &str| {
-        let at = text.iter().position(|a| a == name).expect("flag");
+        let at = text.iter().position(|item| item == name).expect("flag");
         text[at + 1].clone()
     };
     let root = after("--scratch");
@@ -4973,7 +4977,7 @@ fn jet_keeps_owned_findings_and_maps_paths_back() {
         .expect("diagnosed");
     let seen: Vec<(&str, &str)> = findings
         .iter()
-        .map(|f| (f.path.as_str(), f.rule_id.as_str()))
+        .map(|item| (item.path.as_str(), item.rule_id.as_str()))
         .collect();
     assert_eq!(seen, vec![("lib/bad.jl", "jet/UndefVarError")]);
 }
@@ -5066,7 +5070,7 @@ fn sorbet_checks_dependencies_too_but_keeps_only_owned_findings() {
         .expect("diagnosed");
     let seen: Vec<(&str, &str)> = findings
         .iter()
-        .map(|f| (f.path.as_str(), f.rule_id.as_str()))
+        .map(|item| (item.path.as_str(), item.rule_id.as_str()))
         .collect();
     assert_eq!(seen, vec![("lib/bad.rb", "sorbet/7003")]);
 }
@@ -5166,7 +5170,7 @@ fn phpstan_writes_its_config_keeps_owned_findings_and_maps_paths_back() {
         .expect("diagnosed");
     let seen: Vec<(&str, &str)> = findings
         .iter()
-        .map(|f| (f.path.as_str(), f.rule_id.as_str()))
+        .map(|item| (item.path.as_str(), item.rule_id.as_str()))
         .collect();
     assert_eq!(seen, vec![("lib/bad.php", "phpstan/return.type")]);
     assert_eq!(
@@ -5678,7 +5682,7 @@ fn terraform_typecheck_runs_every_directory_and_deduplicates_findings() {
     let found = backend
         .diagnose("terraform", "typecheck", &files)
         .expect("diagnosed");
-    let mut paths: Vec<&str> = found.iter().map(|f| f.path.as_str()).collect();
+    let mut paths: Vec<&str> = found.iter().map(|item| item.path.as_str()).collect();
     paths.sort_unstable();
     assert_eq!(paths, ["a/main.tf", "b/main.tf"]);
     assert_eq!(

@@ -119,7 +119,7 @@ pub fn check_markdown(text: &str) -> CheckOutcome {
     }
 
     check_headings(&headings(text, &starts), &mut outcome);
-    outcome.findings.sort_by_key(|f| (f.line, f.kind));
+    outcome.findings.sort_by_key(|item| (item.line, item.kind));
     outcome
 }
 
@@ -329,7 +329,11 @@ pub fn run_cli(
     for ws in &ordered_ws {
         let text = texts.get(ws).map(String::as_str).unwrap_or_default();
         let outcome = check_markdown(text);
-        for finding in outcome.findings.iter().filter(|f| kinds.contains(&f.kind)) {
+        for finding in outcome
+            .findings
+            .iter()
+            .filter(|item| kinds.contains(&item.kind))
+        {
             let line = FindingLine {
                 kind: kind_id(finding.kind),
                 line: finding.line,

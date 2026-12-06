@@ -1798,7 +1798,11 @@ mod tests {
         ]
         .join("\n");
         let events = collect_test_events(Cursor::new(stream), || None).expect("events");
-        let labels: Vec<&str> = events.filtered.iter().map(|t| t.label.as_str()).collect();
+        let labels: Vec<&str> = events
+            .filtered
+            .iter()
+            .map(|item| item.label.as_str())
+            .collect();
         assert_eq!(labels, ["//a:gone"]);
     }
 

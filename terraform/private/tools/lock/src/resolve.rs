@@ -114,7 +114,7 @@ impl<'a> Terraform<'a> {
             }
             let platform = PLATFORMS
                 .iter()
-                .find_map(|&(o, a, platform)| (o == os && a == arch).then_some(platform))
+                .find_map(|&(o, item, platform)| (o == os && item == arch).then_some(platform))
                 .unwrap_or_default();
             archives.push(Archive {
                 platform: platform.to_owned(),
@@ -123,7 +123,7 @@ impl<'a> Terraform<'a> {
                 ..Archive::default()
             });
         }
-        archives.sort_by(|a, b| a.platform.cmp(&b.platform));
+        archives.sort_by(|item, right| item.platform.cmp(&right.platform));
         Ok(Package {
             archives,
             name: source.to_owned(),
@@ -174,7 +174,7 @@ impl<'a> Terraform<'a> {
                     let arch = platform.get("arch")?.as_str()?;
                     PLATFORMS
                         .iter()
-                        .any(|&(o, a, _)| o == os && a == arch)
+                        .any(|&(o, item, _)| o == os && item == arch)
                         .then(|| (os.to_owned(), arch.to_owned()))
                 })
                 .collect();
@@ -235,8 +235,8 @@ impl Resolver for Terraform<'_> {
 fn uncommented(text: &str) -> String {
     let mut out = String::new();
     let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(ch) = chars.next() {
+        match ch {
             '#' => skip_line(&mut chars, &mut out),
             '/' if chars.peek() == Some(&'/') => skip_line(&mut chars, &mut out),
             '/' if chars.peek() == Some(&'*') => {
@@ -251,7 +251,7 @@ fn uncommented(text: &str) -> String {
                 out.push(' ');
             }
             '"' => {
-                out.push(c);
+                out.push(ch);
                 while let Some(next) = chars.next() {
                     out.push(next);
                     match next {
@@ -261,7 +261,7 @@ fn uncommented(text: &str) -> String {
                     }
                 }
             }
-            _ => out.push(c),
+            _ => out.push(ch),
         }
     }
     out
@@ -329,7 +329,7 @@ fn source_address(name: &str, source: Option<&str>) -> Result<String, Error> {
         !part.is_empty()
             && part
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
     });
     if valid {
         Ok(full)

@@ -51,13 +51,13 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
         return Err(DxError::failure("the compiler identity was not built"));
     }
     let identities =
-        read_identities(&identity_paths).map_err(|e| DxError::failure(e.to_string()))?;
+        read_identities(&identity_paths).map_err(|error| DxError::failure(error.to_string()))?;
     let execroot = ctx.runner.execution_root()?;
     let graph = AqueryGraph::parse(&ctx.runner.aquery(AQUERY)?)
-        .map_err(|e| DxError::failure(e.to_string()))?;
+        .map_err(|error| DxError::failure(error.to_string()))?;
     let commands = graph
         .compile_commands(&execroot, &identities)
-        .map_err(|e| DxError::failure(e.to_string()))?;
+        .map_err(|error| DxError::failure(error.to_string()))?;
     let mut by_file: BTreeMap<String, Entry> = BTreeMap::new();
     for command in commands {
         let file = utf8(&execroot.join(&command.source))?;
@@ -68,12 +68,13 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
         });
     }
     let entries: Vec<Entry> = by_file.into_values().collect();
-    let mut text =
-        serde_json::to_string_pretty(&entries).map_err(|e| DxError::infra(e.to_string()))?;
+    let mut text = serde_json::to_string_pretty(&entries)
+        .map_err(|error| DxError::infra(error.to_string()))?;
     text.push('\n');
     fs::create_dir_all(ctx.dir)
-        .map_err(|e| DxError::infra(format!("creating {}: {e}", ctx.dir.display())))?;
+        .map_err(|error| DxError::infra(format!("creating {}: {error}", ctx.dir.display())))?;
     dx_atomic_fs::write_atomic(&ctx.dir.join("compile_commands.json"), text.as_bytes())
-        .map_err(|e| DxError::infra(format!("writing compile_commands.json: {e}")))?;
-    link(ctx.dir, "clangd", clangd).map_err(|e| DxError::infra(format!("linking clangd: {e}")))
+        .map_err(|error| DxError::infra(format!("writing compile_commands.json: {error}")))?;
+    link(ctx.dir, "clangd", clangd)
+        .map_err(|error| DxError::infra(format!("linking clangd: {error}")))
 }

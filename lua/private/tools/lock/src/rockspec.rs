@@ -185,10 +185,10 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
     let chars: Vec<char> = text.chars().collect();
     let mut tokens = Vec::new();
     let mut at = 0;
-    while let Some(&c) = chars.get(at) {
-        if c.is_whitespace() {
+    while let Some(&ch) = chars.get(at) {
+        if ch.is_whitespace() {
             at += 1;
-        } else if c == '-' && chars.get(at + 1) == Some(&'-') {
+        } else if ch == '-' && chars.get(at + 1) == Some(&'-') {
             at += 2;
             if let Some((level, body)) = long_bracket(&chars, at) {
                 let end = long_end(&chars, body, level).ok_or("unterminated comment")?;
@@ -198,7 +198,7 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
                     at += 1;
                 }
             }
-        } else if c == '"' || c == '\'' {
+        } else if ch == '"' || ch == '\'' {
             let mut value = String::new();
             at += 1;
             loop {
@@ -213,7 +213,7 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
                         });
                         at += 2;
                     }
-                    Some(&end) if end == c => {
+                    Some(&end) if end == ch => {
                         at += 1;
                         break;
                     }
@@ -235,7 +235,7 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
                 value.strip_prefix('\n').unwrap_or(&value).to_owned(),
             ));
             at = end + level + 2;
-        } else if c.is_ascii_alphabetic() || c == '_' {
+        } else if ch.is_ascii_alphabetic() || ch == '_' {
             let start = at;
             while chars
                 .get(at)
@@ -250,7 +250,7 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
                     .iter()
                     .collect(),
             ));
-        } else if c.is_ascii_digit() {
+        } else if ch.is_ascii_digit() {
             let start = at;
             while chars
                 .get(at)
@@ -273,7 +273,7 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
             tokens.push(Token::Punct(punct));
             at += punct.len();
         } else {
-            return Err(format!("unsupported character {c:?}"));
+            return Err(format!("unsupported character {ch:?}"));
         }
     }
     Ok(tokens)

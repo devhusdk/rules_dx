@@ -110,7 +110,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Request, String> {
             archives: pairs(&found, "archive")?,
             dune: one(&found, "dune")?,
             package: one(&found, "package")?,
-            stubs: found.get("stubs").and_then(|v| v.first()).cloned(),
+            stubs: found.get("stubs").and_then(|value| value.first()).cloned(),
             stubs_name: one(&found, "stubs-name")?,
             tree: one(&found, "tree")?,
             workspace: one(&found, "workspace")?,
@@ -170,20 +170,20 @@ fn make_writable(path: &Path) {
 }
 
 pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
-    let meta = fs::metadata(from).map_err(|e| io(&from.display().to_string(), &e))?;
+    let meta = fs::metadata(from).map_err(|error| io(&from.display().to_string(), &error))?;
     if meta.is_dir() {
-        fs::create_dir_all(to).map_err(|e| io(&to.display().to_string(), &e))?;
+        fs::create_dir_all(to).map_err(|error| io(&to.display().to_string(), &error))?;
         add_write(to);
-        for entry in fs::read_dir(from).map_err(|e| io(&from.display().to_string(), &e))? {
-            let child = entry.map_err(|e| io(&from.display().to_string(), &e))?;
+        for entry in fs::read_dir(from).map_err(|error| io(&from.display().to_string(), &error))? {
+            let child = entry.map_err(|error| io(&from.display().to_string(), &error))?;
             copy_tree(&child.path(), &to.join(child.file_name()))?;
         }
     } else {
         if to.exists() {
             make_writable(to);
-            fs::remove_file(to).map_err(|e| io(&to.display().to_string(), &e))?;
+            fs::remove_file(to).map_err(|error| io(&to.display().to_string(), &error))?;
         }
-        let _unused1 = fs::copy(from, to).map_err(|e| io(&to.display().to_string(), &e))?;
+        let _unused1 = fs::copy(from, to).map_err(|error| io(&to.display().to_string(), &error))?;
         add_write(to);
     }
     Ok(())
@@ -194,7 +194,7 @@ fn scratch_dir() -> Result<Scratch, String> {
         .prefix("dx_dune.")
         .tempdir()
         .map(Scratch)
-        .map_err(|e| io("scratch directory", &e))
+        .map_err(|error| io("scratch directory", &error))
 }
 
 fn run(
@@ -209,7 +209,7 @@ fn run(
         .env_clear()
         .envs(env)
         .status()
-        .map_err(|e| io(&program.display().to_string(), &e))?;
+        .map_err(|error| io(&program.display().to_string(), &error))?;
     if status.success() {
         Ok(())
     } else {
@@ -235,7 +235,7 @@ fn step_env(
     let home = scratch.join("home");
     let tmp = scratch.join("tmp");
     for dir in [&home, &tmp] {
-        fs::create_dir_all(dir).map_err(|e| io(&dir.display().to_string(), &e))?;
+        fs::create_dir_all(dir).map_err(|error| io(&dir.display().to_string(), &error))?;
     }
     let set = |map: &mut BTreeMap<String, String>, key: &str, value: &Path| {
         let _unused2 = map.insert(key.to_owned(), value.to_string_lossy().into_owned());
@@ -253,10 +253,10 @@ fn step_env(
         let zstd = lib.join("libzstd.a");
         if zstd.is_file() {
             let static_dir = scratch.join("static");
-            fs::create_dir_all(&static_dir).map_err(|e| io("static", &e))?;
+            fs::create_dir_all(&static_dir).map_err(|error| io("static", &error))?;
             #[cfg(unix)]
             std::os::unix::fs::symlink(&zstd, static_dir.join("libzstd.a"))
-                .map_err(|e| io("libzstd.a", &e))?;
+                .map_err(|error| io("libzstd.a", &error))?;
             mkexe.push_str(&format!(
                 " -Wl,-search_paths_first -L{}",
                 static_dir.display()
@@ -298,7 +298,7 @@ fn build_library(
         .and_then(|text| without_vendored_dirs(&text));
     let install = format!("@{package}/install");
     let args: Vec<&str> = if let Some(text) = vendored {
-        fs::write(&dune_file, text).map_err(|e| io("dune", &e))?;
+        fs::write(&dune_file, text).map_err(|error| io("dune", &error))?;
         vec!["build", "--display=quiet", "-j", jobs, &install]
     } else {
         vec![
@@ -353,7 +353,7 @@ fn install_library(
 }
 
 pub(crate) fn execute(request: &Request) -> Result<(), String> {
-    let root = env::current_dir().map_err(|e| io("current directory", &e))?;
+    let root = env::current_dir().map_err(|error| io("current directory", &error))?;
     let scratch = scratch_dir()?;
     let ocaml_bin = root.join(&request.ocaml_bin);
     let env = step_env(&root, scratch.path(), &ocaml_bin)?;

@@ -1404,12 +1404,12 @@ fn a_freed_slot_clears_its_holder() {
     let dir = scratch.path().join("slots");
     let a = try_take(&dir, 3, "a").expect("try").expect("a");
     let b = try_take(&dir, 3, "b").expect("try").expect("b");
-    let c = try_take(&dir, 3, "c").expect("try").expect("c");
+    let ch = try_take(&dir, 3, "c").expect("try").expect("c");
     assert_eq!(holder(&dir, 0..3, 2), "a and 2 more, 2 ahead in line");
     drop(a);
     assert!(!holder_path(&dir, 0).exists());
     assert_eq!(holder(&dir, 0..3, 0), "b and 1 more");
-    drop((b, c));
+    drop((b, ch));
     assert_eq!(holder(&dir, 0..3, 0), "another build");
 }
 

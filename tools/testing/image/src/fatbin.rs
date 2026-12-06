@@ -55,7 +55,7 @@ struct CoffSection<'a> {
 fn u16_at(bytes: &[u8], at: usize) -> Result<u16, String> {
     bytes
         .get(at..at + 2)
-        .and_then(|b| b.try_into().ok())
+        .and_then(|item| item.try_into().ok())
         .map(u16::from_le_bytes)
         .ok_or_else(|| format!("truncated u16 at offset {at}"))
 }
@@ -63,7 +63,7 @@ fn u16_at(bytes: &[u8], at: usize) -> Result<u16, String> {
 fn u32_at(bytes: &[u8], at: usize) -> Result<u32, String> {
     bytes
         .get(at..at + 4)
-        .and_then(|b| b.try_into().ok())
+        .and_then(|item| item.try_into().ok())
         .map(u32::from_le_bytes)
         .ok_or_else(|| format!("truncated u32 at offset {at}"))
 }
@@ -145,7 +145,7 @@ pub fn fatbin_entries(data: &[u8]) -> Result<Vec<Entry>, String> {
             entries.push(Entry { arch, kind });
             entry_at = entry_at
                 .checked_add(entry_header)
-                .and_then(|v| v.checked_add(payload))
+                .and_then(|value| value.checked_add(payload))
                 .filter(|end| *end <= body_end)
                 .ok_or_else(|| format!("fatbin entry at offset {entry_at} overruns its fatbin"))?;
         }
@@ -195,7 +195,7 @@ fn elf_sections(bytes: &[u8]) -> Result<Vec<Section<'_>>, String> {
     }
     let names = raw
         .get(shstrndx)
-        .map(|s| s.3)
+        .map(|item| item.3)
         .ok_or("ELF section name table is missing")?;
     raw.into_iter()
         .map(|(name, kind, link, data)| {
@@ -213,8 +213,12 @@ fn c_string(table: &[u8], at: usize) -> Result<String, String> {
     let tail = table
         .get(at..)
         .ok_or_else(|| format!("string offset {at} is out of range"))?;
-    let name: Vec<u8> = tail.iter().take_while(|b| **b != 0).copied().collect();
-    String::from_utf8(name).map_err(|e| e.to_string())
+    let name: Vec<u8> = tail
+        .iter()
+        .take_while(|item| **item != 0)
+        .copied()
+        .collect();
+    String::from_utf8(name).map_err(|error| error.to_string())
 }
 
 fn elf_device_code(bytes: &[u8]) -> Result<Vec<Entry>, String> {
@@ -247,7 +251,7 @@ pub fn archive_members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
         let size: usize = String::from_utf8_lossy(size_field)
             .trim()
             .parse()
-            .map_err(|e| format!("bad ar member size at offset {at}: {e}"))?;
+            .map_err(|error| format!("bad ar member size at offset {at}: {error}"))?;
         let start = at + 60;
         let data = bytes
             .get(start..start + size)
@@ -259,12 +263,15 @@ pub fn archive_members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
                 Some(digits) => {
                     let offset: usize = digits
                         .parse()
-                        .map_err(|e| format!("bad ar long name {raw_name}: {e}"))?;
+                        .map_err(|error| format!("bad ar long name {raw_name}: {error}"))?;
                     let tail = long_names
                         .get(offset..)
                         .ok_or_else(|| format!("ar long name {raw_name} out of range"))?;
-                    let long_name: Vec<u8> =
-                        tail.iter().take_while(|b| **b != b'\n').copied().collect();
+                    let long_name: Vec<u8> = tail
+                        .iter()
+                        .take_while(|item| **item != b'\n')
+                        .copied()
+                        .collect();
                     String::from_utf8_lossy(&long_name)
                         .trim_end_matches('/')
                         .to_owned()
@@ -340,7 +347,11 @@ fn coff_sections(bytes: &[u8]) -> Result<Vec<CoffSection<'_>>, String> {
         let raw_name = bytes
             .get(at..at + 8)
             .ok_or_else(|| format!("truncated COFF section header {index}"))?;
-        let short_name: Vec<u8> = raw_name.iter().take_while(|b| **b != 0).copied().collect();
+        let short_name: Vec<u8> = raw_name
+            .iter()
+            .take_while(|item| **item != 0)
+            .copied()
+            .collect();
         let short = String::from_utf8_lossy(&short_name).to_string();
         let name = match short.strip_prefix('/').map(str::parse::<usize>) {
             Some(Ok(offset)) => c_string(strings, offset)?,
@@ -414,7 +425,8 @@ pub fn device_code(bytes: &[u8]) -> Result<Vec<Entry>, String> {
         let mut entries = Vec::new();
         for (name, data) in archive_members(bytes)? {
             if data.starts_with(b"\x7fELF") || is_coff_object(data) {
-                entries.extend(object_device_code(data).map_err(|e| format!("{name}: {e}"))?);
+                entries
+                    .extend(object_device_code(data).map_err(|error| format!("{name}: {error}"))?);
             }
         }
         Ok(entries)
@@ -438,10 +450,11 @@ fn pe_imports(bytes: &[u8]) -> Result<Vec<String>, String> {
     let offset = |rva: usize| -> Result<usize, String> {
         sections
             .iter()
-            .find(|s| {
-                rva >= s.virtual_address && rva < s.virtual_address + s.virtual_size.max(s.raw_size)
+            .find(|item| {
+                rva >= item.virtual_address
+                    && rva < item.virtual_address + item.virtual_size.max(item.raw_size)
             })
-            .map(|s| rva - s.virtual_address + s.raw_offset)
+            .map(|item| rva - item.virtual_address + item.raw_offset)
             .ok_or_else(|| format!("PE address {rva:#x} is not in any section"))
     };
     let mut at = offset(table)?;
@@ -450,7 +463,7 @@ fn pe_imports(bytes: &[u8]) -> Result<Vec<String>, String> {
         let descriptor = bytes
             .get(at..at + 20)
             .ok_or("PE import table overruns the file")?;
-        if descriptor.iter().all(|b| *b == 0) {
+        if descriptor.iter().all(|item| *item == 0) {
             break;
         }
         let name = to_usize(u64::from(u32_at(descriptor, 12)?))?;
@@ -463,10 +476,10 @@ fn pe_imports(bytes: &[u8]) -> Result<Vec<String>, String> {
 fn dynamic_strings(bytes: &[u8], tags: &[u64]) -> Result<Vec<String>, String> {
     let sections = elf_sections(bytes)?;
     let mut found = Vec::new();
-    for section in sections.iter().filter(|s| s.kind == 6) {
+    for section in sections.iter().filter(|item| item.kind == 6) {
         let strings = sections
             .get(to_usize(u64::from(section.link))?)
-            .map(|s| s.data)
+            .map(|item| item.data)
             .ok_or("dynamic section has no string table")?;
         let (entries, _) = section.data.as_chunks::<16>();
         for entry in entries {

@@ -119,8 +119,8 @@ fn signs(fake: &Fake) -> Vec<Vec<String>> {
     fake.calls
         .borrow()
         .iter()
-        .filter(|c| c.program == CODESIGN && c.args[0] == "--force")
-        .map(|c| c.args.clone())
+        .filter(|item| item.program == CODESIGN && item.args[0] == "--force")
+        .map(|item| item.args.clone())
         .collect()
 }
 
@@ -149,7 +149,12 @@ fn an_identity_signs_the_app_with_the_hardened_runtime_and_writes_the_report() {
     assert!(report.contains("bundle_id=com.example.ledger\nteam=TEAM123456\n"));
     assert!(report.contains("certificate_sha1=0A1B2C3D4E5F60718293A4B5C6D7E8F901234567\n"));
     assert!(report.ends_with("archs=arm64\nruntime=yes\n"));
-    assert!(!fake.log().iter().any(|l| l.starts_with("create-keychain")));
+    assert!(
+        !fake
+            .log()
+            .iter()
+            .any(|line| line.starts_with("create-keychain"))
+    );
 }
 
 #[test]
@@ -172,15 +177,18 @@ fn a_certificate_signs_from_a_throwaway_keychain_that_is_removed() {
     );
     assert_eq!(outcome, Ok(0));
     let log = fake.log();
-    assert!(log.iter().any(|l| l.starts_with("create-keychain -p")));
+    assert!(
+        log.iter()
+            .any(|line| line.starts_with("create-keychain -p"))
+    );
     let steps = signs(&fake);
     assert!(steps[0].contains(&"--keychain".to_owned()));
-    assert!(log.iter().any(|l| l.starts_with("delete-keychain")));
+    assert!(log.iter().any(|line| line.starts_with("delete-keychain")));
     assert!(
         !PathBuf::from(&set.tmp)
             .read_dir()
             .unwrap()
-            .any(|e| e.unwrap().file_name() != "keep")
+            .any(|item| item.unwrap().file_name() != "keep")
     );
 }
 

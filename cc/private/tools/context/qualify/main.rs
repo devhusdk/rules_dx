@@ -178,7 +178,7 @@ fn run(args: Vec<String>) -> Result<(), Error> {
 
     let (version, _) = runner.exec("git", &["rev-parse".to_owned(), "HEAD".to_owned()])?;
     let bazel_version = runner.bazel(&["version"], &[])?;
-    let banner = match commands.first().and_then(|c| c.arguments.first()) {
+    let banner = match commands.first().and_then(|item| item.arguments.first()) {
         Some(argv0) => {
             let (program, args) = cc_context::version_probe(
                 &PathBuf::from(&execroot),

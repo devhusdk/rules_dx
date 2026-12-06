@@ -405,7 +405,7 @@ fn strip_json_comments(bytes: &[u8]) -> Vec<u8> {
             in_string = true;
             out.push(b);
         } else if b == b'/' && bytes.get(i + 1) == Some(&b'/') {
-            while bytes.get(i).is_some_and(|c| *c != b'\n') {
+            while bytes.get(i).is_some_and(|ch| *ch != b'\n') {
                 i += 1;
             }
             continue;

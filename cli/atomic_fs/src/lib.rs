@@ -577,7 +577,7 @@ mod tests {
         let dir = scratch.path().to_path_buf();
         let nested = dir.join("sub").join("a.txt");
         assert_eq!(
-            fs::read(&nested).map_err(|e| e.kind()),
+            fs::read(&nested).map_err(|error| error.kind()),
             Err(io::ErrorKind::NotFound)
         );
         write_atomic(&nested, b"hello\n").expect("write");

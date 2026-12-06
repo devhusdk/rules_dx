@@ -563,7 +563,9 @@ pub fn render_spdx_full(
     }];
     document.relationships = vec![spdx::describes("SPDXRef-Package")];
     let mut sorted: Vec<&NoticeEntry> = crates.iter().collect();
-    sorted.sort_by(|a, b| (&a.package, &a.version).cmp(&(&b.package, &b.version)));
+    sorted.sort_by(|item, right| {
+        (&item.package, &item.version).cmp(&(&right.package, &right.version))
+    });
     for entry in sorted {
         let id = crate_spdx_id(&entry.package, &entry.version);
         let ecosystem = match entry.set.as_str() {
@@ -596,7 +598,7 @@ pub fn render_spdx_full(
 
 fn add_runtimes(document: &mut spdx::Document, runtimes: &[runtimes::RuntimeRecord]) {
     let mut sorted: Vec<&runtimes::RuntimeRecord> = runtimes.iter().collect();
-    sorted.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    sorted.sort_by(|item, right| (&item.name, &item.version).cmp(&(&right.name, &right.version)));
     for record in sorted {
         let id = spdx_id("Runtime", &record.name, &record.version);
         document
@@ -676,9 +678,9 @@ fn crate_spdx_id(name: &str, version: &str) -> String {
 fn spdx_id(kind: &str, name: &str, version: &str) -> String {
     let clean: String = format!("{name}-{version}")
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '.' || ch == '-' {
+                ch
             } else {
                 '-'
             }
@@ -824,7 +826,7 @@ fn bcr_candidate_version_error(version: &str) -> Result<(), BcrError> {
     if parts.len() != 3
         || parts
             .iter()
-            .any(|part| part.chars().next().is_none_or(|c| !c.is_ascii_digit()))
+            .any(|part| part.chars().next().is_none_or(|ch| !ch.is_ascii_digit()))
     {
         return Err(BcrError::InvalidVersion {
             version: version.to_owned(),
@@ -1660,13 +1662,19 @@ pub fn verify_notice_text(
 #[inline]
 pub fn render_notice(root: &str, entries: &[(NoticeEntry, String)]) -> String {
     let mut sorted = entries.to_vec();
-    sorted.sort_by(|a, b| {
-        (&a.0.package, &a.0.set, &a.0.version, &a.0.license).cmp(&(
-            &b.0.package,
-            &b.0.set,
-            &b.0.version,
-            &b.0.license,
-        ))
+    sorted.sort_by(|item, right| {
+        (
+            &item.0.package,
+            &item.0.set,
+            &item.0.version,
+            &item.0.license,
+        )
+            .cmp(&(
+                &right.0.package,
+                &right.0.set,
+                &right.0.version,
+                &right.0.license,
+            ))
     });
     let mut out = String::new();
     out.push_str(&format!("NOTICE for {root}\n"));
@@ -1822,7 +1830,7 @@ fn read_texts(text_files: &[PathBuf]) -> Result<Vec<(PathBuf, String)>, NoticeEr
         }
         texts.push((path.clone(), words));
     }
-    texts.sort_by(|a, b| a.0.cmp(&b.0));
+    texts.sort_by(|item, right| item.0.cmp(&right.0));
     Ok(texts)
 }
 
@@ -1837,7 +1845,7 @@ pub fn notice_text_matches<'a, T>(
         .iter()
         .filter(|(path, _)| path.ends_with(wanted))
         .collect();
-    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found.sort_by(|item, right| item.0.cmp(&right.0));
     found
 }
 

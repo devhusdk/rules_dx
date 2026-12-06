@@ -983,7 +983,7 @@ mod tests {
                 .collect();
             let failed: Vec<_> = events
                 .iter()
-                .filter(|e| e["code"] == "generation_failed")
+                .filter(|item| item["code"] == "generation_failed")
                 .collect();
             assert_eq!(failed.len(), 2, "{out}");
             assert_eq!(failed[0]["message"], "boom");

@@ -164,7 +164,7 @@ mod tests {
         }
 
         fn first_run(&self, startup: &[&str]) -> Option<bool> {
-            let startup_2: Vec<String> = startup.iter().map(|s| (*s).to_owned()).collect();
+            let startup_2: Vec<String> = startup.iter().map(|item| (*item).to_owned()).collect();
             first_run(&self.workspace, &startup_2, &self.get())
         }
 

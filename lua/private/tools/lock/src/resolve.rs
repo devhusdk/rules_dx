@@ -60,7 +60,7 @@ impl Version {
         let (core, revision) = match text.rsplit_once('-') {
             Some((head, tail))
                 if !head.is_empty()
-                    && tail.bytes().all(|b| b.is_ascii_digit())
+                    && tail.bytes().all(|item| item.is_ascii_digit())
                     && !tail.is_empty() =>
             {
                 (head, tail.parse().ok())
@@ -89,17 +89,17 @@ impl Version {
             token.clear();
         };
         let mut digits = None;
-        for c in core.chars() {
-            if !c.is_ascii_alphanumeric() {
+        for ch in core.chars() {
+            if !ch.is_ascii_alphanumeric() {
                 flush(&mut token, &mut parts);
                 digits = None;
                 continue;
             }
-            if digits.is_some_and(|was| was != c.is_ascii_digit()) {
+            if digits.is_some_and(|was| was != ch.is_ascii_digit()) {
                 flush(&mut token, &mut parts);
             }
-            digits = Some(c.is_ascii_digit());
-            token.push(c);
+            digits = Some(ch.is_ascii_digit());
+            token.push(ch);
         }
         flush(&mut token, &mut parts);
         let count = parts.len();
@@ -214,7 +214,7 @@ impl<'a> Lua<'a> {
             .download
             .bytes(&url)
             .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        String::from_utf8(bytes).map_err(|e| Error::new(format!("{url} is not UTF-8: {e}")))
+        String::from_utf8(bytes).map_err(|error| Error::new(format!("{url} is not UTF-8: {error}")))
     }
 }
 
@@ -314,7 +314,7 @@ impl Resolver for Lua<'_> {
 fn parse_need(raw: &str) -> Result<Need, String> {
     let entry = raw.trim();
     let end = entry
-        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')))
+        .find(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-')))
         .unwrap_or(entry.len());
     let (name, rest) = entry.split_at(end);
     if name.is_empty() {

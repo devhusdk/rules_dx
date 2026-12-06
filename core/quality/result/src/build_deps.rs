@@ -16,7 +16,7 @@ fn inside_identifier(text: &str, at: usize) -> bool {
     upto(text, at)
         .chars()
         .next_back()
-        .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        .is_some_and(|ch| ch.is_alphanumeric() || ch == '_')
 }
 
 fn find_rule(text: &str, target: &str) -> Option<(usize, usize)> {
@@ -88,8 +88,8 @@ fn literals(body: &str, offset: usize) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut open: Option<usize> = None;
     let mut comment = false;
-    for (at, c) in body.char_indices() {
-        match (open, c) {
+    for (at, ch) in body.char_indices() {
+        match (open, ch) {
             (Some(start), '"') => {
                 out.push((offset + start, offset + at + 1));
                 open = None;
@@ -133,7 +133,7 @@ pub fn removal(text: &str, start: usize, end: usize) -> (usize, usize) {
     }
     let spaces = from_(text, cut_end)
         .chars()
-        .take_while(|c| *c == ' ')
+        .take_while(|ch| *ch == ' ')
         .count();
     (start, cut_end + spaces)
 }
@@ -176,7 +176,7 @@ pub fn insertion(text: &str, target: &str, label: &str) -> Option<(usize, String
         let line = upto(text, at).rfind('\n').map_or(0, |n| n + 1);
         sub(text, line, at)
             .chars()
-            .take_while(|c| *c == ' ' || *c == '\t')
+            .take_while(|ch| *ch == ' ' || *ch == '\t')
             .collect()
     };
     let Some(&(start, end)) = entries.last() else {

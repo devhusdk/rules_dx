@@ -180,7 +180,9 @@ pub(crate) fn luarocks_check_identity(
         expected_package,
         expected_version,
         |actual_next, expected| {
-            let upstream = actual_next.rsplit_once('-').map_or(actual_next, |(v, _)| v);
+            let upstream = actual_next
+                .rsplit_once('-')
+                .map_or(actual_next, |(value, _)| value);
             actual_next == expected || upstream == expected
         },
     )
@@ -295,7 +297,7 @@ pub(crate) fn luarocks_main(
     };
     let (package, version) = (identity.0.as_str(), identity.1.as_str());
     if OwnerGate::requested(env_or_empty) {
-        let upstream = version.rsplit_once('-').map_or(version, |(v, _)| v);
+        let upstream = version.rsplit_once('-').map_or(version, |(value, _)| value);
         if let Some(refusal) = placeholder_refusal("luarocks_deploy", upstream) {
             drop(writeln!(io::stderr(), "{refusal}"));
             return 1;

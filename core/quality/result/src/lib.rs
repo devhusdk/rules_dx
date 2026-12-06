@@ -419,14 +419,20 @@ pub fn validate(result: &QualityResult) -> Result<(), Error> {
         check_snapshot(snapshot, "original_snapshot")?;
     }
     check_unique_paths(
-        result.original_snapshot.iter().map(|s| s.path.clone()),
+        result
+            .original_snapshot
+            .iter()
+            .map(|item| item.path.clone()),
         |path| Error::DuplicateSnapshotPath { path },
     )?;
     for snapshot in &result.terminal_snapshot {
         check_snapshot(snapshot, "terminal_snapshot")?;
     }
     check_unique_paths(
-        result.terminal_snapshot.iter().map(|s| s.path.clone()),
+        result
+            .terminal_snapshot
+            .iter()
+            .map(|item| item.path.clone()),
         |path| Error::DuplicateSnapshotPath { path },
     )?;
     for (index, diagnostic) in result.initial_diagnostics.iter().enumerate() {
@@ -438,9 +444,10 @@ pub fn validate(result: &QualityResult) -> Result<(), Error> {
     for file in &result.replacements {
         check_edits(file)?;
     }
-    check_unique_paths(result.replacements.iter().map(|f| f.path.clone()), |path| {
-        Error::DuplicateReplacementsPath { path }
-    })?;
+    check_unique_paths(
+        result.replacements.iter().map(|item| item.path.clone()),
+        |path| Error::DuplicateReplacementsPath { path },
+    )?;
     if result.convergence != Convergence::Stable as i32 && !result.replacements.is_empty() {
         return Err(Error::ReplacementsWithoutStability);
     }

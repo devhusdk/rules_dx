@@ -685,7 +685,12 @@ pub fn operation_event(
     if let Some(scope) = scope {
         let _unused12 = map.insert(
             "scope".to_owned(),
-            Value::Array(scope.iter().map(|s| Value::String(s.clone())).collect()),
+            Value::Array(
+                scope
+                    .iter()
+                    .map(|item| Value::String(item.clone()))
+                    .collect(),
+            ),
         );
     }
     Ok(Value::Object(map))
@@ -1322,7 +1327,11 @@ fn outcome_fields(
 pub fn test_outcome_event(outcome: &TestOutcome) -> Result<Value, OutputError> {
     let mut map = base("test_outcome");
     outcome_fields(&mut map, outcome)?;
-    let failing: Vec<&TestCase> = outcome.cases.iter().filter(|c| c.is_failing()).collect();
+    let failing: Vec<&TestCase> = outcome
+        .cases
+        .iter()
+        .filter(|item| item.is_failing())
+        .collect();
     if !failing.is_empty() {
         let _unused112 = map.insert(
             "failing_cases".to_owned(),
@@ -1553,7 +1562,8 @@ pub fn write_event(writer: &mut dyn Write, event: &Value) -> Result<(), OutputEr
             event: name.to_owned(),
         });
     }
-    let mut buf = serde_json::to_vec(event).map_err(|e| OutputError::from(Error::from(e)))?;
+    let mut buf =
+        serde_json::to_vec(event).map_err(|error| OutputError::from(Error::from(error)))?;
     buf.push(b'\n');
     writer.write_all(&buf).map_err(OutputError::from)
 }
@@ -1853,7 +1863,7 @@ mod tests {
         let event = command_started("lint", "default").expect("started");
         write_event(&mut buf, &event).expect("write");
         assert!(buf.ends_with(b"\n"));
-        assert_eq!(buf.iter().filter(|b| **b == b'\n').count(), 1);
+        assert_eq!(buf.iter().filter(|item| **item == b'\n').count(), 1);
         let prose = Value::String("Running lint".to_owned());
         assert_eq!(
             write_event(&mut Vec::new(), &prose).expect_err("prose rejected"),

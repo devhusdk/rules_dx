@@ -10,11 +10,11 @@ pub const PREFIX: &str = "dx-apple-test-simulator";
 #[inline]
 pub fn owner(name: &str) -> Option<i32> {
     let (head, group) = name.strip_prefix("dx ")?.rsplit_once(" pgid ")?;
-    if group.is_empty() || !group.chars().all(|c| c.is_ascii_digit()) {
+    if group.is_empty() || !group.chars().all(|ch| ch.is_ascii_digit()) {
         return None;
     }
     let (kind, version) = head.rsplit_once(" iOS ")?;
-    let numeric = !version.is_empty() && version.chars().all(|c| c.is_ascii_digit() || c == '.');
+    let numeric = !version.is_empty() && version.chars().all(|ch| ch.is_ascii_digit() || ch == '.');
     if kind.is_empty() || !numeric {
         return None;
     }

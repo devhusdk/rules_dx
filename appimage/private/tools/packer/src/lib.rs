@@ -135,8 +135,8 @@ fn parse_entry(entry: &str) -> Result<Entry, String> {
 pub use dx_digest::sha256_hex;
 
 fn hash_file(path: &Path) -> Result<String, String> {
-    let file = fs::File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
-    dx_digest::sha256_reader_hex(file).map_err(|e| format!("read {}: {e}", path.display()))
+    let file = fs::File::open(path).map_err(|error| format!("open {}: {error}", path.display()))?;
+    dx_digest::sha256_reader_hex(file).map_err(|error| format!("read {}: {error}", path.display()))
 }
 
 /// Highest glibc.
@@ -220,7 +220,7 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 
 fn copy(src: &Path, dest: &Path) -> Result<(), String> {
     let parent = dest.parent().unwrap_or(Path::new(""));
-    fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
+    fs::create_dir_all(parent).map_err(|error| format!("create {}: {error}", parent.display()))?;
     if fs::symlink_metadata(dest).is_ok() {
         return Err(format!(
             "copy {} to {}: destination exists",
@@ -230,14 +230,14 @@ fn copy(src: &Path, dest: &Path) -> Result<(), String> {
     }
     fs::copy(src, dest)
         .map(|_| ())
-        .map_err(|e| format!("copy {} to {}: {e}", src.display(), dest.display()))?;
+        .map_err(|error| format!("copy {} to {}: {error}", src.display(), dest.display()))?;
     let mode = fs::metadata(dest)
-        .map_err(|e| format!("stat {}: {e}", dest.display()))?
+        .map_err(|error| format!("stat {}: {error}", dest.display()))?
         .permissions()
         .mode();
     let wanted = (mode | 0o644) & !0o022;
     fs::set_permissions(dest, fs::Permissions::from_mode(wanted))
-        .map_err(|e| format!("chmod {}: {e}", dest.display()))
+        .map_err(|error| format!("chmod {}: {error}", dest.display()))
 }
 
 fn base(path: &Path) -> Result<&OsStr, String> {
@@ -246,18 +246,18 @@ fn base(path: &Path) -> Result<&OsStr, String> {
 }
 
 fn walk(dir: &Path, root: &Path, out: &mut BTreeMap<String, PathBuf>) -> Result<(), String> {
-    for entry in fs::read_dir(dir).map_err(|e| format!("read {}: {e}", dir.display()))? {
-        let item = entry.map_err(|e| format!("read {}: {e}", dir.display()))?;
+    for entry in fs::read_dir(dir).map_err(|error| format!("read {}: {error}", dir.display()))? {
+        let item = entry.map_err(|error| format!("read {}: {error}", dir.display()))?;
         let kind = item
             .file_type()
-            .map_err(|e| format!("stat {}: {e}", item.path().display()))?;
+            .map_err(|error| format!("stat {}: {error}", item.path().display()))?;
         if kind.is_dir() {
             walk(&item.path(), root, out)?;
         } else if kind.is_file() {
             let rel = item
                 .path()
                 .strip_prefix(root)
-                .map_err(|e| e.to_string())?
+                .map_err(|error| error.to_string())?
                 .to_string_lossy()
                 .into_owned();
             out.insert(rel, item.path());
@@ -291,13 +291,13 @@ fn pack_in(request: &Request, work: &Path) -> Result<(), String> {
         share.clone(),
         licenses.clone(),
     ] {
-        fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+        fs::create_dir_all(&dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
     }
 
     let exe = app.join("usr/bin").join(name);
     copy(&request.binary, &exe)?;
     fs::set_permissions(&exe, fs::Permissions::from_mode(0o755))
-        .map_err(|e| format!("chmod {}: {e}", exe.display()))?;
+        .map_err(|error| format!("chmod {}: {error}", exe.display()))?;
     let desktop = app.join(format!("{name}.desktop"));
     copy(&request.desktop, &desktop)?;
     let extension = if request.icon.extension().is_some_and(|e| e == "svg") {
@@ -307,7 +307,7 @@ fn pack_in(request: &Request, work: &Path) -> Result<(), String> {
     };
     copy(&request.icon, &app.join(format!("{name}.{extension}")))?;
     std::os::unix::fs::symlink(format!("usr/bin/{name}"), app.join("AppRun"))
-        .map_err(|e| format!("link AppRun: {e}"))?;
+        .map_err(|error| format!("link AppRun: {error}"))?;
 
     let mut libs = Vec::new();
     for entry in &request.entries {
@@ -325,11 +325,11 @@ fn pack_in(request: &Request, work: &Path) -> Result<(), String> {
     check_desktop(&desktop, name)?;
     run_tool(request, &app, &tool_path(request, work)?)?;
 
-    let binary_bytes =
-        fs::read(&request.binary).map_err(|e| format!("read {}: {e}", request.binary.display()))?;
+    let binary_bytes = fs::read(&request.binary)
+        .map_err(|error| format!("read {}: {error}", request.binary.display()))?;
     let mut glibc = highest_glibc(&binary_bytes);
     for lib in &libs {
-        let bytes = fs::read(lib).map_err(|e| format!("read {}: {e}", lib.display()))?;
+        let bytes = fs::read(lib).map_err(|error| format!("read {}: {error}", lib.display()))?;
         glibc = glibc.max(highest_glibc(&bytes));
     }
     let min_glibc = glibc
@@ -363,15 +363,15 @@ fn pack_in(request: &Request, work: &Path) -> Result<(), String> {
         "image_sha256": hash_file(&request.image)?,
         "files": Value::Object(digests),
     });
-    let mut text = serde_json::to_string_pretty(&identity).map_err(|e| e.to_string())?;
+    let mut text = serde_json::to_string_pretty(&identity).map_err(|error| error.to_string())?;
     text.push('\n');
     dx_atomic_fs::write_scratch(&request.identity, text.as_bytes())
-        .map_err(|e| format!("write identity: {e}"))
+        .map_err(|error| format!("write identity: {error}"))
 }
 
 fn check_desktop(desktop: &Path, name: &str) -> Result<(), String> {
-    let text =
-        fs::read_to_string(desktop).map_err(|e| format!("read {}: {e}", desktop.display()))?;
+    let text = fs::read_to_string(desktop)
+        .map_err(|error| format!("read {}: {error}", desktop.display()))?;
     let exec = format!("Exec={name}");
     let ok = text.lines().any(|line| {
         line.strip_prefix(&exec)
@@ -409,18 +409,19 @@ pub fn run(args: &[String]) -> u8 {
 }
 
 fn tool_path(request: &Request, work: &Path) -> Result<PathBuf, String> {
-    let tools = std::path::absolute(&request.tools).map_err(|e| e.to_string())?;
+    let tools = std::path::absolute(&request.tools).map_err(|error| error.to_string())?;
     let dir = work.join("path");
-    fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
-    let entries = fs::read_dir(&tools).map_err(|e| format!("read {}: {e}", tools.display()))?;
+    fs::create_dir_all(&dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
+    let entries =
+        fs::read_dir(&tools).map_err(|error| format!("read {}: {error}", tools.display()))?;
     for listing in entries {
-        let entry = listing.map_err(|e| e.to_string())?;
+        let entry = listing.map_err(|error| error.to_string())?;
         std::os::unix::fs::symlink(entry.path(), dir.join(entry.file_name()))
-            .map_err(|e| format!("link {}: {e}", entry.path().display()))?;
+            .map_err(|error| format!("link {}: {error}", entry.path().display()))?;
     }
-    let me = env::current_exe().map_err(|e| e.to_string())?;
+    let me = env::current_exe().map_err(|error| error.to_string())?;
     std::os::unix::fs::symlink(me, dir.join(FILE_COMMAND))
-        .map_err(|e| format!("link {FILE_COMMAND}: {e}"))?;
+        .map_err(|error| format!("link {FILE_COMMAND}: {error}"))?;
     Ok(dir)
 }
 
@@ -437,7 +438,7 @@ fn run_tool(request: &Request, app: &Path, path: &Path) -> Result<(), String> {
         .env("LC_ALL", "C")
         .env("SOURCE_DATE_EPOCH", "0")
         .output()
-        .map_err(|e| format!("run appimagetool: {e}"))?;
+        .map_err(|error| format!("run appimagetool: {error}"))?;
     if output.status.success() {
         return Ok(());
     }
@@ -810,7 +811,7 @@ mod tests {
             &PathBuf::from("4.6"),
         ]
         .iter()
-        .map(|p| p.display().to_string())
+        .map(|item| item.display().to_string())
         .collect();
         assert_eq!(run(&args), 0);
         args.push("bogus:x".into());

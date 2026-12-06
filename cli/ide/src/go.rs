@@ -31,11 +31,12 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
         .ok_or_else(|| DxError::failure("the Go packages driver was not built"))?;
     let contents = script(utf8(ctx.workspace)?, utf8(driver)?);
     fs::create_dir_all(ctx.dir)
-        .map_err(|e| DxError::infra(format!("creating {}: {e}", ctx.dir.display())))?;
+        .map_err(|error| DxError::infra(format!("creating {}: {error}", ctx.dir.display())))?;
     let path = ctx.dir.join(WRAPPER);
     dx_atomic_fs::write_atomic(&path, contents.as_bytes())
-        .map_err(|e| DxError::infra(format!("writing {WRAPPER}: {e}")))?;
-    make_executable(&path).map_err(|e| DxError::infra(format!("making {WRAPPER} executable: {e}")))
+        .map_err(|error| DxError::infra(format!("writing {WRAPPER}: {error}")))?;
+    make_executable(&path)
+        .map_err(|error| DxError::infra(format!("making {WRAPPER} executable: {error}")))
 }
 
 fn utf8(path: &Path) -> Result<&str, DxError> {

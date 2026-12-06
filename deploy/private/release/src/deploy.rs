@@ -64,7 +64,7 @@ mod tests {
         let github = r#"{"kind":"github","config":{}}"#;
         let error = serde_json::from_str::<ReleaseDeployConfig>(github)
             .err()
-            .map(|e| e.to_string())
+            .map(|error| error.to_string())
             .unwrap_or_default();
         assert!(error.contains("unknown variant"), "{error}");
     }

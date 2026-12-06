@@ -126,7 +126,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let invocation =
                 commands::fortitude_check(&call.tool.binary, &free_form, config.as_deref());
             let out = run(backend, call, &invocation)?;
-            let free_strs: Vec<&str> = free_form.iter().filter_map(|p| p.to_str()).collect();
+            let free_strs: Vec<&str> = free_form.iter().filter_map(|item| item.to_str()).collect();
             parsed(
                 call.tool_id,
                 parse_fortitude(&out.stdout, out.code, &free_strs),

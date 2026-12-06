@@ -199,7 +199,10 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, DartExtractError> {
         .enumerate()
         .map(|(index, value)| entry(value, &format!("dartdoc index entry {index}")))
         .collect::<Result<_, _>>()?;
-    let by_href: BTreeMap<&str, &Entry> = entries.iter().map(|e| (e.href.as_str(), e)).collect();
+    let by_href: BTreeMap<&str, &Entry> = entries
+        .iter()
+        .map(|item| (item.href.as_str(), item))
+        .collect();
 
     let prefix = format!("{LANGUAGE}:{package}:");
     let mut ids: BTreeMap<&str, String> = BTreeMap::new();
@@ -214,21 +217,23 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, DartExtractError> {
             })?),
             None => None,
         };
-        let Some((kind, keyword)) = kind_of(entry.kind, parent.map(|p| p.kind)) else {
+        let Some((kind, keyword)) = kind_of(entry.kind, parent.map(|item| item.kind)) else {
             continue;
         };
-        if parent.is_some_and(|p| p.kind == 11) && OBJECT_MEMBERS.contains(&entry.name.as_str()) {
+        if parent.is_some_and(|item| item.kind == 11)
+            && OBJECT_MEMBERS.contains(&entry.name.as_str())
+        {
             continue;
         }
         let segment = documentation_ir::escape_segment(&entry.name);
-        let qualified = match parent.and_then(|p| ids.get(p.href.as_str())) {
+        let qualified = match parent.and_then(|item| ids.get(item.href.as_str())) {
             Some(parent_id) => format!("{parent_id}.{segment}"),
             None if parent.is_some() => continue,
             None => segment,
         };
         ids.insert(entry.href.as_str(), qualified.clone());
         let member_of = parent
-            .and_then(|p| ids.get(p.href.as_str()))
+            .and_then(|item| ids.get(item.href.as_str()))
             .map(|id| format!("{prefix}{id}"))
             .into_iter()
             .collect::<Vec<_>>();
@@ -261,7 +266,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, DartExtractError> {
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|item, right| item.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),

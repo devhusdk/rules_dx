@@ -46,7 +46,7 @@ fn symbol<'a>(shard: &'a DocIr, qualified: &str) -> &'a Symbol {
     shard
         .symbols
         .iter()
-        .find(|s| s.id == id)
+        .find(|item| item.id == id)
         .unwrap_or_else(|| panic!("{id} is missing"))
 }
 
@@ -65,13 +65,16 @@ fn every_kind_maps_to_its_symbol_kind_with_its_doc() {
     }
     let id = symbol(&shard, "shop.v1.Order.id");
     assert_eq!(
-        id.relations.as_ref().map(|r| r.member_of.clone()),
+        id.relations.as_ref().map(|item| item.member_of.clone()),
         Some(vec![format!("{P}shop.v1.Order")])
     );
     let variant = symbol(&shard, "shop.v1.Status.OPEN");
     assert_eq!(variant.kind, SymbolKind::EnumVariant as i32);
     assert_eq!(
-        variant.relations.as_ref().map(|r| r.member_of.clone()),
+        variant
+            .relations
+            .as_ref()
+            .map(|item| item.member_of.clone()),
         Some(vec![format!("{P}shop.v1.Status")])
     );
 }
@@ -110,7 +113,11 @@ fn a_missing_doc_gives_an_empty_doc_marked_incomplete() {
     let shard = shard_of(&[ORDER]);
     let tags = symbol(&shard, "shop.v1.Order.tags");
     assert_eq!(tags.doc_markdown, "");
-    assert!(tags.extensions.iter().any(|e| e.key == KEY_INCOMPLETE));
+    assert!(
+        tags.extensions
+            .iter()
+            .any(|item| item.key == KEY_INCOMPLETE)
+    );
     let documented = symbol(&shard, "shop.v1.Order.id");
     assert_eq!(documented.extensions, [] as [Extension; 0]);
 }
@@ -182,14 +189,14 @@ fn lines_point_at_the_name_in_the_source() {
         symbol(&shard, "shop.v1.Order")
             .source
             .as_ref()
-            .map(|s| s.line),
+            .map(|item| item.line),
         Some(3)
     );
     assert_eq!(
         symbol(&shard, "shop.v1.Order.id")
             .source
             .as_ref()
-            .map(|s| s.line),
+            .map(|item| item.line),
         Some(7)
     );
 }
@@ -250,7 +257,11 @@ fn run_reports_an_unreadable_input() {
 
 #[test]
 fn parse_reads_flags_and_rejects_bad_ones() {
-    let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|item| (*item).to_owned())
+            .collect::<Vec<_>>()
+    };
     let parsed = parse(&args(&[
         "--package",
         "shop",

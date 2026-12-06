@@ -4,7 +4,7 @@ use std::env;
 use std::fs;
 
 fn quoted_names(path: &str) -> Result<Vec<String>, String> {
-    let text = fs::read_to_string(path).map_err(|e| format!("read {path}: {e}"))?;
+    let text = fs::read_to_string(path).map_err(|error| format!("read {path}: {error}"))?;
     Ok(text
         .lines()
         .filter_map(|line| line.trim().strip_prefix('"'))

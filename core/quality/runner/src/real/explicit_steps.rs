@@ -2,9 +2,7 @@
 //!
 //! A batched split command takes its files from `${files}`. These tools instead build their argv from the stage's workspace names, or from what the sources say, so the plan writes one fixed command per spawn and exec runs each once.
 
-use super::check::{
-    cue_module_file, cue_module_roots, cue_vet_group, cue_vet_spec, pkl_load_only,
-};
+use super::check::{cue_module_file, cue_module_roots, cue_vet_group, cue_vet_spec, pkl_load_only};
 use super::split::{CheckInput, SplitCheck, tokenized};
 use super::tool_env::Made;
 use super::{Invocation, RunnerError, execution};
@@ -44,10 +42,7 @@ const fn row(id: &'static str) -> SplitCheck {
         invocation: Some(|input| {
             Err(execution(
                 "explicit",
-                format!(
-                    "{} plans its own spawns",
-                    input.tool.binary.display()
-                ),
+                format!("{} plans its own spawns", input.tool.binary.display()),
             ))
         }),
         per_file_on_failure: |_| false,
@@ -92,10 +87,7 @@ fn text(tool_id: &str, name: &str, bytes: &[u8]) -> Result<String, RunnerError> 
         .map_err(|err| execution(tool_id, format!("read {name}: {err}")))
 }
 
-fn required<'path>(
-    tool_id: &str,
-    input: &CheckInput<'path>,
-) -> Result<&'path Path, RunnerError> {
+fn required<'path>(tool_id: &str, input: &CheckInput<'path>) -> Result<&'path Path, RunnerError> {
     input
         .config
         .ok_or_else(|| execution(tool_id, format!("{tool_id} needs a config path")))
@@ -169,7 +161,12 @@ pub(super) fn plan(
         "markdown_check" => vec![markdown_step(input, files, around.siblings)?],
         "weeder" => weeder_step(input, root, &mut made)?,
         "zanuda" => return zanuda(input, files, root),
-        _ => return Err(execution(tool_id, format!("{tool_id} has no explicit plan"))),
+        _ => {
+            return Err(execution(
+                tool_id,
+                format!("{tool_id} has no explicit plan"),
+            ));
+        }
     };
     Ok(Explicit { invocations, made })
 }
@@ -266,7 +263,11 @@ fn weeder_step(
 ) -> Result<Vec<Invocation>, RunnerError> {
     const TOOL: &str = "weeder";
     let hie_prefix = format!("{}/", super::weeder::HIE_REL);
-    if !input.staged.iter().any(|name| name.starts_with(&hie_prefix)) {
+    if !input
+        .staged
+        .iter()
+        .any(|name| name.starts_with(&hie_prefix))
+    {
         return Err(execution(
             TOOL,
             "the target wrote no .hie files; weeder needs the Haskell compile replay".to_owned(),

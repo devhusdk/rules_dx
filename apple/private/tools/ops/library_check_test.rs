@@ -112,7 +112,7 @@ fn a_simulator_archive_records_its_cell() {
         "otool -arch arm64 -l /out/libledger.a",
     ] {
         assert!(
-            checked.log.iter().any(|l| l == call),
+            checked.log.iter().any(|item| item == call),
             "{call}: {:?}",
             checked.log
         );
@@ -185,7 +185,7 @@ fn an_imported_framework_binary_records_its_cell() {
         "otool -arch arm64 -l /vendor/Share.framework/Share",
     ] {
         assert!(
-            checked.log.iter().any(|l| l == call),
+            checked.log.iter().any(|item| item == call),
             "{call}: {:?}",
             checked.log
         );

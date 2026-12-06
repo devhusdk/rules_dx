@@ -101,7 +101,7 @@ fn devices(expires: &'static str, identifier: &'static str, extra_entitlement: b
                 "sha1 Fingerprint={}\n",
                 SHA1.as_bytes()
                     .chunks(2)
-                    .map(|c| core::str::from_utf8(c).unwrap())
+                    .map(|ch| core::str::from_utf8(ch).unwrap())
                     .collect::<Vec<_>>()
                     .join(":")
             )),
@@ -177,14 +177,14 @@ fn a_device_app_is_signed_into_an_ipa_and_the_report_is_written() {
     assert!(report.ends_with("archs=arm64\nplatform=iphoneos\nminos=17.0\n"));
     let log = fake.log();
     assert!(
-        log.iter()
-            .any(|l| l.starts_with("--force --keychain") && l.contains(&format!("--sign {SHA1}")))
+        log.iter().any(|line| line.starts_with("--force --keychain")
+            && line.contains(&format!("--sign {SHA1}")))
     );
-    assert!(log.iter().any(|l| l.starts_with("delete-keychain")));
+    assert!(log.iter().any(|line| line.starts_with("delete-keychain")));
     assert!(
         std::fs::read_dir(&set.tmp)
             .unwrap()
-            .all(|e| e.unwrap().file_name() == "keep")
+            .all(|item| item.unwrap().file_name() == "keep")
     );
 }
 
@@ -226,7 +226,12 @@ fn an_entitlement_the_profile_does_not_allow_is_refused() {
             .message
             .starts_with("entitlement 'aps-environment' is not allowed")
     );
-    assert!(!fake.log().iter().any(|l| l.starts_with("create-keychain")));
+    assert!(
+        !fake
+            .log()
+            .iter()
+            .any(|line| line.starts_with("create-keychain"))
+    );
 }
 
 #[test]

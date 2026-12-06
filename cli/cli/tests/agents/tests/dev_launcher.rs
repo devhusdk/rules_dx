@@ -279,11 +279,11 @@ mod tests {
         parts.len() == 3
             && parts
                 .iter()
-                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+                .all(|path| !path.is_empty() && path.bytes().all(|item| item.is_ascii_digit()))
             && !suffix.is_empty()
             && suffix
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                .all(|item| item.is_ascii_alphanumeric() || item == b'_')
     }
 
     #[test]
@@ -381,19 +381,28 @@ mod tests {
             fn assert_inputs_filtered(&self) {
                 let inputs = self.inputs();
                 assert!(
-                    inputs.lines().any(|l| l == "//cli/cli:BUILD.bazel"),
+                    inputs.lines().any(|line| line == "//cli/cli:BUILD.bazel"),
                     "{inputs}"
                 );
-                assert!(inputs.lines().all(|l| l.starts_with("//")), "{inputs}");
+                assert!(
+                    inputs.lines().all(|line| line.starts_with("//")),
+                    "{inputs}"
+                );
             }
 
             fn assert_state(&self, present: &[&str], absent: &[&str]) {
                 let files = self.state_files();
                 for name in present {
-                    assert!(files.iter().any(|f| f == name), "{name} missing: {files:?}");
+                    assert!(
+                        files.iter().any(|item| item == name),
+                        "{name} missing: {files:?}"
+                    );
                 }
                 for name in absent {
-                    assert!(!files.iter().any(|f| f == name), "{name} kept: {files:?}");
+                    assert!(
+                        !files.iter().any(|item| item == name),
+                        "{name} kept: {files:?}"
+                    );
                 }
             }
 
@@ -409,8 +418,9 @@ mod tests {
             }
 
             fn builds(&self) -> usize {
-                fs::read_to_string(self.base.join("calls"))
-                    .map_or(0, |text| text.lines().filter(|l| *l == "build").count())
+                fs::read_to_string(self.base.join("calls")).map_or(0, |text| {
+                    text.lines().filter(|line| *line == "build").count()
+                })
             }
 
             fn command(&self) -> Command {
@@ -482,8 +492,9 @@ mod tests {
             }
 
             fn repins(&self) -> usize {
-                fs::read_to_string(self.base.join("calls"))
-                    .map_or(0, |text| text.lines().filter(|l| *l == "repin").count())
+                fs::read_to_string(self.base.join("calls")).map_or(0, |text| {
+                    text.lines().filter(|line| *line == "repin").count()
+                })
             }
 
             fn root(&self) -> PathBuf {
@@ -531,7 +542,7 @@ mod tests {
                 let mut names: Vec<String> = fs::read_dir(state(&self.root()))
                     .expect("state dir")
                     .flatten()
-                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .map(|item| item.file_name().to_string_lossy().into_owned())
                     .collect();
                 names.sort();
                 names
@@ -741,12 +752,12 @@ mod tests {
             assert_eq!(repo.builds(), 1);
             let calls = fs::read_to_string(base.join("calls")).expect("calls");
             assert!(
-                !calls.lines().any(|l| l == "hook build"),
+                !calls.lines().any(|line| line == "hook build"),
                 "the self-build ran the worktree hook it is started from: {calls}"
             );
             for verb in ["cquery", "query"] {
                 assert!(
-                    calls.lines().any(|l| l == format!("hook {verb}")),
+                    calls.lines().any(|item| item == format!("hook {verb}")),
                     "{verb} bypassed the hook: {calls}"
                 );
             }
@@ -945,7 +956,11 @@ mod tests {
         fn the_copy_keeps_the_bazel_bin_mtime() {
             let repo = source_repo("dx-launcher-mtime-");
             repo.run_ok();
-            let mtime = |p: PathBuf| fs::metadata(p).and_then(|m| m.modified()).expect("mtime");
+            let mtime = |p: PathBuf| {
+                fs::metadata(p)
+                    .and_then(|item| item.modified())
+                    .expect("mtime")
+            };
             assert_eq!(
                 mtime(repo.root().join("bazel-bin/cli/cli/dx")),
                 mtime(state(&repo.root()).join("dx"))
@@ -1242,7 +1257,7 @@ mod tests {
             let dead_pid = gone.id();
             gone.wait_with_output().expect("child exits");
             let dead =
-                ["dx", "built", "inputs", "query", "deps"].map(|p| format!("{p}.{dead_pid}"));
+                ["dx", "built", "inputs", "query", "deps"].map(|item| format!("{item}.{dead_pid}"));
             for name in &dead {
                 fs::write(dir.join(name), "").expect("dead temp");
             }
@@ -1423,7 +1438,10 @@ mod tests {
         }
 
         fn assert_user_flags_between(call: &[&str], defaults: &[&str], forced: &[&str]) {
-            let user: Vec<usize> = LAUNCHER_FLAGS.iter().map(|f| position(call, f)).collect();
+            let user: Vec<usize> = LAUNCHER_FLAGS
+                .iter()
+                .map(|item| position(call, item))
+                .collect();
             let (first, last) = (user.iter().min().unwrap(), user.iter().max().unwrap());
             for flag in defaults {
                 assert!(position(call, flag) < *first, "{flag}: {call:?}");
@@ -1718,10 +1736,11 @@ mod tests {
             assert!(!err.contains("bazel build //cli/cli:dx failed"), "{err}");
             let files = repo.state_files();
             assert!(
-                files.iter().all(|f| !f
-                    .rsplit('.')
-                    .next()
-                    .is_some_and(|x| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()))),
+                files
+                    .iter()
+                    .all(|f| !f.rsplit('.').next().is_some_and(
+                        |x| !x.is_empty() && x.bytes().all(|item| item.is_ascii_digit())
+                    )),
                 "{files:?}"
             );
             if seeded {
@@ -2001,7 +2020,9 @@ mod tests {
                 .expect("stdin")
                 .write_all(input.as_bytes())
             {
-                Err(e) if e.kind() != ErrorKind::BrokenPipe => panic!("write stdin: {e}"),
+                Err(error) if error.kind() != ErrorKind::BrokenPipe => {
+                    panic!("write stdin: {error}")
+                }
                 _ => {}
             }
             let out = child.wait_with_output().expect("launcher runs");
@@ -2083,7 +2104,7 @@ mod tests {
             let names: Vec<String> = fs::read_dir(&dir)
                 .expect("bazelisk dir")
                 .flatten()
-                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .map(|item| item.file_name().to_string_lossy().into_owned())
                 .collect();
             assert_eq!(names, ["bazel"]);
         }
@@ -2184,11 +2205,11 @@ mod tests {
                     .env("BAZELISK_BASE_URL", "https://mirror.example"),
             )
             .wait_with_output()
-            .map(|o| {
+            .map(|item| {
                 (
-                    o.status.code(),
-                    String::from_utf8_lossy(&o.stdout).into_owned(),
-                    String::from_utf8_lossy(&o.stderr).into_owned(),
+                    item.status.code(),
+                    String::from_utf8_lossy(&item.stdout).into_owned(),
+                    String::from_utf8_lossy(&item.stderr).into_owned(),
                 )
             })
             .expect("launcher runs");

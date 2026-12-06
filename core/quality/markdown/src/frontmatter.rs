@@ -19,11 +19,14 @@ pub(crate) fn check_headings(headings: &[Heading], outcome: &mut CheckOutcome) {
     if headings.is_empty() {
         return;
     }
-    let top: Vec<&Heading> = headings.iter().filter(|h| h.top_level).collect();
+    let top: Vec<&Heading> = headings.iter().filter(|item| item.top_level).collect();
     let Some(first) = top.first() else {
         return;
     };
-    let mut h1_lines = top.iter().filter(|h| h.level == 1).map(|h| h.line);
+    let mut h1_lines = top
+        .iter()
+        .filter(|item| item.level == 1)
+        .map(|item| item.line);
     match h1_lines.next() {
         None => push_finding(
             outcome,
@@ -147,7 +150,7 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
                         .get(range.start..)
                         .unwrap_or_default()
                         .trim_start_matches([' ', '\t', '>']);
-                    if let Some(c) = rest.chars().next().filter(|c| *c == '`' || *c == '~') {
+                    if let Some(c) = rest.chars().next().filter(|ch| *ch == '`' || *ch == '~') {
                         fence = Some((c, rest.chars().take_while(|x| *x == c).count()));
                     }
                     open_end = text
@@ -174,14 +177,14 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
                     let unclosed = match (fence_info.is_some(), fence) {
                         (false, _) => false,
                         (true, None) => true,
-                        (true, Some((c, len))) => {
+                        (true, Some((ch, len))) => {
                             let from = content_end.min(range.end);
                             let tail = text
                                 .get(from..range.end)
                                 .unwrap_or_default()
                                 .trim_start_matches(|x: char| x.is_whitespace() || x == '>')
                                 .trim_end();
-                            !(tail.len() >= len && tail.chars().all(|x| x == c))
+                            !(tail.len() >= len && tail.chars().all(|x| x == ch))
                         }
                     };
                     regions.push(CodeRegion {
@@ -214,11 +217,11 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
 pub fn slug(text: &str) -> String {
     text.to_lowercase()
         .chars()
-        .filter_map(|c| match c {
+        .filter_map(|ch| match ch {
             ' ' => Some('-'),
-            '-' => Some(c),
-            _ if c.is_alphabetic() => Some(c),
-            _ => match c.general_category() {
+            '-' => Some(ch),
+            _ if ch.is_alphabetic() => Some(ch),
+            _ => match ch.general_category() {
                 GeneralCategory::UppercaseLetter
                 | GeneralCategory::LowercaseLetter
                 | GeneralCategory::TitlecaseLetter
@@ -229,7 +232,7 @@ pub fn slug(text: &str) -> String {
                 | GeneralCategory::EnclosingMark
                 | GeneralCategory::DecimalNumber
                 | GeneralCategory::LetterNumber
-                | GeneralCategory::ConnectorPunctuation => Some(c),
+                | GeneralCategory::ConnectorPunctuation => Some(ch),
                 GeneralCategory::OtherNumber
                 | GeneralCategory::DashPunctuation
                 | GeneralCategory::OpenPunctuation

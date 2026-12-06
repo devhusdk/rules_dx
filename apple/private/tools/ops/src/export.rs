@@ -207,7 +207,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         )));
     }
     let decoded = work_dir.join("profile.plist");
-    fs::write(&decoded, &decoded_text.stdout).map_err(|e| usage(e.to_string()))?;
+    fs::write(&decoded, &decoded_text.stdout).map_err(|error| usage(error.to_string()))?;
     let shown = profile.display();
     let team = value(tools, "TeamIdentifier.0", &decoded).ok_or_else(|| {
         usage(format!(
@@ -421,13 +421,13 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
 
     let entitlement_keys = app_keys.into_iter().collect::<Vec<_>>().join(",");
     fs::copy(&signed_ipa, &out)
-        .map_err(|e| usage(format!("cannot write {}: {e}", out.display())))?;
+        .map_err(|error| usage(format!("cannot write {}: {error}", out.display())))?;
     let notes = PathBuf::from(format!("{}.txt", out.display()));
     let report = format!(
         "bundle_id={bundle_id}\nteam={team}\nprofile_name={profile_name}\nprofile_uuid={profile_uuid}\nprofile_expires={expires}\ncertificate_sha1={sha1}\nauthority={authority}\nentitlements={entitlement_keys}\narchs={archs}\nplatform=iphoneos\nminos={minos}\n"
     );
     fs::write(&notes, report)
-        .map_err(|e| usage(format!("cannot write {}: {e}", notes.display())))?;
+        .map_err(|error| usage(format!("cannot write {}: {error}", notes.display())))?;
     println!("{PREFIX}: wrote {} and {}", out.display(), notes.display());
     Ok(0)
 }

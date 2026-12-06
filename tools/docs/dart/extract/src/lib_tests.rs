@@ -74,7 +74,7 @@ fn index() -> String {
 }
 
 fn ids(shard: &DocIr) -> Vec<&str> {
-    shard.symbols.iter().map(|s| s.id.as_str()).collect()
+    shard.symbols.iter().map(|item| item.id.as_str()).collect()
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn converts_every_declaration_kind() {
     let kinds: Vec<(&str, i32)> = shard
         .symbols
         .iter()
-        .map(|s| (s.display_name.as_str(), s.kind))
+        .map(|item| (item.display_name.as_str(), item.kind))
         .collect();
     assert!(kinds.contains(&("Ledger", SymbolKind::Class as i32)));
     assert!(kinds.contains(&("Ledger.new", SymbolKind::Method as i32)));
@@ -110,7 +110,7 @@ fn nests_members_under_their_owner() {
     let add = shard
         .symbols
         .iter()
-        .find(|s| s.display_name == "add")
+        .find(|item| item.display_name == "add")
         .unwrap();
     assert_eq!(add.id, "dart:ledger:ledger.Ledger.add");
     assert_eq!(
@@ -132,9 +132,14 @@ fn marks_undocumented_symbols_incomplete() {
     let color = shard
         .symbols
         .iter()
-        .find(|s| s.display_name == "Color")
+        .find(|item| item.display_name == "Color")
         .unwrap();
-    assert!(color.extensions.iter().any(|e| e.key == KEY_INCOMPLETE));
+    assert!(
+        color
+            .extensions
+            .iter()
+            .any(|item| item.key == KEY_INCOMPLETE)
+    );
 }
 
 #[test]

@@ -57,15 +57,15 @@ pub fn apply_plan_with_timeout(
         });
     }
     let dx_dir = state::local_dir(workspace_root);
-    fs::create_dir_all(&dx_dir).map_err(|e| Failure::Install {
-        reason: format!("cannot create {}: {e}", dx_dir.display()),
+    fs::create_dir_all(&dx_dir).map_err(|error| Failure::Install {
+        reason: format!("cannot create {}: {error}", dx_dir.display()),
     })?;
     let _lock =
         acquire_commit_lock(&ManagedRoot::new(dx_dir.clone()), timeout).map_err(map_lock_error)?;
     let live = collect_inventory(workspace_root, &[], &[])?;
     let live_current = live.current_hex;
-    let live_pair = read_current_pair(workspace_root).map_err(|e| Failure::CurrentInvalid {
-        reason: e.to_string(),
+    let live_pair = read_current_pair(workspace_root).map_err(|error| Failure::CurrentInvalid {
+        reason: error.to_string(),
     })?;
     let mut outcome = PruneOutcome::default();
     prune_setup_records(&dx_dir, plan, live_current.as_deref(), &mut outcome)?;
@@ -102,16 +102,16 @@ fn prune_setup_records(
         }
         let record = setups_dir.join(hex);
         match fs::symlink_metadata(&record) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-            Err(e) => {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => {
                 return Err(Failure::Install {
-                    reason: format!("cannot inspect {}: {e}", record.display()),
+                    reason: format!("cannot inspect {}: {error}", record.display()),
                 });
             }
             Ok(_) => {}
         }
-        fs::remove_dir_all(&record).map_err(|e| Failure::Install {
-            reason: format!("cannot prune {}: {e}", record.display()),
+        fs::remove_dir_all(&record).map_err(|error| Failure::Install {
+            reason: format!("cannot prune {}: {error}", record.display()),
         })?;
         outcome.removed_setup_records.push(hex.clone());
     }
@@ -162,16 +162,16 @@ fn prune_generations(
             .join(generation.kind.dir_name())
             .join(&generation.hex);
         match fs::symlink_metadata(&dir) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-            Err(e) => {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => {
                 return Err(Failure::Install {
-                    reason: format!("cannot inspect {}: {e}", dir.display()),
+                    reason: format!("cannot inspect {}: {error}", dir.display()),
                 });
             }
             Ok(_) => {}
         }
-        fs::remove_dir_all(&dir).map_err(|e| Failure::Install {
-            reason: format!("cannot prune {}: {e}", dir.display()),
+        fs::remove_dir_all(&dir).map_err(|error| Failure::Install {
+            reason: format!("cannot prune {}: {error}", dir.display()),
         })?;
         drop(lease);
         outcome.removed_generations.push(generation.clone());

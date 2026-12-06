@@ -73,11 +73,11 @@ fn a_test_simulator_is_created_and_booted_on_the_exact_runtime() {
     let log = fake.log();
     let created = log
         .iter()
-        .position(|l| l == "simctl create dx iPhone 16 iOS 18.5 pgid 9 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-18-5")
+        .position(|line| line == "simctl create dx iPhone 16 iOS 18.5 pgid 9 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-18-5")
         .expect("create");
     let booted = log
         .iter()
-        .position(|l| l == &format!("simctl bootstatus {CREATED} -b"))
+        .position(|item| item == &format!("simctl bootstatus {CREATED} -b"))
         .expect("bootstatus");
     assert!(created < booted, "{log:?}");
 }

@@ -609,7 +609,7 @@ fn rc_import_paths(content: &str) -> Vec<String> {
         let Some(raw) = tokens.next() else { continue };
         let raw = raw
             .strip_prefix('"')
-            .and_then(|r| r.strip_suffix('"'))
+            .and_then(|item| item.strip_suffix('"'))
             .or_else(|| {
                 let r = raw.strip_prefix('\'')?;
                 r.strip_suffix('\'')
@@ -620,7 +620,7 @@ fn rc_import_paths(content: &str) -> Vec<String> {
         };
         let parts: Vec<&str> = rest
             .split('/')
-            .filter(|p| !p.is_empty() && *p != ".")
+            .filter(|path| !path.is_empty() && *path != ".")
             .collect();
         if parts.is_empty() || parts.contains(&"..") {
             continue;
@@ -646,7 +646,7 @@ fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<
         }
         let parts: Vec<String> = relative
             .components()
-            .filter_map(|c| match c {
+            .filter_map(|ch| match ch {
                 Component::Normal(p) => Some(p.to_string_lossy().into_owned()),
                 Component::Prefix(_)
                 | Component::RootDir
@@ -654,7 +654,7 @@ fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<
                 | Component::ParentDir => None,
             })
             .collect();
-        if parts.is_empty() || relative.components().any(|c| c == Component::ParentDir) {
+        if parts.is_empty() || relative.components().any(|ch| ch == Component::ParentDir) {
             continue;
         }
         let name = parts.join("/");

@@ -455,7 +455,7 @@ fn elements(text: &str, tag: &str) -> Vec<BTreeMap<String, String>> {
     let mut rest = text;
     while let Some(at) = rest.find(&open) {
         rest = rest.get(at + open.len()..).unwrap_or_default();
-        if !rest.starts_with(|c: char| c.is_whitespace() || c == '/' || c == '>') {
+        if !rest.starts_with(|ch: char| ch.is_whitespace() || ch == '/' || ch == '>') {
             continue;
         }
         let end = rest.find('>').unwrap_or(rest.len());
@@ -463,7 +463,7 @@ fn elements(text: &str, tag: &str) -> Vec<BTreeMap<String, String>> {
         let mut attributes = BTreeMap::new();
         while let Some((key, after)) = body.split_once('=') {
             let quoted = after.trim_start();
-            let Some(quote) = quoted.chars().next().filter(|c| *c == '"' || *c == '\'') else {
+            let Some(quote) = quoted.chars().next().filter(|ch| *ch == '"' || *ch == '\'') else {
                 break;
             };
             let raw = quoted.get(1..).unwrap_or_default();

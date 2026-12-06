@@ -42,7 +42,7 @@ fn symbol<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
     shard
         .symbols
         .iter()
-        .find(|s| s.id == id)
+        .find(|item| item.id == id)
         .unwrap_or_else(|| panic!("{id} is missing"))
 }
 
@@ -69,7 +69,7 @@ fn every_kind_maps_onto_the_ir() {
         assert_eq!(found.visibility(), Visibility::Public, "{id}");
     }
     assert_eq!(shard.symbols.len(), 11);
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard.symbols.iter().map(|item| item.id.as_str()).collect();
     let mut sorted = ids.clone();
     sorted.sort_unstable();
     assert_eq!(ids, sorted);
@@ -90,7 +90,11 @@ fn members_link_to_their_type_and_carry_source_and_config() {
     assert_eq!(deposit.extensions.len(), 1);
     assert_eq!(deposit.extensions[0].key, "go.config");
     let module = symbol(&shard, "go:example.com/pkg:pkg");
-    let keys: Vec<&str> = module.extensions.iter().map(|e| e.key.as_str()).collect();
+    let keys: Vec<&str> = module
+        .extensions
+        .iter()
+        .map(|item| item.key.as_str())
+        .collect();
     assert_eq!(keys, ["go.config", "go.excluded"]);
     assert_eq!(module.extensions[1].value, b"pkg/c.go\npkg/w.go");
     assert_eq!(
@@ -186,7 +190,11 @@ fn run_reports_an_unreadable_input() {
 
 #[test]
 fn argv_is_parsed() {
-    let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|item| (*item).to_owned())
+            .collect::<Vec<_>>()
+    };
     assert_eq!(
         parse(&args(&["--json", "a.json", "--out", "a.pb"])),
         Ok(Options {

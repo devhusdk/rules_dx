@@ -192,7 +192,7 @@ fn rows(path: &str) -> Result<Vec<(String, String)>, DartDocError> {
         .filter(|line| !line.is_empty())
         .map(|line| {
             line.split_once('\t')
-                .map(|(a, b)| (a.to_owned(), b.to_owned()))
+                .map(|(item, right)| (item.to_owned(), right.to_owned()))
                 .ok_or_else(|| DartDocError::MalformedRow {
                     line: line.to_owned(),
                     path: path.to_owned(),
@@ -233,7 +233,7 @@ pub fn plan(
     let mut roots = ordered.clone();
     roots.sort_by_key(|pair| cmp::Reverse(pair.1.len()));
     let mut files: Vec<&(String, String)> = srcs.iter().collect();
-    files.sort_by(|a, b| a.0.cmp(&b.0));
+    files.sort_by(|item, right| item.0.cmp(&right.0));
     let mut links: Vec<(String, String)> = Vec::new();
     for (path, short_path) in files {
         let rel = repo_relative(short_path);

@@ -81,7 +81,7 @@ impl Entities {
             if trimmed.starts_with('%') {
                 continue;
             }
-            let name: String = trimmed.chars().take_while(|c| is_name_char(*c)).collect();
+            let name: String = trimmed.chars().take_while(|ch| is_name_char(*ch)).collect();
             entities.declared.insert(name);
         }
         if parameter_reference(subset) {
@@ -93,16 +93,16 @@ impl Entities {
     fn reference_error(&self, name: &str) -> Option<String> {
         if let Some(number) = name.strip_prefix('#') {
             let value = match number.strip_prefix('x') {
-                Some(hex) if !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()) => {
+                Some(hex) if !hex.is_empty() && hex.chars().all(|ch| ch.is_ascii_hexdigit()) => {
                     u32::from_str_radix(hex, 16).ok()
                 }
-                None if !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()) => {
+                None if !number.is_empty() && number.chars().all(|ch| ch.is_ascii_digit()) => {
                     number.parse().ok()
                 }
                 _ => None,
             };
             return match value.and_then(char::from_u32) {
-                Some(c) if is_xml_char(c) => None,
+                Some(ch) if is_xml_char(ch) => None,
                 _ => Some(format!("invalid character reference &{name};")),
             };
         }
@@ -247,7 +247,9 @@ impl Walk {
             Event::Text(bytes) => {
                 let text = String::from_utf8_lossy(&bytes);
                 if self.open.is_empty()
-                    && !text.chars().all(|c| matches!(c, ' ' | '\t' | '\n' | '\r'))
+                    && !text
+                        .chars()
+                        .all(|ch| matches!(ch, ' ' | '\t' | '\n' | '\r'))
                 {
                     return Err(syntax(offset, "text outside the root element"));
                 }
@@ -446,25 +448,25 @@ fn declared_encoding(bytes: &[u8]) -> Option<String> {
     let quote = after_eq
         .chars()
         .next()
-        .filter(|c| *c == '"' || *c == '\'')?;
+        .filter(|ch| *ch == '"' || *ch == '\'')?;
     let value = after_eq.get(1..)?;
     Some(value.get(..value.find(quote)?)?.to_owned())
 }
 
-fn is_xml_char(c: char) -> bool {
-    matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}')
+fn is_xml_char(ch: char) -> bool {
+    matches!(ch, '\t' | '\n' | '\r' | '\u{20}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}')
 }
 
 fn illegal_char(text: &str) -> Option<Located> {
-    let (offset, c) = text.char_indices().find(|&(_, c)| !is_xml_char(c))?;
+    let (offset, c) = text.char_indices().find(|&(_, ch)| !is_xml_char(ch))?;
     Some(syntax(
         offset,
         format!("character U+{:04X} is not allowed in XML", u32::from(c)),
     ))
 }
 
-fn is_name_start(c: char) -> bool {
-    matches!(c,
+fn is_name_start(ch: char) -> bool {
+    matches!(ch,
         ':' | 'A'..='Z' | '_' | 'a'..='z'
         | '\u{C0}'..='\u{D6}' | '\u{D8}'..='\u{F6}' | '\u{F8}'..='\u{2FF}'
         | '\u{370}'..='\u{37D}' | '\u{37F}'..='\u{1FFF}' | '\u{200C}'..='\u{200D}'
@@ -472,9 +474,9 @@ fn is_name_start(c: char) -> bool {
         | '\u{F900}'..='\u{FDCF}' | '\u{FDF0}'..='\u{FFFD}' | '\u{10000}'..='\u{EFFFF}')
 }
 
-fn is_name_char(c: char) -> bool {
-    is_name_start(c)
-        || matches!(c, '-' | '.' | '0'..='9' | '\u{B7}' | '\u{300}'..='\u{36F}' | '\u{203F}'..='\u{2040}')
+fn is_name_char(ch: char) -> bool {
+    is_name_start(ch)
+        || matches!(ch, '-' | '.' | '0'..='9' | '\u{B7}' | '\u{300}'..='\u{36F}' | '\u{203F}'..='\u{2040}')
 }
 
 fn is_name(name: &str) -> bool {
@@ -485,7 +487,7 @@ fn is_name(name: &str) -> bool {
 fn parameter_reference(subset: &str) -> bool {
     subset.match_indices('%').any(|(at, _)| {
         let tail = subset.get(at + 1..).unwrap_or("");
-        let name: String = tail.chars().take_while(|c| is_name_char(*c)).collect();
+        let name: String = tail.chars().take_while(|ch| is_name_char(*ch)).collect();
         is_name(&name)
             && tail
                 .get(name.len()..)

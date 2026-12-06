@@ -52,7 +52,7 @@ fn symbols_carry_signatures_docs_and_repo_sources() {
     assert_eq!(area.kind, i32::from(SymbolKind::Method));
     assert_eq!(area.signature_text, "pub fn area(&self) -> f64");
     assert_eq!(
-        area.relations.as_ref().map(|r| r.member_of.clone()),
+        area.relations.as_ref().map(|item| item.member_of.clone()),
         Some(vec!["rust:docs_fixture:shapes.Circle".to_owned()])
     );
 }
@@ -62,7 +62,10 @@ fn a_crate_root_reexport_is_an_alias_of_the_canonical_symbol() {
     let shard = decoded(SHARD);
     let circle = symbol(&shard, "rust:docs_fixture:shapes.Circle").unwrap();
     assert_eq!(
-        circle.relations.as_ref().map(|r| r.reexported_as.clone()),
+        circle
+            .relations
+            .as_ref()
+            .map(|item| item.reexported_as.clone()),
         Some(vec!["rust:docs_fixture:Circle".to_owned()])
     );
 }
@@ -89,13 +92,13 @@ fn the_crate_features_select_the_documented_items() {
         shard
             .symbols
             .iter()
-            .any(|s| s.id.ends_with("shapes.unit_circle"))
+            .any(|item| item.id.ends_with("shapes.unit_circle"))
     );
     assert!(
         !shard
             .symbols
             .iter()
-            .any(|s| s.id.ends_with("without_extra"))
+            .any(|item| item.id.ends_with("without_extra"))
     );
 }
 

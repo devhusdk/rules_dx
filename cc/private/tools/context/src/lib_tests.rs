@@ -463,7 +463,10 @@ fn an_msvc_action_keeps_its_own_target_flag() {
     let flags = &commands[0].arguments;
     assert!(flags.contains(&"/imsvcinc".to_owned()));
     assert!(flags.contains(&"/X".to_owned()));
-    assert_eq!(flags.iter().filter(|a| a.contains("target")).count(), 1);
+    assert_eq!(
+        flags.iter().filter(|item| item.contains("target")).count(),
+        1
+    );
 }
 
 #[test]
@@ -822,7 +825,7 @@ fn retain_owned_drops_compile_actions_of_other_targets() {
     let ids: Vec<(&str, i64)> = graph
         .actions
         .iter()
-        .map(|a| (a.mnemonic.as_str(), a.target_id))
+        .map(|item| (item.mnemonic.as_str(), item.target_id))
         .collect();
     assert_eq!(ids, [("CppCompile", 1), ("Other", 2)]);
 }

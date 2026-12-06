@@ -578,11 +578,17 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
         .lines()
         .map(|line| serde_json::from_str(line).expect("NDJSON"))
         .collect();
-    let notices: Vec<_> = events.iter().filter(|e| e["event"] == "notice").collect();
+    let notices: Vec<_> = events
+        .iter()
+        .filter(|item| item["event"] == "notice")
+        .collect();
     assert_eq!(notices.len(), 1, "{out}");
     assert_eq!(notices[0]["code"], "disk_low");
     assert_eq!(notices[0]["severity"], "warning");
-    let errors: Vec<_> = events.iter().filter(|e| e["event"] == "error").collect();
+    let errors: Vec<_> = events
+        .iter()
+        .filter(|item| item["event"] == "error")
+        .collect();
     assert_eq!(errors.len(), 1, "{out}");
     assert_eq!(errors[0]["code"], "disk_full");
     assert_eq!(errors[0]["cause"], "host");
@@ -590,7 +596,7 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
     assert_eq!(errors[0]["phase"], "execute");
     let finished: Vec<_> = events
         .iter()
-        .filter(|e| e["event"] == "command_finished")
+        .filter(|item| item["event"] == "command_finished")
         .collect();
     assert_eq!(finished.len(), 1, "{out}");
     assert_eq!(finished[0]["exit_code"], 36i32);

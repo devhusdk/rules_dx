@@ -356,7 +356,7 @@ fn cargo_toolchain_env(
     }
     dirs.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
     let path = env::join_paths(dirs).ok()?;
-    let text = |p: &Path| p.to_string_lossy().into_owned();
+    let text = |item: &Path| item.to_string_lossy().into_owned();
     let env = vec![
         ("CARGO".to_owned(), text(&cargo)),
         ("RUSTC".to_owned(), text(&rustc)),

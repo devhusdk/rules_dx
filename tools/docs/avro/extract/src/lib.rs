@@ -203,7 +203,10 @@ impl Builder<'_> {
     }
 
     fn id_of(&self, namespace: &str, simple: &str, member: Option<&str>) -> String {
-        let mut segments: Vec<&str> = namespace.split('.').filter(|s| !s.is_empty()).collect();
+        let mut segments: Vec<&str> = namespace
+            .split('.')
+            .filter(|text| !text.is_empty())
+            .collect();
         segments.push(simple);
         if let Some(member) = member {
             segments.push(member);
@@ -213,7 +216,7 @@ impl Builder<'_> {
             self.package,
             segments
                 .iter()
-                .map(|s| documentation_ir::escape_id_segment(s))
+                .map(|item| documentation_ir::escape_id_segment(item))
                 .collect::<Vec<_>>()
                 .join(".")
         )
@@ -270,7 +273,7 @@ impl Builder<'_> {
                 "{message_name}({}) returns {response}",
                 params
                     .iter()
-                    .map(|p| format!("{} {}", p.r#type, p.name))
+                    .map(|item| format!("{} {}", item.r#type, item.name))
                     .collect::<Vec<_>>()
                     .join(", ")
             );

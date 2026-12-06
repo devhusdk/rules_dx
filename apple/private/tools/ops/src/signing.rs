@@ -361,7 +361,10 @@ pub fn keys(plist: &str) -> BTreeSet<String> {
 /// Implements debuggable.
 #[inline]
 pub fn debuggable(plist: &str) -> bool {
-    let squeezed: String = plist.chars().filter(|c| !" \t\r\n".contains(*c)).collect();
+    let squeezed: String = plist
+        .chars()
+        .filter(|ch| !" \t\r\n".contains(*ch))
+        .collect();
     squeezed.contains("<key>com.apple.security.get-task-allow</key><true/>")
 }
 
@@ -396,7 +399,10 @@ pub fn hardened(details: &str) -> bool {
 pub fn base64_decode(encoded: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     let (mut bits, mut count) = (0u32, 0u32);
-    for ch in encoded.chars().filter(|c| !c.is_whitespace() && *c != '=') {
+    for ch in encoded
+        .chars()
+        .filter(|ch| !ch.is_whitespace() && *ch != '=')
+    {
         let digit = match ch {
             'A'..='Z' => ch as u32 - 'A' as u32,
             'a'..='z' => ch as u32 - 'a' as u32 + 26,
@@ -437,7 +443,7 @@ pub fn fingerprint(tools: &Tools<'_>, file: &Path, form: &str) -> Option<String>
         .rsplit_once('=')?
         .1
         .chars()
-        .filter(|c| *c != ':')
+        .filter(|ch| *ch != ':')
         .collect::<String>()
         .to_uppercase();
     (out.success() && !print.is_empty()).then_some(print)

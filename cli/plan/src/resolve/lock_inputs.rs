@@ -644,7 +644,7 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 
 use dx_adopt::dependency_sets::Ecosystem;
-use dx_module_bazel::{Call, ModuleFile, Value};
+use dx_module_bazel::{Call, ModuleFile};
 use dx_path::label::{Label, Repo};
 
 use super::extension_scope::Scope;
@@ -795,14 +795,17 @@ fn literal(
     let value = index
         .and_then(|position| call.positional.get(position))
         .or_else(|| call.arg(key));
-    match value {
-        None => Ok(None),
-        Some(Value::Str(literal)) => Ok(Some(literal.value.clone())),
-        Some(_) => Err(dx_error::DxError::failure(format!(
-            "{} at MODULE.bazel line {} has a computed {key}",
-            call.name, call.line
-        ))),
-    }
+    value.map_or(Ok(None), |other| {
+        other
+            .as_str_literal()
+            .map(|literal| Some(literal.value.clone()))
+            .ok_or_else(|| {
+                dx_error::DxError::failure(format!(
+                    "{} at MODULE.bazel line {} has a computed {key}",
+                    call.name, call.line
+                ))
+            })
+    })
 }
 
 fn workspace_path(label: &str) -> Result<String, dx_error::DxError> {
@@ -1127,7 +1130,7 @@ fn collect_ids<'src>(value: &'src serde_json::Value, out: &mut Vec<&'src str>) {
 fn bazel_lock_nodes(
     lock: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<Nodes, dx_error::DxError> {
-    let Some(serde_json::Value::Object(crates)) = lock.get("crates") else {
+    let Some(crates) = lock.get("crates").and_then(serde_json::Value::as_object) else {
         return Err(dx_error::DxError::failure(
             "crate_universe lockfile has no crates object".to_owned(),
         ));
@@ -1168,14 +1171,18 @@ fn json_object(
 }
 
 fn id_set(lock: &serde_json::Map<String, serde_json::Value>, key: &str) -> BTreeSet<String> {
-    match lock.get(key) {
-        Some(serde_json::Value::Object(map)) => map.keys().cloned().collect(),
-        Some(serde_json::Value::Array(items)) => items
-            .iter()
-            .filter_map(|item| item.as_str().map(str::to_owned))
-            .collect(),
-        _ => BTreeSet::new(),
+    let value = lock.get(key);
+    if let Some(map) = value.and_then(serde_json::Value::as_object) {
+        return map.keys().cloned().collect();
     }
+    value
+        .and_then(serde_json::Value::as_array)
+        .map_or_else(BTreeSet::new, |items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect()
+        })
 }
 
 fn collect_aliases<'src>(value: &'src serde_json::Value, out: &mut Vec<(&'src str, &'src str)>) {
@@ -1207,7 +1214,7 @@ fn hub_aliases(
     lock: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<BTreeMap<String, BTreeSet<Key>>, dx_error::DxError> {
     let mut out: BTreeMap<String, BTreeSet<Key>> = BTreeMap::new();
-    let Some(serde_json::Value::Object(crates)) = lock.get("crates") else {
+    let Some(crates) = lock.get("crates").and_then(serde_json::Value::as_object) else {
         return Err(dx_error::DxError::failure(
             "crate_universe lockfile has no crates object".to_owned(),
         ));
@@ -1228,13 +1235,13 @@ fn hub_aliases(
                 let _inserted_second = out.entry(alias.to_owned()).or_default().insert(dep_second);
             }
         }
-        if let Some(serde_json::Value::Object(extra)) = entry.get("extra_aliased_targets") {
+        if let Some(extra) = entry.get("extra_aliased_targets").and_then(serde_json::Value::as_object) {
             for name in extra.keys() {
                 let _inserted = out.entry(name.clone()).or_default().insert(key.clone());
             }
         }
         if binaries.contains(id)
-            && let Some(serde_json::Value::Array(targets)) = entry.get("targets")
+            && let Some(targets) = entry.get("targets").and_then(serde_json::Value::as_array)
         {
             for bin in targets
                 .iter()

@@ -2266,7 +2266,7 @@ fn a_wait_reaps_once_keeping_holders_waiters_and_itself() {
     let (_slot, err, events) = waiter.join().expect("join");
     let calls = calls.lock().expect("reaps").clone();
     assert_eq!(calls.len(), 1);
-    let (keep, target) = &calls[0];
+    let (ref keep, ref target) = calls[0];
     for workspace in ["/w/me", "/w/holder", "/w/waiter"] {
         assert!(keep.contains(&PathBuf::from(workspace)), "{keep:?}");
     }

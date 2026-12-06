@@ -997,11 +997,11 @@ fn module_change(
             .get(path)
             .ok_or_else(|| dx_error::DxError::failure(format!("workspace input {path}")))?;
         for target in targets {
-            match target {
-                Named::Scope(scope) => {
+            match *target {
+                Named::Scope(ref scope) => {
                     scopes.insert(scope.clone());
                 }
-                Named::Module(module) => {
+                Named::Module(ref module) => {
                     modules.insert(module.clone());
                 }
             }
@@ -1081,10 +1081,11 @@ fn module_change(
         {
             return Err(dx_error::DxError::failure(reason));
         }
-        if let Some((key, _)) = lock.owned.iter().find(|entry| {
+        if let Some(owner) = lock.owned.iter().find(|entry| {
             let module = &entry.1;
             !affected.contains(module)
         }) {
+            let key = &owner.0;
             return Err(dx_error::DxError::failure(format!(
                 "{ROOT_LOCK} changed {key}"
             )));
@@ -1124,7 +1125,7 @@ fn module_change(
                 )));
             }
             for value in &call.positional {
-                let dx_module_bazel::Value::Str(label) = value else {
+                let dx_module_bazel::Value::Str(ref label) = *value else {
                     return Err(dx_error::DxError::failure(format!(
                         "{ROOT_MODULE} {} has no literal target pattern",
                         call.name
@@ -1288,13 +1289,13 @@ fn unowned(
     path: &str,
     fallback: &Fallback,
 ) -> Option<(String, String)> {
-    let (scope, reason) = match fallback {
+    let (scope, reason) = match *fallback {
         Fallback::Keep => return None,
         Fallback::Nearest => (
             dx_adopt::nearest_package_pattern(workspace, path),
             format!("unowned {path}"),
         ),
-        Fallback::Package { scope, reason } => (scope.clone(), reason.clone()),
+        Fallback::Package { ref scope, ref reason } => (scope.clone(), reason.clone()),
     };
     if scope == "//..." || graph.selects_any_rule(&scope) {
         Some((scope, reason))
@@ -1418,18 +1419,18 @@ fn widen_impact(
     };
     let mut loaders: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (path, effect) in &impact {
-        let (names, packages) = match effect {
-            dx_adopt::BzlImpact::Global(reason) => {
+        let (names, packages) = match *effect {
+            dx_adopt::BzlImpact::Global(ref reason) => {
                 push_widened(widened, "//...".to_owned(), reason.clone());
                 continue;
             }
-            dx_adopt::BzlImpact::Packages(packages) => (None, packages),
-            dx_adopt::BzlImpact::Extensions { names, packages } => (Some(names), packages),
+            dx_adopt::BzlImpact::Packages(ref packages) => (None, packages),
+            dx_adopt::BzlImpact::Extensions { ref names, ref packages } => (Some(names), packages),
             dx_adopt::BzlImpact::Aspect {
-                reason,
-                aspects,
-                names,
-                packages,
+                ref reason,
+                ref aspects,
+                ref names,
+                ref packages,
             } => {
                 push_aspect_widened(aspect_widened, reason.clone(), aspects.iter().cloned());
                 (Some(names), packages)
@@ -1482,7 +1483,7 @@ pub fn resolve_affected(
     let rc_files = workspace_rc_files(workspace, startup_options);
     for change in changes {
         let mut paths = vec![change.path.clone()];
-        if let Some(from) = &change.from {
+        if let Some(ref from) = change.from {
             paths.push(from.clone());
         }
         for path in paths {
@@ -1731,7 +1732,7 @@ pub fn resolve_affected(
                 repos,
             });
         }
-        if let Some(update) = &update {
+        if let Some(ref update) = update {
             let mut seeds = if update.modules.is_empty() {
                 Vec::new()
             } else {
@@ -1774,13 +1775,13 @@ pub fn resolve_affected(
             for entry in locks {
                 let (hub, change) = (&entry.0, &entry.1);
                 let LockChange {
-                    crates,
-                    aliases,
-                    pip,
-                    maven,
-                    go,
-                    npm,
-                } = change;
+                    ref crates,
+                    ref aliases,
+                    ref pip,
+                    ref maven,
+                    ref go,
+                    ref npm,
+                } = *change;
                 if gem_hubs.contains(hub) {
                     seeds.extend(lock_inputs::gem_seeds(loaded.external_inputs(), hub));
                     repos.extend(crates.keys().map(|name| format!("@{hub}//:{name}")));
@@ -3147,7 +3148,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
                     extra: &serde_json::Value| {
             let mut root =
                 serde_json::json!({"lockFileVersion": 24i32, "registryFileHashes": hashes});
-            if let (Some(root), serde_json::Value::Object(extra)) = (root.as_object_mut(), extra) {
+            if let (Some(root), Some(extra)) = (root.as_object_mut(), extra.as_object()) {
                 root.extend(extra.clone());
             }
             root.to_string()

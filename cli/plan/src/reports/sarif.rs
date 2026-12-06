@@ -234,7 +234,7 @@ fn result(
     let message = Message::builder().text(finding.message.clone()).build();
     let level = sarif_level(finding.severity);
     let locations = location(finding, snapshots)?.map(|single| vec![single]);
-    let mut built = match (&finding.rule, locations) {
+    let mut built = match (finding.rule.as_ref(), locations) {
         (Some(rule), Some(locations)) => SarifResult::builder()
             .message(message)
             .level(level)

@@ -5,12 +5,12 @@ use dx_output::DiagnosticEvent;
 #[must_use]
 #[inline]
 pub fn finding_identity(diagnostic: &DiagnosticEvent, bytes: Option<&[u8]>) -> Finding {
-    let target = match (&diagnostic.path, diagnostic.origins.first()) {
+    let target = match (diagnostic.path.as_ref(), diagnostic.origins.first()) {
         (None, Some(origin)) => origin.target.clone(),
         _ => String::new(),
     };
     let unattributed = diagnostic.path.is_none() && target.is_empty();
-    let context = match (&diagnostic.path, diagnostic.range) {
+    let context = match (diagnostic.path.as_ref(), diagnostic.range) {
         _ if unattributed => None,
         (None, _) => Some(dx_digest::blake3(b"")),
         (Some(_), None) => bytes.map(dx_digest::blake3),

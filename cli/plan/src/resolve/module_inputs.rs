@@ -591,7 +591,7 @@ pub(crate) fn lock_pins(
     }
     let unpinned = || dx_error::DxError::failure("workspace input MODULE.bazel.lock");
     let lock_second = parse_lock(lock)?;
-    let Some(Json::Object(hashes)) = lock_second.get("registryFileHashes") else {
+    let Some(hashes) = lock_second.get("registryFileHashes").and_then(Json::as_object) else {
         return Err(unpinned());
     };
     let pinned: BTreeSet<(&str, &str)> = hashes
@@ -642,15 +642,16 @@ fn section<'src>(
     empty: &'src Map<String, Json>,
     key: &str,
 ) -> Result<&'src Map<String, Json>, dx_error::DxError> {
-    match value {
-        None => Ok(empty),
-        Some(Json::Object(map)) => Ok(map),
-        Some(_) => Err(lock_changed(key)),
-    }
+    value.map_or(Ok(empty), |other| {
+        other.as_object().ok_or_else(|| lock_changed(key))
+    })
 }
 
 fn same_extension_result(before: Option<&Json>, after: Option<&Json>) -> bool {
-    let (Some(Json::Object(old_results)), Some(Json::Object(new_results))) = (before, after) else {
+    let (Some(old_results), Some(new_results)) = (
+        before.and_then(Json::as_object),
+        after.and_then(Json::as_object),
+    ) else {
         return false;
     };
     let results = |evaluations: &Map<String, Json>| -> Option<Vec<(String, Map<String, Json>)>> {
@@ -724,7 +725,7 @@ pub(crate) fn lock_changes(base: &str, head: &str) -> Result<LockChanges, dx_err
 
 pub(crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::DxError> {
     let lock_second = parse_lock(lock)?;
-    let Some(Json::Object(hashes)) = lock_second.get("registryFileHashes") else {
+    let Some(hashes) = lock_second.get("registryFileHashes").and_then(Json::as_object) else {
         return Ok(Vec::new());
     };
     let mut files = Vec::new();
@@ -913,14 +914,12 @@ pub(crate) fn module_graph(
             .filter(|call| !dev_only(call))
         {
             let bzl = binding_label(call, "extension_bzl_file");
-            let name = match call
+            let name = call
                 .positional
                 .get(1)
                 .or_else(|| call.arg("extension_name"))
-            {
-                Some(Value::Str(literal)) => Some(literal.value.as_str()),
-                _ => None,
-            };
+                .and_then(Value::as_str_literal)
+                .map(|literal| literal.value.as_str());
             match bzl
                 .zip(name)
                 .and_then(|(file_bzl, ext_name)| names.extension(&file_bzl, ext_name))
@@ -1014,10 +1013,11 @@ fn label_module(label: &str, deps: &BTreeMap<String, String>, own: &[String]) ->
 }
 
 fn binding_label(call: &Call, key: &str) -> Option<String> {
-    match call.positional.first().or_else(|| call.arg(key)) {
-        Some(Value::Str(literal)) => Some(literal.value.clone()),
-        _ => None,
-    }
+    call.positional
+        .first()
+        .or_else(|| call.arg(key))
+        .and_then(Value::as_str_literal)
+        .map(|literal| literal.value.clone())
 }
 
 pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
@@ -1061,10 +1061,10 @@ pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
         }
         for call in file.calls() {
             if call.name == "use_repo" {
-                let Some(Value::Ident(binding)) = call.positional.first() else {
+                let Some(binding) = call.positional.first().and_then(Value::as_ident) else {
                     continue;
                 };
-                let Some(module) = bindings.get(binding.as_str()) else {
+                let Some(module) = bindings.get(binding) else {
                     continue;
                 };
                 for value in call.positional.iter().skip(1) {
@@ -1249,20 +1249,17 @@ pub(crate) fn overrides_that_widen(
         ) {
             return widen("hides its MODULE.bazel");
         }
-        let patches = match call.arg("patches") {
-            None => Vec::new(),
-            Some(Value::List(items)) => items
-                .iter()
-                .map(|item| {
-                    if let Value::Str(ref literal) = *item {
-                        Some(literal.value.as_str())
-                    } else {
-                        None
-                    }
-                })
-                .collect(),
-            Some(_) => vec![None],
-        };
+        let patches = call.arg("patches").map_or_else(Vec::new, |other| {
+            other.as_list().map_or_else(
+                || vec![None],
+                |items| {
+                    items
+                        .iter()
+                        .map(|item| item.as_str_literal().map(|literal| literal.value.as_str()))
+                        .collect()
+                },
+            )
+        });
         for patch in patches {
             let text = patch
                 .and_then(|label| dx_module_bazel::label_path(label).ok())

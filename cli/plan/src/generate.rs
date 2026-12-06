@@ -833,8 +833,8 @@ mod tests {
     #[test]
     fn projection_rejects_what_it_reads() {
         let mut bad_digest = check_manifest();
-        if let Some(file_result::Change::Modification(modification)) =
-            bad_digest.files[0].change.as_mut()
+        if let Some(file_result::Change::Modification(ref mut modification)) =
+            bad_digest.files[0].change
         {
             modification.original_digest = vec![0u8; 3];
         }
@@ -847,8 +847,8 @@ mod tests {
         ));
 
         let mut inverted = check_manifest();
-        if let Some(file_result::Change::Modification(modification)) =
-            inverted.files[0].change.as_mut()
+        if let Some(file_result::Change::Modification(ref mut modification)) =
+            inverted.files[0].change
         {
             modification.edits[0].start_byte = 2;
             modification.edits[0].end_byte = 1;
